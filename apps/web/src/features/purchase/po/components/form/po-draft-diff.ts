@@ -2,45 +2,96 @@ import type { PurchaseOrderFormValues } from "./po.form.schema";
 
 export type DraftDifference = { label: string; mine: string; saved: string };
 
+/** Readable names for slugs. A slug without a name is shown as it is. */
+export type DraftDiffLabels = {
+    supplier?: Readonly<Record<string, string>>;
+    warehouse?: Readonly<Record<string, string>>;
+    rm?: Readonly<Record<string, string>>;
+};
+
+type Line = PurchaseOrderFormValues["items"][number];
+type Charge = NonNullable<PurchaseOrderFormValues["charges"]>[number];
+type Term = NonNullable<PurchaseOrderFormValues["payment_terms"]>[number];
+
+const text = (value: unknown): string => (value === null || value === undefined || value === "" ? "-" : String(value));
+const yesNo = (value: unknown): string => (value ? "Ya" : "Tidak");
+
 const HEADER_FIELDS = [
-    ["supplier_slug", "Supplier"],
     ["po_date", "Tanggal PO"],
     ["expected_delivery_date", "Perkiraan Pengiriman"],
-    ["destination_warehouse_slug", "Gudang Tujuan"],
     ["currency", "Mata Uang"],
     ["exchange_rate", "Kurs"],
+    ["exchange_rate_date", "Tanggal Kurs"],
     ["notes", "Catatan"],
 ] as const;
 
-const text = (value: unknown): string => (value === null || value === undefined || value === "" ? "-" : String(value));
+const LINE_FIELDS: readonly (readonly [keyof Line, string, (value: unknown) => string])[] = [
+    ["ordered_qty", "Qty Pesan", text],
+    ["unit_price", "Harga", text],
+    ["manual_qty", "Qty Manual", text],
+    ["manual_reason", "Alasan qty", text],
+    ["override_reason", "Alasan harga", text],
+    ["expected_delivery_date", "Tanggal kirim item", text],
+    ["notes", "Catatan item", text],
+    ["sync_master_price", "Sinkron harga master", yesNo],
+];
+
+const allocations = (line: Line): string => text(line.allocations.map((a) => `WO #${a.work_order_id}: ${a.allocated_qty}`).join(", "));
+const chargeText = (charge: Charge | undefined): string =>
+    charge === undefined ? "-" : [charge.label || "-", charge.charge_type, text(charge.charge_type === "PERCENT" ? charge.percent_value : charge.fixed_amount), charge.category_slug].join(" · ");
+const termText = (term: Term | undefined): string => (term === undefined ? "-" : `${text(term.percent_of_total)}% · ${text(term.due_date)}`);
+
+/** Lines key by material and occurrence, so a repeated material still compares line to line. Lines without a material are always new. */
+function keyedLines(lines: readonly Line[]): { keyed: Map<string, Line>; unkeyed: Line[]; repeated: Set<string> } {
+    const count = new Map<string, number>();
+    const keyed = new Map<string, Line>();
+    const unkeyed: Line[] = [];
+    for (const line of lines) {
+        if (line.rm_slug === "") { unkeyed.push(line); continue; }
+        const n = (count.get(line.rm_slug) ?? 0) + 1;
+        count.set(line.rm_slug, n);
+        keyed.set(`${line.rm_slug}#${n}`, line);
+    }
+    return { keyed, unkeyed, repeated: new Set([...count].filter(([, n]) => n > 1).map(([slug]) => slug)) };
+}
 
 /**
- * What the buyer changed against the saved draft, for review after a stale-version reload. Lines match by
- * material, never by position, so a reordered or added line does not look like a change of every line below it.
+ * What the buyer changed against the saved draft, for review after a stale-version reload. Every editable value is
+ * compared, so nothing the buyer typed can vanish without a row here.
  */
-export function diffDraftValues(mine: PurchaseOrderFormValues, saved: PurchaseOrderFormValues): DraftDifference[] {
+export function diffDraftValues(mine: PurchaseOrderFormValues, saved: PurchaseOrderFormValues, labels: DraftDiffLabels = {}): DraftDifference[] {
     const rows: DraftDifference[] = [];
-    for (const [field, label] of HEADER_FIELDS) {
-        if (text(mine[field]) !== text(saved[field])) rows.push({ label, mine: text(mine[field]), saved: text(saved[field]) });
+    const push = (label: string, a: string, b: string) => { if (a !== b) rows.push({ label, mine: a, saved: b }); };
+    const named = (map: Readonly<Record<string, string>> | undefined, slug: unknown) => (typeof slug === "string" && slug !== "" ? map?.[slug] ?? slug : "-");
+
+    push("Supplier", named(labels.supplier, mine.supplier_slug), named(labels.supplier, saved.supplier_slug));
+    push("Gudang Tujuan", named(labels.warehouse, mine.destination_warehouse_slug), named(labels.warehouse, saved.destination_warehouse_slug));
+    for (const [field, label] of HEADER_FIELDS) push(label, text(mine[field]), text(saved[field]));
+    push("Tanpa biaya tambahan", yesNo(mine.no_additional_charges), yesNo(saved.no_additional_charges));
+    push("Non-PPN", yesNo(mine.vat_exempt), yesNo(saved.vat_exempt));
+
+    const a = keyedLines(mine.items ?? []);
+    const b = keyedLines(saved.items ?? []);
+    const rmName = (slug: string) => labels.rm?.[slug] ?? slug;
+    const suffix = (key: string) => {
+        const [slug, n] = key.split("#") as [string, string];
+        return a.repeated.has(slug) || b.repeated.has(slug) ? ` (${n})` : "";
+    };
+    for (const [key, line] of a.keyed) {
+        const before = b.keyed.get(key);
+        const name = `${rmName(line.rm_slug)}${suffix(key)}`;
+        if (before === undefined) { rows.push({ label: `Material ditambahkan · ${name}`, mine: text(line.ordered_qty), saved: "-" }); continue; }
+        for (const [field, label, format] of LINE_FIELDS) push(`${label} · ${name}`, format(line[field]), format(before[field]));
+        push(`Alokasi WO · ${name}`, allocations(line), allocations(before));
     }
-    const savedLines = new Map((saved.items ?? []).map((line) => [line.rm_slug, line]));
-    const mineLines = new Map((mine.items ?? []).map((line) => [line.rm_slug, line]));
-    for (const [rm, line] of mineLines) {
-        const before = savedLines.get(rm);
-        if (before === undefined) {
-            rows.push({ label: `Material ditambahkan · ${rm}`, mine: text(line.ordered_qty), saved: "-" });
-            continue;
-        }
-        if (text(line.ordered_qty) !== text(before.ordered_qty)) rows.push({ label: `Qty Pesan · ${rm}`, mine: text(line.ordered_qty), saved: text(before.ordered_qty) });
-        if (text(line.unit_price) !== text(before.unit_price)) rows.push({ label: `Harga · ${rm}`, mine: text(line.unit_price), saved: text(before.unit_price) });
+    for (const [key, line] of b.keyed) {
+        if (!a.keyed.has(key)) rows.push({ label: `Material dihapus · ${rmName(line.rm_slug)}${suffix(key)}`, mine: "-", saved: text(line.ordered_qty) });
     }
-    for (const [rm, line] of savedLines) {
-        if (!mineLines.has(rm)) rows.push({ label: `Material dihapus · ${rm}`, mine: "-", saved: text(line.ordered_qty) });
-    }
-    for (const [field, label] of [["charges", "Jumlah biaya"], ["payment_terms", "Jumlah termin"]] as const) {
-        const a = (mine[field] ?? []).length;
-        const b = (saved[field] ?? []).length;
-        if (a !== b) rows.push({ label, mine: String(a), saved: String(b) });
-    }
+    a.unkeyed.forEach((line, index) => rows.push({ label: `Baris baru ${index + 1} ditambahkan`, mine: text(line.ordered_qty), saved: "-" }));
+
+    const charges = [mine.charges ?? [], saved.charges ?? []] as const;
+    for (let i = 0; i < Math.max(charges[0].length, charges[1].length); i++) push(`Biaya ${i + 1}`, chargeText(charges[0][i]), chargeText(charges[1][i]));
+    const terms = [mine.payment_terms ?? [], saved.payment_terms ?? []] as const;
+    for (let i = 0; i < Math.max(terms[0].length, terms[1].length); i++) push(`Termin ${i + 1}`, termText(terms[0][i]), termText(terms[1][i]));
     return rows;
 }

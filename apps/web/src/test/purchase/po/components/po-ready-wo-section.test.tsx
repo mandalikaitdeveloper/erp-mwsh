@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { PERMISSIONS } from "@/shared/permissions";
 
 const readyMock = vi.fn();
@@ -17,9 +17,9 @@ vi.mock("@/features/purchase/po/candidates/use.candidates", () => ({
     useReadyWorkOrders: (query: unknown) => { readyMock(query); return { ...readyState, refetch: refetchMock }; },
 }));
 vi.mock("@/features/purchase/po/candidates/components/rm-supplier-compare-dialog", () => ({
-    RmSupplierCompareDialog: (props: { open: boolean; rmSlug: string | null; scope?: string; workOrderId?: number; workOrderVersion?: number; defaultQty: number; remainingQty?: number; month?: number; year?: number; onAdded?: (po: unknown) => void }) =>
+    RmSupplierCompareDialog: (props: { open: boolean; refreshing?: boolean; rmSlug: string | null; scope?: string; workOrderId?: number; workOrderVersion?: number; defaultQty: number; remainingQty?: number; month?: number; year?: number; onAdded?: (po: unknown) => void }) =>
         props.open ? (
-            <div role="dialog" aria-label="Bandingkan Supplier" data-props={JSON.stringify({ rm: props.rmSlug, scope: props.scope, wo: props.workOrderId, version: props.workOrderVersion, qty: props.defaultQty, remaining: props.remainingQty, month: props.month, year: props.year })}>
+            <div role="dialog" aria-label="Bandingkan Supplier" data-props={JSON.stringify({ refreshing: props.refreshing, rm: props.rmSlug, scope: props.scope, wo: props.workOrderId, version: props.workOrderVersion, qty: props.defaultQty, remaining: props.remainingQty, month: props.month, year: props.year })}>
                 <button onClick={() => props.onAdded?.({ slug: "po-new", category: props.scope })}>Tambahkan stub</button>
             </div>
         ) : null,
@@ -113,6 +113,66 @@ describe("WO paging on the server", () => {
         fireEvent.click(screen.getByRole("button", { name: /November|Pilih bulan|Oktober/i }));
         fireEvent.click(screen.getByRole("button", { name: /^Mei$|^Mei / }));
         expect(patch).toHaveBeenCalledWith(expect.objectContaining({ wo_month: 5, wo_page: undefined }));
+    });
+});
+
+describe("WO search follows the URL (Back button)", () => {
+    const ui = (search: Record<string, unknown>) => <ReadyWorkOrderSection search={search as never} onPatch={patch} onDraftReady={draftReady} />;
+
+    test("an external URL value replaces the text, also while a typed edit waits for its debounce, and the stale edit is not written back", () => {
+        vi.useFakeTimers();
+        try {
+            const view = render(ui({ wo_search: "kertas", wo_page: 3 }));
+            const input = screen.getByLabelText("Cari material WO") as HTMLInputElement;
+            fireEvent.change(input, { target: { value: "kertas lem" } });
+            view.rerender(ui({ wo_search: "bergamot" }));
+            expect(input.value).toBe("bergamot");
+            act(() => { vi.advanceTimersByTime(1500); });
+            expect(patch).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    test("a typed edit commits once, clears an empty text, and resets the WO page", () => {
+        vi.useFakeTimers();
+        try {
+            render(ui({ wo_search: "kertas", wo_page: 3 }));
+            fireEvent.change(screen.getByLabelText("Cari material WO"), { target: { value: "" } });
+            act(() => { vi.advanceTimersByTime(1500); });
+            expect(patch).toHaveBeenCalledTimes(1);
+            expect(patch).toHaveBeenCalledWith({ wo_search: undefined, wo_page: undefined });
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+});
+
+describe("allocation conflict: the choice follows the refreshed row", () => {
+    test("the dialog gets the new remaining quantity and WO version after a refresh", () => {
+        const view = renderSection();
+        fireEvent.click(screen.getByRole("button", { name: "Pilih supplier" }));
+        readyState = { data: page([wo({ remaining_qty: 30, work_order_version: 4 })]), isLoading: false, isError: false, isFetching: true };
+        view.rerender(<ReadyWorkOrderSection search={{} as never} onPatch={patch} onDraftReady={draftReady} />);
+        const props = JSON.parse(screen.getByRole("dialog", { name: "Bandingkan Supplier" }).getAttribute("data-props") ?? "{}");
+        expect(props).toMatchObject({ remaining: 30, version: 4, qty: 30, refreshing: true });
+    });
+
+    test("a WO that is no longer eligible closes the choice and says so", () => {
+        const view = renderSection();
+        fireEvent.click(screen.getByRole("button", { name: "Pilih supplier" }));
+        readyState = { data: page([]), isLoading: false, isError: false, isFetching: false };
+        view.rerender(<ReadyWorkOrderSection search={{} as never} onPatch={patch} onDraftReady={draftReady} />);
+        expect(screen.queryByRole("dialog", { name: "Bandingkan Supplier" })).toBeNull();
+        expect(screen.getByText("WO ini tidak lagi tersedia untuk dibeli. Pilih WO lain.")).toBeDefined();
+    });
+
+    test("while the list still loads, a missing row is not yet a verdict", () => {
+        const view = renderSection();
+        fireEvent.click(screen.getByRole("button", { name: "Pilih supplier" }));
+        readyState = { data: page([]), isLoading: false, isError: false, isFetching: true };
+        view.rerender(<ReadyWorkOrderSection search={{} as never} onPatch={patch} onDraftReady={draftReady} />);
+        expect(screen.queryByText(/tidak lagi tersedia/)).toBeNull();
     });
 });
 

@@ -12,10 +12,12 @@ import {
     useRmCandidateSuppliers,
 } from "@/features/purchase/po/candidates/use.candidates";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
+import { purchasePoKeys } from "@/features/purchase/po/po.queries";
+import { ApiClientError } from "@/lib/api";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { fullDraftPoFixture } from "@/test/purchase/po/fixtures";
 
-vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
+vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), apiFetch: vi.fn() }));
 const apiFetchMock = vi.mocked(apiFetch);
 // Each test queues its own responses; a leftover queued value must not leak into the next test.
 beforeEach(() => apiFetchMock.mockReset());
@@ -66,6 +68,42 @@ describe("category-scoped candidate hooks", () => {
         expect(keyOf(1)).toBe(keyOf(0));
         await result.current.mutateAsync({ rmSlug: "rm-a", body });
         expect(keyOf(2)).not.toBe(keyOf(1));
+    });
+});
+
+describe("add-to-draft conflicts refresh what the buyer confirmed against", () => {
+    const body = { supplier_slug: "sup-a", qty: 1, unit_price: 1000, currency: "IDR" as const, work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026 };
+    const seeded = () => {
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        qc.setQueryData(candidatesKeys.ready({ page: 1, take: 25 }), { items: [] });
+        qc.setQueryData(candidatesKeys.suppliers("FRAGRANCE", "rm-a"), { suppliers: [] });
+        qc.setQueryData(purchasePoKeys.list({}), { items: [] });
+        const client = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+        return { qc, client };
+    };
+
+    test.each([
+        ["a stale Work Order version (409)", new ApiClientError(409, "Versi WO berubah", { code: "STALE_RM_WORK_ORDER" })],
+        ["an allocation overflow", new ApiClientError(422, "Qty melebihi sisa", { code: "WORK_ORDER_ALLOCATION_OVERFLOW" })],
+    ])("%s marks the WO rows and supplier quotes stale, and leaves the PO lists alone", async (_, error) => {
+        const { qc, client } = seeded();
+        apiFetchMock.mockRejectedValueOnce(error);
+        const { result } = renderHook(() => useActionAddRmCandidateToPo("FRAGRANCE", true), { wrapper: client });
+        await result.current.mutateAsync({ rmSlug: "rm-a", body }).catch(() => undefined);
+        await waitFor(() => expect(qc.getQueryState(candidatesKeys.ready({ page: 1, take: 25 }))?.isInvalidated).toBe(true));
+        expect(qc.getQueryState(candidatesKeys.suppliers("FRAGRANCE", "rm-a"))?.isInvalidated).toBe(true);
+        expect(qc.getQueryState(purchasePoKeys.list({}))?.isInvalidated).toBe(false);
+    });
+
+    test("another failure refreshes nothing and keeps the key for a retry", async () => {
+        const { qc, client } = seeded();
+        apiFetchMock.mockRejectedValueOnce(new ApiClientError(500, "Gagal")).mockResolvedValueOnce({ ...fullDraftPoFixture, category: "FRAGRANCE" });
+        const { result } = renderHook(() => useActionAddRmCandidateToPo("FRAGRANCE", true), { wrapper: client });
+        await result.current.mutateAsync({ rmSlug: "rm-a", body }).catch(() => undefined);
+        expect(qc.getQueryState(candidatesKeys.ready({ page: 1, take: 25 }))?.isInvalidated).toBe(false);
+        await result.current.mutateAsync({ rmSlug: "rm-a", body });
+        const keyOf = (call: number) => (apiFetchMock.mock.calls[call]?.[1] as { json: { idempotency_key: string } }).json.idempotency_key;
+        expect(keyOf(1)).toBe(keyOf(0));
     });
 });
 

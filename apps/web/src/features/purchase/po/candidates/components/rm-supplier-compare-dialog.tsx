@@ -68,6 +68,8 @@ export type RmSupplierCompareDialogProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onAdded?: (po: ResponsePurchaseOrderDTO) => void; // the persisted draft, to open it
+    /** The caller is reloading the WO row; the old confirmation cannot be sent meanwhile. */
+    refreshing?: boolean;
     createPerm?: PermissionKey;
     /** Preferred supplier price from the candidate row; shown in the Work Order panel. */
     estimate?: { unit_price: number; currency: SupplierCurrencyDTO; supplier_name: string; lockedRate: ResponsePurchaseRmCandidateLockedRateDTO };
@@ -89,14 +91,14 @@ export function RmSupplierCompareDialog({
     uom = null,
     month = 8,
     year = 2026,
-    open, onOpenChange, onAdded,
+    open, onOpenChange, onAdded, refreshing = false,
     createPerm = poPermission(scope, "write"),
     estimate,
 }: RmSupplierCompareDialogProps) {
     const { has } = usePermissions();
     const canCreate = has(createPerm);
     const canReadPo = has(poPermission(scope, "read"));
-    const { data, isLoading, isError, refetch } = useRmCandidateSuppliers(
+    const { data, isLoading, isError, isFetching: quotesRefreshing, refetch } = useRmCandidateSuppliers(
         scope,
         workOrderStatus === "DRAFT" ? null : rmSlug,
     );
@@ -105,6 +107,9 @@ export function RmSupplierCompareDialog({
     const setNotification = useSetAtom(setNotificationAtom);
     const [qty, setQty] = useState(defaultQty);
     const [pendingSupplier, setPendingSupplier] = useState<string | null>(null);
+    // After a conflict the quotes and the WO row are reloading; the buyer reviews them and confirms again by hand.
+    const [conflicted, setConflicted] = useState(false);
+    const confirmationBlocked = refreshing || (conflicted && quotesRefreshing);
     // Typed rate per foreign currency; absent = default (N6).
     const [typedRates, setTypedRates] = useState<Partial<Record<SupplierCurrencyDTO, TypedCandidateRate>>>({});
     const [openedAt, setOpenedAt] = useState(() => new Date());
@@ -123,6 +128,7 @@ export function RmSupplierCompareDialog({
     }, [rmSlug, defaultQty]);
     useEffect(() => {
         if (open) setOpenedAt(new Date());
+        else setConflicted(false);
     }, [open]);
 
     const sortedSuppliers = data ? [...data.suppliers].sort((a, b) => a.unit_price - b.unit_price) : [];
@@ -170,6 +176,7 @@ export function RmSupplierCompareDialog({
             onOpenChange(false);
             onAdded?.(po);
         } catch (error) {
+            if (error instanceof ApiClientError && (error.status === 409 || apiErrorCode(error) === "WORK_ORDER_ALLOCATION_OVERFLOW")) setConflicted(true);
             setError({
                 message:
                     error instanceof ApiClientError
@@ -271,6 +278,11 @@ export function RmSupplierCompareDialog({
                                     />
                                     <span className="text-xs font-semibold text-muted-foreground">{data.uom ?? ""}</span>
                                 </div>
+                                {conflicted && (
+                                    <p role="status" className="text-xs text-warning">
+                                        Data WO atau harga supplier berubah. Tinjau data terbaru lalu konfirmasi lagi.
+                                    </p>
+                                )}
                                 {activePo && (
                                     <p className="text-xs text-warning">
                                         RM ini sudah ada di {activePo.po_number ?? activePo.slug ?? "PO kategori lain"} ({activePo.status}) bulan ini. Satu RM hanya boleh di satu PO Work Order per bulan (BR-1).{" "}
@@ -371,6 +383,7 @@ export function RmSupplierCompareDialog({
                                                                 aria-label={`Tambah ke PO ${supplier.supplier_name}`}
                                                                 disabled={
                                                                     pendingSupplier === supplier.supplier_slug ||
+                                                                    confirmationBlocked ||
                                                                     qty <= 0 ||
                                                                     overRemaining ||
                                                                     blockedByActivePo(supplier.supplier_slug) ||

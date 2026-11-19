@@ -25,7 +25,7 @@ export const Route = createFileRoute("/(application)/purchase/po/")({
         const tab = purchaseOrderListTab(deps.search);
         const lineTab = tab === "open" || tab === "received" || tab === "cancelled";
         if (lineTab && readPurchaseOrderViewMode(user.id) === "item") return undefined;
-        return context.queryClient.prefetchInfiniteQuery(poQueries.feed(purchaseOrderFeedQuery(deps.search)));
+        return context.queryClient.infiniteQuery({ ...poQueries.feed(purchaseOrderFeedQuery(deps.search)), staleTime: "static" });
     },
     pendingComponent: PurchaseOrderRoutePending,
     errorComponent: PurchaseOrderRouteError,

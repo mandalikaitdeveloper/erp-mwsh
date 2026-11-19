@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { PoWizardSummary } from "@/features/purchase/po/components/form/po-wizard-summary";
+import { PoWizardSummaryStep } from "@/features/purchase/po/components/form/po-wizard-summary-step";
 import { PoUnsavedReview } from "@/features/purchase/po/components/form/po-unsaved-review";
 import type { PurchaseOrderFormValues } from "@/features/purchase/po/components/form/po.form.schema";
 
@@ -39,6 +40,22 @@ describe("PoWizardSummary (read-only)", () => {
         expect(baseProps.onEditStep.mock.calls.map(([step]) => step)).toEqual(["supplier", "material", "charges"]);
     });
 
+    test("formats dates, quantities and money with the shared formatters", () => {
+        render(<PoWizardSummary {...baseProps} values={{ ...values, items: [{ ...values.items[0]!, ordered_qty: "1250.5", unit_price: "1000" }] } as PurchaseOrderFormValues} />);
+        expect(screen.getByText(/Qty 1\.250,5/)).toBeDefined();
+        expect(screen.getByText(/Harga Rp1\.000/)).toBeDefined();
+        expect(screen.getByText("19 Nov 2026")).toBeDefined();
+        expect(screen.getByText(/Ongkir: Rp500/)).toBeDefined();
+    });
+
+    test("labels the server gaps as the last save, apart from the current form issues", () => {
+        render(<PoWizardSummary {...baseProps} issues={[{ path: "items.0.unit_price", message: "Harga Satuan wajib diisi" }]} serverMissing={["destination_warehouse"]} />);
+        expect(screen.getByText("Menurut penyimpanan terakhir")).toBeDefined();
+        const server = within(screen.getByRole("list", { name: "Menurut penyimpanan terakhir" }));
+        expect(server.getByRole("button", { name: "Gudang tujuan wajib dipilih" })).toBeDefined();
+        expect(within(screen.getByRole("list", { name: "Yang perlu diperbaiki" })).queryByText("Gudang tujuan wajib dipilih")).toBeNull();
+    });
+
     test("shows the WO reference of a line", () => {
         render(<PoWizardSummary {...baseProps} />);
         expect(screen.getByText(/WO #7/)).toBeDefined();
@@ -56,6 +73,7 @@ describe("PoWizardSummary (read-only)", () => {
         render(<PoWizardSummary {...baseProps} serverMissing={["destination_warehouse"]} />);
         fireEvent.click(screen.getByRole("button", { name: "Gudang tujuan wajib dipilih" }));
         expect(baseProps.onEditStep).toHaveBeenLastCalledWith("supplier");
+        expect(screen.queryByRole("list", { name: "Yang perlu diperbaiki" })).toBeNull();
     });
 });
 
@@ -84,5 +102,21 @@ describe("PoUnsavedReview", () => {
     test("shows nothing when nothing differs", () => {
         const { container } = render(<PoUnsavedReview differences={[]} onKeepMine={vi.fn()} onDiscard={vi.fn()} />);
         expect(container.textContent).toBe("");
+    });
+});
+
+describe("PoWizardSummaryStep", () => {
+    const initial = { destination_warehouse: { slug: "wh-saved", name: "Gudang Lama" }, completeness_missing: ["destination_warehouse", "payment_terms"] } as never;
+    const props = { initial, supplierLabel: "SUP-A", warehouseOptions: [], rmLabels: {}, totals: baseProps.totals, onEditStep: vi.fn() };
+
+    test("a cleared warehouse shows no saved name and keeps its saved gap; a chosen one shows the saved name and drops the gap", () => {
+        const { rerender } = render(<PoWizardSummaryStep {...props} values={{ ...values, destination_warehouse_slug: "" } as PurchaseOrderFormValues} />);
+        expect(screen.queryByText("Gudang Lama")).toBeNull();
+        expect(screen.getByRole("button", { name: "Gudang tujuan wajib dipilih" })).toBeDefined();
+        rerender(<PoWizardSummaryStep {...props} values={{ ...values, destination_warehouse_slug: "wh-saved" } as PurchaseOrderFormValues} />);
+        expect(screen.getByText("Gudang Lama")).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Gudang tujuan wajib dipilih" })).toBeNull();
+        // payment terms are answered by the form (one term), so that gap is gone too
+        expect(screen.queryByRole("button", { name: "Termin pembayaran wajib diisi" })).toBeNull();
     });
 });

@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
@@ -6,13 +6,12 @@ import { MonthPicker } from "@/components/ui/form/month-picker";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
+import { useDebouncedUrlInput } from "@/shared/hooks";
 import { formatQuantity } from "@/lib/utils";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
-import type { ResponsePurchaseReadyWorkOrderDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { readyWorkOrderQuery } from "../../po-list-tabs";
 import type { PurchaseOrderListSearchDTO } from "../../po-list.schema";
-import { useCommittedSearch } from "../../use.po-list-search";
 import { candidateSourceLabel } from "../candidates.source";
 import { useReadyWorkOrders } from "../use.candidates";
 import { RmSupplierCompareDialog } from "./rm-supplier-compare-dialog";
@@ -30,19 +29,29 @@ export function ReadyWorkOrderSection({ search, onPatch, onDraftReady }: {
 }) {
     const { hasAll } = usePermissions();
     const query = readyWorkOrderQuery(search);
-    const { data, isLoading, isError, refetch } = useReadyWorkOrders(query);
-    const [selected, setSelected] = useState<ResponsePurchaseReadyWorkOrderDTO | null>(null);
+    const { data, isLoading, isError, isFetching, refetch } = useReadyWorkOrders(query);
+    // The choice is the row's identity, not a copy: after an allocation conflict the dialog follows the refreshed row.
+    const [choice, setChoice] = useState<{ workOrderId: number; rmSlug: string } | null>(null);
+    const [gone, setGone] = useState(false);
     const commitSearch = useCallback(
-        (value: string | undefined) => onPatch({ wo_search: value, wo_page: undefined }),
+        (value: string) => onPatch({ wo_search: value || undefined, wo_page: undefined }),
         [onPatch],
     );
-    const [text, setText] = useCommittedSearch(search.wo_search, commitSearch);
+    const { value: text, setValue: setText } = useDebouncedUrlInput(search.wo_search ?? "", commitSearch);
 
     const now = new Date();
     const period = search.wo_month !== undefined && search.wo_year !== undefined
         ? { month: Number(search.wo_month), year: Number(search.wo_year) }
         : { month: now.getMonth() + 1, year: now.getFullYear() };
     const rows = data?.items ?? [];
+    const selected = choice === null ? null : rows.find((row) => row.work_order_id === choice.workOrderId && row.rm_slug === choice.rmSlug) ?? null;
+    // A row that is not in a settled list is no longer eligible: no confirmation may use it.
+    useEffect(() => {
+        if (choice !== null && selected === null && data !== undefined && !isFetching) {
+            setChoice(null);
+            setGone(true);
+        }
+    }, [choice, selected, data, isFetching]);
     const pageCount = data === undefined ? 1 : Math.max(1, Math.ceil(data.total / data.take));
     const page = data?.page ?? query.page ?? 1;
 
@@ -77,6 +86,7 @@ export function ReadyWorkOrderSection({ search, onPatch, onDraftReady }: {
                 </div>
             </div>
 
+            {gone && <p role="status" className="text-xs text-warning">WO ini tidak lagi tersedia untuk dibeli. Pilih WO lain.</p>}
             {isLoading && <TableSkeleton />}
             {isError && (
                 <div role="alert" className="flex flex-col items-center gap-3 py-10 text-center">
@@ -120,7 +130,7 @@ export function ReadyWorkOrderSection({ search, onPatch, onDraftReady }: {
                                         <TableCell className="text-right font-bold">{formatQuantity(row.remaining_qty)}{unit}</TableCell>
                                         <TableCell className="text-right">
                                             {canDraft && (
-                                                <Button size="sm" variant="outline" onClick={() => setSelected(row)}>Pilih supplier</Button>
+                                                <Button size="sm" variant="outline" onClick={() => { setGone(false); setChoice({ workOrderId: row.work_order_id, rmSlug: row.rm_slug }); }}>Pilih supplier</Button>
                                             )}
                                         </TableCell>
                                     </TableRow>
@@ -150,9 +160,10 @@ export function ReadyWorkOrderSection({ search, onPatch, onDraftReady }: {
                 uom={selected?.uom}
                 month={selected?.month}
                 year={selected?.year}
+                refreshing={isFetching}
                 open={selected !== null}
-                onOpenChange={(open) => { if (!open) setSelected(null); }}
-                onAdded={(po) => { setSelected(null); onDraftReady(po); }}
+                onOpenChange={(open) => { if (!open) setChoice(null); }}
+                onAdded={(po) => { setChoice(null); onDraftReady(po); }}
             />
         </section>
     );

@@ -36,6 +36,60 @@ describe("diffDraftValues (unsaved edits kept for review)", () => {
         const mine = base({ items: [], charges: [{ label: "Ongkir", charge_type: "FIXED", percent_value: "", fixed_amount: "100", category_slug: "ongkir" }] } as Partial<PurchaseOrderFormValues>);
         const diff = diffDraftValues(mine, base());
         expect(diff).toContainEqual({ label: "Material dihapus · kertas", mine: "-", saved: "10" });
-        expect(diff).toContainEqual({ label: "Jumlah biaya", mine: "1", saved: "0" });
+        expect(diff).toContainEqual({ label: "Biaya 1", mine: "Ongkir · FIXED · 100 · ongkir", saved: "-" });
+    });
+});
+
+describe("diffDraftValues never loses an edited value silently", () => {
+    const line = (over: Record<string, unknown> = {}) => ({ rm_slug: "kertas", ordered_qty: "10", manual_qty: "0", unit_price: "1000", sync_master_price: false, allocations: [], ...over });
+    const charge = (over: Record<string, unknown> = {}) => ({ label: "Ongkir", charge_type: "FIXED", percent_value: "", fixed_amount: "100", category_slug: "ongkir", ...over });
+    const term = (over: Record<string, unknown> = {}) => ({ percent_of_total: "100", due_date: "2026-12-15", ...over });
+    const withBase = (over: Partial<PurchaseOrderFormValues> = {}) => base({ charges: [charge()], payment_terms: [term()], exchange_rate_date: "2026-11-01", exchange_rate: "16000", no_additional_charges: false, vat_exempt: false, ...over } as Partial<PurchaseOrderFormValues>);
+
+    test.each([
+        ["a charge amount at the same count", { charges: [charge({ fixed_amount: "250" })] }],
+        ["a charge label", { charges: [charge({ label: "Bongkar" })] }],
+        ["a charge category", { charges: [charge({ category_slug: "asuransi" })] }],
+        ["a term percent", { payment_terms: [term({ percent_of_total: "50" })] }],
+        ["a term due date", { payment_terms: [term({ due_date: "2027-01-10" })] }],
+        ["the rate date", { exchange_rate_date: "2026-11-05" }],
+        ["the rate", { exchange_rate: "16500" }],
+        ["the no-charges flag", { no_additional_charges: true }],
+        ["the VAT-exempt flag", { vat_exempt: true }],
+        ["a line manual quantity", { items: [line({ manual_qty: "3" })] }],
+        ["a line reason", { items: [line({ manual_reason: "Stok menipis" })] }],
+        ["a line override reason", { items: [line({ override_reason: "Harga promo" })] }],
+        ["a line delivery date", { items: [line({ expected_delivery_date: "2026-12-01" })] }],
+        ["a line note", { items: [line({ notes: "Fragile" })] }],
+        ["the master price sync flag", { items: [line({ sync_master_price: true })] }],
+        ["a WO allocation", { items: [line({ allocations: [{ work_order_id: 7, allocated_qty: "10" }] })] }],
+    ] as const)("reports %s", (_, change) => {
+        const diff = diffDraftValues(withBase(change as Partial<PurchaseOrderFormValues>), withBase());
+        expect(diff.length).toBeGreaterThan(0);
+    });
+
+    test("names the changed charge and term by its position, with both sides readable", () => {
+        const diff = diffDraftValues(withBase({ charges: [charge({ fixed_amount: "250" })] } as Partial<PurchaseOrderFormValues>), withBase());
+        expect(diff).toEqual([{ label: "Biaya 1", mine: "Ongkir · FIXED · 250 · ongkir", saved: "Ongkir · FIXED · 100 · ongkir" }]);
+    });
+
+    test("tells apart several lines that share an empty or repeated material key", () => {
+        const mine = base({ items: [line({ rm_slug: "", ordered_qty: "1" }), line({ rm_slug: "", ordered_qty: "2" }), line({ rm_slug: "kertas", ordered_qty: "11" }), line({ rm_slug: "kertas", ordered_qty: "12" })] } as Partial<PurchaseOrderFormValues>);
+        const saved = base({ items: [line({ rm_slug: "kertas", ordered_qty: "10" }), line({ rm_slug: "kertas", ordered_qty: "10" })] } as Partial<PurchaseOrderFormValues>);
+        const labels = diffDraftValues(mine, saved).map((row) => row.label);
+        expect(labels).toContain("Qty Pesan · kertas (1)");
+        expect(labels).toContain("Qty Pesan · kertas (2)");
+        expect(labels).toContain("Baris baru 1 ditambahkan");
+        expect(labels).toContain("Baris baru 2 ditambahkan");
+    });
+
+    test("uses readable labels for supplier, warehouse and material when given", () => {
+        const labels = { supplier: { "sup-a": "SUP-A - Supplier A", "sup-b": "SUP-B - Supplier B" }, warehouse: { "wh-1": "Gudang RM" }, rm: { kertas: "Kertas A4", lem: "Lem" } };
+        const mine = base({ supplier_slug: "sup-b", destination_warehouse_slug: "", items: [line({ rm_slug: "lem", ordered_qty: "5" })] } as Partial<PurchaseOrderFormValues>);
+        const diff = diffDraftValues(mine, base(), labels);
+        expect(diff).toContainEqual({ label: "Supplier", mine: "SUP-B - Supplier B", saved: "SUP-A - Supplier A" });
+        expect(diff).toContainEqual({ label: "Gudang Tujuan", mine: "-", saved: "Gudang RM" });
+        expect(diff).toContainEqual({ label: "Material ditambahkan · Lem", mine: "5", saved: "-" });
+        expect(diff).toContainEqual({ label: "Material dihapus · Kertas A4", mine: "-", saved: "10" });
     });
 });

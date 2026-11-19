@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "../po-permissions";
@@ -22,7 +22,7 @@ import {
 import { candidatesKeys, candidatesQueries } from "./candidates.queries";
 import { purchasePoKeys } from "../po.queries";
 import * as candidatesService from "./candidates.service";
-import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { PURCHASE_ORDER_ERROR_CODE, type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type {
     QueryPurchaseReadyWorkOrderDTO,
     RequestPurchaseRmCandidateApproveDTO,
@@ -85,6 +85,13 @@ export function useActionAddRmCandidateToPo(scope: PurchaseOrderCategoryDTO, ope
                 queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" }),
                 queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" }),
             ]);
+        },
+        // The WO version, its remaining quantity, and the quotes the buyer confirmed against are all stale after
+        // these conflicts. Refresh them (WO rows and supplier quotes share the candidates root); the PO lists did not change.
+        onError: (error) => {
+            if (error.status === 409 || apiErrorCode(error) === PURCHASE_ORDER_ERROR_CODE.WORK_ORDER_ALLOCATION_OVERFLOW) {
+                void queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" });
+            }
         },
     });
 }

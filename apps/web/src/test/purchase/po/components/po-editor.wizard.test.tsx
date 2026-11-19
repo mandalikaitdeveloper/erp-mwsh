@@ -259,4 +259,23 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
         const [, body] = replaceDraftMock.mock.calls[1] as [string, { expected_version: number; notes: string }];
         expect(body).toMatchObject({ expected_version: 2, notes: "Catatan saya" });
     });
+
+    test("a stale reload keeps a flag-only edit for review too (same counts, no typed text)", async () => {
+        detailMock.mockResolvedValue(draft({ version: 2 }));
+        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah"));
+        render(<Harness initial={draft()} start="charges" />, { wrapper });
+        fireEvent.click(screen.getByRole("switch", { name: "Non-PPN" }));
+        fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Simpan Draf" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
+        const review = await screen.findByRole("region", { name: "Perubahan Anda yang belum tersimpan" });
+        expect(review.textContent).toContain("Non-PPN");
+        expect(review.textContent).toContain("Anda: Ya");
+    });
+
+    test("the summary shows the saved warehouse name while that warehouse stays chosen", () => {
+        render(<Harness initial={draft({ destination_warehouse: { slug: "wh-saved", name: "Gudang Lama" } })} start="summary" />, { wrapper });
+        const region = screen.getByRole("region", { name: "Ringkasan Supplier dan Tujuan" });
+        expect(region.textContent).toContain("Gudang Lama");
+    });
 });

@@ -2,7 +2,9 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { WIZARD_STEPS, type PurchaseOrderWizardStep } from "./po-wizard-steps";
 
-export function PoWizardStepper({ step }: { step: PurchaseOrderWizardStep }) {
+type PoWizardStepperProps = { step: PurchaseOrderWizardStep };
+
+export function PoWizardStepper({ step }: PoWizardStepperProps) {
     return (
         <nav aria-label="Langkah draf PO">
             <ol className="flex flex-wrap gap-x-5 gap-y-2 border-b border-border pb-3">
@@ -22,7 +24,7 @@ export function PoWizardStepper({ step }: { step: PurchaseOrderWizardStep }) {
 }
 
 /** Kembali and Lanjut move between steps. Only the summary saves, so Enter in a field never saves by accident. */
-export function PoWizardFooter({ step, onBack, onNext, saveLabel, pending, blocked = false }: {
+type PoWizardFooterProps = {
     step: PurchaseOrderWizardStep;
     onBack: () => void;
     onNext: () => void;
@@ -30,7 +32,9 @@ export function PoWizardFooter({ step, onBack, onNext, saveLabel, pending, block
     pending: boolean;
     /** True while a stale-version notice waits for a reload. */
     blocked?: boolean;
-}) {
+};
+
+export function PoWizardFooter({ step, onBack, onNext, saveLabel, pending, blocked = false }: PoWizardFooterProps) {
     return (
         <div className="flex items-center justify-between gap-2">
             <Button type="button" variant="outline" onClick={onBack}>Kembali</Button>

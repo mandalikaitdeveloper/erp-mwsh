@@ -1,3 +1,5 @@
+import type { PurchaseOrderFormValues as FormValues } from "./po.form.schema";
+
 /** The four steps of the draft wizard (DS-F05). One form state spans all of them. */
 export const WIZARD_STEPS = [
     { id: "supplier", label: "Supplier dan Tujuan" },
@@ -45,4 +47,20 @@ export function wizardStepForIncompleteKey(key: string): PurchaseOrderWizardStep
     if (HEADER_KEYS.has(key)) return "supplier";
     if (CHARGE_KEYS.has(key)) return "charges";
     return "summary";
+}
+
+/**
+ * The completeness gaps of the last save that the current form values still have. A gap the buyer has since answered
+ * is dropped, so the summary does not repeat what is fixed. A key the form cannot answer itself stays.
+ */
+export function serverGapsStillOpen(keys: readonly string[], values: FormValues): string[] {
+    const answered: Record<string, boolean> = {
+        supplier: Boolean(values.supplier_slug),
+        destination_warehouse: Boolean(values.destination_warehouse_slug),
+        expected_delivery_date: Boolean(values.expected_delivery_date),
+        payment_terms: (values.payment_terms ?? []).length > 0,
+        charges: values.no_additional_charges === true || (values.charges ?? []).length > 0,
+        vat: values.vat_exempt === true || (values.charges ?? []).some((charge) => charge.treatment === "INPUT_VAT"),
+    };
+    return [...new Set(keys)].filter((key) => answered[key] !== true);
 }

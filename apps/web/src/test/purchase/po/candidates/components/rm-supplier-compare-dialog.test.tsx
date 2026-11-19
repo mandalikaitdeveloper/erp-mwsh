@@ -201,6 +201,46 @@ describe("RmSupplierCompareDialog", () => {
         await waitFor(() => expect(getDefaultStore().get(errorAtom)?.message).toContain("melebihi sisa Work Order"));
     });
 
+    test("a stale Work Order conflict refreshes the quotes and blocks Tambah ke PO until they are fresh, then needs a new click", async () => {
+        const { ApiClientError } = await import("@/lib/api");
+        let supplierCalls = 0;
+        let releaseRefresh: (() => void) | undefined;
+        const quote = (price: number) => ({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: price, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }] });
+        apiFetchMock.mockImplementation((path) => {
+            if (path === "/purchase/po/candidates/general/local/rm-a/suppliers") {
+                supplierCalls += 1;
+                if (supplierCalls === 1) return Promise.resolve(quote(1000));
+                return new Promise((resolve) => { releaseRefresh = () => resolve(quote(1200)); });
+            }
+            if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
+            if (path === "/purchase/po/candidates/general/local/rm-a/add-to-draft") {
+                return Promise.reject(new ApiClientError(409, "Versi WO berubah", { success: false, code: "STALE_RM_WORK_ORDER" }));
+            }
+            return Promise.reject(new Error(`Unexpected request: ${path}`));
+        });
+        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} remainingQty={10} workOrderId={7} workOrderVersion={1} month={11} year={2026} open onOpenChange={() => {}} />, { wrapper });
+
+        fireEvent.click(await screen.findByRole("button", { name: /tambah ke po/i }));
+
+        expect(await screen.findByText(/Data WO atau harga supplier berubah/)).toBeDefined();
+        await waitFor(() => expect(supplierCalls).toBe(2));
+        // While the refreshed quotes load, the old confirmation cannot be sent again.
+        expect((screen.getByRole("button", { name: /tambah ke po/i }) as HTMLButtonElement).disabled).toBe(true);
+        expect(addCalls()).toHaveLength(1);
+
+        releaseRefresh?.();
+        await waitFor(() => expect((screen.getByRole("button", { name: /tambah ke po/i }) as HTMLButtonElement).disabled).toBe(false));
+        // Nothing was re-sent on its own: the buyer confirms again, explicitly.
+        expect(addCalls()).toHaveLength(1);
+    });
+
+    test("the Work Order refresh from the page also blocks Tambah ke PO", async () => {
+        mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true }]);
+        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} remainingQty={10} workOrderId={7} workOrderVersion={1} month={11} year={2026} refreshing open onOpenChange={() => {}} />, { wrapper });
+        const button = await screen.findByRole("button", { name: /tambah ke po/i });
+        expect((button as HTMLButtonElement).disabled).toBe(true);
+    });
+
     test("links the created draft when the user can read POs", async () => {
         grantedPermissions = new Set([PERMISSIONS.purchase.fragranceWrite, PERMISSIONS.purchase.fragranceRead]);
         apiFetchMock.mockImplementation((path) => {

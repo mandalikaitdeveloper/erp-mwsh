@@ -48,3 +48,21 @@ describe("wizard steps (DS-F05)", () => {
         expect(wizardStepFromSearch(undefined)).toBe("supplier");
     });
 });
+
+import { serverGapsStillOpen } from "@/features/purchase/po/components/form/po-wizard-steps";
+import type { PurchaseOrderFormValues } from "@/features/purchase/po/components/form/po.form.schema";
+
+describe("serverGapsStillOpen: the last saved gaps that the current form still has", () => {
+    const form = (over: Partial<PurchaseOrderFormValues>) => ({ supplier_slug: "sup-a", destination_warehouse_slug: "", items: [], charges: [], payment_terms: [], ...over }) as PurchaseOrderFormValues;
+
+    test("a gap that the form now answers is dropped; one it does not answer stays", () => {
+        const keys = ["destination_warehouse", "expected_delivery_date", "payment_terms", "charges", "vat", "supplier"];
+        expect(serverGapsStillOpen(keys, form({ destination_warehouse_slug: "wh-1", expected_delivery_date: "2026-12-01", payment_terms: [{ percent_of_total: "100", due_date: "2026-12-15" }], no_additional_charges: true, vat_exempt: true })))
+            .toEqual([]);
+        expect(serverGapsStillOpen(keys, form({}))).toEqual(["destination_warehouse", "expected_delivery_date", "payment_terms", "charges", "vat"]);
+    });
+
+    test("a key the form cannot answer by itself stays until the server answers", () => {
+        expect(serverGapsStillOpen(["items[poi-1].manual_reason", "something_new"], form({}))).toEqual(["items[poi-1].manual_reason", "something_new"]);
+    });
+});

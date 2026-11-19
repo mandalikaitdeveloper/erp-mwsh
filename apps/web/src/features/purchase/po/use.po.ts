@@ -45,7 +45,7 @@ const invalidatePurchaseAndForecast = async (queryClient: ReturnType<typeof useQ
 
 /** Read the policy again, also when no screen observes it now: a stale revision must never be sent twice. */
 const refreshApprovalPolicy = (queryClient: ReturnType<typeof useQueryClient>): Promise<unknown> =>
-    queryClient.fetchQuery(poQueries.approvalPolicy()).catch(() => undefined);
+    queryClient.query(poQueries.approvalPolicy()).catch(() => undefined);
 
 /**
  * One idempotency key per dialog open for submit and approve (FS10, AC18). `keyFor(payloadId)` returns the same key

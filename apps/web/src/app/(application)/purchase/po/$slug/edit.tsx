@@ -17,7 +17,7 @@ export const Route = createFileRoute("/(application)/purchase/po/$slug/edit")({
     // The draft capability is checked on the page, once the PO shows its real category.
     beforeLoad: ({ context }) => requireAnyPurchaseOrderCapability(context.store, "read"),
     loader: ({ context, params }) => context.store.get(currentUserAtom)
-        ? context.queryClient.ensureQueryData(poQueries.detail(ParamPurchaseOrderSchema.parse(params).slug))
+        ? context.queryClient.query({ ...poQueries.detail(ParamPurchaseOrderSchema.parse(params).slug), staleTime: "static" })
         : undefined,
     errorComponent: PurchaseOrderRouteError,
     component: () => {

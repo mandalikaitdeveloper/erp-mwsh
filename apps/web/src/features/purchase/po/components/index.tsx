@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
@@ -97,11 +97,11 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
     const lineStatus = lineStatusOf(tab, search);
 
     // Infinite lists keep only filters and sort in the URL (FD04 mode 2): drop page and take from every patch.
-    const patchSearch = (patch: Partial<PurchaseOrderListSearchDTO>) => {
+    const patchSearch = useCallback((patch: Partial<PurchaseOrderListSearchDTO>) => {
         const next = withoutPaging(patch);
         if (onPatchSearch) onPatchSearch(next);
         else void navigate({ to: "/purchase/po", search: (current) => ({ ...current, ...next }) });
-    };
+    }, [onPatchSearch, navigate]);
 
     const queryPart = withoutWorkOrderKeys(scopedSearch);
     const draftTable = usePurchaseOrderTableState({ mode: "draft", searchValues: queryPart, onPatch: patchSearch });

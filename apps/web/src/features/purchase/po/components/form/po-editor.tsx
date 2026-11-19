@@ -39,7 +39,8 @@ import { createConflictMessage } from "./po-create-conflict";
 import { PoCorrectionProvider, itemPatchSetter } from "./po-correction-context";
 import { PoCorrectionPanel } from "./po-correction-panel";
 import { PoWizardFooter, PoWizardStepper } from "./po-wizard-chrome";
-import { PoWizardSummary } from "./po-wizard-summary";
+import { PoWizardSummaryStep } from "./po-wizard-summary-step";
+import { RmLabelsContext, toLabelMap } from "./po-rm-labels";
 import { PoUnsavedReview } from "./po-unsaved-review";
 import { diffDraftValues, type DraftDifference } from "./po-draft-diff";
 import { formSubtotal } from "./po-form-subtotal";
@@ -84,6 +85,7 @@ export function PurchaseOrderEditor({
     // `initial` prop but is bumped after a 409 reload so a resubmit does not
     // immediately go stale again with the prop's original value.
     const [knownVersion, setKnownVersion] = useState<number | undefined>(initial?.version);
+    const rmLabels = useRef(new Map((initial?.items ?? []).map((item) => [item.rm.slug, item.rm.name]))).current;
     const defaultValues = useMemo<PurchaseOrderFormValues>(() => buildDefaultValues(initial), [initial]);
 
     const form = useForm<PurchaseOrderFormValues>({
@@ -265,7 +267,7 @@ export function PurchaseOrderEditor({
             if (request !== reloadRequest.current) return;
             const mine = form.getValues();
             const saved = buildDefaultValues(fresh);
-            const differences = diffDraftValues(mine, saved);
+            const differences = diffDraftValues(mine, saved, { supplier: toLabelMap(supplierOptions), warehouse: toLabelMap(warehouseOptions), rm: Object.fromEntries(rmLabels) });
             form.reset(saved);
             setUnsaved(differences.length > 0 ? { mine, differences } : null);
             setKnownVersion(fresh.version);
@@ -290,10 +292,9 @@ export function PurchaseOrderEditor({
         return submitForm(event);
     };
     const summaryValues = form.getValues();
-    const summaryCheck = wizard?.step === "summary" ? PurchaseOrderFormSchema.safeParse(summaryValues) : null;
-    const rmLabels = Object.fromEntries((initial?.items ?? []).map((item) => [item.rm.slug, item.rm.name]));
 
     return (
+        <RmLabelsContext.Provider value={rmLabels}>
         <Form methods={form} onSubmit={onFormSubmit} className="flex flex-col gap-5">
             <PoCorrectionProvider po={initial} slice={correctionSlice} onApply={applyCorrection}>
                 <PoCorrectionPanel />
@@ -340,14 +341,13 @@ export function PurchaseOrderEditor({
                         </div>
 
                         {wizard?.step === "summary" && (
-                            <PoWizardSummary
-                                supplierLabel={selectedSupplier ? [selectedSupplier.code, selectedSupplier.name].filter(Boolean).join(" - ") : (initial?.supplier.name ?? "")}
-                                warehouseLabel={warehouseOptions.find((option) => option.value === summaryValues.destination_warehouse_slug)?.label ?? initial?.destination_warehouse?.name ?? ""}
+                            <PoWizardSummaryStep
                                 values={summaryValues}
-                                rmLabels={rmLabels}
+                                initial={initial}
+                                supplierLabel={selectedSupplier ? [selectedSupplier.code, selectedSupplier.name].filter(Boolean).join(" - ") : (initial?.supplier.name ?? "")}
+                                warehouseOptions={warehouseOptions}
+                                rmLabels={Object.fromEntries(rmLabels)}
                                 totals={{ total: grandTotalDisplay, supplierPayable: formatCurrencyAmount(chargePreview.supplierPayable, displayCurrency), totalIdr: grandTotalIdrDisplay }}
-                                issues={summaryCheck && !summaryCheck.success ? summaryCheck.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })) : []}
-                                serverMissing={initial?.completeness_missing ?? []}
                                 onEditStep={wizard.onStepChange}
                             />
                         )}
@@ -394,5 +394,6 @@ export function PurchaseOrderEditor({
                 )}
             </PoCorrectionProvider>
         </Form>
+        </RmLabelsContext.Provider>
     );
 }
