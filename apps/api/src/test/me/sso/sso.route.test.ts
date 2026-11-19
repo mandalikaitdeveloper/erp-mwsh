@@ -174,18 +174,14 @@ describe("POST /api/app/me/sso/authorize", () => {
     });
 
     test("429 with Retry-After after 20 requests of one account; another account is still served", async () => {
-        // The window starts with a seeded counter of 18, so the test does not depend on how long 20 slow requests take.
-        // A window that ends mid-loop, or a Redis flush from earlier async work, would reset the count and give a 200.
-        const rateKey = `ratelimit:sso-authorize:${keyedId}`;
-        await redisClient.set(rateKey, "18", "EX", 60);
-        for (let i = 0; i < 2; i++) expect((await authorizeAs(keyedToken, body({ client_id: "it_nobody" }))).status).toBe(422);
+        for (let i = 0; i < 20; i++) expect((await authorizeAs(keyedToken, body({ client_id: "it_nobody" }))).status).toBe(422);
 
         const limited = await authorizeAs(keyedToken);
 
         expect(limited.status).toBe(429);
         expect(limited.headers.get("Retry-After")).toBe("60");
         expect((await authorizeAs(plainToken, body({ client_id: "it_nobody" }))).status).toBe(422);
-        expect(await redisClient.ttl(rateKey)).toBeGreaterThan(0);
+        expect(await redisClient.ttl(`ratelimit:sso-authorize:${keyedId}`)).toBeGreaterThan(0);
     });
 });
 
