@@ -173,17 +173,56 @@ function releaseHeldPos(client: QueryClient, scope: string, ownHash: string): vo
  * denial; only the PO detail ends a suspicion and releases the PO from the worklist hold. A worklist read releases the
  * holds that no other cached page can still show (`releaseHeldPos`).
  */
-function markAuthorized(context: QueryFunctionContext, scope: string, subject: Subject, confirmsPo: boolean): void {
-    const state = accessOf(context.client, scope, subject);
+function markAuthorized(client: QueryClient, scope: string, subject: Subject, confirmsPo: boolean, ownHash: string): void {
+    const state = accessOf(client, scope, subject);
     const next: AccessState = { ...state, denied: false, suspect: confirmsPo ? false : state.suspect };
-    if (next.denied !== state.denied || next.suspect !== state.suspect) writeAccess(context.client, scope, subject, next);
-    if (subject.kind === "list") releaseHeldPos(context.client, scope, hashKey(context.queryKey));
+    if (next.denied !== state.denied || next.suspect !== state.suspect) writeAccess(client, scope, subject, next);
+    if (subject.kind === "list") releaseHeldPos(client, scope, ownHash);
     if (subject.kind === "po" && confirmsPo) {
-        const lists = accessOf(context.client, scope, trackingListSubject);
+        const lists = accessOf(client, scope, trackingListSubject);
         if (lists.held?.includes(subject.poSlug)) {
-            writeAccess(context.client, scope, trackingListSubject, { ...lists, held: lists.held.filter((slug) => slug !== subject.poSlug) });
+            writeAccess(client, scope, trackingListSubject, { ...lists, held: lists.held.filter((slug) => slug !== subject.poSlug) });
         }
     }
+}
+
+/**
+ * A read whose answer passed every check in the query function, waiting for Query to commit it to the cache. Nothing about
+ * access is released at that point: Query can still cancel the fetch between the end of the query function and the cache
+ * write, and then the old data stays in the cache. The release happens in `watchCommits`, when the commit really happens.
+ */
+type AcceptedRead = { scope: string; subject: Subject; epoch: number; confirmsPo: boolean };
+const acceptedReads = new WeakMap<QueryClient, Map<string, AcceptedRead>>();
+const watchedClients = new WeakSet<QueryClient>();
+
+function acceptedOf(client: QueryClient): Map<string, AcceptedRead> {
+    let map = acceptedReads.get(client);
+    if (!map) {
+        map = new Map();
+        acceptedReads.set(client, map);
+    }
+    return map;
+}
+
+/**
+ * Releases what a successful read earns (a denial, a suspicion, a hold) only after Query committed its answer to the cache,
+ * and only if no evidence against access arrived since the read was accepted (the epoch is unchanged). The cache listener
+ * runs synchronously with the commit; a fetch that is cancelled never produces a commit event, and neither does a manual
+ * `setQueryData`, so neither can release anything.
+ */
+function watchCommits(client: QueryClient): void {
+    if (watchedClients.has(client)) return;
+    watchedClients.add(client);
+    client.getQueryCache().subscribe((event) => {
+        if (event.type !== "updated" || event.action.type !== "success" || event.action.manual) return;
+        const hash = event.query.queryHash;
+        const accepted = acceptedOf(client);
+        const read = accepted.get(hash);
+        if (!read) return;
+        accepted.delete(hash);
+        if (accessOf(client, read.scope, read.subject).epoch !== read.epoch) return;
+        markAuthorized(client, read.scope, read.subject, read.confirmsPo, hash);
+    });
 }
 
 /**
@@ -211,8 +250,12 @@ function inScope<T>(
     const guard: [] | [ReadGuard] = current === undefined ? [] : [() => current() === scope];
     return async (context) => {
         assertScope();
+        watchCommits(context.client);
         // Reading the signal makes Query abort it when the fetch is cancelled (an invalidation with a refetch, a reset).
         const signal = context.signal;
+        const hash = hashKey(context.queryKey);
+        // A leftover of an earlier fetch of this query that was cancelled before its commit must not count for this one.
+        acceptedOf(context.client).delete(hash);
         const startedIn = accessOf(context.client, scope, subject).epoch;
         let result: T;
         try {
@@ -226,10 +269,11 @@ function inScope<T>(
             throw error;
         }
         assertScope();
-        // A cancelled fetch is dropped by Query; it must not touch the access marker either.
+        // A cancelled fetch is dropped by Query; it must not be accepted.
         if (signal.aborted) throw new ApiClientError(503, TRACKING_RESPONSE_DISCARDED_MESSAGE);
         if (accessOf(context.client, scope, subject).epoch !== startedIn) throw new ApiClientError(503, TRACKING_RESPONSE_DISCARDED_MESSAGE);
-        markAuthorized(context, scope, subject, access.confirmsPo === true || subject.kind === "list");
+        // The answer is accepted; what it earns is released when Query commits it (see `watchCommits`), not here.
+        acceptedOf(context.client).set(hash, { scope, subject, epoch: startedIn, confirmsPo: access.confirmsPo === true || subject.kind === "list" });
         return result;
     };
 }

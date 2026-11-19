@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, type QueryFunctionContext } from "@tanstack/react-query";
 
 vi.mock("@/features/purchase/tracking/tracking.service", () => ({
     list: vi.fn(),
@@ -501,6 +501,88 @@ describe("access denial", () => {
         expect(heldNow()).toEqual(["po-a"]);
         expect(isTrackingWithheld(qc, SCOPE, trackingListSubject)).toBe(true);
         expect(qc.getQueryData<{ items: { slug: string }[] }>(pageKey)?.items.map((row) => row.slug)).toEqual(["po-a"]);
+    });
+
+    // The query function of the options below runs completely (response processed, nothing left to check) and the fetch is
+    // cancelled in the same step, before Query can write the answer to the cache. This is the gap between the end of the
+    // query function and the commit.
+    const cancelledBeforeCommit = <O extends { queryKey: readonly unknown[]; queryFn?: unknown }>(qc: QueryClient, options: O): O => ({
+        ...options,
+        queryFn: async (context: QueryFunctionContext) => {
+            const result = await (options.queryFn as (context: QueryFunctionContext) => Promise<unknown>)(context);
+            void qc.cancelQueries({ queryKey: options.queryKey });
+            return result;
+        },
+    });
+
+    it("a fetch cancelled after its query function processed the response but before the cache commit releases no hold: the old row stays hidden when the replacement fails", async () => {
+        const qc = new QueryClient();
+        const page2 = { ...ACTIVE, page: 2 };
+        const pageKey = purchaseTrackingKeys.list(SCOPE, page2);
+        const heldNow = () => qc.getQueryData<{ held?: string[] }>(trackingDeniedKey(SCOPE, trackingListSubject))?.held;
+        listMock.mockResolvedValueOnce({ items: [{ slug: "po-a" }], total: 40, page: 2, take: 25, query: page2 } as never);
+        await qc.query({ ...trackingQueries.list(SCOPE, page2, never), retry: false });
+        shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
+        expect(heldNow()).toEqual(["po-a"]);
+
+        // A replacement answer (without the PO) is accepted by the query function, and the fetch is cancelled before the commit.
+        listMock.mockResolvedValueOnce({ items: [{ slug: "po-c" }], total: 40, page: 2, take: 25, query: page2 } as never);
+        const gapped = cancelledBeforeCommit(qc, trackingQueries.list(SCOPE, page2, never));
+        await qc.query({ ...gapped, ...fresh }).catch(() => undefined);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        expect(heldNow()).toEqual(["po-a"]);
+        expect(qc.getQueryData<{ items: { slug: string }[] }>(pageKey)?.items.map((row) => row.slug)).toEqual(["po-a"]);
+
+        // The replacement fails: the old row is still cached and still hidden.
+        listMock.mockRejectedValueOnce(new ApiClientError(503, "x"));
+        await expect(qc.query({ ...trackingQueries.list(SCOPE, page2, never), ...fresh })).rejects.toMatchObject({ status: 503 });
+        expect(heldNow()).toEqual(["po-a"]);
+        expect(isTrackingWithheld(qc, SCOPE, trackingListSubject)).toBe(true);
+
+        // A later fetch that is committed does release it.
+        listMock.mockResolvedValueOnce({ items: [{ slug: "po-c" }], total: 40, page: 2, take: 25, query: page2 } as never);
+        await qc.query({ ...trackingQueries.list(SCOPE, page2, never), ...fresh });
+        expect(heldNow()).toEqual([]);
+    });
+
+    it("a PO detail fetch cancelled between its query function and the commit does not end the suspicion", async () => {
+        const qc = new QueryClient();
+        detailMock.mockResolvedValueOnce({ slug: "po-a" } as never);
+        await qc.query({ ...trackingQueries.detail(SCOPE, "po-a", never), retry: false });
+        shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
+        expect(isTrackingWithheld(qc, SCOPE, PO)).toBe(true);
+
+        detailMock.mockResolvedValueOnce({ slug: "po-a", revision: 2 } as never);
+        await qc.query({ ...cancelledBeforeCommit(qc, trackingQueries.detail(SCOPE, "po-a", never)), ...fresh }).catch(() => undefined);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        expect(isTrackingWithheld(qc, SCOPE, PO)).toBe(true);
+        expect(qc.getQueryData(purchaseTrackingKeys.detail(SCOPE, "po-a"))).toEqual({ slug: "po-a" });
+
+        detailMock.mockResolvedValueOnce({ slug: "po-a", revision: 3 } as never);
+        await qc.query({ ...trackingQueries.detail(SCOPE, "po-a", never), ...fresh });
+        expect(isTrackingWithheld(qc, SCOPE, PO)).toBe(false);
+    });
+
+    it("a worklist response that is processed before the shipment 404 but committed after it keeps the PO held", async () => {
+        const qc = new QueryClient();
+        const page1 = { ...ACTIVE, page: 1 };
+        const heldNow = () => qc.getQueryData<{ held?: string[] }>(trackingDeniedKey(SCOPE, trackingListSubject))?.held;
+        let finishList: (value: unknown) => void = () => undefined;
+        listMock.mockImplementationOnce(() => new Promise<never>((resolve) => { finishList = (value) => resolve(value as never); }));
+        const list = qc.query({ ...trackingQueries.list(SCOPE, page1, never), retry: false });
+        await vi.waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
+
+        // Same tick: the list answer resolves, and the shipment 404 is raised. The list's query function continues first.
+        shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        finishList({ items: [{ slug: "po-a" }], total: 1, page: 1, take: 25, query: page1 });
+        const shipment = qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false });
+        await Promise.allSettled([list, shipment]);
+
+        // Whatever the scheduling, the PO ends up held and its cached row is not shown as confirmed.
+        expect(heldNow()).toEqual(["po-a"]);
+        expect(isTrackingWithheld(qc, SCOPE, trackingListSubject)).toBe(true);
     });
 
     it("a worklist read that started before an ambiguous shipment 404 and finishes after it is dropped and keeps the PO held", async () => {
