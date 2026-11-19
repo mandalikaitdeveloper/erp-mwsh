@@ -62,7 +62,8 @@ const instrumentReaderTransactions = (): ReaderProbe => {
         // The client does not expose `$transaction` as an own descriptor, so deleting the override would remove the
         // method itself. Restore puts the original descriptor back when there was one, else the original function.
         restore: () => {
-            Object.defineProperty(prisma, "$transaction", ownDescriptor ?? { configurable: true, writable: true, value: original });
+            // The client is a composite proxy: its own-property descriptor carries no value, so put the original function back.
+            Object.defineProperty(prisma, "$transaction", { configurable: true, writable: true, enumerable: ownDescriptor?.enumerable ?? true, value: original });
         },
     };
     const wrapped = (...args: unknown[]): Promise<unknown> => {
