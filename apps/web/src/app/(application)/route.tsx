@@ -5,7 +5,7 @@ import { Topbar } from "@/components/layout/topbar";
 import { MenuSearch } from "@/components/layout/menu-search";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { ActAsBanner } from "@/features/me/act-as/components/act-as-banner";
-import { bootstrapShell } from "@/features/auth/auth.shell";
+import { decideShell } from "@/features/auth/auth.shell";
 import { cn } from "@/lib/utils";
 import { isEditableTarget } from "@/lib/keyboard";
 
@@ -17,7 +17,10 @@ export const Route = createFileRoute("/(application)")({
   ssr: false,
   beforeLoad: async ({ context, location }) => {
     // Token and /me bootstrap (see auth.shell.ts): the answers are bound to the session that asked.
-    const outcome = await bootstrapShell(context.store, context.queryClient);
+    const decision = await decideShell(context.store, context.queryClient);
+    // The last check runs in the same step as the redirect: a login that installed another session since the decision
+    // must not be sent to the login page (a stale `inactive` notice would block a valid session).
+    const outcome = decision.settle();
     if (outcome === "rate_limited") throw redirect({ to: "/login", search: { notice: "rate_limited" } });
     if (outcome === "inactive") throw redirect({ to: "/login", search: { notice: "inactive" } });
     // location.href = pathname + search string (relatif); location.search adalah objek ter-parse.

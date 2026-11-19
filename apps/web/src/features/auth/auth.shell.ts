@@ -34,6 +34,37 @@ export function isInactiveSessionError(err: unknown): boolean {
  * revokes the cookie of a login that came after it.
  */
 export async function bootstrapShell(store: Store, queryClient: QueryClient): Promise<ShellOutcome> {
+  return (await decideShell(store, queryClient)).settle();
+}
+
+/** The outcome of the bootstrap and the last check before it is acted on. */
+export type ShellDecision = {
+  outcome: ShellOutcome;
+  /**
+   * Re-evaluates the outcome against the session that is live now, synchronously. A decision to send the user to the login
+   * page (no token, an inactive account, a rate limit) was made for the session that existed when it was taken. If a login
+   * installed another session since, that decision is stale: redirecting would block a valid session, so the live session
+   * continues instead. Call it in the same step as the redirect.
+   */
+  settle: () => ShellOutcome;
+};
+
+/** Bootstrap of the shell that leaves the final check to the caller (`settle`), right before it redirects. */
+export async function decideShell(store: Store, queryClient: QueryClient): Promise<ShellDecision> {
+  const outcome = await runBootstrap(store, queryClient);
+  if (outcome === "ready") return { outcome, settle: () => outcome };
+  // The session that exists now, after any clear the bootstrap made: a later change of it makes the decision stale.
+  const decided = currentRefreshSession(store);
+  return {
+    outcome,
+    settle: () => {
+      if (decided.isCurrent()) return outcome;
+      return store.get(effectiveTokenAtom) ? "ready" : "login";
+    },
+  };
+}
+
+async function runBootstrap(store: Store, queryClient: QueryClient): Promise<ShellOutcome> {
   let token: string | null;
   try {
     token = await resolveAuthToken(store);

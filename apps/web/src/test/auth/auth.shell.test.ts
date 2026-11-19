@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { createStore } from "jotai";
 import { ApiClientError } from "@/lib/api";
-import { bootstrapShell } from "@/features/auth/auth.shell";
+import { bootstrapShell, decideShell } from "@/features/auth/auth.shell";
 import { enqueueCookieRequest } from "@/features/auth/auth.refresh-lock";
 import * as authService from "@/features/auth/auth.service";
 import { accessTokenAtom, clearSessionAtom, currentUserAtom, setSessionAtom } from "@/features/auth/auth.store";
@@ -38,6 +38,48 @@ function heldMe() {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("the shell decision is re-checked right before it is acted on", () => {
+  it("an inactive decision whose session was replaced by a login before the redirect is stale: the new session continues", async () => {
+    const store = signedIn("a");
+    vi.spyOn(authService, "me").mockRejectedValue(new ApiClientError(403, "Account is not active"));
+    vi.spyOn(authService, "logout").mockResolvedValue({ ok: true });
+    const decision = await decideShell(store as never, newClient());
+    // Session A's bootstrap finished with "inactive" and cleared A ...
+    expect(decision.outcome).toBe("inactive");
+    expect(store.get(currentUserAtom)).toBeNull();
+    // ... and a login of session B installs before the route redirects.
+    store.set(setSessionAtom, { user: user("b"), tokens: tokens("TOKEN-OF-b") });
+    // The redirect step re-evaluates: B is valid, so there is no `login?notice=inactive`.
+    expect(decision.settle()).toBe("ready");
+    expect(store.get(currentUserAtom)?.id).toBe("b");
+  });
+
+  it("an inactive decision is kept when no other session exists at the redirect", async () => {
+    const store = signedIn("a");
+    vi.spyOn(authService, "me").mockRejectedValue(new ApiClientError(401, "Invalid credentials"));
+    vi.spyOn(authService, "logout").mockResolvedValue({ ok: true });
+    const decision = await decideShell(store as never, newClient());
+    expect(decision.settle()).toBe("inactive");
+  });
+
+  it("a login decision (no token) is stale too when a session was installed meanwhile, and stays when it was not", async () => {
+    const store = createStore();
+    vi.spyOn(authService, "refresh").mockRejectedValue(new ApiClientError(401, "no cookie"));
+    const decision = await decideShell(store as never, newClient());
+    expect(decision.outcome).toBe("login");
+    expect(decision.settle()).toBe("login");
+    store.set(setSessionAtom, { user: user("b"), tokens: tokens("TOKEN-OF-b") });
+    expect(decision.settle()).toBe("ready");
+  });
+
+  it("a ready decision stays ready", async () => {
+    const store = signedIn("a");
+    vi.spyOn(authService, "me").mockResolvedValue({ account: user("a") } as never);
+    const decision = await decideShell(store as never, newClient());
+    expect(decision.settle()).toBe("ready");
+  });
 });
 
 describe("the protected shell bootstrap (/me)", () => {
