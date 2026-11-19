@@ -66,10 +66,10 @@ describe("local navigation matching", () => {
 
     it("matches PO as a prefix word, never as the middle of import", () => {
         const results = searchNavigation(catalog(), "po");
-        expect(results.some(entry => entry.item.url === "/purchase/po/import")).toBe(true);
+        expect(results.some(entry => entry.item.url === "/purchase/po")).toBe(true);
         expect(results.some(entry => entry.title === "Import Stok FG")).toBe(false);
         expect(results.every(entry => entry.group === "Purchasing" || entry.title === "Jenis Biaya PO")).toBe(true);
-        expect(searchNavigation(catalog(), "pembelian import").map(entry => entry.item.url)).toEqual(["/purchase/draft/import", "/purchase/po/import"]);
+        expect(searchNavigation(catalog(), "pembelian").map(entry => entry.item.url)).toContain("/purchase/po");
     });
 
     it("keeps forecast RM searchable after settings rename the parent", () => {

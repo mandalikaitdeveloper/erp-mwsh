@@ -360,6 +360,31 @@ type PurchaseOrderListFilters = Pick<
     QueryPurchaseOrderDTO,
     "status" | "scope" | "supplier_slug" | "rm_slug" | "po_month" | "po_year" | "payment_status"
 >;
+const DRAFT_LIST_STATUSES: PurchaseOrderStatus[] = ["DRAFT", "PENDING_APPROVAL"];
+const OPEN_LIST_STATUSES: PurchaseOrderStatus[] = ["ORDERED", "PARTIALLY_RECEIVED"];
+/**
+ * One status rule for the Prisma and the SQL list paths (N3). An exact status wins. The scopes
+ * `open` and `all` are opt-in; an omitted or `lifecycle` scope keeps the legacy result.
+ */
+const listStatusFilter = (query: Pick<PurchaseOrderListFilters, "status" | "scope">): Prisma.PurchaseOrderWhereInput["status"] => {
+    if (query.status !== undefined) return query.status;
+    switch (query.scope) {
+        case "draft": return { in: DRAFT_LIST_STATUSES };
+        case "open": return { in: OPEN_LIST_STATUSES };
+        case "all": return undefined;
+        default: return { notIn: DRAFT_LIST_STATUSES };
+    }
+};
+const listStatusSql = (query: Pick<PurchaseOrderListFilters, "status" | "scope">): Prisma.Sql => {
+    const statusList = (statuses: readonly PurchaseOrderStatus[]) => Prisma.join(statuses.map((status) => Prisma.sql`${status}::"PurchaseOrderStatus"`));
+    if (query.status !== undefined) return Prisma.sql`po.status = ${query.status}::"PurchaseOrderStatus"`;
+    switch (query.scope) {
+        case "draft": return Prisma.sql`po.status IN (${statusList(DRAFT_LIST_STATUSES)})`;
+        case "open": return Prisma.sql`po.status IN (${statusList(OPEN_LIST_STATUSES)})`;
+        case "all": return Prisma.sql`TRUE`;
+        default: return Prisma.sql`po.status NOT IN (${statusList(DRAFT_LIST_STATUSES)})`;
+    }
+};
 /** PO-level filters shared by the PO list and the per-item line list. */
 function buildPurchaseOrderListWhere(
     query: PurchaseOrderListFilters,
@@ -369,13 +394,9 @@ function buildPurchaseOrderListWhere(
     const poMonth = query.po_month !== undefined ? Number(query.po_month) : undefined;
     const poYear = query.po_year !== undefined ? Number(query.po_year) : undefined;
     const categoryWhere = supplierCategoryWhere(categories);
-    const listStatusFilter = query.status !== undefined
-        ? query.status
-        : query.scope === "draft"
-            ? { in: ["DRAFT", "PENDING_APPROVAL"] as PurchaseOrderStatus[] }
-            : { notIn: ["DRAFT", "PENDING_APPROVAL"] as PurchaseOrderStatus[] };
+    const statusFilter = listStatusFilter(query);
     return {
-        status: listStatusFilter,
+        ...(statusFilter === undefined ? {} : { status: statusFilter }),
         ...(query.supplier_slug
             ? { supplier: { is: { AND: [{ slug: query.supplier_slug }, categoryWhere] } } }
             : { supplier: { is: categoryWhere } }),
@@ -454,24 +475,27 @@ export const list = async (
             : sortBy === "total_amount" ? Prisma.sql`total_amount` : Prisma.sql`created_at`;
         const direction = sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
         const nullsLast = sortBy === "po_number" ? Prisma.sql` NULLS LAST` : Prisma.empty;
-        const listStatusSql = query.status !== undefined
-            ? Prisma.sql`po.status = ${query.status}::"PurchaseOrderStatus"`
-            : query.scope === "draft"
-                ? Prisma.sql`po.status IN ('DRAFT'::"PurchaseOrderStatus", 'PENDING_APPROVAL'::"PurchaseOrderStatus")`
-                : Prisma.sql`po.status NOT IN ('DRAFT'::"PurchaseOrderStatus", 'PENDING_APPROVAL'::"PurchaseOrderStatus")`;
+        const statusSql = listStatusSql(query);
+        // Resolve the matching suppliers first (trigram index on suppliers.name). The planner then sees the real
+        // size of the supplier branch: a search with no supplier match keeps the plain id-probe plan, and a
+        // broad match is costed as the wide match it is. A join inside the union inflates the estimate.
+        const supplierIds = (await prisma.$queryRaw<{ id: number }[]>(Prisma.sql`SELECT id FROM suppliers WHERE name ILIKE ${pattern}`)).map((row) => row.id);
+        const supplierBranch = supplierIds.length === 0 ? Prisma.empty
+            : Prisma.sql`UNION SELECT id FROM purchase_orders WHERE supplier_id = ANY(${supplierIds}::int[])`;
         searchPage = await prisma.$queryRaw<{ id: string | null; total: bigint }[]>(Prisma.sql`
             WITH matched_ids AS (
                 SELECT id FROM purchase_orders WHERE po_number ILIKE ${pattern}
                 UNION SELECT id FROM purchase_orders WHERE slug ILIKE ${pattern}
                 UNION SELECT po_id FROM purchase_order_items WHERE rm_code_snapshot ILIKE ${pattern}
                 UNION SELECT po_id FROM purchase_order_items WHERE rm_name_snapshot ILIKE ${pattern}
+                ${supplierBranch}
             ), filtered AS (
                 SELECT po.id, po.po_date, po.po_number, po.total_amount, po.created_at
                 FROM matched_ids matched
                 JOIN purchase_orders po ON po.id = matched.id
                 JOIN suppliers supplier ON supplier.id = po.supplier_id
                 WHERE (${categorySql})
-                  AND ${listStatusSql}
+                  AND ${statusSql}
                   ${query.supplier_slug ? Prisma.sql`AND supplier.slug = ${query.supplier_slug}` : Prisma.empty}
                   ${query.rm_slug ? Prisma.sql`AND EXISTS (
                       SELECT 1 FROM purchase_order_items item JOIN raw_materials rm ON rm.id = item.rm_id

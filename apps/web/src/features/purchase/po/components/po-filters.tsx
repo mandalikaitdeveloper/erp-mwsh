@@ -5,7 +5,7 @@ import type { PurchaseOrderTableState } from "../use.po";
 import { purchaseOrderStatusLabel } from "../po.labels";
 import { POFilterDialog } from "./po-filter-dialog";
 
-export function PurchaseOrderFilters({ table }: { table: PurchaseOrderTableState }) {
+export function PurchaseOrderFilters({ table, scopeLabel }: { table: PurchaseOrderTableState; scopeLabel?: string }) {
     return (
         <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/50 p-4 md:flex-row md:items-end md:gap-6">
             <div className="flex flex-1 flex-col gap-2 md:flex-row md:items-center">
@@ -29,7 +29,7 @@ export function PurchaseOrderFilters({ table }: { table: PurchaseOrderTableState
                 <POFilterDialog table={table} />
             </div>
             <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-                {table.mode === "draft" ? "Hanya draf" : `Status: ${purchaseOrderStatusLabel(table.status)}`}
+                {scopeLabel ?? (table.mode === "draft" ? "Hanya draf" : `Status: ${purchaseOrderStatusLabel(table.status)}`)}
             </p>
         </div>
     );

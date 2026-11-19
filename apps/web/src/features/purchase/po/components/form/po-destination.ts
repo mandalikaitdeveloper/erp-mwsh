@@ -23,3 +23,18 @@ export const destinationWarehouseOptions = (
         .map((warehouse) => ({ value: warehouse.slug, label: `FG · ${warehouse.name}` }));
     return [...rm, ...fg];
 };
+
+export const UNAVAILABLE_WAREHOUSE_SUFFIX = " (tidak tersedia)";
+
+/**
+ * AC27: a saved destination missing from the options stays visible and chosen, marked "(tidak tersedia)", so the buyer sees what the draft holds. The PO response cannot tell a soft-deleted warehouse from an active one the pairing rule hides, so the mark is neutral. The name comes from the PO detail, else the slug.
+ */
+export const withInactiveDestination = (
+    options: readonly DestinationOption[],
+    slug: string,
+    saved: WarehouseRef | null | undefined,
+    listReady: boolean,
+): DestinationOption[] => {
+    if (!listReady || slug === "" || options.some((option) => option.value === slug)) return [...options];
+    return [{ value: slug, label: `${saved?.slug === slug ? saved.name : slug}${UNAVAILABLE_WAREHOUSE_SUFFIX}` }, ...options];
+};

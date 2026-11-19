@@ -221,3 +221,7 @@ Historical menu search review replies and ledger rows retain their original iden
 | L191 | 2026-11-18 | frontend | Keep a renderer that a hook imports at the feature root; a hook importing components/ breaks FA04. | FA04, hook, components, cycle, print | folded → .agents/skills/frontend-dev-flow/SKILL.md |
 | L192 | 2026-11-18 | process | Run black-box cases for the loading, error, and empty states that ui.md names, not only data cases. | QA, black-box, states, loading, error, ui.md | folded → docs/qa/template.md |
 | L193 | 2026-11-19 | frontend | Run the integration-client web tests whenever docs/integration/openapi.v1.json changes. | openapi, integration-client, docs-panel, ENDPOINT_PURPOSE, PARAM_HINTS | folded → .agents/skills/backend-endpoint/SKILL.md |
+| L194 | 2026-11-19 | review | Redirect every reviewer run to its output file before you record the verdict. | review, agy, output, transcript, verdict | active |
+| L195 | 2026-11-19 | frontend | Show every form value that changes a total or payable in the wizard summary. | wizard, summary, vat_exempt, charges, treatment | active |
+| L196 | 2026-11-19 | frontend | Bind a server-set field error to the rejected value; clear it on change and restore it on return. | setError, clearErrors, server, warehouse, aria-invalid | active |
+| L197 | 2026-11-19 | frontend | Hold an action that needs fresh data while its query is in error, including during the retry fetch. | isError, isFetching, retry, policy, submit | active |

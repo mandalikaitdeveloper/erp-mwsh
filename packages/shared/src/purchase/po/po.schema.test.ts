@@ -49,6 +49,17 @@ const manualDraft = {
 };
 
 describe("Purchase Order shared contract", () => {
+  test("adds open and all as opt-in scopes and keeps the existing defaults", () => {
+    expect(QueryPurchaseOrderSchema.parse({})).toEqual({
+      page: 1, take: 25, sort_by: "created_at", sort_order: "desc",
+    });
+    for (const scope of ["draft", "lifecycle", "open", "all"] as const) {
+      expect(QueryPurchaseOrderSchema.parse({ scope }).scope).toBe(scope);
+    }
+    expect(QueryPurchaseOrderLineSchema.safeParse({ scope: "open" }).success).toBe(false);
+    expect(QueryPurchaseOrderLineSchema.safeParse({ scope: "all" }).success).toBe(false);
+  });
+
   test.each([0.01, 33.33, 100])("public PO percentage consumers accept %p", (value) => {
     expect(PurchaseOrderChargeInputSchema.safeParse({
       label: "Diskon", charge_type: "PERCENT", percent_value: value, category_slug: "legacy-other",

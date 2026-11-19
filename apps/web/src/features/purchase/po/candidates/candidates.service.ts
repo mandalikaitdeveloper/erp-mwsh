@@ -1,6 +1,7 @@
 import { apiFetch } from "@/lib/api";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import {
+    QueryPurchaseReadyWorkOrderSchema,
     QueryPurchaseRmCandidateSchema,
     RequestPurchaseRmCandidateApproveSchema,
     RequestPurchaseRmCandidateBulkApproveSchema,
@@ -10,16 +11,19 @@ import {
     RequestPurchaseRmCandidateCorrectionDeleteSchema,
     RequestPurchaseRmCandidateCorrectionSchema,
     RequestPurchaseRmCandidateDraftActionSchema,
+    ResponsePurchaseReadyWorkOrderListSchema,
     ResponsePurchaseRmCandidateCorrectionDeleteSchema,
     ResponsePurchaseRmCandidateCorrectionSchema,
     ResponsePurchaseRmCandidateWorkOrderSchema,
     ResponsePurchaseRmSupplierCompareSchema,
     ResponsePurchaseRmCandidateBucketSchema,
+    type QueryPurchaseReadyWorkOrderDTO,
     type QueryPurchaseRmCandidateDTO,
     type RequestPurchaseRmCandidateApproveDTO,
     type RequestPurchaseRmCandidateCorrectionDeleteDTO,
     type RequestPurchaseRmCandidateCorrectionDTO,
     type RequestPurchaseRmCandidateDraftActionDTO,
+    type ResponsePurchaseReadyWorkOrderListDTO,
     type ResponsePurchaseRmCandidateBucketDTO,
     type ResponsePurchaseRmCandidateCorrectionDeleteDTO,
     type ResponsePurchaseRmCandidateCorrectionDTO,
@@ -44,6 +48,15 @@ export const listCandidateByCategory = (
     return apiFetch<ResponsePurchaseRmCandidateBucketDTO[]>(`${BASE}/${categoryPath(category)}`, {
         searchParams: parsed,
     }).then((response) => ResponsePurchaseRmCandidateBucketSchema.array().parse(response));
+};
+
+/** Approved WOs with remaining quantity, paged on the server and scoped to the viewer's categories before counting. */
+export const listReadyWorkOrders = (
+    query: QueryPurchaseReadyWorkOrderDTO,
+): Promise<ResponsePurchaseReadyWorkOrderListDTO> => {
+    const parsed = QueryPurchaseReadyWorkOrderSchema.parse(query);
+    return apiFetch<ResponsePurchaseReadyWorkOrderListDTO>(`${BASE}/ready`, { searchParams: parsed })
+        .then((response) => ResponsePurchaseReadyWorkOrderListSchema.parse(response));
 };
 
 const scopePath = categoryPath;
