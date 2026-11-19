@@ -1,10 +1,10 @@
 # Frontend security evidence — purchase flow simplify (FE track, T12–T15)
 
 Skill: frontend-security-review
-Scope: apps/web/src/features/purchase/po, apps/web/src/app/(application)/purchase/po, apps/web/src/app/(application)/system-settings, apps/web/src/components/layout, apps/web/src/features/rbac/permission/permission-scopes.ts
+Scope: apps/web/src/features/purchase/po, apps/web/src/app/(application)/purchase/po, apps/web/src/app/(application)/system-settings.tsx, apps/web/src/components/layout, apps/web/src/features/rbac/permission/permission-scopes.ts
 Findings: none
 Remediation: not needed
-Re-review: correction round after the O6 FE review; see the "Correction round" section below.
+Re-review: track-only evidence plus integrated evidence. Track: correction rounds after the O6 FE review (see the "Correction round" sections below), with the track scan `security-quality: PASS (113 changed files, 1 security scope(s))` at 823e42856. Integrated: the coordinator observed `security-quality: PASS (142 changed files, 2 security scope(s))` at merged commit 9f66bdbdf401eb7836a11c8de882176baad8c570, base a744a8d4430ada3a0085878f226d98684b9d4d1f. The FE worker did not run the integration scan.
 Status: PASS
 
 ## Checklist
