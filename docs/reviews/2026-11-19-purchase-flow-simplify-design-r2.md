@@ -1,0 +1,33 @@
+# Purchase DESIGN review, round 2
+
+Reviewed commit: `af8066f7f`
+Reviewer: AGY 1.5.9, `gemini-4-hydrogen-high`, effort high
+
+Verdict: APPROVED
+
+## Summary
+
+**[Certain]** Delta pada SHA `af8066f7f53225a5bbdf70920f158bfe7f14b291` menutup seluruh temuan F01–F08 tanpa memunculkan temuan High atau Medium baru.
+
+- **F01 (izin aksi kedaluwarsa):** Alur di [flow.md](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/docs/modules/purchase/flow-simplify/flow.md#L20) memuat ulang policy dan izin sebelum meminta konfirmasi ulang; [README.md](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/docs/modules/purchase/flow-simplify/README.md#L130-L138) menambahkan `AC24`, `AC31`, dan `AC32` untuk kedua arah perubahan mode serta kondisi tanpa izin terbit.
+- **F02 (revisi pengaturan dan audit S14/S17):** [README.md](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/docs/modules/purchase/flow-simplify/README.md#L99-L140) (`BR22`, `AC28`, `AC33`, `AC34`), [api.md](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/docs/modules/purchase/flow-simplify/api.md#L20-L51), [data.md](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/docs/modules/purchase/flow-simplify/data.md#L10-L30), dan [ui.md](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/docs/modules/purchase/flow-simplify/ui.md#L116-L127) memisahkan riwayat kebijakan *append-only* di dalam transaksi (dengan `expected_revision`, konflik `409`, izin `system:settings:manage`, dan alasan wajib maksimal 500 karakter) dari `logActivity` operasional setelah transaksi berhasil (`D12`, `S02`, `S14`, `S17`).
+- **F03 (menu dan akses baca approver):** [README.md](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/docs/modules/purchase/flow-simplify/README.md#L54) mewajibkan `:read` kategori untuk menemukan dan membuka PO; [ui.md](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/docs/modules/purchase/flow-simplify/ui.md#L46) hanya menampilkan menu approval khusus setelah `GET /purchase/po/settings` mengonfirmasi mode aktif sambil mempertahankan filter tab saat loading atau gagal.
+- **F04 (gating baca QC):** [ui.md](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/docs/modules/purchase/flow-simplify/ui.md#L108-L109) dan [api.md](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/docs/modules/purchase/flow-simplify/api.md#L28) mengambil metrik penerimaan dari detail PO (`GET /purchase/po/{slug}`) dan membatasi pemanggilan `GET /qc/incoming` hanya saat izin baca QC tersedia.
+- **F05 (validasi wizard):** [ui.md](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/docs/modules/purchase/flow-simplify/ui.md#L86-L112) dan `AC27` di [README.md](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/docs/modules/purchase/flow-simplify/README.md#L133) memakai nilai form pada *Ringkasan*, mengevaluasi kelengkapan terbit di server pada detail tersimpan, dan menautkan error kelengkapan ke langkah/field wizard terkait.
+- **F06 (paginasi terikat dan periode):** [api.md](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/docs/modules/purchase/flow-simplify/api.md#L13-L53) dan [ui.md](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/docs/modules/purchase/flow-simplify/ui.md#L53-L58) menetapkan default bulan bisnis berjalan, kolom serta filter kategori, batas `take` 100 (default 25), dan urutan stabil `material name -> material identifier -> WO ID` (`D10`).
+- **F07 (pemetaan status, rute bertahan, dan indeks trigram):** [api.md](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/docs/modules/purchase/flow-simplify/api.md#L9-L43) memetakan seluruh 6 tab ke 6 nilai `PurchaseOrderStatus` di [enums.ts](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/packages/shared/src/enums.ts#L77) dan mencantumkan rute yang dipertahankan; [ui.md](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/docs/modules/purchase/flow-simplify/ui.md#L47-L88) mempertahankan draf WO di daftar draf; [data.md](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/docs/modules/purchase/flow-simplify/data.md#L37) merujuk pemulihan indeks `suppliers_name_trgm` yang sebelumnya di-drop pada [migration.sql](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/apps/api/prisma/migrations/20260629044532_inventory_rm_init/migration.sql#L5).
+- **F08 (arah toggle terbalik, versi basi, retry lookup, dan kunci submit):** [README.md](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/docs/modules/purchase/flow-simplify/README.md#L137-L160), [api.md](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/docs/modules/purchase/flow-simplify/api.md#L49-L50), dan [ui.md](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/docs/modules/purchase/flow-simplify/ui.md#L68-L112) menutup transisi nonaktif -> aktif, konflik versi PO/draf dengan pelestarian input lokal, retry lookup lokal, serta aturan pakai ulang vs rotasi idempotency key.
+
+## Findings
+
+Tidak ada temuan High atau Medium pada delta maupun temuan High baru di luar delta.
+
+## Coverage
+
+- **Delta dokumen yang diperiksa:** [README.md](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/docs/modules/purchase/flow-simplify/README.md), [api.md](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/docs/modules/purchase/flow-simplify/api.md), [data.md](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/docs/modules/purchase/flow-simplify/data.md), [flow.md](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/docs/modules/purchase/flow-simplify/flow.md), [ui.md](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/docs/modules/purchase/flow-simplify/ui.md).
+- **Verifikasi referensi silang (read-only):** Enum status PO pada [enums.ts](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/packages/shared/src/enums.ts#L77), drop indeks `suppliers_name_trgm` pada [migration.sql](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/apps/api/prisma/migrations/20260629044532_inventory_rm_init/migration.sql#L5), serta konsistensi hitungan 27 contoh Purchase dan 16 aturan Purchase di [README.md](file:///Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/sprat/docs/modules/purchase/flow-simplify/README.md#L74-L142).
+
+## Limitations
+
+- Review bersifat read-only terhadap delta desain dan disposisi tanpa eksekusi shell, skrip validasi, atau test.
+- Detail kolom tabel Prisma, nama kunci izin baru (`system:settings:manage`), serta perilaku saat manajer mengirim mode yang sama (`no-op` vs penolakan) belum dikunci karena masih berada pada tahap desain sebelum *contract lock*.

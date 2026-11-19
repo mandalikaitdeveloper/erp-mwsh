@@ -14,6 +14,7 @@ Existing pending POs stay discoverable through the main list and retain their ap
 See [screens](../modules/purchase/flow-simplify/ui.md), [API](../modules/purchase/flow-simplify/api.md),
 [data](../modules/purchase/flow-simplify/data.md), and [flows](../modules/purchase/flow-simplify/flow.md).
 QC receiving, counting, and quality decision screens are deferred.
+DESIGN review is APPROVED at `af8066f7f`.
 
 ## Per position
 
@@ -56,7 +57,7 @@ QC receiving, counting, and quality decision screens are deferred.
 ### Contract and rollout notes
 
 - N1. Deploy the policy storage without changing the effective mode. Keep the existing PO settings response strict. Restore the supplier-name trigram index for substring search.
-- N2. Acquire the policy lock before the PO lock. Check replay before rejecting a missing or stale policy revision. Require a revision for new submits after the first runtime mode change. Gate runtime writes until rollout is complete.
+- N2. Acquire the policy lock before the PO lock. Check replay before rejecting a missing or stale policy revision. Require a revision for new submits after the first runtime mode change. Gate runtime writes until rollout is complete. A save with the same mode has no history or revision effect.
 - N3. Keep draft and WO queries independent. “Semua kategori” queries only the viewer's authorized categories. Map “Terbuka” and “Semua” to the new explicit PO scopes. Keep the existing API default.
 - N4. Use separate BE and FE worktrees after contract lock. Integrate both tracks before release.
 
@@ -99,3 +100,4 @@ QC receiving, counting, and quality decision screens are deferred.
 | self-review ARC | T5 | Codex | `8e8a7fb38` → plan draft | Review contract, screen consumers, and task links | PASS | This plan |
 | reviewer probe | – | AGY 1.5.9 / Gemini Hydrogen High | `4322e9558` (detached scratch) | Plan mode and sandbox with file-write and shell-write probes | PASS | Both permissions auto-denied; the scratch worktree stayed clean. |
 | review-DESIGN | r1 | AGY / Gemini Hydrogen High | `4322e9558` | Read-only bundled DESIGN review | REVISE, 2 high and 5 medium | [Review and dispositions](../reviews/2026-11-19-purchase-flow-simplify-design-r1.md) |
+| review-DESIGN | r2 | AGY / Gemini Hydrogen High | `af8066f7f` | Read-only DESIGN delta review | APPROVED, no open high or medium findings | [Review](../reviews/2026-11-19-purchase-flow-simplify-design-r2.md) |

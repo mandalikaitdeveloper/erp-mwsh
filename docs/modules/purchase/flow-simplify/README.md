@@ -1,6 +1,6 @@
 # Purchase — Work Order, Draft, and Issued PO
 
-Status: ready. Design draft pending review. See [UI](ui.md), [API](api.md), [data](data.md), and [flow](flow.md).
+Status: designed. DESIGN review approved at `af8066f7f`. See [UI](ui.md), [API](api.md), [data](data.md), and [flow](flow.md).
 Plan draft: [Purchase flow](../../../plans/2026-11-19-purchase-flow-simplify.md).
 Related: [Purchase](../README.md), [QC Incoming](../../../../apps/api/docs/application/qc/incoming/README.md), [PO integration](../../integration/purchase-order/README.md).
 
@@ -212,4 +212,4 @@ Ready: 2026-11-19, user.
 
 SA self-review: the UI covers both draft entries, pending PO access, the policy setting, and arrival hand-off.
 ARC self-review: API paths have screen consumers. The settings model, audit, and stale-mode checks have one owning flow.
-Next: ARC for design review and planning.
+Next: ARC for plan review.
