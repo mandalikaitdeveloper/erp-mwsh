@@ -59,9 +59,10 @@ const instrumentReaderTransactions = (): ReaderProbe => {
     const probe: ReaderProbe = {
         started: 0,
         pids: [],
+        // The client does not expose `$transaction` as an own descriptor, so deleting the override would remove the
+        // method itself. Restore puts the original descriptor back when there was one, else the original function.
         restore: () => {
-            if (ownDescriptor) Object.defineProperty(prisma, "$transaction", ownDescriptor);
-            else Reflect.deleteProperty(prisma, "$transaction");
+            Object.defineProperty(prisma, "$transaction", ownDescriptor ?? { configurable: true, writable: true, value: original });
         },
     };
     const wrapped = (...args: unknown[]): Promise<unknown> => {
@@ -249,12 +250,12 @@ describe("reader identification is exact and fails closed (code review R5)", () 
     test("the wrapper is restored: the original Prisma $transaction is back and the reads that follow are untouched", async () => {
         const first = await seedLocalPoWithShipment();
         const second = await seedLocalPoWithShipment();
-        const before = Object.getOwnPropertyDescriptor(prisma, "$transaction");
         const originalFn = prisma.$transaction;
+        const stillWorks = async () => expect(await prisma.$transaction(async (tx) => tx.$queryRaw<Array<{ one: number }>>`SELECT 1 AS one`)).toEqual([{ one: 1 }]);
 
         await readAcrossLateCommit(() => trackingService.detail(first.po.po_slug, LOCAL_ONLY, NOW), lateCommit(first.po), "purchase_tracking_shipment_items");
-        expect(Object.getOwnPropertyDescriptor(prisma, "$transaction")).toEqual(before);
         expect(prisma.$transaction).toBe(originalFn);
+        await stillWorks();
 
         // A read that fails the identification (two transactions) restores it too.
         await readAcrossLateCommit(
@@ -262,8 +263,8 @@ describe("reader identification is exact and fails closed (code review R5)", () 
             lateCommit(second.po),
             "purchase_tracking_shipment_items",
         ).then(() => undefined, () => undefined);
-        expect(Object.getOwnPropertyDescriptor(prisma, "$transaction")).toEqual(before);
         expect(prisma.$transaction).toBe(originalFn);
+        await stillWorks();
     });
 });
 
