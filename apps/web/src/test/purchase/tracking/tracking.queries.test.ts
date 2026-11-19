@@ -615,6 +615,82 @@ describe("access denial", () => {
         expect(isTrackingWithheld(qc, SCOPE, trackingListSubject)).toBe(true);
     });
 
+    describe("B confirmed a held slug while an older candidate was pending", () => {
+        const setup = async (qc: QueryClient) => {
+            const pageA = { ...ACTIVE, page: 1 };
+            const pageB = { ...ACTIVE, page: 2 };
+            listMock.mockResolvedValueOnce({ items: [{ slug: "po-x" }], total: 40, page: 1, take: 25, query: pageA } as never);
+            await qc.query({ ...trackingQueries.list(SCOPE, pageA, never), retry: false });
+            listMock.mockResolvedValueOnce({ items: [{ slug: "po-y" }], total: 40, page: 2, take: 25, query: pageB } as never);
+            await qc.query({ ...trackingQueries.list(SCOPE, pageB, never), retry: false });
+            // A is accepted before the denial and waits for its commit.
+            let release: () => void = () => undefined;
+            const gate = new Promise<void>((resolve) => { release = resolve; });
+            listMock.mockResolvedValueOnce({ items: [{ slug: "po-x" }], total: 40, page: 1, take: 25, query: pageA } as never);
+            const refetchA = qc.query({ ...committedLater(trackingQueries.list(SCOPE, pageA, never), gate), ...fresh }).catch(() => undefined);
+            await vi.waitFor(() => expect(pendingAcceptedReads(qc)).toBe(1));
+            // The PO is denied, then B lists it: the older A blocks the release.
+            shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+            await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
+            listMock.mockResolvedValueOnce({ items: [{ slug: "po-a" }], total: 40, page: 2, take: 25, query: pageB } as never);
+            await qc.query({ ...trackingQueries.list(SCOPE, pageB, never), ...fresh });
+            const held = () => qc.getQueryData<{ held?: string[] }>(trackingDeniedKey(SCOPE, trackingListSubject))?.held;
+            expect(held()).toEqual(["po-a"]);
+            return { pageA, held, release, refetchA };
+        };
+
+        it("is applied when the older fetch aborts", async () => {
+            const qc = new QueryClient();
+            const { pageA, held, release, refetchA } = await setup(qc);
+            await qc.cancelQueries({ queryKey: purchaseTrackingKeys.list(SCOPE, pageA) });
+            await vi.waitFor(() => expect(held()).toEqual([]));
+            release();
+            await refetchA;
+            expect(isTrackingWithheld(qc, SCOPE, trackingListSubject)).toBe(false);
+        });
+
+        it("is applied when the older fetch's query leaves the cache", async () => {
+            const qc = new QueryClient();
+            const { pageA, held, release, refetchA } = await setup(qc);
+            qc.getQueryCache().remove(qc.getQueryCache().find({ queryKey: purchaseTrackingKeys.list(SCOPE, pageA) })!);
+            expect(held()).toEqual([]);
+            release();
+            await refetchA;
+        });
+
+        it("is applied when the older fetch commits without the slug, even if its replacement then fails", async () => {
+            const qc = new QueryClient();
+            const { pageA, held, release, refetchA } = await setup(qc);
+            release();
+            await refetchA;
+            expect(held()).toEqual([]);
+            listMock.mockRejectedValueOnce(new ApiClientError(503, "x"));
+            await expect(qc.query({ ...trackingQueries.list(SCOPE, pageA, never), ...fresh })).rejects.toMatchObject({ status: 503 });
+            expect(held()).toEqual([]);
+        });
+
+        it("is not applied while the older commit still shows the slug", async () => {
+            const qc = new QueryClient();
+            const pageA = { ...ACTIVE, page: 1 };
+            const pageB = { ...ACTIVE, page: 2 };
+            listMock.mockResolvedValueOnce({ items: [{ slug: "po-x" }], total: 40, page: 1, take: 25, query: pageA } as never);
+            await qc.query({ ...trackingQueries.list(SCOPE, pageA, never), retry: false });
+            let release: () => void = () => undefined;
+            const gate = new Promise<void>((resolve) => { release = resolve; });
+            listMock.mockResolvedValueOnce({ items: [{ slug: "po-a" }], total: 40, page: 1, take: 25, query: pageA } as never);
+            const refetchA = qc.query({ ...committedLater(trackingQueries.list(SCOPE, pageA, never), gate), ...fresh }).catch(() => undefined);
+            await vi.waitFor(() => expect(pendingAcceptedReads(qc)).toBe(1));
+            shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+            await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
+            listMock.mockResolvedValueOnce({ items: [{ slug: "po-a" }], total: 40, page: 2, take: 25, query: pageB } as never);
+            await qc.query({ ...trackingQueries.list(SCOPE, pageB, never), ...fresh });
+            release();
+            await refetchA;
+            // A's stale commit lists po-a: the confirmation of B cannot release it while A can show the row.
+            expect(qc.getQueryData<{ held?: string[] }>(trackingDeniedKey(SCOPE, trackingListSubject))?.held).toEqual(["po-a"]);
+        });
+    });
+
     it("no record of an accepted read is left when its fetch is aborted after the write, when its query is removed, or after a normal commit", async () => {
         const qc = new QueryClient();
         const page = { ...ACTIVE, page: 1 };
@@ -662,7 +738,9 @@ describe("access denial", () => {
         const qc = new QueryClient();
         const page = { ...ACTIVE, page: 1 };
         const key = purchaseTrackingKeys.list(SCOPE, page);
-        listMock.mockResolvedValue({ items: [{ slug: "po-a" }], total: 1, page: 1, take: 25, query: page } as never);
+        // Each fetch gets its own answer, so the committed data tells which fetch committed.
+        listMock.mockResolvedValueOnce({ items: [{ slug: "po-old" }], total: 1, page: 1, take: 25, query: page } as never);
+        listMock.mockResolvedValueOnce({ items: [{ slug: "po-new" }], total: 1, page: 1, take: 25, query: page } as never);
         // Capture the abort cleanups instead of registering them, so the test decides when each one runs.
         const cleanups: Array<() => void> = [];
         const addListener = vi.spyOn(AbortSignal.prototype, "addEventListener").mockImplementation((type: string, listener: unknown) => {
@@ -690,16 +768,19 @@ describe("access denial", () => {
             await new Promise((resolve) => setTimeout(resolve, 10));
             expect(pendingAcceptedReads(qc)).toBe(1);
 
-            release1();
-            await first;
-            expect(pendingAcceptedReads(qc)).toBe(1);
-            // The replacement's own cleanup removes its own record.
-            cleanups[1]!();
-            await new Promise((resolve) => setTimeout(resolve, 10));
-            expect(pendingAcceptedReads(qc)).toBe(0);
+            // The replacement commits after the old cleanup ran: its record was still there, so the commit is matched to its
+            // fetch and accepted as fresh (an unmatched commit would be invalidated).
             release2();
             await second;
-            expect(qc.getQueryData(key)).toBeDefined();
+            expect(qc.getQueryData<{ items: { slug: string }[] }>(key)?.items.map((row) => row.slug)).toEqual(["po-new"]);
+            expect(qc.getQueryState(key)?.isInvalidated).toBe(false);
+            expect(pendingAcceptedReads(qc)).toBe(0);
+
+            // The old fetch was cancelled: it cannot replace the replacement's data.
+            release1();
+            await first;
+            expect(qc.getQueryData<{ items: { slug: string }[] }>(key)?.items.map((row) => row.slug)).toEqual(["po-new"]);
+            expect(qc.getQueryState(key)?.isInvalidated).toBe(false);
         } finally {
             addListener.mockRestore();
         }

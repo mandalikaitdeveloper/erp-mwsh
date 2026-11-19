@@ -60,7 +60,14 @@ const subjectName = (subject: Subject): string => (subject.kind === "list" ? "li
  *   fresh authorized read confirms access: a fresh list read (the server decides what the list shows) or a fresh PO detail
  *   read of that PO.
  */
-type AccessState = { denied: boolean; suspect: boolean; epoch: number; held?: readonly string[] };
+type AccessState = {
+    denied: boolean;
+    suspect: boolean;
+    epoch: number;
+    held?: readonly string[];
+    /** Held slugs that a list answer of `epoch` confirmed while an older candidate still blocked the release (list subject only). */
+    confirmed?: { epoch: number; slugs: readonly string[] };
+};
 
 export const trackingDeniedKey = (scope: string, subject: Subject) => [...purchaseTrackingKeys.all, scope, "denied", subjectName(subject)] as const;
 
@@ -155,13 +162,27 @@ export function heldPosOf(client: QueryClient, scope: string): readonly string[]
  * (a denial resets the pages) has no data and holds nothing back. The page that is being read now is the fresh answer.
  * It runs only for an accepted answer (see `inScope`): a cancelled or dropped fetch never reaches it.
  */
-function releaseHeldPos(client: QueryClient, scope: string, ownHash: string): void {
+function releaseHeldPos(client: QueryClient, scope: string, ownHash: string, answer: unknown): void {
     const lists = accessOf(client, scope, trackingListSubject);
     if (!lists.held?.length) return;
     // A fetch accepted before the decision can still commit its old answer: nothing is released over it. A fetch that started
     // after the decision does not block (it carries the current epoch), so an answer of this page confirms the slugs it
-    // lists once the stale candidates below are replaced or discarded.
-    if (staleListCommitPending(client, scope, ownHash)) return;
+    // lists once the stale candidates below are replaced or discarded. The confirmation is kept for the current epoch and
+    // the hold is evaluated again when the last older candidate commits, aborts or leaves the cache (`reevaluateHold`).
+    if (staleListCommitPending(client, scope, ownHash)) {
+        const listed = new Set(((answer as { items?: readonly { slug: string }[] } | undefined)?.items ?? []).map((row) => row.slug));
+        const slugs = new Set(lists.confirmed?.epoch === lists.epoch ? lists.confirmed.slugs : []);
+        for (const slug of lists.held) if (listed.has(slug)) slugs.add(slug);
+        writeAccess(client, scope, trackingListSubject, { ...lists, confirmed: { epoch: lists.epoch, slugs: [...slugs] } });
+        return;
+    }
+    const stale = staleListSlugs(client, scope, ownHash);
+    const held = lists.held.filter((slug) => stale.has(slug));
+    if (held.length !== lists.held.length) writeAccess(client, scope, trackingListSubject, { ...lists, held });
+}
+
+/** The slugs that the cached pages invalidated by a decision (and not refreshed since) can still show. */
+function staleListSlugs(client: QueryClient, scope: string, ownHash: string): Set<string> {
     const stale = new Set<string>();
     for (const query of client.getQueryCache().findAll({ queryKey: [...purchaseTrackingKeys.all, scope, "list"] })) {
         if (hashKey(query.queryKey) === ownHash) continue;
@@ -169,8 +190,24 @@ function releaseHeldPos(client: QueryClient, scope: string, ownHash: string): vo
         const data = query.state.data as { items?: readonly { slug: string }[] } | undefined;
         for (const row of data?.items ?? []) stale.add(row.slug);
     }
-    const held = lists.held.filter((slug) => stale.has(slug));
-    if (held.length !== lists.held.length) writeAccess(client, scope, trackingListSubject, { ...lists, held });
+    return stale;
+}
+
+/**
+ * Evaluates the hold again after an older candidate is gone (it committed, aborted or left the cache). A slug that a list
+ * answer of the current epoch confirmed is released as soon as no older fetch can still commit and no invalidated page still
+ * shows it.
+ */
+function reevaluateHold(client: QueryClient, scope: string): void {
+    const lists = accessOf(client, scope, trackingListSubject);
+    if (!lists.held?.length || lists.confirmed?.epoch !== lists.epoch) return;
+    if (staleListCommitPending(client, scope, "")) return;
+    const stale = staleListSlugs(client, scope, "");
+    const confirmed = new Set(lists.confirmed.slugs);
+    const held = lists.held.filter((slug) => !confirmed.has(slug) || stale.has(slug));
+    if (held.length === lists.held.length) return;
+    const left = lists.confirmed.slugs.filter((slug) => held.includes(slug));
+    writeAccess(client, scope, trackingListSubject, { ...lists, held, confirmed: { epoch: lists.epoch, slugs: left } });
 }
 
 /**
@@ -178,11 +215,11 @@ function releaseHeldPos(client: QueryClient, scope: string, ownHash: string): vo
  * denial; only the PO detail ends a suspicion and releases the PO from the worklist hold. A worklist read releases the
  * holds that no other cached page can still show (`releaseHeldPos`).
  */
-function markAuthorized(client: QueryClient, scope: string, subject: Subject, confirmsPo: boolean, ownHash: string): void {
+function markAuthorized(client: QueryClient, scope: string, subject: Subject, confirmsPo: boolean, ownHash: string, answer: unknown): void {
     const state = accessOf(client, scope, subject);
     const next: AccessState = { ...state, denied: false, suspect: confirmsPo ? false : state.suspect };
     if (next.denied !== state.denied || next.suspect !== state.suspect) writeAccess(client, scope, subject, next);
-    if (subject.kind === "list") releaseHeldPos(client, scope, ownHash);
+    if (subject.kind === "list") releaseHeldPos(client, scope, ownHash, answer);
     if (subject.kind === "po" && confirmsPo) {
         const lists = accessOf(client, scope, trackingListSubject);
         if (lists.held?.includes(subject.poSlug)) {
@@ -231,6 +268,9 @@ function watchCommits(client: QueryClient): void {
         // A query that leaves the cache (a scope change, a reset) takes its pending records with it.
         if (event.type === "removed") {
             for (const record of accepted) if (record.hash === event.query.queryHash) accepted.delete(record);
+            if (event.query.queryKey[0] === purchaseTrackingKeys.all[0] && typeof event.query.queryKey[1] === "string") {
+                reevaluateHold(client, event.query.queryKey[1]);
+            }
             return;
         }
         if (event.type !== "updated" || event.action.type !== "success" || event.action.manual) return;
@@ -240,8 +280,10 @@ function watchCommits(client: QueryClient): void {
         const hash = event.query.queryHash;
         const committed = (event.action as { data?: unknown }).data;
         const read = [...accepted].find((record) => record.hash === hash && record.result === committed);
+        const scopeOfQuery = typeof event.query.queryKey[1] === "string" ? event.query.queryKey[1] : "";
         if (!read) {
             event.query.invalidate();
+            reevaluateHold(client, scopeOfQuery);
             return;
         }
         accepted.delete(read);
@@ -251,9 +293,11 @@ function watchCommits(client: QueryClient): void {
             // it can show a row whose access is in doubt: a success of another page then cannot release the hold over it,
             // and its own failed revalidation cannot bring the row back.
             event.query.invalidate();
+            reevaluateHold(client, read.scope);
             return;
         }
-        markAuthorized(client, read.scope, read.subject, read.confirmsPo, hash);
+        markAuthorized(client, read.scope, read.subject, read.confirmsPo, hash, committed);
+        reevaluateHold(client, read.scope);
     });
 }
 
@@ -327,7 +371,13 @@ function inScope<T>(
         // not stop its commit: the cache write is still queued and may land after a replacement fetch started. So the record
         // is dropped one task after the abort, when any such queued write has happened; a fetch that really never commits
         // leaves no record behind.
-        signal.addEventListener("abort", () => { setTimeout(() => pending.delete(record), 0); }, { once: true });
+        // The hold is evaluated again then: the last older candidate may be the one that is gone.
+        signal.addEventListener("abort", () => {
+            setTimeout(() => {
+                pending.delete(record);
+                reevaluateHold(context.client, scope);
+            }, 0);
+        }, { once: true });
         return result;
     };
 }

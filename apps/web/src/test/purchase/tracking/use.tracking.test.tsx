@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider, QueryObserver, type QueryFunctionContext } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, type QueryFunctionContext } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import type { QueryPurchaseTrackingDTO } from "@erp/shared/purchase/tracking/tracking.schema";
@@ -240,51 +240,115 @@ describe("the worklist observer after a stale commit (exact order)", () => {
 
         // The denial arrives in the commit of A's answer: the cache write of A is pending (the query function has returned), and
         // the denial moves the epoch, holds the PO and invalidates the active pages, which starts the replacement fetch of A.
+        // The screen of A (the hook itself) is the active observer from the start and stays subscribed to the end. The hook
+        // builds its options from `trackingQueries.list`; the spy adds the commit hook and an immediate revalidation, and
+        // returns the data unchanged.
         let armed = true;
-        const optionsA = trackingQueries.list(scope, pageA, current);
-        const observer = new QueryObserver(queryClient, {
-            ...optionsA,
-            staleTime: 0,
-            retry: false,
-            structuralSharing: (_old: unknown, data: unknown) => {
-                if (armed) {
-                    armed = false;
-                    const key = trackingDeniedKey(scope, trackingListSubject);
-                    const list = queryClient.getQueryData<{ denied: boolean; suspect: boolean; epoch: number; held?: string[] }>(key) ?? { denied: false, suspect: false, epoch: 0 };
-                    queryClient.setQueryData(key, { ...list, epoch: list.epoch + 1, held: ["po-a"] });
-                    void queryClient.invalidateQueries({ queryKey: [...purchaseTrackingKeys.all, scope, "list"], refetchType: "active" });
-                }
-                return data;
-            },
+        const realList = trackingQueries.list;
+        const listSpy = vi.spyOn(trackingQueries, "list").mockImplementation((...args) => {
+            const options = realList(...args);
+            if (args[1].page !== 1) return options;
+            return {
+                ...options,
+                ...TRACKING_REVALIDATE,
+                retry: false,
+                structuralSharing: (_old: unknown, data: unknown) => {
+                    if (armed) {
+                        armed = false;
+                        const key = trackingDeniedKey(scope, trackingListSubject);
+                        const list = queryClient.getQueryData<{ denied: boolean; suspect: boolean; epoch: number; held?: string[] }>(key) ?? { denied: false, suspect: false, epoch: 0 };
+                        queryClient.setQueryData(key, { ...list, epoch: list.epoch + 1, held: ["po-a"] });
+                        void queryClient.invalidateQueries({ queryKey: [...purchaseTrackingKeys.all, scope, "list"], refetchType: "active" });
+                    }
+                    return data;
+                },
+            };
         });
-        let failReplacement: (error: unknown) => void = () => undefined;
-        listMock.mockResolvedValueOnce(rows(1, "po-a"));
-        listMock.mockImplementationOnce(() => new Promise<never>((_resolve, reject) => { failReplacement = reject; }));
-        const unsubscribe = observer.subscribe(() => undefined);
-        await waitFor(() => expect(listMock).toHaveBeenCalledTimes(4));
-        await waitFor(() => expect(queryClient.getQueryData<{ held?: string[] }>(trackingDeniedKey(scope, trackingListSubject))?.held).toEqual(["po-a"]));
+        try {
+            let failReplacement: (error: unknown) => void = () => undefined;
+            listMock.mockResolvedValueOnce(rows(1, "po-a"));
+            listMock.mockImplementationOnce(() => new Promise<never>((_resolve, reject) => { failReplacement = reject; }));
+            const { result } = renderHook(() => useTrackingList(pageA), { wrapper });
+            await waitFor(() => expect(listMock).toHaveBeenCalledTimes(4));
+            await waitFor(() => expect(queryClient.getQueryData<{ held?: string[] }>(trackingDeniedKey(scope, trackingListSubject))?.held).toEqual(["po-a"]));
 
-        // The stale answer of A was committed after the denial: it carries po-a and must not count as fresh.
-        const keyA = purchaseTrackingKeys.list(scope, pageA);
-        expect(queryClient.getQueryData<{ items: { slug: string }[] }>(keyA)?.items.map((row) => row.slug)).toEqual(["po-a"]);
-        expect(queryClient.getQueryState(keyA)?.isInvalidated).toBe(true);
+            // The stale answer of A was committed after the denial: it carries po-a and must not count as fresh.
+            const keyA = purchaseTrackingKeys.list(scope, pageA);
+            expect(queryClient.getQueryData<{ items: { slug: string }[] }>(keyA)?.items.map((row) => row.slug)).toEqual(["po-a"]);
+            expect(queryClient.getQueryState(keyA)?.isInvalidated).toBe(true);
+            expect(result.current.data?.items.map((row) => row.slug) ?? []).not.toContain("po-a");
 
-        // B succeeds: nothing is released over A's stale row.
-        listMock.mockResolvedValueOnce(rows(2, "po-z"));
+            // B succeeds: nothing is released over A's stale row, and the screen still hides it while the replacement is pending.
+            listMock.mockResolvedValueOnce(rows(2, "po-z"));
+            await queryClient.query({ ...realList(scope, pageB, current), staleTime: 0, retry: false });
+            expect(queryClient.getQueryData<{ held?: string[] }>(trackingDeniedKey(scope, trackingListSubject))?.held).toEqual(["po-a"]);
+            expect(listMock).toHaveBeenCalledTimes(5);
+            expect(result.current.isError).toBe(false);
+            expect(result.current.data?.items.map((row) => row.slug) ?? []).not.toContain("po-a");
+            expect(result.current.uncertain).toBe(true);
+
+            // The replacement fails with this exact 503: still hidden, and no other request was made.
+            const unavailable = new ApiClientError(503, "x");
+            await act(async () => { failReplacement(unavailable); });
+            await waitFor(() => expect(result.current.isError).toBe(true));
+            expect(result.current.error).toBe(unavailable);
+            expect(result.current.data?.items.map((row) => row.slug) ?? []).not.toContain("po-a");
+            expect(result.current.uncertain).toBe(true);
+            expect(listMock).toHaveBeenCalledTimes(5);
+        } finally {
+            listSpy.mockRestore();
+        }
+    });
+
+    test("B confirms a held slug while the stale A is pending; A then commits without that slug and its replacement fails with a 503: the authorized row is shown without another success", async () => {
+        const scope = trackingAuthScopeFromStore(store);
+        const current = () => trackingAuthScopeFromStore(store);
+        const pageA: QueryPurchaseTrackingDTO = { ...ACTIVE, page: 1 };
+        const pageB: QueryPurchaseTrackingDTO = { ...ACTIVE, page: 2 };
+        const rows = (page: number, ...slugs: string[]) => ({ items: slugs.map((slug) => ({ slug })), total: 40, page, take: 25, query: page === 1 ? pageA : pageB });
+        const heldNow = () => queryClient.getQueryData<{ held?: string[] }>(trackingDeniedKey(scope, trackingListSubject))?.held;
+        listMock.mockResolvedValueOnce(rows(1, "po-x"));
+        await queryClient.query({ ...trackingQueries.list(scope, pageA, current), retry: false });
+        listMock.mockResolvedValueOnce(rows(2, "po-y"));
+        await queryClient.query({ ...trackingQueries.list(scope, pageB, current), retry: false });
+
+        // A is accepted before the denial (its answer lacks po-a) and its commit waits.
+        let release: () => void = () => undefined;
+        const gate = new Promise<void>((resolve) => { release = resolve; });
+        const optionsA = trackingQueries.list(scope, pageA, current);
+        const gatedA = {
+            ...optionsA,
+            queryFn: async (context: QueryFunctionContext) => {
+                const result = await (optionsA.queryFn as (context: QueryFunctionContext) => Promise<never>)(context);
+                await gate;
+                return result;
+            },
+        };
+        listMock.mockResolvedValueOnce(rows(1, "po-x"));
+        const refetchA = queryClient.query({ ...gatedA, staleTime: 0, retry: false });
+        await waitFor(() => expect(listMock).toHaveBeenCalledTimes(3));
+
+        // The PO is denied (ambiguous shipment 404) and held; B succeeds and lists po-a: the older A still blocks the release.
+        shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        await queryClient.query({ ...trackingQueries.shipment(scope, "po-a", "ship-x", current), retry: false }).catch(() => undefined);
+        expect(heldNow()).toEqual(["po-a"]);
+        listMock.mockResolvedValueOnce(rows(2, "po-a"));
         await queryClient.query({ ...trackingQueries.list(scope, pageB, current), staleTime: 0, retry: false });
-        expect(queryClient.getQueryData<{ held?: string[] }>(trackingDeniedKey(scope, trackingListSubject))?.held).toEqual(["po-a"]);
-        unsubscribe();
+        expect(heldNow()).toEqual(["po-a"]);
 
-        // The screen of A shows its cache while the replacement is pending: the row is hidden.
-        const { result } = renderHook(() => useTrackingList(pageA), { wrapper });
-        expect(result.current.data?.items.map((row) => row.slug) ?? []).not.toContain("po-a");
-        expect(result.current.uncertain).toBe(true);
+        // The last older candidate commits without the slug: the confirmation of B is applied at that commit.
+        release();
+        await refetchA.catch(() => undefined);
+        expect(heldNow()).toEqual([]);
 
-        // The replacement fails with a 503: still hidden.
-        await act(async () => { failReplacement(new ApiClientError(503, "x")); });
-        await waitFor(() => expect(result.current.isError).toBe(true));
-        expect(result.current.data?.items.map((row) => row.slug) ?? []).not.toContain("po-a");
-        expect(result.current.uncertain).toBe(true);
+        // The worklist of B shows the authorized row, and a failing revalidation of A does not hide it again.
+        const { result } = renderHook(() => useTrackingList(pageB), { wrapper });
+        expect(result.current.data?.items.map((row) => row.slug)).toContain("po-a");
+        expect(result.current.uncertain).toBe(false);
+        listMock.mockRejectedValueOnce(new ApiClientError(503, "x"));
+        await queryClient.query({ ...trackingQueries.list(scope, pageA, current), staleTime: 0, retry: false }).catch(() => undefined);
+        expect(heldNow()).toEqual([]);
+        expect(result.current.data?.items.map((row) => row.slug)).toContain("po-a");
     });
 
     test("a fresh list fetch that fails does not keep every held PO hidden: B's successful answer confirms the slug it lists while no stale candidate holds it", async () => {
