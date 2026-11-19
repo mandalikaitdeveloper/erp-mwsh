@@ -150,3 +150,4 @@ DESIGN review is APPROVED at `af8066f7f`.
 | launch | Backend integration correction | Claude Sonnet Medium | `bc57b1dfa` | Orca follow-up for the Act As route test | READY | Dispatch `ctx_cc225f0e089d`. The BE worker uses its isolated test resources. |
 | task | O7 backend guard test correction | Claude Sonnet Medium | `bc57b1dfa` → `6e809350a` | Focused Act As route suite and API typecheck | PASS | RED 83 pass, 1 fail. GREEN 87 pass, 0 fail. Test-only. |
 | review-CODE BE | O7 delta | AGY / Gemini Hydrogen High | `6e809350a` | Read-only test and route review | APPROVED | [Review](../reviews/2026-11-19-purchase-flow-simplify-code-be-o7.md). |
+| task | O7 evidence sync | Claude Sonnet Medium, BE and FE | `4e3d14749`, `7633ed8a7` | Merge evidence-only updates and rerun the integrated scan | PASS | security-quality: PASS (142 changed files, 2 security scope(s)). No production or test change. |
