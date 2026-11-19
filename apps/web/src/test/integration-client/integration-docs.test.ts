@@ -9,7 +9,7 @@ describe("integration API docs model (from docs/integration/openapi.v1.json)", (
         expect(integrationApiDoc.serverPath).toBe("/api/integration/v1");
         expect(integrationApiDoc.bearerFormat).toBe("erp_<prefix>_<secret>");
         // The purchase order and warehouse endpoints have their own tests in integration-docs.panel.test.tsx (plan N4).
-        expect(integrationApiDoc.endpoints.filter((e) => e.tag !== "purchase-order" && e.tag !== "warehouse").map((e) => [e.method, e.path, e.operationId, e.tag, e.itemSchema])).toEqual([
+        expect(integrationApiDoc.endpoints.filter((e) => e.tag !== "purchase-order" && e.tag !== "warehouse" && e.tag !== "forecast-group").map((e) => [e.method, e.path, e.operationId, e.tag, e.itemSchema])).toEqual([
             ["GET", "/catalog/finished-goods", "listCatalogFinishedGoods", "catalog", "IntegrationFG"],
             ["GET", "/catalog/finished-goods/page", "listCatalogFinishedGoodsPage", "catalog", "IntegrationFGPageRow"],
             ["GET", "/catalog/finished-goods/filter-options", "listCatalogFinishedGoodsFilterOptions", "catalog", "IntegrationFGFilterOptions"],

@@ -23,12 +23,13 @@ const headingOf = (path: string) => {
 };
 
 describe("integration docs panel with the generated OpenAPI document (plan N4, AC6)", () => {
-    test("the document lists every GET endpoint, the purchase order and warehouse endpoints included", () => {
+    test("the document lists every GET endpoint, the purchase order, warehouse, and forecast group endpoints included", () => {
         expect(integrationApiDoc.endpoints.map((e) => [e.operationId, e.tag, e.itemSchema, e.response])).toEqual([
             ["listCatalogFinishedGoods", "catalog", "IntegrationFG", "page"],
             ["listCatalogFinishedGoodsPage", "catalog", "IntegrationFGPageRow", "page"],
             ["listCatalogFinishedGoodsFilterOptions", "catalog", "IntegrationFGFilterOptions", "object"],
             ["listCatalogOutlets", "catalog", "IntegrationOutlet", "page"],
+            ["listForecastGroups", "forecast-group", "IntegrationForecastGroupSection", "page"],
             ["getOutletStock", "outlet-stock", "IntegrationOutletStockItem", "page"],
             ["listPurchaseOrders", "purchase-order", "IntegrationPurchaseOrder", "page"],
             ["getPurchaseOrder", "purchase-order", "IntegrationPurchaseOrder", "object"],
