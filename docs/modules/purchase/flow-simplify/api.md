@@ -49,6 +49,6 @@ Retained supporting routes are linked from the [existing Purchase API](../api.md
 - Replay a completed submit under its original key, even after the policy changes. A different payload under that key remains a conflict.
 - Return 409 `STALE_PURCHASE_APPROVAL_POLICY_REVISION` for a stale or missing policy revision after the runtime change. Preserve the draft and refetch the policy. Keep existing permissions, completeness checks, and version errors.
 - Return 409 on settings revision conflict. Reload current policy before retry. Keep the entered reason for review. Require a trimmed reason of at most 500 characters. Reject a blank reason before writing.
-- Enable runtime writes only after all serving API instances read the policy and the updated web client sends its revision. Older web tabs must reload after a policy conflict.
+- Enable `PURCHASE_PO_APPROVAL_POLICY_WRITES_ENABLED` after all API instances and the web client support policy revisions. The default is off. Policy writes receive 503 while the gate is off. Reload older web tabs after a policy conflict.
 - Keep the existing candidate endpoints and payloads for Forecast, approvals, and print. The ready-only view filters approved, eligible WOs before counting and paging. Order by material name, stable material identifier, then WO ID.
 - The open and all scopes are opt-in. Requests with omitted scope keep their prior results. Supplier search uses a bounded indexed query and the existing category scope.

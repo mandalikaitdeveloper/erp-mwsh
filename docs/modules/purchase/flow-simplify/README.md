@@ -12,6 +12,8 @@ The success signal is a walkthrough of drafting from an approved WO, drafting ma
 
 ## Codebase findings
 
+These observations describe the discovery baseline. See [API](api.md) and [UI](ui.md) for the implemented behavior.
+
 - Exists: six category entries split between Draft and Purchase Order. QC Incoming has a separate sidebar group (`apps/web/src/components/layout/sidebar.config.ts:269-372`).
 - Exists: the draft list includes the approved WO needs card; the candidate routes separate WO approval from adding a WO to a draft (`apps/web/src/features/purchase/po/components/index.tsx:183`, `apps/api/src/modules/application/purchase/po/candidates/candidates.route.ts:43-66`).
 - Exists: WO sources GENERAL, PRODEV, and DISCONTINUE share the allocation model. Candidate conversion checks WO approval and matches drafts by supplier and currency (`apps/api/prisma/schema.prisma:30-58,906,1690`, `apps/api/src/modules/application/purchase/po/candidates/candidates.service.ts:492-545`).
