@@ -168,3 +168,7 @@ DESIGN review is APPROVED at `af8066f7f`.
 | launch | O7 draft reload correction | Claude Sonnet Medium | `54e6a7d0f` | Orca follow-up for retained form values during failed reload | READY | Dispatch `ctx_ee7f01587b03`, task `task_396857049cf4`. |
 | task | O7 draft reload correction | Claude Sonnet Medium | `54e6a7d0f` → `bf21a05d3` | Focused logic and UI, typecheck, greps and security | PASS | Three RED tests. GREEN 773 logic and 678 UI tests. |
 | review-CODE branch | O7 r3 | AGY / Gemini Hydrogen High | `bf21a05d3` | Read-only reload delta | APPROVED | O7-F11 closed. [Review](../reviews/2026-11-19-purchase-flow-simplify-code-branch-r3.md). |
+| task | T1 | Codex SA | `1ac156333` → `8e8a7fb38` | Record approved Purchase discovery, combined WO and draft list, and four wizard steps | PASS | [Ready note](../modules/purchase/flow-simplify/README.md#ready). |
+| hand-off SA | T3 | Codex SA | `8e8a7fb38` | Hand requirements and UI to ARC | PASS | Design and plan review completed before contract work. |
+| O7 baseline | Final frontend verification | Codex coordinator | `88f2cb71c` | Web gate, full UI, production build, route tree, greps, strict parity, security | PASS | 2,917 logic and 2,058 UI tests passed. Security 150 files, 2 scopes. API and shared source match the earlier full integrated gate. |
+| hand-off ARC | T18 | Codex coordinator | `88f2cb71c` | Hand verified code, specs, and evidence to QA | PASS | O7 CODE rounds 2 and 3 approved the final code deltas. |
