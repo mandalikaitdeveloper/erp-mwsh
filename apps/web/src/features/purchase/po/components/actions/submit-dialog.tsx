@@ -65,7 +65,10 @@ export function SubmitDialog({ open, onOpenChange, po }: {
     const blockedByPublishKey = publishing && !canPublish;
     const actionLabel = publishing ? "Terbitkan PO" : "Ajukan approval";
     const policyLoadFailed = policyQuery.isError && current === undefined;
-    const policyUnchangedAfterConflict = rejectedRevision !== null && current !== undefined && !policyQuery.isFetching && current.revision === rejectedRevision;
+    // After a stale-revision conflict the rejected revision stays unconfirmable until a different revision loads. A failed or
+    // unchanged reload leaves the old revision in the cache, so it is never labelled as the current mode.
+    const waitingForNewRevision = rejectedRevision !== null && (current === undefined || current.revision === rejectedRevision);
+    const policyReloadFailed = waitingForNewRevision && !policyQuery.isFetching;
 
     const submit = () => {
         if (confirmed === null) return;
@@ -155,6 +158,12 @@ export function SubmitDialog({ open, onOpenChange, po }: {
                     </Alert>
                 )}
                 {errorMessage && <p role="alert" className="text-sm text-destructive">{errorMessage}</p>}
+                {policyReloadFailed && (
+                    <Alert variant="destructive" className="py-2.5">
+                        <AlertCircle className="size-4" aria-hidden />
+                        <AlertDescription className="text-xs">Pengaturan terbaru belum berhasil dimuat. Konfirmasi ditahan sampai pengaturan yang baru berhasil dimuat.</AlertDescription>
+                    </Alert>
+                )}
                 {policyLoadFailed && (
                     <Alert variant="destructive" className="py-2.5">
                         <AlertCircle className="size-4" aria-hidden />
@@ -165,10 +174,10 @@ export function SubmitDialog({ open, onOpenChange, po }: {
                     <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
                         Batal
                     </Button>
-                    {(policyLoadFailed || policyUnchangedAfterConflict) && (
-                        <Button size="sm" onClick={() => { setRejectedRevision(null); void policyQuery.refetch(); }}>Coba lagi</Button>
+                    {(policyLoadFailed || policyReloadFailed) && (
+                        <Button size="sm" onClick={() => void policyQuery.refetch()}>Coba lagi</Button>
                     )}
-                    {!blockedByPublishKey && !policyLoadFailed && !policyUnchangedAfterConflict && (
+                    {!blockedByPublishKey && !policyLoadFailed && !policyReloadFailed && (
                         <Button size="sm" disabled={!policyReady || submitPurchaseOrder.isPending || isReloading || !complete} onClick={submit}>
                             {!policyReady ? "Memuat pengaturan..." : submitPurchaseOrder.isPending ? "Memproses..." : actionLabel}
                         </Button>
