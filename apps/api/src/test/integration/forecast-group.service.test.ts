@@ -257,6 +257,21 @@ describe("member caps (BR14, N5)", () => {
         expect(ResponseIntegrationForecastGroupPageSchema.safeParse(result).success).toBe(true);
     }, 120_000);
 
+    test("a section of 600 members sends 500 and keeps member_count 600, in role then code order", async () => {
+        await cleanupForecastGroupFixtures();
+        const group = await createGroup(`${P} six Alpha`);
+        await createFgs(Array.from({ length: 600 }, (_, i) => ({
+            code: `${P}-six-${String(i).padStart(3, "0")}`, groupId: group.id, role: i === 599 ? "MAIN_BOTTLE" as const : null,
+        })));
+
+        const result = await forecastGroupService.page(query(`${P} six`), NOW);
+
+        expect(result.items[0]).toMatchObject({ member_count: 600 });
+        expect(result.items[0]!.members).toHaveLength(500);
+        expect(result.items[0]!.members[0]!.code).toBe(`${P}-six-599`);
+        expect(result.items[0]!.members[1]!.code).toBe(`${P}-six-000`);
+    }, 60_000);
+
     test("612 ungrouped FG: UNGROUPED sends 500 members and member_count 612 (AC18)", async () => {
         await cleanupForecastGroupFixtures();
         await createFgs(Array.from({ length: 612 }, (_, i) => ({ code: `${P}-big-${String(i).padStart(4, "0")}` })));

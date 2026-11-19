@@ -14,7 +14,10 @@ const PAGE_MEMBERS_BYTES_MAX = 3 * 1024 * 1024;
 const UNGROUPED_KEY = "ungrouped";
 
 type SectionKeyRow = { id: string | null; name: string | null };
-type MemberRow = ResponseIntegrationForecastGroupMemberDTO & { group_id: string | null; member_total: number };
+type MemberRow = ResponseIntegrationForecastGroupMemberDTO & { member_total: number };
+type SectionMembers = { member_count: number; members: ResponseIntegrationForecastGroupMemberDTO[] };
+// A group row from the LATERAL read: the member columns are null for a group without members.
+type GroupMemberRow = { group_id: string; member_total: number } & { [K in keyof ResponseIntegrationForecastGroupMemberDTO]: ResponseIntegrationForecastGroupMemberDTO[K] | null };
 
 // % _ and \ match as plain text (N6). PostgreSQL ILIKE uses backslash as the default escape.
 const likePattern = (search: string): string => `%${search.replace(/[\\%_]/g, "\\$&")}%`;
@@ -37,15 +40,15 @@ const ungroupedExists = (pattern: string | undefined): Prisma.Sql => Prisma.sql`
 
 // Fills members in section order under the section, page, and byte caps. Once the page budget is
 // spent, every later section sends no members and keeps its full member_count (BR14).
-const fillSections = (keys: SectionKeyRow[], membersByKey: Map<string, MemberRow[]>): ResponseIntegrationForecastGroupSectionDTO[] => {
+const fillSections = (keys: SectionKeyRow[], bySection: Map<string, SectionMembers>): ResponseIntegrationForecastGroupSectionDTO[] => {
     // GROUP and UNGROUPED differ only in id and name, so one shape builds both.
     let pageCount = 0;
     let pageBytes = 0;
     let exhausted = false;
     return keys.map((key) => {
-        const rows = membersByKey.get(key.id ?? UNGROUPED_KEY) ?? [];
+        const { member_count, members: candidates } = bySection.get(key.id ?? UNGROUPED_KEY) ?? { member_count: 0, members: [] };
         const members: ResponseIntegrationForecastGroupMemberDTO[] = [];
-        for (const { group_id: _groupId, member_total: _total, ...member } of rows) {
+        for (const member of candidates) {
             if (exhausted || members.length >= INTEGRATION_FORECAST_GROUP_MEMBERS_MAX) break;
             const size = Buffer.byteLength(JSON.stringify(member));
             if (pageCount >= PAGE_MEMBERS_MAX || pageBytes + size > PAGE_MEMBERS_BYTES_MAX) {
@@ -56,15 +59,17 @@ const fillSections = (keys: SectionKeyRow[], membersByKey: Map<string, MemberRow
             pageCount += 1;
             pageBytes += size;
         }
-        return {
-            kind: key.id === null ? "UNGROUPED" : "GROUP",
-            id: key.id, name: key.name, member_count: rows[0]?.member_total ?? 0, members,
-        };
+        return { kind: key.id === null ? "UNGROUPED" : "GROUP", id: key.id, name: key.name, member_count, members };
     });
 };
 
-// One RepeatableRead snapshot, three queries: the count, the page of section keys, then the members
-// of those sections (N4). The row reads are skipped when the offset is past the total.
+// Role order of BR9, shared by both member reads.
+const roleOrder = (column: Prisma.Sql): Prisma.Sql =>
+    Prisma.sql`CASE ${column}::text WHEN 'MAIN_BOTTLE' THEN 0 WHEN 'VIAL' THEN 1 WHEN 'ATOMIZER' THEN 2 WHEN 'SINGLE' THEN 3 ELSE 4 END`;
+
+// One RepeatableRead snapshot with a 5 s statement budget (S22). Queries: the count, the page of
+// section keys, the members of the groups on the page (LATERAL, 500 per group), and the UNGROUPED
+// members when that section is on the page (N4). The row reads are skipped when the offset is past the total.
 export const page = async (
     query: QueryIntegrationForecastGroupPageDTO,
     now: Date = new Date(),
@@ -74,6 +79,7 @@ export const page = async (
     const { skip, take } = GetPagination(query.page, query.take);
 
     const { total, items } = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SET LOCAL statement_timeout = '5s'`;
         const [counted] = await tx.$queryRaw<Array<{ total: number }>>`
             SELECT (
                 (SELECT COUNT(*) FROM forecast_groups g WHERE TRUE ${groupSearch(pattern)})
@@ -82,18 +88,21 @@ export const page = async (
         const total = counted?.total ?? 0;
         if (skip >= total) return { total, items: [] as ResponseIntegrationForecastGroupSectionDTO[] };
 
-        // Issuance sums only order the sections; they never leave the query (BR8, AB5).
+        // Issuance sums come from one grouped aggregate. They only order the sections and never leave the query (BR8, AB5).
         const keys = await tx.$queryRaw<SectionKeyRow[]>`
             SELECT s.id, s.name FROM (
                 SELECT g.id::text AS id, g.name AS name, 0 AS section_rank, g.name_key AS name_key,
-                    COALESCE((
-                        SELECT SUM(i.qty) FROM fg_issuances i
-                        JOIN finish_good_forecast_params ip ON ip.fg_id = i.fg_id
-                        JOIN finish_goods f ON f.id = i.fg_id
-                        WHERE ip.forecast_group_id = g.id AND f.deleted_at IS NULL
-                            AND i.year = ${year} AND i.month = ${month}
-                    ), 0)::bigint AS issued
+                    COALESCE(iss.issued, 0)::bigint AS issued
                 FROM forecast_groups g
+                LEFT JOIN (
+                    SELECT ip.forecast_group_id AS group_id, SUM(i.qty) AS issued
+                    FROM fg_issuances i
+                    JOIN finish_good_forecast_params ip ON ip.fg_id = i.fg_id
+                    JOIN finish_goods f ON f.id = i.fg_id
+                    WHERE f.deleted_at IS NULL AND ip.forecast_group_id IS NOT NULL
+                        AND i.year = ${year} AND i.month = ${month}
+                    GROUP BY ip.forecast_group_id
+                ) iss ON iss.group_id = g.id
                 WHERE TRUE ${groupSearch(pattern)}
                 UNION ALL
                 SELECT NULL::text, NULL::text, 1, ''::text, 0::bigint WHERE ${ungroupedExists(pattern)}
@@ -102,31 +111,52 @@ export const page = async (
             LIMIT ${take} OFFSET ${skip}`;
 
         const groupIds = keys.flatMap((key) => (key.id === null ? [] : [key.id]));
-        const wantsUngrouped = keys.some((key) => key.id === null);
-        const inGroups = groupIds.length > 0 ? Prisma.sql`fp.forecast_group_id IN (${Prisma.join(groupIds)})` : Prisma.sql`FALSE`;
-        const inUngrouped = wantsUngrouped ? Prisma.sql`(fp.forecast_group_id IS NULL ${ungroupedSearch(pattern)})` : Prisma.sql`FALSE`;
-        const memberRows = await tx.$queryRaw<MemberRow[]>`
-            SELECT m.group_id, m.slug, m.code, m.name, m.role, m.status, m.member_total FROM (
-                SELECT fp.forecast_group_id AS group_id, f.slug, f.code, f.name,
-                    fp.forecast_role::text AS role, f.status::text AS status,
-                    ROW_NUMBER() OVER (PARTITION BY fp.forecast_group_id ORDER BY
-                        CASE fp.forecast_role::text WHEN 'MAIN_BOTTLE' THEN 0 WHEN 'VIAL' THEN 1 WHEN 'ATOMIZER' THEN 2 WHEN 'SINGLE' THEN 3 ELSE 4 END,
-                        f.code ASC) AS member_rank,
-                    (COUNT(*) OVER (PARTITION BY fp.forecast_group_id))::int AS member_total
+        const bySection = new Map<string, SectionMembers>();
+
+        if (groupIds.length > 0) {
+            // Per group: the live member count, and the first 500 members in role then code order (BR9, BR14).
+            const rows = await tx.$queryRaw<GroupMemberRow[]>`
+                SELECT k.group_id, c.member_total, m.slug, m.code, m.name, m.role, m.status
+                FROM unnest(${groupIds}::text[]) AS k(group_id)
+                CROSS JOIN LATERAL (
+                    SELECT COUNT(*)::int AS member_total
+                    FROM finish_good_forecast_params cp
+                    JOIN finish_goods cf ON cf.id = cp.fg_id
+                    WHERE cp.forecast_group_id = k.group_id AND cf.deleted_at IS NULL
+                ) c
+                LEFT JOIN LATERAL (
+                    SELECT f.slug, f.code, f.name, fp.forecast_role::text AS role, f.status::text AS status
+                    FROM finish_good_forecast_params fp
+                    JOIN finish_goods f ON f.id = fp.fg_id
+                    WHERE fp.forecast_group_id = k.group_id AND f.deleted_at IS NULL
+                    ORDER BY ${roleOrder(Prisma.sql`fp.forecast_role`)} ASC, f.code ASC
+                    LIMIT ${INTEGRATION_FORECAST_GROUP_MEMBERS_MAX}
+                ) m ON TRUE`;
+            for (const row of rows) {
+                const section = bySection.get(row.group_id) ?? { member_count: row.member_total, members: [] };
+                bySection.set(row.group_id, section);
+                if (row.slug !== null && row.code !== null && row.name !== null && row.status !== null) {
+                    section.members.push({ slug: row.slug, code: row.code, name: row.name, role: row.role, status: row.status });
+                }
+            }
+        }
+        if (keys.some((key) => key.id === null)) {
+            // COUNT(*) OVER () counts every matching FG before LIMIT; the sort keeps only the top 500.
+            const rows = await tx.$queryRaw<MemberRow[]>`
+                SELECT (COUNT(*) OVER ())::int AS member_total,
+                    f.slug, f.code, f.name, fp.forecast_role::text AS role, f.status::text AS status
                 FROM finish_goods f
                 LEFT JOIN finish_good_forecast_params fp ON fp.fg_id = f.id
-                WHERE f.deleted_at IS NULL AND (${inGroups} OR ${inUngrouped})
-            ) m
-            WHERE m.member_rank <= ${INTEGRATION_FORECAST_GROUP_MEMBERS_MAX}
-            ORDER BY m.group_id ASC NULLS LAST, m.member_rank ASC`;
-
-        const membersByKey = new Map<string, MemberRow[]>();
-        for (const row of memberRows) {
-            const bucket = membersByKey.get(row.group_id ?? UNGROUPED_KEY);
-            if (bucket) bucket.push(row);
-            else membersByKey.set(row.group_id ?? UNGROUPED_KEY, [row]);
+                WHERE f.deleted_at IS NULL AND fp.forecast_group_id IS NULL ${ungroupedSearch(pattern)}
+                ORDER BY ${roleOrder(Prisma.sql`fp.forecast_role`)} ASC, f.code ASC
+                LIMIT ${INTEGRATION_FORECAST_GROUP_MEMBERS_MAX}`;
+            bySection.set(UNGROUPED_KEY, {
+                member_count: rows[0]?.member_total ?? 0,
+                members: rows.map(({ member_total: _total, ...member }) => member),
+            });
         }
-        return { total, items: fillSections(keys, membersByKey) };
+
+        return { total, items: fillSections(keys, bySection) };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 
     return { items, total, page: query.page, take: query.take };
