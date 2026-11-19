@@ -879,11 +879,12 @@
             "name": "code",
             "in": "path",
             "required": true,
-            "description": "Code outlet dari daftar outlet. Huruf besar dan huruf kecil dibedakan. URL-encode karakter khusus.",
+            "description": "Code outlet dari daftar outlet. Huruf besar dan huruf kecil dibedakan. Code tidak boleh berisi spasi atau karakter kontrol. URL-encode karakter khusus.",
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 50
+              "maxLength": 50,
+              "pattern": "^[^\\s\\u0000-\\u001f\\u007f]+$"
             }
           }
         ],
@@ -952,7 +953,7 @@
             }
           },
           "422": {
-            "description": "VALIDATION_ERROR. Code kosong atau lebih dari 50 karakter. Lihat details.",
+            "description": "VALIDATION_ERROR. Code kosong, lebih dari 50 karakter, atau berisi spasi atau karakter kontrol. Lihat details.",
             "content": {
               "application/json": {
                 "schema": {

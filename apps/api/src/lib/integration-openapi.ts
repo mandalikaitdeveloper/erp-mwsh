@@ -440,7 +440,7 @@ const getOutletOperation = {
     description: "Satu outlet aktif menurut code, dengan gudang aktif yang menyuplai. Endpoint ini butuh scope integration:outlet:read.",
     tags: ["outlet"],
     parameters: [
-        { name: "code", in: "path", required: true, description: "Code outlet dari daftar outlet. Huruf besar dan huruf kecil dibedakan. URL-encode karakter khusus.", schema: { type: "string", minLength: 1, maxLength: 50 } },
+        { name: "code", in: "path", required: true, description: "Code outlet dari daftar outlet. Huruf besar dan huruf kecil dibedakan. Code tidak boleh berisi spasi atau karakter kontrol. URL-encode karakter khusus.", schema: { type: "string", minLength: 1, maxLength: 50, pattern: "^[^\\s\\u0000-\\u001f\\u007f]+$" } },
     ],
     responses: {
         "200": successResponse(ref("IntegrationOutletDetail")),
@@ -448,7 +448,7 @@ const getOutletOperation = {
         "401": ERROR_401,
         "403": ERROR_403,
         "404": errorResponse("NOT_FOUND. Code outlet tidak ada, atau ERP sudah menghapus outlet itu."),
-        "422": errorResponse("VALIDATION_ERROR. Code kosong atau lebih dari 50 karakter. Lihat details."),
+        "422": errorResponse("VALIDATION_ERROR. Code kosong, lebih dari 50 karakter, atau berisi spasi atau karakter kontrol. Lihat details."),
         "429": ERROR_429,
     },
 };

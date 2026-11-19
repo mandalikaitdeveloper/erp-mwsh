@@ -255,6 +255,19 @@ test("outlet reads document the scope, the query bounds, the 404, and strict bod
     }
 });
 
+test("outlet detail code param carries the no-whitespace, no-control-character pattern of the contract", () => {
+    const code = buildIntegrationOpenApi().paths["/outlets/{code}"].get.parameters.find((param) => param.name === "code");
+    const schema = code?.schema as { pattern?: string; minLength?: number; maxLength?: number };
+    expect([schema.minLength, schema.maxLength]).toEqual([1, 50]);
+    expect(schema.pattern).toBeDefined();
+    const pattern = new RegExp(schema.pattern as string);
+    expect(pattern.test("OUTLET-01")).toBe(true);
+    for (const bad of ["A B", " A", "A\t", "A\n", "A\u0000", "A\u001f", "A\u007f"]) {
+        expect(pattern.test(bad), JSON.stringify(bad)).toBe(false);
+    }
+    expect(code?.description).toContain("spasi");
+});
+
 test("the cursor feed operation keeps its parameters and responses next to the new reads", () => {
     const op = buildIntegrationOpenApi().paths["/catalog/finished-goods"].get;
     expect(op.operationId).toBe("listCatalogFinishedGoods");
