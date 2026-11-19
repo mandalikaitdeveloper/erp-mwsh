@@ -158,13 +158,13 @@ export function heldPosOf(client: QueryClient, scope: string): readonly string[]
 function releaseHeldPos(client: QueryClient, scope: string, ownHash: string): void {
     const lists = accessOf(client, scope, trackingListSubject);
     if (!lists.held?.length) return;
+    // A fetch accepted before the decision can still commit its old answer: nothing is released over it. A fetch that started
+    // after the decision does not block (it carries the current epoch), so an answer of this page confirms the slugs it
+    // lists once the stale candidates below are replaced or discarded.
+    if (staleListCommitPending(client, scope, ownHash)) return;
     const stale = new Set<string>();
     for (const query of client.getQueryCache().findAll({ queryKey: [...purchaseTrackingKeys.all, scope, "list"] })) {
         if (hashKey(query.queryKey) === ownHash) continue;
-        // Another page is still being fetched: it may be a fetch that was accepted before the decision and commits its old
-        // answer later. While any such fetch is pending, nothing is released; its own commit (or the next list commit after it)
-        // decides.
-        if (query.state.fetchStatus === "fetching") return;
         if (!query.state.isInvalidated) continue;
         const data = query.state.data as { items?: readonly { slug: string }[] } | undefined;
         for (const row of data?.items ?? []) stale.add(row.slug);
@@ -196,40 +196,55 @@ function markAuthorized(client: QueryClient, scope: string, subject: Subject, co
  * access is released at that point: Query can still cancel the fetch between the end of the query function and the cache
  * write, and then the old data stays in the cache. The release happens in `watchCommits`, when the commit really happens.
  */
-type AcceptedRead = { scope: string; subject: Subject; epoch: number; confirmsPo: boolean };
-const acceptedReads = new WeakMap<QueryClient, Map<string, AcceptedRead>>();
+type AcceptedRead = { hash: string; scope: string; subject: Subject; epoch: number; confirmsPo: boolean; result: unknown };
+const acceptedReads = new WeakMap<QueryClient, Set<AcceptedRead>>();
 const watchedClients = new WeakSet<QueryClient>();
 
-function acceptedOf(client: QueryClient): Map<string, AcceptedRead> {
-    let map = acceptedReads.get(client);
-    if (!map) {
-        map = new Map();
-        acceptedReads.set(client, map);
+/**
+ * Every accepted read that may still commit, one record per fetch (not per query): a replacement fetch of the same query does
+ * not cancel an older fetch whose answer is already resolved and only waits for the cache write, so the evidence of the older
+ * fetch (the epoch it was accepted in) must live until that commit happened or can no longer happen.
+ */
+function acceptedOf(client: QueryClient): Set<AcceptedRead> {
+    let set = acceptedReads.get(client);
+    if (!set) {
+        set = new Set();
+        acceptedReads.set(client, set);
     }
-    return map;
+    return set;
 }
 
 /**
  * Releases what a successful read earns (a denial, a suspicion, a hold) only after Query committed its answer to the cache,
- * and only if no evidence against access arrived since the read was accepted (the epoch is unchanged). The cache listener
- * runs synchronously with the commit; a fetch that is cancelled never produces a commit event, and neither does a manual
- * `setQueryData`, so neither can release anything.
+ * and only if no evidence against access arrived since that fetch accepted its answer (the epoch is unchanged). The commit
+ * is matched to its fetch by the identity of the committed data (the tracking queries do not share structure), so several
+ * fetches of one query that commit one after the other each keep their own epoch. A commit that cannot be matched, or that
+ * carries an older epoch, is invalidated at once: the cache still tells that the page can show a row whose access is in
+ * doubt. The cache listener runs synchronously with the commit; a fetch that never commits, and a manual `setQueryData`,
+ * produce no release.
  */
 function watchCommits(client: QueryClient): void {
     if (watchedClients.has(client)) return;
     watchedClients.add(client);
     client.getQueryCache().subscribe((event) => {
-        // A query that leaves the cache (a scope change, a reset) takes its pending record with it.
+        const accepted = acceptedOf(client);
+        // A query that leaves the cache (a scope change, a reset) takes its pending records with it.
         if (event.type === "removed") {
-            acceptedOf(client).delete(event.query.queryHash);
+            for (const record of accepted) if (record.hash === event.query.queryHash) accepted.delete(record);
             return;
         }
         if (event.type !== "updated" || event.action.type !== "success" || event.action.manual) return;
+        // Only the tracking reads (not the access markers, not other modules of the same client).
+        const kind = event.query.queryKey[2];
+        if (event.query.queryKey[0] !== purchaseTrackingKeys.all[0] || (kind !== "list" && !PO_KINDS.includes(kind))) return;
         const hash = event.query.queryHash;
-        const accepted = acceptedOf(client);
-        const read = accepted.get(hash);
-        if (!read) return;
-        accepted.delete(hash);
+        const committed = (event.action as { data?: unknown }).data;
+        const read = [...accepted].find((record) => record.hash === hash && record.result === committed);
+        if (!read) {
+            event.query.invalidate();
+            return;
+        }
+        accepted.delete(read);
         if (accessOf(client, read.scope, read.subject).epoch !== read.epoch) {
             // The answer passed the checks before newer evidence against access arrived and was committed after it. Query now
             // holds data from before that evidence, marked as fresh. Mark it invalid at once, so the cache still tells that
@@ -240,6 +255,20 @@ function watchCommits(client: QueryClient): void {
         }
         markAuthorized(client, read.scope, read.subject, read.confirmsPo, hash);
     });
+}
+
+/**
+ * True while a worklist fetch of another page was accepted before the latest evidence against access and has not committed
+ * (or been given up) yet: it can still commit an old answer, so nothing may be released over it. A fetch that started after
+ * the evidence is not such a fetch (it carries the current epoch), and a fetch that was still running when the evidence
+ * arrived is dropped by the epoch check and never commits.
+ */
+function staleListCommitPending(client: QueryClient, scope: string, ownHash: string): boolean {
+    const epoch = accessOf(client, scope, trackingListSubject).epoch;
+    for (const record of acceptedOf(client)) {
+        if (record.scope === scope && record.subject.kind === "list" && record.hash !== ownHash && record.epoch !== epoch) return true;
+    }
+    return false;
 }
 
 /** Test support: how many accepted reads still wait for their commit (a leak check). */
@@ -274,8 +303,6 @@ function inScope<T>(
         // Reading the signal makes Query abort it when the fetch is cancelled (an invalidation with a refetch, a reset).
         const signal = context.signal;
         const hash = hashKey(context.queryKey);
-        // A leftover of an earlier fetch of this query that was cancelled before its commit must not count for this one.
-        acceptedOf(context.client).delete(hash);
         const startedIn = accessOf(context.client, scope, subject).epoch;
         let result: T;
         try {
@@ -294,11 +321,13 @@ function inScope<T>(
         if (accessOf(context.client, scope, subject).epoch !== startedIn) throw new ApiClientError(503, TRACKING_RESPONSE_DISCARDED_MESSAGE);
         // The answer is accepted; what it earns is released when Query commits it (see `watchCommits`), not here.
         const pending = acceptedOf(context.client);
-        const record: AcceptedRead = { scope, subject, epoch: startedIn, confirmsPo: access.confirmsPo === true || subject.kind === "list" };
-        pending.set(hash, record);
-        // The record belongs to this fetch. If the fetch is aborted after this point it never commits, so the record goes; it
-        // only removes itself (the identity check), never the record of a replacement fetch of the same query.
-        signal.addEventListener("abort", () => { if (pending.get(hash) === record) pending.delete(hash); }, { once: true });
+        const record: AcceptedRead = { hash, scope, subject, epoch: startedIn, confirmsPo: access.confirmsPo === true || subject.kind === "list", result };
+        pending.add(record);
+        // The record belongs to this fetch and only removes itself. Aborting a fetch whose answer is already resolved does
+        // not stop its commit: the cache write is still queued and may land after a replacement fetch started. So the record
+        // is dropped one task after the abort, when any such queued write has happened; a fetch that really never commits
+        // leaves no record behind.
+        signal.addEventListener("abort", () => { setTimeout(() => pending.delete(record), 0); }, { once: true });
         return result;
     };
 }
@@ -306,27 +335,37 @@ function inScope<T>(
 /** A shipment 404 is ambiguous (no such shipment, or the PO left the scope); 401 and 403 still deny the PO. */
 const shipmentAccess: ReadAccess = { ambiguous: (error) => error instanceof ApiClientError && error.status === 404 };
 
+/**
+ * The tracking reads do not share structure with their previous data: a commit then always carries the object its fetch
+ * accepted, and `watchCommits` matches a commit to its fetch by that identity.
+ */
+const OWN_DATA = { structuralSharing: false } as const;
+
 export const trackingQueries = {
     list: (scope: string, query: QueryPurchaseTrackingDTO, current?: CurrentTrackingScope) =>
         queryOptions({
+            ...OWN_DATA,
             queryKey: purchaseTrackingKeys.list(scope, query),
             queryFn: scope === "" ? skipToken : inScope(scope, current, trackingListSubject, (guard) => trackingService.list(query, ...guard)),
             staleTime: TRACKING_PO_STALE_MS,
         }),
     detail: (scope: string, poSlug: string, current?: CurrentTrackingScope) =>
         queryOptions({
+            ...OWN_DATA,
             queryKey: purchaseTrackingKeys.detail(scope, poSlug),
             queryFn: scope === "" ? skipToken : inScope(scope, current, trackingPoSubject(poSlug), (guard) => trackingService.detail(poSlug, ...guard), { confirmsPo: true }),
             staleTime: TRACKING_PO_STALE_MS,
         }),
     shipments: (scope: string, poSlug: string, query: QueryPurchaseTrackingShipmentDTO, current?: CurrentTrackingScope) =>
         queryOptions({
+            ...OWN_DATA,
             queryKey: purchaseTrackingKeys.shipments(scope, poSlug, query),
             queryFn: scope === "" ? skipToken : inScope(scope, current, trackingPoSubject(poSlug), (guard) => trackingService.shipments(poSlug, query, ...guard)),
         }),
     /** Without a shipment slug (new shipment mode) the query stays idle. */
     shipment: (scope: string, poSlug: string, shipmentSlug: string | undefined, current?: CurrentTrackingScope) =>
         queryOptions({
+            ...OWN_DATA,
             queryKey: purchaseTrackingKeys.shipment(scope, poSlug, shipmentSlug),
             queryFn:
                 scope === "" || shipmentSlug === undefined
@@ -335,6 +374,7 @@ export const trackingQueries = {
         }),
     changes: (scope: string, poSlug: string, query: QueryPurchaseTrackingChangeDTO, current?: CurrentTrackingScope) =>
         queryOptions({
+            ...OWN_DATA,
             queryKey: purchaseTrackingKeys.changes(scope, poSlug, query),
             queryFn: scope === "" ? skipToken : inScope(scope, current, trackingPoSubject(poSlug), (guard) => trackingService.changes(poSlug, query, ...guard)),
         }),

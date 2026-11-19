@@ -640,20 +640,22 @@ describe("access denial", () => {
         // The abort cleanup is never installed: no abort listener is registered, so only the removed event can clean up.
         const registered: string[] = [];
         const addListener = vi.spyOn(AbortSignal.prototype, "addEventListener").mockImplementation((type: string) => { registered.push(type); });
+        try {
+            let release: () => void = () => undefined;
+            const gate = new Promise<void>((resolve) => { release = resolve; });
+            const pending = qc.query({ ...committedLater(trackingQueries.list(SCOPE, page, never), gate), ...fresh }).catch(() => undefined);
+            await vi.waitFor(() => expect(pendingAcceptedReads(qc)).toBe(1));
+            expect(registered).toContain("abort");
 
-        let release: () => void = () => undefined;
-        const gate = new Promise<void>((resolve) => { release = resolve; });
-        const pending = qc.query({ ...committedLater(trackingQueries.list(SCOPE, page, never), gate), ...fresh }).catch(() => undefined);
-        await vi.waitFor(() => expect(pendingAcceptedReads(qc)).toBe(1));
-        expect(registered).toContain("abort");
-
-        // Removing the query takes the record with it (the signal's abort handler does not exist here).
-        qc.getQueryCache().remove(qc.getQueryCache().find({ queryKey: key })!);
-        expect(pendingAcceptedReads(qc)).toBe(0);
-        release();
-        await pending;
-        expect(pendingAcceptedReads(qc)).toBe(0);
-        addListener.mockRestore();
+            // Removing the query takes the record with it (the signal's abort handler does not exist here).
+            qc.getQueryCache().remove(qc.getQueryCache().find({ queryKey: key })!);
+            expect(pendingAcceptedReads(qc)).toBe(0);
+            release();
+            await pending;
+            expect(pendingAcceptedReads(qc)).toBe(0);
+        } finally {
+            addListener.mockRestore();
+        }
     });
 
     it("an old fetch's abort cleanup that runs after its replacement installed a record for the same key leaves that record alone", async () => {
@@ -666,37 +668,41 @@ describe("access denial", () => {
         const addListener = vi.spyOn(AbortSignal.prototype, "addEventListener").mockImplementation((type: string, listener: unknown) => {
             if (type === "abort" && typeof listener === "function") cleanups.push(listener as () => void);
         });
+        try {
+            // Fetch 1 is accepted and waits for its commit; its cleanup is captured.
+            let release1: () => void = () => undefined;
+            const gate1 = new Promise<void>((resolve) => { release1 = resolve; });
+            const first = qc.query({ ...committedLater(trackingQueries.list(SCOPE, page, never), gate1), ...fresh }).catch(() => undefined);
+            await vi.waitFor(() => expect(pendingAcceptedReads(qc)).toBe(1));
+            expect(cleanups).toHaveLength(1);
 
-        // Fetch 1 is accepted and waits for its commit; its cleanup is captured.
-        let release1: () => void = () => undefined;
-        const gate1 = new Promise<void>((resolve) => { release1 = resolve; });
-        const first = qc.query({ ...committedLater(trackingQueries.list(SCOPE, page, never), gate1), ...fresh }).catch(() => undefined);
-        await vi.waitFor(() => expect(pendingAcceptedReads(qc)).toBe(1));
-        expect(cleanups).toHaveLength(1);
+            // Fetch 2 replaces it (Query cancels fetch 1 and starts again) and installs its own record for the same key. Both
+            // records exist: the answer of fetch 1 may still be committed, so its evidence is kept.
+            let release2: () => void = () => undefined;
+            const gate2 = new Promise<void>((resolve) => { release2 = resolve; });
+            await qc.cancelQueries({ queryKey: key });
+            const second = qc.query({ ...committedLater(trackingQueries.list(SCOPE, page, never), gate2), ...fresh }).catch(() => undefined);
+            await vi.waitFor(() => expect(cleanups).toHaveLength(2));
+            expect(pendingAcceptedReads(qc)).toBe(2);
 
-        // Fetch 2 replaces it (Query cancels fetch 1 and starts again) and installs its own record for the same key.
-        let release2: () => void = () => undefined;
-        const gate2 = new Promise<void>((resolve) => { release2 = resolve; });
-        await qc.cancelQueries({ queryKey: key });
-        const second = qc.query({ ...committedLater(trackingQueries.list(SCOPE, page, never), gate2), ...fresh }).catch(() => undefined);
-        await vi.waitFor(() => expect(cleanups).toHaveLength(2));
-        expect(pendingAcceptedReads(qc)).toBe(1);
+            // The old cleanup runs now, after the replacement's record exists: it removes only its own record.
+            cleanups[0]!();
+            await new Promise((resolve) => setTimeout(resolve, 10));
+            expect(pendingAcceptedReads(qc)).toBe(1);
 
-        // The old cleanup runs now, after the replacement's record exists: it must not remove it.
-        cleanups[0]!();
-        expect(pendingAcceptedReads(qc)).toBe(1);
-
-        release1();
-        await first;
-        expect(pendingAcceptedReads(qc)).toBe(1);
-        // The replacement's own cleanup removes its own record.
-        cleanups[1]!();
-        expect(pendingAcceptedReads(qc)).toBe(0);
-        release2();
-        await second;
-        addListener.mockRestore();
-        expect(pendingAcceptedReads(qc)).toBe(0);
-        expect(qc.getQueryData(key)).toBeDefined();
+            release1();
+            await first;
+            expect(pendingAcceptedReads(qc)).toBe(1);
+            // The replacement's own cleanup removes its own record.
+            cleanups[1]!();
+            await new Promise((resolve) => setTimeout(resolve, 10));
+            expect(pendingAcceptedReads(qc)).toBe(0);
+            release2();
+            await second;
+            expect(qc.getQueryData(key)).toBeDefined();
+        } finally {
+            addListener.mockRestore();
+        }
     });
 
     it("a fetch cancelled after its query function processed the response but before the cache commit releases no hold: the old row stays hidden when the replacement fails", async () => {
