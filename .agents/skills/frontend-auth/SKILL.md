@@ -158,7 +158,7 @@ Patterns: `references/tests.md`. Browser runs need the user's yes first (FQ06).
   `//`, and does not start with `/login`. Else go to `/`.
 - **Logout** uses `useActionAuth().logout`. `onSettled` clears the session, removes the
   `auth.me` and personal caches, and navigates to `/login`. Never a GET link.
-- **Identity switch.** Before you switch the token, remove the queries the new identity cannot call. A render-time gate is too late (L186).
+- **Identity switch** (act-as start or end, mid-session; not login). Before you switch the token, remove the queries the new identity cannot call. A render-time gate is too late (L186).
 - **Rate limit.** A 429 on login shows the backend message as a form-level alert; it is not a
   wrong-password message.
 - **Permission changes** reach the user only after refresh or a new login (permissions live in
