@@ -101,7 +101,8 @@ DESIGN review is APPROVED at `af8066f7f`.
 - Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael
 - QA report: `docs/qa/2026-11-19-purchase-flow-simplify.md` (27 Purchase examples and 16 Purchase rules; seven QC examples as boundary evidence)
 - Base commit: `a744a8d4430ada3a0085878f226d98684b9d4d1f` (merge base with origin/main at startup)
-- Contract SHA: `PENDING`
+- Contract SHA: `bb46653a0c70f3df181e50a57f59dd91e844bf74`
+- Fork SHA: `bb46653a0c70f3df181e50a57f59dd91e844bf74`
 - Environment per track:
   - Contract: `flamboyan_purchase_flow_contract` (Redis 10), `flamboyan_purchase_flow_contract_test` (Redis 11), API port 3300.
   - BE: `flamboyan_purchase_flow_be` (Redis 12), `flamboyan_purchase_flow_be_test` (Redis 14), API port 3301.
@@ -121,3 +122,5 @@ DESIGN review is APPROVED at `af8066f7f`.
 | worker probe | ARC | Codex gpt-6.2-sol | `fc9590b0b` → `a2deb6976` (disposable) | Orca worker_start and worker_done | PASS | Dispatch `ctx_2a11c14cbf5c`, both probe commits and clean status |
 | worker probe | BE and FE | Claude Sonnet Medium | `ee9557aec` → `09108adaa` (disposable) | Orca worker_start and worker_done | PASS | Dispatch `ctx_2756201af0de`, both probe commits and clean status |
 | baseline | T4 | Codex coordinator | `5d3fb519c` | Bun pin, migration deploy on both contract databases, Prisma generate, shared gate, API gate, API declaration build, web typecheck, and parity | PASS | Initial web typecheck read API source because RPC declarations had not been built. API build plus retry passed. Parity: 0 errors, 0 warnings. |
+| task | T4 | Codex gpt-6.2-sol | `e9bd63e56` → `bb46653a0` | Prisma validate/generate, both migration deploy/status checks, migration tests, shared and API gates, API build, web typecheck, parity | PASS | RED shared and migration first; GREEN migration suite 264 passed and 3 existing skips; shared gate 1,415 passed. Dispatch `ctx_b3e1075e5b86`. |
+| hand-off ARC | T6 | Codex coordinator | `bb46653a0` | Lock contract and fork BE/FE from the same SHA | PASS | Both tracks use the locked Purchase schemas and permission registry. |
