@@ -43,6 +43,7 @@ import { PoUnsavedReview } from "./po-unsaved-review";
 import { useStaleDraftReload } from "./use-stale-draft-reload";
 import { formSubtotal } from "./po-form-subtotal";
 import { WIZARD_STEP_FIELDS, nextWizardStep, previousWizardStep, wizardStepForIncompleteKey, wizardStepForPath, type PurchaseOrderWizardStep } from "./po-wizard-steps";
+import { useClearWarehouseError } from "./use-clear-warehouse-error";
 import { useSupplierRmSubmitGuard } from "./use-supplier-rm-submit-guard";
 import { type PurchaseOrderCategory } from "../../po-permissions";
 
@@ -251,6 +252,7 @@ export function PurchaseOrderEditor({
         // Keys without a field of their own (vat, charges, unknown) still reach the user as a form message (s1-F4).
         setIncompleteKeys([...new Set(withoutField)]);
     }, [form]);
+    useClearWarehouseError(form);
     const missingKey = (initial?.completeness_missing ?? []).join("|");
     useEffect(() => {
         // The messages follow the server list: a reload that brings a complete PO empties it and clears them (w6b F1).

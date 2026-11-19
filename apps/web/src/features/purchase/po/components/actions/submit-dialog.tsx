@@ -69,7 +69,7 @@ export function SubmitDialog({ open, onOpenChange, po }: {
     // After a stale-revision conflict the rejected revision stays unconfirmable until a different revision loads. A failed or
     // unchanged reload leaves the old revision in the cache, so it is never labelled as the current mode.
     const waitingForNewRevision = rejectedRevision !== null && (current === undefined || current.revision === rejectedRevision);
-    const policyReloadFailed = (waitingForNewRevision || (policyQuery.isError && current !== undefined && confirmed === null)) && !policyQuery.isFetching;
+    const policyReloadFailed = (waitingForNewRevision || (policyQuery.isError && current !== undefined)) && !policyQuery.isFetching;
 
     const submit = () => {
         if (confirmed === null) return;

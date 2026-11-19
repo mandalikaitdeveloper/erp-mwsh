@@ -226,3 +226,19 @@ describe("a failed policy refetch with an old revision in the cache (S14-F1)", (
         expect(screen.queryByRole("button", { name: "Terbitkan PO" })).toBeNull();
     });
 });
+
+describe("a failed policy refetch after a revision was confirmed (R2-F1)", () => {
+    test("hides the action and shows retry; a successful retry restores the action", async () => {
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        policyMock.mockResolvedValueOnce(ENABLED_3);
+        detailMock.mockResolvedValue(po());
+        render(<SubmitDialog open onOpenChange={vi.fn()} po={po()} />, { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+        expect(await screen.findByRole("button", { name: "Ajukan approval" })).toBeDefined();
+        policyMock.mockRejectedValueOnce(new ApiClientError(500, "Gagal", { success: false, code: "INTERNAL" })).mockResolvedValue(ENABLED_3);
+        await client.refetchQueries({ queryKey: poQueries.approvalPolicy().queryKey });
+        fireEvent.click(await screen.findByRole("button", { name: "Coba lagi" }));
+        expect(screen.queryByRole("button", { name: "Ajukan approval" })).toBeNull();
+        expect(await screen.findByRole("button", { name: "Ajukan approval" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Coba lagi" })).toBeNull();
+    });
+});

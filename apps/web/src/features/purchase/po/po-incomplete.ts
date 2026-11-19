@@ -89,11 +89,11 @@ const ITEM_MESSAGES: Readonly<Record<string, string>> = {
     override_reason: "Alasan override harga wajib diisi",
 };
 
-/** A saved warehouse that the server still lists as missing is no longer active (AC27); an empty field stays "wajib dipilih". */
-export const INACTIVE_WAREHOUSE_MESSAGE = "Gudang tujuan tidak aktif. Pilih gudang lain.";
+/** A saved warehouse that the server still lists as missing is not available (AC27); an empty field stays "wajib dipilih". */
+export const UNAVAILABLE_WAREHOUSE_MESSAGE = "Gudang tujuan tidak tersedia untuk PO ini. Pilih gudang lain.";
 
 export function incompleteKeyMessage(key: string, context?: { destinationWarehouseChosen?: boolean }): string {
-    if (key === "destination_warehouse" && context?.destinationWarehouseChosen === true) return INACTIVE_WAREHOUSE_MESSAGE;
+    if (key === "destination_warehouse" && context?.destinationWarehouseChosen === true) return UNAVAILABLE_WAREHOUSE_MESSAGE;
     const item = itemKey(key);
     return (item ? ITEM_MESSAGES[item.field] : MESSAGES[key]) ?? "Data PO belum lengkap";
 }
