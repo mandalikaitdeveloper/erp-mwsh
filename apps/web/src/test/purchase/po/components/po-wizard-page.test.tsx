@@ -269,3 +269,13 @@ describe("a failed background refresh of the same draft keeps the editor and its
         expect(guardCalls).toContainEqual({ category: "IMPORT", capability: "draft" });
     });
 });
+
+describe("wizard page layout (DS-L01, DS-F06)", () => {
+    test("the page root is full width with one h1, and no max-width class", () => {
+        const { container } = render(<PurchaseOrderWizardPage slug="po-a" />);
+        const root = container.firstElementChild as HTMLElement;
+        expect(root.className).toContain("w-full");
+        expect(root.className).not.toMatch(/max-w-/);
+        expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    });
+});

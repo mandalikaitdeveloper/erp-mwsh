@@ -1,11 +1,9 @@
 import { useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, AlertCircle, Printer } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import { AlertCircle, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { PurchaseOrderStatusBadge } from "./po-status-badge";
-import { PurchaseOrderPaymentStatusBadge } from "./po-payment-status-badge";
 import { POPaymentTermsCard } from "./po-payment-terms-card";
 import { PurchaseOrderLinesTable } from "./po-lines-table";
 import { PoChargeBreakdownCard } from "./po-charge-breakdown-card";
@@ -24,6 +22,7 @@ import { CancelDialog } from "./actions/cancel-dialog";
 import { PoTermDialogs } from "./po-term-dialogs";
 import type { PurchaseOrderEditorSection } from "./form/po-editor-section";
 import { PoDraftRequirements } from "./po-draft-requirements";
+import { PoDetailHeader, PoDetailSection, type PoDetailSectionLink } from "./po-detail-header";
 import { PurchaseOrderDetailActions } from "./po-detail-actions";
 import { IncomingCreateDialog, PurchaseOrderQCCoverage } from "@/features/qc/incoming/components";
 import { arrivalRoom } from "@/features/qc/incoming/incoming-forms";
@@ -58,10 +57,19 @@ function PurchaseOrderCancelledSummary({ po }: { po: ResponsePurchaseOrderDTO })
 
   return (
     <div className="flex flex-col gap-5">
+      <PoDetailHeader
+        po={po}
+        listRoute={purchaseOrderLifecycleRoute[po.category]}
+        actions={
+          <div className="flex flex-wrap items-center gap-2 md:justify-end">
+            <Button size="sm" variant="outline" onClick={() => printDocument(po, setPrintError)}>
+              <Printer className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+              Cetak PDF
+            </Button>
+          </div>
+        }
+      />
       <Card className="rounded-md border-border shadow-none">
-        <CardHeader>
-          <CardTitle className="text-lg font-bold uppercase">Pesanan Pembelian (PO)</CardTitle>
-        </CardHeader>
         <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {fields.map(([label, value]) => (
             <div key={label}>
@@ -71,12 +79,6 @@ function PurchaseOrderCancelledSummary({ po }: { po: ResponsePurchaseOrderDTO })
           ))}
         </CardContent>
       </Card>
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
-        <Button size="sm" variant="outline" onClick={() => printDocument(po, setPrintError)}>
-          <Printer className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-          Cetak PDF
-        </Button>
-      </div>
       {printError && (
         <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
           {printError}
@@ -142,49 +144,25 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
     );
   };
   // The wizard replaces the editor drawer: each old section opens the step that now owns it.
+  // Anchors only to sections that have content for this PO.
+  const sections: PoDetailSectionLink[] = [
+    { id: "po-lines", label: "Baris PO" },
+    ...(po.status === "DRAFT" || po.status === "PENDING_APPROVAL" ? [] : [{ id: "po-receiving", label: "Penerimaan" }]),
+    { id: "po-charges", label: "Biaya dan Termin" },
+    ...((po.approvals ?? []).length > 0 ? [{ id: "po-approval", label: "Persetujuan" }] : []),
+    { id: "po-history", label: "Riwayat" },
+  ];
   const openEditorWithSection = (section: PurchaseOrderEditorSection = "general") => {
     void navigate({ to: "/purchase/po/$slug/edit", params: { slug: po.slug }, search: { step: WIZARD_STEP_OF_SECTION[section] } });
   };
 
   return (
     <div className="flex flex-col gap-5">
-      <Link
-        to={listRoute}
-        className="inline-flex items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground w-fit"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" /> Kembali ke Daftar
-      </Link>
-
-      {pendingApproval && (
-        <Alert variant="default" className="border-warning/50 bg-warning/10 text-warning">
-          <AlertCircle className="size-4" />
-          <AlertDescription className="text-sm font-medium">
-            PO sedang menunggu approval. Tidak dapat diubah.
-          </AlertDescription>
-        </Alert>
-      )}
-
-      <PoDraftRequirements po={po} canEdit={canEdit} />
-
-      <Card className="rounded-md border-border shadow-none">
-        <CardHeader className="flex flex-row items-start justify-between gap-3">
-          <div>
-            <CardTitle className="text-lg font-bold uppercase">
-              {formatPoNumberLabel(po)}
-            </CardTitle>
-            <p className="text-sm font-bold text-foreground">
-              {po.supplier.name}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {po.supplier.code} ·{" "}
-              {new Date(po.po_date).toLocaleDateString("id-ID")}
-            </p>
-          </div>
-           <div className="flex flex-wrap gap-2"><PurchaseOrderStatusBadge status={po.status} /><PurchaseOrderPaymentStatusBadge status={po.payment_status} /></div>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <PurchaseOrderDetailSummary po={po} />
-
+      <PoDetailHeader
+        po={po}
+        listRoute={listRoute}
+        sections={sections}
+        actions={
           <PurchaseOrderDetailActions
             po={po}
             canEdit={canEdit}
@@ -211,19 +189,33 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
             onDeleteDraft={deleteDraft}
             isDeletePending={remove.isPending}
           />
-          {remove.error && (
-            <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-              {remove.error.message}
-            </p>
-          )}
-          {printError && (
-            <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-              {printError}
-            </p>
-          )}
-        </CardContent>
-      </Card>
+        }
+      />
 
+      {pendingApproval && (
+        <Alert variant="default" className="border-warning/50 bg-warning/10 text-warning">
+          <AlertCircle className="size-4" />
+          <AlertDescription className="text-sm font-medium">
+            PO sedang menunggu approval. Tidak dapat diubah.
+          </AlertDescription>
+        </Alert>
+      )}
+
+      <PoDraftRequirements po={po} canEdit={canEdit} />
+
+      <PurchaseOrderDetailSummary po={po} />
+      {remove.error && (
+        <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          {remove.error.message}
+        </p>
+      )}
+      {printError && (
+        <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          {printError}
+        </p>
+      )}
+
+      <PoDetailSection id="po-lines" label="Baris PO">
       <PurchaseOrderCorrectionsTable po={po} />
       {pendingApproval && <PoCorrectionOutcomes outcomes={getPreviousOutcomes(po)} currency={po.currency} />}
 
@@ -255,8 +247,18 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
         </CardContent>
       </Card>
 
-      <PurchaseOrderQCCoverage po={po} />
+      </PoDetailSection>
 
+      <PoDetailSection id="po-receiving" label="Penerimaan">
+      <PurchaseOrderQCCoverage po={po} />
+      <PurchaseOrderReceiptHistory
+        receipts={po.receipts ?? []}
+        canReverse={canReverse}
+        onReverse={setReversalTarget}
+      />
+      </PoDetailSection>
+
+      <PoDetailSection id="po-charges" label="Biaya dan Termin">
       <PoChargeBreakdownCard po={po} />
 
        <POPaymentTermsCard
@@ -275,14 +277,13 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
          correctedIndexes={corrected.termIndexes}
        />
 
-      <PurchaseOrderReceiptHistory
-        receipts={po.receipts ?? []}
-        canReverse={canReverse}
-        onReverse={setReversalTarget}
-      />
+      </PoDetailSection>
 
+      <PoDetailSection id="po-approval" label="Persetujuan">
       <PurchaseOrderApprovalHistory po={po} />
+      </PoDetailSection>
 
+      <PoDetailSection id="po-history" label="Riwayat">
       <Card className="rounded-md border-border shadow-none">
         <CardHeader>
           <CardTitle className="text-sm font-bold">Riwayat</CardTitle>
@@ -291,6 +292,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
           <PurchaseOrderTimeline timeline={(po.timeline ?? [])} legacySkipped={po.timeline_legacy_skipped} currency={po.currency} publishedWithoutApproval={po.published_without_approval ?? false} />
         </CardContent>
       </Card>
+      </PoDetailSection>
 
       <SubmitDialog open={orderOpen} onOpenChange={setOrderOpen} po={po} />
       <ApproveDialog

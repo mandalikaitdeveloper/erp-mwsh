@@ -267,12 +267,20 @@ export function PurchaseOrderEditor({
         if (await form.trigger([...WIZARD_STEP_FIELDS[wizard.step]])) wizard.onStepChange(nextWizardStep(wizard.step));
     };
     const submitForm = form.handleSubmit(onSubmit, (errors) => openStepOfPath(Object.keys(errors)[0]));
-    // Enter in a field moves to the next step; only the summary saves.
+    // Enter in a field moves to the next step. Only the summary saves, and only after a click on its Save button (QA Q1).
+    const saveIntent = useRef(false);
     const onFormSubmit = (event: React.FormEvent) => {
         if (wizard && wizard.step !== "summary") {
             event.preventDefault();
             void goNext();
             return;
+        }
+        if (wizard) {
+            if (!saveIntent.current) {
+                event.preventDefault();
+                return;
+            }
+            saveIntent.current = false;
         }
         return submitForm(event);
     };
@@ -369,6 +377,7 @@ export function PurchaseOrderEditor({
                         saveLabel={initial ? "Simpan Draf" : "Buat Draf"}
                         pending={create.isPending || replace.isPending}
                         blocked={conflict}
+                        onSaveIntent={() => { saveIntent.current = true; }}
                     />
                 ) : (
                 <div className="flex items-center justify-end gap-2">

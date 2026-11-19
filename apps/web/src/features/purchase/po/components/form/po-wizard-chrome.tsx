@@ -1,24 +1,14 @@
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Stepper } from "@/components/ui/stepper";
 import { WIZARD_STEPS, type PurchaseOrderWizardStep } from "./po-wizard-steps";
 
 type PoWizardStepperProps = { step: PurchaseOrderWizardStep };
 
+/** The shared Stepper over the four wizard steps; the current step comes from the wizard state. */
 export function PoWizardStepper({ step }: PoWizardStepperProps) {
     return (
-        <nav aria-label="Langkah draf PO">
-            <ol className="flex flex-wrap gap-x-5 gap-y-2 border-b border-border pb-3">
-                {WIZARD_STEPS.map((item, index) => (
-                    <li
-                        key={item.id}
-                        aria-current={item.id === step ? "step" : undefined}
-                        className={cn("flex items-center gap-2 text-sm", item.id === step ? "font-bold text-primary" : "text-muted-foreground")}
-                    >
-                        <span className={cn("flex size-6 items-center justify-center rounded-full border text-xs", item.id === step ? "border-primary bg-primary text-primary-foreground" : "border-border")}>{index + 1}</span>
-                        {item.label}
-                    </li>
-                ))}
-            </ol>
+        <nav aria-label="Langkah draf PO" className="overflow-x-auto border-b border-border pb-3">
+            <Stepper steps={WIZARD_STEPS} current={WIZARD_STEPS.findIndex((item) => item.id === step)} className="min-w-max justify-start gap-6" />
         </nav>
     );
 }
@@ -32,17 +22,21 @@ type PoWizardFooterProps = {
     pending: boolean;
     /** True while a stale-version notice waits for a reload. */
     blocked?: boolean;
+    /** A click on the Save button, the only intent that may submit. */
+    onSaveIntent?: () => void;
 };
 
-export function PoWizardFooter({ step, onBack, onNext, saveLabel, pending, blocked = false }: PoWizardFooterProps) {
+export function PoWizardFooter({ step, onBack, onNext, saveLabel, pending, blocked = false, onSaveIntent }: PoWizardFooterProps) {
     return (
-        <div className="flex items-center justify-between gap-2">
+        <footer className="sticky bottom-0 z-10 -mx-4 -mb-4 flex items-center justify-between gap-2 border-t border-border bg-background px-4 py-3 md:-mx-6 md:-mb-6 md:px-6">
             <Button type="button" variant="outline" onClick={onBack}>Kembali</Button>
+            {/* Two keyed elements, never one button that changes its type: the browser runs a click's default action after the
+                re-render, so a Lanjut node that turned into the submit button would submit on the same click (QA Q1). */}
             {step === "summary" ? (
-                <Button type="submit" disabled={pending || blocked}>{pending ? "Menyimpan..." : saveLabel}</Button>
+                <Button key="wizard-save" type="submit" disabled={pending || blocked} onClick={onSaveIntent}>{pending ? "Menyimpan..." : saveLabel}</Button>
             ) : (
-                <Button type="button" onClick={onNext}>Lanjut</Button>
+                <Button key="wizard-next" type="button" onClick={onNext}>Lanjut</Button>
             )}
-        </div>
+        </footer>
     );
 }

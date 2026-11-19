@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
@@ -225,5 +225,17 @@ describe("Pengaturan System page", () => {
             expect(screen.queryByText(/Mode tersimpan sekarang/)).toBeNull();
             expect(apply().disabled).toBe(true);
         });
+    });
+
+    test("layout: a full-width page root, one h1, a labelled section, a compact form, and the finishing action in a footer (DS-L01, DS-B02)", () => {
+        const { container } = renderPage();
+        const root = container.firstElementChild as HTMLElement;
+        expect(root.className).toContain("w-full");
+        expect(root.className).not.toMatch(/max-w-/);
+        expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+        const section = screen.getByRole("region", { name: "Persetujuan PO" });
+        expect(section.querySelector("form")?.className).toMatch(/max-w-/);
+        const footer = section.querySelector("footer") as HTMLElement;
+        expect(within(footer).getByRole("button", { name: "Terapkan" })).toBeDefined();
     });
 });

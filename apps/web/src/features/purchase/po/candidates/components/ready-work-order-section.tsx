@@ -133,9 +133,9 @@ export function ReadyWorkOrderSection({ search, onPatch, onDraftReady }: ReadyWo
                                         </TableCell>
                                         <TableCell>{CATEGORY_LABELS[row.category]}</TableCell>
                                         <TableCell>{candidateSourceLabel(row.work_order_source) ?? "General"}</TableCell>
-                                        <TableCell className="text-right">{formatQuantity(row.approved_qty)}{unit}</TableCell>
-                                        <TableCell className="text-right">{formatQuantity(row.allocated_qty)}{unit}</TableCell>
-                                        <TableCell className="text-right font-bold">{formatQuantity(row.remaining_qty)}{unit}</TableCell>
+                                        <TableCell className="text-right tabular-nums">{formatQuantity(row.approved_qty)}{unit}</TableCell>
+                                        <TableCell className="text-right tabular-nums">{formatQuantity(row.allocated_qty)}{unit}</TableCell>
+                                        <TableCell className="text-right font-bold tabular-nums">{formatQuantity(row.remaining_qty)}{unit}</TableCell>
                                         <TableCell className="text-right">
                                             {has(poPermission(row.category, "read")) && (
                                                 <Button size="sm" variant="outline" onClick={() => { setGone(false); setChoice({ workOrderId: row.work_order_id, rmSlug: row.rm_slug }); }}>Pilih supplier</Button>

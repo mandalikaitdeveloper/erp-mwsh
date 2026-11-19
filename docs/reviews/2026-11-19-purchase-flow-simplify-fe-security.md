@@ -70,3 +70,13 @@ Scope is the same Purchase wizard files; no new route, permission, request, stor
 - Client trust (FS09, FS10): unchanged. The save stays blocked while the conflict stands; the version sent is the one loaded by a successful reload.
 
 Findings: none.
+
+## Correction round 5 (layout and QA Q1)
+
+Production changed only in presentation and in one submit guard; no route, permission, request, storage, or dependency changed.
+
+- Layout: the PO detail, wizard, and settings pages were re-laid out on the shared header, stepper, and footer patterns. Actions, permissions, and status-specific controls are the same components with the same gates (`PurchaseOrderDetailActions` props unchanged). Section anchors are plain in-page links.
+- QA Q1 (client trust, FS09, FS10): in the wizard, "Lanjut" and the save button are now two separate keyed elements, and the form submits only after a click on the save button. A stray submit event cannot save a draft, so a draft is never written by a navigation click. The write still goes through the same service call, version, and idempotency handling.
+- Rendering, tokens, redirects, env, errors: unchanged; no `dangerouslySetInnerHTML`.
+
+Findings: none.
