@@ -175,7 +175,7 @@ export function IntegrationDocs({ scopes }: { scopes: IntegrationScopeDTO[] }) {
                                     <p className="text-sm text-muted-foreground">{ENDPOINT_PURPOSE[endpoint.operationId] ?? endpoint.summary}</p>
                                     <MoreDetail label={`Lihat field response (${(doc.schemas[endpoint.itemSchema]?.length ?? 0) + endpoint.envelopeFields.length})`}>
                                         <div className="flex flex-col gap-3">
-                                            {!(sharedParams && isCursorCatalog(endpoint)) &&<ParamTable params={endpoint.params} />}
+                                            {!(sharedParams && isCursorCatalog(endpoint)) && <ParamTable params={endpoint.params} />}
                                             {endpoint.envelopeFields.length > 0 && <FieldTable fields={endpoint.envelopeFields} />}
                                             <FieldTable fields={doc.schemas[endpoint.itemSchema] ?? []} />
                                         </div>
