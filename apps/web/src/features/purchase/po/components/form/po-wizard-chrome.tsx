@@ -30,7 +30,8 @@ type PoWizardFooterProps = {
 
 export function PoWizardFooter({ step, onBack, onNext, saveLabel, pending, blocked = false, onSaveIntent }: PoWizardFooterProps) {
     return (
-        <footer className="sticky bottom-0 z-10 -mb-4 flex w-full min-w-0 items-center justify-between gap-2 border-t border-border bg-background px-4 py-3 md:-mb-6">
+        // Match the sticky inset to the shell's responsive main padding so the footer meets the scrollport edge.
+        <footer className="sticky -bottom-4 z-10 -mb-4 flex w-full min-w-0 items-center justify-between gap-2 border-t border-border bg-background px-4 py-3 md:-bottom-6 md:-mb-6">
             <Button type="button" variant="outline" onClick={onBack}>Kembali</Button>
             {/* Two keyed elements, never one button that changes its type: the browser runs a click's default action after the
                 re-render, so a Lanjut node that turned into the submit button would submit on the same click (QA Q1). */}
