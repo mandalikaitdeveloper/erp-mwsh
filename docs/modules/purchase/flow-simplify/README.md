@@ -51,7 +51,7 @@ Functions below describe the agreed hand-off and its current ERP capabilities. D
 | WO approver | Approve a WO | `purchase:po:<category>:candidate-approve` by category and candidate scope |
 | Purchasing staff | Read POs and maintain drafts | `purchase:po:<category>:read` or `:write` for the relevant action and category |
 | Purchasing publisher | Issue a complete PO | Category `:order` and `:publish` for direct publish |
-| PO approver | Decide a pending PO | Category `:approve` with the approval hierarchy |
+| PO approver | Find the pending PO and decide from its detail | Category `:read` for list and detail. Category `:approve` and the hierarchy for decisions. |
 | User with the system settings permission | Set whether new PO submissions require approval | An assignable permission in the RBAC registry. ARC defines its key. |
 | Purchasing arrival recorder | Record a delivery note against an open PO | `qc:incoming:create` plus category `:receive` |
 | Receiving staff | Open QC Incoming and post physical receipt | `qc:incoming:read` and `:receive` plus category PO read and receive access |
@@ -96,7 +96,7 @@ These rows record existing controls and target requirements. BR5–BR8, BR11, an
 | BR19 | A buyer must confirm again when the current approval mode changes the action previously shown for the draft. | User answer Q12 |
 | BR20 | The main PO list offers “Menunggu Persetujuan” to find pending POs within the viewer's category scope. | User answer Q13, existing PO list permission |
 | BR21 | The draft identifies unmet publication requirements and preserves entered values when publication fails. | User usability request, existing completeness gate, W3C Labels or Instructions |
-| BR22 | A successful approval mode change records the actor and the old and new values. | Existing settings audit practice, `apps/api/src/modules/application/forecast/settings/settings.controller.ts:42-46` and `settings.service.ts:189-215` |
+| BR22 | A successful approval mode change records the actor, required reason, and old and new values in immutable policy history. | User confirmed after design review. S14 and S17. |
 
 ## Acceptance criteria
 
@@ -127,15 +127,19 @@ Use units of the same RM for AC4–AC8. The PO starts at 100 units with zero rec
 | AC21 | BR16 | Given a buyer without settings write access, when they request a policy change, then the server refuses it and preserves the mode. | Pengaturan System | QA black box |
 | AC22 | BR17 | Given a pending PO, when a permitted user changes the mode, then the pending PO keeps its status. | Pengaturan System / Detail PO | QA black box |
 | AC23 | BR18 | Given approval is newly enabled, when a buyer submits a complete draft under the new mode, then the PO becomes pending approval. | Detail PO | QA black box |
-| AC24 | BR19 | Given a buyer saw “Ajukan” and approval becomes disabled, when they confirm the old action, then the PO stays in draft. The view reloads policy and asks for confirmation of “Terbitkan.” | Detail PO | QA black box |
+| AC24 | BR19 | Given a buyer can publish and saw “Ajukan,” when they confirm it after approval is disabled, then the PO stays in draft. The view reloads and asks them to confirm “Terbitkan.” | Detail PO | QA black box |
 | AC25 | BR20 | Given one pending PO and one draft in the user's category, when they filter by “Menunggu Persetujuan,” then only the pending PO appears and opens from its row. | Pesanan Pembelian | QA black box |
 | AC26 | BR20 | Given a pending PO outside the user's category scope, when they apply the pending filter, then that PO stays absent. | Pesanan Pembelian | QA black box |
-| AC27 | BR21 | Given a draft's selected destination warehouse becomes inactive, when it blocks publication, then the form identifies the warehouse and retains the draft values. | Formulir Draf PO | QA black box |
-| AC28 | BR22 | Given approval is enabled, when an authorized user disables it, then the audit entry records the actor and the transition from enabled to disabled. | Pengaturan System | QA black box |
+| AC27 | BR21 | Given the saved warehouse becomes invalid, when publish fails, then the detail names the warehouse issue. Opening the wizard highlights its field and retains the saved values. | Detail PO / wizard | QA black box |
+| AC28 | BR22 | Given approval is enabled, when an authorized user disables it with a reason, then history records the actor, reason, and transition from enabled to disabled. | Pengaturan System | QA black box |
 | AC29 | BR15 | Given eligible WOs and draft POs, when Purchasing opens the main list, then “Draf & WO” shows both groups. | Pesanan Pembelian | QA black box |
 | AC30 | BR15 | Given WOs and drafts in multiple categories, when a buyer selects Lokal, then both groups show only authorized Lokal rows. | Pesanan Pembelian | QA black box |
+| AC31 | BR19 | Given a buyer saw “Terbitkan,” when they confirm it after approval is enabled, then the PO stays in draft until they confirm the refreshed “Ajukan” action. | Detail PO | QA black box |
+| AC32 | BR19 | Given a buyer lacks publish permission, when their “Ajukan” action becomes stale after approval is disabled, then they see why publication is unavailable and the draft stays unchanged. | Detail PO | QA black box |
+| AC33 | BR16 | Given two managers loaded the same revision, when one changes the mode and the other saves against that revision, then the second write conflicts and reloads the saved mode. | Pengaturan System | QA black box |
+| AC34 | BR22 | Given a manager submits a blank reason, when the server validates the request, then it refuses the write and creates no policy history row. | Pengaturan System | QA black box |
 
-QA scope: cover the 23 Purchase examples and 16 Purchase rules. Use deferred QC examples to check the existing boundary.
+QA scope: cover the 27 Purchase examples and 16 Purchase rules. Use deferred QC examples to check the existing boundary.
 
 ## SOP decisions
 
@@ -153,7 +157,7 @@ QA scope: cover the 23 Purchase examples and 16 Purchase rules. Use deferred QC 
 |---|---|---|---|
 | AB1 | Replay the same physical receipt request | One receipt and one stock posting. A conflicting payload for the same key returns 409. | [Receiving flow](../../../App/purchase/business-flow.md#17-flow-penerimaan-melalui-qc-incoming-2026-10-19) |
 | AB2 | Attempt receipt or decision out of sequence | The service refuses an invalid transition. | `apps/api/src/modules/application/qc/incoming/incoming.service.ts:772,1396-1403` |
-| AB3 | Submit a stale PO or Incoming version | The operation returns a conflict. The user can reload current data. | [Receiving flow](../../../App/purchase/business-flow.md#17-flow-penerimaan-melalui-qc-incoming-2026-10-19) |
+| AB3 | Submit a stale draft edit, PO decision, or Incoming version | The operation returns a conflict. Reload before resubmitting. Keep local wizard values available for review. | Existing PO version guards and [receiving flow](../../../App/purchase/business-flow.md#17-flow-penerimaan-melalui-qc-incoming-2026-10-19) |
 | AB4 | Follow a link to a PO or Incoming in a disallowed category | The API enforces category scope on direct access. | `apps/api/src/modules/application/qc/incoming/incoming.service.ts:545-548` |
 | AB5 | Buyer requests a write to the global approval setting | The API refuses the request without settings write authority. | BR16, AC21 |
 | AB6 | The approval mode changes after the buyer opens the draft | The old confirmation has no publication effect. The buyer reviews the current action before confirming again. | BR19, AC24 |
@@ -165,7 +169,7 @@ QA scope: cover the 23 Purchase examples and 16 Purchase rules. Use deferred QC 
 | C1 Problem and outcome | Clear | User answers Q2 and Q10. Walk through both entry paths, issuance, delivery note, and policy control. |
 | C2 Actors, permissions, scope | Clear | Q5 and Q6 confirm operations. Q11 grants write authority through RBAC. The registry and services enforce category access. |
 | C3 Scope and non-goals | Clear | User deferred QC Incoming changes. Include Purchase and the global PO approval control. |
-| C4 Rules and examples | Clear | BR1–BR22 map to AC1–AC30. QC boundary cases are identified separately. |
+| C4 Rules and examples | Clear | BR1–BR22 map to AC1–AC34. QC boundary cases are identified separately. |
 | C5 Data, lifecycle, delete strategy | Clear | Keep the draft deletion audit and posted records. The policy is updated in place. See `deleted-draft.service.ts:114` and Q12. |
 | C6 States and transitions | Clear | Q7, Q8, and Q12 cover direct publish, pending decisions, and re-enable behavior. Keep current PO states. |
 | C7 UX flow and list mode | Clear | Q9 and Q13 define the entry paths and pending filter. Keep the current document list mode, with loading, retry, and empty states. |
@@ -199,6 +203,7 @@ QA scope: cover the 23 Purchase examples and 16 Purchase rules. Use deferred QC 
 - Q16: PO list loading → Infinite loading.
 - Q17: Ready WO loading → Page-based loading.
 - Mockup follow-up → Show ready WOs and draft POs together on the default “Draf & WO” tab.
+- Design review follow-up → Require a reason for each mode change. Store it in the approval policy history.
 - Document reviewer, code reviewer, review cap, finish preference, tracking, and implementation executors remain open.
 
 ## Ready

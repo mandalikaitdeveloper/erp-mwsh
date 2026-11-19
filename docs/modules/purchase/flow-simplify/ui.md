@@ -43,18 +43,19 @@ Draf PO · Cari Draf @table
 | Draf & WO | Show WO Siap Dibeli above Draf PO in one view. Apply the same category to both lists. | GET /purchase/po; GET /purchase/po/candidates/ready | Category PO read | AC29, AC30 |
 | Page shortcuts | “Buat PO dari WO” focuses the WO section. “Ke Draf PO” focuses the draft section. | Local navigation | Category PO read; draft capability to start creation | AC19, AC29 |
 | Menunggu Persetujuan | Apply PENDING_APPROVAL; retain category and expose matching links. | GET /purchase/po | Category PO read | AC17, AC25, AC26 |
-| Approval PO navigation | Apply the saved mode. Hide the dedicated entry while disabled. | GET /purchase/po/settings | Category PO read; approval permission for the enabled menu | AC18 |
+| Approval PO navigation | Show the dedicated entry only after the read confirms active mode. Keep the pending filter available during loading and failure. | GET /purchase/po/settings | Category PO read and approval permission for the dedicated entry | AC18 |
+| Per item and draft history | Keep the current lifecycle per-item list and the links to deleted draft history. Within “Terbuka,” choose one of its two statuses for the existing per-item query. | GET /purchase/po/lines; GET /purchase/po/deleted-drafts and /purchase/po/deleted-drafts/{id} | Category PO read | Existing |
 
 The document list keeps infinite loading. Keep the per-item view for supported lifecycle states. Use one category filter and keep each section's search in the URL. “Semua kategori” uses the viewer's permitted categories. Preserve draft history access. Each section keeps its own loading, empty, and retry states.
 
 ### WO Siap Dibeli
 
-Paged section inside the “Draf & WO” list report. Show it on first entry. Keep the shared category, WO period, search, and page in URL search state. Reset the page when its filters change.
+Paged section inside the “Draf & WO” list report. Show it on first entry. Display the current business month in the period field by default. Keep the shared category, WO period, search, and page in URL search state. Reset the page when its filters change.
 
 ```wireframe
 WO Siap Dibeli
 Periode WO | Cari material WO
-Kode Material · Sumber WO · Disetujui · Dialokasikan · Sisa @table
+Kode Material · Kategori · Sumber WO · Disetujui · Dialokasikan · Sisa @table
 Sebelumnya | Halaman 1 | Berikutnya
 ```
 
@@ -64,7 +65,7 @@ Sebelumnya | Halaman 1 | Berikutnya
 | Pilih supplier | Show currency, suggested price, and eligible target draft. | GET /purchase/po/candidates/{bucket}/{rm_slug}/suppliers | Category PO read | AC3 |
 | Tambahkan WO ke Draf | Review the quantity and target draft before allocation. Open that draft in the wizard after success. | POST /purchase/po/candidates/{bucket}/{rm_slug}/add-to-draft; GET /purchase/po/{slug} | Category draft capability | AC1, AC3 |
 
-Keep the current WO approval and print consumers on their existing endpoints. Show an empty state for periods without eligible WOs and one for filters with no matches. If the supplier lookup fails, retain the selected WO and offer retry.
+Keep current WO approval and print consumers. Show an empty state for each filter scenario. Retain the selected WO when supplier lookup fails. On an allocation conflict, refresh the eligible quantity and supplier details. Require reconfirmation for a changed request.
 
 ### Formulir Draf PO
 
@@ -82,9 +83,9 @@ Kembali @muted | Lanjut @primary
 | Supplier dan Tujuan | Supplier, PO date, delivery estimate, warehouse, currency, rate when applicable. Keep supplier locked on an existing draft. | Current supplier, warehouse and exchange-rate lookups | Existing lookup and draft capabilities | AC3, AC19, AC27 |
 | Material | Add or edit rows. Show unit, quantity, price, WO references, and remaining allocation where known. | Current supplier-material lookups and selected candidate data | Existing lookup and draft capabilities | AC1, AC2, AC3 |
 | Biaya dan Termin | Group applicable charges, tax, discounts, payment terms, and notes. Show supplier payable separately from total. | Current charge category lookup and draft DTO | Existing lookup and draft capabilities | AC9, AC27 |
-| Ringkasan | Read-only summary with links to prior steps. Display the requirements that apply before issuance. Save only from here. | POST /purchase/po or PUT /purchase/po/{slug} | Category draft capability | AC1, AC3, AC19, AC27 |
+| Ringkasan | Read-only summary of current form values. Show draft validation and explain that the saved detail checks publication readiness. Save only from here. | POST /purchase/po or PUT /purchase/po/{slug} | Category draft capability | AC1, AC3, AC19, AC27 |
 
-Allow incomplete drafts within existing draft rules. Use “Buat Draf” for a new record and “Simpan Draf” for edits. Start a WO wizard with the saved draft and its current version. If the buyer leaves, the WO allocation remains in the draft and navigation shows where to resume. Warn before leaving with unsaved wizard edits. On validation errors, keep entered values and locate the affected step and field. On a failed save, keep the form and allow retry. The final step remains read-only. A link returns to the step that owns each value.
+Allow incomplete drafts within existing draft rules. Start a WO wizard with the saved draft and current version. That draft remains available in the draft list. Warn before leaving with unsaved edits. Preserve inputs on validation, lookup, or save failure. Offer local retry for failed lookups. On stale draft version, load the saved version before retry. Keep unsaved edits available for review. The final step links back to the step that owns each value.
 
 ### Detail PO
 
@@ -101,26 +102,29 @@ Biaya dan Termin | Riwayat Perubahan
 | Element | Data and action | Endpoint | Permission | AC |
 |---|---|---|---|---|
 | Draf | Show server completeness and start edit. | GET /purchase/po/{slug} | Category PO read, write for edits | AC9, AC27 |
-| Ajukan / Terbitkan | Show action by the current mode. Confirm the refreshed action if the mode changed. | GET /purchase/po/settings/approval-policy; POST /purchase/po/{slug}/submit | Category order; category publish in direct mode | AC9–AC12, AC23, AC24 |
+| Ajukan / Terbitkan | Show the action by mode and permission. On stale mode, reload policy. Ask for a new confirmation only for a permitted new action. Explain missing publish access when applicable. | GET /purchase/po/settings/approval-policy; POST /purchase/po/{slug}/submit | Category order; category publish in direct mode | AC9–AC12, AC23, AC24, AC31, AC32 |
 | Setujui / Minta Koreksi | Use existing decision actions for accessible pending POs. | Existing approval preview, approve, and request-correction paths | Category approve and eligible hierarchy | AC17 |
 | Catat Kedatangan | Open the existing delivery note form. Show success and make the saved record discoverable. | POST /qc/incoming | QC incoming create and category receive | AC4, AC14 |
-| Penerimaan | Show supplier remainder and current QC progress as separate measures. Preserve permission-gated Incoming links. | GET /purchase/po/{slug}; GET /qc/incoming | Category PO read; QC incoming read for links | AC4, AC14 |
+| Penerimaan | Show supplier remainder and current QC progress from PO detail. | GET /purchase/po/{slug} | Category PO read | AC4, AC14 |
+| Riwayat Kedatangan | Query and show the Incoming list only when QC read access is present. | GET /qc/incoming | Category PO read and QC incoming read | AC14 |
+| Lainnya and terms | Keep print, amendment, cancellation, and payment actions. Print from existing detail data. | See the retained actions in [API](api.md). | Existing action restrictions | Existing |
 
-Use the current category and destination information in the arrival form. Keep the existing arrival fields and behavior. The current QC Incoming screens are outside this design. Refresh PO coverage after a saved arrival. Keep existing PO print, amendment, cancellation, and payment actions available with their current permissions and status restrictions.
+Use current category and destination information in the arrival form. Refresh PO coverage after a saved arrival. Preserve the same submission key after an unknown response to replay the same request. Issue a new key after a confirmed policy conflict and a new confirmation. Link server completeness errors to the relevant wizard step.
 
 ### Pengaturan System
 
-Object page with the “Persetujuan PO” setting. The saved state remains visible while saving. Use an Alert if loading or updating fails. Offer a retry while the last confirmed state stays visible.
+Object page with the saved “Persetujuan PO” mode. Use a mode field and a required reason. Save with “Terapkan”. On a revision conflict, reload the current mode and keep the proposed mode and reason for review. Require a new apply action.
 
 ```wireframe
 Pengaturan System
-Persetujuan PO | Aktif / Nonaktif
-Berlaku untuk pengajuan baru
+Persetujuan PO | Mode saat ini
+Aktif / Nonaktif | Alasan perubahan
+Terapkan @primary
 ```
 
 | Element | Data and action | Endpoint | Permission | AC |
 |---|---|---|---|---|
-| Persetujuan PO | Show saved mode. Update one setting and refresh the displayed mode. | GET and PUT /purchase/po/settings/approval-policy | `system:settings:manage` (planned) | AC20–AC22, AC28 |
+| Persetujuan PO | Show saved mode. Apply an enabled or disabled selection with a nonblank reason. | GET and PUT /purchase/po/settings/approval-policy | `system:settings:manage` (planned) | AC20–AC22, AC28, AC33, AC34 |
 
 ## Permission matrix
 
