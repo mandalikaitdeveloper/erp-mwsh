@@ -4,7 +4,7 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import { PurchaseOrderAuthReadyGuard, requireAnyPurchaseOrderCapability } from "@/features/purchase/po/po-capability-guard";
 import { PurchaseOrderWizardPage } from "@/features/purchase/po/components/po-wizard-page";
 import { PurchaseOrderRouteError } from "@/features/purchase/po/components/po-route-boundary";
-import { EditDraftSearchSchema } from "@/features/purchase/po/po-wizard.schema";
+import { EditDraftSearchSchema } from "@/features/purchase/po/po-wizard-search";
 import { poQueries } from "@/features/purchase/po/po.queries";
 
 export const Route = createFileRoute("/(application)/purchase/po/$slug/edit")({

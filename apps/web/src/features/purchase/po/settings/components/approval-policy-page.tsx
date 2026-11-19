@@ -27,11 +27,8 @@ import {
 } from "../approval-policy-form.schema";
 
 // The wire field `po_approval_enabled` is the form control `mode`.
-// A path with no control of its own (such as the revision) shows in the form message, not on a hidden field.
-const policyFieldPath = (path: string | Array<string | number>): "mode" | "reason" | "root.server" => {
-    const field = Array.isArray(path) ? path.join(".") : path;
-    return field === "po_approval_enabled" ? "mode" : field === "reason" ? "reason" : "root.server";
-};
+const policyFieldPath = (path: string | Array<string | number>): "mode" | null =>
+    (Array.isArray(path) ? path.join(".") : path) === "po_approval_enabled" ? "mode" : null;
 
 const MODE_OPTIONS = APPROVAL_MODE_OPTIONS.map((option) => ({ value: option.value, label: option.label }));
 
@@ -91,7 +88,9 @@ function ApprovalPolicyForm({ policy, refreshing }: ApprovalPolicyFormProps) {
                 setConflict(true);
                 return;
             }
-            const handled = handleApiFormError(error, form.setError, { onUnmappedIssue: (message) => setError({ message }), mapPath: policyFieldPath });
+            // A path with no control of its own (such as the revision) shows in the form message, not on a hidden field.
+            const setFieldError: typeof form.setError = (name, issue) => form.setError(name === "mode" || name === "reason" ? name : "root.server", issue);
+            const handled = handleApiFormError(error, setFieldError, { onUnmappedIssue: (message) => setError({ message }), mapPath: policyFieldPath });
             if (!handled) setError({ message: error instanceof Error && error.message ? error.message : "Gagal menyimpan pengaturan" });
         }
     };

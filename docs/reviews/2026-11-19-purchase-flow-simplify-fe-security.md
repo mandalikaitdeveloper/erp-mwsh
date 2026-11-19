@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/purchase/po, apps/web/src/app/(application)/purchase/po, apps/web/src/app/(application)/system-settings, apps/web/src/components/layout, apps/web/src/features/rbac/permission/permission-scopes.ts
 Findings: none
 Remediation: not needed
-Re-review: see the "Re-review output" section below.
+Re-review: correction round after the O6 FE review; see the "Correction round" section below.
 Status: PASS
 
 ## Checklist
@@ -27,3 +27,15 @@ Status: PASS
 ## Re-review output
 
 Recorded at the checkpoint report.
+
+## Correction round (after O6 FE review r1)
+
+Re-checked against the same checklist after the fixes:
+
+- Authorization (FS01): the manual draft route guard now lives in `po-capability-guard.tsx` (`requireManualDraftCategory`) and keeps the same behavior: draft capability of the category, redirect to the first draftable category, 403 when none. The test for the edit route now asserts the exact 403. The system-settings guard has a test for an unloaded user.
+- Client trust (FS09, FS10): the WO allocation keeps one `idempotency_key` per payload. An allocation conflict refreshes the WO row and the supplier quotes, blocks the old confirmation while they reload, and needs a new explicit click. The submit dialog still sends only the revision the buyer saw. The mode notice no longer asks for a confirmation a buyer without publish access cannot give.
+- Errors (FS06): a server validation path without a control (for example the revision) shows in the form message. No stack or object dump is rendered.
+- Arrival hand-off: `IncomingCreateDialog` has one new optional `onCreated` callback. The notice shows the arrival number and, for a reader of QC Incoming, a link. No QC rule, route, or permission changed.
+- Rendering, tokens, redirects, env, dependencies: unchanged. No new package, no `VITE_*`, no Web Storage, no `dangerouslySetInnerHTML`.
+
+Findings: none. Open after merge: the policy and ready-WO routes against the real BE routes (O7).

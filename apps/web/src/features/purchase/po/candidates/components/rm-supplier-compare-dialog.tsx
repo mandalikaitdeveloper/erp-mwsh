@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/table";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
-import { ApiClientError, apiErrorCode } from "@/lib/api";
+import { addToDraftErrorMessage, isAllocationConflict } from "../candidates.errors";
 import { formatPoNumberLabel } from "../../po-number-label";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
 import type { PermissionKey } from "@/shared/permissions";
@@ -107,7 +107,7 @@ export function RmSupplierCompareDialog({
     const setNotification = useSetAtom(setNotificationAtom);
     const [qty, setQty] = useState(defaultQty);
     const [pendingSupplier, setPendingSupplier] = useState<string | null>(null);
-    // After a conflict the quotes and the WO row are reloading; the buyer reviews them and confirms again by hand.
+    // After a conflict the buyer reviews the reloaded quotes and WO row, and confirms again by hand.
     const [conflicted, setConflicted] = useState(false);
     const confirmationBlocked = refreshing || (conflicted && quotesRefreshing);
     // Typed rate per foreign currency; absent = default (N6).
@@ -119,17 +119,13 @@ export function RmSupplierCompareDialog({
         // DRAFT skips supplier compare; its estimate needs the live rate only when it cannot use a locked snapshot.
         enabled: open && rmSlug !== null && (workOrderStatus !== "DRAFT" || (estimate !== undefined && candidatesNeedLiveRate([{ currency: estimate.currency, work_order_status: workOrderStatus, locked_rate: estimate.lockedRate }]))),
     });
-    const rateSnapshot = rateQuery.data;
-    const isRateLoading = rateQuery.isLoading;
+    const rateSnapshot = rateQuery.data, isRateLoading = rateQuery.isLoading;
 
     useEffect(() => {
         setQty(defaultQty);
         setTypedRates({});
     }, [rmSlug, defaultQty]);
-    useEffect(() => {
-        if (open) setOpenedAt(new Date());
-        else setConflicted(false);
-    }, [open]);
+    useEffect(() => { if (open) setOpenedAt(new Date()); else setConflicted(false); }, [open]);
 
     const sortedSuppliers = data ? [...data.suppliers].sort((a, b) => a.unit_price - b.unit_price) : [];
 
@@ -176,17 +172,8 @@ export function RmSupplierCompareDialog({
             onOpenChange(false);
             onAdded?.(po);
         } catch (error) {
-            if (error instanceof ApiClientError && (error.status === 409 || apiErrorCode(error) === "WORK_ORDER_ALLOCATION_OVERFLOW")) setConflicted(true);
-            setError({
-                message:
-                    error instanceof ApiClientError
-                        ? apiErrorCode(error) === "WORK_ORDER_ALLOCATION_OVERFLOW"
-                            ? "Qty melebihi sisa Work Order yang belum masuk PO. Kurangi qty sampai sisa Work Order."
-                            : error.status === 409
-                                ? "Draf PO berubah oleh proses lain, coba lagi"
-                                : error.message
-                        : "Gagal menambahkan RM ke PO",
-            });
+            if (isAllocationConflict(error)) setConflicted(true);
+            setError({ message: addToDraftErrorMessage(error) });
         } finally {
             setPendingSupplier(null);
         }
@@ -278,11 +265,7 @@ export function RmSupplierCompareDialog({
                                     />
                                     <span className="text-xs font-semibold text-muted-foreground">{data.uom ?? ""}</span>
                                 </div>
-                                {conflicted && (
-                                    <p role="status" className="text-xs text-warning">
-                                        Data WO atau harga supplier berubah. Tinjau data terbaru lalu konfirmasi lagi.
-                                    </p>
-                                )}
+                                {conflicted && <p role="status" className="text-xs text-warning">Data WO atau harga supplier berubah. Tinjau data terbaru lalu konfirmasi lagi.</p>}
                                 {activePo && (
                                     <p className="text-xs text-warning">
                                         RM ini sudah ada di {activePo.po_number ?? activePo.slug ?? "PO kategori lain"} ({activePo.status}) bulan ini. Satu RM hanya boleh di satu PO Work Order per bulan (BR-1).{" "}
