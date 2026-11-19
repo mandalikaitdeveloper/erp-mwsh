@@ -57,6 +57,7 @@ its hand-off.
 | self-review FE | T1 | claude:opus | fb80cd886 | diff read | – | test-only; asserts the wire body, not internals |
 | review r1 | T1 | codex:gpt-6-luna medium | dff7c7b0b | `codex exec -s read-only` (prompt-review CODE) | 0 | REVISE, F1 medium accepted: test 1 passed without the `onSuccess` reset (`docs/reviews/2026-11-19-compare-dialog-idempotency-key-code-branch-r1.md`) |
 | fix F1 | T1 | claude:sonnet | dff7c7b0b → de14f69ad | mutation per reset + `test:ui <test file>` + web gate | 0 | without the `onSuccess` reset test 1 fails (line 672); without the `open` reset test 2 fails (line 698); 37 passed; gate exit 0, logic 2998 passed |
+| review r2 | T1 | codex:gpt-6-luna medium | a30d44d2e | `codex exec -s read-only` (prompt-review CODE, delta) | 0 | APPROVED, no findings (`docs/reviews/2026-11-19-compare-dialog-idempotency-key-code-branch-r2.md`) |
 
 ## Record
 
@@ -66,9 +67,9 @@ Fix: Two UI tests in `rm-supplier-compare-dialog.test.tsx` (fb80cd886, de14f69ad
 Test: "a success renews the key in the same open, and a reopen renews it again (FS10)" and "a failed add, a close, and a reopen send the same payload with a new key (FS10)" — pass on the unchanged code. Each fails when its own reset is removed (Ledger rows `probe` and `fix F1`).
 Verification: test file 37 passed; web gate exit 0 (tsc clean, logic 2998 passed); security scan PASS. The full gate follows in `branch-finish` §2.
 Security: none — checked: the diff adds test code only; fixtures hold no secrets or personal data; no production source, route, token, or request path changed; `check:security` reports 0 security scopes.
-Review: PENDING
+Review: `docs/reviews/2026-11-19-compare-dialog-idempotency-key-code-branch-r1.md` REVISE (F1 accepted, fixed in de14f69ad); `docs/reviews/2026-11-19-compare-dialog-idempotency-key-code-branch-r2.md` APPROVED at a30d44d2e
 Related risks: Only this dialog calls `useActionAddRmCandidateToPo`. Its two parents (`candidates-list.tsx`, `ready-work-order-section.tsx`) drive `open`; the tests drive `open` by rerender, not through a parent.
 
 QA report: n/a — solo mode, test-only change
 
-Lessons: PENDING
+Lessons: L009 (owner line extended: break each guard alone, from review F1); L024 recurred (Orca worktree had no Prisma client and no `apps/api/dist`; the executor brief skipped the API build) — no change on this branch, follow-up
