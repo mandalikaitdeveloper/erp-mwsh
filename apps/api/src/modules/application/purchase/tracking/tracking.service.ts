@@ -1,0 +1,702 @@
+import { Prisma } from "@prisma/client";
+import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
+import prisma from "../../../../config/prisma.js";
+import { auditIdentityOf, type AuditIdentity } from "../../../../lib/activity-logger.js";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
+import { IDEMPOTENCY_CONFLICT_MESSAGE, hashRequest } from "../../../../lib/idempotency.js";
+import { GetPagination } from "../../../../lib/utils/pagination.js";
+import type { RequestUser } from "../../../../types/index.js";
+import {
+    lockPurchaseOrder,
+    purchaseOrderCategoriesForAction,
+    supplierCategoryWhere,
+    derivePurchaseOrderCategory,
+    supplierFromLockedPo,
+} from "../internal/purchase-order.shared.js";
+import { loadSupplierCoverage, type SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import {
+    PURCHASE_TRACKING_ACTIVE_STATUS,
+    PURCHASE_TRACKING_ERROR_CODE,
+    PURCHASE_TRACKING_HISTORY_STATUS,
+    PURCHASE_TRACKING_STATUS,
+    ResponsePurchaseTrackingProductionSchema,
+    ResponsePurchaseTrackingShipmentSchema,
+    type QueryPurchaseTrackingChangeDTO,
+    type QueryPurchaseTrackingDTO,
+    type QueryPurchaseTrackingShipmentDTO,
+    type RequestPurchaseTrackingProductionDTO,
+    type RequestPurchaseTrackingShipmentCreateDTO,
+    type RequestPurchaseTrackingShipmentUpdateDTO,
+    type ResponsePurchaseTrackingChangeListDTO,
+    type ResponsePurchaseTrackingDetailDTO,
+    type ResponsePurchaseTrackingListDTO,
+    type ResponsePurchaseTrackingProductionDTO,
+    type ResponsePurchaseTrackingShipmentDTO,
+    type ResponsePurchaseTrackingShipmentListDTO,
+} from "./tracking.schema.js";
+import {
+    buildDetail,
+    buildRow,
+    dayOrNull,
+    emptyFacts,
+    isActiveStatus,
+    productionSnapshot,
+    shipmentSnapshot,
+    toChange,
+    toProduction,
+    toShipment,
+    type ShipmentAllocation,
+    type TrackingFacts,
+    type TrackingPoRow,
+    type TrackingProductionRow,
+} from "./tracking.shared.js";
+
+// Purchase Order Tracking read service. Tracking data and supplier coverage are read next to the PO;
+// PO, QC and integration readers keep their own contracts (H06). Every read applies the PO category scope
+// before it counts or pages (BR6, S01, S05).
+
+type Actor = RequestUser;
+
+const poSelect = {
+    id: true,
+    slug: true,
+    po_number: true,
+    status: true,
+    payment_status: true,
+    po_date: true,
+    expected_delivery_date: true,
+    supplier: { select: { slug: true, name: true, source: true, is_fragrance: true } },
+    items: {
+        orderBy: [{ created_at: "asc" }, { slug: "asc" }],
+        select: {
+            id: true,
+            slug: true,
+            rm_code_snapshot: true,
+            rm_name_snapshot: true,
+            rm_uom_snapshot: true,
+            ordered_qty: true,
+            cancelled_qty: true,
+            rm: { select: { slug: true } },
+        },
+    },
+} satisfies Prisma.PurchaseOrderSelect;
+type PoRecord = Prisma.PurchaseOrderGetPayload<{ select: typeof poSelect }>;
+
+const shipmentSelect = {
+    slug: true,
+    transport_method: true,
+    reference: true,
+    shipped_on: true,
+    eta_date: true,
+    arrived_on: true,
+    revision: true,
+    created_by: true,
+    updated_by: true,
+    created_at: true,
+    updated_at: true,
+    items: {
+        orderBy: [{ po_item: { created_at: "asc" } }, { po_item: { slug: "asc" } }],
+        select: {
+            quantity: true,
+            po_item: { select: { slug: true, rm_code_snapshot: true, rm_name_snapshot: true, rm_uom_snapshot: true } },
+        },
+    },
+} satisfies Prisma.PurchaseTrackingShipmentSelect;
+
+const isTrackedStatus = (status: string): status is TrackingPoRow["status"] =>
+    (PURCHASE_TRACKING_STATUS as readonly string[]).includes(status);
+
+const poNotFound = (): NotFoundError => new NotFoundError("Purchase Order tidak ditemukan");
+
+/** The PO categories the actor can read. Without any, tracking data stays closed (BR6). */
+const readableCategories = (actor: Actor): PurchaseOrderCategoryDTO[] => {
+    const categories = purchaseOrderCategoriesForAction(actor, "read");
+    if (categories.length === 0) throw new ForbiddenError("Akses baca kategori Purchase Order diperlukan");
+    return categories;
+};
+
+const toPoRow = (po: PoRecord): TrackingPoRow => {
+    if (!isTrackedStatus(po.status)) throw poNotFound();
+    return { ...po, status: po.status };
+};
+
+type Db = Prisma.TransactionClient;
+
+/**
+ * One read-only RepeatableRead snapshot per tracking read (S05, BR6): the scoped parent, the page and its count, the
+ * children and the supplier coverage all come from the same committed state. A status, category or quantity change
+ * that commits mid-request cannot pair an old scope decision with newer data. Below the 60 s request timeout.
+ */
+const readSnapshot = <T>(read: (db: Db) => Promise<T>): Promise<T> =>
+    prisma.$transaction(read, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 10_000, timeout: 30_000 });
+
+/** A tracked PO of a readable category. A draft, a PO outside the scope and a missing PO all answer 404. */
+const findScopedPo = async (db: Db, poSlug: string, actor: Actor): Promise<PoRecord> => {
+    const categories = readableCategories(actor);
+    const po = await db.purchaseOrder.findFirst({
+        where: { slug: poSlug, status: { in: [...PURCHASE_TRACKING_STATUS] }, supplier: supplierCategoryWhere(categories) },
+        select: poSelect,
+    });
+    if (!po) throw poNotFound();
+    return po;
+};
+
+/** Tracking records, confirmed shipped quantities and supplier coverage of the given POs, in a fixed number of queries. */
+type MutableFacts = {
+    hasShipments: boolean;
+    shippedByItem: Map<string, Prisma.Decimal>;
+    earliestOpenEta: Date | null;
+    hasOpenWithoutEta: boolean;
+    productions: Map<string, TrackingProductionRow>;
+    coverage: Map<string, SupplierCoverageRow>;
+};
+const mutableFacts = (): MutableFacts => ({
+    hasShipments: false, shippedByItem: new Map(), earliestOpenEta: null, hasOpenWithoutEta: false, productions: new Map(), coverage: new Map(),
+});
+
+const loadFacts = async (db: Db, poIds: readonly string[]): Promise<Map<string, TrackingFacts>> => {
+    const facts = new Map<string, MutableFacts>(poIds.map((id) => [id, mutableFacts()]));
+    if (poIds.length === 0) return facts;
+    const inPos = { in: [...poIds] };
+    // Sequential on purpose: one transaction connection runs one query at a time (concurrent queries on a single pg
+    // client are deprecated), and the five reads stay a fixed number per page.
+    const coverage = await loadSupplierCoverage(db, poIds);
+    const shipped = await db.purchaseTrackingShipmentItem.groupBy({
+        by: ["po_id", "po_item_id"],
+        where: { po_id: inPos, shipment: { shipped_on: { not: null } } },
+        _sum: { quantity: true },
+    });
+    const shipmentCounts = await db.purchaseTrackingShipment.groupBy({ by: ["po_id"], where: { po_id: inPos }, _count: { _all: true } });
+    // One grouped row per PO: the earliest ETA of the open shipments and how many have an ETA.
+    const open = await db.purchaseTrackingShipment.groupBy({
+        by: ["po_id"],
+        where: { po_id: inPos, arrived_on: null },
+        _min: { eta_date: true },
+        _count: { _all: true, eta_date: true },
+    });
+    const productions = await db.purchaseTrackingProduction.findMany({ where: { po_id: inPos } });
+    for (const row of coverage) facts.get(row.po_id)?.coverage.set(row.po_item_id, row);
+    for (const row of shipped) {
+        if (row._sum.quantity) facts.get(row.po_id)?.shippedByItem.set(row.po_item_id, row._sum.quantity);
+    }
+    for (const row of shipmentCounts) {
+        const entry = facts.get(row.po_id);
+        if (entry) entry.hasShipments = row._count._all > 0;
+    }
+    for (const row of open) {
+        const entry = facts.get(row.po_id);
+        if (!entry) continue;
+        entry.earliestOpenEta = row._min.eta_date;
+        entry.hasOpenWithoutEta = row._count._all > row._count.eta_date;
+    }
+    for (const row of productions) facts.get(row.po_id)?.productions.set(row.po_item_id, row);
+    return facts;
+};
+
+// ─── List ────────────────────────────────────────────────────────────────────
+export const list = async (
+    query: QueryPurchaseTrackingDTO,
+    actor: Actor,
+    now: Date = new Date(),
+): Promise<ResponsePurchaseTrackingListDTO> => {
+    const categories = readableCategories(actor);
+    const { skip, take } = GetPagination(query.page, query.take);
+    const scoped = query.category ? categories.filter((category) => category === query.category) : categories;
+    // A valid category filter outside the actor's scope is an empty list, not an error.
+    if (scoped.length === 0) return { items: [], total: 0, page: query.page, take, query };
+    const statuses = query.status ? [query.status] : [...(query.tab === "active" ? PURCHASE_TRACKING_ACTIVE_STATUS : PURCHASE_TRACKING_HISTORY_STATUS)];
+    const where: Prisma.PurchaseOrderWhereInput = {
+        status: { in: statuses },
+        supplier: supplierCategoryWhere(scoped),
+        ...(query.search && { po_number: { contains: query.search, mode: "insensitive" } }),
+    };
+    return readSnapshot(async (db) => {
+        const rows = await db.purchaseOrder.findMany({ where, select: poSelect, orderBy: [{ po_date: "desc" }, { id: "desc" }], skip, take });
+        const total = await db.purchaseOrder.count({ where });
+        const facts = await loadFacts(db, rows.map((row) => row.id));
+        return {
+            items: rows.map((row) => buildRow(toPoRow(row), facts.get(row.id) ?? emptyFacts(), now)),
+            total,
+            page: query.page,
+            take,
+            query,
+        };
+    });
+};
+
+// ─── Detail ──────────────────────────────────────────────────────────────────
+export const detail = async (poSlug: string, actor: Actor, now: Date = new Date()): Promise<ResponsePurchaseTrackingDetailDTO> => {
+    return readSnapshot(async (db) => {
+        const po = await findScopedPo(db, poSlug, actor);
+        const facts = await loadFacts(db, [po.id]);
+        return buildDetail(toPoRow(po), facts.get(po.id) ?? emptyFacts(), actor, now);
+    });
+};
+
+// ─── Shipments ───────────────────────────────────────────────────────────────
+export const listShipments = async (
+    poSlug: string,
+    query: QueryPurchaseTrackingShipmentDTO,
+    actor: Actor,
+    now: Date = new Date(),
+): Promise<ResponsePurchaseTrackingShipmentListDTO> => {
+    const { skip, take } = GetPagination(query.page, query.take);
+    return readSnapshot(async (db) => {
+        const po = await findScopedPo(db, poSlug, actor);
+        const where: Prisma.PurchaseTrackingShipmentWhereInput = { po_id: po.id };
+        const rows = await db.purchaseTrackingShipment.findMany({
+            where, select: shipmentSelect, orderBy: [{ created_at: "desc" }, { id: "desc" }], skip, take,
+        });
+        const total = await db.purchaseTrackingShipment.count({ where });
+        return { items: rows.map((row) => toShipment(po.slug, po.status, row, now)), total, page: query.page, take };
+    });
+};
+
+export const getShipment = async (
+    poSlug: string,
+    shipmentSlug: string,
+    actor: Actor,
+    now: Date = new Date(),
+): Promise<ResponsePurchaseTrackingShipmentDTO> => {
+    return readSnapshot(async (db) => {
+        const po = await findScopedPo(db, poSlug, actor);
+        const row = await db.purchaseTrackingShipment.findFirst({ where: { slug: shipmentSlug, po_id: po.id }, select: shipmentSelect });
+        if (!row) throw new NotFoundError("Pengiriman tidak ditemukan");
+        return toShipment(po.slug, po.status, row, now);
+    });
+};
+
+// ─── Change journal ──────────────────────────────────────────────────────────
+export const listChanges = async (
+    poSlug: string,
+    query: QueryPurchaseTrackingChangeDTO,
+    actor: Actor,
+): Promise<ResponsePurchaseTrackingChangeListDTO> => {
+    const { skip, take } = GetPagination(query.page, query.take);
+    return readSnapshot(async (db) => {
+        const po = await findScopedPo(db, poSlug, actor);
+        const where: Prisma.PurchaseTrackingChangeWhereInput = { po_id: po.id };
+        const rows = await db.purchaseTrackingChange.findMany({
+            where,
+            select: {
+                id: true, target: true, target_id: true, operation: true, created_by: true, act_as_target_email: true,
+                reason: true, before: true, after: true, created_at: true,
+            },
+            orderBy: [{ created_at: "desc" }, { id: "desc" }],
+            skip,
+            take,
+        });
+        const total = await db.purchaseTrackingChange.count({ where });
+        return { items: rows.map(toChange), total, page: query.page, take };
+    });
+};
+
+// ─── Write ───────────────────────────────────────────────────────────────────
+// Lock order of every write: the PO row (the existing Purchase order), then its tracking rows. The PO lock
+// serializes tracking writers, receipts and cancellation of one PO. A command commits its tracking rows and
+// one append-only change row together; the change row also stores the first result for replay (D03, D12–D14).
+// `purchase_orders.version` stays PO-owned and never changes here.
+
+export type ProductionResult = { production: ResponsePurchaseTrackingProductionDTO; replayed: boolean };
+export type ShipmentResult = { shipment: ResponsePurchaseTrackingShipmentDTO; replayed: boolean };
+
+const staleRevision = (): ConflictError =>
+    new ConflictError("Data pelacakan sudah berubah. Muat ulang lalu coba lagi", PURCHASE_TRACKING_ERROR_CODE.STALE_VERSION);
+const notEditable = (): ConflictError =>
+    new ConflictError("Status Purchase Order tidak mengizinkan perubahan pelacakan", PURCHASE_TRACKING_ERROR_CODE.PO_NOT_EDITABLE);
+const reasonRequired = (message: string): ValidationError =>
+    new ValidationError(message, undefined, 422, PURCHASE_TRACKING_ERROR_CODE.REASON_REQUIRED);
+
+/** A write needs the tracking write grant and the tracking read grant; the PO category grant follows per PO. */
+const assertWriteAccess = (actor: Actor): void => {
+    if (!actor.is_system && !(actor.perms.includes(PERMISSIONS.purchase.trackingRead) && actor.perms.includes(PERMISSIONS.purchase.trackingWrite))) {
+        throw new ForbiddenError(`Permission required: ${PERMISSIONS.purchase.trackingWrite}`);
+    }
+};
+
+const toJson = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(value));
+
+type ChangeDraft = {
+    target: "PRODUCTION" | "SHIPMENT";
+    target_id: string;
+    operation: "SET" | "CREATE" | "UPDATE";
+    reason?: string | undefined;
+    before: Record<string, unknown> | null;
+    after: Record<string, unknown>;
+};
+
+type Command<T> = {
+    poSlug: string;
+    actor: Actor;
+    idempotencyKey: string;
+    hash: string;
+    parse: (stored: unknown) => T;
+    run: (tx: Prisma.TransactionClient, po: Awaited<ReturnType<typeof lockPurchaseOrder>>, identity: AuditIdentity) => Promise<{ result: T; change: ChangeDraft }>;
+};
+
+/**
+ * One idempotent tracking command. Order: grants, scope, PO lock, replay under the current grants, then the
+ * command's own lifecycle, ownership, revision and quantity checks, and the single journal row.
+ */
+async function executeCommand<T>(command: Command<T>): Promise<{ result: T; replayed: boolean }> {
+    assertWriteAccess(command.actor);
+    const categories = readableCategories(command.actor);
+    const known = await prisma.purchaseOrder.findFirst({
+        where: { slug: command.poSlug, supplier: supplierCategoryWhere(categories) },
+        select: { id: true },
+    });
+    if (!known) throw poNotFound();
+    const identity = auditIdentityOf(command.actor);
+    return prisma.$transaction(async (tx) => {
+        const po = await lockPurchaseOrder(tx, command.poSlug);
+        if (!categories.includes(derivePurchaseOrderCategory(supplierFromLockedPo(po)))) throw poNotFound();
+        const stored = await tx.purchaseTrackingChange.findUnique({
+            where: { po_id_actor_id_idempotency_key: { po_id: po.id, actor_id: command.actor.id, idempotency_key: command.idempotencyKey } },
+            select: { request_hash: true, response: true },
+        });
+        if (stored) {
+            if (stored.request_hash !== command.hash) throw new ConflictError(IDEMPOTENCY_CONFLICT_MESSAGE, PURCHASE_TRACKING_ERROR_CODE.IDEMPOTENCY_CONFLICT);
+            return { result: command.parse(stored.response), replayed: true };
+        }
+        const { result, change } = await command.run(tx, po, identity);
+        await tx.purchaseTrackingChange.create({
+            data: {
+                po_id: po.id,
+                target: change.target,
+                target_id: change.target_id,
+                operation: change.operation,
+                idempotency_key: command.idempotencyKey,
+                request_hash: command.hash,
+                actor_id: command.actor.id,
+                created_by: identity.email,
+                act_as_target_email: identity.actAsTargetEmail ?? null,
+                reason: change.reason ?? null,
+                before: change.before === null ? Prisma.DbNull : toJson(change.before),
+                after: toJson(change.after),
+                response: toJson(result),
+            },
+        });
+        return { result, replayed: false };
+    }, { timeout: 15_000 });
+}
+
+type LockedPo = Awaited<ReturnType<typeof lockPurchaseOrder>>;
+
+/** Active PO: edit. Completed PO: correction with a reason. Anything else (cancelled, unissued): rejected. */
+const assertEditable = (po: LockedPo, input: { allowCompleted: boolean; reason: string | undefined }): void => {
+    if (isActiveStatus(po.status)) return;
+    if (po.status === "RECEIVED" && input.allowCompleted) {
+        if (!input.reason) throw reasonRequired("Alasan wajib diisi untuk koreksi pelacakan PO yang sudah selesai");
+        return;
+    }
+    throw notEditable();
+};
+
+// ─── Production ──────────────────────────────────────────────────────────────
+// The three commands run inside executeCommand, which owns the single prisma.$transaction. The private run*
+// functions hold the work; the exported functions at the end of the file delegate to them.
+const runSetProduction = async (
+    poSlug: string,
+    poItemSlug: string,
+    body: RequestPurchaseTrackingProductionDTO,
+    actor: Actor,
+): Promise<ProductionResult> => {
+    const reason = body.reason?.trim() || undefined;
+    const data = {
+        stage: body.stage,
+        planned_start_date: dayOrNull(body.planned_start_date),
+        planned_finish_date: dayOrNull(body.planned_finish_date),
+        actual_start_date: dayOrNull(body.actual_start_date),
+        actual_finish_date: dayOrNull(body.actual_finish_date),
+        blocker_note: body.blocker_note?.trim() || null,
+    };
+    const outcome = await executeCommand<ResponsePurchaseTrackingProductionDTO>({
+        poSlug,
+        actor,
+        idempotencyKey: body.idempotency_key,
+        hash: hashRequest({
+            action: "PRODUCTION_SET", po_slug: poSlug, po_item_slug: poItemSlug, expected_revision: body.expected_revision,
+            stage: body.stage, planned_start_date: body.planned_start_date ?? null, planned_finish_date: body.planned_finish_date ?? null,
+            actual_start_date: body.actual_start_date ?? null, actual_finish_date: body.actual_finish_date ?? null,
+            blocker_note: data.blocker_note, reason: reason ?? null,
+        }),
+        parse: (stored) => ResponsePurchaseTrackingProductionSchema.parse(stored),
+        run: async (tx, po, identity) => {
+            if (!isActiveStatus(po.status) && po.status !== "RECEIVED") throw notEditable();
+            const item = await tx.purchaseOrderItem.findFirst({ where: { slug: poItemSlug, po_id: po.id }, select: { id: true, slug: true } });
+            if (!item) throw new NotFoundError("Item PO tidak ditemukan pada PO ini");
+            const existing = await tx.purchaseTrackingProduction.findUnique({ where: { po_item_id: item.id } });
+            if (po.status === "RECEIVED") {
+                // A completed PO permits correction of existing progress only (BR20, flow.md): a first record is a new entry.
+                if (!existing) throw notEditable();
+                if (!reason) throw reasonRequired("Alasan wajib diisi untuk koreksi pelacakan PO yang sudah selesai");
+            }
+            if (body.expected_revision !== (existing?.revision ?? 0)) throw staleRevision();
+            const row = existing
+                ? await tx.purchaseTrackingProduction.update({
+                    where: { id: existing.id },
+                    data: { ...data, revision: existing.revision + 1, updated_by: identity.email },
+                })
+                : await tx.purchaseTrackingProduction.create({
+                    data: { ...data, po_id: po.id, po_item_id: item.id, created_by: identity.email, updated_by: identity.email },
+                });
+            const result = toProduction(item.slug, row);
+            return {
+                result,
+                change: {
+                    target: "PRODUCTION",
+                    target_id: row.id,
+                    operation: "SET",
+                    reason,
+                    before: existing ? productionSnapshot(existing, item.slug) : null,
+                    after: productionSnapshot(row, item.slug),
+                },
+            };
+        },
+    });
+    return { production: outcome.result, replayed: outcome.replayed };
+};
+
+// ─── Shipments ───────────────────────────────────────────────────────────────
+type ResolvedItem = { id: string; slug: string; ordered_qty: Prisma.Decimal; cancelled_qty: Prisma.Decimal };
+
+/** The PO Items of the request. An item outside the PO is a child outside the PO: 404 (AC12). */
+const resolveItems = async (tx: Prisma.TransactionClient, poId: string, slugs: readonly string[]): Promise<ResolvedItem[]> => {
+    if (slugs.length === 0) return [];
+    const items = await tx.purchaseOrderItem.findMany({
+        where: { po_id: poId, slug: { in: [...slugs] } },
+        select: { id: true, slug: true, ordered_qty: true, cancelled_qty: true },
+    });
+    if (items.length !== new Set(slugs).size) throw new NotFoundError("Item PO tidak ditemukan pada PO ini");
+    return items;
+};
+
+/**
+ * Confirmed quantity reason rule (BR16). Only confirmed shipments count. The command touches the union of the
+ * PO Items it confirmed before and confirms after (an absent allocation counts as zero). When the confirmed total
+ * of a touched item changes and the result still exceeds the net ordered quantity, a reason is required. The
+ * contract bounds one allocation (schema and table CHECK); the computed total is Decimal arithmetic with no cap.
+ */
+const assertConfirmedQuantities = async (
+    tx: Prisma.TransactionClient,
+    input: {
+        poId: string;
+        items: readonly ResolvedItem[];
+        next: ReadonlyMap<string, Prisma.Decimal>;
+        previous: ReadonlyMap<string, Prisma.Decimal>;
+        excludeShipmentId: string | null;
+        reason: string | undefined;
+    },
+): Promise<void> => {
+    const ids = input.items.filter((item) => input.next.has(item.id) || input.previous.has(item.id)).map((item) => item.id);
+    if (ids.length === 0) return;
+    const others = await tx.purchaseTrackingShipmentItem.groupBy({
+        by: ["po_item_id"],
+        where: {
+            po_id: input.poId,
+            po_item_id: { in: ids },
+            shipment: { shipped_on: { not: null }, ...(input.excludeShipmentId && { id: { not: input.excludeShipmentId } }) },
+        },
+        _sum: { quantity: true },
+    });
+    const otherSum = new Map(others.map((row) => [row.po_item_id, row._sum.quantity ?? new Prisma.Decimal(0)]));
+    for (const item of input.items) {
+        if (!ids.includes(item.id)) continue;
+        const next = input.next.get(item.id) ?? new Prisma.Decimal(0);
+        const total = (otherSum.get(item.id) ?? new Prisma.Decimal(0)).plus(next);
+        const changed = !next.equals(input.previous.get(item.id) ?? 0);
+        const net = item.ordered_qty.minus(item.cancelled_qty);
+        if (changed && total.greaterThan(net) && !input.reason) {
+            throw reasonRequired("Alasan wajib diisi untuk kuantitas dikirim di atas kuantitas PO");
+        }
+    }
+};
+
+const allocationMap = (items: readonly ResolvedItem[], requested: ReadonlyArray<{ po_item_slug: string; quantity: number }>): Map<string, Prisma.Decimal> =>
+    new Map(requested.flatMap((row) => {
+        const item = items.find((candidate) => candidate.slug === row.po_item_slug);
+        return item ? [[item.id, new Prisma.Decimal(row.quantity)] as const] : [];
+    }));
+
+const canonicalItems = (items: ReadonlyArray<{ po_item_slug: string; quantity: number }> | undefined) =>
+    items ? [...items].map((row) => ({ po_item_slug: row.po_item_slug, quantity: row.quantity })).sort((a, b) => a.po_item_slug.localeCompare(b.po_item_slug)) : null;
+
+const runCreateShipment = async (
+    poSlug: string,
+    body: RequestPurchaseTrackingShipmentCreateDTO,
+    actor: Actor,
+    now: Date = new Date(),
+): Promise<ShipmentResult> => {
+    const reason = body.reason?.trim() || undefined;
+    const transport = body.transport_method.trim();
+    const reference = body.reference?.trim() || null;
+    const outcome = await executeCommand<ResponsePurchaseTrackingShipmentDTO>({
+        poSlug,
+        actor,
+        idempotencyKey: body.idempotency_key,
+        hash: hashRequest({
+            action: "SHIPMENT_CREATE", po_slug: poSlug, transport_method: transport, reference, shipped_on: body.shipped_on ?? null,
+            eta_date: body.eta_date ?? null, arrived_on: body.arrived_on ?? null, items: canonicalItems(body.items), reason: reason ?? null,
+        }),
+        parse: (stored) => ResponsePurchaseTrackingShipmentSchema.parse(stored),
+        run: async (tx, po, identity) => {
+            // New entries need an active PO; a completed PO only corrects existing entries.
+            assertEditable(po, { allowCompleted: false, reason });
+            const items = await resolveItems(tx, po.id, body.items.map((row) => row.po_item_slug));
+            const requested = allocationMap(items, body.items);
+            const confirmed = body.shipped_on ? requested : new Map<string, Prisma.Decimal>();
+            await assertConfirmedQuantities(tx, { poId: po.id, items, next: confirmed, previous: new Map(), excludeShipmentId: null, reason });
+            const header = await tx.purchaseTrackingShipment.create({
+                data: {
+                    slug: `trk-${crypto.randomUUID()}`,
+                    po_id: po.id,
+                    transport_method: transport,
+                    reference,
+                    shipped_on: dayOrNull(body.shipped_on),
+                    eta_date: dayOrNull(body.eta_date),
+                    arrived_on: dayOrNull(body.arrived_on),
+                    created_by: identity.email,
+                    updated_by: identity.email,
+                },
+                select: { id: true },
+            });
+            await tx.purchaseTrackingShipmentItem.createMany({
+                data: items.map((item) => ({ shipment_id: header.id, po_id: po.id, po_item_id: item.id, quantity: requested.get(item.id)! })),
+            });
+            const created = await tx.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: header.id }, select: { id: true, ...shipmentSelect } });
+            const allocations: ShipmentAllocation[] = created.items.map((row) => ({ po_item_slug: row.po_item.slug, quantity: row.quantity }));
+            return {
+                result: toShipment(po.slug, po.status, created, now),
+                change: {
+                    target: "SHIPMENT",
+                    target_id: created.id,
+                    operation: "CREATE",
+                    reason,
+                    before: null,
+                    after: shipmentSnapshot(created, allocations),
+                },
+            };
+        },
+    });
+    return { shipment: outcome.result, replayed: outcome.replayed };
+};
+
+const runUpdateShipment = async (
+    poSlug: string,
+    shipmentSlug: string,
+    body: RequestPurchaseTrackingShipmentUpdateDTO,
+    actor: Actor,
+    now: Date = new Date(),
+): Promise<ShipmentResult> => {
+    const reason = body.reason?.trim() || undefined;
+    const transport = body.transport_method?.trim();
+    const reference = body.reference === undefined ? undefined : body.reference?.trim() || null;
+    const outcome = await executeCommand<ResponsePurchaseTrackingShipmentDTO>({
+        poSlug,
+        actor,
+        idempotencyKey: body.idempotency_key,
+        hash: hashRequest({
+            action: "SHIPMENT_UPDATE", po_slug: poSlug, shipment_slug: shipmentSlug, expected_revision: body.expected_revision,
+            transport_method: transport ?? null, reference: reference ?? null, reference_set: reference !== undefined,
+            shipped_on: body.shipped_on ?? null, shipped_on_set: body.shipped_on !== undefined,
+            eta_date: body.eta_date ?? null, eta_date_set: body.eta_date !== undefined,
+            arrived_on: body.arrived_on ?? null, arrived_on_set: body.arrived_on !== undefined,
+            items: canonicalItems(body.items), reason: reason ?? null,
+        }),
+        parse: (stored) => ResponsePurchaseTrackingShipmentSchema.parse(stored),
+        run: async (tx, po, identity) => {
+            if (!isActiveStatus(po.status) && po.status !== "RECEIVED") throw notEditable();
+            const existing = await tx.purchaseTrackingShipment.findFirst({
+                where: { slug: shipmentSlug, po_id: po.id },
+                select: { id: true, ...shipmentSelect },
+            });
+            if (!existing) throw new NotFoundError("Pengiriman tidak ditemukan");
+            // The correction reason is asked once the shipment is known to belong to this PO (a child outside it is 404).
+            if (po.status === "RECEIVED" && !reason) throw reasonRequired("Alasan wajib diisi untuk koreksi pelacakan PO yang sudah selesai");
+            if (body.expected_revision !== existing.revision) throw staleRevision();
+
+            const shippedOn = body.shipped_on === undefined ? existing.shipped_on : dayOrNull(body.shipped_on);
+            const arrivedOn = body.arrived_on === undefined ? existing.arrived_on : dayOrNull(body.arrived_on);
+            if (shippedOn && arrivedOn && arrivedOn < shippedOn) {
+                throw new ValidationError("Tanggal tiba tidak boleh sebelum tanggal konfirmasi pengiriman");
+            }
+
+            const previousAllocations: ShipmentAllocation[] = existing.items.map((row) => ({ po_item_slug: row.po_item.slug, quantity: row.quantity }));
+            const requestedItems = body.items ? await resolveItems(tx, po.id, body.items.map((row) => row.po_item_slug)) : null;
+            const nextRequested = requestedItems && body.items ? allocationMap(requestedItems, body.items) : null;
+
+            // The items touched by this command: the new set, or the existing set when only dates change.
+            const existingItems = await tx.purchaseOrderItem.findMany({
+                where: { po_id: po.id, slug: { in: previousAllocations.map((row) => row.po_item_slug) } },
+                select: { id: true, slug: true, ordered_qty: true, cancelled_qty: true },
+            });
+            const itemsInScope = new Map<string, ResolvedItem>([...existingItems, ...(requestedItems ?? [])].map((item) => [item.id, item]));
+            const bySlug = new Map([...itemsInScope.values()].map((item) => [item.slug, item.id]));
+            const previousQty = existing.shipped_on
+                ? new Map(previousAllocations.flatMap((row) => (bySlug.get(row.po_item_slug) ? [[bySlug.get(row.po_item_slug)!, row.quantity] as const] : [])))
+                : new Map<string, Prisma.Decimal>();
+            const allocationAfter = nextRequested ?? new Map(previousAllocations.flatMap((row) => (bySlug.get(row.po_item_slug) ? [[bySlug.get(row.po_item_slug)!, row.quantity] as const] : [])));
+            const nextQty = shippedOn ? allocationAfter : new Map<string, Prisma.Decimal>();
+            await assertConfirmedQuantities(tx, {
+                poId: po.id, items: [...itemsInScope.values()], next: nextQty, previous: previousQty, excludeShipmentId: existing.id, reason,
+            });
+
+            const updated = await tx.purchaseTrackingShipment.update({
+                where: { id: existing.id },
+                data: {
+                    ...(transport !== undefined && { transport_method: transport }),
+                    ...(reference !== undefined && { reference }),
+                    ...(body.shipped_on !== undefined && { shipped_on: shippedOn }),
+                    ...(body.eta_date !== undefined && { eta_date: dayOrNull(body.eta_date) }),
+                    ...(body.arrived_on !== undefined && { arrived_on: arrivedOn }),
+                    revision: existing.revision + 1,
+                    updated_by: identity.email,
+                },
+                select: { id: true },
+            });
+            if (requestedItems && nextRequested) {
+                await tx.purchaseTrackingShipmentItem.deleteMany({ where: { shipment_id: existing.id } });
+                await tx.purchaseTrackingShipmentItem.createMany({
+                    data: requestedItems.map((item) => ({ shipment_id: existing.id, po_id: po.id, po_item_id: item.id, quantity: nextRequested.get(item.id)! })),
+                });
+            }
+            const saved = await tx.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: updated.id }, select: shipmentSelect });
+            const allocations: ShipmentAllocation[] = saved.items.map((row) => ({ po_item_slug: row.po_item.slug, quantity: row.quantity }));
+            return {
+                result: toShipment(po.slug, po.status, saved, now),
+                change: {
+                    target: "SHIPMENT",
+                    target_id: existing.id,
+                    operation: "UPDATE",
+                    reason,
+                    before: shipmentSnapshot(existing, previousAllocations),
+                    after: shipmentSnapshot(saved, allocations),
+                },
+            };
+        },
+    });
+    return { shipment: outcome.result, replayed: outcome.replayed };
+};
+
+export const setProduction = (
+    poSlug: string,
+    poItemSlug: string,
+    body: RequestPurchaseTrackingProductionDTO,
+    actor: Actor,
+): Promise<ProductionResult> => runSetProduction(poSlug, poItemSlug, body, actor);
+
+export const createShipment = (
+    poSlug: string,
+    body: RequestPurchaseTrackingShipmentCreateDTO,
+    actor: Actor,
+    now?: Date,
+): Promise<ShipmentResult> => runCreateShipment(poSlug, body, actor, now);
+
+export const updateShipment = (
+    poSlug: string,
+    shipmentSlug: string,
+    body: RequestPurchaseTrackingShipmentUpdateDTO,
+    actor: Actor,
+    now?: Date,
+): Promise<ShipmentResult> => runUpdateShipment(poSlug, shipmentSlug, body, actor, now);

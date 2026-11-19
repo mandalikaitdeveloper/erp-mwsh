@@ -16,20 +16,23 @@ import prodevRoute from "./prodev/prodev.route.js";
 import { authenticate } from "../../middleware/auth.js";
 import { requireActive } from "../../middleware/active.js";
 
-const appRoutes = new Hono().use(authenticate).use(requireActive);
+// Chained so the typed Purchase registrations reach AppType; the other mounts keep their order and paths.
+const appRoutes = new Hono()
+    .use(authenticate)
+    .use(requireActive)
+    .route("/rbac", rbacRoute)
+    .route("/master", masterRoute)
+    .route("/me", meRoute)
+    .route("/users", userRoute)
+    .route("/activity-logs", activityLogRoute)
+    .route("/inventory", inventoryRoute)
+    .route("/suppliers", supplierRoute)
+    .route("/warehouse", warehouseRoute)
+    .route("/outlet", outletRoute)
+    .route("/forecast", forecastRoute)
+    .route("/purchase", purchaseRoute)
+    .route("/integration-clients", integrationClientRoute)
+    .route("/qc", qcRoute)
+    .route("/prodev", prodevRoute);
 
-appRoutes.route("/rbac", rbacRoute);
-appRoutes.route("/master", masterRoute);
-appRoutes.route("/me", meRoute);
-appRoutes.route("/users", userRoute);
-appRoutes.route("/activity-logs", activityLogRoute);
-appRoutes.route("/inventory", inventoryRoute);
-appRoutes.route("/suppliers", supplierRoute);
-appRoutes.route("/warehouse", warehouseRoute);
-appRoutes.route("/outlet", outletRoute);
-appRoutes.route("/forecast", forecastRoute);
-appRoutes.route("/purchase", purchaseRoute);
-appRoutes.route("/integration-clients", integrationClientRoute);
-appRoutes.route("/qc", qcRoute);
-appRoutes.route("/prodev", prodevRoute);
 export default appRoutes;

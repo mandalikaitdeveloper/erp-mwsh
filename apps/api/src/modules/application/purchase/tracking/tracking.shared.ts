@@ -1,0 +1,374 @@
+import { Prisma } from "@prisma/client";
+import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import type { RequestUser } from "../../../../types/index.js";
+import { MS_PER_DAY, derivePurchaseOrderCategory, jakartaDay } from "../internal/purchase-order.shared.js";
+import type { SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
+import {
+    PURCHASE_TRACKING_ACTIVE_STATUS,
+    PURCHASE_TRACKING_CHANGE_OPERATION,
+    PURCHASE_TRACKING_CHANGE_TARGET,
+    type ResponsePurchaseTrackingChangeDTO,
+    type ResponsePurchaseTrackingDetailDTO,
+    type ResponsePurchaseTrackingItemDTO,
+    type ResponsePurchaseTrackingProductionDTO,
+    type ResponsePurchaseTrackingRowDTO,
+    type ResponsePurchaseTrackingShipmentDTO,
+    type ResponsePurchaseTrackingTotalDTO,
+} from "./tracking.schema.js";
+
+// Pure read calculations of Purchase Order Tracking (docs/modules/purchase/tracking/data.md → Read calculations).
+// No database access: the service loads the facts and these functions combine them.
+
+type TrackingStatus = ResponsePurchaseTrackingRowDTO["status"];
+
+export const isActiveStatus = (status: string): boolean => (PURCHASE_TRACKING_ACTIVE_STATUS as readonly string[]).includes(status);
+
+/** "+ 0" turns a negative zero into 0 on the wire. */
+export const toQty = (value: Prisma.Decimal): number => Number(value.toFixed(2)) + 0;
+
+const ZERO = new Prisma.Decimal(0);
+const positive = (value: Prisma.Decimal): Prisma.Decimal => (value.isNegative() ? ZERO : value);
+
+export const canWriteTracking = (actor: Pick<RequestUser, "is_system" | "perms">): boolean =>
+    actor.is_system || actor.perms.includes(PERMISSIONS.purchase.trackingWrite);
+
+/** EDIT on an active PO, CORRECTION on a completed one, READ_ONLY on a cancelled PO or without the write grant. */
+export const trackingCapabilities = (
+    status: string,
+    actor: Pick<RequestUser, "is_system" | "perms">,
+): ResponsePurchaseTrackingDetailDTO["capabilities"] => {
+    if (status === "CANCELLED" || !canWriteTracking(actor)) return { mode: "READ_ONLY", can_write: false };
+    return { mode: status === "RECEIVED" ? "CORRECTION" : "EDIT", can_write: true };
+};
+
+/** Whole Asia/Jakarta calendar days after the ETA; null when the ETA is missing or not passed. */
+export const overdueDaysOf = (etaDate: Date | null, today: Date): number | null => {
+    if (!etaDate) return null;
+    const days = Math.round((today.getTime() - etaDate.getTime()) / MS_PER_DAY);
+    return days > 0 ? days : null;
+};
+
+/** Per-shipment flags. An open shipment has no actual arrival; a history PO shows recorded facts only. */
+export const shipmentFlags = (
+    shipment: { eta_date: Date | null; arrived_on: Date | null },
+    poStatus: string,
+    now: Date,
+): Pick<ResponsePurchaseTrackingShipmentDTO, "overdue_days" | "missing_eta"> => {
+    const open = isActiveStatus(poStatus) && shipment.arrived_on === null;
+    return {
+        overdue_days: open ? overdueDaysOf(shipment.eta_date, jakartaDay(now)) : null,
+        missing_eta: open && shipment.eta_date === null,
+    };
+};
+
+export type TrackingItemRow = {
+    id: string;
+    slug: string;
+    rm: { slug: string };
+    rm_code_snapshot: string | null;
+    rm_name_snapshot: string;
+    rm_uom_snapshot: string | null;
+    ordered_qty: Prisma.Decimal;
+    cancelled_qty: Prisma.Decimal;
+};
+
+export type TrackingPoRow = {
+    id: string;
+    slug: string;
+    po_number: string | null;
+    status: TrackingStatus;
+    payment_status: ResponsePurchaseTrackingRowDTO["payment_status"];
+    po_date: Date;
+    expected_delivery_date: Date | null;
+    supplier: { slug: string; name: string; source: "LOCAL" | "IMPORT"; is_fragrance: boolean };
+    items: TrackingItemRow[];
+};
+
+export type TrackingProductionRow = {
+    po_item_id: string;
+    stage: ResponsePurchaseTrackingProductionDTO["stage"];
+    planned_start_date: Date | null;
+    planned_finish_date: Date | null;
+    actual_start_date: Date | null;
+    actual_finish_date: Date | null;
+    blocker_note: string | null;
+    revision: number;
+    updated_by: string;
+    updated_at: Date;
+};
+
+/** Facts of one PO that live outside the PO row: tracking records, confirmed quantities and supplier coverage. */
+export type TrackingFacts = {
+    hasShipments: boolean;
+    shippedByItem: ReadonlyMap<string, Prisma.Decimal>;
+    // Open shipments (no actual arrival) reduced per PO: the earliest ETA and whether one has no ETA.
+    earliestOpenEta: Date | null;
+    hasOpenWithoutEta: boolean;
+    productions: ReadonlyMap<string, TrackingProductionRow>;
+    coverage: ReadonlyMap<string, SupplierCoverageRow>;
+};
+
+export const emptyFacts = (): TrackingFacts => ({
+    hasShipments: false,
+    shippedByItem: new Map(),
+    earliestOpenEta: null,
+    hasOpenWithoutEta: false,
+    productions: new Map(),
+    coverage: new Map(),
+});
+
+export const categoryOfPo = (po: Pick<TrackingPoRow, "supplier">): PurchaseOrderCategoryDTO =>
+    derivePurchaseOrderCategory(po.supplier);
+
+/** A history PO without a shipment record has no shipment data; an active PO starts from zero shipped. */
+export const shipmentDataAvailable = (po: Pick<TrackingPoRow, "status">, facts: TrackingFacts): boolean =>
+    isActiveStatus(po.status) || facts.hasShipments;
+
+export const toProduction = (poItemSlug: string, row: TrackingProductionRow): ResponsePurchaseTrackingProductionDTO => ({
+    po_item_slug: poItemSlug,
+    stage: row.stage,
+    planned_start_date: row.planned_start_date,
+    planned_finish_date: row.planned_finish_date,
+    actual_start_date: row.actual_start_date,
+    actual_finish_date: row.actual_finish_date,
+    blocker_note: row.blocker_note,
+    revision: row.revision,
+    updated_by: row.updated_by,
+    updated_at: row.updated_at,
+});
+
+type ItemQuantities = {
+    net: Prisma.Decimal;
+    shipped: Prisma.Decimal | null;
+    remaining: Prisma.Decimal | null;
+    excess: Prisma.Decimal | null;
+    received: Prisma.Decimal;
+    open: Prisma.Decimal;
+};
+
+const quantitiesOf = (po: TrackingPoRow, item: TrackingItemRow, facts: TrackingFacts): ItemQuantities => {
+    const net = positive(item.ordered_qty.minus(item.cancelled_qty));
+    const coverage = facts.coverage.get(item.id);
+    const base = { net, received: positive(coverage?.supplier_received_qty ?? ZERO), open: coverage?.open_qty ?? net };
+    if (!shipmentDataAvailable(po, facts)) return { ...base, shipped: null, remaining: null, excess: null };
+    const shipped = facts.shippedByItem.get(item.id) ?? ZERO;
+    return { ...base, shipped, remaining: positive(net.minus(shipped)), excess: positive(shipped.minus(net)) };
+};
+
+const nullableQty = (value: Prisma.Decimal | null): number | null => (value ? toQty(value) : null);
+
+export const buildItems = (po: TrackingPoRow, facts: TrackingFacts): ResponsePurchaseTrackingItemDTO[] =>
+    po.items.map((item) => {
+        const quantities = quantitiesOf(po, item, facts);
+        const production = facts.productions.get(item.id);
+        return {
+            slug: item.slug,
+            rm: { slug: item.rm.slug, code: item.rm_code_snapshot, name: item.rm_name_snapshot, uom: item.rm_uom_snapshot },
+            unit: item.rm_uom_snapshot,
+            ordered_qty: toQty(item.ordered_qty),
+            cancelled_qty: toQty(item.cancelled_qty),
+            net_ordered_qty: toQty(quantities.net),
+            shipped_qty: nullableQty(quantities.shipped),
+            remaining_to_ship_qty: nullableQty(quantities.remaining),
+            excess_shipped_qty: nullableQty(quantities.excess),
+            received_qty: toQty(quantities.received),
+            supplier_open_qty: toQty(quantities.open),
+            production: production ? toProduction(item.slug, production) : null,
+        };
+    });
+
+/** Totals per unit, summed over the items of the PO. Shipment-derived totals stay null when shipment data is unavailable. */
+export const buildTotals = (po: TrackingPoRow, facts: TrackingFacts): ResponsePurchaseTrackingTotalDTO[] => {
+    const byUnit = new Map<string | null, ItemQuantities[]>();
+    for (const item of po.items) {
+        const unit = item.rm_uom_snapshot;
+        byUnit.set(unit, [...(byUnit.get(unit) ?? []), quantitiesOf(po, item, facts)]);
+    }
+    const sum = (rows: ItemQuantities[], pick: (row: ItemQuantities) => Prisma.Decimal): Prisma.Decimal =>
+        rows.reduce((total, row) => total.plus(pick(row)), ZERO);
+    const sumNullable = (rows: ItemQuantities[], pick: (row: ItemQuantities) => Prisma.Decimal | null): number | null =>
+        rows.some((row) => pick(row) === null) ? null : toQty(sum(rows, (row) => pick(row) ?? ZERO));
+    return [...byUnit.entries()]
+        .sort(([a], [b]) => (a ?? "").localeCompare(b ?? ""))
+        .map(([unit, rows]) => ({
+            unit,
+            ordered_qty: toQty(sum(rows, (row) => row.net)),
+            shipped_qty: sumNullable(rows, (row) => row.shipped),
+            remaining_to_ship_qty: sumNullable(rows, (row) => row.remaining),
+            excess_shipped_qty: sumNullable(rows, (row) => row.excess),
+            received_qty: toQty(sum(rows, (row) => row.received)),
+            supplier_open_qty: toQty(sum(rows, (row) => row.open)),
+        }));
+};
+
+export const buildRow = (po: TrackingPoRow, facts: TrackingFacts, now: Date): ResponsePurchaseTrackingRowDTO => {
+    const active = isActiveStatus(po.status);
+    const today = jakartaDay(now);
+    // The earliest open ETA is both the next ETA and the longest overdue shipment.
+    const nextEta = active ? facts.earliestOpenEta : null;
+    const overdue = overdueDaysOf(nextEta, today);
+    const items = buildItems(po, facts);
+    const followUp: ResponsePurchaseTrackingRowDTO["follow_up"] = [];
+    if (active) {
+        if (overdue !== null) followUp.push("OVERDUE_ARRIVAL");
+        if ([...facts.productions.values()].some((production) => production.blocker_note !== null)) followUp.push("PRODUCTION_BLOCKER");
+        if (items.some((item) => (item.excess_shipped_qty ?? 0) > 0)) followUp.push("EXCESS_SHIPPED");
+    }
+    return {
+        slug: po.slug,
+        po_number: po.po_number,
+        category: categoryOfPo(po),
+        status: po.status,
+        payment_status: po.payment_status,
+        supplier: { slug: po.supplier.slug, name: po.supplier.name },
+        po_date: po.po_date,
+        tracking_available: active || facts.hasShipments || facts.productions.size > 0,
+        next_eta_date: nextEta,
+        overdue_days: overdue,
+        missing_eta: active && facts.hasOpenWithoutEta,
+        follow_up: followUp,
+        totals: buildTotals(po, facts),
+    };
+};
+
+export const buildDetail = (
+    po: TrackingPoRow,
+    facts: TrackingFacts,
+    actor: Pick<RequestUser, "is_system" | "perms">,
+    now: Date,
+): ResponsePurchaseTrackingDetailDTO => ({
+    ...buildRow(po, facts, now),
+    expected_delivery_date: po.expected_delivery_date,
+    shipment_data_available: shipmentDataAvailable(po, facts),
+    items: buildItems(po, facts),
+    capabilities: trackingCapabilities(po.status, actor),
+});
+
+// ─── Write helpers ───────────────────────────────────────────────────────────
+/** A YYYY-MM-DD request date as the UTC-midnight value of a DATE column; null clears a field. */
+export const dayOrNull = (value: string | null | undefined): Date | null => (value ? new Date(`${value}T00:00:00.000Z`) : null);
+
+const dayText = (value: Date | null): string | null => (value ? value.toISOString().slice(0, 10) : null);
+
+/** Journal snapshot of a production record: calendar dates stay text so the journal never shifts a day. */
+export const productionSnapshot = (
+    row: Omit<TrackingProductionRow, "po_item_id" | "updated_by" | "updated_at">,
+    poItemSlug: string,
+): Record<string, string | number | null> => ({
+    // The PO Item slug names the changed record in the read DTOs; older snapshots do not carry it.
+    po_item_slug: poItemSlug,
+    stage: row.stage,
+    planned_start_date: dayText(row.planned_start_date),
+    planned_finish_date: dayText(row.planned_finish_date),
+    actual_start_date: dayText(row.actual_start_date),
+    actual_finish_date: dayText(row.actual_finish_date),
+    blocker_note: row.blocker_note,
+    revision: row.revision,
+});
+
+export type ShipmentAllocation = { po_item_slug: string; quantity: Prisma.Decimal };
+
+/** Journal snapshot of a shipment with its allocation set (D11: a correction keeps the previous set). */
+export const shipmentSnapshot = (
+    row: Pick<TrackingShipmentRow, "slug" | "transport_method" | "reference" | "shipped_on" | "eta_date" | "arrived_on" | "revision">,
+    allocations: readonly ShipmentAllocation[],
+): Record<string, string | number | null | Array<{ po_item_slug: string; quantity: number }>> => ({
+    // The shipment slug names the changed record in the read DTOs; older snapshots do not carry it.
+    shipment_slug: row.slug,
+    transport_method: row.transport_method,
+    reference: row.reference,
+    shipped_on: dayText(row.shipped_on),
+    eta_date: dayText(row.eta_date),
+    arrived_on: dayText(row.arrived_on),
+    revision: row.revision,
+    items: allocations.map((allocation) => ({ po_item_slug: allocation.po_item_slug, quantity: toQty(allocation.quantity) })),
+});
+
+// ─── Shipment and change rows ────────────────────────────────────────────────
+export type TrackingShipmentRow = {
+    slug: string;
+    transport_method: string;
+    reference: string | null;
+    shipped_on: Date | null;
+    eta_date: Date | null;
+    arrived_on: Date | null;
+    revision: number;
+    created_by: string;
+    updated_by: string;
+    created_at: Date;
+    updated_at: Date;
+    items: Array<{
+        quantity: Prisma.Decimal;
+        po_item: { slug: string; rm_code_snapshot: string | null; rm_name_snapshot: string; rm_uom_snapshot: string | null };
+    }>;
+};
+
+export const toShipment = (poSlug: string, poStatus: string, row: TrackingShipmentRow, now: Date): ResponsePurchaseTrackingShipmentDTO => ({
+    slug: row.slug,
+    po_slug: poSlug,
+    transport_method: row.transport_method,
+    reference: row.reference,
+    shipped_on: row.shipped_on,
+    eta_date: row.eta_date,
+    arrived_on: row.arrived_on,
+    is_shipped: row.shipped_on !== null,
+    ...shipmentFlags(row, poStatus, now),
+    revision: row.revision,
+    items: row.items.map((item) => ({
+        po_item_slug: item.po_item.slug,
+        rm_code: item.po_item.rm_code_snapshot,
+        rm_name: item.po_item.rm_name_snapshot,
+        unit: item.po_item.rm_uom_snapshot,
+        quantity: toQty(item.quantity),
+    })),
+    created_by: row.created_by,
+    updated_by: row.updated_by,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+});
+
+export type TrackingChangeRow = {
+    id: string;
+    target: string;
+    target_id: string;
+    operation: string;
+    created_by: string;
+    act_as_target_email: string | null;
+    reason: string | null;
+    before: Prisma.JsonValue | null;
+    after: Prisma.JsonValue;
+    created_at: Date;
+};
+
+const asRecord = (value: Prisma.JsonValue | null): Record<string, unknown> | null =>
+    value !== null && typeof value === "object" && !Array.isArray(value) ? { ...value } : null;
+
+// A stored event is an audit fact: the pair of target and operation must be one the service writes. A value outside
+// the pair fails as a plain Error (a logged, generic 500) instead of being shown as another event (D13, H04).
+const OPERATIONS_OF_TARGET: Record<ResponsePurchaseTrackingChangeDTO["target"], readonly ResponsePurchaseTrackingChangeDTO["operation"][]> = {
+    PRODUCTION: ["SET"],
+    SHIPMENT: ["CREATE", "UPDATE"],
+};
+
+const eventOf = (row: Pick<TrackingChangeRow, "id" | "target" | "operation">): Pick<ResponsePurchaseTrackingChangeDTO, "target" | "operation"> => {
+    const target = PURCHASE_TRACKING_CHANGE_TARGET.find((candidate) => candidate === row.target);
+    const operation = PURCHASE_TRACKING_CHANGE_OPERATION.find((candidate) => candidate === row.operation);
+    if (!target || !operation || !OPERATIONS_OF_TARGET[target].includes(operation)) {
+        throw new Error(`Invalid stored tracking change event (id ${row.id})`);
+    }
+    return { target, operation };
+};
+
+/** The journal row without its stored response and request hash, which stay internal. */
+export const toChange = (row: TrackingChangeRow): ResponsePurchaseTrackingChangeDTO => ({
+    id: row.id,
+    ...eventOf(row),
+    target_id: row.target_id,
+    actor_email: row.created_by,
+    act_as_target_email: row.act_as_target_email,
+    reason: row.reason,
+    before: asRecord(row.before),
+    after: asRecord(row.after) ?? {},
+    created_at: row.created_at,
+});
