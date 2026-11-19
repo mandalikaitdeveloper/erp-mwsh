@@ -194,6 +194,20 @@ describe("token endpoint: app_permissions (BR18)", () => {
 
         expect(await claimFor(holder, qcApp)).toEqual([]);
     });
+
+    test("T21: drp:finished-goods:read reaches the DRP claim next to another drp key", async () => {
+        const reader = await createOidcAccount(PREFIX, "fgreader", false, ["sso:drp:access", "drp:finished-goods:read", "drp:integration:read"]);
+
+        expect(((await claimFor(reader)) as string[]).sort()).toEqual(["drp:finished-goods:read", "drp:integration:read"]);
+    });
+
+    test("T21: a different audience omits drp:finished-goods:read", async () => {
+        const holder = await createOidcAccount(PREFIX, "fgother", false, ["sso:drp:access", "sso:qc:access", "drp:finished-goods:read"]);
+        const qcApp = await createOidcClient("qc", { sso_access_permission: "sso:qc:access" });
+
+        expect(await claimFor(holder, qcApp)).toEqual([]);
+        expect(await claimFor(holder)).toEqual(["drp:finished-goods:read"]);
+    });
 });
 
 describe("token endpoint: the code (BR4)", () => {

@@ -13,7 +13,7 @@ test("document is OpenAPI 3.1 with the catalog, outlet stock, stock document, an
     expect(params).toEqual(["updated_since", "cursor", "take", "codes", "search"]);
     expect(doc.openapi).toBe("3.1.0");
     expect(Object.keys(doc.paths).sort()).toEqual([
-        "/catalog/finished-goods", "/catalog/outlets", "/outlets/{code}/stock", "/purchase-orders", "/purchase-orders/{po_number}", "/stock-documents",
+        "/catalog/finished-goods", "/catalog/finished-goods/filter-options", "/catalog/finished-goods/page", "/catalog/outlets", "/outlets/{code}/stock", "/purchase-orders", "/purchase-orders/{po_number}", "/stock-documents",
     ]);
     expect(doc.components.securitySchemes.apiKey).toMatchObject({ type: "http", scheme: "bearer" });
     expect(doc.security).toEqual([{ apiKey: [] }]);
@@ -61,7 +61,7 @@ test("codes length limits document both rejections: 1901–2000 is 422, >2000 is
 test("every catalog field has a description and every description sentence has at most 25 words (ASD-STE100)", () => {
     const doc = buildIntegrationOpenApi();
     const schemas = doc.components.schemas as Record<string, { properties?: Record<string, { description?: string }> }>;
-    for (const name of ["IntegrationFG", "IntegrationOutlet", "IntegrationOutletStockItem", "IntegrationOutletStockOutlet", "IntegrationPurchaseOrder", "IntegrationPurchaseOrderItem"]) {
+    for (const name of ["IntegrationFG", "IntegrationFGPageRow", "IntegrationFGFilterOptions", "IntegrationOutlet", "IntegrationOutletStockItem", "IntegrationOutletStockOutlet", "IntegrationPurchaseOrder", "IntegrationPurchaseOrderItem"]) {
         for (const [field, prop] of Object.entries(schemas[name]?.properties ?? {})) {
             expect(prop.description, `${name}.${field}`).toBeTruthy();
         }
@@ -132,6 +132,52 @@ test("purchase order operations document the category scopes, the 404 rule, and 
     expect(item?.additionalProperties).toBe(false);
     for (const field of ["ordered_qty", "cancelled_qty", "received_qty", "missing_qty", "open_qty"]) expect(item?.properties?.[field]?.format, field).toBe("double");
     expect(JSON.stringify(schemas.IntegrationPurchaseOrder) + JSON.stringify(item)).not.toMatch(/"(total_amount|unit_price|currency|exchange_rate|created_by|ordered_by)"/);
+});
+
+test("finished goods page and filter-options document the scope, the query bounds, and the strict row", () => {
+    const doc = buildIntegrationOpenApi();
+    const page = doc.paths["/catalog/finished-goods/page"].get;
+    const options = doc.paths["/catalog/finished-goods/filter-options"].get;
+    expect([page.operationId, options.operationId]).toEqual(["listCatalogFinishedGoodsPage", "listCatalogFinishedGoodsFilterOptions"]);
+    expect(page.description).toContain("integration:catalog:read");
+    expect(options.description).toContain("integration:catalog:read");
+    expect(page.parameters.map((param) => param.name)).toEqual(["page", "take", "search", "category_slug", "size", "status", "gender"]);
+    expect(page.parameters.find((param) => param.name === "take")?.schema).toEqual({ type: "integer", minimum: 1, maximum: 500, default: 25 });
+    expect(page.parameters.find((param) => param.name === "page")?.schema).toEqual({ type: "integer", minimum: 1, maximum: 2147483647, default: 1 });
+    expect(page.parameters.find((param) => param.name === "status")?.schema).toEqual({ type: "string", enum: ["PENDING", "ACTIVE", "FAVOURITE", "DISCONTINUE", "NEW_LAUNCHING"] });
+    expect(page.parameters.find((param) => param.name === "gender")?.schema).toEqual({ type: "string", enum: ["WOMEN", "MEN", "UNISEX"] });
+    expect(page.parameters.find((param) => param.name === "page")?.description).toContain("(page - 1) * take");
+    expect(options.parameters).toEqual([]);
+    expect(Object.keys(page.responses)).toEqual(["200", "400", "401", "403", "422", "429"]);
+    expect(Object.keys(options.responses)).toEqual(["200", "400", "401", "403", "429"]);
+    expect(page.responses["403"].description).toContain("INTEGRATION_FORBIDDEN_SCOPE");
+    expect(page.responses["422"].description).toContain("cursor");
+
+    type Node = { required?: string[]; additionalProperties?: boolean; properties?: Record<string, { $ref?: string; items?: unknown; maxItems?: number; type?: unknown }> };
+    const data = page.responses["200"].content["application/json"].schema.properties.data as Node;
+    expect(data.required).toEqual(["items", "total", "page", "take"]);
+    expect(data.additionalProperties).toBe(false);
+    expect(data.properties?.items?.items).toEqual({ $ref: "#/components/schemas/IntegrationFGPageRow" });
+    expect(data.properties?.items?.maxItems).toBe(500);
+    expect((options.responses["200"].content["application/json"].schema.properties.data as { $ref?: string }).$ref)
+        .toBe("#/components/schemas/IntegrationFGFilterOptions");
+
+    const schemas = doc.components.schemas as Record<string, Node>;
+    const row = schemas.IntegrationFGPageRow;
+    expect(row?.additionalProperties).toBe(false);
+    expect(Object.keys(row?.properties ?? {}).sort()).toEqual(
+        ["category", "code", "deleted_at", "gender", "is_others", "name", "size", "slug", "status", "unit"],
+    );
+    expect(row?.properties).not.toHaveProperty("description");
+    expect(schemas.IntegrationFGFilterOptions?.additionalProperties).toBe(false);
+    expect(Object.keys(schemas.IntegrationFGFilterOptions?.properties ?? {})).toEqual(["categories", "sizes"]);
+});
+
+test("the cursor feed operation keeps its parameters and responses next to the new reads", () => {
+    const op = buildIntegrationOpenApi().paths["/catalog/finished-goods"].get;
+    expect(op.operationId).toBe("listCatalogFinishedGoods");
+    expect(op.parameters.map((param) => param.name)).toEqual(["updated_since", "cursor", "take", "codes", "search"]);
+    expect(Object.keys(op.responses)).toEqual(["200", "400", "401", "403", "422", "429"]);
 });
 
 test("outlet code is documented as editable, not as a fixed value (spec A9)", () => {

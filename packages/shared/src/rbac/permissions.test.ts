@@ -350,7 +350,7 @@ test("registers the SSO app access key of the DRP integration", () => {
   expect(ssoKeys[0]!.description).toBe("Masuk ke DRP lewat ERP");
 });
 
-test("registers the four DRP satellite keys in module drp (BR18, AC36)", () => {
+test("registers the DRP satellite keys in module drp (BR18, AC36, T21)", () => {
   expect(PERMISSIONS.drp.activityLogRead).toBe("drp:activity-log:read");
   expect(PERMISSIONS.drp.activityLogClean).toBe("drp:activity-log:clean");
   expect(PERMISSIONS.drp.integrationRead).toBe("drp:integration:read");
@@ -361,7 +361,18 @@ test("registers the four DRP satellite keys in module drp (BR18, AC36)", () => {
     "drp:activity-log:clean",
     "drp:integration:read",
     "drp:integration:manage",
+    "drp:finished-goods:read",
   ]);
   expect(drpKeys.every((permission) => permission.description.trim().length > 0)).toBe(true);
   expect(isValidPermissionKey("drp:old")).toBe(false);
+});
+
+test("registers the DRP finished goods read key in module drp (T21)", () => {
+  expect(PERMISSIONS.drp.finishedGoodsRead).toBe("drp:finished-goods:read");
+  expect(isValidPermissionKey("drp:finished-goods:read")).toBe(true);
+  const entry = getAllPermissions().find((permission) => permission.key === "drp:finished-goods:read");
+  expect(entry?.module).toBe("drp");
+  expect(entry?.description.trim().length).toBeGreaterThan(0);
+  expect(getAllPermissions().filter((permission) => permission.key === "drp:finished-goods:read")).toHaveLength(1);
+  expect(isValidPermissionKey("drp:finished-goods:write")).toBe(false);
 });
