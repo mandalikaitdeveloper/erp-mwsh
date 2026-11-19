@@ -10,8 +10,8 @@ import { useActionActAs } from "@/features/me/act-as/use.act-as";
 import { ACT_AS_GRANT_KEY } from "@/features/user/act-as-grant/act-as-grant.queries";
 import * as authService from "./auth.service";
 import { authQueries } from "./auth.queries";
-import { dedupRefresh, enqueueCookieRequest, StaleRefreshSessionError, type RefreshSession } from "./auth.refresh-lock";
-import { currentRefreshSession } from "./auth.refresh-session";
+import { dedupRefresh, enqueueCookieRequest, StaleRefreshSessionError } from "./auth.refresh-lock";
+import { currentRefreshSessionKey, refreshSessionOf } from "./auth.refresh-session";
 import {
   actAsTokenAtom,
   clearSessionAtom,
@@ -82,15 +82,18 @@ export const useActionAuth = () => {
   const store = useStore();
   const { end: endActAs } = useActionActAs();
 
-  const refreshMutation = useMutation<ResponseRefreshDTO, ApiClientError, { session: RefreshSession }>({
+  const refreshMutation = useMutation<ResponseRefreshDTO, ApiClientError, { sessionKey: string }>({
     mutationKey: ["auth.refresh"],
-    // Bound to the session that called it, not to whichever session is live later. The session is captured when `mutate`
-    // is called and travels as the mutation variable: Query may wait (`onMutate`, a paused offline mutation) before it runs
-    // this function, and the session can change in that gap. The tokens are applied only to that session, in the same step
-    // as the last check of it. If it was replaced meanwhile, the action ends with a stale error and touches nothing: it
-    // never starts a refresh for the new session and never clears it. A failure clears the session only when it belongs to
-    // the caller's session still, and never for a rate limit (429), which says nothing about it.
-    mutationFn: async ({ session }) => {
+    // Bound to the session that called it, not to whichever session is live later. The session identity is captured when
+    // `mutate` is called and travels as the mutation variable: Query may wait (`onMutate`, a paused offline mutation) before
+    // it runs this function, and the session can change in that gap. The variable is the plain generation number of the
+    // session, never a token: the mutation cache keeps variables after the mutation, and must not keep a bearer credential.
+    // The tokens are applied only to that session, in the same step as the last check of it. If it was replaced meanwhile,
+    // the action ends with a stale error and touches nothing: it never starts a refresh for the new session and never clears
+    // it. A failure clears the session only when it belongs to the caller's session still, and never for a rate limit (429),
+    // which says nothing about it.
+    mutationFn: async ({ sessionKey }) => {
+      const session = refreshSessionOf(store, sessionKey);
       try {
         const tokens = await dedupRefresh(() => authService.refresh(), session);
         if (!session.isCurrent()) throw new StaleRefreshSessionError();
@@ -112,8 +115,8 @@ export const useActionAuth = () => {
   // The caller keeps the same `mutate()` and `mutateAsync()`; the session is captured here, at the call.
   const refresh = {
     ...refreshMutation,
-    mutate: () => refreshMutation.mutate({ session: currentRefreshSession(store) }),
-    mutateAsync: () => refreshMutation.mutateAsync({ session: currentRefreshSession(store) }),
+    mutate: () => refreshMutation.mutate({ sessionKey: currentRefreshSessionKey(store) }),
+    mutateAsync: () => refreshMutation.mutateAsync({ sessionKey: currentRefreshSessionKey(store) }),
   };
 
   const logout = useMutation<ResponseLogoutDTO, ApiClientError, void>({

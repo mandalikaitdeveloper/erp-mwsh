@@ -56,6 +56,32 @@ describe("the shell decision is re-checked right before it is acted on", () => {
     expect(store.get(currentUserAtom)?.id).toBe("b");
   });
 
+  it("a login that installs right after session A was cleared and before decideShell returns is not mistaken for the session of the decision", async () => {
+    const store = signedIn("a");
+    vi.spyOn(authService, "me").mockRejectedValue(new ApiClientError(403, "Account is not active"));
+    const logout = vi.spyOn(authService, "logout").mockResolvedValue({ ok: true });
+    // Session B is installed in a microtask queued during A's clear: it runs after the bootstrap produced `inactive` for A
+    // and before `decideShell` resumes from its await.
+    let queued = false;
+    const stop = store.sub(currentUserAtom, () => {
+      if (store.get(currentUserAtom) === null && !queued) {
+        queued = true;
+        queueMicrotask(() => store.set(setSessionAtom, { user: user("b"), tokens: tokens("TOKEN-OF-b") }));
+      }
+    });
+    const decision = await decideShell(store as never, newClient());
+    stop();
+
+    expect(queued).toBe(true);
+    expect(decision.outcome).toBe("inactive");
+    expect(store.get(currentUserAtom)?.id).toBe("b");
+    // The decision was made for A's signed-out session: B replaced it, so the route continues with B and no login redirect.
+    expect(decision.settle()).toBe("ready");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(logout).not.toHaveBeenCalled();
+    expect(store.get(accessTokenAtom)).toBe("TOKEN-OF-b");
+  });
+
   it("an inactive decision is kept when no other session exists at the redirect", async () => {
     const store = signedIn("a");
     vi.spyOn(authService, "me").mockRejectedValue(new ApiClientError(401, "Invalid credentials"));

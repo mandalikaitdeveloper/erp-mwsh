@@ -80,6 +80,9 @@ export const setTokensAtom = atom(null, (_get, set, tokens: AuthTokens) => {
 export const beginActAsAtom = atom(
   null,
   (get, set, payload: { user: AuthUser; token: string; session: ActAsSessionState }) => {
+    // Starting an act-as session is a change of session identity (login, logout and act-as end move it too): the generation
+    // moves, so a request, a refresh or a decision of the previous session is stale.
+    set(actAsGenerationAtom, get(actAsGenerationAtom) + 1);
     set(actAsOwnUserAtom, get(actAsOwnUserAtom) ?? get(currentUserAtom));
     set(actAsTokenAtom, payload.token);
     set(actAsSessionAtom, payload.session);

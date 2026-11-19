@@ -209,13 +209,16 @@ describe("cookie-changing auth requests from the real hooks", () => {
     // Both requests run, in order, while the callback of the logout is still held.
     await waitFor(() => expect(order).toEqual(["logout", "login"]));
     await waitFor(() => expect(store.get(accessTokenAtom)).toBe("LOGIN-TOKEN"));
-    expect(navigateMock).not.toHaveBeenCalled();
+    // The callback of the logout has not run yet: its mutation is still pending, and no redirect happened.
+    expect(action.result.current.logout.isSuccess).toBe(false);
+    expect(action.result.current.logout.isPending).toBe(true);
+    expect(navigateMock.mock.calls).toEqual([]);
 
-    // The old logout callback runs now: it finds a signed-in tab and must not redirect it.
+    // The old logout callback runs now, after the new login: it finds a signed-in tab and must not redirect it.
     gate.resolve();
     await waitFor(() => expect(action.result.current.logout.isSuccess).toBe(true));
     await waitFor(() => expect(form.result.current.login.isSuccess).toBe(true));
-    expect(navigateMock).not.toHaveBeenCalled();
+    expect(navigateMock.mock.calls).toEqual([]);
     expect(store.get(currentUserAtom)?.id).toBe("u1");
     expect(store.get(accessTokenAtom)).toBe("LOGIN-TOKEN");
   });
@@ -245,6 +248,67 @@ describe("cookie-changing auth requests from the real hooks", () => {
     expect(store.get(accessTokenAtom)).toBe("NEW-ACCOUNT");
     expect(store.get(currentUserAtom)?.id).toBe("u2");
     expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  it("the refresh action keeps no bearer credential in the mutation cache, in its variables or its state", async () => {
+    const { store, wrapper, qc } = setup();
+    store.set(beginActAsAtom, {
+      user: { ...USER, id: "target" },
+      token: "SECRET-ACT-AS-BEARER",
+      session: { target: { id: "target", email: "t@example.test", name: "T" }, started_at: new Date(), expires_at: new Date() },
+    });
+    vi.spyOn(authService, "refresh").mockResolvedValue(tokens("SECRET-REFRESHED-BEARER"));
+    const action = renderHook(() => hooks.useActionAuth(), { wrapper });
+    await act(async () => { await action.result.current.refresh.mutateAsync(); });
+
+    const refreshMutations = qc.getMutationCache().getAll().filter((mutation) => mutation.options.mutationKey?.[0] === "auth.refresh");
+    expect(refreshMutations.length).toBeGreaterThan(0);
+    for (const mutation of refreshMutations) {
+      const retained = JSON.stringify({ variables: mutation.state.variables, key: mutation.options.mutationKey });
+      expect(retained).not.toContain("SECRET-ACT-AS-BEARER");
+      expect(retained).not.toContain("OWN-TOKEN");
+      expect(retained).not.toContain("SECRET-REFRESHED-BEARER");
+      // The variable is a plain session identity (the generation number).
+      expect(mutation.state.variables).toEqual({ sessionKey: String(store.get(actAsGenerationAtom)) });
+    }
+  });
+
+  it("a login after an act-as session never exposes a state that pairs the new account with the old act-as token: every snapshot is consistent", async () => {
+    const { store, wrapper } = setup();
+    store.set(beginActAsAtom, {
+      user: { ...USER, id: "target" },
+      token: "ACT-TOKEN",
+      session: { target: { id: "target", email: "t@example.test", name: "T" }, started_at: new Date(), expires_at: new Date() },
+    });
+    vi.spyOn(authService, "login").mockResolvedValue({ ...LOGIN, user: { ...USER, id: "b" } } as never);
+
+    // Every change of any atom that makes up the identity records a snapshot of all of them.
+    const snapshots: Array<{ user: string | undefined; effective: string | null; actAs: boolean; actAsToken: string | null; own: string | null }> = [];
+    const record = () => snapshots.push({
+      user: store.get(currentUserAtom)?.id,
+      effective: store.get(effectiveTokenAtom),
+      actAs: store.get(isActAsAtom),
+      actAsToken: store.get(actAsTokenAtom),
+      own: store.get(accessTokenAtom),
+    });
+    const stops = [currentUserAtom, effectiveTokenAtom, isActAsAtom, actAsTokenAtom, accessTokenAtom, actAsSessionAtom, actAsOwnUserAtom].map((atom) => store.sub(atom, record));
+    const form = renderHook(() => hooks.useFormAuth(), { wrapper });
+    await act(async () => { await form.result.current.login.mutateAsync(CREDENTIALS); });
+    stops.forEach((stop) => stop());
+
+    expect(snapshots.length).toBeGreaterThan(0);
+    for (const snapshot of snapshots) {
+      if (snapshot.user === "b") {
+        // The new account is never seen with the old act-as state or its token.
+        expect(snapshot.actAs).toBe(false);
+        expect(snapshot.actAsToken).toBeNull();
+        expect(snapshot.effective).toBe("LOGIN-TOKEN");
+        expect(snapshot.own).toBe("LOGIN-TOKEN");
+      }
+      // And the old act-as token is never the effective token of a snapshot without act-as.
+      if (!snapshot.actAs) expect(snapshot.effective).not.toBe("ACT-TOKEN");
+    }
+    expect(snapshots.at(-1)).toMatchObject({ user: "b", effective: "LOGIN-TOKEN", actAs: false });
   });
 
   it("a login after an act-as session leaves no act-as state: the effective token is the new account's, act-as is off, the target is gone", async () => {

@@ -3,7 +3,7 @@ import { ApiClientError } from "@/lib/api";
 import type { jotaiStore } from "@/lib/store";
 import { authQueries } from "./auth.queries";
 import { resolveAuthToken } from "./auth.guard";
-import { enqueueCookieRequest } from "./auth.refresh-lock";
+import { enqueueCookieRequest, type RefreshSession } from "./auth.refresh-lock";
 import { currentRefreshSession } from "./auth.refresh-session";
 import * as authService from "./auth.service";
 import { clearSessionAtom, currentUserAtom, effectiveTokenAtom } from "./auth.store";
@@ -51,10 +51,10 @@ export type ShellDecision = {
 
 /** Bootstrap of the shell that leaves the final check to the caller (`settle`), right before it redirects. */
 export async function decideShell(store: Store, queryClient: QueryClient): Promise<ShellDecision> {
-  const outcome = await runBootstrap(store, queryClient);
+  const { outcome, decided } = await runBootstrap(store, queryClient);
   if (outcome === "ready") return { outcome, settle: () => outcome };
-  // The session that exists now, after any clear the bootstrap made: a later change of it makes the decision stale.
-  const decided = currentRefreshSession(store);
+  // `decided` was captured where the outcome was produced (right after a clear for `inactive`), not here: a login that
+  // installs between that moment and this line must not be taken for the session the decision was made for.
   return {
     outcome,
     settle: () => {
@@ -64,23 +64,27 @@ export async function decideShell(store: Store, queryClient: QueryClient): Promi
   };
 }
 
-async function runBootstrap(store: Store, queryClient: QueryClient): Promise<ShellOutcome> {
+/** What the bootstrap decided and the session it decided for, captured in the step that produced the outcome. */
+type Bootstrapped = { outcome: ShellOutcome; decided: RefreshSession };
+
+async function runBootstrap(store: Store, queryClient: QueryClient): Promise<Bootstrapped> {
+  const decide = (outcome: ShellOutcome): Bootstrapped => ({ outcome, decided: currentRefreshSession(store) });
   let token: string | null;
   try {
     token = await resolveAuthToken(store);
   } catch (err) {
     // Rate-limited refresh (429) is not an invalid session: show a clear notice, not a mysterious logout.
-    if (err instanceof ApiClientError && err.status === 429) return "rate_limited";
+    if (err instanceof ApiClientError && err.status === 429) return decide("rate_limited");
     throw err;
   }
-  if (!token) return "login";
+  if (!token) return decide("login");
 
   // The token and the session identity are read in one synchronous step and must belong together. The guard may have
   // resolved token A while the session was replaced by B before this code resumed: then A's answer would be checked
   // against B, so the bootstrap does not serve A at all.
   const session = currentRefreshSession(store);
   // A session replaced meanwhile decides for itself: the live session stays, and without one the user signs in again.
-  const replaced = (): ShellOutcome => (store.get(effectiveTokenAtom) ? "ready" : "login");
+  const replaced = (): Bootstrapped => decide(store.get(effectiveTokenAtom) ? "ready" : "login");
   if (store.get(effectiveTokenAtom) !== token) return replaced();
   try {
     const me = await queryClient.ensureQueryData(authQueries.me(token));
@@ -88,16 +92,17 @@ async function runBootstrap(store: Store, queryClient: QueryClient): Promise<She
     // Hydrate the store: currentUserAtom is otherwise only set at login, so on a reload it stays null and every
     // permission-gated surface would be hidden from authorized users.
     store.set(currentUserAtom, me.account);
-    return "ready";
+    return decide("ready");
   } catch (err) {
     if (!session.isCurrent()) return replaced();
     store.set(clearSessionAtom);
-    if (isInactiveSessionError(err)) {
+    // The session after the clear, captured in the same step: this is the signed-out session the decision belongs to.
+    const signedOut = decide(isInactiveSessionError(err) ? "inactive" : "login");
+    if (signedOut.outcome === "inactive") {
       // Revoke the refresh cookie server-side — BE `refresh` doesn't check status, so without this the still-valid cookie
       // re-auths and bounces back here. Bound to the signed-out session: a login made since then is not touched.
-      void enqueueCookieRequest(() => authService.logout(), currentRefreshSession(store)).catch(() => undefined);
-      return "inactive";
+      void enqueueCookieRequest(() => authService.logout(), signedOut.decided).catch(() => undefined);
     }
-    return "login";
+    return signedOut;
   }
 }
