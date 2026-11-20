@@ -388,7 +388,7 @@ describe("Purchase hardening: measured normal-planner access", () => {
       const params = z.array(z.union([z.string(), z.number(), z.boolean(), z.null()])).parse(JSON.parse(event.params));
       const plan = await explain("actual Prisma PO list", publicEnums(event.query), params);
       plans.push(plan);
-      // The supplier-name lookup runs first (T9); the id search is the statement with the matched_ids CTE.
+      // The id search (T9) is the statement with the matched_ids CTE; it holds the supplier-name match too.
       if (event.query.includes("matched_ids")) searchPlan = plan;
     }
     for (const plan of plans) {
@@ -416,13 +416,11 @@ describe("Purchase hardening: measured normal-planner access", () => {
         captured.length = 0;
         const result = await actualPoList(query);
         let found: Plan | undefined;
-        // The supplier-id lookup stays a separate statement (a CTE seq scans purchase_orders); it is scoped by category.
-        const lookups = captured.filter((event) => /FROM suppliers supplier WHERE supplier\.name ILIKE/.test(event.query));
-        expect(lookups).toHaveLength(1);
-        expect(lookups[0]?.query).toContain("supplier.is_fragrance");
+        // The supplier match runs inside the id search SQL: no separate supplier-id lookup, no int[] parameter.
+        expect(captured.filter((event) => /FROM suppliers/.test(event.query) && !event.query.includes("matched_ids")
+          && /name ILIKE/.test(event.query))).toEqual([]);
         for (const event of captured.filter((event) => event.query.includes("matched_ids"))) {
-          // The supplier ids arrive as one int[] parameter.
-          const params = z.array(z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(z.number())])).parse(JSON.parse(event.params));
+          const params = z.array(z.union([z.string(), z.number(), z.boolean(), z.null()])).parse(JSON.parse(event.params));
           found = await explain("supplier-name id search", publicEnums(event.query), params);
         }
         return { result, plan: found };
