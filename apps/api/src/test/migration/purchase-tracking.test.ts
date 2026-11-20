@@ -200,6 +200,17 @@ describe(`Migration ${MIGRATION_NAME}: constraints`, () => {
     expect(await sqlState(change("actor-2", key, HASH))).toBeNull();
   });
 
+  test("a change journal row accepts only the contract target and operation values", async () => {
+    const change = (target: string, operation: string) => `
+      INSERT INTO "purchase_tracking_changes" ("id", "po_id", "target", "target_id", "operation", "idempotency_key", "request_hash",
+        "actor_id", "created_by", "after", "response")
+      VALUES (gen_random_uuid(), 'ptmig-po-a', '${target}', 'x', '${operation}', gen_random_uuid(), '${HASH}', 'actor-3', 'a@test.local', '{}'::jsonb, '{}'::jsonb)`;
+    expect(await sqlState(change("OTHER", "CREATE"))).toBe(CHECK_VIOLATION);
+    expect(await sqlState(change("SHIPMENT", "DELETE"))).toBe(CHECK_VIOLATION);
+    expect(await sqlState(change("PRODUCTION", "SET"))).toBeNull();
+    expect(await sqlState(change("SHIPMENT", "UPDATE"))).toBeNull();
+  });
+
   test("deleting a referenced PO, PO Item or shipment is restricted", async () => {
     expect(RESTRICT_VIOLATIONS).toContain(await sqlState(`DELETE FROM "purchase_order_items" WHERE id = 'ptmig-poi-a1'`));
     expect(RESTRICT_VIOLATIONS).toContain(await sqlState(`DELETE FROM "purchase_tracking_shipments" WHERE id = 'ptmig-sh-a'`));

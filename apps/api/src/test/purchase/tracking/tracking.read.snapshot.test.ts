@@ -292,8 +292,10 @@ describe("S6: stored audit events are validated, never relabeled", () => {
             },
         });
 
-    test("an unknown target or operation fails as an internal data error, not as a SHIPMENT or UPDATE", async () => {
-        for (const [target, operation] of [["OTHER", "UPDATE"], ["SHIPMENT", "DELETE"], ["PRODUCTION", "CREATE"], ["SHIPMENT", "SET"]] as const) {
+    // The CHECK constraints of the change journal reject an unknown target or operation value at write time
+    // (migration test). Only an invalid pair of two valid values can still be stored.
+    test("an invalid target and operation pair fails as an internal data error, not as a SHIPMENT or UPDATE", async () => {
+        for (const [target, operation] of [["PRODUCTION", "CREATE"], ["SHIPMENT", "SET"]] as const) {
             const po = await seedTrackingPo({ quantities: [1] });
             await insertChange(po, target, operation);
 
