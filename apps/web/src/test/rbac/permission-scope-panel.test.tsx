@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { getAllPermissions } from "@erp/shared/rbac/permissions";
 import { getPermissionScopes } from "@/features/rbac/permission/permission-scopes";
 import { PermissionScopePanel } from "@/features/rbac/role/components/permission-scope-panel";
@@ -64,6 +64,44 @@ test("a custom selection shows Kustom and a key the actor cannot delegate shows 
     />);
     expect(screen.getByText("Kustom")).toBeDefined();
     expect(screen.getByText("Tidak bisa didelegasikan")).toBeDefined();
+});
+
+describe("Warehouse — Akses per Gudang panel", () => {
+    const items = [
+        { key: "warehouse:read", description: "Lihat data gudang", module: "warehouse" },
+        { key: "warehouse:read:gfg-sby", description: "Lihat gudang Pusat SBY", module: "warehouse" },
+        { key: "warehouse:read:grm-prd", description: "Lihat gudang Produksi", module: "warehouse" },
+    ];
+    const renderPanel = (catalogItems: typeof items, selected: string[] = [], onToggle = vi.fn()) =>
+        render(<PermissionScopePanel
+            scopes={getPermissionScopes(catalogItems)}
+            selected={new Set(selected)}
+            onToggle={onToggle}
+            onToggleScope={vi.fn()}
+            onScopeLevel={vi.fn()}
+            delegable={() => true}
+        />);
+
+    test("lists one checkbox per Warehouse, toggles its key, and has no level control", () => {
+        const onToggle = vi.fn();
+        renderPanel(items, ["warehouse:read:gfg-sby"], onToggle);
+        const panel = screen.getByRole("region", { name: "Warehouse — Akses per Gudang" });
+        const boxes = within(panel).getAllByRole("checkbox");
+        expect(boxes).toHaveLength(2);
+        expect(within(panel).getByText("warehouse:read:grm-prd")).toBeDefined();
+        fireEvent.click(within(panel).getByRole("checkbox", { name: /Lihat gudang Produksi/ }));
+        expect(onToggle).toHaveBeenCalledWith("warehouse:read:grm-prd");
+        expect(within(panel).queryByRole("radiogroup")).toBeNull();
+        // The static Warehouse panel keeps its level control.
+        expect(screen.getByRole("radiogroup", { name: "Level akses Warehouse" })).toBeDefined();
+    });
+
+    test("shows 'Belum ada gudang aktif.' when no Warehouse is active", () => {
+        renderPanel(items.slice(0, 1));
+        const panel = screen.getByRole("region", { name: "Warehouse — Akses per Gudang" });
+        expect(within(panel).getByText("Belum ada gudang aktif.")).toBeDefined();
+        expect(within(panel).queryAllByRole("checkbox")).toHaveLength(0);
+    });
 });
 
 test("the DRP scope shows its breadcrumb, description, and the eight drp: keys (AC25)", () => {

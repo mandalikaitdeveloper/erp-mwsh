@@ -30,7 +30,7 @@ describe("copy from another Role", () => {
 });
 
 // #111: access levels per scope and automatic prerequisites (docs/modules/rbac/README.md BR1-BR4).
-import { applyScopeLevel, clearWithDependents, scopeLevelOf, selectWithPrerequisites, withPrerequisites } from "@/features/rbac/role/permission-selection";
+import { applyScopeLevel, canDelegatePermission, clearWithDependents, scopeLevelOf, selectWithPrerequisites, withPrerequisites } from "@/features/rbac/role/permission-selection";
 
 describe("access level per scope", () => {
     const warehouse = ["warehouse:read", "warehouse:create", "warehouse:update", "warehouse:delete"];
@@ -78,6 +78,91 @@ describe("automatic prerequisites", () => {
         const result = clearWithDependents(new Set(["warehouse:delete", "warehouse:read"]), "warehouse:delete");
         expect(result.dependents).toEqual([]);
         expect([...result.selected]).toEqual(["warehouse:read"]);
+    });
+});
+
+describe("Warehouse keys meet the warehouse:read prerequisite (BR14)", () => {
+    const SCOPED = "warehouse:read:gfg-sby";
+
+    test("selecting warehouse:update or warehouse:stock:read with a Warehouse key adds no warehouse:read (AC23)", () => {
+        for (const key of ["warehouse:update", "warehouse:stock:read"]) {
+            const result = selectWithPrerequisites(new Set([SCOPED]), key);
+            expect(result.added).toEqual([]);
+            expect([...result.selected].sort()).toEqual([key, SCOPED].sort());
+        }
+    });
+
+    test("selecting warehouse:update with no warehouse read key adds warehouse:read (AC24)", () => {
+        const result = selectWithPrerequisites(new Set(), "warehouse:update");
+        expect(result.added).toEqual(["warehouse:read"]);
+    });
+
+    test("a PO write key still adds its other prerequisites but not warehouse:read", () => {
+        const result = selectWithPrerequisites(new Set([SCOPED]), "purchase:po:local:write");
+        expect(result.added).not.toContain("warehouse:read");
+        expect(result.added).toContain("supplier:read");
+    });
+
+    test("a malformed scoped key does not meet the prerequisite", () => {
+        expect(selectWithPrerequisites(new Set(["warehouse:read:*"]), "warehouse:update").added).toEqual(["warehouse:read"]);
+        expect(selectWithPrerequisites(new Set(["warehouse:read:"]), "warehouse:update").added).toEqual(["warehouse:read"]);
+    });
+
+    test("a bulk change adds no warehouse:read when a Warehouse key is held", () => {
+        const result = withPrerequisites(new Set([SCOPED]), new Set([SCOPED, "warehouse:update", "warehouse:delete"]));
+        expect(result.added).toEqual([]);
+    });
+
+    test("clearing the last Warehouse key lists the keys that need warehouse:read", () => {
+        const result = clearWithDependents(new Set([SCOPED, "warehouse:update", "outside"]), SCOPED);
+        expect(result.dependents).toEqual(["warehouse:update"]);
+        expect([...result.selected]).toEqual(["outside"]);
+    });
+
+    test("clearing one of two Warehouse keys keeps the dependents", () => {
+        const result = clearWithDependents(new Set([SCOPED, "warehouse:read:grm-prd", "warehouse:update"]), SCOPED);
+        expect(result.dependents).toEqual([]);
+        expect([...result.selected].sort()).toEqual(["warehouse:read:grm-prd", "warehouse:update"]);
+    });
+
+    test("clearing warehouse:read keeps the dependents while a Warehouse key remains", () => {
+        const result = clearWithDependents(new Set(["warehouse:read", SCOPED, "warehouse:update"]), "warehouse:read");
+        expect(result.dependents).toEqual([]);
+        expect(result.selected.has("warehouse:update")).toBe(true);
+    });
+});
+
+describe("delegation of Warehouse keys in the editor (BR15, AC25-AC28)", () => {
+    const holder = (perms: string[], isSystem = false) => ({
+        isSuperAdmin: isSystem,
+        perms,
+        has: (key: string) => isSystem || perms.includes(key),
+    });
+
+    test("a holder of warehouse:read may give any Warehouse key (AC25)", () => {
+        expect(canDelegatePermission("warehouse:read:grm-prd", holder(["system:role:manage", "warehouse:read"]))).toBe(true);
+    });
+    test("a holder of only one Warehouse key may give that key but no other (AC26, AC27)", () => {
+        const actor = holder(["system:role:manage", "warehouse:read:gfg-sby"]);
+        expect(canDelegatePermission("warehouse:read:grm-prd", actor)).toBe(false);
+        expect(canDelegatePermission("warehouse:read:gfg-sby", actor)).toBe(true);
+    });
+    test("a system position with no keys may give any valid Warehouse key (AC28)", () => {
+        expect(canDelegatePermission("warehouse:read:grm-prd", holder([], true))).toBe(true);
+    });
+    test("an actor with neither may not", () => {
+        expect(canDelegatePermission("warehouse:read:grm-prd", holder(["system:role:manage"]))).toBe(false);
+    });
+    test("a wildcard, empty, or unknown key is never delegable", () => {
+        const system = holder([], true);
+        expect(canDelegatePermission("warehouse:read:*", system)).toBe(false);
+        expect(canDelegatePermission("warehouse:read:", system)).toBe(false);
+        expect(canDelegatePermission("unknown:key", system)).toBe(false);
+    });
+    test("a static key stays delegable only when the actor holds it", () => {
+        expect(canDelegatePermission("warehouse:update", holder(["warehouse:update"]))).toBe(true);
+        expect(canDelegatePermission("warehouse:update", holder(["warehouse:read"]))).toBe(false);
+        expect(canDelegatePermission("warehouse:update", holder([], true))).toBe(true);
     });
 });
 

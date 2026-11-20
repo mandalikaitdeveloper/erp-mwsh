@@ -26,10 +26,20 @@ const role: ResponseRoleDTO = {
     created_at: NOW,
     updated_at: NOW,
 };
-const catalog = [
+const WH_SBY = "warehouse:read:gfg-sby";
+const WH_PRD = "warehouse:read:grm-prd";
+const baseCatalog = [
     { key: MANAGE, description: "Kelola jabatan", module: "SYSTEM" },
     { key: DIVISION_MANAGE, description: "Kelola divisi", module: "SYSTEM" },
 ];
+const warehouseCatalog = [
+    ...baseCatalog,
+    { key: "warehouse:read", description: "Lihat data gudang", module: "warehouse" },
+    { key: WH_SBY, description: "Lihat gudang Pusat SBY", module: "warehouse" },
+    { key: WH_PRD, description: "Lihat gudang Produksi", module: "warehouse" },
+];
+let catalog = baseCatalog;
+const viewer = { permissions: [MANAGE], is_system: false };
 let latestMutate: ReturnType<typeof vi.fn>;
 // #111: per-test overrides of the editor state the dialog shows.
 const editorState = {
@@ -37,6 +47,7 @@ const editorState = {
     pendingClear: null as { key: string; dependents: string[] } | null,
     confirmClear: vi.fn(),
     cancelClear: vi.fn(),
+    extraSelected: [] as string[],
 };
 
 function renderDialog() {
@@ -47,8 +58,8 @@ function renderDialog() {
         email: "staff@example.com",
         status: "ACTIVE",
         role: "operasional-staff",
-        permissions: [MANAGE],
-        is_system: false,
+        permissions: viewer.permissions,
+        is_system: viewer.is_system,
         profile: { first_name: "Staff", last_name: null, photo: null },
     });
     return render(
@@ -65,8 +76,12 @@ describe("PermissionsDialog", () => {
         vi.clearAllMocks();
         editorState.autoAdded = [];
         editorState.pendingClear = null;
+        editorState.extraSelected = [];
+        catalog = baseCatalog;
+        viewer.permissions = [MANAGE];
+        viewer.is_system = false;
         vi.mocked(usePermissionEditor).mockImplementation(({ onSaved }) => {
-            const [selected, setSelected] = useState(() => new Set(role.permissions));
+            const [selected, setSelected] = useState(() => new Set([...role.permissions, ...editorState.extraSelected]));
             const initial = useMemo(() => new Set(role.permissions), []);
             const [activeScope, setActiveScope] = useState("all");
             const [search, setSearch] = useState("");
@@ -163,6 +178,49 @@ describe("PermissionsDialog", () => {
         renderDialog();
         const notice = await screen.findByText(/Ditambahkan otomatis:/);
         expect(notice.textContent).toBe("Ditambahkan otomatis: Kelola divisi");
+    });
+
+    describe("Warehouse keys (BR15, AC25-AC28)", () => {
+        const open = (viewerPerms: string[], isSystem = false) => {
+            catalog = warehouseCatalog;
+            editorState.extraSelected = [WH_PRD];
+            // The Role also holds MANAGE and DIVISION_MANAGE, so the actor holds them: only the Warehouse key is under test.
+            viewer.permissions = [MANAGE, DIVISION_MANAGE, ...viewerPerms];
+            viewer.is_system = isSystem;
+            renderDialog();
+        };
+        const wait = () => screen.findByRole("checkbox", { name: /Lihat gudang Produksi/ });
+
+        test("a holder of warehouse:read is not blocked (AC25)", async () => {
+            open([MANAGE, "warehouse:read"]);
+            await wait();
+            expect(screen.queryByText("Tidak bisa didelegasikan")).toBeNull();
+        });
+
+        test("a holder of the same key is not blocked (AC27)", async () => {
+            open([MANAGE, WH_PRD]);
+            await wait();
+            expect(screen.queryByText("Tidak bisa didelegasikan")).toBeNull();
+        });
+
+        test("a system position with no keys is not blocked (AC28)", async () => {
+            open([], true);
+            await wait();
+            expect(screen.queryByText("Tidak bisa didelegasikan")).toBeNull();
+        });
+
+        test("an actor with only another Warehouse key is blocked for this Warehouse (AC26)", async () => {
+            open([MANAGE, WH_SBY]);
+            await wait();
+            expect(screen.getAllByText("Tidak bisa didelegasikan")).toHaveLength(1);
+        });
+
+        test("shows the Akses per Gudang panel with the note and one checkbox per Warehouse", async () => {
+            open([MANAGE, "warehouse:read"]);
+            const panel = await screen.findByRole("region", { name: "Warehouse — Akses per Gudang" });
+            expect(within(panel).getByText(/Lihat data gudang memberi akses ke semua gudang/)).toBeDefined();
+            expect(within(panel).getAllByRole("checkbox")).toHaveLength(2);
+        });
     });
 
     test("asks to confirm a clear that removes dependents, then calls confirm or cancel (#111 BR4)", async () => {
