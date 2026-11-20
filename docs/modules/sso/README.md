@@ -298,7 +298,7 @@ Out of scope:
 | BR26 | A catalog key that a new manifest does not list becomes retired. A retired key stays in every Jabatan that holds it, is left out of `app_permissions`, and shows as retired in the Hak Akses editor. A later manifest that lists the key again makes it active. A retire ends no session | Q29, Q32 (2026-11-20) | service | proposed |
 | BR27 | A key that a manifest adds belongs to no Jabatan. ERP never adds a catalog key to a Jabatan by itself; only the role admin gives it (BR29) | OWASP Authorization Cheat Sheet (deny by default) | service | proposed |
 | BR28 | An upload that changes the catalog writes one activity log row with the client and the counts of added, retired, revived, and changed keys. An upload equal to the stored catalog changes nothing and writes no row. Two uploads for one client run one after another, so the catalog always equals one whole manifest | S02; D14 | service | proposed |
-| BR29 | The Hak Akses editor shows each SSO client that has a catalog as one group, named by the client name, with the manifest group labels inside it. A Jabatan save accepts static ERP keys, active catalog keys, and retired catalog keys that the Jabatan already holds; it refuses any other key with 422 `VALIDATION_ERROR` | Q23 (2026-11-20); AC26 | shared + service + FE | proposed |
+| BR29 | The Hak Akses editor shows each integration client with an access key as one group, named by the client name: its access key first, then its catalog keys under their manifest group labels. A Jabatan save accepts static ERP keys, client access keys, active catalog keys, and retired catalog keys that the Jabatan already holds; it refuses any other key with 422 `VALIDATION_ERROR`. The delegation rule of the editor (#111 BR5) applies to every key | Q23 (2026-11-20); AC26; design refinement 2026-11-20: the access key moves into the app group because it is data now | shared + service + FE | proposed |
 | BR30 | The release moves the 8 `drp:*` keys and `sso:drp:access` from the static registry into data: the migration creates the catalog of each client whose access key is `sso:drp:access`, with the same key strings, descriptions, levels, and dependencies as `permissions.ts:198-206`, `permission-levels.ts:187-195`, and `permission-dependencies.ts:163-171`. The migration changes no `Role.permissions` row. For each DRP account, `app_permissions` has the same value before and after the release | Q30 (2026-11-20); production data stays (no reset) | migration | proposed |
 
 ## Acceptance criteria
@@ -348,7 +348,7 @@ Draft: examples for BR1–BR10. Values (code lifetime, app names) are set in des
 | AC36 | BR30 | Given the release migration ran, when the DRP catalog is read, then `drp:activity-log:read` and `drp:integration:read` are `view`, `drp:activity-log:clean` and `drp:integration:manage` are `full`, and each of the two `full` keys depends on its `read` key | - | test:migration |
 | AC28 | BR19 | Given the ERP API source, when the arch test scans `requirePerm` and `requireAnyPerm` calls, then no call names a key with a satellite prefix | - | arch test |
 | AC37 | BR23 | Given client codes `purchase` and `sso`, when an admin turns SSO on for either, then ERP refuses with a field error and SSO stays off; given code `ecommerce`, then SSO turns on | `/integration-client/$code` (Atur SSO dialog) | test |
-| AC38 | BR22, BR24 | Given client `ecommerce` has SSO on and an empty catalog, when an admin uploads a manifest with `ecommerce:order:read` (`view`, no dependency) and `ecommerce:order:refund` (`full`, depends on `ecommerce:order:read`), then the catalog has these 2 active keys, and `packages/shared/src/rbac/` has no change | SSO dialog (catalog upload) | test |
+| AC38 | BR22, BR24 | Given client `ecommerce` has SSO on and an empty catalog, when an admin uploads a manifest with `ecommerce:order:read` (`view`, no dependency) and `ecommerce:order:refund` (`full`, depends on `ecommerce:order:read`), previews it (2 added), and applies it, then the catalog has these 2 active keys, and `packages/shared/src/rbac/` has no change | Upload katalog izin dialog | test |
 | AC39 | BR24 | Given client `ecommerce`, when the manifest has `drp:outlet:read`, or `system:role:manage`, or `sso:ecommerce:access`, or `ecommerce:order:read` twice, then ERP returns 422 and the catalog is unchanged | SSO dialog | test |
 | AC40 | BR24 | Given client `ecommerce`, when the manifest has `ecommerce:a` depending on `ecommerce:x` that is not in the file, or `ecommerce:a` → `ecommerce:b` → `ecommerce:a`, or the file is not JSON, then ERP returns 422 and the catalog is unchanged | SSO dialog | test |
 | AC41 | BR24 | Given an admin without `system:integration:manage`, when the admin uploads a manifest, then ERP returns 403; without a token, 401 | - | test |
@@ -358,7 +358,7 @@ Draft: examples for BR1–BR10. Values (code lifetime, app names) are set in des
 | AC45 | BR29 | Given AC43, when an admin adds `ecommerce:order:refund` to Jabatan Supervisor, then ERP returns 422 `VALIDATION_ERROR`; when an admin saves CS with its stored keys unchanged, then the save succeeds | `/rbac/role` (Hak Akses dialog) | test |
 | AC46 | BR27 | Given AC38, then no Jabatan holds either key, and an account with an `is_system` Jabatan that holds no `ecommerce:` key gets `app_permissions` `[]` for `ecommerce` | - | test |
 | AC47 | BR28 | Given AC38, then one activity log row names `ecommerce` with 2 added; when the same file is uploaded again, then the response says the catalog is unchanged and no new row is written | SSO dialog | test |
-| AC48 | BR28 | Given client `ecommerce`, when manifest A (`ecommerce:a`) and manifest B (`ecommerce:a`, `ecommerce:b`) are uploaded at the same time, then the final active keys equal A or B, never a mix | - | test (race) |
+| AC48 | BR28 | Given client `ecommerce` at catalog version 3, when manifest A (`ecommerce:a`) and manifest B (`ecommerce:a`, `ecommerce:b`) are applied at the same time with version 3, then one apply succeeds (version 4), the other gets 409, and the active keys equal that one manifest, never a mix | Upload katalog izin dialog | test (race) |
 | AC49 | BR29 | Given clients DRP and `ecommerce` with catalogs, when an admin opens the Hak Akses editor, then one group per client shows, with no change under `apps/web/src/features/rbac/permission/permission-scopes.ts` for `ecommerce` | `/rbac/role` (Hak Akses dialog) | test |
 | AC50 | BR30 | Given a database before the release where Jabatan X holds `sso:drp:access`, `drp:outlet:read`, and `purchase:po:fragrance:read`, and the DRP client holds `sso:drp:access`, when the migration runs, then X's stored keys are unchanged, the DRP catalog has 8 active keys, and the DRP ID token of an X account has `app_permissions` `["drp:outlet:read"]`, the same value as before | - | test:migration |
 | AC51 | BR30, BR22 | Given the release, when the registry tests run, then the static registry has no `drp:` key and no `sso:drp:access` | - | test |
@@ -403,6 +403,12 @@ Required: this change touches permissions and authentication. Rows are drafts un
 | S02 | Every issued code and every refused satellite login writes an activity log row | BR8, Q12 |
 | D14 | One transaction-scoped advisory lock per account serialises refresh, logout, every refresh revocation, and the `SsoSession` insert | BR13: a revocation must see every token and session of the account (CODE review be r1, b6-F1, b5-F1). Lock order: the account lock first, then `RBAC_GRANT` (`apps/api/src/lib/rbac/locks.ts`), then row writes; the reverse order deadlocked with refresh (40P01) |
 | S21 (exception) | The back-channel logout URI may resolve to a private address only when its host is in the operator env allowlist `OIDC_BACKCHANNEL_ALLOWED_HOSTS`; loopback, link-local, metadata, and multicast stay blocked; the connection is pinned to the checked address | Satellite apps run on the internal network (user decision 2026-11-16) |
+| D11 (2026-11-20) | `IntegrationSsoPermission`: retire (`retired_at`), never delete | A Jabatan may still store the key (BR26) |
+| D14 (2026-11-20) | Catalog apply: row lock on the client and an optimistic `sso_catalog_version` check from the preview (409) | Preview and apply are two requests; no mixed catalog (BR28, AC48) |
+| S02 (2026-11-20) | Catalog apply writes one activity log row only when the catalog changes; the preview writes none | BR28 (user, Ready 2026-11-20); the preview writes no data |
+| H06 (2026-11-20) | `PUT /:code/sso` drops `sso_access_permission` from the request | ERP web is its only caller and changes in the same release; the response keeps the field |
+| S11 (2026-11-20) | Catalog routes: body limit 512 KiB; at most 200 keys and 20 dependencies per key | AB16; BR25 |
+| A08 (2026-11-20) | `role` and `oidc` read the catalog table through their own service queries; no import of the `integration-client` service | No cross-feature service import |
 
 ## Coverage
 
@@ -556,6 +562,11 @@ agent recommended DRP-local permissions and showed the release-coupling cost.
   `integration-client.service.ts:236-250` has no code field).
 - ASSUMPTION A-6: permissions stay per Jabatan; a person who needs other keys gets another
   Jabatan. No permission per account (agent answer to the user's question; no explicit decision).
+- Design D1 (2026-11-20): After a file is picked, does ERP apply it at once? → A: preview
+  first (added, retired, revived, changed), then "Terapkan". (user)
+- Design D2 (2026-11-20): A "Unduh katalog" action for the stored catalog? → A: yes. (user)
+- ASSUMPTION A-8 (design, 2026-11-20): production has at most one client with
+  `sso:drp:access`; the migration stops with an error otherwise (`data.md` → Data rules).
 - ASSUMPTION A-7: approve the terms "katalog izin aplikasi" (app permission catalog) and
   "manifest" for `docs/product-context.md`.
 
