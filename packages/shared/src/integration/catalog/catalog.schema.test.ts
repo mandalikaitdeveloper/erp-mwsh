@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { QueryIntegrationCatalogSchema, encodeIntegrationCatalogCursor, integrationCatalogPageOf, integrationCodeList } from "./catalog.schema.js";
+import { QueryIntegrationCatalogSchema, encodeIntegrationCatalogCursor, integrationCatalogPageOf, integrationCodeList, integrationOutletCode } from "./catalog.schema.js";
 import { ResponseIntegrationFGSchema } from "./fg/fg.schema.js";
 import { ResponseIntegrationOutletSchema } from "./outlet/outlet.schema.js";
 
@@ -96,6 +96,16 @@ test("integrationCodeList names its field in every message (spec A14)", () => {
   expect(list.safeParse(" , ").error?.issues[0]?.message).toBe("fg_codes minimal 1");
   expect(list.safeParse(Array.from({ length: 101 }, (_, i) => `C${i}`).join(",")).error?.issues[0]?.message).toBe("fg_codes maksimal 100");
   expect(list.safeParse("x".repeat(1901)).error?.issues[0]?.message).toBe("fg_codes maksimal 1900 karakter total");
+});
+
+test("integrationOutletCode rejects control characters and keeps the trim", () => {
+  const schema = integrationOutletCode("code");
+  for (const bad of ["ITSTK\u0000X", "ITSTK\tX", "ITSTK\nX", "ITSTK\u007fX"]) {
+    expect(schema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+  }
+  expect(schema.safeParse("ITSTK\u0000X").error?.issues[0]?.message).toBe("code tidak boleh berisi karakter kontrol");
+  expect(schema.parse("ITSTK#1")).toBe("ITSTK#1");
+  expect(schema.parse(" ITSTK#1 ")).toBe("ITSTK#1");
 });
 
 test("catalog codes keeps its messages after the helper extraction", () => {

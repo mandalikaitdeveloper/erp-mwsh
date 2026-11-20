@@ -252,3 +252,13 @@ describe("GET /outlets/{code}/stock — DB pool busy (spec §13)", () => {
         expect((await get()).status).toBe(200);
     });
 });
+
+describe("GET /outlets/{code}/stock — code param validation (follow-up Q3, L183)", () => {
+    for (const [label, code] of [["NUL", "ITSTK\u0000X"], ["tab", "ITSTK\tX"], ["newline", "ITSTK\nX"], ["DEL", "ITSTK\u007fX"]] as const) {
+        test(`a code with a ${label} character is 422 VALIDATION_ERROR, not 500`, async () => {
+            const res = await get("", code);
+            expect(res.status).toBe(422);
+            expect(res.body.code).toBe("VALIDATION_ERROR");
+        });
+    }
+});

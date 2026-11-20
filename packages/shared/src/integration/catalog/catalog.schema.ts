@@ -46,7 +46,8 @@ export type IntegrationCatalogCursorDTO = z.infer<typeof IntegrationCatalogCurso
 // The integration key of an outlet is its code, the same bound as outlets.code (user decision 2026-10-26:
 // no slug as an identifier). Used by the outlet stock path, stock documents, and the client outlets.
 export const integrationOutletCode = (field: string) =>
-  z.string().trim().min(1, `${field} wajib diisi`).max(50, `${field} maksimal 50 karakter`);
+  z.string().trim().min(1, `${field} wajib diisi`).max(50, `${field} maksimal 50 karakter`)
+    .regex(/^[^\u0000-\u001f\u007f]*$/, `${field} tidak boleh berisi karakter kontrol`);
 
 // Daftar code dipisah koma (1–100, unik), dipakai codes katalog dan fg_codes stok outlet.
 // Total ≤ 1900 karakter: sanitizer global menolak query param > 2000 karakter dengan 400 tak terdokumentasi (review I1).
