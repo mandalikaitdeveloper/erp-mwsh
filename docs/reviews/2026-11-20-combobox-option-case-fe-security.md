@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/components/ui/form (createable.combobox.tsx), apps/web/src/test/components/form
 Findings: none
 Remediation: not needed
-Re-review: PENDING
+Re-review: `bun run check:security -- --base e5ddfc277 --head HEAD` → `security-quality: PASS (4 changed files, 1 security scope(s))`
 Status: PASS
 
 ## Frontend Security Review — combobox option case (issue #363)
