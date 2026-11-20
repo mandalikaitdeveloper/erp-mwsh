@@ -202,6 +202,7 @@ const CATALOG = {
     integrationManage: { key: "drp:integration:manage", description: "Kelola client & API key integrasi DRP" },
     finishedGoodsRead: { key: "drp:finished-goods:read", description: "Lihat katalog produk jadi di DRP" },
     warehouseRead: { key: "drp:warehouse:read", description: "Lihat gudang di DRP" },
+    outletRead: { key: "drp:outlet:read", description: "Lihat outlet di DRP" },
   },
   user: {
     read: { key: "user:read", description: "Lihat daftar & detail user" },

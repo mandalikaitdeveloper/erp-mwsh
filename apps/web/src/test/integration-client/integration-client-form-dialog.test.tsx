@@ -56,14 +56,15 @@ describe("IntegrationClientFormDialog (review M8)", () => {
         expect(name().value).toBe("POS yang sedang diketik");
     });
 
-    test("shows four flat scope check boxes and an unticked PO group without its categories, for a catalog client", () => {
+    test("shows five flat scope check boxes and an unticked PO group without its categories, for a catalog client", () => {
         render(<Provider store={createStore()}><QueryClientProvider client={new QueryClient()}>
             <IntegrationClientFormDialog client={baseClient} open onOpenChange={() => {}} />
         </QueryClientProvider></Provider>);
 
         const boxes = screen.getAllByRole("checkbox");
-        expect(boxes).toHaveLength(5);
+        expect(boxes).toHaveLength(6);
         expect(screen.getByRole("checkbox", { name: /Gudang \(baca\)/ }).getAttribute("aria-checked")).toBe("false");
+        expect(screen.getByRole("checkbox", { name: /^Outlet \(baca\)/ }).getAttribute("aria-checked")).toBe("false");
         const write = screen.getByRole("checkbox", { name: /Dokumen stok \(tulis\)/ });
         expect(write.getAttribute("aria-checked")).toBe("false");
         expect(screen.getByRole("checkbox", { name: /Purchase order \(baca\)/ }).getAttribute("aria-checked")).toBe("false");
