@@ -11,6 +11,7 @@ import { MonthPicker } from "@/components/ui/form/month-picker";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { ApiClientError } from "@/lib/api";
+import { formatNumber, formatQuantity } from "@/lib/utils";
 import type { WarehouseTypeDTO } from "@erp/shared";
 import type { QueryWarehouseStockDTO, WarehouseStockItemType } from "@erp/shared/warehouse/stock/stock.schema";
 import { useWarehouseStock, useWarehouseStockTableState } from "../use.stock";
@@ -20,8 +21,6 @@ const ITEM_TYPE_OF: Record<WarehouseTypeDTO, WarehouseStockItemType> = {
     FINISH_GOODS: "FG",
     RAW_MATERIAL: "RM",
 };
-
-const formatQty = (value: number): string => value.toLocaleString("id-ID");
 
 interface Props {
     slug: string;
@@ -37,6 +36,8 @@ export function WarehouseStockSection({ slug, warehouseTypes, query, navigate }:
     // The URL value counts only when the Warehouse has that type; else the first type (api.md).
     const itemType = query.item_type && itemTypes.includes(query.item_type) ? query.item_type : itemTypes[0];
     const effectiveQuery = useMemo(() => ({ ...query, item_type: itemType }), [query, itemType]);
+    // FG quantities are whole pieces; RM quantities keep up to two decimals (FD08).
+    const formatQty = itemType === "RM" ? (value: number) => formatQuantity(value) : (value: number) => formatNumber(value);
 
     const { data, isLoading, isFetching, error, refetch } = useWarehouseStock(slug, effectiveQuery, itemType !== undefined);
     const { patch, search, setSearch } = useWarehouseStockTableState(query, navigate);

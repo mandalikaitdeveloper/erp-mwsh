@@ -8,7 +8,8 @@ import {
     type PermPredicate,
 } from "@/components/layout/sidebar.config";
 import { PERMISSIONS } from "@/shared/permissions";
-import { WAREHOUSE_READ_BASE, buildWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
+import { WAREHOUSE_READ_BASE, buildWarehouseReadKey, type ScopedKeyBase } from "@erp/shared/rbac/scoped-keys";
+import { holdsScopedKey } from "@/features/auth/use.permissions";
 
 /**
  * Build the same predicate `sidebar-nav.tsx` feeds `filterSidebarGroups`:
@@ -73,8 +74,7 @@ const GATED = [
 const UNGATED = ["Dashboard", "Kurs Valuta"] as const;
 
 describe("Gudang menu with scoped warehouse keys (AC5, AC19)", () => {
-    const holdsScoped = (perms: string[]) => (base: string) =>
-        perms.some((key) => key.startsWith(`${base}:`) && key.length > base.length + 1);
+    const holdsScoped = (perms: string[]) => (base: ScopedKeyBase) => holdsScopedKey(perms, base);
     const visible = (perms: string[]) =>
         titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom(perms), false, { holdsScoped: holdsScoped(perms) })).has("Gudang");
 
@@ -83,6 +83,9 @@ describe("Gudang menu with scoped warehouse keys (AC5, AC19)", () => {
     });
     it("shows for the static key", () => {
         expect(visible([PERMISSIONS.warehouse.read])).toBe(true);
+    });
+    it("hides for a literal warehouse:read:* key", () => {
+        expect(visible([`${WAREHOUSE_READ_BASE}:*`])).toBe(false);
     });
     it("hides without any warehouse read key", () => {
         expect(visible([PERMISSIONS.warehouse.create])).toBe(false);

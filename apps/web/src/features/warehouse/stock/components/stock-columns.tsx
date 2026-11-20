@@ -1,13 +1,12 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { SortableHeader } from "@/components/ui/table/sortable";
-import { cn, ParseDate } from "@/lib/utils";
+import { cn, formatNumber, formatQuantity, ParseDate } from "@/lib/utils";
 import type { QueryWarehouseStockDTO, ResponseWarehouseStockItemDTO } from "@erp/shared/warehouse/stock/stock.schema";
 
 type SortKey = QueryWarehouseStockDTO["sortBy"];
 
-const formatQty = (value: number): string => value.toLocaleString("id-ID");
-
 function qtyColumn(props: {
+    format: (value: number) => string;
     id: string;
     label: string;
     sortKey: SortKey;
@@ -41,7 +40,7 @@ function qtyColumn(props: {
                         value <= 0 && "text-muted-foreground font-normal",
                     )}
                 >
-                    {formatQty(value)}
+                    {props.format(value)}
                 </div>
             );
         },
@@ -56,7 +55,9 @@ export function getWarehouseStockColumns(props: {
     sortOrder: QueryWarehouseStockDTO["sortOrder"];
     onSort: (key: string) => void;
 }): ColumnDef<ResponseWarehouseStockItemDTO>[] {
-    const sort = { sortBy: props.sortBy, sortOrder: props.sortOrder, onSort: props.onSort };
+    // FG quantities are whole pieces; RM quantities keep up to two decimals (FD08).
+    const format = props.showHold ? (value: number) => formatQuantity(value) : (value: number) => formatNumber(value);
+    const sort = { format, sortBy: props.sortBy, sortOrder: props.sortOrder, onSort: props.onSort };
     const columns: ColumnDef<ResponseWarehouseStockItemDTO>[] = [
         {
             id: "code",
