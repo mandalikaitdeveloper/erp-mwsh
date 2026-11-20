@@ -233,3 +233,5 @@ Historical menu search review replies and ledger rows retain their original iden
 | L203 | 2026-11-20 | docs | Before the design commit, grep each permission key and status name in the module folder. Make every hit agree. | design, permission matrix, status, CANCELLED, planned, implemented, ui.md, flow.md | active |
 | L204 | 2026-11-20 | backend | For a multi-file endpoint, write the file count, per-file limit, total limit, and `bodyLimit` in `api.md`. | multipart, bodyLimit, S06, S22, upload, files, total size, api.md | active |
 | L205 | 2026-11-20 | docs | When a design cites a rule ID, read the rule row and cover each of its clauses. | design, rule id, FS10, idempotency key, payload change, clause, ui.md | active |
+| L206 | 2026-11-20 | process | In a plan note, write the present code with `path:line` first, then the change and its task ID. | plan, note, fixture, present tense, planned, claim, review | active |
+| L207 | 2026-11-20 | process | Before the plan commit, grep each file named in one ownership row against the folder rows of the other tracks. | plan, ownership, folder row, two tracks, shared file, fixture, layer | active |
