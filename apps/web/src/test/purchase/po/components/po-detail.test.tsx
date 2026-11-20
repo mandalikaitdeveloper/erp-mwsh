@@ -556,6 +556,12 @@ describe("PurchaseOrderDetail", () => {
         render(<PurchaseOrderDetail po={po} />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: "Catat Kedatangan" }));
         expect(await screen.findByText(/Kedatangan belum menambah stok/i)).toBeDefined();
+        // The dialog now takes the Surat Jalan file (required) and an optional Packing List with the arrival.
+        expect(screen.getByRole("group", { name: /Surat Jalan \(wajib\)/ })).toBeDefined();
+        expect(screen.getByRole("group", { name: /Packing List \(opsional\)/ })).toBeDefined();
+        expect(screen.getByText("Sisa PO baru berkurang saat QC Terima Fisik.")).toBeDefined();
+        // Qty SJ starts at the room of the line: open 5, no active arrival.
+        expect((screen.getByLabelText("Qty SJ") as HTMLInputElement).value).toBe("5");
 
         const notes = screen.getByLabelText("Catatan") as HTMLTextAreaElement;
         fireEvent.change(notes, { target: { value: "SJ-202608-001" } });
