@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/purchase, apps/web/src/app/(application)/purchase
 Findings: none
 Remediation: not needed
-Re-review: `bun run check:security -- --base 6f96ef7b431efb91161f7ee6d2c96f51807c1ba1 --head HEAD` → `security-quality: PASS (9 changed files, 1 security scope(s))`
+Re-review: `bun run check:security -- --base 6f96ef7b431efb91161f7ee6d2c96f51807c1ba1 --head HEAD` → `security-quality: PASS (9 changed files, 1 security scope(s))`; final commit d69642ffb (branch-finish): `security-quality: PASS (10 changed files, 1 security scope(s))`
 Status: PASS
 
 ## Frontend Security Review — Purchase WO candidate card
