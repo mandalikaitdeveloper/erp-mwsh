@@ -32,6 +32,7 @@ List report at `/purchase/po`. One Purchasing menu opens “Draf & WO” by defa
 Pesanan Pembelian | Buat PO @primary
 Draf & WO | Menunggu Persetujuan | Terbuka | Selesai | Dibatalkan | Semua
 Kategori WO dan Draf | Ke Draf PO
+Kebutuhan dari WO (per kategori) · Periode · Cetak / PDF @table
 WO Siap Dibeli · Periode · Cari Material @table
 Draf PO · Cari Draf @table
 ```
@@ -40,13 +41,24 @@ Draf PO · Cari Draf @table
 |---|---|---|---|---|
 | Category, status, search | Query and active filters. Open record by its identifier. | GET /purchase/po | Category PO read | AC25, AC26 |
 | Buat PO | Two choices with equal emphasis: “Buat PO dari WO” and “Buat PO Manual”. | Local navigation | Category draft capability | AC19 |
-| Draf & WO | Show WO Siap Dibeli above Draf PO in one view. Apply the same category to both lists. | GET /purchase/po; GET /purchase/po/candidates/ready | Category PO read | AC29, AC30 |
+| Draf & WO | Show Kebutuhan dari WO, then WO Siap Dibeli, then Draf PO in one view. Apply the same category to all lists. | GET /purchase/po; GET /purchase/po/candidates/{bucket}; GET /purchase/po/candidates/ready | Category PO read | AC29, AC30 |
 | Page shortcuts | “Buat PO dari WO” focuses the WO section. “Ke Draf PO” focuses the draft section. | Local navigation | Category PO read; draft capability to start creation | AC19, AC29 |
 | Menunggu Persetujuan | Apply PENDING_APPROVAL; retain category and expose matching links. | GET /purchase/po | Category PO read | AC17, AC25, AC26 |
 | Approval PO navigation | Show the dedicated entry only after the read confirms active mode. Keep the pending filter available during loading and failure. | GET /purchase/po/settings | Category PO read and approval permission for the dedicated entry | AC18 |
 | Per item and draft history | Keep the current lifecycle per-item list and the links to deleted draft history. Within “Terbuka,” choose one of its two statuses for the existing per-item query. | GET /purchase/po/lines; GET /purchase/po/deleted-drafts and /purchase/po/deleted-drafts/{id} | Category PO read | Existing |
 
 The document list keeps infinite loading. Keep the per-item view for supported lifecycle states. Use one category filter and keep each section's search in the URL. “Semua kategori” uses the viewer's permitted categories. Preserve draft history access. Each section keeps its own loading, empty, and retry states.
+
+### Kebutuhan dari WO
+
+Card per category inside the “Draf & WO” list report, above “WO Siap Dibeli”. With “Semua kategori,” show one card for each readable category. The title names the category. The card and “WO Siap Dibeli” share one WO period: `wo_month` and `wo_year`, or the current business month. A new period resets the WO page. User decision 2026-11-20: Purchasing sees the WOs that are not yet fully in a draft, and approves or corrects them here ([bug plan](../../../plans/2026-11-20-purchase-wo-candidate-card.md)).
+
+| Element | Data and action | Endpoint | Permission | AC |
+|---|---|---|---|---|
+| Candidate list | Show DRAFT and APPROVED WOs with remaining quantity. Filter by WO status and search. | GET /purchase/po/candidates/{bucket} | Category PO read | AC1, AC2 |
+| Approve and correction | Approve a DRAFT WO, one or in bulk. Save or delete the recommendation correction. | POST .../work-order/approve, .../work-order/approve-bulk; PUT and DELETE .../correction | Category candidate approve; category candidate correction | Existing |
+| Cetak / PDF | Print all rows or the selected rows of the card. | Client print of the loaded rows | Category PO read | Existing |
+| Tambah ke draf | Add an APPROVED WO to a draft. | POST /purchase/po/candidates/{bucket}/{rm_slug}/add-to-draft | Category draft capability | AC1, AC3 |
 
 ### WO Siap Dibeli
 
