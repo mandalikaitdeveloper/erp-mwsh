@@ -114,7 +114,7 @@ sequenceDiagram
     P-->>W: diff lists, unchanged flag, catalog_version
     A->>W: Terapkan
     W->>P: PUT /:code/sso/catalog (manifest, catalog_version)
-    P->>DB: tx: lock client row; version check (409); insert added, set retired_at, clear retired_at, update changed; version + 1
+    P->>DB: tx: RBAC_GRANT; lock client row; version check (409); held? (roles.permissions); insert added, retire held, delete unheld, clear retired_at, update changed; version + 1
     P->>DB: activity log row with the counts (only when changed)
     P-->>W: counts, new catalog_version
 ```
@@ -122,14 +122,15 @@ sequenceDiagram
 | Step | Guard | Side effects | Status |
 |---|---|---|---|
 | preview | `system:integration:manage`; body limit 512 KiB; client has an access key (A-1); BR24, BR25 | none | planned |
-| apply | the same checks again; version check under the client row lock (BR28) | catalog rows; `sso_catalog_version`, `sso_catalog_updated_at`; activity log (BR28). No Jabatan change (BR27), no session end (BR26) | planned |
+| apply | the same checks again; `RBAC_GRANT`, then the client row lock and the version check (BR28) | catalog rows (retire held, delete unheld: BR26); `sso_catalog_version`, `sso_catalog_updated_at`; activity log (BR28). No Jabatan change (BR27), no session end (BR26) | planned |
 
 ## Effect of the catalog on login and on the Hak Akses editor (change 2026-11-20)
 
 | Point | Before | After | Rule |
 |---|---|---|---|
 | ID token `app_permissions` | Jabatan keys ∩ static registry keys with the audience prefix | Jabatan keys ∩ active catalog keys of the audience client (one indexed read per token) | BR18 |
-| Role save validation | static registry only | static keys, client access keys, active catalog keys, retired keys the Jabatan already holds | BR29 |
+| Role save validation | static registry only | static keys, client access keys, active catalog keys, retired keys the Jabatan already holds; read after `RBAC_GRANT`, so it never races a catalog apply | BR28, BR29 |
+| Hak Akses editor metadata | static `permission-levels.ts`, `permission-dependencies.ts`, `isValidPermissionKey` | `level`, `depends_on`, and the key list from `GET /rbac/permissions` | BR29 |
 | Role save session end | keys with a prefix of a static `sso:<app>:access` key | keys with the prefix of any client access key, and every access key | BR21 |
 | Turn SSO on | admin picks a static access key | server sets `sso:<code>:access` once; code must not be an ERP key prefix | BR6, BR23 |
 | Release | – | migration moves the DRP keys into data with the same strings; DRP needs no change | BR30 |

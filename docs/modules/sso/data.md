@@ -58,7 +58,7 @@ erDiagram
 |---|---|---|---|---|
 | `IntegrationClient` (`integration_clients`), extended | One satellite app = one client (Q10). New SSO columns; `sso_redirect_uris` empty when SSO is off | existing `code` unique | existing | implemented |
 | `IntegrationSsoSecret` (`integration_sso_secrets`) | Client secret for the token endpoint (D2), separate from `IntegrationApiKey` so the Integration API auth does not change (BR10) | `secret_prefix` unique, `secret_hash` unique; FK `client_id` `onDelete: Restrict` | `@@index([client_id, revoked_at])` | implemented |
-| `IntegrationSsoPermission` (`integration_sso_permissions`), new 2026-11-20 | One key of the app permission catalog of one client (BR22). Replaced only by a catalog apply (BR24); never deleted, retired instead (BR26) | `key` unique; FK `client_id` `onDelete: Restrict`; CHECK `level IN ('view','manage','full')`; the prefix and `depends_on` rules are service checks (BR24) | `@@index([client_id, retired_at])` | planned |
+| `IntegrationSsoPermission` (`integration_sso_permissions`), new 2026-11-20 | One key of the app permission catalog of one client (BR22). Changed only by a catalog apply (BR24): retired while a Jabatan holds it, deleted when none does (BR26, Q35) | `key` unique; FK `client_id` `onDelete: Restrict`; CHECK `level IN ('view','manage','full')`; the prefix and `depends_on` rules are service checks (BR24) | `@@index([client_id, retired_at])` | planned |
 | `IntegrationClient`, extended 2026-11-20 | `sso_catalog_version` (integer, starts at 0, +1 on each apply that changes the catalog) and `sso_catalog_updated_at`: the preview and apply version check (BR28). `sso_access_permission` becomes server-set (BR6) | existing CHECK stays; `sso_access_permission` unique when not null (one app per access key) | existing | planned |
 | `SsoSession` (`sso_sessions`) | One row per ID token issued, to find the sessions to end on logout and revocation (BR13) | `sid` unique; FK `client_id` `onDelete: Restrict`; `subject` = account id without a FK, so an account hard delete cannot remove a row whose logout is still pending | `@@index([client_id])` (D02), `@@index([erp_family_id, ended_at])`, `@@index([subject, ended_at])`, `@@index([ended_at])` | implemented |
 
@@ -98,7 +98,7 @@ environment (ADR 0006).
 |---|---|---|---|
 | `IntegrationClient` | never deleted (existing); `SUSPENDED` stops SSO (BR16) | – | existing rule |
 | `IntegrationSsoSecret` | revoke (`revoked_at`), never deleted | kept for audit | same as API keys |
-| `IntegrationSsoPermission` | never deleted; `retired_at` set by an apply that does not list the key, cleared by an apply that lists it again (BR26) | kept | a Jabatan may still store the key; the catalog keeps its description for the editor |
+| `IntegrationSsoPermission` | an apply that does not list the key sets `retired_at` when a Jabatan holds it, else hard-deletes the row; an apply also hard-deletes every retired row that no Jabatan holds any more; an apply that lists a retired key clears `retired_at` (BR26, Q35) | retired rows while held; the activity log row of the apply records the removed count | the stored set stays bounded: 200 active keys plus retired keys that a Jabatan still holds (review r1 F4) |
 | `SsoSession` | hard delete of rows ended more than 30 days ago, by a daily repeatable job | 30 days after `ended_at` | the row only routes logout; the activity log keeps the login history (BR8) |
 | `Account` hard delete (existing) | `SsoSession` rows stay (no FK); the 30-day cleanup removes them | 30 days after `ended_at` | the account is `SUSPENDED` first, and its end-session job may still run after the delete (review F2) |
 
@@ -108,9 +108,11 @@ environment (ADR 0006).
   service inside a transaction with a row lock on the client, like the API key cap.
 - `sso_enabled = true` needs `sso_access_permission` set and at least one redirect URI: service
   validation (422) plus a CHECK constraint in the migration SQL.
-- Catalog apply (BR28): one transaction takes a row lock on the client, compares
-  `sso_catalog_version` with the request (409 when it differs), writes every key change, and
-  increments the version. An equal manifest writes nothing.
+- Catalog apply (BR28): one transaction takes `RBAC_GRANT` (`apps/api/src/lib/rbac/locks.ts`, the
+  same lock as the Jabatan save), then a row lock on the client, compares
+  `sso_catalog_version` with the request (409 when it differs), reads which absent keys a
+  Jabatan holds (one query over `roles.permissions`, no query per key), writes every key change,
+  and increments the version. An equal manifest writes nothing.
 - DRP seed (BR30): one data migration inserts the 8 `drp:*` rows for each client whose
   `sso_access_permission` is `sso:drp:access`, with the values of the static registry at the
   release commit. It changes no `roles` row. It runs after the table migration. Rollout: the

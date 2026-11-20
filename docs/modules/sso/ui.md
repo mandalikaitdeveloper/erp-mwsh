@@ -157,9 +157,10 @@ file and sends its JSON content; ERP stores no file. Step 2 shows the preview fr
 ```wireframe
 Upload katalog izin — {client name} @primary
 Step 1: Pilih file (.json) | Pratinjau @primary
-Step 2: "4 baru · 1 tidak dipakai lagi · 0 aktif kembali · 2 berubah" @muted
+Step 2: "4 baru · 1 tidak dipakai lagi · 1 dihapus · 0 aktif kembali · 2 berubah" @muted
 Baru @table
 Tidak dipakai lagi @table
+Dihapus @table
 Aktif kembali @table
 Berubah @table
 Batal | Terapkan @primary
@@ -170,8 +171,9 @@ Batal | Terapkan @primary
 | File picker | file name, size | Pratinjau → `POST /api/app/integration-clients/:code/sso/catalog/preview` with the file content | `system:integration:manage` | AC38 |
 | Not JSON (client check) | message "File bukan JSON yang valid." | – | – | AC40 |
 | Refused file (422) | Alert with one line per reason from the error `details` (key and reason) | back to step 1 | `system:integration:manage` | AC39, AC40, AC42 |
-| Preview counts | `added`, `retired`, `revived`, `changed` counts | – | `system:integration:manage` | AC43, AC44 |
+| Preview counts | `added`, `retired`, `removed`, `revived`, `changed` counts | – | `system:integration:manage` | AC43, AC44, AC55 |
 | Preview lists | per list: `key`, `description`; "Berubah" also shows the old and new `level` and `depends_on` | – | `system:integration:manage` | AC43, AC44 |
+| Removed list | keys that leave the catalog because no Jabatan holds them: `key`, `description` | – | `system:integration:manage` | AC55 |
 | Retire warning | Alert when `retired` > 0: "{n} izin tidak dipakai lagi. Jabatan tetap menyimpannya, tapi izin itu tidak dikirim ke aplikasi sampai aktif kembali." | – | – | AC43 |
 | No change | text "Katalog sama dengan yang tersimpan. Tidak ada yang perlu diterapkan."; Terapkan disabled | – | – | AC47 |
 | Terapkan | – | `PUT /api/app/integration-clients/:code/sso/catalog` with the same content and `catalog_version` of the preview; success toast "Katalog izin {client name} diperbarui." | `system:integration:manage` | AC38, AC47 |
@@ -192,10 +194,12 @@ with a copy button (DS-M: a dialog may show a value the user must copy once).
 Owned by `docs/modules/rbac/ui.md`. Replaces the static scopes "SSO — Aplikasi" and "DRP". Each
 integration client with an access key shows as one scope, breadcrumb "Aplikasi satelit" → client
 name. The scope lists the access key first ("Masuk ke {client name}"), then the catalog keys by
-their manifest `group`. A retired key shows with the badge "Tidak dipakai lagi": an admin can
+their manifest `group`. The level control, the auto-added dependencies, and the blocked state
+(delegation) use `level`, `depends_on`, and the key list of the API response, for static and
+catalog keys alike (BR29, AC52). A retired key shows with the badge "Tidak dipakai lagi": an admin can
 untick it but cannot tick it (BR29). Scope description: "Izin masuk dan hak akses di dalam
 {client name}. ERP mengirim izin ini ke aplikasi saat login." Data: `GET /api/app/rbac/permissions`
-(extended, additive). Save: the existing role update (`system:role:manage`). AC25, AC45, AC49.
+(extended, additive). Save: the existing role update (`system:role:manage`). AC25, AC45, AC49, AC52.
 
 ## Permission matrix
 

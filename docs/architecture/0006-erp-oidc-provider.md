@@ -63,7 +63,9 @@ BR21–BR30.
 11. Each SSO client has an app permission catalog (`IntegrationSsoPermission`): key,
     description, group, level, dependencies, `retired_at`. An admin replaces it by uploading a
     manifest file in the SSO dialog, with a preview and a version check. A key left out of a new
-    manifest is retired: it stays in the Jabatan and leaves `app_permissions`.
+    manifest is retired while a Jabatan holds it: it stays in the Jabatan and leaves `app_permissions`.
+    A key that no Jabatan holds is removed (user decision Q35). The apply and the Jabatan save
+    share the `RBAC_GRANT` lock.
 12. The satellite app stays the source of its keys: it defines and checks them in its own code
     and produces the manifest file. ERP holds the assignment to a Jabatan. An app without a
     catalog keeps its own RBAC. This is the pattern of Entra app roles, Keycloak client roles,
