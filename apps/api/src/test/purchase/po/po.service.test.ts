@@ -1442,6 +1442,44 @@ describe("Purchase Order draft lifecycle", () => {
         }, ACTOR)).rejects.toThrow("sudah masuk PO aktif");
     });
 
+    test("issue #359: a MANUAL draft of the same RM does not block a Work Order-backed draft (BR-1)", async () => {
+        await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 25, manual_qty: 25, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+
+        const workOrderDraft = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 60, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }] }],
+        }, ACTOR);
+
+        expect(workOrderDraft.source).toBe("FORECAST_WORK_ORDER");
+    });
+
+    test("issue #359: a Work Order merges into one of two MANUAL drafts of the same RM (BR-1)", async () => {
+        const target = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 25, manual_qty: 25, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+
+        const merged = await replaceDraft(target.slug, {
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            expected_version: target.version,
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 100, manual_qty: 40, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }] }],
+        }, ACTOR);
+
+        expect(merged).toMatchObject({ slug: target.slug, source: "MIXED", version: 2 });
+    });
+
     test("pending approval allocations remain reserved across PO periods", async () => {
         const first = await createDraft({
             supplier_slug: "po-svc-supplier",
