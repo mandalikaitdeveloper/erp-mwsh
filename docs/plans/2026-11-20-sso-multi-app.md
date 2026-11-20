@@ -193,4 +193,5 @@ Filled by `github-tracking` after the approval.
 | 2026-11-20 | be fix | branch r1 slice 1 F1, slice 2 F1 | claude:sonnet (orca, ctx_97c15d8cd949) | succeeded @c03641e27 (06c28efc4 BR6, c03641e27 BR25 cap 1000): RED → GREEN; 515 pass; gate, parity 0. Token, role save, and permission list readers stay bounded (filtered by key lists; catalog ≤ 1000 by invariant; list capped) | commits |
 | 2026-11-20 | merge + checks | branch r1 fixes | orchestrator | merged @77ceca327; affected checks: 515 API tests pass, API gate 0 error, web gate 3025 pass, parity 0 | – |
 | 2026-11-20 | launch | review-CODE branch r2 | codex:gpt-6-luna high | running @77ceca327 (delta ad0136e0d..77ceca327) | /tmp/sso-multi-app/branch-r2.spec |
-
+| 2026-11-20 | review-CODE branch | r2 | codex:gpt-6-luna high | REVISE @77ceca327, 1 medium (422 lists only 50 held keys) | docs/reviews/2026-11-20-sso-multi-app-code-branch-r2.md |
+| 2026-11-20 | launch | be fix branch r2 | claude:sonnet (orca, ctx_49fa2a15ee26) | running | /tmp/sso-multi-app/spec-be-fix5.txt |
