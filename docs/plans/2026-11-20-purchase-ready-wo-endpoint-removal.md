@@ -63,11 +63,12 @@ Notes:
 |---|---|---|---|---|
 | contract + be | claude:sonnet-5-5 (Main executor) | `../ERP-FLAMBOYAN-purchase-ready-wo-be` / `bugfix/purchase-wo-ready-duplicate-be` | `apps/api/src/modules/application/purchase/po/candidates/`, `apps/api/src/test/purchase/po/candidates/`, `packages/shared/src/purchase/po/candidates/`, the security evidence file | `apps/web/`, `docs/modules/`, `.agents/` |
 | docs | claude:opus-5-5 (orchestrator) | `bugfix/purchase-wo-ready-duplicate`, after T10 | `docs/modules/purchase/flow-simplify/`, `docs/prd/README.md`, Postman collection, `.agents/skills/frontend-dev-flow/references/rules.md`, `docs/lessons/`, the plan's ledger | `apps/*/src/`, `packages/` |
-| qa | `PENDING` | `bugfix/purchase-wo-ready-duplicate`, after T12 | `docs/qa/2026-11-20-purchase-ready-wo-endpoint-removal.md`, its review records, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+| qa | claude:sonnet-5-5 (QA session) | `bugfix/purchase-wo-ready-duplicate`, after T12 | `docs/qa/2026-11-20-purchase-ready-wo-endpoint-removal.md`, its review records, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Plan approved: user, 2026-11-20 (start bundle, flow §5)
+- Execution mode: 1 (Full execution)
 - Transport: orca (reviewers: cli, `transports.md` §2)
 - Orchestrator: claude:opus-5-5 (this session)
 - Doc author: claude:opus-5-5
@@ -81,7 +82,7 @@ Notes:
 - GitHub tracking: no
 - Team mode: solo
 - Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=n/a; QA=Mikael Aditya N
-- QA report: `docs/qa/2026-11-20-purchase-ready-wo-endpoint-removal.md` (endpoint change). QA scope from the module README: 29 Purchase examples and 17 Purchase rules; 7 ACs and 3 BRs fresh, the rest carried from `docs/qa/2026-11-19-purchase-flow-simplify.md` (N5). QA executor `PENDING`
+- QA report: `docs/qa/2026-11-20-purchase-ready-wo-endpoint-removal.md` (endpoint change). QA scope from the module README: 29 Purchase examples and 17 Purchase rules; 7 ACs and 3 BRs fresh, the rest carried from `docs/qa/2026-11-19-purchase-flow-simplify.md` (N5). QA executor claude:sonnet-5-5 (new session)
 - Contract SHA: n/a (no frontend track; N1)
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `PENDING`
