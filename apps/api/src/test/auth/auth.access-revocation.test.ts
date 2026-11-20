@@ -302,6 +302,56 @@ describe("access token revocation (#387)", () => {
             expect(claims.role).toBe(`${PREFIX}-b`);
         });
 
+        test("a logout retry with a token rotated by a refresh that won the lock writes the family entry (r5-g1-F1)", async () => {
+            const { id, email } = await newAccount();
+            const session = await login(email);
+            const { fid } = await decryptRefresh(session.refreshToken);
+            const lock = await holdLock(id);
+
+            // The refresh queues first and wins the lock; the logout read R1 as current before it queued.
+            const refreshing = post("/refresh", {}, { Cookie: `REFRESH-TOKEN=${session.refreshToken}` });
+            await waitForLockWaiters(id, 1);
+            const failing = spyOn(redisClient, "eval").mockRejectedValue(new Error("redis down"));
+            const loggingOut = post("/logout", { refreshToken: session.refreshToken });
+            await waitForLockWaiters(id, 2);
+            lock.release();
+            await lock.done;
+            const refreshed = await refreshing;
+            const firstLogout = await loggingOut;
+            failing.mockRestore();
+
+            expect(refreshed.status).toBe(200);
+            expect(firstLogout.status).toBe(503);
+            const { data } = (await refreshed.json()) as { data: { accessToken: string } };
+            expect(await redisClient.exists(`auth:revoked:family:${fid}`)).toBe(0);
+            expect((await protectedCall(data.accessToken)).status).toBe(200);
+            expect(await prisma.refreshToken.count({ where: { family_id: fid, revoked_at: null } })).toBe(0);
+
+            const retry = await post("/logout", { refreshToken: session.refreshToken });
+
+            expect(retry.status).toBe(200);
+            expect(await redisClient.exists(`auth:revoked:family:${fid}`)).toBe(1);
+            expect((await protectedCall(data.accessToken)).status).toBe(401);
+        });
+
+        test("a logout with a stale rotated token of a live family changes nothing (r5-g1-F1)", async () => {
+            const { email } = await newAccount();
+            const session = await login(email);
+            const { fid } = await decryptRefresh(session.refreshToken);
+            const refreshed = await post("/refresh", {}, { Cookie: `REFRESH-TOKEN=${session.refreshToken}` });
+            const { data } = (await refreshed.json()) as { data: { accessToken: string } };
+            const count = () => prisma.loggingActivity.count({ where: { email, activity: "LOGOUT" } });
+            const before = await count();
+
+            const res = await post("/logout", { refreshToken: session.refreshToken });
+
+            expect(res.status).toBe(200);
+            expect(await redisClient.exists(`auth:revoked:family:${fid}`)).toBe(0);
+            expect(await prisma.refreshToken.count({ where: { family_id: fid, revoked_at: null } })).toBe(1);
+            expect((await protectedCall(data.accessToken)).status).toBe(200);
+            expect(await count()).toBe(before);
+        });
+
         test("a login that read the old Role before a waiting role change gets a token that ends with the role change", async () => {
             const { id, email } = await newAccount(roleA.roleId);
             const lock = await holdLock(id);
