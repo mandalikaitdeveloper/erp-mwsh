@@ -150,4 +150,5 @@ keeps its present props to `IncomingCreateDialog`, so `fe` does not edit it.
 | review-DESIGN | 3 | codex:gpt-6-luna (high) | c0438e062 | `codex exec -s read-only` | REVISE, 1 medium | `docs/reviews/2026-11-20-arrival-sj-document-design-r3.md` |
 | review-DESIGN | 4 | codex:gpt-6-luna (high) | a41d4047f | `codex exec -s read-only` | APPROVED, 0 open | `docs/reviews/2026-11-20-arrival-sj-document-design-r4.md` |
 | review-PLAN | 1 | codex:gpt-6-luna (high) | 9c67413e7 | `codex exec -s read-only` | REVISE, 4 medium | `docs/reviews/2026-11-20-arrival-sj-document-plan-r1.md` |
+| review-PLAN | 2 | codex:gpt-6-luna (high) | 4f366bfcf | `codex exec -s read-only` | APPROVED, 0 open | `docs/reviews/2026-11-20-arrival-sj-document-plan-r2.md` |
 | self-review ARC | – | claude:fable | a41d4047f → this commit | `feature-plan` checklist | pass | Every task has Owner, skill, rules, Verification; no two tracks share a path; every AC and BR maps to a task (table above); each of the 4 touched endpoints has a consumer in `ui.md` |
