@@ -269,6 +269,9 @@ export const softDelete = async (slug: string, actorEmail: string, scope: Wareho
         await prisma.$transaction(async (tx) => {
             // Row lock first: QC writers hold FOR SHARE on this row, so no QC document attaches during the check.
             await tx.$queryRaw`SELECT id FROM warehouses WHERE id = ${w.id} FOR UPDATE`;
+            // Recheck under the lock (D12, D14): a parallel delete may have trashed the row after the read above.
+            const locked = await tx.warehouse.findUniqueOrThrow({ where: { id: w.id }, select: { deleted_at: true } });
+            if (locked.deleted_at) throw new BadRequestError("Gudang sudah berada di trash");
             await assertNoRoleHoldsWarehouseKey(tx, w.slug);
             await assertNoActiveQcDocuments(tx, w.id);
             await tx.warehouse.update({

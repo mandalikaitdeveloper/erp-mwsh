@@ -331,6 +331,29 @@ describe("warehouse guard for active QC documents (Q04)", () => {
     });
 });
 
+describe("warehouse parallel soft delete (D12, D14, T07)", () => {
+    test("two deletes that wait on the row lock: exactly one succeeds, the other answers already in trash", async () => {
+        const wh = await warehouseService.create({ name: "WH-TEST-ParDel", type: ["RAW_MATERIAL"] }, ACTOR);
+        const row = await prisma.warehouse.findUniqueOrThrow({ where: { slug: wh.slug } });
+        let calls: Promise<PromiseSettledResult<{ deleted: boolean }>[]> | undefined;
+        await prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM warehouses WHERE id = ${row.id} FOR UPDATE`;
+            // Both calls read deleted_at = null before they reach the row lock.
+            calls = Promise.allSettled([
+                warehouseService.softDelete(wh.slug, ACTOR),
+                warehouseService.softDelete(wh.slug, "wh.test2@test.local"),
+            ]);
+            await Bun.sleep(300);
+        });
+        const results = await calls!;
+        expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+        const rejected = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+        expect(rejected).toHaveLength(1);
+        expect(rejected[0]!.reason).toBeInstanceOf(BadRequestError);
+        expect((rejected[0]!.reason as Error).message).toBe("Gudang sudah berada di trash");
+    });
+});
+
 describe("warehouse scope (S05)", () => {
     const SLUG_A = "wh-test-scope-a";
     const SLUG_B = "wh-test-scope-b";
