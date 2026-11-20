@@ -192,6 +192,7 @@ export const PERMISSION_LEVELS = {
   "drp:finished-goods:read": "view",
   "drp:warehouse:read": "view",
   "drp:outlet:read": "view",
+  "drp:fg-grouping:read": "view",
   "user:read": "view",
   "user:create": "manage",
   "user:update": "manage",

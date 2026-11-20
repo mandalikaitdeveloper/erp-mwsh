@@ -10,6 +10,10 @@ import {
     ResponseIntegrationOutletPageRowSchema, ResponseIntegrationOutletSupplierSchema,
 } from "@erp/shared/integration/outlet/outlet.schema";
 import {
+    INTEGRATION_FORECAST_GROUP_PAGE_MAX_TAKE,
+    ResponseIntegrationForecastGroupMemberSchema, ResponseIntegrationForecastGroupSectionSchema,
+} from "@erp/shared/integration/forecast-group/forecast-group.schema";
+import {
     INTEGRATION_WAREHOUSE_PAGE_MAX_TAKE, ResponseIntegrationWarehouseDetailSchema,
     ResponseIntegrationWarehouseOutletSchema, ResponseIntegrationWarehousePageRowSchema,
 } from "@erp/shared/integration/warehouse/warehouse.schema";
@@ -198,6 +202,20 @@ const FIELD_DESCRIPTIONS: Record<string, Record<string, string>> = {
         name: "Nama gudang.",
         priority: "Prioritas gudang ini untuk outlet itu, bilangan bulat dari ERP. Tampilkan nilai apa adanya.",
     },
+    IntegrationForecastGroupSection: {
+        kind: "GROUP untuk grup forecast ERP. UNGROUPED untuk bagian terakhir berisi FG tanpa grup.",
+        id: "ID stabil grup (UUID, opak). Pakai sebagai kunci baris. Nilai tidak berubah bila nama berubah. Null untuk UNGROUPED.",
+        name: "Nama grup. Null untuk UNGROUPED; tampilkan label sendiri.",
+        member_count: "Jumlah FG yang belum dihapus di bagian ini, semua status, sebelum batas members. Di UNGROUPED dengan search, jumlah FG yang cocok.",
+        members: "FG anggota, urut role (MAIN_BOTTLE, VIAL, ATOMIZER, SINGLE, tanpa role) lalu code. Maksimal 500 per bagian, 5.000 per halaman, dan 3 MiB JSON anggota per halaman. Bagian setelah batas halaman mengirim array kosong; bandingkan panjang array dengan member_count.",
+    },
+    IntegrationForecastGroupMember: {
+        slug: "ID stabil FG. Pakai sebagai kunci baris.",
+        code: "Kode SKU FG.",
+        name: "Nama FG.",
+        role: "Role FG di grupnya: MAIN_BOTTLE, VIAL, ATOMIZER, atau SINGLE. Null bila FG tidak punya role.",
+        status: "Status FG di ERP. FG DISCONTINUE tetap muncul.",
+    },
     IntegrationStockDocumentResult: {
         document_id: "document_id dari request.",
         status: "applied: ERP menerapkan dokumen sekarang. replayed: ERP sudah menerapkan dokumen ini sebelumnya.",
@@ -226,6 +244,12 @@ const withOutletsRef = (schema: JsonSchema): JsonSchema => {
 const withSuppliersRef = (schema: JsonSchema): JsonSchema => {
     const properties = schema.properties as Record<string, JsonSchema>;
     return { ...schema, properties: { ...properties, suppliers: { ...properties.suppliers, items: ref("IntegrationOutletSupplier") } } };
+};
+
+// The section members become their own component, like the PO lines.
+const withMembersRef = (schema: JsonSchema): JsonSchema => {
+    const properties = schema.properties as Record<string, JsonSchema>;
+    return { ...schema, properties: { ...properties, members: { ...properties.members, items: ref("IntegrationForecastGroupMember") } } };
 };
 
 const withFieldDescriptions = (name: string, schema: JsonSchema): JsonSchema => {
@@ -453,6 +477,40 @@ const getOutletOperation = {
     },
 };
 
+const FORECAST_GROUP_PAGE_PARAMETERS = [
+    { name: "page", in: "query", required: false, description: "Nomor halaman bagian, mulai dari 1. Nilai (page - 1) * take maksimal 2147483647. Halaman di luar data memberi items kosong dan total yang sama.", schema: { type: "integer", minimum: 1, maximum: 2147483647, default: 1 } },
+    { name: "take", in: "query", required: false, description: "Jumlah bagian per halaman. Bagian UNGROUPED dihitung satu.", schema: { type: "integer", minimum: 1, maximum: INTEGRATION_FORECAST_GROUP_PAGE_MAX_TAKE, default: 25 } },
+    { name: "search", in: "query", required: false, description: "Cari teks di nama grup, code FG, atau nama FG. Huruf besar dan huruf kecil dianggap sama. Karakter %, _, dan \\ dicari sebagai teks biasa. Grup yang cocok (lewat nama atau anggota) mengirim semua anggotanya. UNGROUPED hanya mengirim FG yang cocok. Nilai kosong berarti tanpa pencarian.", schema: { type: "string", maxLength: 100 } },
+];
+
+const forecastGroupPageData = {
+    type: "object", additionalProperties: false, required: ["items", "total", "page", "take"],
+    description: "Satu halaman bagian grup forecast. Tidak ada angka issuance, persentase forecast, atau versi di response ini.",
+    properties: {
+        items: { type: "array", maxItems: INTEGRATION_FORECAST_GROUP_PAGE_MAX_TAKE, items: ref("IntegrationForecastGroupSection") },
+        total: { type: "integer", minimum: 0, maximum: 2147483647, description: "Jumlah semua bagian yang cocok, di semua halaman. UNGROUPED dihitung satu bila ada FG tanpa grup." },
+        page: { type: "integer", minimum: 1, maximum: 2147483647, description: "Nomor halaman dari request." },
+        take: { type: "integer", minimum: 1, maximum: INTEGRATION_FORECAST_GROUP_PAGE_MAX_TAKE, description: "Jumlah bagian per halaman dari request." },
+    },
+};
+
+const listForecastGroupsOperation = {
+    operationId: "listForecastGroups",
+    summary: "Halaman grup forecast dengan anggota",
+    description: "Halaman grup forecast ERP dengan FG anggotanya, termasuk grup dari proyeksi Prodev yang masih terbuka. Bagian diurut menurut total issuance FG anggota di bulan tutup terakhir (zona Asia/Jakarta), terbesar dulu, lalu nama grup A–Z; UNGROUPED selalu terakhir. ERP tidak mengirim angka issuance. Endpoint ini butuh scope integration:forecast-group:read; scope integration:catalog:read tidak cukup.",
+    tags: ["forecast-group"],
+    parameters: FORECAST_GROUP_PAGE_PARAMETERS,
+    responses: {
+        "200": successResponse(forecastGroupPageData),
+        "400": ERROR_400,
+        "401": ERROR_401,
+        "403": ERROR_403,
+        "422": errorResponse("VALIDATION_ERROR. Query tidak valid, query param tidak dikenal, atau offset (page - 1) * take melewati 2147483647. Lihat details."),
+        "429": ERROR_429,
+        "503": ERROR_503,
+    },
+};
+
 const OUTLET_STOCK_PARAMETERS = [
     { name: "code", in: "path", required: true, description: "Code outlet. Ambil nilai terbaru dari katalog outlet. Code tidak boleh berisi karakter kontrol. URL-encode karakter khusus.", schema: { type: "string", minLength: 1, maxLength: 50, pattern: "^[^\\u0000-\\u001f\\u007f]+$" } },
     { name: "fg_codes", in: "query", required: false, description: "Daftar code FG, dipisah koma. Isi 1–100 code yang unik. Panjang total maksimal 1900 karakter. ERP mengirim semua FG ini dalam satu response, termasuk FG dengan qty 0.", schema: { type: "string", maxLength: 1900 } },
@@ -579,6 +637,7 @@ export const buildIntegrationOpenApi = () => ({
         "/catalog/outlets": { get: operation("listCatalogOutlets", "Katalog outlet", "IntegrationOutlet") },
         "/outlets": { get: listOutletsOperation },
         "/outlets/{code}": { get: getOutletOperation },
+        "/forecast-groups": { get: listForecastGroupsOperation },
         "/outlets/{code}/stock": { get: outletStockOperation },
         "/purchase-orders": { get: listPurchaseOrdersOperation },
         "/purchase-orders/{po_number}": { get: getPurchaseOrderOperation },
@@ -605,6 +664,8 @@ export const buildIntegrationOpenApi = () => ({
             IntegrationWarehousePageRow: withFieldDescriptions("IntegrationWarehousePageRow", toSchema(ResponseIntegrationWarehousePageRowSchema)),
             IntegrationWarehouse: withFieldDescriptions("IntegrationWarehouse", withOutletsRef(toSchema(ResponseIntegrationWarehouseDetailSchema))),
             IntegrationWarehouseOutlet: withFieldDescriptions("IntegrationWarehouseOutlet", toSchema(ResponseIntegrationWarehouseOutletSchema)),
+            IntegrationForecastGroupSection: withFieldDescriptions("IntegrationForecastGroupSection", withMembersRef(toSchema(ResponseIntegrationForecastGroupSectionSchema))),
+            IntegrationForecastGroupMember: withFieldDescriptions("IntegrationForecastGroupMember", toSchema(ResponseIntegrationForecastGroupMemberSchema)),
             Error: {
                 type: "object",
                 required: ["success", "error", "message", "code", "requestId"],
