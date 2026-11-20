@@ -2,9 +2,9 @@
 
 Skill: backend-security-review (Full tier, be track, worker checkpoint; the orchestrator runs `check:security`)
 Scope: apps/api (`modules/application/integration-client/sso-catalog/`, `integration-client.service.ts` `updateSso`, `modules/oidc/token/token.service.ts`, `modules/application/rbac/permission/`, `modules/application/rbac/role/role.service.ts`; tests under `src/test/integration-client`, `oidc`, `me/sso`, `rbac`)
-Findings: no 🔴 finding. Five 🟡 findings, each with a proposed fix (F1–F5 below). No fix is applied in this launch.
-Remediation: none applied. Proposed fixes are listed per finding; the continuation launch applies the accepted ones.
-Re-review: not run (no fix applied). Rerun the affected files after any fix: `cd apps/api && NODE_ENV=test bun test --serial --timeout 60000 src/test/integration-client src/test/oidc src/test/me/sso src/test/rbac`.
+Findings: no 🔴 finding. Five 🟡 findings (F1–F5 below), each with a disposition (orchestrator, 2026-11-20).
+Remediation: F1 fixed in `7de70f613` (preview reads on one RepeatableRead snapshot). F2 rejected, F3 moved to T9, F4 and F5 accepted with no change.
+Re-review: F1 test `sso-catalog.race.test.ts` (preview snapshot) failed first (1 fail), then 3 pass. `cd apps/api && NODE_ENV=test bun test --serial --timeout 60000 src/test/integration-client src/test/oidc src/test/me/sso src/test/rbac` → exit 0, 508 pass, 0 fail. `bun run --cwd apps/api gate` → exit 0. `bun run check:parity` → exit 0.
 Status: PASS
 
 ## Routes reviewed: 5
@@ -21,18 +21,23 @@ Status: PASS
 1. **F1 — `sso-catalog.service.ts:previewSsoCatalog` — the preview reads the version and the rows in separate statements, with no lock (D12).**
    Risk: a parallel apply can land between the two reads, so the diff mixes two states. The apply still compares `catalog_version` under the lock and answers 409, so no write is wrong.
    Proposed fix: none needed for safety. To make the preview exact, read both in one `$transaction` at `RepeatableRead`. Accept as is.
+   **Disposition: accepted, fixed.** `previewSsoCatalog` reads the version, the rows, and the held keys in one `$transaction` at `RepeatableRead`. Test: a held `ACCESS EXCLUSIVE` lock on the catalog table delays the rows read while the version and a key commit; the old code returned version 0 with the new rows (RED), the new code returns a matching pair (GREEN).
 2. **F2 — `role.service.ts:endSatelliteSessionsOfRole` — the end-session jobs are queued after the commit, best effort (J02 gap, BR14).**
    Risk: when the post-commit read or the enqueue fails, the sessions of a removed key stay until they end by themselves. Same design as before this change; the new prefix query adds one more read to that path.
    Proposed fix: out of scope for this track; it needs the transactional outbox (J02). Keep the logged error.
+   **Disposition: rejected.** The post-commit enqueue is the existing BR14 design; the outbox (J02) is out of scope.
 3. **F3 — `catalog.schema.ts` (shared): `description` and `group` accept control characters and markup (S26, A05).**
    Risk: a manifest uploaded by an actor with `system:integration:manage` puts text into the Hak Akses editor. React escapes it, so no XSS today; a future raw render or a log line could expose it.
    Proposed fix: ARC (contract owner) strips control characters in the shared schema with a `transform`, in T9. The be track may not edit `packages/`.
+   **Disposition: accepted, moved to T9** (the contract owner ARC edits `packages/shared`). No change in the be track.
 4. **F4 — `permission.service.ts:listPermissionItems` — the list is not paginated and grows with clients × keys (S22, API4).**
    Risk: bounded by 200 active keys plus held retired keys per client, one query for all clients (D09). A large number of clients makes a large response.
    Proposed fix: none now. Add a client cap or a per-app fetch when a deployment has more than about 20 SSO apps.
+   **Disposition: accepted as low risk, no change** (bounded by BR25 and the held retired keys).
 5. **F5 — `sso-catalog.controller.ts:previewHandler` reuses the name in `R002_EXEMPT` (`scripts/conventions/r002-log-activity.ts`).**
    Risk: the exemption is by handler name, not by route. The handler really writes nothing, so R002 stays honest today, but a later `previewHandler` that does write would be exempt too.
    Proposed fix: ARC adds a reason line for the catalog preview next to the existing `previewHandler` entry. The be track may not edit `scripts/`.
+   **Disposition: accepted as low risk, no change** (the catalog preview writes nothing, like the import preview).
 
 ## Abuse cases AB11–AB17
 
