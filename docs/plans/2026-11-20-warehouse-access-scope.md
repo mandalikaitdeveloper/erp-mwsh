@@ -120,8 +120,8 @@ Notes (only decisions a skill template cannot show):
 - Team mode: `solo`
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-11-20-warehouse-access-scope.md` (black box AC1–AC28, white box BR1–BR15)
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
+- Contract SHA: `30477494e`
+- Fork SHA (track worktrees start here): `30477494e`
 - Base commit: `6057f3a06`
 - Environment per track:
 
@@ -150,4 +150,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | start bundle | – | user | `9767445ef` | – | approved | Module docs and plan approved as one set; execution mode 1; executors contract, be, fe = `claude:sonnet` (roster answers) |
 | readiness | smoke | claude:sonnet (Claude 2.1.329, Orca 1.4.266) | `6057f3a06` | `orca orchestration worker-start`, worker probe (`transports.md` §4) in `/private/tmp/warehouse-access-scope/probe` | pass | Dispatch `ctx_3691ad1a668e`: file, `bun --version` 1.3.14, `git status`, `pg_isready`, `redis-cli ping`, two commits, `worker_done`; probe worktree and branch removed |
 | readiness | env | claude:fable | `6057f3a06` | `createdb flamboyan_whscope_be`, `createdb flamboyan_whscope_be_test`; `redis-cli -n 9 dbsize` = 0, `-n 11` = 0; `bunx prisma generate`, `bun run --cwd apps/api build` in the feature worktree | 0 | `apps/api/dist/rpc.d.ts` exists |
-| contract | T4 launch | claude:sonnet | `6057f3a06` → pending | `orca orchestration worker-start` dispatch `ctx_551c1d043e70`, run `run_20b96611ee6e` | running | Spec: session scratch `specs/contract-t4.spec` |
+| contract | T4 | claude:sonnet | `d654a2ea1` → `30477494e` | `orca orchestration worker-start` dispatch `ctx_551c1d043e70`; worker: `bun test src/rbac src/warehouse`, `bun run --cwd packages/shared gate`, api and web `typecheck:heap`, `bun run check:parity` | succeeded | Worker report: shared gate 1609 pass, both type checks and parity green, RED then GREEN per test group. Orchestrator rerun of `bun test src/rbac src/warehouse`: 123 pass, 0 fail. Code read: `scoped-keys.ts`, the resolver, `stock.schema.ts`; slug pattern matches `normalizeSlug`, and 0 of 6 development Warehouses fail it |
+| hand-off ARC | T6 | claude:fable | `30477494e` | – | done | Contract SHA `30477494e`; next BE and FE (Mikael Aditya N); worktrees `ERP-FLAMBOYAN-whscope-be`, `ERP-FLAMBOYAN-whscope-fe` |
