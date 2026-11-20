@@ -13,6 +13,7 @@ import { PurchaseOrderFilters } from "./po-filters";
 import { PurchaseOrderStatusRadio } from "./po-status-radio";
 import { PoManualCategoryDialog } from "./po-manual-category-dialog";
 import { ReadyWorkOrderSection } from "../candidates/components/ready-work-order-section";
+import { PurchaseOrderCandidatesCard } from "../candidates/components/candidates-card";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -27,6 +28,7 @@ import {
     purchaseOrderListTab,
     purchaseOrderOpenStatus,
     purchaseOrderTabPatch,
+    workOrderPeriod,
     type PurchaseOrderListTab,
 } from "../po-list-tabs";
 import { poPermission, type PurchaseOrderCategory } from "../po-permissions";
@@ -154,6 +156,9 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
         else setPickingCategory(true);
     };
     const feedQuery = purchaseOrderFeedQuery(scopedSearch);
+    // WOs not yet in a draft, DRAFT and APPROVED: one card per category in scope. Both WO lists show one period.
+    const candidateCategories = category === undefined ? readableCategories : readableCategories.filter((option) => option.value === category);
+    const woPeriod = workOrderPeriod(scopedSearch);
 
     return (
         <div className="flex w-full flex-col gap-5">
@@ -194,6 +199,15 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
                     <div className="flex justify-end">
                         <Button variant="link" size="sm" onClick={() => goToSection(DRAFT_SECTION_ID)}>Ke Draf PO</Button>
                     </div>
+                    {candidateCategories.map((option) => (
+                        <PurchaseOrderCandidatesCard
+                            key={option.value}
+                            category={option.value}
+                            categoryLabel={option.label}
+                            period={woPeriod}
+                            onPeriodChange={(month, year) => patchSearch({ wo_month: month, wo_year: year, wo_page: undefined })}
+                        />
+                    ))}
                     <ReadyWorkOrderSection search={scopedSearch} onPatch={patchSearch} onDraftReady={openDraft} />
                     <section id={DRAFT_SECTION_ID} aria-label="Draf PO" tabIndex={-1} className="flex flex-col gap-3 outline-none focus-visible:ring-2 focus-visible:ring-ring">
                         <h2 className="text-base font-bold text-foreground">Draf PO</h2>

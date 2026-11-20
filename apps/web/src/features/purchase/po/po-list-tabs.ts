@@ -1,5 +1,6 @@
 import type { QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { QueryPurchaseReadyWorkOrderDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
+import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import type { PurchaseOrderListSearchDTO } from "./po-list.schema";
 
 /** Tabs of the main PO list in design order. UI-only: the tab is derived from the URL search, never stored. */
@@ -78,4 +79,14 @@ export function readyWorkOrderQuery(search: PurchaseOrderListSearchDTO): QueryPu
         page: search.wo_page ?? 1,
         take: READY_WORK_ORDER_PAGE_SIZE,
     };
+}
+
+/**
+ * The period of both WO lists in Draf & WO. Without a full URL period it is the ERP business month
+ * (Asia/Jakarta), the same month the API picks when the query has none.
+ */
+export function workOrderPeriod(search: PurchaseOrderListSearchDTO, now: Date = new Date()): { month: number; year: number } {
+    if (search.wo_month !== undefined && search.wo_year !== undefined) return { month: search.wo_month, year: search.wo_year };
+    const [year, month] = currentPeriodMonth(now).split("-").map(Number) as [number, number];
+    return { month, year };
 }
