@@ -229,3 +229,5 @@ Historical menu search review replies and ledger rows retain their original iden
 | L199 | 2026-11-20 | database | Add OFFSET 0 to a LATERAL subquery that must probe an index. Otherwise the planner makes it a join. | lateral, offset, planner, seq scan, pull-up, matched_suppliers, hash join, purchase_orders | active |
 | L200 | 2026-11-19 | review | Check claimed technical requirements against the cited rules and approved design before accepting review findings. | review, disposition, RPC, AppType, apiFetch, H04, H05 | active |
 | L201 | 2026-11-20 | process | Store QA screenshots, harness and state under .design-board/qa/<topic>/; a restart deletes /tmp. | qa, evidence, screenshot, tmp, restart, reboot, design-board, uat | active |
+| L202 | 2026-11-20 | security | Keep every revocation entry alive as long as the longest token it ends, act-as tokens included. | revocation, ttl, redis, act-as, access-token, logout, S25 | active |
+| L203 | 2026-11-20 | security | When a revocation writes Redis after its commit, let a retry of the same request repeat that write. | revocation, redis, retry, idempotent, logout, commit, 503, S25 | active |
