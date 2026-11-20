@@ -4,7 +4,8 @@ import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import * as attachmentService from "../../../modules/application/qc/attachment/attachment.service.js";
 import * as handoverService from "../../../modules/application/qc/handover/handover.service.js";
-import { cleanupQcIncoming, jakartaDate, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
+import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
+import { cleanupQcIncoming, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, seedQcContext, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
 import { seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
 
 const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
@@ -25,10 +26,29 @@ afterEach(cleanupQcIncoming);
 const PDF = Buffer.from("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n");
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
 const fileOf = (buffer: Buffer, name: string, type: string) => new File([new Uint8Array(buffer)], name, { type });
-const uploadInput = (version: number, key = crypto.randomUUID()) => ({ title: "Foto SJ", expected_version: version, idempotency_key: key });
+type DocumentType = "SURAT_JALAN" | "PACKING_LIST" | "OTHER";
+// Owner INCOMING requires a document type; the default keeps the older cases on type OTHER.
+const uploadInput = (version: number, key = crypto.randomUUID(), documentType: DocumentType = "OTHER") =>
+    ({ document_type: documentType, title: "Foto SJ", expected_version: version, idempotency_key: key });
 
 const incomingVersion = async (lot: CountedLot) =>
     (await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: lot.incoming.slug }, select: { version: true } })).version;
+
+/** An arrival that still waits for the receive (status AWAITING_RECEIPT). */
+const seedAwaiting = async () => {
+    const ctx = await seedQcContext({ ordered: [100] });
+    const { incoming } = await incomingService.create(createInput(ctx), SYSTEM_ACTOR);
+    return { ctx, slug: incoming.slug, version: incoming.version };
+};
+const versionOfSlug = async (slug: string) => (await prisma.qCIncoming.findUniqueOrThrow({ where: { slug }, select: { version: true } })).version;
+/** Uploads one file of the given type and returns the attachment with the new owner version. */
+const addFile = async (slug: string, documentType: DocumentType) => {
+    const { attachment } = await attachmentService.upload(
+        "INCOMING", slug, uploadInput(await versionOfSlug(slug), crypto.randomUUID(), documentType), fileOf(PDF, "doc.pdf", "application/pdf"), SYSTEM_ACTOR,
+    );
+    return attachment;
+};
+const removeInput = async (slug: string, reason = "Salah unggah") => ({ expected_version: await versionOfSlug(slug), idempotency_key: crypto.randomUUID(), reason });
 
 describe("QC attachment upload (QC-23, QC-24)", () => {
     test("an upload to an Incoming stores metadata, increments the owner version, and never returns the file key", async () => {
@@ -105,19 +125,19 @@ describe("QC attachment upload (QC-23, QC-24)", () => {
     });
 
     test("a retry of an upload or a delete returns the first response, also after the delete (F5)", async () => {
-        const lot = await seedCountedLot({ qty: 10 });
-        const version = await incomingVersion(lot);
+        // The delete needs an arrival that waits for the receive (BR7).
+        const { slug, version } = await seedAwaiting();
         const input = uploadInput(version);
         const file = () => fileOf(PDF, "sj.pdf", "application/pdf");
-        const first = await attachmentService.upload("INCOMING", lot.incoming.slug, input, file(), SYSTEM_ACTOR);
-        expect(await attachmentService.upload("INCOMING", lot.incoming.slug, input, file(), SYSTEM_ACTOR)).toEqual({ attachment: first.attachment, replayed: true });
+        const first = await attachmentService.upload("INCOMING", slug, input, file(), SYSTEM_ACTOR);
+        expect(await attachmentService.upload("INCOMING", slug, input, file(), SYSTEM_ACTOR)).toEqual({ attachment: first.attachment, replayed: true });
 
-        const removeInput = { expected_version: version + 1, idempotency_key: crypto.randomUUID(), reason: "Salah unggah" };
-        const removed = await attachmentService.remove("INCOMING", lot.incoming.slug, first.attachment.slug, removeInput, SYSTEM_ACTOR);
+        const removeBody = { expected_version: version + 1, idempotency_key: crypto.randomUUID(), reason: "Salah unggah" };
+        const removed = await attachmentService.remove("INCOMING", slug, first.attachment.slug, removeBody, SYSTEM_ACTOR);
         expect(removed.attachment.owner_version).toBe(version + 2);
-        expect(await attachmentService.remove("INCOMING", lot.incoming.slug, first.attachment.slug, removeInput, SYSTEM_ACTOR)).toEqual({ attachment: removed.attachment, replayed: true });
+        expect(await attachmentService.remove("INCOMING", slug, first.attachment.slug, removeBody, SYSTEM_ACTOR)).toEqual({ attachment: removed.attachment, replayed: true });
         // The upload retry after the delete returns the first upload response, not the tombstone.
-        const late = await attachmentService.upload("INCOMING", lot.incoming.slug, input, file(), SYSTEM_ACTOR);
+        const late = await attachmentService.upload("INCOMING", slug, input, file(), SYSTEM_ACTOR);
         expect(late).toEqual({ attachment: first.attachment, replayed: true });
         expect(late.attachment).toMatchObject({ deleted_at: null, owner_version: version + 1 });
     });
@@ -145,25 +165,186 @@ describe("QC attachment download and delete (QC-24)", () => {
         expect((await attachmentService.download("INCOMING", lot.incoming.slug, attachment.slug, reader)).url).toStartWith("https://s3.test/");
         await expect(attachmentService.remove("INCOMING", lot.incoming.slug, attachment.slug, { expected_version: version + 1, idempotency_key: crypto.randomUUID(), reason: "Salah" }, reader))
             .rejects.toMatchObject({ statusCode: 403 });
+    });
 
-        await expect(attachmentService.remove("INCOMING", lot.incoming.slug, attachment.slug, { expected_version: version, idempotency_key: crypto.randomUUID(), reason: "Salah" }, SYSTEM_ACTOR))
+    test("a delete before the receive is guarded by the version, tombstones the row, replays, and is audited", async () => {
+        const { slug, version } = await seedAwaiting();
+        const { attachment } = await attachmentService.upload("INCOMING", slug, uploadInput(version), fileOf(PDF, "sj.pdf", "application/pdf"), SYSTEM_ACTOR);
+
+        await expect(attachmentService.remove("INCOMING", slug, attachment.slug, { expected_version: version, idempotency_key: crypto.randomUUID(), reason: "Salah" }, SYSTEM_ACTOR))
             .rejects.toMatchObject({ code: "STALE_VERSION" });
-        const removeInput = { expected_version: version + 1, idempotency_key: crypto.randomUUID(), reason: "Salah unggah" };
-        const removed = await attachmentService.remove("INCOMING", lot.incoming.slug, attachment.slug, removeInput, SYSTEM_ACTOR);
+        const removeBody = { expected_version: version + 1, idempotency_key: crypto.randomUUID(), reason: "Salah unggah" };
+        const removed = await attachmentService.remove("INCOMING", slug, attachment.slug, removeBody, SYSTEM_ACTOR);
         expect(removed.replayed).toBe(false);
         expect(removed.attachment.deleted_at).not.toBeNull();
         expect(removed.attachment.owner_version).toBe(version + 2);
-        const replay = await attachmentService.remove("INCOMING", lot.incoming.slug, attachment.slug, removeInput, SYSTEM_ACTOR);
+        const replay = await attachmentService.remove("INCOMING", slug, attachment.slug, removeBody, SYSTEM_ACTOR);
         expect(replay.replayed).toBe(true);
         // Tombstone: the metadata stays, the download is gone, and the delete is audited.
         const row = await prisma.qCAttachment.findUniqueOrThrow({ where: { slug: attachment.slug } });
         expect(row).toMatchObject({ delete_reason: "Salah unggah", deleted_by: SYSTEM_ACTOR.email });
-        await expect(attachmentService.download("INCOMING", lot.incoming.slug, attachment.slug, SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 404 });
-        expect(await prisma.qCAuditEvent.count({ where: { incoming: { slug: lot.incoming.slug }, event_type: "ATTACHMENT_DELETED" } })).toBe(1);
-        expect(await incomingVersion(lot)).toBe(version + 2);
+        await expect(attachmentService.download("INCOMING", slug, attachment.slug, SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        expect(await prisma.qCAuditEvent.count({ where: { incoming: { slug }, event_type: "ATTACHMENT_DELETED" } })).toBe(1);
+        expect(await versionOfSlug(slug)).toBe(version + 2);
     });
 
     test("an unknown owner is 404 and the owner type selects the owner table", async () => {
         await expect(attachmentService.download("HANDOVER", "qch-unknown", "qcat-unknown", SYSTEM_ACTOR)).rejects.toMatchObject({ code: "QC_DOCUMENT_NOT_FOUND", statusCode: 404 });
+    });
+});
+
+describe("QC attachment document type (BR3, AC6)", () => {
+    test("an upload stores the document type and returns it on the response and on the arrival detail", async () => {
+        const { slug, version } = await seedAwaiting();
+        const { attachment } = await attachmentService.upload("INCOMING", slug, uploadInput(version, crypto.randomUUID(), "SURAT_JALAN"), fileOf(PDF, "sj.pdf", "application/pdf"), SYSTEM_ACTOR);
+        expect(attachment.document_type).toBe("SURAT_JALAN");
+        const row = await prisma.qCAttachment.findUniqueOrThrow({ where: { slug: attachment.slug }, select: { document_type: true } });
+        expect(row.document_type).toBe("SURAT_JALAN");
+        const detail = await incomingService.detail(slug, SYSTEM_ACTOR);
+        expect(detail.attachments?.map((item) => item.document_type)).toEqual(["SURAT_JALAN"]);
+    });
+
+    test("two parallel identical uploads make one row and one stored object (T08)", async () => {
+        const { slug, version } = await seedAwaiting();
+        const input = uploadInput(version, crypto.randomUUID(), "SURAT_JALAN");
+        const results = await Promise.all([
+            attachmentService.upload("INCOMING", slug, input, fileOf(PDF, "sj.pdf", "application/pdf"), SYSTEM_ACTOR),
+            attachmentService.upload("INCOMING", slug, input, fileOf(PDF, "sj.pdf", "application/pdf"), SYSTEM_ACTOR),
+        ]);
+        expect(results.filter((result) => result.replayed)).toHaveLength(1);
+        expect(results[0].attachment.slug).toBe(results[1].attachment.slug);
+        expect(await prisma.qCAttachment.count({ where: { incoming: { slug } } })).toBe(1);
+        // A retry that lost the race removes its own object; one that arrived late replays before any put. Either way one object stays.
+        expect(putSpy.mock.calls.length - deleteSpy.mock.calls.length).toBe(1);
+    });
+
+    test("an Incoming upload without a document type is refused before the object upload", async () => {
+        const { slug, version } = await seedAwaiting();
+        const { document_type: _omitted, ...withoutType } = uploadInput(version);
+        await expect(attachmentService.upload("INCOMING", slug, withoutType, fileOf(PDF, "sj.pdf", "application/pdf"), SYSTEM_ACTOR))
+            .rejects.toMatchObject({ code: "VALIDATION_ERROR", statusCode: 400 });
+        expect(putSpy).not.toHaveBeenCalled();
+        expect(await prisma.qCAttachment.count({ where: { incoming: { slug } } })).toBe(0);
+    });
+
+    test("an owner other than Incoming accepts no type or OTHER, and refuses SURAT_JALAN and PACKING_LIST", async () => {
+        const lot = await seedCountedLot({ qty: 10, good: 10 });
+        const draft = (await handoverService.create({
+            source_warehouse_slug: lot.ctx.qcWarehouse.slug, destination_warehouse_slug: lot.ctx.destination.slug, occurred_on: jakartaDate(),
+            idempotency_key: crypto.randomUUID(), items: [{ lot_slug: lot.lotSlug, expected_lot_version: 3, qty: 5 }],
+        }, SYSTEM_ACTOR)).handover;
+        for (const refused of ["SURAT_JALAN", "PACKING_LIST"] as const) {
+            await expect(attachmentService.upload("HANDOVER", draft.slug, uploadInput(draft.version, crypto.randomUUID(), refused), fileOf(PNG, "label.png", "image/png"), SYSTEM_ACTOR))
+                .rejects.toMatchObject({ code: "VALIDATION_ERROR", statusCode: 400 });
+        }
+        expect(putSpy).not.toHaveBeenCalled();
+        const { document_type: _omitted, ...withoutType } = uploadInput(draft.version);
+        const stored = await attachmentService.upload("HANDOVER", draft.slug, withoutType, fileOf(PNG, "label.png", "image/png"), SYSTEM_ACTOR);
+        expect(stored.attachment.document_type).toBe("OTHER");
+    });
+
+    test("the request hash covers the document type: the same key with another type is a conflict", async () => {
+        const { slug, version } = await seedAwaiting();
+        const key = crypto.randomUUID();
+        const first = await attachmentService.upload("INCOMING", slug, uploadInput(version, key, "OTHER"), fileOf(PDF, "sj.pdf", "application/pdf"), SYSTEM_ACTOR);
+        const retry = await attachmentService.upload("INCOMING", slug, uploadInput(version, key, "OTHER"), fileOf(PDF, "sj.pdf", "application/pdf"), SYSTEM_ACTOR);
+        expect(retry).toEqual({ attachment: first.attachment, replayed: true });
+        await expect(attachmentService.upload("INCOMING", slug, uploadInput(version, key, "SURAT_JALAN"), fileOf(PDF, "sj.pdf", "application/pdf"), SYSTEM_ACTOR))
+            .rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT", statusCode: 409 });
+        expect(await prisma.qCAttachment.count({ where: { incoming: { slug } } })).toBe(1);
+    });
+});
+
+describe("QC attachment file guards on an Incoming (BR6, BR7, AB3, AB4)", () => {
+    test("an upload to a cancelled arrival is refused with QC_ATTACHMENT_LOCKED before the object upload", async () => {
+        const { slug, version } = await seedAwaiting();
+        await incomingService.cancel(slug, { expected_version: version, idempotency_key: crypto.randomUUID(), reason: "Salah catat" }, SYSTEM_ACTOR);
+        putSpy.mockClear();
+        await expect(attachmentService.upload("INCOMING", slug, uploadInput(version + 1, crypto.randomUUID(), "OTHER"), fileOf(PDF, "late.pdf", "application/pdf"), SYSTEM_ACTOR))
+            .rejects.toMatchObject({ code: "QC_ATTACHMENT_LOCKED", statusCode: 409 });
+        expect(putSpy).not.toHaveBeenCalled();
+        expect(await prisma.qCAttachment.count({ where: { incoming: { slug } } })).toBe(0);
+    });
+
+    test("after the receive a file can be added (AC13) but not deleted (AC12)", async () => {
+        const lot = await seedCountedLot({ qty: 10 });
+        const slug = lot.incoming.slug;
+        const added = await addFile(slug, "OTHER");
+        expect(added.document_type).toBe("OTHER");
+        await expect(attachmentService.remove("INCOMING", slug, added.slug, await removeInput(slug), SYSTEM_ACTOR))
+            .rejects.toMatchObject({ code: "QC_ATTACHMENT_LOCKED", statusCode: 409 });
+        const row = await prisma.qCAttachment.findUniqueOrThrow({ where: { slug: added.slug }, select: { deleted_at: true } });
+        expect(row.deleted_at).toBeNull();
+    });
+
+    test("a delete on a cancelled arrival is refused with QC_ATTACHMENT_LOCKED", async () => {
+        const { slug, version } = await seedAwaiting();
+        const added = await attachmentService.upload("INCOMING", slug, uploadInput(version, crypto.randomUUID(), "OTHER"), fileOf(PDF, "a.pdf", "application/pdf"), SYSTEM_ACTOR);
+        await incomingService.cancel(slug, { expected_version: added.attachment.owner_version!, idempotency_key: crypto.randomUUID(), reason: "Salah catat" }, SYSTEM_ACTOR);
+        await expect(attachmentService.remove("INCOMING", slug, added.attachment.slug, await removeInput(slug), SYSTEM_ACTOR))
+            .rejects.toMatchObject({ code: "QC_ATTACHMENT_LOCKED", statusCode: 409 });
+    });
+
+    test("before the receive one Surat Jalan file stays: a second one may go (AC10), the last may not (AC11)", async () => {
+        const { slug } = await seedAwaiting();
+        const first = await addFile(slug, "SURAT_JALAN");
+        const second = await addFile(slug, "SURAT_JALAN");
+        const packing = await addFile(slug, "PACKING_LIST");
+
+        const removed = await attachmentService.remove("INCOMING", slug, second.slug, await removeInput(slug), SYSTEM_ACTOR);
+        expect(removed.attachment.deleted_at).not.toBeNull();
+        await expect(attachmentService.remove("INCOMING", slug, first.slug, await removeInput(slug), SYSTEM_ACTOR))
+            .rejects.toMatchObject({ code: "QC_SJ_DOCUMENT_REQUIRED", statusCode: 400 });
+        // A Packing List file goes while one Surat Jalan file stays.
+        const packingRemoved = await attachmentService.remove("INCOMING", slug, packing.slug, await removeInput(slug), SYSTEM_ACTOR);
+        expect(packingRemoved.attachment.deleted_at).not.toBeNull();
+        const active = await prisma.qCAttachment.findMany({ where: { incoming: { slug }, deleted_at: null }, select: { slug: true, document_type: true } });
+        expect(active).toEqual([{ slug: first.slug, document_type: "SURAT_JALAN" }]);
+    });
+
+    test("two parallel deletes of the last two Surat Jalan files leave one active file (AB3)", async () => {
+        const { slug } = await seedAwaiting();
+        const first = await addFile(slug, "SURAT_JALAN");
+        const second = await addFile(slug, "SURAT_JALAN");
+        const version = await versionOfSlug(slug);
+        const body = () => ({ expected_version: version, idempotency_key: crypto.randomUUID(), reason: "Salah unggah" });
+
+        const results = await Promise.allSettled([
+            attachmentService.remove("INCOMING", slug, first.slug, body(), SYSTEM_ACTOR),
+            attachmentService.remove("INCOMING", slug, second.slug, body(), SYSTEM_ACTOR),
+        ]);
+        expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        const refused = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
+        expect(["STALE_VERSION", "QC_SJ_DOCUMENT_REQUIRED"]).toContain(refused?.reason?.code);
+        expect(await prisma.qCAttachment.count({ where: { incoming: { slug }, document_type: "SURAT_JALAN", deleted_at: null } })).toBe(1);
+    });
+
+    // AB4. The receive needs a purchase receipt row, so the held transaction moves the status with the cancel fields instead:
+    // the mechanism under test is the same, the delete reads the status after the lock it queued on.
+    test("a delete that waits behind the owner lock is refused once the status change commits (AB4)", async () => {
+        const { slug } = await seedAwaiting();
+        await addFile(slug, "SURAT_JALAN");
+        const extra = await addFile(slug, "OTHER");
+        const body = await removeInput(slug);
+
+        let lockHeld!: () => void;
+        const held = new Promise<void>((resolve) => { lockHeld = resolve; });
+        let commit!: () => void;
+        const gate = new Promise<void>((resolve) => { commit = resolve; });
+        // The status change takes the arrival row lock first; the delete queues behind it.
+        const statusChange = prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM qc_incomings WHERE slug = ${slug} FOR UPDATE`;
+            lockHeld();
+            await gate;
+            await tx.qCIncoming.update({ where: { slug }, data: { status: "CANCELLED", cancel_reason: "Race", cancelled_by: "race@test.local", cancelled_at: new Date() } });
+        }, { timeout: 20_000 });
+        await held;
+        const racing = attachmentService.remove("INCOMING", slug, extra.slug, body, SYSTEM_ACTOR);
+        await Bun.sleep(150);
+        commit();
+        await statusChange;
+        await expect(racing).rejects.toMatchObject({ code: "QC_ATTACHMENT_LOCKED", statusCode: 409 });
+        const row = await prisma.qCAttachment.findUniqueOrThrow({ where: { slug: extra.slug }, select: { deleted_at: true } });
+        expect(row.deleted_at).toBeNull();
     });
 });
