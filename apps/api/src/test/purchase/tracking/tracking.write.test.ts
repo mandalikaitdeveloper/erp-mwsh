@@ -146,6 +146,26 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
         expect(await changes(po.po_id)).toHaveLength(2);
     });
 
+    test("Q8: retrying a no-op key after another change answers STALE_VERSION and writes nothing", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const item = po.po_item_slugs[0]!;
+        const body = { planned_finish_date: "2026-01-20", blocker_note: "Tunda" };
+        await trackingService.setProduction(po.po_slug, item, production(body), WRITER);
+
+        const noop = production({ ...body, expected_revision: 1 });
+        await trackingService.setProduction(po.po_slug, item, noop, WRITER);
+        expect(await changes(po.po_id)).toHaveLength(1);
+
+        // Another request changes the record: revision 1 becomes 2.
+        await trackingService.setProduction(po.po_slug, item, production({ ...body, blocker_note: "Bahan datang", expected_revision: 1 }), WRITER);
+        expect(await changes(po.po_id)).toHaveLength(2);
+
+        // The retry of the no-op key with its original body is now stale.
+        await expect(trackingService.setProduction(po.po_slug, item, noop, WRITER)).rejects.toMatchObject(status(409, "STALE_VERSION"));
+        expect(await changes(po.po_id)).toHaveLength(2);
+        expect((await prisma.purchaseTrackingProduction.findFirstOrThrow({ where: { po_id: po.po_id } })).revision).toBe(2);
+    });
+
     test("PUT replaces the record: omitted optional fields become empty", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const item = po.po_item_slugs[0]!;
