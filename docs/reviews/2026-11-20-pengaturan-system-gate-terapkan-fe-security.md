@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/purchase/po/settings
 Findings: none
 Remediation: not needed
-Re-review: pending first scan
+Re-review: `bun run check:security -- --base e5ddfc277575fc78c5fe4ef2c95523ae7006fd65 --head HEAD` → `security-quality: PASS (4 changed files, 1 security scope(s))`
 Status: PASS
 
 ## Frontend Security Review — Pengaturan System `<Can>` gate (S06-F1, issue #362)
