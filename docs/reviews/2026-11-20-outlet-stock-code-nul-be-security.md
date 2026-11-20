@@ -6,7 +6,7 @@ Reviewed range: `origin/main..HEAD` (fix `ba797b29f`; the plan commits only add 
 Reviewer: Claude Code (claude-sonnet-5-5), building session (self-review; the CODE review gate is another model family and belongs to the coordinator)
 Findings: F1 (information), F2 (information). No high, medium, or low finding.
 Remediation: none needed. The change itself is the fix for the bug: `integrationOutletCode` rejects U+0000–U+001F and U+007F after the trim. F1 and F2 are accepted.
-Re-review: PENDING
+Re-review: done on head commit `6d7de3d65` (slot `flamboyan_osn_test`, Redis db 9, serial). RED before the fix: `outlet-stock.routes.test.ts` 18 pass, 4 fail (NUL gave 500 `Unhandled Exception`; tab, newline, and DEL gave 404). GREEN after the fix: `outlet-stock.routes.test.ts` 22 pass, 0 fail. `bun run --cwd packages/shared gate` exit 0 (0 conventions errors, `tsc` clean, 1561 pass, 0 fail). `bun run --cwd apps/api test src/test/integration` exit 0, 331 pass, 0 fail across 17 files. `bun run --cwd apps/api integration:openapi` exit 0, `openapi.v1.json` changed as intended. `bun run --cwd apps/api typecheck:heap` exit 0. `bun run --cwd apps/web typecheck:heap` exit 2: 32 errors in `apps/api` files that this change does not touch (TS6133, TS6196, TS1484); none is in a file of this diff; the baseline on `origin/main` was not run. `bun run check:security -- --base e3e1b3b3e --head HEAD` exit 0: `security-quality: PASS (9 changed files, 1 security scope(s))`. `bun audit` not run: the change adds no dependency. The full API suite is not run here.
 Status: PASS
 
 ## Findings
