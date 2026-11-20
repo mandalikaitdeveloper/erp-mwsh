@@ -107,7 +107,7 @@ Batal @muted | Simpan @primary
 | Panel note | "Lihat data gudang memberi akses ke semua gudang. Pilih gudang di sini hanya untuk Jabatan yang dibatasi." | – | – | AC1, AC2 |
 | Prerequisite | a selected Warehouse key meets the `warehouse:read` prerequisite of every key that needs it (the `warehouse:*` keys and the PO write keys), so the editor does not add `warehouse:read`. Without a Warehouse key, the editor adds `warehouse:read` as today | – | – | AC23, AC24 |
 | Blocked item | a Warehouse key that the actor may not delegate shows "Tidak bisa didelegasikan" (existing pattern) | – | – | AC26 |
-| Simpan | – | `PUT /api/app/rbac/roles/:id/permissions`, a refusal shows the server message | `system:role:manage` | AC15, AC16, AC21, AC25–AC27 |
+| Simpan | – | `PUT /api/app/rbac/roles/:id/permissions`, a refusal shows the server message | `system:role:manage` | AC15, AC16, AC21, AC25–AC28 |
 
 ## Permission matrix
 

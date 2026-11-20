@@ -64,7 +64,7 @@ own query, and the shared key helpers live in `@erp/shared`.
 
 ## Delegation of Warehouse keys
 
-Rule: README BR15 (AC25–AC27). `warehouse:read` already grants every Warehouse (BR1), so its
+Rule: README BR15 (AC25–AC28). `warehouse:read` already grants every Warehouse (BR1), so its
 holder may give any Warehouse key. The delegation helper
 (`apps/api/src/lib/rbac/role-assignment.ts:110-125`) checks exact keys today; it learns this one
 case from the shared scoped-key helpers. Every other key keeps the exact-match rule.

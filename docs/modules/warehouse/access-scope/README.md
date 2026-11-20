@@ -1,6 +1,6 @@
 # Warehouse access scope
 
-Status: ready
+Status: designed
 Owner modules: backend `apps/api/src/modules/application/warehouse/`, contract `packages/shared/src/warehouse/` and `packages/shared/src/rbac/`, frontend `apps/web/src/features/warehouse/`
 Base path: `/api/app/warehouse`
 Plans: none yet
@@ -171,8 +171,9 @@ Example data: Warehouses `gfg-sby` (Pusat SBY, FG) and `grm-prd` (Produksi, RM).
 | AC25 | BR15 | Given an actor with `system:role:manage` and `warehouse:read`, when it adds `warehouse:read:grm-prd` to a Role, then the save succeeds. | Role editor | route test |
 | AC26 | BR15 | Given an actor with `system:role:manage` and only `warehouse:read:gfg-sby`, when it adds `warehouse:read:grm-prd` to a Role, then the save is refused with 403 and the Role is unchanged. | Role editor | route test |
 | AC27 | BR15 | Given the actor of AC26, when it adds `warehouse:read:gfg-sby` to a Role, then the save succeeds. | Role editor | route test |
+| AC28 | BR15 | Given a system position with no keys, when it adds `warehouse:read:grm-prd` to a Role, then the save succeeds. | Role editor | route test |
 
-QA scope: report needed: black box AC1–AC27, white box BR1–BR15.
+QA scope: report needed: black box AC1–AC28, white box BR1–BR15.
 
 ## Abuse cases
 
@@ -206,7 +207,7 @@ QA scope: report needed: black box AC1–AC27, white box BR1–BR15.
 | C1 | Problem and outcome | Clear | User request; Q1 |
 | C2 | Actors, permissions, scope | Clear | User Q7, Q8, Q10, Q11, Q14, Q15; `permission.ts:7-30` |
 | C3 | Scope and non-goals | Clear | User Q4, Q9 |
-| C4 | Rules and examples | Clear | BR1–BR15, AC1–AC27 |
+| C4 | Rules and examples | Clear | BR1–BR15, AC1–AC28 |
 | C5 | Data, lifecycle, delete strategy | Clear | BR11; `warehouse.service.ts:230`; stock is read only |
 | C6 | States and transitions | N/A | The feature adds no status |
 | C7 | UX flow and list mode | Clear by ASSUMPTION | Q17, Q18 skipped; defaults below |
@@ -215,7 +216,7 @@ QA scope: report needed: black box AC1–AC27, white box BR1–BR15.
 | C10 | Non-functional, privacy, compliance | Clear | Read only; no personal data; Role saves already write the activity log |
 | C11 | Impact on modules and the contract | Clear | Codebase findings → Affected |
 | C12 | Terminology | Clear | Warehouse, RBAC, Role (Jabatan), Division: `docs/product-context.md` |
-| C13 | Completion signal | Clear | AC1–AC27 |
+| C13 | Completion signal | Clear | AC1–AC28 |
 
 ## Clarifications
 
@@ -274,7 +275,7 @@ QA scope: report needed: black box AC1–AC27, white box BR1–BR15.
   ([flow.md](flow.md) → Delegation of Warehouse keys).
 - ASSUMPTION: a refused delete answers 409 with the Role names in the message.
 - DESIGN review r1 (2026-11-20): the two editor and delegation assumptions above became BR14 and
-  BR15 with AC23–AC27, and the wildcard case got AC21 and AC22. No Ready rule changed.
+  BR15 with AC23–AC28, and the wildcard case got AC21 and AC22. No Ready rule changed.
 
 ## Ready
 
