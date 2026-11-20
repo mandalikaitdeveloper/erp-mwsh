@@ -10,15 +10,23 @@ Verdict: REVISE → disposition below; the loop ends with the author's rejection
 
 ## Disposition
 
-F1: **rejected as designed (plan Fallback B)**, with measured evidence. The plan (`docs/plans/2026-11-20-purchase-po-supplier-search-sql.md`, Design) says: "Fallback B, only when A fails the planner assertions: keep the lookup, and add the category SQL to it." A failed them:
+F1: **accepted and fixed** after the user asked for the fix. The first answer rejected it under plan Fallback B; that rejection is withdrawn. A and A' failed the planner tests because of a hash join with a seq scan of `purchase_orders`. The fix keeps the supplier match in SQL and forces an index probe:
 
-| Variant | Result (`purchase-index-plans.test.ts`) |
+- `matched_suppliers AS MATERIALIZED` (name `ILIKE` plus the category SQL).
+- `supplier_po`: `matched_suppliers CROSS JOIN LATERAL (SELECT * FROM purchase_orders WHERE supplier_id = ms.id OFFSET 0)`, so the planner cannot pull it up. `NOT EXISTS` against `text_po` removes duplicates.
+- `text_po`: the four text branches of `matched_ids` joined to `purchase_orders` as before. The supplier branch no longer sits in the id union, which keeps the join estimate small.
+
+Measured (`purchase-index-plans.test.ts`, 20,000 POs):
+
+| Variant | Result |
 |---|---|
-| A: `matched_suppliers AS MATERIALIZED` + `supplier_id IN (SELECT id FROM matched_suppliers)` | 2 fail: Seq Scan `purchase_orders`, 20,000 rows, in the supplier-name selective case (execution 15.8 ms vs index plan) and in "selective search has no large scans" (no supplier match) |
-| A': same CTE + `supplier_id = ANY(ARRAY(SELECT id FROM matched_suppliers))` | the same 2 fail, same Seq Scan |
-| B: separate lookup, scoped by category (committed) | 265 pass, 0 fail |
+| A: CTE + `IN (SELECT ...)` | 2 fail, Seq Scan `purchase_orders` |
+| A': CTE + `= ANY(ARRAY(SELECT ...))` | 2 fail, same |
+| A'': lateral probe in the id union | 2 fail, Seq Scan `purchase_orders` (join estimate) |
+| A''': lateral fence on both joins | 265 pass, but broad case 262 ms and 120,262 buffer hits (B: 17 ms, 1,173) |
+| B: separate lookup | 265 pass; mid 3.6 ms, selective 0.28 ms, broad 17.3 ms |
+| Final: lateral probe in `supplier_po`, text branch unchanged | 265 pass, 0 fail; mid 0.33 ms, selective 0.30 ms, broad 18.5 ms (20,088 hits) |
 
-Never weaken a planner assertion (AGENTS.md → Testing policy), so B stays. The T9 assertion changed from "no lookup" to "one lookup, scoped by category": the lookup is now bounded by the viewer's category scope, as before it matched every supplier name.
-Residual risk, accepted: a very broad name search inside the scope still sends many supplier ids as one `int[]`. The supplier table is a small master list (100 rows in the fixture); the planner-safe plan matters more. Follow-up for the user: a per-search cap or a supplier-id range probe, only with a measured need.
+T9 asserts no separate supplier lookup and no `int[]` parameter (the original assertion). Fix commit: see Ledger. Round 2 checks the delta.
 
-Candidate lessons: none (the plan anticipated this outcome).
+Candidate lessons: a subquery `LATERAL` without `OFFSET 0` is pulled up into a plain join; the planner then ignores the index probe.
