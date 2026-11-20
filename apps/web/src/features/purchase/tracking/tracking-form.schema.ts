@@ -3,9 +3,8 @@ import { StockBusinessDateSchema } from "@erp/shared/inventory/stock-condition/s
 import type { PurchaseTrackingProductionStageDTO } from "@erp/shared/enums";
 import {
     PurchaseTrackingQuantitySchema,
-    PurchaseTrackingTransportMethodSchema,
-    RequestPurchaseTrackingProductionSchema,
-    RequestPurchaseTrackingShipmentCreateSchema,
+    RequestPurchaseTrackingProductionBaseSchema,
+    RequestPurchaseTrackingShipmentCreateBaseSchema,
     type RequestPurchaseTrackingProductionDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
     type RequestPurchaseTrackingShipmentUpdateDTO,
@@ -16,14 +15,14 @@ import {
 
 // Form values are strings: a date input holds "YYYY-MM-DD" or "", a quantity input holds text. The wire schemas of
 // `@erp/shared` stay the authority for bounds; this file reuses their field schemas and converts the values.
-// The shared request schemas carry refinements, and Zod 4 refuses `.omit()` on them (and a `.extend()` would keep the wire
-// keys `idempotency_key` and `expected_revision`, which the form does not hold). So each form field takes its rule from the
-// shared field schema in `.shape`, and no bound is written here.
+// The form schemas derive from the refinement-free base request schemas of `@erp/shared` with `.omit()` (the wire keys the
+// form does not hold) and `.extend()` (the string form fields). The base schemas are strict; `.strip()` keeps the form
+// behavior of ignoring unknown keys.
 
 type WithoutKey<T> = Omit<T, "idempotency_key">;
 type Allocation = { po_item_slug: string; quantity: number };
-const production = RequestPurchaseTrackingProductionSchema.shape;
-const shipment = RequestPurchaseTrackingShipmentCreateSchema.shape;
+const production = RequestPurchaseTrackingProductionBaseSchema.shape;
+const shipment = RequestPurchaseTrackingShipmentCreateBaseSchema.shape;
 // The wire rules of the allocation list: slug present, no duplicate item, 1 to 100 entries.
 const ALLOCATIONS_SCHEMA = shipment.items;
 
@@ -60,9 +59,8 @@ function parseQuantity(text: string): number | null {
 /* ─── Production ────────────────────────────────────────────────────────── */
 
 export const productionFormSchema = ({ requireReason }: { requireReason: boolean }) =>
-    z
-        .object({
-            stage: production.stage,
+    RequestPurchaseTrackingProductionBaseSchema.omit({ idempotency_key: true, expected_revision: true })
+        .extend({
             planned_start_date: FormDateSchema,
             planned_finish_date: FormDateSchema,
             actual_start_date: FormDateSchema,
@@ -70,6 +68,7 @@ export const productionFormSchema = ({ requireReason }: { requireReason: boolean
             blocker_note: optionalTextFrom(production.blocker_note),
             reason: FormReasonSchema,
         })
+        .strip()
         .superRefine((value, ctx) => {
             const message = "Tanggal selesai tidak boleh sebelum tanggal mulai";
             if (value.planned_start_date && value.planned_finish_date && value.planned_finish_date < value.planned_start_date) {
@@ -112,9 +111,8 @@ export function productionFormToRequest(values: ProductionFormValues, expectedRe
 /* ─── Shipment ──────────────────────────────────────────────────────────── */
 
 export const shipmentFormSchema = ({ requireReason }: { requireReason: boolean }) =>
-    z
-        .object({
-            transport_method: PurchaseTrackingTransportMethodSchema,
+    RequestPurchaseTrackingShipmentCreateBaseSchema.omit({ idempotency_key: true })
+        .extend({
             reference: optionalTextFrom(shipment.reference),
             shipped_on: FormDateSchema,
             eta_date: FormDateSchema,
@@ -122,6 +120,7 @@ export const shipmentFormSchema = ({ requireReason }: { requireReason: boolean }
             items: z.array(z.object({ po_item_slug: z.string(), quantity: z.string() })),
             reason: FormReasonSchema,
         })
+        .strip()
         .superRefine((value, ctx) => {
             // Rows with a quantity text, and the allocations of those whose quantity is valid.
             const populated: number[] = [];

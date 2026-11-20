@@ -55,7 +55,8 @@ function useAccess<T extends UseQueryResult<unknown, Error>>(
             isSuccess: false,
             isPending: !query.isError,
             status: query.isError ? "error" : "pending",
-        } as unknown as T; // reason: T is the caller's UseQueryResult variant; the terminal error state (isError true, data cleared) is not provably a T. // reason: T is the caller's UseQueryResult variant; a pending state that keeps the spread members has no matching union member.
+        // reason: T is the caller's UseQueryResult variant; a pending state that keeps the spread members matches no member of that union.
+        } as unknown as T;
     }
     // The spread keeps `refetch` and the other members; the data and status become the terminal error.
     return {
@@ -67,6 +68,7 @@ function useAccess<T extends UseQueryResult<unknown, Error>>(
         isLoading: false,
         isSuccess: false,
         status: "error",
+    // reason: T is the caller's UseQueryResult variant; the terminal error state (isError true, data cleared) is not provably a T.
     } as unknown as T;
 }
 

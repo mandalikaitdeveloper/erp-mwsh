@@ -129,19 +129,21 @@ const addFinishBeforeStartIssue = (
 };
 
 // PUT /:poSlug/items/:poItemSlug/production. Send expected_revision 0 for the first save.
-export const RequestPurchaseTrackingProductionSchema = z
-  .strictObject({
-    idempotency_key: PurchaseTrackingCommandKeySchema,
-    expected_revision: PurchaseTrackingProductionRevisionSchema,
-    stage: PurchaseTrackingProductionStageEnumSchema,
-    planned_start_date: StockBusinessDateSchema.nullable().optional(),
-    planned_finish_date: StockBusinessDateSchema.nullable().optional(),
-    actual_start_date: StockBusinessDateSchema.nullable().optional(),
-    actual_finish_date: StockBusinessDateSchema.nullable().optional(),
-    blocker_note: BlockerNoteSchema.nullable().optional(),
-    // Required by the service on a completed PO; the schema only bounds it.
-    reason: StockReasonSchema.optional(),
-  })
+// The base schema has no refinement, so a form can `.omit()` and `.extend()` it (Zod 4 refuses both on a refined schema).
+export const RequestPurchaseTrackingProductionBaseSchema = z.strictObject({
+  idempotency_key: PurchaseTrackingCommandKeySchema,
+  expected_revision: PurchaseTrackingProductionRevisionSchema,
+  stage: PurchaseTrackingProductionStageEnumSchema,
+  planned_start_date: StockBusinessDateSchema.nullable().optional(),
+  planned_finish_date: StockBusinessDateSchema.nullable().optional(),
+  actual_start_date: StockBusinessDateSchema.nullable().optional(),
+  actual_finish_date: StockBusinessDateSchema.nullable().optional(),
+  blocker_note: BlockerNoteSchema.nullable().optional(),
+  // Required by the service on a completed PO; the schema only bounds it.
+  reason: StockReasonSchema.optional(),
+});
+export type RequestPurchaseTrackingProductionBaseDTO = z.input<typeof RequestPurchaseTrackingProductionBaseSchema>;
+export const RequestPurchaseTrackingProductionSchema = RequestPurchaseTrackingProductionBaseSchema
   .superRefine((value, ctx) => {
     const message = "Tanggal selesai tidak boleh sebelum tanggal mulai";
     addFinishBeforeStartIssue(value.planned_start_date, value.planned_finish_date, "planned_finish_date", message, ctx);
@@ -180,18 +182,20 @@ const addArrivalBeforeShippingIssue = (
 };
 
 // POST /:poSlug/shipments. A shipped_on date marks the shipment as shipped.
-export const RequestPurchaseTrackingShipmentCreateSchema = z
-  .strictObject({
-    idempotency_key: PurchaseTrackingCommandKeySchema,
-    transport_method: PurchaseTrackingTransportMethodSchema,
-    reference: ReferenceSchema.nullable().optional(),
-    shipped_on: StockBusinessDateSchema.nullable().optional(),
-    eta_date: StockBusinessDateSchema.nullable().optional(),
-    arrived_on: StockBusinessDateSchema.nullable().optional(),
-    items: ShipmentItemsSchema,
-    // Required by the service for a quantity above net ordered.
-    reason: StockReasonSchema.optional(),
-  })
+// The base schema has no refinement (see the production base schema).
+export const RequestPurchaseTrackingShipmentCreateBaseSchema = z.strictObject({
+  idempotency_key: PurchaseTrackingCommandKeySchema,
+  transport_method: PurchaseTrackingTransportMethodSchema,
+  reference: ReferenceSchema.nullable().optional(),
+  shipped_on: StockBusinessDateSchema.nullable().optional(),
+  eta_date: StockBusinessDateSchema.nullable().optional(),
+  arrived_on: StockBusinessDateSchema.nullable().optional(),
+  items: ShipmentItemsSchema,
+  // Required by the service for a quantity above net ordered.
+  reason: StockReasonSchema.optional(),
+});
+export type RequestPurchaseTrackingShipmentCreateBaseDTO = z.input<typeof RequestPurchaseTrackingShipmentCreateBaseSchema>;
+export const RequestPurchaseTrackingShipmentCreateSchema = RequestPurchaseTrackingShipmentCreateBaseSchema
   .superRefine((value, ctx) => addArrivalBeforeShippingIssue(value.shipped_on, value.arrived_on, ctx));
 export type RequestPurchaseTrackingShipmentCreateDTO = z.input<typeof RequestPurchaseTrackingShipmentCreateSchema>;
 

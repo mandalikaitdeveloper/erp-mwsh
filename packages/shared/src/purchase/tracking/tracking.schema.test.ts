@@ -9,7 +9,9 @@ import {
   QueryPurchaseTrackingChangeSchema,
   QueryPurchaseTrackingSchema,
   QueryPurchaseTrackingShipmentSchema,
+  RequestPurchaseTrackingProductionBaseSchema,
   RequestPurchaseTrackingProductionSchema,
+  RequestPurchaseTrackingShipmentCreateBaseSchema,
   RequestPurchaseTrackingShipmentCreateSchema,
   RequestPurchaseTrackingShipmentUpdateSchema,
   ResponsePurchaseTrackingChangeListSchema,
@@ -390,5 +392,69 @@ describe("responses", () => {
   test("rejects an unknown follow-up flag and a draft status", () => {
     expect(ResponsePurchaseTrackingListSchema.safeParse({ items: [{ ...row, follow_up: ["LATE"] }], total: 1, page: 1, take: 25, query: {} }).success).toBe(false);
     expect(ResponsePurchaseTrackingDetailSchema.safeParse({ ...detail, status: "DRAFT" }).success).toBe(false);
+  });
+});
+
+describe("base request schemas (no refinement)", () => {
+  const production = { idempotency_key: KEY, expected_revision: 0, stage: "IN_PRODUCTION", planned_start_date: "2026-11-01" };
+  const shipment = { idempotency_key: KEY, transport_method: "darat", items: [{ po_item_slug: "item-1", quantity: 1 }] };
+
+  test("production: base and request schema agree on every case that does not depend on the refinement", () => {
+    const cases: unknown[] = [
+      production,
+      { ...production, stage: "SHIPPED" },
+      { ...production, expected_revision: -1 },
+      { ...production, idempotency_key: "x" },
+      { ...production, planned_start_date: "2026-02-30" },
+      { ...production, po_id: "x" },
+      { stage: "WAITING", expected_revision: 0 },
+    ];
+    for (const example of cases) {
+      expect(RequestPurchaseTrackingProductionBaseSchema.safeParse(example).success).toBe(
+        RequestPurchaseTrackingProductionSchema.safeParse(example).success,
+      );
+    }
+    expect(RequestPurchaseTrackingProductionBaseSchema.safeParse(production).success).toBe(true);
+    expect(RequestPurchaseTrackingProductionBaseSchema.safeParse({ ...production, stage: "SHIPPED" }).success).toBe(false);
+  });
+
+  test("production: only the request schema rejects a finish date before the start date", () => {
+    const reversed = { ...production, planned_finish_date: "2026-10-31" };
+    expect(RequestPurchaseTrackingProductionBaseSchema.safeParse(reversed).success).toBe(true);
+    const result = RequestPurchaseTrackingProductionSchema.safeParse(reversed);
+    expect(result.success).toBe(false);
+    expect(messages(result)).toEqual(["Tanggal selesai tidak boleh sebelum tanggal mulai"]);
+  });
+
+  test("shipment create: base and request schema agree on every case that does not depend on the refinement", () => {
+    const cases: unknown[] = [
+      shipment,
+      { ...shipment, transport_method: "   " },
+      { ...shipment, items: [] },
+      { ...shipment, items: [shipment.items[0], shipment.items[0]] },
+      { ...shipment, shipped_on: "2026-02-30" },
+      { ...shipment, extra: 1 },
+      { transport_method: "darat", items: shipment.items },
+    ];
+    for (const example of cases) {
+      expect(RequestPurchaseTrackingShipmentCreateBaseSchema.safeParse(example).success).toBe(
+        RequestPurchaseTrackingShipmentCreateSchema.safeParse(example).success,
+      );
+    }
+    expect(RequestPurchaseTrackingShipmentCreateBaseSchema.safeParse(shipment).success).toBe(true);
+    expect(RequestPurchaseTrackingShipmentCreateBaseSchema.safeParse({ ...shipment, items: [] }).success).toBe(false);
+  });
+
+  test("shipment create: only the request schema rejects an arrival before the shipping date", () => {
+    const reversed = { ...shipment, shipped_on: "2026-11-10", arrived_on: "2026-11-09" };
+    expect(RequestPurchaseTrackingShipmentCreateBaseSchema.safeParse(reversed).success).toBe(true);
+    const result = RequestPurchaseTrackingShipmentCreateSchema.safeParse(reversed);
+    expect(result.success).toBe(false);
+    expect(messages(result)).toEqual(["Tanggal tiba tidak boleh sebelum tanggal konfirmasi pengiriman"]);
+  });
+
+  test("the base schemas can be omitted and extended", () => {
+    expect(() => RequestPurchaseTrackingProductionBaseSchema.omit({ idempotency_key: true, expected_revision: true })).not.toThrow();
+    expect(() => RequestPurchaseTrackingShipmentCreateBaseSchema.omit({ idempotency_key: true }).extend({ items: RequestPurchaseTrackingShipmentCreateBaseSchema.shape.reason })).not.toThrow();
   });
 });
