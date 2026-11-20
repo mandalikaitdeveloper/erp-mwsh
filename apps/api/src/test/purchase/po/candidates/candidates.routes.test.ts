@@ -114,3 +114,41 @@ describe("removed unscoped GET /purchase/po/candidates", () => {
     expect(res.status).toBe(403);
   });
 });
+
+describe("removed GET /purchase/po/candidates/ready (BR23)", () => {
+  test("AC35: 404 NOT_FOUND for a token with the Lokal read key", async () => {
+    const res = await app.request("/api/app/purchase/po/candidates/ready?month=8&year=2026", {
+      headers: auth(readToken),
+    });
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("GET /purchase/po/candidates/general/local (BR23)", () => {
+  // Regression guard (plan N2): passes before and after the removal of /ready.
+  test("AC36: lists a DRAFT and an APPROVED Work Order that still have remaining quantity", async () => {
+    const draftSlug = `${SLUG_PREFIX}002`;
+    const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: `${SLUG_PREFIX}supplier` } });
+    const draftRm = await prisma.rawMaterial.create({
+      data: { id: draftSlug, slug: draftSlug, barcode: `${PREFIX}002`, name: "RM Candidate Route Draft", is_others: false, updated_by: ACTOR },
+    });
+    await prisma.supplierMaterial.create({
+      data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: draftRm.id, unit_price: 900, min_buy: 5, lead_time: 4, is_preferred: true },
+    });
+    await prisma.rMWorkOrder.create({
+      data: { rm_id: draftRm.id, month: 8, year: 2026, quantity: 40, status: "DRAFT", created_by: ACTOR },
+    });
+
+    const res = await app.request("/api/app/purchase/po/candidates/general/local?month=8&year=2026", {
+      headers: auth(readToken),
+    });
+    const body = (await res.json()) as { data: { rm_slug: string; work_order_status: string | null }[] };
+
+    expect(res.status).toBe(200);
+    const status = (slug: string) => body.data.find((row) => row.rm_slug === slug)?.work_order_status;
+    expect(status(RM_SLUG)).toBe("APPROVED");
+    expect(status(draftSlug)).toBe("DRAFT");
+  });
+});
