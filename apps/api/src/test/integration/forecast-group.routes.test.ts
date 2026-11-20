@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { Prisma } from "@prisma/client";
 import { addPeriodMonths, currentPeriodMonth, latestClosedPeriod } from "@erp/shared/lib/period-month";
 import { ResponseIntegrationForecastGroupPageSchema } from "@erp/shared/integration/forecast-group/forecast-group.schema";
 import app from "../../app.js";
@@ -196,5 +197,44 @@ describe("response shape (AB5, AC7)", () => {
         }
         expect(Object.keys(body.data).sort()).toEqual(["items", "page", "take", "total"]);
         expect(text).not.toMatch(/issu|qty|percent|version|deleted_at|updated_by|created_by|warning|eligib/i);
+    });
+});
+
+describe("DB pool busy (outlet stock rule)", () => {
+    test("a transaction that cannot start in time (P2028) is 503 INTEGRATION_BUSY with Retry-After: 1", async () => {
+        const busy = new Prisma.PrismaClientKnownRequestError("Transaction API error: Unable to start a transaction in the given time.", {
+            code: "P2028", clientVersion: Prisma.prismaVersion.client,
+        });
+        // spyOn(prisma, "$transaction") does not intercept the PrismaClient 7 proxy; replace the property in this test only.
+        const original = prisma.$transaction;
+        const rejectOnce = mock(() => Promise.reject(busy));
+        prisma.$transaction = rejectOnce;
+        try {
+            const res = await request(`?${own()}`);
+            expect(rejectOnce).toHaveBeenCalledTimes(1);
+            expect(res.status).toBe(503);
+            expect(res.headers.get("Retry-After")).toBe("1");
+            expect(((await res.json()) as { code: string }).code).toBe("INTEGRATION_BUSY");
+        } finally {
+            prisma.$transaction = original;
+        }
+        expect((await request(`?${own()}`)).status).toBe(200);
+    });
+
+    test("an expired transaction (P2028 with meta.operation) stays 500, not 503", async () => {
+        const expired = new Prisma.PrismaClientKnownRequestError("Transaction API error: A commit cannot be executed on an expired transaction.", {
+            code: "P2028", clientVersion: Prisma.prismaVersion.client, meta: { operation: "commit", timeout: 5000, timeTaken: 5100 },
+        });
+        const original = prisma.$transaction;
+        const rejectOnce = mock(() => Promise.reject(expired));
+        prisma.$transaction = rejectOnce;
+        try {
+            const res = await request(`?${own()}`);
+            expect(rejectOnce).toHaveBeenCalledTimes(1);
+            expect(res.status).toBe(500);
+            expect(res.headers.get("Retry-After")).toBeNull();
+        } finally {
+            prisma.$transaction = original;
+        }
     });
 });

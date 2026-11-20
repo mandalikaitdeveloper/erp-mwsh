@@ -58,7 +58,7 @@ Sertakan `requestId` saat Anda melapor masalah.
 | 422 | `VALIDATION_ERROR` | Param, query, atau body tidak valid. Contoh: `fg_codes` atau `lines[].fg_code` tidak dikenal, outlet tidak dikenal, outlet belum diatur untuk client Anda, tanda `qty` salah untuk `kind`, `occurred_at` di luar batas waktu, atau `movement_id` sudah dipakai. Lihat `details`. |
 | 429 | `RATE_LIMIT_EXCEEDED` | Client melewati batas request (default 600 per menit). IP tanpa key yang valid juga dapat melewati batas global. Tunggu `Retry-After` detik. |
 | 429 | `RATE_LIMIT_BLOCKED` | ERP memblokir IP sementara karena IP terus melewati batas global. `Retry-After` berisi sisa waktu blokir (detik). |
-| 503 | `INTEGRATION_BUSY` | Koneksi database ERP sedang penuh (endpoint stok outlet dan dokumen stok). Tunggu `Retry-After` detik, lalu ulangi request. |
+| 503 | `INTEGRATION_BUSY` | Koneksi database ERP sedang penuh (endpoint stok outlet, dokumen stok, dan grup forecast). Tunggu `Retry-After` detik, lalu ulangi request. |
 
 ## Katalog
 

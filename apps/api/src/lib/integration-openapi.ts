@@ -507,6 +507,7 @@ const listForecastGroupsOperation = {
         "403": ERROR_403,
         "422": errorResponse("VALIDATION_ERROR. Query tidak valid, query param tidak dikenal, atau offset (page - 1) * take melewati 2147483647. Lihat details."),
         "429": ERROR_429,
+        "503": ERROR_503,
     },
 };
 

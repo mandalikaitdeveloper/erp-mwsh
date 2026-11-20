@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import type { Prisma } from "@prisma/client";
 import { FG_STATUS } from "@erp/shared/enums";
 import {
     INTEGRATION_FORECAST_GROUP_MEMBERS_MAX, ResponseIntegrationForecastGroupPageSchema,
@@ -18,6 +19,32 @@ const query = (search: string, extra: Partial<QueryIntegrationForecastGroupPageD
     ({ page: 1, take: 25, search, ...extra });
 const names = (items: Array<{ name: string | null }>) => items.map((item) => item.name);
 const bytes = (members: unknown[]) => members.reduce<number>((sum, member) => sum + Buffer.byteLength(JSON.stringify(member)), 0);
+
+// Records the row count of every $queryRaw in the service transaction, so a test can bound the rows ERP reads (BR14).
+// spyOn(prisma, "$transaction") does not intercept the PrismaClient 7 proxy, so the property is replaced and restored.
+async function withRowCounts<T>(run: () => Promise<T>): Promise<{ result: T; rowCounts: number[] }> {
+    const rowCounts: number[] = [];
+    const counting = (tx: Prisma.TransactionClient) => new Proxy(tx, {
+        get(target, key, receiver) {
+            const value: unknown = Reflect.get(target, key, receiver);
+            if (key !== "$queryRaw" || typeof value !== "function") return value;
+            return async (...args: unknown[]) => {
+                const rows: unknown = await Reflect.apply(value, target, args);
+                if (Array.isArray(rows)) rowCounts.push(rows.length);
+                return rows;
+            };
+        },
+    });
+    const original = prisma.$transaction;
+    const bound = prisma.$transaction.bind(prisma);
+    Reflect.set(prisma, "$transaction", (fn: (tx: Prisma.TransactionClient) => Promise<unknown>, options?: Parameters<typeof bound>[1]) =>
+        bound((tx) => fn(counting(tx)), options));
+    try {
+        return { result: await run(), rowCounts };
+    } finally {
+        prisma.$transaction = original;
+    }
+}
 
 beforeAll(cleanupForecastGroupFixtures);
 afterAll(cleanupForecastGroupFixtures);
@@ -259,8 +286,10 @@ describe("member caps (BR14, N5)", () => {
         await createFgs(groups.flatMap((group, g) =>
             Array.from({ length: 500 }, (_, m) => ({ code: `${P}-cap-${String(g).padStart(2, "0")}-${String(m).padStart(3, "0")}`, groupId: group.id }))));
 
-        const result = await forecastGroupService.page(query(`${P} cap`), NOW);
+        const { result, rowCounts } = await withRowCounts(() => forecastGroupService.page(query(`${P} cap`), NOW));
 
+        // The member read stops at the page budget plus one count row per later section, not 25 × 500 rows.
+        expect(Math.max(...rowCounts)).toBeLessThanOrEqual(5000 + 25);
         expect(result.items).toHaveLength(25);
         expect(result.items.slice(0, 10).map((item) => item.members.length)).toEqual(Array(10).fill(500));
         expect(result.items.slice(10).map((item) => item.members.length)).toEqual(Array(15).fill(0));

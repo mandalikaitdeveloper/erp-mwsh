@@ -354,8 +354,9 @@ test("forecast group read documents the scope, the query bounds, strict sections
     expect(list.parameters.map((param) => param.name)).toEqual(["page", "take", "search"]);
     expect(list.parameters.find((param) => param.name === "take")?.schema).toEqual({ type: "integer", minimum: 1, maximum: 100, default: 25 });
     expect(list.parameters.find((param) => param.name === "search")?.schema).toEqual({ type: "string", maxLength: 100 });
-    expect(Object.keys(list.responses)).toEqual(["200", "400", "401", "403", "422", "429"]);
+    expect(Object.keys(list.responses)).toEqual(["200", "400", "401", "403", "422", "429", "503"]);
     expect(list.responses["422"].description).toContain("VALIDATION_ERROR");
+    expect(list.responses["503"].description).toContain("INTEGRATION_BUSY");
 
     type Node = { required?: string[]; additionalProperties?: boolean; properties?: Record<string, { $ref?: string; items?: unknown; maxItems?: number; enum?: string[] }> };
     const data = list.responses["200"].content["application/json"].schema.properties.data as Node;

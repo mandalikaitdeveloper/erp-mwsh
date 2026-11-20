@@ -1,6 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { latestClosedPeriod } from "@erp/shared/lib/period-month";
 import prisma from "../../../config/prisma.js";
+import { integrationBusyError } from "../../../lib/errors.js";
+import { isPrismaTransactionStartTimeout } from "../../../lib/prisma-errors.js";
 import { GetPagination } from "../../../lib/utils/pagination.js";
 import {
     INTEGRATION_FORECAST_GROUP_MEMBERS_MAX,
@@ -17,17 +19,20 @@ type SectionKeyRow = { id: string | null; name: string | null };
 type MemberRow = ResponseIntegrationForecastGroupMemberDTO & { member_total: number };
 type SectionMembers = { member_count: number; members: ResponseIntegrationForecastGroupMemberDTO[] };
 // A row of the LATERAL read: one member plus the live member count of its group.
-type GroupMemberRow = ResponseIntegrationForecastGroupMemberDTO & { group_id: string; member_total: number };
+type GroupMemberRow = ResponseIntegrationForecastGroupMemberDTO & { group_id: string; member_total: number; member_rank: number };
 
 // % _ and \ match as plain text (N6). PostgreSQL ILIKE uses backslash as the default escape.
 const likePattern = (search: string): string => `%${search.replace(/[\\%_]/g, "\\$&")}%`;
 
 // A group matches on its own name or on any live member; its members then load unfiltered (BR10).
+// The two id sets are joined by UNION, so each side can use its trigram index (D02).
 const groupSearch = (pattern: string | undefined): Prisma.Sql => pattern === undefined ? Prisma.empty : Prisma.sql`
-    AND (g.name ILIKE ${pattern} OR EXISTS (
-        SELECT 1 FROM finish_good_forecast_params mp
+    AND g.id IN (
+        SELECT sg.id FROM forecast_groups sg WHERE sg.name ILIKE ${pattern}
+        UNION
+        SELECT mp.forecast_group_id FROM finish_good_forecast_params mp
         JOIN finish_goods mf ON mf.id = mp.fg_id
-        WHERE mp.forecast_group_id = g.id AND mf.deleted_at IS NULL AND (mf.code ILIKE ${pattern} OR mf.name ILIKE ${pattern})))`;
+        WHERE mp.forecast_group_id IS NOT NULL AND mf.deleted_at IS NULL AND (mf.code ILIKE ${pattern} OR mf.name ILIKE ${pattern}))`;
 
 // UNGROUPED is not a real group, so a search keeps only the matching FG (BR7, BR10).
 const ungroupedSearch = (pattern: string | undefined): Prisma.Sql =>
@@ -70,6 +75,7 @@ const roleOrder = (column: Prisma.Sql): Prisma.Sql =>
 // One RepeatableRead snapshot with a 5 s statement budget (S22). Queries: the count, the page of
 // section keys, the members of the groups on the page (LATERAL, 500 per group, one scan for count and members), and the UNGROUPED
 // members when that section is on the page (N4). The row reads are skipped when the offset is past the total.
+// A pool that cannot start the transaction is 503 INTEGRATION_BUSY; an expired transaction stays 500 (outlet stock rule).
 export const page = async (
     query: QueryIntegrationForecastGroupPageDTO,
     now: Date = new Date(),
@@ -116,18 +122,25 @@ export const page = async (
         if (groupIds.length > 0) {
             // Per group, one scan: the first 500 members in role then code order (BR9, BR14) and the live member count.
             // COUNT(*) OVER () runs before ORDER BY and LIMIT, so it counts every live member. A group without members returns no row.
+            // Rows past the page member budget are not sent, except the first row of each group, which carries its member_count.
             const rows = await tx.$queryRaw<GroupMemberRow[]>`
-                SELECT k.group_id, m.member_total, m.slug, m.code, m.name, m.role, m.status
-                FROM unnest(${groupIds}::text[]) AS k(group_id)
-                CROSS JOIN LATERAL (
-                    SELECT (COUNT(*) OVER ())::int AS member_total, f.slug, f.code, f.name,
-                        fp.forecast_role::text AS role, f.status::text AS status
-                    FROM finish_good_forecast_params fp
-                    JOIN finish_goods f ON f.id = fp.fg_id
-                    WHERE fp.forecast_group_id = k.group_id AND f.deleted_at IS NULL
-                    ORDER BY ${roleOrder(Prisma.sql`fp.forecast_role`)} ASC, f.code ASC
-                    LIMIT ${INTEGRATION_FORECAST_GROUP_MEMBERS_MAX}
-                ) m`;
+                SELECT r.group_id, r.member_total, r.member_rank, r.slug, r.code, r.name, r.role, r.status
+                FROM (
+                    SELECT k.group_id, k.ord, m.*, ROW_NUMBER() OVER (ORDER BY k.ord, m.member_rank) AS page_rank
+                    FROM unnest(${groupIds}::text[]) WITH ORDINALITY AS k(group_id, ord)
+                    CROSS JOIN LATERAL (
+                        SELECT (COUNT(*) OVER ())::int AS member_total,
+                            (ROW_NUMBER() OVER (ORDER BY ${roleOrder(Prisma.sql`fp.forecast_role`)}, f.code))::int AS member_rank,
+                            f.slug, f.code, f.name, fp.forecast_role::text AS role, f.status::text AS status
+                        FROM finish_good_forecast_params fp
+                        JOIN finish_goods f ON f.id = fp.fg_id
+                        WHERE fp.forecast_group_id = k.group_id AND f.deleted_at IS NULL
+                        ORDER BY member_rank
+                        LIMIT ${INTEGRATION_FORECAST_GROUP_MEMBERS_MAX}
+                    ) m
+                ) r
+                WHERE r.page_rank <= ${PAGE_MEMBERS_MAX} OR r.member_rank = 1
+                ORDER BY r.ord, r.member_rank`;
             for (const row of rows) {
                 const section = bySection.get(row.group_id) ?? { member_count: row.member_total, members: [] };
                 bySection.set(row.group_id, section);
@@ -151,7 +164,10 @@ export const page = async (
         }
 
         return { total, items: fillSections(keys, bySection) };
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead }).catch((err: unknown) => {
+        if (isPrismaTransactionStartTimeout(err)) throw integrationBusyError();
+        throw err;
+    });
 
     return { items, total, page: query.page, take: query.take };
 };
