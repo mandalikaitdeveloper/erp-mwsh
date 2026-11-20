@@ -53,6 +53,7 @@ Modules: `-` · Issue: #367 (follow-up of PR #366, issue #358)
 |---|---|---|---|---|---|---|
 | build | T1, T2 | claude:opus-5-5 | e5ddfc277 → fab46f1fc | `bun .agents/skills/lessons-learned/scripts/lessons.ts check` | 0 | `lessons: ok (199 lessons: 2 active, 195 folded, 2 retired)`; `bunx prisma generate` without `.env` exit 0 |
 | review DESIGN r1 | all | codex:gpt-6-luna high | fab46f1fc | `codex exec -s read-only` | 0 | `docs/reviews/2026-11-20-orca-worktree-setup-design-r1.md`: APPROVED, F1 low accepted |
+| review DESIGN r2 | all | codex:gpt-6-luna high | 4905c15f378536bc46333a590255ab4d66d1e4f4 | `codex exec -s read-only` (delta) | 0 | `docs/reviews/2026-11-20-orca-worktree-setup-design-r2.md`: APPROVED, no findings |
 
 ## Record
 
