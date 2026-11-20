@@ -147,6 +147,30 @@ describe("warehouse stock service", () => {
         await expect(stockService.read("wstk-huge", query(), ALL)).rejects.toThrow("melebihi batas angka aman");
     });
 
+    test("D10: rows with the same code and the same sort value keep a stable order by item id, across pages", async () => {
+        const wh = await prisma.warehouse.create({ data: { slug: "wstk-tie", name: `${P}TIE`, type: ["RAW_MATERIAL"], updated_by: "t@test.local" } });
+        // The RM code is COALESCE(barcode, slug), so the barcode of one RM can equal the slug of another.
+        // Per code k: RM "a" has barcode `wstk-tie-k`; RM "b" has no barcode and slug `wstk-tie-k`. Same code, same qty.
+        const ids: Record<string, [string, string]> = {};
+        for (let k = 0; k < 8; k += 1) {
+            const a = await prisma.rawMaterial.create({ data: { barcode: `wstk-tie-${k}`, slug: `wstk-tie-a-${k}`, name: `Wstk Tie A${k}` } });
+            const b = await prisma.rawMaterial.create({ data: { slug: `wstk-tie-${k}`, name: `Wstk Tie B${k}` } });
+            await prisma.rMStock.createMany({
+                data: [a, b].map((rm) => ({ rm_id: rm.id, location_id: wh.id, stock_condition: "GOOD" as const, period_month: PERIOD, qty: "5.00" })),
+            });
+            ids[`wstk-tie-${k}`] = [a.name, b.name].map((name, i) => [name, [a, b][i]!.id] as const)
+                .sort((x, y) => (x[1] < y[1] ? -1 : 1)).map((x) => x[0]) as [string, string];
+        }
+        const names: string[] = [];
+        for (let page = 1; page <= 16; page += 1) {
+            const res = await stockService.read("wstk-tie", query({ take: 1, page, sortBy: "good_qty" }), ALL);
+            names.push(...res.items.map((i) => i.name));
+        }
+        // Code ASC first, then item id ASC inside the pair; no row repeats or goes missing.
+        const expected = Array.from({ length: 8 }, (_, k) => ids[`wstk-tie-${k}`]!).flat();
+        expect(names).toEqual(expected);
+    });
+
     test("a missing, trashed, or out-of-scope Warehouse answers 404", async () => {
         await expect(stockService.read("wstk-missing", query(), ALL)).rejects.toMatchObject({ statusCode: 404 });
         await expect(stockService.read(RM_WH, query(), { all: false, slugs: [FG_WH] })).rejects.toMatchObject({ statusCode: 404 });

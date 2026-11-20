@@ -91,7 +91,7 @@ export const read = async (
     const having = query.include_zero ? Prisma.empty : Prisma.sql`HAVING SUM(s.qty) <> 0`;
     const perItem = Prisma.sql`
         per_item AS (
-            SELECT ${source.code} AS code, ${source.name} AS name,
+            SELECT ${source.item} AS item_id, ${source.code} AS code, ${source.name} AS name,
                    COALESCE(SUM(s.qty) FILTER (WHERE s.stock_condition = 'GOOD'), 0)::numeric AS good_qty,
                    COALESCE(SUM(s.qty) FILTER (WHERE s.stock_condition = 'HOLD'), 0)::numeric AS hold_qty,
                    COALESCE(SUM(s.qty) FILTER (WHERE s.stock_condition = 'REJECT'), 0)::numeric AS reject_qty,
@@ -109,7 +109,7 @@ export const read = async (
             SELECT code, name, good_qty::text AS good_txt, hold_qty::text AS hold_txt, reject_qty::text AS reject_txt,
                    total_qty::text AS total_txt, updated_at
             FROM per_item
-            ORDER BY ${SORT[query.sortBy]} ${direction(query.sortOrder)}, code ASC
+            ORDER BY ${SORT[query.sortBy]} ${direction(query.sortOrder)}, code ASC, item_id ASC
             LIMIT ${take} OFFSET ${skip}
         `,
         prisma.$queryRaw<TotalsRow[]>`
