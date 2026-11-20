@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { requirePermission } from "@/features/auth/require-permission";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { PERMISSIONS } from "@/shared/permissions";
+import { WAREHOUSE_READ_BASE, buildWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
 import type { AuthUser } from "@/features/auth/auth.schema";
 
 function makeUser(overrides: Partial<AuthUser> = {}): AuthUser {
@@ -42,6 +43,40 @@ describe("requirePermission", () => {
     const store = createStore();
     store.set(currentUserAtom, makeUser({ permissions: [] }));
     expect(() => requirePermission(store, PERMISSIONS.warehouse.read)).toThrow();
+  });
+
+  describe("orScoped (ADR 0008)", () => {
+    const options = { orScoped: WAREHOUSE_READ_BASE };
+
+    it("passes with one scoped key of the base (AC19)", () => {
+      const store = createStore();
+      store.set(currentUserAtom, makeUser({ permissions: [buildWarehouseReadKey("pusat-sby")] }));
+      expect(() => requirePermission(store, PERMISSIONS.warehouse.read, options)).not.toThrow();
+    });
+
+    it("passes with the static key", () => {
+      const store = createStore();
+      store.set(currentUserAtom, makeUser({ permissions: [PERMISSIONS.warehouse.read] }));
+      expect(() => requirePermission(store, PERMISSIONS.warehouse.read, options)).not.toThrow();
+    });
+
+    it("redirects with no warehouse key at all", () => {
+      const store = createStore();
+      store.set(currentUserAtom, makeUser({ permissions: [PERMISSIONS.warehouse.create] }));
+      expect(() => requirePermission(store, PERMISSIONS.warehouse.read, options)).toThrow();
+    });
+
+    it("does not accept a malformed scoped key", () => {
+      const store = createStore();
+      store.set(currentUserAtom, makeUser({ permissions: ["warehouse:read:", "warehouse:read:*"] }));
+      expect(() => requirePermission(store, PERMISSIONS.warehouse.read, options)).toThrow();
+    });
+
+    it("ignores a scoped key when orScoped is not set", () => {
+      const store = createStore();
+      store.set(currentUserAtom, makeUser({ permissions: [buildWarehouseReadKey("pusat-sby")] }));
+      expect(() => requirePermission(store, PERMISSIONS.warehouse.read)).toThrow();
+    });
   });
 
   it("bypasses the check for a wildcard-permission super-admin", () => {

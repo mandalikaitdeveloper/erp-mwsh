@@ -8,6 +8,7 @@ import {
     type PermPredicate,
 } from "@/components/layout/sidebar.config";
 import { PERMISSIONS } from "@/shared/permissions";
+import { WAREHOUSE_READ_BASE, buildWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
 
 /**
  * Build the same predicate `sidebar-nav.tsx` feeds `filterSidebarGroups`:
@@ -70,6 +71,31 @@ const GATED = [
     "Proyeksi New Launching",
 ] as const;
 const UNGATED = ["Dashboard", "Kurs Valuta"] as const;
+
+describe("Gudang menu with scoped warehouse keys (AC5, AC19)", () => {
+    const holdsScoped = (perms: string[]) => (base: string) =>
+        perms.some((key) => key.startsWith(`${base}:`) && key.length > base.length + 1);
+    const visible = (perms: string[]) =>
+        titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom(perms), false, { holdsScoped: holdsScoped(perms) })).has("Gudang");
+
+    it("shows for one scoped key", () => {
+        expect(visible([buildWarehouseReadKey("pusat-sby")])).toBe(true);
+    });
+    it("shows for the static key", () => {
+        expect(visible([PERMISSIONS.warehouse.read])).toBe(true);
+    });
+    it("hides without any warehouse read key", () => {
+        expect(visible([PERMISSIONS.warehouse.create])).toBe(false);
+    });
+    it("hides when the caller gives no scoped predicate", () => {
+        const perms = [buildWarehouseReadKey("pusat-sby")];
+        expect(titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom(perms))).has("Gudang")).toBe(false);
+    });
+    it("the Gudang item declares orScoped for warehouse:read", () => {
+        const [item] = itemsOf(SIDEBAR_GROUPS, "Gudang");
+        expect(item.orScoped).toBe(WAREHOUSE_READ_BASE);
+    });
+});
 
 it("Sales and BARDAT view navigation is independent from upload grants", () => {
     const readerGroups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.outlet.salesRead]));

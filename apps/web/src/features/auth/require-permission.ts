@@ -2,13 +2,17 @@ import { redirect } from "@tanstack/react-router";
 import { isServer } from "@/lib/ssr";
 import type { jotaiStore } from "@/lib/store";
 import type { PermissionKey } from "@/shared/permissions";
+import type { ScopedKeyBase } from "@erp/shared/rbac/scoped-keys";
 import { currentUserAtom, isSuperAdminAtom } from "./auth.store";
+import { holdsScopedKey } from "./use.permissions";
 
 type Store = typeof jotaiStore;
 
 interface RequirePermissionOptions {
     /** Where to send a user who lacks the permission. Defaults to the dashboard. */
     redirectTo?: string;
+    /** Also pass for one scoped key of this base, for example `warehouse:read:<slug>` (ADR 0008). */
+    orScoped?: ScopedKeyBase;
 }
 
 /**
@@ -42,6 +46,7 @@ export function requirePermission(
 
     const required = Array.isArray(keys) ? keys : [keys];
     if (required.some((k) => perms.includes(k))) return;
+    if (options.orScoped && holdsScopedKey(perms, options.orScoped)) return;
 
     throw redirect({ to: options.redirectTo ?? "/" });
 }

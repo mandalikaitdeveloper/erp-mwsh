@@ -7,11 +7,13 @@ import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
 import { WarehouseDetail } from "@/features/warehouse/components/detail";
 import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
+import { WAREHOUSE_READ_BASE } from "@erp/shared/rbac/scoped-keys";
 
 export const Route = createFileRoute("/(application)/warehouse/$slug/")({
     loader: ({ context, params }) =>
         context.queryClient.ensureQueryData(warehouseQueries.detail(params.slug)),
-    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.warehouse.read),
+    beforeLoad: ({ context }) =>
+        requirePermission(context.store, PERMISSIONS.warehouse.read, { orScoped: WAREHOUSE_READ_BASE }),
     component: WarehouseDetailPage,
     pendingComponent: WarehouseDetailPending,
     errorComponent: WarehouseDetailError,
