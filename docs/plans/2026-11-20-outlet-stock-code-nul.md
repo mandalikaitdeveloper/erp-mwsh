@@ -45,10 +45,21 @@ characters `\u0000`–`\u001f` and `\u007f` after the trim, so the stock path, `
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | repro | – | claude:opus-5-5 | `e3e1b3b3e` | `bun run --cwd apps/api test src/test/integration/outlet-stock.routes.test.ts` (scratch worktree) | 1 | NUL → 500 `Unhandled Exception`; tab, newline, DEL → 404; 18 pass, 4 fail |
+| launch | T1 | claude:sonnet (Orca agent) | `c40c34bc7` | `orca orchestration worker-start`, dispatch `ctx_e167e93e17ab` | worker_done | DRP Orca run `run_7fad759002c5` |
+| task | T1 | claude:sonnet | `c40c34bc7` → `ba797b29f` | outlet-stock routes; shared gate; API integration suite; `integration:openapi`; API typecheck | 0 | RED 18 pass 4 fail → GREEN 22 pass; shared 1561 pass; integration 331 pass |
+| security | T1 | claude:sonnet | `ba797b29f` → `b01ee270b` | `backend-security-review`; `check:security` | 0 | [evidence](../reviews/2026-11-20-outlet-stock-code-nul-be-security.md), no high or medium; PASS 9 files |
+| verify | T1 recheck | claude:opus-5-5 | `b01ee270b` | `bun run --cwd apps/api build`, web `typecheck`, outlet-stock routes | 0 | web typecheck 0 errors after the API build (the worker's 32 errors were the missing `dist/rpc.d.ts`, L024); routes 22 pass |
 
 ## Record
 
-Bug report: PENDING (`bug-fix` §8)
+Bug: `GET /api/integration/v1/outlets/{code}/stock` answered 500 `Unhandled Exception` for a code with a NUL character; tab, newline, and DEL answered 404.
+Root cause: `integrationOutletCode` trimmed and checked only the length, and the sanitizer checks NUL in query params only, so a path NUL reached Prisma and Postgres rejected it unmapped — evidence: `packages/shared/src/integration/catalog/catalog.schema.ts:48` (before), `apps/api/src/middleware/sanitizer.ts:10`, the repro run (ledger row `repro`).
+Fix: the helper rejects U+0000–U+001F and U+007F after the trim, for the stock path, `location.code`, and `stock_outlet_codes`; the OpenAPI param documents the rule (`ba797b29f`).
+Test: `GET /outlets/{code}/stock — code param validation (follow-up Q3, L183)` (4 cases) — failed before (NUL 500, others 404), passes after; schema tests in `catalog.schema.test.ts` and the sibling in `stock-document.schema.test.ts`.
+Verification: outlet-stock routes 22 pass; shared gate 1561 pass; API integration suite 331 pass; `integration:openapi` unchanged after regeneration; API typecheck ✅; web typecheck ✅ after the API build; `security-quality: PASS (9 changed files, 1 security scope(s))`. The full gate follows in `branch-finish` §2.
+Security: none high or medium — checked by `backend-security-review` (`docs/reviews/2026-11-20-outlet-stock-code-nul-be-security.md`).
+Review: PENDING (`docs/reviews/2026-11-20-outlet-stock-code-nul-code-branch-r1.md`)
+Related risks: the trim of the outlet code stays (H06); an edge tab or newline is still trimmed away.
 
 QA report: n/a — validation of one param; no screen or form change
 
