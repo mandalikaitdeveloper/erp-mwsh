@@ -58,6 +58,22 @@ Run final `backend-verify` and `frontend-verify` in `branch-finish`. Keep isolat
 - N1. Use the two-phase migration from orchestrator O4. Prove the unique tracking item, positive quantity, same-PO composite references and restricted delete with scratch assertions before and after migration. Save their output for the lock. Flow §6.2 keeps `apps/api/src/` outside the lock. BE adds the committed migration tests and L144 reset order in T7, before any API test inserts tracking rows. Delete change rows and allocations before their tracking parents, then delete the production and shipment records before PO Items and POs.
 - N2. Reuse the Purchase category resolver, coverage read path and lock order. Check root PO state before writing any tracking child. Build FE against shared DTOs. Use the existing sidebar `allOf` and category any-of rule for visibility.
 
+
+### Audit fixes (2026-11-20)
+
+Source: [CODE audit r1](../reviews/2026-11-20-purchase-order-tracking-code-audit-r1.md) on `4541ff4db`. The user chose to fix the accepted findings on this branch and to include s04-F1. s04-F1 changes auth and the refresh answer (Standard trigger): A3 runs before A4. Each behavior fix starts with a failing test.
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A1 | be | BE | migration | new `apps/api/prisma/migrations/<ts>_purchase_tracking_change_checks/migration.sql`, `apps/api/src/test/migration/purchase-tracking.test.ts` | `backend-database` | D13, T07 | Named CHECK constraints on `purchase_tracking_changes.target` (`PRODUCTION`, `SHIPMENT`) and `operation` (`SET`, `CREATE`, `UPDATE`). The test inserts another value and expects the constraint error. `bun test --serial src/test/migration/purchase-tracking.test.ts` and `bun test --serial src/test/purchase/tracking` pass. The released migration file is unchanged (s01-F1) | – |
+| A2 | be | BE | route tests | `apps/api/src/test/purchase/tracking/tracking.routes.test.ts` | `backend-testing` | T01 | PUT, POST and PATCH with an unsupported media type answer the status in `api.md` (415). `bun test --serial src/test/purchase/tracking` passes (s03-F1) | – |
+| A3 | be | BE | auth service, route test | `apps/api/src/modules/auth/auth.service.ts`, auth refresh test | `backend-auth` | S05, T01 | The refresh answer adds `accountId` of the refresh token's account. Failing test first: refresh answers the account of the cookie. Auth tests pass (s04-F1) | – |
+| A4 | fe | FE | auth bridge, guard | `apps/web/src/features/auth/auth.schema.ts`, `auth.bridge.ts`, `auth.guard.ts`, `apps/web/src/test/auth/` | `frontend-auth` | FS01, FS02 | Failing test first: tab A signed in as A gets a refresh answer for account B. The tab applies no token, replays no request, clears the session and the query cache, and goes to login. Same account: unchanged. `bun run --cwd apps/web test:logic` auth tests pass (s04-F1) | A3 |
+| A5 | fe | FE | form schema, hook | `apps/web/src/features/purchase/tracking/tracking-form.schema.ts`, `use.tracking.ts`, their tests | `frontend-forms` | FF02, FT01 | Form schemas derive from the shared request schemas with `.extend()`; converters stay typed with the shared DTOs; no local copy of a wire bound. Both `as unknown as T` casts carry `// reason:`. Tracking form tests pass (s07-F1, s06-F1) | – |
+| A6 | fe | FE | test hygiene, docs | `tracking.queries.test.ts`, `tracking-production-dialog.test.tsx`, `tracking-shipment-form.test.tsx`, `render-with-store.tsx`, `.agents/skills/orchestrator/references/review-loop.md` | `frontend-testing` | – | No fixed `setTimeout` delay in the named tests; a new jotai store per render; `(L193)` → `(L200)`. Tracking tests pass (s10-F1, s11-F1, s11-F2, s12-F1) | – |
+
+After A1–A6: the security gate of each track in the building session, one Codex CODE round on the delta `4541ff4db..HEAD`, the QA report rows for the changed behavior, then one full verify on the final commit.
+
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write |
@@ -89,6 +105,7 @@ Run final `backend-verify` and `frontend-verify` in `branch-finish`. Keep isolat
 - Fork SHA: `317b3a7e0a1ff99a5415d68a8f99e9d5e7f1535e`
 - Base commit: `732cf3aaf3b8db8b1825cd242435b81e2aa7edf0` (origin/main merged during T4)
 - Environment per track: allocated in O3. T6 confirms isolation before worker hand-off.
+- Audit fixes A1–A6 (2026-11-20, user): coordinator Claude Code `opus` (this session); executors `be = Claude Code sonnet; fe = Claude Code sonnet`, run in turns in this worktree; execution mode `1`; code reviewer Codex CLI `gpt-6-luna`, effort `high`; s04-F1 design: `accountId` in the refresh answer; environment `flamboyan_pot_audit` / `flamboyan_pot_audit_test`, Redis 14 / 15.
 
 | Track | Local development DB | Local test DB | Redis development / test | Ports |
 | --- | --- | --- | --- | --- |
