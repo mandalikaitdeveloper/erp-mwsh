@@ -46,9 +46,9 @@ Existing module `apps/api/src/modules/application/integration-client/`.
 | PUT | `/api/app/integration-clients/:code/sso` | Set the SSO settings | `system:integration:manage` | 200 | 401, 403, 404, 422 | implemented |
 | POST | `/api/app/integration-clients/:code/sso/secrets` | Create an SSO secret; the response holds the plain secret once | `system:integration:manage` | 201 | 401, 403, 404, 409, 422 | implemented |
 | POST | `/api/app/integration-clients/:code/sso/secrets/:prefix/revoke` | Revoke an SSO secret at once | `system:integration:manage` | 200 | 401, 403, 404 | implemented |
-| GET | `/api/app/integration-clients/:code/sso/catalog` | The app permission catalog: every key with `description`, `group`, `level`, `depends_on`, `retired_at`, plus `catalog_version` and `catalog_updated_at` (consumer: part "Katalog izin aplikasi", "Unduh katalog") | `system:integration:read` | 200 | 401, 403, 404 | planned |
-| POST | `/api/app/integration-clients/:code/sso/catalog/preview` | Validate a manifest (BR24, BR25) and return the diff against the stored catalog: lists `added`, `retired` (held by a Jabatan), `removed` (held by none, BR26), `revived`, `changed` (old and new values), `unchanged` flag, and the `catalog_version` it compared with. Writes nothing (consumer: Upload katalog izin dialog, step 2) | `system:integration:manage` | 200 | 401, 403, 404, 413, 422 | planned |
-| PUT | `/api/app/integration-clients/:code/sso/catalog` | Apply a manifest: body = the manifest and the `catalog_version` from the preview. Replaces the catalog in one transaction under `RBAC_GRANT` (BR24, BR26, BR28); returns the counts and the new `catalog_version`. An equal manifest returns `unchanged: true` and writes nothing | `system:integration:manage` | 200 | 401, 403, 404, 409, 413, 422 | planned |
+| GET | `/api/app/integration-clients/:code/sso/catalog` | The app permission catalog: every key with `description`, `group`, `level`, `depends_on`, `retired_at`, plus `catalog_version` and `catalog_updated_at` (consumer: part "Katalog izin aplikasi", "Unduh katalog") | `system:integration:read` | 200 | 401, 403, 404 | implemented |
+| POST | `/api/app/integration-clients/:code/sso/catalog/preview` | Validate a manifest (BR24, BR25) and return the diff against the stored catalog: lists `added`, `retired` (held by a Jabatan), `removed` (held by none, BR26), `revived`, `changed` (old and new values), `unchanged` flag, and the `catalog_version` it compared with. Writes nothing (consumer: Upload katalog izin dialog, step 2) | `system:integration:manage` | 200 | 401, 403, 404, 413, 422 | implemented |
+| PUT | `/api/app/integration-clients/:code/sso/catalog` | Apply a manifest: body = the manifest and the `catalog_version` from the preview. Replaces the catalog in one transaction under `RBAC_GRANT` (BR24, BR26, BR28); returns the counts and the new `catalog_version`. An equal manifest returns `unchanged: true` and writes nothing | `system:integration:manage` | 200 | 401, 403, 404, 409, 413, 422 | implemented |
 
 Change 2026-11-20 to `PUT /:code/sso`: the request has no `sso_access_permission` field. When
 SSO turns on for a client without an access key, the server sets `sso:<code>:access` (BR6). A
@@ -84,8 +84,8 @@ the same shape from the active keys.
 
 | Method | Path | Change | Permission | Status |
 |---|---|---|---|---|
-| GET | `/api/app/rbac/permissions` | Additive: every item gets `level` and `depends_on`; static keys keep `module` and `group`. New items: for each integration client with an access key, its access key (`level: view`) and its catalog keys, each with `app` (`code`, `name`) and `retired` (`true` for a retired key). The `drp:*` and `sso:drp:access` items now come from data with the same strings (BR30) | `requireAnyPerm(RBAC_READ_KEYS)` (existing) | planned |
-| PUT | `/api/app/rbac/roles/:id/permissions` | Validation (BR29), read inside the save transaction after `RBAC_GRANT`: a key is valid when it is a static ERP key, an access key of a client, an active catalog key, or a retired catalog key that the Jabatan already holds. Others: 422 `VALIDATION_ERROR`. The delegation rule (#111 BR5) applies to catalog keys as to static keys. BR21 counts any key with the prefix of a client access key, and every access key | `system:role:manage` (existing) | planned |
+| GET | `/api/app/rbac/permissions` | Hard caps (S22, CODE review be r1): at most 100 clients with an access key and 20000 catalog rows, in a fixed order; a cap that is reached writes one warn log. Additive: every item gets `level` and `depends_on`; static keys keep `module` and `group`. New items: for each integration client with an access key, its access key (`level: view`) and its catalog keys, each with `app` (`code`, `name`) and `retired` (`true` for a retired key). The `drp:*` and `sso:drp:access` items now come from data with the same strings (BR30) | `requireAnyPerm(RBAC_READ_KEYS)` (existing) | implemented |
+| PUT | `/api/app/rbac/roles/:id/permissions` | Validation (BR29), read inside the save transaction after `RBAC_GRANT`: a key is valid when it is a static ERP key, an access key of a client, an active catalog key, or a retired catalog key that the Jabatan already holds. Others: 422 `VALIDATION_ERROR`. The delegation rule (#111 BR5) applies to catalog keys as to static keys. BR21 counts any key with the prefix of a client access key, and every access key | `system:role:manage` (existing) | implemented |
 
 ## Authorize request parameters
 
@@ -125,11 +125,11 @@ ERP posts `logout_token` (form field, RFC: OIDC Back-Channel Logout 1.0 §2.5) t
 | 401 (token) | `invalid_client` | Unknown client, SSO off, client suspended, or wrong or revoked secret (BR9, BR16) | implemented |
 | 400 (token) | `unsupported_grant_type` | Any grant other than `authorization_code` | implemented |
 | 409 | `CONFLICT` | A third active SSO secret | implemented |
-| 422 | `VALIDATION_ERROR` | SSO settings: a non-HTTPS URI outside development, or more than 5 redirect URIs (AC9b); since 2026-11-20 also a client code that equals a static ERP key prefix (BR23, AC37) | implemented; BR23 planned |
-| 422 | `VALIDATION_ERROR` | Catalog preview or apply: a manifest check fails; `details` lists each key and its reason (BR24, BR25; AC39, AC40, AC42) | planned |
-| 409 | `CONFLICT` | Catalog apply: `catalog_version` differs from the stored one (another upload ran after the preview) (BR28, AC48) | planned |
-| 413 | `PAYLOAD_TOO_LARGE` | Catalog preview or apply: body over 512 KiB (AB16) | planned |
-| 404 | `NOT_FOUND` | Catalog routes: unknown client, or a client without an access key (A-1) | planned |
+| 422 | `VALIDATION_ERROR` | SSO settings: a non-HTTPS URI outside development, or more than 5 redirect URIs (AC9b); since 2026-11-20 also a client code that equals a static ERP key prefix (BR23, AC37) | implemented |
+| 422 | `VALIDATION_ERROR` | Catalog preview or apply: a manifest check fails; `details` lists each key and its reason (BR24, BR25; AC39, AC40, AC42) | implemented |
+| 409 | `CONFLICT` | Catalog apply: `catalog_version` differs from the stored one (another upload ran after the preview) (BR28, AC48) | implemented |
+| 413 | `PAYLOAD_TOO_LARGE` | Catalog preview or apply: body over 512 KiB (AB16) | implemented |
+| 404 | `NOT_FOUND` | Catalog routes: unknown client, or a client without an access key (A-1) | implemented |
 
 ## Contract changes
 

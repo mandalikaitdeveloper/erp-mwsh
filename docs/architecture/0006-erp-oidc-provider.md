@@ -52,7 +52,7 @@ Consequence: a new DRP key needs an ERP release first. A change of an account's 
 satellite sessions (BR13), and an edit of a Jabatan's satellite or app-access keys ends the satellite
 sessions of its accounts (BR21), so a permission change reaches DRP at once.
 
-## Addendum 2026-11-20 (per-app permission catalog, `feature/sso-multi-app`)
+## Addendum 2026-11-20 (per-app permission catalog, `feature/sso-multi-app`, implemented)
 
 Supersedes item 6 and the registry part of item 8. Module docs: `docs/modules/sso/` BR6, BR18,
 BR21–BR30.

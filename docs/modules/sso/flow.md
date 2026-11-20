@@ -121,8 +121,8 @@ sequenceDiagram
 
 | Step | Guard | Side effects | Status |
 |---|---|---|---|
-| preview | `system:integration:manage`; body limit 512 KiB; client has an access key (A-1); BR24, BR25 | none | planned |
-| apply | the same checks again; `RBAC_GRANT`, then the client row lock and the version check (BR28) | catalog rows (retire held, delete unheld: BR26); `sso_catalog_version`, `sso_catalog_updated_at`; activity log (BR28). No Jabatan change (BR27), no session end (BR26) | planned |
+| preview | `system:integration:manage`; body limit 512 KiB; client has an access key (A-1); BR24, BR25 | none | implemented |
+| apply | the same checks again; `RBAC_GRANT`, then the client row lock and the version check (BR28) | catalog rows (retire held, delete unheld: BR26); `sso_catalog_version`, `sso_catalog_updated_at`; activity log (BR28). No Jabatan change (BR27), no session end (BR26) | implemented |
 
 ## Effect of the catalog on login and on the Hak Akses editor (change 2026-11-20)
 

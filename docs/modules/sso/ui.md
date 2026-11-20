@@ -42,7 +42,7 @@ Entry points: ERP user → DRP or the sidebar group "Aplikasi"; integration admi
 | `/me/sso/authorize` (`app/(application)/me/sso/authorize.tsx`) | Finish a satellite login: issue a code and go back to the app, or show why not | any active session (self-service) | none | implemented |
 | Sidebar group "Aplikasi" (app shell) | Open a satellite app the user may use | any active session; items filtered by BR6, BR7 | open app | implemented |
 | `/integration-client/$code` (existing) | Client detail; new section "SSO" | `system:integration:read` | Atur SSO, Buat secret, Cabut secret (`system:integration:manage`) | implemented |
-| `/integration-client/$code` → section "SSO", part "Katalog izin aplikasi" | See the app permission catalog; upload a manifest file; download the stored catalog | `system:integration:read` | Upload katalog (`system:integration:manage`); Unduh katalog (`system:integration:read`) | planned |
+| `/integration-client/$code` → section "SSO", part "Katalog izin aplikasi" | See the app permission catalog; upload a manifest file; download the stored catalog | `system:integration:read` | Upload katalog (`system:integration:manage`); Unduh katalog (`system:integration:read`) | implemented |
 
 ## Elements
 
@@ -222,8 +222,8 @@ client, like the API key table. The sidebar group is a short menu. N/A (FD04).
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Atur SSO | `sso_enabled`, `sso_redirect_uris`, `sso_backchannel_logout_uri`, `sso_launch_url` (`sso_access_permission` leaves the form, 2026-11-20) | 422 → fields | implemented; change planned |
-| Upload katalog izin | the file content (manifest) and `catalog_version` | 422 → Alert list from `details`; 409 → Alert with "Pratinjau ulang" | planned |
+| Atur SSO | `sso_enabled`, `sso_redirect_uris`, `sso_backchannel_logout_uri`, `sso_launch_url` (`sso_access_permission` leaves the form, 2026-11-20) | 422 → fields | implemented |
+| Upload katalog izin | the file content (manifest) and `catalog_version` | 422 → Alert list from `details`; 409 → Alert with "Pratinjau ulang" | implemented |
 | Buat secret SSO | `label` | 409 (2 active secrets) → root message, 422 → field | implemented |
 
 ## States

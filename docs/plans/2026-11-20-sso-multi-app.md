@@ -129,7 +129,7 @@ Notes (decisions a skill template cannot show):
 - Team mode: solo
 - Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael
 - QA report: `docs/qa/2026-11-20-sso-multi-app.md` (README QA scope, change 2026-11-20: AC9b, AC25, AC36, AC37–AC55; BR6, BR18, BR21–BR30)
-- Contract SHA: `7170faf3d` (T1)
+- Contract SHA: `7170faf3d` (T1); after the lock: `2aa0604fb` (T9, N8)
 - Fork SHA (track worktrees start here): `0a028dbbd`
 - Base commit: `6c6726829`
 - Environment per track (O3, 2026-11-20): contract (this worktree `~/orca/workspaces/ERP-FLAMBOYAN/SSO`): `.env` `flamboyan_ssomulti_contract`, `REDIS_DB` 8; `.env.test` `flamboyan_ssomulti_contract_test`, `REDIS_DB` 9. be worktree `~/orca/workspaces/ERP-FLAMBOYAN/ERP-FLAMBOYAN-ssomulti-be`: `.env` `flamboyan_ssomulti_be`, `REDIS_DB` 10; `.env.test` `flamboyan_ssomulti_be_test`, `REDIS_DB` 12. fe worktree `...-ssomulti-fe`: Vitest only. API port 3000 only in the orchestrator's O7 checks. Redis indexes checked empty (`redis-cli dbsize` = 0) and unused by any local `.env` (L105)
@@ -177,4 +177,7 @@ Filled by `github-tracking` after the approval.
 | 2026-11-20 | be fix | CODE r2 F1 | claude:sonnet (orca, ctx_d33974449464) | succeeded @0b9d3fca6: push into bucket; 511 tests, gate, parity 0 | commit 0b9d3fca6 |
 | 2026-11-20 | review-CODE be | r3 | codex:gpt-6-luna high | APPROVED @0b9d3fca6, 0 open | docs/reviews/2026-11-20-sso-multi-app-code-be-r3.md |
 | 2026-11-20 | hand-off | T11 | orchestrator | be track settled; merge in O7. Lesson L201 (be CODE r1/r2) | docs/lessons/L201-list-read-hard-take.md |
+| 2026-11-20 | merge | O7 | orchestrator | `git merge --no-ff` -be → 0496f15ac, -fe → 947c8d838; no conflict | commits |
+| 2026-11-20 | contract | T9 | claude:sonnet (orca, ctx_5ab8239cf81a) | succeeded @2aa0604fb: static `sso`/`drp` modules, levels, dependencies, `registryKeysWithPrefix` removed; N9 control characters refused; N6 arch test; RED → GREEN; 8 Verification commands 0. Incident: the worker ended its turn without `worker_done` (Orca escalation `stopReason=finished`); the orchestrator read its transcript, reran `bun test src/rbac src/integration/client` → 130 pass and `check:arch` → 33 pass, grep of removed symbols clean, then stopped the worker | commit 2aa0604fb |
+| 2026-11-20 | docs | T17 | claude:claude-opus-5-5 (orchestrator) | module docs `implemented`; rbac docs; ADR 0006 addendum status; `docs/product-context.md` terms (A-7); `docs/integration/sso.md` catalog section; PRD row `implemented`; Postman 3 catalog requests + SSO settings body (`postman:validate` ✓) | this commit |
 
