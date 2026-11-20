@@ -2,8 +2,8 @@
 
 Date: 2026-11-19 · Branch: `feature/purchase-order-tracking` · Plan: [2026-11-18-purchase-order-tracking](../plans/2026-11-18-purchase-order-tracking.md)
 Modules: [purchase/tracking](../modules/purchase/tracking/README.md)
-Head commit: `1770685dd` · Team mode: solo · QA holder: Mikael Aditya N (agent: claude-opus-5-5)
-Result: PASS · Sign-off: Mikael Aditya N (user), 2026-11-20
+Head commit: `1770685dd` (first sign-off); audit fixes to `21dfd07e7` (see "Audit fixes (2026-11-20)") · Team mode: solo · QA holder: Mikael Aditya N (agent: claude-opus-5-5)
+Result: PENDING (user black box sign-off of BBA1–BBA4) · First sign-off: Mikael Aditya N (user), 2026-11-20, on `1770685dd`
 
 ## Environment
 
@@ -139,6 +139,35 @@ CODE review, FE track: rounds r1 to r7 have records; r8 to r19 are recorded in t
 
 CODE review, integrated branch: Codex CLI `gpt-6-luna` high, round 1 on `6052f8ef0`, verdict APPROVED, record [`code-branch-r1`](../reviews/2026-11-18-purchase-order-tracking-code-branch-r1.md). Round 2 on `157a5a79b` (sidebar import fix) verdict APPROVED, record [`code-branch-r2`](../reviews/2026-11-18-purchase-order-tracking-code-branch-r2.md). Round 3 on `f6f8fa86f` (Q4 fix) verdict APPROVED, record [`code-branch-r3`](../reviews/2026-11-18-purchase-order-tracking-code-branch-r3.md). Round 4 on `39528d7b7` (Q6, Q7) verdict APPROVED, record [`code-branch-r4`](../reviews/2026-11-18-purchase-order-tracking-code-branch-r4.md). Rounds 5 to 7 (Q8 no-op saves, migration order, idempotency semantics): r5 and r6 REVISE, r7 on `0a1e788ef` APPROVED, records [`code-branch-r5`](../reviews/2026-11-18-purchase-order-tracking-code-branch-r5.md), [`r6`](../reviews/2026-11-18-purchase-order-tracking-code-branch-r6.md), [`r7`](../reviews/2026-11-18-purchase-order-tracking-code-branch-r7.md).
 
+## Audit fixes (2026-11-20)
+
+A pre-merge audit of PR #378 (Codex CLI `gpt-6-luna` high, rounds r1–r6, records `docs/reviews/2026-11-20-purchase-order-tracking-code-audit-r1.md` to `-r6.md`) led to tasks A1–A14 of the plan. Two of the fixed issues are pre-existing auth gaps, not tracking defects: s04-F1 (a tab could apply a refresh answer of another account) and issue [#387](https://github.com/mandalikaitdeveloper/erp-mwsh/issues/387) (issued access tokens outlived logout, Role change, suspend, and password change by up to 15 minutes). The black box rows below need the user; browser automation runs only after the user says yes.
+
+| ID | Fix | Type | Steps | Expected | Actual | Result | Evidence |
+|---|---|---|---|---|---|---|---|
+| BBA1 | A10, A11 | Two tabs | Sign in as account A in tab 1 and open Pelacakan PO. In tab 2 (same browser) sign out | Tab 1 leaves for `/login` at once. An API call with tab 1's old token answers 401 | Not run | PENDING (user) | – |
+| BBA2 | A4, A7, A11 | Two tabs | Sign in as A in tab 1. In tab 2 sign out, then sign in as account B | Tab 1 shows `/login` with "Akun di tab ini berganti karena login di tab lain. Masuk lagi." and shows no data of A or B | Not run | PENDING (user) | – |
+| BBA3 | A10, A12 | Role change | Account A keeps a tab open. An admin changes A's Role (Pengaturan → akun) | A's next action answers 401 and A must sign in again; after sign-in A has the new Role's menus | Not run | PENDING (user) | – |
+| BBA4 | A5, A8 | Regression | Open a tracked PO, save production progress with a 501-character blocker note, then with a valid note; add a shipment with a 101-character reference | The 501 note and the 101 reference show the same field errors as before; the valid save works | Not run | PENDING (user) | – |
+
+| ID | Fix / finding | Code location | Test that proves it | Result |
+|---|---|---|---|---|
+| WBA1 | A1 / s01-F1 (D13) | `apps/api/prisma/migrations/20261120093725_purchase_tracking_change_checks/migration.sql` | `migration/purchase-tracking.test.ts` → "a change journal row accepts only the contract target and operation values" | PASS |
+| WBA2 | A2 / s03-F1 | tracking mutation routes (existing 415) | `purchase/tracking/tracking.routes.test.ts` → "PUT production, POST shipments and PATCH shipment answer 415 for a non-JSON body" | PASS |
+| WBA3 | A3, A4 / s04-F1 | `auth.service.ts` `refresh` (`accountId`); `auth.refresh-lock.ts` `assertRefreshForOwnAccount` | `auth/auth.route.test.ts` → "200 answers the account id of the refresh cookie account (s04-F1)"; `use.auth.refresh-account.test.tsx` → "applies no token, replays no request, clears the session and goes to login", "act-as: compares with the own user, not with the target" | PASS |
+| WBA4 | A7 / r2-d2-F1 | `app/(auth)/login.tsx`, `auth.shell.ts`, `login-page.tsx` | `login.account-changed.test.tsx` → "calls no refresh and throws no redirect", "the bootstrap guard decides account_changed and the login route then stays put" | PASS |
+| WBA5 | A5, A8 / s07-F1, r2-d3-F1 (FF02), s06-F1 (FT01) | `tracking-form.schema.ts`, shared `tracking.schema.ts` base schemas, `use.tracking.ts` casts | `tracking-form.test.ts` → "shipment reference accepts exactly what the shared field accepts"; shared `tracking.schema.test.ts` → "production: base and request schema agree on every case that does not depend on the refinement" | PASS |
+| WBA6 | A6, A9 / s10-F1, s11-F1, s11-F2, r2-d4-F1 | tracking tests, `render-with-store.tsx`, `quiet-window.ts` | `tracking-shipment-form.test.tsx` pending-submit test fails with both pending guards removed (A9 ledger row) | PASS |
+| WBA7 | A10 / #387 | `lib/auth-revocation.ts`, `middleware/auth.ts`, seven revocation sites | `auth.access-revocation.test.ts` → "200 before and 401 at once after POST /api/auth/logout", "another family of the same account keeps working after the first family logs out", "a role change through the RBAC account route ends the earlier tokens; a new login works", "a Redis error during the check refuses the request (fail closed)" | PASS |
+| WBA8 | A12 / gate finding (D14, L168) | `auth.service.ts` `login`, `refresh`; revocation sites | `auth.access-revocation.test.ts` → "a refresh that read the old Role before a waiting role change gets a token that ends with the role change", "a login that read the old Role before a waiting role change gets a token that ends with the role change" | PASS |
+| WBA9 | A13 / r4-f1-F1–F4 | `auth.service.ts` `logout`, `REVOCATION_TTL_SEC`, `act-as.service.ts`, `act-as.controller.ts` | `auth.access-revocation.test.ts` → "a logout retry after a failed Redis write writes the family entry and ends the access token (r4-f1-F1)", "every revocation key outlives the longest access token, act-as included (r4-f1-F2)"; `act-as.service.test.ts` → "a start with a token issued before an account revocation gets a token that ends with the revocation" | PASS |
+| WBA10 | A14 / r5-g1-F1 | `auth.service.ts` `logout` | `auth.access-revocation.test.ts` → "a logout retry with a token rotated by a refresh that won the lock writes the family entry (r5-g1-F1)", "a logout with a stale rotated token of a live family changes nothing (r5-g1-F1)" | PASS |
+| WBA11 | A11 / #387 | `auth.cross-tab.ts`, `use.auth.ts` | `auth.cross-tab.test.ts` → "a logout in tab 1 ends the session of tab 2 and loads /login", "no posted message carries a token or an email"; `use.auth.cross-tab.test.tsx` → "a successful logout posts logout; a failed one posts nothing" | PASS |
+
+White box result for the audit fixes: 11 rows, 11 PASS by code and test existence; every title was read in its file. The final gate on the final commit is recorded in the plan ledger (`verify | audit final`).
+
+Security evidence: [`audit-be-security`](../reviews/2026-11-20-purchase-order-tracking-audit-be-security.md), [`audit-fe-security`](../reviews/2026-11-20-purchase-order-tracking-audit-fe-security.md), both Status PASS. Audit CODE loop: r1–r5 REVISE with every finding fixed or rejected with the user's decision (s05-F1, r3-e1-F1); r6 fix-only APPROVED on `516d54459`.
+
 ## Findings
 
 | ID | Severity | Found in | Description | Owner position | Status |
@@ -151,10 +180,11 @@ CODE review, integrated branch: Codex CLI `gpt-6-luna` high, round 1 on `6052f8e
 | Q6 | low | BB50 (ui.md) | On a list load failure after a search change, the route boundary shows "Gagal memuat Pelacakan PO" instead of the ui.md list text "Daftar PO gagal dimuat". After "Coba lagi" the list loads, but the typed search is dropped (no `search` in the URL). Error and retry work, so BB50 passes. Align the wording or ui.md, and keep the search on retry | FE | fixed in `d29a06ceb`, verified by BB50 (rerun 2026-11-20) |
 | Q7 | low | BB38 (first run) | A cancelled PO showed all shipped quantity as excess ("Lebih 1.000 PCS"), because net ordered becomes 0 | BE | fixed in `39528d7b7`, verified by BB52 |
 | Q8 | low | BB41 (first rerun) | a save with no change raised the revision and wrote a history row | BE | fixed in `16293bfff` (semantics in `330f571f0`, `0a1e788ef`), verified by BB41 and BB53 |
+| Q9 | high | PR #378 audit r1–r6 | Two pre-existing auth gaps: a tab could apply another account's refresh answer (s04-F1), and issued access tokens outlived revocation by up to 15 minutes (#387); plus tracking findings s01-F1, s07-F1 and test hygiene | BE, FE | fixed in A1–A14 (`7fffbfa5e`..`215b322ba`), audit r6 APPROVED; black box BBA1–BBA4 pending the user |
 
 ## Sign-off
 
-- [x] Every BB and WB row is PASS.
+- [ ] Every BB and WB row is PASS (BBA1–BBA4 pending the user black box sign-off).
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
