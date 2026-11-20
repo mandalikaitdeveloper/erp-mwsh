@@ -110,6 +110,7 @@ describe("listPermissionItems: hard take caps", () => {
     test("at most `clients` clients, ordered by code, and one warn line that names the cap and no key", async () => {
         for (const suffix of ["capc", "capa", "capb"]) await createOidcClient(suffix, {}, ["order:read"]);
         const warn = spyOn(logger, "warn");
+        warn.mockClear();
 
         const items = await listPermissionItems({ clients: 2, catalogRows: 100 });
 
@@ -125,6 +126,7 @@ describe("listPermissionItems: hard take caps", () => {
         const first = await createOidcClient("capr1", {}, ["a:read", "b:read"]);
         await createOidcClient("capr2", {}, ["a:read", "b:read"]);
         const warn = spyOn(logger, "warn");
+        warn.mockClear();
 
         const items = await listPermissionItems({ clients: 100, catalogRows: 3 });
 
@@ -139,6 +141,7 @@ describe("listPermissionItems: hard take caps", () => {
     test("under the caps: no warn line, every client and key", async () => {
         await createOidcClient("capu", {}, ["a:read"]);
         const warn = spyOn(logger, "warn");
+        warn.mockClear();
 
         const items = await listPermissionItems({ clients: 100, catalogRows: 100 });
 
