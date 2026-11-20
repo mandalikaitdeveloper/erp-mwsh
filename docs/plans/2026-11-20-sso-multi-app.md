@@ -126,9 +126,9 @@ Notes (decisions a skill template cannot show):
 - Team mode: solo
 - Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael
 - QA report: `docs/qa/2026-11-20-sso-multi-app.md` (README QA scope, change 2026-11-20: AC9b, AC25, AC36, AC37–AC55; BR6, BR18, BR21–BR30)
-- Contract SHA: `PENDING`
+- Contract SHA: `7170faf3d` (T1)
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `bf58afa6a`
+- Base commit: `6c6726829`
 - Environment per track (O3, 2026-11-20): contract (this worktree `~/orca/workspaces/ERP-FLAMBOYAN/SSO`): `.env` `flamboyan_ssomulti_contract`, `REDIS_DB` 8; `.env.test` `flamboyan_ssomulti_contract_test`, `REDIS_DB` 9. be worktree `~/orca/workspaces/ERP-FLAMBOYAN/ERP-FLAMBOYAN-ssomulti-be`: `.env` `flamboyan_ssomulti_be`, `REDIS_DB` 10; `.env.test` `flamboyan_ssomulti_be_test`, `REDIS_DB` 12. fe worktree `...-ssomulti-fe`: Vitest only. API port 3000 only in the orchestrator's O7 checks. Redis indexes checked empty (`redis-cli dbsize` = 0) and unused by any local `.env` (L105)
 
 ## GitHub
@@ -152,3 +152,5 @@ Filled by `github-tracking` after the approval.
 | 2026-11-20 | review-PLAN | r2 | codex:gpt-6-luna high | APPROVED @5739f452e, 0 open | docs/reviews/2026-11-20-sso-multi-app-plan-r2.md |
 | 2026-11-20 | start bundle | – | user | approved: module docs at 755b946bd + plan at 9a8f3a404; mode 1 | this plan |
 | 2026-11-20 | O3 probe | worker | claude:sonnet (Claude 2.1.311, Orca 1.4.265, run_a345283836ec, ctx_c075d1832df3) | pass: two commits (05fbac85d, e108bb6c8), `bun --version` 1.3.14, `pg_isready` and `redis-cli ping` ok, no file left, `worker_done` sent | throwaway worktree, removed |
+| 2026-11-20 | contract | T1 | claude:sonnet (orca, ctx_256363b02a26 phase A, ctx_6381a88ccb0c phase B) | succeeded @7170faf3d: phase A schema (validate 0); orchestrator `migrate diff` → folder 1 (no DROP); phase B: A-8 precondition, level CHECK, DRP seed folder 2, shared catalog contract, caller fixes; RED → GREEN per test group; 12 Verification commands 0. Orchestrator: both migration checksums equal `_prisma_migrations`; `bun test src/integration/client src/rbac` 144 pass; `test:migration` 278 pass; transcript scan clean. Known red until T6: 3 tests in `apps/api/src/test/integration-client/integration-client.sso.test.ts` send the removed request field | commit 7170faf3d |
+| 2026-11-20 | hand-off | T3 | orchestrator | contract SHA 7170faf3d; worktrees -be, -fe from the fork SHA (this records commit) | this plan |
