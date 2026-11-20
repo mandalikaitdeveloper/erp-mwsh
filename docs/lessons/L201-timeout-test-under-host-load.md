@@ -21,4 +21,4 @@ None yet. Candidate skill line for `backend-verify` at the next fold: check `upt
 
 ## Evidence
 
-Plan `docs/plans/2026-11-20-purchase-ready-wo-endpoint-removal.md`, ledger rows `verify final` and `rerun`. Logs `/tmp/purchase-ready-wo-removal/final.log` and `member-caps-rerun{,2,3,4}.log`: fail at load 23, 18, 16 (also after `ANALYZE`), then 18 pass, 0 fail at load 11.
+Plan `docs/plans/2026-11-20-purchase-ready-wo-endpoint-removal.md`, ledger rows `verify final` and `rerun`. Logs `/tmp/purchase-ready-wo-removal/final.log` and `member-caps-rerun{,2,3,4}.log`: the full gate failed AC19 and AC21 at load 23. File reruns failed AC19 at load 18 and AC19 at load 16. After `ANALYZE`, a rerun failed AC19 and AC21 at load 12. The last rerun gave 18 pass, 0 fail at load 11.
