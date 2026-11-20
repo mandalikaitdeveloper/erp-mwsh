@@ -122,8 +122,17 @@ Notes (only decisions a skill template cannot show):
 - QA report: `docs/qa/2026-11-20-warehouse-access-scope.md` (black box AC1–AC28, white box BR1–BR15)
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: `6057f3a06`
+- Environment per track:
+
+  | Owner | Development database | Test database | `REDIS_DB` (dev / test) | Command scope |
+  |---|---|---|---|---|
+  | contract (T4) | none | none | none | `packages/shared` tests and type checks only; no database |
+  | be | `flamboyan_whscope_be` | `flamboyan_whscope_be_test` | 9 / 11 | `bun run --cwd apps/api test src/test/{warehouse,rbac,middleware}` in the `-be` worktree |
+  | fe | none | none | none | Vitest only |
+  | orchestrator (O7 baseline) | reuses the `be` slot after that track settles | same | 9 / 11 | `backend-verify`, `frontend-verify` in the feature worktree |
+
+  API port 3000 and Vite port 3001 stay unused by the tracks: no worker runs a dev server.
 
 ## Ledger
 
@@ -139,3 +148,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN | r2 | codex:gpt-6-luna (high) | `5575914ac` | `codex exec -s read-only`, delta `171b316fd..5575914ac` | APPROVED, 0 findings | `docs/reviews/2026-11-20-warehouse-access-scope-plan-r2.md` |
 | self-review ARC | – | claude:fable | `5575914ac` | `feature-plan` checklist | pass | Every task has Owner, REQUIRED SKILL, Rules, Verification; no path in two tracks; every AC1–AC28 maps to a task (N6); every endpoint in `api.md` has a consumer; no `fe` task before T6 |
 | start bundle | – | user | `9767445ef` | – | approved | Module docs and plan approved as one set; execution mode 1; executors contract, be, fe = `claude:sonnet` (roster answers) |
+| readiness | smoke | claude:sonnet (Claude 2.1.329, Orca 1.4.266) | `6057f3a06` | `orca orchestration worker-start`, worker probe (`transports.md` §4) in `/private/tmp/warehouse-access-scope/probe` | pass | Dispatch `ctx_3691ad1a668e`: file, `bun --version` 1.3.14, `git status`, `pg_isready`, `redis-cli ping`, two commits, `worker_done`; probe worktree and branch removed |
+| readiness | env | claude:fable | `6057f3a06` | `createdb flamboyan_whscope_be`, `createdb flamboyan_whscope_be_test`; `redis-cli -n 9 dbsize` = 0, `-n 11` = 0; `bunx prisma generate`, `bun run --cwd apps/api build` in the feature worktree | 0 | `apps/api/dist/rpc.d.ts` exists |
+| contract | T4 launch | claude:sonnet | `6057f3a06` → pending | `orca orchestration worker-start` dispatch `ctx_551c1d043e70`, run `run_20b96611ee6e` | running | Spec: session scratch `specs/contract-t4.spec` |
