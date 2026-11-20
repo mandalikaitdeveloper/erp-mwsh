@@ -1286,7 +1286,7 @@ export function assertWorkOrderCommitment(state: Pick<PublishLockState, "allocat
     }
 }
 type ValidatedDraftItem = ReturnType<typeof validateDraftItems>[number];
-/** BR-1 predicate: PO lines of these RM in a reserving PO dated in the calendar month of `poDate`. */
+/** BR-1 predicate: PO lines of these RM in a reserving Work Order PO dated in the calendar month of `poDate`. A MANUAL PO never holds an RM (issue #359). */
 const activePoLineWhere = (
     rmIds: readonly string[],
     poDate: Date,
@@ -1295,6 +1295,7 @@ const activePoLineWhere = (
     rm_id: { in: [...rmIds] },
     po: {
         status: { in: [...RESERVING_PO_STATUSES] },
+        source: { not: "MANUAL" },
         po_date: {
             gte: new Date(Date.UTC(poDate.getUTCFullYear(), poDate.getUTCMonth(), 1)),
             lt: new Date(Date.UTC(poDate.getUTCFullYear(), poDate.getUTCMonth() + 1, 1)),

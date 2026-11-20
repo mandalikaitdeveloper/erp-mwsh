@@ -489,7 +489,7 @@ Penghitung nomor dokumen dikunci **sedekat mungkin dengan penulisan** agar tidak
 | Skenario bersamaan | Hasil |
 |---|---|
 | Dua user mengubah PO yang sama | Yang kedua mendapat 409 versi basi |
-| Dua user memasukkan RM sama ke PO berbasis Work Order yang berbeda di bulan yang sama | Yang kedua ditolak oleh BR-1; dua PO `MANUAL` boleh paralel untuk pembelian tambahan/urgent |
+| Dua user memasukkan RM sama ke PO berbasis Work Order yang berbeda di bulan yang sama | Yang kedua ditolak oleh BR-1; dua PO `MANUAL` boleh paralel untuk pembelian tambahan/urgent. PO `MANUAL` tidak memblokir PO berbasis Work Order untuk RM yang sama, dan Candidates tidak menampilkannya sebagai PO aktif (issue #359, keputusan user 2026-11-20) |
 | Dua user mengalokasikan Work Order yang sama sampai melebihi kuota | Yang kedua mendapat 409 overflow |
 | Retry receipt karena jaringan putus | Replay: mengembalikan receipt yang sama, tanpa efek ganda |
 | Dua tab menambah kandidat ke supplier yang sama | Diserialisasi advisory lock → satu draft, bukan dua |
