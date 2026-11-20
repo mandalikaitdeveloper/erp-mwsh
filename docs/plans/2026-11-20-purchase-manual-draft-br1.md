@@ -47,10 +47,18 @@ Modules: [purchase](../modules/purchase/README.md)
 | RED | T1 | claude:sonnet-5-5 | 3a11feef2 (this branch, tests applied from scratch) | `bun run --cwd apps/api test src/test/purchase/po/po.service.test.ts src/test/purchase/po/candidates/candidates.service.test.ts` | 1 | 162 pass, 3 fail (the 3 "issue #359" tests) |
 | GREEN | T1 | claude:sonnet-5-5 | 3a11feef2 → 2ac0b2970 | same command; `bun run --cwd apps/api typecheck` | 0 | 165 pass, 0 fail; tsc clean. no lesson |
 | security | T1 | claude:sonnet-5-5 | 2ac0b2970 → HEAD | `backend-security-review`; `bun run check:security -- --base d12bbc2e3 --head HEAD` | 0 | `docs/reviews/2026-11-20-purchase-manual-draft-br1-be-security.md`: PASS, F1 information accepted; `security-quality: PASS (7 changed files, 1 security scope(s))` |
+| check | T1 | claude:opus-5-5 | a16537666 | same two test files; `bun run --cwd apps/api typecheck`; `bun run --cwd apps/api test src/test/purchase` | 0 | coordinator rerun with exit codes: 165 pass, 0 fail; tsc exit 0; purchase folder 890 pass, 0 fail (56 files). Scratch worktree removed |
 
 ## Record
 
-Bug only: the `bug-fix` report goes here at the end.
+Bug: two MANUAL drafts hold RM X. "Tambah ke PO" of a Work Order for RM X into one of them returns 400 "RM X sudah masuk PO aktif <other draft>; hapus draft PO tersebut dulu" (issue #359). A single MANUAL draft also blocks a new Work Order draft for RM X, and Candidates names it as `active_po`.
+Root cause: `activePoLineWhere` matched lines of every reserving PO, MANUAL included; the `source !== "MANUAL"` skip covered only the saved PO — evidence: `po.service.ts:1290-1304` (before), `:1546`, `:1951`; the RED rows above.
+Fix: `activePoLineWhere` adds `source: { not: "MANUAL" }`; the guard and `findActivePoByRm` follow it. PRD BR-1 and `business-flow.md` name the case (`2ac0b2970`).
+Test: `po.service.test.ts` "issue #359: a MANUAL draft of the same RM does not block a Work Order-backed draft (BR-1)" and "issue #359: a Work Order merges into one of two MANUAL drafts of the same RM (BR-1)"; `candidates.service.test.ts` "issue #359: a MANUAL PO of this month is not the active PO of a candidate (BR-1)" — failed before (162 pass / 3 fail), pass after (165 / 0).
+Verification: affected tests 165 pass / 0 fail, exit 0; `src/test/purchase` 890 pass / 0 fail, exit 0; API typecheck exit 0; `security-quality: PASS (7 changed files, 1 security scope(s))`. The full gate follows in `branch-finish` §2.
+Security: F1 information, accepted (a MANUAL PO and a Work Order PO can share an RM in one month, by user decision 2026-11-20); no high, medium, or low finding — checked: authorization, input, SQL, integrity, N+1, OWASP rows (`docs/reviews/2026-11-20-purchase-manual-draft-br1-be-security.md`).
+Review: <pending CODE r1, codex:gpt-6-luna medium>
+Related risks: a MANUAL PO still counts as PO Open in Recommendation and Forecast RM (user decision, unchanged). The UI text at `rm-supplier-compare-dialog.tsx:275` already matches the rule.
 
 QA report: n/a — solo mode, Bug tier
 
