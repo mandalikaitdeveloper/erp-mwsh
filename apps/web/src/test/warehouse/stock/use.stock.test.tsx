@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 vi.mock("@/features/warehouse/stock/stock.service", () => ({ list: vi.fn() }));
 import * as service from "@/features/warehouse/stock/stock.service";
 import { warehouseStockQueries, WAREHOUSE_STOCK_QUERY_ROOT } from "@/features/warehouse/stock/stock.queries";
-import { useWarehouseStock } from "@/features/warehouse/stock/use.stock";
+import { useWarehouseStock, useWarehouseStockTableState } from "@/features/warehouse/stock/use.stock";
 import { currentUserAtom } from "@/features/auth/auth.store";
 
 const clients: QueryClient[] = [];
@@ -76,6 +76,23 @@ it("respects the enabled flag even with the key", async () => {
         await hook.result.current.refetch();
     });
     expect(service.list).not.toHaveBeenCalled();
+});
+
+it("table state: a filter patch resets the page to 1 and keeps the other fields", () => {
+    const { Wrapper } = setup();
+    const navigate = vi.fn();
+    const hook = renderHook(() => useWarehouseStockTableState({ ...query, page: 3, search: "abc" }, navigate), { wrapper: Wrapper });
+    act(() => hook.result.current.patch({ include_zero: true }));
+    expect(navigate).toHaveBeenCalledWith({ ...query, page: 1, search: "abc", include_zero: true });
+    expect(hook.result.current.search).toBe("abc");
+});
+
+it("table state: a sort patch keeps the page reset rule", () => {
+    const { Wrapper } = setup();
+    const navigate = vi.fn();
+    const hook = renderHook(() => useWarehouseStockTableState({ ...query, page: 2 }, navigate), { wrapper: Wrapper });
+    act(() => hook.result.current.patch({ sortBy: "total_qty", sortOrder: "desc" }));
+    expect(navigate).toHaveBeenCalledWith({ ...query, page: 1, sortBy: "total_qty", sortOrder: "desc" });
 });
 
 it("query keys isolate account, slug and every filter, under one root", () => {
