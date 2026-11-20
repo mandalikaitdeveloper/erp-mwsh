@@ -118,3 +118,4 @@ Notes:
 | review-CODE branch | r4 | codex:gpt-6-luna medium | 6a76359a8 | fix-only delta | APPROVED, 0 findings | `docs/reviews/2026-11-20-purchase-ready-wo-endpoint-removal-code-branch-r4.md` |
 | verify final | – | claude:opus-5-5 (orchestrator) | 95be46638 (be worktree slot; code equal to a0e73dfd6) | `bun run --cwd apps/api test` | 0 | 6431 pass, 0 fail, 447 files, host load 2; the other final steps of a0e73dfd6 stay valid (no code change since) |
 | sign-off | T16 | user (solo) | 586435cd5 | end stop: "Black box OK?" | Ya | QA report Result: PASS |
+| cleanup | – | claude:opus-5-5 (orchestrator) | 66a43e006 | user choice at the end stop | 0 | removed worktree `ERP-FLAMBOYAN-purchase-ready-wo-be` and branch `-be` (merged); dropped `flamboyan_purchase_ready_be` and `_test`; deleted account `qa-purchasing@flamboyan.local` (1 user, 4 refresh tokens cascaded) from dev DB `flamboyan` |
