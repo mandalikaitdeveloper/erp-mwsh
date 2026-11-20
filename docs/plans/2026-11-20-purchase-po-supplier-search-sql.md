@@ -71,4 +71,4 @@ Planner numbers (20,000 POs): mid 0.33 ms (was 3.6), selective 0.30 ms (0.28), b
 
 QA report: n/a — solo mode
 
-Lessons: L198 (LATERAL needs OFFSET 0 to keep an index probe). Follow-up: add its rule line to `backend-database/references/queries.md` on a `docs` branch. No lesson for the BLOCKED r2 attempt: a one-step slip, fixed at once; L099 covers it.
+Lessons: L199 (LATERAL needs OFFSET 0 to keep an index probe). Follow-up: add its rule line to `backend-database/references/queries.md` on a `docs` branch. No lesson for the BLOCKED r2 attempt: a one-step slip, fixed at once; L099 covers it.

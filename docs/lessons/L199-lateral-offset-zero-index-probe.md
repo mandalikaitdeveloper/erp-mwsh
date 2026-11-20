@@ -1,4 +1,4 @@
-# L198 — Fence a LATERAL index probe with OFFSET 0
+# L199 — Fence a LATERAL index probe with OFFSET 0
 
 Date: 2026-11-20 · Area: database · Source: execution · Status: active
 Keywords: lateral, offset, planner, seq scan, pull-up, matched_suppliers, hash join, purchase_orders

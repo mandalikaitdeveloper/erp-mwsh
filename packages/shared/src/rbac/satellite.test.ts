@@ -24,6 +24,7 @@ describe("registryKeysWithPrefix", () => {
         expect(registryKeysWithPrefix("drp:").sort()).toEqual([
             "drp:activity-log:clean",
             "drp:activity-log:read",
+            "drp:fg-grouping:read",
             "drp:finished-goods:read",
             "drp:integration:manage",
             "drp:integration:read",
