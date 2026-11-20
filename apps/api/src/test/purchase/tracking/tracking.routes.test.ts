@@ -531,6 +531,29 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
     });
 });
 
+describe("unsupported media type on the mutation routes", () => {
+    test("PUT production, POST shipments and PATCH shipment answer 415 for a non-JSON body", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const shipment = await seedShipment(po, { items: [{ index: 0, qty: 10 }] });
+        const targets = [
+            ["PUT", `/${po.po_slug}/items/${po.po_item_slugs[0]}/production`, productionBody()],
+            ["POST", `/${po.po_slug}/shipments`, shipmentBody(po, 10)],
+            ["PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-02-01" }],
+        ] as const;
+
+        for (const [method, path, payload] of targets) {
+            for (const contentType of ["text/plain", "application/xml"]) {
+                const response = await app.request(`${BASE}${path}`, {
+                    method,
+                    headers: { Authorization: `Bearer ${tokens.writer}`, "content-type": contentType },
+                    body: JSON.stringify(payload),
+                });
+                expect([method, contentType, response.status]).toEqual([method, contentType, 415]);
+            }
+        }
+    });
+});
+
 describe("M6 (AC17, AB5): the existing Purchase list, detail and lines carry no tracking field", () => {
     // Tracking-only property names of the tracking contract: none may appear anywhere in a standard Purchase response.
     const TRACKING_KEYS = [
