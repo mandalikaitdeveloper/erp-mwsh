@@ -8,10 +8,10 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { isValidPermissionKey } from "@erp/shared/rbac/permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponseRoleDTO } from "@erp/shared/rbac/role/role.schema";
 import { getPermissionScopes, searchPermissionScopes } from "../../permission/permission-scopes";
+import { buildPermissionMeta } from "../permission-selection";
 import { usePermissionEditor } from "../use.permission-editor";
 import { CopyRolePicker } from "./copy-role-picker";
 import { PermissionChangeSummary } from "./permission-change-summary";
@@ -37,8 +37,11 @@ export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = f
     const manageKey = PERMISSIONS.system.roleManage;
     const isRemovingOwnManage = isOwnRole && detail?.position.is_system === false && detail.permissions.includes(manageKey) && !editor.selected.has(manageKey);
     // #111 BR5: a key the actor does not hold is shown as blocked; the backend delegation rule decides on save.
-    const { has } = usePermissions();
-    const delegable = (key: string) => isValidPermissionKey(key) && has(key);
+    // The key list is the API list (static and catalog keys); the actor must hold the key too (BR29, AC52).
+    const { perms, isSuperAdmin } = usePermissions();
+    const meta = useMemo(() => buildPermissionMeta(editor.catalog), [editor.catalog]);
+    const catalogKeys = useMemo(() => new Set(editor.catalog.map((item) => item.key)), [editor.catalog]);
+    const delegable = (key: string) => catalogKeys.has(key) && (isSuperAdmin || perms.includes(key));
     const descriptions = useMemo(() => new Map(editor.catalog.map((item) => [item.key, item.description])), [editor.catalog]);
     const describe = (key: string) => descriptions.get(key) ?? key;
 
@@ -118,7 +121,7 @@ export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = f
                         <div className="flex min-h-0 flex-1 flex-col gap-4 sm:flex-row sm:overflow-hidden">
                             <PermissionNavigation scopes={matchingScopes} selected={editor.selected} activeScope={editor.activeScope} onScopeChange={editor.setActiveScope} />
                             <div className="min-h-0 min-w-0 flex-1 sm:overflow-y-auto sm:pr-1">
-                                <PermissionScopePanel scopes={visibleScopes} selected={editor.selected} onToggle={editor.toggleKey} onToggleScope={editor.toggleScope} onScopeLevel={editor.setScopeLevel} delegable={delegable} />
+                                <PermissionScopePanel scopes={visibleScopes} selected={editor.selected} onToggle={editor.toggleKey} onToggleScope={editor.toggleScope} onScopeLevel={editor.setScopeLevel} delegable={delegable} meta={meta} />
                             </div>
                         </div>
                     )}

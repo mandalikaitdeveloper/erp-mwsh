@@ -6,6 +6,9 @@ import type {
     ResponseIntegrationApiKeyCreatedDTO, ResponseIntegrationClientDTO, ResponseIntegrationClientDetailDTO,
     ResponseIntegrationSsoSecretCreatedDTO, ResponseIntegrationStockLocationOptionDTO,
 } from "@erp/shared/integration/client/client.schema";
+import type {
+    RequestSsoCatalogApplyDTO, ResponseSsoCatalogApplyDTO, ResponseSsoCatalogDTO, ResponseSsoCatalogPreviewDTO, SsoCatalogManifestDTO,
+} from "@erp/shared/integration/client/catalog/catalog.schema";
 
 const BASE = "/integration-clients";
 
@@ -36,3 +39,9 @@ export const createSsoSecret = (code: string, body: RequestIntegrationSsoSecretD
     apiFetch<ResponseIntegrationSsoSecretCreatedDTO>(`${BASE}/${code}/sso/secrets`, { method: "POST", json: body });
 export const revokeSsoSecret = (code: string, prefix: string): Promise<ResponseIntegrationClientDetailDTO> =>
     apiFetch<ResponseIntegrationClientDetailDTO>(`${BASE}/${code}/sso/secrets/${prefix}/revoke`, { method: "POST" });
+export const ssoCatalog = (code: string): Promise<ResponseSsoCatalogDTO> =>
+    apiFetch<ResponseSsoCatalogDTO>(`${BASE}/${code}/sso/catalog`);
+export const previewSsoCatalog = (code: string, manifest: SsoCatalogManifestDTO): Promise<ResponseSsoCatalogPreviewDTO> =>
+    apiFetch<ResponseSsoCatalogPreviewDTO>(`${BASE}/${code}/sso/catalog/preview`, { method: "POST", json: manifest });
+export const applySsoCatalog = (code: string, body: RequestSsoCatalogApplyDTO): Promise<ResponseSsoCatalogApplyDTO> =>
+    apiFetch<ResponseSsoCatalogApplyDTO>(`${BASE}/${code}/sso/catalog`, { method: "PUT", json: body });
