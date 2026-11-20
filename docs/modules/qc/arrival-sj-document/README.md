@@ -214,7 +214,11 @@ form and an endpoint change).
 
 Ready: 2026-11-20, user — the Definition of Ready holds (`feature-discovery` step 7).
 
-Next: SA (the `ui.md` requirements; the SA hand-off note comes after them).
+SA hand-off (2026-11-20): `ui.md` requirements written (Screen flow, Elements, Permission
+matrix). Self-review: every BR has an AC, every rejecting rule has a negative case, every
+`Elements` row names its data, no empty matrix cell. Open questions for ARC: none.
+
+Next: ARC.
 
 ## Open questions
 

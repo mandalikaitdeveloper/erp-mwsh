@@ -1,0 +1,148 @@
+# Plan: arrival with Surat Jalan document
+
+Date: 2026-11-20 · Branch: `feature/purchase-arrival-sj-upload` (flow §2.0) · Tier: Full
+Modules: [qc — arrival-sj-document](../modules/qc/arrival-sj-document/README.md)
+
+## Change brief
+
+`Catat Kedatangan` saves an arrival (`QCIncoming`) without a file today. This change makes at
+least one Surat Jalan file part of the create request, adds a document type to arrival
+attachments, and fills `Qty SJ` from `Dapat dicatat`.
+
+- Rules and examples: [README](../modules/qc/arrival-sj-document/README.md) → BR1–BR9, AC1–AC15, AB1–AB6.
+- Screens: [ui.md](../modules/qc/arrival-sj-document/ui.md). Endpoints: [api.md](../modules/qc/arrival-sj-document/api.md).
+- Data: [data.md](../modules/qc/arrival-sj-document/data.md). Flows: [flow.md](../modules/qc/arrival-sj-document/flow.md).
+- Breaking contract change (H06): `POST /api/app/qc/incoming` takes multipart only. One consumer,
+  updated in the `fe` track.
+- Non-goals: the moment the PO open quantity falls; the receive, count, decision, issue, and
+  handover flows; a mandatory Packing List; OCR; a document type for Issue and Handover.
+- No new permission key.
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA (`docs/team.md` → Hand-offs). Mode
+`solo`: Mikael holds every position.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael | T1–T3 | Ready stop passed (2026-11-20); SA hand-off note with the self-review | ARC (Mikael) |
+| ARC | Mikael | T4–T6, T18–T19 | Start bundle approved, `self-review ARC` row, contract SHA with the `packages/shared` gate green. Records: module docs `implemented`, PRD row, Postman | BE (Mikael), FE (Mikael); after T18: QA (Mikael) |
+| BE | Mikael | T7–T11 | `be` tasks in the ledger, affected tests and API type check green, security evidence file, track merged into the branch | ARC (Mikael) for records |
+| FE | Mikael | T12–T17 | `fe` tasks in the ledger, affected tests and web type check green, security evidence file, track merged into the branch | ARC (Mikael) for records |
+| QA | Mikael | T20–T23 | CODE branch review `APPROVED`, QA report PASS or PENDING (user black box sign-off), no open high or medium finding | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in
+`branch-finish` §2 (flow §1 principle 8). It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/qc/arrival-sj-document/README.md` (BR, AC, abuse cases), `ui.md` (Screen flow, Elements) | `feature-discovery`, `module-documentation` | – | Ready stop recorded (done before this plan) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR has an AC, every rejecting rule has a negative case, every screen element names its source | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note in the README `## Ready`; next ARC (Mikael) | T2 |
+| T4 | contract | ARC | migration, shared contract | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_qc_arrival_sj_document/migration.sql`, `apps/api/src/test/migration/qc-arrival-sj-document.migration.test.ts`, `packages/shared/src/enums.ts`, `packages/shared/src/qc/attachment/attachment.schema.ts`, `packages/shared/src/qc/attachment/attachment.schema.test.ts`, `packages/shared/src/qc/incoming/incoming.schema.ts`, `packages/shared/src/qc/incoming/incoming.schema.test.ts`, `apps/web/src/test/qc/qc.fixtures.ts` (see N1) | `file-upload`, `backend-database`, `backend-module` | D01, D11, D13, H01, H06, H07, S11 | One contract-lock commit (L111). Two phases (`orchestrator` O4): schema edit, then `migrate dev --create-only` by the main session, then the worker adds the CHECK and the constraint trigger (see N2) and reviews the SQL. Then from `apps/api`: `env DATABASE_URL=<contract dev db> bunx prisma migrate deploy`, the same with `migrate status`, `bunx prisma generate`, `env DATABASE_URL=<contract test db> bunx prisma migrate deploy`, `bun run test:migration` (the new migration test fails first). Then `cd packages/shared && bun test src/qc` (fails first), `bun run --cwd packages/shared gate`, `bun run check:parity`, `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist, every endpoint has a consumer | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA in `Execution Context`; next BE and FE (Mikael) | T4, T5 |
+| T7 | be | BE | service | `apps/api/src/modules/application/qc/internal/qc.shared.ts` (`toQcAttachment`), `apps/api/src/modules/application/qc/attachment/attachment.schema.ts`, `attachment.service.ts`, `attachment.controller.ts`, `attachment.route.ts`, `apps/api/src/test/qc/attachment/attachment.service.test.ts`, `attachment.routes.test.ts`, `apps/api/src/test/qc/qc.fixture.ts` | `file-upload`, `backend-endpoint`, `backend-testing` | A04, D03, D12, D14, S05, S13, S19, T01, T02, T07, T11 | `bun run --cwd apps/api test src/test/qc/attachment/` (fails first): AC6, AC10–AC13, AB3–AB6, upload refused on `CANCELLED` | T6 |
+| T8 | be | BE | service | `apps/api/src/modules/application/qc/incoming/incoming.schema.ts`, `incoming.service.ts` (`create`), `apps/api/src/test/qc/incoming/incoming.fixture.ts`, `apps/api/src/test/qc/qc-flow.fixture.ts`, `apps/api/src/test/qc/incoming/incoming.service.test.ts`; the callers of `incomingService.create` listed in N3 | `file-upload`, `backend-endpoint`, `backend-database`, `backend-testing` | A04, A05, D03, D13, D14, S11, S19, T01, T07, T08, T11 | `bun run --cwd apps/api test src/test/qc/incoming/incoming.service.test.ts` (fails first): AC1–AC5, AC14, AC15, AB1, AB2. Then `bun run --cwd apps/api test src/test/qc/ src/test/purchase/po/po.cancel-incoming.test.ts src/test/purchase/receipt/receipt.routes.test.ts src/test/warehouse/warehouse.service.test.ts src/test/forecast/rm/anchor-group/anchor-group.qc.test.ts` | T7 |
+| T9 | be | BE | endpoint | `apps/api/src/modules/application/qc/incoming/incoming.route.ts`, `incoming.controller.ts`, `apps/api/src/test/qc/incoming/incoming.routes.test.ts` | `file-upload`, `backend-endpoint`, `backend-auth`, `backend-testing` | A01, H05, S01, S02, S06, S22, T02 | `bun run --cwd apps/api test src/test/qc/incoming/incoming.routes.test.ts` (fails first): 401, 403, 201 multipart, 400 without `sj_files`, 400 on a sixth file, 413 over the body limit, 400 on a JSON body. Then `bun run --cwd apps/api typecheck` | T8 |
+| T10 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; evidence file `docs/reviews/2026-11-20-arrival-sj-document-be-security.md`; ledger row `self-review BE` | T9 |
+| T11 | be | BE | hand-off | – | none (hand-off) | – | Track branch `feature/purchase-arrival-sj-upload-be` settled; CODE track review `APPROVED`; next ARC (Mikael) for records | T10 |
+| T12 | fe | FE | api-client | `apps/web/src/features/qc/attachment/attachment.service.ts`, `use.attachment.ts`, `qc-attachment-files.ts`, `apps/web/src/features/qc/components/qc-labels.ts` (document type labels), `apps/web/src/test/qc/attachment/qc-attachment-files.test.ts`, `attachment.service.test.ts`, `use.attachment.test.tsx` | `file-upload`, `frontend-api-client`, `frontend-testing` | FA02, FD02, FT02, FU07, FQ01, FQ03, FQ07 | `bun run --cwd apps/web test:logic src/test/qc/attachment` (fails first): the upload sends `document_type`; the label map covers the three values | T6 |
+| T13 | fe | FE | api-client | `apps/web/src/features/qc/incoming/incoming.service.ts` (`create` as `FormData`), `use.incoming.ts`, `incoming-forms.ts` (default `sj_qty`, file limits), `apps/web/src/test/qc/incoming/incoming.service.test.ts`, `use.incoming.test.tsx`, `apps/web/src/test/qc/incoming/incoming-forms.test.ts` | `file-upload`, `frontend-api-client`, `frontend-testing` | FA02, FD02, FD05, FS10, FQ01, FQ07 | `bun run --cwd apps/web test:logic src/test/qc/incoming` (fails first): exact multipart call, one key per payload, a new key when a file is chosen again (N5), AC7 default quantity 40 | T12 |
+| T14 | fe | FE | form | `apps/web/src/features/qc/incoming/components/incoming-create-dialog.tsx`, `apps/web/src/features/qc/incoming/components/incoming-create-files.tsx` (new, two file areas), `apps/web/src/test/qc/incoming/incoming-create-dialog.test.tsx`, `apps/web/src/test/purchase/po/components/po-detail.test.tsx` | `file-upload`, `frontend-design`, `frontend-forms`, `frontend-ui`, `frontend-testing` | FF01, FF05, FF06, FU01, FU08, FU10, FA08, FQ02, DS-N01–N04 | `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-create-dialog.test.tsx src/test/purchase/po/components/po-detail.test.tsx` (fails first): AC2 message, AC7–AC9, sixth file refused, total over 100 MB refused. `visual: Catat Kedatangan dialog idle, file chosen, invalid, saving` | T13 |
+| T15 | fe | FE | ui | `apps/web/src/features/qc/attachment/components/attachment-list.tsx`, `attachment-upload-dialog.tsx`, `attachment-delete-dialog.tsx`, `apps/web/src/features/qc/incoming/components/incoming-detail.tsx`, `apps/web/src/test/qc/attachment/attachment-dialogs.test.tsx` | `file-upload`, `frontend-design`, `frontend-forms`, `frontend-ui`, `frontend-auth`, `frontend-testing` | FF06, FF08, FS01, FU01, FU07, FU08, FQ02, FQ04 | `bun run --cwd apps/web test:ui src/test/qc/attachment` (fails first): type column, `Tipe dokumen` only for `INCOMING`, `Hapus` hidden after the receive, `Hapus` disabled on the last Surat Jalan row. `visual: section Lampiran before and after the receive` | T14 |
+| T16 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and `bun run --cwd apps/web typecheck` green; `bun run check:parity`; evidence file `docs/reviews/2026-11-20-arrival-sj-document-fe-security.md`; ledger row `self-review FE` | T15 |
+| T17 | fe | FE | hand-off | – | none (hand-off) | – | Track branch `feature/purchase-arrival-sj-upload-fe` settled; CODE track review `APPROVED`; next ARC (Mikael) for records | T16 |
+| T18 | docs | ARC | docs | `docs/modules/qc/arrival-sj-document/`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | Links resolve; status `implemented`; `bun run --cwd apps/api postman:validate`; committed before the CODE branch review | T11, T17 |
+| T19 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA (Mikael) | T18 |
+| T20 | qa | QA | black box | `docs/qa/2026-11-20-arrival-sj-document.md` → Black box | `frontend-testing`, `backend-testing` | – | Per `docs/qa/README.md` → Black box testing: one BB case per AC1–AC15, with the permission cases of the `ui.md` matrix | T19 |
+| T21 | qa | QA | white box | `docs/qa/2026-11-20-arrival-sj-document.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | Per `docs/qa/README.md` → White box testing: one WB row per BR1–BR9 with `path:line` and its test; both security evidence files PASS; CODE branch review `APPROVED` | T19 |
+| T22 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: every AC has a BB case, every BR has a WB row, every finding has a status | T20, T21 |
+| T23 | qa | QA | hand-off | `docs/qa/2026-11-20-arrival-sj-document.md` → Sign-off | none (hand-off) | – | Result PASS or PENDING (user black box sign-off), then `branch-finish`, end stop to the user | T22 |
+
+Notes (only decisions a skill template cannot show):
+
+- N1: The lock makes `document_type` required in the attachment response schema. The literal
+  in `apps/web/src/test/qc/qc.fixtures.ts` then fails the web type check, so its fix is part of
+  the lock (L115, solo mode). `toQcAttachment` builds its object for `Schema.parse`, so the API
+  type check stays green; T7 adds the field, and the API tests are red between T4 and T7.
+- N2: Prisma cannot express the CHECK or the constraint trigger. The worker adds both to the
+  created `migration.sql` by hand, with the names from `data.md` → Data rules. Precedent:
+  `apps/api/prisma/migrations/20261112090000_fg_rm_pair_invariant/migration.sql`. The trigger is
+  `DEFERRABLE INITIALLY DEFERRED`, so the create can insert the arrival before its attachments.
+- N3: `create` writes to storage after this change. `createInput`
+  (`apps/api/src/test/qc/incoming/incoming.fixture.ts:113`) supplies one small valid PDF as the
+  default Surat Jalan file, and the fixture module fakes `putObject` and `deleteObject` of
+  `src/lib/s3.ts` with `spyOn`. The 22 test files that call `incomingService.create` then need
+  no S3. Files outside `apps/api/src/test/qc/` that `be` may edit for this reason only:
+  `apps/api/src/test/purchase/po/po.cancel-incoming.test.ts`,
+  `apps/api/src/test/purchase/receipt/receipt.routes.test.ts`,
+  `apps/api/src/test/warehouse/warehouse.service.test.ts`,
+  `apps/api/src/test/forecast/rm/anchor-group/anchor-group.qc.test.ts`.
+- N4: The document type labels go into the present labels file
+  `apps/web/src/features/qc/components/qc-labels.ts`, typed by the shared enum DTO (FU07).
+- N5: `useQCMutation` tells files apart by name, size, type, and last change
+  (`apps/web/src/features/qc/incoming/qc-mutation.ts:28`). The dialog adds a random selection id
+  per chosen file to the mutation variables (`ui.md` → `Catat Kedatangan` dialog). The service
+  drops the id before it builds the `FormData`.
+- N6: Lock order in `create` and in the attachment guards stays the documented one: PO, then
+  Incoming, then documents (`qc.shared.ts:264`).
+- N7: A 429 case is QA black box only; `rateLimiter` skips under `NODE_ENV=test` (L190).
+
+### AC and BR coverage
+
+| Rows | Task |
+|---|---|
+| AC1–AC5, AC14, AC15; BR1, BR2, BR8, BR9; AB1, AB2 | T8, T9 |
+| AC6, AC10–AC13; BR3, BR6, BR7; AB3–AB6 | T7 |
+| AC7–AC9; BR4, BR5 | T13, T14 |
+| AC5, AC10–AC13 on the screen | T15 |
+| Trigger and CHECK of `data.md` (D13) | T4 |
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | `claude:sonnet` (Main executor) | `feature/purchase-arrival-sj-upload` | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `apps/api/src/test/migration/qc-arrival-sj-document.migration.test.ts`, `packages/shared/src/qc/attachment/`, `packages/shared/src/qc/incoming/`, `packages/shared/src/enums.ts`, `apps/web/src/test/qc/qc.fixtures.ts` (N1, lock only) | `apps/api/src/modules/`, `apps/web/src/features/`, `apps/web/src/app/` |
+| be | `claude:sonnet` (Main executor) | `feature/purchase-arrival-sj-upload-be` | `apps/api/src/modules/application/qc/`, `apps/api/src/test/qc/`, the four test files of N3. After the lock: the contract paths above, through a new contract SHA only | `apps/web/`, `apps/api/src/lib/`, `apps/api/src/modules/application/purchase/` |
+| fe | `claude:sonnet` | `feature/purchase-arrival-sj-upload-fe` | `apps/web/src/features/qc/`, `apps/web/src/test/qc/` (after the lock, `qc.fixtures.ts` included), `apps/web/src/test/purchase/po/components/po-detail.test.tsx` | `apps/api/`, `packages/`, `apps/web/src/features/purchase/`, `apps/web/src/components/ui/`, `apps/web/src/lib/` |
+| docs | orchestrator (`claude:fable`) | `feature/purchase-arrival-sj-upload`, after the tracks merge | `docs/modules/qc/arrival-sj-document/`, `docs/prd/README.md`, the Postman collection, the plan's ledger, `docs/reviews/`, `docs/lessons/` | `apps/*/src/`, `packages/` |
+| qa | QA session (Mikael) | `feature/purchase-arrival-sj-upload`, after the records commit | `docs/qa/2026-11-20-arrival-sj-document.md`, its review records in `docs/reviews/`, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+No task touches a §6.3 wiring file: no new route file, no `app.routes.ts` change, no new
+permission key, and no `routeTree.gen.ts` change. `apps/web/src/features/purchase/po/components/po-detail.tsx`
+keeps its present props to `IncomingCreateDialog`, so `fe` does not edit it.
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca`
+- Orchestrator: `claude:fable` (this session)
+- Doc author: `claude:fable` (this session)
+- Doc reviewer: `codex:gpt-6-luna`, effort `high`
+- Main executor (contract; solo: also runs `be`): `claude:sonnet`
+- Parallel executors: `be = claude:sonnet` (the Main executor, user answer "contract + be"); `fe = claude:sonnet`
+- Code reviewer: `codex:gpt-6-luna`, effort `high`
+- Review cap: 5 per stage
+- Finish: stop before push
+- GitHub tracking: `no`
+- Team mode: `solo`
+- Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
+- QA report: `docs/qa/2026-11-20-arrival-sj-document.md` (black box AC1–AC15, white box BR1–BR9)
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3 creates `flamboyan_arrival_sj_contract`, `flamboyan_arrival_sj_contract_test`, `flamboyan_arrival_sj_be`, `flamboyan_arrival_sj_be_test`; `fe` runs Vitest only)
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:fable | – → 7c1b6d882 | Definition of Ready (`feature-discovery/references/coverage.md` §4) | pass | 9 BR, 15 AC, each rejecting rule has a negative case (AC2, AC3, AC4, AC6, AC11, AC12, AC15); every `Elements` row names its data |
+| review-DESIGN | 1 | codex:gpt-6-luna (high) | 90f4a19f0 | `codex exec -s read-only` | REVISE, 5 medium | `docs/reviews/2026-11-20-arrival-sj-document-design-r1.md` |
+| review-DESIGN | 2 | codex:gpt-6-luna (high) | d9674816e | `codex exec -s read-only` | REVISE, 2 medium | `docs/reviews/2026-11-20-arrival-sj-document-design-r2.md` |
+| review-DESIGN | 3 | codex:gpt-6-luna (high) | c0438e062 | `codex exec -s read-only` | REVISE, 1 medium | `docs/reviews/2026-11-20-arrival-sj-document-design-r3.md` |
+| review-DESIGN | 4 | codex:gpt-6-luna (high) | a41d4047f | `codex exec -s read-only` | APPROVED, 0 open | `docs/reviews/2026-11-20-arrival-sj-document-design-r4.md` |
+| self-review ARC | – | claude:fable | a41d4047f → this commit | `feature-plan` checklist | pass | Every task has Owner, skill, rules, Verification; no two tracks share a path; every AC and BR maps to a task (table above); each of the 4 touched endpoints has a consumer in `ui.md` |
