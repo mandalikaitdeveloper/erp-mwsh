@@ -422,8 +422,8 @@ Required: this change touches permissions and authentication. Rows are drafts un
 | C2 | Actors, permissions, scope | Clear | Q2, Q3, Q10, Q14 (user); `permissions.ts:7-8,240`; 2026-11-20: Q23, Q34, A-6 |
 | C3 | Scope and non-goals | Clear | Q4, Q5 (user); 2026-11-20: Q24, Q25, Q26, Q34 |
 | C4 | Rules and examples | Clear | BR1–BR30, AC1–AC55 |
-| C5 | Data, lifecycle, delete strategy | Clear | Q10: app = integration client (never hard-deleted); 2026-11-20: catalog key active or retired, never deleted (Q29); `Role.permissions` untouched by the migration (Q30); store shape in design |
-| C6 | States and transitions | Clear | integration client `ACTIVE | SUSPENDED` (existing) + SSO on/off (BR16); catalog key `active ↔ retired` by upload only (BR26); access key set once (BR6) |
+| C5 | Data, lifecycle, delete strategy | Clear | Q10: app = integration client (never hard-deleted); 2026-11-20: catalog key active, retired while a Jabatan holds it, or removed when no Jabatan holds it (Q29, Q35, BR26); `Role.permissions` untouched by the migration (Q30); store shape in design |
+| C6 | States and transitions | Clear | integration client `ACTIVE | SUSPENDED` (existing) + SSO on/off (BR16); catalog key by upload only: `active → retired` (held), `active → removed` and `retired → removed` (not held), `retired → active` (listed again) (BR26, Q35); access key set once (BR6) |
 | C7 | UX flow and list mode | Clear | Q7, Q10 (existing). 2026-11-20: screens = the SSO dialog of the integration client (upload the file, see active and retired keys, a refused file shows one error message with the reason) and the Hak Akses editor (one group per app, BR29); no new list screen, so no list mode; layout in `ui.md` |
 | C8 | Edge, failure, and abuse cases | Clear | AB1–AB17; Q11: ERP downtime accepted; Q32: retire ends no session |
 | C9 | Integrations and background work | Clear | Q5, Q8 (user); 2026-11-20: no new Integration API endpoint and no new job (Q34); BR21 job reused |
