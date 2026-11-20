@@ -232,3 +232,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L202 | 2026-11-20 | docs | In `data.md`, name the database constraint of each new invariant. Scope it with a flag column for old rows. | design, invariant, D13, constraint, trigger, data.md, service rule | active |
 | L203 | 2026-11-20 | docs | Before the design commit, grep each permission key and status name in the module folder. Make every hit agree. | design, permission matrix, status, CANCELLED, planned, implemented, ui.md, flow.md | active |
 | L204 | 2026-11-20 | backend | For a multi-file endpoint, write the file count, per-file limit, total limit, and `bodyLimit` in `api.md`. | multipart, bodyLimit, S06, S22, upload, files, total size, api.md | active |
+| L205 | 2026-11-20 | docs | When a design cites a rule ID, read the rule row and cover each of its clauses. | design, rule id, FS10, idempotency key, payload change, clause, ui.md | active |

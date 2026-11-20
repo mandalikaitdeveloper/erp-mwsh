@@ -113,7 +113,7 @@ Out of scope:
 | BR6 | Before the receive, a file can be added, or deleted with a reason. A delete that leaves no active Surat Jalan file is refused. | User, Q6 | service | planned |
 | BR7 | After the receive, a file can be added only. A delete is refused. | User, Q6; rule S13 | service | planned |
 | BR8 | An arrival does not change the PO open quantity. The receive changes it. | User, Q5; `incoming.service.ts:811` | service (unchanged) | implemented |
-| BR9 | A file follows the existing limits: PDF, JPEG, PNG, or WebP; 50 MB; 30 active files per arrival. One save holds at most 5 files and 100 MB in total. | `term-document.schema.ts:7-8` | service | implemented |
+| BR9 | A file follows the existing limits: PDF, JPEG, PNG, or WebP; 50 MB; 30 active files per arrival. One save holds at most 5 files and 100 MB in total. | `term-document.schema.ts:7-8`; user, D2; ASSUMPTION A5 | service | planned (the per-file and per-arrival limits are implemented on the upload) |
 
 ## Acceptance criteria
 

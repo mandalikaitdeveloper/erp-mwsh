@@ -62,8 +62,11 @@ Rules of the dialog:
   message of `Forms`.
 - A file over 50 MB or of another type is refused when it is chosen, before the request. A
   file that brings the total over 100 MB is refused the same way.
-- The dialog makes one `idempotency_key` when it opens and sends it with every retry of that
-  open dialog (FS10). A new open makes a new key.
+- The `idempotency_key` follows FS10 through the present `useQCMutation`
+  (`apps/web/src/features/qc/incoming/qc-mutation.ts`): one key per dialog open, the same key
+  for a retry of the same payload, a new key when the payload changes, and a reset after
+  success. The chosen files are part of the payload: a file added, removed, or replaced makes a
+  new key.
 - The item row labels become `Sisa supplier`, `Kedatangan aktif`, and `Dapat dicatat`. A help
   line states: `Sisa PO baru berkurang saat QC Terima Fisik.`
 - A reload after a 409 keeps each typed `Qty SJ` on its item, as today. A new row starts at its
