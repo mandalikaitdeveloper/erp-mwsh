@@ -11,7 +11,6 @@ import { FGSheetSyncJobSchema } from "./sheet.schema.js";
 import { FG_SHEET_HEADERS } from "../import/import.schema.js";
 
 import type {
-    FGSheetSyncJobDTO,
     FGSheetRecordSyncJobDTO,
     ResponseEnqueueFGSheetSyncDTO,
     ResponseResyncFailedFGSheetDTO,

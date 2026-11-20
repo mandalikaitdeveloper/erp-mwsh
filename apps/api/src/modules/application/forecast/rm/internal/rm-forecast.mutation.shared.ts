@@ -488,7 +488,7 @@ export type TotalNeedHorizonRmRequest = Required<
 export const upsertTotalNeedHorizonRm = async (
     db: ForecastRmMutationDb,
     body: TotalNeedHorizonRmRequest,
-    actorEmail: string,
+    _actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> => {
     const rm = await db.rawMaterial.findFirst({
         where: { slug: body.rm_slug, deleted_at: null },

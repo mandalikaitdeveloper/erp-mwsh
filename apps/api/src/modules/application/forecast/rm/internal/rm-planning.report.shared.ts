@@ -9,7 +9,6 @@ import { getForecastRm } from "./rm-forecast.read.shared.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 
 const REPORT_MAX_ROWS = 50_000;
-const REPORT_PAGE_SIZE = 500;
 
 export const DEFAULT_RM_PLANNING_COLUMNS: RmPlanningColumnDTO[] = [
     "rm_code", "rm_name", "supplier_group", "source", "forecast-values",

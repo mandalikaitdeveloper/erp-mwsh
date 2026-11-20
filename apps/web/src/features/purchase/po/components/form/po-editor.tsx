@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSetAtom } from "jotai";
@@ -21,7 +21,7 @@ import { PurchaseOrderFormSchema, type PurchaseOrderFormValues } from "./po.form
 import { destinationWarehouseOptions, linesAllPaired, withInactiveDestination } from "./po-destination";
 import { toPurchaseOrderRequest } from "./po-form-payload";
 import { purchaseOrderFormPath } from "./po-form-path";
-import { answeredByChoice, incompleteKeyMessage, incompleteKeyToFormPath, parseIncompleteKeys } from "@/features/purchase/po/po-incomplete";
+import { incompleteKeyMessage, parseIncompleteKeys } from "@/features/purchase/po/po-incomplete";
 import { buildDefaultValues, defaultLine } from "./po-editor-defaults";
 import { useSupplierCurrencySync } from "./use-supplier-currency-sync";
 import { PoLineEditor } from "./po-line-editor";
@@ -44,6 +44,7 @@ import { useStaleDraftReload } from "./use-stale-draft-reload";
 import { formSubtotal } from "./po-form-subtotal";
 import { WIZARD_STEP_FIELDS, nextWizardStep, previousWizardStep, wizardStepForIncompleteKey, wizardStepForPath, type PurchaseOrderWizardStep } from "./po-wizard-steps";
 import { useClearWarehouseError } from "./use-clear-warehouse-error";
+import { useIncompleteKeys } from "./use-incomplete-keys";
 import { useSupplierRmSubmitGuard } from "./use-supplier-rm-submit-guard";
 import { type PurchaseOrderCategory } from "../../po-permissions";
 
@@ -73,9 +74,6 @@ export function PurchaseOrderEditor({
     const setError = useSetAtom(errorAtom);
     const setNotification = useSetAtom(notificationAtom);
     const [conflict, setConflict] = useState(false);
-    // Gate keys without a field of their own (vat, charges, unknown). The messages shown are these minus the keys the
-    // current choices already answer, derived at render so a switch clears its own message (whole-branch w6b F1).
-    const [incompleteKeys, setIncompleteKeys] = useState<string[]>([]);
     // Authoritative `expected_version` for the next mutation. Starts from the
     // `initial` prop but is bumped after a 409 reload so a resubmit does not
     // immediately go stale again with the prop's original value.
@@ -143,11 +141,6 @@ export function PurchaseOrderEditor({
     const applyCorrection = useMemo(() => itemPatchSetter(form.setValue), [form.setValue]);
     const watchedCharges = useWatch({ control: form.control, name: "charges" }) ?? [];
     const chargeCategories = useChargeCategorySelector();
-    const watchedNoCharges = useWatch({ control: form.control, name: "no_additional_charges" }) === true;
-    const watchedVatExempt = useWatch({ control: form.control, name: "vat_exempt" }) === true;
-    const incompleteNotes = [...new Set(incompleteKeys
-        .filter((key) => !answeredByChoice(key, { noAdditionalCharges: watchedNoCharges, vatExempt: watchedVatExempt }, watchedCharges))
-        .map((key) => incompleteKeyMessage(key)))];
     const foreignRateUnavailable = isForeignCurrency && !ratesLoading && (!hasMasterRate || Boolean(ratesError));
     const rateText = useWatch({ control: form.control, name: "exchange_rate" });
     const negotiatedRate = isForeignCurrency && rateText !== undefined && rateText !== "" && Number(rateText) > 0 ? Number(rateText) : undefined;
@@ -240,28 +233,10 @@ export function PurchaseOrderEditor({
         }
     };
 
-    // Gate keys name an item by slug, never by index: the detail, the gate, and the form can order items differently (AC35).
-    const markIncomplete = useCallback((keys: readonly string[]) => {
-        const items = form.getValues("items");
-        const withoutField: string[] = [];
-        for (const key of keys) {
-            const path = incompleteKeyToFormPath(key, items);
-            const formPath = path === null ? null : purchaseOrderFormPath(path);
-            if (formPath) form.setError(formPath, { type: "server", message: incompleteKeyMessage(key, { destinationWarehouseChosen: Boolean(form.getValues("destination_warehouse_slug")) }) });
-            else withoutField.push(key);
-        }
-        // Keys without a field of their own (vat, charges, unknown) still reach the user as a form message (s1-F4).
-        setIncompleteKeys([...new Set(withoutField)]);
-    }, [form]);
     const rejectedWarehouse = initial?.destination_warehouse && (initial.completeness_missing ?? []).includes("destination_warehouse")
         ? { slug: initial.destination_warehouse.slug, message: incompleteKeyMessage("destination_warehouse", { destinationWarehouseChosen: true }) } : null;
     useClearWarehouseError(form, rejectedWarehouse);
-    const missingKey = (initial?.completeness_missing ?? []).join("|");
-    useEffect(() => {
-        // The messages follow the server list: a reload that brings a complete PO empties it and clears them (w6b F1).
-        if (missingKey) markIncomplete(missingKey.split("|"));
-        else setIncompleteKeys([]);
-    }, [missingKey, markIncomplete]);
+    const { incompleteNotes, markIncomplete } = useIncompleteKeys(form, initial?.completeness_missing, watchedCharges);
 
     useEffect(() => {
         if (section === "charges") {
