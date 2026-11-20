@@ -57,5 +57,5 @@ Test: `a user without the settings permission sees the saved mode read-only, wit
 Verification: `bun run --cwd apps/web test:ui src/test/purchase/po/settings/approval-policy-page.test.tsx` → 18 passed; `bun run --cwd apps/web typecheck` → exit 0 (after `bunx prisma generate` in `apps/api`, a fresh worktree needs it); `bun run check:security` → `security-quality: PASS (4 changed files, 1 security scope(s))` (commit e5fb07599). The full gate follows in `branch-finish` §2.
 Security: none — checked: three permission layers use one key (route guard, `<Can>`, backend `requirePerm` at `settings.route.ts:19`); no new request, storage, redirect, or HTML. Evidence: `docs/reviews/2026-11-20-pengaturan-system-gate-terapkan-fe-security.md`.
 Review: PENDING (codex:gpt-6-luna medium)
-Related risks: the sidebar entry for `/system-settings` was not changed; this plan did not re-check it.
+Related risks: none found — the sidebar entry already uses `PERMISSIONS.system.settingsManage` (`sidebar.config.ts:576`).
 Lessons: none — one-step slips only (the scratch patch imported `AuthUser` from the wrong module; fixed in the test file)
