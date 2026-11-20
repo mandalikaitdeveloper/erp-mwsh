@@ -13,7 +13,7 @@ The plan note named one dialog. `useQCMutation` has other file callers.
 
 ## Rule
 
-When a plan note fixes a gap of a shared hook, run `codegraph callers` on the hook and list every caller.
+When a plan note fixes a shared hook gap, run `codegraph callers` on the hook. List every caller.
 
 ## Guard
 
