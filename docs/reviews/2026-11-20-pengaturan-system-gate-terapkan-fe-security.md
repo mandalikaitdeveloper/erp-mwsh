@@ -15,8 +15,8 @@ Entry points reviewed: 1
 - The read-only fallback shows the saved mode and one line of text. It sends no request.
 
 ### Coverage (owasp.md)
-- Idempotency: n/a: no mutation added or changed; the form code is unchanged.
-- Race conditions: n/a: the server keeps the revision check (409).
+- Idempotency: n/a: this endpoint takes no `idempotency_key`, and the change adds no mutation; the form code is unchanged.
+- Race conditions: not found: the change does not touch the mutation; the server revision check and its 409 answer stay in force.
 - N+1: not found: no new API call.
 - A01 Access control / API1 / API5 / API7: not found: this change adds the missing `<Can>` layer. The backend `requirePerm` stays the boundary.
 - A02 Misconfiguration / API8: n/a: no config, env, or header change.
