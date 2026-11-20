@@ -41,8 +41,25 @@ Modules: [purchase](../modules/purchase/README.md)
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| RED | T1 | claude:opus-5-5 | 8aceb5d28 → (uncommitted) | `bun run --cwd apps/web test:ui src/test/purchase/po/components/po-list-page.test.tsx` | 1 | 4 failed, 43 passed: no `PurchaseOrderCandidatesCard` on the page |
+| RED | T1 | claude:opus-5-5 | 8aceb5d28 → (uncommitted) | `bun run --cwd apps/web test:logic src/test/purchase/po/po-list-tabs.test.ts` | 1 | 2 failed, 14 passed: `workOrderPeriod` missing |
+| GREEN | T1 | claude:opus-5-5 | 8aceb5d28 → 273925022 | `test:ui src/test/purchase src/test/forecast/rm`; `test:logic src/test/purchase src/test/forecast/rm`; `bun run --cwd apps/web check` | 0 | UI 73 files, 827 tests; logic 88 files, 778 tests; check 0 error, 3 warn |
+| security | T1 | claude:opus-5-5 | 273925022 → c209be8e4 | `bun run check:security -- --base 6f96ef7b4 --head HEAD` | 0 | `security-quality: PASS (9 changed files, 1 security scope(s))`, same line on rerun |
+| probe | – | codex:gpt-6-luna 0.169.0 | – | reviewer probe (`transports.md` §4), scratch worktree | 0 | write and `git log --output` refused, no file left |
+
+Note: T1 also touched `po-list-tabs.ts`, `ready-work-order-section.tsx`, and `po-list-tabs.test.ts`. The period rule moved to `workOrderPeriod` at its second use (DRY), so both WO lists read one helper.
 
 ## Record
+
+Bug: `/purchase/po`, tab "Draf & WO", Nov 2026 shows no WO while Forecast RM has 163 WOs (all DRAFT); Purchase offers no WO correction and no WO print.
+Root cause: T13 (`44834e489`) removed `<PurchaseOrderCandidatesCard>` from the page (`git show 44834e489^:apps/web/src/features/purchase/po/components/index.tsx:183-190`); "WO Siap Dibeli" lists APPROVED WOs only (`apps/api/src/modules/application/purchase/po/candidates/ready.service.ts:47`) — evidence: production dump probe, `GET /purchase/po/candidates/{bucket}` 13 / 62 / 88 rows, `GET /purchase/po/candidates/ready` total 0.
+Fix: one `PurchaseOrderCandidatesCard` per category in scope above "WO Siap Dibeli", period from `workOrderPeriod` (`wo_month`/`wo_year` or the business month), card title names the category, subtitle names DRAFT WOs; `flow-simplify/ui.md` row and user decision (273925022)
+Test: `po-list-page.test.tsx` → "Kebutuhan dari WO: …" (4 tests) and `po-list-tabs.test.ts` → "workOrderPeriod: …" (2 tests) — failed before, pass after (ledger)
+Verification: affected UI and logic suites of `purchase` and `forecast/rm` green; `apps/web` check (conventions, arch, typecheck) exit 0 after `apps/api` build (L024); security scan PASS; the full gate follows in `branch-finish` §2
+Security: none — checked: route guard, `<Can>` on approve and correction, read check per card, backend `requirePerm` per category route, `idempotency_key` of add to draft, print `escapeHtml`, URL keys (`docs/reviews/2026-11-20-purchase-wo-candidate-card-fe-security.md`); scan `security-quality: PASS (9 changed files, 1 security scope(s))`
+Review: PENDING
+Related risks: with "Semua kategori", the page sends up to three candidate queries (each capped at 500 rows); not checked in a browser yet.
+Lessons: PENDING
 
 QA report: n/a — solo Bug tier
 
