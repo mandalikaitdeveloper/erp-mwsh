@@ -3,8 +3,8 @@
 Skill: backend-security-review (Full tier, be track, worker checkpoint; the orchestrator runs `check:security`)
 Scope: apps/api (`modules/application/integration-client/sso-catalog/`, `integration-client.service.ts` `updateSso`, `modules/oidc/token/token.service.ts`, `modules/application/rbac/permission/`, `modules/application/rbac/role/role.service.ts`; tests under `src/test/integration-client`, `oidc`, `me/sso`, `rbac`)
 Findings: no 🔴 finding. Five 🟡 findings (F1–F5 below), each with a disposition (orchestrator, 2026-11-20).
-Remediation: F1 fixed in `7de70f613` (preview reads on one RepeatableRead snapshot). F2 rejected, F3 moved to T9, F4 and F5 accepted with no change.
-Re-review: F1 test `sso-catalog.race.test.ts` (preview snapshot) failed first (1 fail), then 3 pass. `cd apps/api && NODE_ENV=test bun test --serial --timeout 60000 src/test/integration-client src/test/oidc src/test/me/sso src/test/rbac` → exit 0, 508 pass, 0 fail. `bun run --cwd apps/api gate` → exit 0. `bun run check:parity` → exit 0.
+Remediation: F4 fixed in `ebdef4b02` (hard take caps). F1 fixed in `7de70f613` (preview reads on one RepeatableRead snapshot). F2 rejected, F3 moved to T9, F5 accepted with no change.
+Re-review: F1 and F4 tests failed first, then passed. `cd apps/api && NODE_ENV=test bun test --serial --timeout 60000 src/test/integration-client src/test/oidc src/test/me/sso src/test/rbac` → exit 0, 511 pass, 0 fail. `bun run --cwd apps/api gate` → exit 0. `bun run check:parity` → exit 0.
 Status: PASS
 
 ## Routes reviewed: 5
@@ -33,7 +33,7 @@ Status: PASS
 4. **F4 — `permission.service.ts:listPermissionItems` — the list is not paginated and grows with clients × keys (S22, API4).**
    Risk: bounded by 200 active keys plus held retired keys per client, one query for all clients (D09). A large number of clients makes a large response.
    Proposed fix: none now. Add a client cap or a per-app fetch when a deployment has more than about 20 SSO apps.
-   **Disposition: accepted as low risk, no change** (bounded by BR25 and the held retired keys).
+   **Disposition: accepted, fixed by the hard take caps (CODE review be r1 F1).** `listPermissionItems` takes at most 100 clients (order by code) and 20000 catalog rows (order by client, key); a reached cap writes one `logger.warn` line without keys. Test: `permission.route.test.ts` (caps lowered through the `caps` seam) failed first (2 fail), then 10 pass. Commit `ebdef4b02`.
 5. **F5 — `sso-catalog.controller.ts:previewHandler` reuses the name in `R002_EXEMPT` (`scripts/conventions/r002-log-activity.ts`).**
    Risk: the exemption is by handler name, not by route. The handler really writes nothing, so R002 stays honest today, but a later `previewHandler` that does write would be exempt too.
    Proposed fix: ARC adds a reason line for the catalog preview next to the existing `previewHandler` entry. The be track may not edit `scripts/`.
