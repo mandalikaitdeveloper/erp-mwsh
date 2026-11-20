@@ -96,6 +96,9 @@ Notes (decisions a skill template cannot show):
   (`ARC`, Main executor). No `fe` pause is needed: the `fe` track is settled, and no web source
   imports a removed symbol (grep 2026-11-20: only the rbac tests that T14 rewrites). The CODE
   branch review covers T9.
+- N9 (be security F3, accepted 2026-11-20): T9 also edits `packages/shared/src/integration/client/catalog/catalog.schema.ts`
+  and its test: `description` and `group` refuse control characters (422 with the key). Verification:
+  `cd packages/shared && bun test src/integration/client` fails first on a description with `\u0007`.
 - N7 (DRP repo): no change on the release day (BR30). The DRP script that writes its manifest
   file is a separate DRP change (A-4); `docs/integration/sso.md` documents the format.
 
@@ -159,4 +162,9 @@ Filled by `github-tracking` after the approval.
 | 2026-11-20 | fe | T12–T14 | claude:sonnet (orca, ctx_ae0f2c9a3d77) | succeeded @727952846 (T12 6973e4d5a, T13 d1b9add61, T14 727952846): web gate, test:ui, parity, verify-greps 0; orchestrator reran `test:logic src/test/rbac src/test/integration-client` → 206 pass; tests assert behavior (no `typeof`-only), rbac tests read no static `drp:`/`sso:` key; transcript scan clean | commits |
 | 2026-11-20 | security | T15 | claude:sonnet | PASS @e81a71553, 0 findings | docs/reviews/2026-11-20-sso-multi-app-fe-security.md (fe branch) |
 | 2026-11-20 | launch | review-CODE fe r1 | codex:gpt-6-luna high (cli read-only, 2 slices) | running @e81a71553 | /tmp/sso-multi-app/code-fe-{A,B}-r1.spec |
+| 2026-11-20 | review-CODE fe | r1 | codex:gpt-6-luna high | APPROVED @e81a71553 (slices A and B), 0 open | docs/reviews/2026-11-20-sso-multi-app-code-fe-r1.md |
+| 2026-11-20 | hand-off | T16 | orchestrator | fe track settled; merge in O7 | – |
+| 2026-11-20 | be | T4–T8 | claude:sonnet (orca, ctx_9ffa6c8d6654) | checkpoint @806bd37cf (T4 1f2684178, T5 d8d6b7781 + f36f672da, T6 1846469d0, T7 0c235e56b, T8 34e2843e5): API gate 0; 507 tests pass (integration-client, oidc, me/sso, rbac); parity 0 | commits |
+| 2026-11-20 | security | T10 | claude:sonnet | OPEN @806bd37cf: 5 should-fix. F1 accepted (fix in continuation); F2 rejected (BR14 design, outbox J02 out of scope); F3 accepted → T9 (shared schema refuses control characters in description and group, N9); F4, F5 accepted as low risk, no change | docs/reviews/2026-11-20-sso-multi-app-be-security.md (be branch) |
+| 2026-11-20 | launch | be continuation | claude:sonnet (orca, ctx_d6c87253bc38) | running | /tmp/sso-multi-app/spec-be-cont.txt |
 
