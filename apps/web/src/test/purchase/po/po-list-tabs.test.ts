@@ -6,6 +6,7 @@ import {
     purchaseOrderTabPatch,
     purchaseOrderTabQuery,
     readyWorkOrderQuery,
+    workOrderPeriod,
 } from "@/features/purchase/po/po-list-tabs";
 
 describe("purchase list tabs", () => {
@@ -57,5 +58,17 @@ describe("purchase list tabs", () => {
         expect(readyWorkOrderQuery({ category: "LOCAL", search: "draft text", wo_search: "kertas", wo_month: 11, wo_year: 2026, wo_page: 3 }))
             .toEqual({ category: "LOCAL", search: "kertas", month: 11, year: 2026, page: 3, take: 25 });
         expect(readyWorkOrderQuery({})).toEqual({ page: 1, take: 25 });
+    });
+});
+
+describe("workOrderPeriod: one period for both WO lists of Draf & WO", () => {
+    test("uses wo_month and wo_year from the URL", () => {
+        expect(workOrderPeriod({ wo_month: 10, wo_year: 2026 }, new Date("2026-11-20T03:00:00Z"))).toEqual({ month: 10, year: 2026 });
+    });
+
+    test("without a full URL period, uses the ERP business month in Jakarta time", () => {
+        // 2026-10-31 17:30 UTC is 2026-11-01 00:30 in Jakarta.
+        expect(workOrderPeriod({}, new Date("2026-10-31T17:30:00Z"))).toEqual({ month: 11, year: 2026 });
+        expect(workOrderPeriod({ wo_month: 10 }, new Date("2026-10-31T17:30:00Z"))).toEqual({ month: 11, year: 2026 });
     });
 });
