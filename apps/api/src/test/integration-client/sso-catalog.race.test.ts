@@ -62,3 +62,27 @@ describe("sso-catalog — apply against a Jabatan save (AC54, BR28)", () => {
         expect((await prisma.role.findUniqueOrThrow({ where: { id: roleId } })).permissions).toEqual([key]);
     });
 });
+
+describe("sso-catalog — preview snapshot (security F1, D12)", () => {
+    test("an apply that commits between the version read and the rows read cannot give a version that does not match the rows", async () => {
+        const key = `${client.code}:a`;
+        const manifest = manifestOf(client.code, [item(client.code, "a")]);
+        let started: Promise<Awaited<ReturnType<typeof service.previewSsoCatalog>>> | undefined;
+
+        // The test transaction locks the catalog table, so the rows read of the preview waits. Meanwhile it commits what an
+        // apply writes: the key and version 1. A preview that read the version first, outside a snapshot, now pairs version 0 with the new rows.
+        await prisma.$transaction(async (tx) => {
+            await tx.$executeRaw`LOCK TABLE integration_sso_permissions IN ACCESS EXCLUSIVE MODE`;
+            started = service.previewSsoCatalog(client.code, manifest);
+            started.catch(() => undefined);
+            await Bun.sleep(WAIT_MS);
+            await tx.integrationSsoPermission.create({ data: { client_id: client.id, key, description: "Izin a", group_label: "Umum", level: "view", depends_on: [] } });
+            await tx.integrationClient.update({ where: { id: client.id }, data: { sso_catalog_version: 1, sso_catalog_updated_at: new Date() } });
+        });
+        const preview = await started!;
+
+        // Version 0 (empty catalog) must list the key as added; version 1 must say unchanged.
+        if (preview.catalog_version === 0) expect(preview.added.map((added) => added.key)).toEqual([key]);
+        else expect(preview).toMatchObject({ catalog_version: 1, unchanged: true });
+    });
+});

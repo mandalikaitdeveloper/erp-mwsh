@@ -108,16 +108,21 @@ export async function getSsoCatalog(code: string): Promise<ResponseSsoCatalogDTO
     };
 }
 
-/** The diff against the stored catalog, with no lock and no write. It returns the version it read (BR28). */
+/**
+ * The diff against the stored catalog, with no lock and no write. The version, the rows, and the held keys are read on one
+ * RepeatableRead snapshot (security F1, D12), so the returned version always matches the rows of the diff (BR28).
+ */
 export async function previewSsoCatalog(code: string, manifest: SsoCatalogManifestDTO): Promise<ResponseSsoCatalogPreviewDTO> {
     assertManifest(manifest, code);
-    const client = await clientOf(prisma, code);
-    const diff = await diffOf(prisma, await storedOf(prisma, client.id), manifest);
-    return {
-        catalog_version: client.sso_catalog_version,
-        unchanged: isUnchanged(diff),
-        added: diff.added, retired: diff.retired, removed: diff.removed, revived: diff.revived, changed: diff.changed,
-    };
+    return prisma.$transaction(async (tx) => {
+        const client = await clientOf(tx, code);
+        const diff = await diffOf(tx, await storedOf(tx, client.id), manifest);
+        return {
+            catalog_version: client.sso_catalog_version,
+            unchanged: isUnchanged(diff),
+            added: diff.added, retired: diff.retired, removed: diff.removed, revived: diff.revived, changed: diff.changed,
+        };
+    }, { isolationLevel: "RepeatableRead" });
 }
 
 // One statement for every revived and changed key (D09): the values come from a JSON array, depends_on as a JSON array of keys.
