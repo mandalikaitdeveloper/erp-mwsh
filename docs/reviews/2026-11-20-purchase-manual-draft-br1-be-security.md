@@ -42,3 +42,4 @@ No finding is blocking. Status is PASS.
 
 ## check:security
 
+`bun run check:security -- --base d12bbc2e3 --head HEAD` exit 0: `security-quality: PASS (7 changed files, 1 security scope(s))`. Rerun on the commit with this line: same PASS line.

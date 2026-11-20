@@ -44,6 +44,9 @@ Modules: [purchase](../modules/purchase/README.md)
 |---|---|---|---|---|---|---|
 | RED | T1 | claude:opus-5-5 | d12bbc2e3 (scratch worktree `/tmp/purchase-br1/repro`, DB `flamboyan_br1_test`, `REDIS_DB=7`) | `bun run --cwd apps/api test src/test/purchase/po/po.service.test.ts -t "issue #359"`; same for `candidates.service.test.ts` | 1 | 2 failed ("RM RM PO Service sudah masuk PO aktif po-…"); 1 failed (`active_po` not null) |
 | probe | T1 | claude:opus-5-5 | scratch | `source: { not: "MANUAL" }` in `activePoLineWhere`; BR-1 tests of `po.service.test.ts`; full `candidates.service.test.ts` | 0 | 7 passed; 26 passed |
+| RED | T1 | claude:sonnet-5-5 | 3a11feef2 (this branch, tests applied from scratch) | `bun run --cwd apps/api test src/test/purchase/po/po.service.test.ts src/test/purchase/po/candidates/candidates.service.test.ts` | 1 | 162 pass, 3 fail (the 3 "issue #359" tests) |
+| GREEN | T1 | claude:sonnet-5-5 | 3a11feef2 → 2ac0b2970 | same command; `bun run --cwd apps/api typecheck` | 0 | 165 pass, 0 fail; tsc clean. no lesson |
+| security | T1 | claude:sonnet-5-5 | 2ac0b2970 → HEAD | `backend-security-review`; `bun run check:security -- --base d12bbc2e3 --head HEAD` | 0 | `docs/reviews/2026-11-20-purchase-manual-draft-br1-be-security.md`: PASS, F1 information accepted; `security-quality: PASS (7 changed files, 1 security scope(s))` |
 
 ## Record
 
