@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+    RequestPurchaseTrackingProductionSchema,
+    RequestPurchaseTrackingShipmentCreateSchema,
     ResponsePurchaseTrackingItemSchema,
     ResponsePurchaseTrackingProductionSchema,
     ResponsePurchaseTrackingShipmentSchema,
@@ -349,4 +351,38 @@ describe("over-shipment reason hint (AC23, AC24)", () => {
         const history = [item({ net_ordered_qty: 100, shipped_qty: null })];
         expect(overShippedItemSlugs(values("101"), history, null)).toEqual(["item-a"]);
     });
+});
+
+describe("wire bounds come from @erp/shared (FF02)", () => {
+    const overlongAround = (limit: number) => [limit, limit + 1].map((length) => "x".repeat(length));
+    const limitOf = (wire: { safeParse: (value: unknown) => { success: boolean } }): number => {
+        let length = 1;
+        while (wire.safeParse("x".repeat(length)).success) length += 1;
+        return length - 1;
+    };
+    const messages = (schema: { safeParse: (value: unknown) => { success: boolean; error?: { issues: Array<{ message: string; path: PropertyKey[] }> } } }, values: unknown, field: string) =>
+        (schema.safeParse(values).error?.issues ?? []).filter((issue) => issue.path[0] === field).map((issue) => issue.message);
+
+    it.each([
+        ["blocker_note", RequestPurchaseTrackingProductionSchema.shape.blocker_note],
+        ["reason", RequestPurchaseTrackingProductionSchema.shape.reason],
+    ] as const)("production %s accepts exactly what the shared field accepts", (field, wire) => {
+        const limit = limitOf(wire);
+        const [atLimit, overLimit] = overlongAround(limit);
+        const schema = productionFormSchema({ requireReason: false });
+        expect(messages(schema, productionValues({ [field]: atLimit }), field)).toEqual([]);
+        expect(messages(schema, productionValues({ [field]: overLimit }), field)).toEqual([wireMessage(wire, overLimit)]);
+    });
+
+    it("shipment reference accepts exactly what the shared field accepts", () => {
+        const wire = RequestPurchaseTrackingShipmentCreateSchema.shape.reference;
+        const [atLimit, overLimit] = overlongAround(limitOf(wire));
+        const schema = shipmentFormSchema({ requireReason: false });
+        expect(messages(schema, shipmentValues({ reference: atLimit }), "reference")).toEqual([]);
+        expect(messages(schema, shipmentValues({ reference: overLimit }), "reference")).toEqual([wireMessage(wire, overLimit)]);
+    });
+
+    function wireMessage(wire: { safeParse: (value: unknown) => { error?: { issues: Array<{ message: string }> } } }, value: string): string {
+        return wire.safeParse(value).error?.issues[0]?.message ?? "";
+    }
 });

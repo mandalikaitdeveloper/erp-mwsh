@@ -16,17 +16,30 @@ import {
 
 // Form values are strings: a date input holds "YYYY-MM-DD" or "", a quantity input holds text. The wire schemas of
 // `@erp/shared` stay the authority for bounds; this file reuses their field schemas and converts the values.
+// The shared request schemas carry refinements, and Zod 4 refuses `.omit()` on them (and a `.extend()` would keep the wire
+// keys `idempotency_key` and `expected_revision`, which the form does not hold). So each form field takes its rule from the
+// shared field schema in `.shape`, and no bound is written here.
 
 type WithoutKey<T> = Omit<T, "idempotency_key">;
 type Allocation = { po_item_slug: string; quantity: number };
 const production = RequestPurchaseTrackingProductionSchema.shape;
+const shipment = RequestPurchaseTrackingShipmentCreateSchema.shape;
 // The wire rules of the allocation list: slug present, no duplicate item, 1 to 100 entries.
-const ALLOCATIONS_SCHEMA = RequestPurchaseTrackingShipmentCreateSchema.shape.items;
+const ALLOCATIONS_SCHEMA = shipment.items;
 
 const FormDateSchema = z
     .string()
     .refine((value) => value === "" || StockBusinessDateSchema.safeParse(value).success, "Tanggal tidak valid");
-const FormReasonSchema = z.string().trim().max(500, "Alasan maksimal 500 karakter");
+
+/** Optional text input: "" stays valid (the converter sends null or leaves it out); any other text must pass the wire field. */
+const optionalTextFrom = (wire: z.ZodType) =>
+    z.string().trim().superRefine((value, ctx) => {
+        if (value === "") return;
+        const parsed = wire.safeParse(value);
+        if (parsed.success) return;
+        for (const issue of parsed.error.issues) ctx.addIssue({ code: "custom", message: issue.message });
+    });
+const FormReasonSchema = optionalTextFrom(production.reason);
 
 export const dateInputValue = (date: Date | null): string => (date === null ? "" : date.toISOString().slice(0, 10));
 const orNull = (value: string): string | null => (value === "" ? null : value);
@@ -54,7 +67,7 @@ export const productionFormSchema = ({ requireReason }: { requireReason: boolean
             planned_finish_date: FormDateSchema,
             actual_start_date: FormDateSchema,
             actual_finish_date: FormDateSchema,
-            blocker_note: z.string().trim().max(500, "Catatan kendala maksimal 500 karakter"),
+            blocker_note: optionalTextFrom(production.blocker_note),
             reason: FormReasonSchema,
         })
         .superRefine((value, ctx) => {
@@ -102,7 +115,7 @@ export const shipmentFormSchema = ({ requireReason }: { requireReason: boolean }
     z
         .object({
             transport_method: PurchaseTrackingTransportMethodSchema,
-            reference: z.string().trim().max(100, "Referensi maksimal 100 karakter"),
+            reference: optionalTextFrom(shipment.reference),
             shipped_on: FormDateSchema,
             eta_date: FormDateSchema,
             arrived_on: FormDateSchema,
