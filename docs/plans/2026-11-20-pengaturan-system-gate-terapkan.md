@@ -45,6 +45,10 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| red | T1 | claude:sonnet-5-5 | bf0a154f5 → bf0a154f5 | `bun run --cwd apps/web test:ui src/test/purchase/po/settings/approval-policy-page.test.tsx` | 1 | 1 failed, 17 passed: Terapkan present |
+| green | T1 | claude:sonnet-5-5 | bf0a154f5 → 7aff6d15d | same command; `bun run --cwd apps/web typecheck` | 0 | 18 passed; typecheck clean; no lesson |
+| security | T1 | claude:sonnet-5-5 | 7aff6d15d → e5fb07599 | `bun run check:security -- --base e5ddfc277 --head HEAD` | 0 | `docs/reviews/2026-11-20-pengaturan-system-gate-terapkan-fe-security.md`, PASS |
+| code-review | T1 | codex:gpt-6-luna medium | e5ddfc277..58a3f1411 | `codex exec -s read-only` r1, r2 | 0 | r1 REVISE (1 low, fixed), r2 APPROVED; `docs/reviews/2026-11-20-pengaturan-system-gate-terapkan-code-branch-r1.md` |
 
 ## Record
 
@@ -56,6 +60,6 @@ Fix: wrap `ApprovalPolicyForm` in `<Can perm={PERMISSIONS.system.settingsManage}
 Test: `a user without the settings permission sees the saved mode read-only, with no write control (S06-F1)` — failed before (`expected <button>Terapkan</button> to be null`), passes after. The file passes 18 of 18.
 Verification: `bun run --cwd apps/web test:ui src/test/purchase/po/settings/approval-policy-page.test.tsx` → 18 passed; `bun run --cwd apps/web typecheck` → exit 0 (after `bunx prisma generate` in `apps/api`, a fresh worktree needs it); `bun run check:security` → `security-quality: PASS (4 changed files, 1 security scope(s))` (commit e5fb07599). The full gate follows in `branch-finish` §2.
 Security: none — checked: three permission layers use one key (route guard, `<Can>`, backend `requirePerm` at `settings.route.ts:19`); no new request, storage, redirect, or HTML. Evidence: `docs/reviews/2026-11-20-pengaturan-system-gate-terapkan-fe-security.md`.
-Review: PENDING (codex:gpt-6-luna medium)
+Review: `docs/reviews/2026-11-20-pengaturan-system-gate-terapkan-code-branch-r1.md` — codex:gpt-6-luna medium: r1 REVISE (1 low, accepted, doc wording), r2 APPROVED on 58a3f1411 (cap 5).
 Related risks: none found — the sidebar entry already uses `PERMISSIONS.system.settingsManage` (`sidebar.config.ts:576`).
 Lessons: none — one-step slips only (the scratch patch imported `AuthUser` from the wrong module; fixed in the test file)

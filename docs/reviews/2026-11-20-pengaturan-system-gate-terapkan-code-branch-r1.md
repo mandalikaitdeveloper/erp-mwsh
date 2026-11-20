@@ -10,3 +10,7 @@ Verdict: REVISE (one low finding)
 | F1 | low | The security evidence says idempotency and race conditions are `n/a` with weak reasons | Accepted. The wording now says: no `idempotency_key` on this endpoint, and the change does not touch the mutation |
 
 Candidate lessons: none (wording only).
+
+## Round 2 (delta e3d883143..58a3f1411)
+
+Verdict: APPROVED, no findings. F1 is fixed. Reviewed commit: 58a3f141194d09a6707d3c1282157ef59e0f6d3f.
