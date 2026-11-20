@@ -24,6 +24,23 @@ const parse = (value: unknown) => SsoCatalogManifestSchema.safeParse(value);
 const parsed = (value: unknown): SsoCatalogManifestDTO => SsoCatalogManifestSchema.parse(value);
 const reasons = (value: unknown, code = "ecommerce") => checkSsoCatalogManifest(parsed(value), code);
 
+// N9 (be security F3): a control character in a label reaches logs and the UI, so the schema refuses it.
+describe("control characters in description and group", () => {
+  test("refuses a control character with the path of the field", () => {
+    for (const field of ["description", "group"] as const) {
+      for (const value of ["Lihat\u0007order", "Lihat\norder", "Lihat\torder", "Lihat\u0000order", "Lihat\u007forder", "Lihat\u009border"]) {
+        const result = parse(manifest([item("ecommerce:order:read", { [field]: value })]));
+        expect(result.success, `${field} ${JSON.stringify(value)}`).toBe(false);
+        expect(result.error?.issues.some((issue) => issue.path.join(".") === `permissions.0.${field}`), `${field} ${JSON.stringify(value)}`).toBe(true);
+      }
+    }
+  });
+
+  test("still accepts plain text with spaces, punctuation, and non-ASCII letters", () => {
+    expect(parse(manifest([item("ecommerce:order:read", { description: "Lihat pesanan (Rp) — é", group: "Pesanan & Retur" })])).success).toBe(true);
+  });
+});
+
 describe("manifest shape", () => {
   test("accepts the example of api.md", () => {
     const result = parse(manifest([

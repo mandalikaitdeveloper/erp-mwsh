@@ -17,13 +17,21 @@ const catalogFields = {
   group: z.string().trim().min(1, "Grup wajib diisi").max(50, "Grup maksimal 50 karakter"),
   level: SsoCatalogLevelSchema,
 };
+// A label reaches logs and the UI, so a control character (C0, DEL, C1) is refused with the path of the field (N9).
+const NO_CONTROL_CHARACTERS = /^[^\u0000-\u001f\u007f-\u009f]*$/;
+const noControlCharacters = { message: "Tidak boleh berisi karakter kontrol" };
+const manifestFields = {
+  ...catalogFields,
+  description: catalogFields.description.regex(NO_CONTROL_CHARACTERS, noControlCharacters),
+  group: catalogFields.group.regex(NO_CONTROL_CHARACTERS, noControlCharacters),
+};
 const KeySchema = z.string().max(MAX_SSO_CATALOG_KEY_LENGTH, `Key maksimal ${MAX_SSO_CATALOG_KEY_LENGTH} karakter`);
 const DependsOnSchema = z.array(KeySchema).max(MAX_SSO_CATALOG_DEPENDS_ON, `Maksimal ${MAX_SSO_CATALOG_DEPENDS_ON} dependensi per key`);
 
 // The shape checks only. The checks that need the client code live in checkSsoCatalogManifest.
 export const SsoCatalogManifestItemSchema = z.object({
   key: KeySchema,
-  ...catalogFields,
+  ...manifestFields,
   depends_on: DependsOnSchema.default([]),
 });
 export type SsoCatalogManifestItemDTO = z.input<typeof SsoCatalogManifestItemSchema>;

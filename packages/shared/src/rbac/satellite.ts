@@ -25,9 +25,3 @@ const ALWAYS_RESERVED_CODES: ReadonlySet<string> = new Set(["sso"]);
 export function isReservedSsoClientCode(code: string): boolean {
   return ALWAYS_RESERVED_CODES.has(code) || getAllPermissionKeys().some((key) => key.split(":")[0] === code);
 }
-
-/** Registry keys that start with the prefix. An empty prefix matches nothing. */
-export function registryKeysWithPrefix(prefix: string): string[] {
-  if (!prefix) return [];
-  return getAllPermissionKeys().filter((key) => key.startsWith(prefix));
-}

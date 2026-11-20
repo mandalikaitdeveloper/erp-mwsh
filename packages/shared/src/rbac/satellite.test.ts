@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { appPrefixOf, isReservedSsoClientCode, registryKeysWithPrefix, ssoAccessKeyOf } from "./satellite.ts";
-import { isValidPermissionKey } from "./permissions.ts";
+import * as satellite from "./satellite.ts";
+import { appPrefixOf, isReservedSsoClientCode, ssoAccessKeyOf } from "./satellite.ts";
 
 // BR18: an access key `sso:<app>:access` names the prefix of the keys that ERP sends to that app.
 describe("appPrefixOf", () => {
@@ -49,7 +49,7 @@ describe("isReservedSsoClientCode", () => {
     });
 
     test("a code that is not the first segment of a registry key is free", () => {
-        for (const code of ["ecommerce", "my_app", "pos_main", "purchas", "purchase_x"]) expect(isReservedSsoClientCode(code), code).toBe(false);
+        for (const code of ["ecommerce", "drp", "my_app", "pos_main", "purchas", "purchase_x"]) expect(isReservedSsoClientCode(code), code).toBe(false);
     });
 
     test("sso stays reserved without a static sso key in the registry", () => {
@@ -57,27 +57,9 @@ describe("isReservedSsoClientCode", () => {
     });
 });
 
-describe("registryKeysWithPrefix", () => {
-    test("returns the seven drp keys only", () => {
-        expect(registryKeysWithPrefix("drp:").sort()).toEqual([
-            "drp:activity-log:clean",
-            "drp:activity-log:read",
-            "drp:fg-grouping:read",
-            "drp:finished-goods:read",
-            "drp:integration:manage",
-            "drp:integration:read",
-            "drp:outlet:read",
-            "drp:warehouse:read",
-        ]);
-    });
-
-    test("returns nothing for an unknown or empty prefix", () => {
-        expect(registryKeysWithPrefix("zzz:")).toEqual([]);
-        expect(registryKeysWithPrefix("")).toEqual([]);
-    });
-
-    test("a key outside the registry, such as drp:old, is not returned and is not valid", () => {
-        expect(registryKeysWithPrefix("drp:")).not.toContain("drp:old");
-        expect(isValidPermissionKey("drp:old")).toBe(false);
+// AC51: the registry holds no satellite key any more, so ERP has no helper that lists one by prefix.
+describe("the registry has no satellite helper", () => {
+    test("registryKeysWithPrefix is gone", () => {
+        expect("registryKeysWithPrefix" in satellite).toBe(false);
     });
 });
