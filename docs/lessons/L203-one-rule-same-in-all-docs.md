@@ -13,7 +13,7 @@ The author wrote each file in one pass and did not compare the same rule across 
 
 ## Rule
 
-Before the design commit, grep each permission key and each status name in the module folder, and make every hit agree. Mark changed behavior `planned`.
+Before the design commit, grep each permission key and status name in the module folder. Make every hit agree.
 
 ## Guard
 

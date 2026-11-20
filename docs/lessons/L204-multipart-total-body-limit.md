@@ -13,7 +13,7 @@ The author copied the per-file limit of the single-file upload. Five files multi
 
 ## Rule
 
-When an endpoint takes several files, write the file count, the per-file limit, the total limit, and the `bodyLimit` in `api.md`.
+For a multi-file endpoint, write the file count, per-file limit, total limit, and `bodyLimit` in `api.md`.
 
 ## Guard
 

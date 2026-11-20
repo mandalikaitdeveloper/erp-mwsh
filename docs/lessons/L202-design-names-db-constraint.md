@@ -13,7 +13,7 @@ The author treated rows saved before the change as a reason to skip the constrai
 
 ## Rule
 
-In `data.md`, name the database constraint of each new invariant. When old rows cannot meet it, scope the constraint with a flag column.
+In `data.md`, name the database constraint of each new invariant. Scope it with a flag column for old rows.
 
 ## Guard
 
