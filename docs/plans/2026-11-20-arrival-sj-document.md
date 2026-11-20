@@ -93,6 +93,11 @@ Notes (only decisions a skill template cannot show):
   drops the id before it builds the `FormData`.
 - N6: Lock order in `create` and in the attachment guards stays the documented one: PO, then
   Incoming, then documents (`qc.shared.ts:264`).
+- N8 (added 2026-11-20 during execution, be security finding SF4): the deferred trigger of T4
+  makes `resetDatabase` in `apps/api/src/test/setup.ts` fail when a crashed run leaves an arrival
+  with `sj_document_required = true` and no file. The be track gets this §6.3 file for one
+  change: the QC part of `resetDatabase` runs in one `prisma.$transaction`. No other writer
+  touches the file in this plan.
 - N7: A 429 case is QA black box only; `rateLimiter` skips under `NODE_ENV=test` (L190).
 
 ### AC and BR coverage
@@ -110,7 +115,7 @@ Notes (only decisions a skill template cannot show):
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
 | contract | `claude:sonnet` (Main executor) | `feature/purchase-arrival-sj-upload` | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `apps/api/src/test/migration/qc-arrival-sj-document.migration.test.ts`, `packages/shared/src/qc/attachment/`, `packages/shared/src/qc/incoming/`, `packages/shared/src/enums.ts`, `apps/web/src/test/qc/qc.fixtures.ts` (N1; `contract` is its only writer in this change) | `apps/api/src/modules/`, `apps/web/src/features/`, `apps/web/src/app/` |
-| be | `claude:sonnet` (Main executor) | `feature/purchase-arrival-sj-upload-be` | `apps/api/src/modules/application/qc/`, `apps/api/src/test/qc/`, the four test files of N3. After the lock: the contract paths above, through a new contract SHA only | `apps/web/`, `apps/api/src/lib/`, `apps/api/src/modules/application/purchase/` |
+| be | `claude:sonnet` (Main executor) | `feature/purchase-arrival-sj-upload-be` | `apps/api/src/modules/application/qc/`, `apps/api/src/test/qc/`, the four test files of N3, `apps/api/src/test/setup.ts` (N8 only). After the lock: the contract paths above, through a new contract SHA only | `apps/web/`, `apps/api/src/lib/`, `apps/api/src/modules/application/purchase/` |
 | fe | `claude:sonnet` | `feature/purchase-arrival-sj-upload-fe` | `apps/web/src/features/qc/`, `apps/web/src/test/qc/` except `qc.fixtures.ts`, `apps/web/src/test/purchase/po/components/po-detail.test.tsx` | `apps/web/src/test/qc/qc.fixtures.ts`, `apps/api/`, `packages/`, `apps/web/src/features/purchase/`, `apps/web/src/components/ui/`, `apps/web/src/lib/` |
 | docs | orchestrator (`claude:fable`) | `feature/purchase-arrival-sj-upload`, after the tracks merge | `docs/modules/qc/arrival-sj-document/`, `docs/prd/README.md`, the Postman collection, the plan's ledger, `docs/reviews/`, `docs/lessons/` | `apps/*/src/`, `packages/` |
 | qa | QA session (Mikael) | `feature/purchase-arrival-sj-upload`, after the records commit | `docs/qa/2026-11-20-arrival-sj-document.md`, its review records in `docs/reviews/`, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
@@ -167,3 +172,7 @@ keeps its present props to `IncomingCreateDialog`, so `fe` does not edit it.
 | task | T12–T15 | claude:sonnet | 9fb78626f → c40054693 | dispatch `ctx_feb986b437cf`; web gate (3018 logic tests), `test:ui src/test/qc` (63), `po-detail.test.tsx` (52), verify-greps, `check:parity` | 0 | Commits `da31b1bb4`, `84c3320b2`, `57395003c`, `c40054693`. Orchestrator rerun: `incoming-create-dialog.test.tsx` 16 pass; test content read. Spec breach: one `sed -i` on its own test file |
 | security | fe | claude:sonnet | c40054693 → 7f8776ae9 | `frontend-security-review` | PASS, 0 findings | `docs/reviews/2026-11-20-arrival-sj-document-fe-security.md`. Notes: N-1 accepted (checked in the be CODE review and QA white box); N-2 accepted, sent to the be worker (`msg_5920fadd50eb`); N-3 accepted risk (low) |
 | review-CODE fe | 1 | codex:gpt-6-luna (high) | 7f8776ae9 | `codex exec -s read-only` | REVISE, 3 medium | `docs/reviews/2026-11-20-arrival-sj-document-code-fe-r1.md`; fix dispatch sent to `ctx_feb986b437cf` |
+| task | T7, T24, T8, T9 | claude:sonnet | 9fb78626f → c5ffb57f2 | dispatch `ctx_68f129a11f3f`; `bun run --cwd apps/api test src/test/qc/` 175 pass; `typecheck:heap` 0 | 0; API gate not green (arch test N1 timed out twice under load) | Commits `d36f2a059` (T7), `b9472fda7` (T24), `598f20842` (T8), `c5ffb57f2` (T9). Orchestrator rerun: `incoming.routes.test.ts` 15 pass; test names read (AC1–AC5, AC15, 413, JSON body 400). N+1 (T09): one `count` for the SJ guard, one `createManyAndReturn`, detail keeps one `include` |
+| security | be | claude:sonnet | c5ffb57f2 → f5ce6d7b1 | `backend-security-review` | PENDING, 0 high, 4 should-fix | `docs/reviews/2026-11-20-arrival-sj-document-be-security.md` (on the be branch). Dispositions: SF1 accepted, SF2 accepted, SF3 accepted for part (a), parts (b) semaphore and 429 rejected (behavior outside the module docs; residual memory risk accepted as low, user set 100 MB in A5), SF4 accepted with N8 |
+| launch | fe fix r1 | claude:sonnet | 7f8776ae9 → f5017642f | `orchestration send` to the settled worker failed (`agent_not_in_foreground`, dispatch `ctx_ce3b60313b7b` released); fresh worker `ctx_fd179711833b` | 0 | Commits `dad4d9766`, `f5017642f`; web gate 0 (3019 logic), `test:ui src/test/qc` 68, `po-detail` 52, verify-greps, `check:parity` |
+| launch | be continuation | claude:sonnet | f5ce6d7b1 → running | `worker-start` `ctx_4864e67a2f97` failed (`agent_readiness: timeout`): a stale pyenv lock `~/.pyenv/shims/.pyenv-shim` from 22:00 made each new shell wait 60 s. The orchestrator removed the stale lock and retried the same Task: `ctx_64cbd2d57048` | started | – |
