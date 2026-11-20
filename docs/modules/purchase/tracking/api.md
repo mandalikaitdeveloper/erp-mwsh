@@ -41,6 +41,8 @@ Send a JSON body up to 256 KiB. A larger body returns 413. Send a command key wi
 
 PUT replaces production progress. Use revision zero to create progress on an active PO. A completed PO allows corrections to existing progress with a reason. PATCH updates the supplied shipment fields. A supplied allocation set replaces the previous set.
 
+A PUT or PATCH that changes no stored value returns the current resource. It keeps the revision and writes no change history row (BR21). It reserves no command key: a retry of that key runs every check again, and the same key with other input is a new command, not 409 `IDEMPOTENCY_CONFLICT`. The PO lock and all checks run before this result, so no write is doubled or skips a check.
+
 A write against a stale revision returns 409 `STALE_VERSION`. A write excluded by the PO lifecycle returns 409. Invalid values, a missing required reason or inconsistent calendar dates return 422. Query and parameter validation use the repository's 400 boundary. Authentication failure returns 401.
 
 See the Purchase → Tracking folder in the repository Postman collection for requests and examples. Use response schemas from the shared contract.
