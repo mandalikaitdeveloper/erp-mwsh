@@ -1,6 +1,6 @@
 # SSO — ERP as identity provider for satellite apps
 
-Status: implemented ([2026-11-16-erp-sso-provider](../../plans/2026-11-16-erp-sso-provider.md), branch `feature/erp-sso-provider`; satellite permissions and RP-Initiated Logout: [2026-11-17-sso-satellite-permissions](../../plans/2026-11-17-sso-satellite-permissions.md), branch `feature/sso-satellite-permissions`)
+Status: implemented ([2026-11-16-erp-sso-provider](../../plans/2026-11-16-erp-sso-provider.md), branch `feature/erp-sso-provider`; satellite permissions and RP-Initiated Logout: [2026-11-17-sso-satellite-permissions](../../plans/2026-11-17-sso-satellite-permissions.md), branch `feature/sso-satellite-permissions`); per-app permission catalog: discovery (branch `feature/sso-multi-app`, Full)
 Owner modules: backend `apps/api/src/modules/application/me/sso/` (self-service),
 `apps/api/src/modules/oidc/` (protocol), `apps/api/src/modules/application/integration-client/`
 (extended); contract `packages/shared/src/me/sso/`, `packages/shared/src/integration/client/`;
@@ -15,7 +15,7 @@ Plans: [2026-11-16-erp-sso-provider](../../plans/2026-11-16-erp-sso-provider.md)
 ERP stays the source of truth for the login and the account of each person. Separate internal
 apps (satellite apps) send the user to ERP to log in, and get the identity back. DRP is the
 first satellite app; the QC app and later apps follow in their own changes.
-Each satellite app keeps its own RBAC, except DRP: since 2026-11-17 ERP holds the DRP permissions (BR18). This change also checks the server-to-server
+Each satellite app keeps its own RBAC, except DRP: since 2026-11-17 ERP holds the DRP permissions (BR18). Since 2026-11-20 (proposed) any SSO app can upload a permission catalog; ERP then holds its keys as data, not code (BR22). This change also checks the server-to-server
 integration auth that satellite apps use today.
 
 ## Problem and impact
@@ -34,6 +34,31 @@ integration auth that satellite apps use today.
 - Affected modules and data: `auth` (login, session), `rbac` (accounts, Jabatan, permission
   keys), `integration-client` (clients, keys). New: satellite app registration. Data:
   `Account`, `User`, `Role`, `Position.is_system`, `RefreshToken`, `IntegrationClient`.
+
+### Change 2026-11-20: per-app permission catalog (`feature/sso-multi-app`)
+
+- Problem: the app access key (`sso:drp:access`) and the satellite permission keys (`drp:*`) are
+  static code in the ERP registry. A new satellite app (an ecommerce back office, a docs app) or
+  a new key of an existing app needs an ERP code change and an ERP release. The DRP keys also
+  exist twice: in ERP and in the DRP repo.
+- Who has it: the developer of each satellite app (waits for an ERP release); the ERP developer
+  (edits the registry, levels, dependencies, and editor scopes for another app); the admin
+  (cannot give a new key until ERP ships).
+- Outcome: an admin registers a new satellite app and its permission catalog in ERP without an
+  ERP code change or release. The admin still gives the keys to a Jabatan in the Hak Akses
+  editor. The satellite app still defines its keys in its own code and checks them on each
+  request.
+- Success signal: an app `ecommerce` gets SSO, its catalog file is uploaded, and an account of
+  a Jabatan with `ecommerce:order:read` receives that key in `app_permissions`, with no change
+  under `packages/shared/src/rbac/`. DRP logs in with the same claim values before and after the
+  release.
+- Non-goals: login for customers (ecommerce shoppers are not ERP accounts, Q25); public clients
+  without a server (Q26); permissions per account outside the Jabatan; an app that pushes its
+  catalog by API (Q24, replaced by Q34); a central authorization decision service (AuthZEN).
+- Affected modules and data: `integration-client` (SSO dialog, catalog upload), `rbac`
+  (Hak Akses editor, Jabatan save validation), `oidc` (`app_permissions`), `me/sso` (access
+  check), `@erp/shared` registry and client contract. Data: `IntegrationClient`, `Role.permissions`,
+  a new catalog store (shape in design).
 
 ## Codebase findings
 
@@ -120,13 +145,81 @@ integration auth that satellite apps use today.
    network location (spec D5).
 5. No weak point found in the API key design itself (hash, scope, rotation, revoke, rate limit).
 
+### Findings 2026-11-20 (per-app permission catalog)
+
+- Exists: the app access key is a static registry key, `sso:drp:access`
+  (`packages/shared/src/rbac/permissions.ts:195-196`). The SSO dialog accepts only keys of
+  `SSO_ACCESS_PERMISSION_KEYS` (`packages/shared/src/integration/client/client.schema.ts:84,106`).
+  So every SSO client in any database holds `sso:drp:access` today. [Certain]
+- Exists: the DRP keys are static registry keys (`permissions.ts:198-206`, 8 keys), with levels
+  in `packages/shared/src/rbac/permission-levels.ts:187-195`, dependencies in
+  `permission-dependencies.ts:163-171`, and an editor scope in
+  `apps/web/src/features/rbac/permission/permission-scopes.ts:52-53`. [Certain]
+- Exists: the app prefix comes from the access key (`packages/shared/src/rbac/satellite.ts`,
+  `appPrefixOf`); the ID token filters the Jabatan keys by it
+  (`apps/api/src/modules/oidc/token/token.service.ts:253`). [Certain]
+- Exists: one account has one Jabatan; the claim reads `account.role.permissions`
+  (`token.service.ts:253`); `Role.permissions` is `String[]` (`apps/api/prisma/schema.prisma:191`). [Certain]
+- Exists: the DRP repo keeps its own copy of the `drp:*` registry and filters the claim with
+  it; the claim schema allows at most 200 keys of at most 100 characters
+  (`drp-mwsh/apps/api/src/modules/auth/sso/sso.schema.ts:27`, `sso.service.ts:110`). [Certain]
+- Exists: the integration client `code` is lowercase letters, digits, and underscore, 2–40
+  characters (`client.schema.ts:18-19`); the update service has no code field
+  (`apps/api/src/modules/application/integration-client/integration-client.service.ts:236-250`). [Likely: the code never changes]
+- Exists: permission levels are `view | manage | full`
+  (`packages/shared/src/rbac/permission-levels.ts:6`).
+- Practice: Microsoft Entra ID stores the roles of each app as data on the app registration;
+  an admin assigns them to users or groups, and the token carries a `roles` claim for that app
+  only. `assignmentRequired` limits who may enter the app. Microsoft Learn, "Add app roles to
+  your application and receive them in the token",
+  <https://learn.microsoft.com/entra/identity-platform/howto-add-app-roles-in-apps> (read 2026-11-20).
+- Practice: Keycloak keeps client roles per client; role scope mappings limit the roles in a
+  client's token, and "Full Scope Allowed" is deprecated. Keycloak Server Administration Guide,
+  <https://www.keycloak.org/docs/latest/server_admin/index.html> (read 2026-11-20).
+- Practice: ZITADEL keeps roles per project and can refuse a login without a role assignment
+  ("Check Role Assignment on Authentication"). ZITADEL docs,
+  <https://zitadel.com/docs/guides/manage/console/roles> (read 2026-11-20).
+- Practice: Auth0 keeps permissions per API as data, assigned through roles; permissions in a
+  token grow its size and go stale until the next token. Auth0 docs,
+  <https://auth0.com/docs/get-started/apis/enable-role-based-access-control-for-apis>; Auth0 blog,
+  <https://auth0.com/blog/five-reasons-permissions-not-in-access-token/>.
+- Practice: Entra ID puts at most 200 groups in a JWT and sends an overage claim above it; it
+  advises "groups assigned to the application" to keep the claim small. Microsoft Learn,
+  <https://learn.microsoft.com/en-us/security/zero-trust/develop/configure-tokens-group-claims-app-roles>.
+- Practice: deny by default; check access on every request at the server. OWASP Authorization
+  Cheat Sheet, <https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html>.
+- Practice: OpenID AuthZEN Authorization API 1.0 (Final, January 2026) standardizes a call from
+  an app to a central decision point. <https://openid.net/specs/authorization-api-1_0-final.html>.
+  [Likely] Too heavy for ERP now: each check would become a network call to ERP.
+- Recommendation (accepted in Q23–Q34): keep the identity provider and the claim; move the
+  app list and the app permission catalog from code to data (the Entra, Keycloak, and ZITADEL
+  pattern). The satellite app keeps the definition and the check of its keys in its own code;
+  ERP keeps the assignment to a Jabatan.
+
+Weak points of the 2026-11-20 request:
+
+1. It reverses ADR 0006 item 6 ("one static permission key per app in the registry") and the
+   addendum item 8 ("ERP holds the keys in its own registry module"). Evidence: ADR 0006. The ADR
+   needs an addendum in design.
+2. The satellite app code is always the source of its keys (`requirePerm` in the app). Any copy
+   in ERP is a second list. A file upload (Q34) keeps it a manual copy; a deploy without an upload
+   leaves a new key that no Jabatan can hold. The failure is closed (no access), not open.
+3. DRP already depends on the claim (`sso.service.ts:110` in DRP). The key strings must not
+   change, or DRP drops every permission without an error.
+4. A client code that equals an ERP registry prefix (`system`, `purchase`, `sso`) would let a
+   catalog key equal an ERP key. Evidence: `appPrefixOf` builds the prefix from the code; BR19
+   assumes the prefixes never overlap.
+5. "Ecommerce" could mean customers. ERP accounts are employees (Q25).
+
 ## Actors and permissions
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| ERP user | Log in to a satellite app through ERP | one static registry key per app; this change adds the DRP key only, for example `sso:drp:access` (final name in design) | own account only | implemented |
+| ERP user | Log in to a satellite app through ERP | the app access key `sso:<app>:access` of that app, held by the account's Jabatan; since 2026-11-20 ERP makes it when SSO is turned on (BR6, Q28) | own account only | implemented; data since 2026-11-20: proposed |
 | ERP user with an `is_system` Jabatan (DEV) | Log in to every registered app; the app may skip its RBAC | none (`is_system` bypass, as `requirePerm`) | own account only | implemented |
 | Integration admin | Turn on SSO for an integration client: redirect URIs, logout URI, client secret; suspend the client (Q10) | `system:integration:manage` (existing); read with `system:integration:read` | all clients | implemented |
+| Integration admin | Upload the permission catalog file of an SSO client; read the catalog with its active and retired keys (BR24, Q34) | `system:integration:manage` (upload); `system:integration:read` (read) | all clients | proposed |
+| Role admin | Give active catalog keys of any app to a Jabatan in the Hak Akses editor (BR29) | `system:role:manage` (existing) | all Jabatan | proposed |
 
 A system position passes every permission check. Do not use it to show a 403 or a hidden
 control.
@@ -150,8 +243,22 @@ In scope:
 - Review of the Integration API auth (server-to-server): no code change; a Rollout note for
   the network boundary (Q5).
 
+In scope (change 2026-11-20, `feature/sso-multi-app`):
+- The app access key and the app permission catalog as data per SSO client, not static registry
+  keys (BR6, BR22, Q23).
+- Catalog upload as a file in the SSO part of the integration client admin (BR24, Q34).
+- The Hak Akses editor groups and the Jabatan save validation from the catalog data (BR29).
+- The move of the 8 DRP keys and `sso:drp:access` from the static registry into data, with the
+  same strings (BR30, Q30).
+
 Out of scope:
-- RBAC inside each satellite app (user request).
+- RBAC inside each satellite app (user request). Since 2026-11-20: the check of a key stays in
+  the satellite app; ERP keeps the catalog and the assignment to a Jabatan for each app that
+  uploads a catalog. An app without a catalog keeps its own RBAC (Q23).
+- Login for customers of a satellite app (ecommerce shoppers); ERP accounts are employees (Q25).
+- Public clients (an app without its own server) (Q26; ADR 0006 "Revisit when").
+- A catalog push by API from the satellite app at deploy (Q24, replaced by Q34).
+- Permissions per account outside the Jabatan (A-6).
 - SSO for the QC app: a later change, after DRP works (user, Ready stop 2026-11-16). The QC app
   keeps its Integration API key.
 - Access tokens for the ERP API on behalf of a user (Q4). Satellite apps read ERP data through
@@ -168,7 +275,7 @@ Out of scope:
 | BR3 | ERP issues an authorization code only to an `ACTIVE` account | `enum STATUS`; Q2 | service | implemented |
 | BR4 | An authorization code works once and expires after a short time; a second use is refused | RFC 9700 §4.5 | service | implemented |
 | BR5 | Each ID token names one app as its audience | OWASP OAuth 2.0 | service | implemented |
-| BR6 | Each integration client with SSO on links to exactly one access key from the permission registry; ERP issues an authorization code for that app only when the account's Jabatan holds the key | Q2, Q14 | service + shared registry | implemented |
+| BR6 | Each integration client with SSO on has exactly one app access key `sso:<app>:access`. When an admin turns SSO on for a client without an access key, ERP sets it with `<app>` = the client code; the key never changes after that. ERP issues an authorization code for that app only when the account's Jabatan holds the key | Q2, Q14; Q28 (2026-11-20) | service | implemented; generated key since 2026-11-20: proposed |
 | BR7 | An account with an `is_system` Jabatan passes BR6 for every active app, and its ID token carries `erp_is_system: true`; other ID tokens carry `false` | Q3; `permission.ts:12,25` | service | implemented |
 | BR8 | ERP writes one activity log row for each code issued, with the account, the app, the time, the IP, and the `is_system` flag; and one row for each refused satellite login (no access, account not active) | Q3, Q12; OWASP Logging | service | implemented |
 | BR9 | ERP authenticates the satellite app at the token endpoint with the app's secret; an unknown app or a wrong secret gets no token | RFC 9700 §2.5 (confidential clients); Q1 | service | implemented |
@@ -179,11 +286,20 @@ Out of scope:
 | BR14 | ERP retries a failed logout delivery and records the final failure; a failure never blocks the ERP logout or the suspend | Q8; J01–J03 | job | implemented |
 | BR15 | An ID token carries only `sub`, `email`, `name`, `erp_is_system`, the division slug, the Jabatan slug, and `app_permissions` (BR18); no phone, address, photo, or ERP permission list | Q9; UU 27/2022; Q16 (2026-11-17) | service | implemented |
 | BR16 | ERP issues no code and no token for an integration client that is `SUSPENDED` or has SSO turned off | Q10; spec D7 status rule | service | implemented |
-| BR18 | The registry holds the permission keys of each satellite app in its own module, with the prefix `<app>:` taken from the app's access key `sso:<app>:access`, each with a level and its dependencies. The ID token carries `app_permissions`: the keys of the account's Jabatan that are registry keys with the prefix of the token's audience, and no other key; a stored key that is not in the registry is left out. An `is_system` account gets its Jabatan keys by the same rule. The claim is bounded by the size of the app's registry module | Q16, Q17 (2026-11-17) | shared registry + service | implemented |
+| BR18 | The ID token carries `app_permissions`: the keys of the account's Jabatan that are active keys of the catalog of the token's audience (BR22, BR26), and no other key. An `is_system` account gets its Jabatan keys by the same rule. The claim holds at most 200 keys (BR25) | Q16, Q17 (2026-11-17); Q23 (2026-11-20) | service | implemented with the static registry; catalog source since 2026-11-20: proposed |
 | BR19 | ERP never checks a satellite key with `requirePerm`; a satellite key grants nothing inside ERP | Q17 (2026-11-17) | arch test | implemented |
 | BR20 | ERP offers an end-session endpoint (OpenID Connect RP-Initiated Logout 1.0) for GET (query) and POST (`application/x-www-form-urlencoded` body) with the same checks; a satellite should use POST so the hint stays out of the URL and the browser history. The `id_token_hint` is valid only when its header names `ES256` and a `kid` of the ERP JWKS, its signature verifies, `iss` equals `OIDC_ISSUER`, `aud` is the `code` of a known integration client, `iat` is at most 24 hours old (`exp` may be past), and its `sid` names an `SsoSession` of that client and that `sub`. Then ERP ends the ERP session of that `sid` (revokes `erp_family_id`, which sends the BR13 logout tokens) and writes one activity log row. A query value over 2000 characters is refused earlier by the global sanitizer with 400 (`middleware/sanitizer.ts:15`). ERP redirects to `post_logout_redirect_uri` (with `state`) only when the hint is valid and the URI has the origin of the client's `sso_launch_url`; in every other case ERP redirects to the ERP web `/login` and ends no session when the hint is invalid. A `sid` that already ended counts as valid and changes nothing | D4 (2026-11-17); RP-Initiated Logout 1.0 §2, §3 | service | implemented |
-| BR21 | When an admin changes the key list of a Jabatan and the change adds or removes a satellite key (a prefix from `sso:<app>:access`) or an `sso:*:access` key, ERP ends the satellite sessions of every account of that Jabatan through back-channel logout; the ERP sessions stay | Q21 (2026-11-17, be security F2) | service + job | implemented |
+| BR21 | When an admin changes the key list of a Jabatan and the change adds or removes a catalog key of any app or an `sso:*:access` key, ERP ends the satellite sessions of every account of that Jabatan through back-channel logout; the ERP sessions stay | Q21 (2026-11-17, be security F2); Q23 (2026-11-20) | service + job | implemented |
 | BR17 | The reuse of an ERP session for a satellite login (BR11) lasts as long as the ERP refresh session (30 days, `REFRESH_TOKEN_TTL_SEC`); ERP logout and suspend end it | Q13; `env.ts:36` | service | implemented |
+| BR22 | Each SSO client has an app permission catalog stored as data in the ERP database. Each catalog key has the prefix `<app>:` from the client's access key, a description, a group label, a level (`view`, `manage`, or `full`), and its dependencies. Catalog keys are not in the static ERP registry (`packages/shared/src/rbac/permissions.ts`); a new app or a new catalog key needs no ERP code change and no ERP release | Q23, Q27 (2026-11-20); Entra app roles, Keycloak client roles | service + data | proposed |
+| BR23 | ERP refuses to turn SSO on for a client whose code equals the first segment of a static ERP registry key (for example `system`, `purchase`, `sso`), so no catalog key can equal an ERP key | weak point 4 (2026-11-20); BR19 | shared + service | proposed |
+| BR24 | An admin replaces the catalog of an SSO client by uploading one manifest file (JSON) in the SSO part of the integration client admin. The file lists every key of the app. ERP refuses the whole file and keeps the catalog unchanged when the file is not valid JSON of the manifest shape, a key lacks the client's prefix, a key is the access key, a key repeats, a dependency names a key that is not in the file, or the dependencies form a cycle | Q34 (2026-11-20) | shared + service | proposed |
+| BR25 | A manifest holds at most 200 keys; each key is at most 100 characters | Q33 (2026-11-20); DRP claim schema (`sso.schema.ts:27` in DRP); Entra 200-group JWT limit | shared | proposed |
+| BR26 | A catalog key that a new manifest does not list becomes retired. A retired key stays in every Jabatan that holds it, is left out of `app_permissions`, and shows as retired in the Hak Akses editor. A later manifest that lists the key again makes it active. A retire ends no session | Q29, Q32 (2026-11-20) | service | proposed |
+| BR27 | A key that a manifest adds belongs to no Jabatan. ERP never adds a catalog key to a Jabatan by itself; only the role admin gives it (BR29) | OWASP Authorization Cheat Sheet (deny by default) | service | proposed |
+| BR28 | An upload that changes the catalog writes one activity log row with the client and the counts of added, retired, revived, and changed keys. An upload equal to the stored catalog changes nothing and writes no row. Two uploads for one client run one after another, so the catalog always equals one whole manifest | S02; D14 | service | proposed |
+| BR29 | The Hak Akses editor shows each SSO client that has a catalog as one group, named by the client name, with the manifest group labels inside it. A Jabatan save accepts static ERP keys, active catalog keys, and retired catalog keys that the Jabatan already holds; it refuses any other key with 422 `VALIDATION_ERROR` | Q23 (2026-11-20); AC26 | shared + service + FE | proposed |
+| BR30 | The release moves the 8 `drp:*` keys and `sso:drp:access` from the static registry into data: the migration creates the catalog of each client whose access key is `sso:drp:access`, with the same key strings, descriptions, levels, and dependencies as `permissions.ts:198-206`, `permission-levels.ts:187-195`, and `permission-dependencies.ts:163-171`. The migration changes no `Role.permissions` row. For each DRP account, `app_permissions` has the same value before and after the release | Q30 (2026-11-20); production data stays (no reset) | migration | proposed |
 
 ## Acceptance criteria
 
@@ -200,7 +316,7 @@ Draft: examples for BR1–BR10. Values (code lifetime, app names) are set in des
 | AC7 | BR5 | Given DRP and a second test app X, when ERP issues an ID token for X, then its `aud` is X's client id only, and DRP's verifier refuses it | - | test |
 | AC8 | BR6 | Given account B's Jabatan holds the DRP access key, when B logs in for DRP, then ERP issues a code | - | test |
 | AC9 | BR6 | Given account C's Jabatan does not hold the DRP access key, when C logs in for DRP, then ERP refuses with an access message and issues no code | `/me/sso/authorize` | test |
-| AC9b | BR6 | Given an admin turns on SSO for client X, when the form names no access key or a key not in the registry, then the save is refused with a field error | `/integration-client/$code` (Atur SSO dialog) | test |
+| AC9b | BR6 | Given an admin turns on SSO for client `ecommerce`, when the save succeeds, then the client's access key is `sso:ecommerce:access`, and the SSO dialog has no field to choose it; given client DRP already has `sso:drp:access`, when SSO is turned off and on again, then the key is still `sso:drp:access` | `/integration-client/$code` (Atur SSO dialog) | test |
 | AC10 | BR7 | Given account D has an `is_system` Jabatan and no DRP key, when D logs in for DRP, then ERP issues a code and the ID token has `erp_is_system: true` | - | test |
 | AC11 | BR8 | Given AC10, when the code is issued, then one activity log row names D, DRP, and `is_system` | - | test |
 | AC11b | BR8 | Given AC9, when ERP refuses C, then one activity log row names C, DRP, and the reason | - | test |
@@ -219,7 +335,7 @@ Draft: examples for BR1–BR10. Values (code lifetime, app names) are set in des
 | AC22 | BR17 | Given B logged out of ERP, when B opens DRP, then ERP shows the login form | `/login` | test |
 | AC23 | BR18 | Given B's Jabatan holds `sso:drp:access`, `drp:integration:read`, and `qc:handover:write`, when ERP issues an ID token for DRP, then `app_permissions` is `["drp:integration:read"]` | - | test |
 | AC24 | BR18 | Given account D has an `is_system` Jabatan and no `drp:` key, when ERP issues an ID token for DRP, then `erp_is_system` is `true` and `app_permissions` is `[]` | - | test |
-| AC25 | BR18 | Given an admin edits a Jabatan, when the Hak Akses editor opens, then the six DRP keys show in the group "DRP" and can be saved | `/rbac/role` (Hak Akses dialog) | test |
+| AC25 | BR29 | Given the DRP catalog has 8 active keys, when an admin opens the Hak Akses editor of a Jabatan, then the 8 keys show in the group named by the DRP client name and can be saved | `/rbac/role` (Hak Akses dialog) | test |
 | AC26 | BR18 | Given an admin saves a Jabatan with the key `drp:unknown`, when the request reaches the API, then the API returns 422 `VALIDATION_ERROR` (the existing role update behavior) | - | test |
 | AC27 | BR21 | Given B has a live DRP session and B's Jabatan holds `drp:integration:read`, when an admin removes that key from the Jabatan, then ERP sends a logout token for B's DRP session and B's ERP session stays live; an edit that changes no satellite key and no `sso:*:access` key sends none | - | test |
 | AC29 | BR20 | Given B has an ERP session with `sid` S1 and DRP sends B to the end-session endpoint with B's DRP ID token and the DRP logged-out URL, then ERP revokes the S1 refresh family, sends the BR13 logout tokens, and redirects to the DRP URL | - | test |
@@ -229,10 +345,25 @@ Draft: examples for BR1–BR10. Values (code lifetime, app names) are set in des
 | AC33 | BR20 | Given AC29, when the session ends, then one activity log row names B, DRP, and the `sid` | - | test |
 | AC34 | BR18 | Given B's Jabatan stores `drp:integration:read` and a retired key `drp:old`, when ERP issues an ID token for DRP, then `app_permissions` is `["drp:integration:read"]` | - | test |
 | AC35 | BR18 | Given account D has an `is_system` Jabatan that holds `drp:activity-log:read`, when ERP issues an ID token for DRP, then `erp_is_system` is `true` and `app_permissions` is `["drp:activity-log:read"]` | - | test |
-| AC36 | BR18 | Given the registry, when the levels and dependencies tests run, then `drp:activity-log:read` and `drp:integration:read` are `view`, `drp:activity-log:clean` and `drp:integration:manage` are `full`, and each needs its `read` key | - | test |
+| AC36 | BR30 | Given the release migration ran, when the DRP catalog is read, then `drp:activity-log:read` and `drp:integration:read` are `view`, `drp:activity-log:clean` and `drp:integration:manage` are `full`, and each of the two `full` keys depends on its `read` key | - | test:migration |
 | AC28 | BR19 | Given the ERP API source, when the arch test scans `requirePerm` and `requireAnyPerm` calls, then no call names a key with a satellite prefix | - | arch test |
+| AC37 | BR23 | Given client codes `purchase` and `sso`, when an admin turns SSO on for either, then ERP refuses with a field error and SSO stays off; given code `ecommerce`, then SSO turns on | `/integration-client/$code` (Atur SSO dialog) | test |
+| AC38 | BR22, BR24 | Given client `ecommerce` has SSO on and an empty catalog, when an admin uploads a manifest with `ecommerce:order:read` (`view`, no dependency) and `ecommerce:order:refund` (`full`, depends on `ecommerce:order:read`), then the catalog has these 2 active keys, and `packages/shared/src/rbac/` has no change | SSO dialog (catalog upload) | test |
+| AC39 | BR24 | Given client `ecommerce`, when the manifest has `drp:outlet:read`, or `system:role:manage`, or `sso:ecommerce:access`, or `ecommerce:order:read` twice, then ERP returns 422 and the catalog is unchanged | SSO dialog | test |
+| AC40 | BR24 | Given client `ecommerce`, when the manifest has `ecommerce:a` depending on `ecommerce:x` that is not in the file, or `ecommerce:a` → `ecommerce:b` → `ecommerce:a`, or the file is not JSON, then ERP returns 422 and the catalog is unchanged | SSO dialog | test |
+| AC41 | BR24 | Given an admin without `system:integration:manage`, when the admin uploads a manifest, then ERP returns 403; without a token, 401 | - | test |
+| AC42 | BR25 | Given client `ecommerce`, when the manifest has 201 keys, then ERP returns 422; with 200 keys, then the catalog has 200 active keys; with a key of 101 characters, then 422 | SSO dialog | test |
+| AC43 | BR26, BR18 | Given the catalog of AC38 and Jabatan CS holds both keys, when a manifest with only `ecommerce:order:read` is uploaded, then `ecommerce:order:refund` is retired, CS still stores it, the next ID token for `ecommerce` of a CS account has `app_permissions` `["ecommerce:order:read"]`, and no logout token is queued | - | test |
+| AC44 | BR26 | Given AC43, when a manifest with both keys is uploaded again, then `ecommerce:order:refund` is active, and the next ID token of a CS account has both keys | - | test |
+| AC45 | BR29 | Given AC43, when an admin adds `ecommerce:order:refund` to Jabatan Supervisor, then ERP returns 422 `VALIDATION_ERROR`; when an admin saves CS with its stored keys unchanged, then the save succeeds | `/rbac/role` (Hak Akses dialog) | test |
+| AC46 | BR27 | Given AC38, then no Jabatan holds either key, and an account with an `is_system` Jabatan that holds no `ecommerce:` key gets `app_permissions` `[]` for `ecommerce` | - | test |
+| AC47 | BR28 | Given AC38, then one activity log row names `ecommerce` with 2 added; when the same file is uploaded again, then the response says the catalog is unchanged and no new row is written | SSO dialog | test |
+| AC48 | BR28 | Given client `ecommerce`, when manifest A (`ecommerce:a`) and manifest B (`ecommerce:a`, `ecommerce:b`) are uploaded at the same time, then the final active keys equal A or B, never a mix | - | test (race) |
+| AC49 | BR29 | Given clients DRP and `ecommerce` with catalogs, when an admin opens the Hak Akses editor, then one group per client shows, with no change under `apps/web/src/features/rbac/permission/permission-scopes.ts` for `ecommerce` | `/rbac/role` (Hak Akses dialog) | test |
+| AC50 | BR30 | Given a database before the release where Jabatan X holds `sso:drp:access`, `drp:outlet:read`, and `purchase:po:fragrance:read`, and the DRP client holds `sso:drp:access`, when the migration runs, then X's stored keys are unchanged, the DRP catalog has 8 active keys, and the DRP ID token of an X account has `app_permissions` `["drp:outlet:read"]`, the same value as before | - | test:migration |
+| AC51 | BR30, BR22 | Given the release, when the registry tests run, then the static registry has no `drp:` key and no `sso:drp:access` | - | test |
 
-QA scope: report needed: black box AC1–AC22 (with AC9b, AC11b, AC17b, AC17c) and AC23–AC36, white box BR1–BR21.
+QA scope: report needed: black box AC1–AC22 (with AC9b, AC11b, AC17b, AC17c) and AC23–AC36, white box BR1–BR21. Change 2026-11-20: black box AC9b, AC25, AC36, AC37–AC51; white box BR6, BR18, BR21, BR22–BR30.
 
 ## Abuse cases
 
@@ -250,6 +381,13 @@ Required: this change touches permissions and authentication. Rows are drafts un
 | AB8 | Forged ID token | A satellite app gets a token signed by another key | The app's verifier refuses it (JWKS, `iss`, `aud`, `exp`) | BR5 | `oidc/token.test.ts` → AB8 (ERP side: JWKS verify) | implemented |
 | AB9 | Forged logout | An attacker posts a logout token to DRP | DRP refuses a token not signed by ERP's JWKS key (satellite-side rule; ERP signs every logout token) | BR13 | `oidc/queue/sso-session.queue.test.ts` → signed logout token verifies with the JWKS (ERP side); DRP verifies | ERP side implemented; DRP side pending (DRP repo test, `docs/integration/sso.md`) |
 | AB10 | Login CSRF | An attacker makes a victim's browser finish a login with the attacker's code | The app refuses a callback whose `state` it did not create; ERP checks PKCE | BR1 | ERP side: PKCE check in `oidc/token.test.ts`; `state` check is a DRP rule (`docs/integration/sso.md`) | ERP side implemented; DRP side pending (DRP repo test, `docs/integration/sso.md`) |
+| AB11 | Cross-app key | A manifest for `ecommerce` lists `drp:outlet:read` to change the DRP catalog | Whole file refused (422); no catalog changes | BR24 | AC39 | proposed |
+| AB12 | ERP key shadowing | A client named `system` or `purchase` gets SSO, or a manifest lists `system:role:manage` | SSO stays off; the file is refused; a catalog key never grants anything inside ERP | BR19, BR23, BR24 | AC37, AC39, AC28 | proposed |
+| AB13 | Wrong or empty file | An admin uploads an old or empty manifest by mistake | The missing keys are retired, not removed from any Jabatan; the next correct upload restores them; the activity log names who uploaded | BR26, BR28 | AC43, AC44, AC47 | proposed |
+| AB14 | Self-grant through a new key | An admin with `system:integration:manage` but without `system:role:manage` uploads a new key to reach a feature | The key belongs to no Jabatan; only a role admin can give it | BR27, BR29 | AC46 | proposed |
+| AB15 | Revive a retired grant | A key was retired; an upload lists it again | The Jabatan that still stores it get it back at the next login (user decision Q29); the activity log row counts the revived key | BR26, BR28 | AC44, AC47 | proposed |
+| AB16 | Oversized file | A manifest with thousands of keys or a very large body | 422 above 200 keys; the body limit refuses a large file before parsing | BR25 | AC42 | proposed |
+| AB17 | Upload race | Two admins upload different files at the same time | The catalog equals one whole manifest | BR28 | AC48 | proposed |
 
 ## SOP decisions
 
@@ -270,19 +408,19 @@ Required: this change touches permissions and authentication. Rows are drafts un
 
 | # | Category | Status | Source |
 |---|---|---|---|
-| C1 | Problem and outcome | Clear | user request; Q8 |
-| C2 | Actors, permissions, scope | Clear | Q2, Q3, Q10, Q14 (user); `permissions.ts:7-8,240` |
-| C3 | Scope and non-goals | Clear | Q4, Q5 (user) |
-| C4 | Rules and examples | Clear | BR1–BR21, AC1–AC36 |
-| C5 | Data, lifecycle, delete strategy | Clear | Q10: app = integration client (never hard-deleted); signing keys and SSO session records: retention set in design |
-| C6 | States and transitions | Clear | integration client `ACTIVE | SUSPENDED` (existing) + SSO on/off (BR16); signing key rotation in design |
-| C7 | UX flow and list mode | Clear | Q7, Q10: ERP login (existing) and error page, app list (a short menu, not a list screen), SSO part in the existing integration client dialog (its list mode is unchanged); placement in `ui.md` |
-| C8 | Edge, failure, and abuse cases | Clear | AB1–AB10; Q11: ERP downtime accepted |
-| C9 | Integrations and background work | Clear | Q5, Q8 (user): no Integration API change; logout by BullMQ job (BR13, BR14) |
-| C10 | Non-functional, privacy, compliance | Clear | Q9 (claims, UU 27/2022), Q12 (audit), Q13 (session age) |
-| C11 | Impact on modules and the contract | Clear | `auth` (session reuse, logout hook), `rbac` registry (static app keys, Q14), `integration-client` (SSO part, Q10), new OIDC endpoints; `@erp/shared` changes for the client schema and the keys |
-| C12 | Terminology | Clear | Q6, Q15 (user): DRP, satellite app, SSO; a plan task adds them to `docs/product-context.md` |
-| C13 | Completion signal | Clear | AC1–AC22 (tests and QA black box) |
+| C1 | Problem and outcome | Clear | user request; Q8; 2026-11-20 request (`Change 2026-11-20` above) |
+| C2 | Actors, permissions, scope | Clear | Q2, Q3, Q10, Q14 (user); `permissions.ts:7-8,240`; 2026-11-20: Q23, Q34, A-6 |
+| C3 | Scope and non-goals | Clear | Q4, Q5 (user); 2026-11-20: Q24, Q25, Q26, Q34 |
+| C4 | Rules and examples | Clear | BR1–BR30, AC1–AC51 |
+| C5 | Data, lifecycle, delete strategy | Clear | Q10: app = integration client (never hard-deleted); 2026-11-20: catalog key active or retired, never deleted (Q29); `Role.permissions` untouched by the migration (Q30); store shape in design |
+| C6 | States and transitions | Clear | integration client `ACTIVE | SUSPENDED` (existing) + SSO on/off (BR16); catalog key `active ↔ retired` by upload only (BR26); access key set once (BR6) |
+| C7 | UX flow and list mode | Clear | Q7, Q10 (existing). 2026-11-20: screens = the SSO dialog of the integration client (upload the file, see active and retired keys, a refused file shows one error message with the reason) and the Hak Akses editor (one group per app, BR29); no new list screen, so no list mode; layout in `ui.md` |
+| C8 | Edge, failure, and abuse cases | Clear | AB1–AB17; Q11: ERP downtime accepted; Q32: retire ends no session |
+| C9 | Integrations and background work | Clear | Q5, Q8 (user); 2026-11-20: no new Integration API endpoint and no new job (Q34); BR21 job reused |
+| C10 | Non-functional, privacy, compliance | Clear | Q9, Q12, Q13; 2026-11-20: 200 keys (Q33), audit row per upload (BR28); no personal data in a manifest |
+| C11 | Impact on modules and the contract | Clear | 2026-11-20: `integration-client` (dialog, upload), `rbac` (editor, save validation), `oidc` (claim), `me/sso` (access check), `@erp/shared` registry and client contract, Prisma migration (catalog store, DRP seed), ADR 0006 addendum; DRP repo: none on release day (BR30) |
+| C12 | Terminology | Clear | "katalog izin aplikasi" (app permission catalog) and "manifest" approved at the Ready stop 2026-11-20 (A-7); a plan task updates `docs/product-context.md:38-40` |
+| C13 | Completion signal | Clear | AC1–AC22; 2026-11-20: AC37–AC51 (tests, `test:migration`, QA black box) |
 
 ## Clarifications
 
@@ -378,7 +516,53 @@ agent recommended DRP-local permissions and showed the release-coupling cost.
 - Fact (corrected by Q21): a Jabatan change already revokes every refresh family and sends a logout token to
   every satellite session (BR13, AC17c), so a permission change reaches DRP at once.
 
+### Session 2026-11-20 (per-app permission catalog, branch `feature/sso-multi-app`)
+
+- Q: Run shape and roster → A: pipeline, transport `orca`; doc author this session
+  (`claude:opus`); doc and code reviewer `codex:gpt-6-luna` high; main executor (contract + be)
+  `claude:sonnet`; fe `claude:sonnet`; review cap 5; cost cap USD 15 per Claude worker launch;
+  finish: stop before push; GitHub tracking: yes. (user)
+- Q23: Where does the permission list inside each satellite app live? → A: as data per app in
+  ERP (catalog), shown in the Hak Akses editor and sent in `app_permissions`; an app without a
+  catalog keeps its own RBAC. Replaces the static registry part of Q14 and Q16. (user)
+- Q24: How does a catalog reach ERP? → A: the app pushes a manifest at deploy. Replaced by Q34. (user)
+- Q25: Who logs in to the ecommerce and docs apps through ERP? → A: employees only; the ecommerce
+  app has a back office for employees, not customers. (user)
+- Q26: Does any satellite app run without its own server? → A: no; confidential clients only. (user)
+- Q27: What does a catalog hold: permission keys or roles per app? → A: permission keys, as DRP
+  today. The user asked whether DRP modules without an integration also go through ERP: yes,
+  every key with the `drp:` prefix is a DRP catalog key. (user)
+- Q28: Where do the app prefix and the access key come from? → A: from the integration client
+  code: `sso:<code>:access` and `<code>:`. (user)
+- Q29: What happens to a key that a new manifest does not list? → A: retired; it stays in the
+  Jabatan, leaves the claim, and returns when a manifest lists it again. (user)
+- Q30: How does the DRP catalog move from code to data? → A: a migration seeds it with the same
+  key strings; DRP needs no change on release day. (user)
+- Q31: How does an app prove its identity when it pushes a manifest? → A: API key with a new
+  scope (agent default, accepted with "ikut saran"). Void after Q34: no push endpoint. (user)
+- Q32: Does a retire end the sessions of the affected accounts? → A: no. (user, "ikut saran")
+- Q33: Key limit per app? → A: 200. (user, "ikut saran")
+- Q34: How does a manifest reach ERP? → A: as a file upload in the SSO part of the integration
+  client admin, to keep it simple. Replaces Q24 and voids Q31. Risk told to the user: a deploy
+  without an upload leaves a new key that no Jabatan can hold until the upload (fails closed). (user)
+- ASSUMPTION A-1: an upload needs an access key on the client (SSO turned on at least once);
+  turning SSO off keeps the catalog.
+- ASSUMPTION A-2: a manifest key description is 1–100 characters and a group label is 1–50
+  characters [Guessing: the static registry descriptions are under 100 characters].
+- ASSUMPTION A-3: a manifest with zero keys is valid and retires every key (AB13: recoverable).
+- ASSUMPTION A-4: the satellite app produces the manifest file from its own registry (DRP: a
+  script in the DRP repo, a separate DRP change; until then the seeded catalog stays).
+- ASSUMPTION A-5: the integration client code never changes after creation (finding:
+  `integration-client.service.ts:236-250` has no code field).
+- ASSUMPTION A-6: permissions stay per Jabatan; a person who needs other keys gets another
+  Jabatan. No permission per account (agent answer to the user's question; no explicit decision).
+- ASSUMPTION A-7: approve the terms "katalog izin aplikasi" (app permission catalog) and
+  "manifest" for `docs/product-context.md`.
+
+
 ## Ready
+
+Ready (per-app permission catalog): 2026-11-20, user (A-1–A-7 accepted). Tier: Full (screens: SSO dialog upload, Hak Akses editor groups). Next: SA writes the `ui.md` requirements (`feature-design` step 6 part A).
 
 Ready (satellite permissions): 2026-11-17, user. Tier: Full (Q20: `fe` track for the "DRP" scope). Next: ARC.
 
@@ -387,4 +571,4 @@ writes the `ui.md` requirements (`feature-design` step 6 part A).
 
 ## Open questions
 
-None. Every coverage category is Clear.
+None for discovery. C7 and C12 close in design and at the Ready stop.
