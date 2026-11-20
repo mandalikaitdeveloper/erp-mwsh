@@ -11,7 +11,7 @@ Status: implemented. Paths are relative to `/api/app`. See [screen elements](ui.
 | GET /purchase/po/deleted-drafts and /purchase/po/deleted-drafts/{id} | Existing draft history and entry detail. | Category PO read | Draft history | Reuse |
 | GET /purchase/po/{slug} | Existing detail DTO, completeness and QC coverage. | Category PO read | Detail and draft wizard | Reuse |
 | GET /purchase/po/candidates/{bucket} | Existing per-category candidate list: DRAFT and APPROVED WOs with remaining quantity, filtered by WO status and search (AC36). | Category PO read | Kebutuhan dari WO | Reuse |
-| GET /purchase/po/candidates/ready | Removed (BR23, AC35). The route and its three shared schemas are deleted. A request returns the standard 404 `NOT_FOUND`. No other caller exists (Q18). | – | None since 2026-11-20 | Planned removal ([plan](../../../plans/2026-11-20-purchase-ready-wo-endpoint-removal.md)) |
+| GET /purchase/po/candidates/ready | Removed (BR23, AC35). The route and its three shared schemas are deleted. A request returns the standard 404 `NOT_FOUND`. No other caller exists (Q18). | – | None since 2026-11-20 | Removed ([plan](../../../plans/2026-11-20-purchase-ready-wo-endpoint-removal.md), `27f280de0`, `edeae2c9e`) |
 | GET /purchase/po/candidates/{bucket}/{rm_slug}/suppliers | Existing comparison and merge information. | Category PO read | Supplier selection | Reuse |
 | POST /purchase/po/candidates/{bucket}/{rm_slug}/add-to-draft | Existing WO allocation and idempotency. Return the persisted draft. | Category PO write | WO draft entry | Reuse |
 | POST /purchase/po | Existing draft create and idempotency. | Category PO write | Manual wizard | Reuse |

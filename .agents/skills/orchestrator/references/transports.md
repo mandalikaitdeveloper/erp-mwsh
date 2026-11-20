@@ -308,6 +308,7 @@ again before its first use here.
 | 2026-10-19 | Claude (Orca) | orca | worker | claude-haiku-4-5 | this repo | smoke **pass** in `QC-Incoming-FE`, but the FE work failed: placeholder tests, 17 TypeScript errors. Not a valid code executor (`roster.md` §2) |
 | 2026-10-19 | Claude 2.1.292 (Orca 1.4.229) | orca | worker | haiku | other repo | **fail**: both commits made, but the worker printed the `worker_done` command as text and never ran it |
 | 2026-10-19 | Claude 2.1.292 (Orca 1.4.229) | orca | worker | sonnet | other repo | **pass** (`worker_done` succeeded; the same terminal took two more dispatches with `--terminal`) |
+| 2026-11-20 | Claude 2.1.311 (Orca 1.4.265) | orca | worker | sonnet | this repo (throwaway branch in `/private/tmp/purchase-ready-wo-removal/probe`) | **pass**: file, `bun --version`, `git status`, `pg_isready`, `redis-cli ping`, two commits, `worker_done` received; then T7, T6, T8 and one continuation of `docs/plans/2026-11-20-purchase-ready-wo-endpoint-removal.md` succeeded |
 | 2026-11-16 | Claude 2.1.311 | cli | worker | sonnet | this repo | **fail** with `Edit(/<absolute path>)`: every edit denied. **pass** with `Edit(//<absolute path>)`: the edit ran (L172) |
 
 Known machine facts (2026-11-20): Claude 2.1.311, Codex 0.169.0, AGY 1.5.12, OpenCode 2.0.27,
