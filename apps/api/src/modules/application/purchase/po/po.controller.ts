@@ -10,7 +10,6 @@ import type {
     QueryPurchaseOrderDTO,
     QueryPurchaseOrderLineDTO,
     QueryPurchaseOrderApprovalDTO,
-    RequestPurchaseOrderDTO,
 } from "./po.schema.js";
 import type { RequestUser } from "../../../../types/index.js";
 

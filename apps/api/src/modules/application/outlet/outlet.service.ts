@@ -258,7 +258,7 @@ export const restore = async (slug: string, actorEmail: string): Promise<{ resto
     }
 };
 
-export const clean = async (actorEmail: string): Promise<{ deleted: number }> => {
+export const clean = async (_actorEmail: string): Promise<{ deleted: number }> => {
     const count = await prisma.outlet.count({ where: { deleted_at: { not: null } } });
     if (count === 0) throw new BadRequestError("Tidak ada outlet di trash");
     // BR17: an outlet with any assignment row, active or ended, stays (Restrict FK; the rows are its history).

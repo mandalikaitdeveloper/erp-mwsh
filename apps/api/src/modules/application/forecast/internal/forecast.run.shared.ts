@@ -13,7 +13,6 @@ import {
     runPercentageEngine,
     type PercentageGroup,
     type PercentageMember,
-    type PercentageSkipReason,
 } from "../forecast.percentage.engine.js";
 import {
     SYSTEM_RATIO_MAX,

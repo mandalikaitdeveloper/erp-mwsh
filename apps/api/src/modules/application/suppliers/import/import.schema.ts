@@ -1,15 +1,6 @@
 export * from "@erp/shared/suppliers/import/import.schema";
 import { SUPPLIER_IMPORT_HEADERS } from "@erp/shared/suppliers/import/import.schema";
 
-// ── Sanitizer (BE-internal) ────────────────────────────────────────────────────
-const sanitizeString = (val: unknown): unknown => {
-  if (typeof val === "string") {
-    const trimmed = val.trim();
-    return trimmed === "" ? undefined : trimmed;
-  }
-  return val;
-};
-
 // ── Export constants (BE-internal) ─────────────────────────────────────────────
 export const SUPPLIER_EXPORT_DISPLAY_HEADERS = {
   updated_by: "UPDATED BY",

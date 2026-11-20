@@ -17,7 +17,6 @@ import ExcelJS from "exceljs";
 import {
     SUPPLIER_EXPORT_ALL_HEADERS,
     SUPPLIER_EXPORT_COLUMN_KEYS,
-    SUPPLIER_EXPORT_MAX_ROWS,
 } from "../import/import.schema.js";
 import { enqueueSupplierFragranceSheetSync } from "./sheet/sheet.queue.js";
 import { buildSupplierCode } from "../../../../lib/supplier-code.js";
