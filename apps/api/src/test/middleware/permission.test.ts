@@ -74,6 +74,59 @@ describe("requirePerm", () => {
     });
 });
 
+function appWithScoped(user: RequestUser | undefined, key: PermissionKey = "warehouse:read") {
+    const app = new Hono<{ Variables: { user: RequestUser } }>();
+    app.onError(errorHandler);
+    app.use("*", async (c, next) => {
+        if (user) c.set("user", user);
+        await next();
+    });
+    app.get("/guarded", requirePerm(key, { scoped: true }), (c) => c.json({ ok: true }));
+    return app;
+}
+
+describe("requirePerm with the scoped option", () => {
+    test("200 when user holds the static key", async () => {
+        const res = await appWithScoped({ ...baseUser, perms: ["warehouse:read"] }).request("/guarded");
+        expect(res.status).toBe(200);
+    });
+
+    test("200 when user holds one scoped key of the static key prefix", async () => {
+        const res = await appWithScoped({ ...baseUser, perms: ["warehouse:read:gfg-sby"] }).request("/guarded");
+        expect(res.status).toBe(200);
+    });
+
+    test("403 when user holds neither the static key nor a scoped key", async () => {
+        const res = await appWithScoped({ ...baseUser, perms: ["warehouse:update", "outlet:read"] }).request("/guarded");
+        expect(res.status).toBe(403);
+    });
+
+    test("403 when a scoped key of another prefix is held", async () => {
+        const res = await appWithScoped({ ...baseUser, perms: ["warehouse:stock:read", "warehouse:readx"] }).request("/guarded");
+        expect(res.status).toBe(403);
+    });
+
+    test("200 for is_system user even with empty perms (bypass)", async () => {
+        const res = await appWithScoped({ ...baseUser, is_system: true, perms: [] }).request("/guarded");
+        expect(res.status).toBe(200);
+    });
+
+    test("403 when no user set", async () => {
+        const res = await appWithScoped(undefined).request("/guarded");
+        expect(res.status).toBe(403);
+    });
+
+    test("literal wildcard key passes the guard as a scoped key; the service grants it nothing", async () => {
+        const res = await appWithScoped({ ...baseUser, perms: ["warehouse:read:*"] }).request("/guarded");
+        expect(res.status).toBe(200);
+    });
+
+    test("scoped key is not accepted without the option", async () => {
+        const res = await appWith({ ...baseUser, perms: ["warehouse:read:gfg-sby"] }, "warehouse:read").request("/guarded");
+        expect(res.status).toBe(403);
+    });
+});
+
 describe("requireAnyPerm", () => {
     const keyA: PermissionKey = "inventory:fg-issuance:read";
     const keyB: PermissionKey = "inventory:issuance-channel:manage";
