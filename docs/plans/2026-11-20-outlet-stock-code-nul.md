@@ -29,10 +29,10 @@ characters `\u0000`–`\u001f` and `\u007f` after the trim, so the stock path, `
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-11-20 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline, handed to an Orca agent when the Main executor is not this session (DRP L181)
-- Main executor: PENDING
+- Main executor: claude:sonnet as an Orca agent (user, 2026-11-20)
 - Code reviewer: codex:gpt-6-luna, effort high
 - Review cap: 5
 - Finish: stop before push
