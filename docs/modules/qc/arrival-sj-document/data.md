@@ -1,7 +1,7 @@
 # QC Incoming — arrival with Surat Jalan document — Data
 
 Source of truth after migration: `apps/api/prisma/schema.prisma` and
-`apps/api/prisma/migrations/`. This change adds one enum and one column. It adds no table.
+`apps/api/prisma/migrations/`. This change adds one enum and two columns. It adds no table.
 
 ## Model
 
@@ -14,6 +14,7 @@ erDiagram
         date sj_date
         string status
         int version
+        boolean sj_document_required "new"
     }
     QC_ATTACHMENT {
         uuid id PK
@@ -31,6 +32,7 @@ erDiagram
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
 | `QCAttachment` (`qc_attachments`) | New column `document_type`, not null, default `OTHER` | CHECK: `document_type = 'OTHER'` unless `owner_type = 'INCOMING'` | none new; the count of Surat Jalan files uses `@@index([incoming_id, deleted_at])` (at most 90 rows per arrival) | planned |
+| `QCIncoming` (`qc_incomings`) | New column `sj_document_required`, not null, default `false`. The create sets `true`. Rows saved before this change keep `false` | Deferred constraint trigger, see Data rules | none new | planned |
 
 ## Enums
 
@@ -53,9 +55,17 @@ No new model. `document_type` depends only on the attachment row (`id`); the tab
 ## Data rules
 
 - Migration: add the enum and the column with default `OTHER`. Every present row gets `OTHER`
-  (ASSUMPTION 2 in `README.md`). No backfill of files (ASSUMPTION 1).
+  (ASSUMPTION A3 in `README.md`). No backfill of files (ASSUMPTION A2).
 - The named CHECK keeps `SURAT_JALAN` and `PACKING_LIST` on `INCOMING` rows only.
-- "At least one active Surat Jalan file" is a service rule under the owner row lock, not a
-  database constraint: arrivals saved before this change have none.
+- "At least one active Surat Jalan file" has a service check under the owner row lock and a
+  database constraint (D13). The constraint is a deferred constraint trigger in the migration
+  SQL, as in `20261112090000_fg_rm_pair_invariant`. At commit it refuses a transaction that
+  leaves an arrival with `sj_document_required = true` and no `qc_attachments` row with
+  `document_type = 'SURAT_JALAN'` and `deleted_at IS NULL`. It fires on an insert or an update of
+  `sj_document_required` on `qc_incomings`, and on an update or a delete on `qc_attachments`.
+- `sj_document_required` is never set back to `false`; a CHECK-style guard in the same trigger
+  refuses that update. It is internal: no DTO shows it.
+- Arrivals saved before this change keep `false`, so they stay valid without a file
+  (ASSUMPTION A2).
 - The create writes the arrival, its items, its attachments, and the audit events in one
   transaction (BR2).

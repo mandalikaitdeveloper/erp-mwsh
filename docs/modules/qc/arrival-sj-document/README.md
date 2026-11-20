@@ -77,8 +77,9 @@ No new permission key.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Purchase staff | Record an arrival with its files; change files before the receive | `qc:incoming:create` and the Purchase category key of the PO | all | implemented (key) |
-| QC staff | Read and download the files; add a file after the receive | `qc:incoming:read`; add: `qc:incoming:create` | all | implemented (key) |
+| Purchase staff | Record an arrival with its files; add a file; delete a file before the receive | `qc:incoming:create` and the Purchase category read key of the PO (`attachment.service.ts:72-76`) | all | implemented (key) |
+| QC staff | Read and download the files | `qc:incoming:read` and the Purchase category read key of the PO | all | implemented (key) |
+| QC staff with the create key | Also add a file, before and after the receive | `qc:incoming:create` and the Purchase category read key of the PO | all | implemented (key) |
 
 A system position passes every permission check. Do not use it to show a 403 or a hidden
 control.
@@ -112,7 +113,7 @@ Out of scope:
 | BR6 | Before the receive, a file can be added, or deleted with a reason. A delete that leaves no active Surat Jalan file is refused. | User, Q6 | service | planned |
 | BR7 | After the receive, a file can be added only. A delete is refused. | User, Q6; rule S13 | service | planned |
 | BR8 | An arrival does not change the PO open quantity. The receive changes it. | User, Q5; `incoming.service.ts:811` | service (unchanged) | implemented |
-| BR9 | A file follows the existing limits: PDF, JPEG, PNG, or WebP; 50 MB; 30 active files per arrival. | `term-document.schema.ts:7-8` | service | implemented |
+| BR9 | A file follows the existing limits: PDF, JPEG, PNG, or WebP; 50 MB; 30 active files per arrival. One save holds at most 5 files and 100 MB in total. | `term-document.schema.ts:7-8` | service | implemented |
 
 ## Acceptance criteria
 
@@ -157,7 +158,9 @@ form and an endpoint change).
 | H06 | Breaking change: `POST /qc/incoming` takes multipart only | BR1 and BR2: a JSON create would save an arrival without a file. One consumer, updated in the same change |
 | S11 | `idempotency_key` required on the create; the request hash covers each file SHA-256 | The create now posts a document with files |
 | D11 | `QCAttachment` keeps soft delete; no delete after the receive | BR7, S13 |
-| D12–D14 | The delete guards run under the arrival row lock that the receive also takes | AB3, AB4 |
+| D12, D14 | The delete and upload guards run under the arrival row lock that the receive also takes | AB3, AB4 |
+| D13 | "At least one active Surat Jalan file" has a deferred constraint trigger, keyed on `qc_incomings.sj_document_required` | Arrivals saved before this change have no file, so a plain CHECK cannot hold |
+| S06, S22 | `bodyLimit` of 100 MiB plus overhead on the create | 5 files of 50 MB would reach 250 MB in memory |
 | J02 | Direct call, no BullMQ job | At most 5 files per request (D2) |
 | S05 | No new scope; the attachment inherits the owner and PO category keys | `attachment.route.ts` |
 
@@ -193,15 +196,19 @@ form and an endpoint change).
 - D1: Layout of the file areas in the dialog? → A: two labeled areas, Surat Jalan (required)
   and Packing List (optional) (user).
 - D2: Maximum files in one save? → A: 5 files per save (user).
-- ASSUMPTION: a file from the dialog gets the title `Surat Jalan <sj_number>` or
+- ASSUMPTION A1: a file from the dialog gets the title `Surat Jalan <sj_number>` or
   `Packing List <sj_number>`; the user types no title there.
-- ASSUMPTION: an arrival saved before this change has no SJ file → it stays valid; no backfill,
+- ASSUMPTION A2: an arrival saved before this change has no SJ file → it stays valid; no backfill,
   and the receive does not check for an SJ file.
-- ASSUMPTION: an attachment saved before this change has no type → it gets type Lainnya.
-- ASSUMPTION: more than one Surat Jalan file per arrival is allowed (pages or photos), inside
+- ASSUMPTION A3: an attachment saved before this change has no type → it gets type Lainnya.
+- ASSUMPTION A4: more than one Surat Jalan file per arrival is allowed (pages or photos), inside
   the 30-file limit.
-- ASSUMPTION: "replace" a file means add the new file, then delete the old one with a reason.
-- ASSUMPTION: the document type of a saved file cannot be edited; delete and upload again.
+- ASSUMPTION A5: the files of one save are at most 100 MB in total (each file at most 50 MB). The
+  server holds every file in memory during the save.
+- ASSUMPTION A6: a cancelled arrival accepts no new file and no delete; the screen already hides
+  both actions.
+- ASSUMPTION A7: "replace" a file means add the new file, then delete the old one with a reason.
+- ASSUMPTION A8: the document type of a saved file cannot be edited; delete and upload again.
 
 ## Ready
 

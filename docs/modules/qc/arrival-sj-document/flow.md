@@ -17,7 +17,7 @@ stateDiagram-v2
 |---|---|---|---|---|
 | `AWAITING_RECEIPT` | yes | yes, with a reason, unless it is the last active Surat Jalan file | BR6 | planned |
 | `QUANTITY_CHECK`, `QUALITY_CHECK`, `INSPECTION_COMPLETED` | yes | no | BR7 | planned |
-| `CANCELLED` | as today | as today | – | implemented |
+| `CANCELLED` | no | no | BR7; ASSUMPTION A6 in `README.md` | planned |
 
 ## Main flow — create with files
 
@@ -53,10 +53,14 @@ Notes:
 
 The delete locks the owner arrival, as today. Under that lock, for owner `INCOMING`:
 
-1. Status `QUANTITY_CHECK`, `QUALITY_CHECK`, or `INSPECTION_COMPLETED` → refuse (`QC_ATTACHMENT_LOCKED`).
+1. Any status other than `AWAITING_RECEIPT` → refuse (`QC_ATTACHMENT_LOCKED`).
 2. The file is `SURAT_JALAN` and no other active `SURAT_JALAN` file exists → refuse
    (`QC_SJ_DOCUMENT_REQUIRED`).
 3. Otherwise delete as today.
+
+The upload locks the same row. Status `CANCELLED` → refuse (`QC_ATTACHMENT_LOCKED`). The screen
+already hides both actions on a cancelled arrival (`incoming-detail.tsx:73`); the server now
+agrees with it.
 
 The receive takes the same arrival lock. So a delete and a receive run one after the other
 (AB4), and two deletes of the last two Surat Jalan files run one after the other (AB3).

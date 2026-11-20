@@ -19,6 +19,10 @@ that this change touches. Error envelope and codes: `apps/api/docs/ERROR_HANDLIN
 - Parts `sj_files`: 1 to 5 files of type `SURAT_JALAN`.
 - Parts `packing_list_files`: 0 to 4 files of type `PACKING_LIST`.
 - `sj_files` and `packing_list_files` together hold at most 5 files.
+- Each file is at most 50 MB. The files of one request are at most 100 MB in total.
+- The route sets `bodyLimit` to 100 MiB plus 1 MiB of multipart overhead, before the body is
+  parsed (S06, S22). The service checks the exact file sizes again. A request over the limit
+  gets 413 and stores nothing.
 - The server sets the title: `Surat Jalan <sj_number>` or `Packing List <sj_number>`.
 - `idempotency_key` is now required (S11). The request hash covers the payload and the SHA-256
   of each file.
@@ -38,10 +42,10 @@ that this change touches. Error envelope and codes: `apps/api/docs/ERROR_HANDLIN
 | 400 | `QC_SJ_DOCUMENT_REQUIRED` | A delete would leave an `AWAITING_RECEIPT` arrival that has a Surat Jalan file without one | planned |
 | 400 | `DOCUMENT_LIMIT_REACHED` | More than 5 files in one create request | planned (code exists) |
 | 400 | `VALIDATION_ERROR` | `document_type` is missing for `INCOMING`, outside the enum, or not `OTHER` for another owner | planned |
-| 400 | existing file codes | The content is not PDF, JPEG, PNG, or WebP (`assertDocumentFile`) | implemented |
-| 409 | `QC_ATTACHMENT_LOCKED` | A delete on an arrival in status `QUANTITY_CHECK`, `QUALITY_CHECK`, or `INSPECTION_COMPLETED` | planned |
-| 409 | `IDEMPOTENCY_CONFLICT` | The same key with another payload or another file content | implemented (extended to files) |
-| 413 | `DOCUMENT_FILE_TOO_LARGE` | One file over 50 MB, or the body over the create limit | implemented (new limit on create) |
+| 400 | existing file codes | The content is not PDF, JPEG, PNG, or WebP (`assertDocumentFile`) | planned on the create; implemented on the upload |
+| 409 | `QC_ATTACHMENT_LOCKED` | A delete on an arrival in any status other than `AWAITING_RECEIPT`; an upload on a `CANCELLED` arrival | planned |
+| 409 | `IDEMPOTENCY_CONFLICT` | The same key with another payload or another file content | planned (the code exists; the file hash is new) |
+| 413 | `DOCUMENT_FILE_TOO_LARGE` | One file over 50 MB, or the files of one create request over 100 MB in total | planned (the code exists; the create limit is new) |
 
 The present errors of the create (PO version, remainder, warehouse) do not change.
 

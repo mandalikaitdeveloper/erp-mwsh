@@ -60,7 +60,10 @@ Batal @muted | Catat Kedatangan @primary
 Rules of the dialog:
 - The two areas together hold at most 5 files. The sixth file is refused in the area with the
   message of `Forms`.
-- A file over 50 MB or of another type is refused when it is chosen, before the request.
+- A file over 50 MB or of another type is refused when it is chosen, before the request. A
+  file that brings the total over 100 MB is refused the same way.
+- The dialog makes one `idempotency_key` when it opens and sends it with every retry of that
+  open dialog (FS10). A new open makes a new key.
 - The item row labels become `Sisa supplier`, `Kedatangan aktif`, and `Dapat dicatat`. A help
   line states: `Sisa PO baru berkurang saat QC Terima Fisik.`
 - A reload after a 409 keeps each typed `Qty SJ` on its item, as today. A new row starts at its
@@ -84,7 +87,7 @@ Tipe | Judul | File | Diunggah oleh | Tanggal | Aksi @table
 - `Hapus` is hidden when the arrival is received (status after `AWAITING_RECEIPT`) or cancelled.
 - `Hapus` is disabled on the only active Surat Jalan row, with the tooltip
   `Minimal satu file Surat Jalan harus ada`.
-- `Tambah Lampiran` stays visible after the receive.
+- `Tambah Lampiran` stays visible after the receive. It is hidden on a cancelled arrival, as today.
 
 ### `Tambah Lampiran` dialog (owner `INCOMING`)
 
@@ -105,14 +108,16 @@ For owner `ISSUE` and `HANDOVER`, the dialog shows no `Tipe dokumen`; the server
 
 ## Permission matrix
 
-| Action (permission) | Purchase staff | QC staff |
-|---|---|---|
-| open `Catat Kedatangan` and save (`qc:incoming:create` + PO category key) | allow | deny |
-| read and download files (`qc:incoming:read`) | allow | allow |
-| add a file (`qc:incoming:create`) | allow | deny |
-| delete a file before the receive (`qc:incoming:create`) | allow | deny |
+Every action also needs the Purchase category read key of the PO behind the arrival
+(`attachment.service.ts:72-76`). An actor without it gets 403 on each row below.
 
-A QC role that also holds `qc:incoming:create` gets the Purchase staff column.
+| Action (permission) | Purchase staff | QC staff | QC staff with the create key |
+|---|---|---|---|
+| open `Catat Kedatangan` and save (`qc:incoming:create`) | allow | deny | allow |
+| read and download files (`qc:incoming:read`) | allow | allow | allow |
+| add a file, before and after the receive (`qc:incoming:create`) | allow | deny | allow |
+| delete a file before the receive (`qc:incoming:create`) | allow | deny | allow |
+| delete a file after the receive, or on a cancelled arrival (any key) | deny | deny | deny |
 
 ## List loading mode (user decision, FD04)
 
@@ -134,6 +139,7 @@ UI wording:
 | More than 5 files | `Maksimal 5 file per simpan. Tambah file lain di halaman kedatangan.` |
 | Wrong type | `Tipe file harus PDF, JPG, PNG, atau WebP` |
 | Too large | `Ukuran file maksimal 50 MB` |
+| Total too large | `Total ukuran file maksimal 100 MB per simpan. Tambah file lain di halaman kedatangan.` |
 | Delete the last SJ file | `Minimal satu file Surat Jalan harus ada` |
 | Delete after the receive | `Lampiran tidak dapat dihapus setelah kedatangan diterima` |
 
