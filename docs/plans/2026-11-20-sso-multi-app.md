@@ -135,9 +135,9 @@ Notes (decisions a skill template cannot show):
 
 Filled by `github-tracking` after the approval.
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #25
+- Issues: contract #382, be #383, fe #384, docs #385, qa #386
+- Branch cleanup: ask after merge (`delete_branch_on_merge` is off, `POLICY.md:41`)
 
 ## Ledger
 
