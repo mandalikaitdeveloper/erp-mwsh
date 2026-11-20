@@ -49,6 +49,7 @@ characters `\u0000`–`\u001f` and `\u007f` after the trim, so the stock path, `
 | task | T1 | claude:sonnet | `c40c34bc7` → `ba797b29f` | outlet-stock routes; shared gate; API integration suite; `integration:openapi`; API typecheck | 0 | RED 18 pass 4 fail → GREEN 22 pass; shared 1561 pass; integration 331 pass |
 | security | T1 | claude:sonnet | `ba797b29f` → `b01ee270b` | `backend-security-review`; `check:security` | 0 | [evidence](../reviews/2026-11-20-outlet-stock-code-nul-be-security.md), no high or medium; PASS 9 files |
 | verify | T1 recheck | claude:opus-5-5 | `b01ee270b` | `bun run --cwd apps/api build`, web `typecheck`, outlet-stock routes | 0 | web typecheck 0 errors after the API build (the worker's 32 errors were the missing `dist/rpc.d.ts`, L024); routes 22 pass |
+| review-CODE | r1 | codex:gpt-6-luna (high) | `26eaa3ce4` | `codex exec -s read-only` in an Orca terminal | APPROVED, 0 open (1 low) | [r1](../reviews/2026-11-20-outlet-stock-code-nul-code-branch-r1.md) |
 
 ## Record
 
@@ -58,9 +59,9 @@ Fix: the helper rejects U+0000–U+001F and U+007F after the trim, for the stock
 Test: `GET /outlets/{code}/stock — code param validation (follow-up Q3, L183)` (4 cases) — failed before (NUL 500, others 404), passes after; schema tests in `catalog.schema.test.ts` and the sibling in `stock-document.schema.test.ts`.
 Verification: outlet-stock routes 22 pass; shared gate 1561 pass; API integration suite 331 pass; `integration:openapi` unchanged after regeneration; API typecheck ✅; web typecheck ✅ after the API build; `security-quality: PASS (9 changed files, 1 security scope(s))`. The full gate follows in `branch-finish` §2.
 Security: none high or medium — checked by `backend-security-review` (`docs/reviews/2026-11-20-outlet-stock-code-nul-be-security.md`).
-Review: PENDING (`docs/reviews/2026-11-20-outlet-stock-code-nul-code-branch-r1.md`)
-Related risks: the trim of the outlet code stays (H06); an edge tab or newline is still trimmed away.
+Review: `docs/reviews/2026-11-20-outlet-stock-code-nul-code-branch-r1.md` — APPROVED round 1 (codex:gpt-6-luna high); F1 low accepted risk (OpenAPI pattern vs the trim)
+Related risks: the trim of the outlet code stays (H06); an edge tab or newline is still trimmed away, and the OpenAPI pattern describes the trimmed value (review F1, accepted).
 
 QA report: n/a — validation of one param; no screen or form change
 
-Lessons: PENDING
+Lessons: none — the follow-up of L183 (Q3 of DRP `docs/qa/2026-11-19-erp-outlet.md`); the worker's web typecheck errors before the API build repeat L024 (no new lesson)
