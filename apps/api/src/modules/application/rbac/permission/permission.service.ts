@@ -37,7 +37,11 @@ export async function listPermissionItems(caps: PermissionListCaps = DEFAULT_CAP
     });
     if (catalogRows.length > caps.catalogRows) logger.warn("Permission list cut at the catalog row cap", { cap: caps.catalogRows });
     const rowsByClient = new Map<string, typeof catalogRows>();
-    for (const row of catalogRows.slice(0, caps.catalogRows)) rowsByClient.set(row.client_id, [...(rowsByClient.get(row.client_id) ?? []), row]);
+    for (const row of catalogRows.slice(0, caps.catalogRows)) {
+        const bucket = rowsByClient.get(row.client_id);
+        if (bucket) bucket.push(row);
+        else rowsByClient.set(row.client_id, [row]);
+    }
 
     const appItems = clients.flatMap((client): ResponsePermissionItemDTO[] => {
         const app = { code: client.code, name: client.name };
