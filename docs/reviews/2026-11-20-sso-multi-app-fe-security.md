@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/integration-client (T12, T13), apps/web/src/features/rbac (T14); commits 6973e4d5a, d1b9add61, 727952846
 Findings: none
 Remediation: not needed
-Re-review: pending the `check:security` scan of the committed evidence (see "Scan output" below)
+Re-review: `bun run check:security -- --base 0a028dbbd --head HEAD` at 026eb1cf5 → `security-quality: PASS (27 changed files, 1 security scope(s))`, exit 0. With `--base` = merge-base of `origin/main` the scan fails with `Evidence is missing backend-security-review`: the range holds the T1 contract commit (apps/api, packages/), whose backend evidence belongs to ARC and BE, not to this track.
 Status: PASS
 
 ## Frontend Security Review — sso-multi-app, fe track
