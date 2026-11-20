@@ -8,7 +8,6 @@ import {
   canMatchSJ,
   holdAfterDecision,
   initialArrivalRow,
-  selectArrivalFile,
   SJ_FILE_REQUIRED_MESSAGE,
   validateArrivalFile,
 } from "@/features/qc/incoming/incoming-forms";
@@ -107,16 +106,7 @@ describe("validateArrivalFile", () => {
   });
 });
 
-describe("arrival file selection (N5)", () => {
-  test("gives every chosen file its own random selection id", () => {
-    const file = pdf("sj.pdf");
-    const first = selectArrivalFile(file);
-    const second = selectArrivalFile(file);
-    expect(first.file).toBe(file);
-    expect(first.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-    expect(second.id).not.toBe(first.id);
-  });
-
+describe("arrival file messages", () => {
   test("states the Surat Jalan required message of ui.md", () => {
     expect(SJ_FILE_REQUIRED_MESSAGE).toBe("File Surat Jalan wajib diunggah");
   });

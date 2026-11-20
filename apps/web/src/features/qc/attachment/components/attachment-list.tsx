@@ -4,11 +4,13 @@ import { Download, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Can } from "@/components/auth/can";
 import { errorAtom } from "@/shared/store";
+import type { PermissionKey } from "@/shared/permissions";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import type { QCAttachmentOwnerTypeDTO, QCIncomingStatusDTO } from "@erp/shared/enums";
-import { QC_DOCUMENT_TYPE } from "../../components/qc-labels";
-import { formatAuditTime } from "../../components/qc-ui";
+import { QC_DOCUMENT_TYPE } from "@/features/qc/components/qc-labels";
+import { formatAuditTime } from "@/features/qc/components/qc-ui";
 import { useAttachmentDownload } from "../use.attachment";
 import { AttachmentDeleteDialog } from "./attachment-delete-dialog";
 
@@ -30,6 +32,7 @@ export function AttachmentList({
   ownerVersion,
   incomingStatus,
   canDelete,
+  deleteAllOf,
   canDownload = true,
 }: {
   attachments: ResponseQCAttachmentDTO[];
@@ -40,8 +43,10 @@ export function AttachmentList({
   // Owner INCOMING only. A file is deleted only while the arrival awaits the receive (BR of the arrival SJ
   // document); with no status the list shows no Hapus. The API checks the same rule (FS01: UX only).
   incomingStatus?: QCIncomingStatusDTO;
-  // The caller decides from the owner write permission and the owner status.
+  // The caller decides from the owner status (and, for ISSUE and HANDOVER, the owner write permission).
   canDelete: boolean;
+  // Permission keys that all must be held to see Hapus, checked by <Can> (FS01). Owner INCOMING sets them.
+  deleteAllOf?: PermissionKey[];
   // The caller decides from the read permission; owner INCOMING also needs the Purchase category read key.
   canDownload?: boolean;
 }) {
@@ -118,6 +123,7 @@ export function AttachmentList({
                         </Button>
                       </IconAction>
                     )}
+                    <Can allOf={deleteAllOf}>
                     {deletable && attachment.slug === lastSJSlug && (
                       <IconAction label={LAST_SJ_HINT}>
                         {/* A disabled button gets no pointer or focus events, so the focusable span carries the tooltip. */}
@@ -149,6 +155,7 @@ export function AttachmentList({
                         </Button>
                       </IconAction>
                     )}
+                    </Can>
                   </div>
                 </TableCell>
               </TableRow>

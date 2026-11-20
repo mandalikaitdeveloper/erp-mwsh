@@ -14,11 +14,12 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import { RequestQCIncomingSchema, validateQCIncomingRequest, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingCreate, useQCWarehouseOptions } from "../use.incoming";
 import { apiErrorCode } from "@/lib/api";
-import { arrivalRoom, buildArrivalItems, initialArrivalRow, SJ_FILE_REQUIRED_MESSAGE, type ArrivalFile, type ArrivalRow } from "../incoming-forms";
+import { arrivalRoom, buildArrivalItems, initialArrivalRow, SJ_FILE_REQUIRED_MESSAGE, type ArrivalRow } from "../incoming-forms";
 import { IncomingCreateFiles } from "./incoming-create-files";
-import { applyQCIssues, optionalText, showQCApiError, syncRows, todayInJakarta } from "../../qc-form";
-import { useQCDialogSession } from "../../use.qc-dialog-session";
-import { QCDialogHeader, QCForm, QCFormError, qty } from "../../components/qc-ui";
+import { applyQCIssues, optionalText, showQCApiError, syncRows, todayInJakarta } from "@/features/qc/qc-form";
+import type { QCFileSelection } from "@/features/qc/qc-file-selection";
+import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
+import { QCDialogHeader, QCForm, QCFormError, qty } from "@/features/qc/components/qc-ui";
 
 // The two file lists live in the form so a reset on open drops them and a server issue lands on their area.
 type Values = {
@@ -27,8 +28,8 @@ type Values = {
   qc_warehouse_slug: string;
   notes: string;
   rows: ArrivalRow[];
-  sj_files: ArrivalFile[];
-  packing_list_files: ArrivalFile[];
+  sj_files: QCFileSelection[];
+  packing_list_files: QCFileSelection[];
 };
 type PoItem = NonNullable<ResponsePurchaseOrderDTO["items"]>[number];
 
@@ -127,7 +128,7 @@ export function IncomingCreateDialog({ open, onOpenChange, po, onCreated }: {
     }
   });
 
-  const setFiles = (field: "sj_files" | "packing_list_files") => (files: ArrivalFile[]) => {
+  const setFiles = (field: "sj_files" | "packing_list_files") => (files: QCFileSelection[]) => {
     form.setValue(field, files);
     form.clearErrors(field);
     form.clearErrors("root");

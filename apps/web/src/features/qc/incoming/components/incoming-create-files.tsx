@@ -3,17 +3,18 @@ import { FileUp, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { QC_ATTACHMENT_ACCEPT, formatFileSize } from "../../attachment/qc-attachment-files";
-import { selectArrivalFile, validateArrivalFile, type ArrivalFile, type ArrivalFileArea } from "../incoming-forms";
+import { QC_ATTACHMENT_ACCEPT, formatFileSize } from "@/features/qc/attachment/qc-attachment-files";
+import { selectQCFile, type QCFileSelection } from "@/features/qc/qc-file-selection";
+import { validateArrivalFile, type ArrivalFileArea } from "../incoming-forms";
 
 type AreaProps = {
   area: ArrivalFileArea;
   title: string;
   hint: string;
-  files: readonly ArrivalFile[];
+  files: readonly QCFileSelection[];
   // The files of the other area count toward the same limits.
-  otherFiles: readonly ArrivalFile[];
-  onChange: (files: ArrivalFile[]) => void;
+  otherFiles: readonly QCFileSelection[];
+  onChange: (files: QCFileSelection[]) => void;
   // A message from the form: the required check or a server issue for this area.
   error?: string;
   disabled: boolean;
@@ -35,7 +36,7 @@ function ArrivalFileAreaField({ area, title, hint, files, otherFiles, onChange, 
         : { sj: otherFiles.map((item) => item.file), packing_list: next.map((item) => item.file) };
       problem = validateArrivalFile(file, current, area);
       if (problem) break;
-      next = [...next, selectArrivalFile(file)];
+      next = [...next, selectQCFile(file)];
     }
     setLocalError(problem);
     if (next.length !== files.length) onChange(next);
@@ -118,10 +119,10 @@ function ArrivalFileAreaField({ area, title, hint, files, otherFiles, onChange, 
 
 // The two areas of the arrival: Surat Jalan (required) and Packing List (optional).
 export function IncomingCreateFiles({ sjFiles, packingFiles, onSjChange, onPackingChange, sjError, packingError, disabled }: {
-  sjFiles: readonly ArrivalFile[];
-  packingFiles: readonly ArrivalFile[];
-  onSjChange: (files: ArrivalFile[]) => void;
-  onPackingChange: (files: ArrivalFile[]) => void;
+  sjFiles: readonly QCFileSelection[];
+  packingFiles: readonly QCFileSelection[];
+  onSjChange: (files: QCFileSelection[]) => void;
+  onPackingChange: (files: QCFileSelection[]) => void;
   sjError?: string;
   packingError?: string;
   disabled: boolean;

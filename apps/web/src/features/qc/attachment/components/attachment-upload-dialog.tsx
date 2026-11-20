@@ -9,11 +9,11 @@ import { SelectForm } from "@/components/ui/form/select";
 import { z } from "zod";
 import { RequestQCAttachmentSchema } from "@erp/shared/qc/attachment/attachment.schema";
 import { QCAttachmentDocumentType, type QCAttachmentDocumentTypeDTO, type QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
-import { showQCApiError } from "../../qc-form";
-import { useQCDialogSession } from "../../use.qc-dialog-session";
-import { QCForm, QCFormError } from "../../components/qc-ui";
-import { QC_INCOMING_DOCUMENT_TYPE_OPTIONS } from "../../components/qc-labels";
-import { selectArrivalFile, type ArrivalFile } from "../../incoming/incoming-forms";
+import { showQCApiError } from "@/features/qc/qc-form";
+import { selectQCFile, type QCFileSelection } from "@/features/qc/qc-file-selection";
+import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
+import { QCForm, QCFormError } from "@/features/qc/components/qc-ui";
+import { QC_INCOMING_DOCUMENT_TYPE_OPTIONS } from "@/features/qc/components/qc-labels";
 import { useAttachmentUpload } from "../use.attachment";
 import { defaultQCAttachmentTitle } from "../qc-attachment-files";
 import { AttachmentDropzone } from "./attachment-dropzone";
@@ -43,7 +43,7 @@ export function AttachmentUploadDialog({
 }) {
   const upload = useAttachmentUpload(ownerType, ownerSlug);
   // The id is random per choice (FS10, same helper as the Catat Kedatangan dialog).
-  const [selected, setSelected] = useState<ArrivalFile | null>(null);
+  const [selected, setSelected] = useState<QCFileSelection | null>(null);
   const [fileError, setFileError] = useState<string | undefined>();
   const needsType = ownerType === "INCOMING";
   const form = useForm<UploadFormValues>({
@@ -61,7 +61,7 @@ export function AttachmentUploadDialog({
   }, [open, form]);
 
   const chooseFile = (next: File | null) => {
-    setSelected(next ? selectArrivalFile(next) : null);
+    setSelected(next ? selectQCFile(next) : null);
     setFileError(undefined);
     // The title follows the chosen file until the officer types one (an automatic value is not dirty).
     if (next && !form.getFieldState("title").isDirty) form.setValue("title", defaultQCAttachmentTitle(next.name), { shouldValidate: true });

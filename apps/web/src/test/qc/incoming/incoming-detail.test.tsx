@@ -30,6 +30,17 @@ vi.mock("@/features/auth/use.permissions", () => ({
         perms: [...heldPermissions],
     }),
 }));
+// The real <Can> inside a marker, so a test can tell which permission gate wraps a control (FS01).
+vi.mock("@/components/auth/can", async (importOriginal) => {
+    const real = await importOriginal<typeof import("@/components/auth/can")>();
+    return {
+        Can: (props: Parameters<typeof real.Can>[0]) => (
+            <div data-can={JSON.stringify({ perm: props.perm, allOf: props.allOf, anyOf: props.anyOf })}>
+                <real.Can {...props} />
+            </div>
+        ),
+    };
+});
 vi.mock("@/features/qc/incoming/use.incoming", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/features/qc/incoming/use.incoming")>()),
     useIncomingDetail: () => ({ data: incoming, isLoading: false, isError: false, error: null, refetch: vi.fn() }),
@@ -111,6 +122,45 @@ describe("IncomingDetailPage Lampiran permission matrix", () => {
         renderDetail();
 
         expect(screen.getByRole("button", { name: "Unduh Packing List SJ-001" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Tambah Lampiran" })).toBeNull();
+        expect(screen.queryByRole("button", { name: /^Hapus / })).toBeNull();
+    });
+});
+
+describe("IncomingDetailPage Lampiran write controls sit under <Can> (FS01)", () => {
+    const grantAll = () => {
+        heldPermissions.add(PERMISSIONS.qc.incomingCreate);
+        heldPermissions.add(poPermission(incoming.po.category, "read"));
+    };
+    const gateOf = (button: HTMLElement) => JSON.parse(button.closest("[data-can]")?.getAttribute("data-can") ?? "null") as { allOf?: string[] } | null;
+
+    it("gates Tambah Lampiran and Hapus on the QC create key together with the category read key", () => {
+        incoming = arrival();
+        grantAll();
+
+        renderDetail();
+
+        const expected = [PERMISSIONS.qc.incomingCreate, poPermission(incoming.po.category, "read")];
+        expect(gateOf(screen.getByRole("button", { name: "Tambah Lampiran" }))?.allOf).toEqual(expected);
+        expect(gateOf(screen.getByRole("button", { name: "Hapus Packing List SJ-001" }))?.allOf).toEqual(expected);
+    });
+
+    it("keeps Tambah Lampiran but hides Hapus after the receive", () => {
+        incoming = { ...arrival(), status: "QUANTITY_CHECK" };
+        grantAll();
+
+        renderDetail();
+
+        expect(screen.getByRole("button", { name: "Tambah Lampiran" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: /^Hapus / })).toBeNull();
+    });
+
+    it("hides Tambah Lampiran and Hapus on a cancelled arrival", () => {
+        incoming = { ...arrival(), status: "CANCELLED" };
+        grantAll();
+
+        renderDetail();
+
         expect(screen.queryByRole("button", { name: "Tambah Lampiran" })).toBeNull();
         expect(screen.queryByRole("button", { name: /^Hapus / })).toBeNull();
     });

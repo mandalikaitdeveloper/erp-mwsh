@@ -8,9 +8,9 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { RequestQCAttachmentSchema, type ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import type { QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
 import { apiErrorCode } from "@/lib/api";
-import { showQCApiError } from "../../qc-form";
-import { useQCDialogSession } from "../../use.qc-dialog-session";
-import { QCForm, QCFormError } from "../../components/qc-ui";
+import { showQCApiError } from "@/features/qc/qc-form";
+import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
+import { QCForm, QCFormError } from "@/features/qc/components/qc-ui";
 import { useAttachmentDelete } from "../use.attachment";
 
 // The API requires a reason; the hook adds expected_version and idempotency_key.

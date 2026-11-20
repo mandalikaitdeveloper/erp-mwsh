@@ -32,11 +32,6 @@ export type DecisionRow = {
 const filled = (value: number | null): value is number => value !== null && value !== 0;
 const round2 = (value: number): number => Math.round(value * 100) / 100;
 
-// A file chosen in the Catat Kedatangan dialog. The id is random per choice (N5): useQCMutation tells
-// files apart by name, size, type, and date only, so the id makes a file chosen again a new payload.
-export type ArrivalFile = { id: string; file: File };
-export const selectArrivalFile = (file: File): ArrivalFile => ({ id: crypto.randomUUID(), file });
-
 export const SJ_FILE_REQUIRED_MESSAGE = "File Surat Jalan wajib diunggah";
 const MAX_FILES_MESSAGE = "Maksimal 5 file per simpan. Tambah file lain di halaman kedatangan.";
 const TOTAL_TOO_LARGE_MESSAGE = "Total ukuran file maksimal 100 MB per simpan. Tambah file lain di halaman kedatangan.";

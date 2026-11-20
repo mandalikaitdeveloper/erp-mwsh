@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ClipboardCheck, PackageCheck, PackageMinus, Paperclip, ShieldCheck, Undo2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Can } from "@/components/auth/can";
 import { usePageTitle } from "@/components/providers/page-title";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
@@ -11,9 +12,9 @@ import { PERMISSIONS } from "@/shared/permissions";
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
 import { QueryQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingCancel, useIncomingCorrect, useIncomingDetail } from "../use.incoming";
-import { AttachmentList, AttachmentUploadDialog } from "../../attachment/components";
-import { INCOMING_STATUS } from "../../components/qc-labels";
-import { QCReasonDialog } from "../../components/qc-reason-dialog";
+import { AttachmentList, AttachmentUploadDialog } from "@/features/qc/attachment/components";
+import { INCOMING_STATUS } from "@/features/qc/components/qc-labels";
+import { QCReasonDialog } from "@/features/qc/components/qc-reason-dialog";
 import {
   QCError,
   QCField,
@@ -23,12 +24,12 @@ import {
   QCTimeline,
   formatAuditTime,
   formatBusinessDate,
-} from "../../components/qc-ui";
+} from "@/features/qc/components/qc-ui";
 import { IncomingLots, type IncomingCorrectionTarget } from "./incoming-lots";
 import { IncomingReceiveDialog } from "./incoming-receive-dialog";
 import { IncomingCountDialog } from "./incoming-count-dialog";
 import { IncomingDecisionDialog } from "./incoming-decision-dialog";
-import { IssueDialog } from "../../issue/components/issue-dialog";
+import { IssueDialog } from "@/features/qc/issue/components/issue-dialog";
 
 type Dialog = "receive" | "count" | "decide" | "cancel" | "attach" | "issue" | null;
 
@@ -69,8 +70,9 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
   const canCancel = incoming.status === "AWAITING_RECEIPT" && has(PERMISSIONS.qc.incomingCancel);
   const canCount = received && lots.length > 0 && has(PERMISSIONS.qc.incomingCount) && categoryReceive;
   const canDecide = received && lots.some((lot) => lot.hold_qty > 0 && lot.counted_at !== null) && has(PERMISSIONS.qc.incomingDecide);
-  // Every attachment action also needs the category read key (ui.md → Permission matrix).
-  const canWriteAttachment = incoming.status !== "CANCELLED" && has(PERMISSIONS.qc.incomingCreate) && categoryRead;
+  // Every attachment write also needs the category read key (ui.md → Permission matrix). <Can> checks both keys (FS01).
+  const attachmentWriteKeys = [PERMISSIONS.qc.incomingCreate, poPermission(category, "read")];
+  const attachmentWritable = incoming.status !== "CANCELLED";
   // Goods Issue starts after the count (spec A3); the API rechecks the rule per lot.
   const canIssue = received && lots.some((lot) => lot.counted_at !== null) && has(PERMISSIONS.qc.issueWrite);
   // RECEIVE and COUNT corrections change supplier coverage and need the category reverse key.
@@ -169,14 +171,16 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
       <Card className="rounded-md border-border shadow-none">
         <CardHeader className="flex flex-row items-center justify-between gap-2">
           <CardTitle className="text-sm font-bold">Lampiran</CardTitle>
-          {canWriteAttachment && (
-            <Button type="button" size="sm" variant="outline" onClick={() => setDialog("attach")}>
-              <Paperclip className="mr-1.5 size-3.5" aria-hidden /> Tambah Lampiran
-            </Button>
+          {attachmentWritable && (
+            <Can allOf={attachmentWriteKeys}>
+              <Button type="button" size="sm" variant="outline" onClick={() => setDialog("attach")}>
+                <Paperclip className="mr-1.5 size-3.5" aria-hidden /> Tambah Lampiran
+              </Button>
+            </Can>
           )}
         </CardHeader>
         <CardContent>
-          <AttachmentList attachments={attachments} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} incomingStatus={incoming.status} canDelete={canWriteAttachment} canDownload={categoryRead} />
+          <AttachmentList attachments={attachments} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} incomingStatus={incoming.status} canDelete={attachmentWritable} deleteAllOf={attachmentWriteKeys} canDownload={categoryRead} />
         </CardContent>
       </Card>
 
