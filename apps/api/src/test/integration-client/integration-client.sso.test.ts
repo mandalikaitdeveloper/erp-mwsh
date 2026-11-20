@@ -15,7 +15,10 @@ const ALL_PERMS = getAllPermissions().map((p) => p.key);
 const SUPER_EMAIL = "ic-sso-super@test.local";
 const BASE = "/api/app/integration-clients";
 const CODE = "it_sso";
-const ACCESS_KEY = "sso:drp:access";
+const OWN_ACCESS_KEY = `sso:${CODE}:access`;
+const DRP_ACCESS_KEY = "sso:drp:access";
+// Codes that cannot start with "it_": the cleanup removes them by name.
+const NAMED_CODES = ["purchase", "sso", "ecommerce"];
 let superToken = "";
 let readToken = "";
 let noneToken = "";
@@ -28,9 +31,10 @@ const send = (method: string, path: string, token: string | null, body?: object)
         ...(body ? { body: JSON.stringify(body) } : {}),
     });
 
+const dataOf = async (res: Response) => ((await res.json()) as { data: unknown }).data;
+
 const validSettings = {
     sso_enabled: true,
-    sso_access_permission: ACCESS_KEY,
     sso_redirect_uris: ["https://drp.example.test/callback"],
     sso_backchannel_logout_uri: "https://drp.example.test/logout",
     sso_launch_url: "https://drp.example.test/",
@@ -40,6 +44,7 @@ const validSettings = {
 const cleanup = async () => {
     await prisma.integrationSsoSecret.deleteMany({ where: { client: { code: { startsWith: "it_" } } } });
     await cleanupIntegrationClients();
+    await prisma.integrationClient.deleteMany({ where: { code: { in: NAMED_CODES } } });
 };
 
 beforeAll(async () => {
@@ -69,23 +74,48 @@ describe("PUT /:code/sso", () => {
         expect(res.status).toBe(200);
         const { data } = (await res.json()) as { data: unknown };
         const parsed = ResponseIntegrationClientDetailSchema.parse(JSON.parse(JSON.stringify(data)));
-        expect(parsed).toMatchObject({ code: CODE, name: "DRP", ...validSettings, sso_secrets: [] });
+        expect(parsed).toMatchObject({ code: CODE, name: "DRP", ...validSettings, sso_access_permission: OWN_ACCESS_KEY, sso_secrets: [] });
         const detail = (await (await send("GET", `/${CODE}`, readToken)).json()) as { data: Record<string, unknown> };
         expect(detail.data).toMatchObject({ scopes: ["integration:catalog:read"], stock_outlets: [], sso_enabled: true });
     });
 
-    test("422 with a field error: SSO on without an access key (AC9b)", async () => {
-        const res = await send("PUT", `/${CODE}/sso`, superToken, { ...validSettings, sso_access_permission: null });
+    test("sets sso:<code>:access once and keeps it when SSO goes off and on again (AC9b, BR6)", async () => {
+        await prisma.integrationClient.update({ where: { code: CODE }, data: { sso_access_permission: DRP_ACCESS_KEY } });
 
-        expect(res.status).toBe(422);
-        expect(JSON.stringify(await res.json())).toContain("sso_access_permission");
+        await send("PUT", `/${CODE}/sso`, superToken, { ...validSettings, sso_enabled: false });
+        const res = await send("PUT", `/${CODE}/sso`, superToken, validSettings);
+
+        expect(res.status).toBe(200);
+        expect(await dataOf(res)).toMatchObject({ sso_enabled: true, sso_access_permission: DRP_ACCESS_KEY });
+        expect((await prisma.integrationClient.findUniqueOrThrow({ where: { code: CODE } })).sso_access_permission).toBe(DRP_ACCESS_KEY);
     });
 
-    test("422 with a field error: a key that is not in the registry module sso (AC9b)", async () => {
+    test("a request field sso_access_permission is ignored: the server key stays (BR6)", async () => {
         const res = await send("PUT", `/${CODE}/sso`, superToken, { ...validSettings, sso_access_permission: "system:integration:manage" });
 
-        expect(res.status).toBe(422);
-        expect(JSON.stringify(await res.json())).toContain("sso_access_permission");
+        expect(res.status).toBe(200);
+        expect(await dataOf(res)).toMatchObject({ sso_access_permission: OWN_ACCESS_KEY });
+    });
+
+    test("422 with a field error on sso_enabled: the client code is an ERP key prefix or sso (AC37, BR23)", async () => {
+        for (const reserved of ["purchase", "sso"]) {
+            await send("POST", "", superToken, { code: reserved, name: reserved, scopes: ["integration:catalog:read"] });
+
+            const res = await send("PUT", `/${reserved}/sso`, superToken, validSettings);
+
+            expect(res.status).toBe(422);
+            expect(JSON.stringify(await res.json())).toContain("sso_enabled");
+            expect((await prisma.integrationClient.findUniqueOrThrow({ where: { code: reserved } })).sso_access_permission).toBeNull();
+        }
+    });
+
+    test("a code that is no ERP key prefix is accepted and gets sso:<code>:access (AC37, AC9b)", async () => {
+        await send("POST", "", superToken, { code: "ecommerce", name: "Ecommerce", scopes: ["integration:catalog:read"] });
+
+        const res = await send("PUT", "/ecommerce/sso", superToken, validSettings);
+
+        expect(res.status).toBe(200);
+        expect(await dataOf(res)).toMatchObject({ sso_access_permission: "sso:ecommerce:access" });
     });
 
     test("422: no redirect URI, an http URI outside localhost, a fragment, and more than 5 URIs", async () => {
