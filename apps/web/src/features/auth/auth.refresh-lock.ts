@@ -137,13 +137,23 @@ export class ForeignAccountRefreshError extends Error {
 /**
  * Guards every browser path that applies refreshed tokens (FS01, FS02). The cookie is shared by all tabs, so a refresh can
  * answer for the account of another tab. When this tab is signed in and the account differs, no token is applied: the
- * session ends and the tab loads the login page, which also drops every in-memory cache of the old account. A tab without a
+ * session ends and the tab loads the login page with the account_changed notice, which also drops every in-memory cache of the old account. A tab without a
  * signed-in account (first bootstrap after a reload) accepts the answer. Throws `ForeignAccountRefreshError` on a mismatch.
  */
+export const ACCOUNT_CHANGED_PATH = "/login?notice=account_changed";
+
+// Stores that saw a mismatch. The hard page load below resets the module, so a flag never outlives the old page. It lets
+// the shell guard and the login route in the same page agree on the outcome before that load finishes.
+const accountChangedStores = new WeakSet<object>();
+
+/** True when this tab ended its session because the refresh cookie answered for another account. */
+export const hasAccountChanged = (store: object): boolean => accountChangedStores.has(store);
+
 export const assertRefreshForOwnAccount = (store: Pick<typeof jotaiStore, "get" | "set">, tokens: ResponseRefreshDTO): void => {
   const own = store.get(ownAccountIdAtom);
   if (own === null || own === tokens.accountId) return;
   store.set(clearSessionAtom);
-  if (typeof window !== "undefined") window.location.assign("/login");
+  accountChangedStores.add(store);
+  if (typeof window !== "undefined") window.location.assign(ACCOUNT_CHANGED_PATH);
   throw new ForeignAccountRefreshError();
 };

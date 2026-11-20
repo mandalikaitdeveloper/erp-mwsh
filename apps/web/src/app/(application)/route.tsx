@@ -22,6 +22,7 @@ export const Route = createFileRoute("/(application)")({
     // must not be sent to the login page (a stale `inactive` notice would block a valid session).
     const outcome = decision.settle();
     if (outcome === "rate_limited") throw redirect({ to: "/login", search: { notice: "rate_limited" } });
+    if (outcome === "account_changed") throw redirect({ to: "/login", search: { notice: "account_changed" } });
     if (outcome === "inactive") throw redirect({ to: "/login", search: { notice: "inactive" } });
     // location.href = pathname + search string (relatif); location.search adalah objek ter-parse.
     if (outcome === "login") throw redirect({ to: "/login", search: { next: location.href } });

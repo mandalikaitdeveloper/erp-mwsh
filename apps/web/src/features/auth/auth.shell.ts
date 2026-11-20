@@ -3,7 +3,7 @@ import { ApiClientError } from "@/lib/api";
 import type { jotaiStore } from "@/lib/store";
 import { authQueries } from "./auth.queries";
 import { resolveAuthToken } from "./auth.guard";
-import { enqueueCookieRequest, type RefreshSession } from "./auth.refresh-lock";
+import { enqueueCookieRequest, hasAccountChanged, type RefreshSession } from "./auth.refresh-lock";
 import { currentRefreshSession } from "./auth.refresh-session";
 import * as authService from "./auth.service";
 import { clearSessionAtom, currentUserAtom, effectiveTokenAtom } from "./auth.store";
@@ -11,7 +11,7 @@ import { clearSessionAtom, currentUserAtom, effectiveTokenAtom } from "./auth.st
 type Store = typeof jotaiStore;
 
 /** What the protected shell must do after its bootstrap. */
-export type ShellOutcome = "ready" | "login" | "inactive" | "rate_limited";
+export type ShellOutcome = "ready" | "login" | "inactive" | "rate_limited" | "account_changed";
 
 /**
  * Account jadi non-ACTIVE/terhapus saat sesi berjalan → BE `/api/auth/me`
@@ -77,7 +77,9 @@ async function runBootstrap(store: Store, queryClient: QueryClient): Promise<Boo
     if (err instanceof ApiClientError && err.status === 429) return decide("rate_limited");
     throw err;
   }
-  if (!token) return decide("login");
+  // The guard ended the session because the cookie answered for another account (FS02): the tab must stop at the login
+  // notice, never sign in again as the other account.
+  if (!token) return decide(hasAccountChanged(store) ? "account_changed" : "login");
 
   // The token and the session identity are read in one synchronous step and must belong together. The guard may have
   // resolved token A while the session was replaced by B before this code resumed: then A's answer would be checked

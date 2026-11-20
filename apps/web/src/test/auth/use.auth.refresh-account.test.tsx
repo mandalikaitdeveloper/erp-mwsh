@@ -77,7 +77,7 @@ describe("request bridge: refresh answer of another account", () => {
     expect(jotaiStore.get(currentUserAtom)).toBeNull();
     // A full page load to the login page drops every in-memory cache of account A.
     expect(assign).toHaveBeenCalledTimes(1);
-    expect(assign).toHaveBeenCalledWith("/login");
+    expect(assign).toHaveBeenCalledWith("/login?notice=account_changed");
   });
 
   it("same account: the token is applied and the request is replayed once", async () => {
@@ -108,7 +108,7 @@ describe("bootstrap guard: refresh answer of another account", () => {
 
     expect(store.get(accessTokenAtom)).toBeNull();
     expect(store.get(currentUserAtom)).toBeNull();
-    expect(assign).toHaveBeenCalledWith("/login");
+    expect(assign).toHaveBeenCalledWith("/login?notice=account_changed");
   });
 
   it("no signed-in account yet (first bootstrap after a reload): accepts the answer", async () => {
@@ -154,7 +154,7 @@ describe("refresh action: refresh answer of another account", () => {
 
     expect(jotaiStore.get(accessTokenAtom)).toBeNull();
     expect(jotaiStore.get(currentUserAtom)).toBeNull();
-    await waitFor(() => expect(assign).toHaveBeenCalledWith("/login"));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/login?notice=account_changed"));
   });
 
   it("act-as: compares with the own user, not with the target", async () => {
