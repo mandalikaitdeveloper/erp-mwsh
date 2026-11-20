@@ -115,6 +115,37 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
         await expect(trackingService.setProduction(po.po_slug, item, production({ ...body, expected_revision: 0 }), WRITER)).rejects.toMatchObject(status(409, "STALE_VERSION"));
     });
 
+    test("Q8: a no-op save reserves no idempotency key", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const item = po.po_item_slugs[0]!;
+        const body = { planned_finish_date: "2026-01-20", blocker_note: "Tunda" };
+        const first = await trackingService.setProduction(po.po_slug, item, production({ ...body, idempotency_key: key() }), WRITER);
+        expect(first.production.revision).toBe(1);
+
+        const k2 = key();
+        const noop = await trackingService.setProduction(po.po_slug, item, production({ ...body, expected_revision: 1, idempotency_key: k2 }), WRITER);
+        expect(noop.production).toEqual(first.production);
+        expect(await changes(po.po_id)).toHaveLength(1);
+
+        // The same key and body again runs every check again and still returns the current record.
+        const retry = await trackingService.setProduction(po.po_slug, item, production({ ...body, expected_revision: 1, idempotency_key: k2 }), WRITER);
+        expect(retry.production).toEqual(first.production);
+        expect(await changes(po.po_id)).toHaveLength(1);
+
+        // The key was never reserved, so a changed body with the same key is a new request, not IDEMPOTENCY_CONFLICT.
+        const changed = production({ ...body, blocker_note: "Bahan datang", expected_revision: 1, idempotency_key: k2 });
+        const applied = await trackingService.setProduction(po.po_slug, item, changed, WRITER);
+        expect(applied.replayed).toBe(false);
+        expect(applied.production).toMatchObject({ revision: 2, blocker_note: "Bahan datang" });
+        expect(await changes(po.po_id)).toHaveLength(2);
+
+        // Now the key is reserved: the replay returns the stored result and writes nothing.
+        const replay = await trackingService.setProduction(po.po_slug, item, changed, WRITER);
+        expect(replay.replayed).toBe(true);
+        expect(replay.production.revision).toBe(2);
+        expect(await changes(po.po_id)).toHaveLength(2);
+    });
+
     test("PUT replaces the record: omitted optional fields become empty", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const item = po.po_item_slugs[0]!;
