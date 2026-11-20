@@ -66,11 +66,12 @@ export async function listAccounts(
 }
 
 export async function assignRole(accountId: string, roleId: string, actorId: string): Promise<ResponseRbacAccountDTO> {
-    // Taken before the transaction: a token issued after the commit has a later `iat` and stays valid (L168).
-    const revokedAtMs = Date.now();
     try {
         const result = await prisma.$transaction(async (tx) => {
             await lockAccountSessions(tx, accountId);
+            // Taken under the account lock: a login or refresh that read the old Role holds the lock before this point,
+            // so its token `iat` is not later than this time (L168).
+            const revokedAtMs = Date.now();
             await takeLock(tx, RBAC_GRANT);
             await assertRoleAssignable(tx, { actorId, targetAccountId: accountId, roleId, via: "rbac" });
             const row = await tx.account.update({ where: { id: accountId }, data: { role_id: roleId }, select: ACCOUNT_SELECT });
@@ -78,13 +79,13 @@ export async function assignRole(accountId: string, roleId: string, actorId: str
                 where: { account_id: accountId, revoked_at: null },
                 data: { revoked_at: new Date() },
             });
-            return toAccountDTO(row);
+            return { dto: toAccountDTO(row), revokedAtMs };
         });
-        // After the commit: the role change ends the access tokens already issued.
-        await revokeAccountAccess(accountId, revokedAtMs);
+        // After the commit: the role change ends the access tokens issued at or before the time taken under the lock.
+        await revokeAccountAccess(accountId, result.revokedAtMs);
         // After the commit: the role change ends the SSO sessions of the account (BR13).
         await enqueueEndSsoSessions({ kind: "account", subject: accountId, revokedAt: new Date() });
-        return result;
+        return result.dto;
     } catch (err) {
         if (isPrismaNotFoundError(err)) throw new NotFoundError("Account tidak ditemukan");
         throw err;

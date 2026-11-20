@@ -52,11 +52,11 @@ export async function changePassword(
 ) {
     const newHash = await hashPassword(input.new_password);
 
-    // Taken before the transaction: a token issued after the commit has a later `iat` and stays valid (L168).
-    const revokedAtMs = Date.now();
     try {
         const result = await prisma.$transaction(async (tx) => {
             await lockAccountSessions(tx, accountId);
+            // Taken under the account lock (L168).
+            const revokedAtMs = Date.now();
             const account = await tx.account.findUnique({ where: { id: accountId } });
             if (!account) throw new UnauthorizedError("Account not found");
 
@@ -72,12 +72,12 @@ export async function changePassword(
                 data: { revoked_at: new Date() },
             });
 
-            return { ok: true as const };
+            return { ok: true as const, revokedAtMs };
         });
-        await revokeAccountAccess(accountId, revokedAtMs);
+        await revokeAccountAccess(accountId, result.revokedAtMs);
         // After the commit: a password change ends the SSO sessions of the account (BR13).
         await enqueueEndSsoSessions({ kind: "account", subject: accountId, revokedAt: new Date() });
-        return result;
+        return { ok: true as const };
     } catch (err) {
         if (err instanceof UnauthorizedError) throw err;
         if (isPrismaNotFoundError(err)) throw new UnauthorizedError("Account not found");

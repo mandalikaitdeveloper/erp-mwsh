@@ -13,7 +13,7 @@ export type AccessClaims = {
     fid?: string;
     // Act-as session (ADR 0007): the real actor. `sub`, `role`, and `email` then name the target.
     act?: { sub: string; email: string; sid: string };
-    // Set by the PASETO library at encryption time (ISO 8601); the account revocation entry compares against it.
+    // Issue time (ISO 8601), set by the PASETO library from `issuedAt` or the encryption time; the account revocation entry compares against it.
     iat?: string;
     type: "access";
 };
@@ -32,13 +32,20 @@ function makeExp(ttlSeconds: number): string {
     return new Date(Date.now() + ttlSeconds * 1000).toISOString();
 }
 
-/** `expiresAt` replaces the default TTL: an act-as token ends with its session (BR9). */
+/**
+ * `expiresAt` replaces the default TTL: an act-as token ends with its session (BR9).
+ * `issuedAt` sets `iat` (and the default `exp` base). Login and refresh take it under the account session lock,
+ * in the transaction that reads the Role, so the account revocation time orders against it (L168).
+ */
 export async function encryptAccess(
     claims: Omit<AccessClaims, "type">,
-    options: { expiresAt?: Date } = {},
+    options: { expiresAt?: Date; issuedAt?: Date } = {},
 ): Promise<string> {
-    const exp = options.expiresAt ? options.expiresAt.toISOString() : makeExp(env.ACCESS_TOKEN_TTL_SEC);
-    return V3.encrypt({ ...claims, type: "access", exp }, getKey());
+    const issuedAt = options.issuedAt ?? new Date();
+    const exp = options.expiresAt
+        ? options.expiresAt.toISOString()
+        : new Date(issuedAt.getTime() + env.ACCESS_TOKEN_TTL_SEC * 1000).toISOString();
+    return V3.encrypt({ ...claims, type: "access", exp }, getKey(), { now: issuedAt });
 }
 
 export async function encryptRefresh(

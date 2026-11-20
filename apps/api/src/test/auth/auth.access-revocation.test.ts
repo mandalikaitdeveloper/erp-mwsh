@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import app from "../../app.js";
 import prisma from "../../config/prisma.js";
 import { redisClient } from "../../config/redis.js";
+import { lockAccountSessions } from "../../lib/account-session-lock.js";
 import { hashPassword } from "../../lib/password.js";
-import { decryptRefresh, encryptAccess } from "../../lib/paseto.js";
+import { decryptAccess, decryptRefresh, encryptAccess } from "../../lib/paseto.js";
 import { isAccessRevoked, revokeAccountAccess, revokeFamilyAccess } from "../../lib/auth-revocation.js";
 import { cleanupRbacFixtures, createAccountFixture, createRoleFixture, type RoleFixture } from "../fixtures/rbac.js";
 import { FID, cleanupOidc, createOidcAccount, createOidcClient, signIdTokenHint } from "../oidc/oidc.fixture.js";
@@ -176,5 +178,77 @@ describe("access token revocation (#387)", () => {
 
         expect(res.status).toBe(503);
         expect(await prisma.refreshToken.count({ where: { account: { email }, revoked_at: null } })).toBe(0);
+    });
+
+    // D14, L168: the revocation time and the token issue time are both taken under the account session lock.
+    describe("ordering under the account session lock", () => {
+        // The route tests log in from 127.0.0.1; these tests add logins, so they reset that IP counter for later files.
+        afterAll(async () => {
+            await redisClient.del(`login_attempts:ip:${createHash("sha256").update("127.0.0.1").digest("hex")}`);
+        });
+        // Holds the account session lock until `release()`. The callers queue behind it.
+        async function holdLock(accountId: string) {
+            let release!: () => void;
+            const gate = new Promise<void>((resolve) => { release = resolve; });
+            let locked!: () => void;
+            const ready = new Promise<void>((resolve) => { locked = resolve; });
+            const held = prisma.$transaction(async (tx) => {
+                await lockAccountSessions(tx, accountId);
+                locked();
+                await gate;
+            }, { timeout: 30_000 });
+            await ready;
+            return { release, done: held };
+        }
+        const changeRole = (id: string, roleId: string) =>
+            app.request(`/api/app/rbac/accounts/${id}/role`, {
+                method: "PATCH", headers: { Authorization: `Bearer ${superToken}`, ...json }, body: JSON.stringify({ role_id: roleId }),
+            });
+
+        test("a refresh that read the old Role before a waiting role change gets a token that ends with the role change", async () => {
+            const { id, email } = await newAccount(roleA.roleId);
+            const session = await login(email);
+            const lock = await holdLock(id);
+
+            const refreshing = post("/refresh", {}, { Cookie: `REFRESH-TOKEN=${session.refreshToken}` });
+            await Bun.sleep(300);
+            const changing = changeRole(id, roleB.roleId);
+            await Bun.sleep(300);
+            lock.release();
+            await lock.done;
+            const refreshed = await refreshing;
+            const changed = await changing;
+
+            expect(refreshed.status).toBe(200);
+            expect(changed.status).toBe(200);
+            const { data } = (await refreshed.json()) as { data: { accessToken: string } };
+            expect((await protectedCall(data.accessToken)).status).toBe(401);
+            const fresh = await login(email);
+            expect((await protectedCall(fresh.accessToken)).status).toBe(200);
+            const claims = await decryptAccess(fresh.accessToken);
+            expect(claims.role).toBe(`${PREFIX}-b`);
+        });
+
+        test("a login that read the old Role before a waiting role change gets a token that ends with the role change", async () => {
+            const { id, email } = await newAccount(roleA.roleId);
+            const lock = await holdLock(id);
+
+            const loggingIn = post("/login", { email, password: PASSWORD });
+            await Bun.sleep(1000);
+            const changing = changeRole(id, roleB.roleId);
+            await Bun.sleep(300);
+            lock.release();
+            await lock.done;
+            const loggedIn = await loggingIn;
+            const changed = await changing;
+
+            expect(loggedIn.status).toBe(200);
+            expect(changed.status).toBe(200);
+            const { data } = (await loggedIn.json()) as { data: { accessToken: string } };
+            expect((await protectedCall(data.accessToken)).status).toBe(401);
+            const fresh = await login(email);
+            expect((await protectedCall(fresh.accessToken)).status).toBe(200);
+            expect((await decryptAccess(fresh.accessToken)).role).toBe(`${PREFIX}-b`);
+        });
     });
 });

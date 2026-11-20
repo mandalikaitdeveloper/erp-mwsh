@@ -41,6 +41,10 @@ function sessionAccess(role: SessionRole) {
     };
 }
 
+type RefreshAccount = Prisma.AccountGetPayload<{
+    include: { role: { select: { slug: true; permissions: true; position: { select: { is_system: true } } } } };
+}>;
+
 /** Revoked/rotated credentials must not spend the active account's rate-limit quota. */
 export async function getActiveRefreshRateLimitAccount(claims: RefreshClaims): Promise<string | null> {
     const record = await prisma.refreshToken.findFirst({
@@ -109,8 +113,11 @@ export async function login(input: RequestLoginDTO, device: DeviceMeta) {
     // D14 (r2a-F1): the password check above is slow and runs outside the lock. The token is created under the account
     // lock that suspend, password reset, role change, and refresh take, after the account is read again. A suspend,
     // a password change, or a Role change that committed in between is seen here, and no token is created for it.
-    const current = await prisma.$transaction(async (tx) => {
+    // The Role is read and the access token issue time is taken under the lock (L168): a Role change that waits for
+    // the lock takes its revocation time after `issuedAt`, so its revocation entry ends this token.
+    const { current, issuedAt } = await prisma.$transaction(async (tx) => {
         await lockAccountSessions(tx, account.id);
+        const issuedAt = new Date();
         const row = await tx.account.findUnique({
             where: { id: account.id },
             include: { role: { select: SESSION_ROLE_SELECT }, user: true },
@@ -127,7 +134,7 @@ export async function login(input: RequestLoginDTO, device: DeviceMeta) {
                 ip: device.ip,
             },
         });
-        return row;
+        return { current: row, issuedAt };
     });
 
     // Reset the attempt counter only for a login that produced a session
@@ -136,7 +143,7 @@ export async function login(input: RequestLoginDTO, device: DeviceMeta) {
     const access = sessionAccess(current.role);
 
     const [accessToken, refreshToken] = await Promise.all([
-        encryptAccess({ sub: current.id, role: access.role, perms: access.permissions, is_system: access.is_system, email: current.email, fid: familyId }),
+        encryptAccess({ sub: current.id, role: access.role, perms: access.permissions, is_system: access.is_system, email: current.email, fid: familyId }, { issuedAt }),
         encryptRefresh({ sub: current.id, jti, fid: familyId }),
     ]);
 
@@ -184,6 +191,7 @@ export async function refresh(rawToken: string | undefined, device: DeviceMeta) 
     const newExpiresAt = new Date(Date.now() + env.REFRESH_TOKEN_TTL_SEC * 1000);
 
     let reuseDetected = false;
+    let rotated: { account: RefreshAccount | null; issuedAt: Date } | undefined;
 
     // C2: Atomic rotate inside $transaction — prevents TOCTOU race on concurrent refresh requests.
     // updateMany guards on revoked_at/replaced_by_id; count=0 means token already used → reuse.
@@ -202,6 +210,14 @@ export async function refresh(rawToken: string | undefined, device: DeviceMeta) 
             reuseDetected = true;
             return;
         }
+        // L168: read the Role and take the access token issue time under the account lock. A Role change or suspend
+        // that waits for the lock takes its revocation time after `issuedAt`, so its entry ends the token minted here.
+        const issuedAt = new Date();
+        const account = await tx.account.findUnique({
+            where: { id: record.account_id },
+            include: { role: { select: { slug: true, permissions: true, position: { select: { is_system: true } } } } },
+        });
+        rotated = { account, issuedAt };
         const created = await tx.refreshToken.create({
             data: {
                 jti: newJtiValue,
@@ -226,11 +242,8 @@ export async function refresh(rawToken: string | undefined, device: DeviceMeta) 
         throw new UnauthorizedError("Refresh token reuse detected");
     }
 
-    // Fetch the current Role + permissions for the new access token
-    const account = await prisma.account.findUnique({
-        where: { id: record.account_id },
-        include: { role: { select: { slug: true, permissions: true, position: { select: { is_system: true } } } } },
-    });
+    if (!rotated) throw new UnauthorizedError("Invalid refresh token");
+    const { account, issuedAt } = rotated;
 
     try {
         assertActiveAccount(account);
@@ -255,7 +268,7 @@ export async function refresh(rawToken: string | undefined, device: DeviceMeta) 
             is_system: account.role.position.is_system,
             email: account.email,
             fid: claims.fid,
-        }),
+        }, { issuedAt }),
         encryptRefresh({ sub: account.id, jti: newJtiValue, fid: claims.fid }),
     ]);
 
