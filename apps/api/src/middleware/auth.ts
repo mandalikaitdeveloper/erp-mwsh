@@ -1,7 +1,8 @@
 import type { MiddlewareHandler } from "hono";
 import prisma from "../config/prisma.js";
 import { decryptAccess, decryptExpiredActAs, type AccessClaims } from "../lib/paseto.js";
-import { UnauthorizedError } from "../lib/errors.js";
+import { ServiceUnavailableError, UnauthorizedError } from "../lib/errors.js";
+import { isAccessRevoked } from "../lib/auth-revocation.js";
 import { logger } from "../lib/logger.js";
 import { isEligibleTarget } from "../lib/rbac/act-as-scope.js";
 import { endActAsSessionLogged, readActAsSession } from "../lib/rbac/act-as-session.js";
@@ -77,6 +78,22 @@ async function endExpiredActAs(token: string): Promise<void> {
     throw actAsEnded();
 }
 
+/**
+ * A revoked family or account ends the access tokens already issued (issue #387). An act-as token is checked
+ * against the real actor's account: the actor's revocation ends the act-as session token too.
+ * A Redis failure fails closed.
+ */
+async function assertNotRevoked(claims: AccessClaims): Promise<void> {
+    let revoked: boolean;
+    try {
+        revoked = await isAccessRevoked({ accountId: claims.act ? claims.act.sub : claims.sub, fid: claims.fid, issuedAt: claims.iat });
+    } catch (error) {
+        logger.error("Access token revocation check failed", { error });
+        throw new ServiceUnavailableError("Sesi tidak dapat diperiksa, coba lagi");
+    }
+    if (revoked) throw new UnauthorizedError("Invalid or expired access token");
+}
+
 export const authenticate: MiddlewareHandler<{
     Variables: { user: RequestUser };
 }> = async (c, next) => {
@@ -95,6 +112,8 @@ export const authenticate: MiddlewareHandler<{
         await endExpiredActAs(token);
         throw new UnauthorizedError("Invalid or expired access token");
     }
+
+    await assertNotRevoked(claims);
 
     if (claims.act) {
         c.set("user", await resolveActAs({ ...claims, act: claims.act }));

@@ -1,6 +1,7 @@
 import prisma from "../../../config/prisma.js";
 import { enqueueEndSsoSessions } from "../../../queues/sso-session.queue.js";
 import { lockAccountSessions } from "../../../lib/account-session-lock.js";
+import { revokeAccountAccess } from "../../../lib/auth-revocation.js";
 import {
     UnauthorizedError,
     ValidationError,
@@ -51,6 +52,8 @@ export async function changePassword(
 ) {
     const newHash = await hashPassword(input.new_password);
 
+    // Taken before the transaction: a token issued after the commit has a later `iat` and stays valid (L168).
+    const revokedAtMs = Date.now();
     try {
         const result = await prisma.$transaction(async (tx) => {
             await lockAccountSessions(tx, accountId);
@@ -71,6 +74,7 @@ export async function changePassword(
 
             return { ok: true as const };
         });
+        await revokeAccountAccess(accountId, revokedAtMs);
         // After the commit: a password change ends the SSO sessions of the account (BR13).
         await enqueueEndSsoSessions({ kind: "account", subject: accountId, revokedAt: new Date() });
         return result;

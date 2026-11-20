@@ -1,0 +1,180 @@
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import app from "../../app.js";
+import prisma from "../../config/prisma.js";
+import { redisClient } from "../../config/redis.js";
+import { hashPassword } from "../../lib/password.js";
+import { decryptRefresh, encryptAccess } from "../../lib/paseto.js";
+import { isAccessRevoked, revokeAccountAccess, revokeFamilyAccess } from "../../lib/auth-revocation.js";
+import { cleanupRbacFixtures, createAccountFixture, createRoleFixture, type RoleFixture } from "../fixtures/rbac.js";
+import { FID, cleanupOidc, createOidcAccount, createOidcClient, signIdTokenHint } from "../oidc/oidc.fixture.js";
+import { TEST_SUPERADMIN_ID } from "../setup.js";
+
+// Issue #387: an access token ends at once when its refresh-token family or its account is revoked.
+const PREFIX = `accrev${Date.now()}`;
+const PASSWORD = "Password1!";
+const json = { "Content-Type": "application/json" };
+let counter = 0;
+let roleA: RoleFixture;
+let roleB: RoleFixture;
+let superToken: string;
+
+beforeAll(async () => {
+    roleA = await createRoleFixture(PREFIX, "a", { permissions: ["supplier:read"] });
+    roleB = await createRoleFixture(PREFIX, "b", { permissions: ["supplier:read"] });
+    superToken = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], is_system: true, email: "superadmin@test.local" });
+});
+afterEach(() => {
+    spies.forEach((spy) => spy.mockRestore());
+    spies.length = 0;
+});
+afterAll(async () => {
+    await cleanupRbacFixtures(PREFIX);
+    await cleanupOidc(PREFIX);
+});
+const spies: Array<{ mockRestore: () => void }> = [];
+
+async function newAccount(roleId = roleA.roleId) {
+    counter += 1;
+    const id = await createAccountFixture(PREFIX, `u${counter}`, roleId);
+    const email = `${PREFIX}-u${counter}@test.local`;
+    await prisma.account.update({ where: { id }, data: { password: await hashPassword(PASSWORD), status: "ACTIVE" } });
+    return { id, email };
+}
+const post = (path: string, body: object, headers: Record<string, string> = {}) =>
+    app.request(`/api/auth${path}`, { method: "POST", headers: { ...json, ...headers }, body: JSON.stringify(body) });
+async function login(email: string) {
+    const res = await post("/login", { email, password: PASSWORD });
+    expect(res.status).toBe(200);
+    const { data } = (await res.json()) as { data: { accessToken: string } };
+    const refreshToken = /REFRESH-TOKEN=([^;]+)/.exec(res.headers.get("set-cookie") ?? "")?.[1] ?? "";
+    return { accessToken: data.accessToken, refreshToken };
+}
+const protectedCall = (token: string) => app.request("/api/app/me", { headers: { Authorization: `Bearer ${token}` } });
+
+describe("access token revocation (#387)", () => {
+    test("200 before and 401 at once after POST /api/auth/logout", async () => {
+        const { email } = await newAccount();
+        const session = await login(email);
+        expect((await protectedCall(session.accessToken)).status).toBe(200);
+
+        expect((await post("/logout", { refreshToken: session.refreshToken })).status).toBe(200);
+
+        expect((await protectedCall(session.accessToken)).status).toBe(401);
+    });
+
+    test("another family of the same account keeps working after the first family logs out", async () => {
+        const { email } = await newAccount();
+        const first = await login(email);
+        const second = await login(email);
+
+        await post("/logout", { refreshToken: first.refreshToken });
+
+        expect((await protectedCall(first.accessToken)).status).toBe(401);
+        expect((await protectedCall(second.accessToken)).status).toBe(200);
+    });
+
+    test("refresh token reuse detection ends the access tokens of that family", async () => {
+        const { email } = await newAccount();
+        const session = await login(email);
+        const cookie = (token: string) => ({ Cookie: `REFRESH-TOKEN=${token}` });
+        expect((await post("/refresh", {}, cookie(session.refreshToken))).status).toBe(200);
+
+        expect((await post("/refresh", {}, cookie(session.refreshToken))).status).toBe(401);
+
+        expect((await protectedCall(session.accessToken)).status).toBe(401);
+        expect(await redisClient.exists(`auth:revoked:family:${(await decryptRefresh(session.refreshToken)).fid}`)).toBe(1);
+    });
+
+    test("a role change through the RBAC account route ends the earlier tokens; a new login works", async () => {
+        const { id, email } = await newAccount();
+        const session = await login(email);
+        expect((await protectedCall(session.accessToken)).status).toBe(200);
+
+        const res = await app.request(`/api/app/rbac/accounts/${id}/role`, {
+            method: "PATCH", headers: { Authorization: `Bearer ${superToken}`, ...json }, body: JSON.stringify({ role_id: roleB.roleId }),
+        });
+        expect(res.status).toBe(200);
+
+        expect((await protectedCall(session.accessToken)).status).toBe(401);
+        const fresh = await login(email);
+        expect((await protectedCall(fresh.accessToken)).status).toBe(200);
+    });
+
+    test("a password change of the account ends the earlier tokens", async () => {
+        const { email } = await newAccount();
+        const session = await login(email);
+
+        const res = await app.request("/api/app/me/password", {
+            method: "PATCH", headers: { Authorization: `Bearer ${session.accessToken}`, ...json },
+            body: JSON.stringify({ current_password: PASSWORD, new_password: "NewPassword2!", confirm_password: "NewPassword2!" }),
+        });
+        expect([200, 204]).toContain(res.status);
+
+        expect((await protectedCall(session.accessToken)).status).toBe(401);
+    });
+
+    test("OIDC logout ends the access tokens of the session family", async () => {
+        const client = await createOidcClient("rev");
+        const account = await createOidcAccount(PREFIX, "oidc");
+        await prisma.ssoSession.create({ data: { sid: `${PREFIX}-sid`, client_id: client.clientId, subject: account.id, erp_family_id: FID } });
+        const token = await encryptAccess({ sub: account.id, role: `${PREFIX}-oidc`, perms: [], is_system: false, email: account.email, fid: FID });
+        expect((await protectedCall(token)).status).toBe(200);
+
+        const hint = await signIdTokenHint({ sub: account.id, sid: `${PREFIX}-sid`, aud: client.code });
+        const res = await app.request(`/api/oidc/logout?${new URLSearchParams({ id_token_hint: hint })}`, { redirect: "manual" });
+        expect(res.status).toBe(302);
+
+        expect((await protectedCall(token)).status).toBe(401);
+        await prisma.ssoSession.deleteMany({ where: { sid: `${PREFIX}-sid` } });
+        await prisma.integrationSsoSecret.deleteMany({ where: { client_id: client.clientId } });
+        await prisma.integrationClient.deleteMany({ where: { id: client.clientId } });
+    });
+
+    test("a token issued after the account revocation stays valid; an older one ends", async () => {
+        const { id, email } = await newAccount();
+        const older = await encryptAccess({ sub: id, role: "a", perms: [], is_system: false, email });
+        await Bun.sleep(5);
+        await revokeAccountAccess(id, Date.now());
+        await Bun.sleep(5);
+        const newer = await encryptAccess({ sub: id, role: "a", perms: [], is_system: false, email });
+
+        expect((await protectedCall(older)).status).toBe(401);
+        expect((await protectedCall(newer)).status).toBe(200);
+    });
+
+    test("a token without fid is checked by account only", async () => {
+        const { id, email } = await newAccount();
+        await revokeFamilyAccess("some-other-family");
+        const token = await encryptAccess({ sub: id, role: "a", perms: [], is_system: false, email });
+        expect((await protectedCall(token)).status).toBe(200);
+    });
+
+    test("the account entry never goes down when an older revocation writes late", async () => {
+        const { id } = await newAccount();
+        await revokeAccountAccess(id, 2_000_000_000_000);
+        await revokeAccountAccess(id, 1_000_000_000_000);
+        expect(Number(await redisClient.get(`auth:revoked:account:${id}`))).toBe(2_000_000_000_000);
+        expect(await isAccessRevoked({ accountId: id, issuedAt: new Date(1_500_000_000_000).toISOString() })).toBe(true);
+    });
+
+    test("a Redis error during the check refuses the request (fail closed)", async () => {
+        const { email } = await newAccount();
+        const session = await login(email);
+        spies.push(spyOn(redisClient, "mget").mockRejectedValue(new Error("redis down")));
+
+        const res = await protectedCall(session.accessToken);
+
+        expect(res.status).toBe(503);
+    });
+
+    test("a Redis error during the revocation write fails the logout request", async () => {
+        const { email } = await newAccount();
+        const session = await login(email);
+        spies.push(spyOn(redisClient, "eval").mockRejectedValue(new Error("redis down")));
+
+        const res = await post("/logout", { refreshToken: session.refreshToken });
+
+        expect(res.status).toBe(503);
+        expect(await prisma.refreshToken.count({ where: { account: { email }, revoked_at: null } })).toBe(0);
+    });
+});

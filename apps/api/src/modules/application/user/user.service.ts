@@ -1,6 +1,7 @@
 import prisma from "../../../config/prisma.js";
 import { enqueueEndSsoSessions } from "../../../queues/sso-session.queue.js";
 import { lockAccountSessions } from "../../../lib/account-session-lock.js";
+import { revokeAccountAccess } from "../../../lib/auth-revocation.js";
 import {
     NotFoundError,
     ForbiddenError,
@@ -213,6 +214,8 @@ export async function changeRole(
 ): Promise<ResponseUserDTO> {
     await fetchManageable(id, actorId);
 
+    // Taken before the transaction: a token issued after the commit has a later `iat` and stays valid (L168).
+    const revokedAtMs = Date.now();
     try {
         const result = await prisma.$transaction(async (tx) => {
             await lockAccountSessions(tx, id);
@@ -226,6 +229,7 @@ export async function changeRole(
             await revokeAllTokens(tx, id);
             return toUserDTO(account);
         });
+        await revokeAccountAccess(id, revokedAtMs);
         await enqueueEndSsoSessions({ kind: "account", subject: id, revokedAt: new Date() });
         return result;
     } catch (err) {
@@ -241,6 +245,8 @@ export async function changeStatus(
 ): Promise<ResponseUserDTO> {
     await fetchManageable(id, actorId);
 
+    // Taken before the transaction: a token issued after the commit has a later `iat` and stays valid (L168).
+    const revokedAtMs = Date.now();
     try {
         const result = await prisma.$transaction(async (tx) => {
             await lockAccountSessions(tx, id);
@@ -257,6 +263,7 @@ export async function changeStatus(
             return acc;
         });
         // After the commit; suspend ends every SSO session of the account (BR13).
+        if (data.status === "SUSPENDED") await revokeAccountAccess(id, revokedAtMs);
         if (data.status === "SUSPENDED") await enqueueEndSsoSessions({ kind: "account", subject: id, revokedAt: new Date() });
         return toUserDTO(result);
     } catch (err) {
@@ -270,6 +277,8 @@ export async function resetPassword(id: string, newPassword: string, actorId?: s
 
     const hashedPw = await hashPassword(newPassword);
 
+    // Taken before the transaction: a token issued after the commit has a later `iat` and stays valid (L168).
+    const revokedAtMs = Date.now();
     try {
         await prisma.$transaction(async (tx) => {
             await lockAccountSessions(tx, id);
@@ -281,6 +290,7 @@ export async function resetPassword(id: string, newPassword: string, actorId?: s
         if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
         throw err;
     }
+    await revokeAccountAccess(id, revokedAtMs);
     await enqueueEndSsoSessions({ kind: "account", subject: id, revokedAt: new Date() });
 
     return { success: true };

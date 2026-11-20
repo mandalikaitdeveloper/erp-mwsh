@@ -13,6 +13,8 @@ export type AccessClaims = {
     fid?: string;
     // Act-as session (ADR 0007): the real actor. `sub`, `role`, and `email` then name the target.
     act?: { sub: string; email: string; sid: string };
+    // Set by the PASETO library at encryption time (ISO 8601); the account revocation entry compares against it.
+    iat?: string;
     type: "access";
 };
 export type RefreshClaims = {

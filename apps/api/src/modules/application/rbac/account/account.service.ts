@@ -1,6 +1,7 @@
 import prisma from "../../../../config/prisma.js";
 import { enqueueEndSsoSessions } from "../../../../queues/sso-session.queue.js";
 import { lockAccountSessions } from "../../../../lib/account-session-lock.js";
+import { revokeAccountAccess } from "../../../../lib/auth-revocation.js";
 import { NotFoundError } from "../../../../lib/errors.js";
 import { isPrismaNotFoundError } from "../../../../lib/prisma-errors.js";
 import { RBAC_GRANT, takeLock } from "../../../../lib/rbac/locks.js";
@@ -65,6 +66,8 @@ export async function listAccounts(
 }
 
 export async function assignRole(accountId: string, roleId: string, actorId: string): Promise<ResponseRbacAccountDTO> {
+    // Taken before the transaction: a token issued after the commit has a later `iat` and stays valid (L168).
+    const revokedAtMs = Date.now();
     try {
         const result = await prisma.$transaction(async (tx) => {
             await lockAccountSessions(tx, accountId);
@@ -77,6 +80,8 @@ export async function assignRole(accountId: string, roleId: string, actorId: str
             });
             return toAccountDTO(row);
         });
+        // After the commit: the role change ends the access tokens already issued.
+        await revokeAccountAccess(accountId, revokedAtMs);
         // After the commit: the role change ends the SSO sessions of the account (BR13).
         await enqueueEndSsoSessions({ kind: "account", subject: accountId, revokedAt: new Date() });
         return result;
