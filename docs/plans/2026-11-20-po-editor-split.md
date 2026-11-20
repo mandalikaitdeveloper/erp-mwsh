@@ -48,11 +48,29 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| baseline | T1 | claude:sonnet | 1b5a51f17 → 1b5a51f17 | `bun run --cwd apps/web test:ui -- src/test/purchase/po` and `test:logic -- src/test/purchase/po` | 0 | ui 46 files / 612 tests; logic 61 files / 577 tests; no lesson |
+| build | T1 | claude:sonnet | 1b5a51f17 → 948853a94 | same two commands after the change; `wc -l po-editor.tsx` | 0 | same counts; 404 → 379 lines; no lesson |
+| verify | T1 | claude:sonnet | 948853a94 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` | 2 | conventions 0 error; arch 10 tests pass; tsc 32 errors in apps/api/src only, identical with T1 reverted (user decision, #373) |
+| verify | T1 | claude:sonnet | 948853a94 | `bun run --cwd apps/web test:logic` / `test:ui` (full) | 0 / 0 | logic 373 files / 3000 tests; ui 237 files / 2109 tests |
+| verify | T1 | claude:sonnet | 948853a94 | `bun .agents/skills/frontend-verify/scripts/verify-greps.ts` | 0 | no hit (51 added lines) |
+| security | T1 | claude:sonnet | 948853a94 → 6dd4765ca | `bun run check:security -- --base d12bbc2e3 --head HEAD` (run twice) | 0 / 0 | `docs/reviews/2026-11-20-po-editor-split-fe-security.md`; PASS (4 changed files, 1 security scope(s)) both runs |
+| self-review FE | T1 | claude:sonnet | 948853a94 | `frontend-security-review` Fast check + canonical greps | 0 | Findings: none; user reviewed the diff |
 
 ## Record
 
-Fast: the verify output goes here.
+Fast: the verify output.
+
+- `bun run check:bun` → exit 0 (Bun 1.3.14)
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` → exit 2 (conventions 0 error, 2 existing warns; arch 4 files / 10 tests pass; `tsc --noEmit` fails)
+- `bun run --cwd apps/web test:logic` → exit 0, 373 files / 3000 tests
+- `bun run --cwd apps/web test:ui` → exit 0, 237 files / 2109 tests
+- `bun .agents/skills/frontend-verify/scripts/verify-greps.ts` → exit 0, no hit (51 added lines)
+- `bun run check:security -- --base d12bbc2e3df18189043d303e2bfe5b837cc81be0 --head HEAD` → exit 0, `security-quality: PASS (4 changed files, 1 security scope(s))`; rerun identical (L158)
+- `bun .agents/skills/lessons-learned/scripts/lessons.ts check` → exit 0
+- Build: not run (no route, config, or dependency change). `bun audit`: not run (no dependency change).
+
+Gate: exit 2 — tsc baseline on main, 32 errors in apps/api/src, identical with T1 reverted, 0 in apps/web; tracked in #373 (user decision 2026-11-20)
 
 QA report: n/a — solo mode, Fast refactor
 
-Lessons: PENDING
+Lessons: none — the incidents were one-step slips or already covered (typecheck needs the heap option and a generated Prisma client: L024, L033; BSD sed with a slash: no repeat risk)
