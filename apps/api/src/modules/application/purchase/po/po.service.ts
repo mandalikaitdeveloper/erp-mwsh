@@ -476,23 +476,27 @@ export const list = async (
         const direction = sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
         const nullsLast = sortBy === "po_number" ? Prisma.sql` NULLS LAST` : Prisma.empty;
         const statusSql = listStatusSql(query);
-        // Resolve the matching suppliers first (trigram index on suppliers.name). The planner then sees the real
-        // size of the supplier branch: a search with no supplier match keeps the plain id-probe plan, and a
-        // broad match is costed as the wide match it is. A join inside the union inflates the estimate.
-        const supplierIds = (await prisma.$queryRaw<{ id: number }[]>(Prisma.sql`SELECT id FROM suppliers WHERE name ILIKE ${pattern}`)).map((row) => row.id);
-        const supplierBranch = supplierIds.length === 0 ? Prisma.empty
-            : Prisma.sql`UNION SELECT id FROM purchase_orders WHERE supplier_id = ANY(${supplierIds}::int[])`;
+        // matched_suppliers holds the name match inside the category scope. The LATERAL probe (OFFSET 0 keeps it from
+        // being pulled up) reads purchase_orders through the supplier_id index once per matched supplier. A plain IN or
+        // join, or a supplier branch inside the id union, made the planner seq scan purchase_orders (T1 Record).
         searchPage = await prisma.$queryRaw<{ id: string | null; total: bigint }[]>(Prisma.sql`
-            WITH matched_ids AS (
+            WITH matched_suppliers AS MATERIALIZED (
+                SELECT supplier.id FROM suppliers supplier
+                WHERE supplier.name ILIKE ${pattern} AND (${categorySql})
+            ), matched_ids AS (
                 SELECT id FROM purchase_orders WHERE po_number ILIKE ${pattern}
                 UNION SELECT id FROM purchase_orders WHERE slug ILIKE ${pattern}
                 UNION SELECT po_id FROM purchase_order_items WHERE rm_code_snapshot ILIKE ${pattern}
                 UNION SELECT po_id FROM purchase_order_items WHERE rm_name_snapshot ILIKE ${pattern}
-                ${supplierBranch}
+            ), text_po AS (
+                SELECT po.* FROM matched_ids matched JOIN purchase_orders po ON po.id = matched.id
+            ), supplier_po AS (
+                SELECT po.* FROM matched_suppliers ms
+                CROSS JOIN LATERAL (SELECT * FROM purchase_orders WHERE supplier_id = ms.id OFFSET 0) po
+                WHERE NOT EXISTS (SELECT 1 FROM text_po WHERE text_po.id = po.id)
             ), filtered AS (
                 SELECT po.id, po.po_date, po.po_number, po.total_amount, po.created_at
-                FROM matched_ids matched
-                JOIN purchase_orders po ON po.id = matched.id
+                FROM (SELECT * FROM text_po UNION ALL SELECT * FROM supplier_po) po
                 JOIN suppliers supplier ON supplier.id = po.supplier_id
                 WHERE (${categorySql})
                   AND ${statusSql}
