@@ -11,8 +11,9 @@ type QCContext = Context<{ Variables: { user: RequestUser } }>;
 type AttachmentParam = Required<ParamQCAttachmentDTO>;
 
 // Multipart fields of an upload; the strict shared base rejects extra fields such as an owner id.
+// document_type stays optional here: the service requires it for INCOMING and accepts only OTHER for the other owners.
 const UploadFieldsSchema = RequestQCAttachmentSchema
-    .pick({ title: true, expected_version: true, idempotency_key: true })
+    .pick({ document_type: true, title: true, expected_version: true, idempotency_key: true })
     .required({ title: true });
 
 // validate() supports json/query/param only; multipart fields are parsed here with the shared schema (precedent: reject FG).
@@ -25,7 +26,9 @@ export const uploadHandler = async (c: QCContext) => {
     const fields = Object.fromEntries(Object.entries(body).filter(([key]) => key !== "file"));
     const parsed = UploadFieldsSchema.safeParse(fields);
     if (!parsed.success) {
-        throw new ValidationError("Data lampiran tidak valid", parsed.error.issues.map((issue) => ({ path: issue.path, message: issue.message })));
+        // A document type outside the enum is 400, as the service answers a missing one (api.md → Error cases); other field errors stay 422.
+        const typeOnly = parsed.error.issues.every((issue) => issue.path[0] === "document_type");
+        throw new ValidationError("Data lampiran tidak valid", parsed.error.issues.map((issue) => ({ path: issue.path, message: issue.message })), typeOnly ? 400 : 422);
     }
     const { attachment, replayed } = await attachmentService.upload(owner_type, owner_slug, parsed.data, file, c.get("user"));
     if (replayed) return sendSuccess(c, attachment, 200);
