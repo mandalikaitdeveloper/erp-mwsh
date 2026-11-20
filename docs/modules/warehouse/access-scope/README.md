@@ -1,9 +1,9 @@
 # Warehouse access scope
 
-Status: designed
+Status: planned (docs/plans/2026-11-20-warehouse-access-scope.md)
 Owner modules: backend `apps/api/src/modules/application/warehouse/`, contract `packages/shared/src/warehouse/` and `packages/shared/src/rbac/`, frontend `apps/web/src/features/warehouse/`
 Base path: `/api/app/warehouse`
-Plans: none yet
+Plans: [2026-11-20-warehouse-access-scope](../../../plans/2026-11-20-warehouse-access-scope.md)
 Docs: [ui.md](ui.md), [api.md](api.md), [flow.md](flow.md), [ADR 0008](../../../architecture/0008-scoped-permission-keys.md)
 
 ## Purpose

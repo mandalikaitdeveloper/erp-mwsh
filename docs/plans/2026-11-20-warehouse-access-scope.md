@@ -106,7 +106,7 @@ Notes (only decisions a skill template cannot show):
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, start bundle 2026-11-20)
 - Transport: `orca`
 - Orchestrator: `claude:fable` (this session)
 - Doc author: `claude:fable`
@@ -138,3 +138,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN | r1 | codex:gpt-6-luna (high) | `171b316fd` | `codex exec -s read-only` | REVISE, 0 high, 2 medium | `docs/reviews/2026-11-20-warehouse-access-scope-plan-r1.md`; both accepted and fixed in the next commit |
 | review-PLAN | r2 | codex:gpt-6-luna (high) | `5575914ac` | `codex exec -s read-only`, delta `171b316fd..5575914ac` | APPROVED, 0 findings | `docs/reviews/2026-11-20-warehouse-access-scope-plan-r2.md` |
 | self-review ARC | – | claude:fable | `5575914ac` | `feature-plan` checklist | pass | Every task has Owner, REQUIRED SKILL, Rules, Verification; no path in two tracks; every AC1–AC28 maps to a task (N6); every endpoint in `api.md` has a consumer; no `fe` task before T6 |
+| start bundle | – | user | `9767445ef` | – | approved | Module docs and plan approved as one set; execution mode 1; executors contract, be, fe = `claude:sonnet` (roster answers) |

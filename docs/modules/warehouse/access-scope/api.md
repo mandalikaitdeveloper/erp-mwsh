@@ -63,10 +63,10 @@ The route has a read rate limit, as the outlet stock view
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-20 | New static key `warehouse:stock:read` in the registry, with its level (`view`) and prerequisite | no | pending |
-| 2026-11-20 | The dependency resolver in `packages/shared/src/rbac/` treats a scoped key as meeting the prerequisite of its static key (BR14); the map entries do not change | no | pending |
-| 2026-11-20 | New scoped key form `warehouse:read:<slug>` with shared helpers to build and parse it; `PermissionKey` stays the static union (ADR 0008) | no | pending |
-| 2026-11-20 | New schemas for the stock query, param, and response in `packages/shared/src/warehouse/stock/` | no | pending |
-| 2026-11-20 | The key length limit of the Role request and of the permission item rises from 100, so `warehouse:read:` plus a 255-character slug fits | no | pending |
-| 2026-11-20 | `GET /api/app/rbac/permissions` returns more items; the item shape does not change | no | pending |
-| 2026-11-20 | `GET /api/app/warehouse` returns fewer rows to an actor with only Warehouse keys; the shape does not change | no | pending |
+| 2026-11-20 | New static key `warehouse:stock:read` in the registry, with its level (`view`) and prerequisite | no | [plan](../../../plans/2026-11-20-warehouse-access-scope.md) |
+| 2026-11-20 | The dependency resolver in `packages/shared/src/rbac/` treats a scoped key as meeting the prerequisite of its static key (BR14); the map entries do not change | no | [plan](../../../plans/2026-11-20-warehouse-access-scope.md) |
+| 2026-11-20 | New scoped key form `warehouse:read:<slug>` with shared helpers to build and parse it; `PermissionKey` stays the static union (ADR 0008) | no | [plan](../../../plans/2026-11-20-warehouse-access-scope.md) |
+| 2026-11-20 | New schemas for the stock query, param, and response in `packages/shared/src/warehouse/stock/` | no | [plan](../../../plans/2026-11-20-warehouse-access-scope.md) |
+| 2026-11-20 | The key length limit of the Role request and of the permission item rises from 100, so `warehouse:read:` plus a 255-character slug fits | no | [plan](../../../plans/2026-11-20-warehouse-access-scope.md) |
+| 2026-11-20 | `GET /api/app/rbac/permissions` returns more items; the item shape does not change | no | [plan](../../../plans/2026-11-20-warehouse-access-scope.md) |
+| 2026-11-20 | `GET /api/app/warehouse` returns fewer rows to an actor with only Warehouse keys; the shape does not change | no | [plan](../../../plans/2026-11-20-warehouse-access-scope.md) |
