@@ -1,5 +1,5 @@
 import { Prisma, type IntegrationClientStatus } from "@prisma/client";
-import { ssoAccessKeyOf } from "@erp/shared/rbac/satellite";
+import { isReservedSsoClientCode, ssoAccessKeyOf } from "@erp/shared/rbac/satellite";
 import prisma from "../../../config/prisma.js";
 import { env } from "../../../config/env.js";
 import { BadRequestError, ConflictError, NotFoundError, ValidationError } from "../../../lib/errors.js";
@@ -409,12 +409,22 @@ export const updateSso = async (code: string, data: RequestIntegrationSsoSetting
     assertSsoUrlsForEnvironment(data);
     try {
         const row = await prisma.$transaction(async (tx) => {
-            // BR6: the server sets sso:<code>:access once. The guard keeps a set key, and it runs first so the
-            // CHECK (sso_enabled needs an access key) holds for the update below.
-            await tx.integrationClient.updateMany({
-                where: { code, sso_access_permission: null },
-                data: { sso_access_permission: ssoAccessKeyOf(code) },
-            });
+            const current = await tx.integrationClient.findUnique({ where: { code }, select: { sso_access_permission: true } });
+            if (!current) throw new NotFoundError(NOT_FOUND);
+            if (current.sso_access_permission === null) {
+                // BR23: a code that is an ERP key prefix cannot name an app. Only a client that binds its key now is checked (BR6).
+                if (isReservedSsoClientCode(code)) {
+                    throw new ValidationError("Validasi gagal", [
+                        { code: "custom", path: ["sso_enabled"], message: "Kode client ini dipakai oleh modul ERP dan tidak dapat dipakai untuk SSO" },
+                    ]);
+                }
+                // BR6: the server sets sso:<code>:access once. The guard keeps a key set by a parallel save, and it runs first
+                // so the CHECK (sso_enabled needs an access key) holds for the update below.
+                await tx.integrationClient.updateMany({
+                    where: { code, sso_access_permission: null },
+                    data: { sso_access_permission: ssoAccessKeyOf(code) },
+                });
+            }
             return tx.integrationClient.update({
                 where: { code },
                 data: {

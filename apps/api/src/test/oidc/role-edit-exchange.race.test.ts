@@ -11,7 +11,7 @@ import { updateRolePermissions } from "../../modules/application/rbac/role/role.
 import { getSsoEndQueue } from "../../queues/sso-session.queue.js";
 import { cleanupRbacFixtures, createAccountFixture, createRoleFixture } from "../fixtures/rbac.js";
 import { flushRedis } from "../setup.js";
-import { basicAuth, cleanupOidc, createOidcClient, issueCode, VERIFIER, REDIRECT_URI, type OidcClientFixture } from "./oidc.fixture.js";
+import { basicAuth, cleanupOidc, createOidcClient, issueCode, oidcAccessKey, oidcKey, VERIFIER, REDIRECT_URI, type OidcClientFixture } from "./oidc.fixture.js";
 
 // Code review be r1, F1 (D14, BR21): a Jabatan edit that removes a satellite key and a code exchange of an account of
 // that Jabatan cannot leave a session that holds the old key. Either the ID token has no old key, or the BR21 job
@@ -19,7 +19,8 @@ import { basicAuth, cleanupOidc, createOidcClient, issueCode, VERIFIER, REDIRECT
 // the calls.
 const PREFIX = `roleexch${Date.now()}`;
 const PASSWORD = "Password1!";
-const KEY = "drp:integration:read";
+const ACCESS = oidcAccessKey("roleexch");
+const KEY = oidcKey("roleexch", "integration:read");
 const ACCOUNT_SESSION_LOCK_NAMESPACE = 7_302_001; // classid of lib/account-session-lock.ts
 const WAIT_ATTEMPTS = 250;
 const WAIT_STEP_MS = 20;
@@ -38,7 +39,7 @@ async function newAccountOfRole(roleId: string) {
 }
 
 const newRole = (permissions: string[]) => createRoleFixture(PREFIX, `role${++counter}`, { permissions });
-const removeKey = (roleId: string) => updateRolePermissions(roleId, ["sso:drp:access"], actorId);
+const removeKey = (roleId: string) => updateRolePermissions(roleId, [ACCESS], actorId);
 
 const exchange = (code: string) =>
     exchangeCode(basicAuth(drp.code, drp.clientSecret), {
@@ -96,16 +97,17 @@ async function expectNoLiveSessionWithOldKey(accountId: string, tokenKeys: unkno
 }
 
 beforeAll(async () => {
-    const actorRole = await createRoleFixture(PREFIX, "actor", { permissions: ["sso:drp:access"] });
+    const actorRole = await createRoleFixture(PREFIX, "actor", { permissions: [ACCESS] });
     actorId = await createAccountFixture(PREFIX, "actor", actorRole.roleId);
 });
 beforeEach(async () => {
     await flushRedis();
-    drp = await createOidcClient("roleexch");
+    drp = await createOidcClient("roleexch", {}, ["integration:read"]);
 });
 afterEach(async () => {
     await prisma.ssoSession.deleteMany({ where: { client: { code: { startsWith: "it_oidc" } } } });
     await prisma.integrationSsoSecret.deleteMany({ where: { client: { code: { startsWith: "it_oidc" } } } });
+    await prisma.integrationSsoPermission.deleteMany({ where: { client: { code: { startsWith: "it_oidc" } } } });
     await prisma.integrationClient.deleteMany({ where: { code: { startsWith: "it_oidc" } } });
 });
 afterAll(async () => {
@@ -117,7 +119,7 @@ afterAll(async () => {
 
 describe("F1: a Jabatan key edit and a code exchange cannot leave a session with the old key", () => {
     test("the exchange waits for the account lock, the edit commits meanwhile: no session holds the old key", async () => {
-        const role = await newRole(["sso:drp:access", KEY]);
+        const role = await newRole([ACCESS, KEY]);
         const account = await newAccountOfRole(role.roleId);
         const code = await issueCode(drp.code, account.id, { fid: account.fid });
         let release!: () => void;
@@ -150,7 +152,7 @@ describe("F1: a Jabatan key edit and a code exchange cannot leave a session with
     });
 
     test("the edit commits first, then the exchange: the ID token has no old key", async () => {
-        const role = await newRole(["sso:drp:access", KEY]);
+        const role = await newRole([ACCESS, KEY]);
         const account = await newAccountOfRole(role.roleId);
         const code = await issueCode(drp.code, account.id, { fid: account.fid });
 
@@ -163,7 +165,7 @@ describe("F1: a Jabatan key edit and a code exchange cannot leave a session with
     });
 
     test("the exchange completes first, then the edit: the end job ends the session", async () => {
-        const role = await newRole(["sso:drp:access", KEY]);
+        const role = await newRole([ACCESS, KEY]);
         const account = await newAccountOfRole(role.roleId);
         const code = await issueCode(drp.code, account.id, { fid: account.fid });
 
@@ -176,7 +178,7 @@ describe("F1: a Jabatan key edit and a code exchange cannot leave a session with
     });
 
     test("parallel runs: every outcome satisfies the invariant", async () => {
-        const role = await newRole(["sso:drp:access", KEY]);
+        const role = await newRole([ACCESS, KEY]);
         const accounts = await Promise.all(Array.from({ length: 12 }, () => newAccountOfRole(role.roleId)));
         const codes = await Promise.all(accounts.map((account) => issueCode(drp.code, account.id, { fid: account.fid })));
 

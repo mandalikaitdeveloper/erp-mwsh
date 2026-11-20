@@ -10,7 +10,7 @@ import { generateSsoSecret } from "../../lib/integration-key.js";
 import { getSsoLogoutQueue } from "../../queues/sso-session.queue.js";
 import { flushRedis } from "../setup.js";
 import {
-    CHALLENGE, FID, OIDC_CLIENT_PREFIX, REDIRECT_URI, VERIFIER, basicAuth, cleanupOidc, createOidcAccount, createOidcClient, issueCode,
+    CHALLENGE, FID, OIDC_CLIENT_PREFIX, REDIRECT_URI, VERIFIER, addCatalogKeys, basicAuth, cleanupOidc, createOidcAccount, createOidcClient, issueCode,
     type OidcAccountFixture, type OidcClientFixture,
 } from "./oidc.fixture.js";
 
@@ -46,12 +46,13 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
     await flushRedis();
-    drp = await createOidcClient("drp");
+    drp = await createOidcClient("drp", {}, ["integration:read", "finished-goods:read", "activity-log:read"]);
     other = await createOidcClient("x");
 });
 afterEach(async () => {
     await prisma.ssoSession.deleteMany({ where: { client: { code: { startsWith: OIDC_CLIENT_PREFIX } } } });
     await prisma.integrationSsoSecret.deleteMany({ where: { client: { code: { startsWith: OIDC_CLIENT_PREFIX } } } });
+    await prisma.integrationSsoPermission.deleteMany({ where: { client: { code: { startsWith: OIDC_CLIENT_PREFIX } } } });
     await prisma.integrationClient.deleteMany({ where: { code: { startsWith: OIDC_CLIENT_PREFIX } } });
     await prisma.loggingActivity.deleteMany({ where: { email: { startsWith: PREFIX } } });
     await prisma.account.updateMany({ where: { email: { startsWith: PREFIX } }, data: { status: "ACTIVE" } });
@@ -158,13 +159,13 @@ describe("token endpoint: app_permissions (BR18)", () => {
         return payload["app_permissions"];
     };
 
-    test("AC23: only the registry keys with the prefix of the audience reach the token", async () => {
-        const mixed = await createOidcAccount(PREFIX, "mixed", false, ["sso:drp:access", "drp:integration:read", "qc:handover:write"]);
+    test("AC23: only the active catalog keys of the audience reach the token", async () => {
+        const mixed = await createOidcAccount(PREFIX, "mixed", false, [drp.accessKey, drp.key("integration:read"), "qc:handover:write"]);
 
-        expect(await claimFor(mixed)).toEqual(["drp:integration:read"]);
+        expect(await claimFor(mixed)).toEqual([drp.key("integration:read")]);
     });
 
-    test("AC24: an is_system account without a drp key gets an empty list and erp_is_system true", async () => {
+    test("AC24: an is_system account without a catalog key gets an empty list and erp_is_system true", async () => {
         const res = await exchange(await issueCode(drp.code, admin.id));
 
         const { payload } = await jwtVerify(String((await body(res))["id_token"]), createLocalJWKSet(await jwks()));
@@ -172,41 +173,72 @@ describe("token endpoint: app_permissions (BR18)", () => {
         expect(payload["app_permissions"]).toEqual([]);
     });
 
-    test("AC34: a stored key that is not in the registry is left out", async () => {
-        const stale = await createOidcAccount(PREFIX, "stale", false, ["sso:drp:access", "drp:integration:read", "drp:old"]);
+    test("AC34: a stored key that is not in the catalog is left out", async () => {
+        const stale = await createOidcAccount(PREFIX, "stale", false, [drp.accessKey, drp.key("integration:read"), drp.key("old")]);
 
-        expect(await claimFor(stale)).toEqual(["drp:integration:read"]);
+        expect(await claimFor(stale)).toEqual([drp.key("integration:read")]);
     });
 
-    test("AC35: an is_system account gets the drp keys its Jabatan holds", async () => {
-        const system = await createOidcAccount(PREFIX, "sysdrp", true, ["drp:activity-log:read"]);
+    test("AC35: an is_system account gets the catalog keys its Jabatan holds", async () => {
+        const system = await createOidcAccount(PREFIX, "sysdrp", true, [drp.key("activity-log:read")]);
 
         const res = await exchange(await issueCode(drp.code, system.id));
 
         const { payload } = await jwtVerify(String((await body(res))["id_token"]), createLocalJWKSet(await jwks()));
         expect(payload["erp_is_system"]).toBe(true);
-        expect(payload["app_permissions"]).toEqual(["drp:activity-log:read"]);
+        expect(payload["app_permissions"]).toEqual([drp.key("activity-log:read")]);
     });
 
-    test("N2: the prefix comes from the access key of the audience, so another app gets no drp key", async () => {
-        const holder = await createOidcAccount(PREFIX, "holder", false, ["sso:drp:access", "drp:integration:read"]);
-        const qcApp = await createOidcClient("qc", { sso_access_permission: "sso:qc:access" });
+    test("N2: the catalog belongs to the audience, so another app gets no key of this app", async () => {
+        const holder = await createOidcAccount(PREFIX, "holder", false, [drp.accessKey, drp.key("integration:read")]);
+        const qcApp = await createOidcClient("qc");
 
         expect(await claimFor(holder, qcApp)).toEqual([]);
     });
 
-    test("T21: drp:finished-goods:read reaches the DRP claim next to another drp key", async () => {
-        const reader = await createOidcAccount(PREFIX, "fgreader", false, ["sso:drp:access", "drp:finished-goods:read", "drp:integration:read"]);
+    test("T21: finished-goods:read reaches the claim next to another key of the app", async () => {
+        const reader = await createOidcAccount(PREFIX, "fgreader", false, [drp.accessKey, drp.key("finished-goods:read"), drp.key("integration:read")]);
 
-        expect(((await claimFor(reader)) as string[]).sort()).toEqual(["drp:finished-goods:read", "drp:integration:read"]);
+        expect(((await claimFor(reader)) as string[]).sort()).toEqual([drp.key("finished-goods:read"), drp.key("integration:read")]);
     });
 
-    test("T21: a different audience omits drp:finished-goods:read", async () => {
-        const holder = await createOidcAccount(PREFIX, "fgother", false, ["sso:drp:access", "sso:qc:access", "drp:finished-goods:read"]);
-        const qcApp = await createOidcClient("qc", { sso_access_permission: "sso:qc:access" });
+    test("T21: a different audience omits the key of this app", async () => {
+        const qcApp = await createOidcClient("qc", {}, ["handover:read"]);
+        const holder = await createOidcAccount(PREFIX, "fgother", false, [drp.accessKey, qcApp.accessKey, drp.key("finished-goods:read")]);
 
         expect(await claimFor(holder, qcApp)).toEqual([]);
-        expect(await claimFor(holder)).toEqual(["drp:finished-goods:read"]);
+        expect(await claimFor(holder)).toEqual([drp.key("finished-goods:read")]);
+    });
+
+    test("AC43: a retired key leaves the claim and the other key stays", async () => {
+        const holder = await createOidcAccount(PREFIX, "retire", false, [drp.accessKey, drp.key("integration:read"), drp.key("finished-goods:read")]);
+        await prisma.integrationSsoPermission.update({ where: { key: drp.key("finished-goods:read") }, data: { retired_at: new Date() } });
+
+        expect(await claimFor(holder)).toEqual([drp.key("integration:read")]);
+    });
+
+    test("AC44: a revived key returns to the claim", async () => {
+        const holder = await createOidcAccount(PREFIX, "revive", false, [drp.accessKey, drp.key("integration:read"), drp.key("finished-goods:read")]);
+        await prisma.integrationSsoPermission.update({ where: { key: drp.key("finished-goods:read") }, data: { retired_at: new Date() } });
+        await prisma.integrationSsoPermission.update({ where: { key: drp.key("finished-goods:read") }, data: { retired_at: null } });
+
+        expect(((await claimFor(holder)) as string[]).sort()).toEqual([drp.key("finished-goods:read"), drp.key("integration:read")]);
+    });
+
+    test("AC46: a key added to the catalog gives nothing to a Jabatan that does not hold it; an is_system account without catalog keys gets []", async () => {
+        const holder = await createOidcAccount(PREFIX, "newkey", false, [drp.accessKey, drp.key("integration:read")]);
+        await addCatalogKeys(drp, ["brand-new:read"]);
+        const system = await createOidcAccount(PREFIX, "sysnone", true, []);
+
+        expect(await claimFor(holder)).toEqual([drp.key("integration:read")]);
+        expect(await claimFor(system)).toEqual([]);
+    });
+
+    test("AC53: an app code with an underscore gets its own claim", async () => {
+        const myApp = await createOidcClient("my_app", {}, ["report:read"]);
+        const holder = await createOidcAccount(PREFIX, "myapp", false, [myApp.accessKey, myApp.key("report:read"), drp.key("integration:read")]);
+
+        expect(await claimFor(holder, myApp)).toEqual([myApp.key("report:read")]);
     });
 });
 
