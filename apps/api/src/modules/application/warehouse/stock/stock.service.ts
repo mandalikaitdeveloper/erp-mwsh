@@ -7,10 +7,21 @@ import type { QueryWarehouseStockDTO, ResponseWarehouseStockDTO, WarehouseStockI
 import { formatPeriodMonth, likePattern, resolvePeriodMonth } from "./stock.utils.js";
 
 // Stock of one Warehouse for one exact period month (access-scope BR8, BR9). Read only.
-// The sums run in the database as float8: FG qty is an integer and RM qty has two decimals, so a
-// value stays exact far beyond any real balance.
-type ItemRow = Omit<ResponseWarehouseStockDTO["items"][number], "hold_qty"> & { hold_qty: number };
-type TotalsRow = { total_good: number; total_hold: number; total_reject: number; total: number };
+// The sums run in the database as numeric and come back as text (S12): FG qty is an integer and RM qty has
+// two decimals. `toSafeNumber` converts them and fails loudly when a double cannot hold the value exactly.
+type ItemRow = Pick<ResponseWarehouseStockDTO["items"][number], "code" | "name" | "updated_at"> & {
+    good_txt: string; hold_txt: string; reject_txt: string; total_txt: string;
+};
+type TotalsRow = { total_good: string; total_hold: string; total_reject: string; total: number };
+
+// A double holds at most 15 significant decimal digits exactly, so more digits could lose cents.
+const MAX_EXACT_DIGITS = 15;
+function toSafeNumber(text: string): number {
+    if (text.replace(/[-.]/g, "").length > MAX_EXACT_DIGITS) {
+        throw new Error("Total qty melebihi batas angka aman");
+    }
+    return Number(text);
+}
 
 const ITEM_TYPE_OF_WAREHOUSE = { FINISH_GOODS: "FG", RAW_MATERIAL: "RM" } as const;
 
@@ -81,10 +92,10 @@ export const read = async (
     const perItem = Prisma.sql`
         per_item AS (
             SELECT ${source.code} AS code, ${source.name} AS name,
-                   COALESCE(SUM(s.qty) FILTER (WHERE s.stock_condition = 'GOOD'), 0)::float8 AS good_qty,
-                   COALESCE(SUM(s.qty) FILTER (WHERE s.stock_condition = 'HOLD'), 0)::float8 AS hold_qty,
-                   COALESCE(SUM(s.qty) FILTER (WHERE s.stock_condition = 'REJECT'), 0)::float8 AS reject_qty,
-                   COALESCE(SUM(s.qty), 0)::float8 AS total_qty,
+                   COALESCE(SUM(s.qty) FILTER (WHERE s.stock_condition = 'GOOD'), 0)::numeric AS good_qty,
+                   COALESCE(SUM(s.qty) FILTER (WHERE s.stock_condition = 'HOLD'), 0)::numeric AS hold_qty,
+                   COALESCE(SUM(s.qty) FILTER (WHERE s.stock_condition = 'REJECT'), 0)::numeric AS reject_qty,
+                   COALESCE(SUM(s.qty), 0)::numeric AS total_qty,
                    MAX(s.updated_at) AS updated_at
             FROM ${source.from}
             WHERE ${Prisma.join(conditions, " AND ")}
@@ -95,16 +106,17 @@ export const read = async (
     const [items, totals] = await Promise.all([
         prisma.$queryRaw<ItemRow[]>`
             WITH ${perItem}
-            SELECT code, name, good_qty, hold_qty, reject_qty, total_qty, updated_at
+            SELECT code, name, good_qty::text AS good_txt, hold_qty::text AS hold_txt, reject_qty::text AS reject_txt,
+                   total_qty::text AS total_txt, updated_at
             FROM per_item
             ORDER BY ${SORT[query.sortBy]} ${direction(query.sortOrder)}, code ASC
             LIMIT ${take} OFFSET ${skip}
         `,
         prisma.$queryRaw<TotalsRow[]>`
             WITH ${perItem}
-            SELECT COALESCE(SUM(good_qty), 0)::float8 AS total_good,
-                   COALESCE(SUM(hold_qty), 0)::float8 AS total_hold,
-                   COALESCE(SUM(reject_qty), 0)::float8 AS total_reject,
+            SELECT COALESCE(SUM(good_qty), 0)::text AS total_good,
+                   COALESCE(SUM(hold_qty), 0)::text AS total_hold,
+                   COALESCE(SUM(reject_qty), 0)::text AS total_reject,
                    COUNT(*)::int AS total
             FROM per_item
         `,
@@ -117,12 +129,20 @@ export const read = async (
         item_type: itemType,
         period_month: formatPeriodMonth(period),
         totals: {
-            total_good: summary?.total_good ?? 0,
+            total_good: toSafeNumber(summary?.total_good ?? "0"),
             // Only RM has the HOLD condition (BR9).
-            total_hold: isRm ? (summary?.total_hold ?? 0) : null,
-            total_reject: summary?.total_reject ?? 0,
+            total_hold: isRm ? toSafeNumber(summary?.total_hold ?? "0") : null,
+            total_reject: toSafeNumber(summary?.total_reject ?? "0"),
         },
-        items: items.map((row) => ({ ...row, hold_qty: isRm ? row.hold_qty : null })),
+        items: items.map((row) => ({
+            code: row.code,
+            name: row.name,
+            good_qty: toSafeNumber(row.good_txt),
+            hold_qty: isRm ? toSafeNumber(row.hold_txt) : null,
+            reject_qty: toSafeNumber(row.reject_txt),
+            total_qty: toSafeNumber(row.total_txt),
+            updated_at: row.updated_at,
+        })),
         total: summary?.total ?? 0,
         page: query.page,
         take,

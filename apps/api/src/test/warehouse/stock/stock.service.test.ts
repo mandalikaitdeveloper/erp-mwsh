@@ -126,6 +126,27 @@ describe("warehouse stock service", () => {
         await expect(stockService.read(RM_WH, query({ item_type: "FG" }), ALL)).rejects.toMatchObject({ statusCode: 422 });
     });
 
+    test("S12: an RM balance with two decimals keeps its exact value, in rows and totals", async () => {
+        const wh = await prisma.warehouse.create({ data: { slug: "wstk-dec", name: `${P}DEC`, type: ["RAW_MATERIAL"], updated_by: "t@test.local" } });
+        const rm = await prisma.rawMaterial.create({ data: { barcode: `${P}RM-DEC`, slug: "wstk-rm-dec", name: "Wstk Bibit Desimal" } });
+        await prisma.rMStock.createMany({
+            data: [
+                { rm_id: rm.id, location_id: wh.id, stock_condition: "GOOD", period_month: PERIOD, qty: "123456789012.34" },
+                { rm_id: rm.id, location_id: wh.id, stock_condition: "HOLD", period_month: PERIOD, qty: "0.07" },
+            ],
+        });
+        const res = await stockService.read("wstk-dec", query(), ALL);
+        expect(res.items[0]).toMatchObject({ good_qty: 123456789012.34, hold_qty: 0.07, total_qty: 123456789012.41 });
+        expect(res.totals).toEqual({ total_good: 123456789012.34, total_hold: 0.07, total_reject: 0 });
+    });
+
+    test("S12: a balance above the safe range fails loudly instead of losing cents", async () => {
+        const wh = await prisma.warehouse.create({ data: { slug: "wstk-huge", name: `${P}HUGE`, type: ["RAW_MATERIAL"], updated_by: "t@test.local" } });
+        const rm = await prisma.rawMaterial.create({ data: { barcode: `${P}RM-HUGE`, slug: "wstk-rm-huge", name: "Wstk Bibit Besar" } });
+        await prisma.rMStock.create({ data: { rm_id: rm.id, location_id: wh.id, stock_condition: "GOOD", period_month: PERIOD, qty: "99999999999999.99" } });
+        await expect(stockService.read("wstk-huge", query(), ALL)).rejects.toThrow("melebihi batas angka aman");
+    });
+
     test("a missing, trashed, or out-of-scope Warehouse answers 404", async () => {
         await expect(stockService.read("wstk-missing", query(), ALL)).rejects.toMatchObject({ statusCode: 404 });
         await expect(stockService.read(RM_WH, query(), { all: false, slugs: [FG_WH] })).rejects.toMatchObject({ statusCode: 404 });
