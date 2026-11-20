@@ -9,7 +9,6 @@ import { countWithinWindow } from "../../../lib/rate-counter.js";
 import { authCodeKey, AuthCodePayloadSchema } from "../../../lib/oidc-code.js";
 import { enqueueBackchannelLogout } from "../../../queues/sso-session.queue.js";
 import { oidcSigning } from "../../../lib/oidc-signing.js";
-import { appPrefixOf, registryKeysWithPrefix } from "@erp/shared/rbac/satellite";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { TokenRequestSchema } from "./token.schema.js";
@@ -45,7 +44,7 @@ const RATE_WINDOW_SEC = 60;
 
 const usedCodeKey = (code: string): string => `${authCodeKey(code)}:used`;
 
-type AuthenticatedClient = { id: string; code: string; secretId: string; accessPermission: string | null };
+type AuthenticatedClient = { id: string; code: string; secretId: string };
 
 const rejectClient = async (ip: string): Promise<never> => {
     const { count, ttl } = await countWithinWindow(`oidc:authfail:${ip}`, RATE_WINDOW_SEC);
@@ -79,7 +78,7 @@ async function authenticateClient(authorization: string | undefined, ip: string)
         where: { secret_hash: hashIntegrationSecret(parsed.secret) },
         select: {
             id: true, secret_prefix: true, revoked_at: true,
-            client: { select: { id: true, code: true, status: true, sso_enabled: true, sso_access_permission: true } },
+            client: { select: { id: true, code: true, status: true, sso_enabled: true } },
         },
     });
     if (
@@ -89,7 +88,7 @@ async function authenticateClient(authorization: string | undefined, ip: string)
         logger.warn("OIDC client authentication rejected", { client: basic.clientId.slice(0, 40), ip });
         return rejectClient(ip);
     }
-    return { id: secret.client.id, code: secret.client.code, secretId: secret.id, accessPermission: secret.client.sso_access_permission };
+    return { id: secret.client.id, code: secret.client.code, secretId: secret.id };
 }
 
 async function assertClientRateLimit(clientCode: string): Promise<void> {
@@ -194,11 +193,14 @@ async function stampSecretUse(secretId: string, clientCode: string): Promise<voi
     }
 }
 
-// BR18, N2: the Jabatan keys that are registry keys with the prefix of the audience. A stored key outside the registry
-// (a retired key) is left out. An is_system account follows the same rule: its bypass is not a key list.
-const appPermissionsOf = (jabatanKeys: string[], accessPermission: string | null): string[] => {
-    const allowed = new Set(registryKeysWithPrefix(appPrefixOf(accessPermission) ?? ""));
-    return [...new Set(jabatanKeys)].filter((key) => allowed.has(key));
+// BR18, N2: the Jabatan keys that are active catalog keys of the audience. One indexed read per token. A retired key or
+// a key outside the catalog is left out. An is_system account follows the same rule: its bypass is not a key list.
+const appPermissionsOf = async (jabatanKeys: string[], clientId: string): Promise<string[]> => {
+    const keys = [...new Set(jabatanKeys)];
+    if (keys.length === 0) return [];
+    const active = await prisma.integrationSsoPermission.findMany({ where: { client_id: clientId, retired_at: null, key: { in: keys } }, select: { key: true } });
+    const allowed = new Set(active.map((row) => row.key));
+    return keys.filter((key) => allowed.has(key));
 };
 
 export async function exchangeCode(
@@ -250,7 +252,7 @@ export async function exchangeCode(
             erp_is_system: account.role.position.is_system,
             erp_division: account.role.division.slug,
             erp_position: account.role.position.slug,
-            app_permissions: appPermissionsOf(account.role.permissions, client.accessPermission),
+            app_permissions: await appPermissionsOf(account.role.permissions, client.id),
         },
         { issuer: env.OIDC_ISSUER, audience: client.code, expiresIn: ID_TOKEN_TTL_SEC },
     );
