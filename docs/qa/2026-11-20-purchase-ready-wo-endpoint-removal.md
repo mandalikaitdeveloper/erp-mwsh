@@ -3,7 +3,7 @@
 Date: 2026-11-20 · Branch: `bugfix/purchase-wo-ready-duplicate` · Plan: [2026-11-20-purchase-ready-wo-endpoint-removal](../plans/2026-11-20-purchase-ready-wo-endpoint-removal.md)
 Modules: [purchase flow-simplify](../modules/purchase/flow-simplify/README.md)
 Head commit: `4e5641e9d` (application code equal to `d8f9647b5`) · Base commit: `59d5e2216` · Team mode: solo · QA holder: claude:sonnet-5-5 (QA session, positions QA)
-Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
+Result: PASS · Sign-off: Mikael Aditya N (user black box, solo), 2026-11-20, on `586435cd5`
 
 Scope (plan N5): 29 Purchase examples and 17 Purchase rules. Fresh: AC1, AC2, AC3, AC29, AC30, AC35, AC36 and BR1, BR15, BR23. Carried: 22 ACs and 14 BRs from [2026-11-19-purchase-flow-simplify](2026-11-19-purchase-flow-simplify.md). The QA final review round is not part of this report. The orchestrator runs it.
 
@@ -145,4 +145,4 @@ Black box limits: AC1–AC3 ran as tests and carried evidence, not as new browse
 
 QA self-review (`docs/qa/README.md` checklist): every Purchase AC (29) has a BB case (7 fresh, 22 carried, QC deferred listed); every Purchase BR (17) has a WB row (3 fresh, 14 carried); every finding has a status. QA final review round: run by the orchestrator, not here.
 
-QA sign-off: pending the QA final review round. Black box sign-off (solo mode): pending the user at the end stop.
+QA sign-off: QA final review r1 APPROVED (`docs/reviews/2026-11-20-purchase-ready-wo-endpoint-removal-qa-final-r1.md`). Black box sign-off (solo mode): the user answered "Ya" at the end stop, 2026-11-20.
