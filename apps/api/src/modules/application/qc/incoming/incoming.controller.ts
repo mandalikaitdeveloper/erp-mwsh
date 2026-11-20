@@ -19,8 +19,9 @@ export const detailHandler = async (c: QCContext) => {
 };
 
 export const createHandler = async (c: QCContext) => {
-    const body = getValidated<incomingService.CreateIncomingInput>(c, "json");
-    const { incoming, replayed } = await incomingService.create(body, c.get("user"));
+    // T8 interim: the JSON route carries no files, so the service answers 400 QC_SJ_DOCUMENT_REQUIRED (BR1). T9 replaces this with the multipart parser.
+    const body = getValidated<Omit<incomingService.CreateIncomingInput, "sj_files" | "packing_list_files">>(c, "json");
+    const { incoming, replayed } = await incomingService.create({ ...body, sj_files: [] }, c.get("user"));
     // An identical retry returns the first result without a second activity log.
     if (replayed) return sendSuccess(c, { ...incoming, replayed }, 200);
     await logActivity(c, "CREATE", `Created QC Incoming ${incoming.incoming_number} (${incoming.slug}) for PO ${incoming.po.slug}, SJ ${incoming.sj_number}`);

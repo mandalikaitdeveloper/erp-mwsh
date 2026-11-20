@@ -4,25 +4,29 @@ import prisma from "../../config/prisma.js";
 // Shared QC test support. QC tables hold rows of the QC suites only, and the suites run
 // serially on one test slot, so the cleanup removes every QC row in FK order before the
 // Purchase fixtures delete their receipts, POs, and warehouses.
+// One transaction: the deferred trigger qc_arrival_sj_document checks at commit, when the arrivals are gone. Deleting
+// the attachments in a statement of their own would refuse the delete of the last Surat Jalan file of an arrival.
 export const cleanupQcRows = async (): Promise<void> => {
-    await prisma.qCAttachment.deleteMany();
-    await prisma.qCAuditEvent.deleteMany();
-    await prisma.qCApproval.deleteMany();
-    await prisma.qCHandoverItem.deleteMany();
-    await prisma.qCHandover.deleteMany();
-    await prisma.qCIssueCorrection.deleteMany();
-    await prisma.qCReturn.deleteMany();
-    await prisma.qCLoanSettlement.deleteMany();
-    await prisma.qCIssueItem.deleteMany();
-    await prisma.qCIssue.deleteMany();
-    await prisma.purchaseReceiptQuantityCorrection.deleteMany({ where: { reversal_of_id: { not: null } } });
-    await prisma.purchaseReceiptQuantityCorrection.deleteMany();
-    await prisma.qCIncomingCorrection.deleteMany();
-    await prisma.qCDecision.deleteMany();
-    await prisma.qCCount.deleteMany();
-    await prisma.qCLot.deleteMany();
-    await prisma.qCIncomingItem.deleteMany();
-    await prisma.qCIncoming.deleteMany();
+    await prisma.$transaction(async (tx) => {
+        await tx.qCAttachment.deleteMany();
+        await tx.qCAuditEvent.deleteMany();
+        await tx.qCApproval.deleteMany();
+        await tx.qCHandoverItem.deleteMany();
+        await tx.qCHandover.deleteMany();
+        await tx.qCIssueCorrection.deleteMany();
+        await tx.qCReturn.deleteMany();
+        await tx.qCLoanSettlement.deleteMany();
+        await tx.qCIssueItem.deleteMany();
+        await tx.qCIssue.deleteMany();
+        await tx.purchaseReceiptQuantityCorrection.deleteMany({ where: { reversal_of_id: { not: null } } });
+        await tx.purchaseReceiptQuantityCorrection.deleteMany();
+        await tx.qCIncomingCorrection.deleteMany();
+        await tx.qCDecision.deleteMany();
+        await tx.qCCount.deleteMany();
+        await tx.qCLot.deleteMany();
+        await tx.qCIncomingItem.deleteMany();
+        await tx.qCIncoming.deleteMany();
+    }, { timeout: 60_000 });
 };
 
 const FIXTURE_ACTOR = "qc-coverage-fixture@test.local";

@@ -34,11 +34,20 @@ const uploadInput = (version: number, key = crypto.randomUUID(), documentType: D
 const incomingVersion = async (lot: CountedLot) =>
     (await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: lot.incoming.slug }, select: { version: true } })).version;
 
-/** An arrival that still waits for the receive (status AWAITING_RECEIPT). */
+/** The create stores its Surat Jalan file through S3; the S3 call counts of a test start after the seed. */
+const seedLot = async (input: Parameters<typeof seedCountedLot>[0]) => {
+    const lot = await seedCountedLot(input);
+    putSpy.mockClear();
+    deleteSpy.mockClear();
+    return lot;
+};
+/** An arrival that still waits for the receive (status AWAITING_RECEIPT) with the one Surat Jalan file of its create. */
 const seedAwaiting = async () => {
     const ctx = await seedQcContext({ ordered: [100] });
     const { incoming } = await incomingService.create(createInput(ctx), SYSTEM_ACTOR);
-    return { ctx, slug: incoming.slug, version: incoming.version };
+    putSpy.mockClear();
+    deleteSpy.mockClear();
+    return { ctx, slug: incoming.slug, version: incoming.version, initialSj: incoming.attachments![0]!.slug };
 };
 const versionOfSlug = async (slug: string) => (await prisma.qCIncoming.findUniqueOrThrow({ where: { slug }, select: { version: true } })).version;
 /** Uploads one file of the given type and returns the attachment with the new owner version. */
@@ -52,7 +61,7 @@ const removeInput = async (slug: string, reason = "Salah unggah") => ({ expected
 
 describe("QC attachment upload (QC-23, QC-24)", () => {
     test("an upload to an Incoming stores metadata, increments the owner version, and never returns the file key", async () => {
-        const lot = await seedCountedLot({ qty: 10 });
+        const lot = await seedLot({ qty: 10 });
         const version = await incomingVersion(lot);
         const { attachment, replayed } = await attachmentService.upload("INCOMING", lot.incoming.slug, uploadInput(version), fileOf(PDF, "sj.pdf", "application/pdf"), SYSTEM_ACTOR);
         expect(replayed).toBe(false);
@@ -61,11 +70,12 @@ describe("QC attachment upload (QC-23, QC-24)", () => {
         expect(putSpy).toHaveBeenCalledTimes(1);
         expect(await incomingVersion(lot)).toBe(version + 1);
         const events = await prisma.qCAuditEvent.findMany({ where: { incoming: { slug: lot.incoming.slug }, event_type: "ATTACHMENT_ADDED" } });
-        expect(events).toHaveLength(1);
+        // One event for the Surat Jalan file of the create, one for this upload.
+        expect(events).toHaveLength(2);
     });
 
     test("an attachment on a handover changes the version, not the approval revision", async () => {
-        const lot = await seedCountedLot({ qty: 10, good: 10 });
+        const lot = await seedLot({ qty: 10, good: 10 });
         const draft = (await handoverService.create({
             source_warehouse_slug: lot.ctx.qcWarehouse.slug, destination_warehouse_slug: lot.ctx.destination.slug, occurred_on: jakartaDate(),
             idempotency_key: crypto.randomUUID(), items: [{ lot_slug: lot.lotSlug, expected_lot_version: 3, qty: 5 }],
@@ -78,7 +88,7 @@ describe("QC attachment upload (QC-23, QC-24)", () => {
     });
 
     test("a fake MIME, an empty file, and an oversize file are refused before the object upload", async () => {
-        const lot = await seedCountedLot({ qty: 10 });
+        const lot = await seedLot({ qty: 10 });
         const version = await incomingVersion(lot);
         await expect(attachmentService.upload("INCOMING", lot.incoming.slug, uploadInput(version), fileOf(PDF, "fake.png", "image/png"), SYSTEM_ACTOR))
             .rejects.toMatchObject({ code: "DOCUMENT_FILE_INVALID", statusCode: 400 });
@@ -92,7 +102,7 @@ describe("QC attachment upload (QC-23, QC-24)", () => {
     });
 
     test("the 31st active attachment is refused", async () => {
-        const lot = await seedCountedLot({ qty: 10 });
+        const lot = await seedLot({ qty: 10 });
         const incoming = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: lot.incoming.slug }, select: { id: true, version: true } });
         await prisma.qCAttachment.createMany({
             data: Array.from({ length: 30 }, (_value, index) => ({
@@ -107,7 +117,7 @@ describe("QC attachment upload (QC-23, QC-24)", () => {
     });
 
     test("an identical retry replays; a stale owner version after the object upload removes the orphan object", async () => {
-        const lot = await seedCountedLot({ qty: 10 });
+        const lot = await seedLot({ qty: 10 });
         const version = await incomingVersion(lot);
         const input = uploadInput(version);
         const first = await attachmentService.upload("INCOMING", lot.incoming.slug, input, fileOf(PDF, "sj.pdf", "application/pdf"), SYSTEM_ACTOR);
@@ -121,7 +131,8 @@ describe("QC attachment upload (QC-23, QC-24)", () => {
             .rejects.toMatchObject({ code: "STALE_VERSION", statusCode: 409 });
         expect(putSpy).toHaveBeenCalledTimes(1);
         expect(deleteSpy).toHaveBeenCalledTimes(1);
-        expect(await prisma.qCAttachment.count({ where: { incoming: { slug: lot.incoming.slug } } })).toBe(1);
+        // The Surat Jalan file of the create plus the first upload.
+        expect(await prisma.qCAttachment.count({ where: { incoming: { slug: lot.incoming.slug } } })).toBe(2);
     });
 
     test("a retry of an upload or a delete returns the first response, also after the delete (F5)", async () => {
@@ -145,8 +156,8 @@ describe("QC attachment upload (QC-23, QC-24)", () => {
 
 describe("QC attachment download and delete (QC-24)", () => {
     test("download and delete stay inside the owner; access needs the owner permission and the PO category read key", async () => {
-        const lot = await seedCountedLot({ qty: 10, category: "IMPORT" });
-        const other = await seedCountedLot({ qty: 10, category: "IMPORT" });
+        const lot = await seedLot({ qty: 10, category: "IMPORT" });
+        const other = await seedLot({ qty: 10, category: "IMPORT" });
         const version = await incomingVersion(lot);
         const { attachment } = await attachmentService.upload("INCOMING", lot.incoming.slug, uploadInput(version), fileOf(PDF, "sj.pdf", "application/pdf"), SYSTEM_ACTOR);
 
@@ -196,12 +207,13 @@ describe("QC attachment download and delete (QC-24)", () => {
 describe("QC attachment document type (BR3, AC6)", () => {
     test("an upload stores the document type and returns it on the response and on the arrival detail", async () => {
         const { slug, version } = await seedAwaiting();
-        const { attachment } = await attachmentService.upload("INCOMING", slug, uploadInput(version, crypto.randomUUID(), "SURAT_JALAN"), fileOf(PDF, "sj.pdf", "application/pdf"), SYSTEM_ACTOR);
-        expect(attachment.document_type).toBe("SURAT_JALAN");
+        const { attachment } = await attachmentService.upload("INCOMING", slug, uploadInput(version, crypto.randomUUID(), "PACKING_LIST"), fileOf(PDF, "packing.pdf", "application/pdf"), SYSTEM_ACTOR);
+        expect(attachment.document_type).toBe("PACKING_LIST");
         const row = await prisma.qCAttachment.findUniqueOrThrow({ where: { slug: attachment.slug }, select: { document_type: true } });
-        expect(row.document_type).toBe("SURAT_JALAN");
+        expect(row.document_type).toBe("PACKING_LIST");
+        // The detail lists the Surat Jalan file of the create, then the new Packing List file.
         const detail = await incomingService.detail(slug, SYSTEM_ACTOR);
-        expect(detail.attachments?.map((item) => item.document_type)).toEqual(["SURAT_JALAN"]);
+        expect(detail.attachments?.map((item) => item.document_type)).toEqual(["SURAT_JALAN", "PACKING_LIST"]);
     });
 
     test("two parallel identical uploads make one row and one stored object (T08)", async () => {
@@ -213,7 +225,8 @@ describe("QC attachment document type (BR3, AC6)", () => {
         ]);
         expect(results.filter((result) => result.replayed)).toHaveLength(1);
         expect(results[0].attachment.slug).toBe(results[1].attachment.slug);
-        expect(await prisma.qCAttachment.count({ where: { incoming: { slug } } })).toBe(1);
+        // The Surat Jalan file of the create, plus one upload.
+        expect(await prisma.qCAttachment.count({ where: { incoming: { slug } } })).toBe(2);
         // A retry that lost the race removes its own object; one that arrived late replays before any put. Either way one object stays.
         expect(putSpy.mock.calls.length - deleteSpy.mock.calls.length).toBe(1);
     });
@@ -224,11 +237,11 @@ describe("QC attachment document type (BR3, AC6)", () => {
         await expect(attachmentService.upload("INCOMING", slug, withoutType, fileOf(PDF, "sj.pdf", "application/pdf"), SYSTEM_ACTOR))
             .rejects.toMatchObject({ code: "VALIDATION_ERROR", statusCode: 400 });
         expect(putSpy).not.toHaveBeenCalled();
-        expect(await prisma.qCAttachment.count({ where: { incoming: { slug } } })).toBe(0);
+        expect(await prisma.qCAttachment.count({ where: { incoming: { slug } } })).toBe(1);
     });
 
     test("an owner other than Incoming accepts no type or OTHER, and refuses SURAT_JALAN and PACKING_LIST", async () => {
-        const lot = await seedCountedLot({ qty: 10, good: 10 });
+        const lot = await seedLot({ qty: 10, good: 10 });
         const draft = (await handoverService.create({
             source_warehouse_slug: lot.ctx.qcWarehouse.slug, destination_warehouse_slug: lot.ctx.destination.slug, occurred_on: jakartaDate(),
             idempotency_key: crypto.randomUUID(), items: [{ lot_slug: lot.lotSlug, expected_lot_version: 3, qty: 5 }],
@@ -251,7 +264,7 @@ describe("QC attachment document type (BR3, AC6)", () => {
         expect(retry).toEqual({ attachment: first.attachment, replayed: true });
         await expect(attachmentService.upload("INCOMING", slug, uploadInput(version, key, "SURAT_JALAN"), fileOf(PDF, "sj.pdf", "application/pdf"), SYSTEM_ACTOR))
             .rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT", statusCode: 409 });
-        expect(await prisma.qCAttachment.count({ where: { incoming: { slug } } })).toBe(1);
+        expect(await prisma.qCAttachment.count({ where: { incoming: { slug } } })).toBe(2);
     });
 });
 
@@ -263,11 +276,12 @@ describe("QC attachment file guards on an Incoming (BR6, BR7, AB3, AB4)", () => 
         await expect(attachmentService.upload("INCOMING", slug, uploadInput(version + 1, crypto.randomUUID(), "OTHER"), fileOf(PDF, "late.pdf", "application/pdf"), SYSTEM_ACTOR))
             .rejects.toMatchObject({ code: "QC_ATTACHMENT_LOCKED", statusCode: 409 });
         expect(putSpy).not.toHaveBeenCalled();
-        expect(await prisma.qCAttachment.count({ where: { incoming: { slug } } })).toBe(0);
+        // Only the Surat Jalan file of the create exists.
+        expect(await prisma.qCAttachment.count({ where: { incoming: { slug } } })).toBe(1);
     });
 
     test("after the receive a file can be added (AC13) but not deleted (AC12)", async () => {
-        const lot = await seedCountedLot({ qty: 10 });
+        const lot = await seedLot({ qty: 10 });
         const slug = lot.incoming.slug;
         const added = await addFile(slug, "OTHER");
         expect(added.document_type).toBe("OTHER");
@@ -286,31 +300,31 @@ describe("QC attachment file guards on an Incoming (BR6, BR7, AB3, AB4)", () => 
     });
 
     test("before the receive one Surat Jalan file stays: a second one may go (AC10), the last may not (AC11)", async () => {
-        const { slug } = await seedAwaiting();
-        const first = await addFile(slug, "SURAT_JALAN");
+        // The arrival starts with the Surat Jalan file of its create.
+        const { slug, initialSj } = await seedAwaiting();
         const second = await addFile(slug, "SURAT_JALAN");
         const packing = await addFile(slug, "PACKING_LIST");
 
         const removed = await attachmentService.remove("INCOMING", slug, second.slug, await removeInput(slug), SYSTEM_ACTOR);
         expect(removed.attachment.deleted_at).not.toBeNull();
-        await expect(attachmentService.remove("INCOMING", slug, first.slug, await removeInput(slug), SYSTEM_ACTOR))
+        await expect(attachmentService.remove("INCOMING", slug, initialSj, await removeInput(slug), SYSTEM_ACTOR))
             .rejects.toMatchObject({ code: "QC_SJ_DOCUMENT_REQUIRED", statusCode: 400 });
         // A Packing List file goes while one Surat Jalan file stays.
         const packingRemoved = await attachmentService.remove("INCOMING", slug, packing.slug, await removeInput(slug), SYSTEM_ACTOR);
         expect(packingRemoved.attachment.deleted_at).not.toBeNull();
         const active = await prisma.qCAttachment.findMany({ where: { incoming: { slug }, deleted_at: null }, select: { slug: true, document_type: true } });
-        expect(active).toEqual([{ slug: first.slug, document_type: "SURAT_JALAN" }]);
+        expect(active).toEqual([{ slug: initialSj, document_type: "SURAT_JALAN" }]);
     });
 
     test("two parallel deletes of the last two Surat Jalan files leave one active file (AB3)", async () => {
-        const { slug } = await seedAwaiting();
-        const first = await addFile(slug, "SURAT_JALAN");
+        // Two Surat Jalan files: the one of the create and one upload.
+        const { slug, initialSj } = await seedAwaiting();
         const second = await addFile(slug, "SURAT_JALAN");
         const version = await versionOfSlug(slug);
         const body = () => ({ expected_version: version, idempotency_key: crypto.randomUUID(), reason: "Salah unggah" });
 
         const results = await Promise.allSettled([
-            attachmentService.remove("INCOMING", slug, first.slug, body(), SYSTEM_ACTOR),
+            attachmentService.remove("INCOMING", slug, initialSj, body(), SYSTEM_ACTOR),
             attachmentService.remove("INCOMING", slug, second.slug, body(), SYSTEM_ACTOR),
         ]);
         expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);

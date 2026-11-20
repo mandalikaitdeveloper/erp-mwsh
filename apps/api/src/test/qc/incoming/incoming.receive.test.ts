@@ -76,7 +76,8 @@ describe("QC receive into HOLD (QC-02, QC-03, QC-04)", () => {
         expect(coverage?.supplier_received_qty.toNumber()).toBe(60);
         expect(coverage?.active_incoming_qty.toNumber()).toBe(0);
         expect(coverage?.in_qc_qty.toNumber()).toBe(60);
-        expect(received.timeline?.map((event) => event.event_type)).toEqual(["INCOMING_CREATED", "INCOMING_RECEIVED"]);
+        // The create also writes one ATTACHMENT_ADDED event for its Surat Jalan file; its place next to INCOMING_CREATED is not defined.
+        expect(received.timeline?.map((event) => event.event_type).filter((type) => type !== "ATTACHMENT_ADDED")).toEqual(["INCOMING_CREATED", "INCOMING_RECEIVED"]);
     });
 
     test("full receive makes the PO RECEIVED while the lot stays HOLD", async () => {

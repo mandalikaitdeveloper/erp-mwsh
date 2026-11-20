@@ -50,11 +50,11 @@ const removeRequest = (t: string, path: string, payload: Record<string, unknown>
     app.request(path, { method: "DELETE", headers: { Authorization: `Bearer ${t}`, "content-type": "application/json" }, body: JSON.stringify(payload) });
 type ErrorBody = { code: string };
 
-/** An arrival that still waits for the receive: the only status that lets a file go (BR7). */
+/** An arrival that still waits for the receive (the only status that lets a file go, BR7), with the Surat Jalan file of its create. */
 const seedAwaiting = async () => {
     const ctx = await seedQcContext({ ordered: [100] });
     const { incoming } = await incomingService.create(createInput(ctx), SYSTEM_ACTOR);
-    return incoming.slug;
+    return { slug: incoming.slug, initialSj: incoming.attachments![0]!.slug };
 };
 const versionOf = async (slug: string) => (await prisma.qCIncoming.findUniqueOrThrow({ where: { slug } })).version;
 const uploadTyped = async (slug: string, documentType: string) => {
@@ -101,7 +101,7 @@ describe("QC attachment routes", () => {
     });
 
     test("upload with a document type: 201 returns it; a missing or unknown type is 400; another owner type accepts only OTHER", async () => {
-        const slug = await seedAwaiting();
+        const { slug } = await seedAwaiting();
         const path = `${BASE}/INCOMING/${slug}`;
         const base = async () => ({ title: "Surat Jalan", expected_version: String(await versionOf(slug)), idempotency_key: crypto.randomUUID() });
 
@@ -116,7 +116,8 @@ describe("QC attachment routes", () => {
         const unknown = await upload(tokens.writer, path, form({ ...(await base()), document_type: "INVOICE" }));
         expect(unknown.status).toBe(400);
         expect(((await unknown.json()) as ErrorBody).code).toBe("VALIDATION_ERROR");
-        expect(await prisma.qCAttachment.count({ where: { incoming: { slug } } })).toBe(1);
+        // The Surat Jalan file of the create and the one upload; the 400 requests stored nothing.
+        expect(await prisma.qCAttachment.count({ where: { incoming: { slug } } })).toBe(2);
 
         // An ISSUE accepts OTHER, or no type, and refuses the Incoming types.
         const issue = (await issueService.create({
@@ -134,8 +135,8 @@ describe("QC attachment routes", () => {
     });
 
     test("delete: a second Surat Jalan file goes with 200 and an activity log; the last one is 400 QC_SJ_DOCUMENT_REQUIRED", async () => {
-        const slug = await seedAwaiting();
-        const first = await uploadTyped(slug, "SURAT_JALAN");
+        // Two Surat Jalan files: the one of the create and one upload.
+        const { slug, initialSj } = await seedAwaiting();
         const second = await uploadTyped(slug, "SURAT_JALAN");
         const path = `${BASE}/INCOMING/${slug}`;
         const body = async () => ({ expected_version: await versionOf(slug), idempotency_key: crypto.randomUUID(), reason: "Salah unggah" });
@@ -145,7 +146,7 @@ describe("QC attachment routes", () => {
         expect(((await removed.json()) as { data: { deleted_at: string | null } }).data.deleted_at).not.toBeNull();
         expect(await prisma.loggingActivity.count({ where: { description: { contains: `QC attachment ${second.slug}` }, activity: "DELETE" } })).toBe(1);
 
-        const last = await removeRequest(tokens.writer, `${path}/${first.slug}`, await body());
+        const last = await removeRequest(tokens.writer, `${path}/${initialSj}`, await body());
         expect(last.status).toBe(400);
         expect(((await last.json()) as ErrorBody).code).toBe("QC_SJ_DOCUMENT_REQUIRED");
         expect(await prisma.qCAttachment.count({ where: { incoming: { slug }, document_type: "SURAT_JALAN", deleted_at: null } })).toBe(1);
@@ -157,7 +158,8 @@ describe("QC attachment routes", () => {
         const refused = await removeRequest(tokens.writer, `${BASE}/INCOMING/${slug}/${added.slug}`, { expected_version: await versionOf(slug), idempotency_key: crypto.randomUUID(), reason: "Salah" });
         expect(refused.status).toBe(409);
         expect(((await refused.json()) as ErrorBody).code).toBe("QC_ATTACHMENT_LOCKED");
-        expect(await prisma.qCAttachment.count({ where: { incoming: { slug }, deleted_at: null } })).toBe(1);
+        // The Surat Jalan file of the create and the added file both stay.
+        expect(await prisma.qCAttachment.count({ where: { incoming: { slug }, deleted_at: null } })).toBe(2);
     });
 
     test("upload and download check the key of the owner type before the body limit and the owner lookup (SEC-QC-04)", async () => {
