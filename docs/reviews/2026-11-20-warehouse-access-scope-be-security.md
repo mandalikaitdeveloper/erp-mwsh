@@ -5,9 +5,21 @@ Skill: backend-security-review
 Reviewed range: `30477494e..HEAD` (T7 `1824f17dd`, T8 `cab375c87`, T9 `9a91e73f2`, T10 `c6b49d176`)
 Reviewer: Claude Code (claude-sonnet-5-5), building session (self-review; the CODE track review is another model family)
 Findings: no must-fix. Three should-fix findings (F1 S05 default scope, F2 S12 float totals, F3 behavior change for Roles without `warehouse:read`) and four informational notes (F4–F7). Details below.
-Remediation: none applied in this launch (checkpoint). Proposed fixes are listed per finding; the continuation launch applies the accepted ones.
-Re-review: not run yet. After the fixes re-run `warehouse/`, `rbac/`, and `middleware/permission` tests and `check:security`. The orchestrator runs the scan (O7); this worker did not run it.
+Remediation: F1 fixed in `a694fa258` (scope default and `ALL_WAREHOUSES` removed; six test call sites pass `{ all: true }`). F2 fixed in `512e24a0b` (numeric text plus a safe-number check, test first). F6 closed in `87cab1d1b` (AB7 removal assertion). F3 and F4 accepted by the orchestrator (see Dispositions). F5 and F7 need no change.
+Re-review: after the fixes (host load back to normal): `check:conventions` 0 error, 1 existing warn; `check:arch` 31 pass (N1 passes); `typecheck:heap` clean; tests `warehouse/` 71 pass, `rbac/` 151 pass, `middleware/permission.test.ts` 19 pass, `auth/auth.service.test.ts` 23 pass, and the six touched files pass (3, 34, 4, 36, 7, 16); `check:parity` 0 error, 0 warn. No finding stays open. The orchestrator runs `check:security` (O7); this worker did not run it.
 Status: PASS
+
+## Dispositions
+
+| Finding | Disposition | Reason or commit |
+|---|---|---|
+| F1 default scope | Fixed | `a694fa258`; a caller that omits the scope no longer compiles |
+| F2 float totals | Fixed | `512e24a0b`; RED: the 16-digit balance returned a rounded value, GREEN: it throws `melebihi batas angka aman`; a two-decimal balance returns its exact value |
+| F3 write key without read key | Accepted, release note | The rule is BR6 and the dependency map already requires `warehouse:read`. The orchestrator records the release note in the module docs. No code change |
+| F4 catalog lists Warehouse names | Accepted by design | The editor needs the full list and blocks keys the actor may not delegate. Names are low-sensitivity master data |
+| F5 guard prefix match | No change | The service ignores malformed keys (AC22) |
+| F6 AB7 removal | Closed | `87cab1d1b`; characterization test, GREEN on the first run because the behavior already exists (no RED possible without breaking `sessionAccess`) |
+| F7 stock search `ILIKE` | No change | Bounded by `location_id`, `period_month`, and `take` 100 |
 
 ## Routes reviewed: 12
 
@@ -95,4 +107,5 @@ Fix: no code change expected. Before release, list Roles that hold a write key w
 
 ## Verification notes
 
-- `check:arch` N1 (`naming.arch.test.ts`) timed out at its fixed 120 s on this host (load average about 100 from other workers). The other arch tests passed. New files use approved suffixes (`.shared`, `.schema`, `.service`, `.controller`, `.route`, `.utils`).
+- `check:arch` N1 (`naming.arch.test.ts`) timed out at its fixed 120 s on the first launch (host load average about 100 from other workers). It passed in the continuation launch once the load fell (31 pass).
+- The findings F1 and F2 above describe the state at the first review; the Dispositions table gives the current state.
