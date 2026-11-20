@@ -87,10 +87,13 @@ describe("purchase PO route guards", () => {
         ).not.toThrow();
     });
 
-    it("index route validates the WO search keys and keeps legacy filters", () => {
+    it("index route validates the WO period keys, keeps legacy filters, and drops the removed WO Siap Dibeli keys", () => {
         const validate = PurchaseOrderListRoute.options.validateSearch as (search: unknown) => Record<string, unknown>;
-        expect(validate({ category: "LOCAL", status: "ORDERED", wo_search: "kertas", wo_page: 2 })).toMatchObject({ category: "LOCAL", status: "ORDERED", wo_search: "kertas", wo_page: 2 });
-        expect(() => validate({ wo_page: 0 })).toThrow();
+        const parsed = validate({ category: "LOCAL", status: "ORDERED", wo_search: "kertas", wo_page: 2, wo_month: 11, wo_year: 2026 });
+        expect(parsed).toMatchObject({ category: "LOCAL", status: "ORDERED", wo_month: 11, wo_year: 2026 });
+        expect(parsed).not.toHaveProperty("wo_search");
+        expect(parsed).not.toHaveProperty("wo_page");
+        expect(() => validate({ wo_month: 0 })).toThrow();
     });
 
     it("index route rejects unreadable category with 403 (AC1, AB1)", () => {

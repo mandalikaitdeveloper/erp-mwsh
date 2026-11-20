@@ -5,7 +5,6 @@ import { getValidated } from "../../../../../lib/validator.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import type {
   ParamPurchaseRmCandidateDTO,
-  QueryPurchaseReadyWorkOrderDTO,
   QueryPurchaseRmCandidateDTO,
   RequestPurchaseRmCandidateApproveDTO,
   RequestPurchaseRmCandidateBulkApproveDTO,
@@ -14,14 +13,8 @@ import type {
   RequestPurchaseRmCandidateDraftActionDTO,
 } from "./candidates.schema.js";
 import * as candidatesService from "./candidates.service.js";
-import { listReadyWorkOrders } from "./ready.service.js";
 
 type PurchaseContext = Context<{ Variables: { user: RequestUser } }>;
-
-export const listReadyHandler = async (c: PurchaseContext) => {
-  const query = getValidated<QueryPurchaseReadyWorkOrderDTO>(c, "query");
-  return sendSuccess(c, await listReadyWorkOrders(query, c.get("user")), 200);
-};
 
 export const listFragranceHandler = async (c: PurchaseContext) => {
   const query = getValidated<QueryPurchaseRmCandidateDTO>(c, "query");

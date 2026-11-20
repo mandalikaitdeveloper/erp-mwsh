@@ -1,5 +1,4 @@
 import type { QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import type { QueryPurchaseReadyWorkOrderDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import type { PurchaseOrderListSearchDTO } from "./po-list.schema";
 
@@ -68,21 +67,8 @@ export function purchaseOrderFeedQuery(search: PurchaseOrderListSearchDTO): Omit
     };
 }
 
-const READY_WORK_ORDER_PAGE_SIZE = 25;
-
-/** The WO section shares the list category and keeps its own search, period and page (AC29, AC30). */
-export function readyWorkOrderQuery(search: PurchaseOrderListSearchDTO): QueryPurchaseReadyWorkOrderDTO {
-    return {
-        ...(search.category === undefined ? {} : { category: search.category }),
-        ...(search.wo_search === undefined ? {} : { search: search.wo_search }),
-        ...(search.wo_month === undefined || search.wo_year === undefined ? {} : { month: search.wo_month, year: search.wo_year }),
-        page: search.wo_page ?? 1,
-        take: READY_WORK_ORDER_PAGE_SIZE,
-    };
-}
-
 /**
- * The period of both WO lists in Draf & WO. Without a full URL period it is the ERP business month
+ * The period of the "Kebutuhan dari WO" cards. Without a full URL period it is the ERP business month
  * (Asia/Jakarta), the same month the API picks when the query has none.
  */
 export function workOrderPeriod(search: PurchaseOrderListSearchDTO, now: Date = new Date()): { month: number; year: number } {

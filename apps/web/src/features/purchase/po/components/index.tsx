@@ -12,7 +12,6 @@ import { PurchaseOrderViewModeToggle } from "./po-view-mode-toggle";
 import { PurchaseOrderFilters } from "./po-filters";
 import { PurchaseOrderStatusRadio } from "./po-status-radio";
 import { PoManualCategoryDialog } from "./po-manual-category-dialog";
-import { ReadyWorkOrderSection } from "../candidates/components/ready-work-order-section";
 import { PurchaseOrderCandidatesCard } from "../candidates/components/candidates-card";
 import {
     DropdownMenu,
@@ -20,7 +19,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { QueryPurchaseOrderDTO, ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderListSearchDTO } from "../po-list.schema";
 import {
     PO_LIST_TABS,
@@ -43,7 +42,7 @@ const CATEGORY_OPTIONS: readonly { value: PurchaseOrderCategory; label: string }
     { value: "LOCAL", label: "Lokal" },
 ];
 const ALL_CATEGORIES = "ALL";
-const READY_SECTION_ID = "po-ready-wo-section";
+const NEED_SECTION_ID = "po-need-wo-section";
 const DRAFT_SECTION_ID = "po-draft-section";
 
 // Per-item rows exist for lifecycle states only.
@@ -60,11 +59,9 @@ function withoutPaging<T extends { page?: unknown; take?: unknown }>(query: T): 
 
 /** The list-query part of the URL: the keys of the WO section stay out of the draft list and its filters. */
 function withoutWorkOrderKeys(search: PurchaseOrderListSearchDTO): QueryPurchaseOrderDTO {
-    const { wo_search, wo_month, wo_year, wo_page, ...query } = search;
-    void wo_search;
+    const { wo_month, wo_year, ...query } = search;
     void wo_month;
     void wo_year;
-    void wo_page;
     return query;
 }
 
@@ -142,11 +139,9 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
             return;
         }
         setPendingFocus(id);
-        patchSearch({ ...purchaseOrderTabPatch("draft-wo"), wo_page: undefined });
+        patchSearch(purchaseOrderTabPatch("draft-wo"));
     };
 
-    // A WO is saved as a draft before this point, so the wizard always opens a persisted draft with its current version.
-    const openDraft = (po: ResponsePurchaseOrderDTO) => void navigate({ to: "/purchase/po/$slug/edit", params: { slug: po.slug } });
     const openManual = (target: PurchaseOrderCategory) => void navigate({ to: "/purchase/po/new", search: { category: target } });
     const createManual = () => {
         // No filter and one choice: nothing to ask. A filter the user cannot draft in never decides the category.
@@ -156,7 +151,7 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
         else setPickingCategory(true);
     };
     const feedQuery = purchaseOrderFeedQuery(scopedSearch);
-    // WOs not yet in a draft, DRAFT and APPROVED: one card per category in scope. Both WO lists show one period.
+    // WOs not yet in a draft, DRAFT and APPROVED: one card per category in scope, all on one period.
     const candidateCategories = category === undefined ? readableCategories : readableCategories.filter((option) => option.value === category);
     const woPeriod = workOrderPeriod(scopedSearch);
 
@@ -165,10 +160,10 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
             <PurchaseOrderListHeader
                 category={categoryValue}
                 categories={categoryOptions}
-                onCategoryChange={(value) => patchSearch({ category: value === ALL_CATEGORIES ? undefined : (value as PurchaseOrderCategory), wo_page: undefined })}
+                onCategoryChange={(value) => patchSearch({ category: value === ALL_CATEGORIES ? undefined : (value as PurchaseOrderCategory) })}
                 status={tab}
                 statuses={PO_LIST_TABS}
-                onStatusChange={(value) => patchSearch({ ...purchaseOrderTabPatch(value as PurchaseOrderListTab), wo_page: undefined })}
+                onStatusChange={(value) => patchSearch(purchaseOrderTabPatch(value as PurchaseOrderListTab))}
                 actions={draftCategories.length > 0 && (
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
@@ -187,7 +182,7 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
                                 goToSection(target);
                             }}
                         >
-                            <DropdownMenuItem onSelect={() => { menuTarget.current = READY_SECTION_ID; }}>Buat PO dari WO</DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => { menuTarget.current = NEED_SECTION_ID; }}>Buat PO dari WO</DropdownMenuItem>
                             <DropdownMenuItem onSelect={createManual}>Buat PO Manual</DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
@@ -199,16 +194,17 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
                     <div className="flex justify-end">
                         <Button variant="link" size="sm" onClick={() => goToSection(DRAFT_SECTION_ID)}>Ke Draf PO</Button>
                     </div>
-                    {candidateCategories.map((option) => (
-                        <PurchaseOrderCandidatesCard
-                            key={option.value}
-                            category={option.value}
-                            categoryLabel={option.label}
-                            period={woPeriod}
-                            onPeriodChange={(month, year) => patchSearch({ wo_month: month, wo_year: year, wo_page: undefined })}
-                        />
-                    ))}
-                    <ReadyWorkOrderSection search={scopedSearch} onPatch={patchSearch} onDraftReady={openDraft} />
+                    <section id={NEED_SECTION_ID} aria-label="Kebutuhan dari WO" tabIndex={-1} className="flex flex-col gap-5 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        {candidateCategories.map((option) => (
+                            <PurchaseOrderCandidatesCard
+                                key={option.value}
+                                category={option.value}
+                                categoryLabel={option.label}
+                                period={woPeriod}
+                                onPeriodChange={(month, year) => patchSearch({ wo_month: month, wo_year: year })}
+                            />
+                        ))}
+                    </section>
                     <section id={DRAFT_SECTION_ID} aria-label="Draf PO" tabIndex={-1} className="flex flex-col gap-3 outline-none focus-visible:ring-2 focus-visible:ring-ring">
                         <h2 className="text-base font-bold text-foreground">Draf PO</h2>
                         <Card className="rounded-md border-border shadow-none">
