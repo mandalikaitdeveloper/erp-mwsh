@@ -4,6 +4,8 @@ import type {
   QCIncomingDecisionItemInputDTO,
   QCIncomingItemInputDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
+import { QC_ATTACHMENT_MAX_BYTES, QC_ATTACHMENT_MIME_TYPES } from "@erp/shared/qc/attachment/attachment.schema";
+import { QC_INCOMING_CREATE_MAX_FILES, QC_INCOMING_CREATE_MAX_PACKING_LIST_FILES, QC_INCOMING_CREATE_MAX_TOTAL_BYTES } from "@erp/shared/qc/incoming/incoming.schema";
 import { keepRows, optionalText } from "../qc-form";
 
 // Form rows of the Incoming dialogs. Number inputs give null when blank.
@@ -29,6 +31,42 @@ export type DecisionRow = {
 
 const filled = (value: number | null): value is number => value !== null && value !== 0;
 const round2 = (value: number): number => Math.round(value * 100) / 100;
+
+// A file chosen in the Catat Kedatangan dialog. The id is random per choice (N5): useQCMutation tells
+// files apart by name, size, type, and date only, so the id makes a file chosen again a new payload.
+export type ArrivalFile = { id: string; file: File };
+export const selectArrivalFile = (file: File): ArrivalFile => ({ id: crypto.randomUUID(), file });
+
+export const SJ_FILE_REQUIRED_MESSAGE = "File Surat Jalan wajib diunggah";
+const MAX_FILES_MESSAGE = "Maksimal 5 file per simpan. Tambah file lain di halaman kedatangan.";
+const TOTAL_TOO_LARGE_MESSAGE = "Total ukuran file maksimal 100 MB per simpan. Tambah file lain di halaman kedatangan.";
+const SUPPORTED_MIME: readonly string[] = QC_ATTACHMENT_MIME_TYPES;
+
+export type ArrivalFileArea = "sj" | "packing_list";
+
+// UX check when a file is chosen, before the request (FF05). The server checks the same limits again.
+// The two areas hold 5 files together; Packing List holds 4 at most, so one place stays for the Surat Jalan.
+export function validateArrivalFile(
+  file: File,
+  chosen: { sj: readonly File[]; packing_list: readonly File[] },
+  area: ArrivalFileArea,
+): string | null {
+  if (!SUPPORTED_MIME.includes(file.type)) return "Tipe file harus PDF, JPG, PNG, atau WebP";
+  if (file.size > QC_ATTACHMENT_MAX_BYTES) return "Ukuran file maksimal 50 MB";
+  if (file.size === 0) return "File kosong";
+  const count = chosen.sj.length + chosen.packing_list.length;
+  if (count >= QC_INCOMING_CREATE_MAX_FILES) return MAX_FILES_MESSAGE;
+  if (area === "packing_list" && chosen.packing_list.length >= QC_INCOMING_CREATE_MAX_PACKING_LIST_FILES) return MAX_FILES_MESSAGE;
+  const bytes = [...chosen.sj, ...chosen.packing_list].reduce((sum, item) => sum + item.size, 0);
+  if (bytes + file.size > QC_INCOMING_CREATE_MAX_TOTAL_BYTES) return TOTAL_TOO_LARGE_MESSAGE;
+  return null;
+}
+
+// Qty SJ starts at the arrival room (AC7); the user can change or clear it.
+export const initialArrivalRow = (item: { slug: string; open_qty: number; qc?: Pick<PurchaseOrderQCSummaryDTO, "supplier_open_qty" | "active_incoming_qty"> }): ArrivalRow => ({
+  po_item_slug: item.slug,
+  sj_qty: arrivalRoom(item),
+});
 
 // Create: PO items that are on the SJ. A PO item without an SJ quantity stays open on the PO.
 export const buildArrivalItems = (rows: readonly ArrivalRow[]) =>

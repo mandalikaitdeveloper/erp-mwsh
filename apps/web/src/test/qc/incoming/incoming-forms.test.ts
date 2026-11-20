@@ -7,6 +7,10 @@ import {
   buildReceiveItems,
   canMatchSJ,
   holdAfterDecision,
+  initialArrivalRow,
+  selectArrivalFile,
+  SJ_FILE_REQUIRED_MESSAGE,
+  validateArrivalFile,
 } from "@/features/qc/incoming/incoming-forms";
 
 describe("buildArrivalItems", () => {
@@ -18,6 +22,103 @@ describe("buildArrivalItems", () => {
     ]);
     expect(result.items).toEqual([{ po_item_slug: "poi-1", sj_qty: 60 }]);
     expect(result.wireRows).toEqual([0]);
+  });
+});
+
+describe("initialArrivalRow", () => {
+  const qc = { received_qc_qty: 0, count_adjustment_qty: 0, in_qc_qty: 0, supplier_received_qty: 0, legacy_settled_missing_qty: 0 };
+
+  test("AC7: Qty SJ starts at the arrival room (PO 100, active 60 → 40)", () => {
+    const item = { slug: "poi-1", open_qty: 100, qc: { ...qc, supplier_open_qty: 100, active_incoming_qty: 60 } };
+    expect(initialArrivalRow(item)).toEqual({ po_item_slug: "poi-1", sj_qty: 40 });
+  });
+
+  test("uses open_qty when the PO item has no QC summary", () => {
+    expect(initialArrivalRow({ slug: "poi-2", open_qty: 7.5 })).toEqual({ po_item_slug: "poi-2", sj_qty: 7.5 });
+  });
+
+  test("a row with the default quantity goes to the wire; a cleared one stays out (AC8, AC9)", () => {
+    const rows = [
+      initialArrivalRow({ slug: "poi-1", open_qty: 40 }),
+      { ...initialArrivalRow({ slug: "poi-2", open_qty: 10 }), sj_qty: null },
+    ];
+    expect(buildArrivalItems(rows).items).toEqual([{ po_item_slug: "poi-1", sj_qty: 40 }]);
+  });
+});
+
+const fileOf = (name: string, size: number, type: string): File => {
+  const file = new File(["x"], name, { type });
+  Object.defineProperty(file, "size", { value: size });
+  return file;
+};
+const MB = 1024 * 1024;
+const pdf = (name: string, size = 10) => fileOf(name, size, "application/pdf");
+
+describe("validateArrivalFile", () => {
+  const none = { sj: [] as File[], packing_list: [] as File[] };
+
+  test("accepts PDF, JPEG, PNG, and WebP up to 50 MB", () => {
+    expect(validateArrivalFile(pdf("a.pdf", 50 * MB), none, "sj")).toBeNull();
+    expect(validateArrivalFile(fileOf("a.jpg", 5, "image/jpeg"), none, "sj")).toBeNull();
+    expect(validateArrivalFile(fileOf("a.png", 5, "image/png"), none, "packing_list")).toBeNull();
+    expect(validateArrivalFile(fileOf("a.webp", 5, "image/webp"), none, "packing_list")).toBeNull();
+  });
+
+  test("refuses another type with the ui.md wording", () => {
+    expect(validateArrivalFile(fileOf("a.html", 5, "text/html"), none, "sj")).toBe("Tipe file harus PDF, JPG, PNG, atau WebP");
+  });
+
+  test("refuses a file over 50 MB and an empty file", () => {
+    expect(validateArrivalFile(pdf("big.pdf", 50 * MB + 1), none, "sj")).toBe("Ukuran file maksimal 50 MB");
+    expect(validateArrivalFile(pdf("empty.pdf", 0), none, "sj")).toBe("File kosong");
+  });
+
+  test("refuses the sixth file across both areas", () => {
+    const current = { sj: [pdf("1.pdf"), pdf("2.pdf"), pdf("3.pdf")], packing_list: [pdf("4.pdf"), pdf("5.pdf")] };
+    const message = "Maksimal 5 file per simpan. Tambah file lain di halaman kedatangan.";
+    expect(validateArrivalFile(pdf("6.pdf"), current, "sj")).toBe(message);
+    expect(validateArrivalFile(pdf("6.pdf"), current, "packing_list")).toBe(message);
+  });
+
+  test("accepts the fifth file", () => {
+    const current = { sj: [pdf("1.pdf"), pdf("2.pdf")], packing_list: [pdf("3.pdf"), pdf("4.pdf")] };
+    expect(validateArrivalFile(pdf("5.pdf"), current, "sj")).toBeNull();
+  });
+
+  test("keeps one place for the Surat Jalan: Packing List holds at most 4 files", () => {
+    const current = { sj: [] as File[], packing_list: [pdf("1.pdf"), pdf("2.pdf"), pdf("3.pdf"), pdf("4.pdf")] };
+    expect(validateArrivalFile(pdf("5.pdf"), current, "packing_list")).toBe(
+      "Maksimal 5 file per simpan. Tambah file lain di halaman kedatangan.",
+    );
+    expect(validateArrivalFile(pdf("5.pdf"), current, "sj")).toBeNull();
+  });
+
+  test("refuses a file that brings the total over 100 MB, and accepts one that reaches exactly 100 MB", () => {
+    const current = { sj: [pdf("1.pdf", 50 * MB)], packing_list: [pdf("2.pdf", 40 * MB)] };
+    expect(validateArrivalFile(pdf("3.pdf", 10 * MB + 1), current, "sj")).toBe(
+      "Total ukuran file maksimal 100 MB per simpan. Tambah file lain di halaman kedatangan.",
+    );
+    expect(validateArrivalFile(pdf("3.pdf", 10 * MB), current, "sj")).toBeNull();
+  });
+
+  test("checks the type before the size and the count", () => {
+    const current = { sj: [pdf("1.pdf"), pdf("2.pdf"), pdf("3.pdf"), pdf("4.pdf"), pdf("5.pdf")], packing_list: [] as File[] };
+    expect(validateArrivalFile(fileOf("a.html", 60 * MB, "text/html"), current, "sj")).toBe("Tipe file harus PDF, JPG, PNG, atau WebP");
+  });
+});
+
+describe("arrival file selection (N5)", () => {
+  test("gives every chosen file its own random selection id", () => {
+    const file = pdf("sj.pdf");
+    const first = selectArrivalFile(file);
+    const second = selectArrivalFile(file);
+    expect(first.file).toBe(file);
+    expect(first.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(second.id).not.toBe(first.id);
+  });
+
+  test("states the Surat Jalan required message of ui.md", () => {
+    expect(SJ_FILE_REQUIRED_MESSAGE).toBe("File Surat Jalan wajib diunggah");
   });
 });
 

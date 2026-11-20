@@ -57,11 +57,14 @@ export function useIncomingDetail(slug: string | undefined) {
   });
 }
 
+// The files are part of the payload for the key (FS10): the dialog gives each chosen file a selection id, so a
+// file added, removed, or chosen again makes a new key. The key goes into the multipart payload.
+type CreateInput = Parameters<typeof incomingService.create>[0];
 export function useIncomingCreate() {
-  return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.create>[0]>>({
-    mutationFn: (body, idempotency_key) => incomingService.create({ ...body, idempotency_key }),
+  return useQCMutation<ResponseQCIncomingDTO, Omit<CreateInput, "payload"> & { payload: Vars<CreateInput["payload"]> }>({
+    mutationFn: (input, idempotency_key) => incomingService.create({ ...input, payload: { ...input.payload, idempotency_key } }),
     invalidates: () => [qcIncomingKeys.lists(), ...PURCHASE_KEYS],
-    reloads: (body) => [purchasePoKeys.detail(body.po_slug)],
+    reloads: (input) => [purchasePoKeys.detail(input.payload.po_slug)],
   });
 }
 
