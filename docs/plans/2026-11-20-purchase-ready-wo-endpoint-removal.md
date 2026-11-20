@@ -84,9 +84,9 @@ Notes:
 - Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=n/a; QA=Mikael Aditya N
 - QA report: `docs/qa/2026-11-20-purchase-ready-wo-endpoint-removal.md` (endpoint change). QA scope from the module README: 29 Purchase examples and 17 Purchase rules; 7 ACs and 3 BRs fresh, the rest carried from `docs/qa/2026-11-19-purchase-flow-simplify.md` (N5). QA executor claude:sonnet-5-5 (new session); the user allows a live browser check in the Orca browser, opened as a split pane beside the session, not a new tab
 - Contract SHA: n/a (no frontend track; N1)
-- Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track: `PENDING` (be: development database `flamboyan_purchase_ready_be`, test database `flamboyan_purchase_ready_be_test`, `REDIS_DB` 14 for tests (dbsize 0 on 2026-11-20), 15 for `.env`; no API or Vite port)
+- Fork SHA (track worktrees start here): 98c307ce1
+- Base commit: 59d5e2216 (merge base with origin/main)
+- Environment per track: be worktree `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/ERP-FLAMBOYAN-purchase-ready-wo-be` (both databases created and migrated, `prisma generate`, API build done 2026-11-20; development database `flamboyan_purchase_ready_be`, test database `flamboyan_purchase_ready_be_test`, `REDIS_DB` 14 for tests (dbsize 0 on 2026-11-20), 15 for `.env`; no API or Vite port)
 
 ## Ledger
 
@@ -97,3 +97,4 @@ Notes:
 | self-review ARC | – | claude:opus-5-5 | fcd8d3978 | plan checklist (`feature-plan`) | 0 | every task has Owner, REQUIRED SKILL, Verification; T7 before T6 (N1) keeps every commit compiling; no endpoint without a consumer after the change; AC35 fails first, AC36 guards regression (N2) |
 | review-PLAN | r1 | codex:gpt-6-luna high | 4fef5a818 | `codex exec -s read-only` (stage PLAN) | REVISE, 1 medium open → fixed | `docs/reviews/2026-11-20-purchase-ready-wo-endpoint-removal-plan-r1.md` (F1 medium QA scope, F2 low AC35 code; both accepted, fixed in 3b004a648) |
 | review-PLAN | r2 | codex:gpt-6-luna high | 3b004a648 | delta round | APPROVED, 0 high/medium | `docs/reviews/2026-11-20-purchase-ready-wo-endpoint-removal-plan-r2.md` |
+| probe | – | claude:sonnet (Orca 1.4.265, Claude Code 2.1.311) | 98c307ce1 | worker probe (`transports.md` §4), throwaway branch in `/private/tmp/purchase-ready-wo-removal/probe` | 0 | file, `bun --version` 1.3.14, `git status`, `pg_isready`, `redis-cli ping`, two commits (6e1b6c6f0, e2228811e) all exit 0; worker_done received; worktree removed. Transports row added in T11 |
