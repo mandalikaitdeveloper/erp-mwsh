@@ -1,0 +1,93 @@
+# Plan: Purchase ready WO endpoint removal
+
+Date: 2026-11-20 · Branch: `bugfix/purchase-wo-ready-duplicate` (flow §2.0; Bug escalated to Full, rule 4) · Tier: Full
+Modules: [purchase flow-simplify](../modules/purchase/flow-simplify/README.md)
+
+## Change brief
+
+- Remove `GET /purchase/po/candidates/ready`: the route, its controller handler, `ready.service.ts`, and `ready.routes.test.ts` (BR23, AC35).
+- Remove its three shared schemas `QueryPurchaseReadyWorkOrderSchema`, `ResponsePurchaseReadyWorkOrderSchema`, `ResponsePurchaseReadyWorkOrderListSchema` and their tests.
+- Keep the per-category candidate lists. They still show DRAFT and APPROVED WOs (AC36), with the "Status WO" badge and filter (`apps/web/src/features/purchase/po/candidates/components/table/columns.tsx:128-143`, `candidates-list.tsx:161-168`).
+- Why: the only consumer, the "WO Siap Dibeli" web section, was removed in `0f759e9d8` ([bug plan](2026-11-20-purchase-wo-ready-duplicate.md)). The user chose to remove the endpoint on this branch, without GitHub issues.
+- Add the guard line of lesson L200 to `.agents/skills/frontend-dev-flow/references/rules.md`, next to the L030 line (line 99).
+- Remove the Postman item "List Ready Work Orders".
+- Module docs: [README BR23, AC35, AC36, Q18, Q19](../modules/purchase/flow-simplify/README.md#business-rules), [api.md](../modules/purchase/flow-simplify/api.md).
+- No Prisma change: the endpoint reads existing WO and allocation tables only (`ready.service.ts`). No permission key change: the route used the existing category read keys.
+- Non-goals: no web change (done in T1 of the bug plan), no change to the per-category candidate endpoints, no 410 route (Q19).
+
+## Per position
+
+Hand-off order: SA → ARC → BE → ARC (records) → QA. FE is `n/a`: the web side is done.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | T1–T3 | Ready stop passed (`d5c082cda`) | ARC (Mikael Aditya N) |
+| ARC | Mikael Aditya N | T4, T5, T6, T11, T12 | Start bundle approved, `self-review ARC` row; contract removal commit with the `packages/shared` gate green; records commit | BE; after T12: QA |
+| BE | Mikael Aditya N | T7–T10 | Endpoint removed, affected API tests and typecheck green, security evidence, track merged into the branch | ARC (Mikael Aditya N) |
+| QA | Mikael Aditya N | T13–T16 | CODE branch review `APPROVED`, QA report PASS, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in
+`branch-finish` §2 (flow §1 principle 8). It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/purchase/flow-simplify/README.md` (BR23, AC35, AC36, Q18, Q19) | `feature-discovery`, `module-documentation` | – | Ready stop recorded (`d5c082cda`) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: BR23 has AC35 (negative) and AC36 (regression); no screen change | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note: commit `d5c082cda`, next ARC. SA stops | T2 |
+| T4 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist; no endpoint without a consumer after the change | T3 |
+| T5 | contract | ARC | hand-off | – | none (hand-off) | – | Approved plan commit is the hand-off SHA; next BE | T4 |
+| T7 | be | BE | endpoint | `apps/api/src/modules/application/purchase/po/candidates/candidates.route.ts` (the `/ready` block), `candidates.controller.ts` (`listReadyHandler` and its imports), delete `ready.service.ts`, delete `apps/api/src/test/purchase/po/candidates/ready.routes.test.ts`; new AC35 and AC36 cases in `apps/api/src/test/purchase/po/candidates/candidates.routes.test.ts` | `backend-endpoint`, `backend-testing` | A01, S01, H06, T01 | AC35 test fails first (the route still answers 200); AC36 test passes before and after (regression guard; reuse an existing case when one covers it, and cite it). Then `bun run --cwd apps/api test src/test/purchase/po/candidates`; `bun run --cwd apps/api typecheck` | T5 |
+| T6 | contract | ARC | shared contract | `packages/shared/src/purchase/po/candidates/candidates.schema.ts` (lines 43–71: the three schemas, their DTO types, `ReadyWorkOrderPageSchema`, `ReadyWorkOrderTakeSchema`), `candidates.schema.test.ts` (their cases) | `backend-module` | H01, H06 | `grep -rn "ReadyWorkOrder" apps packages scripts` → no hit; `bun run --cwd packages/shared gate`; `bun run --cwd apps/api typecheck`; `bun run --cwd apps/api build` then `bun run --cwd apps/web check` | T7 |
+| T8 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and typecheck green; security evidence file `docs/reviews/2026-11-20-purchase-ready-wo-endpoint-removal-be-security.md`; ledger row `self-review BE` | T6, T7 |
+| T9 | be | BE | security scan | `docs/reviews/2026-11-20-purchase-ready-wo-endpoint-removal-be-security.md` | `backend-security-review` | – | Commit, then `git fetch origin main` and `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` → PASS line recorded | T8 |
+| T10 | be | BE | hand-off | – | none (hand-off) | – | Track branch merged into `bugfix/purchase-wo-ready-duplicate` (`git merge --no-ff`); CODE track review `APPROVED`; next ARC for records. BE stops | T9 |
+| T11 | docs | ARC | docs | `.agents/skills/frontend-dev-flow/references/rules.md` (L200 guard next to line 99), `docs/lessons/README.md` (L200 row → folded), `docs/lessons/` L200 file guard line, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` ("List Ready Work Orders"), `docs/modules/purchase/flow-simplify/{README.md,api.md}` (status `Removed`), `docs/prd/README.md` row | `module-documentation`, `lessons-learned` | – | `bun run --cwd apps/api postman:validate`; `bun .agents/skills/lessons-learned/scripts/lessons.ts check`; links resolve; committed before the CODE branch review | T10 |
+| T12 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit, next QA. ARC stops | T11 |
+| T13 | qa | QA | black box | `docs/qa/2026-11-20-purchase-ready-wo-endpoint-removal.md` → Black box | `backend-testing` | – | One case per AC: AC35 (404 with a Lokal read token), AC36 (DRAFT and APPROVED Lokal WOs both listed), AC29 and AC30 (two sections, category filter) from the route and page tests; every row PASS | T12 |
+| T14 | qa | QA | white box | same file → White box, Security review | `backend-security-review`, `backend-code-review` | – | BR23 row with `path:line` and its test; security evidence PASS; CODE branch review `APPROVED` | T12 |
+| T15 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review round `APPROVED` | T13, T14 |
+| T16 | qa | QA | hand-off | `docs/qa/2026-11-20-purchase-ready-wo-endpoint-removal.md` → Sign-off | none (hand-off) | – | QA sign-off (solo: the user signs the black box part in the end stop), then `branch-finish`. QA stops | T15 |
+
+Notes:
+- N1: removal reverses the contract-first order. T7 removes the only API consumer first, then T6 deletes the shared schemas, so every commit compiles. There is no frontend track, so no contract lock (flow §6.2) and no O4.
+- N2: AC36 is a regression guard, not a new behavior. It must not fail first.
+- N3: 2026-11-20, the user asked whether `/ready` marks approved WOs. Answer: no; the "Status WO" badge and the APPROVED filter of "Kebutuhan dari WO" do (`columns.tsx:128-143`, `candidates-list.tsx:161-168`). The user then confirmed the removal.
+- N4: the T11 skill edit needs a reviewer of another model family (flow §2.0). The CODE branch review covers it.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract + be | claude:sonnet-5-5 (Main executor) | `../ERP-FLAMBOYAN-purchase-ready-wo-be` / `bugfix/purchase-wo-ready-duplicate-be` | `apps/api/src/modules/application/purchase/po/candidates/`, `apps/api/src/test/purchase/po/candidates/`, `packages/shared/src/purchase/po/candidates/`, the security evidence file | `apps/web/`, `docs/modules/`, `.agents/` |
+| docs | claude:opus-5-5 (orchestrator) | `bugfix/purchase-wo-ready-duplicate`, after T10 | `docs/modules/purchase/flow-simplify/`, `docs/prd/README.md`, Postman collection, `.agents/skills/frontend-dev-flow/references/rules.md`, `docs/lessons/`, the plan's ledger | `apps/*/src/`, `packages/` |
+| qa | `PENDING` | `bugfix/purchase-wo-ready-duplicate`, after T12 | `docs/qa/2026-11-20-purchase-ready-wo-endpoint-removal.md`, its review records, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: orca (reviewers: cli, `transports.md` §2)
+- Orchestrator: claude:opus-5-5 (this session)
+- Doc author: claude:opus-5-5
+- Doc reviewer: codex:gpt-6-luna high
+- Main executor (contract and be, solo): claude:sonnet-5-5
+- Parallel executors: be = claude:sonnet-5-5 (same as Main executor); fe = none (no fe track)
+- Code reviewer: codex:gpt-6-luna medium
+- Review cap: 5
+- Cost cap per Claude worker launch: USD 10 (cli transport only)
+- Finish: stop before push
+- GitHub tracking: no
+- Team mode: solo
+- Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=n/a; QA=Mikael Aditya N
+- QA report: `docs/qa/2026-11-20-purchase-ready-wo-endpoint-removal.md` (endpoint change); QA executor `PENDING`
+- Contract SHA: n/a (no frontend track; N1)
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track: `PENDING` (be: development database `flamboyan_purchase_ready_be`, test database `flamboyan_purchase_ready_be_test`, `REDIS_DB` 14 for tests (dbsize 0 on 2026-11-20), 15 for `.env`; no API or Vite port)
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:opus-5-5 | d5c082cda | discovery checklist (`coverage.md` §4) | 0 | BR23 → AC35 (negative), AC36 (regression); 0 ASSUMPTION; Q18, Q19 answered by the user |
