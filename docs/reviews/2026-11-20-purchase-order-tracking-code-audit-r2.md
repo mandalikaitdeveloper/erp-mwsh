@@ -95,7 +95,7 @@ Round 1 findings:
 - s10-F1: fixed — [tracking.queries.test.ts:316](apps/web/src/test/purchase/tracking/tracking.queries.test.ts) memakai fake timers dan memeriksa marker setelah timer GC berjalan.
 - s11-F1: fixed — jeda tetap pada tes dialog dan form diganti `quietWindow`; tiap pemanggilan menyebut perilaku yang harus tetap tidak terjadi.
 - s11-F2: fixed — [render-with-store.tsx:32](apps/web/src/test/purchase/tracking/render-with-store.tsx) membuat store baru per render; `signInWith` juga membuat store baru.
-- s12-F1: fixed — [review-loop.md:50](.agents/skills/orchestrator/references/review-loop.md) kini merujuk L200, yang terdaftar sebagai aturan verifikasi persyaratan teknis.
+- s12-F1: fixed — [review-loop.md:50](.agents/skills/orchestrator/references/review-loop.md) kini merujuk L202, yang terdaftar sebagai aturan verifikasi persyaratan teknis.
 
 Findings:
 - id: r2-d4-F1
@@ -105,7 +105,7 @@ Findings:
   evidence: Tes mengirim form pengiriman baru yang masih kosong saat `pending = true` (baris 568–570). Validasi wajib metode dan kuantitas dapat mencegah mutation, sehingga `expect(createMutate).not.toHaveBeenCalled()` tetap lolos jika guard pending rusak.
   fix: Isi metode dan kuantitas ketika form masih aktif, lalu set pending dan render ulang sebelum submit. Pastikan tes membuktikan command valid tidak terkirim.
 
-Coverage: Membaca seluruh file slice yang disebutkan di prompt pada HEAD; membaca bagian A1–A6 plan, temuan dan disposisi terkait di catatan r1, serta file security evidence FE. Memeriksa setiap pemanggilan `quietWindow`, isolasi store, dan rujukan L200. Katalog yang diperiksa: frontend rules, testing policy, frontend-testing, frontend-code-review, frontend-security-review, dan OWASP. Backend review/auth tidak berlaku karena slice ini tidak mengubah kode backend, route, atau alur autentikasi. OWASP: idempotency (baris 19) dan race conditions (20) diperiksa pada skenario tes UI; N+1 (21) tidak berlaku karena tidak ada perubahan layanan/API. A01/API1/API5/API7 (27, 42–44) hingga A10 (28–36), API3–API4, dan API6/API8–API10 (45–51) tidak berlaku pada perubahan tes dan referensi dokumentasi ini.
+Coverage: Membaca seluruh file slice yang disebutkan di prompt pada HEAD; membaca bagian A1–A6 plan, temuan dan disposisi terkait di catatan r1, serta file security evidence FE. Memeriksa setiap pemanggilan `quietWindow`, isolasi store, dan rujukan L202. Katalog yang diperiksa: frontend rules, testing policy, frontend-testing, frontend-code-review, frontend-security-review, dan OWASP. Backend review/auth tidak berlaku karena slice ini tidak mengubah kode backend, route, atau alur autentikasi. OWASP: idempotency (baris 19) dan race conditions (20) diperiksa pada skenario tes UI; N+1 (21) tidak berlaku karena tidak ada perubahan layanan/API. A01/API1/API5/API7 (27, 42–44) hingga A10 (28–36), API3–API4, dan API6/API8–API10 (45–51) tidak berlaku pada perubahan tes dan referensi dokumentasi ini.
 
 Limitations: Tidak menjalankan tes, gate, atau browser sesuai instruksi. HEAD adalah `e028c8832`, sesudah commit tinjauan `25c41fd9f`; commit tambahan hanya mengubah ledger plan, bukan file kode slice yang ditinjau.
 ```

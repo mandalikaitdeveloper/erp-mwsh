@@ -1,4 +1,4 @@
-# L203 — A post-commit revocation write is repairable by retry
+# L205 — A post-commit revocation write is repairable by retry
 
 Date: 2026-11-20 · Area: security · Source: review · Status: active
 Keywords: revocation, redis, retry, idempotent, logout, commit, 503, S25

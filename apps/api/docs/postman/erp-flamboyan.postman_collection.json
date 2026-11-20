@@ -13368,45 +13368,6 @@
               "response": []
             },
             {
-              "name": "List Ready Work Orders",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{access_token}}",
-                    "type": "text"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/api/app/purchase/po/candidates/ready?page=1&take=25",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "api",
-                    "app",
-                    "purchase",
-                    "po",
-                    "candidates",
-                    "ready"
-                  ],
-                  "query": [
-                    {
-                      "key": "page",
-                      "value": "1"
-                    },
-                    {
-                      "key": "take",
-                      "value": "25"
-                    }
-                  ]
-                },
-                "description": "Returns approved WOs with remaining quantity in authorized PO categories. Omit category to read all permitted categories. Take is capped at 100."
-              },
-              "response": []
-            },
-            {
               "name": "Read PO Approval Policy",
               "request": {
                 "method": "GET",
