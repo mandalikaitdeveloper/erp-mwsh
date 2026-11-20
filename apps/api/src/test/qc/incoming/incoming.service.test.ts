@@ -330,17 +330,51 @@ describe("QC Incoming create with Surat Jalan files", () => {
         expect(putSpy).toHaveBeenCalledTimes(5);
     });
 
-    test("a failed transaction deletes every stored object and leaves no arrival (BR2)", async () => {
+    test("a stale PO version or a PO that cannot receive is refused before any object is stored (SF2)", async () => {
         const ctx = await seedQcContext({ ordered: [100] });
         await expect(incomingService.create(createInput(ctx, { expected_po_version: 2, packing_list_files: [pdfFile("packing.pdf", "p")] }), SYSTEM_ACTOR))
             .rejects.toMatchObject({ code: "STALE_VERSION", statusCode: 409 });
+        expect(putSpy).not.toHaveBeenCalled();
+        expect(deleteSpy).not.toHaveBeenCalled();
+
+        await prisma.purchaseOrder.update({ where: { id: ctx.po.po_id }, data: { status: "CANCELLED" } });
+        await expect(incomingService.create(createInput(ctx), SYSTEM_ACTOR)).rejects.toMatchObject({ code: "QC_STATE_INVALID", statusCode: 400 });
+        expect(putSpy).not.toHaveBeenCalled();
+        expect(await prisma.qCIncoming.count({ where: { po_id: ctx.po.po_id } })).toBe(0);
+    });
+
+    test("a forbidden actor is refused before any file is read (SF1)", async () => {
+        const ctx = await seedQcContext({ ordered: [100], category: "IMPORT" });
+        const sj = pdfFile("sj.pdf", "forbidden");
+        const readSpy = spyOn(sj, "arrayBuffer");
+        await expect(incomingService.create(createInput(ctx, { sj_files: [sj] }), staffActor([...QC_INCOMING_KEYS, ...LOCAL_PURCHASE_KEYS])))
+            .rejects.toMatchObject({ statusCode: 403 });
+        expect(readSpy).not.toHaveBeenCalled();
+        expect(putSpy).not.toHaveBeenCalled();
+        // An unknown PO is refused before any file is read, too.
+        const other = pdfFile("sj.pdf", "unknown po");
+        const otherSpy = spyOn(other, "arrayBuffer");
+        await expect(incomingService.create({ ...createInput(ctx, { sj_files: [other] }), po_slug: "po-unknown" }, SYSTEM_ACTOR))
+            .rejects.toMatchObject({ statusCode: 404 });
+        expect(otherSpy).not.toHaveBeenCalled();
+    });
+
+    test("a failed transaction deletes every stored object and leaves no arrival (BR2)", async () => {
+        const ctx = await seedQcContext({ ordered: [100] });
+        // The early check cannot see the remainder: a first arrival takes all of it, so only the transaction refuses the second.
+        await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }] }), SYSTEM_ACTOR);
+        putSpy.mockClear();
+        deleteSpy.mockClear();
+        await expect(incomingService.create(createInput(ctx, { packing_list_files: [pdfFile("packing.pdf", "p")] }), SYSTEM_ACTOR))
+            .rejects.toMatchObject({ code: "QC_QUANTITY_MISMATCH", statusCode: 400 });
         expect(putSpy).toHaveBeenCalledTimes(2);
         expect(deleteSpy).toHaveBeenCalledTimes(2);
         const stored = putSpy.mock.calls.map((call) => call[0]).sort();
         expect(deleteSpy.mock.calls.map((call) => call[0]).sort()).toEqual(stored);
-        expect(await prisma.qCIncoming.count({ where: { po_id: ctx.po.po_id } })).toBe(0);
-        expect(await prisma.qCAttachment.count()).toBe(0);
-        expect(await openQuantity(ctx)).toEqual({ open: 100, active: 0 });
+        // Only the first arrival and its one file remain.
+        expect(await prisma.qCIncoming.count({ where: { po_id: ctx.po.po_id } })).toBe(1);
+        expect(await prisma.qCAttachment.count()).toBe(1);
+        expect(await openQuantity(ctx)).toEqual({ open: 100, active: 100 });
     });
 
     test("a storage failure on one file removes the objects already stored and writes nothing (BR2)", async () => {

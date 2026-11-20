@@ -1,10 +1,11 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { QC_INCOMING_CREATE_MAX_TOTAL_BYTES, ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { getAllPermissions } from "../../../lib/permissions.js";
+import * as s3Lib from "../../../lib/s3.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { cleanupQcIncoming, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, pdfFile, QC_INCOMING_KEYS, seedQcContext, type QcContext } from "./incoming.fixture.js";
 
@@ -56,6 +57,21 @@ describe("POST /qc/incoming", () => {
         expect((await send(tokens.readOnly, "POST", BASE, createInput(ctx))).status).toBe(403);
         expect((await send(tokens.createNoCategory, "POST", BASE, createInput(ctx))).status).toBe(403);
         expect(await prisma.qCIncoming.count()).toBe(0);
+    });
+
+    test("403 for a token without the PO category key, with a large valid body and no storage call (SF1)", async () => {
+        const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
+        try {
+            const large = new Uint8Array(30 * 1024 * 1024);
+            large.set(Buffer.from("%PDF-1.7\n"));
+            const input = createInput(ctx, { sj_files: [new File([large], "besar.pdf", { type: "application/pdf" })] });
+            const response = await send(tokens.createNoCategory, "POST", BASE, input);
+            expect(response.status).toBe(403);
+            expect(putSpy).not.toHaveBeenCalled();
+            expect(await prisma.qCIncoming.count()).toBe(0);
+        } finally {
+            putSpy.mockRestore();
+        }
     });
 
     test("201 once, 200 on an identical retry with one activity log, 409 on another payload, 422 on server-owned fields", async () => {

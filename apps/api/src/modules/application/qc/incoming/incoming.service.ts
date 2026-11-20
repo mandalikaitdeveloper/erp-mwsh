@@ -566,16 +566,22 @@ export const detail = async (slug: string, actor: QCActor): Promise<ResponseQCIn
 
 // ─── Surat Jalan files of the create (BR1, BR2, BR9) ─────────────────────────
 type ArrivalFileKind = "SURAT_JALAN" | "PACKING_LIST";
-type ArrivalFile = { kind: ArrivalFileKind; file: File; buffer: Buffer; sha256: string; mime: DocumentFileMime; extension: string };
+type ArrivalFileEntry = { kind: ArrivalFileKind; field: string; index: number; file: File };
+// SF3: a read file keeps its bytes, name, and size only. The File reference is not kept, so the service holds one copy.
+type ArrivalFile = { kind: ArrivalFileKind; name: string; size: number; buffer: Buffer; sha256: string; mime: DocumentFileMime; extension: string };
 type StoredArrivalFile = ArrivalFile & { key: string };
 
 const arrivalFilesTooLarge = (message: string) => new PayloadTooLargeError(message, "DOCUMENT_FILE_TOO_LARGE");
 
+// A per-file error names its part and its index inside that part; count and total errors have no path.
+const atFile = (error: AppError, field: string, index: number) =>
+    new ValidationError(error.message, [{ path: [field, index], message: error.message }], error.statusCode, error.code);
+
 /**
- * Checks the count, the sizes, and the content of every file before any storage or database write: one Surat Jalan
- * file at least (BR1), at most 5 files and 100 MB in total (BR9), and each file PDF, JPEG, PNG, or WebP by its bytes.
+ * Checks the count and the sizes before any byte is read: one Surat Jalan file at least (BR1), at most 5 files and
+ * 100 MB in total (BR9). The sizes come from the File objects, so an oversize request never reaches the buffer copy.
  */
-async function prepareArrivalFiles(data: CreateIncomingInput): Promise<ArrivalFile[]> {
+function checkArrivalFiles(data: CreateIncomingInput): ArrivalFileEntry[] {
     const packing = data.packing_list_files ?? [];
     if (data.sj_files.length === 0) {
         // The path names the part, so the screen shows the message at the Surat Jalan area.
@@ -589,21 +595,22 @@ async function prepareArrivalFiles(data: CreateIncomingInput): Promise<ArrivalFi
         ...data.sj_files.map((file, index) => ({ kind: "SURAT_JALAN" as const, field: "sj_files", index, file })),
         ...packing.map((file, index) => ({ kind: "PACKING_LIST" as const, field: "packing_list_files", index, file })),
     ];
-    // A per-file error names its part and its index inside that part; count and total errors have no path.
-    const atFile = (error: AppError, field: string, index: number) =>
-        new ValidationError(error.message, [{ path: [field, index], message: error.message }], error.statusCode, error.code);
-    // Sizes come from the File objects, so an oversize request never reaches the buffer copy below.
     for (const { field, index, file } of entries) {
         if (file.size > DOCUMENT_FILE_MAX_BYTES) throw atFile(arrivalFilesTooLarge("Ukuran file maksimal 50 MB"), field, index);
     }
     if (entries.reduce((total, { file }) => total + file.size, 0) > QC_INCOMING_CREATE_MAX_TOTAL_BYTES) {
         throw arrivalFilesTooLarge("Total ukuran file per kedatangan maksimal 100 MB");
     }
+    return entries;
+}
+
+/** Reads each file once and checks its content: PDF, JPEG, PNG, or WebP by its bytes. SF1: runs after the PO checks. */
+function readArrivalFiles(entries: readonly ArrivalFileEntry[]): Promise<ArrivalFile[]> {
     return Promise.all(entries.map(async ({ kind, field, index, file }): Promise<ArrivalFile> => {
         const buffer = Buffer.from(await file.arrayBuffer());
         try {
             const detected = assertDocumentFile(buffer, file.type, file.size);
-            return { kind, file, buffer, sha256: createHash("sha256").update(buffer).digest("hex"), mime: detected.mime, extension: detected.extension };
+            return { kind, name: file.name, size: file.size, buffer, sha256: createHash("sha256").update(buffer).digest("hex"), mime: detected.mime, extension: detected.extension };
         } catch (error) {
             throw error instanceof AppError ? atFile(error, field, index) : error;
         }
@@ -613,7 +620,7 @@ async function prepareArrivalFiles(data: CreateIncomingInput): Promise<ArrivalFi
 /** The files in the request hash: type, name, size, and the SHA-256 of the content, in a stable order (S11). */
 const arrivalFilesHash = (files: readonly ArrivalFile[]) =>
     files
-        .map((item) => ({ kind: item.kind, original_name: item.file.name.slice(0, 255), mime_type: item.mime, size_bytes: item.file.size, sha256: item.sha256 }))
+        .map((item) => ({ kind: item.kind, original_name: item.name.slice(0, 255), mime_type: item.mime, size_bytes: item.size, sha256: item.sha256 }))
         .sort((left, right) => `${left.kind}:${left.sha256}:${left.original_name}`.localeCompare(`${right.kind}:${right.sha256}:${right.original_name}`));
 
 const discardArrivalObjects = (keys: readonly string[]) =>
@@ -633,7 +640,16 @@ async function storeArrivalFiles(incomingId: string, files: readonly ArrivalFile
 
 // ─── Create, edit, cancel ────────────────────────────────────────────────────
 export const create = async (data: CreateIncomingInput, actor: QCActor): Promise<IncomingResult> => {
-    const files = await prepareArrivalFiles(data);
+    const entries = checkArrivalFiles(data);
+    // SF1: the PO lookup and the category check come before any byte is read or hashed.
+    const po = await prisma.purchaseOrder.findUnique({
+        where: { slug: data.po_slug },
+        select: { id: true, status: true, version: true, supplier: { select: { is_fragrance: true, source: true } } },
+    });
+    if (!po) throw qcNotFound("PO tidak ditemukan");
+    // An early check keeps a forbidden actor away from the file work; the transaction repeats it under the PO lock.
+    assertPurchaseCategory(actor, po.supplier, "receive");
+    const files = await readArrivalFiles(entries);
     const idempotency: QCIdempotency = {
         scope: qcScope("QC_INCOMING_CREATE", actor.id),
         key: data.idempotency_key,
@@ -651,10 +667,9 @@ export const create = async (data: CreateIncomingInput, actor: QCActor): Promise
     };
     const replay = await storedReplay(idempotency, { actor, action: "receive" });
     if (replay) return replay;
-    const po = await prisma.purchaseOrder.findUnique({ where: { slug: data.po_slug }, select: { id: true, supplier: { select: { is_fragrance: true, source: true } } } });
-    if (!po) throw qcNotFound("PO tidak ditemukan");
-    // An early check keeps a forbidden actor away from storage; the transaction repeats it under the PO lock.
-    assertPurchaseCategory(actor, po.supplier, "receive");
+    // SF2: one cheap read keeps a stale or closed PO away from storage. The transaction stays the authority.
+    if (po.version !== data.expected_po_version) throw staleVersion();
+    if (!RECEIVABLE_PO_STATUSES.includes(po.status)) throw stateInvalid("Status PO tidak dapat menerima kedatangan");
 
     // The objects go to storage before the transaction, as the upload does. Any failure after that, and a replay that
     // lost the race, deletes them: no arrival exists without its files, and no object stays without an arrival (BR2).
@@ -742,9 +757,9 @@ async function createIncomingRows(tx: QCClient, input: CreateRows): Promise<Outc
             document_type: item.kind,
             title: `${item.kind === "SURAT_JALAN" ? "Surat Jalan" : "Packing List"} ${sjNumber}`.slice(0, 120),
             file_key: item.key,
-            original_name: item.file.name.slice(0, 255),
+            original_name: item.name.slice(0, 255),
             mime_type: item.mime,
-            size_bytes: item.file.size,
+            size_bytes: item.size,
             uploaded_by: actor.email,
             // The create owns the replay; this key is never used again by the upload route.
             idempotency_key: crypto.randomUUID(),
