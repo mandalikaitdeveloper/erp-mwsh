@@ -170,4 +170,5 @@ Filled by `github-tracking` after the approval.
 | 2026-11-20 | be | continuation | claude:sonnet (orca, ctx_d6c87253bc38) | succeeded @f2985e193 (fix 7de70f613: preview on one RepeatableRead snapshot, race test RED → GREEN; evidence f2985e193 Status PASS); API gate 0; 508 tests pass; parity 0. Orchestrator reran sso-catalog race + service + token tests → 51 pass; transcript scan clean | commits |
 | 2026-11-20 | self-review BE | T10 | claude:sonnet | pass: security checklist, AB11–AB17 mapped to tests, F1 fixed, F2 rejected, F3 → T9, F4 F5 low | docs/reviews/2026-11-20-sso-multi-app-be-security.md (be branch) |
 | 2026-11-20 | launch | review-CODE be r1 | codex:gpt-6-luna high (cli read-only, 3 slices) | running @f2985e193 | /tmp/sso-multi-app/code-be-{A,B,C}-r1.spec |
-
+| 2026-11-20 | review-CODE be | r1 | codex:gpt-6-luna high | REVISE @f2985e193: A APPROVED, B APPROVED, C 1 medium (F1 S22 no hard take) | docs/reviews/2026-11-20-sso-multi-app-code-be-r1.md |
+| 2026-11-20 | launch | be fix CODE r1 F1 | claude:sonnet (orca, ctx_96a81cc71e37) | running | /tmp/sso-multi-app/spec-be-fix1.txt |
