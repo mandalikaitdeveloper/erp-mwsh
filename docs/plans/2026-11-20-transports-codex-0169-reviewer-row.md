@@ -49,11 +49,15 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| T1 | T1 | claude:opus-5.5 | e5ddfc277 → f6bc709cd | `git diff --check` | 0 | one §4 row added, facts line changed; prettier dropped from Verification: `main` is not prettier-clean and the repo has no prettier config |
+| self-review ARC | T1 | claude:opus-5.5 | f6bc709cd | diff read against issue #368 and the 2026-11-19 ledger row | 0 | row matches the evidence; versions from `--version` on 2026-11-20 |
+| security | T1 | claude:opus-5.5 | f6bc709cd | `bun run check:security -- --base e5ddfc277 --head HEAD` | 0 | `security-quality: PASS (2 changed files, 0 security scope(s))` |
+| review r1 | T1 | codex:gpt-6-luna medium (0.169.0) | f6bc709cd | `codex exec -s read-only` workflow-docs review | 0 | APPROVED, 0 findings (`docs/reviews/2026-11-20-transports-codex-0169-reviewer-row-workflow-docs-r1.md`) |
 
 ## Record
 
-Fast: the verify output goes here.
+Verify: docs job, no build or tests (testing policy). `git diff --check` exit 0; `check:commit-msg` ok; `check-protected-branch` exit 0; `check:security` PASS. Review r1 APPROVED.
 
 QA report: n/a — docs job, solo mode
 
-Lessons: PENDING
+Lessons: none — no incident; the prettier Verification was a one-step slip in this plan mini
