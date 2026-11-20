@@ -7,6 +7,10 @@ import type { RequestUser } from "../../../types/index.js";
 // `warehouse:read:<slug>` keys. A malformed key such as `warehouse:read:*` yields no slug (AC22).
 export type WarehouseScope = { all: true } | { all: false; slugs: string[] };
 
+// Default of the write functions `update`, `softDelete`, `restore`: other tracks' tests call them without a scope.
+// The controller always passes the actor's scope; the route tests prove it (AC7). `list` and `detail` have no default.
+export const ALL_WAREHOUSES: WarehouseScope = { all: true };
+
 export const resolveWarehouseScope = (user: Pick<RequestUser, "is_system" | "perms">): WarehouseScope => {
     if (user.is_system || user.perms.includes(WAREHOUSE_READ_BASE)) return { all: true };
     const slugs = new Set<string>();

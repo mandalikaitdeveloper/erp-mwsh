@@ -7,6 +7,7 @@ import {
 } from "../../../../lib/prisma-errors.js";
 import { getAllPermissionKeys } from "@erp/shared/rbac/permissions";
 import { appPrefixOf } from "@erp/shared/rbac/satellite";
+import { buildWarehouseReadKey, hasScopedKeyPrefix, isScopedKey, parseWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
 import { logger } from "../../../../lib/logger.js";
 import { isValidPermissionKey } from "../../../../lib/permissions.js";
 import { DIVISION_TREE, POSITION_ORDER, RBAC_GRANT, takeLock } from "../../../../lib/rbac/locks.js";
@@ -152,10 +153,26 @@ export async function createRole(data: RequestRoleDTO): Promise<ResponseRoleDTO>
     }
 }
 
+// BR10: every `warehouse:read:<slug>` key needs an existing Warehouse outside the trash. One query for all keys (D09).
+// FOR SHARE keeps the row from being trashed until this save commits: the soft delete takes FOR UPDATE (BR11).
+async function assertWarehouseKeysActive(tx: Prisma.TransactionClient, slugs: string[]): Promise<void> {
+    if (slugs.length === 0) return;
+    const active = await tx.$queryRaw<Array<{ slug: string }>>`
+        SELECT slug FROM warehouses WHERE slug = ANY(${slugs}::text[]) AND deleted_at IS NULL ORDER BY id FOR SHARE`;
+    const found = new Set(active.map((row) => row.slug));
+    const missing = slugs.filter((slug) => !found.has(slug));
+    if (missing.length > 0) {
+        throw new ValidationError(`Gudang tidak ditemukan atau sudah di trash: ${missing.map((slug) => buildWarehouseReadKey(slug)).join(", ")}`);
+    }
+}
+
 export async function updateRolePermissions(id: string, permissions: string[], actorId: string): Promise<ResponseRoleDTO> {
     const next = [...new Set(permissions)];
-    const invalid = next.filter((key) => !isValidPermissionKey(key));
+    // A scoped key (`warehouse:read:<slug>`, ADR 0008) is valid by form here; the transaction checks its Warehouse.
+    // A wildcard or an empty slug fails the form check (AC21).
+    const invalid = next.filter((key) => (hasScopedKeyPrefix(key) ? !isScopedKey(key) : !isValidPermissionKey(key)));
     if (invalid.length > 0) throw new ValidationError(`Permission key tidak valid: ${invalid.join(", ")}`);
+    const warehouseSlugs = next.flatMap((key) => parseWarehouseReadKey(key) ?? []);
 
     let saved: { dto: ResponseRoleDTO; changedKeys: string[] };
     try {
@@ -171,6 +188,9 @@ export async function updateRolePermissions(id: string, permissions: string[], a
             if (isProtectedRole(current)) {
                 throw new ValidationError("Jabatan system memiliki akses penuh otomatis. Daftar hak akses tidak dipakai.");
             }
+            // Lock order (plan N2): RBAC_GRANT, the Role row, then each Warehouse row. The soft delete of a Warehouse
+            // takes only the Warehouse row, so the two paths cannot deadlock.
+            await assertWarehouseKeysActive(tx, warehouseSlugs);
             const previous = new Set(current.permissions);
             await assertPermissionsDelegable(tx, actorId, next.filter((key) => !previous.has(key)));
             const row = await tx.role.update({ where: { id }, data: { permissions: next }, select: ROLE_SELECT });
