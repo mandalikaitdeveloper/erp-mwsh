@@ -1,14 +1,16 @@
 # Plan: PO editor split under 400 lines
 
-Date: 2026-11-20 · Branch: `refactor/po-editor-split` (flow §2.0) · Tier: Fast · Job: refactor
-Modules: [purchase](../modules/purchase/README.md)
+Date: 2026-11-20 · Branch: `refactor/po-editor-split` (flow §2.0) · Tier: Fast (user override, 2026-11-20: T2 adds a second track and touches several API modules, which §2.0 rates Standard; the user chose Fast because T2 removes dead code only) · Job: refactor
+Modules: [purchase](../modules/purchase/README.md); T2 also touches forecast, inventory, outlet, suppliers, `src/lib`
 
 ## Brief
 
 - Goal: `po-editor.tsx` has 404 lines, over the 400-line advisory limit (F003). Issue #361.
+- Goal T2: the web gate `tsc` fails on `main` with 32 unused-code errors in `apps/api/src`. Issue #373.
 - Expected result: `po-editor.tsx` is under 400 lines with the same behavior. The existing editor
   and wizard tests stay green.
-- Non-goals: no change to UI, wording, submit flow, or the destination warehouse options.
+- Non-goals: no change to UI, wording, submit flow, or the destination warehouse options. T2: no
+  behavior change, no exported signature change, no change to the API tsconfig flags.
 
 ## Design
 
@@ -22,11 +24,18 @@ folder, next to `use-clear-warehouse-error.ts`. The hook owns the `incompleteKey
 `po-incomplete` (feature root) and `./po-form-path`, so FA04 holds (L191).
 Coverage: no behavior change; the existing tests cover the gate-key messages and field errors.
 
+T2: the web `tsc` applies `noUnusedLocals`, `noUnusedParameters`, and `verbatimModuleSyntax` to
+the API sources it reaches through the RPC types. Each of the 32 symbols is dead: for example the
+`*_EXPORT_MAX_ROWS` constants are replaced by `assertReportSize`, and `approval.service.ts` no
+longer calls the approval-rate helpers. Remove unused imports, locals, and types. Prefix an unused
+parameter with `_` so the signature stays. Use `import type` for `ZodSchema`.
+
 ## Tasks
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
 | T1 | fe | FE | hooks + components | `apps/web/src/features/purchase/po/components/form/use-incomplete-keys.ts`, `apps/web/src/features/purchase/po/components/form/po-editor.tsx` | `frontend-ui` | `bun run --cwd apps/web test:ui -- src/test/purchase/po` and `test:logic` on `src/test/purchase/po` green before and after (L074); `wc -l` of `po-editor.tsx` < 400; web typecheck | – |
+| T2 | be | BE | lib + services + controllers | the 23 `apps/api/src` files of #373 | `backend-dev-flow` | web `tsc` 0 errors; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`; `bun run --cwd apps/api test` green | T1 |
 
 ## Execution Context
 
@@ -35,11 +44,11 @@ Coverage: no behavior change; the existing tests cover the gate-key messages and
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
 - Main executor: claude:sonnet (subagent of this session)
-- Code reviewer: none (refactor on Fast, flow §2.0)
+- Code reviewer: none (refactor on Fast, flow §2.0; user override for T2)
 - Review cap: n/a
 - Finish: stop before push (default)
 - Team mode: solo
-- Positions: SA=n/a; ARC=Mikael Aditya N; BE=n/a; FE=Mikael Aditya N; QA=n/a
+- Positions: SA=n/a; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=n/a
 
 ## Ledger
 
