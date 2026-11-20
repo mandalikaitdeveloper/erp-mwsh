@@ -172,3 +172,6 @@ Filled by `github-tracking` after the approval.
 | 2026-11-20 | launch | review-CODE be r1 | codex:gpt-6-luna high (cli read-only, 3 slices) | running @f2985e193 | /tmp/sso-multi-app/code-be-{A,B,C}-r1.spec |
 | 2026-11-20 | review-CODE be | r1 | codex:gpt-6-luna high | REVISE @f2985e193: A APPROVED, B APPROVED, C 1 medium (F1 S22 no hard take) | docs/reviews/2026-11-20-sso-multi-app-code-be-r1.md |
 | 2026-11-20 | launch | be fix CODE r1 F1 | claude:sonnet (orca, ctx_96a81cc71e37) | running | /tmp/sso-multi-app/spec-be-fix1.txt |
+| 2026-11-20 | be fix | CODE r1 F1 | claude:sonnet (orca, ctx_96a81cc71e37) | succeeded @51483d31a (fix ebdef4b02, evidence 51483d31a): new test 2 fail → pass; 511 tests, gate, parity 0; orchestrator reran permission.route.test → 10 pass | commits |
+| 2026-11-20 | review-CODE be | r2 | codex:gpt-6-luna high | REVISE @51483d31a, 1 medium (quadratic bucket copy) | docs/reviews/2026-11-20-sso-multi-app-code-be-r2.md |
+
