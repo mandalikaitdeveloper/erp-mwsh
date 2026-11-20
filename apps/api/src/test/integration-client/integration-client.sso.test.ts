@@ -90,6 +90,19 @@ describe("PUT /:code/sso", () => {
         expect((await prisma.integrationClient.findUniqueOrThrow({ where: { code: CODE } })).sso_access_permission).toBe(DRP_ACCESS_KEY);
     });
 
+    test("a save with SSO off leaves a client without a key unbound, and a reserved code is not checked (BR6, BR23)", async () => {
+        await send("POST", "", superToken, { code: "purchase", name: "Purchase", scopes: ["integration:catalog:read"] });
+
+        const own = await send("PUT", `/${CODE}/sso`, superToken, { ...validSettings, sso_enabled: false });
+        const reserved = await send("PUT", "/purchase/sso", superToken, { ...validSettings, sso_enabled: false });
+
+        expect(own.status).toBe(200);
+        expect(await dataOf(own)).toMatchObject({ sso_enabled: false, sso_access_permission: null });
+        expect((await prisma.integrationClient.findUniqueOrThrow({ where: { code: CODE } })).sso_access_permission).toBeNull();
+        expect(reserved.status).toBe(200);
+        expect((await prisma.integrationClient.findUniqueOrThrow({ where: { code: "purchase" } })).sso_access_permission).toBeNull();
+    });
+
     test("a request field sso_access_permission is ignored: the server key stays (BR6)", async () => {
         const res = await send("PUT", `/${CODE}/sso`, superToken, { ...validSettings, sso_access_permission: "system:integration:manage" });
 

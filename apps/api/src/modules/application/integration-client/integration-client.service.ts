@@ -411,8 +411,8 @@ export const updateSso = async (code: string, data: RequestIntegrationSsoSetting
         const row = await prisma.$transaction(async (tx) => {
             const current = await tx.integrationClient.findUnique({ where: { code }, select: { sso_access_permission: true } });
             if (!current) throw new NotFoundError(NOT_FOUND);
-            if (current.sso_access_permission === null) {
-                // BR23: a code that is an ERP key prefix cannot name an app. Only a client that binds its key now is checked (BR6).
+            if (data.sso_enabled && current.sso_access_permission === null) {
+                // BR23: a code that is an ERP key prefix cannot name an app. Only a save that turns SSO on binds the key and is checked (BR6).
                 if (isReservedSsoClientCode(code)) {
                     throw new ValidationError("Validasi gagal", [
                         { code: "custom", path: ["sso_enabled"], message: "Kode client ini dipakai oleh modul ERP dan tidak dapat dipakai untuk SSO" },
