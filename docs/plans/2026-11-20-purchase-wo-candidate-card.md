@@ -63,5 +63,3 @@ Related risks: with "Semua kategori", the page sends up to three candidate queri
 Lessons: none — both incidents repeat folded lessons: T13 removed a working consumer that `ui.md:68` kept (L030), and the first review prompt named a diff outside `/tmp/<topic>/` (L099)
 
 QA report: n/a — solo Bug tier
-
-Lessons: PENDING
