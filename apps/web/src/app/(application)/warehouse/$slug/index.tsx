@@ -9,14 +9,16 @@ import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
 import { WarehouseDetail } from "@/features/warehouse/components/detail";
 import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
-import { WAREHOUSE_READ_BASE } from "@erp/shared/rbac/scoped-keys";
+import { buildWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
 
 export const Route = createFileRoute("/(application)/warehouse/$slug/")({
     validateSearch: (search: Record<string, unknown> & SearchSchemaInput) => QueryWarehouseStockSchema.parse(search),
     loader: ({ context, params }) =>
         context.queryClient.ensureQueryData(warehouseQueries.detail(params.slug)),
-    beforeLoad: ({ context }) =>
-        requirePermission(context.store, PERMISSIONS.warehouse.read, { orScoped: WAREHOUSE_READ_BASE }),
+    beforeLoad: ({ context, params }) =>
+        requirePermission(context.store, PERMISSIONS.warehouse.read, {
+            orScopedKey: () => buildWarehouseReadKey(params.slug),
+        }),
     component: WarehouseDetailPage,
     pendingComponent: WarehouseDetailPending,
     errorComponent: WarehouseDetailError,

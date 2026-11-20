@@ -13,6 +13,19 @@ interface RequirePermissionOptions {
     redirectTo?: string;
     /** Also pass for one scoped key of this base, for example `warehouse:read:<slug>` (ADR 0008). */
     orScoped?: ScopedKeyBase;
+    /**
+     * Also pass for this exact scoped key, the key of one record (FS01). Built lazily: a builder that
+     * throws for a bad slug fails the scoped check and the guard redirects.
+     */
+    orScopedKey?: () => string;
+}
+
+function holdsExactKey(perms: readonly string[], build: () => string): boolean {
+    try {
+        return perms.includes(build());
+    } catch {
+        return false;
+    }
 }
 
 /**
@@ -47,6 +60,7 @@ export function requirePermission(
     const required = Array.isArray(keys) ? keys : [keys];
     if (required.some((k) => perms.includes(k))) return;
     if (options.orScoped && holdsScopedKey(perms, options.orScoped)) return;
+    if (options.orScopedKey && holdsExactKey(perms, options.orScopedKey)) return;
 
     throw redirect({ to: options.redirectTo ?? "/" });
 }

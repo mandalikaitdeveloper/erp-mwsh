@@ -79,6 +79,48 @@ describe("requirePermission", () => {
     });
   });
 
+  describe("orScopedKey: the key of this record only (FS01)", () => {
+    const options = (slug: string) => ({ orScopedKey: () => buildWarehouseReadKey(slug) });
+    const guard = (permissions: string[], slug: string, isSystemRole = false) => {
+      const store = createStore();
+      store.set(currentUserAtom, makeUser({ role: isSystemRole ? "developer" : "STAFF", permissions }));
+      return () => requirePermission(store, PERMISSIONS.warehouse.read, options(slug));
+    };
+
+    it("passes for the key of this Warehouse", () => {
+      expect(guard([buildWarehouseReadKey("pusat-sby")], "pusat-sby")).not.toThrow();
+    });
+
+    it("redirects for the key of another Warehouse", () => {
+      expect(guard([buildWarehouseReadKey("grm-prd")], "pusat-sby")).toThrow();
+    });
+
+    it("passes for warehouse:read", () => {
+      expect(guard([PERMISSIONS.warehouse.read], "pusat-sby")).not.toThrow();
+    });
+
+    it("passes for a super admin", () => {
+      expect(guard([], "pusat-sby", true)).not.toThrow();
+      expect(guard(["*"], "pusat-sby")).not.toThrow();
+    });
+
+    it("redirects, and does not throw the builder error, for a slug the builder refuses", () => {
+      const run = guard([buildWarehouseReadKey("pusat-sby")], "a:b*");
+      let thrown: unknown;
+      try {
+        run();
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(Response);
+      expect(thrown).not.toBeInstanceOf(Error);
+    });
+
+    it("does not widen to every Warehouse: orScopedKey alone ignores a different scoped key", () => {
+      expect(guard([buildWarehouseReadKey("pusat-sby-2")], "pusat-sby")).toThrow();
+    });
+  });
+
   it("bypasses the check for a wildcard-permission super-admin", () => {
     const store = createStore();
     store.set(currentUserAtom, makeUser({ permissions: ["*"] }));
