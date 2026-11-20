@@ -41,3 +41,5 @@ Entry points reviewed: 3
 - Tokens: no Web Storage, no server-side store writes.
 - Integrity: no authority fields in requests; no personal data in URLs.
 - Rendering: no `dangerouslySetInnerHTML`.
+
+Final scan (frontend-verify, HEAD 9a85f1ba9): `security-quality: PASS (21 changed files, 1 security scope(s))`.
