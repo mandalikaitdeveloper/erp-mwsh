@@ -28,6 +28,7 @@ describe("registryKeysWithPrefix", () => {
             "drp:finished-goods:read",
             "drp:integration:manage",
             "drp:integration:read",
+            "drp:outlet:read",
             "drp:warehouse:read",
         ]);
     });

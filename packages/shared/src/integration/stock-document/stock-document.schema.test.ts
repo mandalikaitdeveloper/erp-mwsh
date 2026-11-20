@@ -87,6 +87,7 @@ test("only an outlet location is accepted, keyed by its code", () => {
   expect(paths({ ...minimal, location: { type: "warehouse", code: "GDG-FG" } })).toEqual(["location.type"]);
   expect(paths({ ...minimal, location: { type: "outlet", code: " " } })).toEqual(["location.code"]);
   expect(paths({ ...minimal, location: { type: "outlet", code: "X".repeat(51) } })).toEqual(["location.code"]);
+  expect(paths({ ...minimal, location: { type: "outlet", code: "MK\u0000G" } })).toEqual(["location.code"]);
   // The outlet slug is not an identifier of the integration contract (user decision 2026-10-26).
   expect(paths({ ...minimal, location: { type: "outlet", slug: "kemang" } })).toEqual(["location.code"]);
   expect(S.parse({ ...minimal, location: { type: "outlet", code: " MKG " } }).location).toEqual({ type: "outlet", code: "MKG" });

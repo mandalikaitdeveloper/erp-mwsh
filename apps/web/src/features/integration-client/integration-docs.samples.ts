@@ -23,7 +23,13 @@ curl -s -H "Authorization: Bearer $ERP_API_KEY" \\
 
 # Stok outlet saat ini (scope integration:outlet-stock:read)
 curl -s -H "Authorization: Bearer $ERP_API_KEY" \\
-  "${baseUrl}/outlets/<code-outlet>/stock?fg_codes=FG-001,FG-002"`,
+  "${baseUrl}/outlets/<code-outlet>/stock?fg_codes=FG-001,FG-002"
+
+# Daftar outlet dan detail satu outlet (scope integration:outlet:read)
+curl -s -H "Authorization: Bearer $ERP_API_KEY" \\
+  "${baseUrl}/outlets?take=25&type=RETAIL&sortBy=code&sortOrder=asc"
+curl -s -H "Authorization: Bearer $ERP_API_KEY" \\
+  "${baseUrl}/outlets/<code-outlet>"`,
     },
     {
         id: "typescript",

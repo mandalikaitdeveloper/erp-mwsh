@@ -13,7 +13,7 @@ test("document is OpenAPI 3.1 with the catalog, outlet stock, stock document, an
     expect(params).toEqual(["updated_since", "cursor", "take", "codes", "search"]);
     expect(doc.openapi).toBe("3.1.0");
     expect(Object.keys(doc.paths).sort()).toEqual([
-        "/catalog/finished-goods", "/catalog/finished-goods/filter-options", "/catalog/finished-goods/page", "/catalog/outlets", "/forecast-groups", "/outlets/{code}/stock", "/purchase-orders", "/purchase-orders/{po_number}", "/stock-documents", "/warehouses", "/warehouses/{slug}",
+        "/catalog/finished-goods", "/catalog/finished-goods/filter-options", "/catalog/finished-goods/page", "/catalog/outlets", "/forecast-groups", "/outlets", "/outlets/{code}", "/outlets/{code}/stock", "/purchase-orders", "/purchase-orders/{po_number}", "/stock-documents", "/warehouses", "/warehouses/{slug}",
     ]);
     expect(doc.components.securitySchemes.apiKey).toMatchObject({ type: "http", scheme: "bearer" });
     expect(doc.security).toEqual([{ apiKey: [] }]);
@@ -211,6 +211,74 @@ test("warehouse reads document the scope, the query bounds, the 404, and strict 
         expect(schemas[name]?.additionalProperties, name).toBe(false);
         expect(JSON.stringify(schemas[name])).not.toMatch(/"(id|updated_by|deleted_at)"/);
     }
+});
+
+test("outlet reads document the scope, the query bounds, the 404, and strict bodies without id, updated_by, or deleted_at", () => {
+    const doc = buildIntegrationOpenApi();
+    const list = doc.paths["/outlets"].get;
+    const detail = doc.paths["/outlets/{code}"].get;
+    expect([list.operationId, detail.operationId]).toEqual(["listOutlets", "getOutlet"]);
+    expect([list.tags, detail.tags]).toEqual([["outlet"], ["outlet"]]);
+    expect(list.description).toContain("integration:outlet:read");
+    expect(detail.description).toContain("integration:outlet:read");
+    expect(list.parameters.map((param) => param.name)).toEqual(["page", "take", "search", "type", "sortBy", "sortOrder"]);
+    expect(list.parameters.find((param) => param.name === "take")?.schema).toEqual({ type: "integer", minimum: 1, maximum: 500, default: 25 });
+    expect(list.parameters.find((param) => param.name === "type")?.schema).toEqual({ type: "string", enum: ["RETAIL", "ONLINE", "POPUP"] });
+    expect(list.parameters.find((param) => param.name === "sortBy")?.schema).toEqual({ type: "string", enum: ["code", "name", "type", "updated_at"], default: "updated_at" });
+    expect(detail.parameters.map((param) => [param.name, param.in, param.required])).toEqual([["code", "path", true]]);
+    expect(Object.keys(list.responses)).toEqual(["200", "400", "401", "403", "422", "429"]);
+    expect(Object.keys(detail.responses)).toEqual(["200", "400", "401", "403", "404", "422", "429"]);
+    expect(list.responses["422"].description).toContain("created_at");
+    expect(detail.responses["404"].description).toContain("NOT_FOUND");
+
+    type Node = { required?: string[]; additionalProperties?: boolean; properties?: Record<string, { $ref?: string; items?: unknown; maxItems?: number }> };
+    const data = list.responses["200"].content["application/json"].schema.properties.data as Node;
+    expect(data.required).toEqual(["items", "total", "page", "take"]);
+    expect(data.properties?.items?.items).toEqual({ $ref: "#/components/schemas/IntegrationOutletPageRow" });
+    expect(data.properties?.items?.maxItems).toBe(500);
+    expect((detail.responses["200"].content["application/json"].schema.properties.data as { $ref?: string }).$ref)
+        .toBe("#/components/schemas/IntegrationOutletDetail");
+
+    const schemas = doc.components.schemas as Record<string, Node>;
+    expect(Object.keys(schemas.IntegrationOutletPageRow?.properties ?? {}).sort())
+        .toEqual(["code", "name", "phone", "slug", "suppliers", "type", "updated_at"]);
+    expect(Object.keys(schemas.IntegrationOutletDetail?.properties ?? {}).sort())
+        .toEqual(["address", "code", "created_at", "latitude", "longitude", "name", "phone", "slug", "suppliers", "type", "updated_at"]);
+    for (const name of ["IntegrationOutletPageRow", "IntegrationOutletDetail"]) {
+        expect(schemas[name]?.properties?.suppliers?.items, name).toEqual({ $ref: "#/components/schemas/IntegrationOutletSupplier" });
+        expect(schemas[name]?.properties?.suppliers?.maxItems, name).toBe(100);
+    }
+    expect(Object.keys(schemas.IntegrationOutletSupplier?.properties ?? {}).sort()).toEqual(["name", "priority", "slug"]);
+    for (const name of ["IntegrationOutletPageRow", "IntegrationOutletDetail", "IntegrationOutletSupplier"]) {
+        expect(schemas[name]?.additionalProperties, name).toBe(false);
+        expect(JSON.stringify(schemas[name])).not.toMatch(/"(id|updated_by|deleted_at)"/);
+    }
+});
+
+test("outlet detail code param carries the no-whitespace, no-control-character pattern of the contract", () => {
+    const code = buildIntegrationOpenApi().paths["/outlets/{code}"].get.parameters.find((param) => param.name === "code");
+    const schema = code?.schema as { pattern?: string; minLength?: number; maxLength?: number };
+    expect([schema.minLength, schema.maxLength]).toEqual([1, 50]);
+    expect(schema.pattern).toBeDefined();
+    const pattern = new RegExp(schema.pattern as string);
+    expect(pattern.test("OUTLET-01")).toBe(true);
+    for (const bad of ["A B", " A", "A\t", "A\n", "A\u0000", "A\u001f", "A\u007f"]) {
+        expect(pattern.test(bad), JSON.stringify(bad)).toBe(false);
+    }
+    expect(code?.description).toContain("spasi");
+});
+
+test("outlet stock code param carries the no-control-character pattern of the contract", () => {
+    const code = buildIntegrationOpenApi().paths["/outlets/{code}/stock"].get.parameters.find((param) => param.name === "code");
+    const schema = code?.schema as { pattern?: string; minLength?: number; maxLength?: number };
+    expect([schema.minLength, schema.maxLength]).toEqual([1, 50]);
+    expect(schema.pattern).toBeDefined();
+    const pattern = new RegExp(schema.pattern as string);
+    expect(pattern.test("ITSTK#1")).toBe(true);
+    for (const bad of ["A\t", "A\n", "A\u0000", "A\u001f", "A\u007f"]) {
+        expect(pattern.test(bad), JSON.stringify(bad)).toBe(false);
+    }
+    expect(code?.description).toContain("karakter kontrol");
 });
 
 test("the cursor feed operation keeps its parameters and responses next to the new reads", () => {

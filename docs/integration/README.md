@@ -354,6 +354,55 @@ ERP menghitung dan membaca dalam satu snapshot. Halaman di luar data memberi `it
 ERP mengirim 404 `NOT_FOUND` untuk `slug` yang tidak ada dan untuk gudang yang sudah dihapus. Kedua kasus memberi jawaban yang sama.
 Anggap gudang itu tidak ada lagi di sisi Anda.
 
+## Outlet
+
+Endpoint (scope `integration:outlet:read`):
+
+- `GET /outlets`: halaman outlet aktif dengan filter, total, dan gudang yang menyuplai.
+- `GET /outlets/{code}`: satu outlet aktif dengan gudang aktif yang menyuplai.
+
+Endpoint ini hanya membaca. ERP tidak mengirim outlet yang sudah dihapus. Client tanpa scope ini mendapat 403 `INTEGRATION_FORBIDDEN_SCOPE`.
+Scope ini berbeda dari `integration:catalog:read` (katalog outlet untuk sinkron) dan `integration:outlet-stock:read` (stok outlet). Scope satu tidak membuka yang lain.
+
+### Identitas record
+
+- `slug` adalah ID outlet yang stabil. Nilai `slug` tidak berubah bila nama atau `code` berubah.
+- `code` adalah kunci detail outlet di path. Admin ERP dapat mengubah `code`. Ambil nilai terbaru dari daftar sebelum Anda memanggil detail.
+- Response tidak berisi `id`, `updated_by`, atau `deleted_at`.
+
+### Request daftar
+
+Query key: `page`, `take`, `search`, `type`, `sortBy`, `sortOrder`. Query key lain, termasuk `trash`, `updated_since`, dan `cursor`, mendapat 422 `VALIDATION_ERROR`.
+
+- `page`: mulai dari 1 (default 1). Nilai `(page - 1) * take` maksimal 2147483647.
+- `take`: 1–500 (default 25).
+- `search`: maksimal 100 karakter. ERP mencari teks di `name` atau `code`. Huruf besar dan huruf kecil dianggap sama. Karakter `%` dan `_` berfungsi sebagai wildcard, sama seperti pada daftar finished goods.
+- `type`: `RETAIL`, `ONLINE`, atau `POPUP`. ERP mencocokkan nilai ini persis.
+- `sortBy`: `code`, `name`, `type`, atau `updated_at` (default `updated_at`). `created_at` mendapat 422. `sortOrder`: `asc` atau `desc` (default `desc`).
+- Outlet dengan nilai urut yang sama diurut `slug` naik. Urutan ini tetap stabil antar halaman.
+
+Response berisi `items`, `total`, `page`, dan `take`. `total` menghitung semua outlet yang cocok, di semua halaman.
+ERP menghitung dan membaca dalam satu snapshot. Halaman di luar data memberi `items` kosong dan `total` yang sama.
+
+### Gudang yang menyuplai
+
+Setiap item daftar dan detail berisi `suppliers`. Isinya gudang aktif yang menyuplai outlet. Setiap gudang berisi `slug`, `name`, dan `priority`.
+
+- ERP tidak mengirim gudang yang sudah dihapus.
+- Urutan: `priority` naik, lalu `name` gudang, lalu `slug` gudang. Tampilkan `priority` apa adanya.
+- Satu outlet punya maksimal 100 gudang di `suppliers`. Outlet tanpa gudang punya daftar kosong.
+
+### Request detail
+
+1. Kirim `code` outlet dari daftar. URL-encode karakter khusus. `code` terdiri dari 1–50 karakter. Format lain mendapat 422.
+2. ERP membedakan huruf besar dan huruf kecil di `code`. `out-001` tidak cocok dengan `OUT-001`.
+3. Baca `suppliers` dan field detail: `address`, `latitude`, `longitude`, dan `created_at`.
+
+### Bila ERP mengirim 404
+
+ERP mengirim 404 `NOT_FOUND` untuk `code` yang tidak ada dan untuk outlet yang sudah dihapus. Kedua kasus memberi jawaban yang sama.
+Anggap outlet itu tidak ada lagi di sisi Anda.
+
 ## Grup forecast
 
 Endpoint (scope `integration:forecast-group:read`):

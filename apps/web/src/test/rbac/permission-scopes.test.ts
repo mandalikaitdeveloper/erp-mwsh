@@ -79,7 +79,7 @@ describe("permission scope hierarchy", () => {
         const items = getAllPermissions().filter((item) => item.key.startsWith("drp:"));
         expect(items.map((item) => item.key).sort()).toEqual([
             "drp:activity-log:clean", "drp:activity-log:read", "drp:fg-grouping:read", "drp:finished-goods:read", "drp:integration:manage",
-            "drp:integration:read", "drp:warehouse:read",
+            "drp:integration:read", "drp:outlet:read", "drp:warehouse:read",
         ]);
         const scopes = getPermissionScopes(items);
         expect(scopes).toHaveLength(1);
@@ -94,6 +94,7 @@ describe("permission scope hierarchy", () => {
         expect(scopes.some((scope) => scope.id === "unknown" || scope.label === "Lainnya")).toBe(false);
         expect(classifyPermission(permission("drp:finished-goods:read")).id).toBe("drp");
         expect(classifyPermission(permission("drp:warehouse:read")).id).toBe("drp");
+        expect(classifyPermission(permission("drp:outlet:read")).id).toBe("drp");
         expect(classifyPermission(permission("drp:fg-grouping:read")).id).toBe("drp");
         expect(classifyPermission(permission("sso:drp:access")).id).toBe("sso");
     });
