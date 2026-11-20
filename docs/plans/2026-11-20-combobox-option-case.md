@@ -52,6 +52,11 @@ Modules: `-` (shared UI component `apps/web/src/components/ui/form/`), issue #36
 | security | T1 | claude:opus-5.5 | d1c6c63d5 → 968958bcc | `bun run check:security -- --base e5ddfc277 --head HEAD` | 0 | `security-quality: PASS (4 changed files, 1 security scope(s))`; [evidence](../reviews/2026-11-20-combobox-option-case-fe-security.md) |
 | reviewer probe | – | codex:gpt-6-luna | – | `codex exec -s read-only` (transports.md §4 reviewer probe, Codex 0.169.0) | 0 | both writes refused, no file left. The `transports.md` row from this run was dropped at the main merge: main already has the same Codex 0.169.0 reviewer row (PR #377) |
 | CODE r1 | – | codex:gpt-6-luna | 00940a33f | `codex exec -s read-only -m gpt-6-luna -c model_reasoning_effort=medium` | 0 | APPROVED, no findings; [record](../reviews/2026-11-20-combobox-option-case-code-branch-r1.md) |
+| CODE r2 | – | codex:gpt-6-luna | b6bec29ce | `codex exec -s read-only -m gpt-6-luna -c model_reasoning_effort=medium` (delta 00940a33f..b6bec29ce) | 0 | APPROVED, no findings; [record](../reviews/2026-11-20-combobox-option-case-code-branch-r2.md) |
+| verify check | – | claude:opus-5.5 | b6bec29ce | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web check` | 0 | conventions 0 error, 2 warn (untouched files); arch 4 files / 10 tests; tsc ok |
+| verify test:logic | – | claude:opus-5.5 | b6bec29ce | `bun run --cwd apps/web test:logic` | 0 | 373 files, 3000 tests passed |
+| verify test:ui | – | claude:opus-5.5 | b6bec29ce | `bun run --cwd apps/web test:ui` | 0 | 238 files, 2110 tests passed |
+| verify repo checks | – | claude:opus-5.5 | b6bec29ce | route tree, `verify-greps.ts --include-ui`, `check-parity.ts --strict`, `check:bun`, `check:security` | 0 | route tree clean; greps no hit (42 added lines); parity 0 error; Bun 1.3.14; `security-quality: PASS (5 changed files, 1 security scope(s))` |
 
 ## Record
 
@@ -61,7 +66,7 @@ Fix: Removed the class (a82708845).
 Test: `EnhancedCreatableCombobox > shows each option in the case of its source label` — failed before (RED row), passes after (GREEN row).
 Verification: affected UI tests 74 files / 801 tests pass; web typecheck exit 0; final security scan `security-quality: PASS (4 changed files, 1 security scope(s))`. The full gate follows in `branch-finish` §2.
 Security: none — checked: authorization, tokens and storage, rendering (no `dangerouslySetInnerHTML`), integrity; one CSS class removed, no request change.
-Review: docs/reviews/2026-11-20-combobox-option-case-code-branch-r1.md — APPROVED at 00940a33f (codex:gpt-6-luna medium, round 1, no findings)
+Review: docs/reviews/2026-11-20-combobox-option-case-code-branch-r1.md — APPROVED at 00940a33f (codex:gpt-6-luna medium, round 1, no findings); docs/reviews/2026-11-20-combobox-option-case-code-branch-r2.md — APPROVED at b6bec29ce (round 2, delta after the main merge, no findings)
 Related risks: none found; the five callers build labels from stored names or `formatProductSize`, and their tests match option names case-insensitive.
 
 QA report: n/a — solo mode
