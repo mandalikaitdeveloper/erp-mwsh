@@ -84,6 +84,40 @@ describe("warehouse routes", () => {
     });
 });
 
+// T02: every route of warehouse.route.ts answers 401 without a token and 403 for a non-system token that lacks its key.
+describe("warehouse routes: 401 and 403 per endpoint", () => {
+    const ROUTES: Array<{ name: string; method: string; path: string; key: string; body?: object }> = [
+        { name: "GET /", method: "GET", path: "", key: "warehouse:read" },
+        { name: "GET /:slug", method: "GET", path: "/rt-wh-auth", key: "warehouse:read" },
+        { name: "POST /", method: "POST", path: "", key: "warehouse:create", body: { name: "RT-WH-Auth", type: ["RAW_MATERIAL"] } },
+        { name: "PUT /:slug", method: "PUT", path: "/rt-wh-auth", key: "warehouse:update", body: { name: "RT-WH-Auth 2" } },
+        { name: "DELETE /:slug", method: "DELETE", path: "/rt-wh-auth", key: "warehouse:delete" },
+        { name: "PATCH /restore/:slug", method: "PATCH", path: "/restore/rt-wh-auth", key: "warehouse:restore" },
+        { name: "DELETE /clean", method: "DELETE", path: "/clean", key: "warehouse:delete" },
+    ];
+    const call = (route: (typeof ROUTES)[number], token?: string) =>
+        app.request(`/api/app/warehouse${route.path}`, {
+            method: route.method,
+            headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+            ...(route.body ? { body: JSON.stringify(route.body) } : {}),
+        });
+    const tokenWith = (perms: string[]) =>
+        encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms, is_system: false, email: "staff@test.local" });
+
+    for (const route of ROUTES) {
+        test(`${route.name}: 401 without a token`, async () => {
+            expect((await call(route)).status).toBe(401);
+        });
+
+        test(`${route.name}: 403 for a token without ${route.key}`, async () => {
+            // The token holds every other warehouse key, so only the missing key can be the reason.
+            const others = ["warehouse:read", "warehouse:create", "warehouse:update", "warehouse:delete", "warehouse:restore", "warehouse:stock:read"]
+                .filter((key) => key !== route.key);
+            expect((await call(route, await tokenWith(others))).status).toBe(403);
+        });
+    }
+});
+
 // Warehouse access scope (docs/modules/warehouse/access-scope): AC1-AC9, AC17, AC18, AC20, AC22, AB1-AB3, AB6.
 describe("warehouse access scope", () => {
     const SC = "rtsc";
