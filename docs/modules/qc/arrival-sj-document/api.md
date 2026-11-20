@@ -1,0 +1,56 @@
+# QC Incoming — arrival with Surat Jalan document — API
+
+After the contract lock, the source of truth is `@erp/shared` (`packages/shared/src/qc/`) and
+the route files in `apps/api/src/modules/application/qc/`. This file lists only the endpoints
+that this change touches. Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`.
+
+| Method | Path | Purpose | Permission | Success | Errors | Status |
+|---|---|---|---|---|---|---|
+| POST | `/api/app/qc/incoming` | Create an arrival with its files in one multipart request. Consumer: `Catat Kedatangan` dialog | `qc:incoming:create` + PO category key | 201 | 400, 401, 403, 404, 409, 413 | planned (changed: JSON → multipart) |
+| POST | `/api/app/qc/attachments/:owner_type/:owner_slug` | Upload one file. New field `document_type`. Consumer: `Tambah Lampiran` dialog | owner write key | 201 | 400, 401, 403, 404, 409, 413 | planned (changed) |
+| DELETE | `/api/app/qc/attachments/:owner_type/:owner_slug/:attachment_slug` | Delete one file with a reason. New guards for owner `INCOMING`. Consumer: `Hapus Lampiran` dialog | owner write key | 200 | 400, 401, 403, 404, 409 | planned (changed) |
+| GET | `/api/app/qc/incoming/:slug` | Detail. Each attachment now has `document_type`. Consumer: section `Lampiran` | `qc:incoming:read` | 200 | 401, 403, 404 | planned (changed, additive) |
+
+## Create request (multipart)
+
+- Part `payload`: one JSON text with the present create fields (`po_slug`,
+  `expected_po_version`, `idempotency_key`, `sj_number`, `sj_date`, `qc_warehouse_slug`,
+  `notes`, `items`). The shared create schema validates it.
+- Parts `sj_files`: 1 to 5 files of type `SURAT_JALAN`.
+- Parts `packing_list_files`: 0 to 4 files of type `PACKING_LIST`.
+- `sj_files` and `packing_list_files` together hold at most 5 files.
+- The server sets the title: `Surat Jalan <sj_number>` or `Packing List <sj_number>`.
+- `idempotency_key` is now required (S11). The request hash covers the payload and the SHA-256
+  of each file.
+- The response is the present arrival DTO, with its `attachments`.
+
+## Upload request
+
+- New multipart field `document_type`: `SURAT_JALAN`, `PACKING_LIST`, or `OTHER`.
+- Owner `INCOMING`: the field is required.
+- Owner `ISSUE` or `HANDOVER`: the field is optional; only `OTHER` is accepted.
+
+## Error cases
+
+| Status | `code` | When | Status |
+|---|---|---|---|
+| 400 | `QC_SJ_DOCUMENT_REQUIRED` | The create request has no `sj_files` part | planned |
+| 400 | `QC_SJ_DOCUMENT_REQUIRED` | A delete would leave an `AWAITING_RECEIPT` arrival that has a Surat Jalan file without one | planned |
+| 400 | `DOCUMENT_LIMIT_REACHED` | More than 5 files in one create request | planned (code exists) |
+| 400 | `VALIDATION_ERROR` | `document_type` is missing for `INCOMING`, outside the enum, or not `OTHER` for another owner | planned |
+| 400 | existing file codes | The content is not PDF, JPEG, PNG, or WebP (`assertDocumentFile`) | implemented |
+| 409 | `QC_ATTACHMENT_LOCKED` | A delete on an arrival in status `QUANTITY_CHECK`, `QUALITY_CHECK`, or `INSPECTION_COMPLETED` | planned |
+| 409 | `IDEMPOTENCY_CONFLICT` | The same key with another payload or another file content | implemented (extended to files) |
+| 413 | `DOCUMENT_FILE_TOO_LARGE` | One file over 50 MB, or the body over the create limit | implemented (new limit on create) |
+
+The present errors of the create (PO version, remainder, warehouse) do not change.
+
+## Contract changes
+
+| Date | Change | Breaking (H06) | Plan |
+|---|---|---|---|
+| 2026-11-20 | `POST /qc/incoming` takes multipart with files; the JSON body is removed | yes — one consumer (`incoming-create-dialog.tsx`), updated in the same change | PENDING |
+| 2026-11-20 | `document_type` on the attachment response and the upload request | response: additive. Request: required for `INCOMING`; one consumer (`attachment-upload-dialog.tsx`), updated in the same change | PENDING |
+| 2026-11-20 | Delete guards for `INCOMING` attachments | behavior change, no shape change | PENDING |
+
+The integration API (`modules/integration/`) has no arrival create endpoint, so it has no change.

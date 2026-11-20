@@ -1,6 +1,6 @@
 # QC Incoming — arrival with Surat Jalan document
 
-Status: ready (discovery)
+Status: designed
 Owner modules: backend `apps/api/src/modules/application/qc/` (`incoming/`, `attachment/`), contract `packages/shared/src/qc/`, frontend `apps/web/src/features/qc/` (entry from `apps/web/src/features/purchase/po/`)
 Base path: `/api/app/qc`
 Plans: PENDING (`feature-plan`)
@@ -150,6 +150,17 @@ form and an endpoint change).
 | AB5 | Cross-category read | An actor without the Purchase category key of the PO downloads the file | 404 or 403 as the attachment service does now | S05 | PENDING (plan) | planned |
 | AB6 | Disguised file | An executable renamed to `.pdf` | Refused by the content type check of the existing service | S (uploads) | PENDING (plan) | planned |
 
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| H06 | Breaking change: `POST /qc/incoming` takes multipart only | BR1 and BR2: a JSON create would save an arrival without a file. One consumer, updated in the same change |
+| S11 | `idempotency_key` required on the create; the request hash covers each file SHA-256 | The create now posts a document with files |
+| D11 | `QCAttachment` keeps soft delete; no delete after the receive | BR7, S13 |
+| D12–D14 | The delete guards run under the arrival row lock that the receive also takes | AB3, AB4 |
+| J02 | Direct call, no BullMQ job | At most 5 files per request (D2) |
+| S05 | No new scope; the attachment inherits the owner and PO category keys | `attachment.route.ts` |
+
 ## Coverage
 
 | # | Category | Status | Source |
@@ -179,6 +190,11 @@ form and an endpoint change).
 - Q4: How is `Qty SJ` filled? → A: filled automatically, editable (user).
 - Q5: When does the PO open quantity fall? → A: it stays at `Terima Fisik`; no backend change (user).
 - Q6: Until when can an SJ file be changed? → A: until the receive; after it, add only (user).
+- D1: Layout of the file areas in the dialog? → A: two labeled areas, Surat Jalan (required)
+  and Packing List (optional) (user).
+- D2: Maximum files in one save? → A: 5 files per save (user).
+- ASSUMPTION: a file from the dialog gets the title `Surat Jalan <sj_number>` or
+  `Packing List <sj_number>`; the user types no title there.
 - ASSUMPTION: an arrival saved before this change has no SJ file → it stays valid; no backfill,
   and the receive does not check for an SJ file.
 - ASSUMPTION: an attachment saved before this change has no type → it gets type Lainnya.
