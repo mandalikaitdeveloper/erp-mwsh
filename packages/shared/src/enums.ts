@@ -113,6 +113,8 @@ export const QCHandoverStatus = ["DRAFT", "PENDING_QC_APPROVAL", "PENDING_RM_APP
 export const QCApprovalStage = ["QC", "RM"] as const;
 export const QCApprovalDecision = ["APPROVED", "REJECTED"] as const;
 export const QCAttachmentOwnerType = ["INCOMING", "ISSUE", "HANDOVER"] as const;
+// Prisma enum QCAttachmentDocumentType. SURAT_JALAN and PACKING_LIST belong to INCOMING owners only.
+export const QCAttachmentDocumentType = ["SURAT_JALAN", "PACKING_LIST", "OTHER"] as const;
 export const QCAuditEventType = [
   "INCOMING_CREATED", "INCOMING_UPDATED", "INCOMING_CANCELLED", "INCOMING_RECEIVED", "INCOMING_COUNTED", "INCOMING_DECIDED",
   "INCOMING_CORRECTED", "ISSUE_POSTED", "ISSUE_RETURNED", "ISSUE_SETTLED", "ISSUE_REVERSED", "ISSUE_RETURN_REVERSED",
@@ -188,6 +190,7 @@ export const QCDestinationKindEnumSchema = z.enum(QCDestinationKind, { error: "J
 export const QCApprovalStageEnumSchema = z.enum(QCApprovalStage, { error: "Tahap approval harus QC atau RM" });
 export const QCApprovalDecisionEnumSchema = z.enum(QCApprovalDecision);
 export const QCAttachmentOwnerTypeEnumSchema = z.enum(QCAttachmentOwnerType, { error: "Pemilik lampiran harus INCOMING, ISSUE, atau HANDOVER" });
+export const QCAttachmentDocumentTypeEnumSchema = z.enum(QCAttachmentDocumentType, { error: "Jenis dokumen harus SURAT_JALAN, PACKING_LIST, atau OTHER" });
 export const QCAuditEventTypeEnumSchema = z.enum(QCAuditEventType);
 
 export type StatusEnumDTO = z.infer<typeof StatusEnumSchema>;
@@ -246,6 +249,7 @@ export type QCDestinationKindDTO = z.infer<typeof QCDestinationKindEnumSchema>;
 export type QCApprovalStageDTO = z.infer<typeof QCApprovalStageEnumSchema>;
 export type QCApprovalDecisionDTO = z.infer<typeof QCApprovalDecisionEnumSchema>;
 export type QCAttachmentOwnerTypeDTO = z.infer<typeof QCAttachmentOwnerTypeEnumSchema>;
+export type QCAttachmentDocumentTypeDTO = z.infer<typeof QCAttachmentDocumentTypeEnumSchema>;
 export type QCAuditEventTypeDTO = z.infer<typeof QCAuditEventTypeEnumSchema>;
 
 export const REPORT_SCOPE = ["ALL", "SELECTED"] as const;

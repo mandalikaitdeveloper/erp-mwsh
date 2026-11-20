@@ -17,9 +17,16 @@ import {
 } from "../../enums.js";
 import {
   ParamQCIncomingSchema,
+  QC_INCOMING_CREATE_MAX_FILES,
+  QC_INCOMING_CREATE_MAX_PACKING_LIST_FILES,
+  QC_INCOMING_CREATE_MAX_TOTAL_BYTES,
+  QC_INCOMING_CREATE_PACKING_LIST_FILES_FIELD,
+  QC_INCOMING_CREATE_PAYLOAD_FIELD,
+  QC_INCOMING_CREATE_SJ_FILES_FIELD,
   QCIncomingItemInputSchema,
   QCLotReferenceSchema,
   QueryQCIncomingSchema,
+  RequestQCIncomingCreatePayloadSchema,
   RequestQCIncomingSchema,
   ResponseQCIncomingListSchema,
   ResponseQCIncomingSchema,
@@ -295,5 +302,44 @@ describe("QueryQCIncomingSchema and ParamQCIncomingSchema", () => {
   test("requires a slug param", () => {
     expect(ParamQCIncomingSchema.safeParse({ slug: "incoming-a" }).success).toBe(true);
     expect(ParamQCIncomingSchema.safeParse({ slug: "" }).success).toBe(false);
+  });
+});
+
+describe("create multipart contract (arrival with Surat Jalan document)", () => {
+  const payload = {
+    po_slug: "po-a", expected_po_version: 3, idempotency_key: KEY, sj_number: "SJ-001", sj_date: "2026-10-05",
+    qc_warehouse_slug: "gudang-qc", items: [{ po_item_slug: "poi-a", sj_qty: 100 }],
+  };
+
+  test("names the multipart parts and the limits of api.md", () => {
+    expect(QC_INCOMING_CREATE_PAYLOAD_FIELD).toBe("payload");
+    expect(QC_INCOMING_CREATE_SJ_FILES_FIELD).toBe("sj_files");
+    expect(QC_INCOMING_CREATE_PACKING_LIST_FILES_FIELD).toBe("packing_list_files");
+    expect(QC_INCOMING_CREATE_MAX_FILES).toBe(5);
+    expect(QC_INCOMING_CREATE_MAX_PACKING_LIST_FILES).toBe(4);
+    expect(QC_INCOMING_CREATE_MAX_TOTAL_BYTES).toBe(104_857_600);
+  });
+
+  test("the payload accepts the create fields with a required idempotency key (S11)", () => {
+    expect(RequestQCIncomingCreatePayloadSchema.safeParse(payload).success).toBe(true);
+    expect(RequestQCIncomingCreatePayloadSchema.safeParse({ ...payload, notes: "Titip di gudang" }).success).toBe(true);
+    const { idempotency_key: _omitted, ...withoutKey } = payload;
+    expect(RequestQCIncomingCreatePayloadSchema.safeParse(withoutKey).success).toBe(false);
+    expect(RequestQCIncomingCreatePayloadSchema.safeParse({ ...payload, idempotency_key: "not-a-uuid" }).success).toBe(false);
+  });
+
+  test("the payload rejects server-owned fields, a file field, a missing field, and an SJ item with a received quantity", () => {
+    expect(RequestQCIncomingCreatePayloadSchema.safeParse({ ...payload, status: "QUANTITY_CHECK" }).success).toBe(false);
+    expect(RequestQCIncomingCreatePayloadSchema.safeParse({ ...payload, sj_document_required: true }).success).toBe(false);
+    expect(RequestQCIncomingCreatePayloadSchema.safeParse({ ...payload, document_type: "SURAT_JALAN" }).success).toBe(false);
+    const { sj_number: _sj, ...withoutSj } = payload;
+    expect(RequestQCIncomingCreatePayloadSchema.safeParse(withoutSj).success).toBe(false);
+    expect(RequestQCIncomingCreatePayloadSchema.safeParse({ ...payload, items: [] }).success).toBe(false);
+    expect(issuePaths(RequestQCIncomingCreatePayloadSchema.safeParse({
+      ...payload, items: [{ po_item_slug: "poi-a", sj_qty: 100, received_qty: 100 }],
+    }))).toContain("items.0");
+    expect(issuePaths(RequestQCIncomingCreatePayloadSchema.safeParse({
+      ...payload, items: [{ po_item_slug: "poi-a", sj_qty: 1 }, { po_item_slug: "poi-a", sj_qty: 2 }],
+    }))).toContain("items.1");
   });
 });

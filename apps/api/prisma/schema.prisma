@@ -2420,6 +2420,12 @@ enum QCAttachmentOwnerType {
   HANDOVER
 }
 
+enum QCAttachmentDocumentType {
+  SURAT_JALAN
+  PACKING_LIST
+  OTHER
+}
+
 enum QCAuditEventType {
   INCOMING_CREATED
   INCOMING_UPDATED
@@ -2464,6 +2470,8 @@ model QCIncoming {
   received_on              DateTime?         @db.Date
   receipt_id               String?           @unique
   notes                    String?           @db.VarChar(2000)
+  // Internal flag: true when the arrival was created with a Surat Jalan file. Never set back to false.
+  sj_document_required     Boolean           @default(false)
   cancel_reason            String?           @db.VarChar(500)
   cancelled_by             String?           @db.VarChar(100)
   cancelled_at             DateTime?
@@ -2928,6 +2936,7 @@ model QCAttachment {
   incoming_id            String?               @db.Uuid
   issue_id               String?               @db.Uuid
   handover_id            String?               @db.Uuid
+  document_type          QCAttachmentDocumentType @default(OTHER)
   title                  String                @db.VarChar(120)
   file_key               String                @unique @db.VarChar(255)
   original_name          String                @db.VarChar(255)

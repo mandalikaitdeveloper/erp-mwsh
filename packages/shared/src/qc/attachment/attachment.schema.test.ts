@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { QCAttachmentDocumentType, QCAttachmentDocumentTypeEnumSchema } from "../../enums.js";
 import {
   ParamQCAttachmentSchema,
   QC_ATTACHMENT_MAX_ACTIVE,
@@ -29,6 +30,20 @@ describe("QC attachment contract", () => {
     expect(remove.safeParse({ expected_version: 3, idempotency_key: KEY }).success).toBe(false);
   });
 
+  test("document_type is a closed enum on the upload request, optional on the base, never null", () => {
+    expect(QCAttachmentDocumentType).toEqual(["SURAT_JALAN", "PACKING_LIST", "OTHER"]);
+    const upload = RequestQCAttachmentSchema.pick({ title: true, expected_version: true, idempotency_key: true, document_type: true });
+    for (const documentType of QCAttachmentDocumentType) {
+      expect(upload.parse({ expected_version: "1", idempotency_key: KEY, document_type: documentType }).document_type).toBe(documentType);
+    }
+    expect(upload.safeParse({ expected_version: "1", idempotency_key: KEY }).success).toBe(true);
+    expect(upload.safeParse({ expected_version: "1", idempotency_key: KEY, document_type: "INVOICE" }).success).toBe(false);
+    expect(upload.safeParse({ expected_version: "1", idempotency_key: KEY, document_type: null }).success).toBe(false);
+    expect(upload.required({ document_type: true }).safeParse({ expected_version: "1", idempotency_key: KEY }).success).toBe(false);
+    expect(QCAttachmentDocumentTypeEnumSchema.safeParse("PACKING_LIST").success).toBe(true);
+    expect(QCAttachmentDocumentTypeEnumSchema.safeParse("sj").success).toBe(false);
+  });
+
   test("rejects a free owner id and an uploader field in the request", () => {
     expect(RequestQCAttachmentSchema.safeParse({ expected_version: 1, idempotency_key: KEY, owner_id: "x" }).success).toBe(false);
     expect(RequestQCAttachmentSchema.safeParse({ expected_version: 1, idempotency_key: KEY, uploaded_by: "x" }).success).toBe(false);
@@ -36,10 +51,15 @@ describe("QC attachment contract", () => {
 
   test("response hides the file key and allows a tombstone", () => {
     const attachment = {
-      slug: "attachment-a", owner_type: "INCOMING", title: "Foto SJ", original_name: "sj.png", mime_type: "image/png",
-      size_bytes: 1024, uploaded_by: "qc@test.local", created_at: "2026-10-05T02:00:00.000Z", deleted_at: null,
+      slug: "attachment-a", owner_type: "INCOMING", document_type: "SURAT_JALAN", title: "Foto SJ", original_name: "sj.png",
+      mime_type: "image/png", size_bytes: 1024, uploaded_by: "qc@test.local", created_at: "2026-10-05T02:00:00.000Z", deleted_at: null,
     };
     expect(ResponseQCAttachmentSchema.safeParse(attachment).success).toBe(true);
+    // document_type is required on the response; the API always sends it (BR1).
+    const { document_type: _omitted, ...withoutType } = attachment;
+    expect(ResponseQCAttachmentSchema.safeParse(withoutType).success).toBe(false);
+    expect(ResponseQCAttachmentSchema.safeParse({ ...attachment, document_type: "INVOICE" }).success).toBe(false);
+    expect(ResponseQCAttachmentSchema.safeParse({ ...attachment, document_type: "PACKING_LIST" }).success).toBe(true);
     expect(ResponseQCAttachmentSchema.safeParse({ ...attachment, file_key: "qc/attachment-a" }).success).toBe(false);
     expect(ResponseQCAttachmentSchema.safeParse({ ...attachment, mime_type: "text/html" }).success).toBe(false);
     expect(ResponseQCAttachmentSchema.safeParse({ ...attachment, deleted_at: "2026-10-06T02:00:00.000Z", owner_version: 4 }).success).toBe(true);

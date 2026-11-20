@@ -197,6 +197,26 @@ export function validateQCIncomingRequest(value: QCIncomingRequestRules, ctx: z.
   }
 }
 
+// ─── Create request (multipart, api.md → "Create request (multipart)") ───────
+// Part `payload` holds one JSON text; `sj_files` (1–5 files) and `packing_list_files` (0–4 files) hold the files.
+// Both file parts together hold at most QC_INCOMING_CREATE_MAX_FILES files and QC_INCOMING_CREATE_MAX_TOTAL_BYTES bytes.
+// Each file keeps the QC_ATTACHMENT_MAX_BYTES limit. The route and the service enforce the counts and sizes.
+export const QC_INCOMING_CREATE_PAYLOAD_FIELD = "payload";
+export const QC_INCOMING_CREATE_SJ_FILES_FIELD = "sj_files";
+export const QC_INCOMING_CREATE_PACKING_LIST_FILES_FIELD = "packing_list_files";
+export const QC_INCOMING_CREATE_MAX_FILES = 5;
+export const QC_INCOMING_CREATE_MAX_PACKING_LIST_FILES = QC_INCOMING_CREATE_MAX_FILES - 1;
+export const QC_INCOMING_CREATE_MAX_TOTAL_BYTES = 100 * 1024 * 1024;
+
+// The idempotency key is required (S11). The request hash also covers the SHA-256 of each file (service).
+export const RequestQCIncomingCreatePayloadSchema = RequestQCIncomingSchema.pick({
+  po_slug: true, expected_po_version: true, idempotency_key: true, sj_number: true, sj_date: true,
+  qc_warehouse_slug: true, notes: true, items: true,
+}).required({ po_slug: true, expected_po_version: true, sj_number: true, sj_date: true, qc_warehouse_slug: true, items: true })
+  .extend({ items: z.array(QCIncomingItemInputSchema.pick({ po_item_slug: true, sj_qty: true }).required()).min(1, "Minimal 1 item").max(100, "Maksimal 100 item") })
+  .superRefine(validateQCIncomingRequest);
+export type RequestQCIncomingCreatePayloadDTO = z.input<typeof RequestQCIncomingCreatePayloadSchema>;
+
 // ─── Response ────────────────────────────────────────────────────────────────
 const QCIncomingCountResponseSchema = z.object({
   slug: z.string(),
