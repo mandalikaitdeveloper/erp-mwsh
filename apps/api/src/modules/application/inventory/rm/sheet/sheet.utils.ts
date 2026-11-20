@@ -1,4 +1,4 @@
-import type { Prisma, RawMaterial, Unit, RawMatCategories, SupplierMaterial, Supplier } from "@prisma/client";
+import type { RawMaterial, Unit, RawMatCategories, SupplierMaterial, Supplier } from "@prisma/client";
 
 export type RMSheetWithRelations = RawMaterial & {
     unit:              Unit | null;
