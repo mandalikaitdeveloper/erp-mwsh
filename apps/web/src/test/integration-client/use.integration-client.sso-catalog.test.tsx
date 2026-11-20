@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 const ssoCatalogMock = vi.fn();
 const previewMock = vi.fn();
 const applyMock = vi.fn();
+const notifyMock = vi.fn();
 vi.mock("@/features/integration-client/integration-client.service", () => ({
     list: vi.fn(), detail: vi.fn(), create: vi.fn(), update: vi.fn(), suspend: vi.fn(), activate: vi.fn(),
     createKey: vi.fn(), revokeKey: vi.fn(), stockLocationOptions: vi.fn(), updateSso: vi.fn(),
@@ -17,7 +18,7 @@ vi.mock("@/features/integration-client/integration-client.service", () => ({
 }));
 vi.mock("jotai", async (importOriginal) => {
     const actual = await importOriginal<typeof import("jotai")>();
-    return { ...actual, useSetAtom: () => vi.fn() };
+    return { ...actual, useSetAtom: () => notifyMock };
 });
 
 import { useFormIntegrationSsoCatalog, useIntegrationSsoCatalog } from "@/features/integration-client/use.integration-client";
@@ -31,7 +32,7 @@ function setup() {
     return { invalidate, wrapper };
 }
 
-beforeEach(() => { ssoCatalogMock.mockReset(); previewMock.mockReset(); applyMock.mockReset(); });
+beforeEach(() => { ssoCatalogMock.mockReset(); previewMock.mockReset(); applyMock.mockReset(); notifyMock.mockReset(); });
 
 describe("SSO catalog hooks", () => {
     test("read hook fetches the catalog of the client", async () => {
@@ -62,10 +63,11 @@ describe("SSO catalog hooks", () => {
         applyMock.mockResolvedValue({ catalog_version: 3, unchanged: false });
         const { invalidate, wrapper } = setup();
         const { result } = renderHook(() => useFormIntegrationSsoCatalog(), { wrapper });
-        await act(async () => { await result.current.apply.mutateAsync({ code: "ecommerce", body: { manifest, catalog_version: 2 } }); });
+        await act(async () => { await result.current.apply.mutateAsync({ code: "ecommerce", name: "E-commerce", body: { manifest, catalog_version: 2 } }); });
         expect(applyMock.mock.calls).toEqual([["ecommerce", { manifest, catalog_version: 2 }]]);
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ["integration-client"], type: "all" });
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ["rbac.permission"], type: "all" });
+        expect(notifyMock).toHaveBeenCalledWith({ title: "Integrasi API", message: "Katalog izin E-commerce diperbarui." });
     });
 
     test("a 409 and a 422 reach the caller as ApiClientError", async () => {
@@ -74,7 +76,7 @@ describe("SSO catalog hooks", () => {
         previewMock.mockRejectedValueOnce(new ApiClientError(422, "File ditolak", { details: [] }));
         const { wrapper } = setup();
         const { result } = renderHook(() => useFormIntegrationSsoCatalog(), { wrapper });
-        const applyError = await act(async () => result.current.apply.mutateAsync({ code: "ecommerce", body: { manifest, catalog_version: 1 } }).catch((e: unknown) => e));
+        const applyError = await act(async () => result.current.apply.mutateAsync({ code: "ecommerce", name: "E-commerce", body: { manifest, catalog_version: 1 } }).catch((e: unknown) => e));
         const previewError = await act(async () => result.current.preview.mutateAsync({ code: "ecommerce", manifest }).catch((e: unknown) => e));
         expect(applyError).toBeInstanceOf(ApiClientError);
         expect((applyError as { status: number }).status).toBe(409);

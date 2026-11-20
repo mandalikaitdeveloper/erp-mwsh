@@ -30,11 +30,11 @@ const client: ResponseIntegrationClientDetailDTO = {
     sso_launch_url: "https://drp.example/", sso_secrets: [],
 };
 
-function setup(onOpenChange = vi.fn()) {
+function setup(onOpenChange = vi.fn(), detail: ResponseIntegrationClientDetailDTO = client) {
     const qc = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
     render(
         <Provider store={createStore()}>
-            <QueryClientProvider client={qc}><SsoSettingsDialog client={client} open onOpenChange={onOpenChange} /></QueryClientProvider>
+            <QueryClientProvider client={qc}><SsoSettingsDialog client={detail} open onOpenChange={onOpenChange} /></QueryClientProvider>
         </Provider>,
     );
     return { onOpenChange };
@@ -105,5 +105,28 @@ describe("SsoSettingsDialog", () => {
 
         fireEvent.click(screen.getAllByRole("button", { name: /Keluarkan URI/ })[0]!);
         expect(screen.getAllByLabelText(/Redirect URI/i)).toHaveLength(4);
+    });
+
+    test("shows the access key as read-only text (AC9b)", () => {
+        setup();
+        expect(screen.getByText("sso:drp:access")).toBeTruthy();
+        expect(screen.queryByRole("textbox", { name: /Kunci akses/i })).toBeNull();
+    });
+
+    test("before the first save it says the key is generated from the code (BR6)", () => {
+        setup(vi.fn(), { ...client, sso_enabled: false, sso_access_permission: null });
+        expect(screen.getByText("Dibuat otomatis: sso:drp:access")).toBeTruthy();
+    });
+
+    test("a code that a static ERP key uses shows the BR23 message at the SSO checkbox (AC37)", async () => {
+        const message = "Kode client purchase dipakai modul ERP. Buat client dengan kode lain untuk SSO.";
+        updateSsoMock.mockRejectedValue(new ApiClientError(422, "Validation error", {
+            code: "VALIDATION_ERROR", details: [{ path: ["sso_enabled"], message }],
+        }));
+        const { onOpenChange } = setup();
+        await save();
+
+        expect(await screen.findByText(message)).toBeTruthy();
+        expect(onOpenChange).not.toHaveBeenCalled();
     });
 });

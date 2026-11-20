@@ -78,10 +78,10 @@ export function useFormIntegrationSsoCatalog() {
     const preview = useMutation<ResponseSsoCatalogPreviewDTO, ApiClientError, { code: string; manifest: SsoCatalogManifestDTO }>({
         mutationFn: ({ code, manifest }) => integrationClientService.previewSsoCatalog(code, manifest),
     });
-    const apply = useMutation<ResponseSsoCatalogApplyDTO, ApiClientError, { code: string; body: RequestSsoCatalogApplyDTO }>({
+    const apply = useMutation<ResponseSsoCatalogApplyDTO, ApiClientError, { code: string; name: string; body: RequestSsoCatalogApplyDTO }>({
         mutationFn: ({ code, body }) => integrationClientService.applySsoCatalog(code, body),
-        onSuccess: () => {
-            setNotif({ title: TITLE, message: "Katalog izin diperbarui" });
+        onSuccess: (_result, { name }) => {
+            setNotif({ title: TITLE, message: `Katalog izin ${name} diperbarui.` });
             void qc.invalidateQueries({ queryKey: [INTEGRATION_CLIENT_KEY], type: "all" });
             void qc.invalidateQueries({ queryKey: [PERMISSION_KEY], type: "all" });
         },

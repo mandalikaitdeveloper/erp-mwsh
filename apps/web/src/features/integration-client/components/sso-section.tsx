@@ -14,6 +14,7 @@ import { lastUsedLabel, pill } from "./table/columns";
 import { dateLabel } from "./api-key-table";
 import { SsoSettingsDialog } from "./sso-settings-dialog";
 import { SsoSecretCreateDialog } from "./sso-secret-create-dialog";
+import { SsoCatalogSection } from "./sso-catalog-section";
 
 const STATUS_CLASS = {
     ACTIVE: "border-success/25 bg-success/10 text-success",
@@ -112,6 +113,8 @@ export function SsoSection({ client }: { client: ResponseIntegrationClientDetail
                         </Table>
                     )}
                 </div>
+
+                {client.sso_access_permission && <SsoCatalogSection code={client.code} name={client.name} />}
             </CardContent>
             <SsoSettingsDialog client={client} open={settingsOpen} onOpenChange={setSettingsOpen} />
             <SsoSecretCreateDialog code={client.code} open={secretOpen} onClose={() => setSecretOpen(false)} />

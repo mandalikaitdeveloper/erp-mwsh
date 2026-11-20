@@ -56,6 +56,10 @@ export function SsoSettingsDialog({ client, open, onOpenChange }: Props) {
                     </div>
                 </DialogHeader>
                 <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+                    <div>
+                        <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Kunci akses</p>
+                        <p className="font-mono text-sm">{client.sso_access_permission ?? `Dibuat otomatis: sso:${client.code}:access`}</p>
+                    </div>
                     <CheckboxForm name="sso_enabled" control={form.control} label="Aktifkan SSO" error={form.formState.errors.sso_enabled} />
                     <fieldset className="flex flex-col gap-2">
                         <legend className="mb-1 text-[10px] font-extrabold uppercase text-muted-foreground">Redirect URI</legend>
