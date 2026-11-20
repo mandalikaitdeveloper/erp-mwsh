@@ -6,10 +6,12 @@ import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
 import { PERMISSIONS } from "@/shared/permissions";
 import { PurchaseOrderListSearchSchema } from "@/features/purchase/po/po-list.schema";
+import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 
 const feedMock = vi.fn();
 const linesFeedMock = vi.fn();
 const readyMock = vi.fn();
+const candidatesCardMock = vi.fn();
 const patchSearchMock = vi.fn();
 const navigateMock = vi.fn();
 const heldPermissions = new Set<string>();
@@ -65,6 +67,13 @@ vi.mock("@/features/purchase/po/candidates/use.candidates", async (importOrigina
         },
     };
 });
+// The card has its own tests (candidates-card.test.tsx); the page decides which cards show and their period.
+vi.mock("@/features/purchase/po/candidates/components/candidates-card", () => ({
+    PurchaseOrderCandidatesCard: (props: { category: string; categoryLabel?: string; period?: { month: number; year: number }; onPeriodChange: (month: number, year: number) => void }) => {
+        candidatesCardMock(props);
+        return <section aria-label={`Kebutuhan dari WO ${props.category}`} />;
+    },
+}));
 vi.mock("@/features/purchase/po/candidates/components/rm-supplier-compare-dialog", () => ({
     RmSupplierCompareDialog: (props: { open: boolean; scope?: string; onAdded?: (po: unknown) => void }) =>
         props.open ? <button onClick={() => props.onAdded?.({ slug: "po-new", category: props.scope })}>Tambahkan stub</button> : null,
@@ -94,7 +103,7 @@ function renderList(search: Record<string, unknown> = {}) {
 const openMenu = (name: string) => fireEvent.keyDown(screen.getByRole("button", { name }), { key: "Enter" });
 
 beforeEach(() => {
-    for (const mock of [feedMock, linesFeedMock, readyMock, patchSearchMock, navigateMock, fetchNextPageMock]) mock.mockReset();
+    for (const mock of [feedMock, linesFeedMock, readyMock, candidatesCardMock, patchSearchMock, navigateMock, fetchNextPageMock]) mock.mockReset();
     mockHasNextPage = false;
     readyItems = [];
     lineRows = [];
@@ -121,6 +130,45 @@ describe("Draf & WO is the default tab (AC29)", () => {
         renderList({});
         const tabs = within(screen.getByRole("tablist", { name: "Status pesanan pembelian" })).getAllByRole("tab").map((tab) => tab.textContent);
         expect(tabs).toEqual(["Draf & WO", "Menunggu Persetujuan", "Terbuka", "Selesai", "Dibatalkan", "Semua"]);
+    });
+});
+
+describe("Kebutuhan dari WO: WOs not yet in a draft, DRAFT and APPROVED (bugfix 2026-11-20)", () => {
+    const cardCategories = () => candidatesCardMock.mock.calls.map(([props]) => (props as { category: string }).category);
+
+    test("Semua kategori shows one card per readable category, above WO Siap Dibeli", () => {
+        heldPermissions.add(PERMISSIONS.purchase.importRead);
+        renderList({ wo_month: 11, wo_year: 2026 });
+        expect([...new Set(cardCategories())]).toEqual(["IMPORT", "LOCAL"]);
+        const card = screen.getByRole("region", { name: "Kebutuhan dari WO LOCAL" });
+        const wo = screen.getByRole("region", { name: "WO Siap Dibeli" });
+        expect(card.compareDocumentPosition(wo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(candidatesCardMock.mock.calls.at(-1)?.[0]).toMatchObject({ categoryLabel: "Lokal" });
+    });
+
+    test("a chosen category shows only its card", () => {
+        heldPermissions.add(PERMISSIONS.purchase.importRead);
+        renderList({ category: "LOCAL" });
+        expect([...new Set(cardCategories())]).toEqual(["LOCAL"]);
+    });
+
+    test("the card uses the WO period of the URL, and a picked month patches it and resets the WO page", () => {
+        renderList({ wo_month: 10, wo_year: 2026, wo_page: 2 });
+        const props = candidatesCardMock.mock.calls.at(-1)?.[0] as { period: unknown; onPeriodChange: (month: number, year: number) => void };
+        expect(props.period).toEqual({ month: 10, year: 2026 });
+        props.onPeriodChange(9, 2026);
+        expect(patchSearchMock).toHaveBeenCalledWith({ wo_month: 9, wo_year: 2026, wo_page: undefined });
+    });
+
+    test("without a URL period, the card gets the business month, the same month WO Siap Dibeli shows", () => {
+        renderList({});
+        const [year, month] = currentPeriodMonth().split("-").map(Number);
+        expect((candidatesCardMock.mock.calls.at(-1)?.[0] as { period: unknown }).period).toEqual({ month, year });
+    });
+
+    test("other tabs show no card", () => {
+        renderList({ status: "PENDING_APPROVAL" });
+        expect(candidatesCardMock).not.toHaveBeenCalled();
     });
 });
 

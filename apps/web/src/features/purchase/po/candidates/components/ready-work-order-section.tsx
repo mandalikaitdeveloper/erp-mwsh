@@ -8,11 +8,10 @@ import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { formatQuantity } from "@/lib/utils";
-import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { poPermission } from "../../po-permissions";
-import { readyWorkOrderQuery } from "../../po-list-tabs";
+import { readyWorkOrderQuery, workOrderPeriod } from "../../po-list-tabs";
 import type { PurchaseOrderListSearchDTO } from "../../po-list.schema";
 import { candidateSourceLabel } from "../candidates.source";
 import { useReadyWorkOrders } from "../use.candidates";
@@ -43,11 +42,7 @@ export function ReadyWorkOrderSection({ search, onPatch, onDraftReady }: ReadyWo
     );
     const { value: text, setValue: setText } = useDebouncedUrlInput(search.wo_search ?? "", commitSearch);
 
-    // The default is the ERP business month (Asia/Jakarta), the same month the API picks when the URL has none.
-    const [businessYear, businessMonth] = currentPeriodMonth().split("-").map(Number) as [number, number];
-    const period = search.wo_month !== undefined && search.wo_year !== undefined
-        ? { month: Number(search.wo_month), year: Number(search.wo_year) }
-        : { month: businessMonth, year: businessYear };
+    const period = workOrderPeriod(search);
     const rows = data?.items ?? [];
     const selected = choice === null ? null : rows.find((row) => row.work_order_id === choice.workOrderId && row.rm_slug === choice.rmSlug) ?? null;
     // A row that is not in a settled list is no longer eligible: no confirmation may use it.

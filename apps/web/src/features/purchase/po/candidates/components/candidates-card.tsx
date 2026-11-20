@@ -17,10 +17,13 @@ import { printFailureMessage } from "@/lib/utils/print-host";
 
 export function PurchaseOrderCandidatesCard({
     category,
+    categoryLabel,
     period,
     onPeriodChange,
 }: {
     category: PurchaseOrderCategoryDTO;
+    /** Names the category in the title when the page shows one card per category. */
+    categoryLabel?: string;
     period: { month: number; year: number } | undefined;
     onPeriodChange: (month: number, year: number) => void;
 }) {
@@ -54,8 +57,8 @@ export function PurchaseOrderCandidatesCard({
         <RmCandidatesList
             scope={category}
             viewKey={`${category}:${period?.year ?? ""}-${period?.month ?? ""}`}
-            title="Kebutuhan dari WO"
-            subtitle={printError ?? "Bahan baku dengan WO disetujui pada periode terpilih yang dapat ditambahkan ke draf kategori ini."}
+            title={categoryLabel ? `Kebutuhan dari WO (${categoryLabel})` : "Kebutuhan dari WO"}
+            subtitle={printError ?? "WO periode terpilih yang belum seluruhnya masuk draf. Setujui atau koreksi WO draf sebelum menambahkannya ke draf."}
             headerAction={
                 <div className="flex shrink-0 items-center gap-2">
                     <MonthPicker
