@@ -43,6 +43,11 @@ These observations describe the discovery baseline. See [API](api.md) and [UI](u
 - Practice: validated URL search state supports restoring filters after navigation ([TanStack Router Search Params](https://tanstack.com/router/latest/docs/guide/search-params)).
 - Recommendation: align each action name with its effect. Make the WO origin and each arrival traceable. Preserve separate purchasing and QC state.
 - Recommendation: record PO approval as one deployment-wide policy. Apply the mode to new submissions and preserve pending PO decisions. Keep historical approval routes behind their existing authority.
+- Exists (2026-11-20): `GET /purchase/po/candidates/ready` lists APPROVED WOs with remaining quantity (`apps/api/src/modules/application/purchase/po/candidates/candidates.route.ts:50-55`, `ready.service.ts:47`). Its rows are a subset of the per-category candidate lists, which return DRAFT and APPROVED WOs.
+- Not found (2026-11-20): a caller of `/candidates/ready` after `0f759e9d8` removed the web section. The integration API and the repo scripts do not call it. The Postman collection lists it as "List Ready Work Orders".
+- Affected (2026-11-20): the shared contract `QueryPurchaseReadyWorkOrderSchema`, `ResponsePurchaseReadyWorkOrderSchema`, and `ResponsePurchaseReadyWorkOrderListSchema` have no other user (`packages/shared/src/purchase/po/candidates/candidates.schema.ts:43-71`). The route uses existing read keys; no permission key changes.
+- Exists (2026-11-20): an unknown API path returns 404 `NOT_FOUND` (`apps/api/src/app.ts:141`).
+- Practice: remove an endpoint after its clients moved away and its traffic reached zero. A temporary 410 Gone is an option for unknown stragglers ([Paulund, REST API deprecation](https://paulund.co.uk/notebook/apis/rest-api-deprecation), [Mintlify, API deprecation guide](https://www.mintlify.com/library/api-deprecation)).
 
 ## Actors and permissions
 
@@ -99,6 +104,7 @@ These rows record existing controls and target requirements. BR5–BR8, BR11, an
 | BR20 | The main PO list offers “Menunggu Persetujuan” to find pending POs within the viewer's category scope. | User answer Q13, existing PO list permission |
 | BR21 | The draft identifies unmet publication requirements and preserves entered values when publication fails. | User usability request, existing completeness gate, W3C Labels or Instructions |
 | BR22 | A successful approval mode change records the actor, required reason, and old and new values in immutable policy history. | User confirmed after design review. S14 and S17. |
+| BR23 | Purchasing reads WO candidates only through the per-category candidate lists. The API has no separate ready WO list. | User decision 2026-11-20 (Q18, Q19) |
 
 ## Acceptance criteria
 
@@ -140,8 +146,10 @@ Use units of the same RM for AC4–AC8. The PO starts at 100 units with zero rec
 | AC32 | BR19 | Given a buyer lacks publish permission, when their “Ajukan” action becomes stale after approval is disabled, then they see why publication is unavailable and the draft stays unchanged. | Detail PO | QA black box |
 | AC33 | BR16 | Given two managers loaded the same revision, when one changes the mode and the other saves against that revision, then the second write conflicts and reloads the saved mode. | Pengaturan System | QA black box |
 | AC34 | BR22 | Given a manager submits a blank reason, when the server validates the request, then it refuses the write and creates no policy history row. | Pengaturan System | QA black box |
+| AC35 | BR23 | Given a user with Lokal PO read, when they request `GET /purchase/po/candidates/ready`, then the API returns 404 `NOT_FOUND`. | – (API) | Route test |
+| AC36 | BR23 | Given one DRAFT and one APPROVED Lokal WO with remaining quantity, when a buyer with Lokal PO read lists Lokal candidates, then both WOs appear. | Kebutuhan dari WO | Route test, QA black box |
 
-QA scope: cover the 27 Purchase examples and 16 Purchase rules. Use deferred QC examples to check the existing boundary.
+QA scope: cover the 29 Purchase examples and 17 Purchase rules. Use deferred QC examples to check the existing boundary.
 
 ## SOP decisions
 
@@ -171,14 +179,14 @@ QA scope: cover the 27 Purchase examples and 16 Purchase rules. Use deferred QC 
 | C1 Problem and outcome | Clear | User answers Q2 and Q10. Walk through both entry paths, issuance, delivery note, and policy control. |
 | C2 Actors, permissions, scope | Clear | Q5 and Q6 confirm operations. Q11 grants write authority through RBAC. The registry and services enforce category access. |
 | C3 Scope and non-goals | Clear | User deferred QC Incoming changes. Include Purchase and the global PO approval control. |
-| C4 Rules and examples | Clear | BR1–BR22 map to AC1–AC34. QC boundary cases are identified separately. |
+| C4 Rules and examples | Clear | BR1–BR23 map to AC1–AC36. QC boundary cases are identified separately. |
 | C5 Data, lifecycle, delete strategy | Clear | Keep the draft deletion audit and posted records. The policy is updated in place. See `deleted-draft.service.ts:114` and Q12. |
 | C6 States and transitions | Clear | Q7, Q8, and Q12 cover direct publish, pending decisions, and re-enable behavior. Keep current PO states. |
 | C7 UX flow and list mode | Clear | Q9 and Q13 define the entry paths and pending filter. Keep the current document list mode, with loading, retry, and empty states. |
 | C8 Edge, failure, abuse | Clear | AB1–AB6 cover replay, wrong order, stale versions, category access, unauthorized writes, and policy changes. |
 | C9 Integrations and background work | N/A | No change to integration contracts or background jobs is requested. Keep native QC hand-off and read-only PO integration as boundary checks. |
 | C10 Non-functional, privacy, compliance | Clear | Keep existing PO input limits and financial checks. Audit policy changes. Retain the current document retention policy. |
-| C11 Module and contract impact | Clear | Purchase settings need an authorized write contract in addition to the existing read. Purchase navigation and RBAC are affected. |
+| C11 Module and contract impact | Clear | Purchase settings need an authorized write contract in addition to the existing read. Purchase navigation and RBAC are affected. 2026-11-20: the ready WO endpoint and its three shared schemas are removed; no other caller (Q18). |
 | C12 Terminology | Clear | “Pengaturan System” and “Menunggu Persetujuan” are user choices. Existing WO, PO, and arrival terms apply. |
 | C13 Completion signal | Clear | QA can walk through both draft paths, publish, record arrival, find pending POs, and change the approval mode. |
 
@@ -208,9 +216,17 @@ QA scope: cover the 27 Purchase examples and 16 Purchase rules. Use deferred QC 
 - Design review follow-up → Require a reason for each mode change. Store it in the approval policy history.
 - Document reviewer, code reviewer, review cap, finish preference, tracking, and implementation executors remain open.
 
+### Session 2026-11-20
+
+- Escalation → the bug fix [plan](../../../plans/2026-11-20-purchase-wo-ready-duplicate.md) removed the web section. The user asked to remove the unused endpoint on the same branch, as a Full tier, without GitHub issues.
+- Q18: Does a caller other than the ERP web use `GET /purchase/po/candidates/ready`? → No.
+- Q19: What does an old client receive after the removal? → The standard 404 `NOT_FOUND`. No temporary 410 route.
+- Rollout: an open browser tab with the old page shows an error in that section until reload. Release the web and the API together.
+
 ## Ready
 
 Ready: 2026-11-19, user.
+Ready (BR23 delta): 2026-11-20, user.
 
 SA self-review: the UI covers both draft entries, pending PO access, the policy setting, and arrival hand-off.
 ARC self-review: API paths have screen consumers. The settings model, audit, and stale-mode checks have one owning flow.
