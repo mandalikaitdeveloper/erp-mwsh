@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/purchase/po, apps/web/src/app/(application)/purchase/po
 Findings: none
 Remediation: not needed
-Re-review: PENDING
+Re-review: `bun run check:security -- --base 59d5e22160df6ea3dde4cacea68cbb98c40407ad --head HEAD` → `security-quality: PASS (19 changed files, 1 security scope(s))` at 5bd2894f6, same line before the evidence record commit; no finding, so no source change followed
 Status: PASS
 
 ## Frontend Security Review — remove WO Siap Dibeli
