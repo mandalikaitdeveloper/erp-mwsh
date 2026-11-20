@@ -4,7 +4,7 @@ Skill: frontend-security-review
 Scope: apps/web/src/features/purchase/po/components/form (T1)
 Findings: none
 Remediation: not needed
-Re-review: PENDING (first check:security run follows)
+Re-review: `bun run check:security -- --base d12bbc2e3df18189043d303e2bfe5b837cc81be0 --head HEAD` at 7b229b748 → `security-quality: PASS (4 changed files, 1 security scope(s))`, exit 0
 Status: PASS
 
 ## Frontend Security Review — PO editor split
