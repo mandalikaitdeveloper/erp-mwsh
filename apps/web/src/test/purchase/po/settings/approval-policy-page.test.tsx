@@ -4,6 +4,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { createStore, Provider } from "jotai";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
+import type { AuthUser } from "@/features/auth/auth.schema";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { PERMISSIONS } from "@/shared/permissions";
 
 const mutateMock = vi.fn();
 const refetchMock = vi.fn();
@@ -32,6 +35,7 @@ const STALE = new ApiClientError(409, "Kebijakan berubah", { success: false, cod
 beforeEach(() => {
     for (const mock of [mutateMock, refetchMock]) mock.mockReset();
     store = createStore();
+    store.set(currentUserAtom, userWith([PERMISSIONS.system.settingsManage]));
     pending = false;
     policyState = { policy: ENABLED, isReady: true, isLoading: false, isError: false, isFetching: false };
 });
@@ -47,7 +51,25 @@ const choose = (label: "Aktif" | "Nonaktif") => {
 const reason = () => screen.getByLabelText(/Alasan perubahan/) as HTMLTextAreaElement;
 const apply = () => screen.getByRole("button", { name: "Terapkan" }) as HTMLButtonElement;
 
+const userWith = (permissions: string[]) => ({
+    id: "u1",
+    email: "a@b.com",
+    status: "ACTIVE",
+    role: "STAFF",
+    permissions,
+    profile: { first_name: "Mika", last_name: null, photo: null },
+}) as AuthUser;
+
 describe("Pengaturan System page", () => {
+    test("a user without the settings permission sees the saved mode read-only, with no write control (S06-F1)", () => {
+        store.set(currentUserAtom, userWith([PERMISSIONS.purchase.fragranceRead]));
+        renderPage();
+        expect(screen.getByText("Mode saat ini: Aktif")).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Terapkan" })).toBeNull();
+        expect(screen.queryByRole("combobox", { name: /Mode persetujuan PO/ })).toBeNull();
+        expect(screen.queryByLabelText(/Alasan perubahan/)).toBeNull();
+    });
+
     test("shows the saved mode and has one primary action", () => {
         renderPage();
         expect(screen.getByRole("heading", { name: "Pengaturan System" })).toBeDefined();

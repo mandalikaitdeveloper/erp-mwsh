@@ -151,7 +151,6 @@ export function EnhancedCreatableCombobox({
                                     <CommandItem
                                         key={option.value}
                                         value={option.value}
-                                        className="capitalize"
                                         onSelect={() => handleSelect(option.value, option.id)}
                                     >
                                         <Check
