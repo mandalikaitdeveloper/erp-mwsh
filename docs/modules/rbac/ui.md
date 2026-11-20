@@ -14,3 +14,6 @@
   ...
   ! Ditambahkan otomatis: Lihat Supplier, Lihat Warehouse, Lihat RM, Lihat Jenis Biaya PO
 ```
+
+Planned: the editor gets the scope panel "Warehouse — Akses per Gudang" with one scoped key per active
+Warehouse. Its elements are in [`warehouse/access-scope/ui.md`](../warehouse/access-scope/ui.md) → Role permission editor.

@@ -4,6 +4,7 @@ Status: ready
 Owner modules: backend `apps/api/src/modules/application/warehouse/`, contract `packages/shared/src/warehouse/` and `packages/shared/src/rbac/`, frontend `apps/web/src/features/warehouse/`
 Base path: `/api/app/warehouse`
 Plans: none yet
+Docs: [ui.md](ui.md), [api.md](api.md), [flow.md](flow.md), [ADR 0008](../../../architecture/0008-scoped-permission-keys.md)
 
 ## Purpose
 
@@ -168,13 +169,20 @@ QA scope: report needed: black box AC1–AC20, white box BR1–BR13.
 | AB4 | Forged key | An administrator saves a Role with a key for a slug that does not exist, or a wildcard such as `warehouse:read:*` | Save refused; no pattern match grants access | BR10 | AC15 | planned |
 | AB5 | Privilege by delegation | An actor without `warehouse:read` and without the key of `grm-prd` gives `warehouse:read:grm-prd` to a Role | Save refused by the delegation rule (`docs/modules/rbac/README.md` BR5) | BR10 | role test | planned |
 | AB6 | Delete and re-create | An actor deletes `gfg-sby`, then creates a new Warehouse with the same name to inherit old keys | The delete is refused while a Role holds the key | BR11 | AC17 | planned |
-| AB7 | Stale token | A Role loses `warehouse:read:gfg-sby`; its account keeps using an old access token | The next request is refused; permissions come from the database (`apps/api/src/middleware/auth.ts:15`) | S05 | route test | planned |
+| AB7 | Stale token | A Role loses `warehouse:read:gfg-sby`; its account keeps using an old access token | The old token works until it expires, at most 900 s (`apps/api/src/config/env.ts:35`); the refreshed token has no key and gets 403. An act-as session is refused on the next request (`apps/api/src/middleware/auth.ts:36-52`) | S05 | auth test (refresh) | planned |
 
 ## SOP decisions
 
 | Rule | Decision | Reason |
 |---|---|---|
 | D11 | No change: Warehouse keeps soft delete with `deleted_at` | The feature adds a guard (BR11), not a delete strategy |
+| S01 | The warehouse read routes use a guard for "the static key or one scoped key"; BSEC001 learns its name | `requireAnyPerm` accepts only static keys (ADR 0008) |
+| S05 | The row scope is applied in the service; out of scope answers 404 | A slug from the client must never read another Warehouse (BR4) |
+| D10 | The stock table is paged: 25 per page, at most 100 | ASSUMPTION (Q18); same as the outlet stock view |
+| S22 | The stock read has a rate limit, as the outlet stock view | It is an aggregate read per request |
+| H06 | Additive contract only: new key, new schemas, longer key limit | No deployed client breaks ([api.md](api.md) → Contract changes) |
+| – | No Prisma model and no migration | Keys live in `Role.permissions`; the roles table is small, so the BR11 lookup needs no index |
+| – | A scoped key string, not a join table | User decision Q15; trade-off in [ADR 0008](../../../architecture/0008-scoped-permission-keys.md) |
 
 ## Coverage
 
@@ -236,11 +244,25 @@ QA scope: report needed: black box AC1–AC20, white box BR1–BR13.
 - ASSUMPTION: Q6 and Q13 no longer apply. Divisions stay organizational; the user gives the
   keys to each Role of a Warehouse Division.
 
+### Design session 2026-11-20
+
+- No design question was open after Ready. The agent chose the design below and the start
+  bundle shows it.
+- Correction by the agent: AB7 first said that permissions come from the database on every
+  request. They come from the access token (`apps/api/src/middleware/auth.ts:105`). The expected
+  result now names the token lifetime.
+- ASSUMPTION: a Warehouse with two types shows one stock tab per type (FG, RM); the stock
+  request names the type in `item_type`.
+- ASSUMPTION: the editor shows Warehouse keys in their own panel, "Warehouse — Akses per
+  Gudang", and a Warehouse key counts as the read prerequisite of the other `warehouse:*` keys.
+- ASSUMPTION: an actor with `warehouse:read` may give any Warehouse key to a Role
+  ([flow.md](flow.md) → Delegation of Warehouse keys).
+- ASSUMPTION: a refused delete answers 409 with the Role names in the message.
+
 ## Ready
 
 Ready: 2026-11-20, user — the Definition of Ready holds (`feature-discovery` step 7).
 
 ## Open questions
 
-- How do per-warehouse keys fit the static `PermissionKey` type and the Role permission editor
-  (levels, dependencies)? — owner: agent (`feature-design`), blocks: the contract design.
+- None open. The key design is in [ADR 0008](../../../architecture/0008-scoped-permission-keys.md).
