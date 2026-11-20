@@ -592,6 +592,7 @@ model ForecastGroup {
   prodev_projection    ProdevProjection?  @relation("ProdevProjectedGroup")
   prodev_reference_for ProdevProjection[] @relation("ProdevReferenceGroup")
 
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "forecast_groups_name_trgm_idx")
   @@map("forecast_groups")
 }
 

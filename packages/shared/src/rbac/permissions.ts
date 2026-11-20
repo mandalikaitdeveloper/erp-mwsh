@@ -203,6 +203,7 @@ const CATALOG = {
     finishedGoodsRead: { key: "drp:finished-goods:read", description: "Lihat katalog produk jadi di DRP" },
     warehouseRead: { key: "drp:warehouse:read", description: "Lihat gudang di DRP" },
     outletRead: { key: "drp:outlet:read", description: "Lihat outlet di DRP" },
+    fgGroupingRead: { key: "drp:fg-grouping:read", description: "Lihat FG Grouping di DRP" },
   },
   user: {
     read: { key: "user:read", description: "Lihat daftar & detail user" },

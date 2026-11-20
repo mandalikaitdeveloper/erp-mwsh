@@ -242,6 +242,23 @@ describe("purchase PO candidate service", () => {
     expect(rows.find((candidate) => candidate.rm_slug === `${prefix}fragrance-import`)?.active_po).toBeNull();
   });
 
+  test("issue #359: a MANUAL PO of this month is not the active PO of a candidate (BR-1)", async () => {
+    const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: `${prefix}fragrance-import` } });
+    const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: `${prefix}supplier-fragrance-import` } });
+    await prisma.purchaseOrder.create({
+      data: {
+        slug: `${prefix}manual-active`, supplier_id: supplier.id, source: "MANUAL", status: "DRAFT",
+        currency: "USD", exchange_rate: 1, exchange_rate_date: new Date(), po_date: new Date(),
+        total_amount: 1, total_amount_idr: 1, supplier_payable_amount: 1, supplier_payable_amount_idr: 1,
+        created_by: actorEmail, updated_by: actorEmail,
+        items: { create: { slug: `${prefix}manual-active-item`, rm_id: rm.id, rm_name_snapshot: rm.name, ordered_qty: 1, manual_qty: 1, unit_price: 1 } },
+      },
+    });
+
+    const rows = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, systemActor);
+    expect(rows.find((candidate) => candidate.rm_slug === rm.slug)?.active_po).toBeNull();
+  });
+
   test("a CANCELLED PO allocation does not count against the Work Order", async () => {
     const workOrder = await fragranceWorkOrder();
     const rm = await createWoPo("cancelled-po", "CANCELLED", { workOrderId: workOrder.id, qty: 1 });

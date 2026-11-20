@@ -66,7 +66,7 @@ test("a custom selection shows Kustom and a key the actor cannot delegate shows 
     expect(screen.getByText("Tidak bisa didelegasikan")).toBeDefined();
 });
 
-test("the DRP scope shows its breadcrumb, description, and the seven drp: keys (AC25)", () => {
+test("the DRP scope shows its breadcrumb, description, and the eight drp: keys (AC25)", () => {
     render(<PermissionScopePanel
         scopes={getPermissionScopes(getAllPermissions().filter((item) => item.key.startsWith("drp:")))}
         selected={new Set()}
@@ -78,7 +78,7 @@ test("the DRP scope shows its breadcrumb, description, and the seven drp: keys (
     const section = screen.getByRole("region", { name: "DRP" });
     expect(within(section).getByText("Aplikasi satelit / DRP")).toBeDefined();
     expect(within(section).getByText("Hak akses di dalam DRP. ERP mengirim izin ini ke DRP saat login.")).toBeDefined();
-    expect(within(section).getAllByRole("checkbox")).toHaveLength(7);
+    expect(within(section).getAllByRole("checkbox")).toHaveLength(8);
     for (const description of [
         "Lihat log aktivitas DRP",
         "Bersihkan log aktivitas DRP",
@@ -87,6 +87,7 @@ test("the DRP scope shows its breadcrumb, description, and the seven drp: keys (
         "Lihat katalog produk jadi di DRP",
         "Lihat gudang di DRP",
         "Lihat outlet di DRP",
+        "Lihat FG Grouping di DRP",
     ]) {
         expect(within(section).getByRole("checkbox", { name: new RegExp(description.replace(/[&]/g, "\\$&")) })).toBeDefined();
     }

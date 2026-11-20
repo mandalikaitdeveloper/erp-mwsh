@@ -5,7 +5,7 @@ import { PurchaseOrderCategory, type PurchaseOrderCategoryDTO } from "../enums.j
 export const INTEGRATION_SCOPES = [
   "integration:catalog:read", "integration:outlet-stock:read", "integration:stock:write",
   "integration:purchase-order:fragrance:read", "integration:purchase-order:import:read", "integration:purchase-order:local:read",
-  "integration:warehouse:read", "integration:outlet:read",
+  "integration:warehouse:read", "integration:outlet:read", "integration:forecast-group:read",
 ] as const;
 
 export const IntegrationScopeSchema = z.enum(INTEGRATION_SCOPES);
