@@ -1,0 +1,144 @@
+# Plan: SSO per-app permission catalog
+
+Date: 2026-11-20 · Branch: `feature/sso-multi-app` (flow §2.0) · Tier: Full
+Modules: [sso](../modules/sso/README.md), [rbac](../modules/rbac/ui.md), [integration-client](../modules/sso/ui.md) (SSO part)
+
+## Change brief
+
+The app access key and the satellite permission keys move from code to data, so a new satellite
+app or a new key needs no ERP release (`docs/modules/sso/README.md` → "Change 2026-11-20"). ERP
+sets the access key `sso:<code>:access` once when SSO turns on, and refuses a code that is an ERP
+key prefix (BR6, BR23). Each SSO client gets an app permission catalog, replaced by a manifest file
+upload with a preview and a version check (BR22, BR24–BR28). The ID token, the Jabatan save, the
+BR21 session end, and the Hak Akses editor read the catalog instead of the static registry (BR18,
+BR21, BR29). A migration moves the 8 `drp:*` keys into data with the same strings, so DRP needs no
+change (BR30). Design: `docs/modules/sso/` README (BR6, BR18, BR21–BR30, AC9b, AC25, AC36,
+AC37–AC55, AB11–AB17), `ui.md`, `api.md`, `data.md`, `flow.md`; `docs/modules/rbac/ui.md`, `api.md`;
+ADR 0006 Addendum 2026-11-20. DESIGN review `APPROVED` at `755b946bd` (3 rounds).
+Non-goals: a catalog push API, customer login, public clients, permissions per account, a change in
+the DRP repo.
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA. Solo mode: one holder.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael | done (discovery, `ui.md` requirements) | Ready 2026-11-20 (`a0dd4d2f5`); DESIGN review `APPROVED` | ARC (Mikael) |
+| ARC | Mikael | T1–T3, T17–T18 | Start bundle approved; `self-review ARC`; contract SHA (T1) with the shared gate and both type checks green; records | BE, FE (Mikael); after T18: QA (Mikael) |
+| BE | Mikael | T4–T11 | `be` tasks in the ledger, API tests and type check green, security evidence, CODE track review `APPROVED`, track merged | ARC (Mikael) |
+| FE | Mikael | T12–T16 | `fe` tasks in the ledger, web tests and type check green, security evidence, CODE track review `APPROVED`, track merged | ARC (Mikael) |
+| QA | Mikael | T19–T22 | CODE branch review `APPROVED`, QA report PASS, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in
+`branch-finish` §2 (flow §1 principle 8). It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | contract | ARC | migration, shared contract | `apps/api/prisma/schema.prisma` (model `IntegrationSsoPermission`; `IntegrationClient.sso_catalog_version`, `sso_catalog_updated_at`; unique `sso_access_permission`), `apps/api/prisma/migrations/<ts>_sso_permission_catalog/migration.sql` (table, columns, CHECK on `level`, precondition + unique index, see N4), `apps/api/prisma/migrations/<ts+1>_sso_drp_catalog_seed/migration.sql` (hand-made data migration, L072), `apps/api/src/test/setup.ts` (`resetDatabase()` order), `apps/api/src/test/migration/sso-catalog.migration.test.ts`, `packages/shared/src/integration/client/catalog/catalog.schema.ts` and `catalog.schema.test.ts` (manifest shape and checks, catalog item, catalog response, preview response, apply request and response), `packages/shared/src/integration/client/client.schema.ts` and `client.schema.test.ts` (request without `sso_access_permission`), `packages/shared/src/rbac/permission/permission.schema.ts` and its test (additive `level`, `depends_on`, `app`, `retired`), `packages/shared/src/rbac/satellite.ts` and `satellite.test.ts` (access key parser with underscore; reserved SSO codes from the static registry), `packages/shared/src/index.ts` if it re-exports; caller fixes for the removed request field (solo rule, flow §6.2 step 4): `apps/api/src/modules/application/integration-client/integration-client.service.ts` (`updateSso`: stop reading the field; write `sso:<code>:access` when null), `apps/web/src/features/integration-client/components/sso-settings-dialog.tsx`, `apps/web/src/features/integration-client/integration-client-form.schema.ts`, `apps/web/src/test/integration-client/integration-client.sso.form.test.ts`, `sso-settings-dialog.test.tsx` | `backend-database`, `backend-module`, `backend-auth`, `backend-testing` | D01, D02, D11, H01, H06, H07, S11 | One contract-lock commit (L111). Two phases (`orchestrator` O4): schema edit → `migrate diff` by the main session → SQL reviewed (no unintended `DROP`). Fails first: `cd packages/shared && bun test src/integration/client src/rbac`: manifest refusals of AC39, AC40, AC42 (prefix, access key, duplicate, unknown dependency, cycle, 201 keys, 101 characters, `app` ≠ code); `sso:my_app:access` → prefix `my_app:` (AC53); `purchase`, `sso`, `system` are reserved codes (AC37 input). `bun run test:migration` with `sso-catalog.migration.test.ts`: seed of the 8 DRP keys with levels and dependencies (AC36), no `roles` row changed and the DRP claim input equal before and after (AC50), two clients with `sso:drp:access` → migration error (A-8). Then `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (after `bun run --cwd apps/api build`) | T2 |
+| T2 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: every BR6, BR18, BR21–BR30 and every AC9b, AC25, AC36, AC37–AC55 maps to a Verification; every new endpoint has a consumer in `ui.md` | – |
+| T3 | contract | ARC | hand-off | – | none (hand-off) | – | T1 commit = contract SHA in Execution Context; worktrees `-be`, `-fe` from it; next BE and FE (Mikael) | T1 |
+| T4 | be | BE | service | `apps/api/src/modules/application/integration-client/sso-catalog/sso-catalog.schema.ts` (re-export), `sso-catalog.service.ts` (read, preview diff, apply: N1), `apps/api/src/test/integration-client/sso-catalog.service.test.ts`, `sso-catalog.race.test.ts` | `backend-database`, `backend-testing`, `backend-security-review` | A04, A05, D09, D11, D12, D14, S02, S10 | Fails first: `cd apps/api && NODE_ENV=test bun test --serial src/test/integration-client/sso-catalog.service.test.ts src/test/integration-client/sso-catalog.race.test.ts`: AC38 (2 added), AC39–AC40 (refused, catalog unchanged), AC42 (BR25: 200 ok, 201 refused), AC43 (held key retired, no logout job), AC44 (revived), AC47 (one activity row; equal upload unchanged, no row), AC48 (parallel applies at one version: one 409, no mix), AC54 (held-lock race with a Jabatan save: never removed while held), AC55 (unheld removed, held retired, later purge) | T3 |
+| T5 | be | BE | endpoint | `sso-catalog.controller.ts`, `sso-catalog.route.ts` (GET catalog, POST preview, PUT apply; `validate`, `requirePerm`, body limit 512 KiB), `apps/api/src/modules/application/integration-client/integration-client.route.ts` (mount), `apps/api/src/test/integration-client/sso-catalog.route.test.ts` | `backend-endpoint`, `backend-auth`, `backend-testing` | A01, S01, S02, S11, H01 | Fails first: `cd apps/api && NODE_ENV=test bun test --serial src/test/integration-client/sso-catalog.route.test.ts`: 401 without a token and 403 without `system:integration:manage` for preview and apply, 403 without `system:integration:read` for GET (AC41); 404 for an unknown client and a client without an access key (A-1); 413 above 512 KiB (AB16); 409 on a stale `catalog_version` (AC48); activity row on a changing apply (AC47); `bun run --cwd apps/web typecheck` after `bun run --cwd apps/api build` | T4 |
+| T6 | be | BE | service | `apps/api/src/modules/application/integration-client/integration-client.service.ts` (BR6 set once, BR23 reserved code), `apps/api/src/test/integration-client/integration-client.sso.test.ts` | `backend-endpoint`, `backend-testing` | S02, H06 | Fails first (BR23 part): `cd apps/api && NODE_ENV=test bun test --serial src/test/integration-client/integration-client.sso.test.ts`: `purchase` and `sso` refused with a field error on `sso_enabled`, `ecommerce` accepted with `sso:ecommerce:access` (AC37, AC9b); SSO off then on keeps `sso:drp:access` (AC9b). The BR6 write came with T1: break it once and see the AC9b test fail (L009) | T3 |
+| T7 | be | BE | service | `apps/api/src/modules/oidc/token/token.service.ts` (claim from active catalog keys, N2), `apps/api/src/test/oidc/oidc.fixture.ts` (default access key `sso:<code>:access`; catalog rows per client), `apps/api/src/test/oidc/token.test.ts`, `session-lock.race.test.ts`, `logout.race.test.ts`, `role-edit-exchange.race.test.ts`, `apps/api/src/test/me/sso/sso.service.test.ts`, `sso.route.test.ts` (fixture callers) | `backend-auth`, `backend-testing` | S01, S05, T02 | Fails first: `cd apps/api && NODE_ENV=test bun test --serial src/test/oidc src/test/me/sso`: AC43 claim `["ecommerce:order:read"]` after a retire, AC44 both keys after revive, AC46 (BR27) no Jabatan holds a new key and `is_system` without catalog keys → `[]`, AC53 `my_app` claim; AC23, AC24, AC34, AC35 rewritten on catalog rows stay green; every oidc and me/sso test green with the new fixture | T3 |
+| T8 | be | BE | service, endpoint | `apps/api/src/modules/application/rbac/permission/permission.service.ts` (new: static keys + access keys + catalog keys with metadata), `permission.controller.ts`, `apps/api/src/modules/application/rbac/role/role.service.ts` (BR29 validation after `RBAC_GRANT`, N3; BR21 prefixes from client access keys; delegation on every key), `apps/api/src/test/rbac/permission.route.test.ts`, `apps/api/src/test/rbac/role.route.test.ts` | `backend-auth`, `backend-endpoint`, `backend-testing` | A08, D09, D14, S01, S10 | Fails first: `cd apps/api && NODE_ENV=test bun test --serial src/test/rbac`: permission list has one item per access key and per catalog key with `app`, `level`, `depends_on`, `retired` (AC49 API part, AC25 data); role save accepts an active catalog key, refuses `drp:unknown` (AC26) and a newly added retired key, keeps a held retired key (AC45); removing `my_app:report:read` ends the `my_app` sessions (AC53, BR21); AC27 still green | T3 |
+| T9 | be | BE | shared contract | `packages/shared/src/rbac/permissions.ts` (remove module `sso` and `drp`), `permission-levels.ts`, `permission-dependencies.ts`, `satellite.ts` (remove `registryKeysWithPrefix`), their tests, `packages/shared/src/integration/client/client.schema.ts` (remove `SSO_ACCESS_PERMISSION_KEYS`), `apps/api/src/test/arch/satellite-permission.arch.test.ts` (N6) | `backend-auth`, `backend-testing` | H06, S01 | Fails first: `cd packages/shared && bun test src/rbac`: no static key starts with `drp:` and none equals `sso:*:access` (AC51); `bun run --cwd apps/api check:arch` with the new arch test (AC28, BR19); `bun run --cwd packages/shared gate`; `cd apps/api && NODE_ENV=test bun test --serial src/test/oidc src/test/rbac src/test/integration-client` still green | T4, T5, T6, T7, T8 |
+| T10 | be | BE | self-review | – | `backend-security-review` | – | Ledger row `self-review BE`; security evidence `docs/reviews/2026-11-20-sso-multi-app-be-security.md` (`Status: PASS`) covering AB11–AB17; API type check and the affected tests green | T9 |
+| T11 | be | BE | hand-off | – | none (hand-off) | – | CODE track review loop (cap 5); merge `-be`; next ARC (Mikael). BE stops | T10 |
+| T12 | fe | FE | api-client | `apps/web/src/features/integration-client/integration-client.service.ts`, `integration-client.queries.ts`, `use.integration-client.ts` (catalog read, preview, apply; `useForm*` hooks with `<ResponseDTO, ApiClientError, RequestDTO>`), `apps/web/src/features/rbac/permission/permission.service.ts` (typed by the extended DTO), `apps/web/src/test/integration-client/integration-client.sso-catalog.service.test.ts`, `use.integration-client.sso-catalog.test.tsx` | `frontend-api-client`, `frontend-testing`, `file-upload` | FA02, FT02, FQ07 | Fails first: `bun run --cwd apps/web test:logic src/test/integration-client`: exact `apiFetch` calls for GET catalog, POST preview, PUT apply with `catalog_version`; apply invalidates the catalog and the detail query; 409 and 422 surface as `ApiClientError` | T3 |
+| T13 | fe | FE | ui, form | `apps/web/src/features/integration-client/components/sso-catalog-section.tsx`, `sso-catalog-upload-dialog.tsx`, `sso-catalog.file.ts` (read file, parse JSON, size check, build the download file, N5), `sso-section.tsx` (mount the part), `sso-settings-dialog.tsx` (read-only access key, BR23 field error), `apps/web/src/test/integration-client/sso-catalog-section.test.tsx`, `sso-catalog-upload-dialog.test.tsx`, `sso-catalog.file.test.ts`, `sso-settings-dialog.test.tsx`, `sso-section.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-forms`, `file-upload`, `frontend-testing` | FF01, FU01, FS01, DS-F04, DS-M01, DS-W04, DS-N01 | Fails first: `bun run --cwd apps/web test:logic src/test/integration-client/sso-catalog.file.test.ts` (non-JSON refused, size over 512 KiB refused, download file equals the manifest shape of the active rows); `bun run --cwd apps/web test:ui src/test/integration-client`: preview shows the five lists and counts (AC43, AC55), "Terapkan" disabled on an equal file (AC47), 422 details listed (AC39), 409 shows "Pratinjau ulang" (AC48), empty state, read-only access key and BR23 error (AC9b, AC37), manage buttons hidden without `system:integration:manage`; visual: `/integration-client/$code` SSO part | T12 |
+| T14 | fe | FE | ui | `apps/web/src/features/rbac/permission/permission-scopes.ts` (remove the static scopes `sso` and `drp`; one scope per `app` item), `apps/web/src/features/rbac/role/permission-selection.ts` (level and dependencies from the item metadata), `apps/web/src/features/rbac/role/components/permissions-dialog.tsx` (`delegable` from the API list), `permission-scope-panel.tsx` (retired badge), `apps/web/src/test/rbac/permission-scopes.test.ts`, `permission-selection.test.ts`, `permission-scope-panel.test.tsx`, `permissions-dialog.test.tsx` | `frontend-auth`, `frontend-ui`, `frontend-testing` | FS01, FA02, DS-W01 | Fails first: `bun run --cwd apps/web test:logic src/test/rbac`: two `app` items make two scopes named by the client name, access key first (AC49, AC25); ticking `ecommerce:order:refund` auto-adds `ecommerce:order:read`, an untick of the read key lists the refund key first, a key the actor lacks is blocked (AC52); a retired key can be unticked, not ticked (AC45); `bun run --cwd apps/web test:ui src/test/rbac`; `bun run check:parity` (warnings only in this worktree) | T3 |
+| T15 | fe | FE | self-review | – | `frontend-security-review` | – | Ledger row `self-review FE`; security evidence `docs/reviews/2026-11-20-sso-multi-app-fe-security.md` (`Status: PASS`): file read without `innerHTML`, no storage, no token in URLs; web gate and the affected tests green | T13, T14 |
+| T16 | fe | FE | hand-off | – | none (hand-off) | – | CODE track review loop (cap 5); merge `-fe`; next ARC (Mikael). FE stops | T15 |
+| T17 | docs | ARC | docs | `docs/modules/sso/` (statuses `implemented`, plan link), `docs/modules/rbac/ui.md`, `api.md`, `docs/architecture/0006-erp-oidc-provider.md` (addendum status), `docs/product-context.md:38-40` (terms "katalog izin aplikasi", "manifest"; DRP keys as data, A-7), `docs/integration/sso.md` (manifest file for satellite developers), `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (3 catalog requests) | `module-documentation` | – | `bun scripts/check-parity.ts --strict`; `bun run --cwd apps/api postman:validate`; statuses `implemented`; committed before the CODE branch review | T11, T16 |
+| T18 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; CODE branch review loop (cap 5); next QA (Mikael). ARC stops | T17 |
+| T19 | qa | QA | black box | `docs/qa/2026-11-20-sso-multi-app.md` → Black box | `backend-testing`, `frontend-testing` | – | One BB case per AC9b, AC25, AC36, AC37–AC55 (README QA scope) with negative, boundary, and permission cases, plus the loading, error, and empty states of `ui.md` (L192); DRP regression: AC23, AC24, AC34, AC35 on the migrated catalog; browser only after the user says yes | T18 |
+| T20 | qa | QA | white box | same file → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR6, BR18, BR21–BR30 with `path:line` and its test; security evidence files PASS; CODE branch review `APPROVED` | T18 |
+| T21 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA` | T19, T20 |
+| T22 | qa | QA | hand-off | same file → Sign-off | none (hand-off) | – | Sign-off (solo: the user signs the black box part at the end stop); `branch-finish`; finish = stop before push | T21 |
+
+T1 is the contract lock (one commit). T6 depends only on T3 because T1 already wrote the BR6
+behavior; T6 adds BR23 and the tests.
+
+Notes (decisions a skill template cannot show):
+- N1 (apply, BR26, BR28, D14): one transaction: `takeLock(tx, RBAC_GRANT)` (`apps/api/src/lib/rbac/locks.ts`,
+  as `role.service.ts:163`) → `SELECT … FROM integration_clients WHERE code = … FOR UPDATE` →
+  compare `sso_catalog_version` (409) → one query for the absent keys that any `roles.permissions`
+  holds (`permissions && <absent keys>`, no query per key) → insert added, retire held, delete
+  unheld (and every retired key no Jabatan holds), clear `retired_at` of listed keys, update
+  changed → version + 1, `sso_catalog_updated_at` → activity log row with the counts after the
+  commit (only when changed). The preview runs the same diff without the lock and returns the
+  version it read.
+- N2 (claim, BR18): one indexed read per token: the active catalog keys of the audience client
+  that the Jabatan holds. No registry filter.
+- N3 (Jabatan save, BR29): inside the existing transaction, after `RBAC_GRANT`: static keys pass
+  by `isValidPermissionKey`; for the rest, one query of the client access keys and one of the
+  catalog rows by key. A retired key passes only when the current row already holds it.
+- N4 (migration, A-8, BR30): folder 1 runs a `DO` block that raises an exception naming the
+  codes when two clients hold `sso:drp:access`, then creates the unique index, the table, the
+  columns, and the CHECK. Folder 2 inserts the 8 `drp:*` rows (key, description, group, level,
+  `depends_on` copied from `permissions.ts:198-206`, `permission-levels.ts:187-195`,
+  `permission-dependencies.ts:163-171` at the contract commit) for the client with
+  `sso:drp:access`, when one exists. It writes no `roles` row. Rollout: run the A-8 query of
+  `data.md` on production before `migrate deploy`; the production database is never reset.
+- N5 (file, Q34, `file-upload`): the browser reads the file with `file.text()`, refuses a file
+  over 512 KiB or a non-JSON text, and sends the parsed object as JSON. ERP stores no file and
+  uses no S3. The backend side of `file-upload` does not apply: the API receives a JSON body.
+- N6 (BR19): static keys can no longer carry a satellite prefix, so the arch test asserts that
+  the static registry has no `drp:` key and no `sso:*:access` key, and that `requirePerm` and
+  `requireAnyPerm` still take only `PermissionKey` values.
+- N7 (DRP repo): no change on the release day (BR30). The DRP script that writes its manifest
+  file is a separate DRP change (A-4); `docs/integration/sso.md` documents the format.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract (T1) | `claude:sonnet` (Main executor) | `feature/sso-multi-app` | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `apps/api/src/test/setup.ts`, `apps/api/src/test/migration/sso-catalog.migration.test.ts`, `packages/shared/src/integration/client/`, `packages/shared/src/rbac/permission/`, `packages/shared/src/rbac/satellite.ts`, `satellite.test.ts`, `packages/shared/src/index.ts`; caller fixes only: `apps/api/src/modules/application/integration-client/integration-client.service.ts`, `apps/web/src/features/integration-client/components/sso-settings-dialog.tsx`, `apps/web/src/features/integration-client/integration-client-form.schema.ts`, `apps/web/src/test/integration-client/integration-client.sso.form.test.ts`, `sso-settings-dialog.test.tsx` (no route, flow §6.2) | every other path |
+| be (T4–T9) | `claude:sonnet` (Main executor, solo) | `feature/sso-multi-app-be` from the contract SHA | `apps/api/src/modules/application/integration-client/`, `apps/api/src/modules/oidc/token/`, `apps/api/src/modules/application/rbac/permission/`, `apps/api/src/modules/application/rbac/role/role.service.ts`, `apps/api/src/test/integration-client/`, `apps/api/src/test/oidc/`, `apps/api/src/test/me/sso/`, `apps/api/src/test/rbac/`, `apps/api/src/test/arch/satellite-permission.arch.test.ts`; after the lock (solo): `packages/shared/src/rbac/`, `packages/shared/src/integration/client/client.schema.ts` | `apps/web/`, `docs/` |
+| fe (T12–T14) | `claude:sonnet` | `feature/sso-multi-app-fe` from the contract SHA | `apps/web/src/features/integration-client/`, `apps/web/src/app/(application)/integration-client/`, `apps/web/src/features/rbac/`, `apps/web/src/test/integration-client/`, `apps/web/src/test/rbac/`; frontend wiring (§6.3): `apps/web/src/features/rbac/permission/permission-scopes.ts` | `apps/api/`, `packages/`, `docs/` |
+| docs (T17–T18) | this session (orchestrator) | `feature/sso-multi-app`, after both merges | `docs/`, the Postman collection, the ledger | `apps/*/src/`, `packages/` |
+| qa (T19–T22) | QA holder session | `feature/sso-multi-app`, after T18 | `docs/qa/2026-11-20-sso-multi-app.md`, its review records, the ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca`
+- Orchestrator: `claude:claude-opus-5-5` (this session)
+- Doc author: `claude:claude-opus-5-5`
+- Doc reviewer: `codex:gpt-6-luna`, effort high
+- Main executor (contract and be): `claude:sonnet` (user, start-feature step 4, 2026-11-20)
+- Parallel executors: `be = claude:sonnet (Main executor, solo); fe = claude:sonnet` (user, 2026-11-20)
+- Code reviewer: `codex:gpt-6-luna`, effort high
+- Review cap: 5 per stage (Full)
+- Cost cap per Claude worker launch: USD 15 (`--max-budget-usd`)
+- Finish: stop before push
+- GitHub tracking: yes
+- Team mode: solo
+- Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael
+- QA report: `docs/qa/2026-11-20-sso-multi-app.md` (README QA scope, change 2026-11-20: AC9b, AC25, AC36, AC37–AC55; BR6, BR18, BR21–BR30)
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+
+## GitHub
+
+Filled by `github-tracking` after the approval.
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: `PENDING`
+
+## Ledger
+
+| Date | Stage | Task | Agent:model | Exit | Evidence |
+|---|---|---|---|---|---|
+| 2026-11-20 | self-review SA | – | claude:claude-opus-5-5 | pass: every BR22–BR30 has an AC (AC37–AC55); rejecting rules have negative ACs (AC37, AC39–AC42, AC45); every `ui.md` element names its source | `docs/modules/sso/README.md`, `ui.md` at `a0dd4d2f5`, `f650ce5ab` |
+| 2026-11-20 | review-DESIGN | r1 | codex:gpt-6-luna high | REVISE @f650ce5ab, 1 high + 3 medium | docs/reviews/2026-11-20-sso-multi-app-design-r1.md |
+| 2026-11-20 | review-DESIGN | r2 | codex:gpt-6-luna high | REVISE @22cf33dd9, 1 high (outside delta) | docs/reviews/2026-11-20-sso-multi-app-design-r2.md |
+| 2026-11-20 | review-DESIGN | r3 | codex:gpt-6-luna high | APPROVED @755b946bd, 0 open | docs/reviews/2026-11-20-sso-multi-app-design-r3.md |
+| 2026-11-20 | self-review ARC | T2 | claude:claude-opus-5-5 | pass: BR6, BR18, BR21–BR30 and AC9b, AC25, AC36, AC37–AC55 each map to T1, T4–T9, T12–T14, or T19; the 3 catalog endpoints have consumers (`ui.md` part "Katalog izin aplikasi", Upload dialog); registry consumers grepped (L200) | this plan |
