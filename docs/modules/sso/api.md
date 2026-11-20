@@ -126,7 +126,7 @@ ERP posts `logout_token` (form field, RFC: OIDC Back-Channel Logout 1.0 §2.5) t
 | 400 (token) | `unsupported_grant_type` | Any grant other than `authorization_code` | implemented |
 | 409 | `CONFLICT` | A third active SSO secret | implemented |
 | 422 | `VALIDATION_ERROR` | SSO settings: a non-HTTPS URI outside development, or more than 5 redirect URIs (AC9b); since 2026-11-20 also a client code that equals a static ERP key prefix (BR23, AC37) | implemented |
-| 422 | `VALIDATION_ERROR` | Catalog preview or apply: a manifest check fails; `details` lists each key and its reason (BR24, BR25; AC39, AC40, AC42) | implemented |
+| 422 | `VALIDATION_ERROR` | Catalog preview or apply: a manifest check fails; `details` lists each key and its reason (BR24, BR25; AC39, AC40, AC42); or the stored catalog would exceed 1000 rows, and `details` lists the retired keys that Jabatan still hold (BR25, AC56) | implemented |
 | 409 | `CONFLICT` | Catalog apply: `catalog_version` differs from the stored one (another upload ran after the preview) (BR28, AC48) | implemented |
 | 413 | `PAYLOAD_TOO_LARGE` | Catalog preview or apply: body over 512 KiB (AB16) | implemented |
 | 404 | `NOT_FOUND` | Catalog routes: unknown client, or a client without an access key (A-1) | implemented |
