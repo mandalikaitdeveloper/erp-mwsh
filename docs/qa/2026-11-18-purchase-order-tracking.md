@@ -2,7 +2,7 @@
 
 Date: 2026-11-19 · Branch: `feature/purchase-order-tracking` · Plan: [2026-11-18-purchase-order-tracking](../plans/2026-11-18-purchase-order-tracking.md)
 Modules: [purchase/tracking](../modules/purchase/tracking/README.md)
-Head commit: `1cb69347c` · Team mode: solo · QA holder: Mikael Aditya N (agent: claude-opus-5-5)
+Head commit: `1bee86c6c` · Team mode: solo · QA holder: Mikael Aditya N (agent: claude-opus-5-5)
 Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 
 ## Environment
@@ -146,7 +146,7 @@ CODE review, integrated branch: Codex CLI `gpt-6-luna` high, round 1 on `6052f8e
 | Q2 | medium | Security review (fe), CODE review | No FE CODE review after r7 (REVISE) is recorded, and the integrated branch review (branch r1) has not run | FE, QA | fixed: FE r20 and branch r1 APPROVED at `6052f8ef0` |
 | Q3 | low | WB33 (AB3) | The AB3 test lowers the ordered quantity with a direct database update, not through the real PO amendment flow. The code path (net and excess computed on read) is proven, but the integration with the amendment service is not. Cover it in black box or add a test | BE | closed by BB51 (2026-11-20): the real amendment flow kept shipped 800, set excess 200 and flagged `EXCESS_SHIPPED` |
 | Q4 | low | Security review (fe) | Accepted risk: a direct URL `?search=1e3` becomes a number in router parsing. Ordinary PO numbers work | FE | fixed in `11e036b8e` (user chose fix; branch r3 APPROVED) |
-| Q5 | low | Environment | Gate result for the final commit is pending. No WB row is final until the gate and the test suites are green | QA | open |
+| Q5 | low | Environment | Gate result for the final commit is pending. No WB row is final until the gate and the test suites are green | QA | closed: final gate on `1bee86c6c` green except 4 forecast baseline timeouts that pass alone (plan ledger) |
 | Q6 | low | BB50 (ui.md) | On a list load failure after a search change, the route boundary shows "Gagal memuat Pelacakan PO" instead of the ui.md list text "Daftar PO gagal dimuat". After "Coba lagi" the list loads, but the typed search is dropped (no `search` in the URL). Error and retry work, so BB50 passes. Align the wording or ui.md, and keep the search on retry | FE | fixed in `d29a06ceb`, verified by BB50 (rerun 2026-11-20) |
 | Q7 | low | BB38 (first run) | A cancelled PO showed all shipped quantity as excess ("Lebih 1.000 PCS"), because net ordered becomes 0 | BE | fixed in `39528d7b7`, verified by BB52 |
 
