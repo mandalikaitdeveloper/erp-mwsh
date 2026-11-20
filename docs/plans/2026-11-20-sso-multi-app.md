@@ -167,4 +167,7 @@ Filled by `github-tracking` after the approval.
 | 2026-11-20 | be | T4–T8 | claude:sonnet (orca, ctx_9ffa6c8d6654) | checkpoint @806bd37cf (T4 1f2684178, T5 d8d6b7781 + f36f672da, T6 1846469d0, T7 0c235e56b, T8 34e2843e5): API gate 0; 507 tests pass (integration-client, oidc, me/sso, rbac); parity 0 | commits |
 | 2026-11-20 | security | T10 | claude:sonnet | OPEN @806bd37cf: 5 should-fix. F1 accepted (fix in continuation); F2 rejected (BR14 design, outbox J02 out of scope); F3 accepted → T9 (shared schema refuses control characters in description and group, N9); F4, F5 accepted as low risk, no change | docs/reviews/2026-11-20-sso-multi-app-be-security.md (be branch) |
 | 2026-11-20 | launch | be continuation | claude:sonnet (orca, ctx_d6c87253bc38) | running | /tmp/sso-multi-app/spec-be-cont.txt |
+| 2026-11-20 | be | continuation | claude:sonnet (orca, ctx_d6c87253bc38) | succeeded @f2985e193 (fix 7de70f613: preview on one RepeatableRead snapshot, race test RED → GREEN; evidence f2985e193 Status PASS); API gate 0; 508 tests pass; parity 0. Orchestrator reran sso-catalog race + service + token tests → 51 pass; transcript scan clean | commits |
+| 2026-11-20 | self-review BE | T10 | claude:sonnet | pass: security checklist, AB11–AB17 mapped to tests, F1 fixed, F2 rejected, F3 → T9, F4 F5 low | docs/reviews/2026-11-20-sso-multi-app-be-security.md (be branch) |
+| 2026-11-20 | launch | review-CODE be r1 | codex:gpt-6-luna high (cli read-only, 3 slices) | running @f2985e193 | /tmp/sso-multi-app/code-be-{A,B,C}-r1.spec |
 
