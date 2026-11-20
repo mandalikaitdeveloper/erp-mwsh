@@ -11,7 +11,7 @@ export const getCatalogHandler = async (c: Context) => {
     return sendSuccess(c, await ssoCatalogService.getSsoCatalog(code), 200);
 };
 
-export const previewCatalogHandler = async (c: Context) => {
+export const previewHandler = async (c: Context) => {
     const { code } = getValidated<ParamIntegrationClientDTO>(c, "param");
     const manifest = getValidated<SsoCatalogManifestDTO>(c, "json");
     return sendSuccess(c, await ssoCatalogService.previewSsoCatalog(code, manifest), 200);

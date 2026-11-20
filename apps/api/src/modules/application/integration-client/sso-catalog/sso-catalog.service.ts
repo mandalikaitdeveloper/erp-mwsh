@@ -127,7 +127,7 @@ async function updateEntries(tx: Prisma.TransactionClient, clientId: string, ent
     await tx.$executeRaw`
         UPDATE integration_sso_permissions AS p
         SET description = x.description, group_label = x.group_label, level = x.level,
-            depends_on = ARRAY(SELECT jsonb_array_elements_text(x.depends_on)), retired_at = NULL, updated_at = now()
+            depends_on = ARRAY(SELECT jsonb_array_elements_text(x.depends_on)), retired_at = NULL, updated_at = NOW() AT TIME ZONE 'UTC'
         FROM jsonb_to_recordset(${payload}::jsonb) AS x(key text, description text, group_label text, level text, depends_on jsonb)
         WHERE p.client_id = ${clientId} AND p.key = x.key`;
 }
