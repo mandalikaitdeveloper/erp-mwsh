@@ -111,26 +111,11 @@ Do not create a new branch.
 **Step 2B — On `main` or on another branch:** stop and create the branch first.
 
 - If another agent session works in this checkout, do not switch its branch. Create a separate
-  worktree (`docs/ai-development-flow.md` §6.1 and §6.4):
+  worktree (`docs/ai-development-flow.md` §6.1 and §6.4), then run the worktree setup below:
 
   ```bash
   git worktree add ../ERP-FLAMBOYAN-<short-name> -b <prefix>/<short-name> main
   ```
-
-  A new worktree has no `apps/api/.env` and no `apps/api/.env.test` (both are gitignored).
-  Copy them from the main checkout before the first backend command. Then:
-  1. Point `.env` `DATABASE_URL` at a development database for this worktree, for example
-     `flamboyan_<short-name>` (`createdb` asks). Never leave it on your own development
-     database: the Prisma CLI reads only `.env` (`apps/api/prisma.config.ts:3`).
-  2. Point `.env.test` `DATABASE_URL` at a `_test` database for this worktree, and set its own
-     `REDIS_DB`. The two `DATABASE_URL` values must differ:
-     `apps/api/src/test/test-environment.ts:18-24` refuses equal targets.
-  3. Run `bunx prisma generate` in `apps/api` before the first type check [Likely].
-  4. Migrate both worktree databases from `apps/api`: `env DATABASE_URL=<dev url> bunx prisma migrate deploy`,
-     then the same with the test URL. Do not use `bun run test:setup` here: it always targets
-     `flamboyan_test`, the main checkout's test database (L091).
-
-  Steps and reasons: `orchestrator` O5 "Worktree environment", flow §6.4.
 
 - Otherwise, update `main` and branch from it:
 
@@ -144,7 +129,34 @@ Do not create a new branch.
 
 Orca creates its own worktrees under `~/orca/workspaces/ERP-FLAMBOYAN/` with branches named
 `<user>/<name>`. That name has no §2.0 prefix. For a job branch, create the worktree with
-`git worktree add` as above, or rename the Orca branch to a §2.0 name before the first commit.
+`git worktree add` as above, or rename the Orca branch before the first commit:
+`git branch -m <prefix>/<short-name>`. Then run the worktree setup below. A rename does not
+make the worktree ready.
+
+**Worktree setup.** Run it in every new worktree: one from `git worktree add` and one from Orca.
+A `docs` job that runs no build and no tests skips it. A new worktree has no `apps/api/.env`,
+no `apps/api/.env.test`, and no `apps/api/dist/` (all gitignored).
+
+1. Run `bun install` when `node_modules/` is missing. Orca worktrees already have it.
+2. Before the first backend test or migration, copy `apps/api/.env` and
+   `apps/api/.env.test` from the main checkout. Then:
+   1. Point `.env` `DATABASE_URL` at a development database for this worktree, for example
+      `flamboyan_<short-name>` (`createdb` asks). Never leave it on your own development
+      database: the Prisma CLI reads only `.env` (`apps/api/prisma.config.ts:3`).
+   2. Point `.env.test` `DATABASE_URL` at a `_test` database for this worktree, and set its own
+      `REDIS_DB`. The two `DATABASE_URL` values must differ:
+      `apps/api/src/test/test-environment.ts:18-24` refuses equal targets.
+   3. Migrate both worktree databases from `apps/api`: `env DATABASE_URL=<dev url> bunx prisma migrate deploy`,
+      then the same with the test URL. Do not use `bun run test:setup` here: it always targets
+      `flamboyan_test`, the main checkout's test database (L091).
+3. Run `bunx prisma generate` in `apps/api` before the first type check. It needs no `.env`.
+   Without it, `tsc` reports `TS2305` on `@prisma/client`.
+4. Run `bun run --cwd apps/api build` before the first web typecheck, and again after an API
+   route change. `bun run --cwd apps/web gate` skips the Turbo `^build` step; without
+   `apps/api/dist/rpc.d.ts` it reports false errors in `apps/api/src/` (L024).
+
+Steps and reasons: `orchestrator` O5 "Worktree environment", flow §6.4,
+`orchestrator/references/transports.md` → "Web typecheck needs the API declarations".
 
 **Step 3 — Confirm the branch to the user:**
 

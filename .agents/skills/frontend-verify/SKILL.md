@@ -36,6 +36,8 @@ bun run check:parity                     # Prisma enums ↔ @erp/shared, BE ↔ 
 # 1. Conventions, architecture, types. `check` = check:conventions (ts-morph F001-F008, FS1)
 #    + check:arch (Vitest + archunit: FL1-FL3, FN1, F005 contract, palette DS-C01/C03/C04/T01)
 #    + typecheck (tsc --noEmit).
+#    A direct --cwd apps/web run skips the Turbo ^build step. In a fresh worktree, first run
+#    `bun run --cwd apps/api build`; without apps/api/dist/rpc.d.ts tsc reports false errors (L024).
 NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web check   # check includes tsc; the heap stops the OOM
 
 # 2. Lint — apps/web has no ESLint or Prettier. Step 1 and review cover the lint-type rules.
