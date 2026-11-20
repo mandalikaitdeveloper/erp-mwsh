@@ -135,10 +135,16 @@ keeps its present props to `IncomingCreateDialog`, so `fe` does not edit it.
 - Team mode: `solo`
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `docs/qa/2026-11-20-arrival-sj-document.md` (black box AC1–AC15, white box BR1–BR9)
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3 creates `flamboyan_arrival_sj_contract`, `flamboyan_arrival_sj_contract_test`, `flamboyan_arrival_sj_be`, `flamboyan_arrival_sj_be_test`; `fe` runs Vitest only)
+- Contract SHA: `9fb78626f2e716ad295e83de4092a14813146f74`
+- Fork SHA (track worktrees start here): `9fb78626f2e716ad295e83de4092a14813146f74`
+- Base commit: `ee56c6dbd` (merge base with `main`); approval commit `82f050c2b`
+- Environment per track (all local, host `127.0.0.1:5432`; the main checkout `.env` points at a remote database and is never used here):
+
+  | Owner | Worktree | Development database | Test database | `REDIS_DB` (dev / test) | Command scope |
+  |---|---|---|---|---|---|
+  | contract | this worktree | `flamboyan_arrival_sj_contract` | `flamboyan_arrival_sj_contract_test` | 4 / 5 | T4; the orchestrator reuses this slot for the O7 baseline |
+  | be | `../ERP-FLAMBOYAN-arrival-sj-be` | `flamboyan_arrival_sj_be` | `flamboyan_arrival_sj_be_test` | 6 / 8 | T7, T24, T8, T9 |
+  | fe | `../ERP-FLAMBOYAN-arrival-sj-fe` | none | none | none | T12–T15 (Vitest only; no dev server) |
 
 ## Ledger
 
@@ -153,3 +159,8 @@ keeps its present props to `IncomingCreateDialog`, so `fe` does not edit it.
 | review-PLAN | 2 | codex:gpt-6-luna (high) | 4f366bfcf | `codex exec -s read-only` | APPROVED, 0 open | `docs/reviews/2026-11-20-arrival-sj-document-plan-r2.md` |
 | self-review ARC | – | claude:fable | a41d4047f → this commit | `feature-plan` checklist | pass | Every task has Owner, skill, rules, Verification; no two tracks share a path; every AC and BR maps to a task (table above); each of the 4 touched endpoints has a consumer in `ui.md` |
 | launch | start bundle | user | b14878add → this commit | start bundle: docs + plan approved, mode 1, A5 and A6 confirmed | approved | this plan → Execution Context |
+| launch | O3 probe | claude:sonnet (Orca 1.4.266, Claude 2.1.329) | 82f050c2b → a7ba68ee3 (throwaway branch `chore/probe-arrival-sj`, removed) | `orca orchestration worker-start --agent claude --model sonnet`, dispatch `ctx_cfd4a52acebc` | pass | Both commits, `bun --version` 1.3.14, `pg_isready` 0, `redis-cli ping` 0, `worker_done` received |
+| task | T4 phase A | claude:sonnet | 82f050c2b → uncommitted | dispatch `ctx_c4090bd2cfb0`; `bunx prisma validate` | 0 | 9 added lines in `schema.prisma`. Spec breach: one `git checkout schema.prisma` in a chained command (approved in the worker terminal); it undid the worker's own `prisma format` only |
+| task | T4 migration | claude:fable (orchestrator) | – | `env DATABASE_URL=<contract dev> bunx prisma migrate dev --create-only --name qc_arrival_sj_document` | 0 | `20261120140043_qc_arrival_sj_document`, not applied by this command |
+| task | T4 phase B | claude:sonnet | 82f050c2b → 9fb78626f | dispatch `ctx_7756ca91c674`; `test:migration` 275 pass; shared gate 1579 pass; `check:parity` 0 error; API build; API and web `typecheck:heap` 0 errors | 0 | Orchestrator checks: commit holds the 9 planned files only; `cd packages/shared && bun test src/qc` 55 pass; migration checksum `338b1a2d…` equal in file, contract dev, and contract test databases. Spec breach: one piped test command |
+| launch | O5 worktrees | claude:fable (orchestrator) | 9fb78626f | `git worktree add` for `-be` and `-fe`; `bun install --frozen-lockfile`; be: `migrate deploy` on both be databases; both: `prisma generate`, `bun run --cwd apps/api build` | 0 | `apps/api/dist/rpc.d.ts` present in both; `REDIS_DB` 6 and 8 at `dbsize` 0 |
