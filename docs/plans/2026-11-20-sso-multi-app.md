@@ -111,7 +111,7 @@ Notes (decisions a skill template cannot show):
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; start bundle approved by the user 2026-11-20)
 - Transport: `orca`
 - Orchestrator: `claude:claude-opus-5-5` (this session)
 - Doc author: `claude:claude-opus-5-5`
@@ -150,3 +150,4 @@ Filled by `github-tracking` after the approval.
 | 2026-11-20 | self-review ARC | T2 | claude:claude-opus-5-5 | pass: BR6, BR18, BR21–BR30 and AC9b, AC25, AC36, AC37–AC55 each map to T1, T4–T9, T12–T14, or T19; the 3 catalog endpoints have consumers (`ui.md` part "Katalog izin aplikasi", Upload dialog); registry consumers grepped (L200) | this plan |
 | 2026-11-20 | review-PLAN | r1 | codex:gpt-6-luna high | REVISE @361fa2f4b, 3 medium | docs/reviews/2026-11-20-sso-multi-app-plan-r1.md |
 | 2026-11-20 | review-PLAN | r2 | codex:gpt-6-luna high | APPROVED @5739f452e, 0 open | docs/reviews/2026-11-20-sso-multi-app-plan-r2.md |
+| 2026-11-20 | start bundle | – | user | approved: module docs at 755b946bd + plan at 9a8f3a404; mode 1 | this plan |

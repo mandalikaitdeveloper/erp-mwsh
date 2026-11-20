@@ -1,6 +1,6 @@
 # SSO — ERP as identity provider for satellite apps
 
-Status: implemented ([2026-11-16-erp-sso-provider](../../plans/2026-11-16-erp-sso-provider.md), branch `feature/erp-sso-provider`; satellite permissions and RP-Initiated Logout: [2026-11-17-sso-satellite-permissions](../../plans/2026-11-17-sso-satellite-permissions.md), branch `feature/sso-satellite-permissions`); per-app permission catalog: discovery (branch `feature/sso-multi-app`, Full)
+Status: implemented ([2026-11-16-erp-sso-provider](../../plans/2026-11-16-erp-sso-provider.md), branch `feature/erp-sso-provider`; satellite permissions and RP-Initiated Logout: [2026-11-17-sso-satellite-permissions](../../plans/2026-11-17-sso-satellite-permissions.md), branch `feature/sso-satellite-permissions`); per-app permission catalog: planned ([2026-11-20-sso-multi-app](../../plans/2026-11-20-sso-multi-app.md), branch `feature/sso-multi-app`, Full)
 Owner modules: backend `apps/api/src/modules/application/me/sso/` (self-service),
 `apps/api/src/modules/oidc/` (protocol), `apps/api/src/modules/application/integration-client/`
 (extended); contract `packages/shared/src/me/sso/`, `packages/shared/src/integration/client/`;
@@ -8,7 +8,7 @@ frontend `apps/web/src/features/me/sso/`, `apps/web/src/features/integration-cli
 Base path: `/api/app/me/sso`, `/api/oidc`, `/api/app/integration-clients/:code/sso`
 Decision record: [`0006-erp-oidc-provider`](../../architecture/0006-erp-oidc-provider.md)
 Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md)
-Plans: [2026-11-16-erp-sso-provider](../../plans/2026-11-16-erp-sso-provider.md)
+Plans: [2026-11-16-erp-sso-provider](../../plans/2026-11-16-erp-sso-provider.md), [2026-11-20-sso-multi-app](../../plans/2026-11-20-sso-multi-app.md)
 
 ## Purpose
 
