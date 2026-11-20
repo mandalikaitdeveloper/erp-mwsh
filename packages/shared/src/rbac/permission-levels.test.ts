@@ -86,3 +86,12 @@ describe("drp outlet read level", () => {
         expect(PERMISSION_LEVEL_OVERRIDES["drp:outlet:read"]).toBeUndefined();
     });
 });
+
+describe("drp FG grouping read level", () => {
+    test("is view by the default rule, with no override", () => {
+        expect(permissionLevel("drp:fg-grouping:read")).toBe("view");
+        expect(defaultPermissionLevel("drp:fg-grouping:read")).toBe("view");
+        expect(PERMISSION_LEVELS["drp:fg-grouping:read"]).toBe("view");
+        expect(PERMISSION_LEVEL_OVERRIDES["drp:fg-grouping:read"]).toBeUndefined();
+    });
+});

@@ -7,6 +7,7 @@ export const ENDPOINT_PURPOSE: Record<string, string> = {
     listCatalogFinishedGoodsFilterOptions: "Pilihan filter untuk daftar produk jadi per halaman: kategori, ukuran, status, dan gender.",
     listCatalogOutlets: "Daftar outlet/toko: kode, nama, tipe, alamat, koordinat.",
     listWarehouses: "Daftar gudang per halaman: slug, nama, tipe, alamat, koordinat. Filter dengan tipe, atau cari menurut nama.",
+    listForecastGroups: "Daftar grup forecast per halaman, lengkap dengan FG anggotanya (kode, nama, role, status). Urutan mengikuti penjualan bulan lalu. Cari menurut nama grup, kode FG, atau nama FG.",
     getWarehouse: "Satu gudang menurut slug, termasuk outlet yang dipasok gudang itu.",
     listOutlets: "Daftar outlet aktif per halaman dengan filter, termasuk gudang aktif yang memasok tiap outlet.",
     getOutlet: "Satu outlet aktif menurut code, termasuk gudang aktif yang memasoknya.",

@@ -8,8 +8,8 @@ describe("integration API docs model (from docs/integration/openapi.v1.json)", (
     test("lists the catalog and outlet stock endpoints under the documented server path and bearer format", () => {
         expect(integrationApiDoc.serverPath).toBe("/api/integration/v1");
         expect(integrationApiDoc.bearerFormat).toBe("erp_<prefix>_<secret>");
-        // The purchase order, warehouse, and outlet endpoints have their own tests in integration-docs.panel.test.tsx (plan N4).
-        expect(integrationApiDoc.endpoints.filter((e) => e.tag !== "purchase-order" && e.tag !== "warehouse" && e.tag !== "outlet").map((e) => [e.method, e.path, e.operationId, e.tag, e.itemSchema])).toEqual([
+        // The purchase order, warehouse, forecast group, and outlet read endpoints have their own tests in integration-docs.panel.test.tsx (plan N4).
+        expect(integrationApiDoc.endpoints.filter((e) => e.tag !== "purchase-order" && e.tag !== "warehouse" && e.tag !== "forecast-group" && e.tag !== "outlet").map((e) => [e.method, e.path, e.operationId, e.tag, e.itemSchema])).toEqual([
             ["GET", "/catalog/finished-goods", "listCatalogFinishedGoods", "catalog", "IntegrationFG"],
             ["GET", "/catalog/finished-goods/page", "listCatalogFinishedGoodsPage", "catalog", "IntegrationFGPageRow"],
             ["GET", "/catalog/finished-goods/filter-options", "listCatalogFinishedGoodsFilterOptions", "catalog", "IntegrationFGFilterOptions"],
