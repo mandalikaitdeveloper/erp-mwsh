@@ -4,7 +4,7 @@ Skill: backend-security-review
 Scope: apps/api (T2, commit 1ff83ceaf)
 Findings: none
 Remediation: not needed
-Re-review: PENDING
+Re-review: `bun run check:security -- --base d12bbc2e3df18189043d303e2bfe5b837cc81be0 --head HEAD` → `security-quality: PASS (28 changed files, 2 security scope(s))`, exit 0
 Status: PASS
 
 ## Backend Security Review — unused code removal (#373)
