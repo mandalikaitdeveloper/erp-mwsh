@@ -51,6 +51,7 @@ Modules: `-` (shared UI component `apps/web/src/components/ui/form/`), issue #36
 | typecheck | T1 | claude:sonnet | 5f3803608 → a82708845 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web typecheck` | 0 | 0 TS errors (after `prisma generate` in apps/api; first run exit 2 from missing Prisma client, all errors in ../api) |
 | security | T1 | claude:opus-5.5 | d1c6c63d5 → 968958bcc | `bun run check:security -- --base e5ddfc277 --head HEAD` | 0 | `security-quality: PASS (4 changed files, 1 security scope(s))`; [evidence](../reviews/2026-11-20-combobox-option-case-fe-security.md) |
 | reviewer probe | – | codex:gpt-6-luna | – | `codex exec -s read-only` (transports.md §4 reviewer probe, Codex 0.169.0) | 0 | both writes refused, no file left |
+| CODE r1 | – | codex:gpt-6-luna | 00940a33f | `codex exec -s read-only -m gpt-6-luna -c model_reasoning_effort=medium` | 0 | APPROVED, no findings; [record](../reviews/2026-11-20-combobox-option-case-code-branch-r1.md) |
 
 ## Record
 
@@ -60,9 +61,9 @@ Fix: Removed the class (a82708845).
 Test: `EnhancedCreatableCombobox > shows each option in the case of its source label` — failed before (RED row), passes after (GREEN row).
 Verification: affected UI tests 74 files / 801 tests pass; web typecheck exit 0; final security scan `security-quality: PASS (4 changed files, 1 security scope(s))`. The full gate follows in `branch-finish` §2.
 Security: none — checked: authorization, tokens and storage, rendering (no `dangerouslySetInnerHTML`), integrity; one CSS class removed, no request change.
-Review: PENDING
+Review: docs/reviews/2026-11-20-combobox-option-case-code-branch-r1.md — APPROVED at 00940a33f (codex:gpt-6-luna medium, round 1, no findings)
 Related risks: none found; the five callers build labels from stored names or `formatProductSize`, and their tests match option names case-insensitive.
 
 QA report: n/a — solo mode
 
-Lessons: PENDING
+Lessons: none — the incidents of this run (fresh-worktree typecheck without a Prisma client, BSD `sed`, no `timeout` on macOS) are covered by L024, L008/L110, and L043; `lessons.ts check`: ok
