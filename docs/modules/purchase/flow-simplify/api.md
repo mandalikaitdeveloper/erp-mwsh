@@ -10,7 +10,8 @@ Status: implemented. Paths are relative to `/api/app`. See [screen elements](ui.
 | GET /purchase/po/lines | Existing per-item list with exact lifecycle status. | Category PO read | Main PO list, per-item view | Reuse |
 | GET /purchase/po/deleted-drafts and /purchase/po/deleted-drafts/{id} | Existing draft history and entry detail. | Category PO read | Draft history | Reuse |
 | GET /purchase/po/{slug} | Existing detail DTO, completeness and QC coverage. | Category PO read | Detail and draft wizard | Reuse |
-| GET /purchase/po/candidates/ready | New paged query. Optional category, year and month, and material search. Default page 1 and take 25. Cap take at 100. Default to the current ERP business month. Scope before counting or paging. Return category in the page envelope rows. | Category PO read | None in the web app since 2026-11-20 (the “WO Siap Dibeli” section is removed; a follow-up issue decides removal of the endpoint) | Implemented |
+| GET /purchase/po/candidates/{bucket} | Existing per-category candidate list: DRAFT and APPROVED WOs with remaining quantity, filtered by WO status and search (AC36). | Category PO read | Kebutuhan dari WO | Reuse |
+| GET /purchase/po/candidates/ready | Removed (BR23, AC35). The route and its three shared schemas are deleted. A request returns the standard 404 `NOT_FOUND`. No other caller exists (Q18). | – | None since 2026-11-20 | Planned removal ([plan](../../../plans/2026-11-20-purchase-ready-wo-endpoint-removal.md)) |
 | GET /purchase/po/candidates/{bucket}/{rm_slug}/suppliers | Existing comparison and merge information. | Category PO read | Supplier selection | Reuse |
 | POST /purchase/po/candidates/{bucket}/{rm_slug}/add-to-draft | Existing WO allocation and idempotency. Return the persisted draft. | Category PO write | WO draft entry | Reuse |
 | POST /purchase/po | Existing draft create and idempotency. | Category PO write | Manual wizard | Reuse |
@@ -50,5 +51,6 @@ Retained supporting routes are linked from the [existing Purchase API](../api.md
 - Return 409 `STALE_PURCHASE_APPROVAL_POLICY_REVISION` for a stale or missing policy revision after the runtime change. Preserve the draft and refetch the policy. Keep existing permissions, completeness checks, and version errors.
 - Return 409 on settings revision conflict. Reload current policy before retry. Keep the entered reason for review. Require a trimmed reason of at most 500 characters. Reject a blank reason before writing.
 - Enable `PURCHASE_PO_APPROVAL_POLICY_WRITES_ENABLED` after all API instances and the web client support policy revisions. The default is off. Policy writes receive 503 while the gate is off. Reload older web tabs after a policy conflict.
-- Keep the existing candidate endpoints and payloads for Forecast, approvals, and print. The ready-only view filters approved, eligible WOs before counting and paging. Order by material name, stable material identifier, then WO ID.
+- Keep the existing candidate endpoints and payloads for Forecast, approvals, and print. The per-category candidate list is the only WO list of Purchase (BR23).
+- Release the web and the API together. A browser tab with the pre-`0f759e9d8` page shows an error in its WO section until reload (Q19).
 - The open and all scopes are opt-in. Requests with omitted scope keep their prior results. Supplier search uses a bounded indexed query and the existing category scope.

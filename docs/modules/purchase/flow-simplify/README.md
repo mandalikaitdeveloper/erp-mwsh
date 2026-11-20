@@ -160,6 +160,7 @@ QA scope: cover the 29 Purchase examples and 17 Purchase rules. Use deferred QC 
 | D11, D14 | Keep a singleton approval override. Serialize submissions and setting changes before reading policy. |
 | S05, S14 | Use assignable RBAC for settings. Keep category permissions and the approval hierarchy. |
 | H06, S11 | Preserve the legacy settings response and existing idempotent submit replays. Require policy revision after activation. |
+| H06 | Remove `GET /purchase/po/candidates/ready` and its shared schemas in one release with the web. The only client moved first (`0f759e9d8`); an old client gets 404 (Q18, Q19). |
 
 ## Abuse cases
 
