@@ -71,6 +71,11 @@ its hand-off.
 | verify | T2 | claude:sonnet | 1ff83ceaf | `bun scripts/check-parity.ts --strict` | 0 | 0 error |
 | security | T2 | claude:sonnet | 1ff83ceaf → 3a03e3ebf | `bun run check:security -- --base d12bbc2e3 --head HEAD` (run twice) | 0 / 0 | `docs/reviews/2026-11-20-po-editor-split-be-security.md`; PASS (28 changed files, 2 security scope(s)) both runs |
 | self-review BE | T2 | claude:sonnet | 1ff83ceaf | `backend-security-review` Fast check | 0 | Findings: none |
+| merge | T1, T2 | claude:opus-5-5 | b734646bd → 63cd56c26 | `git merge origin/main` (81608ec07: #371, #374) | 0 | no conflict, no file overlap; new migration applied to `flamboyan_posplit_test` |
+| verify-final | T1, T2 | claude:opus-5-5 | 63cd56c26 | `bun run check:bun`; api `gate`; web `gate` (heap 8192) | 0 / 0 / 0 | api: 0 error, 1 existing R007 warn, arch 31 pass, tsc clean; web: arch 10, logic 373 files / 3000 tests, tsc clean |
+| verify-final | T1, T2 | claude:opus-5-5 | 63cd56c26 | `bun run --cwd apps/web test:ui` | 0 | 237 files / 2109 tests |
+| verify-final | T1, T2 | claude:opus-5-5 | 63cd56c26 | `bun run --cwd apps/api test` then `test:migration` (own pair, REDIS_DB 9) | 0 / 0 | 448 files, 6439 pass, 0 fail; migration 37 files, 265 pass, 3 existing skips, 0 fail (L065) |
+| verify-final | T1, T2 | claude:opus-5-5 | 63cd56c26 | `bun scripts/check-parity.ts --strict`; `check:security --base 81608ec07 --head HEAD` | 0 / 0 | parity 0 error; `security-quality: PASS (28 changed files, 2 security scope(s))` |
 
 ## Record
 
@@ -95,6 +100,8 @@ T2 verify (#373):
 - `bun run check:security -- --base d12bbc2e3df18189043d303e2bfe5b837cc81be0 --head HEAD` → exit 0, `security-quality: PASS (28 changed files, 2 security scope(s))`; rerun identical (L158)
 
 Gate: exit 0 — the web gate is green after T2 (1ff83ceaf); the tsc baseline of 32 errors in apps/api/src is fixed by the T2 commit (#373). Earlier result at T1: exit 2, identical with T1 reverted, 0 in apps/web.
+
+Final verify (63cd56c26, after the `origin/main` merge): every command above exit 0; see the `verify-final` ledger rows. Readiness: Ready for PR.
 
 QA report: n/a — solo mode, Fast refactor
 
