@@ -49,8 +49,19 @@ Modules: `-` (shared UI component `apps/web/src/components/ui/form/`), issue #36
 | GREEN | T1 | claude:sonnet | 5f3803608 → a82708845 | `bun run --cwd apps/web test:ui src/test/components/form/createable-combobox.test.tsx` | 0 | 1 file, 1 test passed |
 | neighbor tests | T1 | claude:sonnet | 5f3803608 → a82708845 | `bun run --cwd apps/web test:ui src/test/components/form src/test/purchase/po src/test/inventory/fg` | 0 | 74 files, 801 tests passed |
 | typecheck | T1 | claude:sonnet | 5f3803608 → a82708845 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web typecheck` | 0 | 0 TS errors (after `prisma generate` in apps/api; first run exit 2 from missing Prisma client, all errors in ../api) |
+| security | T1 | claude:opus-5.5 | d1c6c63d5 → 968958bcc | `bun run check:security -- --base e5ddfc277 --head HEAD` | 0 | `security-quality: PASS (4 changed files, 1 security scope(s))`; [evidence](../reviews/2026-11-20-combobox-option-case-fe-security.md) |
+| reviewer probe | – | codex:gpt-6-luna | – | `codex exec -s read-only` (transports.md §4 reviewer probe, Codex 0.169.0) | 0 | both writes refused, no file left |
 
 ## Record
+
+Bug: The open list of `EnhancedCreatableCombobox` showed option labels in title case ("(Tidak Tersedia)", "100 Ml"), while the closed field showed the source case.
+Root cause: The option `CommandItem` had `className="capitalize"` — evidence: `apps/web/src/components/ui/form/createable.combobox.tsx:154` at e5ddfc277; label sources keep the stored case (`use.unit-picker.ts`, `use.fg-category-picker.ts`, `use.rm-category.ts`, `formatProductSize`).
+Fix: Removed the class (a82708845).
+Test: `EnhancedCreatableCombobox > shows each option in the case of its source label` — failed before (RED row), passes after (GREEN row).
+Verification: affected UI tests 74 files / 801 tests pass; web typecheck exit 0; final security scan `security-quality: PASS (4 changed files, 1 security scope(s))`. The full gate follows in `branch-finish` §2.
+Security: none — checked: authorization, tokens and storage, rendering (no `dangerouslySetInnerHTML`), integrity; one CSS class removed, no request change.
+Review: PENDING
+Related risks: none found; the five callers build labels from stored names or `formatProductSize`, and their tests match option names case-insensitive.
 
 QA report: n/a — solo mode
 

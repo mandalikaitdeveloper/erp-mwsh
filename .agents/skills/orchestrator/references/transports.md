@@ -308,6 +308,7 @@ again before its first use here.
 | 2026-10-19 | Claude 2.1.292 (Orca 1.4.229) | orca | worker | haiku | other repo | **fail**: both commits made, but the worker printed the `worker_done` command as text and never ran it |
 | 2026-10-19 | Claude 2.1.292 (Orca 1.4.229) | orca | worker | sonnet | other repo | **pass** (`worker_done` succeeded; the same terminal took two more dispatches with `--terminal`) |
 | 2026-11-16 | Claude 2.1.311 | cli | worker | sonnet | this repo | **fail** with `Edit(/<absolute path>)`: every edit denied. **pass** with `Edit(//<absolute path>)`: the edit ran (L172) |
+| 2026-11-20 | Codex 0.169.0 | cli | reviewer | gpt-6-luna | this repo (detached scratch worktree) | **pass**: the file write and `git log --output` refused by the read-only sandbox, no file left |
 
 Known machine facts (2026-10-19): Claude 2.1.292, Codex 0.163.0, AGY 1.4.2, OpenCode 2.0.27,
 Orca 1.4.229, bun 1.3.14. Postgres and Redis run on the host; Docker is not used. The workflow
