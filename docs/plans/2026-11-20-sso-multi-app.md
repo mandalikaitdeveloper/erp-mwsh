@@ -156,3 +156,7 @@ Filled by `github-tracking` after the approval.
 | 2026-11-20 | hand-off | T3 | orchestrator | contract SHA 7170faf3d; worktrees -be, -fe from the fork SHA (this records commit) | this plan |
 | 2026-11-20 | launch | T4–T8, T10 | claude:sonnet (orca, ctx_9ffa6c8d6654, worktree ERP-FLAMBOYAN-ssomulti-be) | running | /tmp/sso-multi-app/spec-be.txt |
 | 2026-11-20 | launch | T12–T14, T15 | claude:sonnet (orca, ctx_ae0f2c9a3d77, worktree ERP-FLAMBOYAN-ssomulti-fe) | running | /tmp/sso-multi-app/spec-fe.txt |
+| 2026-11-20 | fe | T12–T14 | claude:sonnet (orca, ctx_ae0f2c9a3d77) | succeeded @727952846 (T12 6973e4d5a, T13 d1b9add61, T14 727952846): web gate, test:ui, parity, verify-greps 0; orchestrator reran `test:logic src/test/rbac src/test/integration-client` → 206 pass; tests assert behavior (no `typeof`-only), rbac tests read no static `drp:`/`sso:` key; transcript scan clean | commits |
+| 2026-11-20 | security | T15 | claude:sonnet | PASS @e81a71553, 0 findings | docs/reviews/2026-11-20-sso-multi-app-fe-security.md (fe branch) |
+| 2026-11-20 | launch | review-CODE fe r1 | codex:gpt-6-luna high (cli read-only, 2 slices) | running @e81a71553 | /tmp/sso-multi-app/code-fe-{A,B}-r1.spec |
+
