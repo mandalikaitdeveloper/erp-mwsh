@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 vi.mock("@/features/qc/attachment/attachment.service", () => ({
     upload: vi.fn(),
@@ -11,14 +11,29 @@ vi.mock("@/features/qc/attachment/attachment.service", () => ({
 import { ApiClientError } from "@/lib/api";
 import * as attachmentService from "@/features/qc/attachment/attachment.service";
 import { AttachmentDeleteDialog } from "@/features/qc/attachment/components/attachment-delete-dialog";
+import { AttachmentList } from "@/features/qc/attachment/components/attachment-list";
 import { AttachmentUploadDialog } from "@/features/qc/attachment/components/attachment-upload-dialog";
 import { defaultQCAttachmentTitle } from "@/features/qc/attachment/qc-attachment-files";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import { setupQueryClient } from "../qc.render";
 
+// Radix and cmdk measure their popovers; jsdom has neither API.
+class ResizeObserverMock {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
+globalThis.ResizeObserver = ResizeObserverMock;
+Element.prototype.scrollIntoView = vi.fn();
+
 // A 400 issue on a path that the form does not render (expected_version) must stay visible.
 const versionIssue = () =>
     new ApiClientError(400, "Validasi gagal", { details: [{ path: ["expected_version"], message: "Versi dokumen tidak valid" }] });
+
+async function pickDocumentType(label: string) {
+    fireEvent.click(screen.getByRole("combobox", { name: /tipe dokumen/i }));
+    fireEvent.click(await screen.findByRole("option", { name: label }));
+}
 
 afterEach(() => {
     vi.clearAllMocks();
@@ -33,6 +48,7 @@ describe("AttachmentUploadDialog", () => {
         const input = document.querySelector<HTMLInputElement>('input[type="file"]');
         if (!input) throw new Error("file input not rendered");
         fireEvent.change(input, { target: { files: [new File(["%PDF-1.7"], "sj.pdf", { type: "application/pdf" })] } });
+        await pickDocumentType("Surat Jalan");
         fireEvent.click(screen.getByRole("button", { name: "Unggah" }));
 
         await waitFor(() => expect(attachmentService.upload).toHaveBeenCalledTimes(1));
@@ -49,6 +65,7 @@ describe("AttachmentUploadDialog", () => {
         const input = document.querySelector<HTMLInputElement>('input[type="file"]');
         if (!input) throw new Error("file input not rendered");
         fireEvent.change(input, { target: { files: [new File(["%PDF-1.7"], "sj.pdf", { type: "application/pdf" })] } });
+        await pickDocumentType("Surat Jalan");
         fireEvent.click(screen.getByRole("button", { name: "Unggah" }));
 
         await screen.findByText("Judul terlalu panjang");
@@ -64,10 +81,11 @@ describe("AttachmentUploadDialog slow upload", () => {
         vi.mocked(attachmentService.upload).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
         return (value: ResponseQCAttachmentDTO) => finish(value);
     };
-    const startUpload = () => {
+    const startUpload = async () => {
         const input = document.querySelector<HTMLInputElement>('input[type="file"]');
         if (!input) throw new Error("file input not rendered");
         fireEvent.change(input, { target: { files: [new File(["%PDF-1.7"], "sj.pdf", { type: "application/pdf" })] } });
+        await pickDocumentType("Surat Jalan");
         fireEvent.click(screen.getByRole("button", { name: "Unggah" }));
     };
     const props = { ownerType: "INCOMING", ownerSlug: "inc-1", ownerVersion: 4 } as const;
@@ -78,7 +96,7 @@ describe("AttachmentUploadDialog slow upload", () => {
         const { wrapper } = setupQueryClient();
         const view = render(<AttachmentUploadDialog open onOpenChange={onOpenChange} {...props} />, { wrapper });
 
-        startUpload();
+        await startUpload();
         await waitFor(() => expect(attachmentService.upload).toHaveBeenCalledTimes(1));
         fireEvent.click(screen.getByRole("button", { name: "Batal" }));
         expect(onOpenChange.mock.calls).toEqual([[false]]);
@@ -95,7 +113,7 @@ describe("AttachmentUploadDialog slow upload", () => {
         const { wrapper } = setupQueryClient();
         const view = render(<AttachmentUploadDialog open onOpenChange={onOpenChange} {...props} />, { wrapper });
 
-        startUpload();
+        await startUpload();
         await waitFor(() => expect(attachmentService.upload).toHaveBeenCalledTimes(1));
         view.rerender(<AttachmentUploadDialog open={false} onOpenChange={onOpenChange} {...props} />);
         view.rerender(<AttachmentUploadDialog open onOpenChange={onOpenChange} {...props} />);
@@ -110,7 +128,7 @@ describe("AttachmentUploadDialog slow upload", () => {
         const { wrapper } = setupQueryClient();
         render(<AttachmentUploadDialog open onOpenChange={onOpenChange} {...props} />, { wrapper });
 
-        startUpload();
+        await startUpload();
         await waitFor(() => expect(attachmentService.upload).toHaveBeenCalledTimes(1));
         await act(async () => finish({ slug: "att-9", title: "sj" } as ResponseQCAttachmentDTO));
         expect(onOpenChange.mock.calls).toEqual([[false]]);
@@ -140,8 +158,231 @@ describe("AttachmentUploadDialog title", () => {
     });
 });
 
+describe("AttachmentUploadDialog Tipe dokumen", () => {
+    const pickFile = () => {
+        const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+        if (!input) throw new Error("file input not rendered");
+        fireEvent.change(input, { target: { files: [new File(["%PDF-1.7"], "sj.pdf", { type: "application/pdf" })] } });
+    };
+
+    it("owner INCOMING: offers Surat Jalan, Packing List, and Lainnya, with no default", async () => {
+        const { wrapper } = setupQueryClient();
+        render(<AttachmentUploadDialog open onOpenChange={vi.fn()} ownerType="INCOMING" ownerSlug="inc-1" ownerVersion={4} />, { wrapper });
+
+        const select = screen.getByRole("combobox", { name: /tipe dokumen/i });
+        expect(select.textContent).not.toMatch(/Surat Jalan|Packing List|Lainnya/);
+        fireEvent.click(select);
+
+        const options = await screen.findAllByRole("option");
+        expect(options.map((option) => option.textContent)).toEqual(["Surat Jalan", "Packing List", "Lainnya"]);
+    });
+
+    it.each(["ISSUE", "HANDOVER"] as const)("owner %s: shows no Tipe dokumen and sends no document_type", async (ownerType) => {
+        vi.mocked(attachmentService.upload).mockResolvedValueOnce({ slug: "att-9", title: "sj" } as ResponseQCAttachmentDTO);
+        const { wrapper } = setupQueryClient();
+        render(<AttachmentUploadDialog open onOpenChange={vi.fn()} ownerType={ownerType} ownerSlug="own-1" ownerVersion={2} />, { wrapper });
+        expect(screen.queryByRole("combobox", { name: /tipe dokumen/i })).toBeNull();
+
+        pickFile();
+        fireEvent.click(screen.getByRole("button", { name: "Unggah" }));
+
+        await waitFor(() => expect(attachmentService.upload).toHaveBeenCalledTimes(1));
+        const [, , data] = vi.mocked(attachmentService.upload).mock.calls[0] ?? [];
+        expect(data).not.toHaveProperty("document_type");
+    });
+
+    it("owner INCOMING: refuses to upload without a type, names the field, and sends nothing", async () => {
+        const { wrapper } = setupQueryClient();
+        render(<AttachmentUploadDialog open onOpenChange={vi.fn()} ownerType="INCOMING" ownerSlug="inc-1" ownerVersion={4} />, { wrapper });
+
+        pickFile();
+        fireEvent.click(screen.getByRole("button", { name: "Unggah" }));
+
+        expect(await screen.findByText("Tipe dokumen wajib dipilih")).toBeDefined();
+        expect(attachmentService.upload).not.toHaveBeenCalled();
+    });
+
+    it("owner INCOMING: sends the chosen type with the file, the title, and the owner version", async () => {
+        vi.mocked(attachmentService.upload).mockResolvedValueOnce({ slug: "att-9", title: "sj" } as ResponseQCAttachmentDTO);
+        const onOpenChange = vi.fn();
+        const { wrapper } = setupQueryClient();
+        render(<AttachmentUploadDialog open onOpenChange={onOpenChange} ownerType="INCOMING" ownerSlug="inc-1" ownerVersion={4} />, { wrapper });
+
+        pickFile();
+        await pickDocumentType("Packing List");
+        fireEvent.click(screen.getByRole("button", { name: "Unggah" }));
+
+        await waitFor(() => expect(attachmentService.upload).toHaveBeenCalledTimes(1));
+        expect(vi.mocked(attachmentService.upload).mock.calls[0]).toEqual([
+            "INCOMING",
+            "inc-1",
+            { file: expect.any(File), title: "sj", document_type: "PACKING_LIST", expected_version: 4, idempotency_key: expect.any(String) },
+        ]);
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    });
+
+    it("keeps a document_type issue of the API on the Tipe dokumen field", async () => {
+        vi.mocked(attachmentService.upload).mockRejectedValueOnce(
+            new ApiClientError(400, "Validasi gagal", { details: [{ path: ["document_type"], message: "Tipe dokumen tidak sesuai" }] }),
+        );
+        const { wrapper } = setupQueryClient();
+        render(<AttachmentUploadDialog open onOpenChange={vi.fn()} ownerType="INCOMING" ownerSlug="inc-1" ownerVersion={4} />, { wrapper });
+
+        pickFile();
+        await pickDocumentType("Surat Jalan");
+        fireEvent.click(screen.getByRole("button", { name: "Unggah" }));
+
+        await screen.findByText("Tipe dokumen tidak sesuai");
+        expect(screen.getAllByRole("alert").map((node) => node.textContent)).toEqual(["Tipe dokumen tidak sesuai"]);
+    });
+});
+
+describe("AttachmentList", () => {
+    const attachmentOf = (slug: string, title: string, document_type: ResponseQCAttachmentDTO["document_type"]): ResponseQCAttachmentDTO => ({
+        slug,
+        owner_type: "INCOMING",
+        document_type,
+        title,
+        original_name: `${slug}.pdf`,
+        mime_type: "application/pdf",
+        size_bytes: 2048,
+        uploaded_by: "purchase@example.com",
+        created_at: new Date("2026-11-20T03:00:00.000Z"),
+        deleted_at: null,
+    });
+    const sj = attachmentOf("att-sj", "Surat Jalan SJ-001", "SURAT_JALAN");
+    const packing = attachmentOf("att-pl", "Packing List SJ-001", "PACKING_LIST");
+    const other = attachmentOf("att-ot", "Foto kemasan", "OTHER");
+    const renderList = (props: Partial<Parameters<typeof AttachmentList>[0]> = {}) => {
+        const { wrapper } = setupQueryClient();
+        return render(
+            <AttachmentList
+                attachments={[sj, packing, other]}
+                ownerType="INCOMING"
+                ownerSlug="inc-1"
+                ownerVersion={3}
+                incomingStatus="AWAITING_RECEIPT"
+                canDelete
+                {...props}
+            />,
+            { wrapper },
+        );
+    };
+
+    it("owner INCOMING: shows a Tipe column with the label of each file", () => {
+        renderList();
+
+        expect(screen.getByRole("columnheader", { name: "Tipe" })).toBeDefined();
+        const rows = screen.getAllByRole("row").slice(1);
+        expect(rows.map((row) => [within(row).getAllByRole("cell")[0]?.textContent, within(row).getAllByRole("cell")[1]?.textContent])).toEqual([
+            ["Surat Jalan", "Surat Jalan SJ-001"],
+            ["Packing List", "Packing List SJ-001"],
+            ["Lainnya", "Foto kemasan"],
+        ]);
+    });
+
+    it.each(["ISSUE", "HANDOVER"] as const)("owner %s: shows no Tipe column", (ownerType) => {
+        renderList({ ownerType, incomingStatus: undefined, attachments: [{ ...other, owner_type: ownerType }] });
+
+        expect(screen.queryByRole("columnheader", { name: "Tipe" })).toBeNull();
+        expect(screen.getByRole("columnheader", { name: "Judul" })).toBeDefined();
+    });
+
+    it("before the receive: Hapus shows on a Packing List row and on a Lainnya row", () => {
+        renderList();
+
+        expect((screen.getByRole("button", { name: "Hapus Packing List SJ-001" }) as HTMLButtonElement).disabled).toBe(false);
+        expect((screen.getByRole("button", { name: "Hapus Foto kemasan" }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it.each(["QUANTITY_CHECK", "QUALITY_CHECK", "INSPECTION_COMPLETED", "CANCELLED"] as const)(
+        "after the receive (%s): Hapus is hidden on every row, Unduh stays",
+        (incomingStatus) => {
+            renderList({ incomingStatus });
+
+            expect(screen.queryByRole("button", { name: /^Hapus / })).toBeNull();
+            expect(screen.getAllByRole("button", { name: /^Unduh / })).toHaveLength(3);
+        },
+    );
+
+    it("fails closed: an INCOMING list without a status shows no Hapus", () => {
+        renderList({ incomingStatus: undefined });
+
+        expect(screen.queryByRole("button", { name: /^Hapus / })).toBeNull();
+    });
+
+    it("without the write key: Hapus is hidden before the receive too", () => {
+        renderList({ canDelete: false });
+
+        expect(screen.queryByRole("button", { name: /^Hapus / })).toBeNull();
+    });
+
+    it("disables Hapus on the only Surat Jalan row and explains why", async () => {
+        renderList();
+
+        const button = screen.getByRole("button", { name: "Hapus Surat Jalan SJ-001" }) as HTMLButtonElement;
+        expect(button.disabled).toBe(true);
+        fireEvent.focus(button.parentElement as HTMLElement);
+        expect((await screen.findAllByText("Minimal satu file Surat Jalan harus ada")).length).toBeGreaterThan(0);
+    });
+
+    it("does not open the delete dialog from the disabled row", () => {
+        renderList();
+
+        fireEvent.click(screen.getByRole("button", { name: "Hapus Surat Jalan SJ-001" }));
+
+        expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("enables Hapus on a Surat Jalan row when a second Surat Jalan row exists", () => {
+        const second = attachmentOf("att-sj2", "Surat Jalan susulan", "SURAT_JALAN");
+        renderList({ attachments: [sj, second, packing] });
+
+        expect((screen.getByRole("button", { name: "Hapus Surat Jalan SJ-001" }) as HTMLButtonElement).disabled).toBe(false);
+        expect((screen.getByRole("button", { name: "Hapus Surat Jalan susulan" }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("ignores a deleted Surat Jalan row when it counts the active ones", () => {
+        const deleted = { ...attachmentOf("att-sj0", "Surat Jalan lama", "SURAT_JALAN"), deleted_at: new Date("2026-11-20T04:00:00.000Z") };
+        renderList({ attachments: [deleted, sj, packing] });
+
+        expect((screen.getByRole("button", { name: "Hapus Surat Jalan SJ-001" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("an arrival without any Surat Jalan file (before this change) keeps Hapus on its other files", () => {
+        renderList({ attachments: [packing, other] });
+
+        expect((screen.getByRole("button", { name: "Hapus Packing List SJ-001" }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("opens the delete dialog for an allowed row", async () => {
+        renderList();
+
+        fireEvent.click(screen.getByRole("button", { name: "Hapus Foto kemasan" }));
+
+        expect(await screen.findByRole("alertdialog")).toBeDefined();
+    });
+});
+
 describe("AttachmentDeleteDialog", () => {
     const attachment = { slug: "att-1", title: "Foto SJ" } as ResponseQCAttachmentDTO;
+
+    it.each([
+        ["QC_SJ_DOCUMENT_REQUIRED", 400, "Minimal satu file Surat Jalan harus ada"],
+        ["QC_ATTACHMENT_LOCKED", 409, "Lampiran tidak dapat dihapus setelah kedatangan diterima"],
+    ])("maps %s to the wording of ui.md on the dialog", async (code, status, text) => {
+        vi.mocked(attachmentService.remove).mockRejectedValueOnce(new ApiClientError(status, "server message", { code }));
+        const { wrapper } = setupQueryClient();
+        render(
+            <AttachmentDeleteDialog open onOpenChange={vi.fn()} attachment={attachment} ownerType="INCOMING" ownerSlug="inc-1" ownerVersion={2} />,
+            { wrapper },
+        );
+
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Salah unggah" } });
+        fireEvent.click(screen.getByRole("button", { name: "Hapus" }));
+
+        expect((await screen.findByRole("alert")).textContent).toBe(text);
+    });
 
     it("shows an API issue without a form field on the dialog", async () => {
         vi.mocked(attachmentService.remove).mockRejectedValueOnce(versionIssue());

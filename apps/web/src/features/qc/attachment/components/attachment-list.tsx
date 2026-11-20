@@ -6,7 +6,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { errorAtom } from "@/shared/store";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
-import type { QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
+import type { QCAttachmentOwnerTypeDTO, QCIncomingStatusDTO } from "@erp/shared/enums";
+import { QC_DOCUMENT_TYPE } from "../../components/qc-labels";
 import { useAttachmentDownload } from "../use.attachment";
 import { formatFileSize } from "../qc-attachment-files";
 import { AttachmentDeleteDialog } from "./attachment-delete-dialog";
@@ -20,11 +21,14 @@ function IconAction({ label, children }: { label: string; children: ReactNode })
   );
 }
 
+const LAST_SJ_HINT = "Minimal satu file Surat Jalan harus ada";
+
 export function AttachmentList({
   attachments,
   ownerType,
   ownerSlug,
   ownerVersion,
+  incomingStatus,
   canDelete,
 }: {
   attachments: ResponseQCAttachmentDTO[];
@@ -32,12 +36,21 @@ export function AttachmentList({
   ownerSlug: string;
   // Current version of the owner document, sent as expected_version on delete.
   ownerVersion: number;
+  // Owner INCOMING only. A file is deleted only while the arrival awaits the receive (BR of the arrival SJ
+  // document); with no status the list shows no Hapus. The API checks the same rule (FS01: UX only).
+  incomingStatus?: QCIncomingStatusDTO;
   // The caller decides from the owner write permission and the owner status.
   canDelete: boolean;
 }) {
   const download = useAttachmentDownload(ownerType, ownerSlug);
   const setError = useSetAtom(errorAtom);
   const [deleting, setDeleting] = useState<ResponseQCAttachmentDTO | null>(null);
+
+  const isIncoming = ownerType === "INCOMING";
+  const deletable = canDelete && (!isIncoming || incomingStatus === "AWAITING_RECEIPT");
+  // The only active Surat Jalan file stays: the API refuses its delete (QC_SJ_DOCUMENT_REQUIRED).
+  const activeSJ = attachments.filter((attachment) => attachment.deleted_at === null && attachment.document_type === "SURAT_JALAN");
+  const lastSJSlug = isIncoming && activeSJ.length === 1 ? activeSJ[0]?.slug : undefined;
 
   const open = (attachment: ResponseQCAttachmentDTO) => {
     // Open the tab inside the click so that the popup blocker allows it, then point it at the signed URL.
@@ -69,6 +82,7 @@ export function AttachmentList({
         <Table>
           <TableHeader>
             <TableRow>
+              {isIncoming && <TableHead>Tipe</TableHead>}
               <TableHead>Judul</TableHead>
               <TableHead>Ukuran</TableHead>
               <TableHead>Tipe File</TableHead>
@@ -78,6 +92,7 @@ export function AttachmentList({
           <TableBody>
             {attachments.map((attachment) => (
               <TableRow key={attachment.slug}>
+                {isIncoming && <TableCell className="text-sm text-muted-foreground">{QC_DOCUMENT_TYPE[attachment.document_type]}</TableCell>}
                 <TableCell className="text-sm font-bold text-foreground">{attachment.title}</TableCell>
                 <TableCell className="text-sm tabular-nums">{formatFileSize(attachment.size_bytes)}</TableCell>
                 <TableCell className="text-sm text-muted-foreground">{attachment.mime_type}</TableCell>
@@ -96,7 +111,24 @@ export function AttachmentList({
                         <Download className="size-4" aria-hidden />
                       </Button>
                     </IconAction>
-                    {canDelete && (
+                    {deletable && attachment.slug === lastSJSlug && (
+                      <IconAction label={LAST_SJ_HINT}>
+                        {/* A disabled button gets no pointer or focus events, so the focusable span carries the tooltip. */}
+                        <span tabIndex={0} className="inline-flex">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="size-8 text-destructive hover:text-destructive"
+                            aria-label={`Hapus ${attachment.title}`}
+                            disabled
+                          >
+                            <Trash2 className="size-4" aria-hidden />
+                          </Button>
+                        </span>
+                      </IconAction>
+                    )}
+                    {deletable && attachment.slug !== lastSJSlug && (
                       <IconAction label="Hapus lampiran">
                         <Button
                           type="button"

@@ -178,7 +178,7 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
           </Can>
         </CardHeader>
         <CardContent>
-          <AttachmentList attachments={attachments} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} canDelete={canWriteAttachment} />
+          <AttachmentList attachments={attachments} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} incomingStatus={incoming.status} canDelete={canWriteAttachment} />
         </CardContent>
       </Card>
 
