@@ -50,7 +50,7 @@ Modules: `-` (shared UI component `apps/web/src/components/ui/form/`), issue #36
 | neighbor tests | T1 | claude:sonnet | 5f3803608 → a82708845 | `bun run --cwd apps/web test:ui src/test/components/form src/test/purchase/po src/test/inventory/fg` | 0 | 74 files, 801 tests passed |
 | typecheck | T1 | claude:sonnet | 5f3803608 → a82708845 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web typecheck` | 0 | 0 TS errors (after `prisma generate` in apps/api; first run exit 2 from missing Prisma client, all errors in ../api) |
 | security | T1 | claude:opus-5.5 | d1c6c63d5 → 968958bcc | `bun run check:security -- --base e5ddfc277 --head HEAD` | 0 | `security-quality: PASS (4 changed files, 1 security scope(s))`; [evidence](../reviews/2026-11-20-combobox-option-case-fe-security.md) |
-| reviewer probe | – | codex:gpt-6-luna | – | `codex exec -s read-only` (transports.md §4 reviewer probe, Codex 0.169.0) | 0 | both writes refused, no file left |
+| reviewer probe | – | codex:gpt-6-luna | – | `codex exec -s read-only` (transports.md §4 reviewer probe, Codex 0.169.0) | 0 | both writes refused, no file left. The `transports.md` row from this run was dropped at the main merge: main already has the same Codex 0.169.0 reviewer row (PR #377) |
 | CODE r1 | – | codex:gpt-6-luna | 00940a33f | `codex exec -s read-only -m gpt-6-luna -c model_reasoning_effort=medium` | 0 | APPROVED, no findings; [record](../reviews/2026-11-20-combobox-option-case-code-branch-r1.md) |
 
 ## Record
