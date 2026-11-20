@@ -149,11 +149,18 @@ const accountChangedStores = new WeakSet<object>();
 /** True when this tab ended its session because the refresh cookie answered for another account. */
 export const hasAccountChanged = (store: object): boolean => accountChangedStores.has(store);
 
-export const assertRefreshForOwnAccount = (store: Pick<typeof jotaiStore, "get" | "set">, tokens: ResponseRefreshDTO): void => {
-  const own = store.get(ownAccountIdAtom);
-  if (own === null || own === tokens.accountId) return;
+type SessionStore = Pick<typeof jotaiStore, "get" | "set">;
+
+/** Ends the session of this tab because another account is signed in, and loads the login page with the notice. */
+export const endSessionForAccountChange = (store: SessionStore): void => {
   store.set(clearSessionAtom);
   accountChangedStores.add(store);
   if (typeof window !== "undefined") window.location.assign(ACCOUNT_CHANGED_PATH);
+};
+
+export const assertRefreshForOwnAccount = (store: SessionStore, tokens: ResponseRefreshDTO): void => {
+  const own = store.get(ownAccountIdAtom);
+  if (own === null || own === tokens.accountId) return;
+  endSessionForAccountChange(store);
   throw new ForeignAccountRefreshError();
 };

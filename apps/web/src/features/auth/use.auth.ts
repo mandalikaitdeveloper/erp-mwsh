@@ -5,11 +5,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { useNavigate } from "@tanstack/react-router";
 import { ApiClientError } from "@/lib/api";
-import { ACT_AS_KEY } from "@/features/me/act-as/act-as.queries";
 import { useActionActAs } from "@/features/me/act-as/use.act-as";
-import { ACT_AS_GRANT_KEY } from "@/features/user/act-as-grant/act-as-grant.queries";
 import * as authService from "./auth.service";
 import { authQueries } from "./auth.queries";
+import { postAuthSignal, removePersonalCaches } from "./auth.cross-tab";
 import { assertRefreshForOwnAccount, dedupRefresh, enqueueCookieRequest, StaleRefreshSessionError } from "./auth.refresh-lock";
 import { currentRefreshSessionKey, refreshSessionOf } from "./auth.refresh-session";
 import {
@@ -61,13 +60,12 @@ export const useFormAuth = () => {
         });
         return data;
       }),
-    onSuccess: () => {
+    onSuccess: (data) => {
       void qc.invalidateQueries({ queryKey: ["auth.me"], type: "all" });
       // Drop any prior user's personal caches so a new login never sees stale data.
-      qc.removeQueries({ queryKey: ["me"] });
-      qc.removeQueries({ queryKey: ["me.address"] });
-      qc.removeQueries({ queryKey: [ACT_AS_KEY] });
-      qc.removeQueries({ queryKey: [ACT_AS_GRANT_KEY] });
+      removePersonalCaches(qc);
+      // Other tabs of another account end their session (FS02: the message holds the opaque account id only).
+      postAuthSignal(store, { type: "login", accountId: data.user.id });
     },
   });
 
@@ -141,12 +139,13 @@ export const useActionAuth = () => {
           clearSession();
           qc.removeQueries({ queryKey: ["auth.me"] });
           // Personal caches are user-scoped only by login/logout — clear them here too.
-          qc.removeQueries({ queryKey: ["me"] });
-          qc.removeQueries({ queryKey: ["me.address"] });
-          qc.removeQueries({ queryKey: [ACT_AS_KEY] });
-          qc.removeQueries({ queryKey: [ACT_AS_GRANT_KEY] });
+          removePersonalCaches(qc);
         }
       }),
+    onSuccess: () => {
+      // The cookie is revoked: other signed-in tabs end their session too (no token in the message, FS02).
+      postAuthSignal(store, { type: "logout" });
+    },
     onSettled: () => {
       // Only a tab that is still signed out goes to the login page; a login that was queued after the logout stays.
       if (!store.get(isAuthenticatedAtom)) void navigate({ to: "/login" });
