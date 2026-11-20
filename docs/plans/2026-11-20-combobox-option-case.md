@@ -45,6 +45,10 @@ Modules: `-` (shared UI component `apps/web/src/components/ui/form/`), issue #36
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | repro | T1 | claude:opus-5.5 | e5ddfc277 (scratch) | `bunx vitest run --config vitest.ui.config.ts src/test/components/form/createable-combobox.test.tsx` | 1 | `expected '…capitalize' not to match /\b(capitalize\|uppercase\|lowercase)\b/` |
+| RED | T1 | claude:sonnet | 5f3803608 → 5f3803608 | `bun run --cwd apps/web test:ui src/test/components/form/createable-combobox.test.tsx` | 1 | `expected '…capitalize' not to match /\b(capitalize\|uppercase\|lowercase)\b/` |
+| GREEN | T1 | claude:sonnet | 5f3803608 → a82708845 | `bun run --cwd apps/web test:ui src/test/components/form/createable-combobox.test.tsx` | 0 | 1 file, 1 test passed |
+| neighbor tests | T1 | claude:sonnet | 5f3803608 → a82708845 | `bun run --cwd apps/web test:ui src/test/components/form src/test/purchase/po src/test/inventory/fg` | 0 | 74 files, 801 tests passed |
+| typecheck | T1 | claude:sonnet | 5f3803608 → a82708845 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web typecheck` | 0 | 0 TS errors (after `prisma generate` in apps/api; first run exit 2 from missing Prisma client, all errors in ../api) |
 
 ## Record
 
