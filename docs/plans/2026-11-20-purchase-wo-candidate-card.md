@@ -46,6 +46,7 @@ Modules: [purchase](../modules/purchase/README.md)
 | GREEN | T1 | claude:opus-5-5 | 8aceb5d28 → 273925022 | `test:ui src/test/purchase src/test/forecast/rm`; `test:logic src/test/purchase src/test/forecast/rm`; `bun run --cwd apps/web check` | 0 | UI 73 files, 827 tests; logic 88 files, 778 tests; check 0 error, 3 warn |
 | security | T1 | claude:opus-5-5 | 273925022 → c209be8e4 | `bun run check:security -- --base 6f96ef7b4 --head HEAD` | 0 | `security-quality: PASS (9 changed files, 1 security scope(s))`, same line on rerun |
 | probe | – | codex:gpt-6-luna 0.169.0 | – | reviewer probe (`transports.md` §4), scratch worktree | 0 | write and `git log --output` refused, no file left |
+| CODE r1 | T1 | codex:gpt-6-luna medium | 78d298c64 | `codex exec -s read-only` (`.agents/prompt-review.md`, stage CODE) | 0 | attempt 1 BLOCKED (diff path unreadable); attempt 2 APPROVED, no findings |
 
 Note: T1 also touched `po-list-tabs.ts`, `ready-work-order-section.tsx`, and `po-list-tabs.test.ts`. The period rule moved to `workOrderPeriod` at its second use (DRY), so both WO lists read one helper.
 
@@ -57,9 +58,9 @@ Fix: one `PurchaseOrderCandidatesCard` per category in scope above "WO Siap Dibe
 Test: `po-list-page.test.tsx` → "Kebutuhan dari WO: …" (4 tests) and `po-list-tabs.test.ts` → "workOrderPeriod: …" (2 tests) — failed before, pass after (ledger)
 Verification: affected UI and logic suites of `purchase` and `forecast/rm` green; `apps/web` check (conventions, arch, typecheck) exit 0 after `apps/api` build (L024); security scan PASS; the full gate follows in `branch-finish` §2
 Security: none — checked: route guard, `<Can>` on approve and correction, read check per card, backend `requirePerm` per category route, `idempotency_key` of add to draft, print `escapeHtml`, URL keys (`docs/reviews/2026-11-20-purchase-wo-candidate-card-fe-security.md`); scan `security-quality: PASS (9 changed files, 1 security scope(s))`
-Review: PENDING
+Review: `docs/reviews/2026-11-20-purchase-wo-candidate-card-code-branch-r1.md` — APPROVED by codex:gpt-6-luna medium on 78d298c64 (round 1; one BLOCKED attempt on an unreadable diff path, rerun)
 Related risks: with "Semua kategori", the page sends up to three candidate queries (each capped at 500 rows); not checked in a browser yet.
-Lessons: PENDING
+Lessons: none — both incidents repeat folded lessons: T13 removed a working consumer that `ui.md:68` kept (L030), and the first review prompt named a diff outside `/tmp/<topic>/` (L099)
 
 QA report: n/a — solo Bug tier
 
