@@ -180,6 +180,7 @@ describe("usePermissionEditor with satellite app items (sso-multi-app T14)", () 
             { key: "ecommerce:order:read", description: "Lihat order", module: "ecommerce", app, level: "view", depends_on: [] },
             { key: "ecommerce:order:refund", description: "Refund order", module: "ecommerce", app, level: "full", depends_on: ["ecommerce:order:read"] },
             { key: "ecommerce:old:read", description: "Lama", module: "ecommerce", app, level: "view", depends_on: [], retired: true },
+            { key: "ecommerce:legacy:read", description: "Warisan", module: "ecommerce", app, level: "view", depends_on: [], retired: true },
         ]);
         detailMock.mockReset().mockResolvedValue(appRole);
         mutateMock.mockReset();
@@ -217,5 +218,16 @@ describe("usePermissionEditor with satellite app items (sso-multi-app T14)", () 
         expect(result.current.selected.has("ecommerce:old:read")).toBe(false);
         act(() => result.current.toggleKey("ecommerce:old:read"));
         expect(result.current.selected.has("ecommerce:old:read")).toBe(false);
+    });
+
+    test("copyFrom leaves a retired key the target lacks unselected and keeps one the target holds (BR29)", async () => {
+        detailMock.mockImplementation(async (id: string) => (id === "r9" ? appRole : makeRole(id, ["ecommerce:order:read", "ecommerce:old:read", "ecommerce:legacy:read"])));
+        const result = await ready();
+
+        await act(async () => { await result.current.copyFrom("r2"); });
+
+        expect(result.current.selected).toEqual(new Set(["ecommerce:order:read", "ecommerce:old:read"]));
+        expect(result.current.selected.has("ecommerce:legacy:read")).toBe(false);
+        expect(result.current.copiedFrom?.id).toBe("r2");
     });
 });

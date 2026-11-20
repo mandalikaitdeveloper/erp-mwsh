@@ -131,14 +131,16 @@ export function usePermissionEditor({
                 setError({ message: "Jabatan sistem memakai akses penuh otomatis dan tidak bisa disalin." });
                 return;
             }
-            setSelected(replacePermissionSelection(initial, source.permissions).selected);
+            // BR29: a retired key the source holds and the target lacks must not be added.
+            const copied = replacePermissionSelection(initial, source.permissions);
+            setSelected(withoutNewRetired(initial, copied.selected, meta));
             setCopiedFrom(source);
         } catch (error) {
             setError({ message: error instanceof Error && error.message ? error.message : "Gagal memuat hak akses jabatan sumber" });
         } finally {
             setIsCopying(false);
         }
-    }, [initial, qc, role, setError]);
+    }, [initial, meta, qc, role, setError]);
 
     return {
         catalog: catalog.data ?? [],
