@@ -64,6 +64,12 @@ its hand-off.
 | verify | T1 | claude:sonnet | 948853a94 | `bun .agents/skills/frontend-verify/scripts/verify-greps.ts` | 0 | no hit (51 added lines) |
 | security | T1 | claude:sonnet | 948853a94 → 6dd4765ca | `bun run check:security -- --base d12bbc2e3 --head HEAD` (run twice) | 0 / 0 | `docs/reviews/2026-11-20-po-editor-split-fe-security.md`; PASS (4 changed files, 1 security scope(s)) both runs |
 | self-review FE | T1 | claude:sonnet | 948853a94 | `frontend-security-review` Fast check + canonical greps | 0 | Findings: none; user reviewed the diff |
+| build | T2 | claude:sonnet | 7cb486ffa → 1ff83ceaf | edits in 23 `apps/api/src` files (unused code only) | 0 | web `tsc` 32 → 0 errors; `RM_EXPORT_MAX_ROWS` export deleted (no other user); `SUPPLIER_EXPORT_MAX_ROWS` export kept (supplier tests use it); no lesson |
+| verify | T2 | claude:sonnet | 1ff83ceaf | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` / `bun run --cwd apps/api gate` | 0 / 0 | web: 0 error, arch 10, logic 3000 tests; api: conventions 0 error, arch 31 tests, tsc clean |
+| verify | T2 | claude:sonnet | 1ff83ceaf | `bun run --cwd apps/api test` (`.env.test`, REDIS_DB 4) | 1 | 6393 pass, 1 fail: `forecast-growth.seed.test.ts` (seed child process); the file also fails alone with T2 stashed (baseline), outside T2; not fixed |
+| verify | T2 | claude:sonnet | 1ff83ceaf | `bun scripts/check-parity.ts --strict` | 0 | 0 error |
+| security | T2 | claude:sonnet | 1ff83ceaf → 3a03e3ebf | `bun run check:security -- --base d12bbc2e3 --head HEAD` (run twice) | 0 / 0 | `docs/reviews/2026-11-20-po-editor-split-be-security.md`; PASS (28 changed files, 2 security scope(s)) both runs |
+| self-review BE | T2 | claude:sonnet | 1ff83ceaf | `backend-security-review` Fast check | 0 | Findings: none |
 
 ## Record
 
@@ -78,7 +84,16 @@ Fast: the verify output.
 - `bun .agents/skills/lessons-learned/scripts/lessons.ts check` → exit 0
 - Build: not run (no route, config, or dependency change). `bun audit`: not run (no dependency change).
 
-Gate: exit 2 — tsc baseline on main, 32 errors in apps/api/src, identical with T1 reverted, 0 in apps/web; tracked in #373 (user decision 2026-11-20)
+T2 verify (#373):
+
+- `bunx tsc --noEmit` in `apps/web` → exit 0, 0 errors (was 32)
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` → exit 0 (conventions 0 error, arch 10 tests, logic 373 files / 3000 tests)
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` → exit 0 (conventions 0 error, 1 existing warn R007; arch 31 tests; tsc clean)
+- `bun run --cwd apps/api test` → exit 1: 6393 pass, 1 fail. The failing test is `src/test/forecast/settings/forecast-growth.seed.test.ts` (spawns the seed process). It also fails when run alone with T2 stashed, so it is not caused by T2. Open follow-up; not weakened or skipped.
+- `bun scripts/check-parity.ts --strict` → exit 0
+- `bun run check:security -- --base d12bbc2e3df18189043d303e2bfe5b837cc81be0 --head HEAD` → exit 0, `security-quality: PASS (28 changed files, 2 security scope(s))`; rerun identical (L158)
+
+Gate: exit 0 — the web gate is green after T2 (1ff83ceaf); the tsc baseline of 32 errors in apps/api/src is fixed by the T2 commit (#373). Earlier result at T1: exit 2, identical with T1 reverted, 0 in apps/web.
 
 QA report: n/a — solo mode, Fast refactor
 
