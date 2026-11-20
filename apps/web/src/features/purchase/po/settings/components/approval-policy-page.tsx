@@ -3,6 +3,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSetAtom } from "jotai";
 import { AlertCircle } from "lucide-react";
+import { Can } from "@/components/auth/can";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -13,6 +14,7 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { usePageTitle } from "@/components/providers/page-title";
 import { ApiClientError } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
+import { PERMISSIONS } from "@/shared/permissions";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import type { ResponsePurchaseApprovalPolicyDTO } from "@erp/shared/purchase/po/settings.schema";
 import { isApprovalPolicyConflict } from "../../po-approval-policy";
@@ -56,7 +58,11 @@ export function ApprovalPolicyPage() {
                             <Button variant="outline" size="sm" onClick={() => void refetch()}>Coba lagi</Button>
                         </div>
                     )}
-                    {policy !== undefined && <ApprovalPolicyForm policy={policy} refreshing={isFetching} onRetry={() => void refetch()} />}
+                    {policy !== undefined && (
+                        <Can perm={PERMISSIONS.system.settingsManage} fallback={<ApprovalPolicyReadOnly policy={policy} />}>
+                            <ApprovalPolicyForm policy={policy} refreshing={isFetching} onRetry={() => void refetch()} />
+                        </Can>
+                    )}
                 </CardContent>
             </Card>
             </section>
@@ -64,7 +70,16 @@ export function ApprovalPolicyPage() {
     );
 }
 
-type ApprovalPolicyFormProps = { policy: ResponsePurchaseApprovalPolicyDTO; refreshing: boolean; onRetry: () => void };
+function ApprovalPolicyReadOnly({ policy }: { policy: ResponsePurchaseApprovalPolicyDTO }) {
+    return (
+        <div className="flex flex-col gap-1">
+            <p className="text-sm font-semibold text-foreground">Mode saat ini: {approvalModeLabel(policy.po_approval_enabled)}</p>
+            <p className="text-xs text-muted-foreground">Anda tidak punya akses mengubah pengaturan ini.</p>
+        </div>
+    );
+}
+
+type ApprovalPolicyFormProps ={ policy: ResponsePurchaseApprovalPolicyDTO; refreshing: boolean; onRetry: () => void };
 
 function ApprovalPolicyForm({ policy, refreshing, onRetry }: ApprovalPolicyFormProps) {
     const update = useFormPurchaseApprovalPolicy();
