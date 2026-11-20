@@ -174,4 +174,7 @@ Filled by `github-tracking` after the approval.
 | 2026-11-20 | launch | be fix CODE r1 F1 | claude:sonnet (orca, ctx_96a81cc71e37) | running | /tmp/sso-multi-app/spec-be-fix1.txt |
 | 2026-11-20 | be fix | CODE r1 F1 | claude:sonnet (orca, ctx_96a81cc71e37) | succeeded @51483d31a (fix ebdef4b02, evidence 51483d31a): new test 2 fail → pass; 511 tests, gate, parity 0; orchestrator reran permission.route.test → 10 pass | commits |
 | 2026-11-20 | review-CODE be | r2 | codex:gpt-6-luna high | REVISE @51483d31a, 1 medium (quadratic bucket copy) | docs/reviews/2026-11-20-sso-multi-app-code-be-r2.md |
+| 2026-11-20 | be fix | CODE r2 F1 | claude:sonnet (orca, ctx_d33974449464) | succeeded @0b9d3fca6: push into bucket; 511 tests, gate, parity 0 | commit 0b9d3fca6 |
+| 2026-11-20 | review-CODE be | r3 | codex:gpt-6-luna high | APPROVED @0b9d3fca6, 0 open | docs/reviews/2026-11-20-sso-multi-app-code-be-r3.md |
+| 2026-11-20 | hand-off | T11 | orchestrator | be track settled; merge in O7. Lesson L201 (be CODE r1/r2) | docs/lessons/L201-list-read-hard-take.md |
 

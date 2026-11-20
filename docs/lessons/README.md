@@ -228,3 +228,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L198 | 2026-11-20 | process | Never edit a test file while a suite runs; wait for the run, or copy the file elsewhere. | bun test, baseline, edit, running, suite, contaminated | active |
 | L199 | 2026-11-20 | database | Add OFFSET 0 to a LATERAL subquery that must probe an index. Otherwise the planner makes it a join. | lateral, offset, planner, seq scan, pull-up, matched_suppliers, hash join, purchase_orders | active |
 | L200 | 2026-11-20 | process | Before moving static registry keys to data, grep every helper import and key parser, and name each in the design. | registry, static, data, catalog, isValidPermissionKey, parser, regex, design | active |
+| L201 | 2026-11-20 | backend | Give every new list read a hard take and fixed order; an argued bound is no cap (S22, D10). | take, S22, D10, API4, list, cap, bounded, quadratic | active |
