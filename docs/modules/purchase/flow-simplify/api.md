@@ -10,7 +10,7 @@ Status: implemented. Paths are relative to `/api/app`. See [screen elements](ui.
 | GET /purchase/po/lines | Existing per-item list with exact lifecycle status. | Category PO read | Main PO list, per-item view | Reuse |
 | GET /purchase/po/deleted-drafts and /purchase/po/deleted-drafts/{id} | Existing draft history and entry detail. | Category PO read | Draft history | Reuse |
 | GET /purchase/po/{slug} | Existing detail DTO, completeness and QC coverage. | Category PO read | Detail and draft wizard | Reuse |
-| GET /purchase/po/candidates/ready | New paged query. Optional category, year and month, and material search. Default page 1 and take 25. Cap take at 100. Default to the current ERP business month. Scope before counting or paging. Return category in the page envelope rows. | Category PO read | WO section in Draf & WO | Implemented |
+| GET /purchase/po/candidates/ready | New paged query. Optional category, year and month, and material search. Default page 1 and take 25. Cap take at 100. Default to the current ERP business month. Scope before counting or paging. Return category in the page envelope rows. | Category PO read | None in the web app since 2026-11-20 (the “WO Siap Dibeli” section is removed; a follow-up issue decides removal of the endpoint) | Implemented |
 | GET /purchase/po/candidates/{bucket}/{rm_slug}/suppliers | Existing comparison and merge information. | Category PO read | Supplier selection | Reuse |
 | POST /purchase/po/candidates/{bucket}/{rm_slug}/add-to-draft | Existing WO allocation and idempotency. Return the persisted draft. | Category PO write | WO draft entry | Reuse |
 | POST /purchase/po | Existing draft create and idempotency. | Category PO write | Manual wizard | Reuse |

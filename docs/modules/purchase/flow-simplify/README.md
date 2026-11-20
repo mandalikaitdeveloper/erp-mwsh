@@ -64,7 +64,7 @@ Sources: `packages/shared/src/rbac/permissions.ts:129-178`, `apps/api/src/module
 
 ## Scope
 
-- Confirmed scope: WO ready for buying, draft from WO, manual draft, PO issuance, PO follow-up, and the Purchase-side delivery note action. Both draft entry paths have equal prominence.
+- Confirmed scope: WO candidate for buying, draft from WO, manual draft, PO issuance, PO follow-up, and the Purchase-side delivery note action. Both draft entry paths have equal prominence.
 - Confirmed approval transition: with approval disabled, hide the dedicated approval menu even if pending POs exist. Eligible approvers decide those POs from the detail page.
 - Settings scope: a dedicated “Pengaturan System” page with an enable or disable control for PO approval. Protect writes with an assignable RBAC permission.
 - Form outcomes: carry source data into the draft, group financial fields, and show missing requirements before publication. Check manual and WO drafts in each PO category.
@@ -106,9 +106,9 @@ Use units of the same RM for AC4–AC8. The PO starts at 100 units with zero rec
 
 | ID | Rule | Given / when / then | Screen | Evidence |
 |---|---|---|---|---|
-| AC1 | BR1 | Given an approved WO with 100 open units, when a buyer allocates 100, then the draft retains the WO reference. | WO Siap Dibeli / wizard | QA black box |
-| AC2 | BR1 | Given an unapproved WO, when a buyer requests allocation, then the system rejects the allocation. | WO Siap Dibeli | QA black box |
-| AC3 | BR2 | Given two drafts for one supplier in IDR and USD, when the buyer adds a USD-linked RM, then only the USD draft is eligible for merge. | WO Siap Dibeli / wizard | QA black box |
+| AC1 | BR1 | Given an approved WO with 100 open units, when a buyer allocates 100, then the draft retains the WO reference. | Kebutuhan dari WO / wizard | QA black box |
+| AC2 | BR1 | Given an unapproved WO, when a buyer requests allocation, then the system rejects the allocation. | Kebutuhan dari WO | QA black box |
+| AC3 | BR2 | Given two drafts for one supplier in IDR and USD, when the buyer adds a USD-linked RM, then only the USD draft is eligible for merge. | Kebutuhan dari WO / wizard | QA black box |
 | AC4 | BR4 | Given the 100-unit PO, when an arrival for 60 is recorded, then the PO shows 60 in active arrival and 100 supplier remainder. | Detail PO | QA black box |
 | AC5 | BR5 | Given that arrival, when the receiver posts 60 units, then the PO shows 40 supplier remainder and QC shows 60 HOLD. | - | QA black box |
 | AC6 | BR6 | Given 60 units in HOLD, when the verified count is 58, then the count correction is −2 and supplier remainder becomes 42. | - | QA black box |
@@ -134,8 +134,8 @@ Use units of the same RM for AC4–AC8. The PO starts at 100 units with zero rec
 | AC26 | BR20 | Given a pending PO outside the user's category scope, when they apply the pending filter, then that PO stays absent. | Pesanan Pembelian | QA black box |
 | AC27 | BR21 | Given the saved warehouse becomes invalid, when publish fails, then the detail names the warehouse issue. Opening the wizard highlights its field and retains the saved values. | Detail PO / wizard | QA black box |
 | AC28 | BR22 | Given approval is enabled, when an authorized user disables it with a reason, then history records the actor, reason, and transition from enabled to disabled. | Pengaturan System | QA black box |
-| AC29 | BR15 | Given eligible WOs and draft POs, when Purchasing opens the main list, then “Draf & WO” shows both groups. | Pesanan Pembelian | QA black box |
-| AC30 | BR15 | Given WOs and drafts in multiple categories, when a buyer selects Lokal, then both groups show only authorized Lokal rows. | Pesanan Pembelian | QA black box |
+| AC29 | BR15 | Given eligible WOs and draft POs, when Purchasing opens the main list, then “Draf & WO” shows two sections: Kebutuhan dari WO and Draf PO. | Pesanan Pembelian | QA black box |
+| AC30 | BR15 | Given WOs and drafts in multiple categories, when a buyer selects Lokal, then both sections show only authorized Lokal rows. | Pesanan Pembelian | QA black box |
 | AC31 | BR19 | Given a buyer saw “Terbitkan,” when they confirm it after approval is enabled, then the PO stays in draft until they confirm the refreshed “Ajukan” action. | Detail PO | QA black box |
 | AC32 | BR19 | Given a buyer lacks publish permission, when their “Ajukan” action becomes stale after approval is disabled, then they see why publication is unavailable and the draft stays unchanged. | Detail PO | QA black box |
 | AC33 | BR16 | Given two managers loaded the same revision, when one changes the mode and the other saves against that revision, then the second write conflicts and reloads the saved mode. | Pengaturan System | QA black box |
@@ -147,7 +147,7 @@ QA scope: cover the 27 Purchase examples and 16 Purchase rules. Use deferred QC 
 
 | Rule | Decision |
 |---|---|
-| FD04, D10 | Restore PO filters from the URL. Page ready WO on the server and retain the existing PO infinite list. |
+| FD04, D10 | Restore PO filters from the URL. Retain the existing PO infinite list. |
 | DS-F05 | Use four wizard steps. Save the draft from the read-only summary. |
 | D11, D14 | Keep a singleton approval override. Serialize submissions and setting changes before reading policy. |
 | S05, S14 | Use assignable RBAC for settings. Keep category permissions and the approval hierarchy. |
@@ -203,8 +203,8 @@ QA scope: cover the 27 Purchase examples and 16 Purchase rules. Use deferred QC 
 - Q14: Purchase navigation → One main PO list with equal draft entry options.
 - Q15: Draft structure → A wizard with a read-only summary.
 - Q16: PO list loading → Infinite loading.
-- Q17: Ready WO loading → Page-based loading.
-- Mockup follow-up → Show ready WOs and draft POs together on the default “Draf & WO” tab.
+- Q17: Ready WO loading → Page-based loading. Superseded 2026-11-20: the ready WO section is removed.
+- Mockup follow-up → Show WO candidates (Kebutuhan dari WO) and draft POs together on the default “Draf & WO” tab. User decision 2026-11-20: no separate “WO Siap Dibeli” section; see [plan](../../../plans/2026-11-20-purchase-wo-ready-duplicate.md).
 - Design review follow-up → Require a reason for each mode change. Store it in the approval policy history.
 - Document reviewer, code reviewer, review cap, finish preference, tracking, and implementation executors remain open.
 

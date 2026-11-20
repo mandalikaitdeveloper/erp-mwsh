@@ -227,3 +227,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L197 | 2026-11-19 | frontend | Hold an action that needs fresh data while its query is in error, including during the retry fetch. | isError, isFetching, retry, policy, submit | folded → .agents/skills/frontend-api-client/SKILL.md |
 | L198 | 2026-11-20 | process | Never edit a test file while a suite runs; wait for the run, or copy the file elsewhere. | bun test, baseline, edit, running, suite, contaminated | active |
 | L199 | 2026-11-20 | database | Add OFFSET 0 to a LATERAL subquery that must probe an index. Otherwise the planner makes it a join. | lateral, offset, planner, seq scan, pull-up, matched_suppliers, hash join, purchase_orders | active |
+| L200 | 2026-11-20 | frontend | When a fix restores a removed section, remove or merge the section that replaced it in the same plan. | restore, section, duplicate, replaced, regression, purchase, wo-siap-dibeli | active |
