@@ -4,7 +4,10 @@ import { normalizeSlug } from "../../../lib/utils/normalize-slug.js";
 import { GetPagination } from "../../../lib/utils/pagination.js";
 import { NotFoundError, BadRequestError, ConflictError } from "../../../lib/errors.js";
 import { isPrismaUniqueError, isPrismaNotFoundError } from "../../../lib/prisma-errors.js";
+import { roleDisplayName } from "../../../lib/rbac/role-name.js";
+import { buildWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
 import type { PaginatedResponse } from "../../../types/index.js";
+import { scopedSlugWhere, warehouseScopeWhere, type WarehouseScope } from "./warehouse.shared.js";
 import type {
     RequestWarehouseDTO,
     ResponseWarehouseDTO,
@@ -124,10 +127,12 @@ const WAREHOUSE_SORT_KEYS = new Set(["updated_at", "created_at", "name", "slug"]
 
 export const list = async (
     query: QueryWarehouseDTO,
+    scope: WarehouseScope,
 ): Promise<PaginatedResponse<Omit<ResponseWarehouseDTO, "outlets">, QueryWarehouseDTO>> => {
     const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
 
     const where: Prisma.WarehouseWhereInput = {
+        ...warehouseScopeWhere(scope),
         deleted_at: query.trash ? { not: null } : null,
         ...(query.search && { name: { contains: query.search, mode: "insensitive" } }),
         ...(query.type && { type: { has: query.type } }),
@@ -151,8 +156,8 @@ export const list = async (
     };
 };
 
-export const detail = async (slug: string): Promise<ResponseWarehouseDTO> => {
-    const w = await prisma.warehouse.findFirst({ where: { slug }, include: outletsInclude });
+export const detail = async (slug: string, scope: WarehouseScope): Promise<ResponseWarehouseDTO> => {
+    const w = await prisma.warehouse.findFirst({ where: scopedSlugWhere(slug, scope), include: outletsInclude });
     if (!w) throw new NotFoundError("Gudang tidak ditemukan");
     return mapDetail(w);
 };
@@ -187,8 +192,9 @@ export const update = async (
     slug: string,
     data: Partial<RequestWarehouseDTO>,
     actorEmail: string,
+    scope: WarehouseScope,
 ): Promise<ResponseWarehouseDTO> => {
-    const existing = await prisma.warehouse.findFirst({ where: { slug } });
+    const existing = await prisma.warehouse.findFirst({ where: scopedSlugWhere(slug, scope) });
     if (!existing) throw new NotFoundError("Gudang tidak ditemukan");
     try {
         await prisma.$transaction(async (tx) => {
@@ -227,8 +233,24 @@ export const update = async (
     }
 };
 
-export const softDelete = async (slug: string, actorEmail: string): Promise<{ deleted: boolean }> => {
-    const w = await prisma.warehouse.findFirst({ where: { slug } });
+// BR11: a Role that holds `warehouse:read:<slug>` blocks the soft delete. Read `roles` after the Warehouse
+// row lock (plan N2): the Role save takes a shared lock on this row, so no save adds the key meanwhile.
+const assertNoRoleHoldsWarehouseKey = async (tx: Prisma.TransactionClient, slug: string): Promise<void> => {
+    const roles = await tx.role.findMany({
+        where: { permissions: { has: buildWarehouseReadKey(slug) } },
+        select: { slug: true, division: { select: { name: true } }, position: { select: { name: true } } },
+        orderBy: { slug: "asc" },
+    });
+    if (roles.length > 0) {
+        const names = roles.map((r) => roleDisplayName(r.division, r.position)).join(", ");
+        throw new ConflictError(
+            `Gudang masih menjadi akses Jabatan: ${names}. Pindahkan hak akses gudang itu dulu.`,
+        );
+    }
+};
+
+export const softDelete = async (slug: string, actorEmail: string, scope: WarehouseScope): Promise<{ deleted: boolean }> => {
+    const w = await prisma.warehouse.findFirst({ where: scopedSlugWhere(slug, scope) });
     if (!w)            throw new NotFoundError("Gudang tidak ditemukan");
     if (w.deleted_at)  throw new BadRequestError("Gudang sudah berada di trash");
 
@@ -247,6 +269,7 @@ export const softDelete = async (slug: string, actorEmail: string): Promise<{ de
         await prisma.$transaction(async (tx) => {
             // Row lock first: QC writers hold FOR SHARE on this row, so no QC document attaches during the check.
             await tx.$queryRaw`SELECT id FROM warehouses WHERE id = ${w.id} FOR UPDATE`;
+            await assertNoRoleHoldsWarehouseKey(tx, w.slug);
             await assertNoActiveQcDocuments(tx, w.id);
             await tx.warehouse.update({
                 where: { id: w.id },
@@ -260,8 +283,8 @@ export const softDelete = async (slug: string, actorEmail: string): Promise<{ de
     }
 };
 
-export const restore = async (slug: string, actorEmail: string): Promise<{ restored: boolean }> => {
-    const w = await prisma.warehouse.findFirst({ where: { slug } });
+export const restore = async (slug: string, actorEmail: string, scope: WarehouseScope): Promise<{ restored: boolean }> => {
+    const w = await prisma.warehouse.findFirst({ where: scopedSlugWhere(slug, scope) });
     if (!w)             throw new NotFoundError("Gudang tidak ditemukan");
     if (!w.deleted_at)  throw new BadRequestError("Gudang tidak di trash");
     try {

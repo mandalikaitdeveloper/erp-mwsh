@@ -24,7 +24,7 @@ warehouseRoute.patch("/restore/:slug",
 
 // Collection routes
 warehouseRoute.get("/",
-    requirePerm("warehouse:read"),
+    requirePerm("warehouse:read", { scoped: true }),
     validate("query", QueryWarehouseSchema),
     listHandler,
 );
@@ -44,7 +44,7 @@ warehouseRoute.put("/:slug",
 );
 
 warehouseRoute.get("/:slug",
-    requirePerm("warehouse:read"),
+    requirePerm("warehouse:read", { scoped: true }),
     validate("param", ParamWarehouseSchema),
     detailHandler,
 );
