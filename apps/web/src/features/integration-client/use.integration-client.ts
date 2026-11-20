@@ -12,6 +12,10 @@ import {
     type ResponseIntegrationApiKeyCreatedDTO, type ResponseIntegrationClientDTO, type ResponseIntegrationClientDetailDTO,
     type ResponseIntegrationSsoSecretCreatedDTO,
 } from "@erp/shared/integration/client/client.schema";
+import type {
+    RequestSsoCatalogApplyDTO, ResponseSsoCatalogApplyDTO, ResponseSsoCatalogPreviewDTO, SsoCatalogManifestDTO,
+} from "@erp/shared/integration/client/catalog/catalog.schema";
+import { PERMISSION_KEY } from "@/features/rbac/permission/permission.queries";
 import * as integrationClientService from "./integration-client.service";
 import { INTEGRATION_CLIENT_KEY, integrationClientQueries } from "./integration-client.queries";
 
@@ -25,6 +29,13 @@ export function useIntegrationClients(params: QueryIntegrationClientDTO) {
 export function useIntegrationClient(code: string) {
     const query = useQuery(integrationClientQueries.detail(code));
     return { client: query.data, isLoading: query.isLoading, isError: query.isError, error: query.error };
+}
+
+// enabled false (no access key, or no read permission): skipToken, no request (FD10).
+export function useIntegrationSsoCatalog(code: string, enabled: boolean) {
+    const options = integrationClientQueries.ssoCatalog(code);
+    const query = useQuery({ ...options, queryFn: enabled ? options.queryFn : skipToken });
+    return { catalog: query.data, isLoading: query.isLoading, isError: query.isError, error: query.error, refetch: query.refetch };
 }
 
 // params null = the picker is closed: skipToken, no request (FD10).
@@ -57,6 +68,25 @@ export function useFormIntegrationClient() {
         onSuccess: () => { setNotif({ title: TITLE, message: "Pengaturan SSO disimpan" }); void invalidate(); },
     });
     return { create, update, updateSso };
+}
+
+// Preview writes nothing. Apply changes the catalog and the keys of the Hak Akses editor, so it refreshes both roots.
+export function useFormIntegrationSsoCatalog() {
+    const setNotif = useSetAtom(notificationAtom);
+    const qc = useQueryClient();
+
+    const preview = useMutation<ResponseSsoCatalogPreviewDTO, ApiClientError, { code: string; manifest: SsoCatalogManifestDTO }>({
+        mutationFn: ({ code, manifest }) => integrationClientService.previewSsoCatalog(code, manifest),
+    });
+    const apply = useMutation<ResponseSsoCatalogApplyDTO, ApiClientError, { code: string; body: RequestSsoCatalogApplyDTO }>({
+        mutationFn: ({ code, body }) => integrationClientService.applySsoCatalog(code, body),
+        onSuccess: () => {
+            setNotif({ title: TITLE, message: "Katalog izin diperbarui" });
+            void qc.invalidateQueries({ queryKey: [INTEGRATION_CLIENT_KEY], type: "all" });
+            void qc.invalidateQueries({ queryKey: [PERMISSION_KEY], type: "all" });
+        },
+    });
+    return { preview, apply };
 }
 
 export function useActionIntegrationClient() {
