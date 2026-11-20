@@ -2190,16 +2190,19 @@ model IntegrationClient {
 
   // SSO provider. CHECK (sso_enabled needs sso_access_permission and one redirect URI) lives in the migration.
   sso_enabled                Boolean  @default(false)
-  sso_access_permission      String?  @db.VarChar(100)
+  sso_access_permission      String?  @unique @db.VarChar(100)
   sso_redirect_uris          String[] @default([])
   sso_backchannel_logout_uri String?  @db.VarChar(500)
   sso_launch_url             String?  @db.VarChar(500)
+  sso_catalog_version        Int      @default(0)
+  sso_catalog_updated_at     DateTime?
 
   api_keys        IntegrationApiKey[]
   stock_documents IntegrationStockDocument[]
   stock_locations IntegrationStockLocation[]
   sso_secrets     IntegrationSsoSecret[]
   sso_sessions    SsoSession[]
+  sso_permissions IntegrationSsoPermission[]
 
   @@index([status, name])
   @@index([updated_at])
@@ -2243,6 +2246,25 @@ model IntegrationSsoSecret {
 
   @@index([client_id, revoked_at])
   @@map("integration_sso_secrets")
+}
+
+// App permission catalog of one client. CHECK (level IN ('view','manage','full')) lives in the migration.
+model IntegrationSsoPermission {
+  id          String    @id @default(uuid())
+  client_id   String
+  key         String    @unique @db.VarChar(100)
+  description String    @db.VarChar(100)
+  group_label String    @db.VarChar(50)
+  level       String    @db.VarChar(10)
+  depends_on  String[]  @default([])
+  retired_at  DateTime?
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+
+  client IntegrationClient @relation(fields: [client_id], references: [id], onDelete: Restrict)
+
+  @@index([client_id, retired_at])
+  @@map("integration_sso_permissions")
 }
 
 enum SsoLogoutStatus {

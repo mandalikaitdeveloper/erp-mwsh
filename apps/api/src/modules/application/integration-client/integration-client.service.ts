@@ -1,4 +1,5 @@
 import { Prisma, type IntegrationClientStatus } from "@prisma/client";
+import { ssoAccessKeyOf } from "@erp/shared/rbac/satellite";
 import prisma from "../../../config/prisma.js";
 import { env } from "../../../config/env.js";
 import { BadRequestError, ConflictError, NotFoundError, ValidationError } from "../../../lib/errors.js";
@@ -407,17 +408,24 @@ const assertSsoUrlsForEnvironment = (data: RequestIntegrationSsoSettingsDTO): vo
 export const updateSso = async (code: string, data: RequestIntegrationSsoSettingsDTO, actorEmail: string): Promise<ResponseIntegrationClientDetailDTO> => {
     assertSsoUrlsForEnvironment(data);
     try {
-        const row = await prisma.integrationClient.update({
-            where: { code },
-            data: {
-                sso_enabled: data.sso_enabled,
-                sso_access_permission: data.sso_access_permission ?? null,
-                sso_redirect_uris: data.sso_redirect_uris,
-                sso_backchannel_logout_uri: blankToNull(data.sso_backchannel_logout_uri) ?? null,
-                sso_launch_url: blankToNull(data.sso_launch_url) ?? null,
-                updated_by: actorEmail,
-            },
-            include: CLIENT_INCLUDE,
+        const row = await prisma.$transaction(async (tx) => {
+            // BR6: the server sets sso:<code>:access once. The guard keeps a set key, and it runs first so the
+            // CHECK (sso_enabled needs an access key) holds for the update below.
+            await tx.integrationClient.updateMany({
+                where: { code, sso_access_permission: null },
+                data: { sso_access_permission: ssoAccessKeyOf(code) },
+            });
+            return tx.integrationClient.update({
+                where: { code },
+                data: {
+                    sso_enabled: data.sso_enabled,
+                    sso_redirect_uris: data.sso_redirect_uris,
+                    sso_backchannel_logout_uri: blankToNull(data.sso_backchannel_logout_uri) ?? null,
+                    sso_launch_url: blankToNull(data.sso_launch_url) ?? null,
+                    updated_by: actorEmail,
+                },
+                include: CLIENT_INCLUDE,
+            });
         });
         return await toClientDetailDTO(prisma, row);
     } catch (error) {

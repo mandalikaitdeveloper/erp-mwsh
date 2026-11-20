@@ -7,9 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
 import { CheckboxForm } from "@/components/ui/form/checkbox";
-import { SelectForm } from "@/components/ui/form/select";
 import { handleApiFormError } from "@/lib/utils/error";
-import { getAllPermissions } from "@erp/shared/rbac/permissions";
 import { MAX_SSO_REDIRECT_URIS, type ResponseIntegrationClientDetailDTO } from "@erp/shared/integration/client/client.schema";
 import {
     IntegrationSsoFormSchema, formErrorMessage, toIntegrationSsoFormValues, toIntegrationSsoRequest, type IntegrationSsoFormValues,
@@ -21,11 +19,6 @@ interface Props {
     open: boolean;
     onOpenChange: (open: boolean) => void;
 }
-
-// One static key per satellite app (BR6): the registry module "sso" is the list.
-const ACCESS_KEY_OPTIONS = getAllPermissions()
-    .filter((permission) => permission.module === "sso")
-    .map((permission) => ({ value: permission.key, label: permission.description, description: permission.key }));
 
 export function SsoSettingsDialog({ client, open, onOpenChange }: Props) {
     const { updateSso } = useFormIntegrationClient();
@@ -64,10 +57,6 @@ export function SsoSettingsDialog({ client, open, onOpenChange }: Props) {
                 </DialogHeader>
                 <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
                     <CheckboxForm name="sso_enabled" control={form.control} label="Aktifkan SSO" error={form.formState.errors.sso_enabled} />
-                    <SelectForm
-                        name="sso_access_permission" control={form.control} label="Hak akses aplikasi" placeholder="Pilih hak akses"
-                        options={ACCESS_KEY_OPTIONS} error={form.formState.errors.sso_access_permission}
-                    />
                     <fieldset className="flex flex-col gap-2">
                         <legend className="mb-1 text-[10px] font-extrabold uppercase text-muted-foreground">Redirect URI</legend>
                         {redirectUris.map((_, row) => (

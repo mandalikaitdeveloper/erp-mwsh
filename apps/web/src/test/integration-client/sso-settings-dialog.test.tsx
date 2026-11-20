@@ -6,7 +6,7 @@ import { Provider, createStore } from "jotai";
 import { ApiClientError } from "@/lib/api";
 import type { ResponseIntegrationClientDetailDTO } from "@erp/shared/integration/client/client.schema";
 
-// The access key select (Popover + Command) reads element sizes; jsdom has no ResizeObserver.
+// Radix primitives in the dialog read element sizes; jsdom has no ResizeObserver.
 class ResizeObserverMock {
     observe() {}
     unobserve() {}
@@ -52,9 +52,15 @@ describe("SsoSettingsDialog", () => {
 
         await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
         expect(updateSsoMock.mock.calls).toEqual([["drp", {
-            sso_enabled: true, sso_access_permission: "sso:drp:access", sso_redirect_uris: ["https://drp.example/callback"],
+            sso_enabled: true, sso_redirect_uris: ["https://drp.example/callback"],
             sso_backchannel_logout_uri: "https://drp.example/logout", sso_launch_url: "https://drp.example/",
         }]]);
+    });
+
+    test("shows no access key field: the server sets the key (BR6)", () => {
+        setup();
+        expect(screen.queryByText(/Hak akses aplikasi/i)).toBeNull();
+        expect(screen.queryByRole("combobox")).toBeNull();
     });
 
     test("a client-side rule failure shows at the field and sends nothing", async () => {
