@@ -189,4 +189,8 @@ Filled by `github-tracking` after the approval.
 | 2026-11-20 | review-CODE branch | r1 | codex:gpt-6-luna high | REVISE @ad0136e0d: 3 medium (BR6 key on SSO off; S22 catalog reads; BR29 copy of retired keys), 3 low; user decision Q36 | docs/reviews/2026-11-20-sso-multi-app-code-branch-r1.md |
 | 2026-11-20 | launch | be fix branch r1 | claude:sonnet (orca, ctx_97c15d8cd949) | running; be branch fast-forwarded to 69117ea22 | /tmp/sso-multi-app/spec-be-fix4.txt |
 | 2026-11-20 | launch | fe fix branch r1 | claude:sonnet (orca, ctx_e45122a3b925) | running; fe branch fast-forwarded to 69117ea22 | /tmp/sso-multi-app/spec-fe-fix1.txt |
+| 2026-11-20 | fe fix | branch r1 slice 3 F1 | claude:sonnet (orca, ctx_e45122a3b925) | succeeded @8dfcf3f27: RED → GREEN; web gate 0 (3025); test:ui rbac 18; greps no hit; orchestrator reran use.permission-editor → 16 pass | commit 8dfcf3f27 |
+| 2026-11-20 | be fix | branch r1 slice 1 F1, slice 2 F1 | claude:sonnet (orca, ctx_97c15d8cd949) | succeeded @c03641e27 (06c28efc4 BR6, c03641e27 BR25 cap 1000): RED → GREEN; 515 pass; gate, parity 0. Token, role save, and permission list readers stay bounded (filtered by key lists; catalog ≤ 1000 by invariant; list capped) | commits |
+| 2026-11-20 | merge + checks | branch r1 fixes | orchestrator | merged @77ceca327; affected checks: 515 API tests pass, API gate 0 error, web gate 3025 pass, parity 0 | – |
+| 2026-11-20 | launch | review-CODE branch r2 | codex:gpt-6-luna high | running @77ceca327 (delta ad0136e0d..77ceca327) | /tmp/sso-multi-app/branch-r2.spec |
 
