@@ -34,14 +34,16 @@ scoped keys.
 3. The static key grants every record. A scoped key grants one record. No wildcard exists.
 4. The record cannot be soft-deleted while a Role holds its scoped key. The slug never changes
    after create (`warehouse.service.ts:186-229`), so a key never points at another record.
-5. The route guard checks that the actor holds the static key or one scoped key of the prefix.
+5. `requirePerm` gets an option that also accepts one scoped key of the static key's prefix.
    The service applies the row scope (S05). A record outside the scope answers 404.
 6. The scoped keys travel in the token `perms`, as every key does.
 
 ## Consequences
 
-- `scripts/check-security-quality.ts` (BSEC001) must accept the new guard name. That edit needs
-  a reviewer of another model family (flow §2.0).
+- The guard keeps the name `requirePerm`, so `scripts/check-security-quality.ts` (BSEC001) does
+  not change.
+- The delegation helper lets the holder of the static key give any of its scoped keys.
+- The dependency resolver treats a scoped key as meeting the prerequisite of its static key.
 - The key length limit of the Role request and of the permission item must fit the prefix plus
   a 255-character slug.
 - The Role permission editor shows scoped keys in their own panel. A selected scoped key counts

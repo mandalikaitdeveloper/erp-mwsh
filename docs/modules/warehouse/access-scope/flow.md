@@ -23,7 +23,7 @@ flowchart TD
 
 | Step | Where | Rule | Status |
 |---|---|---|---|
-| Guard: the actor holds `warehouse:read` or one Warehouse key | route middleware (`apps/api/src/middleware/permission.ts`) | BR5, S01 | planned |
+| Guard: the actor holds `warehouse:read` or one Warehouse key | `requirePerm` with a scoped-key option (`apps/api/src/middleware/permission.ts`) | BR5, S01 | planned |
 | Scope: all, or the slugs parsed from the actor's keys | controller, from `c.get("user")`, passed to the service | BR1, BR3, BR13 | planned |
 | Filter: the list and every by-slug query add the scope to the `where` | `warehouse.service.ts`, `warehouse/stock/stock.service.ts` | BR3, BR4, BR6, BR8 | planned |
 
@@ -64,6 +64,7 @@ own query, and the shared key helpers live in `@erp/shared`.
 
 ## Delegation of Warehouse keys
 
-An actor may add `warehouse:read:<slug>` to a Role when the actor is a system position, holds
-that key, or holds `warehouse:read`. This extends the delegation rule of
-`docs/modules/rbac/README.md` BR5: `warehouse:read` already grants every Warehouse (BR1).
+Rule: README BR15 (AC25–AC27). `warehouse:read` already grants every Warehouse (BR1), so its
+holder may give any Warehouse key. The delegation helper
+(`apps/api/src/lib/rbac/role-assignment.ts:110-125`) checks exact keys today; it learns this one
+case from the shared scoped-key helpers. Every other key keeps the exact-match rule.

@@ -57,6 +57,11 @@ Later sessions add transactions between Warehouses and their approval on top of 
   `rbac/permission/permission.controller.ts`, `apps/web/src/features/rbac/role/components/permissions-dialog.tsx`,
   `apps/web/src/shared/permissions.ts`, `packages/shared/src/rbac/satellite.ts`,
   `packages/shared/src/integration/client/client.schema.ts`.
+- Affected: the dependency map and its resolver in the editor: `warehouse:create|update|delete|restore`
+  and the three PO write keys need `warehouse:read` (`packages/shared/src/rbac/permission-dependencies.ts:89-92`, `:104`, `:116`, `:128`;
+  `apps/web/src/features/rbac/role/permission-selection.ts`, `use.permission-editor.ts`).
+- Affected: the delegation helper accepts only a key the actor holds exactly
+  (`apps/api/src/lib/rbac/role-assignment.ts:110-125`).
 - Affected: 18 other services read `warehouses` (PO, receipt, QC, outlet, stock import, stock
   condition, integration API). They are out of scope (user, Q4).
 - Not found: a per-warehouse permission, a table that links a Warehouse to a Division, a Role,
@@ -129,6 +134,8 @@ Out of scope:
 | BR11 | The soft delete of a Warehouse is refused while a Role holds its per-warehouse key. The message names the Roles. | User Q15 | service | planned |
 | BR12 | The Gudang menu and the Warehouse routes open for an actor with `warehouse:read` or one per-warehouse key. | User Q10; `sidebar.config.ts:112-114` | frontend (UX) | planned |
 | BR13 | A system position reads every Warehouse and its stock. | `permission.ts:11-14` | middleware | implemented |
+| BR14 | In the Role permission editor, a selected Warehouse key meets the `warehouse:read` prerequisite of another key. The editor then does not add `warehouse:read`. | Design session (ASSUMPTION); extends `docs/modules/rbac/README.md` BR3 | shared dependency resolver + FE (UX) | planned |
+| BR15 | An actor may add `warehouse:read:<slug>` to a Role only when the actor is a system position, holds that key, or holds `warehouse:read`. | Design session (ASSUMPTION); extends `docs/modules/rbac/README.md` BR5; BR1 | service (delegation helper) | planned |
 
 ## Acceptance criteria
 
@@ -157,7 +164,15 @@ Example data: Warehouses `gfg-sby` (Pusat SBY, FG) and `grm-prd` (Produksi, RM).
 | AC19 | BR12 | Given a Role with only `warehouse:read:gfg-sby`, when the user opens the app, then the Gudang menu shows and `/warehouse` lists `gfg-sby`. | `/warehouse` | QA black box |
 | AC20 | BR13 | Given a system position with no keys, when it lists Warehouses and reads the stock of `gfg-sby`, then both succeed. | `/warehouse` | route test |
 
-QA scope: report needed: black box AC1–AC20, white box BR1–BR13.
+| AC21 | BR10 | Given any Warehouses, when a Role is saved with `warehouse:read:*` or `warehouse:read:`, then the save is refused with a validation error. | Role editor | route test |
+| AC22 | BR3, BR10 | Given a token whose keys hold only the literal `warehouse:read:*`, when it lists Warehouses, then it gets an empty list, and every detail answers 404. | `-` | route test |
+| AC23 | BR14 | Given a Role with only `warehouse:read:gfg-sby` selected, when the admin selects `warehouse:update` or `warehouse:stock:read`, then the editor adds no `warehouse:read` and lists no added key. | Role editor | logic test |
+| AC24 | BR14 | Given a Role with no warehouse read key selected, when the admin selects `warehouse:update`, then the editor adds `warehouse:read` and lists it. | Role editor | logic test |
+| AC25 | BR15 | Given an actor with `system:role:manage` and `warehouse:read`, when it adds `warehouse:read:grm-prd` to a Role, then the save succeeds. | Role editor | route test |
+| AC26 | BR15 | Given an actor with `system:role:manage` and only `warehouse:read:gfg-sby`, when it adds `warehouse:read:grm-prd` to a Role, then the save is refused with 403 and the Role is unchanged. | Role editor | route test |
+| AC27 | BR15 | Given the actor of AC26, when it adds `warehouse:read:gfg-sby` to a Role, then the save succeeds. | Role editor | route test |
+
+QA scope: report needed: black box AC1–AC27, white box BR1–BR15.
 
 ## Abuse cases
 
@@ -166,8 +181,8 @@ QA scope: report needed: black box AC1–AC20, white box BR1–BR13.
 | AB1 | Cross-scope read | An actor with only `warehouse:read:gfg-sby` requests the detail or the stock of `grm-prd` by slug | 404 `NOT_FOUND`; `grm-prd` is not in the list | BR4, S05 | AC4, AC12 | planned |
 | AB2 | Cross-scope write | The same actor, with `warehouse:update` or `warehouse:delete`, sends the slug `grm-prd` | 404; no row changes | BR6 | AC7 | planned |
 | AB3 | Scope by filter | The same actor sends a list search, sort, or trash filter that matches other Warehouses | Only Warehouses in its scope come back; the total counts only those | BR3 | list test | planned |
-| AB4 | Forged key | An administrator saves a Role with a key for a slug that does not exist, or a wildcard such as `warehouse:read:*` | Save refused; no pattern match grants access | BR10 | AC15 | planned |
-| AB5 | Privilege by delegation | An actor without `warehouse:read` and without the key of `grm-prd` gives `warehouse:read:grm-prd` to a Role | Save refused by the delegation rule (`docs/modules/rbac/README.md` BR5) | BR10 | role test | planned |
+| AB4 | Forged key | An administrator saves a Role with a key for a slug that does not exist, or a wildcard such as `warehouse:read:*` | Save refused; no pattern match grants access | BR10 | AC15, AC21, AC22 | planned |
+| AB5 | Privilege by delegation | An actor without `warehouse:read` and without the key of `grm-prd` gives `warehouse:read:grm-prd` to a Role | Save refused with 403 by the delegation rule | BR15 | AC26 | planned |
 | AB6 | Delete and re-create | An actor deletes `gfg-sby`, then creates a new Warehouse with the same name to inherit old keys | The delete is refused while a Role holds the key | BR11 | AC17 | planned |
 | AB7 | Stale token | A Role loses `warehouse:read:gfg-sby`; its account keeps using an old access token | The old token works until it expires, at most 900 s (`apps/api/src/config/env.ts:35`); the refreshed token has no key and gets 403. An act-as session is refused on the next request (`apps/api/src/middleware/auth.ts:36-52`) | S05 | auth test (refresh) | planned |
 
@@ -176,7 +191,7 @@ QA scope: report needed: black box AC1–AC20, white box BR1–BR13.
 | Rule | Decision | Reason |
 |---|---|---|
 | D11 | No change: Warehouse keeps soft delete with `deleted_at` | The feature adds a guard (BR11), not a delete strategy |
-| S01 | The warehouse read routes use a guard for "the static key or one scoped key"; BSEC001 learns its name | `requireAnyPerm` accepts only static keys (ADR 0008) |
+| S01 | The warehouse read routes keep `requirePerm("warehouse:read", ...)` with a new option that also accepts one scoped key of that prefix | `requireAnyPerm` accepts only static keys; the name `requirePerm` keeps BSEC001 unchanged (`scripts/check-security-quality.ts:83`) |
 | S05 | The row scope is applied in the service; out of scope answers 404 | A slug from the client must never read another Warehouse (BR4) |
 | D10 | The stock table is paged: 25 per page, at most 100 | ASSUMPTION (Q18); same as the outlet stock view |
 | S22 | The stock read has a rate limit, as the outlet stock view | It is an aggregate read per request |
@@ -191,7 +206,7 @@ QA scope: report needed: black box AC1–AC20, white box BR1–BR13.
 | C1 | Problem and outcome | Clear | User request; Q1 |
 | C2 | Actors, permissions, scope | Clear | User Q7, Q8, Q10, Q11, Q14, Q15; `permission.ts:7-30` |
 | C3 | Scope and non-goals | Clear | User Q4, Q9 |
-| C4 | Rules and examples | Clear | BR1–BR13, AC1–AC20 |
+| C4 | Rules and examples | Clear | BR1–BR15, AC1–AC27 |
 | C5 | Data, lifecycle, delete strategy | Clear | BR11; `warehouse.service.ts:230`; stock is read only |
 | C6 | States and transitions | N/A | The feature adds no status |
 | C7 | UX flow and list mode | Clear by ASSUMPTION | Q17, Q18 skipped; defaults below |
@@ -200,7 +215,7 @@ QA scope: report needed: black box AC1–AC20, white box BR1–BR13.
 | C10 | Non-functional, privacy, compliance | Clear | Read only; no personal data; Role saves already write the activity log |
 | C11 | Impact on modules and the contract | Clear | Codebase findings → Affected |
 | C12 | Terminology | Clear | Warehouse, RBAC, Role (Jabatan), Division: `docs/product-context.md` |
-| C13 | Completion signal | Clear | AC1–AC20 |
+| C13 | Completion signal | Clear | AC1–AC27 |
 
 ## Clarifications
 
@@ -258,6 +273,8 @@ QA scope: report needed: black box AC1–AC20, white box BR1–BR13.
 - ASSUMPTION: an actor with `warehouse:read` may give any Warehouse key to a Role
   ([flow.md](flow.md) → Delegation of Warehouse keys).
 - ASSUMPTION: a refused delete answers 409 with the Role names in the message.
+- DESIGN review r1 (2026-11-20): the two editor and delegation assumptions above became BR14 and
+  BR15 with AC23–AC27, and the wildcard case got AC21 and AC22. No Ready rule changed.
 
 ## Ready
 

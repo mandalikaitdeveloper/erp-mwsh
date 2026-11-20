@@ -56,6 +56,7 @@ Out of scope:
 | BR4 | Clearing a key that another selected key needs also clears the dependents, after a confirm that lists them (user decision 2026-10-26). | FE | implemented |
 | BR5 | A prerequisite the actor cannot delegate is shown as blocked; the backend still refuses the save (delegation). | FE (UX) + backend (authority) | implemented |
 | BR6 | The level and dependency logic is UX only. The backend validates every key on save. | backend | implemented |
+| BR7 | A scoped Warehouse key meets the `warehouse:read` prerequisite (BR3) and has its own delegation case (BR5). The rules and examples are `docs/modules/warehouse/access-scope/README.md` BR14, BR15, AC23–AC27. | shared resolver + FE + backend | planned |
 
 ## Acceptance criteria
 

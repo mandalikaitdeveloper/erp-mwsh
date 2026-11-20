@@ -50,6 +50,8 @@ Card grid @table
 | Sidebar item "Gudang" | – | open → `/warehouse` | `warehouse:read` or one `warehouse:read:<slug>` | AC19, AC5 |
 | Card | `name`, `slug`, `type`, `stock_role` | open → `/warehouse/$slug` | scope of the actor | AC1, AC2, AC3 |
 | Cari, Tipe, Aktif / Sampah | – | filter → `GET /api/app/warehouse` | scope of the actor | AC2 |
+| Tambah Gudang | – | → form dialog → `POST /api/app/warehouse` (unchanged) | `warehouse:create` | AC9 |
+| Kosongkan Sampah | – | confirm → `DELETE /api/app/warehouse/clean` (unchanged) | `warehouse:delete` | – |
 | Total | `total` of the scoped list | – | scope of the actor | AC2 |
 
 ### Detail `/warehouse/$slug`
@@ -103,8 +105,9 @@ Batal @muted | Simpan @primary
 | Panel "Warehouse" | static keys, with the new "Lihat stok gudang" (`warehouse:stock:read`) | toggle | `system:role:manage` | AC10, AC11 |
 | Panel "Warehouse — Akses per Gudang" | one item per active Warehouse: `description` "Lihat gudang <name>", `key` `warehouse:read:<slug>` | toggle; list from `GET /api/app/rbac/permissions` | `system:role:manage` | AC16 |
 | Panel note | "Lihat data gudang memberi akses ke semua gudang. Pilih gudang di sini hanya untuk Jabatan yang dibatasi." | – | – | AC1, AC2 |
-| Prerequisite | a selected Warehouse key counts as the read prerequisite of `warehouse:*` keys, so the editor does not add `warehouse:read` | – | – | AC6, AC10 |
-| Simpan | – | `PUT /api/app/rbac/roles/:id/permissions`, a refusal shows the server message | `system:role:manage` | AC15, AC16 |
+| Prerequisite | a selected Warehouse key meets the `warehouse:read` prerequisite of every key that needs it (the `warehouse:*` keys and the PO write keys), so the editor does not add `warehouse:read`. Without a Warehouse key, the editor adds `warehouse:read` as today | – | – | AC23, AC24 |
+| Blocked item | a Warehouse key that the actor may not delegate shows "Tidak bisa didelegasikan" (existing pattern) | – | – | AC26 |
+| Simpan | – | `PUT /api/app/rbac/roles/:id/permissions`, a refusal shows the server message | `system:role:manage` | AC15, AC16, AC21, AC25–AC27 |
 
 ## Permission matrix
 

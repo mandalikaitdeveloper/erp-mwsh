@@ -33,9 +33,16 @@ the service applies the row scope (S05).
 | `sortBy` | `code`, `name`, `good_qty`, `hold_qty`, `reject_qty`, `total_qty`, `updated_at` (D05) | `code` |
 | `sortOrder` | `asc`, `desc` | `asc` |
 
-The response names the Warehouse, the period month, the totals per condition, and the page of
-item rows. Each row has the item code and name, the quantity per condition (GOOD, HOLD for RM,
-REJECT), the total, and the last update. The rows are those of the exact period month, as the
+Response field names (the types live in `@erp/shared`):
+
+| Part | Fields |
+|---|---|
+| Warehouse | `slug`, `name`, `type` |
+| Context | `item_type`, `period_month` |
+| Totals of the filtered set | `total_good`, `total_hold` (RM), `total_reject` |
+| Item row | `code`, `name`, `good_qty`, `hold_qty` (RM), `reject_qty`, `total_qty`, `updated_at` |
+| Paging | `page`, `take`, `total` |
+ The rows are those of the exact period month, as the
 outlet stock view (`docs/modules/inventory/rm-stock/README.md`, period month rule).
 
 The route has a read rate limit, as the outlet stock view
@@ -57,6 +64,7 @@ The route has a read rate limit, as the outlet stock view
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
 | 2026-11-20 | New static key `warehouse:stock:read` in the registry, with its level (`view`) and prerequisite | no | pending |
+| 2026-11-20 | The dependency resolver in `packages/shared/src/rbac/` treats a scoped key as meeting the prerequisite of its static key (BR14); the map entries do not change | no | pending |
 | 2026-11-20 | New scoped key form `warehouse:read:<slug>` with shared helpers to build and parse it; `PermissionKey` stays the static union (ADR 0008) | no | pending |
 | 2026-11-20 | New schemas for the stock query, param, and response in `packages/shared/src/warehouse/stock/` | no | pending |
 | 2026-11-20 | The key length limit of the Role request and of the permission item rises from 100, so `warehouse:read:` plus a 255-character slug fits | no | pending |
