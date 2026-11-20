@@ -77,12 +77,12 @@ Notes:
 - Parallel executors: be = claude:sonnet-5-5 (same as Main executor); fe = none (no fe track)
 - Code reviewer: codex:gpt-6-luna medium
 - Review cap: 5
-- Cost cap per Claude worker launch: USD 10 (cli transport only)
+- Cost cap per Claude worker launch: none (user, 2026-11-20: workers run under `orca`, where roster line 7b does not apply)
 - Finish: stop before push
 - GitHub tracking: no
 - Team mode: solo
 - Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=n/a; QA=Mikael Aditya N
-- QA report: `docs/qa/2026-11-20-purchase-ready-wo-endpoint-removal.md` (endpoint change). QA scope from the module README: 29 Purchase examples and 17 Purchase rules; 7 ACs and 3 BRs fresh, the rest carried from `docs/qa/2026-11-19-purchase-flow-simplify.md` (N5). QA executor claude:sonnet-5-5 (new session)
+- QA report: `docs/qa/2026-11-20-purchase-ready-wo-endpoint-removal.md` (endpoint change). QA scope from the module README: 29 Purchase examples and 17 Purchase rules; 7 ACs and 3 BRs fresh, the rest carried from `docs/qa/2026-11-19-purchase-flow-simplify.md` (N5). QA executor claude:sonnet-5-5 (new session); the user allows a live browser check in the Orca browser, opened as a split pane beside the session, not a new tab
 - Contract SHA: n/a (no frontend track; N1)
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `PENDING`
