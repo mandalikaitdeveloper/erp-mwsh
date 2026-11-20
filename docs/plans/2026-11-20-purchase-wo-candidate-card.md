@@ -7,7 +7,7 @@ Modules: [purchase](../modules/purchase/README.md)
 
 - Goal: Purchase shows no Work Order that is not yet in a Draft PO, and offers no WO correction.
 - Expected result: the "Draf & WO" tab shows the "Kebutuhan dari WO" card (DRAFT and APPROVED WOs with remaining quantity: approve, correction, print, add to draft) above "WO Siap Dibeli".
-- Non-goals: no API, contract, permission, or Forecast RM change. "WO Siap Dibeli" stays as it is.
+- Non-goals: no API, contract, permission, or Forecast RM change. "WO Siap Dibeli" stays as it is. T2 changes no behavior beyond the docs panel text.
 
 ## Design
 
@@ -17,12 +17,17 @@ Modules: [purchase](../modules/purchase/README.md)
 - Expected result source: the user, 2026-11-20 ("di purchase ada WO candidate ... yang belum masuk PO Draft ... dimana bisa dikoreksi"). Choices: restore the old card above "WO Siap Dibeli"; with "Semua kategori", one card per readable category; reviewer `codex:gpt-6-luna medium`.
 - Fix: `apps/web/src/features/purchase/po/components/index.tsx` renders one `PurchaseOrderCandidatesCard` per readable category in scope (the selected one, or each readable one). The card period uses `wo_month`/`wo_year`, the same keys as "WO Siap Dibeli", so both lists show one period. The card subtitle names DRAFT and APPROVED WOs, not only approved ones (`candidates-card.tsx:57`).
 - Docs: `flow-simplify/ui.md` gets the card row and the user decision.
+- T2 (user, 2026-11-20: "tolong fix sekalian disini"): four web tests fail on `origin/main` 6f96ef7b4 too. Cause: PR #369 (`98cbbb099`) added `listOutlets`, `getOutlet` (tag `outlet`) and the seventh key `drp:outlet:read`. Three callers were not updated:
+  - `apps/web/src/test/rbac/permission-scope-panel.test.tsx:81` expects six `drp:` keys; the registry has seven (`packages/shared/src/rbac/permissions.ts:205`).
+  - `apps/web/src/test/integration-client/integration-docs.test.ts:12,93` does not exclude the `outlet` tag, which `integration-docs.panel.test.tsx:34-35` covers, and misses the object read `getOutlet`.
+  - `apps/web/src/features/integration-client/integration-docs.content.ts:4` `ENDPOINT_PURPOSE` has no text for `listOutlets` and `getOutlet`, so the docs panel falls back to the OpenAPI summary.
 
 ## Tasks
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
 | T1 | fe | FE | ui | `apps/web/src/features/purchase/po/components/index.tsx`, `apps/web/src/features/purchase/po/candidates/components/candidates-card.tsx`, `apps/web/src/test/purchase/po/components/po-list-page.test.tsx`, `docs/modules/purchase/flow-simplify/ui.md` | `frontend-ui`, `frontend-testing` | `bun run --cwd apps/web test:ui src/test/purchase/po/components/po-list-page.test.tsx src/test/purchase/po/candidates/components` (fails first: card per readable category, card for the chosen category only, card period from `wo_month`/`wo_year`); web typecheck | – |
+| T2 | fe | FE | test and content | `apps/web/src/test/rbac/permission-scope-panel.test.tsx`, `apps/web/src/test/integration-client/integration-docs.test.ts`, `apps/web/src/features/integration-client/integration-docs.content.ts` | `frontend-testing` | `bun run --cwd apps/web test:logic src/test/integration-client` and `bun run --cwd apps/web test:ui src/test/rbac src/test/integration-client` (fail first on the base: 3 and 1 failed) | – |
 
 ## Execution Context
 
