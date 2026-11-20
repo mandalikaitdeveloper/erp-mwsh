@@ -6,8 +6,8 @@ Modules: `-` · Issue: #367 (follow-up of PR #366, issue #358)
 ## Brief
 
 - Goal: an agent that renames an Orca branch in `start-feature` step 2B skips the worktree setup.
-- Expected result: the Orca rename path and the `git worktree add` path run the same setup,
-  which includes `bun run --cwd apps/api build` before a web typecheck (L024).
+- Expected result: the Orca rename path and the `git worktree add` path run the same setup.
+  That setup runs `bun run --cwd apps/api build` before a web typecheck (L024).
 - Non-goals: no change to Orca, scripts, gates, or the L024 owner file.
 
 ## Design
@@ -51,9 +51,16 @@ Modules: `-` · Issue: #367 (follow-up of PR #366, issue #358)
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1, T2 | claude:opus-5-5 | e5ddfc277 → fab46f1fc | `bun .agents/skills/lessons-learned/scripts/lessons.ts check` | 0 | `lessons: ok (199 lessons: 2 active, 195 folded, 2 retired)`; `bunx prisma generate` without `.env` exit 0 |
+| review DESIGN r1 | all | codex:gpt-6-luna high | fab46f1fc | `codex exec -s read-only` | 0 | `docs/reviews/2026-11-20-orca-worktree-setup-design-r1.md`: APPROVED, F1 low accepted |
 
 ## Record
 
 QA report: n/a — docs job, no product behavior change.
 
-Lessons: PENDING
+Verify: docs-only job, no build or tests (flow §2.0). `lessons.ts check` passed; the diff was read.
+Review: `docs/reviews/2026-11-20-orca-worktree-setup-design-r1.md` (APPROVED, F1 low fixed).
+Related risks: `.agents/skills/feature-execute/SKILL.md:75` names `prisma generate` but not
+the API build. The reviewer found no conflict; a follow-up may add the L024 pointer there.
+
+Lessons: none — this job fixes a recurrence of L024 by placing its rule in `start-feature`.
