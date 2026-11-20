@@ -46,6 +46,8 @@ Modules: [purchase](../modules/purchase/README.md)
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| CODE r1 | T1, T2 | codex:gpt-6-luna medium | 5bd2894f6 | `codex exec -s read-only` (stage CODE; attempt 1 failed to start: `timeout` missing on macOS, no review ran) | 0 | REVISE: F1 medium, security evidence `Re-review: PENDING`; accepted, fixed in 73f2f240b |
+| CODE r2 | T1, T2 | codex:gpt-6-luna medium | 73f2f240b | `codex exec -s read-only`, delta only | 0 | APPROVED, no findings |
 
 ## Record
 
@@ -57,6 +59,6 @@ Fix: remove the section and the code only it used; wrap the cards in one focusab
 Test: `po-list-page.test.tsx` → "Draf & WO shows two sections only" (3 tests), `routes.test.ts`, `po-list-search.test.ts` — failed before (3 failed, 47 passed), pass after.
 Verification: `test:ui src/test/purchase` 45 files 590 tests; `test:logic src/test/purchase` 59 files 568 tests; `apps/web check` 0 error; the full gate follows in `branch-finish` §2.
 Security: none — checked: route guard, per-category read, URL key handling, no new request or storage (`docs/reviews/2026-11-20-purchase-wo-ready-duplicate-fe-security.md`).
-Review: PENDING
+Review: `docs/reviews/2026-11-20-purchase-wo-ready-duplicate-code-branch-r1.md` REVISE (F1 medium, evidence line `Re-review: PENDING`, accepted and fixed) → `...-r2.md` APPROVED, codex:gpt-6-luna medium
 Related risks: `GET /purchase/po/candidates/ready` and its shared schema stay without a web consumer; a follow-up issue decides their removal.
 Lessons: L200 (user correction 2026-11-20); related L030
