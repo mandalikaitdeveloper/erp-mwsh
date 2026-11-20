@@ -49,6 +49,7 @@ Modules: [purchase](../modules/purchase/README.md)
 | security | T1 | claude:sonnet-5-5 | 2ac0b2970 → HEAD | `backend-security-review`; `bun run check:security -- --base d12bbc2e3 --head HEAD` | 0 | `docs/reviews/2026-11-20-purchase-manual-draft-br1-be-security.md`: PASS, F1 information accepted; `security-quality: PASS (7 changed files, 1 security scope(s))` |
 | check | T1 | claude:opus-5-5 | a16537666 | same two test files; `bun run --cwd apps/api typecheck`; `bun run --cwd apps/api test src/test/purchase` | 0 | coordinator rerun with exit codes: 165 pass, 0 fail; tsc exit 0; purchase folder 890 pass, 0 fail (56 files). Scratch worktree removed |
 | CODE r1 | T1 | codex:gpt-6-luna medium | c30541d8c | `codex exec -s read-only` (`.agents/prompt-review.md`, stage CODE) | 0 | APPROVED, no findings (`docs/reviews/2026-11-20-purchase-manual-draft-br1-code-branch-r1.md`) |
+| verify | – | claude:opus-5-5 | 077c5f41c | `backend-verify` full gate (`bun .agents/skills/backend-verify/scripts/backend-verify.ts`); `check-protected-branch --branch bugfix/purchase-manual-draft-br1`; `check-commit-msg --range origin/main..HEAD` | 0 | bun, prisma, migrate (dev + `flamboyan_br1_test`), conventions (0 error, 1 warn R007 in untouched `forecast/settings/settings.service.ts:171`), arch, typecheck, shared (31 + 1561 pass), test (6397 pass, 0 fail, 446 files), parity (0 error), web typecheck, security `security-quality: PASS (8 changed files, 1 security scope(s))`; remote branch name passes (local Orca name kept, user decision 2026-11-20); 6 subjects ok |
 
 ## Record
 
