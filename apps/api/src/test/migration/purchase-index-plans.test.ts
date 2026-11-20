@@ -416,6 +416,10 @@ describe("Purchase hardening: measured normal-planner access", () => {
         captured.length = 0;
         const result = await actualPoList(query);
         let found: Plan | undefined;
+        // The supplier-id lookup stays a separate statement (a CTE seq scans purchase_orders); it is scoped by category.
+        const lookups = captured.filter((event) => /FROM suppliers supplier WHERE supplier\.name ILIKE/.test(event.query));
+        expect(lookups).toHaveLength(1);
+        expect(lookups[0]?.query).toContain("supplier.is_fragrance");
         for (const event of captured.filter((event) => event.query.includes("matched_ids"))) {
           // The supplier ids arrive as one int[] parameter.
           const params = z.array(z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(z.number())])).parse(JSON.parse(event.params));

@@ -476,10 +476,11 @@ export const list = async (
         const direction = sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
         const nullsLast = sortBy === "po_number" ? Prisma.sql` NULLS LAST` : Prisma.empty;
         const statusSql = listStatusSql(query);
-        // Resolve the matching suppliers first (trigram index on suppliers.name). The planner then sees the real
-        // size of the supplier branch: a search with no supplier match keeps the plain id-probe plan, and a
-        // broad match is costed as the wide match it is. A join inside the union inflates the estimate.
-        const supplierIds = (await prisma.$queryRaw<{ id: number }[]>(Prisma.sql`SELECT id FROM suppliers WHERE name ILIKE ${pattern}`)).map((row) => row.id);
+        // Resolve the matching suppliers first (trigram index on suppliers.name), inside the category scope. The planner
+        // then sees the real size of the supplier branch: a search with no supplier match keeps the plain id-probe plan.
+        // A supplier CTE or join inside the union made it seq scan purchase_orders (measured, T1 Record).
+        const supplierIds = (await prisma.$queryRaw<{ id: number }[]>(Prisma.sql`
+            SELECT supplier.id FROM suppliers supplier WHERE supplier.name ILIKE ${pattern} AND (${categorySql})`)).map((row) => row.id);
         const supplierBranch = supplierIds.length === 0 ? Prisma.empty
             : Prisma.sql`UNION SELECT id FROM purchase_orders WHERE supplier_id = ANY(${supplierIds}::int[])`;
         searchPage = await prisma.$queryRaw<{ id: string | null; total: bigint }[]>(Prisma.sql`
