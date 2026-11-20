@@ -53,8 +53,8 @@ The present errors of the create (PO version, remainder, warehouse) do not chang
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-20 | `POST /qc/incoming` takes multipart with files; the JSON body is removed | yes — one consumer (`incoming-create-dialog.tsx`), updated in the same change | PENDING |
-| 2026-11-20 | `document_type` on the attachment response and the upload request | response: additive. Request: required for `INCOMING`; one consumer (`attachment-upload-dialog.tsx`), updated in the same change | PENDING |
-| 2026-11-20 | Delete guards for `INCOMING` attachments | behavior change, no shape change | PENDING |
+| 2026-11-20 | `POST /qc/incoming` takes multipart with files; the JSON body is removed | yes — one consumer (`incoming-create-dialog.tsx`), updated in the same change | [plan](../../../plans/2026-11-20-arrival-sj-document.md) |
+| 2026-11-20 | `document_type` on the attachment response and the upload request | response: additive. Request: required for `INCOMING`; one consumer (`attachment-upload-dialog.tsx`), updated in the same change | [plan](../../../plans/2026-11-20-arrival-sj-document.md) |
+| 2026-11-20 | Delete guards for `INCOMING` attachments | behavior change, no shape change | [plan](../../../plans/2026-11-20-arrival-sj-document.md) |
 
 The integration API (`modules/integration/`) has no arrival create endpoint, so it has no change.

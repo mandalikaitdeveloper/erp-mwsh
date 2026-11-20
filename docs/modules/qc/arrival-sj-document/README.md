@@ -1,9 +1,9 @@
 # QC Incoming — arrival with Surat Jalan document
 
-Status: designed
+Status: planned ([2026-11-20-arrival-sj-document](../../../plans/2026-11-20-arrival-sj-document.md))
 Owner modules: backend `apps/api/src/modules/application/qc/` (`incoming/`, `attachment/`), contract `packages/shared/src/qc/`, frontend `apps/web/src/features/qc/` (entry from `apps/web/src/features/purchase/po/`)
 Base path: `/api/app/qc`
-Plans: PENDING (`feature-plan`)
+Plans: [2026-11-20-arrival-sj-document](../../../plans/2026-11-20-arrival-sj-document.md)
 
 ## Purpose
 
@@ -203,9 +203,9 @@ form and an endpoint change).
 - ASSUMPTION A3: an attachment saved before this change has no type → it gets type Lainnya.
 - ASSUMPTION A4: more than one Surat Jalan file per arrival is allowed (pages or photos), inside
   the 30-file limit.
-- ASSUMPTION A5: the files of one save are at most 100 MB in total (each file at most 50 MB). The
+- A5 (confirmed by the user in the start bundle, 2026-11-20): the files of one save are at most 100 MB in total (each file at most 50 MB). The
   server holds every file in memory during the save.
-- ASSUMPTION A6: a cancelled arrival accepts no new file and no delete; the screen already hides
+- A6 (confirmed by the user in the start bundle, 2026-11-20): a cancelled arrival accepts no new file and no delete; the screen already hides
   both actions.
 - ASSUMPTION A7: "replace" a file means add the new file, then delete the old one with a reason.
 - ASSUMPTION A8: the document type of a saved file cannot be edited; delete and upload again.
