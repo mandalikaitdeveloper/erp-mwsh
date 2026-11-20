@@ -23,6 +23,7 @@ import {
     trackingQueries,
 } from "@/features/purchase/tracking/tracking.queries";
 import { ApiClientError } from "@/lib/api";
+import { quietWindow } from "./quiet-window";
 
 const listMock = vi.mocked(trackingService.list);
 const detailMock = vi.mocked(trackingService.detail);
@@ -311,14 +312,20 @@ describe("access denial", () => {
     });
 
     it("the access marker outlives Query's garbage collection while the scope is live", async () => {
-        // Every query without an observer is collected after 5 ms here; the marker must not be.
-        const qc = new QueryClient({ defaultOptions: { queries: { gcTime: 5 } } });
-        shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
-        await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
-        expect(isTrackingWithheld(qc, SCOPE, PO)).toBe(true);
-        await new Promise((resolve) => setTimeout(resolve, 60));
-        expect(qc.getQueryCache().find({ queryKey: trackingDeniedKey(SCOPE, PO) })).toBeDefined();
-        expect(isTrackingWithheld(qc, SCOPE, PO)).toBe(true);
+        // A controlled clock, installed before any query exists so Query's gc timers run on it: no real wait.
+        vi.useFakeTimers();
+        try {
+            // Every query without an observer is collected after 5 ms here; the marker must not be.
+            const qc = new QueryClient({ defaultOptions: { queries: { gcTime: 5 } } });
+            shipmentMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+            await expect(qc.query({ ...trackingQueries.shipment(SCOPE, "po-a", "ship-x", never), retry: false })).rejects.toMatchObject({ status: 404 });
+            expect(isTrackingWithheld(qc, SCOPE, PO)).toBe(true);
+            await vi.advanceTimersByTimeAsync(60);
+            expect(qc.getQueryCache().find({ queryKey: trackingDeniedKey(SCOPE, PO) })).toBeDefined();
+            expect(isTrackingWithheld(qc, SCOPE, PO)).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("a PO denial removes the cached worklist pages of the scope and keeps the markers of the list consistent", async () => {
@@ -491,7 +498,7 @@ describe("access denial", () => {
         // The HTTP answer of the cancelled fetch still arrives: it does not contain the PO, and Query throws it away.
         answerCancelled({ items: [{ slug: "po-c" }], total: 40, page: 2, take: 25, query: page2 });
         await cancelled;
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await quietWindow(10); // negative proof: the cancelled fetch must leave the marker and the page untouched
         // The queryFn of the cancelled fetch ended without touching the marker, and the page still holds its old row.
         expect(heldNow()).toEqual(["po-a"]);
         expect(qc.getQueryData<{ items: { slug: string }[] }>(pageKey)?.items.map((row) => row.slug)).toEqual(["po-a"]);
@@ -673,7 +680,7 @@ describe("access denial", () => {
 
             // A is aborted: Query restores the pre-denial snapshot as valid; it is marked invalid again before the hold is evaluated.
             await qc.cancelQueries({ queryKey: keyA });
-            await new Promise((resolve) => setTimeout(resolve, 20));
+            await quietWindow(20); // negative proof: the cancel must not drop the cached page or clear the invalidation
             expect(qc.getQueryData<{ items: { slug: string }[] }>(keyA)?.items.map((row) => row.slug)).toEqual(["po-a"]);
             expect(qc.getQueryState(keyA)?.isInvalidated).toBe(true);
             expect(held()).toEqual(["po-a"]);
@@ -769,14 +776,14 @@ describe("access denial", () => {
                 expect(qc.getQueryState(keyDetail)?.fetchStatus).toBe("idle");
                 expect(qc.getQueryState(keyDetail)?.isInvalidated).toBe(false);
                 await cancelling;
-                await new Promise((resolve) => setTimeout(resolve, 20));
+                await quietWindow(20); // negative proof: neither the cancel nor its cleanup may invalidate the detail or refetch it
                 expect(qc.getQueryState(keyDetail)?.isInvalidated).toBe(false);
                 expect(qc.getQueryData(keyDetail)).toEqual({ slug: "po-q" });
                 // The active observer did not trigger another request either.
                 expect(detailMock).toHaveBeenCalledTimes(2);
                 release();
                 await refetchDetail;
-                await new Promise((resolve) => setTimeout(resolve, 20));
+                await quietWindow(20); // negative proof: the released, cancelled fetch must not commit or trigger a refetch
                 expect(detailMock).toHaveBeenCalledTimes(2);
                 expect(qc.getQueryState(keyDetail)?.isInvalidated).toBe(false);
                 // The cancelled fetch did not commit: the initial snapshot is still cached.
@@ -813,7 +820,7 @@ describe("access denial", () => {
             expect(held()).toEqual(["po-a"]);
 
             await qc.cancelQueries({ queryKey: purchaseTrackingKeys.list(SCOPE, pageA) });
-            await new Promise((resolve) => setTimeout(resolve, 20));
+            await quietWindow(20); // negative proof: the cancel of page A alone must not release the hold
             expect(held()).toEqual(["po-a"]);
 
             await qc.cancelQueries({ queryKey: purchaseTrackingKeys.list(SCOPE, pageC) });
@@ -839,7 +846,7 @@ describe("access denial", () => {
             await qc.cancelQueries({ queryKey: purchaseTrackingKeys.list(SCOPE, pageA) });
             release();
             await refetchA;
-            await new Promise((resolve) => setTimeout(resolve, 20));
+            await quietWindow(20); // negative proof: the older candidate must not release anything
             expect(held()).toEqual(["po-a", "po-b"]);
             expect(isTrackingWithheld(qc, SCOPE, trackingListSubject)).toBe(true);
 
@@ -899,7 +906,7 @@ describe("access denial", () => {
 
         // Aborted after the query function ended.
         await qc.query({ ...cancelledBeforeCommit(qc, trackingQueries.list(SCOPE, page, never)), ...fresh }).catch(() => undefined);
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await quietWindow(10); // negative proof: an aborted read must leave no record behind
         expect(pendingAcceptedReads(qc)).toBe(0);
 
         // A normal commit consumes its record.
@@ -965,7 +972,7 @@ describe("access denial", () => {
 
             // The old cleanup runs now, after the replacement's record exists: it removes only its own record.
             cleanups[0]!();
-            await new Promise((resolve) => setTimeout(resolve, 10));
+            await quietWindow(10); // negative proof: the old cleanup must remove only its own record
             expect(pendingAcceptedReads(qc)).toBe(1);
 
             // The replacement commits after the old cleanup ran: its record was still there, so the commit is matched to its
@@ -1001,7 +1008,7 @@ describe("access denial", () => {
         listMock.mockResolvedValueOnce({ items: [{ slug: "po-c" }], total: 40, page: 2, take: 25, query: page2 } as never);
         const gapped = cancelledBeforeCommit(qc, trackingQueries.list(SCOPE, page2, never));
         await qc.query({ ...gapped, ...fresh }).catch(() => undefined);
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await quietWindow(10); // negative proof: the cancelled replacement must not change the marker or the page
         expect(heldNow()).toEqual(["po-a"]);
         expect(qc.getQueryData<{ items: { slug: string }[] }>(pageKey)?.items.map((row) => row.slug)).toEqual(["po-a"]);
 
@@ -1027,7 +1034,7 @@ describe("access denial", () => {
 
         detailMock.mockResolvedValueOnce({ slug: "po-a", revision: 2 } as never);
         await qc.query({ ...cancelledBeforeCommit(qc, trackingQueries.detail(SCOPE, "po-a", never)), ...fresh }).catch(() => undefined);
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await quietWindow(10); // negative proof: the cancelled detail fetch must not end the suspicion
         expect(isTrackingWithheld(qc, SCOPE, PO)).toBe(true);
         expect(qc.getQueryData(purchaseTrackingKeys.detail(SCOPE, "po-a"))).toEqual({ slug: "po-a" });
 

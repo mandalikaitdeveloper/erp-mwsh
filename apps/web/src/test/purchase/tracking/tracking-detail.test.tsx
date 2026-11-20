@@ -42,8 +42,7 @@ let writeGrant = true;
 // The permission store is the real one. `writeGrant` decides whether the account holds tracking write; the API
 // capability is writable in both cases, so only the right permission key opens the controls.
 const render = (ui: ReactElement) => {
-    signInWith(writeGrant ? WRITER_PERMISSIONS : READER_PERMISSIONS);
-    return renderWithStore(ui);
+    return renderWithStore(ui, { store: signInWith(writeGrant ? WRITER_PERMISSIONS : READER_PERMISSIONS) });
 };
 
 import { TrackingDetail } from "@/features/purchase/tracking/components/tracking-detail";

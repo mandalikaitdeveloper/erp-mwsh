@@ -36,10 +36,12 @@ import { TrackingShipmentForm } from "@/features/purchase/tracking/components/tr
 const LIST_SEARCH = { tab: "active", page: 1, take: 25 } as const;
 const refetch = vi.fn();
 
+let store: ReturnType<typeof signInWith>;
+
 beforeEach(() => {
     productionMutate.mockReset();
     updateMutate.mockReset();
-    signInWith(WRITER_PERMISSIONS);
+    store = signInWith(WRITER_PERMISSIONS);
     detailState = { data: ResponsePurchaseTrackingDetailSchema.parse(detail()), isPending: false, isError: false, refetch };
     shipmentState = { data: ResponsePurchaseTrackingShipmentSchema.parse(shipment()), isPending: false, isError: false, refetch };
 });
@@ -57,6 +59,7 @@ describe("real DatePickerForm", () => {
                 capabilities={{ mode: "EDIT", can_write: true }}
                 onReload={vi.fn()}
             />,
+            { store },
         );
         const dialog = screen.getByRole("dialog");
         const start = within(dialog).getByText("Mulai (aktual)").closest("div") as HTMLElement;
@@ -67,7 +70,7 @@ describe("real DatePickerForm", () => {
     });
 
     test("clearing the ETA of a shipment sends null", async () => {
-        render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />, { store });
         const eta = screen.getByText("ETA").closest("div") as HTMLElement;
         fireEvent.click(within(eta).getByRole("button", { name: "Hapus tanggal" }));
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));

@@ -4,6 +4,7 @@ import { screen, fireEvent, waitFor } from "@testing-library/react";
 import { ResponsePurchaseTrackingItemSchema } from "@erp/shared/purchase/tracking/tracking.schema";
 import { ApiClientError } from "@/lib/api";
 import { trackingItem } from "./fixtures";
+import { quietWindow } from "./quiet-window";
 import { READER_PERMISSIONS, WRITER_PERMISSIONS, render, signInWith } from "./render-with-store";
 
 type MutateOptions = { onSuccess?: () => void; onError?: (error: ApiClientError) => void; onSettled?: () => void };
@@ -44,8 +45,7 @@ function props(overrides: Partial<TrackingProductionDialogProps> = {}): Tracking
 // The permission store is the real one. `writeGrant` decides whether the signed-in account holds tracking write; the
 // API capability stays writable in both cases, so only the right permission key opens the controls.
 const renderDialog = (overrides: Partial<TrackingProductionDialogProps> = {}) => {
-    signInWith(writeGrant ? WRITER_PERMISSIONS : READER_PERMISSIONS);
-    return render(<TrackingProductionDialog {...props(overrides)} />);
+    return render(<TrackingProductionDialog {...props(overrides)} />, { store: signInWith(writeGrant ? WRITER_PERMISSIONS : READER_PERMISSIONS) });
 };
 const field = (label: string | RegExp) => screen.getByLabelText(label) as HTMLInputElement;
 const save = () => fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
@@ -240,7 +240,7 @@ describe("pending save", () => {
         pending = true;
         renderDialog();
         fireEvent.submit(screen.getByRole("dialog").querySelector("form") as HTMLFormElement);
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        await quietWindow(20); // negative proof: a pending command blocks a second submit
         expect(mutate).not.toHaveBeenCalled();
     });
 });
@@ -301,8 +301,7 @@ describe("form layout and controls", () => {
     test("returns focus to the button that opened the dialog when it closes", async () => {
         const opener = document.createElement("button");
         document.body.appendChild(opener);
-        signInWith(WRITER_PERMISSIONS);
-        const view = render(<TrackingProductionDialog {...props({ restoreFocusTo: opener })} />);
+        const view = render(<TrackingProductionDialog {...props({ restoreFocusTo: opener })} />, { store: signInWith(WRITER_PERMISSIONS) });
         view.rerender(<TrackingProductionDialog {...props({ restoreFocusTo: opener, open: false })} />);
         await waitFor(() => expect(document.activeElement).toBe(opener));
         opener.remove();
@@ -314,8 +313,7 @@ describe("form layout and controls", () => {
         heading.tabIndex = -1;
         heading.setAttribute("data-tracking-focus-fallback", "");
         document.body.append(opener, heading);
-        signInWith(WRITER_PERMISSIONS);
-        const view = render(<TrackingProductionDialog {...props({ restoreFocusTo: opener })} />);
+        const view = render(<TrackingProductionDialog {...props({ restoreFocusTo: opener })} />, { store: signInWith(WRITER_PERMISSIONS) });
         opener.remove();
         view.rerender(<TrackingProductionDialog {...props({ restoreFocusTo: opener, open: false })} />);
         await waitFor(() => expect(document.activeElement).toBe(heading));
@@ -379,7 +377,7 @@ describe("closing and double submit", () => {
         fireEvent.submit(formElement);
         fireEvent.submit(formElement);
         await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
-        await new Promise((resolve) => setTimeout(resolve, 30));
+        await quietWindow(30); // negative proof: the second submit of one render must not send a second command
         expect(mutate).toHaveBeenCalledTimes(1);
         options.onSettled?.();
         fireEvent.submit(formElement);
@@ -398,21 +396,18 @@ describe("closing and double submit", () => {
 
 describe("permission keys (real store)", () => {
     test("an account with tracking read and a category read but no write grant gets no Simpan although the API says writable", () => {
-        signInWith(READER_PERMISSIONS);
-        render(<TrackingProductionDialog {...props()} />);
+        render(<TrackingProductionDialog {...props()} />, { store: signInWith(READER_PERMISSIONS) });
         expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
         expect(screen.queryByLabelText("Catatan kendala")).toBeNull();
     });
 
     test("only the tracking write grant opens the form: the same account with it gets Simpan", () => {
-        signInWith(WRITER_PERMISSIONS);
-        render(<TrackingProductionDialog {...props()} />);
+        render(<TrackingProductionDialog {...props()} />, { store: signInWith(WRITER_PERMISSIONS) });
         expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
     });
 
     test("a system account without explicit grants may write", () => {
-        signInWith([], { is_system: true });
-        render(<TrackingProductionDialog {...props()} />);
+        render(<TrackingProductionDialog {...props()} />, { store: signInWith([], { is_system: true }) });
         expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
     });
 });

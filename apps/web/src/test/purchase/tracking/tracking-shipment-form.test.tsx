@@ -8,6 +8,7 @@ import {
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { ApiClientError } from "@/lib/api";
 import { detail, shipment, trackingItem } from "./fixtures";
+import { quietWindow } from "./quiet-window";
 import { READER_PERMISSIONS, WRITER_PERMISSIONS, render as renderWithStore, signInWith } from "./render-with-store";
 
 type Query = { data?: unknown; isPending: boolean; isError: boolean; error?: unknown; refetch: ReturnType<typeof vi.fn> };
@@ -60,8 +61,7 @@ vi.mock("@/components/ui/form/date-picker", () => import("./date-picker.stub"));
 // The permission store is the real one. `writeGrant` decides whether the account holds tracking write; the API
 // capability is writable in both cases, so only the right permission key opens the controls.
 const render = (ui: ReactElement) => {
-    signInWith(writeGrant ? WRITER_PERMISSIONS : READER_PERMISSIONS);
-    return renderWithStore(ui);
+    return renderWithStore(ui, { store: signInWith(writeGrant ? WRITER_PERMISSIONS : READER_PERMISSIONS) });
 };
 
 import { TrackingShipmentForm } from "@/features/purchase/tracking/components/tracking-shipment-form";
@@ -535,7 +535,7 @@ describe("stale save and explicit reload", () => {
         expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
         expect(input("Kuantitas Bahan A").value).toBe("90");
         fireEvent.submit(form() as HTMLFormElement);
-        await new Promise((resolve) => setTimeout(resolve, 30));
+        await quietWindow(30); // negative proof: a stale form must not send a command
         expect(updateMutate).not.toHaveBeenCalled();
     });
 
@@ -568,7 +568,7 @@ describe("pending save", () => {
         pending = true;
         render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
         fireEvent.submit(form() as HTMLFormElement);
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        await quietWindow(20); // negative proof: a pending command blocks a second submit
         expect(createMutate).not.toHaveBeenCalled();
     });
 
@@ -583,7 +583,7 @@ describe("pending save", () => {
         fill("Kuantitas Bahan A", "6");
         fireEvent.submit(formElement);
         await waitFor(() => expect(createMutate).toHaveBeenCalledTimes(1));
-        await new Promise((resolve) => setTimeout(resolve, 30));
+        await quietWindow(30); // negative proof: the second submit of one render must not send a second command
         expect(createMutate).toHaveBeenCalledTimes(1);
         expect(createMutate.mock.calls[0]?.[0]).toMatchObject({ body: { items: [{ po_item_slug: "item-a", quantity: 5 }] } });
         options.onSettled?.();
