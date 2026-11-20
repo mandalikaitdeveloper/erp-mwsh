@@ -22,6 +22,10 @@ Modules: [purchase](../modules/purchase/README.md)
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
+| RED | T1 | claude:sonnet-5-5 | 45ff2444f → (uncommitted) | `bun run --cwd apps/web test:ui src/test/purchase/po/components/po-list-page.test.tsx` | 1 | 3 failed, 47 passed: "WO Siap Dibeli" region still rendered; "Buat PO dari WO" did not focus "Kebutuhan dari WO"; `parsePurchaseOrderListSearch` missing |
+| GREEN | T1 | claude:sonnet-5-5 | 45ff2444f → 0f759e9d8 | `test:ui src/test/purchase`; `test:logic src/test/purchase`; `bun run --cwd apps/web check` (after `prisma generate` and `apps/api build`, L024) | 0 | UI 45 files, 590 tests; logic 59 files, 568 tests; check 0 error, 2 warn, tsc clean. Cause of the first red `check`: no API dist (L024) and `candidatesKeys.ready` in `use.candidates.test.tsx` |
+| GREEN | T2 | claude:sonnet-5-5 | 0f759e9d8 → 8448b475d | `rg "WO Siap Dibeli" docs/modules` | 0 | `ui.md`, `README.md`, `api.md` show two sections, `/candidates/ready` has no web consumer, decision quoted; lesson L200, `lessons.ts check` ok |
+| security | T1 | claude:sonnet-5-5 | 8448b475d → see evidence file | `bun run check:security -- --base 59d5e2216 --head HEAD` | 0 | `security-quality: PASS (19 changed files, 1 security scope(s))` · `docs/reviews/2026-11-20-purchase-wo-ready-duplicate-fe-security.md` |
 | T1 | fe | FE | ui | `apps/web/src/features/purchase/po/components/index.tsx`, `apps/web/src/features/purchase/po/po-list.schema.ts`, `apps/web/src/features/purchase/po/po-list-tabs.ts`, `apps/web/src/features/purchase/po/candidates/{candidates.service.ts,candidates.queries.ts,use.candidates.ts}`, delete `candidates/components/ready-work-order-section.tsx`; tests in `apps/web/src/test/purchase/po/` (`po-list-page`, `po-list-search`, `po-list-tabs`, `routes`; delete `po-ready-wo-section`, `candidates.ready.service`, `use.candidates-ready`) | `frontend-ui`, `frontend-route`, `frontend-testing` | `bun run --cwd apps/web test:ui src/test/purchase/po/components/po-list-page.test.tsx` fails first: no "WO Siap Dibeli", "Buat PO dari WO" focuses "Kebutuhan dari WO"; an old URL with `wo_search` or `wo_page` still opens the page; then `test:ui src/test/purchase` and `test:logic src/test/purchase` green; `bun run --cwd apps/web check` | – |
 | T2 | fe | FE | docs | `docs/modules/purchase/flow-simplify/{ui.md,README.md,api.md}` | `module-documentation` | `ui.md` wireframe and rows show two sections; AC1–AC3, AC29 name "Kebutuhan dari WO"; `api.md` marks `/candidates/ready` as without a web consumer; user decision recorded. Hand-off: FE → QA (solo) | T1 |
 
@@ -47,4 +51,12 @@ Modules: [purchase](../modules/purchase/README.md)
 
 QA report: n/a — solo Bug tier
 
-Lessons: PENDING — candidate: a fix that restores a removed section must remove or merge the section that replaced it (user correction 2026-11-20)
+Bug: the Draf & WO tab of `/purchase/po` showed every approved WO twice, in "Kebutuhan dari WO" and in "WO Siap Dibeli".
+Root cause: bug fix `273925022` restored the candidate card that T13 replaced, and kept the section T13 added — evidence: `apps/web/src/features/purchase/po/components/index.tsx` rendered both `PurchaseOrderCandidatesCard` and `ReadyWorkOrderSection`; the ready list is an APPROVED-only subset of the card.
+Fix: remove the section and the code only it used; wrap the cards in one focusable section; `parsePurchaseOrderListSearch` drops `wo_search` and `wo_page` so old links open (0f759e9d8, docs 8448b475d).
+Test: `po-list-page.test.tsx` → "Draf & WO shows two sections only" (3 tests), `routes.test.ts`, `po-list-search.test.ts` — failed before (3 failed, 47 passed), pass after.
+Verification: `test:ui src/test/purchase` 45 files 590 tests; `test:logic src/test/purchase` 59 files 568 tests; `apps/web check` 0 error; the full gate follows in `branch-finish` §2.
+Security: none — checked: route guard, per-category read, URL key handling, no new request or storage (`docs/reviews/2026-11-20-purchase-wo-ready-duplicate-fe-security.md`).
+Review: PENDING
+Related risks: `GET /purchase/po/candidates/ready` and its shared schema stay without a web consumer; a follow-up issue decides their removal.
+Lessons: L200 (user correction 2026-11-20); related L030
