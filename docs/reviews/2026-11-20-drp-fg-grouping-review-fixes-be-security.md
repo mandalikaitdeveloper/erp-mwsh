@@ -94,3 +94,6 @@ In the new form, the name branch alone plans as a bitmap scan on `forecast_group
 At 1,000 groups the planner keeps a cheaper plan; the index pays off only with many more groups.
 
 ## Scan
+
+`bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` (merge base `d12bbc2e3`):
+`security-quality: PASS (35 changed files, 2 security scope(s))`.
