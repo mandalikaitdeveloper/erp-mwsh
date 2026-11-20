@@ -65,8 +65,11 @@ Rules of the dialog:
 - The `idempotency_key` follows FS10 through the present `useQCMutation`
   (`apps/web/src/features/qc/incoming/qc-mutation.ts`): one key per dialog open, the same key
   for a retry of the same payload, a new key when the payload changes, and a reset after
-  success. The chosen files are part of the payload: a file added, removed, or replaced makes a
-  new key.
+  success. The chosen files are part of the payload. `useQCMutation` tells files apart by name,
+  size, type, and last change only (`qc-mutation.ts:28`), not by content. So the dialog gives
+  each chosen file a random selection id when the user chooses it, and sends that id in the
+  mutation variables beside the file. A file added, removed, or chosen again then always makes
+  a new key, also when its name, size, and dates are equal. The id is not sent to the API.
 - The item row labels become `Sisa supplier`, `Kedatangan aktif`, and `Dapat dicatat`. A help
   line states: `Sisa PO baru berkurang saat QC Terima Fisik.`
 - A reload after a 409 keeps each typed `Qty SJ` on its item, as today. A new row starts at its
