@@ -332,8 +332,10 @@ type Command<T> = {
     idempotencyKey: string;
     hash: string;
     parse: (stored: unknown) => T;
-    run: (tx: Prisma.TransactionClient, po: Awaited<ReturnType<typeof lockPurchaseOrder>>, identity: AuditIdentity) => Promise<{ result: T; change: ChangeDraft }>;
+    run: (tx: Prisma.TransactionClient, po: Awaited<ReturnType<typeof lockPurchaseOrder>>, identity: AuditIdentity) => Promise<{ result: T; change: ChangeDraft | null }>;
 };
+
+const sameDay = (a: Date | null, b: Date | null): boolean => (a === null || b === null ? a === b : a.getTime() === b.getTime());
 
 /**
  * One idempotent tracking command. Order: grants, scope, PO lock, replay under the current grants, then the
@@ -360,6 +362,8 @@ async function executeCommand<T>(command: Command<T>): Promise<{ result: T; repl
             return { result: command.parse(stored.response), replayed: true };
         }
         const { result, change } = await command.run(tx, po, identity);
+        // A save that changes nothing writes no journal row and no revision (BR21, Q8). A replay re-runs the checks.
+        if (change === null) return { result, replayed: false };
         await tx.purchaseTrackingChange.create({
             data: {
                 po_id: po.id,
@@ -433,6 +437,17 @@ const runSetProduction = async (
                 if (!reason) throw reasonRequired("Alasan wajib diisi untuk koreksi pelacakan PO yang sudah selesai");
             }
             if (body.expected_revision !== (existing?.revision ?? 0)) throw staleRevision();
+            if (
+                existing &&
+                existing.stage === data.stage &&
+                existing.blocker_note === data.blocker_note &&
+                sameDay(existing.planned_start_date, data.planned_start_date) &&
+                sameDay(existing.planned_finish_date, data.planned_finish_date) &&
+                sameDay(existing.actual_start_date, data.actual_start_date) &&
+                sameDay(existing.actual_finish_date, data.actual_finish_date)
+            ) {
+                return { result: toProduction(item.slug, existing), change: null };
+            }
             const row = existing
                 ? await tx.purchaseTrackingProduction.update({
                     where: { id: existing.id },
@@ -641,6 +656,24 @@ const runUpdateShipment = async (
             await assertConfirmedQuantities(tx, {
                 poId: po.id, items: [...itemsInScope.values()], next: nextQty, previous: previousQty, excludeShipmentId: existing.id, reason,
             });
+
+            const sameAllocations = !nextRequested ||
+                (nextRequested.size === previousAllocations.length &&
+                    previousAllocations.every((row) => {
+                        const id = bySlug.get(row.po_item_slug);
+                        const next = id ? nextRequested.get(id) : undefined;
+                        return next !== undefined && next.equals(row.quantity);
+                    }));
+            if (
+                sameAllocations &&
+                (transport === undefined || transport === existing.transport_method) &&
+                (reference === undefined || reference === existing.reference) &&
+                sameDay(shippedOn, existing.shipped_on) &&
+                sameDay(arrivedOn, existing.arrived_on) &&
+                (body.eta_date === undefined || sameDay(dayOrNull(body.eta_date), existing.eta_date))
+            ) {
+                return { result: toShipment(po.slug, po.status, existing, now), change: null };
+            }
 
             const updated = await tx.purchaseTrackingShipment.update({
                 where: { id: existing.id },

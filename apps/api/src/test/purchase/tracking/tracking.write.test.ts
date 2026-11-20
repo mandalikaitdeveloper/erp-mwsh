@@ -99,6 +99,22 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
         expect(second?.target_id).toBe((await prisma.purchaseTrackingProduction.findFirstOrThrow({ where: { po_id: po.po_id } })).id);
     });
 
+    test("BR21: saving production with no change keeps the revision and writes no change row", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const item = po.po_item_slugs[0]!;
+        const body = { planned_finish_date: "2026-01-20", blocker_note: "Tunda" };
+        const first = await trackingService.setProduction(po.po_slug, item, production(body), WRITER);
+
+        const again = await trackingService.setProduction(po.po_slug, item, production({ ...body, expected_revision: 1, blocker_note: "  Tunda " }), WRITER);
+
+        expect(again.production).toEqual(first.production);
+        expect(again.production.revision).toBe(1);
+        expect(await changes(po.po_id)).toHaveLength(1);
+        expect((await prisma.purchaseTrackingProduction.findFirstOrThrow({ where: { po_id: po.po_id } })).revision).toBe(1);
+        // A stale revision still wins over the no-op.
+        await expect(trackingService.setProduction(po.po_slug, item, production({ ...body, expected_revision: 0 }), WRITER)).rejects.toMatchObject(status(409, "STALE_VERSION"));
+    });
+
     test("PUT replaces the record: omitted optional fields become empty", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const item = po.po_item_slugs[0]!;
@@ -566,6 +582,22 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         expect(arrived.shipment).toMatchObject({ revision: 3, arrived_on: day("2026-01-24"), reference: "BL-9", eta_date: day("2026-01-25") });
         expect(arrived.replayed).toBe(false);
         expect((await changes(po.po_id)).map((row) => [row.operation, row.target_id])).toEqual([["UPDATE", shipment.id], ["UPDATE", shipment.id]]);
+    });
+
+    test("BR21: a shipment update with identical values keeps the revision and writes no change row", async () => {
+        const { po, shipment } = await seeded({ reference: "BL-1" });
+
+        const same = await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, {
+            eta_date: "2026-01-20", reference: "BL-1", transport_method: "SEA", items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 600 }],
+        }), WRITER);
+
+        expect(same.shipment.revision).toBe(1);
+        expect(same.replayed).toBe(false);
+        expect(await changes(po.po_id)).toHaveLength(0);
+        expect((await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } })).revision).toBe(1);
+        const changed = await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 500 }] }), WRITER);
+        expect(changed.shipment.revision).toBe(2);
+        expect(await changes(po.po_id)).toHaveLength(1);
     });
 
     test("a null clears an optional field and omitted fields stay unchanged", async () => {
