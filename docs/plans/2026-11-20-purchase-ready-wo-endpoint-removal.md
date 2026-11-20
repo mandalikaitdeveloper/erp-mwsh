@@ -91,3 +91,5 @@ Notes:
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:opus-5-5 | d5c082cda | discovery checklist (`coverage.md` §4) | 0 | BR23 → AC35 (negative), AC36 (regression); 0 ASSUMPTION; Q18, Q19 answered by the user |
+| review-DESIGN | r1 | codex:gpt-6-luna high | 37f05ad76 | `codex exec -s read-only` (`.agents/prompt-review.md`, stage DESIGN) | APPROVED, 0 high/medium | `docs/reviews/2026-11-20-purchase-ready-wo-endpoint-removal-design-r1.md` (F1 low rejected, F2 low → T11) |
+| self-review ARC | – | claude:opus-5-5 | fcd8d3978 | plan checklist (`feature-plan`) | 0 | every task has Owner, REQUIRED SKILL, Verification; T7 before T6 (N1) keeps every commit compiling; no endpoint without a consumer after the change; AC35 fails first, AC36 guards regression (N2) |
