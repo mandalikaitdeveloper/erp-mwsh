@@ -1,9 +1,11 @@
-import { afterEach, describe, test, expect, beforeAll } from "bun:test";
+import { afterEach, describe, test, expect, beforeAll, spyOn } from "bun:test";
 import app from "../../app.js";
 import { encryptAccess } from "../../lib/paseto.js";
 import { getAllPermissions } from "../../lib/permissions.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../setup.js";
 import prisma from "../../config/prisma.js";
+import { logger } from "../../lib/logger.js";
+import { listPermissionItems } from "../../modules/application/rbac/permission/permission.service.js";
 import { ResponsePermissionItemSchema } from "@erp/shared/rbac/permission/permission.schema";
 import { OIDC_CLIENT_PREFIX, createOidcClient } from "../oidc/oidc.fixture.js";
 
@@ -92,5 +94,56 @@ describe("GET /api/app/rbac/permissions: app items from data (BR22, AC25, AC49)"
         const refund = items.find((item) => item.key === "supplier:read");
         expect(refund).toMatchObject({ module: "supplier", level: "view", depends_on: [] });
         expect(items.filter((item) => !item.app).every((item) => item.level !== undefined && Array.isArray(item.depends_on))).toBe(true);
+    });
+});
+
+// CODE review be r1 F1 (S22, D10, API4): the list has hard take maximums and a deterministic order.
+describe("listPermissionItems: hard take caps", () => {
+    afterEach(async () => {
+        await prisma.integrationSsoPermission.deleteMany({ where: { client: { code: { startsWith: OIDC_CLIENT_PREFIX } } } });
+        await prisma.integrationSsoSecret.deleteMany({ where: { client: { code: { startsWith: OIDC_CLIENT_PREFIX } } } });
+        await prisma.integrationClient.deleteMany({ where: { code: { startsWith: OIDC_CLIENT_PREFIX } } });
+    });
+
+    const appCodes = (items: Awaited<ReturnType<typeof listPermissionItems>>) => [...new Set(items.flatMap((item) => (item.app ? [item.app.code] : [])))];
+
+    test("at most `clients` clients, ordered by code, and one warn line that names the cap and no key", async () => {
+        for (const suffix of ["capc", "capa", "capb"]) await createOidcClient(suffix, {}, ["order:read"]);
+        const warn = spyOn(logger, "warn");
+
+        const items = await listPermissionItems({ clients: 2, catalogRows: 100 });
+
+        expect(appCodes(items)).toEqual([`${OIDC_CLIENT_PREFIX}_capa`, `${OIDC_CLIENT_PREFIX}_capb`]);
+        const lines = warn.mock.calls.map((call) => String(call[0]));
+        warn.mockRestore();
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toContain("client");
+        expect(lines[0]).not.toContain("order:read");
+    });
+
+    test("at most `catalogRows` catalog rows, in client then key order, and one warn line", async () => {
+        const first = await createOidcClient("capr1", {}, ["a:read", "b:read"]);
+        await createOidcClient("capr2", {}, ["a:read", "b:read"]);
+        const warn = spyOn(logger, "warn");
+
+        const items = await listPermissionItems({ clients: 100, catalogRows: 3 });
+
+        const catalog = items.filter((item) => item.app && item.group !== "Akses").map((item) => item.key);
+        expect(catalog).toEqual([first.key("a:read"), first.key("b:read"), `${OIDC_CLIENT_PREFIX}_capr2:a:read`]);
+        const lines = warn.mock.calls.map((call) => String(call[0]));
+        warn.mockRestore();
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toContain("catalog");
+    });
+
+    test("under the caps: no warn line, every client and key", async () => {
+        await createOidcClient("capu", {}, ["a:read"]);
+        const warn = spyOn(logger, "warn");
+
+        const items = await listPermissionItems({ clients: 100, catalogRows: 100 });
+
+        expect(items.some((item) => item.key === `${OIDC_CLIENT_PREFIX}_capu:a:read`)).toBe(true);
+        expect(warn).not.toHaveBeenCalled();
+        warn.mockRestore();
     });
 });
