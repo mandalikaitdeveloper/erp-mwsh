@@ -5,12 +5,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
 import { PERMISSIONS } from "@/shared/permissions";
-import { PurchaseOrderListSearchSchema } from "@/features/purchase/po/po-list.schema";
+import { PurchaseOrderListSearchSchema, parsePurchaseOrderListSearch } from "@/features/purchase/po/po-list.schema";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 
 const feedMock = vi.fn();
 const linesFeedMock = vi.fn();
-const readyMock = vi.fn();
 const candidatesCardMock = vi.fn();
 const patchSearchMock = vi.fn();
 const navigateMock = vi.fn();
@@ -31,7 +30,6 @@ vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({
 vi.mock("@/components/ui/usage/table.skeleton", () => ({ TableSkeleton: () => <div data-testid="table-skeleton" /> }));
 
 let mockHasNextPage = false;
-let readyItems: unknown[] = [];
 let lineRows: ResponsePurchaseOrderLineDTO[] = [];
 const fetchNextPageMock = vi.fn();
 
@@ -57,16 +55,6 @@ vi.mock("@/features/purchase/po/use.po", async (importOriginal) => {
         },
     };
 });
-vi.mock("@/features/purchase/po/candidates/use.candidates", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/features/purchase/po/candidates/use.candidates")>();
-    return {
-        ...actual,
-        useReadyWorkOrders: (query: unknown) => {
-            readyMock(query);
-            return { data: { items: readyItems, total: readyItems.length, page: 1, take: 25, query: { page: 1, take: 25 } }, isLoading: false, isError: false, isFetching: false, isPlaceholderData: false, refetch: vi.fn() };
-        },
-    };
-});
 // The card has its own tests (candidates-card.test.tsx); the page decides which cards show and their period.
 vi.mock("@/features/purchase/po/candidates/components/candidates-card", () => ({
     PurchaseOrderCandidatesCard: (props: { category: string; categoryLabel?: string; period?: { month: number; year: number }; onPeriodChange: (month: number, year: number) => void }) => {
@@ -74,11 +62,6 @@ vi.mock("@/features/purchase/po/candidates/components/candidates-card", () => ({
         return <section aria-label={`Kebutuhan dari WO ${props.category}`} />;
     },
 }));
-vi.mock("@/features/purchase/po/candidates/components/rm-supplier-compare-dialog", () => ({
-    RmSupplierCompareDialog: (props: { open: boolean; scope?: string; onAdded?: (po: unknown) => void }) =>
-        props.open ? <button onClick={() => props.onAdded?.({ slug: "po-new", category: props.scope })}>Tambahkan stub</button> : null,
-}));
-
 import { PurchaseOrderListPage } from "@/features/purchase/po/components";
 
 const row = (slug: string, status: string) => ({
@@ -103,9 +86,8 @@ function renderList(search: Record<string, unknown> = {}) {
 const openMenu = (name: string) => fireEvent.keyDown(screen.getByRole("button", { name }), { key: "Enter" });
 
 beforeEach(() => {
-    for (const mock of [feedMock, linesFeedMock, readyMock, candidatesCardMock, patchSearchMock, navigateMock, fetchNextPageMock]) mock.mockReset();
+    for (const mock of [feedMock, linesFeedMock, candidatesCardMock, patchSearchMock, navigateMock, fetchNextPageMock]) mock.mockReset();
     mockHasNextPage = false;
-    readyItems = [];
     lineRows = [];
     heldPermissions.clear();
     for (const permission of [
@@ -115,15 +97,43 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+describe("Draf & WO shows two sections only (bugfix 2026-11-20, duplicate WO Siap Dibeli)", () => {
+    test("the page renders Kebutuhan dari WO and Draf PO, and no WO Siap Dibeli", () => {
+        renderList({});
+        const need = screen.getByRole("region", { name: "Kebutuhan dari WO" });
+        const drafts = screen.getByRole("region", { name: "Draf PO" });
+        expect(need.compareDocumentPosition(drafts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(screen.queryByRole("region", { name: "WO Siap Dibeli" })).toBeNull();
+        expect(screen.queryByText("WO Siap Dibeli")).toBeNull();
+        expect(within(need).getByRole("region", { name: "Kebutuhan dari WO LOCAL" })).toBeDefined();
+    });
+
+    test("Buat PO dari WO focuses the Kebutuhan dari WO section", async () => {
+        renderList({});
+        openMenu("Buat PO");
+        fireEvent.click(screen.getByRole("menuitem", { name: "Buat PO dari WO" }));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("region", { name: "Kebutuhan dari WO" })));
+    });
+
+    test("an old URL with wo_search or wo_page still opens the page, without those keys", () => {
+        const search = parsePurchaseOrderListSearch({ wo_search: "kertas", wo_page: "2", wo_month: "10", wo_year: "2026", category: "LOCAL" });
+        expect(search).toMatchObject({ wo_month: 10, wo_year: 2026, category: "LOCAL" });
+        expect(search).not.toHaveProperty("wo_search");
+        expect(search).not.toHaveProperty("wo_page");
+        const view = render(
+            <QueryClientProvider client={new QueryClient()}>
+                <PurchaseOrderListPage search={search} onPatchSearch={patchSearchMock} />
+            </QueryClientProvider>,
+        );
+        expect(view.getByRole("region", { name: "Kebutuhan dari WO" })).toBeDefined();
+    });
+});
+
 describe("Draf & WO is the default tab (AC29)", () => {
-    test("an empty URL selects Draf & WO and shows both groups, WOs above drafts", () => {
+    test("an empty URL selects Draf & WO and loads the draft feed", () => {
         renderList({});
         expect(screen.getByRole("tab", { name: "Draf & WO" }).getAttribute("aria-selected")).toBe("true");
-        const wo = screen.getByRole("region", { name: "WO Siap Dibeli" });
-        const drafts = screen.getByRole("region", { name: "Draf PO" });
-        expect(wo.compareDocumentPosition(drafts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(feedMock.mock.calls.at(-1)?.[0]).toMatchObject({ status: "DRAFT" });
-        expect(readyMock.mock.calls.at(-1)?.[0]).toEqual({ page: 1, take: 25 });
     });
 
     test("lists the six tabs in design order", () => {
@@ -136,13 +146,13 @@ describe("Draf & WO is the default tab (AC29)", () => {
 describe("Kebutuhan dari WO: WOs not yet in a draft, DRAFT and APPROVED (bugfix 2026-11-20)", () => {
     const cardCategories = () => candidatesCardMock.mock.calls.map(([props]) => (props as { category: string }).category);
 
-    test("Semua kategori shows one card per readable category, above WO Siap Dibeli", () => {
+    test("Semua kategori shows one card per readable category, above Draf PO", () => {
         heldPermissions.add(PERMISSIONS.purchase.importRead);
         renderList({ wo_month: 11, wo_year: 2026 });
         expect([...new Set(cardCategories())]).toEqual(["IMPORT", "LOCAL"]);
         const card = screen.getByRole("region", { name: "Kebutuhan dari WO LOCAL" });
-        const wo = screen.getByRole("region", { name: "WO Siap Dibeli" });
-        expect(card.compareDocumentPosition(wo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        const drafts = screen.getByRole("region", { name: "Draf PO" });
+        expect(card.compareDocumentPosition(drafts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(candidatesCardMock.mock.calls.at(-1)?.[0]).toMatchObject({ categoryLabel: "Lokal" });
     });
 
@@ -152,15 +162,15 @@ describe("Kebutuhan dari WO: WOs not yet in a draft, DRAFT and APPROVED (bugfix 
         expect([...new Set(cardCategories())]).toEqual(["LOCAL"]);
     });
 
-    test("the card uses the WO period of the URL, and a picked month patches it and resets the WO page", () => {
-        renderList({ wo_month: 10, wo_year: 2026, wo_page: 2 });
+    test("the card uses the WO period of the URL, and a picked month patches it", () => {
+        renderList({ wo_month: 10, wo_year: 2026 });
         const props = candidatesCardMock.mock.calls.at(-1)?.[0] as { period: unknown; onPeriodChange: (month: number, year: number) => void };
         expect(props.period).toEqual({ month: 10, year: 2026 });
         props.onPeriodChange(9, 2026);
-        expect(patchSearchMock).toHaveBeenCalledWith({ wo_month: 9, wo_year: 2026, wo_page: undefined });
+        expect(patchSearchMock).toHaveBeenCalledWith({ wo_month: 9, wo_year: 2026 });
     });
 
-    test("without a URL period, the card gets the business month, the same month WO Siap Dibeli shows", () => {
+    test("without a URL period, the card gets the business month", () => {
         renderList({});
         const [year, month] = currentPeriodMonth().split("-").map(Number);
         expect((candidatesCardMock.mock.calls.at(-1)?.[0] as { period: unknown }).period).toEqual({ month, year });
@@ -184,11 +194,11 @@ describe("one category filter for both groups (AC30)", () => {
         expect(patchSearchMock).toHaveBeenCalledWith({ category: "LOCAL" });
     });
 
-    test("the chosen category scopes the draft feed and the WO query together", () => {
+    test("the chosen category scopes the draft feed and the cards together", () => {
         heldPermissions.add(PERMISSIONS.purchase.importRead);
         renderList({ category: "LOCAL" });
         expect(feedMock.mock.calls.at(-1)?.[0]).toMatchObject({ status: "DRAFT", category: "LOCAL" });
-        expect(readyMock.mock.calls.at(-1)?.[0]).toEqual({ category: "LOCAL", page: 1, take: 25 });
+        expect([...new Set(candidatesCardMock.mock.calls.map(([props]) => (props as { category: string }).category))]).toEqual(["LOCAL"]);
     });
 
     test("category tabs show only readable categories", () => {
@@ -199,27 +209,13 @@ describe("one category filter for both groups (AC30)", () => {
     });
 });
 
-describe("filters that reset the WO page (D)", () => {
-    test("changing the category from WO page 3 sends wo_page as an explicit reset, in the same patch", () => {
+describe("category and tab patches carry only their own keys (D)", () => {
+    test("changing the category patches only the category", () => {
         heldPermissions.add(PERMISSIONS.purchase.importRead);
-        renderList({ wo_page: 3 });
+        renderList({});
         fireEvent.mouseDown(screen.getByRole("tab", { name: "Lokal" }));
         expect(patchSearchMock).toHaveBeenCalledTimes(1);
-        const patch = patchSearchMock.mock.calls[0]?.[0] as Record<string, unknown>;
-        expect(Object.keys(patch).sort()).toEqual(["category", "wo_page"]);
-        expect(patch.category).toBe("LOCAL");
-        expect(patch.wo_page).toBeUndefined();
-        cleanup();
-        patchSearchMock.mockReset();
-        renderList({ category: "LOCAL", wo_page: 3 });
-        fireEvent.mouseDown(screen.getByRole("tab", { name: "Semua kategori" }));
-        expect(Object.keys(patchSearchMock.mock.calls[0]?.[0] as Record<string, unknown>).sort()).toEqual(["category", "wo_page"]);
-    });
-
-    test("changing the tab also resets the WO page", () => {
-        renderList({ wo_page: 3 });
-        fireEvent.mouseDown(screen.getByRole("tab", { name: "Menunggu Persetujuan" }));
-        expect(Object.keys(patchSearchMock.mock.calls[0]?.[0] as Record<string, unknown>)).toContain("wo_page");
+        expect(patchSearchMock.mock.calls[0]?.[0]).toEqual({ category: "LOCAL" });
     });
 });
 
@@ -276,11 +272,11 @@ describe("tabs and legacy links (AC25, AC26)", () => {
         expect(patchSearchMock).toHaveBeenCalledWith(patch);
     });
 
-    test("Menunggu Persetujuan queries only pending POs, without the WO group, for a reader with no write access", () => {
+    test("Menunggu Persetujuan queries only pending POs, without the WO cards, for a reader with no write access", () => {
         heldPermissions.delete(PERMISSIONS.purchase.localWrite);
         renderList({ category: "LOCAL", status: "PENDING_APPROVAL" });
         expect(feedMock.mock.calls.at(-1)?.[0]).toMatchObject({ status: "PENDING_APPROVAL", category: "LOCAL" });
-        expect(screen.queryByRole("region", { name: "WO Siap Dibeli" })).toBeNull();
+        expect(screen.queryByRole("region", { name: "Kebutuhan dari WO" })).toBeNull();
         expect(screen.getByRole("cell", { name: "PO-a" })).toBeDefined();
     });
 
@@ -347,30 +343,16 @@ describe("per-item view", () => {
     });
 });
 
-describe("separate search state and WO paging (AC29)", () => {
-    test("typing in the draft search patches only `search`; the WO search patches only `wo_search` and resets its page", async () => {
-        renderList({ wo_page: 3 });
+describe("draft search state (AC29)", () => {
+    test("typing in the draft search patches only `search`", async () => {
+        renderList({});
         fireEvent.change(screen.getByLabelText("Cari Draf PO"), { target: { value: "draf-a" } });
-        fireEvent.change(screen.getByLabelText("Cari material WO"), { target: { value: "kertas" } });
-        await vi.waitFor(() => expect(patchSearchMock).toHaveBeenCalledWith({ wo_search: "kertas", wo_page: undefined }), { timeout: 2000 });
-        expect(patchSearchMock.mock.calls.map(([patch]) => Object.keys(patch).sort())).toContainEqual(["search"]);
-        for (const [patch] of patchSearchMock.mock.calls) {
-            expect(Object.keys(patch).includes("search") && Object.keys(patch).includes("wo_search")).toBe(false);
-        }
+        await vi.waitFor(() => expect(patchSearchMock.mock.calls.map(([patch]) => Object.keys(patch).sort())).toContainEqual(["search"]), { timeout: 2000 });
     });
 
-    test("each input shows its own value from the URL", () => {
-        renderList({ search: "draf-a", wo_search: "kertas" });
+    test("the input shows its own value from the URL", () => {
+        renderList({ search: "draf-a" });
         expect((screen.getByLabelText("Cari Draf PO") as HTMLInputElement).value).toBe("draf-a");
-        expect((screen.getByLabelText("Cari material WO") as HTMLInputElement).value).toBe("kertas");
-    });
-
-    test("moving to another WO page refetches only the WO page, not the drafts", () => {
-        const { rerenderWith } = renderList({ category: "LOCAL" });
-        const feedBefore = feedMock.mock.calls.at(-1)?.[0];
-        rerenderWith({ category: "LOCAL", wo_page: 2 });
-        expect(readyMock.mock.calls.at(-1)?.[0]).toEqual({ category: "LOCAL", page: 2, take: 25 });
-        expect(feedMock.mock.calls.at(-1)?.[0]).toEqual(feedBefore);
     });
 });
 
@@ -380,13 +362,6 @@ describe("Buat PO and page shortcuts (AC19)", () => {
         openMenu("Buat PO");
         expect(screen.getByRole("menuitem", { name: "Buat PO dari WO" })).toBeDefined();
         expect(screen.getByRole("menuitem", { name: "Buat PO Manual" })).toBeDefined();
-    });
-
-    test("Buat PO dari WO focuses the WO section once the menu has closed", async () => {
-        renderList({});
-        openMenu("Buat PO");
-        fireEvent.click(screen.getByRole("menuitem", { name: "Buat PO dari WO" }));
-        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("region", { name: "WO Siap Dibeli" })));
     });
 
     test("Buat PO dari WO from another tab first returns to Draf & WO", async () => {
@@ -414,19 +389,6 @@ describe("Buat PO and page shortcuts (AC19)", () => {
 });
 
 describe("opening the wizard (AC1, AC19)", () => {
-    const readyRow = {
-        rm_slug: "kertas", rm_code: "RM-1", rm_name: "Kertas", uom: "KG", month: 11, year: 2026, approved_qty: 100,
-        category: "LOCAL", work_order_id: 7, work_order_version: 1, work_order_source: { kind: "GENERAL" }, allocated_qty: 0, remaining_qty: 100,
-    };
-
-    test("a WO saved as a draft opens in the wizard with that persisted draft", () => {
-        readyItems = [readyRow];
-        renderList({});
-        fireEvent.click(screen.getByRole("button", { name: "Pilih supplier" }));
-        fireEvent.click(screen.getByRole("button", { name: "Tambahkan stub" }));
-        expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug/edit", params: { slug: "po-new" } });
-    });
-
     test("Buat PO Manual opens the wizard with no draft, in the category of the user", async () => {
         renderList({});
         openMenu("Buat PO");

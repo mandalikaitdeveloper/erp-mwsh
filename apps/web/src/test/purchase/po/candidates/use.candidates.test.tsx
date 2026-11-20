@@ -75,7 +75,7 @@ describe("add-to-draft conflicts refresh what the buyer confirmed against", () =
     const body = { supplier_slug: "sup-a", qty: 1, unit_price: 1000, currency: "IDR" as const, work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026 };
     const seeded = () => {
         const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-        qc.setQueryData(candidatesKeys.ready({ page: 1, take: 25 }), { items: [] });
+        qc.setQueryData(candidatesKeys.list("FRAGRANCE", { month: 8, year: 2026 }), { items: [] });
         qc.setQueryData(candidatesKeys.suppliers("FRAGRANCE", "rm-a"), { suppliers: [] });
         qc.setQueryData(purchasePoKeys.list({}), { items: [] });
         const client = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
@@ -90,7 +90,7 @@ describe("add-to-draft conflicts refresh what the buyer confirmed against", () =
         apiFetchMock.mockRejectedValueOnce(error);
         const { result } = renderHook(() => useActionAddRmCandidateToPo("FRAGRANCE", true), { wrapper: client });
         await result.current.mutateAsync({ rmSlug: "rm-a", body }).catch(() => undefined);
-        await waitFor(() => expect(qc.getQueryState(candidatesKeys.ready({ page: 1, take: 25 }))?.isInvalidated).toBe(true));
+        await waitFor(() => expect(qc.getQueryState(candidatesKeys.list("FRAGRANCE", { month: 8, year: 2026 }))?.isInvalidated).toBe(true));
         expect(qc.getQueryState(candidatesKeys.suppliers("FRAGRANCE", "rm-a"))?.isInvalidated).toBe(true);
         expect(qc.getQueryState(purchasePoKeys.list({}))?.isInvalidated).toBe(false);
     });
@@ -100,7 +100,7 @@ describe("add-to-draft conflicts refresh what the buyer confirmed against", () =
         apiFetchMock.mockRejectedValueOnce(new ApiClientError(500, "Gagal")).mockResolvedValueOnce({ ...fullDraftPoFixture, category: "FRAGRANCE" });
         const { result } = renderHook(() => useActionAddRmCandidateToPo("FRAGRANCE", true), { wrapper: client });
         await result.current.mutateAsync({ rmSlug: "rm-a", body }).catch(() => undefined);
-        expect(qc.getQueryState(candidatesKeys.ready({ page: 1, take: 25 }))?.isInvalidated).toBe(false);
+        expect(qc.getQueryState(candidatesKeys.list("FRAGRANCE", { month: 8, year: 2026 }))?.isInvalidated).toBe(false);
         await result.current.mutateAsync({ rmSlug: "rm-a", body });
         const keyOf = (call: number) => (apiFetchMock.mock.calls[call]?.[1] as { json: { idempotency_key: string } }).json.idempotency_key;
         expect(keyOf(1)).toBe(keyOf(0));
