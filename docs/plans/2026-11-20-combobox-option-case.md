@@ -1,0 +1,53 @@
+# Plan: combobox option case
+
+Date: 2026-11-20 · Branch: `bugfix/combobox-option-case` (flow §2.0) · Tier: Bug · Job: bugfix
+Modules: `-` (shared UI component `apps/web/src/components/ui/form/`), issue #363
+
+## Brief
+
+- Goal: The open list of `EnhancedCreatableCombobox` changes the case of every option label.
+- Expected result: Each option shows its source label unchanged, the same text as the field.
+- Non-goals: No change to option sources, to labels in callers, or to other pickers.
+
+## Design
+
+- Symptom: "Gudang Sementara Uji (tidak tersedia)" shows as "… (Tidak Tersedia)" in the list.
+  "100 ml" (`formatProductSize`) shows as "100 Ml". The closed field shows the source case.
+- Trigger: open any `EnhancedCreatableCombobox` (FG form, FG builder, RM form, PO editor, PO line).
+- Expected result source: the user's confirmation on 2026-11-20 ("Huruf asli"). No doc or test set it.
+- Root cause: `CommandItem` has `className="capitalize"`
+  (`apps/web/src/components/ui/form/createable.combobox.tsx:154`). Every label source keeps the
+  stored case (`u.name`, `c.name`, `s.name`; the backend only trims), so no caller needs it.
+- Fix: remove the class. Failing test `src/test/components/form/createable-combobox.test.tsx`.
+- Coverage: one UI test for the option class; callers' tests match names case-insensitive.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | fe | FE | ui | `apps/web/src/components/ui/form/createable.combobox.tsx`, `apps/web/src/test/components/form/createable-combobox.test.tsx` | `frontend-ui` | `bun run --cwd apps/web test:ui src/test/components/form/createable-combobox.test.tsx` (fails first) | – |
+
+## Execution Context
+
+- Plan approved: user, 2026-11-20 (Plan stop, flow §5)
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline. When the Main executor is not this session, hand the plan mini to that
+  executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
+- Main executor: claude:sonnet (chosen by the user, 2026-11-20)
+- Code reviewer: codex (another model family)
+- Review cap: 5
+- Finish: stop before push (default)
+- Team mode: solo
+- Positions: SA=n/a; ARC=n/a; BE=n/a; FE=solo; QA=n/a
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| repro | T1 | claude:opus-5.5 | e5ddfc277 (scratch) | `bunx vitest run --config vitest.ui.config.ts src/test/components/form/createable-combobox.test.tsx` | 1 | `expected '…capitalize' not to match /\b(capitalize\|uppercase\|lowercase)\b/` |
+
+## Record
+
+QA report: n/a — solo mode
+
+Lessons: PENDING
