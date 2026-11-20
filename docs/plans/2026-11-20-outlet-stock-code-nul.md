@@ -50,6 +50,7 @@ characters `\u0000`–`\u001f` and `\u007f` after the trim, so the stock path, `
 | security | T1 | claude:sonnet | `ba797b29f` → `b01ee270b` | `backend-security-review`; `check:security` | 0 | [evidence](../reviews/2026-11-20-outlet-stock-code-nul-be-security.md), no high or medium; PASS 9 files |
 | verify | T1 recheck | claude:opus-5-5 | `b01ee270b` | `bun run --cwd apps/api build`, web `typecheck`, outlet-stock routes | 0 | web typecheck 0 errors after the API build (the worker's 32 errors were the missing `dist/rpc.d.ts`, L024); routes 22 pass |
 | review-CODE | r1 | codex:gpt-6-luna (high) | `26eaa3ce4` | `codex exec -s read-only` in an Orca terminal | APPROVED, 0 open (1 low) | [r1](../reviews/2026-11-20-outlet-stock-code-nul-code-branch-r1.md) |
+| verify | branch-finish §2 | claude:opus-5-5 | `26eaa3ce4` (code final) | `backend-verify` 11 steps; `check-commit-msg`; `check-protected-branch` | 0 | API 6394 pass; shared 1561 pass; `security-quality: PASS (10 changed files, 1 security scope(s))`; later commits are review records and ledger rows only |
 
 ## Record
 
