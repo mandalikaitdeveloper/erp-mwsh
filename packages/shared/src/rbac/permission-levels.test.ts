@@ -40,6 +40,18 @@ describe("permission levels", () => {
     });
 });
 
+describe("warehouse:stock:read level", () => {
+    test("is view by the default rule and has an explicit entry", () => {
+        expect(defaultPermissionLevel("warehouse:stock:read")).toBe("view");
+        expect(permissionLevel("warehouse:stock:read")).toBe("view");
+        expect(PERMISSION_LEVELS["warehouse:stock:read"]).toBe("view");
+    });
+
+    test("a scoped Warehouse key has no registry level and falls to the default rule", () => {
+        expect(Object.keys(PERMISSION_LEVELS)).not.toContain("warehouse:read:gfg-sby");
+    });
+});
+
 describe("sso:drp:access level", () => {
     test("is view by an override with a reason, though the default by its last segment is full", () => {
         expect(defaultPermissionLevel("sso:drp:access")).toBe("full");

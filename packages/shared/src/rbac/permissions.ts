@@ -113,6 +113,7 @@ const CATALOG = {
     update: { key: "warehouse:update", description: "Edit gudang" },
     delete: { key: "warehouse:delete", description: "Soft-delete / clean gudang" },
     restore: { key: "warehouse:restore", description: "Restore gudang dari trash" },
+    stockRead: { key: "warehouse:stock:read", description: "Lihat stok FG dan RM per gudang" },
   },
   outlet: {
     read: { key: "outlet:read", description: "Lihat data outlet" },
