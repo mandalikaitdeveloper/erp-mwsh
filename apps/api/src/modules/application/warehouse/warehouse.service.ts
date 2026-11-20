@@ -7,7 +7,7 @@ import { isPrismaUniqueError, isPrismaNotFoundError } from "../../../lib/prisma-
 import { roleDisplayName } from "../../../lib/rbac/role-name.js";
 import { buildWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
 import type { PaginatedResponse } from "../../../types/index.js";
-import { ALL_WAREHOUSES, scopedSlugWhere, warehouseScopeWhere, type WarehouseScope } from "./warehouse.shared.js";
+import { scopedSlugWhere, warehouseScopeWhere, type WarehouseScope } from "./warehouse.shared.js";
 import type {
     RequestWarehouseDTO,
     ResponseWarehouseDTO,
@@ -192,7 +192,7 @@ export const update = async (
     slug: string,
     data: Partial<RequestWarehouseDTO>,
     actorEmail: string,
-    scope: WarehouseScope = ALL_WAREHOUSES,
+    scope: WarehouseScope,
 ): Promise<ResponseWarehouseDTO> => {
     const existing = await prisma.warehouse.findFirst({ where: scopedSlugWhere(slug, scope) });
     if (!existing) throw new NotFoundError("Gudang tidak ditemukan");
@@ -249,7 +249,7 @@ const assertNoRoleHoldsWarehouseKey = async (tx: Prisma.TransactionClient, slug:
     }
 };
 
-export const softDelete = async (slug: string, actorEmail: string, scope: WarehouseScope = ALL_WAREHOUSES): Promise<{ deleted: boolean }> => {
+export const softDelete = async (slug: string, actorEmail: string, scope: WarehouseScope): Promise<{ deleted: boolean }> => {
     const w = await prisma.warehouse.findFirst({ where: scopedSlugWhere(slug, scope) });
     if (!w)            throw new NotFoundError("Gudang tidak ditemukan");
     if (w.deleted_at)  throw new BadRequestError("Gudang sudah berada di trash");
@@ -283,7 +283,7 @@ export const softDelete = async (slug: string, actorEmail: string, scope: Wareho
     }
 };
 
-export const restore = async (slug: string, actorEmail: string, scope: WarehouseScope = ALL_WAREHOUSES): Promise<{ restored: boolean }> => {
+export const restore = async (slug: string, actorEmail: string, scope: WarehouseScope): Promise<{ restored: boolean }> => {
     const w = await prisma.warehouse.findFirst({ where: scopedSlugWhere(slug, scope) });
     if (!w)             throw new NotFoundError("Gudang tidak ditemukan");
     if (!w.deleted_at)  throw new BadRequestError("Gudang tidak di trash");

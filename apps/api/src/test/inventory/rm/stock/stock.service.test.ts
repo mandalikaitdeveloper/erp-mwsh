@@ -659,7 +659,7 @@ describe("stockService.adjust — races (review r1 F2/F3)", () => {
         const adjust = stockService.adjust(request(), RACE_ACTOR);
         await waitUntil(async () => (await lockWaiters()) >= 1);
         let roleSettled = false;
-        const roleChange = warehouseService.update("stk-race-wh", { stock_role: "QC_INCOMING" }, ACTOR).finally(() => { roleSettled = true; });
+        const roleChange = warehouseService.update("stk-race-wh", { stock_role: "QC_INCOMING" }, ACTOR, { all: true }).finally(() => { roleSettled = true; });
         await waitUntil(async () => roleSettled || (await lockWaiters()) >= 2);
         await hold.release();
         const [adjusted, changed] = await Promise.allSettled([adjust, roleChange]);
