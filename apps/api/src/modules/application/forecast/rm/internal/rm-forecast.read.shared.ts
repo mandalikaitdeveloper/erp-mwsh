@@ -29,7 +29,6 @@ import { loadValidAnchorGroups } from "../anchor-group/anchor-group.read.shared.
 import { OPEN_PO_COVERAGE, OPEN_PO_STATUS, fetchOpenPoQuantityMap, fetchProdevSupplyMap } from "./rm-open-po.shared.js";
 import { loadRmPlanningSource } from "./rm-planning.source.shared.js";
 import { pairedPlanningStock } from "./rm-planning.paired-stock.shared.js";
-import type { RmPlanningSourceEntry } from "./rm-planning.source.shared.js";
 import { GENERAL_WORK_ORDER_WHERE, generalWorkOrderSql } from "./rm-work-order-source.shared.js";
 import {
     applyRmPlanning,

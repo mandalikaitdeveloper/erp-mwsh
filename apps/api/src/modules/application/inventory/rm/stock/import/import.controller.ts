@@ -10,7 +10,7 @@ import type {
 } from "./import.schema.js";
 import type { RequestUser } from "../../../../../../types/index.js";
 
-export const templateHandler = async (c: Context) => {
+export const templateHandler = async (_c: Context) => {
   const buffer = await importService.template();
   return csvResponse(buffer, "rm-stock-import-template.csv");
 };

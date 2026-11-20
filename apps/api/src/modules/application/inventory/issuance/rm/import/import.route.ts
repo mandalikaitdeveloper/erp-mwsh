@@ -5,7 +5,6 @@ import { validate } from "../../../../../../lib/validator.js";
 import { MAX_FILE_BYTES } from "../../../../../../lib/get.file.js";
 import { PayloadTooLargeError } from "../../../../../../lib/errors.js";
 import {
-    QueryRMIssuanceImportSchema,
     ParamRMIssuanceImportSchema,
     RequestExecuteRMIssuanceImportSchema,
 } from "./import.schema.js";

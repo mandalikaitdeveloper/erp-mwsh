@@ -251,9 +251,6 @@ export async function updateGlobalSettings(
 type ParamRow = Prisma.FinishGoodForecastParamGetPayload<{
     include: { fg: true };
 }>;
-type GroupParamRow = Prisma.FinishGoodForecastParamGetPayload<{
-    include: { fg: { include: { category: true } } };
-}>;
 type GroupRow = Prisma.ForecastGroupGetPayload<{
     include: {
         members: {
@@ -1221,7 +1218,7 @@ export async function updatePercentages(
                 USING (
                     SELECT *
                     FROM unnest(
-                        ${deletes.map((entry) => year)}::smallint[],
+                        ${deletes.map(() => year)}::smallint[],
                         ${deletes.map((entry) => entry.month)}::smallint[],
                         ${deletes.map((entry) => entry.oldValue)}::numeric[]
                     )
@@ -1245,7 +1242,7 @@ export async function updatePercentages(
                 FROM (
                     SELECT *
                     FROM unnest(
-                        ${updates.map((entry) => year)}::smallint[],
+                        ${updates.map(() => year)}::smallint[],
                         ${updates.map((entry) => entry.month)}::smallint[],
                         ${updates.map((entry) => entry.value)}::numeric[],
                         ${updates.map((entry) => entry.oldValue)}::numeric[],
@@ -1273,7 +1270,7 @@ export async function updatePercentages(
                 )
                 SELECT "year", "month", "value", "updated_by", NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
                 FROM unnest(
-                    ${inserts.map((entry) => year)}::smallint[],
+                    ${inserts.map(() => year)}::smallint[],
                     ${inserts.map((entry) => entry.month)}::smallint[],
                     ${inserts.map((entry) => entry.value)}::numeric[],
                     ${inserts.map(() => actorEmail)}::text[]

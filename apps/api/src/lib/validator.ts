@@ -1,6 +1,6 @@
 import { validator } from 'hono/validator';
 import type { Context } from 'hono';
-import { ZodSchema } from 'zod';
+import type { ZodSchema } from 'zod';
 import { ValidationError } from './errors.js';
 import type { RequestUser } from '../types/index.js';
 

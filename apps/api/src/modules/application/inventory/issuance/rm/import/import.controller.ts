@@ -6,7 +6,6 @@ import { logActivity } from "../../../../../../lib/activity-logger.js";
 import * as importService from "./import.service.js";
 import type {
     RequestExecuteRMIssuanceImportDTO,
-    QueryRMIssuanceImportDTO,
     ParamRMIssuanceImportDTO,
 } from "./import.schema.js";
 import type { RequestUser } from "../../../../../../types/index.js";

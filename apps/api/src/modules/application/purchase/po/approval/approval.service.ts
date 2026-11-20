@@ -16,7 +16,7 @@ import { PURCHASE_ORDER_ERROR_CODE } from "@erp/shared/purchase/po/po.schema";
 import type { LockedPurchaseOrderRow, LockedPurchaseOrderItemRow } from "../../internal/purchase-order.shared.js";
 import { purchasePeriodKey } from "../../internal/purchase.coverage.shared.js";
 import { assertPolicyRevision, readEffectiveApprovalPolicy, takeSharedPolicyLock } from "../../internal/purchase-approval-policy.shared.js";
-import { findMasterRate, isApprovalRateStale, jakartaDay, resolveApprovalRate } from "../../internal/purchase-order.shared.js";
+import { findMasterRate } from "../../internal/purchase-order.shared.js";
 
 // D12: submit and approve answer a wrong status with 409; preview and correction keep 422.
 const invalidStatus = (message: string): ConflictError => new ConflictError(message, PURCHASE_ORDER_ERROR_CODE.PURCHASE_ORDER_INVALID_STATUS);

@@ -58,7 +58,6 @@ import { applyRecommendationSettings } from "./internal/rm-recommendation-settin
 
 const DEFAULT_FORECAST_HORIZON = 4;
 const EXPORT_MAX_ROWS = 50_000;
-const EXPORT_PAGE_SIZE = 500;
 
 const csvEscape = (value: unknown): string => {
     const text = value == null ? "" : String(value);

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { redisClient } from "../../../../config/redis.js";
-import { ConflictError, NotFoundError, StorageError, BadRequestError } from "../../../../lib/errors.js";
+import { ConflictError, NotFoundError, BadRequestError } from "../../../../lib/errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import { periodLockTag } from "../outlet.shared.js";
