@@ -659,6 +659,329 @@
         }
       }
     },
+    "/outlets": {
+      "get": {
+        "operationId": "listOutlets",
+        "summary": "Halaman outlet dengan filter",
+        "description": "Halaman outlet aktif untuk tampilan daftar, dengan gudang aktif yang menyuplai tiap outlet. Semua filter berlaku bersamaan. Endpoint ini butuh scope integration:outlet:read.",
+        "tags": [
+          "outlet"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "Nomor halaman, mulai dari 1. Nilai (page - 1) * take maksimal 2147483647. Halaman di luar data memberi items kosong dan total yang sama.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "default": 1
+            }
+          },
+          {
+            "name": "take",
+            "in": "query",
+            "required": false,
+            "description": "Jumlah outlet per halaman.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 25
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Cari teks di name atau code. Huruf besar dan huruf kecil dianggap sama. Karakter % dan _ berlaku sebagai wildcard, sama seperti daftar finished goods di ERP. Nilai kosong berarti tanpa pencarian.",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "description": "Tipe outlet. Nilai harus sama persis.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "RETAIL",
+                "ONLINE",
+                "POPUP"
+              ]
+            }
+          },
+          {
+            "name": "sortBy",
+            "in": "query",
+            "required": false,
+            "description": "Kolom urut. Outlet dengan nilai sama diurut slug naik.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "code",
+                "name",
+                "type",
+                "updated_at"
+              ],
+              "default": "updated_at"
+            }
+          },
+          {
+            "name": "sortOrder",
+            "in": "query",
+            "required": false,
+            "description": "Arah urut.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "desc"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "const": "success"
+                    },
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "items",
+                        "total",
+                        "page",
+                        "take"
+                      ],
+                      "description": "Satu halaman outlet aktif. Outlet yang dihapus tidak ada di daftar ini dan tidak masuk total.",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "maxItems": 500,
+                          "items": {
+                            "$ref": "#/components/schemas/IntegrationOutletPageRow"
+                          }
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 2147483647,
+                          "description": "Jumlah semua outlet yang cocok dengan filter, di semua halaman."
+                        },
+                        "page": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 2147483647,
+                          "description": "Nomor halaman dari request."
+                        },
+                        "take": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 500,
+                          "description": "Jumlah outlet per halaman dari request."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT. Satu query param lebih dari 2000 karakter atau berisi null byte. Sanitizer global menolak request sebelum validasi schema. Response tidak berisi details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INTEGRATION_UNAUTHORIZED. Key tidak ada, salah format, tidak dikenal, sudah di-revoke, atau sudah kedaluwarsa.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "INTEGRATION_CLIENT_SUSPENDED: admin menangguhkan client. INTEGRATION_FORBIDDEN_SCOPE: client tidak punya scope untuk endpoint ini.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR. Query tidak valid, query param tidak dikenal, atau offset (page - 1) * take melewati 2147483647. cursor, trash, updated_since, dan created_at (sebagai sortBy) tidak berlaku di endpoint ini. Lihat details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMIT_EXCEEDED: client atau IP melewati batas request. RATE_LIMIT_BLOCKED: ERP memblokir IP sementara karena IP terus melewati batas global. Tunggu sesuai header Retry-After (detik), lalu ulangi request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/outlets/{code}": {
+      "get": {
+        "operationId": "getOutlet",
+        "summary": "Detail outlet",
+        "description": "Satu outlet aktif menurut code, dengan gudang aktif yang menyuplai. Endpoint ini butuh scope integration:outlet:read.",
+        "tags": [
+          "outlet"
+        ],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "description": "Code outlet dari daftar outlet. Huruf besar dan huruf kecil dibedakan. Code tidak boleh berisi spasi atau karakter kontrol. URL-encode karakter khusus.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 50,
+              "pattern": "^[^\\s\\u0000-\\u001f\\u007f]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "const": "success"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/IntegrationOutletDetail"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_INPUT. Satu query param lebih dari 2000 karakter atau berisi null byte. Sanitizer global menolak request sebelum validasi schema. Response tidak berisi details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INTEGRATION_UNAUTHORIZED. Key tidak ada, salah format, tidak dikenal, sudah di-revoke, atau sudah kedaluwarsa.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "INTEGRATION_CLIENT_SUSPENDED: admin menangguhkan client. INTEGRATION_FORBIDDEN_SCOPE: client tidak punya scope untuk endpoint ini.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. Code outlet tidak ada, atau ERP sudah menghapus outlet itu.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR. Code kosong, lebih dari 50 karakter, atau berisi spasi atau karakter kontrol. Lihat details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMIT_EXCEEDED: client atau IP melewati batas request. RATE_LIMIT_BLOCKED: ERP memblokir IP sementara karena IP terus melewati batas global. Tunggu sesuai header Retry-After (detik), lalu ulangi request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/outlets/{code}/stock": {
       "get": {
         "operationId": "getOutletStock",
@@ -672,11 +995,12 @@
             "name": "code",
             "in": "path",
             "required": true,
-            "description": "Code outlet. Ambil nilai terbaru dari katalog outlet. URL-encode karakter khusus.",
+            "description": "Code outlet. Ambil nilai terbaru dari katalog outlet. Code tidak boleh berisi karakter kontrol. URL-encode karakter khusus.",
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 50
+              "maxLength": 50,
+              "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
             }
           },
           {
@@ -1942,6 +2266,183 @@
         ],
         "additionalProperties": false
       },
+      "IntegrationOutletPageRow": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "ID stabil outlet. Pakai sebagai kunci baris. Nilai tidak berubah bila nama atau code berubah."
+          },
+          "code": {
+            "type": "string",
+            "description": "Code outlet saat ini. Pakai code ini di path detail outlet."
+          },
+          "name": {
+            "type": "string",
+            "description": "Nama outlet."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "RETAIL",
+              "ONLINE",
+              "POPUP"
+            ],
+            "description": "Tipe outlet: RETAIL, ONLINE, atau POPUP."
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nomor telepon outlet. Null bila nomor tidak ada."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Waktu perubahan terakhir outlet."
+          },
+          "suppliers": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntegrationOutletSupplier"
+            },
+            "description": "Gudang aktif yang menyuplai outlet ini, urut priority naik, lalu nama gudang, lalu slug gudang. Maksimal 100."
+          }
+        },
+        "required": [
+          "slug",
+          "code",
+          "name",
+          "type",
+          "phone",
+          "updated_at",
+          "suppliers"
+        ],
+        "additionalProperties": false
+      },
+      "IntegrationOutletDetail": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "ID stabil outlet. Nilai tidak berubah bila nama atau code berubah."
+          },
+          "code": {
+            "type": "string",
+            "description": "Code outlet saat ini."
+          },
+          "name": {
+            "type": "string",
+            "description": "Nama outlet."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "RETAIL",
+              "ONLINE",
+              "POPUP"
+            ],
+            "description": "Tipe outlet: RETAIL, ONLINE, atau POPUP."
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nomor telepon outlet. Null bila nomor tidak ada."
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Alamat outlet. Null bila alamat tidak ada."
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Koordinat lintang. Null bila koordinat tidak ada."
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Koordinat bujur. Null bila koordinat tidak ada."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Waktu ERP membuat outlet."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Waktu perubahan terakhir outlet."
+          },
+          "suppliers": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntegrationOutletSupplier"
+            },
+            "description": "Gudang aktif yang menyuplai outlet ini, urut priority naik, lalu nama gudang, lalu slug gudang. Maksimal 100."
+          }
+        },
+        "required": [
+          "slug",
+          "code",
+          "name",
+          "type",
+          "phone",
+          "address",
+          "latitude",
+          "longitude",
+          "created_at",
+          "updated_at",
+          "suppliers"
+        ],
+        "additionalProperties": false
+      },
+      "IntegrationOutletSupplier": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "ID stabil gudang. Nilai tidak berubah bila nama berubah."
+          },
+          "name": {
+            "type": "string",
+            "description": "Nama gudang."
+          },
+          "priority": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Prioritas gudang ini untuk outlet itu, bilangan bulat dari ERP. Tampilkan nilai apa adanya."
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "priority"
+        ],
+        "additionalProperties": false
+      },
       "IntegrationOutletStockOutlet": {
         "type": "object",
         "properties": {
@@ -2099,7 +2600,8 @@
               "code": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 50
+                "maxLength": 50,
+                "pattern": "^[^\\u0000-\\u001f\\u007f]*$"
               }
             },
             "required": [

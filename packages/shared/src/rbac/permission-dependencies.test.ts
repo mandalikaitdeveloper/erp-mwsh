@@ -94,3 +94,10 @@ describe("drp warehouse read dependencies", () => {
         expect(permissionDependents("drp:warehouse:read")).toEqual([]);
     });
 });
+
+describe("drp outlet read dependencies", () => {
+    test("needs no prerequisite and no key lists it as a prerequisite", () => {
+        expect(permissionPrerequisites("drp:outlet:read")).toEqual([]);
+        expect(permissionDependents("drp:outlet:read")).toEqual([]);
+    });
+});

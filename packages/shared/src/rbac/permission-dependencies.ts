@@ -169,6 +169,7 @@ export const PERMISSION_PREREQUISITES = {
   "drp:integration:manage": ["drp:integration:read"],
   "drp:finished-goods:read": [],
   "drp:warehouse:read": [],
+  "drp:outlet:read": [],
   "user:read": [],
   "user:create": ["user:read"],
   "user:update": ["user:read"],
