@@ -3,6 +3,7 @@ import { dedupRefresh } from "@/features/auth/auth.refresh-lock";
 import type { ResponseRefreshDTO } from "@/features/auth/auth.schema";
 
 const tokens: ResponseRefreshDTO = {
+  accountId: "a",
   accessToken: "a",
   refreshToken: "r",
   accessTokenExpiresIn: 60,

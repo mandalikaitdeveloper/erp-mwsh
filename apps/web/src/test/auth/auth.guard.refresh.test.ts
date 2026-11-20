@@ -7,7 +7,7 @@ import { dedupRefresh } from "@/features/auth/auth.refresh-lock";
 import { currentRefreshSession } from "@/features/auth/auth.refresh-session";
 import { accessTokenAtom, beginActAsAtom, clearSessionAtom } from "@/features/auth/auth.store";
 
-const tokensOf = (accessToken: string) => ({ accessToken, refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 });
+const tokensOf = (accessToken: string) => ({ accountId: "a", accessToken, refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 });
 
 afterEach(() => {
   vi.restoreAllMocks();

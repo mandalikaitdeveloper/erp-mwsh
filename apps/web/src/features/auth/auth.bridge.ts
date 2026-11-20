@@ -3,7 +3,7 @@ import { ACT_AS_BLOCKED_MESSAGE, setAuthBridge } from "@/lib/api";
 import { jotaiStore } from "@/lib/store";
 import { errorAtom } from "@/shared/store";
 import * as authService from "./auth.service";
-import { dedupRefresh, StaleRefreshSessionError } from "./auth.refresh-lock";
+import { assertRefreshForOwnAccount, dedupRefresh, StaleRefreshSessionError } from "./auth.refresh-lock";
 import { currentRefreshSession } from "./auth.refresh-session";
 import { actAsTokenAtom, clearSessionAtom, effectiveTokenAtom, endActAsAtom, isActAsAtom, setTokensAtom } from "./auth.store";
 
@@ -38,6 +38,8 @@ export function registerAuthBridge(): void {
       const tokens = await dedupRefresh(() => authService.refresh(), session);
       // The last check sits right before the write, so no session change can slip in between.
       if (!session.isCurrent()) throw new StaleRefreshSessionError();
+      // A refresh answer of another account (another tab signed in) is refused: no token applied, no replay.
+      assertRefreshForOwnAccount(jotaiStore, tokens);
       jotaiStore.set(setTokensAtom, tokens);
     },
     // Every bearer request is checked against the session that sent it (see `AuthBridge.captureSession`).

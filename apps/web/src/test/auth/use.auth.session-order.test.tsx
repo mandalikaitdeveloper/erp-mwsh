@@ -48,7 +48,7 @@ const USER: AuthUser = {
   permissions: [],
   profile: { first_name: "A", last_name: null, photo: null },
 };
-const tokens = (accessToken: string) => ({ accessToken, refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 });
+const tokens = (accessToken: string) => ({ accountId: "u1", accessToken, refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 });
 const LOGIN = { user: USER, ...tokens("LOGIN-TOKEN") };
 const CREDENTIALS = { email: "a@example.test", password: "x" } as never;
 

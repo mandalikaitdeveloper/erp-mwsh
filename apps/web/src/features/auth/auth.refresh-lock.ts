@@ -1,7 +1,9 @@
 // app/src/features/auth/auth.refresh-lock.ts
 import { StaleSessionError } from "@/lib/api";
 import { isServer } from "@/lib/ssr";
+import type { jotaiStore } from "@/lib/store";
 import type { ResponseRefreshDTO } from "./auth.schema";
+import { clearSessionAtom, ownAccountIdAtom } from "./auth.store";
 
 /**
  * The session that asks for a refresh. `key` names it (so callers of one session can share a request) and `isCurrent`
@@ -122,4 +124,26 @@ export const refreshForCurrentSession = async (
     if (!(error instanceof StaleRefreshSessionError)) throw error;
     return attempt();
   }
+};
+
+/** The refresh cookie belongs to another account than the one this tab is signed in as (another tab signed in). */
+export class ForeignAccountRefreshError extends Error {
+  constructor() {
+    super("The refresh answer belongs to another account");
+    this.name = "ForeignAccountRefreshError";
+  }
+}
+
+/**
+ * Guards every browser path that applies refreshed tokens (FS01, FS02). The cookie is shared by all tabs, so a refresh can
+ * answer for the account of another tab. When this tab is signed in and the account differs, no token is applied: the
+ * session ends and the tab loads the login page, which also drops every in-memory cache of the old account. A tab without a
+ * signed-in account (first bootstrap after a reload) accepts the answer. Throws `ForeignAccountRefreshError` on a mismatch.
+ */
+export const assertRefreshForOwnAccount = (store: Pick<typeof jotaiStore, "get" | "set">, tokens: ResponseRefreshDTO): void => {
+  const own = store.get(ownAccountIdAtom);
+  if (own === null || own === tokens.accountId) return;
+  store.set(clearSessionAtom);
+  if (typeof window !== "undefined") window.location.assign("/login");
+  throw new ForeignAccountRefreshError();
 };

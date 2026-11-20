@@ -49,7 +49,7 @@ afterEach(() => {
 
 describe("logout during act-as with an expired own token", () => {
   it("ends the act-as session with the explicit act-as token, never asks for a refresh, and does not deadlock the queue", async () => {
-    const refresh = vi.spyOn(authService, "refresh").mockResolvedValue({ accessToken: "X", refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 });
+    const refresh = vi.spyOn(authService, "refresh").mockResolvedValue({ accountId: "own", accessToken: "X", refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 });
     const logout = vi.spyOn(authService, "logout").mockResolvedValue({ ok: true });
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
       const header = (init?.headers as Record<string, string> | undefined)?.Authorization;

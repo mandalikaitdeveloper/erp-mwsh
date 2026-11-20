@@ -10,7 +10,7 @@ import { useActionActAs } from "@/features/me/act-as/use.act-as";
 import { ACT_AS_GRANT_KEY } from "@/features/user/act-as-grant/act-as-grant.queries";
 import * as authService from "./auth.service";
 import { authQueries } from "./auth.queries";
-import { dedupRefresh, enqueueCookieRequest, StaleRefreshSessionError } from "./auth.refresh-lock";
+import { assertRefreshForOwnAccount, dedupRefresh, enqueueCookieRequest, StaleRefreshSessionError } from "./auth.refresh-lock";
 import { currentRefreshSessionKey, refreshSessionOf } from "./auth.refresh-session";
 import {
   actAsTokenAtom,
@@ -97,6 +97,7 @@ export const useActionAuth = () => {
       try {
         const tokens = await dedupRefresh(() => authService.refresh(), session);
         if (!session.isCurrent()) throw new StaleRefreshSessionError();
+        assertRefreshForOwnAccount(store, tokens);
         store.set(setTokensAtom, tokens);
         return tokens;
       } catch (error) {

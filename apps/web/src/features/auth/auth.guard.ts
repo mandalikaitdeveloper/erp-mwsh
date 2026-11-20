@@ -2,7 +2,7 @@ import { ApiClientError } from "@/lib/api";
 import { isServer } from "@/lib/ssr";
 import type { jotaiStore } from "@/lib/store";
 import * as authService from "./auth.service";
-import { refreshForCurrentSession, StaleRefreshSessionError } from "./auth.refresh-lock";
+import { assertRefreshForOwnAccount, refreshForCurrentSession, StaleRefreshSessionError } from "./auth.refresh-lock";
 import { currentRefreshSession } from "./auth.refresh-session";
 import { effectiveTokenAtom, setTokensAtom } from "./auth.store";
 
@@ -42,7 +42,13 @@ export async function resolveAuthToken(store: Store): Promise<string | null> {
     const tokens = await refreshForCurrentSession(
       () => authService.refresh(),
       () => currentRefreshSession(store),
-      isServer ? undefined : (fresh) => store.set(setTokensAtom, fresh),
+      isServer
+        ? undefined
+        : (fresh) => {
+            // Another tab may have signed in as another account: refuse the answer (throws, so no token is applied).
+            assertRefreshForOwnAccount(store, fresh);
+            store.set(setTokensAtom, fresh);
+          },
     );
     // Browser: the answer is whatever the live session holds now (the act-as token during act-as), or null. There is no
     // fallback to the refreshed token: it belongs to the session that asked for it, which may be gone.

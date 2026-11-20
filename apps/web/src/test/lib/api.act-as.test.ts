@@ -123,6 +123,7 @@ describe("apiFetch with an act-as token (DESIGN r1 F1)", () => {
 describe("apiFetch with the own token (no regression)", () => {
   it("still refreshes once and retries once on a 401", async () => {
     vi.spyOn(authService, "refresh").mockResolvedValue({
+      accountId: "own",
       accessToken: "OWN-TOKEN-2",
       refreshToken: "r",
       accessTokenExpiresIn: 60,
@@ -145,6 +146,7 @@ describe("apiFetch with the own token (no regression)", () => {
 describe("apiFetch with the opt-in identity guard", () => {
   it("keeps the standard refresh and retry while the identity is current", async () => {
     const refresh = vi.spyOn(authService, "refresh").mockResolvedValue({
+      accountId: "own",
       accessToken: "OWN-TOKEN-2",
       refreshToken: "r",
       accessTokenExpiresIn: 60,
@@ -173,7 +175,7 @@ describe("apiFetch with the opt-in identity guard", () => {
     let current = true;
     vi.spyOn(authService, "refresh").mockImplementation(async () => {
       current = false;
-      return { accessToken: "NEW", refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 };
+      return { accountId: "own", accessToken: "NEW", refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 };
     });
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(jsonResponse(401, { message: "expired" }));
     await expect(apiFetch("/ping", { isCurrent: () => current })).rejects.toMatchObject({ status: 401 });
@@ -190,7 +192,7 @@ describe("apiFetch with the opt-in identity guard", () => {
 });
 
 describe("the auth bridge applies refreshed tokens only to the session that asked", () => {
-  const TOKENS = { accessToken: "REFRESHED", refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 };
+  const TOKENS = { accountId: "own", accessToken: "REFRESHED", refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 };
 
   function pendingRefresh() {
     let resolve: (value: typeof TOKENS) => void = () => undefined;
@@ -442,7 +444,7 @@ describe("every bearer request is checked against the session that sent it", () 
 
   it("a current login keeps working after a stale request: its own 401 refreshes once and replays with the refreshed token", async () => {
     jotaiStore.set(setSessionAtom, { user: NEW_USER, tokens: NEW_TOKENS });
-    vi.spyOn(authService, "refresh").mockResolvedValue({ ...NEW_TOKENS, accessToken: "NEW-ACCOUNT-REFRESHED" });
+    vi.spyOn(authService, "refresh").mockResolvedValue({ ...NEW_TOKENS, accountId: "new", accessToken: "NEW-ACCOUNT-REFRESHED" });
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
       const header = (init?.headers as Record<string, string> | undefined)?.Authorization;
       return header === "Bearer NEW-ACCOUNT-REFRESHED" ? jsonResponse(200, { status: "success", data: { ok: "new" } }) : jsonResponse(401, { message: "expired" });

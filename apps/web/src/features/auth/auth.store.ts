@@ -32,6 +32,11 @@ export const actAsCanStartAtom = atom<boolean | null>(null);
 /** Rises on every end and on logout. A start or resume that began under an older value is stale. */
 export const actAsGenerationAtom = atom(0);
 
+/** Id of the account this tab is signed in as: the own user during act-as, else the current user. Null before sign-in. */
+export const ownAccountIdAtom = atom((get) =>
+  get(actAsTokenAtom) ? (get(actAsOwnUserAtom)?.id ?? null) : (get(currentUserAtom)?.id ?? null),
+);
+
 export const isActAsAtom = atom((get) => !!get(actAsTokenAtom));
 
 /** The token that `apiFetch` sends: the act-as token while a session is active, else the own token. */

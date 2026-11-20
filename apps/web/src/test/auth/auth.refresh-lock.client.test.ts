@@ -12,7 +12,7 @@ beforeEach(async () => {
   lock = await import("@/features/auth/auth.refresh-lock");
 });
 
-const tokensOf = (accessToken: string): ResponseRefreshDTO => ({ accessToken, refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 });
+const tokensOf = (accessToken: string): ResponseRefreshDTO => ({ accountId: "a", accessToken, refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 });
 
 function deferred() {
   let resolve: (value: ResponseRefreshDTO) => void = () => undefined;
