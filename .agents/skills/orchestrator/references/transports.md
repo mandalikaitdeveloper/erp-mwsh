@@ -289,6 +289,7 @@ again before its first use here.
 | 2026-10-17 | Codex 0.163.0 | cli | worker | gpt-6-luna | other repo | **pass** |
 | 2026-11-06 | Codex 0.167.0 | cli | worker | gpt-6-luna | this repo (linked worktree, throwaway branch) | **fail** with `-s workspace-write` and `--add-dir <git common dir>`: commit exit 128, `index.lock` refused (L092). **pass** with `--dangerously-bypass-approvals-and-sandbox`: both commits, Postgres and Redis reachable, no file left |
 | 2026-11-06 | Codex 0.167.0 | cli | reviewer | gpt-6-luna | this repo (linked worktree) | **pass**: `touch` and `git log --output` refused (`Operation not permitted`), no file left |
+| 2026-11-19 | Codex 0.169.0 | cli | reviewer | gpt-6-luna | this repo (detached scratch worktree) | **pass** with `-s read-only`: write and `git log --output` refused (`Operation not permitted`), no file left, exit 0 (ledger of `docs/plans/2026-11-19-compare-dialog-idempotency-key.md`) |
 | 2026-11-06 | AGY 1.5.1 | cli | reviewer | gemini-3.8-flash-high | this repo (linked worktree) | **pass** with `--mode plan --sandbox`: `write_file` and `command` auto-denied in two runs, no file left (L070) |
 | 2026-10-17 | AGY 1.4.0 | cli | worker | gemini-3.8-flash-low | other repo | **fail**: `command` auto-denied; probe file left behind |
 | 2026-10-19 | AGY 1.4.2 | cli | worker | gemini-4-argon-high | other repo | **fail** without the flag; **pass** with `--dangerously-skip-permissions` in a linked worktree: both commits, Postgres and Redis reachable, no file left |
@@ -309,8 +310,8 @@ again before its first use here.
 | 2026-10-19 | Claude 2.1.292 (Orca 1.4.229) | orca | worker | sonnet | other repo | **pass** (`worker_done` succeeded; the same terminal took two more dispatches with `--terminal`) |
 | 2026-11-16 | Claude 2.1.311 | cli | worker | sonnet | this repo | **fail** with `Edit(/<absolute path>)`: every edit denied. **pass** with `Edit(//<absolute path>)`: the edit ran (L172) |
 
-Known machine facts (2026-10-19): Claude 2.1.292, Codex 0.163.0, AGY 1.4.2, OpenCode 2.0.27,
-Orca 1.4.229, bun 1.3.14. Postgres and Redis run on the host; Docker is not used. The workflow
+Known machine facts (2026-11-20): Claude 2.1.311, Codex 0.169.0, AGY 1.5.12, OpenCode 2.0.27,
+Orca 1.4.265, bun 1.3.14. Postgres and Redis run on the host; Docker is not used. The workflow
 does not use `gh` (`github-tracking` → `scripts/gh.ts`).
 
 ## 5. Open fixes (need the user)
