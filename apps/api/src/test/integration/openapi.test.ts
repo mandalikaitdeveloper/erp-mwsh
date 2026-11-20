@@ -268,6 +268,19 @@ test("outlet detail code param carries the no-whitespace, no-control-character p
     expect(code?.description).toContain("spasi");
 });
 
+test("outlet stock code param carries the no-control-character pattern of the contract", () => {
+    const code = buildIntegrationOpenApi().paths["/outlets/{code}/stock"].get.parameters.find((param) => param.name === "code");
+    const schema = code?.schema as { pattern?: string; minLength?: number; maxLength?: number };
+    expect([schema.minLength, schema.maxLength]).toEqual([1, 50]);
+    expect(schema.pattern).toBeDefined();
+    const pattern = new RegExp(schema.pattern as string);
+    expect(pattern.test("ITSTK#1")).toBe(true);
+    for (const bad of ["A\t", "A\n", "A\u0000", "A\u001f", "A\u007f"]) {
+        expect(pattern.test(bad), JSON.stringify(bad)).toBe(false);
+    }
+    expect(code?.description).toContain("karakter kontrol");
+});
+
 test("the cursor feed operation keeps its parameters and responses next to the new reads", () => {
     const op = buildIntegrationOpenApi().paths["/catalog/finished-goods"].get;
     expect(op.operationId).toBe("listCatalogFinishedGoods");

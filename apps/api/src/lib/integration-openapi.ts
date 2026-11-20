@@ -454,7 +454,7 @@ const getOutletOperation = {
 };
 
 const OUTLET_STOCK_PARAMETERS = [
-    { name: "code", in: "path", required: true, description: "Code outlet. Ambil nilai terbaru dari katalog outlet. URL-encode karakter khusus.", schema: { type: "string", minLength: 1, maxLength: 50 } },
+    { name: "code", in: "path", required: true, description: "Code outlet. Ambil nilai terbaru dari katalog outlet. Code tidak boleh berisi karakter kontrol. URL-encode karakter khusus.", schema: { type: "string", minLength: 1, maxLength: 50, pattern: "^[^\\u0000-\\u001f\\u007f]+$" } },
     { name: "fg_codes", in: "query", required: false, description: "Daftar code FG, dipisah koma. Isi 1–100 code yang unik. Panjang total maksimal 1900 karakter. ERP mengirim semua FG ini dalam satu response, termasuk FG dengan qty 0.", schema: { type: "string", maxLength: 1900 } },
     { name: "take", in: "query", required: false, description: "Jumlah item per halaman. Jangan kirim bersama fg_codes.", schema: { type: "integer", minimum: 1, maximum: 500, default: 100 } },
     { name: "cursor", in: "query", required: false, description: "Isi dengan next_cursor dari halaman sebelumnya. Jangan kirim bersama fg_codes.", schema: { type: "string" } },

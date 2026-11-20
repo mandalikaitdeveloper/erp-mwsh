@@ -995,11 +995,12 @@
             "name": "code",
             "in": "path",
             "required": true,
-            "description": "Code outlet. Ambil nilai terbaru dari katalog outlet. URL-encode karakter khusus.",
+            "description": "Code outlet. Ambil nilai terbaru dari katalog outlet. Code tidak boleh berisi karakter kontrol. URL-encode karakter khusus.",
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 50
+              "maxLength": 50,
+              "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
             }
           },
           {
@@ -2599,7 +2600,8 @@
               "code": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 50
+                "maxLength": 50,
+                "pattern": "^[^\\u0000-\\u001f\\u007f]*$"
               }
             },
             "required": [
