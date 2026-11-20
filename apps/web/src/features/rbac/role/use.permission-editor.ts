@@ -8,12 +8,14 @@ import { roleQueries } from "./role.queries";
 import { useFormRole } from "./use.role";
 import {
     applyScopeLevel,
+    buildPermissionMeta,
     clearWithDependents,
     permissionDiff,
     replacePermissionSelection,
     selectWithPrerequisites,
     togglePermissionScope,
     withPrerequisites,
+    withoutNewRetired,
     type ScopeLevel,
 } from "./permission-selection";
 
@@ -69,39 +71,41 @@ export function usePermissionEditor({
         }
     }, [catalog.data, detail.data, open, sessionKey]);
 
+    // Level, prerequisites, and retired state come from the API items, static and catalog keys alike (BR29).
+    const meta = useMemo(() => buildPermissionMeta(catalog.data ?? []), [catalog.data]);
     const diff = useMemo(() => permissionDiff(initial, selected), [initial, selected]);
     // Bulk changes add prerequisites too (BR3, code review §B r1 F1).
     const toggleScope = useCallback((keys: readonly string[]) => {
-        const result = withPrerequisites(selected, togglePermissionScope(selected, keys));
-        setSelected(result.selected);
+        const result = withPrerequisites(selected, togglePermissionScope(selected, keys), meta);
+        setSelected(withoutNewRetired(selected, result.selected, meta));
         setAutoAdded(result.added);
-    }, [selected]);
+    }, [meta, selected]);
     const setScopeLevel = useCallback((scopeKeys: readonly string[], level: ScopeLevel) => {
-        const result = withPrerequisites(selected, applyScopeLevel(selected, scopeKeys, level));
-        setSelected(result.selected);
+        const result = withPrerequisites(selected, applyScopeLevel(selected, scopeKeys, level, meta), meta);
+        setSelected(withoutNewRetired(selected, result.selected, meta));
         setAutoAdded(result.added);
-    }, [selected]);
+    }, [meta, selected]);
     const toggleKey = useCallback((key: string) => {
         if (!selected.has(key)) {
-            const result = selectWithPrerequisites(selected, key);
-            setSelected(result.selected);
+            const result = selectWithPrerequisites(selected, key, meta);
+            setSelected(withoutNewRetired(selected, result.selected, meta));
             setAutoAdded(result.added);
             return;
         }
-        const result = clearWithDependents(selected, key);
+        const result = clearWithDependents(selected, key, meta);
         if (result.dependents.length > 0) {
             setPendingClear({ key, dependents: result.dependents });
             return;
         }
         setSelected(result.selected);
         setAutoAdded([]);
-    }, [selected]);
+    }, [meta, selected]);
     const confirmClear = useCallback(() => {
         if (!pendingClear) return;
-        setSelected((current) => clearWithDependents(current, pendingClear.key).selected);
+        setSelected((current) => clearWithDependents(current, pendingClear.key, meta).selected);
         setPendingClear(null);
         setAutoAdded([]);
-    }, [pendingClear]);
+    }, [meta, pendingClear]);
     const cancelClear = useCallback(() => setPendingClear(null), []);
     const save = useCallback(() => {
         if (!role || !detail.data || initializedKey.current !== role.id || catalog.isError || detail.isError || updatePermissions.isPending || (diff.added.length === 0 && diff.removed.length === 0)) return;
