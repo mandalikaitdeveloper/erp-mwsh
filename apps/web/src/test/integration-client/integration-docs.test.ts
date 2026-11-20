@@ -8,8 +8,8 @@ describe("integration API docs model (from docs/integration/openapi.v1.json)", (
     test("lists the catalog and outlet stock endpoints under the documented server path and bearer format", () => {
         expect(integrationApiDoc.serverPath).toBe("/api/integration/v1");
         expect(integrationApiDoc.bearerFormat).toBe("erp_<prefix>_<secret>");
-        // The purchase order and warehouse endpoints have their own tests in integration-docs.panel.test.tsx (plan N4).
-        expect(integrationApiDoc.endpoints.filter((e) => e.tag !== "purchase-order" && e.tag !== "warehouse" && e.tag !== "forecast-group").map((e) => [e.method, e.path, e.operationId, e.tag, e.itemSchema])).toEqual([
+        // The purchase order, warehouse, forecast group, and outlet read endpoints have their own tests in integration-docs.panel.test.tsx (plan N4).
+        expect(integrationApiDoc.endpoints.filter((e) => e.tag !== "purchase-order" && e.tag !== "warehouse" && e.tag !== "forecast-group" && e.tag !== "outlet").map((e) => [e.method, e.path, e.operationId, e.tag, e.itemSchema])).toEqual([
             ["GET", "/catalog/finished-goods", "listCatalogFinishedGoods", "catalog", "IntegrationFG"],
             ["GET", "/catalog/finished-goods/page", "listCatalogFinishedGoodsPage", "catalog", "IntegrationFGPageRow"],
             ["GET", "/catalog/finished-goods/filter-options", "listCatalogFinishedGoodsFilterOptions", "catalog", "IntegrationFGFilterOptions"],
@@ -90,7 +90,7 @@ describe("integration API docs model (from docs/integration/openapi.v1.json)", (
         expect(detail).toMatchObject({ method: "GET", path: "/purchase-orders/{po_number}", tag: "purchase-order", itemSchema: "IntegrationFG", response: "object", envelopeFields: [] });
         expect(detail?.params).toEqual([{ name: "po_number", in: "path", type: "string", required: true, description: undefined, constraints: "min 1 karakter · maks 20 karakter" }]);
         // The detail reads and the filter options answer with one object; every other document endpoint is a page.
-        const objectReads = ["getPurchaseOrder", "listCatalogFinishedGoodsFilterOptions", "getWarehouse"];
+        const objectReads = ["getPurchaseOrder", "listCatalogFinishedGoodsFilterOptions", "getWarehouse", "getOutlet"];
         expect(parsed.endpoints.filter((e) => !objectReads.includes(e.operationId)).every((e) => e.response === "page")).toBe(true);
     });
 

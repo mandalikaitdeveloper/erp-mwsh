@@ -8,6 +8,8 @@ export const ENDPOINT_PURPOSE: Record<string, string> = {
     listCatalogOutlets: "Daftar outlet/toko: kode, nama, tipe, alamat, koordinat.",
     listWarehouses: "Daftar gudang per halaman: slug, nama, tipe, alamat, koordinat. Filter dengan tipe, atau cari menurut nama.",
     listForecastGroups: "Daftar grup forecast per halaman, lengkap dengan FG anggotanya (kode, nama, role, status). Urutan mengikuti penjualan bulan lalu. Cari menurut nama grup, kode FG, atau nama FG.",
+    listOutlets: "Daftar outlet aktif per halaman, lengkap dengan gudang aktif yang memasoknya. Semua filter berlaku bersamaan.",
+    getOutlet: "Satu outlet aktif menurut code, termasuk gudang aktif yang memasoknya.",
     getWarehouse: "Satu gudang menurut slug, termasuk outlet yang dipasok gudang itu.",
     getOutletStock: "Stok finished goods saat ini di satu outlet. Isi fg_codes untuk cek produk tertentu.",
     postStockDocument: "Kirim satu dokumen stok FG di outlet: penjualan, refund, transfer, penerimaan, opname, atau saldo awal.",
