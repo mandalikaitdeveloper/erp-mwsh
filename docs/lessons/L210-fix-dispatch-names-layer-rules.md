@@ -13,7 +13,7 @@ The fix dispatch listed the findings only. The fresh worker did not read the rul
 
 ## Rule
 
-In a fix dispatch, name the rule rows of the touched layer. Tell the worker to check the fix against them.
+In a fix dispatch, name the rule rows of the touched layer. The worker checks the fix against them.
 
 ## Guard
 
