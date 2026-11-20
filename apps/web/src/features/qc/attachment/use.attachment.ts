@@ -16,10 +16,16 @@ const OWNER_KEYS: Record<QCAttachmentOwnerTypeDTO, (slug: string) => QueryKey[]>
 };
 
 // The hook arguments (ownerType, ownerSlug) set the request path. The hook owns idempotency_key
-// (see useQCMutation): a retry of the same file keeps the first key.
+// (see useQCMutation): a retry of the same selection keeps the first key. The selection id (FS10) is random
+// per file choice, so the same file chosen again is a new payload. It is part of the key fingerprint only and
+// never goes to the service or the wire.
 export function useAttachmentUpload(ownerType: QCAttachmentOwnerTypeDTO, ownerSlug: string) {
-  return useQCMutation<ResponseQCAttachmentDTO, { file: File; title: string; document_type?: QCAttachmentDocumentTypeDTO; expected_version: number }>({
-    mutationFn: (variables, idempotency_key) => attachmentService.upload(ownerType, ownerSlug, { ...variables, idempotency_key }),
+  return useQCMutation<
+    ResponseQCAttachmentDTO,
+    { file: File; title: string; document_type?: QCAttachmentDocumentTypeDTO; expected_version: number; selection_id: string }
+  >({
+    mutationFn: ({ selection_id: _selectionId, ...variables }, idempotency_key) =>
+      attachmentService.upload(ownerType, ownerSlug, { ...variables, idempotency_key }),
     invalidates: () => OWNER_KEYS[ownerType](ownerSlug),
     reloads: () => OWNER_KEYS[ownerType](ownerSlug),
   });

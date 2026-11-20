@@ -13,6 +13,7 @@ import { showQCApiError } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCForm, QCFormError } from "../../components/qc-ui";
 import { QC_INCOMING_DOCUMENT_TYPE_OPTIONS } from "../../components/qc-labels";
+import { selectArrivalFile, type ArrivalFile } from "../../incoming/incoming-forms";
 import { useAttachmentUpload } from "../use.attachment";
 import { defaultQCAttachmentTitle } from "../qc-attachment-files";
 import { AttachmentDropzone } from "./attachment-dropzone";
@@ -41,7 +42,8 @@ export function AttachmentUploadDialog({
   ownerVersion: number;
 }) {
   const upload = useAttachmentUpload(ownerType, ownerSlug);
-  const [file, setFile] = useState<File | null>(null);
+  // The id is random per choice (FS10, same helper as the Catat Kedatangan dialog).
+  const [selected, setSelected] = useState<ArrivalFile | null>(null);
   const [fileError, setFileError] = useState<string | undefined>();
   const needsType = ownerType === "INCOMING";
   const form = useForm<UploadFormValues>({
@@ -53,27 +55,27 @@ export function AttachmentUploadDialog({
   // Reset only when the dialog opens. A version change after a 409 keeps the file and the error.
   useEffect(() => {
     if (!open) return;
-    setFile(null);
+    setSelected(null);
     setFileError(undefined);
     form.reset({ title: "" });
   }, [open, form]);
 
   const chooseFile = (next: File | null) => {
-    setFile(next);
+    setSelected(next ? selectArrivalFile(next) : null);
     setFileError(undefined);
     // The title follows the chosen file until the officer types one (an automatic value is not dirty).
     if (next && !form.getFieldState("title").isDirty) form.setValue("title", defaultQCAttachmentTitle(next.name), { shouldValidate: true });
   };
 
   const submit = form.handleSubmit(({ title, document_type }) => {
-    if (!file) {
+    if (!selected) {
       setFileError("Pilih file dokumen");
       return;
     }
     form.clearErrors("root");
     const isCurrent = startRequest();
     upload.mutate(
-      { file, title, ...(needsType && document_type ? { document_type } : {}), expected_version: ownerVersion },
+      { file: selected.file, selection_id: selected.id, title, ...(needsType && document_type ? { document_type } : {}), expected_version: ownerVersion },
       {
         onSuccess: () => {
           if (isCurrent()) onOpenChange(false);
@@ -115,7 +117,7 @@ export function AttachmentUploadDialog({
             />
           )}
           <InputForm name="title" control={form.control} label="Judul" error={form.formState.errors.title} maxLength={120} />
-          <AttachmentDropzone file={file} onFileChange={chooseFile} error={fileError} />
+          <AttachmentDropzone file={selected?.file ?? null}onFileChange={chooseFile} error={fileError} />
           <QCFormError message={form.formState.errors.root?.message} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>

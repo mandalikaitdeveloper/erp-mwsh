@@ -8,8 +8,8 @@ import { errorAtom } from "@/shared/store";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import type { QCAttachmentOwnerTypeDTO, QCIncomingStatusDTO } from "@erp/shared/enums";
 import { QC_DOCUMENT_TYPE } from "../../components/qc-labels";
+import { formatAuditTime } from "../../components/qc-ui";
 import { useAttachmentDownload } from "../use.attachment";
-import { formatFileSize } from "../qc-attachment-files";
 import { AttachmentDeleteDialog } from "./attachment-delete-dialog";
 
 function IconAction({ label, children }: { label: string; children: ReactNode }) {
@@ -30,6 +30,7 @@ export function AttachmentList({
   ownerVersion,
   incomingStatus,
   canDelete,
+  canDownload = true,
 }: {
   attachments: ResponseQCAttachmentDTO[];
   ownerType: QCAttachmentOwnerTypeDTO;
@@ -41,6 +42,8 @@ export function AttachmentList({
   incomingStatus?: QCIncomingStatusDTO;
   // The caller decides from the owner write permission and the owner status.
   canDelete: boolean;
+  // The caller decides from the read permission; owner INCOMING also needs the Purchase category read key.
+  canDownload?: boolean;
 }) {
   const download = useAttachmentDownload(ownerType, ownerSlug);
   const setError = useSetAtom(errorAtom);
@@ -84,8 +87,9 @@ export function AttachmentList({
             <TableRow>
               {isIncoming && <TableHead>Tipe</TableHead>}
               <TableHead>Judul</TableHead>
-              <TableHead>Ukuran</TableHead>
-              <TableHead>Tipe File</TableHead>
+              <TableHead>File</TableHead>
+              <TableHead>Diunggah oleh</TableHead>
+              <TableHead>Tanggal</TableHead>
               <TableHead className="text-right">Aksi</TableHead>
             </TableRow>
           </TableHeader>
@@ -94,23 +98,26 @@ export function AttachmentList({
               <TableRow key={attachment.slug}>
                 {isIncoming && <TableCell className="text-sm text-muted-foreground">{QC_DOCUMENT_TYPE[attachment.document_type]}</TableCell>}
                 <TableCell className="text-sm font-bold text-foreground">{attachment.title}</TableCell>
-                <TableCell className="text-sm tabular-nums">{formatFileSize(attachment.size_bytes)}</TableCell>
-                <TableCell className="text-sm text-muted-foreground">{attachment.mime_type}</TableCell>
+                <TableCell className="text-sm text-muted-foreground">{attachment.original_name}</TableCell>
+                <TableCell className="text-sm text-muted-foreground">{attachment.uploaded_by}</TableCell>
+                <TableCell className="whitespace-nowrap text-sm text-muted-foreground">{formatAuditTime(attachment.created_at)}</TableCell>
                 <TableCell className="text-right">
                   <div className="flex justify-end gap-1">
-                    <IconAction label="Unduh file">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="size-8"
-                        aria-label={`Unduh ${attachment.title}`}
-                        disabled={download.isPending}
-                        onClick={() => open(attachment)}
-                      >
-                        <Download className="size-4" aria-hidden />
-                      </Button>
-                    </IconAction>
+                    {canDownload && (
+                      <IconAction label="Unduh file">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-8"
+                          aria-label={`Unduh ${attachment.title}`}
+                          disabled={download.isPending}
+                          onClick={() => open(attachment)}
+                        >
+                          <Download className="size-4" aria-hidden />
+                        </Button>
+                      </IconAction>
+                    )}
                     {deletable && attachment.slug === lastSJSlug && (
                       <IconAction label={LAST_SJ_HINT}>
                         {/* A disabled button gets no pointer or focus events, so the focusable span carries the tooltip. */}

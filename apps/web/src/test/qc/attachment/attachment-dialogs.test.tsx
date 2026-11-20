@@ -9,6 +9,7 @@ vi.mock("@/features/qc/attachment/attachment.service", () => ({
 }));
 
 import { ApiClientError } from "@/lib/api";
+import { formatWib } from "@/lib/utils";
 import * as attachmentService from "@/features/qc/attachment/attachment.service";
 import { AttachmentDeleteDialog } from "@/features/qc/attachment/components/attachment-delete-dialog";
 import { AttachmentList } from "@/features/qc/attachment/components/attachment-list";
@@ -132,6 +133,41 @@ describe("AttachmentUploadDialog slow upload", () => {
         await waitFor(() => expect(attachmentService.upload).toHaveBeenCalledTimes(1));
         await act(async () => finish({ slug: "att-9", title: "sj" } as ResponseQCAttachmentDTO));
         expect(onOpenChange.mock.calls).toEqual([[false]]);
+    });
+});
+
+describe("AttachmentUploadDialog idempotency key", () => {
+    const pick = () => {
+        const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+        if (!input) throw new Error("file input not rendered");
+        fireEvent.change(input, { target: { files: [new File(["%PDF-1.7"], "sj.pdf", { type: "application/pdf", lastModified: 1 })] } });
+    };
+    const unggah = () => fireEvent.click(screen.getByRole("button", { name: "Unggah" }));
+    const sent = () => vi.mocked(attachmentService.upload).mock.calls.map(([, , data]) => data);
+
+    it("keeps the key on a retry of the same selection, makes a new key when the same file is chosen again, and sends no selection id", async () => {
+        vi.mocked(attachmentService.upload).mockRejectedValue(new TypeError("Failed to fetch"));
+        const { wrapper } = setupQueryClient();
+        render(<AttachmentUploadDialog open onOpenChange={vi.fn()} ownerType="INCOMING" ownerSlug="inc-1" ownerVersion={4} />, { wrapper });
+
+        pick();
+        await pickDocumentType("Surat Jalan");
+        unggah();
+        await waitFor(() => expect(attachmentService.upload).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect((screen.getByRole("button", { name: "Unggah" }) as HTMLButtonElement).disabled).toBe(false));
+        unggah();
+        await waitFor(() => expect(attachmentService.upload).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect((screen.getByRole("button", { name: "Unggah" }) as HTMLButtonElement).disabled).toBe(false));
+        // The officer removes nothing, but chooses the same file again: a new selection.
+        pick();
+        unggah();
+        await waitFor(() => expect(attachmentService.upload).toHaveBeenCalledTimes(3));
+
+        const [first, retry, again] = sent();
+        expect(retry?.idempotency_key).toBe(first?.idempotency_key);
+        expect(again?.idempotency_key).not.toBe(first?.idempotency_key);
+        for (const data of sent()) expect(data).not.toHaveProperty("selection_id");
+        vi.mocked(attachmentService.upload).mockReset();
     });
 });
 
@@ -269,23 +305,41 @@ describe("AttachmentList", () => {
         );
     };
 
-    it("owner INCOMING: shows a Tipe column with the label of each file", () => {
+    it("owner INCOMING: renders exactly the columns of ui.md, with the data of each file", () => {
         renderList();
 
-        expect(screen.getByRole("columnheader", { name: "Tipe" })).toBeDefined();
-        const rows = screen.getAllByRole("row").slice(1);
-        expect(rows.map((row) => [within(row).getAllByRole("cell")[0]?.textContent, within(row).getAllByRole("cell")[1]?.textContent])).toEqual([
-            ["Surat Jalan", "Surat Jalan SJ-001"],
-            ["Packing List", "Packing List SJ-001"],
-            ["Lainnya", "Foto kemasan"],
+        expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
+            "Tipe",
+            "Judul",
+            "File",
+            "Diunggah oleh",
+            "Tanggal",
+            "Aksi",
         ]);
+        const rows = screen.getAllByRole("row").slice(1);
+        expect(rows.map((row) => within(row).getAllByRole("cell").slice(0, 5).map((cell) => cell.textContent))).toEqual(
+            [sj, packing, other].map((attachment) => [
+                { SURAT_JALAN: "Surat Jalan", PACKING_LIST: "Packing List", OTHER: "Lainnya" }[attachment.document_type],
+                attachment.title,
+                attachment.original_name,
+                "purchase@example.com",
+                formatWib(attachment.created_at),
+            ]),
+        );
+        expect(screen.queryByRole("columnheader", { name: /Ukuran|Tipe File/ })).toBeNull();
     });
 
-    it.each(["ISSUE", "HANDOVER"] as const)("owner %s: shows no Tipe column", (ownerType) => {
+    it.each(["ISSUE", "HANDOVER"] as const)("owner %s: shows no Tipe column, the other columns stay", (ownerType) => {
         renderList({ ownerType, incomingStatus: undefined, attachments: [{ ...other, owner_type: ownerType }] });
 
-        expect(screen.queryByRole("columnheader", { name: "Tipe" })).toBeNull();
-        expect(screen.getByRole("columnheader", { name: "Judul" })).toBeDefined();
+        expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual(["Judul", "File", "Diunggah oleh", "Tanggal", "Aksi"]);
+    });
+
+    it("without canDownload: Unduh is hidden on every row, Hapus stays", () => {
+        renderList({ canDownload: false });
+
+        expect(screen.queryAllByRole("button", { name: /^Unduh / })).toHaveLength(0);
+        expect(screen.getAllByRole("button", { name: /^Hapus / }).length).toBeGreaterThan(0);
     });
 
     it("before the receive: Hapus shows on a Packing List row and on a Lainnya row", () => {

@@ -15,7 +15,8 @@ import { KEY_1, KEY_2 } from "../qc.fixtures";
 import { invalidatedKeys, keySet, setupQueryClient } from "../qc.render";
 
 const file = new File(["%PDF-1.7"], "sj.pdf", { type: "application/pdf", lastModified: 1 });
-const conflict = () => new ApiClientError(409, "Data sudah berubah. Muat ulang lalu coba lagi.", { code: "VERSION_CONFLICT" });
+const SELECTION = "selection-1";
+const conflict =() => new ApiClientError(409, "Data sudah berubah. Muat ulang lalu coba lagi.", { code: "VERSION_CONFLICT" });
 
 // The hook makes the keys; the test fixes the sequence to see which key each request carries.
 beforeEach(() => {
@@ -40,7 +41,7 @@ describe("useAttachmentUpload", () => {
         const { result } = renderHook(() => useAttachmentUpload(ownerType, slug), { wrapper });
 
         await act(async () => {
-            await result.current.mutateAsync({ file, title: "Foto SJ", expected_version: 4 });
+            await result.current.mutateAsync({ file, title: "Foto SJ", expected_version: 4, selection_id: SELECTION });
         });
 
         expect(attachmentService.upload).toHaveBeenCalledWith(ownerType, slug, { file, title: "Foto SJ", expected_version: 4, idempotency_key: KEY_1 });
@@ -53,7 +54,7 @@ describe("useAttachmentUpload", () => {
         const vars = { file, title: "SJ susulan", document_type: "SURAT_JALAN" as const, expected_version: 4 };
 
         await act(async () => {
-            await result.current.mutateAsync(vars);
+            await result.current.mutateAsync({ ...vars, selection_id: SELECTION });
         });
 
         expect(attachmentService.upload).toHaveBeenCalledWith("INCOMING", "inc-1", { ...vars, idempotency_key: KEY_1 });
@@ -65,10 +66,10 @@ describe("useAttachmentUpload", () => {
         vi.mocked(attachmentService.upload).mockRejectedValueOnce(new TypeError("Failed to fetch"));
 
         await act(async () => {
-            await result.current.mutateAsync({ file, title: "SJ", document_type: "SURAT_JALAN", expected_version: 4 }).catch(() => undefined);
+            await result.current.mutateAsync({ file, title: "SJ", document_type: "SURAT_JALAN", expected_version: 4, selection_id: SELECTION }).catch(() => undefined);
         });
         await act(async () => {
-            await result.current.mutateAsync({ file, title: "SJ", document_type: "PACKING_LIST", expected_version: 4 });
+            await result.current.mutateAsync({ file, title: "SJ", document_type: "PACKING_LIST", expected_version: 4, selection_id: SELECTION });
         });
 
         const sent = vi.mocked(attachmentService.upload).mock.calls.map(([, , data]) => [data.document_type, data.idempotency_key]);
@@ -78,11 +79,32 @@ describe("useAttachmentUpload", () => {
         ]);
     });
 
+    it("sends a new key when the same file is chosen again, keeps the key on a retry of one selection, and never puts the selection id on the wire", async () => {
+        const { wrapper } = setupQueryClient();
+        const { result } = renderHook(() => useAttachmentUpload("INCOMING", "inc-1"), { wrapper });
+        vi.mocked(attachmentService.upload).mockRejectedValueOnce(new TypeError("Failed to fetch")).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+        const vars = { file, title: "Foto SJ", expected_version: 4 };
+
+        await act(async () => {
+            await result.current.mutateAsync({ ...vars, selection_id: "sel-a" }).catch(() => undefined);
+        });
+        await act(async () => {
+            await result.current.mutateAsync({ ...vars, selection_id: "sel-a" }).catch(() => undefined);
+        });
+        await act(async () => {
+            await result.current.mutateAsync({ ...vars, selection_id: "sel-b" });
+        });
+
+        const calls = vi.mocked(attachmentService.upload).mock.calls.map(([, , data]) => data);
+        expect(calls.map((data) => data.idempotency_key)).toEqual([KEY_1, KEY_1, KEY_2]);
+        for (const data of calls) expect(data).not.toHaveProperty("selection_id");
+    });
+
     it("keeps the first key when the same file is retried after a network failure", async () => {
         const { wrapper } = setupQueryClient();
         const { result } = renderHook(() => useAttachmentUpload("INCOMING", "inc-1"), { wrapper });
         vi.mocked(attachmentService.upload).mockRejectedValueOnce(new TypeError("Failed to fetch"));
-        const vars = { file, title: "Foto SJ", expected_version: 4 };
+        const vars = { file, title: "Foto SJ", expected_version: 4, selection_id: SELECTION };
 
         await act(async () => {
             await result.current.mutateAsync(vars).catch(() => undefined);
@@ -101,12 +123,12 @@ describe("useAttachmentUpload", () => {
         vi.mocked(attachmentService.upload).mockRejectedValueOnce(conflict());
 
         await act(async () => {
-            await result.current.mutateAsync({ file, title: "Foto SJ", expected_version: 4 }).catch(() => undefined);
+            await result.current.mutateAsync({ file, title: "Foto SJ", expected_version: 4, selection_id: SELECTION }).catch(() => undefined);
         });
         expect(invalidatedKeys(invalidate)).toEqual(keySet([["qc.issue", "list"], ["qc.issue", "detail", "iss-1"]]));
 
         await act(async () => {
-            await result.current.mutateAsync({ file, title: "Foto SJ", expected_version: 5 });
+            await result.current.mutateAsync({ file, title: "Foto SJ", expected_version: 5, selection_id: SELECTION });
         });
         const sent = vi.mocked(attachmentService.upload).mock.calls.map(([, , data]) => [data.expected_version, data.idempotency_key]);
         expect(sent).toEqual([

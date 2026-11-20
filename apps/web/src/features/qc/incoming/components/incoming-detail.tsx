@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ClipboardCheck, PackageCheck, PackageMinus, Paperclip, ShieldCheck, Undo2, XCircle } from "lucide-react";
-import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { usePageTitle } from "@/components/providers/page-title";
@@ -70,7 +69,8 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
   const canCancel = incoming.status === "AWAITING_RECEIPT" && has(PERMISSIONS.qc.incomingCancel);
   const canCount = received && lots.length > 0 && has(PERMISSIONS.qc.incomingCount) && categoryReceive;
   const canDecide = received && lots.some((lot) => lot.hold_qty > 0 && lot.counted_at !== null) && has(PERMISSIONS.qc.incomingDecide);
-  const canWriteAttachment = incoming.status !== "CANCELLED" && has(PERMISSIONS.qc.incomingCreate);
+  // Every attachment action also needs the category read key (ui.md → Permission matrix).
+  const canWriteAttachment = incoming.status !== "CANCELLED" && has(PERMISSIONS.qc.incomingCreate) && categoryRead;
   // Goods Issue starts after the count (spec A3); the API rechecks the rule per lot.
   const canIssue = received && lots.some((lot) => lot.counted_at !== null) && has(PERMISSIONS.qc.issueWrite);
   // RECEIVE and COUNT corrections change supplier coverage and need the category reverse key.
@@ -169,16 +169,14 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
       <Card className="rounded-md border-border shadow-none">
         <CardHeader className="flex flex-row items-center justify-between gap-2">
           <CardTitle className="text-sm font-bold">Lampiran</CardTitle>
-          <Can perm={PERMISSIONS.qc.incomingCreate}>
-            {incoming.status !== "CANCELLED" && (
-              <Button type="button" size="sm" variant="outline" onClick={() => setDialog("attach")}>
-                <Paperclip className="mr-1.5 size-3.5" aria-hidden /> Tambah Lampiran
-              </Button>
-            )}
-          </Can>
+          {canWriteAttachment && (
+            <Button type="button" size="sm" variant="outline" onClick={() => setDialog("attach")}>
+              <Paperclip className="mr-1.5 size-3.5" aria-hidden /> Tambah Lampiran
+            </Button>
+          )}
         </CardHeader>
         <CardContent>
-          <AttachmentList attachments={attachments} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} incomingStatus={incoming.status} canDelete={canWriteAttachment} />
+          <AttachmentList attachments={attachments} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} incomingStatus={incoming.status} canDelete={canWriteAttachment} canDownload={categoryRead} />
         </CardContent>
       </Card>
 
