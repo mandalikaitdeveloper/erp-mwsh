@@ -565,8 +565,13 @@ describe("pending save", () => {
     });
 
     test("does not start a command while one is pending, even with valid data", async () => {
+        const { rerender } = render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        // A valid form while the fields are still active; the pending state starts afterwards (a command is running).
+        fill(/Metode/, "SEA");
+        fill("Kuantitas Bahan A", "5");
         pending = true;
-        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        // A new element: the same element object would let React skip the render and the pending flag would not show.
+        rerender(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
         fireEvent.submit(form() as HTMLFormElement);
         await quietWindow(20); // negative proof: a pending command blocks a second submit
         expect(createMutate).not.toHaveBeenCalled();
