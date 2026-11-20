@@ -1,7 +1,7 @@
 # Frontend security evidence — purchase-wo-candidate-card
 
 Skill: frontend-security-review
-Scope: apps/web/src/features/purchase, apps/web/src/app/(application)/purchase
+Scope: apps/web/src/features/purchase, apps/web/src/app/(application)/purchase, apps/web/src/features/integration-client (T2)
 Findings: none
 Remediation: not needed
 Re-review: `bun run check:security -- --base 6f96ef7b431efb91161f7ee6d2c96f51807c1ba1 --head HEAD` → `security-quality: PASS (9 changed files, 1 security scope(s))`; final commit d69642ffb (branch-finish): `security-quality: PASS (10 changed files, 1 security scope(s))`
@@ -41,3 +41,11 @@ Entry points reviewed: 5
 - Tokens: no Web Storage, no server-side store writes.
 - Integrity: no authority fields in requests; `idempotency_key` lifecycle unchanged; no personal data in URLs.
 - Rendering: no `dangerouslySetInnerHTML`; the print builder escapes values.
+
+## T2 — outlet integration docs text (commit 33fd194ac)
+
+Changed production source: `apps/web/src/features/integration-client/integration-docs.content.ts` adds two plain strings to `ENDPOINT_PURPOSE` (`listOutlets`, `getOutlet`). The docs panel renders them as React text (`components/integration-docs.tsx:176`), not as HTML. The other two files are tests.
+
+- Findings: none.
+- Checked: no `dangerouslySetInnerHTML`, `href`, `src`, or redirect from the new text; no permission, token, storage, request, or `VITE_*` change; the docs panel gating and the backend `integration:outlet:read` scope are unchanged.
+- OWASP coverage: every row stays as above; A05 Injection not found (static text, React escapes it); all other rows n/a for a text-only change.
