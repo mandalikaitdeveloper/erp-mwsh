@@ -171,3 +171,56 @@ describe("applySsoCatalog — keys that a Jabatan holds (BR26)", () => {
         expect(await catalogKeys(client.code)).toEqual([keyA()]);
     });
 });
+
+describe("the stored catalog cap (AC56, BR25, S22)", () => {
+    const stored = (count: number, retiredFrom: number) =>
+        Array.from({ length: count }, (_, index) => ({ key: `${client.code}:k${String(index).padStart(4, "0")}`, retired: index >= retiredFrom }));
+    const newItems = (count: number) => Array.from({ length: count }, (_, index) => item(client.code, `new${index}`));
+    const refusal = async (run: () => Promise<unknown>) =>
+        await run().then(() => null, (thrown: unknown) => thrown) as { statusCode: number; code: string; details: Array<{ key: string | null; message: string }> } | null;
+
+    // 990 rows: 200 active and 790 retired, all held by one Jabatan, so an absent key stays.
+    const seedHeldCatalog = async () => {
+        const rows = stored(990, 200);
+        await seedCatalog(client.id, rows);
+        await createRoleHolding("cap", rows.map((row) => row.key));
+    };
+
+    test("AC56: 11 new keys make 1001 rows; the preview and the apply answer 422 and the catalog is unchanged", async () => {
+        await seedHeldCatalog();
+        const manifest = manifestOf(client.code, newItems(11));
+
+        const preview = await refusal(() => service.previewSsoCatalog(client.code, manifest));
+        const applied = await refusal(() => apply(manifest, 0));
+
+        for (const error of [preview, applied]) {
+            expect(error).toMatchObject({ statusCode: 422, code: "VALIDATION_ERROR" });
+            expect(error?.details[0]?.message).toContain(String(service.MAX_STORED_SSO_CATALOG_ROWS));
+            const listed = error?.details.filter((detail) => detail.key !== null) ?? [];
+            expect(listed).toHaveLength(50);
+            expect(error?.details.at(-1)?.message).toContain("990");
+        }
+        expect(await catalogKeys(client.code)).toHaveLength(990);
+        expect((await service.getSsoCatalog(client.code)).catalog_version).toBe(0);
+    });
+
+    test("AC56: 10 new keys make 1000 rows and the apply succeeds", async () => {
+        await seedHeldCatalog();
+
+        const result = await apply(manifestOf(client.code, newItems(10)), 0);
+
+        expect(result).toMatchObject({ added: 10, retired: 200, catalog_version: 1 });
+        expect(await catalogKeys(client.code)).toHaveLength(service.MAX_STORED_SSO_CATALOG_ROWS);
+        expect((await service.getSsoCatalog(client.code)).permissions).toHaveLength(service.MAX_STORED_SSO_CATALOG_ROWS);
+    });
+
+    test("a stored catalog above the cap is refused on every read, never cut", async () => {
+        await seedCatalog(client.id, stored(service.MAX_STORED_SSO_CATALOG_ROWS + 1, 0));
+        const manifest = manifestOf(client.code, []);
+
+        for (const run of [() => service.getSsoCatalog(client.code), () => service.previewSsoCatalog(client.code, manifest), () => apply(manifest, 0)]) {
+            expect(await refusal(run)).toMatchObject({ statusCode: 422, code: "VALIDATION_ERROR" });
+        }
+        expect(await catalogKeys(client.code)).toHaveLength(service.MAX_STORED_SSO_CATALOG_ROWS + 1);
+    });
+});

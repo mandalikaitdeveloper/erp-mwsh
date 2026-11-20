@@ -34,6 +34,7 @@ Status: PASS
    Risk: bounded by 200 active keys plus held retired keys per client, one query for all clients (D09). A large number of clients makes a large response.
    Proposed fix: none now. Add a client cap or a per-app fetch when a deployment has more than about 20 SSO apps.
    **Disposition: accepted, fixed by the hard take caps (CODE review be r1 F1).** `listPermissionItems` takes at most 100 clients (order by code) and 20000 catalog rows (order by client, key); a reached cap writes one `logger.warn` line without keys. Test: `permission.route.test.ts` (caps lowered through the `caps` seam) failed first (2 fail), then 10 pass. Commit `ebdef4b02`.
+   Stored catalog cap (Q36, BR25, CODE review branch r1 slice 2 F1): one client stores at most 1000 rows. `sso-catalog.service.ts` reads with `take` 1001 in key order, refuses a stored catalog above the cap with 422, and the preview and the apply refuse a result above the cap with 422 that lists at most 50 held retired keys. Test: `sso-catalog.service.test.ts` AC56 failed first (3 fail), then passed.
 5. **F5 — `sso-catalog.controller.ts:previewHandler` reuses the name in `R002_EXEMPT` (`scripts/conventions/r002-log-activity.ts`).**
    Risk: the exemption is by handler name, not by route. The handler really writes nothing, so R002 stays honest today, but a later `previewHandler` that does write would be exempt too.
    Proposed fix: ARC adds a reason line for the catalog preview next to the existing `previewHandler` entry. The be track may not edit `scripts/`.

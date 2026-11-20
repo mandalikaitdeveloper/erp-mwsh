@@ -10,6 +10,11 @@ import type {
 
 const NOT_FOUND = "Client SSO tidak ditemukan";
 
+/** BR25, S22: the most rows one client stores (active keys plus retired keys that a Jabatan still holds). */
+export const MAX_STORED_SSO_CATALOG_ROWS = 1000;
+/** BR25: the most held retired keys that a refusal lists by name; the rest is a count. */
+const MAX_LISTED_HELD_KEYS = 50;
+
 type CatalogFields = { description: string; group: string; level: SsoCatalogLevelDTO; depends_on: string[] };
 type CatalogEntry = CatalogFields & { key: string };
 type StoredEntry = CatalogEntry & { retired: boolean };
@@ -22,6 +27,8 @@ type Diff = {
     changed: Array<{ key: string; old: CatalogFields; new: CatalogFields }>;
     /** Listed keys that write: revived (new values too) and changed. */
     updates: CatalogEntry[];
+    /** Stored keys that the file lacks and a Jabatan holds: they stay as retired rows (BR25). */
+    heldAbsent: string[];
 };
 
 const sameFields = (a: CatalogFields, b: CatalogFields): boolean =>
@@ -40,8 +47,20 @@ const clientOf = async (db: Prisma.TransactionClient | typeof prisma, code: stri
     return client;
 };
 
+const catalogTooLarge = (details: Array<{ key: string | null; path: string[]; message: string }>): ValidationError =>
+    new ValidationError("Katalog tersimpan terlalu besar", details);
+
+// BR25, S22: a hard take of cap + 1 and a fixed order. A catalog above the cap is refused, never cut, so no diff runs on a cut list.
+const rowsOf = async (db: Prisma.TransactionClient | typeof prisma, clientId: string) => {
+    const rows = await db.integrationSsoPermission.findMany({ where: { client_id: clientId }, orderBy: { key: "asc" }, take: MAX_STORED_SSO_CATALOG_ROWS + 1 });
+    if (rows.length > MAX_STORED_SSO_CATALOG_ROWS) {
+        throw catalogTooLarge([{ key: null, path: ["permissions"], message: `Katalog tersimpan melebihi batas ${MAX_STORED_SSO_CATALOG_ROWS} baris` }]);
+    }
+    return rows;
+};
+
 const storedOf = async (db: Prisma.TransactionClient | typeof prisma, clientId: string): Promise<StoredEntry[]> => {
-    const rows = await db.integrationSsoPermission.findMany({ where: { client_id: clientId }, orderBy: { key: "asc" } });
+    const rows = await rowsOf(db, clientId);
     return rows.map((row) => ({
         key: row.key, description: row.description, group: row.group_label, level: row.level as SsoCatalogLevelDTO,
         depends_on: row.depends_on, retired: row.retired_at !== null,
@@ -72,7 +91,7 @@ async function diffOf(db: Prisma.TransactionClient | typeof prisma, stored: Stor
         key: permission.key, description: permission.description, group: permission.group, level: permission.level, depends_on: permission.depends_on ?? [],
     }]));
     const storedByKey = new Map(stored.map((entry) => [entry.key, entry]));
-    const diff: Diff = { added: [], retired: [], removed: [], revived: [], changed: [], updates: [] };
+    const diff: Diff = { added: [], retired: [], removed: [], revived: [], changed: [], updates: [], heldAbsent: [] };
 
     for (const entry of listed.values()) {
         const current = storedByKey.get(entry.key);
@@ -89,15 +108,34 @@ async function diffOf(db: Prisma.TransactionClient | typeof prisma, stored: Stor
     for (const entry of absent) {
         const view: CatalogEntry = { key: entry.key, description: entry.description, group: entry.group, level: entry.level, depends_on: entry.depends_on };
         if (!held.has(entry.key)) diff.removed.push(view);
-        else if (!entry.retired) diff.retired.push(view);
+        else {
+            diff.heldAbsent.push(entry.key);
+            if (!entry.retired) diff.retired.push(view);
+        }
     }
     return diff;
+}
+
+// BR25, AC56: the rows after the change are the listed keys plus the absent keys that a Jabatan holds. Over the cap → 422, nothing written.
+function assertStoredCatalogCap(diff: Diff, manifest: SsoCatalogManifestDTO): void {
+    const rowCount = manifest.permissions.length + diff.heldAbsent.length;
+    if (rowCount <= MAX_STORED_SSO_CATALOG_ROWS) return;
+    const listed = diff.heldAbsent.slice(0, MAX_LISTED_HELD_KEYS);
+    const details: Array<{ key: string | null; path: string[]; message: string }> = [{
+        key: null, path: ["permissions"],
+        message: `Katalog tersimpan maksimal ${MAX_STORED_SSO_CATALOG_ROWS} baris; hasil file ini ${rowCount} baris. Kurangi key baru atau lepas key lama dari Jabatan`,
+    }];
+    for (const key of listed) details.push({ key, path: ["permissions"], message: "Key lama masih dipegang Jabatan dan tetap tersimpan" });
+    if (diff.heldAbsent.length > listed.length) {
+        details.push({ key: null, path: ["permissions"], message: `${listed.length} dari ${diff.heldAbsent.length} key lama yang dipegang Jabatan disebut di sini` });
+    }
+    throw catalogTooLarge(details);
 }
 
 export async function getSsoCatalog(code: string): Promise<ResponseSsoCatalogDTO> {
     const client = await prisma.integrationClient.findUnique({ where: { code }, select: { id: true, sso_access_permission: true, sso_catalog_version: true, sso_catalog_updated_at: true } });
     if (!client || client.sso_access_permission === null) throw new NotFoundError(NOT_FOUND);
-    const rows = await prisma.integrationSsoPermission.findMany({ where: { client_id: client.id }, orderBy: { key: "asc" } });
+    const rows = await rowsOf(prisma, client.id);
     return {
         catalog_version: client.sso_catalog_version,
         catalog_updated_at: client.sso_catalog_updated_at,
@@ -117,6 +155,7 @@ export async function previewSsoCatalog(code: string, manifest: SsoCatalogManife
     return prisma.$transaction(async (tx) => {
         const client = await clientOf(tx, code);
         const diff = await diffOf(tx, await storedOf(tx, client.id), manifest);
+        assertStoredCatalogCap(diff, manifest);
         return {
             catalog_version: client.sso_catalog_version,
             unchanged: isUnchanged(diff),
@@ -154,6 +193,7 @@ export async function applySsoCatalog(code: string, request: RequestSsoCatalogAp
         }
 
         const diff = await diffOf(tx, await storedOf(tx, client.id), request.manifest);
+        assertStoredCatalogCap(diff, request.manifest);
         const counts = { added: diff.added.length, retired: diff.retired.length, removed: diff.removed.length, revived: diff.revived.length, changed: diff.changed.length };
         if (isUnchanged(diff)) return { catalog_version: client.sso_catalog_version, unchanged: true, ...counts };
 
