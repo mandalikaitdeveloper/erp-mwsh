@@ -60,18 +60,16 @@ describe("POST /qc/incoming", () => {
     });
 
     test("403 for a token without the PO category key, with a large valid body and no storage call (SF1)", async () => {
+        // A spy from another test file may be active already (createInput installs one): clear its calls, never restore it.
         const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
-        try {
-            const large = new Uint8Array(30 * 1024 * 1024);
-            large.set(Buffer.from("%PDF-1.7\n"));
-            const input = createInput(ctx, { sj_files: [new File([large], "besar.pdf", { type: "application/pdf" })] });
-            const response = await send(tokens.createNoCategory, "POST", BASE, input);
-            expect(response.status).toBe(403);
-            expect(putSpy).not.toHaveBeenCalled();
-            expect(await prisma.qCIncoming.count()).toBe(0);
-        } finally {
-            putSpy.mockRestore();
-        }
+        putSpy.mockClear();
+        const large = new Uint8Array(30 * 1024 * 1024);
+        large.set(Buffer.from("%PDF-1.7\n"));
+        const input = createInput(ctx, { sj_files: [new File([large], "besar.pdf", { type: "application/pdf" })] });
+        const response = await send(tokens.createNoCategory, "POST", BASE, input);
+        expect(response.status).toBe(403);
+        expect(putSpy).not.toHaveBeenCalled();
+        expect(await prisma.qCIncoming.count()).toBe(0);
     });
 
     test("201 once, 200 on an identical retry with one activity log, 409 on another payload, 422 on server-owned fields", async () => {
