@@ -259,6 +259,7 @@ export async function refresh(rawToken: string | undefined, device: DeviceMeta) 
     return {
         accessToken,
         refreshToken,
+        accountId: account.id,
         accessTokenExpiresIn: env.ACCESS_TOKEN_TTL_SEC,
         refreshTokenExpiresIn: env.REFRESH_TOKEN_TTL_SEC,
     };

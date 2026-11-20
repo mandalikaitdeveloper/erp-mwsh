@@ -117,6 +117,21 @@ describe('POST /api/auth/refresh', () => {
     expect(body.data.refreshToken).not.toBe(refreshToken);
   });
 
+  test('200 answers the account id of the refresh cookie account (s04-F1)', async () => {
+    const first = await createAccount('ref-id-a@example.com');
+    const second = await createAccount('ref-id-b@example.com');
+
+    for (const [account, email] of [[first, 'ref-id-a@example.com'], [second, 'ref-id-b@example.com']] as const) {
+      const loginRes = await post('/login', { email, password: PASSWORD });
+      const { refreshToken } = (await loginRes.json()).data;
+
+      const res = await post('/refresh', {}, { Cookie: `REFRESH-TOKEN=${refreshToken}` });
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.data.accountId).toBe(account.id);
+    }
+  });
+
   test('401 without token in body or cookie', async () => {
     const res = await post('/refresh', {});
     expect(res.status).toBe(401);
