@@ -116,7 +116,7 @@ export const authenticate: MiddlewareHandler<{
     await assertNotRevoked(claims);
 
     if (claims.act) {
-        c.set("user", await resolveActAs({ ...claims, act: claims.act }));
+        c.set("user", { ...(await resolveActAs({ ...claims, act: claims.act })), ...(claims.iat ? { iat: claims.iat } : {}) });
     } else {
         c.set("user", {
             id: claims.sub,
@@ -125,6 +125,7 @@ export const authenticate: MiddlewareHandler<{
             is_system: claims.is_system,
             email: claims.email,
             ...(claims.fid ? { fid: claims.fid } : {}),
+            ...(claims.iat ? { iat: claims.iat } : {}),
         });
     }
 

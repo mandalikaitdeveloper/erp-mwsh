@@ -293,47 +293,52 @@ export async function logout(rawToken: string | undefined): Promise<string | und
         });
         return; // Invalid token — treat as already logged out
     }
-    const isCurrent = (row: Awaited<ReturnType<typeof prisma.refreshToken.findUnique>>): boolean =>
+    type TokenRow = Awaited<ReturnType<typeof prisma.refreshToken.findUnique>>;
+    // Only the family and account named by the authentic token are ever touched.
+    const ownsFamily = (row: NonNullable<TokenRow>): boolean => row.family_id === payload.fid && row.account_id === payload.sub;
+    const isCurrent = (row: TokenRow): boolean =>
         row !== null &&
-        row.family_id === payload.fid &&
-        row.account_id === payload.sub &&
+        ownsFamily(row) &&
         row.revoked_at === null &&
         row.replaced_by_id === null &&
         row.expires_at > new Date();
 
-    // A token that is already rotated, revoked, or expired changes nothing.
+    // A token that is already rotated or expired changes nothing. A token whose family is already revoked
+    // changes nothing in the database, but the Redis entry of the family is written again: the first request may
+    // have committed the revocation and then failed on that write (r4-f1-F1). The write is idempotent.
     const record = await prisma.refreshToken.findUnique({ where: { jti: payload.jti } });
-    if (!record || !isCurrent(record)) return;
+    if (!record) return;
+    if (!isCurrent(record)) {
+        if (ownsFamily(record) && record.revoked_at !== null && record.replaced_by_id === null && record.expires_at > new Date()) {
+            await revokeFamilyAccess(record.family_id);
+        }
+        return;
+    }
 
     // D14 (b6-F1): serialize with refresh and every other revocation of this account, then read the token again.
     // A refresh that committed while this request waited has rotated the token: the logout still applies to its
-    // family, because the token was current when the request arrived. A family that is already revoked is a no-op.
-    const email = await prisma.$transaction(async (tx) => {
+    // family, because the token was current when the request arrived. A family that is already revoked is a no-op
+    // in the database; the Redis entry is written again after the transaction.
+    const outcome = await prisma.$transaction(async (tx): Promise<{ email?: string; repair: boolean }> => {
         await lockAccountSessions(tx, record.account_id);
         const again = await tx.refreshToken.findUnique({ where: { jti: payload.jti } });
-        if (
-            !again ||
-            again.family_id !== payload.fid ||
-            again.account_id !== payload.sub ||
-            again.expires_at <= new Date() ||
-            (again.revoked_at !== null && again.replaced_by_id === null)
-        ) {
-            return undefined;
-        }
+        if (!again || !ownsFamily(again) || again.expires_at <= new Date()) return { repair: false };
+        if (again.revoked_at !== null && again.replaced_by_id === null) return { repair: true };
         const account = await tx.account.findUnique({ where: { id: record.account_id } });
-        if (!account) return undefined;
+        if (!account) return { repair: false };
         // C3: Revoke instead of delete: reuse detection needs the row until it expires. The cleanup job
         // deletes the row REFRESH_TOKEN_RETENTION_DAYS (default 30) after expires_at.
         await tx.refreshToken.updateMany({
             where: { family_id: record.family_id, account_id: record.account_id, revoked_at: null },
             data: { revoked_at: new Date() },
         });
-        return account.email;
+        return { email: account.email, repair: true };
     });
-    if (email === undefined) return;
+    if (!outcome.repair) return;
     await revokeFamilyAccess(record.family_id);
+    if (outcome.email === undefined) return;
     await enqueueEndSsoSessions({ kind: "family", fid: record.family_id });
-    return email;
+    return outcome.email;
 }
 
 export async function me(sub: string) {
