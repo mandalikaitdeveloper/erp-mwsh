@@ -229,18 +229,19 @@ Notes (revision):
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| contract | Main executor (PENDING) | `feature/warehouse-access-scope` | `packages/shared/src/rbac/` | `apps/web/`, `apps/api/` |
-| be | `be` executor (PENDING) | `feature/warehouse-access-scope` (inline) or `-be` worktree | `apps/api/src/modules/application/warehouse/warehouse.route.ts`, `apps/api/src/modules/application/rbac/role/role.service.ts`, `apps/api/src/test/warehouse/`, `apps/api/src/test/rbac/`, `docs/reviews/2026-11-20-warehouse-access-scope-be-security.md` | `apps/web/`, `packages/`, `scripts/` |
-| fe | `fe` executor (PENDING) | `feature/warehouse-access-scope` (inline) or `-fe` worktree | `apps/web/src/features/warehouse/components/`, `apps/web/src/features/rbac/permission/permission-scopes.ts`, `apps/web/src/features/rbac/role/`, `apps/web/src/test/warehouse/components/`, `apps/web/src/test/rbac/`, `docs/reviews/2026-11-20-warehouse-access-scope-fe-security.md` | `apps/api/`, `packages/` |
+| contract | `claude:sonnet` (Main executor) | `feature/warehouse-access-scope` | `packages/shared/src/rbac/` | `apps/web/`, `apps/api/` |
+| be | `claude:sonnet` | `feature/warehouse-access-scope-be2` (Orca worktree, from the contract SHA) | `apps/api/src/modules/application/warehouse/warehouse.route.ts`, `apps/api/src/modules/application/rbac/role/role.service.ts`, `apps/api/src/test/warehouse/`, `apps/api/src/test/rbac/`, `docs/reviews/2026-11-20-warehouse-access-scope-be-security.md` | `apps/web/`, `packages/`, `scripts/` |
+| fe | `claude:sonnet` | `feature/warehouse-access-scope-fe2` (Orca worktree, from the contract SHA) | `apps/web/src/features/warehouse/components/`, `apps/web/src/features/rbac/permission/permission-scopes.ts`, `apps/web/src/features/rbac/role/`, `apps/web/src/test/warehouse/components/`, `apps/web/src/test/rbac/`, `docs/reviews/2026-11-20-warehouse-access-scope-fe-security.md` | `apps/api/`, `packages/` |
 | docs | session that talks to the user | `feature/warehouse-access-scope`, after the tracks | `docs/modules/`, `docs/prd/README.md`, the plan's ledger | `apps/*/src/`, `packages/` |
 | qa | session that talks to the user | `feature/warehouse-access-scope`, after the records commit | `docs/qa/2026-11-20-warehouse-access-scope.md`, its review records, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
 
 ### Execution Context (revision)
 
-- Execution mode: `PENDING` (start bundle)
-- Transport: `PENDING` (recommended `inline`: 7 code tasks, one session, no worktree)
-- Main executor (contract): `PENDING`
-- Parallel executors: `PENDING` (`be`, `fe`)
+- Execution mode: `1` (Full execution; user, start bundle 2026-11-22)
+- Transport: `orca`
+- Orchestrator: `claude:opus-5-5` (this session)
+- Main executor (contract): `claude:sonnet`
+- Parallel executors: `be = claude:sonnet; fe = claude:sonnet`
 - Doc reviewer: `codex:gpt-6-luna`, effort `high` (one DESIGN+PLAN review of the revision)
 - Code reviewer: `codex:gpt-6-luna`, effort `medium`
 - Review cap: 5 per stage
@@ -310,3 +311,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-DESIGN+PLAN (revision) | r2 | codex:gpt-6-luna (high) | `a0b19c161` | `codex exec -s read-only`, delta `ebf7f75e1..a0b19c161` | REVISE, 1 medium | `docs/reviews/2026-11-21-warehouse-access-scope-revision-designplan-r2.md`; accepted, fixed in `0ede965f7` (AC24 UI case in T36) |
 | review-DESIGN+PLAN (revision) | r3 | codex:gpt-6-luna (high) | `0ede965f7` | `codex exec -s read-only`, delta `a0b19c161..0ede965f7` | APPROVED, 0 findings | `docs/reviews/2026-11-21-warehouse-access-scope-revision-designplan-r3.md` |
 | self-review ARC (revision) | T29 | claude:opus-5-5 | `0ede965f7` | `feature-plan` checklist | pass | Every T25–T44 row has Owner, REQUIRED SKILL, Rules, Verification; groups in hand-off order with self-review and hand-off rows; no path in two tracks; AC6–AC9, AC23, AC24, AC29–AC36 and BR6, BR7, BR14, BR16–BR18 map to a task (N11); web test paths match `test:logic` (`.test.ts`, `use.*.test.tsx`) and `test:ui` (other `.test.tsx`) |
+| start bundle (revision) | – | user | `b8106c110` | – | approved | Design delta and plan revision approved as one set; execution mode 1; transport orca; executors contract, be, fe = `claude:sonnet` |
