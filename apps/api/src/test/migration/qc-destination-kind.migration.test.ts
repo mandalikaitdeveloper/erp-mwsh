@@ -15,14 +15,15 @@ afterAll(async () => {
 });
 
 describe("20261022091428_qc_destination_kind", () => {
-    it("adds a NOT NULL destination_kind defaulting to RM on incomings and handovers", async () => {
-        const { rows } = await client.query<{ table_name: string; is_nullable: string; column_default: string }>(
+    // 20261122014036_qc_destination_nullable relaxes the incoming column: a new arrival has no destination (plan N6).
+    it("keeps destination_kind NOT NULL defaulting to RM on handovers; incomings allow null with no default", async () => {
+        const { rows } = await client.query<{ table_name: string; is_nullable: string; column_default: string | null }>(
             `SELECT table_name, is_nullable, column_default FROM information_schema.columns
              WHERE column_name = 'destination_kind' AND table_name IN ('qc_incomings', 'qc_handovers') ORDER BY table_name`,
         );
         expect(rows.map((row) => [row.table_name, row.is_nullable, row.column_default])).toEqual([
             ["qc_handovers", "NO", "'RM'::\"QCDestinationKind\""],
-            ["qc_incomings", "NO", "'RM'::\"QCDestinationKind\""],
+            ["qc_incomings", "YES", null],
         ]);
         const kinds = await client.query<{ value: string }>(`SELECT unnest(enum_range(NULL::"QCDestinationKind"))::text AS value`);
         expect(kinds.rows.map((row) => row.value)).toEqual(["RM", "FG"]);

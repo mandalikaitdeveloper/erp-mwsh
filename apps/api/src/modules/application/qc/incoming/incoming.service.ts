@@ -1,4 +1,4 @@
-import { Prisma, type PurchaseOrderStatus, type QCDestinationKind, type QCIncomingStatus } from "@prisma/client";
+import { Prisma, type QCDestinationKind, type QCIncomingCoverageRule, type QCIncomingStatus } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError } from "../../../../lib/errors.js";
 import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
@@ -6,9 +6,11 @@ import { lockStockWarehouse, postStockEntries } from "../../../../lib/stock-ledg
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import {
+    arrivalRoomQty,
     loadPurchaseOrderCoverageStatus,
     loadSupplierCoverageForItems,
     nextPurchaseReceiptNumber,
+    toItemQuantities,
     type SupplierCoverageRow,
 } from "../../purchase/internal/purchase.coverage.shared.js";
 import { classifyOverReceipt } from "../../purchase/internal/purchase.coverage.utils.js";
@@ -49,6 +51,16 @@ import {
     type QCIdempotency,
     type QCReplay,
 } from "../internal/qc.shared.js";
+import {
+    assertReceivablePo,
+    invalidQcWarehouse,
+    lockPurchaseOrder,
+    resolvePoItems,
+    lockArrivalShipment,
+    reopenArrivalShipment,
+    type LockedPo,
+    type ResolvedPoItem,
+} from "./internal/incoming-arrival.shared.js";
 import { ResponseQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "./incoming.schema.js";
 
 // QC Incoming aggregate: arrival, allocation of PO remaining quantity, receipt into QC HOLD,
@@ -122,7 +134,6 @@ export type ReceiveIncomingInput = {
 };
 
 const TX_OPTIONS = { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 30_000 } as const;
-const RECEIVABLE_PO_STATUSES: readonly PurchaseOrderStatus[] = ["ORDERED", "PARTIALLY_RECEIVED"];
 
 // ─── Response projection (list rows and detail) ──────────────────────────────
 // The list projection loads only the header and the lot balances of the summary. The detail adds the item
@@ -136,6 +147,7 @@ const incomingListInclude = {
     },
     qc_warehouse: { select: { slug: true, name: true } },
     destination_warehouse: { select: { slug: true, name: true } },
+    tracking_shipment: { select: { slug: true, reference: true } },
     receipt: { select: { slug: true, receipt_number: true } },
     items: {
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
@@ -211,7 +223,9 @@ function mapIncomingSummary(row: IncomingListRow, coverageByItem: Map<string, Su
         received_on: row.received_on ? dateOnly(row.received_on) : null,
         qc_warehouse: row.qc_warehouse,
         destination_warehouse: row.destination_warehouse,
-        destination_kind: row.destination_kind,
+        shipment: row.tracking_shipment ? { slug: row.tracking_shipment.slug, reference: row.tracking_shipment.reference, po_slug: row.po.slug } : null,
+        coverage_rule: row.coverage_rule,
+        destination_kind: row.destination_kind ?? undefined,
         receipt: row.receipt,
         notes: row.notes,
         cancel_reason: row.cancel_reason,
@@ -318,6 +332,8 @@ function mapIncoming(row: IncomingRow, coverageByItem: Map<string, SupplierCover
                 received_qty: toQty(item.received_qty),
                 accepted_qty: toQty(accepted),
                 difference_qty: toQty(accepted.minus(item.sj_qty)),
+                // The four PO item quantities from the one coverage source, equal to the PO and Tracking reads (BR15).
+                po_coverage: toItemQuantities(coverageByItem.get(item.po_item_id)),
                 // README handover-to-fg: an FG incoming shows the paired FG each lot becomes.
                 lots: item.lots.map((lot) => ({
                     ...mapLot(lot),
@@ -354,53 +370,23 @@ async function loadIncoming(client: QCClient, id: string): Promise<ResponseQCInc
 }
 
 // ─── Locks and resolution ────────────────────────────────────────────────────
-type LockedPo = {
-    id: string;
-    slug: string;
-    status: PurchaseOrderStatus;
-    version: number;
-    destination_warehouse_id: string | null;
-    source: "LOCAL" | "IMPORT";
-    is_fragrance: boolean;
-    supplier_deleted_at: Date | null;
-};
-
-async function lockPurchaseOrder(tx: QCClient, poId: string): Promise<LockedPo> {
-    const [row] = await tx.$queryRaw<LockedPo[]>`
-        SELECT po.id, po.slug, po.status, po.version, po.destination_warehouse_id,
-            supplier.source, supplier.is_fragrance, supplier.deleted_at AS supplier_deleted_at
-        FROM purchase_orders po
-        JOIN suppliers supplier ON supplier.id = po.supplier_id
-        WHERE po.id = ${poId}
-        FOR UPDATE OF po, supplier
-    `;
-    if (!row) throw qcNotFound("PO tidak ditemukan");
-    return row;
-}
-
-type LockedIncoming = { id: string; po_id: string; status: QCIncomingStatus; version: number; qc_warehouse_id: string; destination_warehouse_id: string; destination_kind: QCDestinationKind; sj_date: Date };
+// The PO lock, the receivable check, and the PO item lookup are shared with the Tracking arrival (./internal).
+type LockedIncoming = { id: string; po_id: string; status: QCIncomingStatus; version: number; qc_warehouse_id: string; destination_warehouse_id: string | null; destination_kind: QCDestinationKind | null; coverage_rule: QCIncomingCoverageRule; sj_date: Date };
 
 async function lockIncoming(tx: QCClient, id: string): Promise<LockedIncoming> {
     const [row] = await tx.$queryRaw<LockedIncoming[]>`
-        SELECT id, po_id, status, version, qc_warehouse_id, destination_warehouse_id, destination_kind, sj_date
+        SELECT id, po_id, status, version, qc_warehouse_id, destination_warehouse_id, destination_kind, coverage_rule, sj_date
         FROM qc_incomings WHERE id = ${id}::uuid FOR UPDATE
     `;
     if (!row) throw qcNotFound("Incoming QC tidak ditemukan");
     return row;
 }
 
-async function findIncomingIdentity(slug: string): Promise<{ id: string; po_id: string }> {
-    const identity = await prisma.qCIncoming.findUnique({ where: { slug }, select: { id: true, po_id: true } });
+async function findIncomingIdentity(slug: string): Promise<{ id: string; po_id: string; tracking_shipment_id: string | null }> {
+    const identity = await prisma.qCIncoming.findUnique({ where: { slug }, select: { id: true, po_id: true, tracking_shipment_id: true } });
     if (!identity) throw qcNotFound("Incoming QC tidak ditemukan");
     return identity;
 }
-
-function assertReceivablePo(po: LockedPo): void {
-    if (!RECEIVABLE_PO_STATUSES.includes(po.status)) throw stateInvalid("Status PO tidak dapat menerima kedatangan");
-    if (po.supplier_deleted_at !== null) throw stateInvalid("Supplier PO sudah tidak aktif");
-}
-
-const invalidQcWarehouse = () => new BadRequestError("Gudang penerimaan wajib gudang QC_INCOMING bertipe RAW_MATERIAL", "WAREHOUSE_STOCK_ROLE_INVALID");
 
 /** QC warehouse from the request and RM destination from the PO, both under the share lock. */
 async function resolveWarehouses(tx: QCClient, po: LockedPo, qcSlug: string, destinationSlug: string | undefined): Promise<{ qcId: string; destinationId: string; destinationKind: QCDestinationKind }> {
@@ -428,18 +414,6 @@ async function resolveWarehouses(tx: QCClient, po: LockedPo, qcSlug: string, des
     return { qcId: qcRow.id, destinationId: destination.id, destinationKind };
 }
 
-type ResolvedPoItem = { id: string; slug: string; rm_id: string; rm_uom_snapshot: string | null };
-
-async function resolvePoItems(tx: QCClient, poId: string, slugs: readonly string[]): Promise<ResolvedPoItem[]> {
-    const items = await tx.purchaseOrderItem.findMany({
-        where: { po_id: poId, slug: { in: [...slugs] } },
-        select: { id: true, slug: true, rm_id: true, rm_uom_snapshot: true, rm: { select: { deleted_at: true } } },
-    });
-    if (items.length !== new Set(slugs).size) throw qcNotFound("Item PO tidak ditemukan pada PO ini");
-    if (items.some((item) => item.rm.deleted_at !== null)) throw stateInvalid("Raw Material PO sudah tidak aktif");
-    return items.map(({ id, slug, rm_id, rm_uom_snapshot }) => ({ id, slug, rm_id, rm_uom_snapshot }));
-}
-
 /**
  * Allocates PO remaining quantity to one Incoming: remaining = supplier open − allocations of other
  * active Incoming documents. The caller holds the PO lock, so concurrent arrivals see each other.
@@ -455,7 +429,7 @@ async function allocateRemaining(
     for (const item of items) {
         const line = coverage.get(item.id);
         const others = (line?.active_incoming_qty ?? new Prisma.Decimal(0)).minus(ownAllocation.get(item.id) ?? 0);
-        const remaining = (line?.open_qty ?? new Prisma.Decimal(0)).minus(others);
+        const remaining = (line?.open_qty ?? new Prisma.Decimal(0)).minus(others).minus(line?.uncounted_received_qty ?? 0);
         if (remaining.lte(0)) throw quantityMismatch(`Item PO ${item.slug} tidak memiliki sisa yang dapat dialokasikan`);
         const sjQty = new Prisma.Decimal(requested.find((row) => row.po_item_slug === item.slug)!.sj_qty);
         allocation.set(item.id, Prisma.Decimal.min(sjQty, remaining));
@@ -591,6 +565,8 @@ export const create = async (data: CreateIncomingInput, actor: QCActor): Promise
                 destination_warehouse_id: warehouses.destinationId,
                 // Stored once (README BR3): a later warehouse type change cannot alter it.
                 destination_kind: warehouses.destinationKind,
+                // This create path is closed to clients (ARRIVAL_VIA_TRACKING); it stays for the LEGACY fixtures (BR12, AC17).
+                coverage_rule: "LEGACY",
                 sj_number: data.sj_number.trim(),
                 sj_date: new Date(`${data.sj_date}T00:00:00.000Z`),
                 notes: data.notes?.trim() || null,
@@ -707,6 +683,8 @@ export const cancel = async (slug: string, data: CancelIncomingInput, actor: QCA
     return settleMutation(idempotency, { actor, action: "receive" }, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const po = await lockPurchaseOrder(tx, identity.po_id);
         assertPurchaseCategory(actor, po, "receive");
+        // An arrival incoming locks its shipment between the PO and the incoming (plan N2).
+        const shipment = identity.tracking_shipment_id ? await lockArrivalShipment(tx, identity.tracking_shipment_id) : null;
         const incoming = await lockIncoming(tx, identity.id);
         const concurrent = await findQcReplay(tx, idempotency);
         if (concurrent?.incoming_id) return null;
@@ -714,18 +692,22 @@ export const cancel = async (slug: string, data: CancelIncomingInput, actor: QCA
             throw stateInvalid("Incoming yang sudah diterima atau dibatalkan tidak dapat dibatalkan; gunakan koreksi penerimaan");
         }
         if (incoming.version !== data.expected_version) throw staleVersion();
-        // Cancel releases the active allocation of PO remaining quantity.
+        // Cancel releases the active allocation of PO remaining quantity, and reopens the shipment of an arrival (D1).
         await tx.qCIncomingItem.updateMany({ where: { incoming_id: incoming.id }, data: { allocated_qty: 0 } });
+        const reopened = shipment ? await reopenArrivalShipment(tx, { incomingId: incoming.id, shipment, actorEmail: actor.email }) : null;
         await tx.qCIncoming.update({
             where: { id: incoming.id },
-            data: { status: "CANCELLED", cancel_reason: reason, cancelled_by: actor.email, cancelled_at: new Date(), version: { increment: 1 } },
+            data: {
+                status: "CANCELLED", cancel_reason: reason, cancelled_by: actor.email, cancelled_at: new Date(), version: { increment: 1 },
+                ...(shipment && { tracking_shipment_id: null }),
+            },
         });
         await writeAuditEvents(tx, [{
             event_type: "INCOMING_CANCELLED",
             owner: { incoming_id: incoming.id },
             actor,
             idempotency,
-            payload: { reason },
+            payload: { reason, ...(reopened ?? {}) },
         }]);
         return storeResult(tx, idempotency, incoming.id);
     }, TX_OPTIONS));
@@ -787,14 +769,16 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
         }
         assertFgWholeQuantities(incoming.destination_kind, data.items.map((row) => row.received_qty));
 
-        // Over-receipt guard per PO item: remaining = supplier open − allocations of other active Incoming.
+        // Over-receipt guard per PO item: remaining = supplier open − allocations of other active Incoming − received
+        // but not counted quantity of COUNT lots (BR5). The physical receipt of a COUNT incoming adds no coverage (BR3).
         const coverage = new Map((await loadSupplierCoverageForItems(tx, incomingItems.map((item) => item.po_item_id))).map((row) => [row.po_item_id, row]));
         for (const item of incomingItems) {
             const rows = data.items.filter((row) => row.po_item_slug === item.po_item.slug);
             if (rows.length === 0) continue;
             const line = coverage.get(item.po_item_id);
             const remaining = (line?.open_qty ?? new Prisma.Decimal(0))
-                .minus((line?.active_incoming_qty ?? new Prisma.Decimal(0)).minus(item.allocated_qty));
+                .minus((line?.active_incoming_qty ?? new Prisma.Decimal(0)).minus(item.allocated_qty))
+                .minus(line?.uncounted_received_qty ?? 0);
             const total = sumDecimal(rows, (row) => row.received_qty);
             const check = classifyOverReceipt(remaining, total, rows.every((row) => Boolean(row.over_receipt_reason?.trim())));
             if (check === "NO_REMAINING") throw quantityMismatch(`Item PO ${item.po_item.slug} sudah tidak memiliki sisa yang dapat diterima`);
@@ -967,6 +951,7 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
         if (incoming.version !== data.expected_version) throw staleVersion();
         if (po.version !== data.expected_po_version) throw staleVersion();
         const lots = await lockIncomingLots(tx, incoming.id, data.count_items);
+        const countRule = incoming.coverage_rule === "COUNT";
         // matches_sj records actual = SJ (spec §7). The SJ quantity belongs to the Incoming item, so it is the reference
         // only for an item with one lot. The contract gives no SJ split per batch: several lots need an explicit actual_qty.
         const sjItems = await tx.qCIncomingItem.findMany({
@@ -989,19 +974,26 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
             assertFgWholeQuantities(incoming.destination_kind, [actual]);
             const delta = actual.minus(lot.accepted_qty);
             if (delta.isNegative() && delta.abs().gt(lot.hold_qty)) throw insufficientBalance("Saldo HOLD lot tidak mencukupi untuk koreksi hitung");
-            return { row, lot, expected, actual, delta };
+            // Supplier coverage moves by the delta of a LEGACY lot (its receipt already posted the received quantity).
+            // A COUNT lot earns its first coverage at its first active count: the whole counted quantity (BR4).
+            const coverageDelta = countRule && lot.counted_at === null ? actual : delta;
+            return { row, lot, expected, actual, delta, coverageDelta };
         });
 
-        // Positive deltas use the receipt over-receipt guard per PO item (contract §7).
+        // Positive coverage deltas use the receipt over-receipt guard per PO item (contract §7). The room excludes
+        // the received but not counted quantity of the other COUNT lots; the lots of this request convert into coverage.
         const byItem = new Map<string, typeof counts>();
         for (const count of counts) byItem.set(count.lot.po_item_id, [...(byItem.get(count.lot.po_item_id) ?? []), count]);
         const coverage = new Map((await loadSupplierCoverageForItems(tx, [...byItem.keys()])).map((row) => [row.po_item_id, row]));
         for (const [poItemId, itemCounts] of byItem) {
-            const net = sumDecimal(itemCounts, (count) => count.delta);
+            const net = sumDecimal(itemCounts, (count) => count.coverageDelta);
             if (net.lte(0)) continue;
             const line = coverage.get(poItemId);
-            const remaining = (line?.open_qty ?? new Prisma.Decimal(0)).minus(line?.active_incoming_qty ?? 0);
-            const positive = itemCounts.filter((count) => count.delta.gt(0));
+            const convertingNow = countRule ? sumDecimal(itemCounts.filter((count) => count.lot.counted_at === null), (count) => count.lot.received_qty) : new Prisma.Decimal(0);
+            const remaining = (line?.open_qty ?? new Prisma.Decimal(0))
+                .minus(line?.active_incoming_qty ?? 0)
+                .minus((line?.uncounted_received_qty ?? new Prisma.Decimal(0)).minus(convertingNow));
+            const positive = itemCounts.filter((count) => count.coverageDelta.gt(0));
             const check = classifyOverReceipt(remaining, net, positive.every((count) => Boolean(count.row.over_receipt_reason?.trim())));
             if (check === "NO_REMAINING") throw quantityMismatch("Kelebihan hitung tidak dapat diposting: item PO sudah tidak memiliki sisa");
             if (check === "REASON_REQUIRED") throw quantityMismatch("Alasan over-receipt wajib diisi untuk kelebihan hitung");
@@ -1029,20 +1021,23 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
                 created_by_id: actor.id,
             })),
         });
-        if (moving.length > 0) {
+        const coverageMoves = countRows.filter((count) => !count.coverageDelta.isZero());
+        if (coverageMoves.length > 0) {
             await tx.purchaseReceiptQuantityCorrection.createMany({
-                data: countRows.filter((count) => !count.delta.isZero()).map(({ id, row, lot, delta }) => ({
+                data: coverageMoves.map(({ id, row, lot, coverageDelta }) => ({
                     slug: `prqc-${crypto.randomUUID()}`,
                     po_id: po.id,
                     po_item_id: lot.po_item_id,
                     receipt_item_id: lot.receipt_item_id,
                     count_id: id,
-                    delta_qty: delta,
-                    over_receipt_reason: delta.gt(0) ? row.over_receipt_reason?.trim() || null : null,
+                    delta_qty: coverageDelta,
+                    over_receipt_reason: coverageDelta.gt(0) ? row.over_receipt_reason?.trim() || null : null,
                     occurred_on: occurredOn.date,
                     created_by: actor.email,
                 })),
             });
+        }
+        if (moving.length > 0) {
             if ((await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
             await postStockEntries(tx, moving.map(({ lot, delta }) => ({
                 entity_type: "RM",
@@ -1062,7 +1057,7 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
             WHERE lot.id = change.id
         `;
         await refreshIncomingStatuses(tx, [incoming.id]);
-        if (moving.length > 0) await updatePurchaseOrderCoverage(tx, po.id, data.expected_po_version, actor.email);
+        if (coverageMoves.length > 0) await updatePurchaseOrderCoverage(tx, po.id, data.expected_po_version, actor.email);
         await writeAuditEvents(tx, countRows.map(({ id, lot, delta }, index) => ({
             event_type: "INCOMING_COUNTED" as const,
             owner: { incoming_id: incoming.id },
@@ -1096,6 +1091,8 @@ async function correctReceive({ tx, incoming, po, data, actor, occurredOn, idemp
     if (!lot || lot.receive_corrections.length > 0) throw stateInvalid("Penerimaan lot sudah dikoreksi");
     if (hasDownstream(lot)) throw downstreamExists("Lot sudah memiliki keputusan, pengeluaran, atau penyerahan; selesaikan dokumen terkait");
     if (!lot.accepted_qty.equals(lot.received_qty)) throw downstreamExists("Balik koreksi hitung lot terlebih dahulu");
+    // A counted COUNT lot holds supplier coverage; the count correction reverses it before the receipt can be reversed.
+    if (incoming.coverage_rule === "COUNT" && lot.counted_at !== null) throw downstreamExists("Balik koreksi hitung lot terlebih dahulu");
     if (lot.hold_qty.lt(lot.received_qty)) throw insufficientBalance("Saldo HOLD lot tidak mencukupi untuk koreksi penerimaan");
 
     const original = await tx.purchaseReceiptItem.findUniqueOrThrow({
@@ -1197,14 +1194,17 @@ async function correctCount({ tx, incoming, data, actor, occurredOn, idempotency
     if (hasDownstream(lot)) throw downstreamExists("Lot sudah memiliki keputusan, pengeluaran, atau penyerahan; selesaikan dokumen terkait");
     if (count.delta_qty.gt(0) && lot.hold_qty.lt(count.delta_qty)) throw insufficientBalance("Saldo HOLD lot tidak mencukupi untuk koreksi hitung");
 
+    // The HOLD balance reverses the count delta. The coverage reverses what the count posted: the same delta for a
+    // LEGACY lot, the whole counted quantity of a COUNT lot's first count (BR4).
     const delta = count.delta_qty.negated();
+    const coverageDelta = incoming.coverage_rule === "COUNT" ? (count.receipt_correction?.delta_qty.negated() ?? new Prisma.Decimal(0)) : delta;
     // Reversing a negative count raises coverage: it uses the count over-receipt guard (contract §7), and the
     // mandatory correction reason is the over-receipt reason.
     let overReceiptReason: string | null = null;
-    if (delta.gt(0)) {
+    if (coverageDelta.gt(0)) {
         const [line] = await loadSupplierCoverageForItems(tx, [lot.po_item_id]);
-        const remaining = (line?.open_qty ?? new Prisma.Decimal(0)).minus(line?.active_incoming_qty ?? 0);
-        const check = classifyOverReceipt(remaining, delta, true);
+        const remaining = (line?.open_qty ?? new Prisma.Decimal(0)).minus(line?.active_incoming_qty ?? 0).minus(line?.uncounted_received_qty ?? 0);
+        const check = classifyOverReceipt(remaining, coverageDelta, true);
         if (check === "NO_REMAINING") throw quantityMismatch("Koreksi hitung tidak dapat diposting: item PO sudah tidak memiliki sisa");
         if (check === "OVER_TOLERANCE") throw quantityMismatch("Koreksi hitung melebihi toleransi 10%");
         if (check === "OVER_WITH_REASON") overReceiptReason = data.reason.trim();
@@ -1225,7 +1225,7 @@ async function correctCount({ tx, incoming, data, actor, occurredOn, idempotency
             created_by_id: actor.id,
         },
     });
-    if (!delta.isZero()) {
+    if (!coverageDelta.isZero()) {
         await tx.purchaseReceiptQuantityCorrection.create({
             data: {
                 slug: `prqc-${crypto.randomUUID()}`,
@@ -1234,12 +1234,14 @@ async function correctCount({ tx, incoming, data, actor, occurredOn, idempotency
                 receipt_item_id: lot.receipt_item_id,
                 incoming_correction_id: correctionId,
                 reversal_of_id: count.receipt_correction!.id,
-                delta_qty: delta,
+                delta_qty: coverageDelta,
                 over_receipt_reason: overReceiptReason,
                 occurred_on: occurredOn.date,
                 created_by: actor.email,
             },
         });
+    }
+    if (!delta.isZero()) {
         if ((await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
         await postStockEntries(tx, [{
             entity_type: "RM", entity_id: lot.rm_id, location_id: incoming.qc_warehouse_id, stock_condition: "HOLD",
@@ -1257,7 +1259,7 @@ async function correctCount({ tx, incoming, data, actor, occurredOn, idempotency
         },
     });
     await refreshIncomingStatuses(tx, [incoming.id]);
-    if (!delta.isZero()) await updatePurchaseOrderCoverage(tx, incoming.po_id, data.expected_po_version!, actor.email);
+    if (!coverageDelta.isZero()) await updatePurchaseOrderCoverage(tx, incoming.po_id, data.expected_po_version!, actor.email);
     await writeAuditEvents(tx, [{
         event_type: "INCOMING_CORRECTED", owner: { incoming_id: incoming.id }, actor, lot_id: lot.id, idempotency,
         source_type: "QC_INCOMING_CORRECTION", source_id: correctionId, posting_group_id: postingGroupId,

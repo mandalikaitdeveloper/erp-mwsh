@@ -112,7 +112,8 @@ export const amendPurchaseOrder = async (
                 const floor = item.cancelled_qty
                     .plus(line?.supplier_received_qty ?? 0)
                     .plus(line?.legacy_missing_qty ?? 0)
-                    .plus(line?.active_incoming_qty ?? 0);
+                    .plus(line?.active_incoming_qty ?? 0)
+                    .plus(line?.uncounted_received_qty ?? 0);
                 if (orderedQty.lessThan(floor)) {
                     const message = `Qty minimal ${floor.toFixed(2)} (sudah dibatalkan, diterima, atau sedang di Incoming)`;
                     throw new ValidationError(message, [{ path: ["items", index, "ordered_qty"], message }]);

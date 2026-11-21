@@ -14,7 +14,7 @@ import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { randomUUID } from "node:crypto";
 import type { PaginatedResponse, RequestUser } from "../../../../types/index.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
-import { loadSupplierCoverage, loadSupplierCoverageForItems, summarizeSupplierCoverage, type SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
+import { arrivalRoomQty, loadSupplierCoverage, loadSupplierCoverageForItems, summarizeSupplierCoverage, toItemQuantities, type SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { canDecide, eligibleSubmitterEmails, lockDecisionParties } from "../../../../lib/rbac/approval-hierarchy.js";
 import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, type LockedWorkOrderRow, lockPurchaseOrder, lockWorkOrders, lockAllocatedWorkOrders, lockPurchaseOrderItems, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms, assertChargeChoices, resolveChargeChoices, type ChargeChoices } from "../internal/purchase-order.shared.js";
@@ -318,6 +318,7 @@ export async function resolveDetail(
         items: detailItems,
         receipts: receiptSummaries,
         qc: summarizeSupplierCoverage(coverageRows),
+        item_quantities: Object.fromEntries(po.items.map((item) => [item.slug, toItemQuantities(coverageByItemId.get(item.id))])),
         timeline: mapPurchaseOrderTimeline(po.changes),
         timeline_legacy_skipped: hasSkippedPurchaseOrderTimeline(po.changes),
         charges: po.charges,
@@ -1725,13 +1726,12 @@ export const cancelPurchaseOrder = async (
                 ),
             });
 
-            // Supplier open quantity minus the quantity that active Incoming documents still reserve.
+            // Supplier open quantity minus what active Incoming documents reserve and what QC received but did not
+            // count yet (receipt flow BR5): both still become coverage, so a cancel cannot take them.
             const coverage = coverageByItem.get(item.id);
-            const outstanding = Prisma.Decimal.max(
-                (coverage?.open_qty ?? item.ordered_qty.minus(item.cancelled_qty))
-                    .minus(coverage?.active_incoming_qty ?? 0),
-                new Prisma.Decimal(0),
-            );
+            const outstanding = coverage
+                ? arrivalRoomQty(coverage)
+                : Prisma.Decimal.max(item.ordered_qty.minus(item.cancelled_qty), new Prisma.Decimal(0));
             if (
                 new Prisma.Decimal(cancellation.cancel_qty).greaterThan(
                     outstanding,
