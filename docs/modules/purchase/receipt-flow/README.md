@@ -3,7 +3,7 @@
 Status: planned (discovery ready 2026-11-21)
 Owner modules: backend `apps/api/src/modules/application/purchase/` (tracking, po), `apps/api/src/modules/application/qc/` (incoming, handover); contract `packages/shared/src/purchase/`, `packages/shared/src/qc/`; frontend `apps/web/src/features/purchase/`, `apps/web/src/features/qc/`
 Base path: `/api/app/purchase`, `/api/app/qc`
-Plans: not written yet (discovery)
+Plans: not written yet (design 2026-11-21: [ui](ui.md), [api](api.md), [data](data.md), [flow](flow.md))
 
 ## Purpose
 
@@ -68,6 +68,18 @@ warehouse from the PO to QC.
 3. Letting QC choose the destination changes the QC handover rules (`docs/modules/qc/handover-to-fg/README.md` BR1–BR4) and the composite foreign key of lots (`schema.prisma:2672`); open arrivals, lots, and handovers already hold a destination and need a migration rule. [Certain]
 4. The FG destination rule for "Kertas Tester" lives on the PO today (`po.service.ts:1471-1495`); without a PO destination it must move to the QC handover. [Certain]
 5. Four topics in one branch (receipt path, PO Open, destination, plus F1) make PR #378 much larger; the user chose to continue on that branch and to deliver F1 separately. [Certain]
+
+## Actors and permissions
+
+| Actor | Can | Permission key | Scope (S05) | Status |
+|---|---|---|---|---|
+| Purchasing | Record shipments, mark a shipment arrived | `purchase:tracking:write` + `purchase:po:<category>:receive` + `qc:incoming:create` | PO category read grant | planned |
+| Purchasing | Follow up a REJECT | `purchase:po:<category>:order` | PO category | planned |
+| QC Incoming | Receive, count, decide | `qc:incoming:receive`, `qc:incoming:count`, `qc:incoming:decide` | all QC warehouses (as today) | implemented |
+| QC Incoming | Pick the destination at Penyerahan RM | `qc:handover:write` | as today | planned |
+| RM warehouse | Approve and receive the handover | `qc:handover:approve-rm`, `qc:handover:receive` | as today | implemented |
+
+A system position passes every permission check. Do not use it to show a 403 or a hidden control.
 
 ## Scope
 
@@ -144,6 +156,19 @@ Example PO: one item, 1.000 PCS ordered, Purchasing records shipments in Trackin
 | AB4 | Tampered destination | The handover request names an FG warehouse for a non-tester RM, or a QC_INCOMING warehouse | 422; stock does not move | BR7, BR8, S10 | planned | planned |
 | AB5 | Old-rule bypass | A pre-release QC incoming is replayed through the new arrival path | Refused; the old document keeps its rules | BR12 | planned | planned |
 
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| D11 | Reject follow-ups are never deleted; shipments keep their rules but lock after arrival | S13, S17 posted records |
+| D12 | Arrival, follow-up, and handover are conditional writes with `expected_revision` / `expected_version` | stale writes answer 409 |
+| D13 | Unique `qc_incomings.tracking_shipment_id`; CHECKs on `purchase_reject_followups` and `coverage_rule` | invariants in the database ([data.md](data.md)) |
+| D14 | PO row lock first for every coverage and arrival-room writer | [flow.md](flow.md#locking-d14) |
+| S11 | `idempotency_key` on arrival and follow-up; replay returns the first response | double submit (AB1, AB3) |
+| S05 | Tracking and PO category read grants scope every read and write | existing tracking BR6 |
+| H06 | Additive responses; two changed routes used only by the web app | [api.md](api.md) |
+| A02 | Cross-module work through `internal/` primitives, no cross-feature service import | [flow.md](flow.md#cross-module-calls) |
+
 ## Coverage
 
 | # | Category | Status | Source |
@@ -182,6 +207,13 @@ Example PO: one item, 1.000 PCS ordered, Purchasing records shipments in Trackin
 - Q10 Success signal? → Per PO item, the quantities Dikirim, Dalam QC, Diterima, and Open are equal on the PO detail, the Tracking detail, and QC Incoming at the same moment.
 - Q11 Non-goals? → Out: supplier return or claim documents; payment terms following a REJECT or a remainder cancel (D1) and charge conversion on a currency change (D2); invoice matching (3- and 4-way). In (user): the Tracking production form must state clearly that it is the supplier's production ("bener kan Produksi dari Suppliers bukan produksi Perusahaan saya … coba form sesuaikan dengan baik"); confirmed by tracking BR14 and BR29.
 - Q12 Marking a shipment arrived without a ship date? → Arrival implies shipment: the arrival date is required, and an empty ship date takes the arrival date, so Dikirim counts the shipment.
+
+### Session 2026-11-21 (design)
+
+- D1 How does Purchasing mark a shipment arrived? → A dedicated "Tandai Tiba" action on the shipment opens a dialog: arrival date, QC warehouse, SJ number (prefilled from the reference), SJ date (prefilled from the ship date), notes. After arrival the shipment items and quantities lock; corrections go through QC. A QC cancel before physical receipt reopens the shipment.
+- D2 Permission for "Tandai Tiba"? → `purchase:tracking:write` + the PO category `receive` key + `qc:incoming:create` (the keys of the old "Catat Kedatangan" plus tracking write). No new key.
+- D3 Where and with which key is the REJECT follow-up done? → A "Tindak Lanjut REJECT" section on the PO detail, one action per row with a required reason, key `purchase:po:<category>:order` (the key of Batalkan Sisa, `apps/api/src/modules/application/purchase/po/po.route.ts:98`). Tracking and QC show the status only.
+- D4 How does QC pick the destination at Penyerahan RM? → One destination per handover, picked by QC in the handover editor (RM, or FG when every lot is a "Kertas Tester" RM with an active paired FG). New lots carry no destination from the PO.
 
 - ASSUMPTION A1: Dalam QC = quantity physically received and still in HOLD (counted or not). Default chosen by the agent; confirm at the Ready stop.
 - ASSUMPTION A2: Diterima = counted quantity minus the REJECT quantity marked "minta pengganti"; a REJECT still waiting counts as received until Purchasing picks.

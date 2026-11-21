@@ -1,0 +1,69 @@
+# Purchase — Receipt Flow — API
+
+Status: planned (design 2026-11-21). Contract source: `@erp/shared` (`packages/shared/src/purchase/tracking/`, `packages/shared/src/purchase/po/`, `packages/shared/src/qc/incoming/`, `packages/shared/src/qc/handover/`). Responses use `sendSuccess`; writes carry `idempotency_key` (S11) and an optimistic version.
+
+Compatibility (H06): every change is additive except the two marked **changed**; the web app is the only client of the changed routes, and the integration API keeps its shape (`destination_warehouse` becomes null for new POs).
+
+## New endpoints
+
+### `POST /api/app/purchase/tracking/:poSlug/shipments/:shipmentSlug/arrival` — Tandai Tiba
+
+- Consumer: Tandai Tiba dialog ([ui.md](ui.md#tandai-tiba-dialog)).
+- Permission: `purchase:tracking:read` + `purchase:tracking:write` (route), then in the service the PO category `receive` key and `qc:incoming:create`, plus the PO category read scope (BR6 of tracking).
+- Request: `idempotency_key` (uuid), `expected_revision` (shipment revision), `arrived_on` (date, required), `qc_warehouse_slug` (QC_INCOMING warehouse), `sj_number` (≤100), `sj_date` (date), `notes` (≤2000, optional).
+- Effect (one transaction, PO row lock first): sets `arrived_on`, and `shipped_on` when empty (BR13); creates one QC incoming from the shipment items with `sj_qty` = shipment quantity, linked to the shipment (BR2, BR9); allocates arrival room under the new cap (BR5); writes the tracking change row and the QC audit event.
+- Response 201: the shipment (`slug`, `arrived_on`, `shipped_on`, `revision`, `qc_incoming`: `{ slug, code, status }`). A replay of the same key returns the first response with 200.
+- Refusals: 409 when the shipment already arrived or its revision changed (AB1); 422 when a quantity exceeds the arrival room (AC6) or the QC warehouse is not QC_INCOMING; 403 without a key; 404 outside the category scope.
+
+### `POST /api/app/purchase/po/:slug/reject-followups/:followupSlug` — Tindak lanjut REJECT
+
+- Consumer: Tindak Lanjut REJECT dialog ([ui.md](ui.md#tindak-lanjut-reject-dialog)).
+- Permission: `purchase:po:<category>:order` (route `requireAnyPerm` of the order keys, then the PO category check in the service, as `PATCH /:slug/cancel`).
+- Request: `idempotency_key`, `expected_version` (PO version), `outcome` (`REPLACE` | `CLOSE_SHORT`), `reason` (1–500).
+- Effect: `REPLACE` lowers the item received quantity by the rejected quantity, so the PO Open rises (BR6, AC8); `CLOSE_SHORT` keeps it (AC9); both store the outcome once, bump the PO version, recompute the PO status, and write the activity log and a PO change row.
+- Response 200: the follow-up (`slug`, `status: DONE`, `outcome`, `reason`, `decided_by`, `decided_at`) and the PO `version`.
+- Refusals: 409 when the follow-up is already done or the PO version changed (AB3); 422 on a missing reason; 403 for a user without the order key (AC10).
+
+## Changed endpoints
+
+### `GET /api/app/purchase/po/:slug` — PO detail (additive)
+
+- Adds per item: `shipped_qty`, `in_qc_qty`, `received_qty`, `open_qty` from the one coverage source (BR15).
+- Adds `reject_followups[]`: `slug`, `po_item_slug`, `lot_code`, `qc_incoming_code`, `reject_qty`, `qc_reason`, `status` (`PENDING` | `DONE`), `outcome`, `reason`, `decided_by`, `decided_at`.
+- Keeps the existing `qc` summary fields for the cutover period.
+
+### `GET /api/app/purchase/tracking/:poSlug` and shipments list (additive)
+
+- Item quantities use the same four values (BR15). Each shipment adds `qc_incoming` (`slug`, `code`, `status`) when it arrived, and `arrival_room_qty` per item for the dialog.
+
+### `GET /api/app/qc/incoming/:slug` (additive)
+
+- Adds `shipment` (`slug`, `reference`, `po_slug`), `coverage_rule` (`LEGACY` | `COUNT`), and the four item quantities.
+
+### `POST /api/app/qc/incoming` — **changed**
+
+- New arrivals come from the Tracking arrival endpoint. This route refuses a create with 409 `ARRIVAL_VIA_TRACKING` (BR12, AB5). The update, cancel, receive, count, decision, and correction routes stay.
+- `cancel` of an incoming created by an arrival (status `AWAITING_RECEIPT` only) clears the shipment `arrived_on`, so the shipment can arrive again (D1).
+
+### `POST /api/app/qc/incoming/:slug/receive`, `/counts`, `/decisions`, `/corrections` — semantics by `coverage_rule`
+
+- `COUNT` (every incoming created after the release): receive posts HOLD and no supplier coverage (BR3); a count posts the counted quantity as received coverage (BR4); a decision with REJECT creates one `PENDING` reject follow-up per lot (BR6); corrections reverse the matching posting.
+- `LEGACY` (incoming created before the release): today's behavior (BR12, AC17).
+
+### `POST /api/app/qc/handover`, `PATCH /api/app/qc/handover/:slug` — **changed**
+
+- `destination_warehouse_slug` is chosen by QC and no longer has to equal the lot destination; a lot without a destination accepts any allowed destination; a pre-release lot with a destination still requires that destination (BR7, BR12).
+- Allowed destination: STANDARD RM warehouse; FG warehouse only when every lot is a "Kertas Tester" RM with an active paired FG (BR8); otherwise 422 (AC13, AB4).
+- Options for the picker come from the existing `GET /api/app/warehouse?type=&stock_role=STANDARD` (`packages/shared/src/warehouse/warehouse.schema.ts:77-80`).
+
+### PO draft create, replace, submit, approve — **changed** (destination)
+
+- `destination_warehouse_slug` is removed from the PO request schemas; an existing value stays readable on old POs. The publish gate drops `destination_warehouse` and the FG destination check (`po.service.ts:1471-1495`) moves to the handover (BR7, BR8).
+
+## Removed from the web app
+
+- PO detail "Catat Kedatangan" button and dialog (`apps/web/src/features/qc/incoming/components/incoming-create-dialog.tsx`, `po-detail-actions.tsx:146-151`).
+
+## F1 (separate delivery, recorded here for the contract)
+
+- `POST /api/app/purchase/po/:slug/approve` and request correction: the decision check becomes "holds the approve key of the category and is neither the creator nor the submitter" (README BR11); `canDecide` rank and division checks are removed from these callers.
