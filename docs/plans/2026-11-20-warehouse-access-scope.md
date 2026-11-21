@@ -134,6 +134,124 @@ Notes (only decisions a skill template cannot show):
 
   API port 3000 and Vite port 3001 stay unused by the tracks: no worker runs a dev server.
 
+## Revision 2026-11-21: Cakupan + Level, master actions for the all scope
+
+Tier: Full (contract, `be`, and `fe` tracks). Same branch, same PR #391 (user Q23).
+
+### Change brief
+
+Live QA found Q4: `DELETE /warehouse/clean` ignores the scope, so a Role of one Warehouse
+hard-deleted a Warehouse outside its scope (`docs/qa/2026-11-20-warehouse-access-scope.md` →
+BB43). The user also asked for a simpler model before live stock. The revision:
+
+- Master actions (create, update, delete, restore, clean) need the action key and
+  `warehouse:read` (README BR6, BR7 revised). This closes Q4. A Warehouse key never opens them.
+- The Role editor replaces the panels "Warehouse" and "Warehouse — Akses per Gudang" with one
+  panel "Gudang": Cakupan (Tidak ada akses, Semua gudang, Gudang tertentu) and a cumulative Level
+  (Lihat data, Lihat data + stok, Kelola master) (BR16). Kelola master needs Semua gudang
+  (BR17); the Role save refuses it otherwise. A saved key set that matches no level shows the
+  nearest level with the mark "Disesuaikan saat disimpan" (BR18).
+- A Warehouse key no longer meets the `warehouse:read` prerequisite of the master keys (BR14
+  revised).
+
+Design delta: [ui.md](../modules/warehouse/access-scope/ui.md) → Role permission editor,
+Permission matrix; [api.md](../modules/warehouse/access-scope/api.md) → endpoints and Contract
+changes 2026-11-21; [flow.md](../modules/warehouse/access-scope/flow.md) → Master actions, Role
+save: level check. Rules: README BR6, BR7, BR14, BR16–BR18; examples AC6–AC9, AC29–AC36.
+
+No Prisma change and no new key. Keys stay as they are, so no Role migrates (BR16).
+
+Non-goals (README Clarifications Q21, Q26): stock adjustment and its approval, the levels
+Operator and Admin stok, FG and RM stock monitoring (keeps the IC keys), transactions between
+Warehouses.
+
+### Per position (revision)
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | T25–T27 | Ready stop of the revision (2026-11-21), `ui.md` delta committed | ARC (Mikael Aditya N) |
+| ARC | Mikael Aditya N | T28–T30, T39–T40 | DESIGN+PLAN review `APPROVED`, start bundle approved, contract SHA with the `packages/shared` gate green. Records: module docs `implemented`, PRD row | BE, FE; after T39: QA |
+| BE | Mikael Aditya N | T31–T34 | `be` tasks in the ledger, affected tests and API type check green, security evidence revision section | ARC for records |
+| FE | Mikael Aditya N | T35–T38 | `fe` tasks in the ledger, affected tests and web type check green, security evidence revision section | ARC for records |
+| QA | Mikael Aditya N | T41–T44 | CODE branch review `APPROVED`, live QA rerun PASS, Q4 closed, sign-off | User (end stop) |
+
+### Tasks (revision)
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T25 | docs | SA | discovery | `docs/modules/warehouse/access-scope/README.md`, `docs/modules/warehouse/access-scope/ui.md`, `docs/qa/2026-11-20-warehouse-access-scope.md` (live run) | `feature-discovery`, `feature-design`, `module-documentation` | – | Ready stop recorded 2026-11-21 in `761d6f955`; design delta in `10ff1ea10` (done before this revision) | – |
+| T26 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA (revision)`: every new or revised BR has an AC, every rejecting rule has a negative AC, every new `ui.md` element names its source and AC | T25 |
+| T27 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off row in the ledger: commit `10ff1ea10`, next ARC (Mikael Aditya N) | T26 |
+| T28 | contract | ARC | shared contract | `packages/shared/src/rbac/warehouse-access.ts`, `packages/shared/src/rbac/warehouse-access.test.ts`, `packages/shared/src/rbac/permission-dependencies.ts`, `packages/shared/src/rbac/permission-dependencies.test.ts` | `backend-auth`, `backend-testing` | H01, H06, A02, T02 | One contract-lock commit (L111). `cd packages/shared && bun test src/rbac/warehouse-access.test.ts src/rbac/permission-dependencies.test.ts` (fails first: keys of each Cakupan and Level pair, AC32, AC33; nearest level and removed keys, AC35, AC36; BR17 check true for a master key without `warehouse:read`; `missingPrerequisites("warehouse:update", ["warehouse:read:gfg-sby"])` lists `warehouse:read`, while `warehouse:stock:read` and the PO write keys keep AC23); `bun run --cwd packages/shared gate`; `bun run --cwd apps/api typecheck`; `bun run --cwd apps/web typecheck`. See N9, N10 | T29 |
+| T29 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC (revision)` before the start bundle: plan checklist, every revised AC maps to a task (N11), no path in two tracks | T27 |
+| T30 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA of T28 in the revision Execution Context; next BE and FE (Mikael Aditya N) | T28 |
+| T31 | be | BE | auth | `apps/api/src/modules/application/warehouse/warehouse.route.ts`, `apps/api/src/test/warehouse/warehouse.routes.test.ts` | `backend-auth`, `backend-endpoint`, `backend-testing` | S01, S05, T02, T10 | `bun run --cwd apps/api test src/test/warehouse/warehouse.routes.test.ts` (fails first: AC7 now 403 for a scoped token with write keys, inside and outside its scope, and no row changes; AC9 403 for create with a scoped key; AC29 scoped clean 403 and the trashed row stays; AC6, AC8, AC30 with `warehouse:read`). The existing AC6 and AC7/AB2 cases change to the revised AC text. Then `bun run --cwd apps/api test src/test/warehouse/` | T30 |
+| T32 | be | BE | endpoint | `apps/api/src/modules/application/rbac/role/role.service.ts`, `apps/api/src/test/rbac/role.route.test.ts` | `backend-endpoint`, `backend-auth`, `backend-testing` | S05, A02, T02, T07 | `bun run --cwd apps/api test src/test/rbac/role.route.test.ts` (fails first: AC31 save with `warehouse:read:gfg-sby` and `warehouse:update` → 422 and the Role keys unchanged; a save with `warehouse:read` and `warehouse:update` → 200). Then `bun run --cwd apps/api test src/test/rbac/`. See N10 | T30 |
+| T33 | be | BE | self-review | `docs/reviews/2026-11-20-warehouse-access-scope-be-security.md` (section "Revision 2026-11-21") | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; evidence section names AB8 (scoped clean) and the BR17 refusal; ledger row `self-review BE (revision)`. No full gate | T31, T32 |
+| T34 | be | BE | hand-off | – | none (hand-off) | – | `be` commits in the ledger; next ARC for records | T33 |
+| T35 | fe | FE | ui | `apps/web/src/features/warehouse/components/index.tsx`, `apps/web/src/features/warehouse/components/detail.tsx`, `apps/web/src/test/warehouse/components/detail.test.tsx`, `apps/web/src/test/warehouse/components/warehouse-list.test.tsx` | `frontend-auth`, `frontend-ui`, `frontend-testing` | FA02, FT02, DS-W01 | `bun run --cwd apps/web test:ui src/test/warehouse/components` (fails first: with only Warehouse keys and every master key, the list hides Tambah Gudang, Kosongkan Sampah, and the card actions, and the detail hides Edit, Hapus, Pulihkan; with `warehouse:read` and the keys, they show). Screen side of AC6–AC9, AC29 | T30 |
+| T36 | fe | FE | form | `apps/web/src/features/rbac/permission/permission-scopes.ts`, `apps/web/src/features/rbac/role/permission-selection.ts`, `apps/web/src/features/rbac/role/use.permission-editor.ts`, `apps/web/src/features/rbac/role/components/warehouse-access-panel.tsx`, `apps/web/src/features/rbac/role/components/permission-scope-panel.tsx`, `apps/web/src/features/rbac/role/components/permissions-dialog.tsx`, `apps/web/src/test/rbac/permission-scopes.test.ts`, `apps/web/src/test/rbac/permission-selection.test.ts`, `apps/web/src/test/rbac/use.permission-editor.test.tsx`, `apps/web/src/test/rbac/warehouse-access-panel.test.tsx`, `apps/web/src/test/rbac/permission-scope-panel.test.tsx`, `apps/web/src/test/rbac/permissions-dialog.test.tsx` | `frontend-design`, `frontend-forms`, `frontend-auth`, `frontend-ui`, `frontend-testing` | FA02, FT02, FF01, DS-F03, DS-N01, DS-W01 | `bun run --cwd apps/web test:logic src/test/rbac/permission-scopes.test.ts src/test/rbac/permission-selection.test.ts src/test/rbac/use.permission-editor.test.tsx` (fails first: one scope "Gudang" holds every `warehouse:*` key and no `drp:` key; Cakupan and Level set the exact keys of AC32, AC33); `bun run --cwd apps/web test:ui src/test/rbac/warehouse-access-panel.test.tsx src/test/rbac/permission-scope-panel.test.tsx src/test/rbac/permissions-dialog.test.tsx` (fails first: AC34 Kelola master disabled with its hint; AC35 mark and four keys to remove; AC36 no mark; Simpan disabled for "Gudang tertentu" without a Warehouse; "Tidak bisa didelegasikan" of AC26). Editor side of AC16, AC23, AC24, AC26, AC32–AC36. See N12 | T30 |
+| T37 | fe | FE | self-review | `docs/reviews/2026-11-20-warehouse-access-scope-fe-security.md` (section "Revision 2026-11-21") | `frontend-security-review` | – | Affected tests and `bun run --cwd apps/web typecheck` green; `bun scripts/check-parity.ts --strict`; evidence section; ledger row `self-review FE (revision)`. No full gate | T35, T36 |
+| T38 | fe | FE | hand-off | – | none (hand-off) | – | `fe` commits in the ledger; next ARC for records | T37 |
+| T39 | docs | ARC | docs | `docs/modules/warehouse/access-scope/`, `docs/modules/rbac/ui.md`, `docs/prd/README.md` | `module-documentation` | – | Revision items `implemented`; release notes keep the two key queries of README → Release notes; PRD row `implemented`; links resolve; `git diff --check`. No Postman change: no endpoint or body changes | T34, T38 |
+| T40 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit in the ledger; next QA (Mikael Aditya N) | T39 |
+| T41 | qa | QA | black box | `docs/qa/2026-11-20-warehouse-access-scope.md` → Black box | `frontend-testing`, `backend-testing` | – | Live Orca browser rerun on `flamboyan_qa391` in a split pane: BB7, BB8, BB10, BB42, BB43 again, and one BB case per AC29–AC36 (scoped clean 403 with the trashed row kept, Role editor levels, mark on `staff-ic`). Q4 status `closed` with the evidence | T40 |
+| T42 | qa | QA | white box | `docs/qa/2026-11-20-warehouse-access-scope.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR6, BR7, BR14, BR16–BR18 with `path:line` and its test; both evidence sections PASS; CODE branch review of the revision `APPROVED` | T40 |
+| T43 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA (revision)`: every AC1–AC36 has a BB case, every BR1–BR18 has a WB row, every finding has a status | T41, T42 |
+| T44 | qa | QA | hand-off | `docs/qa/2026-11-20-warehouse-access-scope.md` → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish`, end stop to the user | T43 |
+
+Notes (revision):
+
+- N9: `warehouse-access.ts` follows the pattern of `purchase-capabilities.ts`. It exports the
+  Cakupan and Level types, the keys of a choice, the nearest choice of a saved key set with the
+  `warehouse:*` keys a save removes (BR18), and the BR17 check. It reads the keys from
+  `PERMISSIONS` and the scoped-key helpers; `drp:warehouse:read` is not a Warehouse key.
+- N10: BR14 revised. `missingPrerequisites(key, held)` keeps the scoped match for every
+  dependent except the four master keys; for them only `warehouse:read` itself meets it. The
+  Role save (T32) calls the BR17 check of N9 before its transaction, next to the key form check
+  (`role.service.ts:168-175`), and answers 422 with "Kelola master gudang butuh cakupan Semua
+  gudang.". The editor never sends that set, so the 422 is a backend guard only.
+- N11: AC to task map (revision). T28: AC23, AC24 (resolver), logic of AC32, AC33, AC35, AC36.
+  T31: AC6–AC9, AC29, AC30, AB2, AB8. T32: AC31. T35: screen side of AC6–AC9, AC29. T36: editor
+  side of AC16, AC23, AC24, AC26, AC32–AC36. T41: QA black box of AC29, AC32, AC34, AC35, and
+  BB43. Every BR16–BR18 has an AC.
+- N12: the panel "Gudang" is a new component, `warehouse-access-panel.tsx`, rendered by
+  `permissions-dialog.tsx` for the merged scope (`permission-scopes.ts` returns one scope for
+  `warehouse:` and `warehouse:read:` keys, `kind: "warehouse"`). `permission-scope-panel.tsx`
+  loses only the Warehouse-only code that this change makes unused (the empty-warehouse text and
+  the `perRecord` branch, when no other scope uses them). The editor hook gains one setter for
+  the panel; `withPrerequisites` keeps working for the keys of other modules (AC24).
+- N13: grep before the change: `apps/web/src` has no other caller of the master keys outside
+  `features/warehouse/`; `apps/api/src/test` asserts scoped writes only in
+  `warehouse.routes.test.ts` (L055, L174).
+
+### Ownership (revision)
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | Main executor (PENDING) | `feature/warehouse-access-scope` | `packages/shared/src/rbac/` | `apps/web/`, `apps/api/` |
+| be | `be` executor (PENDING) | `feature/warehouse-access-scope` (inline) or `-be` worktree | `apps/api/src/modules/application/warehouse/warehouse.route.ts`, `apps/api/src/modules/application/rbac/role/role.service.ts`, `apps/api/src/test/warehouse/`, `apps/api/src/test/rbac/`, `docs/reviews/2026-11-20-warehouse-access-scope-be-security.md` | `apps/web/`, `packages/`, `scripts/` |
+| fe | `fe` executor (PENDING) | `feature/warehouse-access-scope` (inline) or `-fe` worktree | `apps/web/src/features/warehouse/components/`, `apps/web/src/features/rbac/permission/permission-scopes.ts`, `apps/web/src/features/rbac/role/`, `apps/web/src/test/warehouse/components/`, `apps/web/src/test/rbac/`, `docs/reviews/2026-11-20-warehouse-access-scope-fe-security.md` | `apps/api/`, `packages/` |
+| docs | session that talks to the user | `feature/warehouse-access-scope`, after the tracks | `docs/modules/`, `docs/prd/README.md`, the plan's ledger | `apps/*/src/`, `packages/` |
+| qa | session that talks to the user | `feature/warehouse-access-scope`, after the records commit | `docs/qa/2026-11-20-warehouse-access-scope.md`, its review records, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+### Execution Context (revision)
+
+- Execution mode: `PENDING` (start bundle)
+- Transport: `PENDING` (recommended `inline`: 7 code tasks, one session, no worktree)
+- Main executor (contract): `PENDING`
+- Parallel executors: `PENDING` (`be`, `fe`)
+- Doc reviewer: `codex:gpt-6-luna`, effort `high` (one DESIGN+PLAN review of the revision)
+- Code reviewer: `codex:gpt-6-luna`, effort `medium`
+- Review cap: 5 per stage
+- Finish: stop before push (the branch already has PR #391; push waits for the user)
+- GitHub tracking: `no`
+- Team mode: `solo`
+- Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
+- QA report: `docs/qa/2026-11-20-warehouse-access-scope.md` (black box AC1–AC36, white box BR1–BR18; live rerun on `flamboyan_qa391`)
+- Contract SHA: `PENDING` (T30)
+- Environment: `be` tests use `flamboyan_whscope_be_test` with `REDIS_DB` 11, checked free before T31. The live QA stack (API :3000, web :3001, Redis :6380, `flamboyan_qa391`) stays up for T41
+
 ## Ledger
 
 Format and writer: `docs/ai-development-flow.md` §7.
@@ -186,3 +304,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-CODE branch | r3 | codex:gpt-6-luna (medium) | `fb4be4f0c` | read-only, delta `96e2977f0..fb4be4f0c` (`docs/prd`, `docs/lessons`) | APPROVED, 0 findings | `docs/reviews/2026-11-20-warehouse-access-scope-code-branch-r3.md`; the approval covers the head code and docs |
 | verify final | api suite | claude:fable | `ad29c56aa` | `bun run --cwd apps/api test` at host load 3 | 1: 6504 pass, 4 fail | NOT GREEN. Failures: `forecast/discontinue/material-report.service.test.ts` (50,000-row CSV case, 187 s against the 60 s limit), then `forecast/rm/rm-issuance-order.test.ts` (1) and `forecast/rm/rm-planning.paired-stock.report.test.ts` (2), all timeouts. The branch does not touch these files or the forecast module. Each file passed alone (row `rerun alone`). Readiness is `Implementation complete`: the local full verify is not green; CI `backend-integration` decides |
 | finish | readiness | claude:fable | `ad29c56aa` | `bun scripts/check-protected-branch.ts`, `bun scripts/check-commit-msg.ts --range ee56c6dbd..HEAD`, `bun run check:security`, `bun scripts/check-parity.ts --strict`, `bun run check:bun` | 0 for all five | Level: Implementation complete. Not done: local API suite red in 3 forecast files; black box BB31–BB39 not signed by the user. Push and draft PR on the user go-ahead of 2026-11-21 |
+| self-review SA (revision) | T26 | claude:opus-5-5 | `761d6f955` → `10ff1ea10` | `feature-discovery` Definition of Ready, `feature-design` step 6 part A | pass | 18 rules, 36 examples; BR16–BR18 each have an AC, BR17 has the negative AC31 and AC34; every new `ui.md` element names its AC; 2 new ASSUMPTION rows |
+| hand-off SA (revision) | T27 | claude:opus-5-5 | `10ff1ea10` | – | done | Next ARC (Mikael Aditya N) |
