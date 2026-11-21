@@ -1,7 +1,4 @@
 import type { ResponsePermissionItemDTO } from "@erp/shared/rbac/permission/permission.schema";
-import { WAREHOUSE_READ_SCOPED_PREFIX } from "@erp/shared/rbac/scoped-keys";
-
-const WAREHOUSE_ACCESS_SCOPE_ID = "warehouse-access";
 
 export type PermissionScope = {
     id: string;
@@ -11,8 +8,8 @@ export type PermissionScope = {
     breadcrumb: readonly string[];
     description?: string;
     writeDescription?: string;
-    /** One key per record (ADR 0008): the access level control has no meaning here. */
-    perRecord?: boolean;
+    /** "warehouse": the panel "Gudang" builds the keys from Cakupan and Level (BR16), not from a key list. */
+    kind?: "warehouse";
     items: ResponsePermissionItemDTO[];
 };
 
@@ -58,13 +55,8 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
     { id: "drp", module: "drp", label: "DRP", breadcrumb: ["Aplikasi satelit", "DRP"], prefixes: ["drp:"], description: "Hak akses di dalam DRP. ERP mengirim izin ini ke DRP saat login." },
     { id: "prodev", module: "prodev", label: "Prodev", breadcrumb: ["Prodev"], prefixes: ["prodev:"] },
     { id: "activity-log", module: "activityLog", family: "management", label: "Activity Log", breadcrumb: ["Activity Log", "Management"], prefixes: ["activity_log:"] },
-    // Plan N3: this scope must come before "warehouse", because the first match wins.
-    {
-        id: WAREHOUSE_ACCESS_SCOPE_ID, module: "warehouse", family: "access", label: "Warehouse — Akses per Gudang", breadcrumb: ["Warehouse", "Akses per Gudang"],
-        prefixes: [WAREHOUSE_READ_SCOPED_PREFIX], perRecord: true,
-        description: "Lihat data gudang memberi akses ke semua gudang. Pilih gudang di sini hanya untuk Jabatan yang dibatasi.",
-    },
-    { id: "warehouse", module: "warehouse", family: "management", label: "Warehouse", breadcrumb: ["Warehouse", "Management"], prefixes: ["warehouse:"] },
+    // One scope for every `warehouse:` key, `warehouse:read:<slug>` included (N12). `drp:warehouse:read` stays in DRP.
+    { id: "warehouse", module: "warehouse", family: "management", label: "Gudang", breadcrumb: ["Gudang"], kind: "warehouse", prefixes: ["warehouse:"] },
     { id: "outlet", module: "outlet", family: "management", label: "Outlet", breadcrumb: ["Outlet", "Management"], prefixes: ["outlet:"] },
     { id: "user", module: "user", family: "management", label: "User", breadcrumb: ["User", "Management"], prefixes: ["user:"] },
     {
@@ -97,19 +89,7 @@ export function getPermissionScopes(items: ResponsePermissionItemDTO[]): Permiss
         if (existing) existing.items.push(item);
         else map.set(scope.id, { ...scope, items: [item] });
     }
-    return placeWarehouseAccessScope([...map.values()], items);
-}
-
-// The "Akses per Gudang" panel follows the "Warehouse" panel. It stays, empty, while the catalog has
-// warehouse keys but no active Warehouse, so the panel can say so (ui.md → States).
-function placeWarehouseAccessScope(scopes: PermissionScope[], items: ResponsePermissionItemDTO[]): PermissionScope[] {
-    const definition = SCOPE_DEFINITIONS.find((candidate) => candidate.id === WAREHOUSE_ACCESS_SCOPE_ID);
-    const empty = definition && items.some((item) => item.key.startsWith("warehouse:")) ? { ...definition, items: [] } : undefined;
-    const access = scopes.find((scope) => scope.id === WAREHOUSE_ACCESS_SCOPE_ID) ?? empty;
-    if (!access) return scopes;
-    const rest = scopes.filter((scope) => scope.id !== WAREHOUSE_ACCESS_SCOPE_ID);
-    const at = rest.findIndex((scope) => scope.id === "warehouse");
-    return at === -1 ? [...rest, access] : [...rest.slice(0, at + 1), access, ...rest.slice(at + 1)];
+    return [...map.values()];
 }
 
 export function searchPermissionScopes(scopes: PermissionScope[], search: string): PermissionScope[] {

@@ -2,6 +2,7 @@ import { permissionLevel, type PermissionLevel } from "@erp/shared/rbac/permissi
 import { isPrerequisiteMet, missingPrerequisites, permissionDependents } from "@erp/shared/rbac/permission-dependencies";
 import { isValidPermissionKey, type PermissionKey } from "@erp/shared/rbac/permissions";
 import { parseScopedKey } from "@erp/shared/rbac/scoped-keys";
+import { warehouseAccessChoiceOf, warehouseAccessKeys, type WarehouseAccessChoice } from "@erp/shared/rbac/warehouse-access";
 
 export function togglePermissionScope(selected: ReadonlySet<string>, keys: readonly string[]): Set<string> {
     const next = new Set(selected);
@@ -104,6 +105,29 @@ export function withPrerequisites(before: ReadonlySet<string>, next: ReadonlySet
         }
     }
     return { selected, added };
+}
+
+// ── BR16-BR18: the panel "Gudang" builds the `warehouse:*` keys from Cakupan and Level ──
+// The rules live in `@erp/shared/rbac/warehouse-access`; these helpers only apply them to a selection.
+
+/**
+ * BR16: replace the `warehouse:*` keys of `selected` with the keys of `choice`. "Gudang tertentu" with
+ * no Warehouse writes no warehouse key: the panel holds that choice until a Warehouse is picked.
+ */
+export function applyWarehouseAccess(selected: ReadonlySet<string>, choice: WarehouseAccessChoice): Set<string> {
+    const current = warehouseAccessChoiceOf(selected);
+    const next = new Set(selected);
+    warehouseAccessKeys(current).forEach((key) => next.delete(key));
+    current.removed.forEach((key) => next.delete(key));
+    if (choice.scope === "specific" && choice.slugs.length === 0) return next;
+    warehouseAccessKeys(choice).forEach((key) => next.add(key));
+    return next;
+}
+
+/** BR18: drop the `warehouse:*` keys outside the nearest choice; `removed` is what the next save removes. */
+export function normalizeWarehouseAccess(selected: ReadonlySet<string>): { selected: Set<string>; removed: string[] } {
+    const { removed } = warehouseAccessChoiceOf(selected);
+    return { selected: new Set([...selected].filter((key) => !removed.includes(key))), removed };
 }
 
 /**

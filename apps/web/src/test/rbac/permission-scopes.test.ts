@@ -132,42 +132,38 @@ describe("permission scope hierarchy", () => {
     });
 });
 
-describe("Warehouse access scope (plan N3)", () => {
-    test("a Warehouse key lands in Akses per Gudang, not in Warehouse: the first match wins", () => {
-        expect(classifyPermission(permission("warehouse:read:gfg-sby"))).toMatchObject({ id: "warehouse-access", label: "Warehouse — Akses per Gudang" });
-        expect(classifyPermission(permission("warehouse:read")).id).toBe("warehouse");
-        expect(classifyPermission(permission("warehouse:stock:read")).id).toBe("warehouse");
-        expect(classifyPermission(permission("warehouse:update")).id).toBe("warehouse");
-    });
-
-    test("the panel follows the Warehouse panel and carries the note", () => {
-        const scopes = getPermissionScopes([
+describe("Gudang scope (revision 2026-11-21, N12)", () => {
+    test("one scope holds every warehouse key and every warehouse:read:<slug> item, and no drp key", () => {
+        const items = [
+            ...getAllPermissions().filter((entry) => entry.key.startsWith("warehouse:") || entry.key.startsWith("drp:")),
             permission("warehouse:read:gfg-sby"),
-            permission("outlet:read"),
-            permission("warehouse:read"),
-            permission("warehouse:stock:read"),
-        ]);
-        const ids = scopes.map((scope) => scope.id);
-        expect(ids.indexOf("warehouse-access")).toBe(ids.indexOf("warehouse") + 1);
-        expect(scopes.find((scope) => scope.id === "warehouse-access")?.description).toBe(
-            "Lihat data gudang memberi akses ke semua gudang. Pilih gudang di sini hanya untuk Jabatan yang dibatasi.",
-        );
+            permission("warehouse:read:grm-prd"),
+        ];
+        const scopes = getPermissionScopes(items);
+        const gudang = scopes.filter((scope) => scope.kind === "warehouse");
+        expect(gudang).toHaveLength(1);
+        expect(gudang[0]).toMatchObject({ id: "warehouse", label: "Gudang", module: "warehouse" });
+        const keys = gudang[0]?.items.map((item) => item.key) ?? [];
+        expect(keys).toEqual(expect.arrayContaining(["warehouse:read", "warehouse:stock:read", "warehouse:update", "warehouse:read:gfg-sby", "warehouse:read:grm-prd"]));
+        expect(keys.every((key) => key.startsWith("warehouse:"))).toBe(true);
+        expect(keys.some((key) => key.startsWith("drp:"))).toBe(false);
+        expect(scopes.map((scope) => scope.id)).not.toContain("warehouse-access");
+        expect(classifyPermission(permission("drp:warehouse:read")).id).toBe("drp");
     });
 
-    test("with no active Warehouse the panel stays, empty", () => {
+    test("the panel needs no active Warehouse to exist", () => {
         const scopes = getPermissionScopes([permission("warehouse:read"), permission("outlet:read")]);
-        const access = scopes.find((scope) => scope.id === "warehouse-access");
-        expect(access?.items).toEqual([]);
-        expect(scopes.map((scope) => scope.id).indexOf("warehouse-access")).toBe(scopes.map((scope) => scope.id).indexOf("warehouse") + 1);
+        expect(scopes.find((scope) => scope.kind === "warehouse")?.items.map((item) => item.key)).toEqual(["warehouse:read"]);
     });
 
-    test("a catalog without any warehouse key shows no Warehouse panel", () => {
-        expect(getPermissionScopes([permission("outlet:read")]).some((scope) => scope.id === "warehouse-access")).toBe(false);
+    test("a catalog without any warehouse key shows no Gudang scope", () => {
+        expect(getPermissionScopes([permission("outlet:read")]).some((scope) => scope.kind === "warehouse")).toBe(false);
     });
 
-    test("search finds a Warehouse by its name", () => {
-        const items = [{ key: "warehouse:read:gfg-sby", description: "Lihat gudang Pusat SBY", module: "warehouse" }];
+    test("search finds the scope by a Warehouse name and by its label", () => {
+        const items = [permission("warehouse:read"), { key: "warehouse:read:gfg-sby", description: "Lihat gudang Pusat SBY", module: "warehouse" }];
         expect(searchPermissionScopes(getPermissionScopes(items), "pusat sby")[0]?.items).toHaveLength(1);
+        expect(searchPermissionScopes(getPermissionScopes(items), "gudang")).toHaveLength(1);
     });
 });
 

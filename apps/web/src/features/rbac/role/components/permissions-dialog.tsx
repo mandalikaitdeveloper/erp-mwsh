@@ -17,6 +17,7 @@ import { CopyRolePicker } from "./copy-role-picker";
 import { PermissionChangeSummary } from "./permission-change-summary";
 import { PermissionNavigation } from "./permission-navigation";
 import { PermissionScopePanel } from "./permission-scope-panel";
+import { WarehouseAccessPanel } from "./warehouse-access-panel";
 
 /** Permission editor for a non-system Role. System Roles show "Akses penuh (otomatis)" in the sheet instead. */
 export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = false }: {
@@ -119,7 +120,23 @@ export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = f
                         <div className="flex min-h-0 flex-1 flex-col gap-4 sm:flex-row sm:overflow-hidden">
                             <PermissionNavigation scopes={matchingScopes} selected={editor.selected} activeScope={editor.activeScope} onScopeChange={editor.setActiveScope} />
                             <div className="min-h-0 min-w-0 flex-1 sm:overflow-y-auto sm:pr-1">
-                                <PermissionScopePanel scopes={visibleScopes} selected={editor.selected} onToggle={editor.toggleKey} onToggleScope={editor.toggleScope} onScopeLevel={editor.setScopeLevel} delegable={delegable} />
+                                <div className="flex min-w-0 flex-col gap-4">
+                                    {visibleScopes.length === 0 && <PermissionScopePanel scopes={[]} selected={editor.selected} onToggle={editor.toggleKey} onToggleScope={editor.toggleScope} onScopeLevel={editor.setScopeLevel} delegable={delegable} />}
+                                    {visibleScopes.map((scope) => scope.kind === "warehouse" ? (
+                                        <WarehouseAccessPanel
+                                            key={scope.id}
+                                            scope={scope}
+                                            selected={editor.selected}
+                                            choice={editor.warehouseChoice}
+                                            adjusted={editor.warehouseAdjusted}
+                                            incomplete={editor.warehouseIncomplete}
+                                            onChange={editor.setWarehouseAccess}
+                                            delegable={delegable}
+                                        />
+                                    ) : (
+                                        <PermissionScopePanel key={scope.id} scopes={[scope]} selected={editor.selected} onToggle={editor.toggleKey} onToggleScope={editor.toggleScope} onScopeLevel={editor.setScopeLevel} delegable={delegable} />
+                                    ))}
+                                </div>
                             </div>
                         </div>
                     )}
