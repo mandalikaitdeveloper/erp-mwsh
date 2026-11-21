@@ -600,6 +600,21 @@ describe("PurchaseOrderEditor", () => {
         expect(secondLinePrice().value).toBe("777");
     });
 
+    test("CF1-F2: a typed 0.01 on an appended line before its RM is chosen is kept, not read as the placeholder", async () => {
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.click(screen.getByRole("button", { name: "+ Tambah Baris" }));
+        fireEvent.click(await screen.findByRole("button", { name: /Edit harga baris 2/i }));
+        await waitFor(() => expect(screen.getAllByLabelText(/^harga satuan$/i).length).toBeGreaterThan(0));
+        // A change to the same string fires no input event, so the user types through another value, as in a real edit.
+        fireEvent.change(secondLinePrice(), { target: { value: "5" } });
+        fireEvent.change(secondLinePrice(), { target: { value: "0.01" } });
+        await chooseCombobox(/^rm baris 2$/i, /RM B/i);
+
+        expect(secondLinePrice().value).toBe("0.01");
+    });
+
     test("uses the new RM master price after changing RM in edit mode", async () => {
         render(<EditingLineHarness />, { wrapper });
         await waitFor(() => expect(listRmMock).toHaveBeenCalled());

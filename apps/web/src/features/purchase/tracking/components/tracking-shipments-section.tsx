@@ -54,9 +54,10 @@ export function TrackingShipmentsSection({ poSlug, listSearch, canWrite, categor
     const [page, setPage] = useState(1);
     const [arriving, setArriving] = useState<ResponsePurchaseTrackingShipmentDTO | null>(null);
     const { hasAll, has } = usePermissions();
-    // Tandai Tiba creates a QC incoming: it needs the tracking write grant (`canWrite`), the category receive key and the QC create key.
-    const canArrive = canWrite && hasAll(qcIncomingCreatePermissions(category));
     const canOpenIncoming = has(PERMISSIONS.qc.incomingRead);
+    // Tandai Tiba creates a QC incoming: it needs the tracking write grant (`canWrite`), the category receive key and the QC create key.
+    // Its dialog picks the QC warehouse from the warehouse master or the recent incomings, so one of those reads is needed too (CF1-F1).
+    const canArrive = canWrite && hasAll(qcIncomingCreatePermissions(category)) && (has(PERMISSIONS.warehouse.read) || canOpenIncoming);
     const query = useTrackingShipments(poSlug, { page, take: TAKE });
     const totalPages = Math.max(1, Math.ceil((query.data?.total ?? 0) / TAKE));
     // A terminal error hides the cached rows and their links; a temporary one keeps them.

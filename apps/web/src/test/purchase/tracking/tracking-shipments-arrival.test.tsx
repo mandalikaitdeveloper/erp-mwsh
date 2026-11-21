@@ -68,6 +68,22 @@ describe("TrackingShipmentsSection arrival (AC1, AC2, AC14)", () => {
         expect(screen.queryByRole("button", { name: /Tandai tiba pengiriman/ })).toBeNull();
     });
 
+    // CF1-F1: the dialog picks its QC warehouse from the warehouse master or the recent Incoming documents.
+    const ARRIVAL_WRITE_KEYS = [...WRITER_PERMISSIONS, PERMISSIONS.qc.incomingCreate, PERMISSIONS.purchase.importReceive];
+
+    test("CF1-F1: hides Tandai Tiba for a viewer with the write keys and neither options read key", () => {
+        view(ARRIVAL_WRITE_KEYS);
+        expect(screen.queryByRole("button", { name: /Tandai tiba pengiriman/ })).toBeNull();
+    });
+
+    test.each([
+        ["warehouse:read", PERMISSIONS.warehouse.read],
+        ["qc:incoming:read", PERMISSIONS.qc.incomingRead],
+    ])("CF1-F1: shows Tandai Tiba with the write keys and %s", (_name, readKey) => {
+        view([...ARRIVAL_WRITE_KEYS, readKey]);
+        expect(screen.getAllByRole("button", { name: /Tandai tiba pengiriman/ })).toHaveLength(1);
+    });
+
     test("needs the receive key of the PO category", () => {
         view(ARRIVAL_PERMISSIONS, "LOCAL");
         expect(screen.queryByRole("button", { name: /Tandai tiba pengiriman/ })).toBeNull();

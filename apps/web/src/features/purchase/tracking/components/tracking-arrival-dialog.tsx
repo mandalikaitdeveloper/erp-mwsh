@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { useSetAtom } from "jotai";
-import { CircleAlert, PackageCheck } from "lucide-react";
+import { CircleAlert, PackageCheck, RefreshCw } from "lucide-react";
 import type { ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -27,6 +27,8 @@ import {
     type ArrivalFormValues,
 } from "../tracking-arrival-form.schema";
 import { useFormTrackingArrival, useRefreshTracking } from "../use.tracking";
+
+const WAREHOUSE_OPTIONS_ERROR = "Pilihan gudang QC gagal dimuat.";
 
 export type TrackingArrivalDialogProps = {
     open: boolean;
@@ -127,9 +129,14 @@ export function TrackingArrivalDialog({ open, onOpenChange, poSlug, shipment }: 
                             options={warehouses.options}
                             placeholder="Pilih gudang QC"
                             isLoading={warehouses.isLoading}
-                            error={form.formState.errors.qc_warehouse_slug}
+                            error={warehouses.isError ? { message: WAREHOUSE_OPTIONS_ERROR } : form.formState.errors.qc_warehouse_slug}
                             description={warehouses.emptyMessage ?? undefined}
                         />
+                        {warehouses.isError && (
+                            <Button type="button" variant="outline" size="sm" className="-mt-2 self-start" onClick={warehouses.retry}>
+                                <RefreshCw className="size-4" aria-hidden />Coba lagi
+                            </Button>
+                        )}
                         <InputForm control={form.control} name="sj_number" label="Nomor SJ" required maxLength={100} error={form.formState.errors.sj_number} />
                         <DatePickerForm control={form.control} name="sj_date" label="Tanggal SJ" required error={form.formState.errors.sj_date} />
                         <TextareaForm control={form.control} name="notes" label="Catatan" maxLength={2000} error={form.formState.errors.notes} />

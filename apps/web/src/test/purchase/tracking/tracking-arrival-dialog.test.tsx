@@ -15,8 +15,10 @@ vi.mock("@/features/purchase/tracking/use.tracking", () => ({
     useFormTrackingArrival: () => ({ mutateAsync, isPending: pending }),
     useRefreshTracking: () => refresh,
 }));
+const retryOptions = vi.fn();
+let optionsError = false;
 vi.mock("@/features/qc/incoming/use.incoming", () => ({
-    useQCWarehouseOptions: () => ({ options: [{ value: "qc-pusat", label: "QC Incoming Pusat" }], isLoading: false, emptyMessage: null }),
+    useQCWarehouseOptions: () => ({ options: [{ value: "qc-pusat", label: "QC Incoming Pusat" }], isLoading: false, emptyMessage: null, isError: optionsError, retry: retryOptions }),
 }));
 vi.mock("@/components/ui/form/date-picker", () => import("./date-picker.stub"));
 vi.mock("@/components/ui/form/select", () => import("./select.stub"));
@@ -39,10 +41,26 @@ beforeEach(() => {
     mutateAsync.mockReset();
     refresh.mockReset();
     onOpenChange.mockReset();
+    retryOptions.mockReset();
+    optionsError = false;
     pending = false;
 });
 
 describe("TrackingArrivalDialog", () => {
+    test("CF1-F1: a failed warehouse options read shows a field error under Gudang QC and Coba lagi reads it again", () => {
+        optionsError = true;
+        view();
+        expect(screen.getByText("Pilihan gudang QC gagal dimuat.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+        expect(retryOptions).toHaveBeenCalledTimes(1);
+    });
+
+    test("CF1-F1: no options error shows no Coba lagi", () => {
+        view();
+        expect(screen.queryByText("Pilihan gudang QC gagal dimuat.")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Coba lagi" })).toBeNull();
+    });
+
     test("prefills the SJ from the shipment and shows the arrival room of each item", () => {
         view();
         expect(screen.getByRole("dialog", { name: /Tandai Tiba — SJ-OASE-0001/ })).toBeTruthy();
