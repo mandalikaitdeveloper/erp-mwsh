@@ -2,6 +2,9 @@ import { Prisma, type MovementEntityType, type StockTransferStatus } from "@pris
 import prisma from "../../../../config/prisma.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type {
+    RequestStockTransferPrepareDTO,
+    RequestStockTransferReceiptDTO,
+    RequestStockTransferResolutionDTO,
     QueryStockTransferDTO,
     QueryStockTransferItemOptionDTO,
     RequestStockTransferActionDTO,
@@ -16,8 +19,10 @@ import { ValidationError } from "../../../../lib/errors.js";
 import {
     DETAIL_INCLUDE, STATUS_GROUPS, assertVersion, assertWarehousesUsable, detailActorIds, dec, groupOfStatus,
     loadActorNames, lockIdempotencyKey, lockTransfer, lockWarehouses, mapDetail, mapHeader, quantityInvalid,
-    reasonRequired, resolveActor, serverPeriod, stateInvalid, toQty, transferNotFound, transferIdempotency, transferInvalid,
-    findReplay, writeEvent,
+    reasonRequired, pendingExists, resolveActor, serverPeriod, stateInvalid, toQty, transferNotFound, transferIdempotency, transferInvalid,
+    findReplay, writeEvent, assertLineInputs, assertWarehouseUsable, bumpCounters, decideReceipt, decideResolution, insertReceipt,
+    insertResolution, isClosed, lineOf, loadLines, markSent, postMoves, preparedTotal, preparerIds, readPolicySwitches,
+    receiptCheckerIds, savePrepared, actorInvalid, systemWarehouseId, takeSharedPolicyLock, freeQty,
     type ItemSums, type LockedTransfer, type ResolvedActor, type TransferActor, type TransferClient,
     type TransferIdempotency, type TransferHeaderRow,
 } from "./internal/transfer.shared.js";
@@ -255,8 +260,11 @@ export const create = async (input: RequestStockTransferDTO, actor: TransferActo
 async function withTransfer<T>(
     slug: string, actor: TransferActor, idempotency: TransferIdempotency,
     run: (tx: TransferClient, locked: LockedTransfer, who: ResolvedActor) => Promise<void>,
+    options: { policy?: "shared" } = {},
 ): Promise<ResponseStockTransferDTO> {
     return prisma.$transaction(async (tx) => {
+        // Level 1: the policy lock, shared by a request-send and a saved receipt check (N4).
+        if (options.policy === "shared") await takeSharedPolicyLock(tx);
         const locked = await lockTransfer(tx, slug);
         const replay = await findReplay(tx, idempotency);
         if (replay) return { ...(await loadDetail(tx, { id: replay.transfer_id })), replayed: true as const };
@@ -348,3 +356,266 @@ export const cancel = async (slug: string, input: RequestStockTransferActionDTO,
         await writeEvent(tx, { transfer_id: locked.id, action: "CANCEL", status_before: locked.status, status_after: "CANCELLED", reason, actor: who, idempotency });
     });
 };
+
+
+// ─── Prepare, request-send, and the send approval (BR6–BR10) ─────────────────
+const PREPARABLE = ["PACKING_LIST", "PREPARED"] as const satisfies readonly StockTransferStatus[];
+
+/** BR9: 0 to the packing list quantity per line; a line that is not named keeps its quantity. */
+async function applyPrepared(tx: TransferClient, transfer: LockedTransfer, items: readonly { line_id: string; prepared_qty: number }[]): Promise<void> {
+    const entries = items.map((item) => ({ line_id: item.line_id, qty: item.prepared_qty }));
+    assertLineInputs(transfer.entity_type, entries);
+    const lines = await loadLines(tx, transfer.id);
+    for (const entry of entries) {
+        const line = lineOf(lines, entry.line_id);
+        if (dec(entry.qty).greaterThan(line.requested_qty)) throw quantityInvalid("Qty disiapkan melebihi qty packing list");
+    }
+    await savePrepared(tx, entries);
+}
+
+/** Saves the prepared quantities (AC12). The status becomes PREPARED. */
+export const prepare = async (slug: string, input: RequestStockTransferPrepareDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => {
+    const { items } = input;
+    if (!items) throw new ValidationError("Baris wajib diisi");
+    const idempotency = transferIdempotency("PREPARE", actor, input.idempotency_key, { slug, expected_version: input.expected_version ?? null, items: items.map((item) => ({ ...item })) });
+    return withTransfer(slug, actor, idempotency, async (tx, locked, who) => {
+        assertStatus(locked, PREPARABLE, "Qty hanya dapat disiapkan pada packing list");
+        assertVersion(locked, input.expected_version);
+        await applyPrepared(tx, locked, items);
+        await transition(tx, locked, PREPARABLE, "PREPARED");
+        await writeEvent(tx, { transfer_id: locked.id, action: "PREPARE", status_before: locked.status, status_after: "PREPARED", actor: who, idempotency });
+    });
+};
+
+/**
+ * Submits the prepared quantities for the send approval (BR7, BR21). With `items` the save and the submit
+ * commit together or not at all ("Simpan dan Ajukan"). The switch is read once and stored on the transfer.
+ */
+export const requestSend = async (slug: string, input: RequestStockTransferPrepareDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => {
+    const idempotency = transferIdempotency("REQUEST_SEND", actor, input.idempotency_key, {
+        slug, expected_version: input.expected_version ?? null, items: input.items?.map((item) => ({ ...item })) ?? null,
+    });
+    return withTransfer(slug, actor, idempotency, async (tx, locked, who) => {
+        assertStatus(locked, PREPARABLE, "Pengajuan kirim hanya dari packing list yang sudah disiapkan");
+        assertVersion(locked, input.expected_version);
+        if (input.items) await applyPrepared(tx, locked, input.items);
+        if ((await preparedTotal(tx, locked.id)).lessThanOrEqualTo(0)) throw quantityInvalid("Belum ada qty yang disiapkan untuk dikirim");
+        const policy = await readPolicySwitches(tx);
+        const next = policy.send ? "PENDING_SEND_APPROVAL" : "READY_TO_SEND";
+        await transition(tx, locked, PREPARABLE, next, { send_approval_required: policy.send });
+        await writeEvent(tx, { transfer_id: locked.id, action: "REQUEST_SEND", status_before: locked.status, status_after: next, actor: who, idempotency });
+    }, { policy: "shared" });
+};
+
+/** BR6: every actor of a prepare or request-send event is barred, a system position included. */
+async function assertNotPreparer(tx: TransferClient, transferId: string, actor: TransferActor): Promise<void> {
+    if ((await preparerIds(tx, transferId)).has(actor.id)) throw actorInvalid("Penyiap barang tidak dapat menyetujui persiapannya sendiri");
+}
+
+async function decideSend(slug: string, input: RequestStockTransferActionDTO, actor: TransferActor, decision: "APPROVE" | "REJECT"): Promise<ResponseStockTransferDTO> {
+    const reason = input.reason?.trim();
+    if (decision === "REJECT" && !reason) throw reasonRequired();
+    const action = decision === "APPROVE" ? "APPROVE_SEND" : "REJECT_SEND";
+    const idempotency = transferIdempotency(action, actor, input.idempotency_key, { slug, expected_version: input.expected_version ?? null, reason: decision === "REJECT" ? reason ?? null : null });
+    return withTransfer(slug, actor, idempotency, async (tx, locked, who) => {
+        assertStatus(locked, ["PENDING_SEND_APPROVAL"], "Persiapan tidak sedang menunggu persetujuan kirim");
+        assertVersion(locked, input.expected_version);
+        await assertNotPreparer(tx, locked.id, actor);
+        const next = decision === "APPROVE" ? "READY_TO_SEND" : "PREPARED";
+        await transition(tx, locked, ["PENDING_SEND_APPROVAL"], next);
+        await writeEvent(tx, { transfer_id: locked.id, action, status_before: "PENDING_SEND_APPROVAL", status_after: next, reason: decision === "REJECT" ? reason : null, actor: who, idempotency });
+    });
+}
+
+export const approveSend = (slug: string, input: RequestStockTransferActionDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => decideSend(slug, input, actor, "APPROVE");
+export const rejectSend = (slug: string, input: RequestStockTransferActionDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => decideSend(slug, input, actor, "REJECT");
+
+// ─── Posting steps ───────────────────────────────────────────────────────────
+type Route = { entity: MovementEntityType; document_number: string; source_id: string; destination_id: string; transit_id: string };
+
+/** Locks the Warehouses of a step in sorted id order (level 3) and returns the ones the step needs. */
+async function lockRoute(tx: TransferClient, locked: LockedTransfer): Promise<{ route: Route; warehouses: Awaited<ReturnType<typeof lockWarehouses>> }> {
+    const transfer = await tx.stockTransfer.findUniqueOrThrow({ where: { id: locked.id }, select: { document_number: true } });
+    const transitId = await systemWarehouseId(tx);
+    const warehouses = await lockWarehouses(tx, [locked.source_warehouse_id, locked.destination_warehouse_id, transitId]);
+    return {
+        route: { entity: locked.entity_type, document_number: transfer.document_number, source_id: locked.source_warehouse_id, destination_id: locked.destination_warehouse_id, transit_id: transitId },
+        warehouses,
+    };
+}
+
+const warehouseOf = (warehouses: Awaited<ReturnType<typeof lockWarehouses>>, id: string) => {
+    const row = warehouses.get(id);
+    if (!row) throw transferInvalid("Gudang tidak ditemukan");
+    return row;
+};
+
+/** The status after a step that changed the counters: COMPLETED when nothing is open or waiting (BR18). */
+async function statusAfterCounters(tx: TransferClient, transferId: string): Promise<StockTransferStatus> {
+    return (await isClosed(tx, transferId)) ? "COMPLETED" : "IN_TRANSIT";
+}
+
+/** Posts the prepared quantity: source falls, Dalam Perjalanan rises, in one posting (BR10, BR11). */
+export const send = async (slug: string, input: RequestStockTransferActionDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => {
+    const idempotency = transferIdempotency("SEND", actor, input.idempotency_key, { slug, expected_version: input.expected_version ?? null });
+    return withTransfer(slug, actor, idempotency, async (tx, locked, who) => {
+        assertStatus(locked, ["READY_TO_SEND"], "Transfer belum siap dikirim");
+        assertVersion(locked, input.expected_version);
+        const { route, warehouses } = await lockRoute(tx, locked);
+        assertWarehousesUsable(route.entity, warehouseOf(warehouses, route.source_id), warehouseOf(warehouses, route.destination_id));
+        const lines = await loadLines(tx, locked.id);
+        const moves = lines.map((line) => ({ line, qty: line.prepared_qty, from: route.source_id, to: route.transit_id }));
+        if (!moves.some((move) => move.qty.greaterThan(0))) throw quantityInvalid("Belum ada qty yang disiapkan untuk dikirim");
+        const group = await postMoves(tx, route.entity, moves, { actor: actor.email, reason: `Transfer ${route.document_number}: kirim` });
+        await markSent(tx, locked.id);
+        await transition(tx, locked, ["READY_TO_SEND"], "IN_TRANSIT", { send_posting_group_id: group, sent_by_id: actor.id, sent_by: actor.email, sent_at: new Date() });
+        await writeEvent(tx, { transfer_id: locked.id, action: "SEND", status_before: "READY_TO_SEND", status_after: "IN_TRANSIT", actor: who, idempotency });
+    });
+};
+
+// ─── Receipt check (BR12–BR14, A14) ──────────────────────────────────────────
+/** Saves a receipt check. Switch on: the quantity waits. Switch off: it posts at once (AC19). */
+export const saveReceipt = async (slug: string, input: RequestStockTransferReceiptDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => {
+    const idempotency = transferIdempotency("RECEIPT_SAVE", actor, input.idempotency_key, { slug, expected_version: input.expected_version, items: input.items.map((item) => ({ ...item })) });
+    return withTransfer(slug, actor, idempotency, async (tx, locked, who) => {
+        assertStatus(locked, ["IN_TRANSIT"], "Penerimaan hanya untuk transfer yang sedang dalam perjalanan");
+        assertVersion(locked, input.expected_version);
+        if (await tx.stockTransferReceipt.findFirst({ where: { transfer_id: locked.id, status: "PENDING_APPROVAL" }, select: { id: true } })) throw pendingExists();
+        assertLineInputs(locked.entity_type, input.items.map((item) => ({ line_id: item.line_id, qty: item.qty })));
+        const lines = await loadLines(tx, locked.id);
+        const received = input.items.filter((item) => item.qty > 0).map((item) => ({ line: lineOf(lines, item.line_id), qty: dec(item.qty) }));
+        for (const { line, qty } of received) if (qty.greaterThan(freeQty(line))) throw quantityInvalid("Qty diterima melebihi selisih yang masih bebas");
+        if (received.length === 0) throw quantityInvalid("Qty diterima harus lebih dari 0");
+
+        const policy = await readPolicySwitches(tx);
+        const sequence = ((await tx.stockTransferReceipt.aggregate({ where: { transfer_id: locked.id }, _max: { sequence: true } }))._max.sequence ?? 0) + 1;
+        const lineQty = received.map(({ line, qty }) => ({ line_id: line.id, qty }));
+        if (policy.receive) {
+            await insertReceipt(tx, { transfer_id: locked.id, sequence, approval_required: true, actor: who, posting_group_id: null, lines: lineQty });
+            await bumpCounters(tx, lineQty.map((row) => ({ line_id: row.line_id, pending: row.qty })));
+        } else {
+            const { route, warehouses } = await lockRoute(tx, locked);
+            assertWarehouseUsable(route.entity, warehouseOf(warehouses, route.destination_id));
+            const group = await postMoves(tx, route.entity, received.map(({ line, qty }) => ({ line, qty, from: route.transit_id, to: route.destination_id })), { actor: actor.email, reason: `Transfer ${route.document_number}: terima` });
+            await insertReceipt(tx, { transfer_id: locked.id, sequence, approval_required: false, actor: who, posting_group_id: group, lines: lineQty });
+            await bumpCounters(tx, lineQty.map((row) => ({ line_id: row.line_id, received: row.qty })));
+        }
+        const next = await statusAfterCounters(tx, locked.id);
+        await transition(tx, locked, ["IN_TRANSIT"], next);
+        await writeEvent(tx, { transfer_id: locked.id, action: "RECEIPT_SAVE", status_before: "IN_TRANSIT", status_after: next, actor: who, idempotency });
+    }, { policy: "shared" });
+};
+
+async function waitingReceipt(tx: TransferClient, transferId: string, receiptId: string) {
+    const receipt = await tx.stockTransferReceipt.findFirst({ where: { id: receiptId, transfer_id: transferId }, include: { items: true } });
+    if (!receipt) throw transferNotFound();
+    if (receipt.status !== "PENDING_APPROVAL") throw stateInvalid("Pemeriksaan penerimaan tidak sedang menunggu persetujuan");
+    return receipt;
+}
+
+async function decideReceiptStep(slug: string, receiptId: string, input: RequestStockTransferActionDTO, actor: TransferActor, decision: "APPROVE" | "REJECT"): Promise<ResponseStockTransferDTO> {
+    const reason = input.reason?.trim();
+    if (decision === "REJECT" && !reason) throw reasonRequired();
+    const action = decision === "APPROVE" ? "RECEIPT_APPROVE" : "RECEIPT_REJECT";
+    const idempotency = transferIdempotency(action, actor, input.idempotency_key, { slug, receipt: receiptId, expected_version: input.expected_version ?? null, reason: decision === "REJECT" ? reason ?? null : null });
+    return withTransfer(slug, actor, idempotency, async (tx, locked, who) => {
+        assertStatus(locked, ["IN_TRANSIT"], "Transfer tidak sedang dalam perjalanan");
+        assertVersion(locked, input.expected_version);
+        const receipt = await waitingReceipt(tx, locked.id, receiptId);
+        if (receipt.checked_by_id === actor.id) throw actorInvalid("Pemeriksa penerimaan tidak dapat memutuskan pemeriksaannya sendiri");
+        const lines = await loadLines(tx, locked.id);
+        const quantities = receipt.items.map((item) => ({ line: lineOf(lines, item.transfer_item_id), qty: item.qty }));
+        const decided = { decided_by_id: actor.id, decided_by: actor.email, decided_at: new Date() };
+        if (decision === "APPROVE") {
+            const { route, warehouses } = await lockRoute(tx, locked);
+            assertWarehouseUsable(route.entity, warehouseOf(warehouses, route.destination_id));
+            const group = await postMoves(tx, route.entity, quantities.map(({ line, qty }) => ({ line, qty, from: route.transit_id, to: route.destination_id })), { actor: actor.email, reason: `Transfer ${route.document_number}: terima` });
+            await decideReceipt(tx, receipt.id, { ...decided, status: "ACCEPTED", posting_group_id: group });
+            await bumpCounters(tx, quantities.map(({ line, qty }) => ({ line_id: line.id, pending: qty.negated(), received: qty })));
+        } else {
+            await decideReceipt(tx, receipt.id, { ...decided, status: "REJECTED", reject_reason: reason });
+            await bumpCounters(tx, quantities.map(({ line, qty }) => ({ line_id: line.id, pending: qty.negated() })));
+        }
+        const next = await statusAfterCounters(tx, locked.id);
+        await transition(tx, locked, ["IN_TRANSIT"], next);
+        await writeEvent(tx, { transfer_id: locked.id, action, status_before: "IN_TRANSIT", status_after: next, reason: decision === "REJECT" ? reason : null, actor: who, idempotency });
+    });
+}
+
+/** BR13, BR14: the destination rises at the approval; the checker cannot decide. */
+export const approveReceipt = (slug: string, receiptId: string, input: RequestStockTransferActionDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => decideReceiptStep(slug, receiptId, input, actor, "APPROVE");
+export const rejectReceipt = (slug: string, receiptId: string, input: RequestStockTransferActionDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => decideReceiptStep(slug, receiptId, input, actor, "REJECT");
+
+// ─── Return and loss (BR15–BR17) ─────────────────────────────────────────────
+/** Records a return or a loss within the free difference (AC36). Nothing is posted yet. */
+export const recordResolution = async (slug: string, input: RequestStockTransferResolutionDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => {
+    const reason = input.reason.trim();
+    if (!reason) throw reasonRequired();
+    const idempotency = transferIdempotency("RESOLUTION_RECORD", actor, input.idempotency_key, { slug, line_id: input.line_id, kind: input.kind, qty: input.qty, reason, expected_version: input.expected_version });
+    return withTransfer(slug, actor, idempotency, async (tx, locked, who) => {
+        assertStatus(locked, ["IN_TRANSIT"], "Selisih hanya dapat diselesaikan saat transfer dalam perjalanan");
+        assertVersion(locked, input.expected_version);
+        assertLineInputs(locked.entity_type, [{ line_id: input.line_id, qty: input.qty }]);
+        if (input.qty <= 0) throw quantityInvalid("Qty harus lebih dari 0");
+        const line = lineOf(await loadLines(tx, locked.id), input.line_id);
+        if (dec(input.qty).greaterThan(freeQty(line))) throw quantityInvalid("Qty melebihi selisih yang masih bebas");
+        await insertResolution(tx, { transfer_id: locked.id, line_id: line.id, kind: input.kind, qty: input.qty, reason, actor: who });
+        await bumpCounters(tx, [{ line_id: line.id, pending: dec(input.qty) }]);
+        await transition(tx, locked, ["IN_TRANSIT"], "IN_TRANSIT");
+        await writeEvent(tx, { transfer_id: locked.id, action: "RESOLUTION_RECORD", status_before: "IN_TRANSIT", status_after: "IN_TRANSIT", reason, actor: who, idempotency });
+    });
+};
+
+async function waitingResolution(tx: TransferClient, transferId: string, resolutionId: string, kind: "RETURN" | "LOSS" | null) {
+    const resolution = await tx.stockTransferResolution.findFirst({ where: { id: resolutionId, transfer_id: transferId } });
+    if (!resolution) throw transferNotFound();
+    if (resolution.status !== "PENDING" || (kind !== null && resolution.kind !== kind)) throw stateInvalid("Penyelesaian selisih tidak dapat diputuskan dengan cara ini");
+    return resolution;
+}
+
+type ResolutionStep = "RETURN_CONFIRM" | "LOSS_APPROVE" | "LOSS_REJECT" | "RESOLUTION_CANCEL";
+
+async function decideResolutionStep(slug: string, resolutionId: string, input: RequestStockTransferActionDTO, actor: TransferActor, step: ResolutionStep): Promise<ResponseStockTransferDTO> {
+    const reason = input.reason?.trim();
+    if (step === "LOSS_REJECT" && !reason) throw reasonRequired();
+    const idempotency = transferIdempotency(step, actor, input.idempotency_key, { slug, resolution: resolutionId, expected_version: input.expected_version ?? null, reason: step === "LOSS_REJECT" ? reason ?? null : null });
+    return withTransfer(slug, actor, idempotency, async (tx, locked, who) => {
+        assertStatus(locked, ["IN_TRANSIT"], "Transfer tidak sedang dalam perjalanan");
+        assertVersion(locked, input.expected_version);
+        const resolution = await waitingResolution(tx, locked.id, resolutionId, step === "RETURN_CONFIRM" ? "RETURN" : step === "RESOLUTION_CANCEL" ? null : "LOSS");
+        const line = lineOf(await loadLines(tx, locked.id), resolution.transfer_item_id);
+        if (step === "LOSS_APPROVE" || step === "LOSS_REJECT") {
+            // BR17: the recorder and every receipt checker of this transfer are barred; a system position too.
+            if (resolution.recorded_by_id === actor.id || (await receiptCheckerIds(tx, locked.id)).has(actor.id)) {
+                throw actorInvalid("Pencatat kehilangan dan pemeriksa penerimaan tidak dapat memutuskan kehilangan ini");
+            }
+        }
+        const decided = { decided_by_id: actor.id, decided_by: actor.email, decided_at: new Date() };
+        if (step === "RETURN_CONFIRM" || step === "LOSS_APPROVE") {
+            const { route, warehouses } = await lockRoute(tx, locked);
+            if (step === "RETURN_CONFIRM") assertWarehouseUsable(route.entity, warehouseOf(warehouses, route.source_id));
+            const move = { line, qty: resolution.qty, from: route.transit_id, to: step === "RETURN_CONFIRM" ? route.source_id : null };
+            const label = step === "RETURN_CONFIRM" ? "retur" : `selisih hilang (${resolution.reason})`;
+            const group = await postMoves(tx, route.entity, [move], { actor: actor.email, reason: `Transfer ${route.document_number}: ${label}` });
+            await decideResolution(tx, resolution.id, { ...decided, status: "DONE", posting_group_id: group });
+            await bumpCounters(tx, [step === "RETURN_CONFIRM"
+                ? { line_id: line.id, pending: resolution.qty.negated(), returned: resolution.qty }
+                : { line_id: line.id, pending: resolution.qty.negated(), lost: resolution.qty }]);
+        } else {
+            const data = step === "LOSS_REJECT" ? { ...decided, status: "REJECTED" as const, reject_reason: reason } : { status: "CANCELLED" as const };
+            await decideResolution(tx, resolution.id, data);
+            await bumpCounters(tx, [{ line_id: line.id, pending: resolution.qty.negated() }]);
+        }
+        const next = await statusAfterCounters(tx, locked.id);
+        await transition(tx, locked, ["IN_TRANSIT"], next);
+        await writeEvent(tx, { transfer_id: locked.id, action: step, status_before: "IN_TRANSIT", status_after: next, reason: step === "LOSS_REJECT" ? reason : null, actor: who, idempotency });
+    });
+}
+
+/** BR16: a return counts when the source Warehouse confirms it. */
+export const confirmReturn = (slug: string, id: string, input: RequestStockTransferActionDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => decideResolutionStep(slug, id, input, actor, "RETURN_CONFIRM");
+/** BR17: an approved loss lowers the stock in transit. */
+export const approveLoss = (slug: string, id: string, input: RequestStockTransferActionDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => decideResolutionStep(slug, id, input, actor, "LOSS_APPROVE");
+export const rejectLoss = (slug: string, id: string, input: RequestStockTransferActionDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => decideResolutionStep(slug, id, input, actor, "LOSS_REJECT");
+/** The receiver cancels a waiting return or loss; no stock changes. */
+export const cancelResolution = (slug: string, id: string, input: RequestStockTransferActionDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => decideResolutionStep(slug, id, input, actor, "RESOLUTION_CANCEL");

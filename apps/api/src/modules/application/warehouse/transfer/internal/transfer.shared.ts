@@ -11,7 +11,7 @@ import type {
 import { BadRequestError, ConflictError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import { jakartaToday } from "../../../../../lib/outlet-safety-stock.js";
 import { hashRequest } from "../../../../../lib/idempotency.js";
-import { lockStockWarehouse } from "../../../../../lib/stock-ledger.js";
+import { lockStockWarehouse, postStockEntries, type StockPostingEntry } from "../../../../../lib/stock-ledger.js";
 import type { RequestUser } from "../../../../../types/index.js";
 
 // Shared helpers of the warehouse transfer services. Helpers take the caller's transaction client;
@@ -186,16 +186,20 @@ export async function lockWarehouses(tx: TransferClient, ids: readonly string[])
     return new Map(rows.map((row) => [row.id, row]));
 }
 
-/** BR2, BR3: the Warehouses differ, are live, have the STANDARD role, and hold the type of the entity. */
+/** BR3: the Warehouse is live, has the STANDARD role, and holds the type of the entity. */
+export function assertWarehouseUsable(entity: MovementEntityType, warehouse: WarehouseCheck): void {
+    if (warehouse.deleted_at !== null) throw transferInvalid(`Gudang ${warehouse.name} sudah diarsipkan`);
+    if (warehouse.stock_role !== "STANDARD") throw transferInvalid(`Gudang ${warehouse.name} tidak berperan STANDARD`);
+    if (!warehouse.type.includes(REQUIRED_TYPE[entity])) {
+        throw transferInvalid(`Gudang ${warehouse.name} tidak bertipe ${REQUIRED_TYPE[entity]}`);
+    }
+}
+
+/** BR2, BR3: the Warehouses differ and both are usable. */
 export function assertWarehousesUsable(entity: MovementEntityType, source: WarehouseCheck, destination: WarehouseCheck): void {
     if (source.id === destination.id) throw transferInvalid("Gudang asal dan tujuan harus berbeda");
-    for (const warehouse of [source, destination]) {
-        if (warehouse.deleted_at !== null) throw transferInvalid(`Gudang ${warehouse.name} sudah diarsipkan`);
-        if (warehouse.stock_role !== "STANDARD") throw transferInvalid(`Gudang ${warehouse.name} tidak berperan STANDARD`);
-        if (!warehouse.type.includes(REQUIRED_TYPE[entity])) {
-            throw transferInvalid(`Gudang ${warehouse.name} tidak bertipe ${REQUIRED_TYPE[entity]}`);
-        }
-    }
+    assertWarehouseUsable(entity, source);
+    assertWarehouseUsable(entity, destination);
 }
 
 // ─── Status groups (api.md → List query) ─────────────────────────────────────
@@ -377,4 +381,158 @@ export async function takeSharedPolicyLock(tx: TransferClient): Promise<void> {
 export async function readPolicySwitches(tx: TransferClient): Promise<{ send: boolean; receive: boolean; revision: number }> {
     const row = await tx.stockTransferApprovalPolicy.findUniqueOrThrow({ where: { id: STOCK_TRANSFER_POLICY_ID } });
     return { send: row.send_approval_enabled, receive: row.receive_approval_enabled, revision: row.revision };
+}
+
+// ─── Lines, counters, and postings ───────────────────────────────────────────
+export type LineRow = Prisma.StockTransferItemGetPayload<object>;
+
+export const loadLines = (tx: TransferClient, transferId: string): Promise<LineRow[]> =>
+    tx.stockTransferItem.findMany({ where: { transfer_id: transferId }, orderBy: [{ created_at: "asc" }, { id: "asc" }] });
+
+/** The line of this transfer by id, or a 400 (a foreign or unknown line id). */
+export function lineOf(lines: readonly LineRow[], lineId: string): LineRow {
+    const line = lines.find((row) => row.id === lineId);
+    if (!line) throw transferInvalid("Baris tidak ditemukan pada transfer ini");
+    return line;
+}
+
+/** A line id appears once per request; FG quantities are whole numbers (A2). */
+export function assertLineInputs(entity: MovementEntityType, entries: readonly { line_id: string; qty: number }[]): void {
+    if (new Set(entries.map((entry) => entry.line_id)).size !== entries.length) throw transferInvalid("Baris tidak boleh duplikat");
+    if (entity === "FG" && entries.some((entry) => !Number.isInteger(entry.qty))) throw quantityInvalid("Qty FG harus bilangan bulat");
+}
+
+/** Sets the prepared quantity of several lines in one statement (D09). The CHECKs bound it by the request. */
+export async function savePrepared(tx: TransferClient, rows: readonly { line_id: string; qty: number }[]): Promise<void> {
+    if (rows.length === 0) return;
+    const values = rows.map((row) => Prisma.sql`(${row.line_id}::uuid, ${dec(row.qty).toFixed(2)}::numeric)`);
+    await tx.$executeRaw`
+        UPDATE stock_transfer_items AS item
+        SET prepared_qty = changed.qty, updated_at = NOW() AT TIME ZONE 'UTC'
+        FROM (VALUES ${Prisma.join(values)}) AS changed(id, qty)
+        WHERE item.id = changed.id
+    `;
+}
+
+export async function preparedTotal(tx: TransferClient, transferId: string): Promise<Prisma.Decimal> {
+    const sum = await tx.stockTransferItem.aggregate({ where: { transfer_id: transferId }, _sum: { prepared_qty: true } });
+    return sum._sum.prepared_qty ?? dec(0);
+}
+
+/** The send sets every sent quantity to the prepared quantity, in one statement. */
+export async function markSent(tx: TransferClient, transferId: string): Promise<void> {
+    await tx.$executeRaw`
+        UPDATE stock_transfer_items SET sent_qty = prepared_qty, updated_at = NOW() AT TIME ZONE 'UTC'
+        WHERE transfer_id = ${transferId}::uuid
+    `;
+}
+
+export type CounterDelta = { line_id: string; pending?: Prisma.Decimal; received?: Prisma.Decimal; returned?: Prisma.Decimal; lost?: Prisma.Decimal };
+
+/**
+ * Adds signed deltas to the counters of several lines in one atomic statement (D08, D09). The outcome CHECK
+ * (received + returned + lost + pending ≤ sent) is the database backstop of the service guards (D13).
+ */
+export async function bumpCounters(tx: TransferClient, deltas: readonly CounterDelta[]): Promise<void> {
+    if (deltas.length === 0) return;
+    const num = (value: Prisma.Decimal | undefined) => (value ?? dec(0)).toFixed(2);
+    const values = deltas.map((delta) =>
+        Prisma.sql`(${delta.line_id}::uuid, ${num(delta.pending)}::numeric, ${num(delta.received)}::numeric, ${num(delta.returned)}::numeric, ${num(delta.lost)}::numeric)`);
+    await tx.$executeRaw`
+        UPDATE stock_transfer_items AS item
+        SET pending_qty = item.pending_qty + changed.pending, received_qty = item.received_qty + changed.received,
+            returned_qty = item.returned_qty + changed.returned, lost_qty = item.lost_qty + changed.lost,
+            updated_at = NOW() AT TIME ZONE 'UTC'
+        FROM (VALUES ${Prisma.join(values)}) AS changed(id, pending, received, returned, lost)
+        WHERE item.id = changed.id
+    `;
+}
+
+/** BR18: every line has an open difference of 0 and nothing waits. Call it after the counters changed. */
+export async function isClosed(tx: TransferClient, transferId: string): Promise<boolean> {
+    const open = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM stock_transfer_items
+        WHERE transfer_id = ${transferId}::uuid
+          AND (sent_qty - received_qty - returned_qty - lost_qty <> 0 OR pending_qty <> 0)
+        LIMIT 1
+    `;
+    return open.length === 0;
+}
+
+export async function systemWarehouseId(tx: TransferClient): Promise<string> {
+    const row = await tx.warehouse.findFirstOrThrow({ where: { stock_role: "IN_TRANSIT" }, select: { id: true } });
+    return row.id;
+}
+
+export type StockMove = { line: LineRow; qty: Prisma.Decimal; from: string | null; to: string | null };
+
+/** One posting group for the moves of one step: `from` loses the quantity, `to` gains it (BR10, BR14, BR16, BR17). */
+export async function postMoves(tx: TransferClient, entity: MovementEntityType, moves: readonly StockMove[], context: { actor: string; reason: string }): Promise<string> {
+    const { period } = serverPeriod();
+    const entries: StockPostingEntry[] = moves.filter((move) => move.qty.greaterThan(0)).flatMap((move) => {
+        const entityId = entity === "RM" ? move.line.rm_id : move.line.fg_id;
+        if (!entityId) throw transferInvalid("Baris tidak punya item");
+        const base = { entity_type: entity, entity_id: entityId, stock_condition: move.line.stock_condition, period_month: period } as const;
+        return [
+            ...(move.from ? [{ ...base, location_id: move.from, delta: move.qty.negated() }] : []),
+            ...(move.to ? [{ ...base, location_id: move.to, delta: move.qty }] : []),
+        ];
+    });
+    if (entries.length === 0) throw quantityInvalid("Tidak ada kuantitas untuk diposting");
+    const postingGroupId = crypto.randomUUID();
+    await postStockEntries(tx, entries, { posting_group_id: postingGroupId, actor: context.actor, reason: context.reason.slice(0, 255) });
+    return postingGroupId;
+}
+
+/** The accounts that prepared or requested the send of this transfer, at any time (BR6, A15). */
+export async function preparerIds(tx: TransferClient, transferId: string): Promise<Set<string>> {
+    const events = await tx.stockTransferEvent.findMany({
+        where: { transfer_id: transferId, action: { in: ["PREPARE", "REQUEST_SEND"] } },
+        select: { actor_id: true },
+    });
+    return new Set(events.map((event) => event.actor_id));
+}
+
+/** The accounts that entered a receipt check of this transfer (BR17). */
+export async function receiptCheckerIds(tx: TransferClient, transferId: string): Promise<Set<string>> {
+    const receipts = await tx.stockTransferReceipt.findMany({ where: { transfer_id: transferId }, select: { checked_by_id: true } });
+    return new Set(receipts.map((receipt) => receipt.checked_by_id));
+}
+
+// ─── Writes of receipts and outcomes (single statements, guarded by status) ──
+export async function insertReceipt(tx: TransferClient, input: {
+    transfer_id: string; sequence: number; approval_required: boolean; actor: ResolvedActor; posting_group_id: string | null;
+    lines: readonly { line_id: string; qty: Prisma.Decimal }[];
+}): Promise<void> {
+    await tx.stockTransferReceipt.create({
+        data: {
+            transfer_id: input.transfer_id, sequence: input.sequence, approval_required: input.approval_required,
+            status: input.approval_required ? "PENDING_APPROVAL" : "ACCEPTED",
+            checked_by_id: input.actor.id, checked_by: input.actor.email, posting_group_id: input.posting_group_id,
+            items: { create: input.lines.map((line) => ({ transfer_item_id: line.line_id, qty: line.qty })) },
+        },
+    });
+}
+
+/** Decides a waiting receipt in one conditional write; a count of 0 means it is no longer waiting. */
+export async function decideReceipt(tx: TransferClient, receiptId: string, data: Prisma.StockTransferReceiptUncheckedUpdateManyInput): Promise<void> {
+    const updated = await tx.stockTransferReceipt.updateMany({ where: { id: receiptId, status: "PENDING_APPROVAL" }, data });
+    if (updated.count !== 1) throw stateInvalid("Pemeriksaan penerimaan sudah diputuskan");
+}
+
+export async function insertResolution(tx: TransferClient, input: {
+    transfer_id: string; line_id: string; kind: "RETURN" | "LOSS"; qty: number; reason: string; actor: ResolvedActor;
+}): Promise<void> {
+    await tx.stockTransferResolution.create({
+        data: {
+            transfer_id: input.transfer_id, transfer_item_id: input.line_id, kind: input.kind, qty: input.qty, reason: input.reason,
+            recorded_by_id: input.actor.id, recorded_by: input.actor.email,
+        },
+    });
+}
+
+/** Decides a waiting outcome in one conditional write. */
+export async function decideResolution(tx: TransferClient, resolutionId: string, data: Prisma.StockTransferResolutionUncheckedUpdateManyInput): Promise<void> {
+    const updated = await tx.stockTransferResolution.updateMany({ where: { id: resolutionId, status: "PENDING" }, data });
+    if (updated.count !== 1) throw stateInvalid("Penyelesaian selisih sudah diputuskan");
 }
