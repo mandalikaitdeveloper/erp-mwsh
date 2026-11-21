@@ -9,15 +9,19 @@ import {
 import createStockRoute from "./stock/stock.route.js";
 import type { RequestUser } from "../../../types/index.js";
 
+// Master actions (BR6, BR7): the action key plus the static `warehouse:read`, never a scoped read key.
+// A Warehouse key never opens them, so the clean action needs no scope filter (AB8).
 const warehouseRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 // Specific paths — MUST come before /:slug
 warehouseRoute.delete("/clean",
+    requirePerm("warehouse:read"),
     requirePerm("warehouse:delete"),
     cleanHandler,
 );
 
 warehouseRoute.patch("/restore/:slug",
+    requirePerm("warehouse:read"),
     requirePerm("warehouse:restore"),
     validate("param", ParamWarehouseSchema),
     restoreHandler,
@@ -34,6 +38,7 @@ warehouseRoute.get("/",
 );
 
 warehouseRoute.post("/",
+    requirePerm("warehouse:read"),
     requirePerm("warehouse:create"),
     validate("json", RequestWarehouseSchema),
     createHandler,
@@ -41,6 +46,7 @@ warehouseRoute.post("/",
 
 // Resource routes — /:slug last
 warehouseRoute.put("/:slug",
+    requirePerm("warehouse:read"),
     requirePerm("warehouse:update"),
     validate("param", ParamWarehouseSchema),
     validate("json", RequestWarehouseSchema.partial()),
@@ -54,6 +60,7 @@ warehouseRoute.get("/:slug",
 );
 
 warehouseRoute.delete("/:slug",
+    requirePerm("warehouse:read"),
     requirePerm("warehouse:delete"),
     validate("param", ParamWarehouseSchema),
     softDeleteHandler,
