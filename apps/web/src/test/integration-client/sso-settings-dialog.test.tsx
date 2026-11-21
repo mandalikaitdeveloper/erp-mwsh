@@ -118,6 +118,18 @@ describe("SsoSettingsDialog", () => {
         expect(screen.getByText("Dibuat otomatis: sso:drp:access")).toBeTruthy();
     });
 
+    test("a reserved code without a key shows the reserved note, not the generated key (QA Q2, BR23)", () => {
+        setup(vi.fn(), { ...client, code: "purchase", sso_enabled: false, sso_access_permission: null });
+        expect(screen.getByText("Kode client purchase dipakai modul ERP. Buat client dengan kode lain untuk SSO.")).toBeTruthy();
+        expect(screen.queryByText(/Dibuat otomatis/)).toBeNull();
+    });
+
+    test("a free code without a key still shows the generated key (QA Q2)", () => {
+        setup(vi.fn(), { ...client, code: "ecommerce", sso_enabled: false, sso_access_permission: null });
+        expect(screen.getByText("Dibuat otomatis: sso:ecommerce:access")).toBeTruthy();
+        expect(screen.queryByText(/dipakai modul ERP/)).toBeNull();
+    });
+
     test("a code that a static ERP key uses shows the BR23 message at the SSO checkbox (AC37)", async () => {
         const message = "Kode client purchase dipakai modul ERP. Buat client dengan kode lain untuk SSO.";
         updateSsoMock.mockRejectedValue(new ApiClientError(422, "Validation error", {
