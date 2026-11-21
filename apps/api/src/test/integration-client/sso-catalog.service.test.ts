@@ -197,8 +197,8 @@ describe("the stored catalog cap (AC56, BR25, S22)", () => {
             expect(error).toMatchObject({ statusCode: 422, code: "VALIDATION_ERROR" });
             expect(error?.details[0]?.message).toContain(String(service.MAX_STORED_SSO_CATALOG_ROWS));
             const listed = error?.details.filter((detail) => detail.key !== null) ?? [];
-            expect(listed).toHaveLength(50);
-            expect(error?.details.at(-1)?.message).toContain("990");
+            expect(listed.map((detail) => detail.key)).toEqual(stored(990, 200).map((row) => row.key));
+            expect(error?.details).toHaveLength(1 + 990);
         }
         expect(await catalogKeys(client.code)).toHaveLength(990);
         expect((await service.getSsoCatalog(client.code)).catalog_version).toBe(0);
