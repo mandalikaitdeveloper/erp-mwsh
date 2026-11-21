@@ -23,15 +23,16 @@ stateDiagram-v2
     CANCELLED --> [*]
 ```
 
-"Cycle actors" are the actors of the create, edit, and submit events since the last return to
-`DRAFT` (BR6). The guard reads them from `stock_transfer_events`.
+"Draft actors" are every actor of a create or edit event of the transfer, at any time, and the
+actor of its latest submit event (BR6). The guard reads them from `stock_transfer_events`. An
+actor who only rejected an earlier submission is not a draft actor.
 
 | Transition | Who | Guard | Side effects | Status |
 |---|---|---|---|---|
 | create, edit (DRAFT) | `warehouse:transfer:write` | BR1–BR4; both Warehouses locked `FOR SHARE` in sorted id order, then checked: not trashed, `STANDARD`, the type of the entity; edit needs `expected_version` | event row; activity log | planned |
 | DRAFT → PENDING_SEND_APPROVAL or PACKING_LIST | `warehouse:transfer:write` | at least one line; shared policy lock, then the send switch is read once and stored on the transfer (BR7, BR21) | event row; activity log | planned |
-| PENDING_SEND_APPROVAL → PACKING_LIST | `warehouse:transfer:approve-send` | the actor is not a cycle actor (BR6); a system position does not pass | event row; activity log | planned |
-| PENDING_SEND_APPROVAL → DRAFT | `warehouse:transfer:approve-send` | reason required; the same actor rule | event row; activity log; a new cycle starts | planned |
+| PENDING_SEND_APPROVAL → PACKING_LIST | `warehouse:transfer:approve-send` | the actor is not a draft actor (BR6); a system position does not pass | event row; activity log | planned |
+| PENDING_SEND_APPROVAL → DRAFT | `warehouse:transfer:approve-send` | reason required; the same actor rule | event row; activity log | planned |
 | PACKING_LIST or PREPARED → PREPARED | `warehouse:transfer:prepare` | 0 ≤ prepared ≤ requested per line (BR9) | event row; activity log | planned |
 | PREPARED → IN_TRANSIT | `warehouse:transfer:send` | prepared total > 0; both Warehouses not trashed, `STANDARD`, with the type of the entity; source stock covers each line (BR10, BR11) | one posting: source −qty, system Warehouse +qty; `sent_qty` set; event row; activity log | planned |
 | any state before IN_TRANSIT → CANCELLED | `warehouse:transfer:write` | reason required | event row; activity log; no stock change | planned |
@@ -129,7 +130,7 @@ sequenceDiagram
 
 | Name | Trigger | Detail | Status |
 |---|---|---|---|
-| Month carry of the system Warehouse (BR27) | BullMQ repeatable job, daily at 00:05 `Asia/Jakarta`, fixed `jobId`, queue named in `QUEUES` (J07, J09) | For each item and condition whose latest balance at the system Warehouse is above 0 and that has no row in the current month: insert the row of the current month with `qty` and `qty_before` equal to that balance, in one batched statement with `ON CONFLICT DO NOTHING` (D09, J03). No stock movement, like the stock import of an unchanged balance (`docs/modules/inventory/rm-stock/README.md` BR6). A Redis `SET NX` lock guards the run. The daily schedule repeats a missed run. A posting in the new month before the run opens the month through the ledger carry, and the job then skips that row | planned |
+| Month carry of the system Warehouse (BR27) | BullMQ repeatable job, daily at 00:05 `Asia/Jakarta`, fixed `jobId`, queue named in `QUEUES` (J07, J09) | Two passes, one for `rm_stocks` and one for `fg_stocks`. Each pass works in chunks of at most 500 items, one transaction per chunk (C05, D03). In a chunk: lock the item parent rows `FOR UPDATE` in sorted id order (level 3 of `apps/api/src/lib/stock-ledger.ts:53-65`); then, per item and condition, read the latest row of the system Warehouse with `period_month` before the current month; keep it only when its `qty` is above 0 and no row of the current month exists; insert the kept rows in one statement with `qty` and `qty_before` equal to that balance and `ON CONFLICT DO NOTHING` (D09, J03). The parent lock is the lock of `postStockEntries`, so a posting and the carry never both write the month row of one item, and the carry never reads a balance that a posting in flight changes. An item whose latest earlier balance is 0 gets no row. No stock movement is written, like the stock import of an unchanged balance (`docs/modules/inventory/rm-stock/README.md` BR6). A Redis `SET NX` lock guards the run. The daily schedule repeats a missed run | planned |
 | `postStockEntries` (`apps/api/src/lib/stock-ledger.ts:240`) | send, accepted receipt, confirmed return, approved loss | New caller; the function does not change | planned |
 | Document number issuer | create | `StockDocumentSequence` with the type `TRF` and the Jakarta month (A3). The transfer has its own issuer in its service. The FG reject service keeps its private issuer (`inventory/fg/stock/reject/reject.service.ts:124-137`), because the `inventory` module stays as it is (user, 2026-11-21). Follow-up: one shared issuer in `apps/api/src/lib/` when `inventory` is next changed | planned |
 | Warehouse guards | Warehouse soft delete, update, clean | `warehouse.service.ts` refuses an archive, a role change, and a type change that an open transfer needs, and a trash clean while any transfer names the Warehouse (A9). Both are in the `warehouse` module | planned |

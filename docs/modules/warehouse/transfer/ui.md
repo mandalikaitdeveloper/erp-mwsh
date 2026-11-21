@@ -40,7 +40,7 @@ flowchart LR
 | `/warehouse/$slug` (existing; new section) | Transfers of one Warehouse | `warehouse:transfer:read` | create (`warehouse:transfer:write`) | planned |
 | `/warehouse/transfer` | List of all transfers | `warehouse:transfer:read` | create (`warehouse:transfer:write`) | planned |
 | `/warehouse/transfer/new`, `/warehouse/transfer/$slug/edit` | Create and edit a draft | `warehouse:transfer:write` (the reads of this screen accept it, `api.md`) | save, submit (`warehouse:transfer:write`) | planned |
-| `/warehouse/transfer/$slug` | Detail and decisions | `warehouse:transfer:read` | see Elements | planned |
+| `/warehouse/transfer/$slug` | Detail and decisions | any transfer key (`api.md`) | see Elements | planned |
 | `/warehouse/transfer/$slug/prepare` | Prepared quantity per line | `warehouse:transfer:prepare` | save (`warehouse:transfer:prepare`) | planned |
 | `/warehouse/transfer/$slug/receive` | Receipt check per line | `warehouse:transfer:receive` | save (`warehouse:transfer:receive`) | planned |
 | `/system-settings` (existing; new card) | Approval switches | `system:settings:manage` (the existing route guard) | change (`system:settings:manage`) | planned |
@@ -86,7 +86,7 @@ Nomor | Jenis | Gudang asal | Gudang tujuan | Status | Selisih terbuka | Tanggal
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Table row | `document_number`, `entity_type`, source and destination Warehouse names, `status`, open difference flag, `created_at` | open → `/warehouse/transfer/$slug` | `warehouse:transfer:read` | AC35 |
-| Tabs, search, filters | count per tab | filter → `GET /api/app/warehouse/transfer?status&search&entity_type&source_warehouse&destination_warehouse` | `warehouse:transfer:read` | AC35 |
+| Tabs, search, filters | count per tab | filter → `GET /api/app/warehouse/transfer?status_group&search&entity_type&source_warehouse&destination_warehouse` | `warehouse:transfer:read` | AC35 |
 | Warehouse filters | Warehouse `slug`, `name` | options → `GET /api/app/warehouse/transfer/warehouse-options` | `warehouse:transfer:read` | AC35 |
 | Buat Transfer Stok | – | → `/warehouse/transfer/new` | `warehouse:transfer:write` | AC26 |
 
@@ -128,8 +128,8 @@ Selisih: barang | Jenis | Jumlah | Alasan | Status | Aksi @table
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Header and key facts | `document_number`, `status`, Warehouses, `entity_type`, maker, step actors and times | read → `GET /api/app/warehouse/transfer/:slug` | `warehouse:transfer:read` | AC13 |
-| Barang table | item, `stock_condition`, `requested_qty`, `prepared_qty`, `sent_qty`, `received_qty`, `returned_qty`, `lost_qty`, open difference | – | `warehouse:transfer:read` | AC13, AC24 |
+| Header and key facts | `document_number`, `status`, Warehouses, `entity_type`, maker, step actors and times | read → `GET /api/app/warehouse/transfer/:slug` | any transfer key | AC13 |
+| Barang table | item, `stock_condition`, `requested_qty`, `prepared_qty`, `sent_qty`, `received_qty`, `returned_qty`, `lost_qty`, open difference, waiting quantity | – | any transfer key | AC13, AC24 |
 | Ubah (draft) | – | → `/warehouse/transfer/$slug/edit` | `warehouse:transfer:write` | AC11 |
 | Ajukan (draft) | – | `POST …/:slug/submit` | `warehouse:transfer:write` | AC8, AC10 |
 | Setujui, Tolak (waiting for the send approval) | reject reason | `POST …/:slug/approve`, `POST …/:slug/reject` | `warehouse:transfer:approve-send` | AC8, AC9, AC11 |
@@ -139,11 +139,11 @@ Selisih: barang | Jenis | Jumlah | Alasan | Status | Aksi @table
 | Catat Penerimaan (in transit) | – | → `/warehouse/transfer/$slug/receive` | `warehouse:transfer:receive` | AC16 |
 | Penerimaan rows: Setujui, Tolak | receipt number, checker, quantities, `status`, reject reason | `POST …/:slug/receipts/:receipt/approve`, `…/reject` | `warehouse:transfer:approve-receive` | AC17, AC18 |
 | Penerimaan rows: Cetak Bukti Penerimaan (accepted) | – | `GET …/:slug/print?kind=bukti-penerimaan&receipt` | `warehouse:transfer:read` | AC30 |
-| Selesaikan Selisih (open difference) | – | → Selisih dialog | `warehouse:transfer:receive` | AC21, AC22 |
+| Selesaikan Selisih (free difference above 0) | – | → Selisih dialog | `warehouse:transfer:receive` | AC21, AC22 |
 | Selisih rows: Konfirmasi Kembali | kind, quantity, reason, `status` | `POST …/:slug/resolutions/:id/confirm` | `warehouse:transfer:send` | AC21 |
 | Selisih rows: Setujui, Tolak (loss) | kind, quantity, reason, `status` | `POST …/:slug/resolutions/:id/approve`, `…/reject` | `warehouse:transfer:approve-loss` | AC22, AC23 |
 | Selisih rows: Batalkan (waiting) | – | `POST …/:slug/resolutions/:id/cancel` | `warehouse:transfer:receive` | AC36 |
-| Riwayat | action, actor, time, reason | – | `warehouse:transfer:read` | AC11 |
+| Riwayat | action, actor, time, reason | – | any transfer key | AC11 |
 | Cetak menu | Packing List, Surat Jalan Transfer, Berita Acara Selisih, each from its step (BR22) | `GET …/:slug/print?kind` | `warehouse:transfer:read` | AC29, AC30 |
 
 ### Prepare `/warehouse/transfer/$slug/prepare`
@@ -176,7 +176,7 @@ Batal @muted | Simpan Penerimaan @primary
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Line table | item, `stock_condition`, `sent_qty`, `received_qty`, open difference, input received quantity | read → `GET …/:slug` | `warehouse:transfer:receive` | AC16 |
+| Line table | item, `stock_condition`, `sent_qty`, `received_qty`, free difference ("Sisa"), input received quantity | read → `GET …/:slug` | `warehouse:transfer:receive` | AC16 |
 | Simpan Penerimaan | – | `POST …/:slug/receipts` | `warehouse:transfer:receive` | AC16, AC19, AC20 |
 
 ### Selisih dialog
@@ -193,7 +193,7 @@ Batal @muted | Simpan @primary
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Form | line with its open difference, kind, quantity, reason | `POST …/:slug/resolutions` | `warehouse:transfer:receive` | AC21–AC23 |
+| Form | line with its free difference, kind, quantity, reason | `POST …/:slug/resolutions` | `warehouse:transfer:receive` | AC21–AC23 |
 
 ### Pengaturan System `/system-settings` — card "Persetujuan Transfer Stok"
 
@@ -242,7 +242,7 @@ Roles in the RBAC editor.
 
 | URL param | Control | Default |
 |---|---|---|
-| `status` | status tabs | all |
+| `status_group` | status tabs | all |
 | `search` | search input (document number) | empty |
 | `entity_type` | select Jenis | all |
 | `source_warehouse`, `destination_warehouse` | selects | all |

@@ -30,10 +30,10 @@ screen that an action key opens can then read what it shows.
 | POST | `/:slug/prepare` | Save the prepared quantities | `warehouse:transfer:prepare` | 200 | 400, 401, 403, 404, 409, 422 | planned |
 | POST | `/:slug/send` | Post the send | `warehouse:transfer:send` | 200 | 400, 401, 403, 404, 409 | planned |
 | POST | `/:slug/receipts` | Save a receipt check | `warehouse:transfer:receive` | 201 | 400, 401, 403, 404, 409, 422 | planned |
-| POST | `/:slug/receipts/:receipt/approve` | Approve a receipt check | `warehouse:transfer:approve-receive` | 200 | 401, 403, 404, 409 | planned |
+| POST | `/:slug/receipts/:receipt/approve` | Approve a receipt check | `warehouse:transfer:approve-receive` | 200 | 400, 401, 403, 404, 409 | planned |
 | POST | `/:slug/receipts/:receipt/reject` | Reject a receipt check with a reason | `warehouse:transfer:approve-receive` | 200 | 401, 403, 404, 409, 422 | planned |
 | POST | `/:slug/resolutions` | Record a return or a loss within the free difference | `warehouse:transfer:receive` | 201 | 400, 401, 403, 404, 409, 422 | planned |
-| POST | `/:slug/resolutions/:id/confirm` | The source Warehouse confirms a return | `warehouse:transfer:send` | 200 | 401, 403, 404, 409 | planned |
+| POST | `/:slug/resolutions/:id/confirm` | The source Warehouse confirms a return | `warehouse:transfer:send` | 200 | 400, 401, 403, 404, 409 | planned |
 | POST | `/:slug/resolutions/:id/approve` | Approve a loss | `warehouse:transfer:approve-loss` | 200 | 401, 403, 404, 409 | planned |
 | POST | `/:slug/resolutions/:id/reject` | Reject a loss with a reason | `warehouse:transfer:approve-loss` | 200 | 401, 403, 404, 409, 422 | planned |
 | POST | `/:slug/resolutions/:id/cancel` | Cancel a waiting return or loss | `warehouse:transfer:receive` | 200 | 401, 403, 404, 409 | planned |

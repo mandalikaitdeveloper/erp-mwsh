@@ -143,7 +143,7 @@ Changed models:
   needs, while it is the source or the destination of a transfer that is not `COMPLETED` or
   `CANCELLED` (A9). The trash clean refuses a Warehouse that any transfer names; the foreign keys
   are `ON DELETE RESTRICT`.
-- The month carry (BR27) inserts balance rows of the system Warehouse only. It writes no
-  `stock_movements` row.
+- The month carry (BR27) inserts balance rows of the system Warehouse only, under the item
+  parent lock of the ledger (`flow.md` → Jobs). It writes no `stock_movements` row.
 - Before the migration adds a CHECK or the system row, the plan greps `stock_role`, `warehouses`
   inserts, and `resetDatabase()` in scripts, seeds, and test fixtures (L137).

@@ -173,7 +173,7 @@ difference only.
 | BR3 | Both Warehouses have the `STANDARD` stock role and the type of the entity: `RAW_MATERIAL` for RM, `FINISH_GOODS` for FG. | user Q4; `rm/stock/stock.service.ts:484-502` | service | planned |
 | BR4 | A line moves GOOD or REJECT stock. HOLD is refused. The stock keeps its condition at the destination. | user Q4 | service | planned |
 | BR5 | A holder of the write key can edit a transfer only while it is a draft, and can cancel it with a reason at any step before send. | user R3-Q4, review r1 F9; S13 | service | planned |
-| BR6 | With the send approval switch on, a submitted draft needs an approval before it becomes a packing list. An actor who created, edited, or submitted the draft since its last return to draft cannot approve or reject it. | user R2-Q2, review r1 F6; `handover.service.ts:630-631` | service | planned |
+| BR6 | With the send approval switch on, a submitted draft needs an approval before it becomes a packing list. An actor who created or edited the draft at any time, or who submitted it last, cannot approve or reject it. | user R2-Q2, review r1 F6, r2 F3; `handover.service.ts:630-631` | service | planned |
 | BR7 | With the send approval switch off, a submitted draft becomes a packing list at once. | user R3-Q1; ASSUMPTION A4 | service | planned |
 | BR8 | A rejected draft returns to the maker with a reason, and can be edited and submitted again. | ASSUMPTION A5; `handover.service.ts:440-523` | service | planned |
 | BR9 | At prepare, the staff enters a prepared quantity per line, from 0 to the packing list quantity. | user R4-Q1 | service | planned |
@@ -239,7 +239,6 @@ STANDARD) holds 0. Transfer T1 asks 40.
 | AC34 | BR26 | Given Warehouse A with T1 as source, when a user opens Detail Gudang A, then the tab Keluar lists T1 and "Buat Transfer Stok" opens the form with Gudang asal A; a `QC_INCOMING` Warehouse shows no such section | `/warehouse/$slug` | test, QA black box |
 | AC35 | BR26 | Given T1 (A to B) and T3 (C to A), when a user opens the menu Transfer Stok and filters Gudang asal A, then the list shows T1 only | `/warehouse/transfer` | test |
 | AC36 | BR15 | Given open difference 3 and a waiting return of 2 on T1 (free difference 1), when the receiver records a loss of 2, then 400. When the receiver cancels the return, then the free difference is 3 again and no stock changes | `/warehouse/transfer/$slug` | test |
-
 | AC37 | BR27 | Given T1 sent 35 on 30 November and nothing received, when the month carry runs on 1 December, then "Dalam Perjalanan" shows 35 in December on Stok RM, the RM Recommendation of December counts the 35, and no stock movement is added. A second run changes nothing | `/inventory/rm/stock` | test |
 | AC38 | BR6 | Given the send switch on, U1 creates T1 with qty 10, U2 edits the qty to 1000, and U1 edits the notes and submits, when U2 approves, then 409 `STOCK_TRANSFER_ACTOR_INVALID` | `/warehouse/transfer/$slug` | test |
 | AC39 | BR21 | Given a new deployment, when the administrator opens Pengaturan System, then both switches are on. When the administrator saves a change with an empty reason, then 422 | `/system-settings` | test |
@@ -254,7 +253,7 @@ QA scope: report needed: black box AC1–AC40, white box BR1–BR27.
 | AB1 | Double send | The send request is sent twice, or in parallel | One posting; A falls once | S11, BR23 | PENDING | planned |
 | AB2 | Oversend race | Two transfers of 60 from A (stock 100) are sent in parallel | One succeeds; the other gets `STOCK_INSUFFICIENT`; A is never negative | D12–D14, BR11 | PENDING | planned |
 | AB3 | Over-receive | The receiver enters more than the open difference, or two receipts run in parallel for the same line | Total received never exceeds sent; the second is refused | BR12, D14 | PENDING | planned |
-| AB4 | Cross-scope read | Not applicable in release 1: BR20 sets no row scope. An actor without `warehouse:transfer:read` requests a transfer id | 403; the id is not in any list | S01, BR20 | PENDING | planned |
+| AB4 | Read without a key | Not a cross-scope case in release 1: BR20 sets no row scope. An actor with no `warehouse:transfer:*` key requests a transfer id. An actor without `warehouse:transfer:read` requests the list | 403 for both; an actor with an action key reads the detail (200) and not the list | S01, BR20 | PENDING | planned |
 | AB5 | Self-approval | The maker approves the own draft; the checker approves the own receipt or loss | Refused; no state change | BR6, BR13, BR17 | PENDING | planned |
 | AB6 | Hidden loss | The receiver closes a difference as a loss without an approval, or edits the sent quantity after send | Refused; a sent document is not edited | BR17, S13 | PENDING | planned |
 | AB7 | Tampered quantity | The client sends a sent quantity, a status, or a stock balance in the body | Ignored or 422; the server computes them | S10 | PENDING | planned |
