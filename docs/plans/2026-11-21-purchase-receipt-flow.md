@@ -73,7 +73,7 @@ Non-goals: F1 approval without hierarchy (README BR11, separate delivery); suppl
 - Parallel executors (one per other track; team mode: `be` apart from the `ARC` contract executor): `be = Claude Code sonnet; fe = Claude Code sonnet`
 - Code reviewer: Codex CLI `gpt-6-luna`, effort `high`
 - Review cap: 5 per stage (Full)
-- Finish: stop before push
+- Finish: push + PR without a confirmation stop (user instruction 2026-11-22: "kerjakan sampai selesai dan pr tanpa konfirmasi apapun ke saya"); the branch is the PR #378 branch, so the finish pushes, updates the PR #378 description, and marks it ready for review; the user merges
 - GitHub tracking: `yes`
 - Team mode: `solo`
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
