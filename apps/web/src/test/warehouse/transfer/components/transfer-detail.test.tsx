@@ -46,16 +46,16 @@ describe("TransferDetail", () => {
     expect(screen.getByRole("button", { name: "Setujui" })).toBeDefined();
   });
 
-  it("offers receipt proof print only for accepted receipts", () => {
+  it("offers receipt proof print only for accepted receipts", async () => {
     state.status = "COMPLETED";
-    const { container } = renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Cetak" }));
-    expect(screen.getByRole("button", { name: "Cetak Bukti Penerimaan #1" })).toBeDefined();
+    renderPage();
+    const firstTrigger = screen.getByRole("button", { name: "Cetak" });
+    fireEvent.pointerDown(firstTrigger, { button: 0, pointerType: "mouse" });
+    expect(await screen.findByRole("menuitem", { name: "Cetak Bukti Penerimaan #1" })).toBeDefined();
     state.receiptStatus = "PENDING_APPROVAL";
     cleanup();
     renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Cetak" }));
-    expect(screen.queryByRole("button", { name: "Cetak Bukti Penerimaan #1" })).toBeNull();
-    expect(container).toBeDefined();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Cetak" }), { button: 0, pointerType: "mouse" });
+    expect(screen.queryByRole("menuitem", { name: "Cetak Bukti Penerimaan #1" })).toBeNull();
   });
 });

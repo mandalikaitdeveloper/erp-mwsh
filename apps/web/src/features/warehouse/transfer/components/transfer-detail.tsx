@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useSetAtom } from "jotai";
@@ -37,7 +38,7 @@ export function TransferDetail({ slug }: { slug: string }) {
       if (kind === "RECEIPT_PROOF" && !receipt) return;
       const query = kind === "RECEIPT_PROOF" ? { kind, receipt: receipt! } : { kind };
       await printHtmlInHost(async () => {
-        const data = await queryClient.fetchQuery({ ...transferQueries.print(slug, query), staleTime: 0 });
+        const data = await queryClient.query({ ...transferQueries.print(slug, query), staleTime: 0 });
         return renderTransferPrintHtml(data);
       });
     } catch { setError({ message: "Gagal memuat dokumen cetak. Coba lagi." }); }
@@ -49,7 +50,7 @@ export function TransferDetail({ slug }: { slug: string }) {
   };
   return <div className="space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-3"><div><Link to="/warehouse/transfer" className="text-xs text-muted-foreground">Kembali ke daftar</Link><h1 className="mt-2 text-2xl font-bold">Transfer Stok: {transfer.document_number}</h1><p className="text-sm text-muted-foreground">{transferStatusLabels[transfer.status]}</p></div>
-      <div className="flex flex-wrap gap-2"><details className="relative"><summary className="list-none"><Button type="button" variant="outline">Cetak</Button></summary><div className="absolute right-0 z-10 mt-1 flex w-56 flex-col rounded-md border border-border bg-card p-1 shadow-card">{(["PACKING_LIST", "DELIVERY_NOTE", "DIFFERENCE_REPORT"] as const).map((kind) => <Button key={kind} type="button" variant="ghost" onClick={() => void runPrint(kind)}>{transferPrintLabels[kind]}</Button>)}{transfer.receipts?.filter((receipt) => receipt.status === "ACCEPTED").map((receipt) => <Button key={receipt.id} type="button" variant="ghost" onClick={() => void runPrint("RECEIPT_PROOF", receipt.id)}>Cetak Bukti Penerimaan #{receipt.sequence}</Button>)}</div></details>
+      <div className="flex flex-wrap gap-2"><DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="outline">Cetak</Button></DropdownMenuTrigger><DropdownMenuContent align="end">{(["PACKING_LIST", "DELIVERY_NOTE", "DIFFERENCE_REPORT"] as const).map((kind) => <DropdownMenuItem key={kind} onSelect={() => void runPrint(kind)}>{transferPrintLabels[kind]}</DropdownMenuItem>)}{transfer.receipts?.filter((receipt) => receipt.status === "ACCEPTED").map((receipt) => <DropdownMenuItem key={receipt.id} onSelect={() => void runPrint("RECEIPT_PROOF", receipt.id)}>Cetak Bukti Penerimaan #{receipt.sequence}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>
       {transfer.status === "DRAFT" && <Can perm={PERMISSIONS.warehouse.transferWrite}><Button variant="outline" asChild><Link to="/warehouse/transfer/$slug/edit" params={{ slug }}>Ubah</Link></Button><Button variant="outline" disabled={submit.isPending} onClick={() => void submit.mutateAsync({ expected_version: transfer.version })}>Ajukan</Button></Can>}
       {transfer.status === "PACKING_LIST" && <Can perm={PERMISSIONS.warehouse.transferPrepare}><Button asChild><Link to="/warehouse/transfer/$slug/prepare" params={{ slug }}>Siapkan</Link></Button></Can>}
       {transfer.status === "PREPARED" && <Can perm={PERMISSIONS.warehouse.transferPrepare}><Button onClick={() => void navigate({ to: "/warehouse/transfer/$slug/prepare", params: { slug } })}>Ubah Persiapan</Button></Can>}
