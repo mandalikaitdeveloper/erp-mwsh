@@ -170,7 +170,7 @@ Files of flow §6.3 and their one owner: `schema.prisma`, `migrations/`, `seed-d
 - Doc author: `claude:claude-fable-5-2`
 - Doc reviewer: `agy:gemini-4-neon-high`, effort high (always `cli`, read-only: `--mode plan --sandbox`)
 - Main executor (contract, or the only track; solo: may also run `be`): `claude:sonnet` (user, 2026-11-21)
-- Parallel executors (one per other track): `be = claude:sonnet; fe = codex:gpt-6-luna` (user, 2026-11-21). Under `orca` a Codex worker takes no CLI flag and uses the Codex project trust (`transports.md` §3). O3 probes `codex:gpt-6-luna` on `orca` in a scratch worktree before T17. If its commit fails there (L092), the orchestrator stops and asks the user: another `fe` executor, or the `cli` transport with `--dangerously-bypass-approvals-and-sandbox`
+- Parallel executors (one per other track): `be = claude:sonnet; fe = codex:gpt-6-luna` (user, 2026-11-21). Under `orca` the Codex worker needs no sandbox flag: the O3 probe committed in a linked worktree (ledger)
 - Code reviewer: `agy:gemini-4-neon-high`
 - Review cap: 5 per stage (Full)
 - Finish: stop before push
@@ -180,8 +180,12 @@ Files of flow §6.3 and their one owner: `schema.prisma`, `migrations/`, `seed-d
 - QA report: `docs/qa/2026-11-21-warehouse-transfer.md` (black box AC1–AC40, white box BR1–BR27)
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: `ca88a01de` (approval commit)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
+  - contract: `flamboyan_whtransfer_contract`, `flamboyan_whtransfer_contract_test`, REDIS_DB dev 6 / test 4, worktree `feature/warehouse-transfer` (this checkout)
+  - be: `flamboyan_whtransfer_be`, `flamboyan_whtransfer_be_test`, REDIS_DB dev 8 / test 5, API port 3000 only for a browser check
+  - fe: no database, no Redis (Vitest only); Vite 3001 only for a browser check
+  - All on the local Postgres `127.0.0.1:5432`. The main checkout `.env` points at a remote host (`db.prisma.io`); no track copies that URL
 
 ## Ledger
 
@@ -205,3 +209,8 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN | r5 | agy:gemini-4-neon-high | `e735cd014` | same, delta `fe6469222..e735cd014` | APPROVED, `e735cd014`, 0 open | `docs/reviews/2026-11-21-warehouse-transfer-plan-r5.md` |
 | self-review ARC | – | claude:claude-opus-5-5 | `a30f1ac2f` | `feature-plan` checklist | PASS | Every task has Owner, REQUIRED SKILL, Rules, Verification; one owner per §6.3 file; no track writes `inventory`; N7 maps AC1–AC40, BR1–BR27, AB1–AB9; every `api.md` endpoint has a `ui.md` consumer |
 | approval | start bundle | user | `a30f1ac2f` | Start bundle: module docs and plan approved, mode 1 | ya | User message 2026-11-21 20:55 WIB |
+| launch | O3 probe | claude:sonnet | `ca88a01de` → `c51572bb2` (throwaway `probe/whtransfer-claude`) | Orca 1.4.268 `worker-start --agent claude --model sonnet`, worker probe spec (`transports.md` §4), Claude 2.1.329 | pass | Both commits verified with `git log`; `bun --version` 1.3.14, `pg_isready`, `redis-cli ping` reachable; no file left; worktree removed |
+| launch | O3 probe | codex:gpt-6-luna | `ca88a01de` | Orca `worker-start --agent codex --model gpt-6-luna`, Codex 0.170.0 | fail | `start_failed: agent_readiness: Agent startup blocked: agent-hooks-review-prompt` (the user's global Codex hooks); dispatch released |
+| launch | O3 probe retry | codex:gpt-6-luna | `ca88a01de` → `84d1d6c77` (throwaway `probe/whtransfer-codex`) | `worker-start --task task_f47b174860b2 --retry-of ctx_0177452fbfcb`; the user approved the Codex hooks review | pass | Both commits verified with `git log`; Postgres and Redis reachable; no file left; no sandbox flag needed; worktree removed |
+| launch | O3 env | claude:claude-opus-5-5 | `ca88a01de` | `createdb` x4; `apps/api/.env` and `.env.test` on the contract databases; `prisma migrate deploy` on both; `redis-cli -n 4,5,6,8 dbsize` = 0 | 0 | Environment per track above |
+| launch | T4 phase A | claude:sonnet | `ca88a01de` | Orca run `run_46d23c3b238b`, dispatch `ctx_fcb1f1c82249`, spec `/private/tmp/warehouse-transfer/t4a-spec.md` | running | – |
