@@ -20,6 +20,7 @@ import { canDecide, eligibleSubmitterEmails, lockDecisionParties } from "../../.
 import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, type LockedWorkOrderRow, lockPurchaseOrder, lockWorkOrders, lockAllocatedWorkOrders, lockPurchaseOrderItems, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms, assertChargeChoices, resolveChargeChoices, type ChargeChoices } from "../internal/purchase-order.shared.js";
 import { type PurchaseOrderItemPayload, type ReceiptItemPayload, type ReceiptSummaryPayload, type PurchaseOrderDetailPayload, mapPurchaseOrderDetail, mapPurchaseOrderListRow, publishedWithoutApproval, hasSkippedPurchaseOrderTimeline, mapPurchaseOrderTimeline, mapAmendChoiceChanges } from "../internal/purchase-order.mapper.shared.js";
 import { findMissingFields } from "./approval/completeness.utils.js";
+import { loadRejectFollowups } from "../internal/reject-followup.shared.js";
 
 type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
 type Currency = "IDR" | "USD" | "CNY" | "EUR" | "JPY";
@@ -150,7 +151,8 @@ export async function resolveDetail(
                     items: {
                         include: {
                             qc_lots: { select: { slug: true, lot_code: true } },
-                            quantity_corrections: { select: { delta_qty: true } },
+                            // Count adjustments only: a REJECT_REPLACE correction is not a count (receipt flow BR6).
+                            quantity_corrections: { where: { source_kind: "COUNT" }, select: { delta_qty: true } },
                             po_item: {
                                 select: {
                                     slug: true,
@@ -319,6 +321,7 @@ export async function resolveDetail(
         receipts: receiptSummaries,
         qc: summarizeSupplierCoverage(coverageRows),
         item_quantities: Object.fromEntries(po.items.map((item) => [item.slug, toItemQuantities(coverageByItemId.get(item.id))])),
+        reject_followups: await loadRejectFollowups(db, po, actor),
         timeline: mapPurchaseOrderTimeline(po.changes),
         timeline_legacy_skipped: hasSkippedPurchaseOrderTimeline(po.changes),
         charges: po.charges,

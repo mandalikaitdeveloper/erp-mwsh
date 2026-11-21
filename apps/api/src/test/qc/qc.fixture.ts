@@ -17,6 +17,8 @@ export const cleanupQcRows = async (): Promise<void> => {
     await prisma.qCIssue.deleteMany();
     await prisma.purchaseReceiptQuantityCorrection.deleteMany({ where: { reversal_of_id: { not: null } } });
     await prisma.purchaseReceiptQuantityCorrection.deleteMany();
+    // A reject follow-up points to its decision, lot, and voiding correction; its quantity corrections are gone above.
+    await prisma.purchaseRejectFollowup.deleteMany();
     await prisma.qCIncomingCorrection.deleteMany();
     await prisma.qCDecision.deleteMany();
     await prisma.qCCount.deleteMany();

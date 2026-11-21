@@ -14,6 +14,7 @@ import {
     type SupplierCoverageRow,
 } from "../../purchase/internal/purchase.coverage.shared.js";
 import { classifyOverReceipt } from "../../purchase/internal/purchase.coverage.utils.js";
+import { createRejectFollowups, voidRejectFollowupForDecision } from "../../purchase/internal/reject-followup.shared.js";
 import {
     assertFgWholeQuantities,
     assertPurchaseCategory,
@@ -1077,7 +1078,7 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
 type CorrectionContext = {
     tx: QCClient;
     incoming: LockedIncoming;
-    po: LockedPo | null;
+    po: LockedPo;
     data: CorrectIncomingInput;
     actor: QCActor;
     occurredOn: ReturnType<typeof serverBusinessDate>;
@@ -1122,7 +1123,7 @@ async function correctReceive({ tx, incoming, po, data, actor, occurredOn, idemp
             original_period_month: new Date(Date.UTC(original.receipt.receipt_date.getUTCFullYear(), original.receipt.receipt_date.getUTCMonth(), 1)),
             idempotency_key: data.idempotency_key,
             request_hash: idempotency.hash,
-            po_version: (po?.version ?? 0) + 1,
+            po_version: po.version + 1,
             notes: data.reason.trim(),
             created_by: actor.email,
         },
@@ -1288,20 +1289,15 @@ export const correct = async (slug: string, data: CorrectIncomingInput, actor: Q
     const identity = await findIncomingIdentity(slug);
 
     return settleMutation(idempotency, access, () => prisma.$transaction(async (tx): Promise<Outcome> => {
-        let po: LockedPo | null = null;
-        if (affectsCoverage) {
-            po = await lockPurchaseOrder(tx, identity.po_id);
-            assertPurchaseCategory(actor, po, "reverse");
-        } else {
-            const supplier = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: identity.po_id }, select: { supplier: { select: { source: true, is_fragrance: true } } } });
-            assertPurchaseCategory(actor, supplier.supplier, "read");
-        }
+        // Every kind takes the PO row lock first (plan N2, D14): a DECISION correction can void a follow-up and reverse its coverage.
+        const po = await lockPurchaseOrder(tx, identity.po_id);
+        assertPurchaseCategory(actor, po, affectsCoverage ? "reverse" : "read");
         const incoming = await lockIncoming(tx, identity.id);
         const concurrent = await findQcReplay(tx, idempotency);
         if (concurrent?.incoming_id) return null;
         if (incoming.status === "AWAITING_RECEIPT" || incoming.status === "CANCELLED") throw stateInvalid("Incoming belum diterima atau sudah dibatalkan");
         if (incoming.version !== data.expected_version) throw staleVersion();
-        if (po && po.version !== data.expected_po_version) throw staleVersion();
+        if (affectsCoverage && po.version !== data.expected_po_version) throw staleVersion();
         const context: CorrectionContext = { tx, incoming, po, data, actor, occurredOn, idempotency };
         if (data.correction_kind === "RECEIVE") await correctReceive(context);
         else if (data.correction_kind === "COUNT") await correctCount(context);
@@ -1310,7 +1306,7 @@ export const correct = async (slug: string, data: CorrectIncomingInput, actor: Q
     }, TX_OPTIONS));
 };
 
-async function correctDecision({ tx, incoming, data, actor, occurredOn, idempotency }: CorrectionContext): Promise<void> {
+async function correctDecision({ tx, incoming, po, data, actor, occurredOn, idempotency }: CorrectionContext): Promise<void> {
     const decision = await tx.qCDecision.findFirst({
         where: { incoming_id: incoming.id, slug: data.source_event_slug },
         include: { corrections: { select: { id: true } } },
@@ -1355,6 +1351,11 @@ async function correctDecision({ tx, incoming, data, actor, occurredOn, idempote
             version: { increment: 1 },
         },
     });
+    // The follow-up of the decision is voided; a REPLACE one also reverses its coverage and moves the PO version.
+    await voidRejectFollowupForDecision(tx, {
+        qc_decision_id: decision.id, correction_id: correctionId, receipt_item_id: lot.receipt_item_id,
+        po: { id: po.id, version: po.version }, actor_email: actor.email, occurred_on: occurredOn.date,
+    });
     await refreshIncomingStatuses(tx, [incoming.id]);
     await writeAuditEvents(tx, [{
         event_type: "INCOMING_CORRECTED", owner: { incoming_id: incoming.id }, actor, lot_id: lot.id, idempotency,
@@ -1390,8 +1391,9 @@ export const recordDecisions = async (slug: string, data: DecideIncomingInput, a
     const identity = await findIncomingIdentity(slug);
 
     return settleMutation(idempotency, { actor, action: "read" }, () => prisma.$transaction(async (tx): Promise<Outcome> => {
-        const supplier = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: identity.po_id }, select: { supplier: { select: { source: true, is_fragrance: true } } } });
-        assertPurchaseCategory(actor, supplier.supplier, "read");
+        // A REJECT creates a follow-up of the PO, so the PO row lock comes first (plan N2, D14).
+        const po = await lockPurchaseOrder(tx, identity.po_id);
+        assertPurchaseCategory(actor, po, "read");
         const incoming = await lockIncoming(tx, identity.id);
         const concurrent = await findQcReplay(tx, idempotency);
         if (concurrent?.incoming_id) return null;
@@ -1433,6 +1435,12 @@ export const recordDecisions = async (slug: string, data: DecideIncomingInput, a
                 created_by_id: actor.id,
             })),
         });
+        // BR6: a REJECT of a COUNT incoming waits for Purchasing, one follow-up per lot. A LEGACY incoming keeps today's behavior (BR12).
+        if (incoming.coverage_rule === "COUNT") {
+            await createRejectFollowups(tx, decisions.filter(({ reject }) => reject.gt(0)).map(({ id, lot, reject }) => ({
+                po_id: po.id, po_item_id: lot.po_item_id, qc_lot_id: lot.id, qc_decision_id: id, reject_qty: reject,
+            })));
+        }
         const lotUpdates = decisions.map(({ lot, good, reject }) => Prisma.sql`(${lot.id}::uuid, ${good.toFixed(2)}::numeric, ${reject.toFixed(2)}::numeric)`);
         await tx.$executeRaw`
             UPDATE qc_lots AS lot

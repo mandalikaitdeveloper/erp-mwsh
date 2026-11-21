@@ -68,6 +68,7 @@ export const cleanupTracking = async (): Promise<void> => {
     await prisma.qCAuditEvent.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.purchaseReceiptQuantityCorrection.deleteMany({ where: { po_id: inPos, reversal_of_id: { not: null } } });
     await prisma.purchaseReceiptQuantityCorrection.deleteMany({ where: { po_id: inPos } });
+    await prisma.purchaseRejectFollowup.deleteMany({ where: { po_id: inPos } });
     await prisma.qCIncomingCorrection.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.qCDecision.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.qCCount.deleteMany({ where: { incoming_id: { in: incomingIds } } });
