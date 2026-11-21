@@ -36,7 +36,7 @@ erDiagram
 | Open (`open_qty`) | max(ordered − cancelled − Diterima − legacy missing, 0) | `purchase.coverage.utils.ts:29-35` |
 | Arrival room | Open − active arrival allocations − Σ received but not counted of `COUNT` lots (BR5) | coverage SQL + `qc_lots` |
 
-For a `COUNT` incoming the receipt row (kind `RECEIPT`) is written at the count with the counted quantity, not at physical receipt; for a `LEGACY` incoming today's posting stays (BR12).
+For a `COUNT` incoming the physical receipt still writes the receipt item that the lot needs, but coverage excludes it; the count posts the counted quantity as a `purchase_receipt_quantity_corrections` row (`source_kind = COUNT`, `count_id` set), a recount posts the difference, and a count correction reverses it. A receipt item cannot carry the count (no count link, and a zero quantity fails its CHECK). For a `LEGACY` incoming today's posting stays (BR12).
 
 ## Normalization
 

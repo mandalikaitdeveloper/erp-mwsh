@@ -43,7 +43,7 @@ Compatibility (H06):
 
 ### `GET /api/app/qc/incoming/:slug` (additive)
 
-- Adds `shipment` (`slug`, `reference`, `po_slug`), `coverage_rule` (`LEGACY` | `COUNT`), and per lot `po_coverage` with the four item quantities. `destination_warehouse` of the incoming and of each lot becomes nullable: null for an incoming created by an arrival (plan N6).
+- Adds `shipment` (`slug`, `reference`, `po_slug`), `coverage_rule` (`LEGACY` | `COUNT`), and per incoming item `po_coverage` with the four PO item quantities. `destination_warehouse` of the incoming and of each lot becomes nullable: null for an incoming created by an arrival (plan N6).
 
 ### `POST /api/app/qc/incoming` — **changed**
 
