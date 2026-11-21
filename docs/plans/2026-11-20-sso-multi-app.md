@@ -195,3 +195,4 @@ Filled by `github-tracking` after the approval.
 | 2026-11-20 | launch | review-CODE branch r2 | codex:gpt-6-luna high | running @77ceca327 (delta ad0136e0d..77ceca327) | /tmp/sso-multi-app/branch-r2.spec |
 | 2026-11-20 | review-CODE branch | r2 | codex:gpt-6-luna high | REVISE @77ceca327, 1 medium (422 lists only 50 held keys) | docs/reviews/2026-11-20-sso-multi-app-code-branch-r2.md |
 | 2026-11-20 | launch | be fix branch r2 | claude:sonnet (orca, ctx_49fa2a15ee26) | running | /tmp/sso-multi-app/spec-be-fix5.txt |
+| 2026-11-21 | launch | be fix branch r2 (resume) | claude:sonnet (orca, ctx_e4bc128006a5) | running. Incident: Orca restarted; ctx_49fa2a15ee26 lost (`stopReason=lost`) with one uncommitted RED test change, kept; /tmp/sso-multi-app was gone, spec rewritten (L094) | /tmp/sso-multi-app/spec-be-fix5-resume.txt |
