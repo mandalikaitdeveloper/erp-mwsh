@@ -13,9 +13,9 @@ the service applies the row scope (S05).
 | GET | `/api/app/warehouse` | List, limited to the actor's Warehouses | warehouse read access | 200 | 401, 403, 422 | implemented (scope) |
 | GET | `/api/app/warehouse/:slug` | Detail | warehouse read access | 200 | 401, 403, 404 | implemented (scope) |
 | GET | `/api/app/warehouse/:slug/stock` | Stock of one Warehouse for one period month, paged. Consumer: Stok section | `warehouse:stock:read`, and warehouse read access in the service | 200 | 401, 403, 404, 422, 429 | implemented |
-| PUT | `/api/app/warehouse/:slug` | Update | `warehouse:update`, and warehouse read access in the service | 200 | 401, 403, 404, 422 | implemented (scope) |
-| DELETE | `/api/app/warehouse/:slug` | Soft delete, refused while a Role holds the Warehouse key | `warehouse:delete`, and warehouse read access in the service | 200 | 401, 403, 404, 409 | implemented (scope, guard) |
-| PATCH | `/api/app/warehouse/restore/:slug` | Restore | `warehouse:restore`, and warehouse read access in the service | 200 | 401, 403, 404 | implemented (scope) |
+| PUT | `/api/app/warehouse/:slug` | Update | `warehouse:update`, and warehouse read access in the service | 200 | 400, 401, 403, 404, 422 | implemented (scope) |
+| DELETE | `/api/app/warehouse/:slug` | Soft delete, refused while a Role holds the Warehouse key | `warehouse:delete`, and warehouse read access in the service | 200 | 400, 401, 403, 404, 409 | implemented (scope, guard) |
+| PATCH | `/api/app/warehouse/restore/:slug` | Restore | `warehouse:restore`, and warehouse read access in the service | 200 | 400, 401, 403, 404 | implemented (scope) |
 | POST | `/api/app/warehouse` | Create | `warehouse:create` | 201 | unchanged | implemented |
 | DELETE | `/api/app/warehouse/clean` | Clean the trash | `warehouse:delete` | 200 | unchanged | implemented |
 | GET | `/api/app/rbac/permissions` | Key catalog for the Role permission editor, now with one `warehouse:read:<slug>` item per active Warehouse | unchanged | 200 | unchanged | implemented (new items) |
@@ -52,6 +52,7 @@ The route has a read rate limit, as the outlet stock view
 
 | Status | `code` | When | Status |
 |---|---|---|---|
+| 400 | `BAD_REQUEST` | Existing rules, unchanged: a stock role change that is not allowed (update), a Warehouse already in the trash or still a supplier of an active outlet (delete), a Warehouse that is not in the trash (restore) | implemented |
 | 403 | `FORBIDDEN` | The actor holds no warehouse read key (list, detail), or lacks the action key | implemented |
 | 404 | `NOT_FOUND` | The Warehouse does not exist, or it is outside the actor's scope (BR4) | implemented |
 | 409 | `CONFLICT` | Soft delete while a Role holds `warehouse:read:<slug>` (BR11); the message names the Roles | implemented |

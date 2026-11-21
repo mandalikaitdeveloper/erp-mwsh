@@ -143,7 +143,7 @@ Example data: Warehouses `gfg-sby` (Pusat SBY, FG) and `grm-prd` (Produksi, RM).
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
-| AC1 | BR1 | Given a Role with `warehouse:read`, when it lists Warehouses, then it gets all 6. | `/warehouse` | route test |
+| AC1 | BR1 | Given a Role with `warehouse:read`, when it lists Warehouses, then it gets every Warehouse, also the ones no scoped key names (6 in the example data). | `/warehouse` | route test |
 | AC2 | BR2, BR3 | Given a Role with only `warehouse:read:gfg-sby`, when it lists Warehouses, then it gets `gfg-sby` alone and the total is 1. | `/warehouse` | route test |
 | AC3 | BR3 | Given a Role with `warehouse:read:gfg-sby` and `warehouse:read:grm-prd`, when it lists Warehouses, then it gets those 2. | `/warehouse` | route test |
 | AC4 | BR4 | Given a Role with only `warehouse:read:gfg-sby`, when it opens `grm-prd`, then it gets 404 `NOT_FOUND`. | `/warehouse/grm-prd` | route test |
