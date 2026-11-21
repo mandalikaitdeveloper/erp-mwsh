@@ -40,6 +40,8 @@ export const ResponsePurchaseRejectFollowupSchema = z.object({
   voided_at: zDate.nullable(),
   // The reason of the QC decision correction that voided the follow-up.
   voided_reason: z.string().nullable(),
+  // Server-computed (BR16): PENDING, the viewer holds the order key of the PO category, and did not make the QC decision.
+  viewer_can_follow_up: z.boolean(),
 });
 export type ResponsePurchaseRejectFollowupDTO = z.infer<typeof ResponsePurchaseRejectFollowupSchema>;
 

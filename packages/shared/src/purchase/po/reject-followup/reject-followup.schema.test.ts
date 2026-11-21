@@ -63,12 +63,19 @@ describe("reject follow-up responses", () => {
     slug: "rf-a", po_item_slug: "poi-a", lot_code: "LOT-202611-0001", qc_incoming_code: "QCI-202611-0001",
     reject_qty: 10, qc_reason: "Kemasan rusak", status: "PENDING", outcome: null, reason: null,
     decided_by: null, decided_at: null, voided_by: null, voided_at: null, voided_reason: null,
+    viewer_can_follow_up: true,
   };
 
   test("a pending row has no decision and no void fields", () => {
     const parsed = ResponsePurchaseRejectFollowupSchema.parse(pending);
     expect(parsed.status).toBe("PENDING");
     expect(parsed.outcome).toBeNull();
+  });
+
+  test("viewer_can_follow_up is a required boolean", () => {
+    expect(ResponsePurchaseRejectFollowupSchema.parse({ ...pending, viewer_can_follow_up: false }).viewer_can_follow_up).toBe(false);
+    expect(ResponsePurchaseRejectFollowupSchema.safeParse({ ...pending, viewer_can_follow_up: undefined }).success).toBe(false);
+    expect(ResponsePurchaseRejectFollowupSchema.safeParse({ ...pending, viewer_can_follow_up: "true" }).success).toBe(false);
   });
 
   test("a done row carries the outcome; a voided row carries the void fields", () => {
