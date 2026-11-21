@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { ResponseQCHandoverSchema, type ResponseQCHandoverDTO } from "@erp/shared/qc/handover/handover.schema";
-import { buildHandoverItems, fractionalFgRows, handoverActions, handoverReceiptCheck, handoverRoute } from "@/features/qc/handover/handover-forms";
+import { buildHandoverItems, fractionalFgRows, handoverActions, handoverDefaultDestination, handoverDestinationOptions, handoverReceiptCheck, handoverSource } from "@/features/qc/handover/handover-forms";
 import { wireHandover } from "../qc.fixtures";
 
 const handover = (overrides: Record<string, unknown> = {}): ResponseQCHandoverDTO =>
@@ -72,17 +72,51 @@ describe("handoverActions", () => {
   });
 });
 
-describe("handoverRoute", () => {
-  const row = (source: string, destination: string) => ({ source_warehouse_slug: source, destination_warehouse_slug: destination });
+describe("handoverSource", () => {
+  const row = (source: string) => ({ source_warehouse_slug: source });
 
-  test("one QC warehouse and one RM destination for the whole document", () => {
-    expect(handoverRoute([row("wh-qc", "wh-rm"), row("wh-qc", "wh-rm")])).toEqual({ source: "wh-qc", destination: "wh-rm" });
+  test("one QC warehouse for the whole document", () => {
+    expect(handoverSource([row("wh-qc"), row("wh-qc")])).toBe("wh-qc");
   });
 
-  test("lots with another destination cannot join the document", () => {
-    expect(handoverRoute([row("wh-qc", "wh-rm"), row("wh-qc", "wh-rm-2")])).toBeNull();
-    expect(handoverRoute([row("wh-qc", "wh-rm"), row("wh-qc-2", "wh-rm")])).toBeNull();
-    expect(handoverRoute([])).toBeNull();
+  test("lots of another QC warehouse cannot join the document, and an empty list has no source", () => {
+    expect(handoverSource([row("wh-qc"), row("wh-qc-2")])).toBeNull();
+    expect(handoverSource([])).toBeNull();
+  });
+});
+
+describe("handoverDefaultDestination (Q9)", () => {
+  const lot = (destination: string) => ({ destination_warehouse_slug: destination });
+
+  test("a pre-release lot offers its destination as the default", () => {
+    expect(handoverDefaultDestination([lot("wh-rm"), lot("wh-rm")])).toBe("wh-rm");
+  });
+
+  test("lots without a destination, or with different ones, give no default (AC12)", () => {
+    expect(handoverDefaultDestination([lot("")])).toBe("");
+    expect(handoverDefaultDestination([lot("wh-rm"), lot("")])).toBe("");
+    expect(handoverDefaultDestination([lot("wh-rm"), lot("wh-rm-2")])).toBe("");
+    expect(handoverDefaultDestination([])).toBe("");
+  });
+});
+
+describe("handoverDestinationOptions (AC12, AC13)", () => {
+  const rm = [{ slug: "wh-rm", name: "Gudang RM" }, { slug: "wh-prod", name: "Produksi" }];
+  const fg = [{ slug: "wh-fg", name: "Gudang FG" }];
+
+  test("offers the standard RM warehouses only when a lot is not a paired tester", () => {
+    expect(handoverDestinationOptions({ rm, fg, allowFg: false, carried: null }).map((option) => option.value)).toEqual(["wh-rm", "wh-prod"]);
+  });
+
+  test("adds the FG warehouses when every lot is a Kertas Tester with a paired FG", () => {
+    const options = handoverDestinationOptions({ rm, fg, allowFg: true, carried: null });
+    expect(options.map((option) => [option.value, option.description])).toEqual([["wh-rm", "RM"], ["wh-prod", "RM"], ["wh-fg", "FG"]]);
+  });
+
+  test("keeps the destination the document or the lot already carries, once", () => {
+    const options = handoverDestinationOptions({ rm, fg, allowFg: false, carried: { slug: "wh-old", name: "Gudang Lama" } });
+    expect(options.map((option) => option.value)).toEqual(["wh-rm", "wh-prod", "wh-old"]);
+    expect(handoverDestinationOptions({ rm, fg, allowFg: false, carried: { slug: "wh-rm", name: "Gudang RM" } })).toHaveLength(2);
   });
 });
 
