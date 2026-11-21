@@ -24,7 +24,7 @@ Compatibility (H06):
 
 - Consumer: Tindak Lanjut REJECT dialog ([ui.md](ui.md#tindak-lanjut-reject-dialog)).
 - Permission: `purchase:po:<category>:order` (route `requireAnyPerm` of the order keys, then the PO category check in the service, as `PATCH /:slug/cancel`).
-- Request: `idempotency_key`, `expected_version` (PO version), `outcome` (`REPLACE` | `CLOSE_SHORT`), `reason` (1–500).
+- Request: `idempotency_key`, `expected_version` (PO version), `outcome` (`REPLACE` | `CLOSE_SHORT`), `reason` (1–500). The key is unique per PO (`po_id`, `idempotency_key`): the same key from another actor answers 409 `IDEMPOTENCY_CONFLICT` with no effect, because a follow-up is decided once. A replay returns the stored outcome with the current PO version. An act-as session is refused (403 `ACT_AS_BLOCKED`).
 - Effect: `REPLACE` lowers the item received quantity by the rejected quantity, so the PO Open rises (BR6, AC8); `CLOSE_SHORT` keeps it (AC9); both store the outcome once, bump the PO version, recompute the PO status, and write the activity log. The immutable follow-up row is the audit record; no PO change row is written, because the PO change-type union is frozen for deployed clients (L034).
 - Response 200: the follow-up (`slug`, `status: DONE`, `outcome`, `reason`, `decided_by`, `decided_at`) and the PO `version`.
 - Refusals: 409 when the follow-up is already done or voided, or the PO version changed (AB3); 422 on a missing reason; 403 for a user without the order key (AC10); 403 for the user who made the QC decision (BR16, AC21).
