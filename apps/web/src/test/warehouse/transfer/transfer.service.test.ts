@@ -6,38 +6,164 @@ import { apiFetch } from "@/lib/api";
 import * as transferService from "@/features/warehouse/transfer/transfer.service";
 
 const apiFetchMock = vi.mocked(apiFetch);
+const slug = "trf/1";
+const receipt = "receipt/1";
+const resolution = "resolution/1";
+const actionBody = { expected_version: 4, idempotency_key: "action-key" };
+const reasonBody = { ...actionBody, reason: "Alasan operasional" };
+const transferBody = {
+  entity_type: "FG" as const,
+  source_warehouse_slug: "gudang-a",
+  destination_warehouse_slug: "gudang-b",
+  notes: "Transfer antar gudang",
+  items: [{ item_slug: "item-a", stock_condition: "GOOD" as const, qty: 3 }],
+  idempotency_key: "transfer-key",
+};
+const prepareBody = {
+  items: [{ line_id: "line-a", prepared_qty: 2 }],
+  expected_version: 4,
+  idempotency_key: "prepare-key",
+};
+const receiptBody = {
+  items: [{ line_id: "line-a", qty: 2 }],
+  expected_version: 4,
+  idempotency_key: "receipt-key",
+};
+const resolutionBody = {
+  line_id: "line-a",
+  kind: "RETURN" as const,
+  qty: 1,
+  reason: "Barang berlebih",
+  expected_version: 4,
+  idempotency_key: "resolution-key",
+};
+const expectedPost = (path: string, json: object) => [path, { method: "POST", json }];
+const transferCalls = [
+  {
+    name: "list",
+    call: () => transferService.list({ page: 2, take: 25, status_group: "in_transit" }),
+    expected: [["/warehouse/transfer", { searchParams: { page: 2, take: 25, status_group: "in_transit" } }]],
+  },
+  {
+    name: "warehouseOptions",
+    call: () => transferService.warehouseOptions(),
+    expected: [["/warehouse/transfer/warehouse-options"]],
+  },
+  {
+    name: "itemOptions",
+    call: () => transferService.itemOptions({ source_warehouse: "gudang-a", entity_type: "FG" }),
+    expected: [["/warehouse/transfer/item-options", { searchParams: { source_warehouse: "gudang-a", entity_type: "FG" } }]],
+  },
+  {
+    name: "detail encodes slug",
+    call: () => transferService.detail(slug),
+    expected: [["/warehouse/transfer/trf%2F1"]],
+  },
+  {
+    name: "printData",
+    call: () => transferService.printData("trf-1", { kind: "PACKING_LIST" }),
+    expected: [["/warehouse/transfer/trf-1/print", { searchParams: { kind: "PACKING_LIST" } }]],
+  },
+  {
+    name: "create",
+    call: () => transferService.create(transferBody),
+    expected: [expectedPost("/warehouse/transfer", transferBody)],
+  },
+  {
+    name: "edit uses PUT",
+    call: () => transferService.edit(slug, { ...transferBody, expected_version: 4 }),
+    expected: [["/warehouse/transfer/trf%2F1", { method: "PUT", json: { ...transferBody, expected_version: 4 } }]],
+  },
+  {
+    name: "submit",
+    call: () => transferService.submit(slug, actionBody),
+    expected: [expectedPost("/warehouse/transfer/trf%2F1/submit", actionBody)],
+  },
+  {
+    name: "requestSend with prepared items",
+    call: () => transferService.requestSend(slug, prepareBody),
+    expected: [expectedPost("/warehouse/transfer/trf%2F1/request-send", prepareBody)],
+  },
+  {
+    name: "requestSend without prepared items",
+    call: () => transferService.requestSend(slug, { expected_version: 4, idempotency_key: "request-key" }),
+    expected: [expectedPost("/warehouse/transfer/trf%2F1/request-send", { expected_version: 4, idempotency_key: "request-key" })],
+  },
+  {
+    name: "approveSend",
+    call: () => transferService.approveSend(slug, actionBody),
+    expected: [expectedPost("/warehouse/transfer/trf%2F1/approve", actionBody)],
+  },
+  {
+    name: "rejectSend",
+    call: () => transferService.rejectSend(slug, reasonBody),
+    expected: [expectedPost("/warehouse/transfer/trf%2F1/reject", reasonBody)],
+  },
+  {
+    name: "cancel",
+    call: () => transferService.cancel(slug, reasonBody),
+    expected: [expectedPost("/warehouse/transfer/trf%2F1/cancel", reasonBody)],
+  },
+  {
+    name: "prepare",
+    call: () => transferService.prepare(slug, prepareBody),
+    expected: [expectedPost("/warehouse/transfer/trf%2F1/prepare", prepareBody)],
+  },
+  {
+    name: "send",
+    call: () => transferService.send(slug, actionBody),
+    expected: [expectedPost("/warehouse/transfer/trf%2F1/send", actionBody)],
+  },
+  {
+    name: "receive creates receipt",
+    call: () => transferService.receive(slug, receiptBody),
+    expected: [expectedPost("/warehouse/transfer/trf%2F1/receipts", receiptBody)],
+  },
+  {
+    name: "approveReceipt encodes receipt id",
+    call: () => transferService.approveReceipt(slug, receipt, actionBody),
+    expected: [expectedPost("/warehouse/transfer/trf%2F1/receipts/receipt%2F1/approve", actionBody)],
+  },
+  {
+    name: "rejectReceipt encodes receipt id",
+    call: () => transferService.rejectReceipt(slug, receipt, reasonBody),
+    expected: [expectedPost("/warehouse/transfer/trf%2F1/receipts/receipt%2F1/reject", reasonBody)],
+  },
+  {
+    name: "resolveDifference creates resolution",
+    call: () => transferService.resolveDifference(slug, resolutionBody),
+    expected: [expectedPost("/warehouse/transfer/trf%2F1/resolutions", resolutionBody)],
+  },
+  {
+    name: "confirmReturn encodes resolution id",
+    call: () => transferService.confirmReturn(slug, resolution, actionBody),
+    expected: [expectedPost("/warehouse/transfer/trf%2F1/resolutions/resolution%2F1/confirm", actionBody)],
+  },
+  {
+    name: "approveLoss encodes resolution id",
+    call: () => transferService.approveLoss(slug, resolution, actionBody),
+    expected: [expectedPost("/warehouse/transfer/trf%2F1/resolutions/resolution%2F1/approve", actionBody)],
+  },
+  {
+    name: "rejectLoss encodes resolution id",
+    call: () => transferService.rejectLoss(slug, resolution, reasonBody),
+    expected: [expectedPost("/warehouse/transfer/trf%2F1/resolutions/resolution%2F1/reject", reasonBody)],
+  },
+  {
+    name: "cancelResolution encodes resolution id",
+    call: () => transferService.cancelResolution(slug, resolution, reasonBody),
+    expected: [expectedPost("/warehouse/transfer/trf%2F1/resolutions/resolution%2F1/cancel", reasonBody)],
+  },
+];
 
 afterEach(() => apiFetchMock.mockReset());
 
 describe("warehouse transfer service", () => {
-  it("lists transfers with query parameters", async () => {
-    apiFetchMock.mockResolvedValueOnce({ items: [], total: 0 } as never);
+  it.each(transferCalls)("$name calls apiFetch exactly once", async ({ call, expected }) => {
+    apiFetchMock.mockResolvedValueOnce({} as never);
 
-    await transferService.list({ page: 2, take: 25, status_group: "in_transit" });
+    await call();
 
-    expect(apiFetchMock.mock.calls).toEqual([["/warehouse/transfer", {
-      searchParams: { page: 2, take: 25, status_group: "in_transit" },
-    }]]);
-  });
-
-  it("loads print data with requested print kind", async () => {
-    apiFetchMock.mockResolvedValueOnce({ kind: "PACKING_LIST" } as never);
-
-    await transferService.printData("trf-1", { kind: "PACKING_LIST" });
-
-    expect(apiFetchMock.mock.calls).toEqual([["/warehouse/transfer/trf-1/print", {
-      searchParams: { kind: "PACKING_LIST" },
-    }]]);
-  });
-
-  it("sends request-send once with prepared quantities", async () => {
-    apiFetchMock.mockResolvedValueOnce({ slug: "trf-1" } as never);
-    const body = { items: [{ line_id: "line-1", prepared_qty: 3 }], idempotency_key: "key" };
-
-    await transferService.requestSend("trf-1", body);
-
-    expect(apiFetchMock.mock.calls).toEqual([["/warehouse/transfer/trf-1/request-send", {
-      method: "POST", json: body,
-    }]]);
+    expect(apiFetchMock.mock.calls).toEqual(expected);
   });
 });
