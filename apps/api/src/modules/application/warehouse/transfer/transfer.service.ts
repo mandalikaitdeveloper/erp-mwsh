@@ -2,6 +2,8 @@ import { Prisma, type MovementEntityType, type StockTransferStatus } from "@pris
 import prisma from "../../../../config/prisma.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type {
+    QueryStockTransferPrintDTO,
+    ResponseStockTransferPrintDataDTO,
     RequestStockTransferPrepareDTO,
     RequestStockTransferReceiptDTO,
     RequestStockTransferResolutionDTO,
@@ -619,3 +621,39 @@ export const approveLoss = (slug: string, id: string, input: RequestStockTransfe
 export const rejectLoss = (slug: string, id: string, input: RequestStockTransferActionDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => decideResolutionStep(slug, id, input, actor, "LOSS_REJECT");
 /** The receiver cancels a waiting return or loss; no stock changes. */
 export const cancelResolution = (slug: string, id: string, input: RequestStockTransferActionDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => decideResolutionStep(slug, id, input, actor, "RESOLUTION_CANCEL");
+
+// ─── Print data (BR22) ───────────────────────────────────────────────────────
+const notYet = (message: string) => stateInvalid(message);
+
+/**
+ * The data of one printout; the web app writes the HTML. Each kind exists from its step (BR22), else 409:
+ * packing list after the submit, surat jalan after the send, bukti penerimaan per accepted receipt,
+ * berita acara selisih when a line differs or an outcome exists.
+ */
+export const printData = async (slug: string, query: QueryStockTransferPrintDTO): Promise<ResponseStockTransferPrintDataDTO> => {
+    const row = await prisma.stockTransfer.findUnique({ where: { slug }, include: DETAIL_INCLUDE });
+    if (!row) throw transferNotFound();
+    const names = await loadActorNames(prisma, detailActorIds(row));
+    const transfer = mapDetail(row, names);
+    const base = { transfer: { ...transfer, items: transfer.items ?? [] }, generated_at: new Date() };
+    const submitted = row.events.some((event) => event.action === "SUBMIT");
+    if (query.kind === "PACKING_LIST") {
+        if (!submitted) throw notYet("Packing list tersedia setelah draft diajukan");
+        return { kind: "PACKING_LIST", ...base };
+    }
+    if (query.kind === "DELIVERY_NOTE") {
+        if (row.sent_at === null) throw notYet("Surat jalan tersedia setelah barang dikirim");
+        return { kind: "DELIVERY_NOTE", ...base };
+    }
+    if (query.kind === "RECEIPT_PROOF") {
+        const receipt = (transfer.receipts ?? []).find((candidate) => candidate.id === query.receipt);
+        if (!receipt) throw transferNotFound();
+        if (receipt.status !== "ACCEPTED") throw notYet("Bukti penerimaan tersedia setelah pemeriksaan diterima");
+        return { kind: "RECEIPT_PROOF", ...base, receipt };
+    }
+    const resolutions = transfer.resolutions ?? [];
+    // A difference is known once a receipt is accepted; before that, goods in transit are not a difference.
+    const differs = row.receipts.some((receipt) => receipt.status === "ACCEPTED") && row.items.some((item) => item.sent_qty.minus(item.received_qty).greaterThan(0));
+    if (row.sent_at === null || (!differs && resolutions.length === 0)) throw notYet("Berita acara selisih tersedia saat ada selisih, retur, atau kehilangan");
+    return { kind: "DIFFERENCE_REPORT", ...base, resolutions };
+};

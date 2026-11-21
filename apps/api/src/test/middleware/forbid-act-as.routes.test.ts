@@ -47,7 +47,7 @@ const BR8_ROUTES = [
     "POST /api/app/me/sso/authorize",
 ];
 // Global Purchase approval policy change (purchase-flow-simplify T7): a sensitive write that an act-as session never makes.
-const SETTINGS_ROUTES = ["PUT /api/app/purchase/po/settings/approval-policy"];
+const SETTINGS_ROUTES = ["PUT /api/app/purchase/po/settings/approval-policy", "PUT /api/app/warehouse/transfer/settings/approval-policy"];
 
 const GUARDED_ROUTES = [...BR7_ROUTES, ...BR8_ROUTES, ...SETTINGS_ROUTES];
 

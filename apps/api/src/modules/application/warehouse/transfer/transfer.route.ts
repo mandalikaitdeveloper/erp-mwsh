@@ -1,0 +1,60 @@
+import { Hono } from "hono";
+import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
+import { validate } from "../../../../lib/validator.js";
+import { requireAnyPerm, requirePerm } from "../../../../middleware/permission.js";
+import type { RequestUser } from "../../../../types/index.js";
+import {
+    ParamStockTransferReceiptSchema, ParamStockTransferResolutionSchema, ParamStockTransferSchema,
+    QueryStockTransferItemOptionSchema, QueryStockTransferPrintSchema, QueryStockTransferSchema,
+    RequestStockTransferActionSchema, RequestStockTransferPrepareSchema, RequestStockTransferReceiptSchema,
+    RequestStockTransferResolutionSchema, RequestStockTransferSchema, validateStockTransferLines,
+} from "./transfer.schema.js";
+import {
+    approveLossHandler, approveReceiptHandler, approveSendHandler, cancelHandler, cancelResolutionHandler, confirmReturnHandler,
+    createHandler, detailHandler, editHandler, itemOptionsHandler, listHandler, prepareHandler, printHandler,
+    recordResolutionHandler, rejectLossHandler, rejectReceiptHandler, rejectSendHandler, requestSendHandler, saveReceiptHandler,
+    sendHandler, submitHandler, warehouseOptionsHandler,
+} from "./transfer.controller.js";
+import policyRoute from "./policy/policy.route.js";
+
+const P = PERMISSIONS.warehouse;
+// Any of the eight transfer keys: a screen that an action key opens can then read what it shows (api.md).
+const ANY_TRANSFER_KEY: PermissionKey[] = [
+    P.transferRead, P.transferWrite, P.transferPrepare, P.transferApproveSend,
+    P.transferSend, P.transferReceive, P.transferApproveReceive, P.transferApproveLoss,
+];
+
+const transferRoute = new Hono<{ Variables: { user: RequestUser } }>();
+
+// Static paths first: they must match before /:slug.
+transferRoute.route("/settings", policyRoute);
+transferRoute.get("/warehouse-options", requireAnyPerm(...ANY_TRANSFER_KEY), warehouseOptionsHandler);
+transferRoute.get("/item-options", requirePerm(P.transferWrite), validate("query", QueryStockTransferItemOptionSchema), itemOptionsHandler);
+
+transferRoute.get("/", requirePerm(P.transferRead), validate("query", QueryStockTransferSchema), listHandler);
+transferRoute.post("/", requirePerm(P.transferWrite), validate("json", RequestStockTransferSchema.superRefine(validateStockTransferLines)), createHandler);
+
+transferRoute.get("/:slug", requireAnyPerm(...ANY_TRANSFER_KEY), validate("param", ParamStockTransferSchema), detailHandler);
+transferRoute.get("/:slug/print", requirePerm(P.transferRead), validate("param", ParamStockTransferSchema), validate("query", QueryStockTransferPrintSchema), printHandler);
+transferRoute.put("/:slug", requirePerm(P.transferWrite), validate("param", ParamStockTransferSchema), validate("json", RequestStockTransferSchema.superRefine(validateStockTransferLines)), editHandler);
+
+const action = RequestStockTransferActionSchema;
+transferRoute.post("/:slug/submit", requirePerm(P.transferWrite), validate("param", ParamStockTransferSchema), validate("json", action), submitHandler);
+transferRoute.post("/:slug/cancel", requirePerm(P.transferWrite), validate("param", ParamStockTransferSchema), validate("json", action), cancelHandler);
+transferRoute.post("/:slug/prepare", requirePerm(P.transferPrepare), validate("param", ParamStockTransferSchema), validate("json", RequestStockTransferPrepareSchema.superRefine(validateStockTransferLines)), prepareHandler);
+transferRoute.post("/:slug/request-send", requirePerm(P.transferPrepare), validate("param", ParamStockTransferSchema), validate("json", RequestStockTransferPrepareSchema.superRefine(validateStockTransferLines)), requestSendHandler);
+transferRoute.post("/:slug/approve", requirePerm(P.transferApproveSend), validate("param", ParamStockTransferSchema), validate("json", action), approveSendHandler);
+transferRoute.post("/:slug/reject", requirePerm(P.transferApproveSend), validate("param", ParamStockTransferSchema), validate("json", action), rejectSendHandler);
+transferRoute.post("/:slug/send", requirePerm(P.transferSend), validate("param", ParamStockTransferSchema), validate("json", action), sendHandler);
+
+transferRoute.post("/:slug/receipts", requirePerm(P.transferReceive), validate("param", ParamStockTransferSchema), validate("json", RequestStockTransferReceiptSchema.superRefine(validateStockTransferLines)), saveReceiptHandler);
+transferRoute.post("/:slug/receipts/:receipt/approve", requirePerm(P.transferApproveReceive), validate("param", ParamStockTransferReceiptSchema), validate("json", action), approveReceiptHandler);
+transferRoute.post("/:slug/receipts/:receipt/reject", requirePerm(P.transferApproveReceive), validate("param", ParamStockTransferReceiptSchema), validate("json", action), rejectReceiptHandler);
+
+transferRoute.post("/:slug/resolutions", requirePerm(P.transferReceive), validate("param", ParamStockTransferSchema), validate("json", RequestStockTransferResolutionSchema), recordResolutionHandler);
+transferRoute.post("/:slug/resolutions/:id/confirm", requirePerm(P.transferSend), validate("param", ParamStockTransferResolutionSchema), validate("json", action), confirmReturnHandler);
+transferRoute.post("/:slug/resolutions/:id/approve", requirePerm(P.transferApproveLoss), validate("param", ParamStockTransferResolutionSchema), validate("json", action), approveLossHandler);
+transferRoute.post("/:slug/resolutions/:id/reject", requirePerm(P.transferApproveLoss), validate("param", ParamStockTransferResolutionSchema), validate("json", action), rejectLossHandler);
+transferRoute.post("/:slug/resolutions/:id/cancel", requirePerm(P.transferReceive), validate("param", ParamStockTransferResolutionSchema), validate("json", action), cancelResolutionHandler);
+
+export default transferRoute;
