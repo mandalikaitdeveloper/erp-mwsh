@@ -146,7 +146,7 @@ The "Gudang Tujuan" field and its hint are removed from step 1 (BR7). A line add
 | Action (permission) | Purchasing staff | Purchasing manager | QC Incoming staff | RM warehouse |
 |---|---|---|---|---|
 | read Tracking and PO detail (`purchase:tracking:read`, `purchase:po:<category>:read`) | allow | allow | deny | deny |
-| Tandai Tiba (`purchase:tracking:write` + `purchase:po:<category>:receive` + `qc:incoming:create`) | allow | allow | deny | deny |
+| Tandai Tiba (`purchase:tracking:write` + `purchase:po:<category>:receive` + `qc:incoming:create`, plus `warehouse:read` or `qc:incoming:read` for the QC warehouse options) | allow | allow | deny | deny |
 | Tindak lanjut REJECT (`purchase:po:<category>:order`) | allow | allow | deny | deny |
 | QC receive, count, decide (`qc:incoming:receive/count/decide`) | deny | deny | allow | deny |
 | pick destination in Penyerahan RM (`qc:handover:write`) | deny | deny | allow | deny |
