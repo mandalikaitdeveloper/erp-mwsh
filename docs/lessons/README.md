@@ -233,3 +233,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L203 | 2026-11-20 | backend | Give every new list read a hard take and fixed order; an argued bound is no cap (S22, D10). | take, S22, D10, API4, list, cap, bounded, quadratic | active |
 | L204 | 2026-11-20 | backend | Call mockClear right after spyOn before you count calls; another test file may keep that spy alive. | spyOn, mockClear, logger, warn, serial, flaky, isolation | active |
 | L205 | 2026-11-21 | tooling | Give each worktree its own API port, Vite port, databases, and Redis indexes; never queue browser QA behind another. | port, proxy, vite, worktree, browser, QA, parallel, redis, database | active |
+| L206 | 2026-11-21 | process | Quote the BR text verbatim in every worker spec; never restate it with your own conditions or limits. | spec, worker, BR, quote, restate, orchestrator, condition, limit | active |
