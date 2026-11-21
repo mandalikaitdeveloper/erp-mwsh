@@ -41,18 +41,21 @@ describe("processTransferCarryJob (N5, AC37)", () => {
     } finally { spy.mockRestore(); }
   });
 
-  test("two parallel jobs run the carry once", async () => {
+  test("a second job that starts while the first holds the lock is skipped (B4-F1)", async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
-    const spy = spyOn(carryService, "runMonthCarry").mockImplementation(async () => { await gate; return { rm: 1, fg: 0 }; });
+    let entered!: () => void;
+    const inside = new Promise<void>((resolve) => { entered = resolve; });
+    const spy = spyOn(carryService, "runMonthCarry").mockImplementation(async () => { entered(); await gate; return { rm: 1, fg: 0 }; });
     try {
       const first = processTransferCarryJob(job());
-      const second = processTransferCarryJob(job());
+      await inside; // the first job holds the Redis lock and sits inside the carry
+      const second = await processTransferCarryJob(job());
+      expect(second).toEqual({ rm: 0, fg: 0, skipped: true });
       release();
-      const results = await Promise.all([first, second]);
-      expect(results.filter((result) => result.skipped)).toHaveLength(1);
+      expect(await first).toEqual({ rm: 1, fg: 0, skipped: false });
       expect(spy).toHaveBeenCalledTimes(1);
-    } finally { spy.mockRestore(); }
+    } finally { release(); spy.mockRestore(); }
   });
 
   test("releases the lock and rethrows when the carry fails, so BullMQ retries", async () => {

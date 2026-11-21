@@ -89,6 +89,7 @@ describe("prepare (BR9, AC12)", () => {
         const line = lineIds(t)[0]!;
         await expect(transfers.prepare(t.slug, { items: [{ line_id: line, prepared_qty: 41 }], idempotency_key: key() }, U.preparer)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_QUANTITY_INVALID" });
         await expect(transfers.prepare(t.slug, { items: [{ line_id: crypto.randomUUID(), prepared_qty: 1 }], idempotency_key: key() }, U.preparer)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID" });
+        await expect(transfers.prepare(t.slug, { items: [{ line_id: line, prepared_qty: -1 }], idempotency_key: key() }, U.preparer)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_QUANTITY_INVALID" });
         await expect(transfers.prepare(t.slug, { items: [{ line_id: line, prepared_qty: 1 }, { line_id: line, prepared_qty: 2 }], idempotency_key: key() }, U.preparer)).rejects.toMatchObject({ statusCode: 400 });
         expect(await statusOf(t.slug)).toBe("PACKING_LIST");
         expect((await prisma.stockTransferItem.findFirstOrThrow({ where: { transfer: { slug: t.slug } } })).prepared_qty.toNumber()).toBe(0);
@@ -424,13 +425,20 @@ describe("receipt check and approval (BR12–BR14, AC16–AC20, AB3)", () => {
         const line = lineIds(t)[0]!;
         const results = await Promise.allSettled(Array.from({ length: 6 }, () => receipt(t.slug, t.version, [[line, 20]])));
         expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        for (const result of results) if (result.status === "rejected") expect(result.reason).toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
         const row = await prisma.stockTransferItem.findFirstOrThrow({ where: { transfer: { slug: t.slug } } });
         expect(row.received_qty.toNumber()).toBe(20);
         expect(await rmStock(fx.rm.id, fx.destination.id)).toBe(20);
-        const distinctVersions = await Promise.allSettled([receipt(t.slug, await versionOf(t.slug), [[line, 20]]), receipt(t.slug, await versionOf(t.slug), [[line, 20]])]);
-        expect(distinctVersions.filter((result) => result.status === "fulfilled").length).toBeLessThanOrEqual(1);
-        const after = await prisma.stockTransferItem.findFirstOrThrow({ where: { transfer: { slug: t.slug } } });
-        expect(after.received_qty.toNumber()).toBeLessThanOrEqual(35);
+
+        // A second race inside the free difference of 15: one call of 10 wins, the other is stale; a third of 10 is over the rest.
+        const current = await versionOf(t.slug);
+        const second = await Promise.allSettled([receipt(t.slug, current, [[line, 10]]), receipt(t.slug, current, [[line, 10]])]);
+        expect(second.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        const loser = second.find((result) => result.status === "rejected");
+        expect(loser && "reason" in loser && loser.reason).toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
+        expect((await prisma.stockTransferItem.findFirstOrThrow({ where: { transfer: { slug: t.slug } } })).received_qty.toNumber()).toBe(30);
+        await expect(receipt(t.slug, await versionOf(t.slug), [[line, 10]])).rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_QUANTITY_INVALID" });
+        expect(await rmStock(fx.rm.id, fx.destination.id)).toBe(30);
     });
 
     test("AC4: REJECT stock moves as REJECT and GOOD stays unchanged", async () => {
@@ -581,6 +589,7 @@ describe("returns, losses, and completion (BR15–BR18, AC21–AC24, AC36, AB5, 
         const { t, line, version } = await received30();
         const results = await Promise.allSettled(Array.from({ length: 6 }, () => resolve(t.slug, version, line, "LOSS", 5)));
         expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        for (const result of results) if (result.status === "rejected") expect(result.reason).toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
         expect(await prisma.stockTransferResolution.count({ where: { transfer: { slug: t.slug } } })).toBe(1);
         const row = await prisma.stockTransferItem.findFirstOrThrow({ where: { transfer: { slug: t.slug } } });
         expect(row.pending_qty.toNumber()).toBe(5);

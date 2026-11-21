@@ -60,7 +60,8 @@ export async function cleanupTransferFixtures(): Promise<void> {
     const warehouses = (await prisma.warehouse.findMany({ where: { slug: { startsWith: TRF_PREFIX } }, select: { id: true } })).map((row) => row.id);
     const rms = (await prisma.rawMaterial.findMany({ where: { slug: { startsWith: TRF_PREFIX } }, select: { id: true } })).map((row) => row.id);
     const fgs = (await prisma.finishGood.findMany({ where: { slug: { startsWith: TRF_PREFIX } }, select: { id: true } })).map((row) => row.id);
-    await prisma.stockMovement.deleteMany({ where: { location_id: { in: warehouses } } });
+    // Postings also write movements at the system Warehouse, which has no trf-t- slug: delete by item as well (T06).
+    await prisma.stockMovement.deleteMany({ where: { OR: [{ location_id: { in: warehouses } }, { entity_id: { in: [...rms, ...fgs] } }] } });
     await prisma.rMStock.deleteMany({ where: { rm_id: { in: rms } } });
     await prisma.fGStock.deleteMany({ where: { fg_id: { in: fgs } } });
     await prisma.rawMaterial.deleteMany({ where: { id: { in: rms } } });

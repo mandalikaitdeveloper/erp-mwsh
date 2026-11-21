@@ -99,13 +99,17 @@ describe("approval policy idempotency matrix (S11, T08)", () => {
 describe("approval policy lock (flow.md → Lock order level 1, T07)", () => {
     test("a change waits for a holder of the shared policy lock and then commits once", async () => {
         const holder = await holdLock((tx) => takeSharedPolicyLock(tx));
-        const pending = changePolicy(change(), MAKER).then((value) => ({ ok: true as const, value }), (reason: unknown) => ({ ok: false as const, reason }));
-        await waitForLockWaiters(1);
-        expect((await prisma.stockTransferApprovalPolicy.findUniqueOrThrow({ where: { id: 1 } })).revision).toBe(1);
-
-        await holder.release();
-        const outcome = await pending;
-        expect(outcome.ok).toBe(true);
+        let outcome: { ok: true; value: unknown } | { ok: false; reason: unknown } | undefined;
+        try {
+            const pending = changePolicy(change(), MAKER).then((value) => ({ ok: true as const, value }), (reason: unknown) => ({ ok: false as const, reason }));
+            await waitForLockWaiters(1);
+            expect((await prisma.stockTransferApprovalPolicy.findUniqueOrThrow({ where: { id: 1 } })).revision).toBe(1);
+            await holder.release();
+            outcome = await pending;
+        } finally {
+            await holder.release().catch(() => undefined);
+        }
+        expect(outcome?.ok).toBe(true);
         expect((await getPolicy()).revision).toBe(2);
     });
 });

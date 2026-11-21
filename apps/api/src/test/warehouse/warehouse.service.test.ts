@@ -465,14 +465,18 @@ describe("system Warehouse and transfer guards", () => {
                 },
             });
         });
-        const archive = warehouseService.softDelete(a.slug, ACTOR).then(
-            (value) => ({ status: "fulfilled" as const, value }),
-            (reason: unknown) => ({ status: "rejected" as const, reason }),
-        );
-        await waitForLockWaiters(1);
-        await holder.release();
+        let archive: Promise<{ status: "fulfilled"; value: unknown } | { status: "rejected"; reason: unknown }> | undefined;
+        try {
+            archive = warehouseService.softDelete(a.slug, ACTOR).then(
+                (value) => ({ status: "fulfilled" as const, value }),
+                (reason: unknown) => ({ status: "rejected" as const, reason }),
+            );
+            await waitForLockWaiters(1);
+        } finally {
+            await holder.release();
+        }
 
-        const outcome = await archive;
+        const outcome = await archive!;
         expect(outcome.status).toBe("rejected");
         expect(outcome.status === "rejected" && outcome.reason).toMatchObject({ statusCode: 409, code: "WAREHOUSE_HAS_TRANSFER" });
         expect((await prisma.warehouse.findUniqueOrThrow({ where: { id: a.id } })).deleted_at).toBeNull();
