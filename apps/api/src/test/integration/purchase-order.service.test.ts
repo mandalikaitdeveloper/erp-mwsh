@@ -195,6 +195,35 @@ describe("detail", () => {
         expect(lineOf(result, po.po_item_slugs[0]!)).toMatchObject({ rm: { slug: po.rm_slugs[0], uom: "KG", category: "Purchase Receipt Test Category" }, ordered_qty: 10, open_qty: 10 });
     });
 
+    test("BR7: a PO created after the release returns destination_warehouse null", async () => {
+        const po = await seedPo([10]);
+        const supplier = await prisma.supplier.findFirstOrThrow({ where: { purchase_orders: { some: { id: po.po_id } } }, select: { slug: true } });
+        const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { id: po.rm_ids[0]! }, select: { slug: true } });
+        const draft = await poService.createDraft({
+            supplier_slug: supplier.slug, destination_warehouse_slug: po.warehouse_slug, po_date: new Date(),
+            items: [{ rm_slug: rm.slug, ordered_qty: 1, manual_qty: 1, manual_reason: "BR7", unit_price: 1000, allocations: [] }],
+        }, SYSTEM, undefined, SYSTEM.email);
+        try {
+            await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { status: "ORDERED", po_number: `PO-209901-${Date.now().toString().slice(-4)}` } });
+            const numbered = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug }, select: { po_number: true } });
+
+            const result = await service.detail(numbered.po_number!, ALL);
+
+            expect(ResponseIntegrationPurchaseOrderSchema.parse(result)).toBeTruthy();
+            expect(result.destination_warehouse).toBeNull();
+        } finally {
+            // The draft has change, charge, and term rows that the receipt fixture cleanup does not know.
+            const created = await prisma.purchaseOrder.findUnique({ where: { slug: draft.slug }, select: { id: true } });
+            if (created) {
+                await prisma.purchaseOrderChange.deleteMany({ where: { po_id: created.id } });
+                await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: created.id } });
+                await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: created.id } });
+                await prisma.purchaseOrderItem.deleteMany({ where: { po_id: created.id } });
+                await prisma.purchaseOrder.delete({ where: { id: created.id } });
+            }
+        }
+    });
+
     test("rm.code falls back to the RM barcode when the snapshot is null, and is null when both are null", async () => {
         const po = await seedPo([10, 20]);
         const barcode = (await prisma.rawMaterial.findUniqueOrThrow({ where: { id: po.rm_ids[0]! } })).barcode;

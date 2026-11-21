@@ -1,8 +1,7 @@
 import { advisoryLockPrisma, prisma } from "../../../../config/prisma.js";
 import { hashRequest } from "../../../../lib/idempotency.js";
 import { findDraftRequest, lockDraftRequestKey, mapDraftLockTimeout, storeDraftRequest, type DraftRequestKey } from "../internal/draft-request.shared.js";
-import { Prisma, type POWorkOrderAllocation, type WarehouseStockRole, type WarehouseType } from "@prisma/client";
-import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
+import { Prisma, type POWorkOrderAllocation } from "@prisma/client";
 import { SUPPLIER_CATEGORY, takeSharedDomainLock } from "../../../../lib/locks.js";
 import type { CompletenessInput } from "./approval/completeness.utils.js";
 import { PurchaseOrderStatus } from "@erp/shared/enums";
@@ -116,7 +115,7 @@ export async function resolveDetail(
         include: {
             supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true, currency: true } },
             // type, stock_role, and deleted_at feed the read-only completeness gate.
-            destination_warehouse: { select: { slug: true, name: true, type: true, stock_role: true, deleted_at: true } },
+            destination_warehouse: { select: { slug: true, name: true } },
             items: {
                 include: {
                     rm: {
@@ -309,7 +308,6 @@ export async function resolveDetail(
     const completenessMissing = po.status === "DRAFT" || po.status === "PENDING_APPROVAL"
         ? findMissingFields(await readCompletenessInput(db, po, po.items, {
             activeRmIds: new Set(po.items.filter((item) => item.rm.deleted_at === null).map((item) => item.rm_id)),
-            destination: po.destination_warehouse === null ? "MISSING" : warehouseDestinationKind(po.destination_warehouse) === null ? "INVALID" : "OK",
             woOpenQty,
         }))
         : null;
@@ -1174,16 +1172,13 @@ async function collectWorkOrders(
 }
 export type PublishLockState = {
     activeRmIds: Set<string>;
-    // OK: an active destination; MISSING: not set; INVALID: in trash or without a destination kind.
-    destination: "OK" | "MISSING" | "INVALID";
     allocations: POWorkOrderAllocation[];
     lockedWorkOrders: LockedWorkOrderRow[];
     reserved: Map<number, Prisma.Decimal>;
 };
 /**
- * Lock step of submit and approve (flow.md → Completeness gate, D14): RM rows FOR UPDATE, the
- * destination warehouse FOR SHARE, paired FG rows FOR SHARE, WO rows FOR UPDATE, all in id order,
- * then the reserved quantity of other POs. It throws nothing about completeness.
+ * Lock step of submit and approve (flow.md → Completeness gate, D14): RM rows FOR UPDATE, WO rows
+ * FOR UPDATE, all in id order, then the reserved quantity of other POs. It throws nothing about completeness.
  */
 export async function lockPublishResources(
     tx: Prisma.TransactionClient,
@@ -1197,27 +1192,13 @@ export async function lockPublishResources(
         ORDER BY id
         FOR UPDATE
     `);
-    let destination: PublishLockState["destination"] = "MISSING";
-    if (po.destination_warehouse_id) {
-        const [warehouse] = await tx.$queryRaw<Array<{ type: WarehouseType[]; stock_role: WarehouseStockRole; deleted_at: Date | null }>>(Prisma.sql`
-            SELECT type, stock_role, deleted_at FROM "warehouses" WHERE id = ${po.destination_warehouse_id} FOR SHARE
-        `);
-        const kind = warehouse ? warehouseDestinationKind(warehouse) : null;
-        destination = kind === null ? "INVALID" : "OK";
-        if (kind === "FG") {
-            const fgIds = [...new Set(rmRows.flatMap((row) => row.paired_fg_id ? [row.paired_fg_id] : []))].sort();
-            if (fgIds.length > 0) {
-                await tx.$queryRaw(Prisma.sql`SELECT id FROM "finish_goods" WHERE id IN (${Prisma.join(fgIds)}) ORDER BY id FOR SHARE`);
-            }
-        }
-    }
     const allocations = await tx.pOWorkOrderAllocation.findMany({ where: { po_item: { po_id: po.id } } });
     const workOrderIds = [...new Set(allocations.map((row) => row.work_order_id))];
     const lockedWorkOrders = await lockWorkOrders(tx, workOrderIds);
     const reserved = await fetchReservedByWorkOrder(tx, workOrderIds, po.id);
     return {
         activeRmIds: new Set(rmRows.filter((row) => row.deleted_at === null).map((row) => row.id)),
-        destination, allocations, lockedWorkOrders, reserved,
+        allocations, lockedWorkOrders, reserved,
     };
 }
 /** Open WO quantity per item id: Σ over the line's WOs of (WO quantity − reserved by other POs). */
@@ -1240,7 +1221,7 @@ export async function readCompletenessInput(
     tx: Prisma.TransactionClient,
     po: { id: string; supplier_id: number; currency: string; exchange_rate: Prisma.Decimal; expected_delivery_date: Date | null; supplier_payable_amount: Prisma.Decimal },
     items: ReadonlyArray<{ id: string; slug: string; rm_id: string; ordered_qty: Prisma.Decimal; unit_price: Prisma.Decimal; manual_reason: string | null }>,
-    state: { activeRmIds: ReadonlySet<string>; destination: PublishLockState["destination"]; woOpenQty: ReadonlyMap<string, Prisma.Decimal> },
+    state: { activeRmIds: ReadonlySet<string>; woOpenQty: ReadonlyMap<string, Prisma.Decimal> },
 ): Promise<CompletenessInput> {
     const [flags, supplier, extras, materials, charges, terms] = await Promise.all([
         tx.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { no_additional_charges: true, vat_exempt: true } }),
@@ -1255,7 +1236,6 @@ export async function readCompletenessInput(
     const priceByRm = new Map(materials.filter((row) => row.currency === po.currency).map((row) => [row.raw_material_id, row.unit_price]));
     return {
         supplierActive: supplier !== null && supplier.deleted_at === null,
-        destinationWarehouse: state.destination,
         expectedDeliveryDate: po.expected_delivery_date,
         exchangeRate: po.exchange_rate,
         supplierPayable: po.supplier_payable_amount,
@@ -1449,54 +1429,6 @@ async function syncMasterPrices(
         WHERE sm.id = v.id
     `);
 }
-const resolveDestinationWarehouseId = async (
-    tx: Prisma.TransactionClient,
-    slug: string | null | undefined,
-): Promise<string | null> => {
-    if (!slug) return null;
-    const rows = await tx.$queryRaw<Array<{ id: string; type: WarehouseType[]; stock_role: WarehouseStockRole; deleted_at: Date | null }>>(Prisma.sql`
-        SELECT id, type, stock_role, deleted_at
-        FROM "warehouses"
-        WHERE slug = ${slug}
-        FOR UPDATE
-    `);
-    const warehouse = rows[0];
-    // A QC_INCOMING warehouse is never a PO destination (contract §3). An FG-only warehouse is a
-    // destination for Kertas Tester (README handover-to-fg BR1); assertFgDestinationItems checks the items.
-    if (!warehouse || warehouseDestinationKind(warehouse) === null) {
-        throw new ValidationError("Gudang tujuan STANDARD (Raw Material atau FG) tidak ditemukan atau tidak aktif");
-    }
-    return warehouse.id;
-};
-/**
- * README handover-to-fg BR2: a PO whose destination is an FG warehouse holds only RM with a paired,
- * not deleted FG. Called on create, replace, submit, and candidate add-to-draft.
- */
-export const assertFgDestinationItems = async (
-    tx: Prisma.TransactionClient,
-    destinationWarehouseId: string | null,
-    rmIds: readonly string[],
-): Promise<void> => {
-    if (!destinationWarehouseId) return;
-    const warehouse = await tx.warehouse.findUnique({
-        where: { id: destinationWarehouseId },
-        select: { type: true, stock_role: true, deleted_at: true },
-    });
-    if (!warehouse || warehouseDestinationKind(warehouse) !== "FG") return;
-    const ids = [...new Set(rmIds)];
-    // On submit and approve the lock step already holds these RM and FG rows, so this reads locked state.
-    const paired = await tx.rawMaterial.count({
-        where: { id: { in: ids }, paired_fg_id: { not: null }, paired_fg: { deleted_at: null } },
-    });
-    if (paired !== ids.length) {
-        throw new ValidationError(
-            "Gudang tujuan FG hanya untuk RM yang punya FG pasangan (Kertas Tester); pisahkan RM lain ke PO bergudang RM",
-            [{ path: ["destination_warehouse_slug"], message: "Semua item harus punya FG pasangan" }],
-            422,
-            "PO_FG_DESTINATION_ITEM",
-        );
-    }
-};
 // Draft write hooks of Add To PO and the manual create, run inside the draft write transaction: `assert` before
 // any write, `afterWrite` after the PO rows are written (it records the idempotency key with the same commit).
 export type CandidateDraftHooks = {
@@ -1521,13 +1453,11 @@ export const createDraft = async (
         if (lockedSupplier.deleted_at !== null) {
             throw new NotFoundError("Supplier tidak ditemukan");
         }
-        // D14 order: supplier → RM → warehouse → WO. The warehouse lock comes before the WO lock, as in replace
-        // (CODE be r2 F1); the WOs come in id order before the candidate hook locks its WO again (CODE be-s2 F1).
-        const destinationWarehouseId = await resolveDestinationWarehouseId(tx, body.destination_warehouse_slug);
+        // D14 order: supplier → RM → WO. The WOs come in id order before the candidate hook locks its WO again
+        // (CODE be-s2 F1). A sent destination_warehouse_slug is deprecated and ignored (receipt flow BR7, plan N5).
         await lockWorkOrders(tx, [...new Set(body.items.flatMap((item) => (item.allocations ?? []).map((allocation) => allocation.work_order_id)))]);
         await candidateHooks?.assert(tx);
         assertPurchaseOrderPermission(actor, lockedSupplier, "write");
-        await assertFgDestinationItems(tx, destinationWarehouseId, [...rmsBySlug.values()].map((rm) => rm.id));
         const poCurrency = body.currency ?? lockedSupplier.currency;
         const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
             currency: poCurrency,
@@ -1615,7 +1545,6 @@ export const createDraft = async (
                 subtotal_amount_idr: totals.subtotalAmountIdr,
                 created_by: actorEmail,
                 updated_by: actorEmail,
-                destination_warehouse_id: destinationWarehouseId,
                 ...choices,
             },
         });
@@ -1908,17 +1837,7 @@ export const replaceDraft = async (
                 throw new NotFoundError("Supplier tidak ditemukan");
             }
             assertPurchaseOrderPermission(actor, lockedSupplier, "write");
-            const destinationWarehouseId = body.destination_warehouse_slug === undefined
-                ? po.destination_warehouse_id
-                : await resolveDestinationWarehouseId(tx, body.destination_warehouse_slug);
-            await assertFgDestinationItems(
-                tx,
-                destinationWarehouseId,
-                body.items.flatMap((item) => {
-                    const rm = rmsBySlug.get(item.rm_slug);
-                    return rm ? [rm.id] : [];
-                }),
-            );
+            // A sent destination_warehouse_slug is ignored; an old PO keeps its stored destination (BR7, plan N5).
             if (body.supplier_slug !== lockedSupplier.slug) {
                 throw new ValidationError(
                     "Supplier pada draft tidak dapat diubah",
@@ -2043,7 +1962,6 @@ export const replaceDraft = async (
                     subtotal_amount_idr: totals.subtotalAmountIdr,
                     version: po.version + 1,
                     updated_by: actorEmail,
-                    destination_warehouse_id: destinationWarehouseId,
                     ...choices,
                 },
             });

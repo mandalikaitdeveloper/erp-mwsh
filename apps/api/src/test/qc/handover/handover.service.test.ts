@@ -37,18 +37,15 @@ describe("Handover draft and GOOD allocation (QC-14, QC-17, QC-24)", () => {
         expect(handover.timeline?.map((event) => event.event_type)).toEqual(["HANDOVER_CREATED"]);
     });
 
-    test("the source must be the QC warehouse of the lot and the destination must be the RM destination of its PO", async () => {
+    test("the source must be the QC warehouse of the lot; QC picks any RM destination (BR7)", async () => {
         const lot = await seedCountedLot({ qty: 10, good: 10 });
         const otherQc = await seedQcWarehouse();
         await expect(handoverService.create(draftInput(lot, 5, { source: otherQc.slug }), SYSTEM_ACTOR)).rejects.toMatchObject({ code: "QC_STATE_INVALID" });
-        const other = await seedCountedLot({ qty: 10, good: 10 });
-        await expect(handoverService.create(draftInput(lot, 5, { destination: other.ctx.destination.slug }), SYSTEM_ACTOR))
-            .rejects.toMatchObject({ code: "QC_DESTINATION_MISMATCH", statusCode: 400 });
-        // One document has one QC source and one RM destination; lots of another destination cannot join.
-        await expect(handoverService.create(draftInput(lot, 5, {
-            items: [{ lot_slug: lot.lotSlug, expected_lot_version: 3, qty: 5 }, { lot_slug: other.lotSlug, expected_lot_version: 3, qty: 5 }],
-        }), SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 400 });
         expect(await prisma.qCHandover.count()).toBe(0);
+        // The destination of another PO is allowed now: the lot and the PO no longer pin it.
+        const other = await seedCountedLot({ qty: 10, good: 10 });
+        const { handover } = await handoverService.create(draftInput(lot, 5, { destination: other.ctx.destination.slug }), SYSTEM_ACTOR);
+        expect(handover.destination_warehouse.slug).toBe(other.ctx.destination.slug);
     });
 
     test("one document carries several lots of the same destination", async () => {

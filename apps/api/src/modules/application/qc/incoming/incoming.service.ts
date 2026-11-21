@@ -389,28 +389,31 @@ async function findIncomingIdentity(slug: string): Promise<{ id: string; po_id: 
     return identity;
 }
 
-/** QC warehouse from the request and RM destination from the PO, both under the share lock. */
-async function resolveWarehouses(tx: QCClient, po: LockedPo, qcSlug: string, destinationSlug: string | undefined): Promise<{ qcId: string; destinationId: string; destinationKind: QCDestinationKind }> {
-    const qc = await tx.warehouse.findUnique({ where: { slug: qcSlug }, select: { id: true } });
+type IncomingWarehouses = { qcId: string; destinationId: string | null; destinationKind: QCDestinationKind | null };
+
+/**
+ * QC warehouse and the optional destination of the request, both under the share lock. The PO has no
+ * destination (BR7); a destination of this closed LEGACY path (BR12) comes only from the request, else null.
+ */
+async function resolveWarehouses(tx: QCClient, qcSlug: string, destinationSlug: string | undefined): Promise<IncomingWarehouses> {
+    const slugs = destinationSlug === undefined ? [qcSlug] : [qcSlug, destinationSlug];
+    const found = await tx.warehouse.findMany({ where: { slug: { in: slugs } }, select: { id: true, slug: true } });
+    const qc = found.find((row) => row.slug === qcSlug);
+    const requested = destinationSlug === undefined ? undefined : found.find((row) => row.slug === destinationSlug);
     if (!qc) throw qcNotFound("Gudang QC tidak ditemukan");
-    if (!po.destination_warehouse_id) throw stateInvalid("PO belum memiliki gudang tujuan");
+    if (destinationSlug !== undefined && !requested) throw destinationMismatch("Gudang tujuan tidak ditemukan");
+    const ids = requested ? [qc.id, requested.id] : [qc.id];
     // Share locks in id order, then the committed role and archive state (lock order in lib/stock-ledger.ts).
-    for (const id of [qc.id, po.destination_warehouse_id].sort()) await lockStockWarehouse(tx, id);
-    const rows = await tx.warehouse.findMany({
-        where: { id: { in: [qc.id, po.destination_warehouse_id] } },
-        select: { id: true, slug: true, type: true, stock_role: true, deleted_at: true },
-    });
+    for (const id of [...ids].sort()) await lockStockWarehouse(tx, id);
+    const rows = await tx.warehouse.findMany({ where: { id: { in: ids } }, select: { id: true, type: true, stock_role: true, deleted_at: true } });
     const qcRow = rows.find((row) => row.id === qc.id);
-    const destination = rows.find((row) => row.id === po.destination_warehouse_id);
     if (!qcRow || qcRow.deleted_at !== null) throw qcNotFound("Gudang QC tidak ditemukan");
     if (qcRow.stock_role !== "QC_INCOMING" || !qcRow.type.includes("RAW_MATERIAL")) throw invalidQcWarehouse();
-    // README handover-to-fg BR3: an RM warehouse, or an FG-only warehouse for Kertas Tester (the PO checked its items).
+    if (!requested) return { qcId: qcRow.id, destinationId: null, destinationKind: null };
+    const destination = rows.find((row) => row.id === requested.id);
     const destinationKind = destination ? warehouseDestinationKind(destination) : null;
     if (!destination || destinationKind === null) {
-        throw destinationMismatch("Gudang tujuan PO wajib gudang STANDARD bertipe RAW_MATERIAL atau FG");
-    }
-    if (destinationSlug !== undefined && destinationSlug !== destination.slug) {
-        throw destinationMismatch("Gudang tujuan harus sama dengan gudang tujuan PO");
+        throw destinationMismatch("Gudang tujuan wajib gudang STANDARD bertipe RAW_MATERIAL atau FG");
     }
     return { qcId: qcRow.id, destinationId: destination.id, destinationKind };
 }
@@ -553,7 +556,7 @@ export const create = async (data: CreateIncomingInput, actor: QCActor): Promise
         if (locked.version !== data.expected_po_version) throw staleVersion();
         assertReceivablePo(locked);
         const [incomingNumber] = await nextQcNumbers(tx, "QCI");
-        const warehouses = await resolveWarehouses(tx, locked, data.qc_warehouse_slug, data.destination_warehouse_slug);
+        const warehouses = await resolveWarehouses(tx, data.qc_warehouse_slug, data.destination_warehouse_slug);
         const items = await resolvePoItems(tx, locked.id, data.items.map((item) => item.po_item_slug));
         const allocation = await allocateRemaining(tx, items, data.items, new Map());
 
@@ -628,7 +631,7 @@ export const update = async (slug: string, data: UpdateIncomingInput, actor: QCA
 
         let qcWarehouseId = incoming.qc_warehouse_id;
         if (data.qc_warehouse_slug !== undefined) {
-            qcWarehouseId = (await resolveWarehouses(tx, po, data.qc_warehouse_slug, undefined)).qcId;
+            qcWarehouseId = (await resolveWarehouses(tx, data.qc_warehouse_slug, undefined)).qcId;
         }
         if (data.items) {
             const items = await resolvePoItems(tx, po.id, data.items.map((item) => item.po_item_slug));

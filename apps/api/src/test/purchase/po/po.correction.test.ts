@@ -115,15 +115,14 @@ const seedPendingPo = async (category: "LOCAL" | "IMPORT", options: SeedOptions 
     return slug;
 };
 // Re-saves a DRAFT through the real replace path (children are deleted and recreated), keeping
-// supplier, warehouse, RM, price and terms; only qty and charges change.
+// supplier, RM, price and terms; only qty and charges change.
 const replaceDraftFixture = async (slug: string, change: { qty: number; charges: PurchaseOrderChargeInputDTO[] }): Promise<void> => {
     const po = await detail(slug, systemActor);
     const item = po.items?.[0];
-    if (!item || !po.destination_warehouse) throw new Error("fixture PO incomplete");
+    if (!item) throw new Error("fixture PO incomplete");
     await replaceDraft(slug, {
         expected_version: po.version,
         supplier_slug: po.supplier.slug,
-        destination_warehouse_slug: po.destination_warehouse.slug,
         po_date: po.po_date,
         ...(po.currency === "IDR" ? {} : { exchange_rate: po.exchange_rate, exchange_rate_date: po.exchange_rate_date }),
         items: [{ rm_slug: item.rm.slug, ordered_qty: change.qty, manual_qty: change.qty, manual_reason: "Correction fixture", unit_price: item.unit_price, allocations: [] }],

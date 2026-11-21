@@ -23,7 +23,6 @@ export type LockedPo = {
     slug: string;
     status: PurchaseOrderStatus;
     version: number;
-    destination_warehouse_id: string | null;
     source: "LOCAL" | "IMPORT";
     is_fragrance: boolean;
     supplier_deleted_at: Date | null;
@@ -31,7 +30,7 @@ export type LockedPo = {
 
 export async function lockPurchaseOrder(tx: QCClient, poId: string): Promise<LockedPo> {
     const [row] = await tx.$queryRaw<LockedPo[]>`
-        SELECT po.id, po.slug, po.status, po.version, po.destination_warehouse_id,
+        SELECT po.id, po.slug, po.status, po.version,
             supplier.source, supplier.is_fragrance, supplier.deleted_at AS supplier_deleted_at
         FROM purchase_orders po
         JOIN suppliers supplier ON supplier.id = po.supplier_id
