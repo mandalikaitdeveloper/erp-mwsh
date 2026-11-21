@@ -117,7 +117,9 @@ describe("PUT /:code/sso", () => {
             const res = await send("PUT", `/${reserved}/sso`, superToken, validSettings);
 
             expect(res.status).toBe(422);
-            expect(JSON.stringify(await res.json())).toContain("sso_enabled");
+            const body = JSON.stringify(await res.json());
+            expect(body).toContain("sso_enabled");
+            expect(body).toContain(`Kode client ${reserved} dipakai modul ERP. Buat client dengan kode lain untuk SSO.`);
             expect((await prisma.integrationClient.findUniqueOrThrow({ where: { code: reserved } })).sso_access_permission).toBeNull();
         }
     });

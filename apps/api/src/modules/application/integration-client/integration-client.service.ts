@@ -415,7 +415,7 @@ export const updateSso = async (code: string, data: RequestIntegrationSsoSetting
                 // BR23: a code that is an ERP key prefix cannot name an app. Only a save that turns SSO on binds the key and is checked (BR6).
                 if (isReservedSsoClientCode(code)) {
                     throw new ValidationError("Validasi gagal", [
-                        { code: "custom", path: ["sso_enabled"], message: "Kode client ini dipakai oleh modul ERP dan tidak dapat dipakai untuk SSO" },
+                        { code: "custom", path: ["sso_enabled"], message: `Kode client ${code} dipakai modul ERP. Buat client dengan kode lain untuk SSO.` },
                     ]);
                 }
                 // BR6: the server sets sso:<code>:access once. The guard keeps a key set by a parallel save, and it runs first
