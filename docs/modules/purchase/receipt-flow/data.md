@@ -19,7 +19,7 @@ erDiagram
 | `qc_incomings` | add `tracking_shipment_id` (nullable, unique, FK to `purchase_tracking_shipments`) | BR1, BR2, BR9: one arrival per shipment; null for pre-release incomings |
 | `qc_incomings` | add `coverage_rule` (`LEGACY` \| `COUNT`, not null); the migration sets `LEGACY` on every existing row, new rows get `COUNT` | BR3, BR4, BR12 |
 | `qc_incomings` | `destination_warehouse_id` and `destination_kind` become nullable | BR7: a new arrival has no destination |
-| `qc_lots` | `destination_warehouse_id` becomes nullable; the composite FK to the incoming stays (Postgres `MATCH SIMPLE` skips a null) | BR7 |
+| `qc_lots` | `destination_warehouse_id` becomes nullable; the FK to the incoming moves to (`incoming_id`, `qc_warehouse_id`) on a new unique of `qc_incomings`, because Postgres `MATCH SIMPLE` would skip the whole FK on a null destination; the lot destination stays as history (plan N6) | BR7 |
 | `purchase_reject_followups` (new) | `id`, `slug`, `po_id`, `po_item_id`, `qc_lot_id`, `qc_decision_id` (unique), `reject_qty` (> 0), `status` (`PENDING` \| `DONE` \| `VOIDED`), `outcome` (`REPLACE` \| `CLOSE_SHORT`, null while pending), `reason`, `decided_by`, `decided_at`, `voided_by`, `voided_at`, `voided_by_correction_id` (nullable FK to `qc_incoming_corrections`, `apps/api/prisma/schema.prisma:2749`), `idempotency_key`, `request_hash`, timestamps | BR6, BR16 |
 | `purchase_receipt_quantity_corrections` | add `source_kind` (`COUNT` \| `REJECT_REPLACE` \| `REJECT_REPLACE_REVERSAL`, not null; the migration sets `COUNT` on every existing row) and `reject_followup_id` (nullable FK to `purchase_reject_followups`) | BR6, AC8; today the model has no kind column (`apps/api/prisma/schema.prisma:2780-2800`) |
 | `purchase_orders` | `destination_warehouse_id` stays (nullable, read-only for old POs); no new write | BR7, Q9 |
@@ -68,7 +68,7 @@ For a `COUNT` incoming the receipt row (kind `RECEIPT`) is written at the count 
 
 1. Add the new columns and the table; nullable or defaulted first.
 2. Backfill `coverage_rule = 'LEGACY'` on every existing `qc_incomings` row; then set the column default to `COUNT` and not null.
-3. Relax `destination_warehouse_id` / `destination_kind` to nullable on `qc_incomings` and `qc_lots`.
+3. In a second migration (plan N6): relax `destination_warehouse_id` / `destination_kind` to nullable on `qc_incomings` and `qc_lots`, and move the lot FK to (`incoming_id`, `qc_warehouse_id`).
 4. No coverage recomputation, no row deletion, no change to posted receipts, counts, or decisions (Q9).
 
 Rehearse on a clone of production before deploy; deploy with `prisma migrate deploy` only.
