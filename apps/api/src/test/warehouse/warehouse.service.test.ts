@@ -9,7 +9,7 @@ import * as incomingService from "../../modules/application/qc/incoming/incoming
 import * as issueService from "../../modules/application/qc/issue/issue.service.js";
 import { cleanupQcIncoming, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, seedQcContext, staffActor, SYSTEM_ACTOR } from "../qc/incoming/incoming.fixture.js";
 import { seedCountedLot, type CountedLot } from "../qc/qc-flow.fixture.js";
-import { holdLock, waitForLockWaiters } from "../fixtures/race.js";
+import { holdLock, holdWarehouseLock, waitForLockWaiters } from "../fixtures/race.js";
 
 const ACTOR = "wh.test@test.local";
 
@@ -476,5 +476,34 @@ describe("system Warehouse and transfer guards", () => {
         expect(outcome.status).toBe("rejected");
         expect(outcome.status === "rejected" && outcome.reason).toMatchObject({ statusCode: 409, code: "WAREHOUSE_HAS_TRANSFER" });
         expect((await prisma.warehouse.findUniqueOrThrow({ where: { id: a.id } })).deleted_at).toBeNull();
+    });
+});
+
+// be review r1 B3-F1: the trash clean locks the trashed Warehouses before it reads their references (flow.md → Lock order).
+describe("trash clean under the Warehouse lock (B3-F1, D14, E03)", () => {
+    test("a reference that appears while the clean waits for the lock is seen: 409, nothing deleted, no 500", async () => {
+        const trashed = await warehouseService.create({ name: "WH-TEST-T8-CLEAN-A", type: ["FINISH_GOODS"] }, ACTOR);
+        const keeper = await warehouseService.create({ name: "WH-TEST-T8-CLEAN-K", type: ["FINISH_GOODS"] }, ACTOR);
+        const outlet = await outletService.create({ name: "WH-TEST-Outlet CleanLock", supply_warehouse_slugs: [keeper.slug] }, ACTOR);
+        await warehouseService.softDelete(trashed.slug, ACTOR);
+        const row = await prisma.warehouse.findUniqueOrThrow({ where: { slug: trashed.slug } });
+        const outletRow = await prisma.outlet.findUniqueOrThrow({ where: { slug: outlet.slug } });
+        // FOR NO KEY UPDATE conflicts with the clean's FOR UPDATE but not with the foreign key lock of a new reference.
+        const holder = await holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM warehouses WHERE id = ${row.id} FOR NO KEY UPDATE`; });
+        let outcome: { ok: true; value: { deleted: number } } | { ok: false; reason: unknown } | undefined;
+        try {
+            const clean = warehouseService.clean(ACTOR).then((value) => ({ ok: true as const, value }), (reason: unknown) => ({ ok: false as const, reason }));
+            await waitForLockWaiters(1);
+            await prisma.outletWarehouse.create({ data: { outlet_id: outletRow.id, warehouse_id: row.id, priority: 9 } });
+            await holder.release();
+            outcome = await clean;
+        } finally {
+            await holder.release().catch(() => undefined);
+        }
+
+        expect(outcome?.ok).toBe(false);
+        expect(!outcome?.ok && outcome?.reason).toMatchObject({ statusCode: 409 });
+        expect(await prisma.warehouse.count({ where: { id: row.id } })).toBe(1);
+        await prisma.outletWarehouse.deleteMany({ where: { outlet_id: outletRow.id } });
     });
 });

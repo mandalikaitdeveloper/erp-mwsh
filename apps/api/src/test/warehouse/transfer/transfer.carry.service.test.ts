@@ -108,6 +108,26 @@ describe("month carry of the system Warehouse (BR27, AC37)", () => {
     expect((await rmMarch(fx.rm.id)).map((row) => Number(row.qty))).toEqual([25]);
   });
 
+  test("B3-F2: an item whose latest balance is 0, or that already has the month row, is not locked", async () => {
+    await rmRow(fx.rm.id, JAN, 20);
+    await rmRow(fx.rm.id, FEB, 0); // latest balance 0: nothing to carry
+    await rmRow(fx.rm2.id, FEB, 35);
+    const done = await prisma.rawMaterial.create({ data: { barcode: `TRFT-DONE-${Date.now()}`, slug: `trf-t-done-${Date.now()}`, name: "TRF-T done", is_others: false }, select: { id: true } });
+    await rmRow(done.id, FEB, 8);
+    await rmRow(done.id, MARCH, 8); // the month row exists already
+    const holders = [await holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ${fx.rm.id} FOR UPDATE`; }),
+      await holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ${done.id} FOR UPDATE`; })];
+    try {
+      // The carry must finish while both rows are locked: it touches only the item that needs a row.
+      const result = await Promise.race([runMonthCarry({ now: NOW }), Bun.sleep(5_000).then(() => "waited" as const)]);
+      expect(result).toEqual({ rm: 1, fg: 0 });
+    } finally {
+      for (const holder of holders) await holder.release().catch(() => undefined);
+    }
+    expect((await rmMarch(fx.rm2.id)).map((row) => Number(row.qty))).toEqual([35]);
+    expect(await rmMarch(fx.rm.id)).toHaveLength(0);
+  });
+
   test("two parallel runs do one carry", async () => {
     await rmRow(fx.rm.id, FEB, 35);
     await fgRow(fx.fg.id, FEB, 3);

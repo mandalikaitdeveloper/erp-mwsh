@@ -3,7 +3,7 @@ import prisma from "../../../config/prisma.js";
 import { normalizeSlug } from "../../../lib/utils/normalize-slug.js";
 import { GetPagination } from "../../../lib/utils/pagination.js";
 import { NotFoundError, BadRequestError, ConflictError } from "../../../lib/errors.js";
-import { isPrismaUniqueError, isPrismaNotFoundError } from "../../../lib/prisma-errors.js";
+import { isPrismaUniqueError, isPrismaNotFoundError, isPrismaForeignKeyError } from "../../../lib/prisma-errors.js";
 import type { PaginatedResponse } from "../../../types/index.js";
 import type {
     RequestWarehouseDTO,
@@ -333,53 +333,55 @@ export const restore = async (slug: string, actorEmail: string): Promise<{ resto
 };
 
 export const clean = async (_actorEmail: string): Promise<{ deleted: number }> => {
-    const trashed = { deleted_at: { not: null }, ...NOT_SYSTEM_WAREHOUSE } satisfies Prisma.WarehouseWhereInput;
-    const count = await prisma.warehouse.count({ where: trashed });
-    if (count === 0) throw new BadRequestError("Tidak ada gudang di trash");
+    try {
+        return await prisma.$transaction(async (tx) => {
+            // The trashed rows are locked FOR UPDATE in sorted id order before any reference is read (flow.md → Lock order, D14):
+            // a reference writer holds a share lock on the row, so a reference cannot appear between the check and the delete.
+            const locked = await tx.$queryRaw<Array<{ id: string }>>`
+                SELECT id FROM warehouses WHERE deleted_at IS NOT NULL AND stock_role <> 'IN_TRANSIT' ORDER BY id FOR UPDATE
+            `;
+            if (locked.length === 0) throw new BadRequestError("Tidak ada gudang di trash");
+            const scope = { id: { in: locked.map((row) => row.id) } } satisfies Prisma.WarehouseWhereInput;
 
-    const referenced = await prisma.warehouse.findMany({
-        where: { deleted_at: { not: null }, outlet_supplies: { some: {} } },
-        select: { slug: true },
-    });
-    if (referenced.length > 0) {
-        throw new ConflictError(
-            `Gudang masih direferensikan outlet: ${referenced.map((r) => r.slug).join(", ")}`,
-        );
+            const referenced = await tx.warehouse.findMany({ where: { ...scope, outlet_supplies: { some: {} } }, select: { slug: true } });
+            if (referenced.length > 0) {
+                throw new ConflictError(`Gudang masih direferensikan outlet: ${referenced.map((r) => r.slug).join(", ")}`);
+            }
+
+            // QC documents keep their warehouses (ON DELETE RESTRICT); QC writes refuse trashed warehouses.
+            const qcReferenced = await tx.warehouse.findMany({
+                where: {
+                    ...scope,
+                    OR: [
+                        { qc_incomings_as_qc: { some: {} } },
+                        { qc_incomings_as_destination: { some: {} } },
+                        { qc_issues: { some: {} } },
+                        { qc_handovers_as_source: { some: {} } },
+                        { qc_handovers_as_destination: { some: {} } },
+                    ],
+                },
+                select: { slug: true },
+            });
+            if (qcReferenced.length > 0) {
+                throw new ConflictError(`Gudang masih direferensikan dokumen QC: ${qcReferenced.map((r) => r.slug).join(", ")}`);
+            }
+
+            // Transfers keep their Warehouses, finished ones included (ON DELETE RESTRICT; A9).
+            const transferReferenced = await tx.warehouse.findMany({
+                where: { ...scope, OR: [{ stock_transfers_as_source: { some: {} } }, { stock_transfers_as_destination: { some: {} } }] },
+                select: { slug: true },
+            });
+            if (transferReferenced.length > 0) {
+                throw new ConflictError(`Gudang masih direferensikan transfer stok: ${transferReferenced.map((r) => r.slug).join(", ")}`, "WAREHOUSE_HAS_TRANSFER");
+            }
+
+            const result = await tx.warehouse.deleteMany({ where: scope });
+            return { deleted: result.count };
+        }, { maxWait: 10_000, timeout: 30_000 });
+    } catch (err) {
+        // Defense in depth: a foreign key still stops the delete as a 409, never as a 500 (E03).
+        if (isPrismaForeignKeyError(err)) throw new ConflictError("Gudang masih direferensikan dokumen lain", "WAREHOUSE_REFERENCED");
+        throw err;
     }
-
-    // QC documents keep their warehouses (ON DELETE RESTRICT); QC writes refuse trashed warehouses.
-    const qcReferenced = await prisma.warehouse.findMany({
-        where: {
-            deleted_at: { not: null },
-            OR: [
-                { qc_incomings_as_qc: { some: {} } },
-                { qc_incomings_as_destination: { some: {} } },
-                { qc_issues: { some: {} } },
-                { qc_handovers_as_source: { some: {} } },
-                { qc_handovers_as_destination: { some: {} } },
-            ],
-        },
-        select: { slug: true },
-    });
-    if (qcReferenced.length > 0) {
-        throw new ConflictError(
-            `Gudang masih direferensikan dokumen QC: ${qcReferenced.map((r) => r.slug).join(", ")}`,
-        );
-    }
-
-    // Transfers keep their Warehouses, finished ones included (ON DELETE RESTRICT; A9).
-    const transferReferenced = await prisma.warehouse.findMany({
-        where: { ...trashed, OR: [{ stock_transfers_as_source: { some: {} } }, { stock_transfers_as_destination: { some: {} } }] },
-        select: { slug: true },
-    });
-    if (transferReferenced.length > 0) {
-        throw new ConflictError(
-            `Gudang masih direferensikan transfer stok: ${transferReferenced.map((r) => r.slug).join(", ")}`,
-            "WAREHOUSE_HAS_TRANSFER",
-        );
-    }
-
-    const result = await prisma.warehouse.deleteMany({ where: trashed });
-    return { deleted: result.count };
 };
 

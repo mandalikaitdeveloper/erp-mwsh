@@ -18,12 +18,26 @@ const PASSES = {
     fg: { stock: Prisma.raw("fg_stocks"), column: Prisma.raw("fg_id"), parent: Prisma.raw("finish_goods") },
 } as const satisfies Record<"rm" | "fg", Pass>;
 
-/** The next page of item ids that have a positive balance row before this month at the system Warehouse. */
+/**
+ * The next page of item ids that still need a row: a (item, condition) whose latest balance before this month is above 0
+ * and that has no row yet for this month. This keeps the daily run from locking items it cannot change (B3-F2, S22);
+ * the authoritative check stays inside carryChunk, under the parent lock.
+ */
 async function nextItemIds(pass: Pass, transitId: string, month: Date, after: string | null, limit: number): Promise<string[]> {
     const rows = await prisma.$queryRaw<Array<{ id: string }>>`
-        SELECT DISTINCT ${pass.column} AS id FROM ${pass.stock}
-        WHERE location_id = ${transitId} AND period_month < ${month}::date AND qty > 0
-          AND (${after}::text IS NULL OR ${pass.column} > ${after})
+        SELECT DISTINCT latest.item_id AS id FROM (
+            SELECT DISTINCT ON (${pass.column}, stock_condition) ${pass.column} AS item_id, stock_condition, qty
+            FROM ${pass.stock}
+            WHERE location_id = ${transitId} AND period_month < ${month}::date
+            ORDER BY ${pass.column}, stock_condition, period_month DESC
+        ) AS latest
+        WHERE latest.qty > 0
+          AND (${after}::text IS NULL OR latest.item_id > ${after})
+          AND NOT EXISTS (
+              SELECT 1 FROM ${pass.stock} AS current
+              WHERE current.${pass.column} = latest.item_id AND current.location_id = ${transitId}
+                AND current.stock_condition = latest.stock_condition AND current.period_month = ${month}::date
+          )
         ORDER BY id ASC LIMIT ${limit}
     `;
     return rows.map((row) => row.id);
