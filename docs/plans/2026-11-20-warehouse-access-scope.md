@@ -250,7 +250,10 @@ Notes (revision):
 - Team mode: `solo`
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-11-20-warehouse-access-scope.md` (black box AC1–AC36, white box BR1–BR18; live rerun on `flamboyan_qa391`)
-- Contract SHA: `PENDING` (T30)
+- Contract SHA: `88ee3f92a`
+- Fork SHA (track worktrees start here): `88ee3f92a`
+- Run: Orca `run_0f38c54808f2`; worktrees `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/whscope-be2` (`feature/warehouse-access-scope-be2`), `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/whscope-fe2` (`feature/warehouse-access-scope-fe2`)
+- Test slot `be`: `flamboyan_whscope_be2_test`, `REDIS_DB` 11 (dev `flamboyan_whscope_be2`, `REDIS_DB` 12); both indexes empty and in no `.env` on 2026-11-22
 - Environment: `flamboyan_whscope_be_test` no longer exists and this worktree has no `apps/api/.env.test` (checked 2026-11-21). Before T31, create `flamboyan_whscope_be_test`, run `bun run --cwd apps/api test:setup`, and write `.env.test` with `REDIS_DB` 11 (empty on 2026-11-21; never 2 or 13). The live QA stack (API :3000, web :3001, Redis :6380, `flamboyan_qa391`) stays up for T41
 
 ## Ledger
@@ -312,3 +315,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-DESIGN+PLAN (revision) | r3 | codex:gpt-6-luna (high) | `0ede965f7` | `codex exec -s read-only`, delta `a0b19c161..0ede965f7` | APPROVED, 0 findings | `docs/reviews/2026-11-21-warehouse-access-scope-revision-designplan-r3.md` |
 | self-review ARC (revision) | T29 | claude:opus-5-5 | `0ede965f7` | `feature-plan` checklist | pass | Every T25–T44 row has Owner, REQUIRED SKILL, Rules, Verification; groups in hand-off order with self-review and hand-off rows; no path in two tracks; AC6–AC9, AC23, AC24, AC29–AC36 and BR6, BR7, BR14, BR16–BR18 map to a task (N11); web test paths match `test:logic` (`.test.ts`, `use.*.test.tsx`) and `test:ui` (other `.test.tsx`) |
 | start bundle (revision) | – | user | `b8106c110` | – | approved | Design delta and plan revision approved as one set; execution mode 1; transport orca; executors contract, be, fe = `claude:sonnet` |
+| readiness (revision) | smoke | claude:sonnet (Claude 2.1.311, Orca 1.4.268) | `aafab0adf` | `orca orchestration worker-start` dispatch `ctx_1c8e925b9579` in `/private/tmp/warehouse-access-scope/probe2` | pass | File, `bun --version` 1.3.14, `git status`, `pg_isready`, `redis-cli ping`, two commits (`fe3cceaad`, `7d2a9b07f`), `worker_done`; probe worktree and branch removed |
+| contract | T28 | claude:sonnet | `aafab0adf` → `88ee3f92a` | dispatch `ctx_49dedeba8c76`; worker: `bun test src/rbac/warehouse-access.test.ts src/rbac/permission-dependencies.test.ts`, `bun run --cwd packages/shared gate`, api and web typecheck, `bun run check:parity` | succeeded | RED then GREEN (46 pass); orchestrator rerun: 46 pass, 0 fail. Code read: `warehouse-access.ts` (keys of a choice, nearest choice, BR17 check), `missingPrerequisites` exact match for the four master keys. The worker used `sed -i` once against the spec and removed the `.bak` file; tree clean |
+| hand-off ARC (revision) | T30 | claude:opus-5-5 | `88ee3f92a` | – | done | Contract SHA `88ee3f92a`; next BE and FE (Mikael Aditya N) |
