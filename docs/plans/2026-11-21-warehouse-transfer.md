@@ -193,3 +193,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-DESIGN | r4 | agy:gemini-4-neon-high | `b81105d39` | same, delta `689ea0026..b81105d39` | APPROVED, `b81105d39`, 0 open | `docs/reviews/2026-11-21-warehouse-transfer-design-r4.md` |
 | review-PLAN | r1 | agy:gemini-4-neon-high | `452f90743` | `agy --mode plan --sandbox --model gemini-4-neon-high --print <spec>` | REVISE, `452f90743`, 8 open | `docs/reviews/2026-11-21-warehouse-transfer-plan-r1.md` |
 | review-PLAN | r2 | agy:gemini-4-neon-high | `6e2f6741b` | same, delta `452f90743..6e2f6741b` | REVISE, `6e2f6741b`, 2 open | `docs/reviews/2026-11-21-warehouse-transfer-plan-r2.md` |
+| review-PLAN | r3 | agy:gemini-4-neon-high | `68eafd20b` | same, delta `6e2f6741b..68eafd20b` | APPROVED, `68eafd20b`, 0 open | `docs/reviews/2026-11-21-warehouse-transfer-plan-r3.md` |
