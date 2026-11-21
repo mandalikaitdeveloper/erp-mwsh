@@ -6,7 +6,7 @@ that this change touches. Error envelope and codes: `apps/api/docs/ERROR_HANDLIN
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| POST | `/api/app/qc/incoming` | Create an arrival with its files in one multipart request. Consumer: `Catat Kedatangan` dialog | `qc:incoming:create` + PO category key | 201 | 400, 401, 403, 404, 409, 413 | implemented (changed: JSON → multipart) |
+| POST | `/api/app/qc/incoming` | Create an arrival with its files in one multipart request. Consumer: `Catat Kedatangan` dialog | `qc:incoming:create` + PO category receive key | 201 | 400, 401, 403, 404, 409, 413 | implemented (changed: JSON → multipart) |
 | POST | `/api/app/qc/attachment/:owner_type/:owner_slug` | Upload one file. New field `document_type`. Consumer: `Tambah Lampiran` dialog | owner write key | 201 | 400, 401, 403, 404, 409, 413 | implemented (changed) |
 | DELETE | `/api/app/qc/attachment/:owner_type/:owner_slug/:attachment_slug` | Delete one file with a reason. New guards for owner `INCOMING`. Consumer: `Hapus Lampiran` dialog | owner write key | 200 | 400, 401, 403, 404, 409 | implemented (changed) |
 | GET | `/api/app/qc/incoming/:slug` | Detail. Each attachment now has `document_type`. Consumer: section `Lampiran` | `qc:incoming:read` | 200 | 401, 403, 404 | implemented (changed, additive) |

@@ -26,7 +26,7 @@ A user without `qc:incoming:read` stays on the PO detail after the save, as toda
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/po/$slug` → `Catat Kedatangan` dialog | Record an arrival with its files | PO read key of the category | create (`qc:incoming:create`) | implemented (changed) |
+| `/purchase/po/$slug` → `Catat Kedatangan` dialog | Record an arrival with its files | PO read key of the category | create (`qc:incoming:create` and the PO category receive key) | implemented (changed) |
 | `/qc/incoming/$slug` → section `Lampiran` | Files of the arrival, with type | `qc:incoming:read` | add, delete (`qc:incoming:create`) | implemented (changed) |
 
 ## Elements
@@ -114,12 +114,14 @@ For owner `ISSUE` and `HANDOVER`, the dialog shows no `Tipe dokumen`; the server
 
 ## Permission matrix
 
-Every action also needs the Purchase category read key of the PO behind the arrival
-(`attachment.service.ts:72-76`). An actor without it gets 403 on each row below.
+Every attachment action also needs the Purchase category read key of the PO behind the arrival
+(`attachment.service.ts:72-76`). The create needs the category **receive** key instead
+(`incoming.service.ts:651`, `po-permissions.ts:76-80`). An actor without the key of a row gets
+403 on that row. The columns below assume the role holds the category key of the row.
 
 | Action (permission) | Purchase staff | QC staff | QC staff with the create key |
 |---|---|---|---|
-| open `Catat Kedatangan` and save (`qc:incoming:create`) | allow | deny | allow |
+| open `Catat Kedatangan` and save (`qc:incoming:create` + category receive key) | allow | deny | allow, only with the category receive key |
 | read and download files (`qc:incoming:read`) | allow | allow | allow |
 | add a file, before and after the receive (`qc:incoming:create`) | allow | deny | allow |
 | delete a file before the receive (`qc:incoming:create`) | allow | deny | allow |

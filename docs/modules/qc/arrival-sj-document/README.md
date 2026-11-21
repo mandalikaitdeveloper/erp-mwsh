@@ -77,7 +77,8 @@ No new permission key.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Purchase staff | Record an arrival with its files; add a file; delete a file before the receive | `qc:incoming:create` and the Purchase category read key of the PO (`attachment.service.ts:72-76`) | all | implemented (key) |
+| Purchase staff | Record an arrival with its files | `qc:incoming:create` and the Purchase category **receive** key of the PO (`incoming.service.ts:651`, `po-permissions.ts:76-80`) | all | implemented (key) |
+| Purchase staff | Add a file; delete a file before the receive | `qc:incoming:create` and the Purchase category read key of the PO (`attachment.service.ts:72-76`) | all | implemented (key) |
 | QC staff | Read and download the files | `qc:incoming:read` and the Purchase category read key of the PO | all | implemented (key) |
 | QC staff with the create key | Also add a file, before and after the receive | `qc:incoming:create` and the Purchase category read key of the PO | all | implemented (key) |
 
