@@ -43,7 +43,7 @@ export function PermissionScopePanel({
                                 <p className="text-[10px] text-muted-foreground">{scope.breadcrumb.join(" / ")}</p>
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
-                                {!scope.perRecord && <PermissionLevelControl scopeLabel={scope.label} level={scopeLevelOf(selected, keys)} disabled={keys.length === 0} onChange={(level) => onScopeLevel(keys, level)} />}
+                                <PermissionLevelControl scopeLabel={scope.label} level={scopeLevelOf(selected, keys)} disabled={keys.length === 0} onChange={(level) => onScopeLevel(keys, level)} />
                                 <span className="text-[10px] tabular-nums text-muted-foreground">{keys.filter((key) => selected.has(key)).length} / {keys.length} dipilih</span>
                                 <Button type="button" variant="outline" size="sm" className="h-8 bg-card text-xs" aria-pressed={allOn} disabled={keys.length === 0} onClick={() => onToggleScope(keys)}>
                                     {allOn ? "Batalkan pilihan" : someOn ? "Pilih sisanya" : "Pilih semua"}
@@ -51,7 +51,6 @@ export function PermissionScopePanel({
                             </div>
                         </div>
                         {scope.description && <p className="border-b border-border bg-info/5 px-3 py-2 text-xs text-muted-foreground">{scope.description}</p>}
-                        {scope.items.length === 0 && <p className="p-3 text-xs text-muted-foreground">Belum ada gudang aktif.</p>}
                         <div className="grid grid-cols-1 gap-2 p-3 lg:grid-cols-2">
                             {scope.items.map((item) => {
                                 const id = `permission-scope-${item.key.replaceAll(":", "-")}`;

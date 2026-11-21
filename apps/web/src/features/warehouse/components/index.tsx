@@ -45,10 +45,11 @@ const SORT_OPTIONS: {
 export function WarehouseList() {
     usePageTitle("Gudang");
     const table = useWarehouseTableState();
-    const { has } = usePermissions();
-    const canWrite = has(PERMISSIONS.warehouse.update);
-    const canDelete = has(PERMISSIONS.warehouse.delete);
-    const canRestore = has(PERMISSIONS.warehouse.restore);
+    const { hasAll } = usePermissions();
+    // BR6, BR7: a master action needs its key and `warehouse:read`; a Warehouse key never opens it.
+    const canWrite = hasAll([PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.update]);
+    const canDelete = hasAll([PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.delete]);
+    const canRestore = hasAll([PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.restore]);
 
     const [createOpen, setCreateOpen] = useState(false);
     const [editing, setEditing] = useState<ResponseWarehouseDTO | null>(null);
@@ -84,7 +85,7 @@ export function WarehouseList() {
                             {isFetching ? "Memuat..." : "Refresh"}
                         </Button>
                         {!table.isTrashMode && (
-                            <Can perm={PERMISSIONS.warehouse.create}>
+                            <Can allOf={[PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.create]}>
                                 <Button
                                     size="sm"
                                     className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none"
@@ -185,7 +186,7 @@ export function WarehouseList() {
 
                         <div className="flex items-center gap-2 justify-end shrink-0">
                             {table.isTrashMode && (
-                                <Can perm={PERMISSIONS.warehouse.delete}>
+                                <Can allOf={[PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.delete]}>
                                     <ConfirmDialog
                                         trigger={
                                             <Button

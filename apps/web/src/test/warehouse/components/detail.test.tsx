@@ -26,10 +26,20 @@ vi.mock("@/features/warehouse/warehouse.service", () => ({
     clean: vi.fn(),
 }));
 
-const perms = vi.hoisted(() => ({ denied: new Set<string>() }));
-vi.mock("@/features/auth/use.permissions", () => ({
-    usePermissions: () => ({ has: (key: string) => !perms.denied.has(key) }),
-}));
+// `held` null = every key; a Set = exactly those keys (no wildcard, no system bypass).
+const perms = vi.hoisted(() => ({ held: null as Set<string> | null }));
+vi.mock("@/features/auth/use.permissions", () => {
+    const has = (key: string) => perms.held === null || perms.held.has(key);
+    return {
+        usePermissions: () => ({
+            has,
+            hasAny: (keys: string[]) => keys.some(has),
+            hasAll: (keys: string[]) => keys.every(has),
+        }),
+    };
+});
+
+const MASTER_KEYS = ["warehouse:create", "warehouse:update", "warehouse:delete", "warehouse:restore"];
 
 const sectionProps = vi.hoisted(() => ({ last: null as null | { slug: string; warehouseTypes: string[] } }));
 vi.mock("@/features/warehouse/stock/components/stock-section", () => ({
@@ -76,7 +86,7 @@ function renderDetail(warehouse: ResponseWarehouseDTO) {
 
 beforeEach(() => {
     vi.mocked(warehouseService.detail).mockReset();
-    perms.denied.clear();
+    perms.held = null;
     sectionProps.last = null;
 });
 
@@ -117,7 +127,7 @@ describe("WarehouseDetail", () => {
     });
 
     it("hides the Stok section without warehouse:stock:read (AC11)", async () => {
-        perms.denied.add("warehouse:stock:read");
+        perms.held = new Set(["warehouse:read"]);
         renderDetail(BASE_WAREHOUSE);
         expect(await screen.findByText("Gudang Pusat")).toBeDefined();
         expect(screen.queryByTestId("stock-section")).toBeNull();
@@ -132,6 +142,41 @@ describe("WarehouseDetail", () => {
     it("shows Restore instead of Edit/Hapus when trashed", async () => {
         renderDetail({ ...BASE_WAREHOUSE, deleted_at: new Date("2026-01-03") });
         expect(await screen.findByRole("button", { name: /pulihkan/i })).toBeDefined();
+        expect(screen.queryByRole("button", { name: /^edit$/i })).toBeNull();
+    });
+
+    it("hides Edit and Hapus with only Warehouse keys and every master key (AC7, AC9)", async () => {
+        perms.held = new Set(["warehouse:read:gudang-pusat", "warehouse:stock:read", ...MASTER_KEYS]);
+        renderDetail(BASE_WAREHOUSE);
+        expect(await screen.findByText("Gudang Pusat")).toBeDefined();
+        expect(screen.queryByRole("button", { name: /^edit$/i })).toBeNull();
+        expect(screen.queryByRole("button", { name: /hapus/i })).toBeNull();
+    });
+
+    it("hides Pulihkan of a trashed Warehouse with only Warehouse keys and every master key (AC8)", async () => {
+        perms.held = new Set(["warehouse:read:gudang-pusat", ...MASTER_KEYS]);
+        renderDetail({ ...BASE_WAREHOUSE, deleted_at: new Date("2026-01-03") });
+        expect(await screen.findByText("Gudang Pusat")).toBeDefined();
+        expect(screen.queryByRole("button", { name: /pulihkan/i })).toBeNull();
+    });
+
+    it("shows Edit and Hapus with warehouse:read and the keys (AC6)", async () => {
+        perms.held = new Set(["warehouse:read", ...MASTER_KEYS]);
+        renderDetail(BASE_WAREHOUSE);
+        expect(await screen.findByRole("button", { name: /^edit$/i })).toBeDefined();
+        expect(screen.getByRole("button", { name: /hapus/i })).toBeDefined();
+    });
+
+    it("shows Pulihkan of a trashed Warehouse with warehouse:read and the key (AC8)", async () => {
+        perms.held = new Set(["warehouse:read", "warehouse:restore"]);
+        renderDetail({ ...BASE_WAREHOUSE, deleted_at: new Date("2026-01-03") });
+        expect(await screen.findByRole("button", { name: /pulihkan/i })).toBeDefined();
+    });
+
+    it("hides Edit without warehouse:read even with warehouse:update", async () => {
+        perms.held = new Set(["warehouse:update", "warehouse:delete"]);
+        renderDetail(BASE_WAREHOUSE);
+        expect(await screen.findByText("Gudang Pusat")).toBeDefined();
         expect(screen.queryByRole("button", { name: /^edit$/i })).toBeNull();
     });
 });
