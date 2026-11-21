@@ -353,3 +353,28 @@ export function mapDetail(row: TransferDetailRow, names: Map<string, string>): R
         timeline: row.events.map(mapEvent),
     };
 }
+
+// ─── Approval policy lock and read (BR21, flow.md → Lock order level 1) ──────
+// One deployment-wide row. Its advisory lock serializes a policy change with a request-send and a saved
+// receipt check, so each reads one policy and stores it on its own row. Own key: not the purchase key.
+export const STOCK_TRANSFER_POLICY_ID = 1;
+export const STOCK_TRANSFER_POLICY_LOCK = 7_302_101;
+
+export const stalePolicy = (): ConflictError =>
+    new ConflictError("Pengaturan approval sudah berubah, muat ulang halaman", "STOCK_TRANSFER_POLICY_STALE");
+
+/** A policy change: waits for every shared holder, then blocks them until commit. Take it first. */
+export async function takeExclusivePolicyLock(tx: TransferClient): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${STOCK_TRANSFER_POLICY_LOCK}::bigint)`;
+}
+
+/** A request-send or a saved receipt check: runs with the others, waits for a policy change. Take it first. */
+export async function takeSharedPolicyLock(tx: TransferClient): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(${STOCK_TRANSFER_POLICY_LOCK}::bigint)`;
+}
+
+/** The two switches and the revision. Call it after the policy lock, in the same transaction. */
+export async function readPolicySwitches(tx: TransferClient): Promise<{ send: boolean; receive: boolean; revision: number }> {
+    const row = await tx.stockTransferApprovalPolicy.findUniqueOrThrow({ where: { id: STOCK_TRANSFER_POLICY_ID } });
+    return { send: row.send_approval_enabled, receive: row.receive_approval_enabled, revision: row.revision };
+}
