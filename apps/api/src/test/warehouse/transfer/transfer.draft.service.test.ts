@@ -374,3 +374,55 @@ describe("a replay returns the first result, not the current state (F2, S11)", (
         expect((await transferService.detail(created.slug)).status).toBe("CANCELLED");
     });
 });
+
+describe("be review r1: trashed items, item-option warehouse type, and the event key race (B1-F3, B1-F4, B1-F6)", () => {
+    const fgDraft = (over: Partial<RequestStockTransferDTO> = {}): RequestStockTransferDTO => ({
+        entity_type: "FG", source_warehouse_slug: fx.fgWarehouses.source.slug, destination_warehouse_slug: fx.fgWarehouses.destination.slug,
+        items: [{ item_slug: fx.fg.slug, stock_condition: "GOOD", qty: 3 }], idempotency_key: key(), ...over,
+    });
+
+    test("B1-F3: a trashed FG is refused by create and edit and hidden from the item options", async () => {
+        await seedFgStock(fx.fg.id, fx.fgWarehouses.source.id, 20);
+        const ok = await transferService.create(fgDraft(), MAKER);
+        expect((await transferService.itemOptions({ source_warehouse: fx.fgWarehouses.source.slug, entity_type: "FG" })).map((item) => item.slug)).toEqual([fx.fg.slug]);
+
+        await prisma.finishGood.update({ where: { id: fx.fg.id }, data: { deleted_at: new Date() } });
+
+        await expect(transferService.create(fgDraft(), MAKER)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID" });
+        await expect(transferService.edit(ok.slug, { expected_version: ok.version, items: [{ item_slug: fx.fg.slug, stock_condition: "GOOD", qty: 1 }], idempotency_key: key() }, MAKER))
+            .rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID" });
+        expect(await transferService.itemOptions({ source_warehouse: fx.fgWarehouses.source.slug, entity_type: "FG" })).toEqual([]);
+        await prisma.finishGood.update({ where: { id: fx.fg.id }, data: { deleted_at: null } });
+    });
+
+    test("B1-F6: the item options refuse a source Warehouse that does not hold the entity type", async () => {
+        await expect(transferService.itemOptions({ source_warehouse: fx.fgWarehouses.source.slug, entity_type: "RM" })).rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID" });
+        await expect(transferService.itemOptions({ source_warehouse: fx.source.slug, entity_type: "FG" })).rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID" });
+        expect(await transferService.itemOptions({ source_warehouse: fx.source.slug, entity_type: "RM" })).toEqual([]);
+    });
+
+    test("B1-F4: one key used for two transfers at once answers 409 IDEMPOTENCY_CONFLICT for the loser, never 500", async () => {
+        const second = await prisma.warehouse.create({ data: { slug: `trf-t-src2-${Date.now()}`, name: "TRF-T src2", type: ["RAW_MATERIAL"] } });
+        const third = await prisma.warehouse.create({ data: { slug: `trf-t-dst2-${Date.now()}`, name: "TRF-T dst2", type: ["RAW_MATERIAL"] } });
+        const a = await transferService.create(rmDraft(), MAKER);
+        const b = await transferService.create(rmDraft({ source_warehouse_slug: second.slug, destination_warehouse_slug: third.slug }), MAKER);
+        const shared = key();
+        // The first edit passes its replay check, then waits for the Warehouse lock; the second commits its event row meanwhile.
+        const holder = await holdWarehouseLock(fx.destination.id, "UPDATE");
+        let results: Array<PromiseSettledResult<unknown>> = [];
+        try {
+            const first = transferService.edit(a.slug, { expected_version: a.version, notes: "A", idempotency_key: shared }, MAKER).then((value) => ({ value }), (reason: unknown) => { throw reason; });
+            await waitForLockWaiters(1);
+            const winner = await transferService.edit(b.slug, { expected_version: b.version, notes: "B", idempotency_key: shared }, MAKER);
+            expect(winner.slug).toBe(b.slug);
+            await holder.release();
+            results = await Promise.allSettled([first]);
+        } finally {
+            await holder.release().catch(() => undefined);
+        }
+
+        expect(results[0]).toMatchObject({ status: "rejected", reason: { statusCode: 409, code: "IDEMPOTENCY_CONFLICT" } });
+        expect((await prisma.stockTransfer.findUniqueOrThrow({ where: { slug: a.slug } })).notes).toBeNull();
+        expect(await prisma.stockTransferEvent.count({ where: { idempotency_key: shared } })).toBe(1);
+    });
+});

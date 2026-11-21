@@ -11,6 +11,7 @@ import type {
 import { BadRequestError, ConflictError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import { jakartaToday } from "../../../../../lib/outlet-safety-stock.js";
 import { hashRequest } from "../../../../../lib/idempotency.js";
+import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import { lockStockWarehouse, postStockEntries, type StockPostingEntry } from "../../../../../lib/stock-ledger.js";
 import type { RequestUser } from "../../../../../types/index.js";
 
@@ -73,7 +74,7 @@ export const transferIdempotency = (
 export const TRANSFER_ACTIONS = [
     "CREATE", "EDIT", "SUBMIT", "CANCEL", "PREPARE", "REQUEST_SEND", "APPROVE_SEND", "REJECT_SEND", "SEND",
     "RECEIPT_SAVE", "RECEIPT_APPROVE", "RECEIPT_REJECT", "RESOLUTION_RECORD", "RETURN_CONFIRM",
-    "LOSS_APPROVE", "LOSS_REJECT", "RESOLUTION_CANCEL", "COMPLETE",
+    "LOSS_APPROVE", "LOSS_REJECT", "RESOLUTION_CANCEL",
 ] as const;
 export type TransferAction = (typeof TRANSFER_ACTIONS)[number];
 
@@ -111,21 +112,28 @@ export type TransferEventInput = {
 
 /** Writes the immutable history and idempotency row of one write, in the transaction of its effect. */
 export async function writeEvent(tx: TransferClient, input: TransferEventInput): Promise<void> {
-    await tx.stockTransferEvent.create({
-        data: {
-            transfer_id: input.transfer_id,
-            action: input.action,
-            status_before: input.status_before,
-            status_after: input.status_after,
-            reason: input.reason ?? null,
-            actor_id: input.actor.id,
-            actor_email: input.actor.email,
-            actor_name: input.actor.name,
-            idempotency_scope: input.idempotency.scope,
-            idempotency_key: input.idempotency.key,
-            request_hash: input.idempotency.hash,
-        },
-    });
+    try {
+        await tx.stockTransferEvent.create({
+            data: {
+                transfer_id: input.transfer_id,
+                action: input.action,
+                status_before: input.status_before,
+                status_after: input.status_after,
+                reason: input.reason ?? null,
+                actor_id: input.actor.id,
+                actor_email: input.actor.email,
+                actor_name: input.actor.name,
+                idempotency_scope: input.idempotency.scope,
+                idempotency_key: input.idempotency.key,
+                request_hash: input.idempotency.hash,
+            },
+        });
+    } catch (err) {
+        // The key lock of a create and the row lock of an action do not meet when one key names two transfers (E03, B1-F4).
+        // The loser rolls back, and the key stays with the first request.
+        if (isPrismaUniqueError(err)) throw idempotencyConflict();
+        throw err;
+    }
 }
 
 /** The transfer and the stored response of an identical earlier request; the same key with another payload is a 409. */

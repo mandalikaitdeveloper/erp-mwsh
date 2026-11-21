@@ -940,3 +940,26 @@ describe("expected_version is required on every write to an existing transfer (B
         });
     }
 });
+
+describe("every line and quantity of a request is checked, also a zero or a negative one (B1-F5)", () => {
+    test("a receipt check with a foreign line of quantity 0 is refused, and so is a negative quantity", async () => {
+        const t = await inTransit();
+        const line = lineIds(t)[0]!;
+        await expect(transfers.saveReceipt(t.slug, { items: [{ line_id: line, qty: 5 }, { line_id: crypto.randomUUID(), qty: 0 }], expected_version: t.version, idempotency_key: key() }, U.receiver))
+            .rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID" });
+        await expect(transfers.saveReceipt(t.slug, { items: [{ line_id: line, qty: 5 }, { line_id: line, qty: -1 }], expected_version: t.version, idempotency_key: key() }, U.receiver))
+            .rejects.toMatchObject({ statusCode: 400 });
+        await expect(transfers.saveReceipt(t.slug, { items: [{ line_id: line, qty: -1 }], expected_version: t.version, idempotency_key: key() }, U.receiver))
+            .rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_QUANTITY_INVALID" });
+        expect(await prisma.stockTransferReceipt.count({ where: { transfer: { slug: t.slug } } })).toBe(0);
+    });
+
+    test("a negative prepared quantity is a 400, not a database error", async () => {
+        const t = await packing({ stock: 100 });
+        await expect(transfers.prepare(t.slug, { items: [{ line_id: lineIds(t)[0]!, prepared_qty: -1 }], idempotency_key: key() }, U.preparer))
+            .rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_QUANTITY_INVALID" });
+        await expect(transfers.requestSend(t.slug, { items: [{ line_id: lineIds(t)[0]!, prepared_qty: -5 }], idempotency_key: key() }, U.preparer))
+            .rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_QUANTITY_INVALID" });
+        expect(await statusOf(t.slug)).toBe("PACKING_LIST");
+    });
+});

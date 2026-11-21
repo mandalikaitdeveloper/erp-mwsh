@@ -123,7 +123,10 @@ const likePattern = (search: string): string => `%${search.replace(/[\\%_]/g, (c
  * Items without stock are left out. The Warehouse lookup is the only other query.
  */
 export const itemOptions = async (query: QueryStockTransferItemOptionDTO): Promise<ResponseStockTransferItemOptionDTO[]> => {
-    const warehouse = await prisma.warehouse.findFirst({ where: { slug: query.source_warehouse, deleted_at: null, stock_role: "STANDARD" }, select: { id: true } });
+    const warehouse = await prisma.warehouse.findFirst({
+        where: { slug: query.source_warehouse, deleted_at: null, stock_role: "STANDARD", type: { has: query.entity_type === "RM" ? "RAW_MATERIAL" : "FINISH_GOODS" } },
+        select: { id: true },
+    });
     if (!warehouse) throw transferInvalid("Gudang asal tidak ditemukan");
     const { period } = serverPeriod();
     const pattern = query.search ? likePattern(query.search) : null;
@@ -146,7 +149,7 @@ export const itemOptions = async (query: QueryStockTransferItemOptionDTO): Promi
                    COALESCE(SUM(s.qty) FILTER (WHERE s.stock_condition = 'REJECT'), 0) AS reject_qty
             FROM fg_stocks s JOIN finish_goods i ON i.id = s.fg_id
             WHERE s.location_id = ${warehouse.id} AND s.period_month = ${period}::date
-              AND s.stock_condition IN ('GOOD', 'REJECT')
+              AND s.stock_condition IN ('GOOD', 'REJECT') AND i.deleted_at IS NULL
               AND (${pattern}::text IS NULL OR i.name ILIKE ${pattern} OR i.code ILIKE ${pattern})
             GROUP BY i.id, i.slug, i.code, i.name
             HAVING SUM(s.qty) > 0
@@ -180,7 +183,7 @@ async function resolveLines(tx: TransferClient, entity: MovementEntityType, line
     }
     const found = entity === "RM"
         ? await tx.rawMaterial.findMany({ where: { slug: { in: slugs }, deleted_at: null }, select: { id: true, slug: true } })
-        : await tx.finishGood.findMany({ where: { slug: { in: slugs } }, select: { id: true, slug: true } });
+        : await tx.finishGood.findMany({ where: { slug: { in: slugs }, deleted_at: null }, select: { id: true, slug: true } });
     const ids = new Map(found.map((item) => [item.slug, item.id]));
     return lines.map((line) => {
         const itemId = ids.get(line.item_slug);
@@ -274,7 +277,7 @@ export const create = async (input: RequestStockTransferDTO, actor: TransferActo
 };
 
 // Runs one action on an existing transfer under the lock order: transfer row, replay check, then `run`.
-async function withTransfer<T>(
+async function withTransfer(
     slug: string, actor: TransferActor, idempotency: TransferIdempotency,
     run: (tx: TransferClient, locked: LockedTransfer, who: ResolvedActor) => Promise<void>,
     options: { policy?: "shared" } = {},
@@ -323,10 +326,7 @@ export const edit = async (slug: string, input: RequestStockTransferDTO, actor: 
         assertVersion(locked, expected_version);
         const current = await tx.stockTransfer.findUniqueOrThrow({
             where: { id: locked.id },
-            select: {
-                notes: true, source_warehouse: { select: { slug: true } }, destination_warehouse: { select: { slug: true } },
-                items: { select: { rm_id: true, fg_id: true } },
-            },
+            select: { notes: true, source_warehouse: { select: { slug: true } }, destination_warehouse: { select: { slug: true } } },
         });
         const entity_type = fields.entity_type ?? locked.entity_type;
         if (entity_type !== locked.entity_type && !fields.items) throw transferInvalid("Ubah jenis transfer harus disertai baris baru");
@@ -385,6 +385,7 @@ async function applyPrepared(tx: TransferClient, transfer: LockedTransfer, items
     const lines = await loadLines(tx, transfer.id);
     for (const entry of entries) {
         const line = lineOf(lines, entry.line_id);
+        if (entry.qty < 0) throw quantityInvalid("Qty disiapkan tidak boleh negatif");
         if (dec(entry.qty).greaterThan(line.requested_qty)) throw quantityInvalid("Qty disiapkan melebihi qty packing list");
     }
     await savePrepared(tx, entries);
@@ -500,7 +501,10 @@ export const saveReceipt = async (slug: string, input: RequestStockTransferRecei
         if (await tx.stockTransferReceipt.findFirst({ where: { transfer_id: locked.id, status: "PENDING_APPROVAL" }, select: { id: true } })) throw pendingExists();
         assertLineInputs(locked.entity_type, input.items.map((item) => ({ line_id: item.line_id, qty: item.qty })));
         const lines = await loadLines(tx, locked.id);
-        const received = input.items.filter((item) => item.qty > 0).map((item) => ({ line: lineOf(lines, item.line_id), qty: dec(item.qty) }));
+        // Every entry names a line of this transfer and a quantity of 0 or more; only then the zero entries drop out.
+        const checked = input.items.map((item) => ({ line: lineOf(lines, item.line_id), qty: item.qty }));
+        if (checked.some((entry) => entry.qty < 0)) throw quantityInvalid("Qty diterima tidak boleh negatif");
+        const received = checked.filter((entry) => entry.qty > 0).map((entry) => ({ line: entry.line, qty: dec(entry.qty) }));
         for (const { line, qty } of received) if (qty.greaterThan(freeQty(line))) throw quantityInvalid("Qty diterima melebihi selisih yang masih bebas");
         if (received.length === 0) throw quantityInvalid("Qty diterima harus lebih dari 0");
 
