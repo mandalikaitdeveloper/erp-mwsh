@@ -148,6 +148,10 @@ describe("warehouse access scope", () => {
             none: await tokenFor(["warehouse:update"]),
             aWrite: await tokenFor([`warehouse:read:${A}`, "warehouse:update", "warehouse:delete", "warehouse:restore"]),
             aCreate: await tokenFor([`warehouse:read:${A}`, "warehouse:create"]),
+            aClean: await tokenFor([`warehouse:read:${A}`, "warehouse:delete"]),
+            allWrite: await tokenFor(["warehouse:read", "warehouse:update"]),
+            allDelete: await tokenFor(["warehouse:read", "warehouse:delete"]),
+            updateOnly: await tokenFor(["warehouse:update"]),
             wildcard: await tokenFor(["warehouse:read:*"]),
             empty: await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], is_system: true, email: "superadmin@test.local" }),
         };
@@ -186,32 +190,53 @@ describe("warehouse access scope", () => {
         expect((await get(`/${A}`, tokens.none!)).status).toBe(403);
     });
 
-    test("AC6: a scoped key plus warehouse:update updates the Warehouse in scope", async () => {
-        const res = await send("PUT", `/${A}`, tokens.aWrite!, { name: "RT-WH-Sc A" });
+    test("AC6: warehouse:read plus warehouse:update updates the Warehouse", async () => {
+        const res = await send("PUT", `/${A}`, tokens.allWrite!, { name: "RT-WH-Sc A" });
         expect(res.status).toBe(200);
     });
 
-    test("AC7/AB2: update, delete, and restore outside the scope answer 404 and change nothing", async () => {
-        expect((await send("PUT", `/${B}`, tokens.aWrite!, { name: "RT-WH-Sc Hacked" })).status).toBe(404);
-        expect((await send("DELETE", `/${B}`, tokens.aWrite!)).status).toBe(404);
-        const stillThere = await prisma.warehouse.findUniqueOrThrow({ where: { slug: B } });
-        expect(stillThere).toMatchObject({ name: "RT-WH-Sc B", deleted_at: null });
+    test("AC7/AB2: a scoped key with write keys gets 403 on update, delete, and restore, in scope and out, and nothing changes", async () => {
+        for (const slug of [A, B]) {
+            expect((await send("PUT", `/${slug}`, tokens.aWrite!, { name: "RT-WH-Sc Hacked" })).status).toBe(403);
+            expect((await send("DELETE", `/${slug}`, tokens.aWrite!)).status).toBe(403);
+        }
+        for (const slug of [A, B]) {
+            expect(await prisma.warehouse.findUniqueOrThrow({ where: { slug } })).toMatchObject({ deleted_at: null });
+        }
+        expect((await prisma.warehouse.findUniqueOrThrow({ where: { slug: B } })).name).toBe("RT-WH-Sc B");
 
-        await prisma.warehouse.update({ where: { slug: B }, data: { deleted_at: new Date() } });
-        expect((await send("PATCH", `/restore/${B}`, tokens.aWrite!)).status).toBe(404);
-        expect((await prisma.warehouse.findUniqueOrThrow({ where: { slug: B } })).deleted_at).not.toBeNull();
-        await prisma.warehouse.update({ where: { slug: B }, data: { deleted_at: null } });
+        for (const slug of [A, B]) {
+            await prisma.warehouse.update({ where: { slug }, data: { deleted_at: new Date() } });
+            expect((await send("PATCH", `/restore/${slug}`, tokens.aWrite!)).status).toBe(403);
+            expect((await prisma.warehouse.findUniqueOrThrow({ where: { slug } })).deleted_at).not.toBeNull();
+            await prisma.warehouse.update({ where: { slug }, data: { deleted_at: null } });
+        }
     });
 
-    test("AC8: a scoped key without warehouse:update answers 403 on update", async () => {
+    test("AC8: warehouse:read without warehouse:update answers 403 on update", async () => {
+        expect((await send("PUT", `/${A}`, tokens.all!, { name: "RT-WH-Sc A2" })).status).toBe(403);
         expect((await send("PUT", `/${A}`, tokens.onlyA!, { name: "RT-WH-Sc A2" })).status).toBe(403);
+        expect((await send("PUT", `/${A}`, tokens.updateOnly!, { name: "RT-WH-Sc A2" })).status).toBe(403);
     });
 
-    test("AC9/BR7: create needs only its key, whatever the scope", async () => {
+    test("AC9/BR7: create with only a scoped read key answers 403 and adds no Warehouse", async () => {
         const res = await send("POST", "", tokens.aCreate!, { name: "RT-WH-Xc Created", type: ["RAW_MATERIAL"] });
-        expect(res.status).toBe(201);
-        const clean = await send("DELETE", "/clean", tokens.aCreate!);
-        expect(clean.status).toBe(403);
+        expect(res.status).toBe(403);
+        expect(await prisma.warehouse.count({ where: { name: "RT-WH-Xc Created" } })).toBe(0);
+    });
+
+    test("AC29/AB8: a scoped key with warehouse:delete cannot clean the trash, and the trashed row stays", async () => {
+        const slug = "rt-wh-sc-trash";
+        await prisma.warehouse.create({ data: { slug, name: "RT-WH-Sc Trash", type: ["RAW_MATERIAL"], updated_by: "t@test.local", deleted_at: new Date() } });
+        expect((await send("DELETE", "/clean", tokens.aClean!)).status).toBe(403);
+        expect(await prisma.warehouse.count({ where: { slug } })).toBe(1);
+    });
+
+    test("AC30: warehouse:read plus warehouse:delete cleans the trash", async () => {
+        const slug = "rt-wh-sc-trash2";
+        await prisma.warehouse.create({ data: { slug, name: "RT-WH-Sc Trash2", type: ["RAW_MATERIAL"], updated_by: "t@test.local", deleted_at: new Date() } });
+        expect((await send("DELETE", "/clean", tokens.allDelete!)).status).toBe(200);
+        expect(await prisma.warehouse.count({ where: { slug } })).toBe(0);
     });
 
     test("AB3: search, sort, and trash filters never widen the scope", async () => {
@@ -245,7 +270,7 @@ describe("warehouse access scope", () => {
 
     test("AC17/AB6: soft delete is refused with 409 while a Role holds the key, and the message names the Role", async () => {
         const role = await createRoleFixture(SC, "holder", { permissions: [`warehouse:read:${A}`] });
-        const res = await send("DELETE", `/${A}`, tokens.aWrite!);
+        const res = await send("DELETE", `/${A}`, tokens.allDelete!);
         expect(res.status).toBe(409);
         const body = await res.json();
         expect(body.code).toBe("CONFLICT");
