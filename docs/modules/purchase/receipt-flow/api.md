@@ -33,7 +33,7 @@ Compatibility (H06):
 
 ### `GET /api/app/purchase/po/:slug` — PO detail (additive)
 
-- Adds per item: `shipped_qty`, `in_qc_qty`, `received_qty`, `open_qty` from the one coverage source (BR15).
+- Adds `item_quantities`: a map from the PO item slug to `shipped_qty`, `in_qc_qty`, `received_qty`, `open_qty` from the one coverage source (BR15). It sits at PO level because the PO item schema is strict and a deployed web build parses it (H06, L034).
 - Adds `reject_followups[]`: `slug`, `po_item_slug`, `lot_code`, `qc_incoming_code`, `reject_qty`, `qc_reason`, `status` (`PENDING` | `DONE` | `VOIDED`), `outcome`, `reason`, `decided_by`, `decided_at`, `voided_by`, `voided_at`, `voided_reason` (the reason of the QC decision correction). The UI shows a `VOIDED` row as history, without actions.
 - Keeps the existing `qc` summary fields for the cutover period.
 
@@ -43,7 +43,7 @@ Compatibility (H06):
 
 ### `GET /api/app/qc/incoming/:slug` (additive)
 
-- Adds `shipment` (`slug`, `reference`, `po_slug`), `coverage_rule` (`LEGACY` | `COUNT`), and the four item quantities.
+- Adds `shipment` (`slug`, `reference`, `po_slug`), `coverage_rule` (`LEGACY` | `COUNT`), and per lot `po_coverage` with the four item quantities. `destination_warehouse` of the incoming and of each lot becomes nullable: null for an incoming created by an arrival (plan N6).
 
 ### `POST /api/app/qc/incoming` — **changed**
 
