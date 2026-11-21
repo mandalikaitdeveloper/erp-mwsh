@@ -221,7 +221,7 @@ Example data: Warehouses `gfg-sby` (Pusat SBY, FG) and `grm-prd` (Produksi, RM).
 | AC21 | BR10 | Given any Warehouses, when a Role is saved with `warehouse:read:*` or `warehouse:read:`, then the save is refused with a validation error. | Role editor | route test |
 | AC22 | BR3, BR10 | Given a token whose keys hold only the literal `warehouse:read:*`, when it lists Warehouses, then it gets an empty list, and every detail answers 404. | `-` | route test |
 | AC23 | BR14 | Given a Role with only `warehouse:read:gfg-sby` selected, when the admin selects `warehouse:stock:read`, then the editor adds no `warehouse:read` and lists no added key. | Role editor | logic test |
-| AC24 | BR14 | Given a Role with no warehouse read key selected, when the admin selects `warehouse:update`, then the editor adds `warehouse:read` and lists it. | Role editor | logic test |
+| AC24 | BR14 | Given a Role with the Cakupan "Tidak ada akses", when the admin selects `purchase:po:local:write`, then the editor adds `warehouse:read`, shows the Cakupan "Semua gudang", and lists the added key. (Revised 2026-11-21: the panel "Gudang" no longer offers `warehouse:update` as a single key.) | Role editor | logic test |
 | AC25 | BR15 | Given an actor with `system:role:manage` and `warehouse:read`, when it adds `warehouse:read:grm-prd` to a Role, then the save succeeds. | Role editor | route test |
 | AC26 | BR15 | Given an actor with `system:role:manage` and only `warehouse:read:gfg-sby`, when it adds `warehouse:read:grm-prd` to a Role, then the save is refused with 403 and the Role is unchanged. | Role editor | route test |
 | AC27 | BR15 | Given the actor of AC26, when it adds `warehouse:read:gfg-sby` to a Role, then the save succeeds. | Role editor | route test |
