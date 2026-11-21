@@ -124,6 +124,25 @@ export function applyWarehouseAccess(selected: ReadonlySet<string>, choice: Ware
     return next;
 }
 
+/**
+ * `applyWarehouseAccess` plus BR4: a removed key that another selected key still needs takes its dependents with it.
+ * `key` is the first removed key that has dependents; `dependents` is what a confirm lists. A Warehouse key
+ * meets `warehouse:read` for the non-master keys (BR14), so a Gudang tertentu choice with a Warehouse clears nothing.
+ */
+export function applyWarehouseAccessWithDependents(selected: ReadonlySet<string>, choice: WarehouseAccessChoice): { selected: Set<string>; dependents: string[]; key?: string } {
+    let next = applyWarehouseAccess(selected, choice);
+    const dependents: string[] = [];
+    let key: string | undefined;
+    for (const removed of [...selected].filter((candidate) => !next.has(candidate))) {
+        const result = clearWithDependents(next, removed);
+        if (result.dependents.length === 0) continue;
+        key ??= removed;
+        dependents.push(...result.dependents);
+        next = result.selected;
+    }
+    return { selected: next, dependents, key };
+}
+
 /** BR18: drop the `warehouse:*` keys outside the nearest choice; `removed` is what the next save removes. */
 export function normalizeWarehouseAccess(selected: ReadonlySet<string>): { selected: Set<string>; removed: string[] } {
     const { removed } = warehouseAccessChoiceOf(selected);

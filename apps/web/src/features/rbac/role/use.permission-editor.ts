@@ -9,7 +9,7 @@ import { roleQueries } from "./role.queries";
 import { useFormRole } from "./use.role";
 import {
     applyScopeLevel,
-    applyWarehouseAccess,
+    applyWarehouseAccessWithDependents,
     clearWithDependents,
     normalizeWarehouseAccess,
     permissionDiff,
@@ -55,6 +55,8 @@ export function usePermissionEditor({
     // BR16-BR18: the panel "Gudang". The draft holds a choice that writes no key (Tidak ada akses, or
     // Gudang tertentu without a Warehouse) and the last level. `warehouseAdjusted` is the BR18 mark.
     const [warehouseDraft, setWarehouseDraft] = useState<WarehouseDraft>(NO_WAREHOUSE_DRAFT);
+    // A Gudang change that waits for the BR4 confirm; `pendingClear` lists its dependents.
+    const [pendingWarehouse, setPendingWarehouse] = useState<WarehouseAccessChoice | null>(null);
     const [warehouseAdjusted, setWarehouseAdjusted] = useState<string[]>([]);
     const initializedKey = useRef<string | null>(null);
     const sessionKey = open && role ? role.id : null;
@@ -69,6 +71,7 @@ export function usePermissionEditor({
             setCopiedFrom(null);
             setAutoAdded([]);
             setPendingClear(null);
+            setPendingWarehouse(null);
             setWarehouseDraft(NO_WAREHOUSE_DRAFT);
             setWarehouseAdjusted([]);
             return;
@@ -97,7 +100,14 @@ export function usePermissionEditor({
         const slugs = merged.scope === "specific" ? merged.slugs : [];
         const level = merged.scope === "specific" && merged.level === "master" ? "stock" : merged.level;
         const next: WarehouseAccessChoice = { scope: merged.scope, level, slugs };
-        setSelected(applyWarehouseAccess(selected, next));
+        const result = applyWarehouseAccessWithDependents(selected, next);
+        // BR4: the same confirm as `toggleKey` when the change removes a key that another selected key needs.
+        if (result.key !== undefined) {
+            setPendingClear({ key: result.key, dependents: result.dependents });
+            setPendingWarehouse(next);
+            return;
+        }
+        setSelected(result.selected);
         setWarehouseDraft({ scope: next.scope, level: next.level });
         setAutoAdded([]);
     }, [selected, warehouseChoice]);
@@ -129,11 +139,20 @@ export function usePermissionEditor({
     }, [selected]);
     const confirmClear = useCallback(() => {
         if (!pendingClear) return;
-        setSelected((current) => clearWithDependents(current, pendingClear.key).selected);
+        if (pendingWarehouse) {
+            setSelected((current) => applyWarehouseAccessWithDependents(current, pendingWarehouse).selected);
+            setWarehouseDraft({ scope: pendingWarehouse.scope, level: pendingWarehouse.level });
+            setPendingWarehouse(null);
+        } else {
+            setSelected((current) => clearWithDependents(current, pendingClear.key).selected);
+        }
         setPendingClear(null);
         setAutoAdded([]);
-    }, [pendingClear]);
-    const cancelClear = useCallback(() => setPendingClear(null), []);
+    }, [pendingClear, pendingWarehouse]);
+    const cancelClear = useCallback(() => {
+        setPendingClear(null);
+        setPendingWarehouse(null);
+    }, []);
     const save = useCallback(() => {
         if (!role || !detail.data || initializedKey.current !== role.id || catalog.isError || detail.isError || updatePermissions.isPending || warehouseIncomplete || (diff.added.length === 0 && diff.removed.length === 0)) return;
         // Each save writes the keys of the shown Gudang choice (BR18), so a bulk change cannot send a set that matches no level.
