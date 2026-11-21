@@ -5,6 +5,8 @@ import * as fgReject from "../../../modules/application/inventory/fg/stock/rejec
 import * as rmImport from "../../../modules/application/inventory/rm/stock/import/import.service.js";
 import * as fgImport from "../../../modules/application/inventory/fg/stock/import/import.service.js";
 import { loadOpeningFgStock, loadOperationalRmStock } from "../../../modules/application/forecast/internal/forecast.stock.shared.js";
+import { bufferedNeedProduceSql } from "../../../modules/application/forecast/rm/internal/rm-planning.scope.shared.js";
+import { Prisma } from "@prisma/client";
 import * as transfers from "../../../modules/application/warehouse/transfer/transfer.service.js";
 import { serverPeriod } from "../../../modules/application/warehouse/transfer/internal/transfer.shared.js";
 import prisma from "../../../config/prisma.js";
@@ -53,6 +55,29 @@ describe("readers that count the stock in transit (AC32, AC33, AC40, BR19, BR24,
 
     const after = await loadOperationalRmStock(prisma, [fx.rm.id], month, year);
     expect(after.get(fx.rm.id)).toBe(100);
+  });
+
+  test("F6, AC32: the stock SQL of the RM Recommendation scope (buffered need) counts the stock in transit", async () => {
+    await seedRmStock(fx.rm.id, fx.source.id, 100);
+    // Same query the scope runs for its need_produce sort: GREATEST(0, ROUND(final + base × pct ÷ 100) − operational stock).
+    const need = async () => {
+      const { join, expr } = bufferedNeedProduceSql({
+        forecast: Prisma.sql`f`, rmId: Prisma.sql`rm.id`, anchor: { month, year },
+        buffer: { enabled: true, active: { name: "Uji", percentage: 10 } }, stored: Prisma.sql`0`,
+      });
+      const [row] = await prisma.$queryRaw<Array<{ need: number }>>`
+        SELECT ${expr}::float8 AS need
+        FROM (SELECT ${fx.rm.id}::text AS id) rm
+        CROSS JOIN (SELECT true AS is_actionable, 1000::numeric AS base_forecast, 1000::numeric AS final_forecast,
+                           'DRAFT' AS status, NULL::numeric AS buffer_percentage_snapshot) f
+        ${join}`;
+      return row?.need;
+    };
+    expect(await need()).toBe(1000); // 1100 − 100
+
+    await sendTransfer("RM", 40, 35);
+
+    expect(await need()).toBe(1000); // 1100 − (65 + 35 in transit), unchanged by the send
   });
 
   test("the FG opening stock reader counts the FG in transit too", async () => {
