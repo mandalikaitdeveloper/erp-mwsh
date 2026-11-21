@@ -7,34 +7,37 @@ Every item below has the status `planned`.
 ```mermaid
 stateDiagram-v2
     [*] --> DRAFT
-    DRAFT --> PENDING_SEND_APPROVAL: submit, switch on
-    DRAFT --> PACKING_LIST: submit, switch off
-    PENDING_SEND_APPROVAL --> PACKING_LIST: approve
-    PENDING_SEND_APPROVAL --> DRAFT: reject with reason
+    DRAFT --> PACKING_LIST: submit
     PACKING_LIST --> PREPARED: prepare
     PREPARED --> PREPARED: prepare again
-    PREPARED --> IN_TRANSIT: send
+    PREPARED --> PENDING_SEND_APPROVAL: request send, switch on
+    PREPARED --> READY_TO_SEND: request send, switch off
+    PENDING_SEND_APPROVAL --> READY_TO_SEND: approve
+    PENDING_SEND_APPROVAL --> PREPARED: reject with reason
+    READY_TO_SEND --> IN_TRANSIT: send
     IN_TRANSIT --> COMPLETED: open difference of every line is 0
     DRAFT --> CANCELLED: cancel
-    PENDING_SEND_APPROVAL --> CANCELLED: cancel
     PACKING_LIST --> CANCELLED: cancel
     PREPARED --> CANCELLED: cancel
+    PENDING_SEND_APPROVAL --> CANCELLED: cancel
+    READY_TO_SEND --> CANCELLED: cancel
     COMPLETED --> [*]
     CANCELLED --> [*]
 ```
 
-"Draft actors" are every actor of a create or edit event of the transfer, at any time, and the
-actor of its latest submit event (BR6). The guard reads them from `stock_transfer_events`. An
-actor who only rejected an earlier submission is not a draft actor.
+"Preparers" are every actor of a prepare event or a request-send event of the transfer, at any
+time (BR6, A15). The guard reads them from `stock_transfer_events`. The maker and the editors of
+the draft are not preparers.
 
 | Transition | Who | Guard | Side effects | Status |
 |---|---|---|---|---|
 | create, edit (DRAFT) | `warehouse:transfer:write` | BR1–BR4; both Warehouses locked `FOR SHARE` in sorted id order, then checked: not trashed, `STANDARD`, the type of the entity; edit needs `expected_version` | event row; activity log | planned |
-| DRAFT → PENDING_SEND_APPROVAL or PACKING_LIST | `warehouse:transfer:write` | at least one line; shared policy lock, then the send switch is read once and stored on the transfer (BR7, BR21) | event row; activity log | planned |
-| PENDING_SEND_APPROVAL → PACKING_LIST | `warehouse:transfer:approve-send` | the actor is not a draft actor (BR6); a system position does not pass | event row; activity log | planned |
-| PENDING_SEND_APPROVAL → DRAFT | `warehouse:transfer:approve-send` | reason required; the same actor rule | event row; activity log | planned |
+| DRAFT → PACKING_LIST | `warehouse:transfer:write` | at least one line | event row; activity log | planned |
 | PACKING_LIST or PREPARED → PREPARED | `warehouse:transfer:prepare` | 0 ≤ prepared ≤ requested per line (BR9) | event row; activity log | planned |
-| PREPARED → IN_TRANSIT | `warehouse:transfer:send` | prepared total > 0; both Warehouses not trashed, `STANDARD`, with the type of the entity; source stock covers each line (BR10, BR11) | one posting: source −qty, system Warehouse +qty; `sent_qty` set; event row; activity log | planned |
+| PREPARED → PENDING_SEND_APPROVAL or READY_TO_SEND | `warehouse:transfer:prepare` | prepared total > 0 (BR10); shared policy lock, then the send switch is read once and stored on the transfer (BR7, BR21) | event row; activity log | planned |
+| PENDING_SEND_APPROVAL → READY_TO_SEND | `warehouse:transfer:approve-send` | the actor is not a preparer (BR6); a system position does not pass | event row; activity log | planned |
+| PENDING_SEND_APPROVAL → PREPARED | `warehouse:transfer:approve-send` | reason required; the same actor rule | event row; activity log | planned |
+| READY_TO_SEND → IN_TRANSIT | `warehouse:transfer:send` | both Warehouses not trashed, `STANDARD`, with the type of the entity; source stock covers each line (BR10, BR11) | one posting: source −qty, system Warehouse +qty; `sent_qty` set; event row; activity log | planned |
 | any state before IN_TRANSIT → CANCELLED | `warehouse:transfer:write` | reason required | event row; activity log; no stock change | planned |
 | IN_TRANSIT → COMPLETED | system, inside the write that closes the last difference | every line: sent = received + returned + lost, and `pending_qty` = 0 (BR18) | event row | planned |
 
@@ -79,7 +82,7 @@ of its status write. The posting period is the server business date (A12). Each 
 
 Lock order (L061, D14):
 
-1. The approval policy advisory lock: shared for submit and for a saved receipt check,
+1. The approval policy advisory lock: shared for a request-send and for a saved receipt check,
    exclusive for a policy change. Same pattern as
    `apps/api/src/modules/application/purchase/internal/purchase-approval-policy.shared.ts:15-22`,
    with its own lock key.
@@ -112,9 +115,9 @@ sequenceDiagram
     actor K as Head of destination
     participant A as apps/api
     participant L as stock ledger
-    M->>A: create draft, submit
+    M->>A: create draft, submit (packing list)
+    S->>A: prepare quantities, request send
     H->>A: approve (switch on)
-    S->>A: prepare quantities
     S->>A: send
     A->>L: source -qty, Dalam Perjalanan +qty
     D->>A: receipt check

@@ -25,7 +25,7 @@ flowchart LR
   detail -->|"Setujui, Tolak, Batalkan, Kirim"| decide{{"Decision dialogs"}}
   decide --> detail
   detail -->|"Siapkan"| prepare["/warehouse/transfer/$slug/prepare"]
-  prepare -->|"Simpan Persiapan"| detail
+  prepare -->|"Simpan Persiapan, Simpan dan Ajukan"| detail
   detail -->|"Catat Penerimaan"| receive["/warehouse/transfer/$slug/receive"]
   receive -->|"Simpan Penerimaan"| detail
   detail -->|"Selesaikan Selisih"| resolve{{"Selisih dialog"}}
@@ -41,7 +41,7 @@ flowchart LR
 | `/warehouse/transfer` | List of all transfers | `warehouse:transfer:read` | create (`warehouse:transfer:write`) | planned |
 | `/warehouse/transfer/new`, `/warehouse/transfer/$slug/edit` | Create and edit a draft | `warehouse:transfer:write` (the reads of this screen accept it, `api.md`) | save, submit (`warehouse:transfer:write`) | planned |
 | `/warehouse/transfer/$slug` | Detail and decisions | any transfer key (`api.md`) | see Elements | planned |
-| `/warehouse/transfer/$slug/prepare` | Prepared quantity per line | `warehouse:transfer:prepare` | save (`warehouse:transfer:prepare`) | planned |
+| `/warehouse/transfer/$slug/prepare` | Prepared quantity per line | `warehouse:transfer:prepare` | save, request send (`warehouse:transfer:prepare`) | planned |
 | `/warehouse/transfer/$slug/receive` | Receipt check per line | `warehouse:transfer:receive` | save (`warehouse:transfer:receive`) | planned |
 | `/system-settings` (existing; new card) | Approval switches | `system:settings:manage` (the existing route guard) | change (`system:settings:manage`) | planned |
 
@@ -70,14 +70,14 @@ Nomor | Jenis | Gudang lawan | Status | Tanggal @table
 
 ### List `/warehouse/transfer`
 
-Floorplan: list report. Status tabs and their statuses: Semua (all), Draft (`DRAFT`), Menunggu
-Persetujuan (`PENDING_SEND_APPROVAL`), Disiapkan (`PACKING_LIST`, `PREPARED`), Dalam Perjalanan
-(`IN_TRANSIT`), Selesai (`COMPLETED`), Dibatalkan (`CANCELLED`). `api.md` → List query names the
+Floorplan: list report. Status tabs and their statuses: Semua (all), Draft (`DRAFT`), Disiapkan
+(`PACKING_LIST`, `PREPARED`), Menunggu Persetujuan (`PENDING_SEND_APPROVAL`), Siap Kirim
+(`READY_TO_SEND`), Dalam Perjalanan (`IN_TRANSIT`), Selesai (`COMPLETED`), Dibatalkan (`CANCELLED`). `api.md` → List query names the
 wire values.
 
 ```wireframe
 Sidebar @sidebar | Transfer Stok @primary | Buat Transfer Stok @primary
-Semua | Draft | Menunggu Persetujuan | Disiapkan | Dalam Perjalanan | Selesai | Dibatalkan
+Semua | Draft | Disiapkan | Menunggu Persetujuan | Siap Kirim | Dalam Perjalanan | Selesai | Dibatalkan
 Cari nomor | Jenis | Gudang asal | Gudang tujuan | Reset @muted
 Nomor | Jenis | Gudang asal | Gudang tujuan | Status | Selisih terbuka | Tanggal @table
 < 1 2 3 > @muted
@@ -110,7 +110,7 @@ Batal @muted | Simpan Draft @muted | Simpan dan Ajukan @primary
 | Barang picker | item `code`, `name`, `unit`, available quantity per condition at the source | search → `GET /api/app/warehouse/transfer/item-options?entity_type&source_warehouse&search` | `warehouse:transfer:write` | AC1, AC5 |
 | Line table | item, `stock_condition`, available quantity, `requested_qty` | – | `warehouse:transfer:write` | AC1, AC4, AC5 |
 | Simpan Draft | – | `POST /api/app/warehouse/transfer` or `PUT /api/app/warehouse/transfer/:slug` | `warehouse:transfer:write` | AC26 |
-| Simpan dan Ajukan | – | save, then `POST /api/app/warehouse/transfer/:slug/submit` | `warehouse:transfer:write` | AC8, AC10 |
+| Simpan dan Ajukan | – | save, then `POST /api/app/warehouse/transfer/:slug/submit` (the draft becomes a packing list) | `warehouse:transfer:write` | AC10 |
 
 ### Detail `/warehouse/transfer/$slug`
 
@@ -131,11 +131,12 @@ Selisih: barang | Jenis | Jumlah | Alasan | Status | Aksi @table
 | Header and key facts | `document_number`, `status`, Warehouses, `entity_type`, maker, step actors and times | read → `GET /api/app/warehouse/transfer/:slug` | any transfer key | AC13 |
 | Barang table | item, `stock_condition`, `requested_qty`, `prepared_qty`, `sent_qty`, `received_qty`, `returned_qty`, `lost_qty`, open difference, waiting quantity | – | any transfer key | AC13, AC24 |
 | Ubah (draft) | – | → `/warehouse/transfer/$slug/edit` | `warehouse:transfer:write` | AC11 |
-| Ajukan (draft) | – | `POST …/:slug/submit` | `warehouse:transfer:write` | AC8, AC10 |
-| Setujui, Tolak (waiting for the send approval) | reject reason | `POST …/:slug/approve`, `POST …/:slug/reject` | `warehouse:transfer:approve-send` | AC8, AC9, AC11 |
+| Ajukan (draft) | – | `POST …/:slug/submit` | `warehouse:transfer:write` | AC10 |
+| Setujui, Tolak (waiting for the send approval) | prepared quantities, preparer, reject reason | `POST …/:slug/approve`, `POST …/:slug/reject` | `warehouse:transfer:approve-send` | AC8, AC9, AC11, AC38 |
 | Batalkan (before send) | cancel reason | `POST …/:slug/cancel` | `warehouse:transfer:write` | AC6, AC7 |
-| Siapkan (packing list), Ubah Persiapan (prepared) | – | → `/warehouse/transfer/$slug/prepare` | `warehouse:transfer:prepare` | AC12, AC15 |
-| Kirim (prepared) | prepared quantity total | `POST …/:slug/send` | `warehouse:transfer:send` | AC13–AC15, AC31 |
+| Siapkan (packing list), Ubah Persiapan (prepared, also after a reject) | – | → `/warehouse/transfer/$slug/prepare` | `warehouse:transfer:prepare` | AC11, AC12 |
+| Ajukan Persetujuan (prepared) | prepared quantity total | `POST …/:slug/request-send` | `warehouse:transfer:prepare` | AC8, AC10, AC14 |
+| Kirim (ready to send) | prepared quantity total | `POST …/:slug/send` | `warehouse:transfer:send` | AC13, AC15, AC31 |
 | Catat Penerimaan (in transit) | – | → `/warehouse/transfer/$slug/receive` | `warehouse:transfer:receive` | AC16 |
 | Penerimaan rows: Setujui, Tolak | receipt number, checker, quantities, `status`, reject reason | `POST …/:slug/receipts/:receipt/approve`, `…/reject` | `warehouse:transfer:approve-receive` | AC17, AC18 |
 | Penerimaan rows: Cetak Bukti Penerimaan (accepted) | – | `GET …/:slug/print?kind=bukti-penerimaan&receipt` | `warehouse:transfer:read` | AC30 |
@@ -148,19 +149,21 @@ Selisih: barang | Jenis | Jumlah | Alasan | Status | Aksi @table
 
 ### Prepare `/warehouse/transfer/$slug/prepare`
 
-Floorplan: object page in edit mode. Footer: Simpan Persiapan (primary), Batal.
+Floorplan: object page in edit mode. Footer: Simpan Persiapan, Simpan dan Ajukan (primary), Batal.
+A rejected approval shows its reason in an `Alert` above the table.
 
 ```wireframe
 Siapkan Barang: TRF-202611-00001 @primary
 Gudang asal | Gudang tujuan
 Barang | Kondisi | Jumlah packing list | Jumlah disiapkan @table
-Batal @muted | Simpan Persiapan @primary
+Batal @muted | Simpan Persiapan @muted | Simpan dan Ajukan @primary
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Line table | item, `stock_condition`, `requested_qty`, input `prepared_qty` | read → `GET …/:slug` | `warehouse:transfer:prepare` | AC12 |
-| Simpan Persiapan | – | `POST …/:slug/prepare` | `warehouse:transfer:prepare` | AC12, AC14 |
+| Simpan Persiapan | – | `POST …/:slug/prepare` | `warehouse:transfer:prepare` | AC12 |
+| Simpan dan Ajukan (prepare page) | – | save, then `POST …/:slug/request-send` | `warehouse:transfer:prepare` | AC8, AC10, AC14 |
 
 ### Receive `/warehouse/transfer/$slug/receive`
 
@@ -204,7 +207,7 @@ the PO card.
 Pengaturan System @primary
 Persetujuan PO (existing)
 Persetujuan Transfer Stok
-Persetujuan sebelum packing list | on/off
+Persetujuan sebelum kirim | on/off
 Persetujuan saat penerimaan | on/off
 Riwayat perubahan @table
 ```
@@ -223,8 +226,8 @@ Roles in the RBAC editor.
 |---|---|---|---|---|---|---|---|
 | read list, detail, print (`warehouse:transfer:read`) | allow | allow | allow | allow | allow | allow | allow |
 | create, edit, submit, cancel (`warehouse:transfer:write`) | allow | deny | allow | deny | deny | deny | deny |
-| approve or reject a draft (`warehouse:transfer:approve-send`) | deny | deny | allow | deny | deny | deny | deny |
-| prepare (`warehouse:transfer:prepare`) | deny | allow | deny | deny | deny | deny | deny |
+| approve or reject the prepared quantities (`warehouse:transfer:approve-send`) | deny | deny | allow | deny | deny | deny | deny |
+| prepare, request send (`warehouse:transfer:prepare`) | deny | allow | deny | deny | deny | deny | deny |
 | send, confirm a return (`warehouse:transfer:send`) | deny | allow | allow | deny | deny | deny | deny |
 | receipt check, record or cancel a difference outcome (`warehouse:transfer:receive`) | deny | deny | deny | allow | deny | deny | deny |
 | approve or reject a receipt (`warehouse:transfer:approve-receive`) | deny | deny | deny | deny | allow | deny | deny |

@@ -23,9 +23,10 @@ screen that an action key opens can then read what it shows.
 | GET | `/:slug/print` | Data of one printout: `kind`, and `receipt` for a bukti penerimaan | `warehouse:transfer:read` | 200 | 401, 403, 404, 409 | planned |
 | POST | `/` | Create a draft | `warehouse:transfer:write` | 201 | 400, 401, 403, 409, 422 | planned |
 | PUT | `/:slug` | Edit a draft | `warehouse:transfer:write` | 200 | 400, 401, 403, 404, 409, 422 | planned |
-| POST | `/:slug/submit` | Submit a draft | `warehouse:transfer:write` | 200 | 401, 403, 404, 409 | planned |
-| POST | `/:slug/approve` | Approve a submitted draft | `warehouse:transfer:approve-send` | 200 | 401, 403, 404, 409 | planned |
-| POST | `/:slug/reject` | Reject a submitted draft with a reason | `warehouse:transfer:approve-send` | 200 | 401, 403, 404, 409, 422 | planned |
+| POST | `/:slug/submit` | Submit a draft; it becomes a packing list | `warehouse:transfer:write` | 200 | 401, 403, 404, 409 | planned |
+| POST | `/:slug/request-send` | Submit the prepared quantities for the send approval | `warehouse:transfer:prepare` | 200 | 400, 401, 403, 404, 409 | planned |
+| POST | `/:slug/approve` | Approve the prepared quantities | `warehouse:transfer:approve-send` | 200 | 401, 403, 404, 409 | planned |
+| POST | `/:slug/reject` | Reject the prepared quantities with a reason | `warehouse:transfer:approve-send` | 200 | 401, 403, 404, 409, 422 | planned |
 | POST | `/:slug/cancel` | Cancel before send, with a reason | `warehouse:transfer:write` | 200 | 401, 403, 404, 409, 422 | planned |
 | POST | `/:slug/prepare` | Save the prepared quantities | `warehouse:transfer:prepare` | 200 | 400, 401, 403, 404, 409, 422 | planned |
 | POST | `/:slug/send` | Post the send | `warehouse:transfer:send` | 200 | 400, 401, 403, 404, 409 | planned |
@@ -49,7 +50,7 @@ renames an existing Warehouse with one of them.
 | Param | Values | Default |
 |---|---|---|
 | `page`, `take` | page ≥ 1; take 1–100 | 1, 20 |
-| `status_group` | `draft` (`DRAFT`), `pending_approval` (`PENDING_SEND_APPROVAL`), `preparing` (`PACKING_LIST`, `PREPARED`), `in_transit` (`IN_TRANSIT`), `completed` (`COMPLETED`), `cancelled` (`CANCELLED`) | all |
+| `status_group` | `draft` (`DRAFT`), `preparing` (`PACKING_LIST`, `PREPARED`), `pending_approval` (`PENDING_SEND_APPROVAL`), `ready_to_send` (`READY_TO_SEND`), `in_transit` (`IN_TRANSIT`), `completed` (`COMPLETED`), `cancelled` (`CANCELLED`) | all |
 | `search` | document number | empty |
 | `entity_type` | `RM`, `FG` | all |
 | `source_warehouse`, `destination_warehouse` | Warehouse slug | all |
@@ -83,7 +84,7 @@ that needs a database read answers 400 or 409 from the service.
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-21 | New module contract `warehouse/transfer` | no | PENDING |
+| 2026-11-21 | New module contract `warehouse/transfer` (24 endpoints) | no | PENDING |
 | 2026-11-21 | `WarehouseStockRole` gains `IN_TRANSIT` (see `data.md`). The application Warehouse list and detail never return the system row | additive enum value | PENDING |
 | 2026-11-21 | The integration Warehouse schemas (`packages/shared/src/integration/warehouse/warehouse.schema.ts`) get their own two-value role enum (`STANDARD`, `QC_INCOMING`), so `docs/integration/openapi.v1.json` does not change. The integration list and detail never return the system row | no | PENDING |
 | 2026-11-21 | `StockDocumentSequenceType` gains `TRF` | no | PENDING |

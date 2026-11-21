@@ -57,7 +57,7 @@ erDiagram
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `StockTransfer` (`stock_transfers`) | The document header: Warehouses, entity type, status, version, the send approval flag taken at submit, the send posting group, the cancel reason | `document_number` unique; `slug` unique; Warehouse FKs `ON DELETE RESTRICT`; CHECK source differs from destination; the status CHECKs of Data rules | `(source_warehouse_id, created_at)`, `(destination_warehouse_id, created_at)`, `(status, created_at)` | planned |
+| `StockTransfer` (`stock_transfers`) | The document header: Warehouses, entity type, status, version, the send approval flag taken at the request-send, the send posting group, the cancel reason | `document_number` unique; `slug` unique; Warehouse FKs `ON DELETE RESTRICT`; CHECK source differs from destination; the status CHECKs of Data rules | `(source_warehouse_id, created_at)`, `(destination_warehouse_id, created_at)`, `(status, created_at)` | planned |
 | `StockTransferItem` (`stock_transfer_items`) | One line: the item, the condition, and the quantity counters | Exactly one of `rm_id`, `fg_id`; unique `(transfer_id, rm_id, stock_condition)` and `(transfer_id, fg_id, stock_condition)`; the quantity CHECKs of Data rules | `(transfer_id)`, `(rm_id)`, `(fg_id)` | planned |
 | `StockTransferReceipt` (`stock_transfer_receipts`) | One receipt check: checker, status, the receive approval flag taken at save, the decider, the posting group | `(transfer_id, sequence)` unique; at most one waiting receipt per transfer (partial unique); the status and actor CHECKs of Data rules | `(transfer_id, created_at)` | planned |
 | `StockTransferReceiptItem` (`stock_transfer_receipt_items`) | The received quantity of one line in one receipt | `(receipt_id, transfer_item_id)` unique; CHECK quantity > 0 | `(transfer_item_id)` | planned |
@@ -77,7 +77,7 @@ Changed models:
 
 | Prisma enum | `@erp/shared` export | Values | Status |
 |---|---|---|---|
-| `StockTransferStatus` | `StockTransferStatus` in `packages/shared/src/enums.ts` | `DRAFT`, `PENDING_SEND_APPROVAL`, `PACKING_LIST`, `PREPARED`, `IN_TRANSIT`, `COMPLETED`, `CANCELLED` | planned |
+| `StockTransferStatus` | `StockTransferStatus` in `packages/shared/src/enums.ts` | `DRAFT`, `PACKING_LIST`, `PREPARED`, `PENDING_SEND_APPROVAL`, `READY_TO_SEND`, `IN_TRANSIT`, `COMPLETED`, `CANCELLED` | planned |
 | `StockTransferReceiptStatus` | `StockTransferReceiptStatus` | `PENDING_APPROVAL`, `ACCEPTED`, `REJECTED` | planned |
 | `StockTransferResolutionKind` | `StockTransferResolutionKind` | `RETURN`, `LOSS` | planned |
 | `StockTransferResolutionStatus` | `StockTransferResolutionStatus` | `PENDING`, `DONE`, `REJECTED`, `CANCELLED` | planned |
@@ -132,7 +132,7 @@ Changed models:
   group; a `DONE` outcome has its posting group and decider; a rejected receipt or outcome has
   its reason.
 - Actor CHECKs: the decider of a receipt differs from its checker; the decider of a loss
-  differs from its recorder. The rule about earlier editors and other receipt checkers (BR6,
+  differs from its recorder. The rule about preparers and other receipt checkers (BR6,
   BR17) needs other rows, so the service enforces it under the transfer row lock.
 - The stock tables keep their rule: a balance never falls below 0 (`rm_stocks_qty_nonnegative_check`).
   For the system Warehouse this means the total in transit of one item never falls below 0.
