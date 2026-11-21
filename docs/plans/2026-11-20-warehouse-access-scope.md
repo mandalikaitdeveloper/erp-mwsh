@@ -330,3 +330,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | integration (revision) | merge | claude:opus-5-5 | `d510d2a1f` → `18c909b06` | `git merge --no-ff --no-edit feature/warehouse-access-scope-be2`, then `-fe2` | 0, no conflict | Merge commits `38c7582f2`, `18c909b06` |
 | docs | T39 | claude:opus-5-5 | `18c909b06` → next commit | `git diff --check` | 0 | Revision items `implemented` in `docs/modules/warehouse/access-scope/` (README status line, BR rows, ui.md, api.md, flow.md) and `docs/modules/rbac/ui.md`; PRD row `implemented`. No Postman change: no endpoint or body changed |
 | hand-off ARC (revision) | T40 | claude:opus-5-5 | records commit | – | done | Next QA (Mikael Aditya N) |
+| review-CODE branch (revision) | r1 | codex:gpt-6-luna (medium) | `6e5ea5974` | `codex exec -s read-only`, diff `e8290f2ab..6e5ea5974 -- apps packages` | APPROVED, 0 findings | `docs/reviews/2026-11-21-warehouse-access-scope-revision-code-branch-r1.md` |
