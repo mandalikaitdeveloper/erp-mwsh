@@ -248,16 +248,28 @@ describe(`Migrations ${FLOW_MIGRATION} and ${NULLABLE_MIGRATION}: constraints`, 
       VALUES ('${id}', '${slug}', '${INC_A}', '${LOT_A1}', false, 60, 60, 58, -2, 'Kurang', gen_random_uuid(), '2026-10-05', 'a@test.local', 'actor-1')`;
     await client.query(count(COUNT_1, "prfmig-cnt-1"));
     await client.query(count(COUNT_2, "prfmig-cnt-2"));
-    const correction = (slug: string, countId: string, kind: string, followup: string | null) => `
+    const correction = (slug: string, countId: string | null, kind: string, followup: string | null) => `
       INSERT INTO "purchase_receipt_quantity_corrections" ("id", "slug", "po_id", "po_item_id", "receipt_item_id", "count_id",
         "delta_qty", "occurred_on", "created_by", "source_kind", "reject_followup_id")
-      VALUES (gen_random_uuid(), '${slug}', 'prfmig-po-a', 'prfmig-poi-a1', 'prfmig-ri-a1', '${countId}', -2, '2026-10-05',
+      VALUES (gen_random_uuid(), '${slug}', 'prfmig-po-a', 'prfmig-poi-a1', 'prfmig-ri-a1', ${countId ? `'${countId}'` : "NULL"}, -2, '2026-10-05',
         'a@test.local', '${kind}', ${followup ? `'${followup}'` : "NULL"})`;
     expect(await sqlState(correction("prfmig-q-x1", COUNT_1, "REJECT_REPLACE", null))).toBe(CHECK_VIOLATION);
     expect(await sqlState(correction("prfmig-q-x2", COUNT_1, "COUNT", FOLLOWUP_1))).toBe(CHECK_VIOLATION);
-    expect(await sqlState(correction("prfmig-q-1", COUNT_1, "REJECT_REPLACE", FOLLOWUP_1))).toBeNull();
-    expect(await sqlState(correction("prfmig-q-x3", COUNT_2, "REJECT_REPLACE", FOLLOWUP_1))).toBe(UNIQUE_VIOLATION);
+    expect(await sqlState(correction("prfmig-q-1", null, "REJECT_REPLACE", FOLLOWUP_1))).toBeNull();
+    expect(await sqlState(correction("prfmig-q-x3", null, "REJECT_REPLACE", FOLLOWUP_1))).toBe(UNIQUE_VIOLATION);
     expect(await sqlState(correction("prfmig-q-2", COUNT_2, "REJECT_REPLACE_REVERSAL", FOLLOWUP_1))).toBeNull();
+  });
+
+  test("a REJECT_REPLACE row has neither a count nor a correction reference; other kinds keep exactly one (REJECT_REPLACE_SOURCE)", async () => {
+    // The previous test inserted COUNT_1 and a valid REJECT_REPLACE row (no references) for FOLLOWUP_1; its accept case is there.
+    const row =(slug: string, countId: string | null, kind: string, followup: string | null) => `
+      INSERT INTO "purchase_receipt_quantity_corrections" ("id", "slug", "po_id", "po_item_id", "receipt_item_id", "count_id",
+        "delta_qty", "occurred_on", "created_by", "source_kind", "reject_followup_id")
+      VALUES (gen_random_uuid(), '${slug}', 'prfmig-po-a', 'prfmig-poi-a1', 'prfmig-ri-a1', ${countId ? `'${countId}'` : "NULL"}, 30, '2026-10-05',
+        'a@test.local', '${kind}', ${followup ? `'${followup}'` : "NULL"})`;
+    expect(await sqlState(row("prfmig-s-1", COUNT_1, "REJECT_REPLACE", FOLLOWUP_1))).toBe(CHECK_VIOLATION);
+    expect(await sqlState(row("prfmig-s-2", null, "COUNT", null))).toBe(CHECK_VIOLATION);
+    expect(await sqlState(row("prfmig-s-3", COUNT_1, "COUNT", null))).toBeNull();
   });
 });
 
