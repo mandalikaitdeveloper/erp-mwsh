@@ -3,19 +3,43 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { Provider as JotaiProvider } from "jotai";
+import { createStore } from "jotai/vanilla";
+
+const { useNavigateMock, useSearchMock } = vi.hoisted(() => ({ useNavigateMock: vi.fn(), useSearchMock: vi.fn() }));
 
 vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
+vi.mock("@tanstack/react-router", () => ({ useNavigate: useNavigateMock, useSearch: useSearchMock }));
 
 import * as transferService from "@/features/warehouse/transfer/transfer.service";
-import { useTransferRequestSend } from "@/features/warehouse/transfer/use.transfer";
+import { useTransferRequestSend, useTransferTableState } from "@/features/warehouse/transfer/use.transfer";
 
 function makeWrapper() {
   const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
-  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+  const store = createStore();
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}><JotaiProvider store={store}>{children}</JotaiProvider></QueryClientProvider>;
   return { queryClient, wrapper };
 }
 
 afterEach(() => vi.restoreAllMocks());
+
+describe("useTransferTableState", () => {
+  it("keeps status_group in URL state and resets page on tab change", () => {
+    const navigate = vi.fn();
+    useSearchMock.mockReturnValue({ page: 3, take: 20, status_group: "draft", search: "TRF-10" });
+    useNavigateMock.mockReturnValue(navigate);
+    const { wrapper } = makeWrapper();
+    const { result } = renderHook(() => useTransferTableState(), { wrapper });
+
+    act(() => result.current.setStatusGroup("in_transit"));
+
+    expect(navigate).toHaveBeenCalledOnce();
+    const searchUpdater = navigate.mock.calls[0]?.[0].search;
+    expect(searchUpdater({ page: 3, take: 20, status_group: "draft", search: "TRF-10" })).toMatchObject({
+      page: 1, take: 20, status_group: "in_transit", search: "TRF-10",
+    });
+  });
+});
 
 describe("useTransferRequestSend", () => {
   it("reuses one idempotency key for retry and invalidates transfer queries after success", async () => {

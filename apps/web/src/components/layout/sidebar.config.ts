@@ -109,9 +109,12 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       },
       {
         title: "Gudang",
-        url: "/warehouse",
         icon: Warehouse,
-        perm: PERMISSIONS.warehouse.read,
+        keywords: ["warehouse", "transfer"],
+        items: [
+          { title: "Daftar Gudang", url: "/warehouse", icon: Warehouse, perm: PERMISSIONS.warehouse.read },
+          { title: "Transfer Stok", url: "/warehouse/transfer", icon: Container, perm: PERMISSIONS.warehouse.transferRead },
+        ],
       },
       {
         title: "Daftar Outlet",
