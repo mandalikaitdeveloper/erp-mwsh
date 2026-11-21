@@ -2,8 +2,8 @@
 
 Date: 2026-11-21 · Branch: `feature/sso-multi-app` · Plan: [2026-11-20-sso-multi-app](../plans/2026-11-20-sso-multi-app.md)
 Modules: [sso](../modules/sso/README.md), [rbac](../modules/rbac/ui.md)
-Head commit: `14e828994` (application code; later commits are records only) · Team mode: solo · QA holder: claude:claude-opus-5-5 (orchestrator session, by user choice 2026-11-21; it built no code)
-Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
+Head commit: `64780204f` (application code after the Q1 and Q2 fixes; first QA run on `14e828994`) · Team mode: solo · QA holder: claude:claude-opus-5-5 (orchestrator session, by user choice 2026-11-21; it built no code)
+Result: PASS · Sign-off: Mikael (user black box), 2026-11-21
 
 ## Environment
 
@@ -59,6 +59,8 @@ API cases ran against the live API. Screen cases ran in the Orca browser. Cases 
 | BB37 | AC54 | boundary | Apply and Jabatan save race | Key never removed while held | automated: `sso-catalog.race.test.ts` → "a Jabatan save that holds the lock and adds a key first …" | PASS | test |
 | BB38 | AC36, AC50 | main | Migration on a database where Jabatan X holds `sso:drp:access`, `drp:outlet:read` | 8 DRP rows with levels and dependencies; `roles` unchanged; same claim input | automated: `sso-catalog.migration.test.ts` (`test:migration` 278 pass @7170faf3d; migrations unchanged since) | PASS | test |
 | BB39 | AC51, AC28 | main | Registry and arch tests | No static `drp:` key or `sso:*:access`; `requirePerm` takes `PermissionKey` only | automated: `satellite-permission.arch.test.ts` (33 pass @2aa0604fb) | PASS | test |
+| BB41 | AC37 (Q1 retest) | negative | `PUT /integration-clients/purchase/sso` with `sso_enabled: true` on the API of this worktree (`127.0.0.1:3000`) after `c283719a3` | 422 with "Kode client purchase dipakai modul ERP. Buat client dengan kode lain untuk SSO." | as expected | PASS | live API response, 2026-11-21 |
+| BB42 | AC37 (Q2 retest) | negative (screen) | Atur SSO on a reserved code without a key, after `0ddd1681f` | Reserved note instead of "Dibuat otomatis" | automated: `sso-settings-dialog.test.tsx` → "a reserved code without a key shows the reserved note, not the generated key (QA Q2, BR23)" (RED → GREEN; 11 pass). Browser retest blocked: another worktree (`PO-Tracking`) held `[::1]:3000` and port 3001, so the Vite proxy reached that API (lesson L205) | PASS | test; Codex delta review APPROVED at `64780204f` |
 | BB40 | AC52 | main (logic) | Tick `order:refund` → auto-add `order:read`; untick read lists refund; copy from a Jabatan with a retired key | as AC52 and BR29 | automated: `use.permission-editor.test.tsx` (16 pass @8dfcf3f27), `permission-selection.test.ts` | PASS | test |
 
 ## White box
@@ -93,8 +95,8 @@ API cases ran against the live API. Screen cases ran in the Orca browser. Cases 
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
-| Q1 | low | BB2 | The BR23 field error says "Kode client ini dipakai oleh modul ERP dan tidak dapat dipakai untuk SSO". `ui.md` (Atur SSO dialog) names the text "Kode client {code} dipakai modul ERP. Buat client dengan kode lain untuk SSO.", which also says what to do (DS-W04). The message comes from `integration-client.service.ts:418` | BE | open (user decision at the end stop: fix or accept) |
-| Q2 | low | BB6 | On a client with a reserved code, the dialog still shows "Dibuat otomatis: sso:purchase:access" before the save, although the save refuses it | FE | open (user decision at the end stop: fix or accept) |
+| Q1 | low | BB2 | The BR23 field error says "Kode client ini dipakai oleh modul ERP dan tidak dapat dipakai untuk SSO". `ui.md` (Atur SSO dialog) names the text "Kode client {code} dipakai modul ERP. Buat client dengan kode lain untuk SSO.", which also says what to do (DS-W04). The message comes from `integration-client.service.ts:418` | BE | fixed in `c283719a3` (user decision 2026-11-21: fix now); retest BB41 PASS |
+| Q2 | low | BB6 | On a client with a reserved code, the dialog still shows "Dibuat otomatis: sso:purchase:access" before the save, although the save refuses it | FE | fixed in `0ddd1681f` (user decision 2026-11-21: fix now; `ui.md` row "Reserved code note (QA Q2)"); retest BB42 PASS |
 
 Observation (no finding): at the 797 px split-pane width the catalog table scrolls horizontally and the Status badge needs a scroll to read in full (`03-after-apply.png`); the scrollbar is visible. At a normal desktop width the table fits.
 
@@ -104,4 +106,4 @@ Observation (no finding): at the 797 px split-pane width the catalog table scrol
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: claude:claude-opus-5-5 (QA position for Mikael, solo), 2026-11-21. Black box sign-off (solo mode): pending (Mikael, at the end stop).
+QA sign-off: claude:claude-opus-5-5 (QA position for Mikael, solo), 2026-11-21. Black box sign-off (solo mode): Mikael, 2026-11-21 (end stop: "ya"; Q1 and Q2 fixed and retested after the sign-off answer).

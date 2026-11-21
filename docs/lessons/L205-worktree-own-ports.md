@@ -21,4 +21,4 @@ none yet. Follow-up `chore/` branch: read the proxy target from an env value in 
 
 ## Evidence
 
-User message 2026-11-21 in the sso-multi-app session; QA environment in `docs/qa/2026-11-20-sso-multi-app.md` → Environment; follow-up GitHub issue named in the plan ledger.
+User message 2026-11-21 in the sso-multi-app session; QA environment in `docs/qa/2026-11-20-sso-multi-app.md` → Environment; follow-up GitHub issue #389. Live repeat the same day (QA BB42): the `PO-Tracking` worktree held port 3001 and `[::1]:3000`. This worktree's Vite moved to port 3002, and its proxy to `localhost:3000` reached the `PO-Tracking` API on IPv6. The page showed "Client integrasi tidak ditemukan." and the retest fell back to a unit test.

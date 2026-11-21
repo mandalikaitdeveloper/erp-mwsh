@@ -210,4 +210,9 @@ Filled by `github-tracking` after the approval.
 | 2026-11-21 | end stop | – | user | black box sign-off: ya; Q1 and Q2: fix now; push + draft PR after the fixes | – |
 | 2026-11-21 | launch | be fix QA Q1 | claude:sonnet (orca, ctx_0c859607654a) | running | /tmp/sso-multi-app/spec-be-q1.txt |
 | 2026-11-21 | launch | fe fix QA Q2 | claude:sonnet (orca, ctx_11939e58629c) | running | /tmp/sso-multi-app/spec-fe-q2.txt |
+| 2026-11-21 | be fix | QA Q1 | claude:sonnet (orca, ctx_0c859607654a) | succeeded @c283719a3: RED → GREEN; API gate 0; integration-client 76 pass; parity 0 | commit c283719a3 |
+| 2026-11-21 | fe fix | QA Q2 | claude:sonnet (orca, ctx_11939e58629c) | succeeded @0ddd1681f: RED → GREEN; web gate 0 (3016); test:ui integration-client 54; greps no hit | commit 0ddd1681f |
+| 2026-11-21 | merge + checks | QA Q1, Q2 | orchestrator | merged @64780204f; integration-client.sso 17 pass; sso-settings-dialog 11 pass; API gate 0 error; web check 0 error; greps no hit (1365 lines) | – |
+| 2026-11-21 | review-CODE | Q1/Q2 delta | codex:gpt-6-luna high | APPROVED @64780204f, 0 open | docs/reviews/2026-11-20-sso-multi-app-code-q1q2.md |
+| 2026-11-21 | qa | retest Q1, Q2 | claude:claude-opus-5-5 | BB41 PASS (live API 422 with the ui.md text); BB42 PASS by unit test, browser blocked by the PO-Tracking worktree on [::1]:3000 and :3001 (L205 evidence added); QA Result PASS, user black box sign-off 2026-11-21 | docs/qa/2026-11-20-sso-multi-app.md |
 
