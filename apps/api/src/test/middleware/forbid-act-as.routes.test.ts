@@ -49,7 +49,20 @@ const BR8_ROUTES = [
 // Global Purchase approval policy change (purchase-flow-simplify T7): a sensitive write that an act-as session never makes.
 const SETTINGS_ROUTES = ["PUT /api/app/purchase/po/settings/approval-policy", "PUT /api/app/warehouse/transfer/settings/approval-policy"];
 
-const GUARDED_ROUTES = [...BR7_ROUTES, ...BR8_ROUTES, ...SETTINGS_ROUTES];
+// Warehouse transfer (F1 of its security review): the maker, preparer, approver, sender, checker, and recorder appear on the
+// printouts, and the actor rules BR6, BR13, and BR17 read the account id, so every write route refuses an act-as session.
+const TRANSFER = "/api/app/warehouse/transfer";
+const TRANSFER_ROUTES = [
+    `POST ${TRANSFER}`, `PUT ${TRANSFER}/:slug`, `POST ${TRANSFER}/:slug/submit`, `POST ${TRANSFER}/:slug/cancel`,
+    `POST ${TRANSFER}/:slug/prepare`, `POST ${TRANSFER}/:slug/request-send`, `POST ${TRANSFER}/:slug/approve`,
+    `POST ${TRANSFER}/:slug/reject`, `POST ${TRANSFER}/:slug/send`, `POST ${TRANSFER}/:slug/receipts`,
+    `POST ${TRANSFER}/:slug/receipts/:receipt/approve`, `POST ${TRANSFER}/:slug/receipts/:receipt/reject`,
+    `POST ${TRANSFER}/:slug/resolutions`, `POST ${TRANSFER}/:slug/resolutions/:id/confirm`,
+    `POST ${TRANSFER}/:slug/resolutions/:id/approve`, `POST ${TRANSFER}/:slug/resolutions/:id/reject`,
+    `POST ${TRANSFER}/:slug/resolutions/:id/cancel`,
+];
+
+const GUARDED_ROUTES = [...BR7_ROUTES, ...BR8_ROUTES, ...SETTINGS_ROUTES, ...TRANSFER_ROUTES];
 
 // Writes under /me that need no `forbidActAs`: ending a session is open to the act-as token (api.md).
 const ME_WRITES_WITHOUT_FORBID = ["DELETE /api/app/me/act-as/session"];

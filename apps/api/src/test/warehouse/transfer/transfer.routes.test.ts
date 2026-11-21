@@ -4,6 +4,7 @@ import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { getAllPermissions } from "../../../lib/permissions.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import { forbidActAs } from "../../../middleware/act-as.js";
 import { ResponseStockTransferListSchema, ResponseStockTransferPrintDataSchema, ResponseStockTransferSchema } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
 import { cleanupTransferFixtures, seedRmStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
@@ -251,5 +252,21 @@ describe("a full flow through the routes (AC8, AC13, AC17, AC22, AC31)", () => {
         const decided = await call("POST", `/${slug}/resolutions/${lossBody.data.resolutions[0]?.id}/approve`, system, { idempotency_key: key() });
         expect(decided.status).toBe(200);
         expect((await call("POST", `/${slug}/resolutions/${UUID}/confirm`, all, { idempotency_key: key() })).status).toBe(404);
+    });
+});
+
+// F1 of the security review: an act-as session never records or decides a step (act-as BR7). The 403 ACT_AS_BLOCKED answer
+// per route comes from forbid-act-as.routes.test.ts (exact list); this test pins the guard of each write route here.
+describe("every write route refuses an act-as session (F1)", () => {
+    const WRITES = ENDPOINTS.filter(([method, path]) => method !== "GET" && !path.startsWith("/settings"));
+    const registered = () => new Set(app.routes.filter((route) => route.handler === forbidActAs).map((route) => `${route.method} ${route.path}`));
+    const template = (path: string) => `${BASE}${path === "/" ? "" : path}`.replace("/trf-x", "/:slug").replace(`/receipts/${UUID}`, "/receipts/:receipt").replace(`/resolutions/${UUID}`, "/resolutions/:id");
+
+    test("the route list covers the 17 write routes of api.md", () => {
+        expect(WRITES).toHaveLength(17);
+    });
+
+    test.each(WRITES)("%s %s carries forbidActAs after the permission check", (method, path) => {
+        expect(registered().has(`${method} ${template(path)}`)).toBe(true);
     });
 });
