@@ -91,16 +91,21 @@ describe("month carry of the system Warehouse (BR27, AC37)", () => {
     expect(await prisma.rMStock.count({ where: { rm_id: { in: extra.map((rm) => rm.id) }, period_month: MARCH, qty: 4 } })).toBe(5);
   });
 
-  test("a held item parent lock makes the carry wait for the posting, then it writes once", async () => {
+  test("a held item parent lock makes the carry wait for the posting, then it carries the balance the posting left (F3)", async () => {
     await rmRow(fx.rm.id, FEB, 35);
-    const holder = await holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ${fx.rm.id} FOR UPDATE`; });
+    // A correction posting in flight: it holds the item parent lock and has changed the February balance, not yet committed.
+    // The foreign key alone would only delay the insert; the carry must also read the balance after the posting commits.
+    const holder = await holdLock(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ${fx.rm.id} FOR UPDATE`;
+      await tx.rMStock.updateMany({ where: { rm_id: fx.rm.id, location_id: transit.id, period_month: FEB }, data: { qty: 25 } });
+    });
     const carry = runMonthCarry({ now: NOW }).then((value) => ({ ok: true as const, value }), (reason: unknown) => ({ ok: false as const, reason }));
     await waitForLockWaiters(1);
     expect(await rmMarch(fx.rm.id)).toHaveLength(0);
 
     await holder.release();
     expect((await carry).ok).toBe(true);
-    expect((await rmMarch(fx.rm.id)).map((row) => Number(row.qty))).toEqual([35]);
+    expect((await rmMarch(fx.rm.id)).map((row) => Number(row.qty))).toEqual([25]);
   });
 
   test("two parallel runs do one carry", async () => {
