@@ -2,8 +2,8 @@
 
 Date: 2026-11-21 · Branch: `feature/warehouse-access-scope` · Plan: [2026-11-20-warehouse-access-scope](../plans/2026-11-20-warehouse-access-scope.md)
 Modules: [warehouse/access-scope](../modules/warehouse/access-scope/README.md), [rbac](../modules/rbac/README.md)
-Head commit: `ec89391a7` (live browser run 2026-11-21 at `e8290f2ab`) · Team mode: solo · QA holder: Mikael Aditya N
-Result: FAIL at `e8290f2ab` (finding Q4, medium); the revision of 2026-11-21 fixes it and reruns this report · Sign-off: pending
+Head commit: `6b5d89622` (code of the revision; live rerun 2026-11-22) · Team mode: solo · QA holder: Mikael Aditya N
+Result: PASS at `6b5d89622` for the revision of 2026-11-21 (Q4 closed); the first live run at `e8290f2ab` was FAIL (Q4) · Sign-off: pending (user)
 
 ## Environment
 
@@ -29,13 +29,24 @@ Live browser run, 2026-11-21 (the user asked for it, FQ06):
 - Tool: the Orca built-in browser in a split pane beside the session; API probes with `curl`.
   Screenshots stay out of the repo. Server logs and the browser console showed no error.
 
+Live rerun, 2026-11-22 (revision of 2026-11-21, plan T41):
+
+- API and web from the PR worktree at `6b5d89622`, the same clone `flamboyan_qa391` and a new
+  `redis-server` on port 6380 (the machine restarted, so the old Redis and the scratch files were
+  gone). The six QA accounts got a new temporary password, outside the repo.
+- `qa.sby` keeps the key set saved before BR17: `warehouse:read:gfg-sby`, `warehouse:update`,
+  `warehouse:delete`, `warehouse:restore`, `warehouse:stock:read`. It is the legacy case of AC7,
+  AC29, and BR18.
+- Tool: the Orca built-in browser in a split pane, `curl` probes, `psql` reads on the clone.
+  Screenshots: `/private/tmp/warehouse-access-scope/qa/` (outside the repo).
+
 ## Black box
 
 The agent ran the API cases as route tests. The agent ran the screen cases BB31–BB43 in the live
 browser run of 2026-11-21 (Environment), with one login per QA account; the user signs them at
 the end stop. Steps for a screen case use the Role permission editor to give the keys, then a
 login with an account of that Role. The revision of 2026-11-21 (BR16–BR18, AC29–AC36) changes
-AC6, AC7, AC9, and AC23: rows BB7, BB8, BB10, BB42, and BB43 run again after it.
+AC6, AC7, AC9, AC23, and AC24: rows BB7, BB8, BB10, BB42, and BB43 ran again on 2026-11-22, and BB44–BB52 cover the new rows.
 
 | ID | AC | Type | Steps | Expected | Actual | Result | Evidence |
 |---|---|---|---|---|---|---|---|
@@ -45,10 +56,10 @@ AC6, AC7, AC9, and AC23: rows BB7, BB8, BB10, BB42, and BB43 run again after it.
 | BB4 | AC4 | negative | `GET /api/app/warehouse/<slug B>` with only the key of A | 404 `NOT_FOUND` | 404, same as a missing slug | PASS | → "AC4/AB1: a Warehouse outside the scope answers 404, like a missing one" |
 | BB5 | AC5 | permission | List and detail with no warehouse read key | 403 | 403 on both | PASS | → "AC5: no Warehouse read key answers 403 on list and detail" |
 | BB6 | AC5 | permission | Each of the 7 warehouse routes without a token, then without its key | 401, then 403 | as expected for all 7 | PASS | → "<route>: 401 without a token", "<route>: 403 for a token without <key>" |
-| BB7 | AC6 | main | `PUT /api/app/warehouse/<slug A>` with the key of A and `warehouse:update` | 200 | 200 | PASS | → "AC6: a scoped key plus warehouse:update updates the Warehouse in scope" |
-| BB8 | AC7 | negative | Update, delete, restore of B with the key of A and the write keys | 404, B unchanged | 404 three times, B unchanged | PASS | → "AC7/AB2: update, delete, and restore outside the scope answer 404 and change nothing" |
+| BB7 | AC6 | main | `PUT /api/app/warehouse/gfg-sby` with `warehouse:read` and `warehouse:update` (`qa.all`) | 200 | 200, address saved, `updated_by` `qa.all@qa.local` | PASS | Rerun 2026-11-22; `warehouse.routes.test.ts` → "AC6: warehouse:read plus warehouse:update updates the Warehouse" |
+| BB8 | AC7 | negative | `qa.sby` (scoped key with update, delete, restore): update `gfg-sby`, delete `gfg-sby`, restore a trashed Warehouse, update `grm-prd` | 403 each, nothing changes | 403 four times ("Permission required: warehouse:read"); `gfg-sby` address and `updated_by` unchanged | PASS | Rerun 2026-11-22; → "AC7/AB2: a scoped key with write keys gets 403 …" |
 | BB9 | AC8 | permission | Update of A with the key of A and no `warehouse:update` | 403 | 403 | PASS | → "AC8: a scoped key without warehouse:update answers 403 on update" |
-| BB10 | AC9 | main | `POST /api/app/warehouse` with `warehouse:create` and one scoped key | 201 | 201 | PASS | → "AC9/BR7: create needs only its key, whatever the scope" |
+| BB10 | AC9 | negative | `POST /api/app/warehouse` as `qa.sby` (`warehouse:create` not held; route test uses `warehouse:create` with one scoped key) | 403, no Warehouse added | 403; 0 rows named "QA SBY Create" | PASS | Rerun 2026-11-22; → "AC9/BR7: create with only a scoped read key answers 403 …" |
 | BB11 | AC2 | boundary | List with search, sort, and trash filters that match B, key of A only | Only rows in scope; total counts them | as expected | PASS | → "AB3: search, sort, and trash filters never widen the scope" |
 | BB12 | AC10 | main | `GET /api/app/warehouse/<slug A>/stock` with the key of A and `warehouse:stock:read` | 200, body valid against the shared schema | as expected | PASS | `stock.routes.test.ts` → "AC10: a scoped key plus warehouse:stock:read returns a contract-valid body" |
 | BB13 | AC11 | permission | Stock request without `warehouse:stock:read`; and without a token | 403; 401 | as expected | PASS | → "AC11: 403 for a token without warehouse:stock:read, whatever its read keys", "401 without a token" |
@@ -80,8 +91,17 @@ AC6, AC7, AC9, and AC23: rows BB7, BB8, BB10, BB42, and BB43 run again after it.
 | BB39 | AC17 | negative | Web as `qa.all`: "Hapus" on `grm-prd`, whose key the Role "QA Staff 2 Gudang" holds | Error toast with the server message that names the Role; the Warehouse stays | Toast "Gudang masih menjadi akses Jabatan: QA Gudang · QA Staff 2 Gudang. Pindahkan hak akses gudang itu dulu."; `grm-prd` stays active | PASS | Live run 2026-11-21 |
 | BB40 | AC9, AC18 | main | Web as `qa.all`: create "QA Gudang Uji", edit its address, delete it, restore it from Trash | Each action succeeds and shows its toast | Create 201 (`qa-gudang-uji`), update saved, "Gudang dipindah ke trash", "Gudang dipulihkan"; database rows match | PASS | Live run 2026-11-21 |
 | BB41 | AC5 | permission | Web: login `qa.none`; sidebar; open `/warehouse` and `/warehouse/gfg-sby` | No Gudang menu; both URLs redirect | No Gudang menu; both redirect to `/`; API list and detail 403 | PASS | Live run 2026-11-21 |
-| BB42 | AC7, AB2, AB3 | negative | API as `qa.sby`: update, delete, stock, detail of `grm-prd`; create; list with search and trash | 404 outside the scope, 403 without the key, the list keeps the scope | 404 on detail, stock, update, delete of `grm-prd`; create 403; list `total` 1; search "prod" 0; trash 0 | PASS | Live run 2026-11-21 |
-| BB43 | AB8 | negative | Web as `qa.sby`: open Trash (it shows 0 Warehouses), "Kosongkan Sampah", confirm | The clean is refused; Warehouses outside the scope stay | The button shows; the dialog says the clean covers the whole trash; `DELETE /api/app/warehouse/clean` 200 hard-deleted `manukan`, which `qa.sby` cannot see | **FAIL** | Live run 2026-11-21; finding Q4 |
+| BB42 | AC7, AB2, AB3 | negative | API as `qa.sby`: update and delete of `gfg-sby` and `grm-prd`; create; list | 403 on every master action, in scope and out; the list keeps the scope | 403 on each master action; list 200 with `gfg-sby` only | PASS | Rerun 2026-11-22 (the 2026-11-21 run expected 404 outside the scope, before BR6 was revised) |
+| BB43 | AB8, AC29 | negative | Web as `qa.sby`: open Trash; API `DELETE /api/app/warehouse/clean` as `qa.sby` while `qa-gudang-trash-rev` is in the trash | No "Kosongkan Sampah" button; the clean is refused; the trashed row stays | Trash shows no "Kosongkan Sampah" and no "Tambah Gudang"; API 403; `qa-gudang-trash-rev` still trashed | PASS | Rerun 2026-11-22 (`bb43r-sby-trash.png`); the 2026-11-21 run was FAIL (Q4) |
+| BB44 | AC30 | main | API as `qa.all`: `DELETE /api/app/warehouse/clean` | 200, the trashed row is removed | 200 `{"deleted":1}`; 0 rows `qa-gudang-trash-rev` | PASS | Rerun 2026-11-22; → "AC30: warehouse:read plus warehouse:delete cleans the trash" |
+| BB45 | AC6–AC9, AC29 | permission | Web: list, Trash, and detail `gfg-sby` as `qa.sby`, then as `qa.all` | `qa.sby`: no Tambah Gudang, card Edit or Hapus, Kosongkan Sampah, detail Edit or Hapus; Stok shows. `qa.all`: all show | As expected for both accounts | PASS | `bb7r-sby-list.png`, `bb7r-sby-detail.png`, `bb40r-all-detail.png` |
+| BB46 | AC31 | negative | `PUT /api/app/rbac/roles/<qa-staff-2-gudang>/permissions` as `qa.admin` with `warehouse:read:gfg-sby` and `warehouse:update` | 422, the Role unchanged | 422 "Kelola master gudang butuh cakupan Semua gudang."; keys unchanged; control save with the scoped keys and `warehouse:stock:read` → 200, then restored | PASS | Rerun 2026-11-22; `role.route.test.ts` → AC31 |
+| BB47 | AC32 | main | Editor as `qa.admin`, Jabatan QA Staff 2 Gudang: Gudang tertentu, only Pusat SBY, Lihat data + stok, Simpan | The Role holds exactly `warehouse:read:gfg-sby` and `warehouse:stock:read` | Exactly those two keys in the clone; then restored to the original keys | PASS | `bb-ac32-before-save.png` |
+| BB48 | AC33 | main | Editor for the Role of `qa.all` (`warehouse:read` and every `warehouse:*` key) | Semua gudang, Kelola master, no mark | Covered by the logic test; live: `qa.all` uses every master action (BB45) | PASS | `warehouse-access.test.ts` → AC33 |
+| BB49 | AC34 | negative | Editor, Jabatan Staff IC: select Gudang tertentu | Kelola master disabled with "Kelola master hanya untuk cakupan Semua gudang."; Simpan disabled with "Pilih minimal satu gudang." while no Warehouse is checked | As expected; Batal, nothing saved | PASS | `bb-ac34-specific.png` |
+| BB50 | AC35 | main | Editor, Jabatan Staff IC (`warehouse:read` and the four master keys, no stock key) | Semua gudang, Lihat data, mark "Disesuaikan saat disimpan" with the four master keys; the Role keys unchanged | As expected ("−4 dicabut" before save); keys unchanged in the clone after Batal | PASS | `bb-ac35-staffic-panel.png` |
+| BB51 | AC36 | main | Editor, Jabatan Purchase FFO (only `warehouse:read` of the `warehouse:*` keys) | Semua gudang, Lihat data, no mark | As expected | PASS | `bb-ac36-ffo.png` |
+| BB52 | AC24, BR14 | negative | Editor, Purchase FFO (holds `purchase:po:fragrance:write`): select Cakupan Tidak ada akses | The BR4 dialog lists the dependent key; Batal keeps Semua gudang | Dialog "Hapus izin yang dibutuhkan" lists "Buat dan edit draft Purchase Order fragrance"; Batal keeps Semua gudang; nothing saved | PASS | `bb-br4-confirm.png`; fe security Finding 1 fix `52e89506b` |
 
 ## White box
 
@@ -92,15 +112,18 @@ AC6, AC7, AC9, and AC23: rows BB7, BB8, BB10, BB42, and BB43 run again after it.
 | WB3 | BR3 | `warehouse.service.ts:128` (`list` with `warehouseScopeWhere`) | scope all, scope with slugs, empty scope | `warehouse.service.test.ts` → "list returns only the Warehouses in scope; an empty scope returns none" | PASS | |
 | WB4 | BR4 | `warehouse.service.ts:159` (`detail` with `scopedSlugWhere`) | in scope, out of scope → `NotFoundError` | `warehouse.service.test.ts` → "detail, update, softDelete, and restore answer NotFound outside the scope and change nothing" | PASS | |
 | WB5 | BR5 | `apps/api/src/middleware/permission.ts` (`requirePerm` with `scoped`), `warehouse.route.ts:31`, `:51` | static key, scoped key, neither, other prefix, no option | `permission.test.ts` → "200 when user holds one scoped key of the static key prefix", "403 when user holds neither the static key nor a scoped key", "scoped key is not accepted without the option" | PASS | |
-| WB6 | BR6 | `warehouse.service.ts:191` (`update`), `:252` (`softDelete`), `restore` | scope required by the signature; out of scope → 404 | WB4 test; `warehouse.routes.test.ts` → "AC7/AB2: …" | PASS | The scope argument has no default (security F1) |
-| WB7 | BR7 | `warehouse.route.ts:37` (`warehouse:create`), `:16` (clean) | key only, no scope | `warehouse.routes.test.ts` → "AC9/BR7: create needs only its key, whatever the scope" | PASS | |
+| WB6 | BR6 | `apps/api/src/modules/application/warehouse/warehouse.route.ts` (`PUT /:slug`, `DELETE /:slug`, `PATCH /restore/:slug`: static `requirePerm("warehouse:read")` before the action key); service scope kept | scoped token with write keys → 403; `warehouse:read` + key → 200; `warehouse:read` only → 403 | `warehouse.routes.test.ts` → "AC6 …", "AC7/AB2 …", "AC8 …" | PASS | Revision 2026-11-21 (`c6970f118`) |
+| WB7 | BR7 | `warehouse.route.ts` (`POST /`, `DELETE /clean`: static `requirePerm("warehouse:read")` before the action key) | scoped token → 403; `warehouse:read` + key → clean works | `warehouse.routes.test.ts` → "AC9/BR7 …", "AC29/AB8 …", "AC30 …" | PASS | Closes Q4 |
 | WB8 | BR8 | `stock/stock.route.ts:16`, `stock/stock.service.ts:63` | no stock key → 403; stock key without scope → 404 | `stock.routes.test.ts` → "AC11: …", "AC12/AB1: …", "warehouse:stock:read alone, with no read key, reaches no Warehouse" | PASS | |
 | WB9 | BR9 | `stock/stock.service.ts:63-130` | FG branch, RM branch, `item_type` not a type → 422, exact period, zero rows, safe-number check, tie-break | `stock.service.test.ts` → "AC13: …", "AC14: …", "include_zero shows zero rows; a trashed FG never shows", "S12: …" (two), "D10: rows with the same code and the same sort value keep a stable order by item id, across pages" | PASS | |
 | WB10 | BR10 | `apps/api/src/modules/application/rbac/role/role.service.ts:158-173`, `:193` | form check (wildcard, empty), missing or trashed Warehouse, active Warehouse, one query for many keys | `role.route.test.ts` → "AC15/AB4: …", "AC21/AB4: …", "AC16/AC28: …"; `role.service.test.ts` → "a Warehouse key is checked in one query for any number of keys" | PASS | |
 | WB11 | BR11 | `warehouse.service.ts:238` (`assertNoRoleHoldsWarehouseKey`), `:271-274` (lock, trash re-check) | a Role holds the key → 409; no Role → delete; lock order with the Role save | `warehouse.service.test.ts` → "softDelete is refused with 409 naming every Role that holds the key; other keys do not block", "two deletes that wait on the row lock: …"; `role.service.test.ts` → "a save waits behind a delete …", "a delete waits behind a save …", "parallel save and delete never leave a trashed Warehouse with a key in a Role" | PASS | |
 | WB12 | BR12 | `apps/web/src/features/auth/use.permissions.ts` (`holdsScopedKey`), `require-permission.ts` (`orScoped`, `orScopedKey`), `components/layout/sidebar.config.ts` | static key, one scoped key, wildcard literal, exact key of this Warehouse, key of another Warehouse | `sidebar.permissions.test.ts`, `require-permission.test.ts` | PASS | UX only; the backend is the authority |
 | WB13 | BR13 | `permission.ts` (`is_system` bypass), `warehouse.shared.ts:11` | system position → scope all | `warehouse.routes.test.ts` → "AC20: …"; `stock.routes.test.ts` → "AC20: …" | PASS | |
-| WB14 | BR14 | `packages/shared/src/rbac/permission-dependencies.ts:192` (`isPrerequisiteMet`), `apps/web/src/features/rbac/role/permission-selection.ts:64`, `:100` | scoped key meets the prerequisite; no scoped key → `warehouse:read` added; clearing the last Warehouse key clears dependents | `permission-dependencies.test.ts`; `permission-selection.test.ts`; `use.permission-editor.test.tsx` | PASS | |
+| WB14 | BR14 | `packages/shared/src/rbac/permission-dependencies.ts` (`missingPrerequisites`: exact `warehouse:read` for the four master keys), `apps/web/src/features/rbac/role/permission-selection.ts`, `use.permission-editor.ts` (`setWarehouseAccess` with the BR4 confirm) | scoped key meets the prerequisite of `warehouse:stock:read` and other modules' keys; not of master keys; a Cakupan change that removes a needed `warehouse:read` asks the confirm | `permission-dependencies.test.ts`; `permission-selection.test.ts`; `use.permission-editor.test.tsx` | PASS | Revised 2026-11-21 (`88ee3f92a`, `52e89506b`) |
+| WB17 | BR16 | `packages/shared/src/rbac/warehouse-access.ts` (`warehouseAccessKeys`), `apps/web/src/features/rbac/role/components/warehouse-access-panel.tsx`, `permission-scopes.ts` (one scope `kind: "warehouse"`) | each Cakupan and Level pair; several slugs; Tidak ada akses | `warehouse-access.test.ts`; `warehouse-access-panel.test.tsx`; `permission-scopes.test.ts` | PASS | |
+| WB18 | BR17 | `warehouse-access.ts` (`holdsMasterKeyWithoutWarehouseRead`), `apps/api/src/modules/application/rbac/role/role.service.ts` (`updateRolePermissions`, before the transaction) | master key without `warehouse:read` → 422; with it → 200; panel disables Kelola master for Gudang tertentu | `warehouse-access.test.ts`; `role.route.test.ts` → AC31; `warehouse-access-panel.test.tsx` → AC34 | PASS | `aed55d383` |
+| WB19 | BR18 | `warehouse-access.ts` (`warehouseAccessChoiceOf`), `permission-selection.ts` (`normalizeWarehouseAccess`), editor save | nearest level; removed keys; save writes the normalized set | `warehouse-access.test.ts` → AC35, AC36; `permissions-dialog.test.tsx` | PASS | |
 | WB15 | BR15 | `apps/api/src/lib/rbac/role-assignment.ts:35` (`missingPermissions`), `permission-selection.ts:113` (`canDelegatePermission`) | system position, same key, `warehouse:read`, another Warehouse key, no key | `role.service.test.ts` → "missingPermissions: warehouse:read covers every Warehouse key and nothing else (BR15)"; `role.route.test.ts` → "AC25: …", "AC26/AB5: …", "AC27: …", "an actor with no Warehouse key cannot add one, and keeps removing free"; `permissions-dialog.test.tsx` (AC25–AC28) | PASS | |
 | WB16 | AB7 | `apps/api/src/modules/auth/auth.service.ts` (refresh reads the Role keys) | key added, key removed | `auth.service.test.ts` → the AB7 removal case added in `87cab1d1b` | PASS | The old token works until it expires, at most 900 s |
 
@@ -108,13 +131,15 @@ AC6, AC7, AC9, and AC23: rows BB7, BB8, BB10, BB42, and BB43 run again after it.
 
 | Track | Evidence file | High/medium open | Result |
 |---|---|---|---|
-| be | `docs/reviews/2026-11-20-warehouse-access-scope-be-security.md` | 0 | PASS |
-| fe | `docs/reviews/2026-11-20-warehouse-access-scope-fe-security.md` | 0 | PASS |
+| be | `docs/reviews/2026-11-20-warehouse-access-scope-be-security.md` (with section Revision 2026-11-21) | 0 | PASS |
+| fe | `docs/reviews/2026-11-20-warehouse-access-scope-fe-security.md` (with section Revision 2026-11-21; Finding 1 low fixed in `52e89506b`) | 0 | PASS |
 
 CODE review (another model family): `codex:gpt-6-luna`, effort `medium`. Track be: round 2
 `APPROVED` (`docs/reviews/2026-11-20-warehouse-access-scope-code-be-r2.md`). Track fe: round 2
 `APPROVED` (`…-code-fe-r2.md`). Whole branch: round 2 `APPROVED` at `96e2977f0`
 (`…-code-branch-r2.md`).
+
+Revision 2026-11-21: CODE be r1 `APPROVED` (`docs/reviews/2026-11-21-warehouse-access-scope-revision-code-be-r1.md`), CODE fe r1 `APPROVED` (`…-revision-code-fe-r1.md`), whole branch r1 `APPROVED` at `6e5ea5974`, r2 on the fe test fix `REVISE` with one high finding outside the delta, rejected with evidence (`…-revision-code-branch-r2.md`), r3 `APPROVED` (rejection of r2 F1 holds; `…-revision-code-branch-r3.md`). Baseline at `9680ccab8`: API suite 6511 pass, 0 fail; `security-quality: PASS`; `test:ui` 1 fail fixed in `148bf6e4e` (2135 pass).
 
 ## Findings
 
@@ -123,18 +148,20 @@ CODE review (another model family): `codex:gpt-6-luna`, effort `medium`. Track b
 | Q1 | low | CODE branch r1, slice 2 F1 | Two RM rows share a table row id when the barcode of one RM equals the slug of another | FE | open, accepted risk; waits for the user's answer |
 | Q2 | low | be security F3 | A Role with a warehouse write key and no read key now gets 404 on that action | BE | accepted as a release note (module README → Release notes) |
 | Q3 | low | be security F4 | The permission catalog shows active Warehouse names to every RBAC reader | BE | accepted by design |
-| Q4 | medium | Live run BB43 | `DELETE /api/app/warehouse/clean` hard-deletes every trashed Warehouse with no scope check (`warehouse.service.ts:305`). A Role with only `warehouse:read:gfg-sby` and `warehouse:delete` removed `manukan`, which it cannot see | BE, FE | open; fix planned in the revision of 2026-11-21 (BR7, AC29, AB8) |
-| Q5 | low | Live run | A scoped Role cannot use delete or restore: BR11 refuses the delete of its own Warehouse, and a trashed Warehouse is not in its scope | SA | input to the revision (BR6, BR17) |
+| Q4 | medium | Live run BB43 | `DELETE /api/app/warehouse/clean` hard-deleted every trashed Warehouse with no scope check. A Role with only `warehouse:read:gfg-sby` and `warehouse:delete` removed `manukan`, which it cannot see | BE, FE | closed 2026-11-22: master routes need `warehouse:read` (`c6970f118`); the button hides (`c3ee52c42`); rerun BB43 PASS |
+| Q5 | low | Live run | A scoped Role cannot use delete or restore: BR11 refuses the delete of its own Warehouse, and a trashed Warehouse is not in its scope | SA | closed: the revision limits master actions to the scope Semua gudang (BR6, BR7, BR17) |
 | Q6 | low | Live run BB36 | The 429 message shows in English ("Too many requests") in the Stok `Alert`; UI text is Indonesian | BE | open |
 | Q7 | low | Live run BB35 | After a failed stock request the period picker shows "Pilih Periode" instead of the period of the URL | FE | open |
-| Q8 | low | Live run BB38 | The editor marks a Warehouse key "Tidak bisa didelegasikan" only after the tick, and "Simpan Hak Akses" stays enabled until the server refuses | FE | open; the level editor of the revision replaces this panel |
+| Q8 | low | Live run BB38 | The editor marks a Warehouse key "Tidak bisa didelegasikan" only after the tick, and "Simpan Hak Akses" stays enabled until the server refuses | FE | open; the panel Gudang keeps the same pattern for its Warehouse list (not rechecked in the rerun) |
 | Q9 | info | Live run | Not from this PR: the Warehouse list scrolls sideways at about 800 px (`main` `scrollWidth` 929 > `clientWidth` 797, `scrollLeft` 132); the detail breadcrumb shows "ERP > ERP"; the pager icon buttons have no `aria-label` | FE | follow-up |
 | Q10 | info | Live run | Not from this PR: `gfg-sby` (type FG only) holds 39 RM stock rows (2026-08, 2026-09) that no tab shows | SA | follow-up (data) |
+| Q11 | info | Rerun 2026-11-22 | The 403 of a master action reads "Permission required: warehouse:read" in English. Every `requirePerm` refusal uses this text; the UI hides the buttons, so a user sees it only through the API | BE | follow-up (not from this revision) |
+| Q12 | info | Baseline 2026-11-22 | The fe track ran `test:ui` only for its module folders and missed `src/test/reports/master-trash-tools.test.tsx`, which mocks `usePermissions` without `hasAll` | FE | fixed in `148bf6e4e`; lesson candidate |
 
 ## Sign-off
 
-- [ ] Every BB and WB row is PASS. (BB43 FAIL, finding Q4; the revision reruns BB7, BB8, BB10, BB42, BB43 and adds cases for AC29–AC36.)
-- [ ] No high or medium finding is open. (Q4, medium, open until the revision.)
+- [x] Every BB and WB row is PASS. (Rerun 2026-11-22: BB7, BB8, BB10, BB42, BB43 PASS; BB44–BB52 PASS; WB6, WB7, WB14 revised, WB17–WB19 added.)
+- [x] No high or medium finding is open. (Q4 closed; Q1, Q6–Q8 low and Q9–Q12 info stay as listed.)
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
 QA sign-off: pending. Black box sign-off (solo mode): pending (user).
