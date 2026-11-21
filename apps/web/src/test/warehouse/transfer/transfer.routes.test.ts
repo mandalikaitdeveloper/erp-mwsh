@@ -65,7 +65,7 @@ describe("warehouse transfer routes", () => {
       await options.loader?.({ context, deps: { search: {} }, params: { slug: "trf-1" } } as never);
       expect(query).toHaveBeenCalledTimes(route === editRoute ? 2 : 1);
       expect(query.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ staleTime: "static" }));
-      const queryKeys = query.mock.calls.map((call: [{ queryKey: unknown }]) => call[0].queryKey);
+      const queryKeys = query.mock.calls.map((call) => (call[0] as { queryKey: unknown }).queryKey);
       if (route === listRoute) expect(queryKeys).toEqual([warehouseTransferKeys.list({})]);
       if (route === newRoute) expect(queryKeys).toEqual([warehouseTransferKeys.warehouses()]);
       if (route === detailRoute || route === prepareRoute || route === receiveRoute) expect(queryKeys).toEqual([warehouseTransferKeys.detail("trf-1")]);
