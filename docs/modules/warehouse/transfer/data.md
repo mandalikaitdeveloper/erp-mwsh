@@ -106,7 +106,7 @@ Changed models:
 | `QCHandover` lot allocation at create (`handover.service.ts:426`) | not taken | A transfer has no lots, and the user chose no reservation (A6) |
 | `QCHandover` reverse (`handover.service.ts:770-832`) | not taken | The user chose a new transfer in the opposite direction (R3-Q4) |
 | `PurchaseOrderApprovalPolicy` and its change table (`schema.prisma:1438-1465`) | kept (own tables) | Same pattern; a shared table would join two modules |
-| `StockDocumentSequence` (`schema.prisma:1878-1888`) | kept | The document number uses it with the new type `TRF`; the issuer moves to `apps/api/src/lib/` at its second use (`AGENTS.md` → Coding guidelines 3) |
+| `StockDocumentSequence` (`schema.prisma:1878-1888`) | kept | The document number uses it with the new type `TRF`; the transfer has its own issuer in its service, because the `inventory` module does not change in release 1 (`flow.md` → Jobs) |
 | `StockDocumentAttachment` (`schema.prisma:1380-1409`) | not taken | No attachment in release 1 (A10) |
 
 ## Delete strategy (D11)

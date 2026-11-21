@@ -185,7 +185,7 @@ A dialog: 4 fields, one group, no line items (DS-F04).
 
 ```wireframe
 Selesaikan Selisih
-Barang (selisih terbuka)
+Barang (sisa selisih)
 Penyelesaian: Kembali ke gudang asal / Hilang
 Jumlah | Alasan
 Batal @muted | Simpan @primary

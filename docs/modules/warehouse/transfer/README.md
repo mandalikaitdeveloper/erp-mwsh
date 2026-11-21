@@ -186,7 +186,7 @@ difference only.
 | BR16 | A return raises the source stock and lowers the in-transit stock only when the source Warehouse confirms the returned quantity. | user R4-Q2 | service, `postStockEntries` | planned |
 | BR17 | A loss needs a reason and a decision by a holder of the loss key. An actor who recorded the loss, or who entered a receipt check of the transfer, cannot approve or reject it. The approved loss lowers the in-transit stock. | user R4-Q2, review r1 F6 | service, `postStockEntries` | planned |
 | BR18 | A transfer is complete when every line has an open difference of 0. A complete or cancelled transfer accepts no action except read and print. | user R2-Q3; S13 | service | planned |
-| BR19 | In-transit stock is not available stock of the source or the destination Warehouse. It counts in the item total of the stock screens, at the location "Dalam Perjalanan". | Microsoft Learn "Transfer orders"; SAP two-step | service (stock reads) | planned |
+| BR19 | In-transit stock is not available stock of the source or the destination Warehouse. It counts in the item total of the stock screens, at the location "Dalam Perjalanan". | Microsoft Learn "Transfer orders"; SAP two-step; user 2026-11-21 | system Warehouse, `postStockEntries` | planned |
 | BR20 | Permission keys gate each action. No row scope per Warehouse applies. | user Q5 | route | planned |
 | BR21 | Both approval switches are on at the first deploy. A change of a switch needs `system:settings:manage` and a reason, records who and when, and applies to documents submitted or checked after the change. | user R3-Q1, review r1 F5; `schema.prisma:1438-1465`; ASSUMPTION A4 | service | planned |
 | BR22 | Each printout exists from its step: packing list after the draft is accepted, surat jalan after send, bukti penerimaan per accepted receipt, berita acara selisih when a line has a difference or a return or loss outcome. | user R3-Q4, R4-Q3, review r1 F10 | service, print | planned |
@@ -292,7 +292,7 @@ QA scope: report needed: black box AC1–AC40, white box BR1–BR27.
 | C8 | Edge, failure, and abuse cases | Clear | AB1–AB9 |
 | C9 | Integrations and background work | Clear | One repeatable job (BR27, `flow.md`). The integration Warehouse reply hides the system Warehouse. No sheet or storage |
 | C10 | Non-functional, privacy, compliance | Clear | `stock-ledger.ts:131`; ASSUMPTION A1, A2; no personal data beyond actor names |
-| C11 | Impact on modules and the contract | Clear | Codebase findings; BR19 touches the stock reads of `inventory` |
+| C11 | Impact on modules and the contract | Clear | Codebase findings; `flow.md` → Affected readers and writers; the `inventory` code does not change |
 | C12 | Terminology | Clear | New terms for `docs/product-context.md`: Transfer Gudang, in transit, packing list, selisih (ASSUMPTION A11) |
 | C13 | Completion signal | Clear | AC1–AC40 |
 
@@ -392,7 +392,7 @@ QA scope: report needed: black box AC1–AC40, white box BR1–BR27.
   `apps/web/src/features/inventory/` changes in release 1. Effects: the item total "available"
   on Stok RM and Stok FG includes the GOOD stock in transit (AC40, BR19); the role checks of
   adjust, reject, and import stay as they are, and the empty `type` keeps the system Warehouse
-  out of them; the transfer has its own document number issuer. This reverses two fixes of
+  out of them; the transfer has its own document number issuer. This reverses three fixes of
   review r1 (F3a, the defense-in-depth part of F4, and the issuer move of F10a).
 - ASSUMPTION A14: while a receipt check waits for its approval, no other check can be saved for
   the same transfer. A return or a loss can still be recorded within the free difference.
