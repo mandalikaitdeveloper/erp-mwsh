@@ -109,3 +109,30 @@ Fix: no code change expected. Before release, list Roles that hold a write key w
 
 - `check:arch` N1 (`naming.arch.test.ts`) timed out at its fixed 120 s on the first launch (host load average about 100 from other workers). It passed in the continuation launch once the load fell (31 pass).
 - The findings F1 and F2 above describe the state at the first review; the Dispositions table gives the current state.
+
+## Revision 2026-11-21
+
+Scope: apps/api, diff `88ee3f92a..HEAD` (T31 `c6970f118`, T32 `aed55d383`). `modules/application/warehouse/warehouse.route.ts` (all 7 routes read, sibling `stock/stock.route.ts` unchanged), `modules/application/rbac/role/role.service.ts` → `updateRolePermissions` and its only caller `role.controller.ts` → `PUT /:id/permissions`; tests under `src/test/warehouse/` and `src/test/rbac/`.
+Skill: backend-security-review
+Reviewer: Claude Code (claude-sonnet-5-5), building session (self-review; the CODE review is another model family)
+Findings: no must-fix and no should-fix. Two informational notes (R1, R2) below.
+Remediation: none needed. No fix in this launch.
+Re-review: not needed (no finding to fix). Evidence: `warehouse/` 89 pass, `rbac/` 153 pass, `middleware/permission.test.ts` 19 pass, `apps/api gate` exit 0 (conventions, arch 31 pass, typecheck), `check:parity` exit 0. The orchestrator runs `check:security` (O7); this worker did not run it.
+Status: PASS
+
+### Checks
+
+- **S01, S05, AB8 (scoped clean).** `DELETE /clean`, `DELETE /:slug`, `PATCH /restore/:slug`, `POST /`, and `PUT /:slug` now stack the static `requirePerm("warehouse:read")` (no `scoped` option) before the action key. A token with only `warehouse:read:<slug>` plus `warehouse:delete` gets 403 on clean, so a Role of one Warehouse can no longer hard-delete trashed Warehouses outside its scope (QA finding Q4, AC29). Test: `AC29/AB8` checks the 403 and that the trashed row stays. `GET /` and `GET /:slug` keep `{ scoped: true }` (BR1).
+- **AB2 (scoped write).** A scoped token with `warehouse:update`, `warehouse:delete`, and `warehouse:restore` gets 403 on `gfg-sby`-style in-scope and out-of-scope slugs, with no row change (AC7). The old answer 404 is gone: 403 is the revised AC. The guard runs before `validate`, so an out-of-scope slug leaks no existence signal.
+- **Order and bypass.** `requirePerm` is the first middleware on each route (BSEC001). The system-position bypass is unchanged (AC18, AC20 tests pass). `requirePerm` is a pure AND stack: no route gets wider.
+- **BR17 refusal (AC31, S05, A02).** `updateRolePermissions` calls `holdsMasterKeyWithoutWarehouseRead` from `@erp/shared/rbac/warehouse-access` on the deduplicated key list before the transaction. A master key held without `warehouse:read` answers `ValidationError` (422, "Kelola master gudang butuh cakupan Semua gudang."). The Role keys stay unchanged. The check applies to every actor, including a system actor. The check reads only the request, so it has no race and needs no lock. A scoped key never meets it, so a Warehouse key cannot grant master actions.
+- **Legacy Roles.** A Role saved before BR17 keeps its keys until the next save. The route guard now refuses those keys at request time (AC7), so no master action runs for such a Role. No other code path writes `roles.permissions` with a master key: `createRole` writes `[]`, and the seed data holds no `warehouse:update|create|delete|restore` key (searched `apps/api/prisma`).
+- **T02, T07.** 401 and 403 per route stay in the matrix (the 403 token has `is_system: false` and holds every other Warehouse key). Tests cover the two BR17 happy paths (`warehouse:read` + `warehouse:update`, and a scoped read key + `warehouse:stock:read`).
+- **Other classes.** No new SQL, no new input, no new response field, no new log line, no new dependency. No N+1 or resource change.
+
+### Notes
+
+| Note | Disposition | Reason |
+|---|---|---|
+| R1 BR17 check runs before the Role lookup | No change | An unknown Role id with a bad key list answers 422, not 404. The actor already holds `system:role:manage`, and the answer shows no Role data |
+| R2 a key set with a master key and no read key stays in the database for a legacy Role | Accepted by design | The README states it (BR17, flow.md → Role save: level check). The guard of each master route is the control. The editor shows the mark of BR18 (FE track) |
