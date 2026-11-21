@@ -36,6 +36,13 @@ describe("create (AC1–AC3, AC5 draft part)", () => {
         expect(await count()).toBe(0);
     });
 
+    test("F8: the not-found message does not echo the item slug", async () => {
+        const slug = "item-yang-tidak-ada-123";
+        const error = await transferService.create(rmDraft({ items: [{ item_slug: slug, stock_condition: "GOOD", qty: 1 }] }), MAKER).catch((reason: unknown) => reason);
+        expect(error).toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID" });
+        expect((error as Error).message).not.toContain(slug);
+    });
+
     test("AC2: the same source and destination is refused", async () => {
         await expect(transferService.create(rmDraft({ destination_warehouse_slug: fx.source.slug }), MAKER))
             .rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID", message: "Gudang asal dan tujuan harus berbeda" });

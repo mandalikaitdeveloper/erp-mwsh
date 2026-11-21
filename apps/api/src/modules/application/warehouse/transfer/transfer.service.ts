@@ -169,7 +169,7 @@ async function resolveLines(tx: TransferClient, entity: MovementEntityType, line
     const ids = new Map(found.map((item) => [item.slug, item.id]));
     return lines.map((line) => {
         const itemId = ids.get(line.item_slug);
-        if (!itemId) throw transferInvalid(`Item ${line.item_slug} tidak ditemukan sebagai ${entity}`);
+        if (!itemId) throw transferInvalid(`Item tidak ditemukan sebagai ${entity}`);
         if (entity === "FG" && !Number.isInteger(line.qty)) throw quantityInvalid("Qty FG harus bilangan bulat");
         return { item_id: itemId, stock_condition: line.stock_condition, qty: line.qty };
     });

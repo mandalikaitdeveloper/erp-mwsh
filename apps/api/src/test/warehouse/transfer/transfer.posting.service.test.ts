@@ -756,3 +756,54 @@ describe("abuse AB7 and server-computed fields (S10)", () => {
         expect(await prisma.stockMovement.count({ where: { posting_group_id: t.send_posting_group_id! } })).toBe(2);
     });
 });
+
+describe("replay of the reject, cancel, and outcome-cancel writes (F4, T08)", () => {
+    test("draft cancel: a replay of a cancel on a draft returns replayed true; another reason is IDEMPOTENCY_CONFLICT", async () => {
+        const t = await packing();
+        const input = { reason: "Salah gudang", idempotency_key: key() };
+        const first = await transfers.cancel(t.slug, input, U.maker);
+        const replay = await transfers.cancel(t.slug, input, U.maker);
+        expect(first.status).toBe("CANCELLED");
+        expect(replay).toMatchObject({ replayed: true, status: "CANCELLED" });
+        await expect(transfers.cancel(t.slug, { ...input, reason: "Lain" }, U.maker)).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+        expect(await prisma.stockTransferEvent.count({ where: { transfer: { slug: t.slug }, action: "CANCEL" } })).toBe(1);
+    });
+
+    test("receipt reject: replay, conflict, and parallel identical calls run once", async () => {
+        const t = await inTransit();
+        const saved = await receipt(t.slug, t.version, [[lineIds(t)[0]!, 30]]);
+        const id = (await pendingReceiptOf(t.slug)).id;
+        const input = { reason: "Salah hitung", expected_version: saved.version, idempotency_key: key() };
+        const results = await Promise.all(Array.from({ length: 5 }, () => transfers.rejectReceipt(t.slug, id, input, U.approver)));
+        expect(results.filter((result) => !result.replayed)).toHaveLength(1);
+        expect((await transfers.rejectReceipt(t.slug, id, input, U.approver)).replayed).toBe(true);
+        await expect(transfers.rejectReceipt(t.slug, id, { ...input, reason: "Lain" }, U.approver)).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+        expect(await prisma.stockTransferEvent.count({ where: { transfer: { slug: t.slug }, action: "RECEIPT_REJECT" } })).toBe(1);
+    });
+
+    test("loss reject: replay, conflict, and parallel identical calls run once", async () => {
+        const t = await inTransit();
+        const line = lineIds(t)[0]!;
+        const recorded = await resolve(t.slug, t.version, line, "LOSS", 3);
+        const id = (await resolutionOf(t.slug)).id;
+        const input = { reason: "Bukti kurang", expected_version: recorded.version, idempotency_key: key() };
+        const results = await Promise.all(Array.from({ length: 5 }, () => transfers.rejectLoss(t.slug, id, input, U.lossApprover)));
+        expect(results.filter((result) => !result.replayed)).toHaveLength(1);
+        expect((await transfers.rejectLoss(t.slug, id, input, U.lossApprover)).replayed).toBe(true);
+        await expect(transfers.rejectLoss(t.slug, id, { ...input, reason: "Lain" }, U.lossApprover)).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+        expect(await prisma.stockTransferEvent.count({ where: { transfer: { slug: t.slug }, action: "LOSS_REJECT" } })).toBe(1);
+    });
+
+    test("outcome cancel: replay, conflict, and parallel identical calls run once", async () => {
+        const t = await inTransit();
+        const line = lineIds(t)[0]!;
+        const recorded = await resolve(t.slug, t.version, line, "RETURN", 2);
+        const id = (await resolutionOf(t.slug)).id;
+        const input = { expected_version: recorded.version, idempotency_key: key() };
+        const results = await Promise.all(Array.from({ length: 5 }, () => transfers.cancelResolution(t.slug, id, input, U.receiver)));
+        expect(results.filter((result) => !result.replayed)).toHaveLength(1);
+        expect((await transfers.cancelResolution(t.slug, id, input, U.receiver)).replayed).toBe(true);
+        await expect(transfers.cancelResolution(t.slug, id, { ...input, expected_version: input.expected_version + 9 }, U.receiver)).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+        expect(await prisma.stockTransferEvent.count({ where: { transfer: { slug: t.slug }, action: "RESOLUTION_CANCEL" } })).toBe(1);
+    });
+});
