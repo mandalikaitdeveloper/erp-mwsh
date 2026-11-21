@@ -41,6 +41,7 @@ import {
     type ResponsePurchaseTrackingShipmentListDTO,
 } from "./tracking.schema.js";
 import {
+    arrivalRoomBySlug,
     buildDetail,
     buildRow,
     dayOrNull,
@@ -254,7 +255,8 @@ export const listShipments = async (
             where, select: shipmentSelect, orderBy: [{ created_at: "desc" }, { id: "desc" }], skip, take,
         });
         const total = await db.purchaseTrackingShipment.count({ where });
-        return { items: rows.map((row) => toShipment(po.slug, po.status, row, now)), total, page: query.page, take };
+        const room = arrivalRoomBySlug(po.items, await loadSupplierCoverage(db, [po.id]));
+        return { items: rows.map((row) => toShipment(po.slug, po.status, row, now, room)), total, page: query.page, take };
     });
 };
 
@@ -268,7 +270,7 @@ export const getShipment = async (
         const po = await findScopedPo(db, poSlug, actor);
         const row = await db.purchaseTrackingShipment.findFirst({ where: { slug: shipmentSlug, po_id: po.id }, select: shipmentSelect });
         if (!row) throw new NotFoundError("Pengiriman tidak ditemukan");
-        return toShipment(po.slug, po.status, row, now);
+        return toShipment(po.slug, po.status, row, now, arrivalRoomBySlug(po.items, await loadSupplierCoverage(db, [po.id])));
     });
 };
 

@@ -33,6 +33,9 @@ afterEach(cleanupTracking);
 const LOCAL_ONLY = trackingActor([TRACKING_PERMS.read, TRACKING_PERMS.localRead], "local-only");
 
 const TRACKING_TABLES = "purchase_tracking_changes, purchase_tracking_shipment_items, purchase_tracking_shipments, purchase_tracking_productions";
+// The supplier coverage statement reads the shipment items (Dikirim, receipt flow BR15) and is the first statement of the
+// detail and list reads, so it is the first one the holder blocks. Its text starts with this CTE name.
+const COVERAGE_READ = "coverage_scope";
 
 /**
  * How the actual reader is identified (code review R2 to R5).
@@ -182,7 +185,7 @@ describe("S1: parent, children, counts and coverage come from one snapshot", () 
     test("detail ignores a status, category, shipment and journal commit that lands after the scoped parent read", async () => {
         const { po } = await seedLocalPoWithShipment();
 
-        const detail = await readAcrossLateCommit(() => trackingService.detail(po.po_slug, LOCAL_ONLY, NOW), lateCommit(po), "purchase_tracking_shipment_items");
+        const detail = await readAcrossLateCommit(() => trackingService.detail(po.po_slug, LOCAL_ONLY, NOW), lateCommit(po), COVERAGE_READ);
 
         expect(detail.status).toBe("ORDERED");
         expect(detail.category).toBe("LOCAL");
@@ -195,7 +198,7 @@ describe("S1: parent, children, counts and coverage come from one snapshot", () 
     test("the list keeps page rows, the filtered count and the totals on the snapshot", async () => {
         const { po } = await seedLocalPoWithShipment();
 
-        const result = await readAcrossLateCommit(() => trackingService.list({ tab: "active", page: 1, take: 25 }, LOCAL_ONLY, NOW), lateCommit(po), "purchase_tracking_shipment_items");
+        const result = await readAcrossLateCommit(() => trackingService.list({ tab: "active", page: 1, take: 25 }, LOCAL_ONLY, NOW), lateCommit(po), COVERAGE_READ);
 
         expect(result.total).toBe(1);
         expect(result.items[0]).toMatchObject({ slug: po.po_slug, status: "ORDERED" });
@@ -260,7 +263,7 @@ describe("reader identification is exact and fails closed (code review R5)", () 
         const originalFn = prisma.$transaction;
         const stillWorks = async () => expect(await prisma.$transaction(async (tx) => tx.$queryRaw<Array<{ one: number }>>`SELECT 1 AS one`)).toEqual([{ one: 1 }]);
 
-        await readAcrossLateCommit(() => trackingService.detail(first.po.po_slug, LOCAL_ONLY, NOW), lateCommit(first.po), "purchase_tracking_shipment_items");
+        await readAcrossLateCommit(() => trackingService.detail(first.po.po_slug, LOCAL_ONLY, NOW), lateCommit(first.po), COVERAGE_READ);
         expect(prisma.$transaction).toBe(originalFn);
         await stillWorks();
 

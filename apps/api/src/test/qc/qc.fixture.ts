@@ -72,6 +72,8 @@ export const seedCountCorrection = async (
             po_id: target.po_id,
             qc_warehouse_id: qcWarehouse.id,
             destination_warehouse_id: target.destination_warehouse_id,
+            // The receipt of this fixture is coverage (a receipt posted at the physical receipt): the LEGACY rule (BR12).
+            coverage_rule: "LEGACY",
             sj_number: `SJ-${tag}`,
             sj_date: receipt.receipt_date,
             status: "QUALITY_CHECK",

@@ -367,7 +367,9 @@ describe("production: SET /:poSlug/items/:poItemSlug/production", () => {
         await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 40 }], { shipped_on: "2026-01-05" }), WRITER);
 
         expect(await poVersion(po.po_id)).toBe(version);
-        expect(await loadSupplierCoverage(prisma, [po.po_id])).toEqual(before);
+        // Dikirim (`shipped_qty`) is the one field of the coverage row that a shipment moves; the supplier coverage fields stay.
+        const withoutShipped = (rows: Awaited<ReturnType<typeof loadSupplierCoverage>>) => rows.map(({ shipped_qty: _shipped, ...coverage }) => coverage);
+        expect(withoutShipped(await loadSupplierCoverage(prisma, [po.po_id]))).toEqual(withoutShipped(before));
     });
 });
 

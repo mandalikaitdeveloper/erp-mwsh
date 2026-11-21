@@ -1,7 +1,7 @@
 import { Prisma, type PurchaseOrderStatus, type QCIncomingStatus } from "@prisma/client";
 import { BadRequestError, ValidationError } from "../../../../../lib/errors.js";
 import { lockStockWarehouse } from "../../../../../lib/stock-ledger.js";
-import { loadSupplierCoverageForItems } from "../../../purchase/internal/purchase.coverage.shared.js";
+import { arrivalRoomQty, loadSupplierCoverageForItems } from "../../../purchase/internal/purchase.coverage.shared.js";
 import {
     nextQcNumbers,
     qcNotFound,
@@ -118,14 +118,13 @@ async function resolveArrivalQcWarehouse(tx: QCClient, slug: string): Promise<st
 }
 
 /**
- * Arrival room per PO item: supplier open minus the active arrivals (plan BR5; the received-but-uncounted part
- * joins in T5). A quantity above the room is refused, never clamped (AC6).
+ * Arrival room per PO item: supplier open minus the active arrivals minus the received but not yet counted quantity
+ * of COUNT lots (BR5). A quantity above the room is refused, never clamped (AC6).
  */
 async function assertArrivalRoom(tx: QCClient, items: readonly ResolvedPoItem[], requested: ReadonlyMap<string, Prisma.Decimal>): Promise<void> {
     const coverage = new Map((await loadSupplierCoverageForItems(tx, items.map((item) => item.id))).map((row) => [row.po_item_id, row]));
     for (const item of items) {
-        const line = coverage.get(item.id);
-        const room = Prisma.Decimal.max((line?.open_qty ?? new Prisma.Decimal(0)).minus(line?.active_incoming_qty ?? 0), 0);
+        const room = arrivalRoomQty(coverage.get(item.id));
         if (requested.get(item.slug)!.greaterThan(room)) {
             throw new ValidationError(
                 `Kuantitas item PO ${item.slug} melebihi sisa yang dapat tiba (${toQty(room)})`,

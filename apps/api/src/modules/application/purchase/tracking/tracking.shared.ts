@@ -3,7 +3,7 @@ import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import type { RequestUser } from "../../../../types/index.js";
 import { MS_PER_DAY, derivePurchaseOrderCategory, jakartaDay } from "../internal/purchase-order.shared.js";
-import type { SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
+import { arrivalRoomQty, type SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
 import {
     PURCHASE_TRACKING_ACTIVE_STATUS,
     PURCHASE_TRACKING_CHANGE_OPERATION,
@@ -176,6 +176,9 @@ export const buildItems = (po: TrackingPoRow, facts: TrackingFacts): ResponsePur
             excess_shipped_qty: nullableQty(quantities.excess),
             received_qty: toQty(quantities.received),
             supplier_open_qty: toQty(quantities.open),
+            // The other two of the four quantities, from the same coverage row (BR15).
+            in_qc_qty: toQty(facts.coverage.get(item.id)?.hold_qty ?? ZERO),
+            open_qty: toQty(quantities.open),
             production: production ? toProduction(item.slug, production) : null,
         };
     });
@@ -306,7 +309,26 @@ export type TrackingShipmentRow = {
     }>;
 };
 
-export const toShipment = (poSlug: string, poStatus: string, row: TrackingShipmentRow, now: Date): ResponsePurchaseTrackingShipmentDTO => ({
+/** Arrival room (BR5) of each PO item by slug, from the one coverage source. */
+export const arrivalRoomBySlug = (
+    items: ReadonlyArray<{ id: string; slug: string }>,
+    coverage: readonly SupplierCoverageRow[],
+): Map<string, Prisma.Decimal> => {
+    const byItemId = new Map(coverage.map((row) => [row.po_item_id, row]));
+    return new Map(items.map((item) => [item.slug, arrivalRoomQty(byItemId.get(item.id))]));
+};
+
+/**
+ * `arrivalRoom` (PO item slug → arrival room, BR5) adds `arrival_room_qty` to every item for the Tandai Tiba
+ * dialog. Write paths that return their own result leave it out.
+ */
+export const toShipment = (
+    poSlug: string,
+    poStatus: string,
+    row: TrackingShipmentRow,
+    now: Date,
+    arrivalRoom?: ReadonlyMap<string, Prisma.Decimal>,
+): ResponsePurchaseTrackingShipmentDTO => ({
     slug: row.slug,
     po_slug: poSlug,
     transport_method: row.transport_method,
@@ -323,6 +345,7 @@ export const toShipment = (poSlug: string, poStatus: string, row: TrackingShipme
         rm_name: item.po_item.rm_name_snapshot,
         unit: item.po_item.rm_uom_snapshot,
         quantity: toQty(item.quantity),
+        ...(arrivalRoom && { arrival_room_qty: toQty(arrivalRoom.get(item.po_item.slug) ?? ZERO) }),
     })),
     created_by: row.created_by,
     updated_by: row.updated_by,

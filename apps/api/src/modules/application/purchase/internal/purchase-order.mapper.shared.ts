@@ -101,6 +101,8 @@ export type PurchaseOrderDetailPayload = {
     items: PurchaseOrderItemPayload[];
     receipts: ReceiptSummaryPayload[];
     qc?: SupplierCoverageSummary;
+    // The four item quantities by PO item slug, from the one coverage source (receipt flow BR15).
+    item_quantities?: NonNullable<ResponsePurchaseOrderDTO["item_quantities"]>;
     timeline: ResponsePurchaseOrderDTO["timeline"];
     timeline_legacy_skipped?: boolean;
     charges: Array<{
@@ -330,6 +332,7 @@ export function mapPurchaseOrderDetail(
         cancelled_qty: toNumber(cancelledQty),
         open_qty: toNumber(openQty),
         qc: payload.qc,
+        ...(payload.item_quantities && { item_quantities: payload.item_quantities }),
         no_additional_charges: payload.po.no_additional_charges,
         vat_exempt: payload.po.vat_exempt,
         published_without_approval: publishedWithoutApproval(payload.approvals),
