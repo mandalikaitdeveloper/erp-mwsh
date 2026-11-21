@@ -28,9 +28,9 @@ enters at the Role sheet (`docs/modules/rbac/ui.md`).
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/warehouse` (`app/(application)/warehouse/index.tsx`) | Warehouse list, limited to the actor's scope | `warehouse:read` or one `warehouse:read:<slug>` | create, delete, restore, clean: the action key and `warehouse:read` (BR6, BR7) | implemented (scope); master gate planned (revision 2026-11-21, [plan](../../../plans/2026-11-20-warehouse-access-scope.md)) |
-| `/warehouse/$slug` (`app/(application)/warehouse/$slug/index.tsx`) | Warehouse detail with the new Stok section | `warehouse:read` or `warehouse:read:<slug>` of this Warehouse | edit, delete, restore: the action key and `warehouse:read` (BR6) | implemented (scope, Stok section); master gate planned (revision 2026-11-21, [plan](../../../plans/2026-11-20-warehouse-access-scope.md)) |
-| Role permission editor (dialog of the Role sheet, `features/rbac/role/components/permissions-dialog.tsx`) | Give keys to a Role | `system:role:manage` | save (`system:role:manage`) | panel Gudang planned (revision 2026-11-21, [plan](../../../plans/2026-11-20-warehouse-access-scope.md)); replaces the two warehouse panels |
+| `/warehouse` (`app/(application)/warehouse/index.tsx`) | Warehouse list, limited to the actor's scope | `warehouse:read` or one `warehouse:read:<slug>` | create, delete, restore, clean: the action key and `warehouse:read` (BR6, BR7) | implemented (scope); master gate implemented (revision 2026-11-21, [plan](../../../plans/2026-11-20-warehouse-access-scope.md)) |
+| `/warehouse/$slug` (`app/(application)/warehouse/$slug/index.tsx`) | Warehouse detail with the new Stok section | `warehouse:read` or `warehouse:read:<slug>` of this Warehouse | edit, delete, restore: the action key and `warehouse:read` (BR6) | implemented (scope, Stok section); master gate implemented (revision 2026-11-21, [plan](../../../plans/2026-11-20-warehouse-access-scope.md)) |
+| Role permission editor (dialog of the Role sheet, `features/rbac/role/components/permissions-dialog.tsx`) | Give keys to a Role | `system:role:manage` | save (`system:role:manage`) | panel Gudang implemented (revision 2026-11-21, [plan](../../../plans/2026-11-20-warehouse-access-scope.md)); replaces the two warehouse panels |
 
 ## Elements
 
@@ -90,7 +90,7 @@ Numbers align right (DS-T02). The HOLD column shows only on the RM tab: FG rows 
 
 ### Role permission editor
 
-Status: planned (revision 2026-11-21, [plan](../../../plans/2026-11-20-warehouse-access-scope.md)). The panel "Gudang" replaces the panels "Warehouse" and "Warehouse — Akses per
+Status: implemented (revision 2026-11-21, [plan](../../../plans/2026-11-20-warehouse-access-scope.md)). The panel "Gudang" replaces the panels "Warehouse" and "Warehouse — Akses per
 Gudang" of the 2026-11-20 design. It writes the same keys (BR16), so no Role data migrates.
 
 Floorplan: dialog of the Role sheet (existing). The panel "Gudang" is one section of the

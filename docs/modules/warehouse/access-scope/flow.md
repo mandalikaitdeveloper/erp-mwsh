@@ -26,7 +26,7 @@ flowchart TD
 | Guard: the actor holds `warehouse:read` or one Warehouse key | `requirePerm` with a scoped-key option (`apps/api/src/middleware/permission.ts`) | BR5, S01 | implemented |
 | Scope: all, or the slugs parsed from the actor's keys | controller, from `c.get("user")`, passed to the service | BR1, BR3, BR13 | implemented |
 | Filter: the list and every by-slug query add the scope to the `where` | `warehouse.service.ts`, `warehouse/stock/stock.service.ts` | BR3, BR4, BR8 | implemented |
-| Master guard: create, update, delete, restore, and clean need `warehouse:read` and the action key | two `requirePerm` guards on each master route (`warehouse.route.ts`) | BR6, BR7 | planned (revision 2026-11-21) |
+| Master guard: create, update, delete, restore, and clean need `warehouse:read` and the action key | two `requirePerm` guards on each master route (`warehouse.route.ts`) | BR6, BR7 | implemented (revision 2026-11-21) |
 
 The permission keys of the actor come from the access token, as for every other key
 (`apps/api/src/middleware/auth.ts:105`). A change of a Role's keys reaches an account at its

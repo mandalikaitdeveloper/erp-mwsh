@@ -1,6 +1,6 @@
 # Warehouse access scope
 
-Status: revision in discovery (2026-11-21): scope and level model, master actions for all-Warehouse Roles only (QA finding Q4). BR1–BR5, BR8–BR13, BR15 implemented.
+Status: implemented, revision 2026-11-21 included (Cakupan + Level editor, master actions for all-Warehouse Roles only; QA finding Q4). BR1–BR18 implemented.
 Owner modules: backend `apps/api/src/modules/application/warehouse/`, contract `packages/shared/src/warehouse/` and `packages/shared/src/rbac/`, frontend `apps/web/src/features/warehouse/`
 Base path: `/api/app/warehouse`
 Plans: [2026-11-20-warehouse-access-scope](../../../plans/2026-11-20-warehouse-access-scope.md)
@@ -134,7 +134,7 @@ Revision 2026-11-21 (live QA of PR #391 and the user's review):
 | Role with all-warehouse access | List and open every Warehouse | `warehouse:read` | all | implemented |
 | Role of one Warehouse | List and open only the named Warehouses | `warehouse:read:<slug>` per Warehouse | the named Warehouses | implemented |
 | Role with stock access | See the stock section of a Warehouse it can read | `warehouse:stock:read` | the Warehouses it can read | implemented |
-| Role with level "Kelola master" | Add, update, delete, restore a Warehouse; clean the trash | `warehouse:create`, `warehouse:update`, `warehouse:delete`, `warehouse:restore`, with `warehouse:read` | all only (BR6, BR7, BR17) | planned (revision 2026-11-21) |
+| Role with level "Kelola master" | Add, update, delete, restore a Warehouse; clean the trash | `warehouse:create`, `warehouse:update`, `warehouse:delete`, `warehouse:restore`, with `warehouse:read` | all only (BR6, BR7, BR17) | implemented (revision 2026-11-21) |
 | RBAC administrator | Give a Warehouse key to a Role | `system:role:manage` | Roles it may edit | implemented (new keys) |
 
 A system position passes every permission check. Do not use it to show a 403 or a hidden
@@ -169,19 +169,19 @@ Out of scope:
 | BR3 | An actor with per-warehouse keys and without `warehouse:read` lists only the Warehouses of its keys. | User Q1, Q10 | service | implemented |
 | BR4 | A request for a Warehouse outside the actor's scope answers 404, as for a missing Warehouse. | OWASP API1:2023; template AB4 | service | implemented |
 | BR5 | An actor with neither `warehouse:read` nor a per-warehouse key gets 403 on the Warehouse list and detail. | `permission.ts:7-20`; user Q7 | route | implemented |
-| BR6 | Update, soft delete, and restore need their own key and `warehouse:read` (all Warehouses). A per-warehouse key does not open them. | User Q14; revised by Q20 | route + service | planned (revision 2026-11-21) |
-| BR7 | Create and clean need their own key and `warehouse:read` (all Warehouses). | User Q14; revised by Q20 (QA finding Q4) | route + service | planned (revision 2026-11-21) |
+| BR6 | Update, soft delete, and restore need their own key and `warehouse:read` (all Warehouses). A per-warehouse key does not open them. | User Q14; revised by Q20 | route + service | implemented (revision 2026-11-21) |
+| BR7 | Create and clean need their own key and `warehouse:read` (all Warehouses). | User Q14; revised by Q20 (QA finding Q4) | route + service | implemented (revision 2026-11-21) |
 | BR8 | The stock section of a Warehouse needs `warehouse:stock:read` and read access to that Warehouse. | User Q8, Q11 | route + service | implemented |
 | BR9 | The stock section lists the balance per item and condition for one period month: FG for a `FINISH_GOODS` Warehouse, RM for a `RAW_MATERIAL` Warehouse. It is read only. | ASSUMPTION (Q17 skipped) | service | implemented |
 | BR10 | A Role save accepts a per-warehouse key only when its slug is an existing Warehouse that is not in the trash. | User Q10 | service | implemented |
 | BR11 | The soft delete of a Warehouse is refused while a Role holds its per-warehouse key. The message names the Roles. | User Q15 | service | implemented |
 | BR12 | The Gudang menu and the Warehouse routes open for an actor with `warehouse:read` or one per-warehouse key. | User Q10; `sidebar.config.ts:112-114` | frontend (UX) | implemented |
 | BR13 | A system position reads every Warehouse and its stock. | `permission.ts:11-14` | middleware | implemented |
-| BR14 | In the Role permission editor, a selected Warehouse key meets the `warehouse:read` prerequisite of `warehouse:stock:read` and of the non-warehouse keys that need it. It does not meet it for the master keys (BR17). | Design session (ASSUMPTION); revised by Q20 | shared dependency resolver + FE (UX) | planned (revision 2026-11-21) |
+| BR14 | In the Role permission editor, a selected Warehouse key meets the `warehouse:read` prerequisite of `warehouse:stock:read` and of the non-warehouse keys that need it. It does not meet it for the master keys (BR17). | Design session (ASSUMPTION); revised by Q20 | shared dependency resolver + FE (UX) | implemented (revision 2026-11-21) |
 | BR15 | An actor may add `warehouse:read:<slug>` to a Role only when the actor is a system position, holds that key, or holds `warehouse:read`. | Design session (ASSUMPTION); extends `docs/modules/rbac/README.md` BR5; BR1 | service (delegation helper) | implemented |
-| BR16 | A Role sets its Warehouse access with two choices. Scope: "Semua gudang" (`warehouse:read`) or "Gudang tertentu" (one `warehouse:read:<slug>` per named Warehouse). Level, cumulative: "Lihat data" (the scope keys), "Lihat data + stok" (adds `warehouse:stock:read`), "Kelola master" (adds `warehouse:create`, `warehouse:update`, `warehouse:delete`, `warehouse:restore`). | User Q19, Q21, Q22; SAP `M_MSEG_LGO`; Odoo User/Administrator | FE editor (keys built from the choices) | planned (revision 2026-11-21) |
-| BR17 | The level "Kelola master" needs the scope "Semua gudang". A Role save that holds a master key without `warehouse:read` is refused with a validation error. | User Q20 | service (Role save) + FE (UX) | planned (revision 2026-11-21) |
-| BR18 | When the Warehouse keys of a saved Role match no level, the editor shows the highest level whose keys the Role holds, marks it "Disesuaikan saat disimpan", and lists the keys that the next save removes. The keys stay unchanged until an administrator saves. | User Q24 | FE editor | planned (revision 2026-11-21) |
+| BR16 | A Role sets its Warehouse access with two choices. Scope: "Semua gudang" (`warehouse:read`) or "Gudang tertentu" (one `warehouse:read:<slug>` per named Warehouse). Level, cumulative: "Lihat data" (the scope keys), "Lihat data + stok" (adds `warehouse:stock:read`), "Kelola master" (adds `warehouse:create`, `warehouse:update`, `warehouse:delete`, `warehouse:restore`). | User Q19, Q21, Q22; SAP `M_MSEG_LGO`; Odoo User/Administrator | FE editor (keys built from the choices) | implemented (revision 2026-11-21) |
+| BR17 | The level "Kelola master" needs the scope "Semua gudang". A Role save that holds a master key without `warehouse:read` is refused with a validation error. | User Q20 | service (Role save) + FE (UX) | implemented (revision 2026-11-21) |
+| BR18 | When the Warehouse keys of a saved Role match no level, the editor shows the highest level whose keys the Role holds, marks it "Disesuaikan saat disimpan", and lists the keys that the next save removes. The keys stay unchanged until an administrator saves. | User Q24 | FE editor | implemented (revision 2026-11-21) |
 
 ## Acceptance criteria
 
@@ -234,8 +234,8 @@ QA scope: report needed: black box AC1–AC36, white box BR1–BR18.
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
 | AB1 | Cross-scope read | An actor with only `warehouse:read:gfg-sby` requests the detail or the stock of `grm-prd` by slug | 404 `NOT_FOUND`; `grm-prd` is not in the list | BR4, S05 | AC4, AC12 | implemented |
-| AB2 | Scoped write | The same actor, with `warehouse:update` or `warehouse:delete`, sends the slug `gfg-sby` or `grm-prd` | 403; no row changes | BR6 | AC7 | planned (revision 2026-11-21) |
-| AB8 | Hard delete outside the scope | An actor with only `warehouse:read:gfg-sby` and `warehouse:delete` cleans the trash, which holds Warehouses it cannot see | 403; the trash is unchanged (QA finding Q4) | BR7 | AC29 | planned (revision 2026-11-21) |
+| AB2 | Scoped write | The same actor, with `warehouse:update` or `warehouse:delete`, sends the slug `gfg-sby` or `grm-prd` | 403; no row changes | BR6 | AC7 | implemented (revision 2026-11-21) |
+| AB8 | Hard delete outside the scope | An actor with only `warehouse:read:gfg-sby` and `warehouse:delete` cleans the trash, which holds Warehouses it cannot see | 403; the trash is unchanged (QA finding Q4) | BR7 | AC29 | implemented (revision 2026-11-21) |
 | AB3 | Scope by filter | The same actor sends a list search, sort, or trash filter that matches other Warehouses | Only Warehouses in its scope come back; the total counts only those | BR3 | list test | implemented |
 | AB4 | Forged key | An administrator saves a Role with a key for a slug that does not exist, or a wildcard such as `warehouse:read:*` | Save refused; no pattern match grants access | BR10 | AC15, AC21, AC22 | implemented |
 | AB5 | Privilege by delegation | An actor without `warehouse:read` and without the key of `grm-prd` gives `warehouse:read:grm-prd` to a Role | Save refused with 403 by the delegation rule | BR15 | AC26 | implemented |

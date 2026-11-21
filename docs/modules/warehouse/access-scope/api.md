@@ -18,13 +18,13 @@ only Warehouse keys gets 403 before the service runs (ASSUMPTION: 403, not 404).
 | GET | `/api/app/warehouse` | List, limited to the actor's Warehouses | warehouse read access | 200 | 401, 403, 422 | implemented (scope) |
 | GET | `/api/app/warehouse/:slug` | Detail | warehouse read access | 200 | 401, 403, 404 | implemented (scope) |
 | GET | `/api/app/warehouse/:slug/stock` | Stock of one Warehouse for one period month, paged. Consumer: Stok section | `warehouse:stock:read`, and warehouse read access in the service | 200 | 401, 403, 404, 422, 429 | implemented |
-| PUT | `/api/app/warehouse/:slug` | Update | `warehouse:update` and all-warehouse access | 200 | 400, 401, 403, 404, 422 | planned (revision 2026-11-21) |
-| DELETE | `/api/app/warehouse/:slug` | Soft delete, refused while a Role holds the Warehouse key | `warehouse:delete` and all-warehouse access | 200 | 400, 401, 403, 404, 409 | planned (revision 2026-11-21) |
-| PATCH | `/api/app/warehouse/restore/:slug` | Restore | `warehouse:restore` and all-warehouse access | 200 | 400, 401, 403, 404 | planned (revision 2026-11-21) |
-| POST | `/api/app/warehouse` | Create | `warehouse:create` and all-warehouse access | 201 | unchanged, plus 403 for a token without `warehouse:read` | planned (revision 2026-11-21) |
-| DELETE | `/api/app/warehouse/clean` | Clean the trash | `warehouse:delete` and all-warehouse access (QA finding Q4) | 200 | 400, 401, 403 | planned (revision 2026-11-21) |
+| PUT | `/api/app/warehouse/:slug` | Update | `warehouse:update` and all-warehouse access | 200 | 400, 401, 403, 404, 422 | implemented (revision 2026-11-21) |
+| DELETE | `/api/app/warehouse/:slug` | Soft delete, refused while a Role holds the Warehouse key | `warehouse:delete` and all-warehouse access | 200 | 400, 401, 403, 404, 409 | implemented (revision 2026-11-21) |
+| PATCH | `/api/app/warehouse/restore/:slug` | Restore | `warehouse:restore` and all-warehouse access | 200 | 400, 401, 403, 404 | implemented (revision 2026-11-21) |
+| POST | `/api/app/warehouse` | Create | `warehouse:create` and all-warehouse access | 201 | unchanged, plus 403 for a token without `warehouse:read` | implemented (revision 2026-11-21) |
+| DELETE | `/api/app/warehouse/clean` | Clean the trash | `warehouse:delete` and all-warehouse access (QA finding Q4) | 200 | 400, 401, 403 | implemented (revision 2026-11-21) |
 | GET | `/api/app/rbac/permissions` | Key catalog for the Role permission editor, now with one `warehouse:read:<slug>` item per active Warehouse | unchanged | 200 | unchanged | implemented (new items) |
-| PUT | `/api/app/rbac/roles/:id/permissions` | Save the keys of a Role, now with Warehouse keys; refuses a master key without `warehouse:read` (BR17) | `system:role:manage` | 200 | 401, 403, 404, 422 | implemented (validation); BR17 planned (revision 2026-11-21) |
+| PUT | `/api/app/rbac/roles/:id/permissions` | Save the keys of a Role, now with Warehouse keys; refuses a master key without `warehouse:read` (BR17) | `system:role:manage` | 200 | 401, 403, 404, 422 | implemented (validation); BR17 implemented (revision 2026-11-21) |
 
 ## Stock query (`GET /api/app/warehouse/:slug/stock`)
 
@@ -59,11 +59,11 @@ The route has a read rate limit, as the outlet stock view
 |---|---|---|---|
 | 400 | `BAD_REQUEST` | Existing rules, unchanged: a stock role change that is not allowed (update), a Warehouse already in the trash or still a supplier of an active outlet (delete), a Warehouse that is not in the trash (restore) | implemented |
 | 403 | `FORBIDDEN` | The actor holds no warehouse read key (list, detail), or lacks the action key | implemented |
-| 403 | `FORBIDDEN` | A master endpoint (create, update, delete, restore, clean) without all-warehouse access, also for a token with the action key and Warehouse keys (BR6, BR7) | planned (revision 2026-11-21) |
+| 403 | `FORBIDDEN` | A master endpoint (create, update, delete, restore, clean) without all-warehouse access, also for a token with the action key and Warehouse keys (BR6, BR7) | implemented (revision 2026-11-21) |
 | 404 | `NOT_FOUND` | The Warehouse does not exist, or it is outside the actor's scope (BR4) | implemented |
 | 409 | `CONFLICT` | Soft delete while a Role holds `warehouse:read:<slug>` (BR11); the message names the Roles | implemented |
 | 422 | `VALIDATION_ERROR` | `item_type` is not a `type` of the Warehouse; a Role save with a Warehouse key whose slug is not an active Warehouse (BR10) | implemented |
-| 422 | `VALIDATION_ERROR` | A Role save with `warehouse:create`, `warehouse:update`, `warehouse:delete`, or `warehouse:restore` and no `warehouse:read` (BR17); the message names the scope rule | planned (revision 2026-11-21) |
+| 422 | `VALIDATION_ERROR` | A Role save with `warehouse:create`, `warehouse:update`, `warehouse:delete`, or `warehouse:restore` and no `warehouse:read` (BR17); the message names the scope rule | implemented (revision 2026-11-21) |
 | 403 | `FORBIDDEN` | A Role save adds a Warehouse key that the actor may not delegate (rbac BR5) | implemented |
 | 429 | `TOO_MANY_REQUESTS` | The stock read limit is passed | implemented |
 
