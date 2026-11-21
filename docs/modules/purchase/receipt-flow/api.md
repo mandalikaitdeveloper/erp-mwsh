@@ -34,7 +34,7 @@ Compatibility (H06):
 ### `GET /api/app/purchase/po/:slug` — PO detail (additive)
 
 - Adds `item_quantities`: a map from the PO item slug to `shipped_qty`, `in_qc_qty`, `received_qty`, `open_qty` from the one coverage source (BR15). It sits at PO level because the PO item schema is strict and a deployed web build parses it (H06, L034).
-- Adds `reject_followups[]`: `slug`, `po_item_slug`, `lot_code`, `qc_incoming_code`, `reject_qty`, `qc_reason`, `status` (`PENDING` | `DONE` | `VOIDED`), `outcome`, `reason`, `decided_by`, `decided_at`, `voided_by`, `voided_at`, `voided_reason` (the reason of the QC decision correction). The UI shows a `VOIDED` row as history, without actions.
+- Adds `reject_followups[]`: `slug`, `po_item_slug`, `lot_code`, `qc_incoming_code`, `reject_qty`, `qc_reason`, `status` (`PENDING` | `DONE` | `VOIDED`), `outcome`, `reason`, `decided_by`, `decided_at`, `voided_by`, `voided_at`, `voided_reason` (the reason of the QC decision correction). The UI shows a `VOIDED` row as history, without actions. Each row carries the server-computed `viewer_can_follow_up`: true only for a `PENDING` row, a viewer with the order key of the category, and a viewer who did not make the QC decision (BR16, AC21).
 - Keeps the existing `qc` summary fields for the cutover period.
 
 ### `GET /api/app/purchase/tracking/:poSlug` and shipments list (additive)
