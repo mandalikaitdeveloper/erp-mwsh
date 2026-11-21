@@ -68,19 +68,23 @@ export type HandoverDestinationOption = { value: string; label: string; descript
 
 // Options of "Gudang Tujuan": the STANDARD RM warehouses, plus the STANDARD FG warehouses only when every lot is a
 // "Kertas Tester" RM with an active paired FG (BR8). `carried` is the destination the document or a pre-release lot
-// already holds: it stays selectable so an old record never blocks an edit. The API rechecks the rule (AB4).
+// already holds. With known lists it is offered only when the lists above hold it (a STANDARD RM warehouse, or an allowed FG
+// warehouse), so a stale FG destination is never offered back. Without a warehouse read key the lists are unknown and the
+// carried value stays so the saved choice shows; the API rechecks the rule either way (AB4).
 export function handoverDestinationOptions(input: {
   rm: readonly DestinationWarehouse[];
   fg: readonly DestinationWarehouse[];
   allowFg: boolean;
   carried: DestinationWarehouse | null;
+  /** False while the lists are not loaded or not readable. Defaults to true. */
+  listsKnown?: boolean;
 }): HandoverDestinationOption[] {
   const options = [
     ...input.rm.map((warehouse) => ({ value: warehouse.slug, label: warehouse.name, description: "RM" })),
     ...(input.allowFg ? input.fg.map((warehouse) => ({ value: warehouse.slug, label: warehouse.name, description: "FG" })) : []),
   ];
   const { carried } = input;
-  if (carried && !options.some((option) => option.value === carried.slug)) {
+  if (carried && input.listsKnown === false && !options.some((option) => option.value === carried.slug)) {
     options.push({ value: carried.slug, label: carried.name, description: "Tersimpan" });
   }
   return options;

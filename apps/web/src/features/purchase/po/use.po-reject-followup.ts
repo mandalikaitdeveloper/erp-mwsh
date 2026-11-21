@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { ApiClientError } from "@/lib/api";
+import { apiErrorCode, type ApiClientError } from "@/lib/api";
+import { PURCHASE_TRACKING_ERROR_CODE } from "@erp/shared/purchase/tracking/tracking.schema";
 import type {
     RequestPurchaseRejectFollowupDTO,
     ResponsePurchaseRejectFollowupDecisionDTO,
@@ -17,7 +18,7 @@ export type RejectFollowupVariables = {
 
 /**
  * Tindak Lanjut REJECT. One command key per dialog open (FS10): the same payload reuses the key, a changed payload or a
- * success renews it. The outcome moves the PO Open quantity, so PO and tracking caches refresh.
+ * success renews it, and a 409 `IDEMPOTENCY_CONFLICT` releases it (the server holds the key for another payload). The outcome moves the PO Open quantity, so PO and tracking caches refresh.
  */
 export function useFormRejectFollowup(open: boolean) {
     const queryClient = useQueryClient();
@@ -33,6 +34,9 @@ export function useFormRejectFollowup(open: boolean) {
             reset();
             void queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" });
             void queryClient.invalidateQueries({ queryKey: purchaseTrackingKeys.all, type: "all" });
+        },
+        onError: (error) => {
+            if (error.status === 409 && apiErrorCode(error) === PURCHASE_TRACKING_ERROR_CODE.IDEMPOTENCY_CONFLICT) reset();
         },
     });
 }

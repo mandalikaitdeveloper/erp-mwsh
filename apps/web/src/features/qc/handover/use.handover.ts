@@ -177,8 +177,8 @@ export function useHandoverDestinationOptions({ enabled, canReadWarehouse, allow
   const fgQuery = warehouseQueries.list(destinationQuery("FINISH_GOODS"));
   const rm = useQuery({ ...rmQuery, queryFn: enabled && canReadWarehouse ? rmQuery.queryFn : skipToken });
   const fg = useQuery({ ...fgQuery, queryFn: enabled && canReadWarehouse && allowFg ? fgQuery.queryFn : skipToken });
-  const options = handoverDestinationOptions({ rm: rm.data?.items ?? [], fg: fg.data?.items ?? [], allowFg, carried });
   const loaded = canReadWarehouse && rm.isSuccess && (!allowFg || fg.isSuccess);
+  const options = handoverDestinationOptions({ rm: rm.data?.items ?? [], fg: fg.data?.items ?? [], allowFg, carried, listsKnown: loaded });
   return {
     options,
     isLoading: rm.isLoading || fg.isLoading,

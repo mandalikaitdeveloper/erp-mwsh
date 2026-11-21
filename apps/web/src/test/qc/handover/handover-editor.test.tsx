@@ -23,6 +23,7 @@ vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
 vi.mock("@/components/ui/form/date-picker", () => import("../../purchase/tracking/date-picker.stub"));
 vi.mock("@/components/ui/form/select", async () => ({ ...(await import("../../purchase/tracking/select.stub")), SelectFilter: () => null }));
 
+import { ApiClientError } from "@/lib/api";
 import { ResponseQCHandoverSchema } from "@erp/shared/qc/handover/handover.schema";
 import { HandoverEditor } from "@/features/qc/handover/components/handover-editor";
 import { wireHandover } from "../qc.fixtures";
@@ -94,5 +95,22 @@ describe("HandoverEditor destination (AC12, AC13, Q9)", () => {
         permission.warehouseRead = false;
         view();
         expect(lastHookInput().canReadWarehouse).toBe(false);
+    });
+
+    it("maps a 422 HANDOVER_DESTINATION_* answer to the Gudang Tujuan field (F-HOV-1)", async () => {
+        editMutate.mockRejectedValueOnce(new ApiClientError(422, "Gudang FG hanya untuk Kertas Tester", { code: "HANDOVER_DESTINATION_NOT_ALLOWED" }));
+        view();
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Revisi" }));
+        expect(await screen.findByText("Gudang FG hanya untuk Kertas Tester")).toBeTruthy();
+        // The message sits next to the field, not in the form-level error.
+        expect(screen.getByLabelText(/Gudang Tujuan/).parentElement?.textContent).toContain("Gudang FG hanya untuk Kertas Tester");
+    });
+
+    it("maps a 422 detail on destination_warehouse_slug to the same field", async () => {
+        editMutate.mockRejectedValueOnce(new ApiClientError(422, "Data tidak valid", { details: [{ path: ["destination_warehouse_slug"], message: "Gudang tujuan tidak valid" }] }));
+        view();
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Revisi" }));
+        expect(await screen.findByText("Gudang tujuan tidak valid")).toBeTruthy();
+        expect(screen.getByLabelText(/Gudang Tujuan/).parentElement?.textContent).toContain("Gudang tujuan tidak valid");
     });
 });

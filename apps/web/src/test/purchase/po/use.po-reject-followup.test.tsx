@@ -76,4 +76,23 @@ describe("useFormRejectFollowup", () => {
         const [first, second] = keys();
         expect(first).not.toBe(second);
     });
+
+    test("a 409 IDEMPOTENCY_CONFLICT releases the key, so the same payload gets a new one (F-REJ-2)", async () => {
+        const conflict = new ApiClientError(409, "Kunci dipakai payload lain", { code: "IDEMPOTENCY_CONFLICT" });
+        decideMock.mockRejectedValueOnce(conflict).mockResolvedValueOnce(response);
+        const { result } = renderHook(() => useFormRejectFollowup(true), { wrapper });
+        await act(async () => { await result.current.mutateAsync(variables()).catch(() => undefined); });
+        await act(async () => { await result.current.mutateAsync(variables()); });
+        const [first, second] = keys();
+        expect(first).not.toBe(second);
+    });
+
+    test("another 409 (stale PO version) keeps the key for the same payload", async () => {
+        decideMock.mockRejectedValueOnce(new ApiClientError(409, "PO berubah", { code: "STALE_VERSION" })).mockResolvedValueOnce(response);
+        const { result } = renderHook(() => useFormRejectFollowup(true), { wrapper });
+        await act(async () => { await result.current.mutateAsync(variables()).catch(() => undefined); });
+        await act(async () => { await result.current.mutateAsync(variables()); });
+        const [first, second] = keys();
+        expect(first).toBe(second);
+    });
 });

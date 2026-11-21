@@ -9,6 +9,7 @@ import { InputForm } from "@/components/ui/form/input";
 import { SelectFilter, SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { usePermissions } from "@/features/auth/use.permissions";
+import { apiErrorCode, ApiClientError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import { RequestQCHandoverSchema, validateQCHandoverRequest, type ResponseQCHandoverDTO } from "@erp/shared/qc/handover/handover.schema";
 import { useIncomingDetail, useIncomingList } from "../../incoming/use.incoming";
@@ -173,7 +174,13 @@ export function HandoverEditor({ open, onOpenChange, handover }: {
       onOpenChange(false);
       if (!handover && has(PERMISSIONS.qc.handoverRead)) void navigate({ to: "/qc/handover/$slug", params: { slug: saved.slug } });
     } catch (error) {
-      if (isCurrent()) showQCApiError(error, form.setError, mapPath);
+      if (!isCurrent()) return;
+      // 422 HANDOVER_DESTINATION_*: the server refused the destination for these lots (BR8, AB4); show it at the field.
+      if (error instanceof ApiClientError && error.status === 422 && apiErrorCode(error)?.startsWith("HANDOVER_DESTINATION_")) {
+        form.setError("destination_warehouse_slug", { type: "server", message: error.message });
+        return;
+      }
+      showQCApiError(error, form.setError, mapPath);
     }
   });
 

@@ -113,10 +113,17 @@ describe("handoverDestinationOptions (AC12, AC13)", () => {
     expect(options.map((option) => [option.value, option.description])).toEqual([["wh-rm", "RM"], ["wh-prod", "RM"], ["wh-fg", "FG"]]);
   });
 
-  test("keeps the destination the document or the lot already carries, once", () => {
-    const options = handoverDestinationOptions({ rm, fg, allowFg: false, carried: { slug: "wh-old", name: "Gudang Lama" } });
-    expect(options.map((option) => option.value)).toEqual(["wh-rm", "wh-prod", "wh-old"]);
-    expect(handoverDestinationOptions({ rm, fg, allowFg: false, carried: { slug: "wh-rm", name: "Gudang RM" } })).toHaveLength(2);
+  test("drops a carried destination that is not a listed STANDARD RM warehouse, or an FG warehouse not allowed (F-HOV-1)", () => {
+    const opts = (allowFg: boolean, slug: string) => handoverDestinationOptions({ rm, fg, allowFg, carried: { slug, name: "X" }, listsKnown: true }).map((option) => option.value);
+    expect(opts(false, "wh-old")).toEqual(["wh-rm", "wh-prod"]);
+    expect(opts(false, "wh-fg")).toEqual(["wh-rm", "wh-prod"]);
+    expect(opts(true, "wh-fg")).toEqual(["wh-rm", "wh-prod", "wh-fg"]);
+    expect(opts(false, "wh-rm")).toEqual(["wh-rm", "wh-prod"]);
+  });
+
+  test("keeps the carried destination when the warehouse lists are not known (no warehouse read key); the API decides", () => {
+    const options = handoverDestinationOptions({ rm: [], fg: [], allowFg: false, carried: { slug: "wh-old", name: "Gudang Lama" }, listsKnown: false });
+    expect(options.map((option) => [option.value, option.description])).toEqual([["wh-old", "Tersimpan"]]);
   });
 });
 
