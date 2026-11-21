@@ -3,7 +3,7 @@
 Date: 2026-11-19 · Branch: `feature/purchase-order-tracking` · Plan: [2026-11-18-purchase-order-tracking](../plans/2026-11-18-purchase-order-tracking.md)
 Modules: [purchase/tracking](../modules/purchase/tracking/README.md)
 Head commit: `1770685dd` (first sign-off); audit fixes verified on `61cc873fe` after the main merge (see "Audit fixes (2026-11-20)") · Team mode: solo · QA holder: Mikael Aditya N (agent: claude-opus-5-5)
-Result: PENDING (user black box sign-off of BBA1–BBA4) · First sign-off: Mikael Aditya N (user), 2026-11-20, on `1770685dd`
+Result: PENDING (BBA1–BBA4 PASS by the agent; user black box sign-off) · First sign-off: Mikael Aditya N (user), 2026-11-20, on `1770685dd`
 
 ## Environment
 
@@ -141,14 +141,14 @@ CODE review, integrated branch: Codex CLI `gpt-6-luna` high, round 1 on `6052f8e
 
 ## Audit fixes (2026-11-20)
 
-A pre-merge audit of PR #378 (Codex CLI `gpt-6-luna` high, rounds r1–r6, records `docs/reviews/2026-11-20-purchase-order-tracking-code-audit-r1.md` to `-r6.md`) led to tasks A1–A14 of the plan. Two of the fixed issues are pre-existing auth gaps, not tracking defects: s04-F1 (a tab could apply a refresh answer of another account) and issue [#387](https://github.com/mandalikaitdeveloper/erp-mwsh/issues/387) (issued access tokens outlived logout, Role change, suspend, and password change by up to 15 minutes). The black box rows below need the user; browser automation runs only after the user says yes.
+A pre-merge audit of PR #378 (Codex CLI `gpt-6-luna` high, rounds r1–r6, records `docs/reviews/2026-11-20-purchase-order-tracking-code-audit-r1.md` to `-r6.md`) led to tasks A1–A14 of the plan. Two of the fixed issues are pre-existing auth gaps, not tracking defects: s04-F1 (a tab could apply a refresh answer of another account) and issue [#387](https://github.com/mandalikaitdeveloper/erp-mwsh/issues/387) (issued access tokens outlived logout, Role change, suspend, and password change by up to 15 minutes). The agent ran BBA1–BBA4 on 2026-11-21 in the Orca embedded browser with the user's go-ahead, on this worktree's dev database `flamboyan_pot_audit` (seed plus one fixture PO) and branch head `7168f7f21` (code as verified on `61cc873fe`). In Evidence, a `.png` name is a screenshot in `.design-board/qa/purchase-tracking-audit/shots/`. The user signs the black box part.
 
 | ID | Fix | Type | Steps | Expected | Actual | Result | Evidence |
 |---|---|---|---|---|---|---|---|
-| BBA1 | A10, A11 | Two tabs | Sign in as account A in tab 1 and open Pelacakan PO. In tab 2 (same browser) sign out | Tab 1 leaves for `/login` at once. An API call with tab 1's old token answers 401 | Not run | PENDING (user) | – |
-| BBA2 | A4, A7, A11 | Two tabs | Sign in as A in tab 1. In tab 2 sign out, then sign in as account B | Tab 1 shows `/login` with "Akun di tab ini berganti karena login di tab lain. Masuk lagi." and shows no data of A or B | Not run | PENDING (user) | – |
-| BBA3 | A10, A12 | Role change | Account A keeps a tab open. An admin changes A's Role (Pengaturan → akun) | A's next action answers 401 and A must sign in again; after sign-in A has the new Role's menus | Not run | PENDING (user) | – |
-| BBA4 | A5, A8 | Regression | Open a tracked PO, save production progress with a 501-character blocker note, then with a valid note; add a shipment with a 101-character reference | The 501 note and the 101 reference show the same field errors as before; the valid save works | Not run | PENDING (user) | – |
+| BBA1 | A10, A11 | Two tabs | Sign in as account A in tab 1 and open Pelacakan PO. In tab 2 (same browser) sign out | Tab 1 leaves for `/login` at once. An API call with tab 1's old token answers 401 | Tab 2 opened signed in from the shared cookie; its "Keluar Sistem" moved tab 1 to `/login` at once. API check (developer account): `GET /api/app/me` 200 before `POST /api/auth/logout`, 401 with the same token after | PASS | `BBA1-tab1-after-tab2-logout.png` |
+| BBA2 | A4, A7, A11 | Two tabs | Sign in as A in tab 1. In tab 2 sign in as account B without a logout first (the form of `/login?notice=account_changed`, the case of a tab that missed the logout signal) | Tab 1 shows `/login` with "Akun di tab ini berganti karena login di tab lain. Masuk lagi." and shows no data of A or B | Tab 1 (developer, on Pelacakan PO with PO-202611-89B8) moved to `/login?notice=account_changed` with the banner, showed no PO data, and did not sign in as B; tab 2 stayed signed in as staff-purchasing | PASS | `BBA2-tab1-account-changed.png` |
+| BBA3 | A10, A12 | Role change | Account B keeps a tab open (no reload). An admin changes B's Role (`PATCH /api/app/rbac/accounts/:id/role`, separate session) | B's next action answers 401 and B must sign in again; after sign-in B has the new Role's menus | After the change, B's click on "Pesanan Pembelian" sent `GET /api/app/purchase/po` → 401 in 1 ms, then `POST /api/auth/refresh` → 401. The page showed "Gagal memuat Pesanan Pembelian (PO)" first (Q10); "Coba lagi" went to `/login?next=…`. After sign-in B returned to the list with the staff-purchasing menus (Daftar RM, Gudang, Jenis Biaya PO; no Approval PO) | PASS | `BBA3-tab2-after-role-change.png`, `BBA3-tab2-retry-login.png`, `BBA3-tab2-relogin-new-role.png` |
+| BBA4 | A5, A8 | Regression | Open a tracked PO, save production progress with a 501-character blocker note, then with a valid note; add a shipment with a 101-character reference, then a valid one | The 501 note and the 101 reference show the same field errors as before; the valid saves work | On PO `prcv-tst-po-89b82ea3`: "Catatan kendala maksimal 500 karakter"; the valid note saved and added a Riwayat Perubahan row; "Referensi maksimal 100 karakter" and no navigation; shipment `SJ-AUDIT-001` (Truk, 100 KG) saved and returned to the detail | PASS | `BBA4-1-note-501.png`, `BBA4-2-note-valid-saved.png`, `BBA4-3-reference-101.png`, `BBA4-4-shipment-saved.png` |
 
 | ID | Fix / finding | Code location | Test that proves it | Result |
 |---|---|---|---|---|
@@ -180,11 +180,12 @@ Security evidence: [`audit-be-security`](../reviews/2026-11-20-purchase-order-tr
 | Q6 | low | BB50 (ui.md) | On a list load failure after a search change, the route boundary shows "Gagal memuat Pelacakan PO" instead of the ui.md list text "Daftar PO gagal dimuat". After "Coba lagi" the list loads, but the typed search is dropped (no `search` in the URL). Error and retry work, so BB50 passes. Align the wording or ui.md, and keep the search on retry | FE | fixed in `d29a06ceb`, verified by BB50 (rerun 2026-11-20) |
 | Q7 | low | BB38 (first run) | A cancelled PO showed all shipped quantity as excess ("Lebih 1.000 PCS"), because net ordered becomes 0 | BE | fixed in `39528d7b7`, verified by BB52 |
 | Q8 | low | BB41 (first rerun) | a save with no change raised the revision and wrote a history row | BE | fixed in `16293bfff` (semantics in `330f571f0`, `0a1e788ef`), verified by BB41 and BB53 |
-| Q9 | high | PR #378 audit r1–r6 | Two pre-existing auth gaps: a tab could apply another account's refresh answer (s04-F1), and issued access tokens outlived revocation by up to 15 minutes (#387); plus tracking findings s01-F1, s07-F1 and test hygiene | BE, FE | fixed in A1–A14 (`7fffbfa5e`..`215b322ba`), audit r6 APPROVED; black box BBA1–BBA4 pending the user |
+| Q9 | high | PR #378 audit r1–r6 | Two pre-existing auth gaps: a tab could apply another account's refresh answer (s04-F1), and issued access tokens outlived revocation by up to 15 minutes (#387); plus tracking findings s01-F1, s07-F1 and test hygiene | BE, FE | fixed in A1–A14 (`7fffbfa5e`..`215b322ba`), audit r6 APPROVED; black box BBA1–BBA4 PASS (agent, 2026-11-21) |
+| Q10 | low | BBA3 | After a failed refresh, `onAuthFail` only clears the session: the open screen shows its route error ("Gagal memuat …") and the user reaches `/login` on the next action. Behavior of `apps/web/src/features/auth/auth.bridge.ts` before this PR (same at `f39047eef`); no data is shown | FE | open: follow-up outside this PR (redirect to `/login` from `onAuthFail`), not a merge blocker |
 
 ## Sign-off
 
-- [ ] Every BB and WB row is PASS (BBA1–BBA4 pending the user black box sign-off).
+- [x] Every BB and WB row is PASS (BBA1–BBA4 run by the agent on 2026-11-21; the user black box sign-off is pending).
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
