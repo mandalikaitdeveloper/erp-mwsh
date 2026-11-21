@@ -22,7 +22,7 @@ const TransferPrepareBaseSchema = RequestStockTransferPrepareSchema.omit({ idemp
   expected_version: z.number().int().positive(),
   items: z.array(StockTransferPrepareItemSchema).min(1, "Minimal 1 baris").max(100, "Maksimal 100 baris"),
 });
-type TransferPrepareFormValues = z.input<typeof TransferPrepareFormSchema>;
+type TransferPrepareFormValues = z.input<typeof TransferPrepareBaseSchema>;
 interface Props { slug: string }
 
 function toPrepareRequest(values: TransferPrepareFormValues): Omit<RequestStockTransferPrepareDTO, "idempotency_key"> {

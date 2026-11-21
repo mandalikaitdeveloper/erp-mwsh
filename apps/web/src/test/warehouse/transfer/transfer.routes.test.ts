@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createStore } from "jotai/vanilla";
 import { currentUserAtom } from "@/features/auth/auth.store";
 
@@ -40,7 +40,8 @@ describe("warehouse transfer routes", () => {
 
     for (const [route, permission] of routes) {
       const options = route.options as unknown as RouteTestOptions;
-      store.set(currentUserAtom, { id: "u1", email: "staff@example.test", status: "ACTIVE", role: "staff", permissions: Array.isArray(permission) ? permission : [permission], profile: { first_name: "Staff", last_name: null, photo: null } });
+      const permissions: string[] = Array.isArray(permission) ? [...permission] : [permission];
+      store.set(currentUserAtom, { id: "u1", email: "staff@example.test", status: "ACTIVE", role: "staff", permissions, profile: { first_name: "Staff", last_name: null, photo: null } });
       expect(() => options.beforeLoad?.({ context } as never)).not.toThrow();
     }
   });
@@ -64,7 +65,7 @@ describe("warehouse transfer routes", () => {
       await options.loader?.({ context, deps: { search: {} }, params: { slug: "trf-1" } } as never);
       expect(query).toHaveBeenCalledTimes(route === editRoute ? 2 : 1);
       expect(query.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ staleTime: "static" }));
-      const queryKeys = query.mock.calls.map(([option]) => option.queryKey);
+      const queryKeys = query.mock.calls.map((call: [{ queryKey: unknown }]) => call[0].queryKey);
       if (route === listRoute) expect(queryKeys).toEqual([warehouseTransferKeys.list({})]);
       if (route === newRoute) expect(queryKeys).toEqual([warehouseTransferKeys.warehouses()]);
       if (route === detailRoute || route === prepareRoute || route === receiveRoute) expect(queryKeys).toEqual([warehouseTransferKeys.detail("trf-1")]);

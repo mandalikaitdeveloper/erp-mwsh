@@ -3,7 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { RequestStockTransferResolutionSchema, type RequestStockTransferResolutionDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
-import type { MovementEntityTypeEnumDTO } from "@erp/shared/enums";
+import type { ResponseStockTransferDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Form } from "@/components/ui/form/main";
@@ -18,7 +18,7 @@ interface Props {
   open: boolean;
   lineId: string;
   itemName: string;
-  entityType: MovementEntityTypeEnumDTO;
+  entityType: ResponseStockTransferDTO["entity_type"];
   maximum: number;
   pending?: boolean;
   onOpenChange: (open: boolean) => void;

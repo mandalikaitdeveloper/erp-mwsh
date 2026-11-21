@@ -41,7 +41,7 @@ const TRANSFER_ROUTE_ID = "/(application)/warehouse/transfer/";
 const TRANSFER_ROUTE_PATH = "/warehouse/transfer/";
 
 export function useTransferTableState() {
-  const search = useSearch({ from: TRANSFER_ROUTE_ID });
+  const search = useSearch({ from: TRANSFER_ROUTE_ID }) as QueryStockTransferDTO;
   const navigate = useNavigate({ from: TRANSFER_ROUTE_PATH });
   const patch = useCallback((next: Partial<QueryStockTransferDTO>) => navigate({
     search: (previous: QueryStockTransferDTO) => ({ ...previous, ...next }),

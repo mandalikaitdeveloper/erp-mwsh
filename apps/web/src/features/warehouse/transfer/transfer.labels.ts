@@ -1,5 +1,6 @@
 import type { StockTransferStatusDTO, StockTransferResolutionKindDTO, StockTransferResolutionStatusDTO } from "@erp/shared/enums";
-import type { StockTransferPrintKindEnumDTO, StockTransferStatusGroupEnumDTO, StockTransferConditionEnumDTO, ResponseStockTransferDTO, StockTransferReceiptStatusDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
+import type { StockTransferPrintKindEnumDTO, StockTransferStatusGroupEnumDTO, StockTransferConditionEnumDTO, ResponseStockTransferDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
+import type { StockTransferReceiptStatusDTO } from "@erp/shared/enums";
 
 export const transferStatusLabels: Record<StockTransferStatusDTO, string> = {
   DRAFT: "Draf",

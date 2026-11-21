@@ -21,7 +21,7 @@ const TransferReceiveBaseSchema = RequestStockTransferReceiptSchema.omit({ idemp
   expected_version: z.number().int().positive(),
   items: z.array(StockTransferReceiptItemInputSchema).min(1, "Minimal 1 baris").max(100, "Maksimal 100 baris"),
 });
-type TransferReceiveFormValues = z.input<typeof TransferReceiveFormSchema>;
+type TransferReceiveFormValues = z.input<typeof TransferReceiveBaseSchema>;
 interface Props { slug: string }
 
 function toReceiveRequest(values: TransferReceiveFormValues): Omit<RequestStockTransferReceiptDTO, "idempotency_key"> {
