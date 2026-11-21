@@ -14,17 +14,17 @@ afterEach(() => {
     apiFetchMock.mockReset();
 });
 
-const createBody: Parameters<typeof incomingService.create>[0] = {
+const createPayload: Parameters<typeof incomingService.create>[0]["payload"] = {
     po_slug: "po-1",
     expected_po_version: 5,
     idempotency_key: KEY_1,
     sj_number: "SJ-001",
     sj_date: "2026-10-16",
     qc_warehouse_slug: "wh-qc",
-    destination_warehouse_slug: "wh-rm",
     notes: "Kiriman pertama",
     items: [{ po_item_slug: "poi-1", sj_qty: 100 }],
 };
+const pdf = (name: string) => new File(["%PDF-1.7"], name, { type: "application/pdf" });
 const editBody: Parameters<typeof incomingService.edit>[1] = {
     expected_version: 3,
     idempotency_key: KEY_1,
@@ -89,7 +89,6 @@ describe("incomingService reads", () => {
 
 describe("incomingService mutations", () => {
     const cases = [
-        { name: "create", call: () => incomingService.create(createBody), path: "/qc/incoming", method: "POST", body: createBody },
         { name: "edit", call: () => incomingService.edit("inc-1", editBody), path: "/qc/incoming/inc-1", method: "PATCH", body: editBody },
         { name: "receive", call: () => incomingService.receive("inc-1", receiveBody), path: "/qc/incoming/inc-1/receive", method: "POST", body: receiveBody },
         { name: "count", call: () => incomingService.count("inc-1", countBody), path: "/qc/incoming/inc-1/counts", method: "POST", body: countBody },
@@ -115,6 +114,86 @@ describe("incomingService mutations", () => {
 
         expect(error).toBeInstanceOf(ApiClientError);
         expect(error).toMatchObject({ status: 502 });
+    });
+});
+
+describe("incomingService.create (multipart)", () => {
+    const sjA = pdf("sj-a.pdf");
+    const sjB = pdf("sj-b.pdf");
+    const packing = pdf("packing.pdf");
+    const input = {
+        payload: createPayload,
+        sj_files: [
+            { id: "sel-1", file: sjA },
+            { id: "sel-2", file: sjB },
+        ],
+        packing_list_files: [{ id: "sel-3", file: packing }],
+    };
+
+    function sentFormData(): FormData {
+        const options = apiFetchMock.mock.calls[0]?.[1];
+        if (!(options?.formData instanceof FormData)) throw new Error("create did not send FormData");
+        return options.formData;
+    }
+
+    it("POSTs one multipart request to /qc/incoming and parses the arrival", async () => {
+        apiFetchMock.mockResolvedValueOnce(wireIncoming);
+
+        const res = await incomingService.create(input);
+
+        expect(apiFetchMock.mock.calls).toEqual([["/qc/incoming", { method: "POST", formData: expect.any(FormData) }]]);
+        expect(res.created_at).toBeInstanceOf(Date);
+    });
+
+    it("sends the payload as one JSON text and each file under its part name", async () => {
+        apiFetchMock.mockResolvedValueOnce(wireIncoming);
+
+        await incomingService.create(input);
+
+        const formData = sentFormData();
+        expect([...formData.keys()]).toEqual(["payload", "sj_files", "sj_files", "packing_list_files"]);
+        expect(JSON.parse(String(formData.get("payload")))).toEqual(createPayload);
+        expect(formData.getAll("sj_files")).toEqual([sjA, sjB]);
+        expect(formData.getAll("packing_list_files")).toEqual([packing]);
+    });
+
+    it("keeps the selection ids out of the request (N5)", async () => {
+        apiFetchMock.mockResolvedValueOnce(wireIncoming);
+
+        await incomingService.create(input);
+
+        const formData = sentFormData();
+        const texts = [...formData.values()].filter((value): value is string => typeof value === "string");
+        expect(texts.join(" ")).not.toContain("sel-");
+        expect([...formData.keys()]).not.toContain("id");
+    });
+
+    it("sends no packing_list_files part when the area is empty", async () => {
+        apiFetchMock.mockResolvedValueOnce(wireIncoming);
+
+        await incomingService.create({ ...input, packing_list_files: [] });
+
+        expect([...sentFormData().keys()]).toEqual(["payload", "sj_files", "sj_files"]);
+    });
+
+    it("throws ApiClientError(502) when the response fails the shared schema", async () => {
+        apiFetchMock.mockResolvedValueOnce({ ...wireIncoming, status: "UNKNOWN" });
+
+        const error = await incomingService.create(input).catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(ApiClientError);
+        expect(error).toMatchObject({ status: 502 });
+    });
+
+    it("propagates 400 QC_SJ_DOCUMENT_REQUIRED and 413 unchanged", async () => {
+        apiFetchMock.mockRejectedValueOnce(new ApiClientError(400, "File Surat Jalan wajib diunggah", { code: "QC_SJ_DOCUMENT_REQUIRED" }));
+        apiFetchMock.mockRejectedValueOnce(new ApiClientError(413, "Ukuran file maksimal 50 MB", { code: "DOCUMENT_FILE_TOO_LARGE" }));
+
+        const first = await incomingService.create(input).catch((e: unknown) => e);
+        const second = await incomingService.create(input).catch((e: unknown) => e);
+
+        expect(first).toMatchObject({ status: 400, body: { code: "QC_SJ_DOCUMENT_REQUIRED" } });
+        expect(second).toMatchObject({ status: 413 });
     });
 });
 
