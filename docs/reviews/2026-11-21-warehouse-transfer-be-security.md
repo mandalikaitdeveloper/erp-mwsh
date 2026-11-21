@@ -5,10 +5,10 @@ Plan: `docs/plans/2026-11-21-warehouse-transfer.md` (task T15) · Module docs: `
 
 Scope: apps/api (modules/application/warehouse incl. transfer/, modules/integration/warehouse, config/queue.ts, worker.ts, test/warehouse, test/integration, test/fixtures, test/setup*.ts, test/middleware/forbid-act-as.routes.test.ts), packages/shared (integration/warehouse)
 Skill: backend-security-review
-Findings: 1 high (F1, S14, S20), 8 medium or low (F2–F9); each with a proposed fix below
-Remediation: none in this launch. T15 ends with `Outcome: checkpoint`; the continuation launch applies the accepted fixes test-first
-Re-review: pending. The continuation re-checks F1 (route list and act-as test), F2, F4, and F6 after its fixes, then runs `bun run check:security` once
-Status: OPEN (checkpoint). Becomes `Status: PASS` after the continuation closes F1 and records the disposition of F2–F9
+Findings: 1 high (F1, S14, S20), 8 medium or low (F2–F9); each with its disposition in "Dispositions" below
+Remediation: F1, F3, F4, F6, F8 fixed test-first in the continuation launch (commits `3534050d2`, `71479ae56`, `189ee15e4`, `e1d3833cb`); F5 and F7 risks accepted; F9 recorded; F2 needs a migration and stays open
+Re-review: continuation launch, `backend-security-review` rerun on `git diff da214a52b..e1d3833cb` (see "Re-review of the fix diff"). Single-file runs only; the gate, the typecheck, and `check:security` run in the next launch
+Status: OPEN. F2 stays OPEN until its migration lands; every other finding is closed or accepted. `Status: PASS` follows the F2 re-review
 
 Routes reviewed: 24 transfer endpoints (`transfer.route.ts` 22 registrations + `policy.route.ts` 2), the Warehouse routes
 (`warehouse.route.ts`, 7 + the mount), and the integration Warehouse reads (2). Method: read the diff, the route lists, and the
@@ -136,3 +136,28 @@ AB4 in `transfer.routes.test.ts`; AB5, AB6, AB8, AB9 in the posting suite; AB7 i
 | POST /:slug/resolutions (+ confirm, approve, reject, cancel) | ok | ok | 🔴 F1 (act-as); ok for the loss rule | n/a | ok (AC36) | ok | n/a |
 | PUT /settings/approval-policy | ok | ok | ok (`forbidActAs`, 403 without key) | n/a | n/a | n/a | n/a |
 | Month carry job | n/a | ok (idempotent) | n/a | n/a | n/a | n/a | n/a |
+
+## Dispositions
+
+Orchestrator dispositions of 2026-11-22; fixes by the be worker.
+
+| Finding | Disposition | Status | Evidence |
+|---|---|---|---|
+| F1 act-as bypass | accepted, fixed | CLOSED | `forbidActAs` after the permission check on all 17 write routes of `transfer.route.ts` (create, edit, submit, cancel, prepare, request-send, approve, reject, send, receipts, receipt approve and reject, resolutions, confirm, approve, reject, cancel), like `qc/handover/handover.route.ts`. RED: `forbid-act-as.routes.test.ts` with the 17 routes added, 123 pass / 18 fail; `transfer.routes.test.ts` per-route guard test, 84 pass / 17 fail. GREEN: 141 pass and 101 pass. Not a new decision: `docs/modules/act-as/README.md` BR7 already covers approvals, approval-flow starts, and print signature slots |
+| F2 replay returns the current document | accepted; needs a migration | OPEN | Schema edit (`response Json?` on `StockTransferEvent` and `StockTransferApprovalPolicyChange`) left uncommitted for the orchestrator's migration step (O4 phase A). The service change follows after the migration |
+| F3 race tests without guard-removal proof | accepted, done | CLOSED | Three probes, each restored with `git apply -R`: (1) Warehouse `FOR SHARE` lock removed: `transfer.draft.service.test.ts` race tests 2 fail / 1 pass (the create and edit archive test timed out at 30 s). (2) Policy shared lock removed: policy lock tests 2 fail / 1 pass (both timed out at 30 s). (3) Carry parent lock removed: the first version of the test PASSED, because the foreign key insert alone waits for the lock. The test was too weak; it now changes the February balance inside the held lock and expects the carry to read the new balance: with the guard 1 pass, without it 1 fail (carried 35 instead of 25) |
+| F4 T08 gaps | accepted, done | CLOSED | Replay, conflict, and parallel cases for receipt reject, loss reject, outcome cancel, and draft cancel in `transfer.posting.service.test.ts` (62 pass). They passed on the first run: the code already held; they close the test gap |
+| F5 index for item search | risk accepted | ACCEPTED | Bounded by the location, the month, and `LIMIT 100`. No change |
+| F6 AC32 through the RM Recommendation SQL | accepted, done with a narrower target | CLOSED | `bufferedNeedProduceSql` (the stock SQL of `rm-planning.scope.shared.ts`) runs read-only in `transfer.cross-module.test.ts`: the buffered need is 1000 before and after a send of 35. `fetchRmPlanningScope` itself returns ids and a total only and needs a full forecast fixture, so the stock SQL it embeds is the target. No `forecast` file changed. 9 pass |
+| F7 carry lock TTL | risk accepted | ACCEPTED | Duplicate work only. No change |
+| F8 slug in the message | accepted, fixed | CLOSED | `resolveLines` message is "Item tidak ditemukan sebagai RM/FG". RED: 31 pass / 1 fail; GREEN: 32 pass |
+| F9 forbid-act-as test edit | approved earlier | RECORDED | Orchestrator approval of 2026-11-22 (L148): one entry first, then the 17 transfer routes of F1 |
+
+## Re-review of the fix diff (`da214a52b..e1d3833cb`)
+
+- Authorization (S01, S14): the 17 write routes now carry `requirePerm` or `requireAnyPerm` first, then `forbidActAs`, then `validate`. The act-as exact-list test pins them, and an unauthorized call still answers 403 `FORBIDDEN` before `ACT_AS_BLOCKED` (order of the middleware). The two read routes with `requireAnyPerm` and the other reads are unchanged.
+- Fraud and integrity: no service logic changed except the message text of F8. Locks and the lock order are unchanged; the probes restored the code byte for byte (`git status` clean, no `F3 PROBE` marker left).
+- Data exposure (S26): the not-found message no longer echoes user input.
+- Tests: the new tests use fixtures with the `trf-t-` prefix and clean up; they use no mock of Prisma.
+- New abuse case: act-as self-approval. It is covered by the act-as exact-list test (403 per route). Add it to `README.md` → Abuse cases (docs owner, outside this track).
+- Open: F2. The continuation after the migration stores the response on the event row, returns it on a replay, and reruns this review on that diff.
