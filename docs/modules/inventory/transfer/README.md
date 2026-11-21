@@ -1,8 +1,9 @@
 # Warehouse transfer
 
 Status: ready (discovery done 2026-11-21, branch `feature/warehouse-transfer`)
-Owner modules: backend `apps/api/src/modules/application/inventory/transfer/`, contract `packages/shared/src/inventory/transfer/`, frontend `apps/web/src/features/inventory/transfer/` (names are proposals; `feature-design` fixes them)
-Base path: PENDING (`feature-design`)
+Owner modules: backend `apps/api/src/modules/application/inventory/transfer/`, contract `packages/shared/src/inventory/transfer/`, frontend `apps/web/src/features/inventory/transfer/`
+Base path: `/api/app/inventory/transfer`
+Design: [ui](ui.md), [api](api.md), [data](data.md), [flow](flow.md), [ADR 0009](../../../architecture/0009-in-transit-warehouse.md)
 Plans: PENDING
 
 ## Purpose
@@ -115,7 +116,7 @@ Weak points of the request:
 
 ## Actors and permissions
 
-The key names are proposals; `feature-design` fixes them. No row scope per Warehouse applies in
+No row scope per Warehouse applies in
 release 1 (BR20).
 
 | Actor | Can | Permission key | Scope (S05) | Status |
@@ -140,6 +141,7 @@ In scope (release 1):
 - Stock in transit between send and receive.
 - Partial receive, and three outcomes for a difference: later receipt, return, and loss.
 - Two approval switches in Pengaturan System, with a change history.
+- Entry from Detail Gudang, and a list of all transfers in the Inventory menu.
 - Four printouts: packing list, surat jalan transfer, bukti penerimaan, and berita acara selisih.
 
 Out of scope:
@@ -183,6 +185,9 @@ sent minus received, minus returned, minus lost.
 | BR21 | A change of an approval switch needs `system:settings:manage`, records who and when, and applies to documents submitted or checked after the change. | user R3-Q1; `schema.prisma:1438-1465`; ASSUMPTION A4 | service | planned |
 | BR22 | Each printout exists from its step: packing list after the draft is accepted, surat jalan after send, bukti penerimaan after an accepted receipt, berita acara selisih when a receipt leaves or closes a difference. | user R3-Q4, R4-Q3 | service, print | planned |
 | BR23 | The same request sent twice has one effect. | S11; `apps/api/src/lib/idempotency.ts:7-13` | service | planned |
+| BR24 | Stock in transit counts as stock in the Forecast and the RM Recommendation. | user DQ1 | system Warehouse ([ADR 0009](../../../architecture/0009-in-transit-warehouse.md)) | planned |
+| BR25 | The Stok RM and Stok FG screens show stock in transit as the location "Dalam Perjalanan". | user DQ4 | system Warehouse | planned |
+| BR26 | A user opens a transfer from Detail Gudang or from the list of all transfers. | user DQ3, DQ5 | web | planned |
 
 ## Acceptance criteria
 
@@ -191,39 +196,44 @@ STANDARD) holds 0. Transfer T1 asks 40.
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
-| AC1 | BR1 | Given a draft with one RM line, when the maker adds an FG line, then 400 and the draft is unchanged | transfer form | test |
-| AC2 | BR2 | Given source A, when the maker chooses destination A, then 400 "Gudang asal dan tujuan harus berbeda" | transfer form | test |
-| AC3 | BR3 | Given an RM line, when the destination is an FG-only Warehouse or a `QC_INCOMING` Warehouse, then 400 and no document | transfer form | test |
-| AC4 | BR4 | Given a line with condition REJECT qty 5 and A REJECT stock 5, when T is sent and fully received, then A REJECT is 0 and B REJECT is 5; B GOOD is unchanged | detail | test |
-| AC5 | BR4 | Given an RM line, when the maker chooses condition HOLD, then 400 | transfer form | test |
-| AC6 | BR5 | Given T1 as packing list (not sent), when the maker cancels with a reason, then T1 is cancelled and A stays 100 | detail | test |
-| AC7 | BR5 | Given T1 sent, when any actor cancels, then 409 and T1 is unchanged | detail | test |
-| AC8 | BR6 | Given the send switch on and T1 submitted by user U1, when U2 with the approve-send key approves, then T1 becomes a packing list; A stays 100 | detail | test |
-| AC9 | BR6 | Given the send switch on and T1 submitted by U1, when U1 (who also has the approve-send key) approves, then 403 or 409 with "Pembuat dokumen tidak dapat memutuskan dokumennya sendiri" | detail | test |
-| AC10 | BR7 | Given the send switch off, when U1 submits T1, then T1 becomes a packing list at once | detail | test |
-| AC11 | BR8 | Given T1 submitted, when the approver rejects with a reason, then T1 returns to draft, shows the reason, and can be edited | detail | test |
-| AC12 | BR9 | Given T1 packing list qty 40, when the staff enters prepared 35, then it is saved; when the staff enters 41, then 400 | prepare | test |
-| AC13 | BR10 | Given T1 prepared 35, when the staff sends, then A is 65, in transit is 35, and B is 0 | detail | test |
-| AC14 | BR10 | Given every line prepared 0, when the staff sends, then 400 and no stock changes | detail | test |
-| AC15 | BR11 | Given T1 prepared 35 and A fell to 30 through another document, when the staff sends, then 400 `STOCK_INSUFFICIENT`; A stays 30 | detail | test |
-| AC16 | BR12 | Given T1 sent 35, when the receiver enters 30, then the check is saved with difference 5; when the receiver enters 36, then 400 | receive | test |
-| AC17 | BR13 | Given the receive switch on and a check of 30 by U3, when U4 with the approve-receive key approves, then B is 30 and in transit is 5 | receive | test |
-| AC18 | BR13 | Given the same check by U3, when U3 approves it, then it is refused and B stays 0 | receive | test |
-| AC19 | BR13 | Given the receive switch off, when U3 saves the check of 30, then B is 30 and in transit is 5 at once | receive | test |
-| AC20 | BR15 | Given T1 with open difference 5, when a later receipt of 2 is accepted, then B is 32 and the open difference is 3 | receive | test |
-| AC21 | BR16 | Given open difference 3, when the receiver records a return of 2, then A stays 65 and in transit stays 3; when the source confirms 2, then A is 67, in transit is 1, and the open difference is 1 | detail | test |
-| AC22 | BR17 | Given open difference 1, when the receiver records a loss of 1 with a reason and a loss approver approves, then in transit is 0 and the open difference is 0 | detail | test |
-| AC23 | BR17 | Given a loss recorded by U3, when U3 approves it, or when the reason is empty, then it is refused and in transit is unchanged | detail | test |
-| AC24 | BR18 | Given AC22 done, then T1 is complete, and 35 = 32 received + 2 returned + 1 lost; a new receipt on T1 is refused with 409 | detail | test |
-| AC25 | BR19 | Given T1 sent 35 and nothing received, when a user opens the stock of A and of B, then A shows 65 and B shows 0; the 35 shows only as in transit on T1 | stock screens, detail | QA black box |
+| AC1 | BR1 | Given a draft with one RM line, when the maker adds an FG line, then 400 and the draft is unchanged | `/inventory/transfer/new` | test |
+| AC2 | BR2 | Given source A, when the maker chooses destination A, then 400 "Gudang asal dan tujuan harus berbeda" | `/inventory/transfer/new` | test |
+| AC3 | BR3 | Given an RM line, when the destination is an FG-only Warehouse or a `QC_INCOMING` Warehouse, then 400 and no document | `/inventory/transfer/new` | test |
+| AC4 | BR4 | Given a line with condition REJECT qty 5 and A REJECT stock 5, when T is sent and fully received, then A REJECT is 0 and B REJECT is 5; B GOOD is unchanged | `/inventory/transfer/$slug` | test |
+| AC5 | BR4 | Given an RM line, when the maker chooses condition HOLD, then 400 | `/inventory/transfer/new` | test |
+| AC6 | BR5 | Given T1 as packing list (not sent), when the maker cancels with a reason, then T1 is cancelled and A stays 100 | `/inventory/transfer/$slug` | test |
+| AC7 | BR5 | Given T1 sent, when any actor cancels, then 409 and T1 is unchanged | `/inventory/transfer/$slug` | test |
+| AC8 | BR6 | Given the send switch on and T1 submitted by user U1, when U2 with the approve-send key approves, then T1 becomes a packing list; A stays 100 | `/inventory/transfer/$slug` | test |
+| AC9 | BR6 | Given the send switch on and T1 submitted by U1, when U1 (who also has the approve-send key) approves, then 403 or 409 with "Pembuat dokumen tidak dapat memutuskan dokumennya sendiri" | `/inventory/transfer/$slug` | test |
+| AC10 | BR7 | Given the send switch off, when U1 submits T1, then T1 becomes a packing list at once | `/inventory/transfer/$slug` | test |
+| AC11 | BR8 | Given T1 submitted, when the approver rejects with a reason, then T1 returns to draft, shows the reason, and can be edited | `/inventory/transfer/$slug` | test |
+| AC12 | BR9 | Given T1 packing list qty 40, when the staff enters prepared 35, then it is saved; when the staff enters 41, then 400 | `/inventory/transfer/$slug/prepare` | test |
+| AC13 | BR10 | Given T1 prepared 35, when the staff sends, then A is 65, in transit is 35, and B is 0 | `/inventory/transfer/$slug` | test |
+| AC14 | BR10 | Given every line prepared 0, when the staff sends, then 400 and no stock changes | `/inventory/transfer/$slug` | test |
+| AC15 | BR11 | Given T1 prepared 35 and A fell to 30 through another document, when the staff sends, then 400 `STOCK_INSUFFICIENT`; A stays 30 | `/inventory/transfer/$slug` | test |
+| AC16 | BR12 | Given T1 sent 35, when the receiver enters 30, then the check is saved with difference 5; when the receiver enters 36, then 400 | `/inventory/transfer/$slug/receive` | test |
+| AC17 | BR13 | Given the receive switch on and a check of 30 by U3, when U4 with the approve-receive key approves, then B is 30 and in transit is 5 | `/inventory/transfer/$slug/receive` | test |
+| AC18 | BR13 | Given the same check by U3, when U3 approves it, then it is refused and B stays 0 | `/inventory/transfer/$slug/receive` | test |
+| AC19 | BR13 | Given the receive switch off, when U3 saves the check of 30, then B is 30 and in transit is 5 at once | `/inventory/transfer/$slug/receive` | test |
+| AC20 | BR15 | Given T1 with open difference 5, when a later receipt of 2 is accepted, then B is 32 and the open difference is 3 | `/inventory/transfer/$slug/receive` | test |
+| AC21 | BR16 | Given open difference 3, when the receiver records a return of 2, then A stays 65 and in transit stays 3; when the source confirms 2, then A is 67, in transit is 1, and the open difference is 1 | `/inventory/transfer/$slug` | test |
+| AC22 | BR17 | Given open difference 1, when the receiver records a loss of 1 with a reason and a loss approver approves, then in transit is 0 and the open difference is 0 | `/inventory/transfer/$slug` | test |
+| AC23 | BR17 | Given a loss recorded by U3, when U3 approves it, or when the reason is empty, then it is refused and in transit is unchanged | `/inventory/transfer/$slug` | test |
+| AC24 | BR18 | Given AC22 done, then T1 is complete, and 35 = 32 received + 2 returned + 1 lost; a new receipt on T1 is refused with 409 | `/inventory/transfer/$slug` | test |
+| AC25 | BR19 | Given T1 sent 35 and nothing received, when a user opens the stock of A and of B, then A shows 65 and B shows 0; a manual adjust or a new transfer cannot take the 35 from A or from B | `/inventory/rm/stock`, `/inventory/transfer/$slug` | test, QA black box |
 | AC26 | BR20 | Given a token without `inventory:transfer:write`, when it creates a draft, then 403; without a token, then 401 | - | test |
 | AC27 | BR21 | Given the send switch on and T2 waiting for approval, when the administrator turns the switch off, then T2 still needs its approval, and a transfer submitted after the change needs none; the history shows the actor and the time | `/system-settings` | test |
 | AC28 | BR21 | Given a token without `system:settings:manage`, when it changes a switch, then 403 | `/system-settings` | test |
-| AC29 | BR22 | Given T1 as packing list, when the user prints, then the packing list shows qty 40; the surat jalan is not offered before send | detail | QA black box |
-| AC30 | BR22 | Given the receipt of 30 from 35, when the user prints, then the bukti penerimaan shows sent 35, received 30, difference 5, and the berita acara selisih is offered | detail | QA black box |
+| AC29 | BR22 | Given T1 as packing list, when the user prints, then the packing list shows qty 40; the surat jalan is not offered before send | `/inventory/transfer/$slug` | QA black box |
+| AC30 | BR22 | Given the receipt of 30 from 35, when the user prints, then the bukti penerimaan shows sent 35, received 30, difference 5, and the berita acara selisih is offered | `/inventory/transfer/$slug` | QA black box |
 | AC31 | BR23 | Given a send request with one idempotency key, when it is sent twice, then A is 65 (not 30) and both replies show the same document | - | test |
+| AC32 | BR24 | Given T1 sent 35 and nothing received, when the RM Recommendation reads the stock of "Botol 30ml", then the stock is 100 (65 at A + 35 in transit), the same as before the send | Rekomendasi RM | test |
+| AC33 | BR25 | Given T1 sent 35 and nothing received, when a user opens Stok RM for "Botol 30ml", then the locations show A 65 and "Dalam Perjalanan" 35 | `/inventory/rm/stock` | test, QA black box |
+| AC34 | BR26 | Given Warehouse A with T1 as source, when a user opens Detail Gudang A, then the tab Keluar lists T1 and "Buat Transfer Stok" opens the form with Gudang asal A; a `QC_INCOMING` Warehouse shows no such section | `/warehouse/$slug` | test, QA black box |
+| AC35 | BR26 | Given T1 (A to B) and T3 (C to A), when a user opens the menu Transfer Stok and filters Gudang asal A, then the list shows T1 only | `/inventory/transfer` | test |
+| AC36 | BR15 | Given a waiting return of 2 on T1, when the receiver cancels it, then the open difference is 3 again and no stock changes | `/inventory/transfer/$slug` | test |
 
-QA scope: report needed: black box AC1–AC31, white box BR1–BR23.
+QA scope: report needed: black box AC1–AC36, white box BR1–BR26.
 
 ## Abuse cases
 
@@ -239,6 +249,22 @@ QA scope: report needed: black box AC1–AC31, white box BR1–BR23.
 | AB8 | Wrong order | Receive before send; prepare before the packing list; return confirm before the return is recorded | 409; no stock change | D12 | PENDING | planned |
 | AB9 | Switch bypass | An actor turns the approval switch off to skip a waiting approval | The waiting document still needs its approval (BR21); the change is in the history | BR21, S02 | PENDING | planned |
 
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| D11 | Never delete a transfer or its children; a draft is cancelled | Posted stock documents (S13) |
+| D12 | `version` with `expected_version` on every write; one conditional status write | Several actors act on one document |
+| D13 | Line quantity CHECKs; one waiting receipt per transfer; one `IN_TRANSIT` Warehouse | AB3, AB6 hold in the database |
+| D14 | Lock order: transfer row, Warehouses in sorted id order, then the ledger order | `apps/api/src/lib/stock-ledger.ts:53-65`, L061 |
+| S05 | No row scope per Warehouse in release 1 | user Q5; PR #391 is not merged |
+| S11 | `idempotency_key` on every write that creates a document or posts stock | BR23 |
+| S14 | One key per decision; the maker, the checker, and the loss recorder cannot decide their own entry; an event row per decision | BR6, BR13, BR17 |
+| J02 | No job; each step is one request | At most 100 lines (A1) |
+| D10, FD04 | Paged lists, take 20 (list) and 10 (Detail Gudang) | user R4-Q4 |
+| H06 | `WarehouseStockRole` gains `IN_TRANSIT`; the Warehouse list and the integration reply hide the system row | A deployed client parses the old enum |
+| A02 | The Warehouse archive guard reads `stock_transfers` with a query, not through the transfer service | No cross-feature service import |
+
 ## Coverage
 
 | # | Category | Status | Source |
@@ -246,16 +272,16 @@ QA scope: report needed: black box AC1–AC31, white box BR1–BR23.
 | C1 | Problem and outcome | Clear | user 2026-11-21; success signal ASSUMPTION A8 |
 | C2 | Actors, permissions, scope | Clear | user Q5, R2-Q2, R4-Q2; Actors table |
 | C3 | Scope and non-goals | Clear | user Q4, R3-Q3, R3-Q4; Scope |
-| C4 | Rules and examples | Clear | BR1–BR23, AC1–AC31 |
+| C4 | Rules and examples | Clear | BR1–BR26, AC1–AC36 |
 | C5 | Data, lifecycle, delete strategy | Clear | BR5, BR18: no delete; a draft is cancelled, a posted document is never edited (S13); ASSUMPTION A9 |
 | C6 | States and transitions | Clear | BR5–BR18; user Q1, R2-Q1 |
-| C7 | UX flow and list mode | Clear | user Q1 (steps), R4-Q4 (paged) |
+| C7 | UX flow and list mode | Clear | user Q1 (steps), R4-Q4 (paged), DQ3, DQ5; `ui.md` |
 | C8 | Edge, failure, and abuse cases | Clear | AB1–AB9 |
 | C9 | Integrations and background work | N/A | No job, sheet, storage, or integration API in release 1 (ASSUMPTION A10) |
 | C10 | Non-functional, privacy, compliance | Clear | `stock-ledger.ts:131`; ASSUMPTION A1, A2; no personal data beyond actor names |
 | C11 | Impact on modules and the contract | Clear | Codebase findings; BR19 touches the stock reads of `inventory` |
 | C12 | Terminology | Clear | New terms for `docs/product-context.md`: Transfer Gudang, in transit, packing list, selisih (ASSUMPTION A11) |
-| C13 | Completion signal | Clear | AC1–AC31 |
+| C13 | Completion signal | Clear | AC1–AC36 |
 
 ## Clarifications
 
@@ -323,6 +349,22 @@ QA scope: report needed: black box AC1–AC31, white box BR1–BR23.
 - Follow-up: "nanti adjust stock hanya dilakukan di gudang saja, untuk inventory sepertinya tidak
   perlu". The adjust feature belongs to the Warehouse screens; the adjust on the inventory stock
   screens may be retired. Its own discovery decides it. (user)
+- DQ1 (design): Does stock in transit count in the Forecast and the RM Recommendation? → A: Yes.
+  (user) Added BR24, AC32.
+- DQ2 (design): Do the Stok RM and Stok FG screens get a new column? → A: No new column. (user)
+- DQ3 (design): Where is the menu? → A: "Yang bisa transfer itu detail gudang, lalu di detail
+  gudang ada button untuk transaction-nya; gunakan kalimat yang baik." The entry is a button on
+  Detail Gudang. (user) The UI term is "Transfer Stok"; it replaces "Transfer Gudang" of A11.
+- DQ4 (design): How does the in-transit Warehouse show on the stock screens? → A: As the
+  location "Dalam Perjalanan". (user) Added BR25, AC33. The user added: "Di QC" is not needed in
+  the Forecast. That remark is about `forecast` and `qc`; this module changes neither.
+- DQ5 (design): Where is the list? → A: A tab on Detail Gudang and a menu with the list of all
+  transfers. (user) Added BR26, AC34, AC35.
+- AC25 changed after DQ4 (L178): the stock in transit is visible on the stock screens.
+- ASSUMPTION A13: the actor rule of BR6 also covers the last editor of the draft
+  (`apps/api/src/modules/application/qc/handover/handover.service.ts:631`).
+- ASSUMPTION A14: while a receipt check waits for its approval, no other check can be saved for
+  the same transfer.
 - ASSUMPTION A1: lines per document → one entity type per document, 1 to 100 lines, each item and
   condition pair once (cap of `packages/shared/src/qc/handover/handover.schema.ts:52`).
 - ASSUMPTION A2: quantity format → greater than 0; RM with 2 decimals, FG whole numbers
@@ -341,7 +383,7 @@ QA scope: report needed: black box AC1–AC31, white box BR1–BR23.
 - ASSUMPTION A9: Warehouse archive → refused while the Warehouse has a transfer that is not
   complete or cancelled (pattern of `apps/api/src/modules/application/warehouse/warehouse.service.ts:79-112`).
 - ASSUMPTION A10: release 1 has no attachment, no CSV export, and no import.
-- ASSUMPTION A11: UI terms → "Transfer Gudang", "Dalam Perjalanan", "Packing List", "Surat Jalan
+- ASSUMPTION A11: UI terms → "Transfer Stok" (DQ3), "Dalam Perjalanan", "Packing List", "Surat Jalan
   Transfer", "Bukti Penerimaan", "Berita Acara Selisih".
 - ASSUMPTION A12: posting period → the server business date at send, at each receipt, at a
   return confirmation, and at a loss approval (`apps/api/src/modules/application/qc/internal/qc.shared.ts:107`).
@@ -356,4 +398,5 @@ follows it.
 
 ## Open questions
 
-- None. Open items are the ASSUMPTION rows A1–A12 in Clarifications.
+- None. Open items are the ASSUMPTION rows A1–A14 in Clarifications. BR24–BR26 came from the
+  design answers DQ1–DQ5 after Ready; the start bundle confirms them.

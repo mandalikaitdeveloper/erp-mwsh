@@ -1,0 +1,135 @@
+# Warehouse transfer — Data
+
+Source of truth after migration: `apps/api/prisma/schema.prisma` and
+`apps/api/prisma/migrations/`. This file shows the model and the decisions, not every column
+type. Global ERD: `apps/api/docs/DATABASE.md`. Every item below has the status `planned`.
+
+## Model
+
+```mermaid
+erDiagram
+    WAREHOUSE ||--o{ STOCK_TRANSFER : "source, destination"
+    STOCK_TRANSFER ||--|{ STOCK_TRANSFER_ITEM : contains
+    STOCK_TRANSFER ||--o{ STOCK_TRANSFER_RECEIPT : "is received by"
+    STOCK_TRANSFER_RECEIPT ||--|{ STOCK_TRANSFER_RECEIPT_ITEM : contains
+    STOCK_TRANSFER_ITEM ||--o{ STOCK_TRANSFER_RECEIPT_ITEM : "is counted in"
+    STOCK_TRANSFER_ITEM ||--o{ STOCK_TRANSFER_RESOLUTION : "is closed by"
+    STOCK_TRANSFER ||--o{ STOCK_TRANSFER_EVENT : "has history"
+    STOCK_TRANSFER_APPROVAL_POLICY ||--o{ STOCK_TRANSFER_APPROVAL_POLICY_CHANGE : "has history"
+    STOCK_TRANSFER {
+        uuid id PK
+        string slug
+        string document_number
+        string entity_type
+        string status
+        int version
+        bool send_approval_required
+    }
+    STOCK_TRANSFER_ITEM {
+        uuid id PK
+        string rm_id
+        string fg_id
+        string stock_condition
+        decimal requested_qty
+        decimal prepared_qty
+        decimal sent_qty
+        decimal received_qty
+        decimal returned_qty
+        decimal lost_qty
+        decimal pending_qty
+    }
+    STOCK_TRANSFER_RECEIPT {
+        uuid id PK
+        string status
+        bool approval_required
+        uuid posting_group_id
+    }
+    STOCK_TRANSFER_RESOLUTION {
+        uuid id PK
+        string kind
+        string status
+        decimal qty
+        uuid posting_group_id
+    }
+```
+
+## Models
+
+| Prisma model (table) | Purpose | Key constraints | Indexes | Status |
+|---|---|---|---|---|
+| `StockTransfer` (`stock_transfers`) | The document header: Warehouses, entity type, status, version, the send approval flag taken at submit, the send posting group | `document_number` unique; `slug` unique; idempotency scope and key unique; CHECK source differs from destination | `(source_warehouse_id, created_at)`, `(destination_warehouse_id, created_at)`, `(status, created_at)` | planned |
+| `StockTransferItem` (`stock_transfer_items`) | One line: the item, the condition, and the quantity counters | Exactly one of `rm_id`, `fg_id`; unique `(transfer_id, rm_id, stock_condition)` and `(transfer_id, fg_id, stock_condition)`; the quantity CHECKs of Data rules | `(transfer_id)`, `(rm_id)`, `(fg_id)` | planned |
+| `StockTransferReceipt` (`stock_transfer_receipts`) | One receipt check: checker, status, the receive approval flag taken at save, the decider, the posting group | `(transfer_id, sequence)` unique; idempotency unique; at most one waiting receipt per transfer (partial unique) | `(transfer_id, created_at)` | planned |
+| `StockTransferReceiptItem` (`stock_transfer_receipt_items`) | The received quantity of one line in one receipt | `(receipt_id, transfer_item_id)` unique; CHECK quantity > 0 | `(transfer_item_id)` | planned |
+| `StockTransferResolution` (`stock_transfer_resolutions`) | One return or loss of one line: quantity, reason, status, recorder, decider, posting group | idempotency unique; CHECK quantity > 0; CHECK reason not empty | `(transfer_id, status)`, `(transfer_item_id)` | planned |
+| `StockTransferEvent` (`stock_transfer_events`) | Immutable history: action, actor, time, reason, status before and after (S14, S17) | no update or delete path | `(transfer_id, created_at)` | planned |
+| `StockTransferApprovalPolicy` (`stock_transfer_approval_policies`) | One row with the two switches and a revision | single row | – | planned |
+| `StockTransferApprovalPolicyChange` (`stock_transfer_approval_policy_changes`) | History of switch changes: actor, time, old and new values | `(policy_id, revision)` unique | – | planned |
+
+Changed models:
+
+| Model | Change | Reason | Status |
+|---|---|---|---|
+| `Warehouse` | One system row with `stock_role` `IN_TRANSIT`, an empty `type`, and the name "Dalam Perjalanan", inserted by the migration. Partial unique: at most one row with `IN_TRANSIT`. CHECK: `IN_TRANSIT` if and only if `type` is empty | Holds the stock in transit ([ADR 0009](../../../architecture/0009-in-transit-warehouse.md)) | planned |
+| `StockMovement` | No column change. A transfer posting sets `ref_type` `RM_TRANSFER` or `FG_TRANSFER` only when `feature-plan` finds the column still in use for new postings; `posting_group_id` is the link | The legacy spec reserves the two values (`docs/superpowers/specs/2026-07-16-fg-rm-stock-monitoring-design.md:171`) | planned |
+
+## Enums
+
+| Prisma enum | `@erp/shared` export | Values | Status |
+|---|---|---|---|
+| `StockTransferStatus` | `StockTransferStatus` in `packages/shared/src/enums.ts` | `DRAFT`, `PENDING_SEND_APPROVAL`, `PACKING_LIST`, `PREPARED`, `IN_TRANSIT`, `COMPLETED`, `CANCELLED` | planned |
+| `StockTransferReceiptStatus` | `StockTransferReceiptStatus` | `PENDING_APPROVAL`, `ACCEPTED`, `REJECTED` | planned |
+| `StockTransferResolutionKind` | `StockTransferResolutionKind` | `RETURN`, `LOSS` | planned |
+| `StockTransferResolutionStatus` | `StockTransferResolutionStatus` | `PENDING`, `DONE`, `REJECTED`, `CANCELLED` | planned |
+| `WarehouseStockRole` (exists) | `WarehouseStockRole` | adds `IN_TRANSIT` | planned |
+| `StockDocumentSequenceType` (exists) | – | adds `TRF` | planned |
+
+`bun run check:parity` fails when the two lists differ.
+
+## Normalization
+
+| Model (table) | Determinants | Check | Form |
+|---|---|---|---|
+| `StockTransfer` | `id`, `slug`, `document_number` | Every column depends on the transfer only | BCNF |
+| `StockTransferItem` | `id`; `(transfer_id, item, stock_condition)` | `requested_qty` and `prepared_qty` are inputs. `sent_qty`, `received_qty`, `returned_qty`, `lost_qty`, and `pending_qty` are stored sums of the send, the accepted receipts, and the outcomes. Reason: the CHECK of Data rules needs them in one row (D13), and the lists read the open difference without a join | 3NF with stored derived counters |
+| `StockTransferReceipt`, `StockTransferReceiptItem` | `id`; `(receipt_id, transfer_item_id)` | Depend on the receipt and the line only | BCNF |
+| `StockTransferResolution` | `id` | Depends on the outcome only | BCNF |
+| `StockTransferEvent` | `id` | Depends on the event only; the actor name is a snapshot, because history must not change with an account rename | 3NF with a snapshot |
+| `StockTransferApprovalPolicy`, `…Change` | `id`; `(policy_id, revision)` | Same shape as `PurchaseOrderApprovalPolicy` (`schema.prisma:1438-1465`) | BCNF |
+
+## Reference check
+
+| Reference element | Decision | Reason |
+|---|---|---|
+| `QCHandover` two approval stages and `QCApproval` (`schema.prisma:2849-2944`) | not taken | The transfer has one approval per step, switched by a setting; the event table records each decision |
+| `QCHandover.version` optimistic check | kept | Every write checks `expected_version` (D12) |
+| `QCHandover` lot allocation at create (`handover.service.ts:426`) | not taken | A transfer has no lots, and the user chose no reservation (A6) |
+| `QCHandover` reverse (`handover.service.ts:770-832`) | not taken | The user chose a new transfer in the opposite direction (R3-Q4) |
+| `PurchaseOrderApprovalPolicy` and its change table (`schema.prisma:1438-1465`) | kept (own tables) | Same pattern; a shared table would join two modules |
+| `StockDocumentSequence` (`schema.prisma:1878-1888`) | kept | The document number uses it with the new type `TRF`; the issuer moves to `apps/api/src/lib/` at its second use (`AGENTS.md` → Coding guidelines 3) |
+| `StockDocumentAttachment` (`schema.prisma:1380-1409`) | not taken | No attachment in release 1 (A10) |
+
+## Delete strategy (D11)
+
+| Model | Strategy | Archive / retention | Reason |
+|---|---|---|---|
+| `StockTransfer` and its children | never | kept | Posted stock documents are never deleted (S13). A draft is cancelled, not deleted |
+| `StockTransferEvent`, policy change rows | never | kept | Domain history (S17) |
+| `Warehouse` system row `IN_TRANSIT` | never | kept | The service refuses its update, delete, and restore |
+
+## Data rules
+
+- Per line: `prepared_qty` ≤ `requested_qty`; `sent_qty` ≤ `prepared_qty`;
+  `received_qty` + `returned_qty` + `lost_qty` + `pending_qty` ≤ `sent_qty`; every counter ≥ 0.
+  Named CHECKs in the migration (D13). This closes AB3 at the database.
+- `pending_qty` holds the quantity of a receipt check that waits for its approval, and of return
+  and loss outcomes that wait. It keeps two actors from closing the same difference twice.
+- The stock tables keep their rule: a balance never falls below 0 (`rm_stocks_qty_nonnegative_check`).
+  For the system Warehouse this means the total in transit of one item never falls below 0.
+- HOLD is refused by a CHECK on `stock_transfer_items.stock_condition`.
+- Quantities: `Decimal(18, 2)`; an FG line holds whole numbers only, checked in the service and
+  by the ledger (`apps/api/src/lib/stock-ledger.ts:120-129`).
+- A Warehouse cannot be archived while it is the source or the destination of a transfer that
+  is not `COMPLETED` or `CANCELLED` (A9).
+- Before the migration adds a CHECK or the system row, the plan greps `stock_role`, `warehouses`
+  inserts, and `resetDatabase()` in scripts, seeds, and test fixtures (L137).
