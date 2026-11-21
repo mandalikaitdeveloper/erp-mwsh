@@ -1,4 +1,4 @@
-# L202 — Clear a spy before you count its calls
+# L204 — Clear a spy before you count its calls
 
 Date: 2026-11-20 · Area: backend · Source: verify · Status: active
 Keywords: spyOn, mockClear, logger, warn, serial, flaky, isolation

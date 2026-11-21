@@ -37,9 +37,9 @@ Limitations: Tidak menjalankan tes atau gate sesuai instruksi. Saya tidak memeri
 
 ## Dispositions (author: claude:opus-5.5)
 
-- F1 (high) — accepted. Checked: `apps/web/src/features/rbac/role/components/permissions-dialog.tsx:41` uses `isValidPermissionKey`; `permission-selection.ts` reads the static levels and dependencies. Fix: BR29 says the editor takes level, dependencies, and the delegation check from the API list; AC52; `ui.md`, `rbac/ui.md`, `flow.md` updated. Lesson L200.
-- F2 (medium) — accepted. Checked: `packages/shared/src/integration/client/client.schema.ts:18-19` allows `_`; `packages/shared/src/rbac/satellite.ts:3` allows `[a-z0-9-]`. Fix: BR6 says every access key parser accepts the client code format; AC53; `api.md` manifest section. Lesson L200.
+- F1 (high) — accepted. Checked: `apps/web/src/features/rbac/role/components/permissions-dialog.tsx:41` uses `isValidPermissionKey`; `permission-selection.ts` reads the static levels and dependencies. Fix: BR29 says the editor takes level, dependencies, and the delegation check from the API list; AC52; `ui.md`, `rbac/ui.md`, `flow.md` updated. Lesson L202.
+- F2 (medium) — accepted. Checked: `packages/shared/src/integration/client/client.schema.ts:18-19` allows `_`; `packages/shared/src/rbac/satellite.ts:3` allows `[a-z0-9-]`. Fix: BR6 says every access key parser accepts the client code format; AC53; `api.md` manifest section. Lesson L202.
 - F3 (medium) — accepted. Checked: the Jabatan save takes `RBAC_GRANT` (`apps/api/src/modules/application/rbac/role/role.service.ts:161`); the design gave the apply only a client row lock. Fix: the apply takes `RBAC_GRANT` first; the save reads the catalog after it (BR28, SOP D14 row, AC54, `data.md`, `flow.md`). Existing lesson L168 covers the rule; no new lesson.
 - F4 (medium) — accepted with a rule change. The user decided Q35 (2026-11-20): an upload removes a retired key that no Jabatan holds. BR26, BR28 counts, SOP D11 row, AC55, `data.md`, `ui.md` (preview list "Dihapus"), ADR addendum updated. No lesson: the bound was a business decision, now made.
 
-Candidate lessons: L200 (written). Limitation noted by the reviewer (A-8 production check) stays a Rollout check in `data.md`.
+Candidate lessons: L202 (written). Limitation noted by the reviewer (A-8 production check) stays a Rollout check in `data.md`.

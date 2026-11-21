@@ -14,7 +14,7 @@ Findings:
   evidence: C5 menyebut “catalog key active or retired, never deleted (Q29)”, sedangkan C6 hanya mengizinkan transisi “active ↔ retired”. BR26 pada baris 298 menetapkan bahwa key yang tidak dipegang Jabatan dihapus dari katalog. Kedua aturan yang bertentangan ditandai `Clear`.
   fix: Perbarui C5 dan C6 agar mencakup penghapusan key yang tidak dipegang Jabatan, sesuai BR26 dan Q35.
 
-Coverage: Delta putaran 2; disposisi F1–F4 pada review r1; README BR6, BR26, BR28–BR30, AC52–AC55, SOP D11/D14; data.md; ui.md; api.md; flow.md; RBAC UI/API; ADR addendum; L200; sumber role save, lock RBAC, dan parser access key.
+Coverage: Delta putaran 2; disposisi F1–F4 pada review r1; README BR6, BR26, BR28–BR30, AC52–AC55, SOP D11/D14; data.md; ui.md; api.md; flow.md; RBAC UI/API; ADR addendum; L202; sumber role save, lock RBAC, dan parser access key.
 Limitations: Tidak menjalankan tes atau gate sesuai instruksi. Tidak membaca ulang target lengkap; pemeriksaan dibatasi pada delta dan baris yang diperlukan untuk verifikasi.```
 
 ## Dispositions (author: claude:opus-5.5)

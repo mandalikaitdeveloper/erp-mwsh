@@ -1,4 +1,4 @@
-# L201 — A new list read needs a hard take, not an argued bound
+# L203 — A new list read needs a hard take, not an argued bound
 
 Date: 2026-11-20 · Area: backend · Source: review · Status: active
 Keywords: take, S22, D10, API4, list, cap, bounded, quadratic

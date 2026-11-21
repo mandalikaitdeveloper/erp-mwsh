@@ -1,4 +1,4 @@
-# L200 — Grep every registry consumer before moving static keys to data
+# L202 — Grep every registry consumer before moving static keys to data
 
 Date: 2026-11-20 · Area: process · Source: review · Status: active
 Keywords: registry, static, data, catalog, isValidPermissionKey, parser, regex, design
