@@ -531,39 +531,22 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.queryByText(/stock_movement_id/i)).toBeNull();
     });
 
-    test("gates arrival and reversal actions by permission and PO status", () => {
-        // New receipts go through QC Incoming: Catat Kedatangan needs the QC create key and the category receive key.
+    test("offers no arrival entry on the PO detail and gates the reversal action by permission (AC1)", () => {
+        // The arrival starts from a Tracking shipment ("Tandai Tiba"), never from the PO detail.
         heldPermissions.add("qc:incoming:create");
         const { rerender } = render(<PurchaseOrderDetail po={po} />, { wrapper });
-        expect(screen.getByRole("button", { name: "Catat Kedatangan" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Catat Kedatangan" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Catat Penerimaan" })).toBeNull();
         expect(screen.getByRole("button", { name: "Batalkan penerimaan RM A" })).toBeDefined();
 
-        heldPermissions.delete("qc:incoming:create");
-        rerender(<PurchaseOrderDetail po={po} />);
-        expect(screen.queryByRole("button", { name: "Catat Kedatangan" })).toBeNull();
-
-        heldPermissions.add("qc:incoming:create");
-        heldPermissions.delete("purchase:po:local:receive");
         heldPermissions.delete("purchase:po:local:reverse");
         rerender(<PurchaseOrderDetail po={po} />);
-        expect(screen.queryByRole("button", { name: "Catat Kedatangan" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Batalkan penerimaan RM A" })).toBeNull();
     });
 
-    test("opens arrival and reversal dialogs from detail actions", async () => {
+    test("opens the reversal dialog from the detail actions", async () => {
         heldPermissions.add("qc:incoming:create");
         render(<PurchaseOrderDetail po={po} />, { wrapper });
-        fireEvent.click(screen.getByRole("button", { name: "Catat Kedatangan" }));
-        expect(await screen.findByText(/Kedatangan belum menambah stok/i)).toBeDefined();
-
-        const notes = screen.getByLabelText("Catatan") as HTMLTextAreaElement;
-        fireEvent.change(notes, { target: { value: "SJ-202608-001" } });
-        expect(notes.value).toBe("SJ-202608-001");
-
-        fireEvent.keyDown(document, { key: "Escape" });
-        await waitFor(() => expect(screen.queryByText(/Kedatangan belum menambah stok/i)).toBeNull());
-
         fireEvent.click(screen.getByRole("button", { name: "Batalkan penerimaan RM A" }));
         expect(await screen.findByText(/Pembatalan penerimaan selalu penuh/i)).toBeDefined();
     });
@@ -667,7 +650,7 @@ describe("PurchaseOrderDetail approval controls (#110)", () => {
             expect(screen.getByRole("button", { name: /aksi lainnya/i })).toBeDefined();
         });
 
-        test("Ordered shows at most two primary actions ('Catat Kedatangan', 'Ubah PO') and more menu", () => {
+        test("Ordered shows 'Ubah PO' as the one primary action, no 'Catat Kedatangan', and the more menu", () => {
             heldPermissions.add("purchase:po:local:order");
             heldPermissions.add("purchase:po:local:amend");
             heldPermissions.add("purchase:po:local:receive");
@@ -679,7 +662,7 @@ describe("PurchaseOrderDetail approval controls (#110)", () => {
             };
             render(<PurchaseOrderDetail po={ordered} />, { wrapper });
 
-            expect(screen.getByRole("button", { name: /catat kedatangan/i })).toBeDefined();
+            expect(screen.queryByRole("button", { name: /catat kedatangan/i })).toBeNull();
             expect(screen.getByRole("button", { name: /ubah po/i })).toBeDefined();
             expect(screen.queryByRole("button", { name: /^cetak pdf$/i })).toBeNull();
             expect(screen.queryByRole("button", { name: /^batalkan sisa$/i })).toBeNull();
@@ -807,7 +790,7 @@ describe("PurchaseOrderDetail object page layout (DS-F03, DS-F06, DS-B02)", () =
         expect(header.className).toContain("-top-4");
         expect(header.className).toContain("md:-top-6");
         expect(within(header).getByText("Sebagian Diterima")).toBeDefined();
-        expect(within(header).getByRole("button", { name: "Catat Kedatangan" })).toBeDefined();
+        expect(within(header).queryByRole("button", { name: "Catat Kedatangan" })).toBeNull();
     });
 
     test("the title is not a card title and actions are not buried in the card below the facts", () => {
@@ -816,7 +799,7 @@ describe("PurchaseOrderDetail object page layout (DS-F03, DS-F06, DS-B02)", () =
         const header = container.querySelector("header")!;
         const facts = container.querySelector('[aria-label="Angka utama"]')!;
         expect(header.compareDocumentPosition(facts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(facts.contains(screen.getByRole("button", { name: "Catat Kedatangan" }))).toBe(false);
+        expect(facts.contains(screen.getByRole("button", { name: "Ubah PO" }))).toBe(false);
     });
 
     test("every key-fact group shows at most five facts", () => {

@@ -7,7 +7,6 @@ import {
     Printer,
     Send,
     Trash2,
-    Truck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,15 +43,12 @@ export interface PurchaseOrderDetailActionsProps {
     canAmend: boolean;
     canApprove: boolean;
     showApprovalControls: boolean;
-    canRecordArrival: boolean;
-    receivable: boolean;
     onPrint: () => void;
     onOpenEditor: (section?: PurchaseOrderEditorSection) => void;
     onOrder: () => void;
     onApprove: () => void;
     onRequestCorrection: () => void;
     onAmend: () => void;
-    onArrival: () => void;
     onCancel: () => void;
     onDeleteDraft: () => void;
     isDeletePending: boolean;
@@ -70,15 +66,12 @@ export function PurchaseOrderDetailActions({
     onRetrySettings,
     canAmend,
     showApprovalControls,
-    canRecordArrival,
-    receivable,
     onPrint,
     onOpenEditor,
     onOrder,
     onApprove,
     onRequestCorrection,
     onAmend,
-    onArrival,
     onCancel,
     onDeleteDraft,
     isDeletePending,
@@ -98,7 +91,6 @@ export function PurchaseOrderDetailActions({
     const showDraftEdit = isDraft && canEdit;
     const showApprove = isPendingApproval && showApprovalControls;
     const showRequestCorrection = isPendingApproval && showApprovalControls;
-    const showArrival = isOrderedOrPartiallyReceived && receivable && canRecordArrival;
     const showAmend = isOrderedOrPartiallyReceived && canAmend;
 
     const showMorePrint = !showPrimaryPrint;
@@ -143,12 +135,6 @@ export function PurchaseOrderDetailActions({
                 </Button>
             )}
 
-            {showArrival && (
-                <Button size="sm" variant="outline" onClick={onArrival}>
-                    <Truck className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-                    Catat Kedatangan
-                </Button>
-            )}
             {showAmend && (
                 <Button size="sm" variant="outline" onClick={onAmend}>
                     Ubah PO

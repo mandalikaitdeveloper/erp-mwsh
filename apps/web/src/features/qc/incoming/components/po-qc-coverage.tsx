@@ -43,41 +43,73 @@ function PurchaseOrderIncomingList({ poSlug }: { poSlug: string }) {
 export function PurchaseOrderQCCoverage({ po }: { po: ResponsePurchaseOrderDTO }) {
   const { has } = usePermissions();
   const items = po.items ?? [];
+  // The four quantities of the one coverage source (BR15). A PO read without them keeps the earlier QC table.
+  const quantities = po.item_quantities ?? null;
   if (po.status === "DRAFT" || po.status === "PENDING_APPROVAL" || items.length === 0) return null;
   return (
     <Card className="rounded-md border-border shadow-none">
       <CardHeader>
-        <CardTitle className="text-sm font-bold">QC Incoming dan Sisa Supplier</CardTitle>
+        <CardTitle className="text-sm font-bold">{quantities ? "Item PO" : "QC Incoming dan Sisa Supplier"}</CardTitle>
         <p className="text-xs text-muted-foreground">Stok di QC (HOLD, GOOD, REJECT) belum menjadi stok operasional. Pemakaian sampel tidak membuka sisa supplier.</p>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <div className="overflow-x-auto rounded-md border border-border">
-          <Table>
-            <TableCaption className="sr-only">Coverage QC per item PO</TableCaption>
-            <TableHeader>
-              <TableRow>
-                {["Material", "Order", "Kedatangan aktif", "Diterima QC", "Koreksi hitung", "Dalam QC", "Sisa supplier"].map((label) => (
-                  <TableHead key={label} className={head}>{label}</TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {items.map((item) => (
-                <TableRow key={item.slug}>
-                  <TableCell className="border border-border px-2 py-1.5 text-xs font-bold">{item.rm.name}</TableCell>
-                  <TableCell className={num}>{qty(item.ordered_qty, item.rm.uom)}</TableCell>
-                  <TableCell className={num}>{item.qc ? qty(item.qc.active_incoming_qty) : "—"}</TableCell>
-                  <TableCell className={num}>{item.qc ? qty(item.qc.received_qc_qty) : "—"}</TableCell>
-                  <TableCell className={`${num} ${(item.qc?.count_adjustment_qty ?? 0) < 0 ? "text-destructive" : ""}`}>
-                    {item.qc ? qty(item.qc.count_adjustment_qty) : "—"}
-                  </TableCell>
-                  <TableCell className={num}>{item.qc ? qty(item.qc.in_qc_qty) : "—"}</TableCell>
-                  <TableCell className={`${num} font-bold text-info`}>{qty(item.qc?.supplier_open_qty ?? item.open_qty)}</TableCell>
+        {quantities ? (
+          <div className="overflow-x-auto rounded-md border border-border">
+            <Table>
+              <TableCaption className="sr-only">Kuantitas per item PO</TableCaption>
+              <TableHeader>
+                <TableRow>
+                  {["Material", "Dipesan", "Dikirim", "Dalam QC", "Diterima", "Open"].map((label) => (
+                    <TableHead key={label} className={head}>{label}</TableHead>
+                  ))}
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+              </TableHeader>
+              <TableBody>
+                {items.map((item) => {
+                  const row = quantities[item.slug];
+                  return (
+                    <TableRow key={item.slug}>
+                      <TableCell className="border border-border px-2 py-1.5 text-xs font-bold">{item.rm.name}</TableCell>
+                      <TableCell className={num}>{qty(item.ordered_qty, item.rm.uom)}</TableCell>
+                      <TableCell className={num}>{row ? qty(row.shipped_qty) : "—"}</TableCell>
+                      <TableCell className={num}>{row ? qty(row.in_qc_qty) : "—"}</TableCell>
+                      <TableCell className={num}>{row ? qty(row.received_qty) : "—"}</TableCell>
+                      <TableCell className={`${num} font-bold text-info`}>{row ? qty(row.open_qty) : "—"}</TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        ) : (
+          <div className="overflow-x-auto rounded-md border border-border">
+            <Table>
+              <TableCaption className="sr-only">Coverage QC per item PO</TableCaption>
+              <TableHeader>
+                <TableRow>
+                  {["Material", "Order", "Kedatangan aktif", "Diterima QC", "Koreksi hitung", "Dalam QC", "Sisa supplier"].map((label) => (
+                    <TableHead key={label} className={head}>{label}</TableHead>
+                  ))}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {items.map((item) => (
+                  <TableRow key={item.slug}>
+                    <TableCell className="border border-border px-2 py-1.5 text-xs font-bold">{item.rm.name}</TableCell>
+                    <TableCell className={num}>{qty(item.ordered_qty, item.rm.uom)}</TableCell>
+                    <TableCell className={num}>{item.qc ? qty(item.qc.active_incoming_qty) : "—"}</TableCell>
+                    <TableCell className={num}>{item.qc ? qty(item.qc.received_qc_qty) : "—"}</TableCell>
+                    <TableCell className={`${num} ${(item.qc?.count_adjustment_qty ?? 0) < 0 ? "text-destructive" : ""}`}>
+                      {item.qc ? qty(item.qc.count_adjustment_qty) : "—"}
+                    </TableCell>
+                    <TableCell className={num}>{item.qc ? qty(item.qc.in_qc_qty) : "—"}</TableCell>
+                    <TableCell className={`${num} font-bold text-info`}>{qty(item.qc?.supplier_open_qty ?? item.open_qty)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
         {has(PERMISSIONS.qc.incomingRead) && <PurchaseOrderIncomingList poSlug={po.slug} />}
       </CardContent>
     </Card>
