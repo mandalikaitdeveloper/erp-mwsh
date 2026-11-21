@@ -270,6 +270,9 @@ QA scope: report needed: black box AC1–AC36, white box BR1–BR18.
 | H06 | Additive contract only: new key, new schemas, longer key limit | No deployed client breaks ([api.md](api.md) → Contract changes) |
 | – | No Prisma model and no migration | Keys live in `Role.permissions`; the roles table is small, so the BR11 lookup needs no index |
 | – | A scoped key string, not a join table | User decision Q15; trade-off in [ADR 0008](../../../architecture/0008-scoped-permission-keys.md) |
+| S01, S05 | Revision 2026-11-21: each master route stacks `requirePerm("warehouse:read")` and `requirePerm(<action key>)`. A scoped write gets 403 at the route | Reuses the existing guard; no new middleware. The service scope filter stays as defense in depth |
+| A02 | Revision 2026-11-21: the Cakupan and Level presets, the nearest-level match (BR18), and the BR17 check live in `packages/shared/src/rbac/warehouse-access.ts` | The editor and the Role save use the same rule; same pattern as `purchase-capabilities.ts` |
+| H06 | Revision 2026-11-21: no key, schema, or response shape changes; only access gets stricter | Keys stay as they are (BR16), so no Role migrates |
 
 ## Coverage
 
