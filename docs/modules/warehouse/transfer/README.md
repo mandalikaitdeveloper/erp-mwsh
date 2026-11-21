@@ -1,6 +1,6 @@
 # Warehouse transfer
 
-Status: ready (discovery done 2026-11-21, branch `feature/warehouse-transfer`)
+Status: designed (DESIGN review approved 2026-11-21, branch `feature/warehouse-transfer`)
 Owner modules: backend `apps/api/src/modules/application/warehouse/transfer/`, contract `packages/shared/src/warehouse/transfer/`, frontend `apps/web/src/features/warehouse/transfer/`
 Base path: `/api/app/warehouse/transfer`
 Design: [ui](ui.md), [api](api.md), [data](data.md), [flow](flow.md), [ADR 0009](../../../architecture/0009-in-transit-warehouse.md)
@@ -424,8 +424,8 @@ QA scope: report needed: black box AC1–AC40, white box BR1–BR27.
 Ready: 2026-11-21, user — the Definition of Ready holds (`feature-discovery` step 7). The
 ASSUMPTION rows A1–A12 apply as written.
 
-Next: SA writes the `ui.md` requirements (`feature-design` step 6 part A). The SA hand-off note
-follows it.
+SA hand-off (solo, 2026-11-21): `ui.md` requirements written; self-review part A passed; the
+DESIGN review closed `APPROVED` at `b81105d39` (round 4). No open question for `ARC`.
 
 ## Open questions
 
