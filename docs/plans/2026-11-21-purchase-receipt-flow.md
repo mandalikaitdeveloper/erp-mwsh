@@ -79,8 +79,17 @@ Non-goals: F1 approval without hierarchy (README BR11, separate delivery); suppl
 - QA report: `docs/qa/2026-11-21-purchase-receipt-flow.md`; black box AC1–AC21 except AC16, white box BR1–BR16 except BR11, and AB1–AB5 (AC16 and BR11 belong to the separate F1 delivery)
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (allocated in O3)
+- Base commit: `e85f90f9d` (approval)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
+
+  | Owner | Worktree | Dev database (`.env` `REDIS_DB`) | Test database (`.env.test` `REDIS_DB`) | Command scope |
+  |---|---|---|---|---|
+  | contract (T1) | feature worktree `PO-Tracking` | `flamboyan_prf_contract` (14) | `flamboyan_prf_contract_test` (15) | migrate, `test:migration`, shared gate, typechecks |
+  | be (T4–T7) | `../ERP-FLAMBOYAN-prf-be` | `flamboyan_prf_be` (8) | `flamboyan_prf_be_test` (9) | `bun test --serial` on `src/test/purchase src/test/qc src/test/integration src/test/migration` |
+  | fe (T10–T14) | `../ERP-FLAMBOYAN-prf-fe` | – | – | Vitest only, no database, no Redis |
+  | orchestrator O7 | feature worktree | reuses the contract slot after the contract track settles | – | baseline verify |
+
+  Redis indexes in use elsewhere on this machine (checked 2026-11-21): 0, 1, 4, 6, 7 (other checkouts), 2 (foreign app), 11 (DRP tests flush it), 13 (live queue). Indexes 8 and 9 had `dbsize` 0. API port 3000 and Vite 3001 are not used by any track (no dev server in a track).
 
 ## GitHub
 
@@ -102,3 +111,4 @@ Only when `GitHub tracking: yes`. Filled by `github-tracking` after the approval
 | review-PLAN | r2 | Codex CLI gpt-6-luna high | `882f375c1` | delta | REVISE, 2 medium | [plan r2](../reviews/2026-11-21-purchase-receipt-flow-plan-r2.md); 2 accepted |
 | review-PLAN | r3 | Codex CLI gpt-6-luna high | `c63419da1` | delta | APPROVED, 0 open | [plan r3](../reviews/2026-11-21-purchase-receipt-flow-plan-r3.md) |
 | approval | start bundle | user | `27d76b4ac` | AskUserQuestion | 0 | module docs and plan approved; Execution mode 1; GitHub milestone #27, issues #392–#396 |
+| readiness | O3 | Claude Code opus | `e85f90f9d` | `createdb` ×4, `migrate deploy` ×2 (contract), `prisma generate`, `apps/api build`, `redis-cli dbsize` 0–15 | 0 | Claude 2.1.311 / Orca 1.4.265 sonnet worker row passed 2026-11-20 (same versions, no new probe); Codex 0.169.0 reviewer row passed 2026-11-19; Postgres and Redis reachable; slots above |
