@@ -65,7 +65,7 @@ The route has a read rate limit, as the outlet stock view
 | 422 | `VALIDATION_ERROR` | `item_type` is not a `type` of the Warehouse; a Role save with a Warehouse key whose slug is not an active Warehouse (BR10) | implemented |
 | 422 | `VALIDATION_ERROR` | A Role save with `warehouse:create`, `warehouse:update`, `warehouse:delete`, or `warehouse:restore` and no `warehouse:read` (BR17); the message names the scope rule | implemented (revision 2026-11-21) |
 | 403 | `FORBIDDEN` | A Role save adds a Warehouse key that the actor may not delegate (rbac BR5) | implemented |
-| 429 | `TOO_MANY_REQUESTS` | The stock read limit is passed | implemented |
+| 429 | `RATE_LIMIT_EXCEEDED` | The stock read limit is passed (30 reads in 60 s per account; the code comes from the rate limiter middleware, `rate.limit.ts:163`) | implemented |
 
 ## Contract changes
 

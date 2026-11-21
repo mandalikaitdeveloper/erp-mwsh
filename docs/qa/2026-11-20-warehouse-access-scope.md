@@ -2,8 +2,8 @@
 
 Date: 2026-11-21 · Branch: `feature/warehouse-access-scope` · Plan: [2026-11-20-warehouse-access-scope](../plans/2026-11-20-warehouse-access-scope.md)
 Modules: [warehouse/access-scope](../modules/warehouse/access-scope/README.md), [rbac](../modules/rbac/README.md)
-Head commit: `6b5d89622` (code of the revision; live rerun 2026-11-22) · Team mode: solo · QA holder: Mikael Aditya N
-Result: PASS at `6b5d89622` for the revision of 2026-11-21 (Q4 closed); the first live run at `e8290f2ab` was FAIL (Q4) · Sign-off: pending (user)
+Head commit: `f0e59a7fb` (code of the revision: `6b5d89622`; full live run of every case 2026-11-22) · Team mode: solo · QA holder: Mikael Aditya N
+Result: PASS at `f0e59a7fb` for the revision of 2026-11-21 (Q4 closed); the first live run at `e8290f2ab` was FAIL (Q4) · Sign-off: pending (user)
 
 ## Environment
 
@@ -39,6 +39,37 @@ Live rerun, 2026-11-22 (revision of 2026-11-21, plan T41):
   AC29, and BR18.
 - Tool: the Orca built-in browser in a split pane, `curl` probes, `psql` reads on the clone.
   Screenshots: `/private/tmp/warehouse-access-scope/qa/` (outside the repo).
+
+Full live run of every case, 2026-11-22 (the user asked for all cases in the live browser):
+
+- Same stack as the rerun above, at `f0e59a7fb` (code identical to `6b5d89622`; later commits add docs).
+- Fixtures added to the clone for this run, removed after it: accounts `qa.stockonly` (only
+  `warehouse:stock:read`), `qa.wild` (the literal key `warehouse:read:*`), `qa.rbacall`
+  (`system:role:manage` and `warehouse:read`), and the Role "QA Target Role" (a save target). Two
+  `rm_stocks` rows in the period 2099-01 for BB17, also removed.
+- API cases BB1–BB30 and BB42–BB46: one script with 101 checks, each with an expected status and a
+  database read where the case says "unchanged" (101 PASS, 0 FAIL). BB17 (two decimals, safe range)
+  and AB7 (stale token) ran by hand with `curl` and `psql`.
+- Screen cases BB31–BB41, BB43, BB45, BB47–BB52, and the screen side of BB36: Orca browser, split
+  pane, one login per account.
+
+| Cases | Method | Result | What the run showed |
+|---|---|---|---|
+| BB1–BB5, BB11 | live API | PASS | `qa.all` total = active rows in the database; `qa.sby` 1 row, `qa.view` 2 rows; out of scope 404; no key 403; search, sort, and trash filters keep the scope |
+| BB6 | live API | PASS | All 8 warehouse routes: 401 without a token, 403 for `qa.none` |
+| BB7–BB10, BB42–BB44 | live API | PASS | Master actions: 403 for a scoped token (in scope and out), 200 for `warehouse:read` plus the key; create 403; clean 403 for `qa.sby` and the trashed row stays, 200 for `qa.all` |
+| BB12–BB18 | live API | PASS | Stock body valid against the shared schema; 403 without the stock key, 401 without a token; 404 across scope; FG without HOLD, RM with HOLD; zero rows only with the flag; `12.34` and `0.07` stay exact (total `12.41`); a balance of `9999999999999999.99` fails loudly (500, `toSafeNumber` in the log, no number returned) |
+| BB19–BB21, BB25, BB27–BB30, BB46 | live API | PASS | Missing key 422; wildcard, empty, and malformed slug 422; delegation by `warehouse:read` 200, by one key 403 for another Warehouse and 200 for its own, by a system position 200; scoped + update 422 with the message of BR17 and the Role unchanged; delete while a Role holds the key 409 and names the Role |
+| BB22, BB23 | live API | PASS | Delete without a Role key 200; two parallel deletes: one 200, one 400 "Gudang sudah berada di trash" |
+| BB24, BB26 | live API | PASS | A system position sees every Warehouse and its stock; the literal `warehouse:read:*` token gets an empty list and 404 |
+| BB31–BB33, BB45 | browser | PASS | `qa.sby`: Gudang menu, one card; `grm-prd` by URL redirects to the dashboard without data; Stok section with 161 items; no Tambah, Edit, Hapus, Pulihkan, or Kosongkan Sampah; `qa.view`: two cards, detail without Stok |
+| BB34, BB35 | browser | PASS | FG columns without HOLD; RM columns with HOLD; search, zero toggle, sort, page, and period change update the URL and survive a reload; empty period and no-match texts; tabs FG and RM only for a two-type Warehouse |
+| BB36 | AC13 | boundary | API: more than 30 stock reads in 60 s with one account | 429 `RATE_LIMIT_EXCEEDED` (the code of the rate limiter middleware); the section shows the server message | Requests 1–30 answered 200, request 31 answered 429 `RATE_LIMIT_EXCEEDED`; the section shows "Too many requests" with a retry button | PASS | Live run 2026-11-21 and 2026-11-22; notes Q6, Q13 |
+| BB37, BB47–BB52 | browser | PASS | One checkbox per active Warehouse (10 of 10); level and scope controls; the marks and hints of BR17 and BR18; the BR4 confirm; the saved keys of AC32 |
+| BB38 | browser | PASS | The key of Bali shows "Tidak bisa didelegasikan"; the save answers 403 and the Role stays empty |
+| BB39, BB40 | browser | PASS | Delete of `grm-prd` shows the toast that names "QA Gudang · QA Staff 2 Gudang"; create, edit, delete, and restore each show their toast and match the database |
+| BB41 | browser | PASS | `qa.none`: no Gudang menu; both URLs redirect and show no Warehouse name |
+| AB7 | live API | PASS | After the Role loses its keys, the old token still lists until it expires (at most 900 s); the refreshed token gets 403 on list and detail |
 
 ## Black box
 
@@ -86,7 +117,7 @@ AC6, AC7, AC9, AC23, and AC24: rows BB7, BB8, BB10, BB42, and BB43 ran again on 
 | BB34 | AC13, AC14 | main | Web as `qa.all`: Stok of `gfg-sby` (FG) and `grm-kdn` (RM); change Periode, search, the zero toggle, the page, and a sort column; reload | FG rows without HOLD; RM rows with HOLD; the URL keeps the state; numbers align right | FG: GOOD and REJECT, Good 314.180 and 161 items (2026-11), equal to the database; zero toggle 189 rows; search "HOLY" 11 rows; sort GOOD asc and desc; page 2 of 4 for 2026-10 (76 rows, Good 77.768); the reload keeps every parameter. RM: HOLD column, Good 2.858.092 and 212 items, equal to the database. Tabs FG and RM on `gudang-qc` (`item_type=RM`) | PASS | Live run 2026-11-21; SQL sums on the clone |
 | BB35 | AC13 | state | Web: Stok section empty period, search without a match, a failed request | "Belum ada stok pada periode ini."; "Tidak ada item yang cocok dengan pencarian."; the error `Alert` with retry | Maret 2026: "Belum ada stok pada periode ini."; search "ZZZTIDAKADA": "Tidak ada item yang cocok dengan pencarian."; 429: Alert "Terjadi kesalahan" with "Coba lagi", which reloads the rows after the window. Loading skeleton not captured (fast local server) | PASS | Live run 2026-11-21; notes Q6, Q7 |
 | BB36 | AC13 | boundary | API: more than 30 stock reads in 60 s with one account | 429 `TOO_MANY_REQUESTS`; the section shows the server message | Request 29 onward (after the earlier browser reads) answered 429 `RATE_LIMIT_EXCEEDED`; the section shows "Too many requests" | PASS | Live run 2026-11-21; note Q6 |
-| BB37 | AC16, AC23, AC24 | main | Web as `qa.admin`: the panel "Warehouse — Akses per Gudang"; select one Warehouse, then "Edit gudang"; clear the Warehouse and select "Edit gudang" again | One checkbox per active Warehouse with the note; no `warehouse:read` added in the first case; `warehouse:read` added in the second | 8 checkboxes (the trashed `manukan` absent) with the note; first case saved without `warehouse:read` (toast "Hak akses jabatan diperbarui"); clearing the key asks "Hapus izin yang dibutuhkan" for the 4 dependent keys; second case adds `warehouse:read`; "Batal" left the Role unchanged | PASS | Live run 2026-11-21; database check of the Role keys |
+| BB37 | AC16, AC23, AC24 | main | Web as `qa.admin`: the panel "Gudang" of a Role; choose "Gudang tertentu" | One checkbox per active Warehouse; "Kelola master" disabled; a Role with the legacy set of two scoped keys opens with both checked | 10 checkboxes for 10 active Warehouses in the database; "Kelola master" disabled; QA Staff 2 Gudang opened with Produksi and Pusat SBY checked | PASS | Live run 2026-11-22; the panel "Warehouse — Akses per Gudang" of the first run was replaced by the panel "Gudang" |
 | BB38 | AC26 | permission | Web: `qa.rbac` (only the key of `gfg-sby`) adds the key of Bali to a Role | The key shows "Tidak bisa didelegasikan"; the save is refused by the server | The label shows after the tick; the save answers 403 "Tidak dapat menambahkan hak akses yang tidak Anda miliki: warehouse:read:gfg-bali"; the Role is unchanged | PASS | Live run 2026-11-21; note Q8 |
 | BB39 | AC17 | negative | Web as `qa.all`: "Hapus" on `grm-prd`, whose key the Role "QA Staff 2 Gudang" holds | Error toast with the server message that names the Role; the Warehouse stays | Toast "Gudang masih menjadi akses Jabatan: QA Gudang · QA Staff 2 Gudang. Pindahkan hak akses gudang itu dulu."; `grm-prd` stays active | PASS | Live run 2026-11-21 |
 | BB40 | AC9, AC18 | main | Web as `qa.all`: create "QA Gudang Uji", edit its address, delete it, restore it from Trash | Each action succeeds and shows its toast | Create 201 (`qa-gudang-uji`), update saved, "Gudang dipindah ke trash", "Gudang dipulihkan"; database rows match | PASS | Live run 2026-11-21 |
@@ -157,6 +188,7 @@ Revision 2026-11-21: CODE be r1 `APPROVED` (`docs/reviews/2026-11-21-warehouse-a
 | Q10 | info | Live run | Not from this PR: `gfg-sby` (type FG only) holds 39 RM stock rows (2026-08, 2026-09) that no tab shows | SA | follow-up (data) |
 | Q11 | info | Rerun 2026-11-22 | The 403 of a master action reads "Permission required: warehouse:read" in English. Every `requirePerm` refusal uses this text; the UI hides the buttons, so a user sees it only through the API | BE | follow-up (not from this revision) |
 | Q12 | info | Baseline 2026-11-22 | The fe track ran `test:ui` only for its module folders and missed `src/test/reports/master-trash-tools.test.tsx`, which mocks `usePermissions` without `hasAll` | FE | fixed in `148bf6e4e`; lesson candidate |
+| Q13 | info | Full live run 2026-11-22 | The rate limiter middleware answers 429 with the code `RATE_LIMIT_EXCEEDED` (`apps/api/src/middleware/rate.limit.ts:163`); `TooManyRequestsError` and `apps/api/docs/ERROR_HANDLING.md` use `TOO_MANY_REQUESTS`. Not from this PR. `api.md` of this module now names the code the route returns | BE | follow-up (not from this revision) |
 
 ## Sign-off
 
