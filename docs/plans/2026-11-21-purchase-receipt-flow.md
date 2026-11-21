@@ -79,7 +79,7 @@ Non-goals: F1 approval without hierarchy (README BR11, separate delivery); suppl
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-11-21-purchase-receipt-flow.md`; black box AC1–AC21 except AC16, white box BR1–BR16 except BR11, and AB1–AB5 (AC16 and BR11 belong to the separate F1 delivery)
 - Contract SHA: `46bb8a832`
-- Fork SHA (track worktrees start here): `PENDING`
+- Fork SHA (track worktrees start here): `cb8344277`
 - Base commit: `e85f90f9d` (approval)
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
 
@@ -117,3 +117,4 @@ Only when `GitHub tracking: yes`. Filled by `github-tracking` after the approval
 | contract | T1 phase A fix + phase B | Claude Code sonnet (Orca, `ctx_840c49cbcb68`, `ctx_352c2c0732ee`) | uncommitted | `migrate diff` (orchestrator), `migrate deploy` ×2, `test:migration`, shared gate, api build, parity | api gate 1 | migration with LEGACY backfill, CHECKs, partial uniques applied to the contract slot; shared tests red then green; 2 TS18047 in API tests from the nullable response field → N6 extended, fix dispatch |
 | contract | T1 | Claude Code sonnet (Orca, `ctx_6a939ecf2dfb`) | `62f6965c2` → `46bb8a832` | api gate, turbo typecheck api+web, shared gate, api build, parity, `test:migration`, 2 QC incoming test files | 0 | contract lock; 18 pass in the two test files; orchestrator check: migration checksum `ef667edf…` equals `_prisma_migrations` on both contract databases |
 | self-review ARC | T2 | Claude Code sonnet | `46bb8a832` | backend-code-review checklist | 0 | every data.md invariant in the migration (coverage_rule enforced by the enum type; nullable destinations in T4, N6); every api.md contract in shared; PO item quantities at PO level as `item_quantities` (L034, api.md updated); handover request needs no wire change (destination stays optional, T7 enforces the rule); setup.ts cleanup added to T4 |
+| fan-out | O5 | Claude Code opus | `cb8344277` | `git worktree add` ×2, env copy (be slot 8/9), `bun install` ×2, `migrate deploy` ×2 (be), `prisma generate` ×2, `apps/api build` ×2 | 0 | machine restarted before this step (`/tmp` cleared, nothing lost: records committed); new Orca run `run_a3d654eb481c`; be `ctx_8dfdbfefcdaf` (N6 migration phase A), fe `ctx_5d7d29bc7f09` (T10–T14 to the security checkpoint) |
