@@ -68,6 +68,24 @@ describe("print data per kind (BR22, AC29, AC30)", () => {
         expect(report.kind === "DIFFERENCE_REPORT" && report.resolutions).toEqual([]);
     });
 
+    test("B5-F4: a recorded return or loss opens the berita acara selisih before any receipt, and lists the outcome", async () => {
+        const d = await draft();
+        const t = await transfers.submit(d.slug, act(d.version), maker);
+        const line = t.items![0]!.id;
+        const prep = await transfers.prepare(t.slug, { items: [{ line_id: line, prepared_qty: 35 }], idempotency_key: key() }, preparer);
+        const pending = await transfers.requestSend(t.slug, act(prep.version), preparer);
+        const ready = await transfers.approveSend(t.slug, act(pending.version), approver);
+        const sent = await transfers.send(t.slug, act(ready.version), approver);
+        await expect(transfers.printData(t.slug, { kind: "DIFFERENCE_REPORT" })).rejects.toMatchObject({ statusCode: 409 });
+
+        await transfers.recordResolution(t.slug, { line_id: line, kind: "RETURN", qty: 5, reason: "Salah kirim", expected_version: sent.version, idempotency_key: key() }, receiver);
+
+        const report = await transfers.printData(t.slug, { kind: "DIFFERENCE_REPORT" });
+        expect(ResponseStockTransferPrintDataSchema.safeParse(report).success).toBe(true);
+        expect(report.kind === "DIFFERENCE_REPORT" && report.resolutions).toHaveLength(1);
+        expect(report.kind === "DIFFERENCE_REPORT" && report.resolutions[0]).toMatchObject({ kind: "RETURN", qty: 5, status: "PENDING" });
+    });
+
     test("a fully received transfer with no outcome has no berita acara selisih", async () => {
         const d = await draft();
         const t = await transfers.submit(d.slug, act(d.version), maker);

@@ -125,7 +125,7 @@ const normalToken = () => encryptAccess({ sub: ids["acc:sari"]!, role: "x", perm
 
 function concrete(route: string) {
     const [method, path] = route.split(" ") as [string, string];
-    const url = path.replace(":slug", "po-1").replace(":rm_slug", "rm-1").replace(":id", "00000000-0000-4000-8000-000000000000");
+    const url = path.replace(":slug", "po-1").replace(":rm_slug", "rm-1").replace(":receipt", "00000000-0000-4000-8000-000000000000").replace(":id", "00000000-0000-4000-8000-000000000000");
     return { method, url };
 }
 const call = (route: string, token: string, body: string | undefined = "{}") => {
@@ -191,7 +191,7 @@ describe("an act-as token (BR7, BR8)", () => {
 
     test("an unauthorized call still answers 403 FORBIDDEN first (N4)", async () => {
         const token = await actAsToken("tono"); // holds no key
-        for (const route of ["POST /api/app/purchase/po/:slug/approve", "POST /api/app/qc/handover/:slug/approve-qc", "POST /api/app/qc/handover", ...SETTINGS_ROUTES]) {
+        for (const route of ["POST /api/app/purchase/po/:slug/approve", "POST /api/app/qc/handover/:slug/approve-qc", "POST /api/app/qc/handover", ...SETTINGS_ROUTES, ...TRANSFER_ROUTES]) {
             const res = await call(route, token);
             expect(res.status).toBe(403);
             expect(((await res.json()) as { code: string }).code).toBe("FORBIDDEN");

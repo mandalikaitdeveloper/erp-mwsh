@@ -56,7 +56,8 @@ const ENDPOINTS: Array<[string, string, string | null, unknown]> = [
     ["GET", "/warehouse-options", null, undefined],
     ["GET", "/item-options?source_warehouse=a&entity_type=RM", P.transferWrite, undefined],
     ["GET", "/settings/approval-policy", PERMISSIONS.system.settingsManage, undefined],
-    ["PUT", "/settings/approval-policy", PERMISSIONS.system.settingsManage, { send_approval_enabled: true, receive_approval_enabled: true, reason: "x", expected_revision: 1, idempotency_key: UUID }],
+    // An empty body stops at the 422 of the schema: the permission test never writes a policy or an activity row (B5-F1).
+    ["PUT", "/settings/approval-policy", PERMISSIONS.system.settingsManage, {}],
     ["GET", "/trf-x", null, undefined],
     ["GET", "/trf-x/print?kind=PACKING_LIST", P.transferRead, undefined],
     ["POST", "/", P.transferWrite, {}],

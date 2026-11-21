@@ -49,6 +49,7 @@ describe("approval policy routes (AC28, AC39, BR21)", () => {
 
     test("PUT changes the switches, writes one activity row, and a replay answers 200 with replayed true and no second row", async () => {
         const token = await manager();
+        const logsBefore = await prisma.loggingActivity.count({ where: { email: "staff@test.local", activity: "UPDATE", description: { contains: "Approval transfer stok" } } });
         const body = change();
         const res = await put(token, body);
         expect(res.status).toBe(200);
@@ -58,8 +59,8 @@ describe("approval policy routes (AC28, AC39, BR21)", () => {
         const replay = await put(token, body);
         expect(replay.status).toBe(200);
         expect(((await replay.json()) as { data: { replayed: boolean } }).data.replayed).toBe(true);
-        const logs = await prisma.loggingActivity.findMany({ where: { email: "staff@test.local", activity: "UPDATE", description: { contains: "Approval transfer stok" } } });
-        expect(logs).toHaveLength(1);
+        const logs = await prisma.loggingActivity.findMany({ where: { email: "staff@test.local", activity: "UPDATE", description: { contains: "Approval transfer stok" } }, orderBy: { id: "desc" } });
+        expect(logs).toHaveLength(logsBefore + 1);
         expect(logs[0]?.description).not.toContain("Uji");
     });
 
