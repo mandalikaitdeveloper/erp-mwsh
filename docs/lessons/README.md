@@ -234,3 +234,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L204 | 2026-11-20 | backend | Call mockClear right after spyOn before you count calls; another test file may keep that spy alive. | spyOn, mockClear, logger, warn, serial, flaky, isolation | active |
 | L205 | 2026-11-21 | tooling | Give each worktree its own API port, Vite port, databases, and Redis indexes; never queue browser QA behind another. | port, proxy, vite, worktree, browser, QA, parallel, redis, database | active |
 | L206 | 2026-11-21 | process | Quote the BR text verbatim in every worker spec; never restate it with your own conditions or limits. | spec, worker, BR, quote, restate, orchestrator, condition, limit | active |
+| L207 | 2026-11-21 | docs | When a user answer names where a feature lives, apply it to the module, routes, menu, and permission keys. | placement, module, route, menu, permission, design, answer | active |

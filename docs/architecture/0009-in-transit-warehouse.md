@@ -1,13 +1,13 @@
 # 0009 In-transit stock in a system Warehouse
 
 Status: Proposed (2026-11-21, branch `feature/warehouse-transfer`). Module docs:
-`docs/modules/inventory/transfer/`. Number 0008 is taken by the unmerged branch
+`docs/modules/warehouse/transfer/`. Number 0008 is taken by the unmerged branch
 `feature/warehouse-access-scope` (scoped permission keys).
 
 ## Context
 
 A warehouse transfer has two steps. Send lowers the source stock; receive raises the destination
-stock (`docs/modules/inventory/transfer/README.md`, BR10, BR14). Between the two, the stock is in
+stock (`docs/modules/warehouse/transfer/README.md`, BR10, BR14). Between the two, the stock is in
 transit. The user decided two things on 2026-11-21:
 
 - The stock in transit still counts as stock in the Forecast and the RM Recommendation (BR24).
@@ -48,7 +48,7 @@ stock there during the transfer (Microsoft Learn, "Transfer orders",
 - The ledger guard keeps the total in transit of an item at 0 or above. The line CHECKs keep
   each document within its sent quantity.
 - Cost: every reader of `stock_role` and every list of Warehouses must be checked once
-  (`docs/modules/inventory/transfer/flow.md` → Affected readers and writers). The test reset
+  (`docs/modules/warehouse/transfer/flow.md` → Affected readers and writers). The test reset
   must keep or re-create the system row.
 - A second system role needs the same care as `QC_INCOMING`: a new writer must choose its
   Warehouses by type or by role, never "any Warehouse".

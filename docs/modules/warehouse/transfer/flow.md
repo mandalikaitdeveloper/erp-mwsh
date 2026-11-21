@@ -25,13 +25,13 @@ stateDiagram-v2
 
 | Transition | Who | Guard | Side effects | Status |
 |---|---|---|---|---|
-| create, edit (DRAFT) | `inventory:transfer:write` | BR1–BR4; edit needs `expected_version` | event row; activity log | planned |
-| DRAFT → PENDING_SEND_APPROVAL or PACKING_LIST | `inventory:transfer:write` | at least one line; the send switch is read once and stored on the transfer (BR7, BR21) | event row; activity log | planned |
-| PENDING_SEND_APPROVAL → PACKING_LIST | `inventory:transfer:approve-send` | the actor is not the maker and not the last editor (BR6) | event row; activity log | planned |
-| PENDING_SEND_APPROVAL → DRAFT | `inventory:transfer:approve-send` | reason required; same actor rule | event row; activity log | planned |
-| PACKING_LIST or PREPARED → PREPARED | `inventory:transfer:prepare` | 0 ≤ prepared ≤ requested per line (BR9) | event row; activity log | planned |
-| PREPARED → IN_TRANSIT | `inventory:transfer:send` | prepared total > 0; both Warehouses active with the `STANDARD` role; source stock covers each line (BR10, BR11) | one posting: source −qty, system Warehouse +qty; `sent_qty` set; event row; activity log | planned |
-| any state before IN_TRANSIT → CANCELLED | `inventory:transfer:write` | reason required | event row; activity log; no stock change | planned |
+| create, edit (DRAFT) | `warehouse:transfer:write` | BR1–BR4; edit needs `expected_version` | event row; activity log | planned |
+| DRAFT → PENDING_SEND_APPROVAL or PACKING_LIST | `warehouse:transfer:write` | at least one line; the send switch is read once and stored on the transfer (BR7, BR21) | event row; activity log | planned |
+| PENDING_SEND_APPROVAL → PACKING_LIST | `warehouse:transfer:approve-send` | the actor is not the maker and not the last editor (BR6) | event row; activity log | planned |
+| PENDING_SEND_APPROVAL → DRAFT | `warehouse:transfer:approve-send` | reason required; same actor rule | event row; activity log | planned |
+| PACKING_LIST or PREPARED → PREPARED | `warehouse:transfer:prepare` | 0 ≤ prepared ≤ requested per line (BR9) | event row; activity log | planned |
+| PREPARED → IN_TRANSIT | `warehouse:transfer:send` | prepared total > 0; both Warehouses active with the `STANDARD` role; source stock covers each line (BR10, BR11) | one posting: source −qty, system Warehouse +qty; `sent_qty` set; event row; activity log | planned |
+| any state before IN_TRANSIT → CANCELLED | `warehouse:transfer:write` | reason required | event row; activity log; no stock change | planned |
 | IN_TRANSIT → COMPLETED | system, inside the write that closes the last difference | every line: sent = received + returned + lost, and `pending_qty` = 0 (BR18) | event row | planned |
 
 ## Receipt and difference outcomes (while IN_TRANSIT)
@@ -54,13 +54,13 @@ stateDiagram-v2
 
 | Step | Who | Guard | Stock posting | Status |
 |---|---|---|---|---|
-| Save a receipt check | `inventory:transfer:receive` | no other check waits; 0 ≤ quantity ≤ open difference per line; total > 0 (BR12) | switch off: system Warehouse −qty, destination +qty. Switch on: none; `pending_qty` rises | planned |
-| Approve a receipt check | `inventory:transfer:approve-receive` | the actor did not enter the check (BR13) | system Warehouse −qty, destination +qty; `pending_qty` falls; `received_qty` rises (BR14) | planned |
-| Reject a receipt check | `inventory:transfer:approve-receive` | reason required | none; `pending_qty` falls; a new check can be saved (A5) | planned |
-| Record a return or a loss | `inventory:transfer:receive` | quantity ≤ open difference of the line; reason required | none; `pending_qty` rises | planned |
-| Confirm a return | `inventory:transfer:send` | the source Warehouse is active | system Warehouse −qty, source +qty; `returned_qty` rises (BR16) | planned |
-| Approve a loss | `inventory:transfer:approve-loss` | the actor did not record the loss and did not enter a receipt check of this transfer (BR17) | system Warehouse −qty with the reason; `lost_qty` rises | planned |
-| Reject a loss, cancel a waiting outcome | `inventory:transfer:approve-loss`; `inventory:transfer:receive` | reason required for a reject | none; `pending_qty` falls | planned |
+| Save a receipt check | `warehouse:transfer:receive` | no other check waits; 0 ≤ quantity ≤ open difference per line; total > 0 (BR12) | switch off: system Warehouse −qty, destination +qty. Switch on: none; `pending_qty` rises | planned |
+| Approve a receipt check | `warehouse:transfer:approve-receive` | the actor did not enter the check (BR13) | system Warehouse −qty, destination +qty; `pending_qty` falls; `received_qty` rises (BR14) | planned |
+| Reject a receipt check | `warehouse:transfer:approve-receive` | reason required | none; `pending_qty` falls; a new check can be saved (A5) | planned |
+| Record a return or a loss | `warehouse:transfer:receive` | quantity ≤ open difference of the line; reason required | none; `pending_qty` rises | planned |
+| Confirm a return | `warehouse:transfer:send` | the source Warehouse is active | system Warehouse −qty, source +qty; `returned_qty` rises (BR16) | planned |
+| Approve a loss | `warehouse:transfer:approve-loss` | the actor did not record the loss and did not enter a receipt check of this transfer (BR17) | system Warehouse −qty with the reason; `lost_qty` rises | planned |
+| Reject a loss, cancel a waiting outcome | `warehouse:transfer:approve-loss`; `warehouse:transfer:receive` | reason required for a reject | none; `pending_qty` falls | planned |
 
 Every posting is one call of `postStockEntries` with one `posting_group_id` in the transaction
 of its status write. The posting period is the server business date (A12). Each line keeps its
@@ -103,7 +103,8 @@ sequenceDiagram
 | No BullMQ job | – | Every step is one request with at most 100 lines (A1) | planned |
 | `postStockEntries` (`apps/api/src/lib/stock-ledger.ts:240`) | send, accepted receipt, confirmed return, approved loss | New caller; the function does not change | planned |
 | Document number issuer | create | `StockDocumentSequence` with the type `TRF`. The private issuer of the FG reject service (`inventory/fg/stock/reject/reject.service.ts:124-137`) moves to `apps/api/src/lib/`; the FG reject service calls the shared one | planned |
-| Warehouse archive guard | Warehouse soft delete | `warehouse.service.ts` refuses the archive while an open transfer names the Warehouse (A9). The check is a query on `stock_transfers`, not a service import (A02) | planned |
+| Warehouse archive guard | Warehouse soft delete | `warehouse.service.ts` refuses the archive while an open transfer names the Warehouse (A9). Both are in the `warehouse` module | planned |
+| Reserved slug | Warehouse create | The slug generator skips `transfer` (`warehouse.service.ts:114-120`), because `/warehouse/transfer` is a static path | planned |
 | System Warehouse in other modules | – | See the "Affected readers and writers" table | planned |
 
 ## Affected readers and writers of the system Warehouse
