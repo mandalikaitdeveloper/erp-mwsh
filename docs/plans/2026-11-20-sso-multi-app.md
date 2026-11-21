@@ -199,4 +199,6 @@ Filled by `github-tracking` after the approval.
 | 2026-11-21 | be fix | branch r2 F1 | claude:sonnet (orca, ctx_e4bc128006a5) | succeeded @2e78d1ca5: RED → GREEN (15 pass); 515 pass; gate, parity 0. Merged @14e828994; orchestrator reran integration-client → 76 pass | commit 2e78d1ca5 |
 | 2026-11-21 | review-CODE branch | r3 | codex:gpt-6-luna high | APPROVED @14e828994, 0 open | docs/reviews/2026-11-20-sso-multi-app-code-branch-r3.md |
 | 2026-11-21 | hand-off | T18 | orchestrator | records and CODE branch review closed; next QA (Mikael) | – |
+| 2026-11-21 | qa | T19–T20 | claude:claude-opus-5-5 (QA position, user choice) | black box: 40 BB rows PASS (API live on flamboyan_ssomulti_contract, Orca browser screens, named tests for migration and race cases); white box: 14 WB rows PASS (BR6, BR18, BR19, BR21–BR30); findings Q1, Q2 low open; result PENDING (user black box sign-off) | docs/qa/2026-11-20-sso-multi-app.md |
+| 2026-11-21 | self-review QA | T21 | claude:claude-opus-5-5 | pass: every AC of the README QA scope has a BB row, every BR has a WB row, every finding has a status, no secret in the evidence | docs/qa/2026-11-20-sso-multi-app.md |
 
