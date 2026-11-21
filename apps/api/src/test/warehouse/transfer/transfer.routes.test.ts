@@ -30,6 +30,17 @@ const call = (method: string, path: string, token: string | null, body?: unknown
         headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
+// Writes on an existing transfer need expected_version (D12). callV fills the current version when a flow test leaves it out;
+// the schema tests below use `call` to send the body as it is.
+const SLUG_WRITE = /^\/([^/]+)\/(?:submit|cancel|prepare|request-send|approve|reject|send|receipts\/[^/]+\/(?:approve|reject)|resolutions\/[^/]+\/(?:confirm|approve|reject|cancel))$/;
+const callV = async (method: string, path: string, token: string | null, body?: Record<string, unknown>) => {
+    const slug = SLUG_WRITE.exec(path)?.[1];
+    if (slug && body && !("expected_version" in body)) {
+        const row = await prisma.stockTransfer.findUnique({ where: { slug }, select: { version: true } });
+        if (row) return call(method, path, token, { ...body, expected_version: row.version });
+    }
+    return call(method, path, token, body);
+};
 type Body = { success: boolean; data: Record<string, unknown> & { slug: string; version: number; replayed?: boolean; items: Array<{ id: string }>; receipts: Array<{ id: string }>; resolutions: Array<{ id: string }> }; code?: string };
 const json = async (res: Response) => (await res.json()) as Body;
 const draftBody = (over: Record<string, unknown> = {}) => ({
@@ -147,20 +158,20 @@ describe("draft routes (AC1–AC5, AC26, AB7)", () => {
         const created = await json(await call("POST", "/", system, draftBody()));
         const edited = await json(await call("PUT", `/${created.data.slug}`, system, { expected_version: created.data.version, notes: "Baru", idempotency_key: key() }));
         expect(edited.data).toMatchObject({ notes: "Baru", version: 2 });
-        const submitted = await json(await call("POST", `/${created.data.slug}/submit`, system, { expected_version: 2, idempotency_key: key() }));
+        const submitted = await json(await callV("POST", `/${created.data.slug}/submit`, system, { expected_version: 2, idempotency_key: key() }));
         expect(submitted.data.status).toBe("PACKING_LIST");
-        const cancelled = await call("POST", `/${created.data.slug}/cancel`, system, { reason: "Batal", idempotency_key: key() });
+        const cancelled = await callV("POST", `/${created.data.slug}/cancel`, system, { reason: "Batal", idempotency_key: key() });
         expect(cancelled.status).toBe(200);
-        expect((await call("POST", "/trf-209901-00001/submit", system, { idempotency_key: key() })).status).toBe(404);
-        expect((await call("POST", `/${created.data.slug}/cancel`, system, { idempotency_key: key() })).status).toBe(422);
-        expect((await call("POST", `/${created.data.slug}/submit`, system, { idempotency_key: key() })).status).toBe(409);
+        expect((await call("POST", "/trf-209901-00001/submit", system, { expected_version: 1, idempotency_key: key() })).status).toBe(404);
+        expect((await callV("POST", `/${created.data.slug}/cancel`, system, { idempotency_key: key() })).status).toBe(422);
+        expect((await callV("POST", `/${created.data.slug}/submit`, system, { idempotency_key: key() })).status).toBe(409);
     });
 
     test("every write route logs one activity row with the actor email", async () => {
         const before = await prisma.loggingActivity.count({ where: { email: "superadmin@test.local" } });
         const created = await json(await call("POST", "/", system, draftBody()));
         await call("PUT", `/${created.data.slug}`, system, { expected_version: 1, notes: "n", idempotency_key: key() });
-        await call("POST", `/${created.data.slug}/submit`, system, { idempotency_key: key() });
+        await callV("POST", `/${created.data.slug}/submit`, system, { idempotency_key: key() });
         expect(await prisma.loggingActivity.count({ where: { email: "superadmin@test.local" } })).toBe(before + 3);
     });
 });
@@ -201,28 +212,28 @@ describe("a full flow through the routes (AC8, AC13, AC17, AC22, AC31)", () => {
         const created = await json(await call("POST", "/", maker, draftBody()));
         const slug = created.data.slug;
         const line = created.data.items[0]?.id;
-        await call("POST", `/${slug}/submit`, maker, { idempotency_key: key() });
+        await callV("POST", `/${slug}/submit`, maker, { idempotency_key: key() });
 
-        const requested = await json(await call("POST", `/${slug}/request-send`, maker, { items: [{ line_id: line, prepared_qty: 35 }], idempotency_key: key() }));
+        const requested = await json(await callV("POST", `/${slug}/request-send`, maker, { items: [{ line_id: line, prepared_qty: 35 }], idempotency_key: key() }));
         expect(requested.data.status).toBe("PENDING_SEND_APPROVAL");
-        const self = await call("POST", `/${slug}/approve`, await tokenWith([P.transferApproveSend]), { idempotency_key: key() });
+        const self = await callV("POST", `/${slug}/approve`, await tokenWith([P.transferApproveSend]), { idempotency_key: key() });
         expect(self.status).toBe(409);
         expect((await json(self)).code).toBe("STOCK_TRANSFER_ACTOR_INVALID");
-        const approved = await json(await call("POST", `/${slug}/approve`, system, { idempotency_key: key() }));
+        const approved = await json(await callV("POST", `/${slug}/approve`, system, { idempotency_key: key() }));
         expect(approved.data.status).toBe("READY_TO_SEND");
 
-        const sendKey = key();
-        const sent = await json(await call("POST", `/${slug}/send`, maker, { idempotency_key: sendKey }));
+        const sendBody = { expected_version: approved.data.version, idempotency_key: key() };
+        const sent = await json(await call("POST", `/${slug}/send`, maker, sendBody));
         expect(sent.data.status).toBe("IN_TRANSIT");
-        const again = await call("POST", `/${slug}/send`, maker, { idempotency_key: sendKey });
+        const again = await call("POST", `/${slug}/send`, maker, sendBody);
         expect(again.status).toBe(200);
         expect((await json(again)).data.replayed).toBe(true);
         expect(Number((await prisma.rMStock.findFirstOrThrow({ where: { rm_id: fx.rm.id, location_id: fx.source.id } })).qty)).toBe(65);
 
-        const receipt = await call("POST", `/${slug}/receipts`, maker, { items: [{ line_id: line, qty: 35 }], expected_version: sent.data.version, idempotency_key: key() });
+        const receipt = await callV("POST", `/${slug}/receipts`, maker, { items: [{ line_id: line, qty: 35 }], expected_version: sent.data.version, idempotency_key: key() });
         expect(receipt.status).toBe(201);
         const receiptBody = await json(receipt);
-        const accepted = await json(await call("POST", `/${slug}/receipts/${receiptBody.data.receipts[0]?.id}/approve`, system, { idempotency_key: key() }));
+        const accepted = await json(await callV("POST", `/${slug}/receipts/${receiptBody.data.receipts[0]?.id}/approve`, system, { idempotency_key: key() }));
         expect(accepted.data.status).toBe("COMPLETED");
         const print = await call("GET", `/${slug}/print?kind=RECEIPT_PROOF&receipt=${receiptBody.data.receipts[0]?.id}`, maker);
         expect(print.status).toBe(200);
@@ -242,16 +253,16 @@ describe("a full flow through the routes (AC8, AC13, AC17, AC22, AC31)", () => {
         const created = await json(await call("POST", "/", all, draftBody()));
         const slug = created.data.slug;
         const line = created.data.items[0]?.id;
-        await call("POST", `/${slug}/submit`, all, { idempotency_key: key() });
-        await call("POST", `/${slug}/request-send`, all, { items: [{ line_id: line, prepared_qty: 10 }], idempotency_key: key() });
-        await call("POST", `/${slug}/approve`, system, { idempotency_key: key() });
-        const sent = await json(await call("POST", `/${slug}/send`, all, { idempotency_key: key() }));
-        const loss = await call("POST", `/${slug}/resolutions`, all, { line_id: line, kind: "LOSS", qty: 2, reason: "Rusak", expected_version: sent.data.version, idempotency_key: key() });
+        await callV("POST", `/${slug}/submit`, all, { idempotency_key: key() });
+        await callV("POST", `/${slug}/request-send`, all, { items: [{ line_id: line, prepared_qty: 10 }], idempotency_key: key() });
+        await callV("POST", `/${slug}/approve`, system, { idempotency_key: key() });
+        const sent = await json(await callV("POST", `/${slug}/send`, all, { idempotency_key: key() }));
+        const loss = await callV("POST", `/${slug}/resolutions`, all, { line_id: line, kind: "LOSS", qty: 2, reason: "Rusak", expected_version: sent.data.version, idempotency_key: key() });
         expect(loss.status).toBe(201);
         const lossBody = await json(loss);
-        const decided = await call("POST", `/${slug}/resolutions/${lossBody.data.resolutions[0]?.id}/approve`, system, { idempotency_key: key() });
+        const decided = await callV("POST", `/${slug}/resolutions/${lossBody.data.resolutions[0]?.id}/approve`, system, { idempotency_key: key() });
         expect(decided.status).toBe(200);
-        expect((await call("POST", `/${slug}/resolutions/${UUID}/confirm`, all, { idempotency_key: key() })).status).toBe(404);
+        expect((await callV("POST", `/${slug}/resolutions/${UUID}/confirm`, all, { idempotency_key: key() })).status).toBe(404);
     });
 });
 
@@ -268,5 +279,73 @@ describe("every write route refuses an act-as session (F1)", () => {
 
     test.each(WRITES)("%s %s carries forbidActAs after the permission check", (method, path) => {
         expect(registered().has(`${method} ${template(path)}`)).toBe(true);
+    });
+});
+
+// B1-F1, B2-F1, B2-F2: each route validates its own shape. A write on an existing transfer needs expected_version (D12);
+// a plain action refuses a reason; a reason action needs one; the create needs its fields (api.md).
+describe("per-route request schemas (B2-F1, B2-F2, H02)", () => {
+    const KEY = UUID;
+    const PLAIN = ["submit", "approve", "send", `receipts/${UUID}/approve`, `resolutions/${UUID}/confirm`, `resolutions/${UUID}/approve`, `resolutions/${UUID}/cancel`] as const;
+    const WITH_REASON = ["cancel", "reject", `receipts/${UUID}/reject`, `resolutions/${UUID}/reject`] as const;
+    const OPENERS: Record<string, string> = {
+        submit: P.transferWrite, cancel: P.transferWrite, approve: P.transferApproveSend, reject: P.transferApproveSend, send: P.transferSend,
+        [`receipts/${UUID}/approve`]: P.transferApproveReceive, [`receipts/${UUID}/reject`]: P.transferApproveReceive,
+        [`resolutions/${UUID}/confirm`]: P.transferSend, [`resolutions/${UUID}/approve`]: P.transferApproveLoss,
+        [`resolutions/${UUID}/reject`]: P.transferApproveLoss, [`resolutions/${UUID}/cancel`]: P.transferReceive,
+    };
+    const errorText = async (res: Response) => JSON.stringify(await res.json());
+
+    test.each([...PLAIN, ...WITH_REASON, "prepare", "request-send"])("POST /:slug/%s without expected_version answers 422 naming the field", async (action) => {
+        const token = await tokenWith([action === "prepare" || action === "request-send" ? P.transferPrepare : String(OPENERS[action])]);
+        const body = action === "prepare" ? { items: [{ line_id: UUID, prepared_qty: 1 }], idempotency_key: KEY }
+            : (WITH_REASON as readonly string[]).includes(action) ? { reason: "Alasan", idempotency_key: KEY }
+            : { idempotency_key: KEY };
+        const res = await call("POST", `/trf-x/${action}`, token, body);
+        expect(res.status).toBe(422);
+        expect(await errorText(res)).toContain("expected_version");
+    });
+
+    test.each(PLAIN)("POST /:slug/%s refuses a reason in the body", async (action) => {
+        const res = await call("POST", `/trf-x/${action}`, await tokenWith([String(OPENERS[action])]), { expected_version: 1, reason: "Tidak boleh", idempotency_key: KEY });
+        expect(res.status).toBe(422);
+    });
+
+    test.each(WITH_REASON)("POST /:slug/%s without a reason answers 422 with the field", async (action) => {
+        const res = await call("POST", `/trf-x/${action}`, await tokenWith([String(OPENERS[action])]), { expected_version: 1, idempotency_key: KEY });
+        expect(res.status).toBe(422);
+        expect(await errorText(res)).toContain("reason");
+    });
+
+    test("prepare needs items, and request-send takes items or none", async () => {
+        const token = await tokenWith([P.transferPrepare]);
+        const noItems = await call("POST", "/trf-x/prepare", token, { expected_version: 1, idempotency_key: KEY });
+        expect(noItems.status).toBe(422);
+        expect(await errorText(noItems)).toContain("items");
+        const send = await call("POST", "/trf-x/request-send", token, { expected_version: 1, idempotency_key: KEY });
+        expect(send.status).toBe(404); // the schema passes; the unknown slug is the answer
+    });
+
+    test("POST / names every missing field and refuses expected_version", async () => {
+        const token = await tokenWith([P.transferWrite]);
+        const empty = await call("POST", "/", token, { idempotency_key: KEY });
+        expect(empty.status).toBe(422);
+        const text = await errorText(empty);
+        for (const field of ["entity_type", "source_warehouse_slug", "destination_warehouse_slug", "items"]) expect(text).toContain(field);
+        expect((await call("POST", "/", token, draftBody({ expected_version: 1 }))).status).toBe(422);
+    });
+
+    test("PUT /:slug needs expected_version and names it", async () => {
+        const res = await call("PUT", "/trf-x", await tokenWith([P.transferWrite]), { notes: "x", idempotency_key: KEY });
+        expect(res.status).toBe(422);
+        expect(await errorText(res)).toContain("expected_version");
+    });
+
+    test("a stale expected_version through the route answers 409 STALE_VERSION and the right one succeeds", async () => {
+        const created = await json(await call("POST", "/", system, draftBody()));
+        const stale = await call("POST", `/${created.data.slug}/submit`, system, { expected_version: created.data.version + 5, idempotency_key: key() });
+        expect(stale.status).toBe(409);
+        expect((await json(stale)).code).toBe("STALE_VERSION");
+        expect((await call("POST", `/${created.data.slug}/submit`, system, { expected_version: created.data.version, idempotency_key: key() })).status).toBe(200);
     });
 });

@@ -172,8 +172,10 @@ export async function lockTransfer(tx: TransferClient, slug: string): Promise<Lo
     return row;
 }
 
+/** D12: every write on an existing transfer names the version it read. A missing version is a 422, a stale one a 409. */
 export function assertVersion(locked: Pick<LockedTransfer, "version">, expected: number | undefined): void {
-    if (expected !== undefined && expected !== locked.version) throw staleVersion();
+    if (expected === undefined) throw new ValidationError("Versi dokumen wajib diisi");
+    if (expected !== locked.version) throw staleVersion();
 }
 
 export type WarehouseCheck = { id: string; slug: string; name: string; type: WarehouseType[]; stock_role: WarehouseStockRole; deleted_at: Date | null };

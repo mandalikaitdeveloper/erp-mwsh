@@ -7,7 +7,7 @@ import * as fgImport from "../../../modules/application/inventory/fg/stock/impor
 import { loadOpeningFgStock, loadOperationalRmStock } from "../../../modules/application/forecast/internal/forecast.stock.shared.js";
 import { bufferedNeedProduceSql } from "../../../modules/application/forecast/rm/internal/rm-planning.scope.shared.js";
 import { Prisma } from "@prisma/client";
-import * as transfers from "../../../modules/application/warehouse/transfer/transfer.service.js";
+import { transfers } from "../../fixtures/transfer-api.js";
 import { serverPeriod } from "../../../modules/application/warehouse/transfer/internal/transfer.shared.js";
 import prisma from "../../../config/prisma.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";

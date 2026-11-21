@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
-import * as transfers from "../../../modules/application/warehouse/transfer/transfer.service.js";
+import { transfers, rawTransfers } from "../../fixtures/transfer-api.js";
 import { changePolicy } from "../../../modules/application/warehouse/transfer/policy/policy.service.js";
 import type { ResponseStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
@@ -902,4 +902,41 @@ describe("the decider rule covers a LOSS only (B1-F2, data.md → Data rules, BR
             .rejects.toThrow(/stock_transfer_resolutions_decider_check/);
         expect((await resolutionOf(t.slug)).status).toBe("PENDING");
     });
+});
+
+describe("expected_version is required on every write to an existing transfer (B1-F1, B2-F1, D12)", () => {
+    type VersionCase = { name: string; setup: () => Promise<{ slug: string; version: number; call: (version: number | undefined) => Promise<unknown> }> };
+    const withKey = <T extends object>(body: T, version: number | undefined) => ({ ...body, ...(version !== undefined && { expected_version: version }), idempotency_key: key() });
+
+    const cases: VersionCase[] = [
+        { name: "submit", setup: async () => { const d = await transfers.create({ entity_type: "RM", source_warehouse_slug: fx.source.slug, destination_warehouse_slug: fx.destination.slug, items: [{ item_slug: fx.rm.slug, stock_condition: "GOOD", qty: 5 }], idempotency_key: key() }, U.maker); return { slug: d.slug, version: d.version, call: (v) => rawTransfers.submit(d.slug, withKey({}, v), U.maker) }; } },
+        { name: "cancel", setup: async () => { const t = await packing(); return { slug: t.slug, version: t.version, call: (v) => rawTransfers.cancel(t.slug, withKey({ reason: "Batal" }, v), U.maker) }; } },
+        { name: "prepare", setup: async () => { const t = await packing({ stock: 100 }); return { slug: t.slug, version: t.version, call: (v) => rawTransfers.prepare(t.slug, withKey({ items: [{ line_id: lineIds(t)[0]!, prepared_qty: 5 }] }, v), U.preparer) }; } },
+        { name: "request-send", setup: async () => { const t = await prepared(); return { slug: t.slug, version: t.version, call: (v) => rawTransfers.requestSend(t.slug, withKey({}, v), U.preparer) }; } },
+        { name: "approve send", setup: async () => { const t = await prepared(); const p = await transfers.requestSend(t.slug, act(), U.preparer); return { slug: t.slug, version: p.version, call: (v) => rawTransfers.approveSend(t.slug, withKey({}, v), U.approver) }; } },
+        { name: "reject send", setup: async () => { const t = await prepared(); const p = await transfers.requestSend(t.slug, act(), U.preparer); return { slug: t.slug, version: p.version, call: (v) => rawTransfers.rejectSend(t.slug, withKey({ reason: "Salah" }, v), U.approver) }; } },
+        { name: "send", setup: async () => { const t = await readyToSend(); return { slug: t.slug, version: t.version, call: (v) => rawTransfers.send(t.slug, withKey({}, v), U.sender) }; } },
+        { name: "save receipt", setup: async () => { const t = await inTransit(); return { slug: t.slug, version: t.version, call: (v) => rawTransfers.saveReceipt(t.slug, { items: [{ line_id: lineIds(t)[0]!, qty: 5 }], ...(v !== undefined && { expected_version: v }), idempotency_key: key() } as never, U.receiver) }; } },
+        { name: "approve receipt", setup: async () => { const t = await inTransit(); const s = await receipt(t.slug, t.version, [[lineIds(t)[0]!, 30]]); const id = (await pendingReceiptOf(t.slug)).id; return { slug: t.slug, version: s.version, call: (v) => rawTransfers.approveReceipt(t.slug, id, withKey({}, v), U.approver) }; } },
+        { name: "reject receipt", setup: async () => { const t = await inTransit(); const s = await receipt(t.slug, t.version, [[lineIds(t)[0]!, 30]]); const id = (await pendingReceiptOf(t.slug)).id; return { slug: t.slug, version: s.version, call: (v) => rawTransfers.rejectReceipt(t.slug, id, withKey({ reason: "Salah" }, v), U.approver) }; } },
+        { name: "record outcome", setup: async () => { const t = await inTransit(); return { slug: t.slug, version: t.version, call: (v) => rawTransfers.recordResolution(t.slug, { line_id: lineIds(t)[0]!, kind: "LOSS", qty: 1, reason: "Rusak", ...(v !== undefined && { expected_version: v }), idempotency_key: key() } as never, U.receiver) }; } },
+        { name: "confirm return", setup: async () => { const t = await inTransit(); const r = await resolve(t.slug, t.version, lineIds(t)[0]!, "RETURN", 2); const id = (await resolutionOf(t.slug)).id; return { slug: t.slug, version: r.version, call: (v) => rawTransfers.confirmReturn(t.slug, id, withKey({}, v), U.sender) }; } },
+        { name: "approve loss", setup: async () => { const t = await inTransit(); const r = await resolve(t.slug, t.version, lineIds(t)[0]!, "LOSS", 2); const id = (await resolutionOf(t.slug)).id; return { slug: t.slug, version: r.version, call: (v) => rawTransfers.approveLoss(t.slug, id, withKey({}, v), U.lossApprover) }; } },
+        { name: "reject loss", setup: async () => { const t = await inTransit(); const r = await resolve(t.slug, t.version, lineIds(t)[0]!, "LOSS", 2); const id = (await resolutionOf(t.slug)).id; return { slug: t.slug, version: r.version, call: (v) => rawTransfers.rejectLoss(t.slug, id, withKey({ reason: "Salah" }, v), U.lossApprover) }; } },
+        { name: "cancel outcome", setup: async () => { const t = await inTransit(); const r = await resolve(t.slug, t.version, lineIds(t)[0]!, "RETURN", 2); const id = (await resolutionOf(t.slug)).id; return { slug: t.slug, version: r.version, call: (v) => rawTransfers.cancelResolution(t.slug, id, withKey({}, v), U.receiver) }; } },
+    ];
+
+    for (const c of cases) {
+        test(`${c.name}: a missing version is 422, a wrong one is 409 STALE_VERSION, and nothing changes`, async () => {
+            const { slug, version, call } = await c.setup();
+            const before = { version: await versionOf(slug), events: await prisma.stockTransferEvent.count({ where: { transfer: { slug } } }) };
+            expect(before.version).toBe(version);
+
+            await expect(call(undefined)).rejects.toMatchObject({ statusCode: 422 });
+            await expect(call(version + 9)).rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
+
+            expect(await versionOf(slug)).toBe(before.version);
+            expect(await prisma.stockTransferEvent.count({ where: { transfer: { slug } } })).toBe(before.events);
+        });
+    }
 });

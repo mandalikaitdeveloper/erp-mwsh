@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
-import * as transferService from "../../../modules/application/warehouse/transfer/transfer.service.js";
+import { transfers as transferService, rawTransfers } from "../../fixtures/transfer-api.js";
 import { ResponseStockTransferListSchema, ResponseStockTransferSchema, type RequestStockTransferDTO } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { holdLock, holdWarehouseLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { MAKER, OTHER, cleanupTransferFixtures, seedFgStock, seedRmStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
