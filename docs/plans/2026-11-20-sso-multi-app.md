@@ -215,4 +215,4 @@ Filled by `github-tracking` after the approval.
 | 2026-11-21 | merge + checks | QA Q1, Q2 | orchestrator | merged @64780204f; integration-client.sso 17 pass; sso-settings-dialog 11 pass; API gate 0 error; web check 0 error; greps no hit (1365 lines) | – |
 | 2026-11-21 | review-CODE | Q1/Q2 delta | codex:gpt-6-luna high | APPROVED @64780204f, 0 open | docs/reviews/2026-11-20-sso-multi-app-code-q1q2.md |
 | 2026-11-21 | qa | retest Q1, Q2 | claude:claude-opus-5-5 | BB41 PASS (live API 422 with the ui.md text); BB42 PASS by unit test, browser blocked by the PO-Tracking worktree on [::1]:3000 and :3001 (L205 evidence added); QA Result PASS, user black box sign-off 2026-11-21 | docs/qa/2026-11-20-sso-multi-app.md |
-
+| 2026-11-21 | finish | O8 | orchestrator | pushed feature/sso-multi-app at b6d6a98ff; draft PR #390 (Closes #382–#386, milestone #25); readiness Ready for PR; CI not run on a draft (billing block since 2026-11-11) | https://github.com/mandalikaitdeveloper/erp-mwsh/pull/390 |
