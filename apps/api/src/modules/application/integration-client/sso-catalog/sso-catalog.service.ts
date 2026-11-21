@@ -12,8 +12,6 @@ const NOT_FOUND = "Client SSO tidak ditemukan";
 
 /** BR25, S22: the most rows one client stores (active keys plus retired keys that a Jabatan still holds). */
 export const MAX_STORED_SSO_CATALOG_ROWS = 1000;
-/** BR25: the most held retired keys that a refusal lists by name; the rest is a count. */
-const MAX_LISTED_HELD_KEYS = 50;
 
 type CatalogFields = { description: string; group: string; level: SsoCatalogLevelDTO; depends_on: string[] };
 type CatalogEntry = CatalogFields & { key: string };
@@ -120,15 +118,12 @@ async function diffOf(db: Prisma.TransactionClient | typeof prisma, stored: Stor
 function assertStoredCatalogCap(diff: Diff, manifest: SsoCatalogManifestDTO): void {
     const rowCount = manifest.permissions.length + diff.heldAbsent.length;
     if (rowCount <= MAX_STORED_SSO_CATALOG_ROWS) return;
-    const listed = diff.heldAbsent.slice(0, MAX_LISTED_HELD_KEYS);
     const details: Array<{ key: string | null; path: string[]; message: string }> = [{
         key: null, path: ["permissions"],
         message: `Katalog tersimpan maksimal ${MAX_STORED_SSO_CATALOG_ROWS} baris; hasil file ini ${rowCount} baris. Kurangi key baru atau lepas key lama dari Jabatan`,
     }];
-    for (const key of listed) details.push({ key, path: ["permissions"], message: "Key lama masih dipegang Jabatan dan tetap tersimpan" });
-    if (diff.heldAbsent.length > listed.length) {
-        details.push({ key: null, path: ["permissions"], message: `${listed.length} dari ${diff.heldAbsent.length} key lama yang dipegang Jabatan disebut di sini` });
-    }
+    // Every held retired key is listed; the 1000-row cap bounds the list.
+    for (const key of diff.heldAbsent) details.push({ key, path: ["permissions"], message: "Key lama masih dipegang Jabatan dan tetap tersimpan" });
     throw catalogTooLarge(details);
 }
 
