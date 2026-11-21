@@ -150,7 +150,7 @@ Filled by `github-tracking` after the approval.
 | 2026-11-20 | review-DESIGN | r1 | codex:gpt-6-luna high | REVISE @f650ce5ab, 1 high + 3 medium | docs/reviews/2026-11-20-sso-multi-app-design-r1.md |
 | 2026-11-20 | review-DESIGN | r2 | codex:gpt-6-luna high | REVISE @22cf33dd9, 1 high (outside delta) | docs/reviews/2026-11-20-sso-multi-app-design-r2.md |
 | 2026-11-20 | review-DESIGN | r3 | codex:gpt-6-luna high | APPROVED @755b946bd, 0 open | docs/reviews/2026-11-20-sso-multi-app-design-r3.md |
-| 2026-11-20 | self-review ARC | T2 | claude:claude-opus-5-5 | pass: BR6, BR18, BR21–BR30 and AC9b, AC25, AC36, AC37–AC55 each map to T1, T4–T9, T12–T14, or T19; the 3 catalog endpoints have consumers (`ui.md` part "Katalog izin aplikasi", Upload dialog); registry consumers grepped (L200) | this plan |
+| 2026-11-20 | self-review ARC | T2 | claude:claude-opus-5-5 | pass: BR6, BR18, BR21–BR30 and AC9b, AC25, AC36, AC37–AC55 each map to T1, T4–T9, T12–T14, or T19; the 3 catalog endpoints have consumers (`ui.md` part "Katalog izin aplikasi", Upload dialog); registry consumers grepped (L200) | this plan at 361fa2f4b (PLAN review APPROVED at 5739f452e) |
 | 2026-11-20 | review-PLAN | r1 | codex:gpt-6-luna high | REVISE @361fa2f4b, 3 medium | docs/reviews/2026-11-20-sso-multi-app-plan-r1.md |
 | 2026-11-20 | review-PLAN | r2 | codex:gpt-6-luna high | APPROVED @5739f452e, 0 open | docs/reviews/2026-11-20-sso-multi-app-plan-r2.md |
 | 2026-11-20 | start bundle | – | user | approved: module docs at 755b946bd + plan at 9a8f3a404; mode 1 | this plan |
@@ -161,6 +161,7 @@ Filled by `github-tracking` after the approval.
 | 2026-11-20 | launch | T12–T14, T15 | claude:sonnet (orca, ctx_ae0f2c9a3d77, worktree ERP-FLAMBOYAN-ssomulti-fe) | running | /tmp/sso-multi-app/spec-fe.txt |
 | 2026-11-20 | fe | T12–T14 | claude:sonnet (orca, ctx_ae0f2c9a3d77) | succeeded @727952846 (T12 6973e4d5a, T13 d1b9add61, T14 727952846): web gate, test:ui, parity, verify-greps 0; orchestrator reran `test:logic src/test/rbac src/test/integration-client` → 206 pass; tests assert behavior (no `typeof`-only), rbac tests read no static `drp:`/`sso:` key; transcript scan clean | commits |
 | 2026-11-20 | security | T15 | claude:sonnet | PASS @e81a71553, 0 findings | docs/reviews/2026-11-20-sso-multi-app-fe-security.md (fe branch) |
+| 2026-11-20 | self-review FE | T15 | claude:sonnet | pass: frontend-security-review checklist, 5 entry points, OWASP coverage, 0 findings; web gate, test:ui, greps green | docs/reviews/2026-11-20-sso-multi-app-fe-security.md at e81a71553 (fe branch; ledger row added 2026-11-21 after QA final review r1 F1) |
 | 2026-11-20 | launch | review-CODE fe r1 | codex:gpt-6-luna high (cli read-only, 2 slices) | running @e81a71553 | /tmp/sso-multi-app/code-fe-{A,B}-r1.spec |
 | 2026-11-20 | review-CODE fe | r1 | codex:gpt-6-luna high | APPROVED @e81a71553 (slices A and B), 0 open | docs/reviews/2026-11-20-sso-multi-app-code-fe-r1.md |
 | 2026-11-20 | hand-off | T16 | orchestrator | fe track settled; merge in O7 | – |
@@ -168,7 +169,7 @@ Filled by `github-tracking` after the approval.
 | 2026-11-20 | security | T10 | claude:sonnet | OPEN @806bd37cf: 5 should-fix. F1 accepted (fix in continuation); F2 rejected (BR14 design, outbox J02 out of scope); F3 accepted → T9 (shared schema refuses control characters in description and group, N9); F4, F5 accepted as low risk, no change | docs/reviews/2026-11-20-sso-multi-app-be-security.md (be branch) |
 | 2026-11-20 | launch | be continuation | claude:sonnet (orca, ctx_d6c87253bc38) | running | /tmp/sso-multi-app/spec-be-cont.txt |
 | 2026-11-20 | be | continuation | claude:sonnet (orca, ctx_d6c87253bc38) | succeeded @f2985e193 (fix 7de70f613: preview on one RepeatableRead snapshot, race test RED → GREEN; evidence f2985e193 Status PASS); API gate 0; 508 tests pass; parity 0. Orchestrator reran sso-catalog race + service + token tests → 51 pass; transcript scan clean | commits |
-| 2026-11-20 | self-review BE | T10 | claude:sonnet | pass: security checklist, AB11–AB17 mapped to tests, F1 fixed, F2 rejected, F3 → T9, F4 F5 low | docs/reviews/2026-11-20-sso-multi-app-be-security.md (be branch) |
+| 2026-11-20 | self-review BE | T10 | claude:sonnet | pass: security checklist, AB11–AB17 mapped to tests, F1 fixed, F2 rejected, F3 → T9, F4 F5 low | docs/reviews/2026-11-20-sso-multi-app-be-security.md at f2985e193 (be branch; F4 line updated at 51483d31a, Q36 line at c03641e27) |
 | 2026-11-20 | launch | review-CODE be r1 | codex:gpt-6-luna high (cli read-only, 3 slices) | running @f2985e193 | /tmp/sso-multi-app/code-be-{A,B,C}-r1.spec |
 | 2026-11-20 | review-CODE be | r1 | codex:gpt-6-luna high | REVISE @f2985e193: A APPROVED, B APPROVED, C 1 medium (F1 S22 no hard take) | docs/reviews/2026-11-20-sso-multi-app-code-be-r1.md |
 | 2026-11-20 | launch | be fix CODE r1 F1 | claude:sonnet (orca, ctx_96a81cc71e37) | running | /tmp/sso-multi-app/spec-be-fix1.txt |
@@ -200,5 +201,5 @@ Filled by `github-tracking` after the approval.
 | 2026-11-21 | review-CODE branch | r3 | codex:gpt-6-luna high | APPROVED @14e828994, 0 open | docs/reviews/2026-11-20-sso-multi-app-code-branch-r3.md |
 | 2026-11-21 | hand-off | T18 | orchestrator | records and CODE branch review closed; next QA (Mikael) | – |
 | 2026-11-21 | qa | T19–T20 | claude:claude-opus-5-5 (QA position, user choice) | black box: 40 BB rows PASS (API live on flamboyan_ssomulti_contract, Orca browser screens, named tests for migration and race cases); white box: 14 WB rows PASS (BR6, BR18, BR19, BR21–BR30); findings Q1, Q2 low open; result PENDING (user black box sign-off) | docs/qa/2026-11-20-sso-multi-app.md |
-| 2026-11-21 | self-review QA | T21 | claude:claude-opus-5-5 | pass: every AC of the README QA scope has a BB row, every BR has a WB row, every finding has a status, no secret in the evidence | docs/qa/2026-11-20-sso-multi-app.md |
-
+| 2026-11-21 | self-review QA | T21 | claude:claude-opus-5-5 | pass: every AC of the README QA scope has a BB row, every BR has a WB row, every finding has a status, no secret in the evidence | docs/qa/2026-11-20-sso-multi-app.md at a66c4e2cf |
+| 2026-11-21 | review-QA final | r1 | codex:gpt-6-luna high | REVISE @a66c4e2cf, 1 medium (ledger self-review rows) | docs/reviews/2026-11-20-sso-multi-app-qa-final-r1.md |
