@@ -10,7 +10,7 @@ const line = (overrides: Record<string, unknown> = {}) => ({
     manual_reason: "Sisa stok gudang kurang", override_reason: "", ...overrides,
 });
 const form = (item: ReturnType<typeof line>) => ({
-    supplier_slug: "sup", destination_warehouse_slug: "wh", po_date: "2026-11-02",
+    supplier_slug: "sup", po_date: "2026-11-02",
     currency: "IDR" as const, supplier_currency: "IDR" as const, items: [item],
 });
 const overrideIssue = (item: ReturnType<typeof line>) =>

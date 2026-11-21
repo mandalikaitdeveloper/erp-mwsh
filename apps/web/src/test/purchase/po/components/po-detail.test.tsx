@@ -711,9 +711,9 @@ describe("PurchaseOrderDetail hand-offs", () => {
 
     test("AC27: a draft names its unmet publication requirements, each linking to its wizard step", () => {
         grantDraft();
-        render(<PurchaseOrderDetail po={{ ...draftPo, completeness_missing: ["destination_warehouse", "payment_terms"] }} />, { wrapper });
+        render(<PurchaseOrderDetail po={{ ...draftPo, completeness_missing: ["expected_delivery_date", "payment_terms"] }} />, { wrapper });
         const region = screen.getByRole("region", { name: "Yang perlu dilengkapi sebelum terbit" });
-        expect(within(region).getByText("Gudang tujuan wajib dipilih")).toBeDefined();
+        expect(within(region).getByText("Tanggal kirim wajib diisi")).toBeDefined();
         expect(within(region).getByText("Termin pembayaran wajib diisi")).toBeDefined();
         expect([...region.querySelectorAll("[data-to]")].map((link) => link.getAttribute("data-to"))).toEqual(["/purchase/po/$slug/edit", "/purchase/po/$slug/edit"]);
     });
@@ -723,9 +723,9 @@ describe("PurchaseOrderDetail hand-offs", () => {
         const { rerender } = render(<PurchaseOrderDetail po={{ ...draftPo, completeness_missing: [] }} />, { wrapper });
         expect(screen.queryByRole("region", { name: "Yang perlu dilengkapi sebelum terbit" })).toBeNull();
         heldPermissions.delete("purchase:po:local:write");
-        rerender(<PurchaseOrderDetail po={{ ...draftPo, completeness_missing: ["destination_warehouse"] }} />);
+        rerender(<PurchaseOrderDetail po={{ ...draftPo, completeness_missing: ["expected_delivery_date"] }} />);
         const region = screen.getByRole("region", { name: "Yang perlu dilengkapi sebelum terbit" });
-        expect(within(region).getByText("Gudang tujuan wajib dipilih")).toBeDefined();
+        expect(within(region).getByText("Tanggal kirim wajib diisi")).toBeDefined();
         expect(region.querySelector("[data-to]")).toBeNull();
     });
 

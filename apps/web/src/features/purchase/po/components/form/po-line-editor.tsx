@@ -15,7 +15,7 @@ import type { PurchaseOrderFormValues } from "./po.form.schema";
 import { cn, formatQuantity } from "@/lib/utils";
 import { PoCorrectionChip, usePendingCorrection } from "./po-correction-chip";
 import { lineReasonKind } from "./po-line-reason";
-import { lineMasterPrice, linkCurrencyMismatch } from "./po-editor-defaults";
+import { defaultLine, lineMasterPrice, linkCurrencyMismatch } from "./po-editor-defaults";
 
 export function PoLineEditor({
     index,
@@ -117,14 +117,17 @@ export function PoLineEditor({
     }, [index, masterPrice, setValue]);
     useEffect(() => {
         const preserveInitialEditSnapshot = isEditing && !rmWasChangedRef.current;
-        if (preserveInitialEditSnapshot || !supplierSlug || !selectedRm || formState.dirtyFields.items?.[index]?.unit_price) return;
+        // React Hook Form marks every field of an appended row dirty (no default at that index), so `dirty` alone cannot tell a typed
+        // price from the placeholder of `defaultLine()`. Only a dirty price that differs from the placeholder is the user's (F4, BR10).
+        const priceEditedByUser = formState.dirtyFields.items?.[index]?.unit_price === true && getValues(`items.${index}.unit_price`) !== defaultLine().unit_price;
+        if (preserveInitialEditSnapshot || !supplierSlug || !selectedRm || priceEditedByUser) return;
         if (masterPrice === null) return;
 
         const priceKey = `${supplierSlug}:${selectedRm.slug}:${currency}`;
         if (appliedMasterPriceRef.current === priceKey) return;
         appliedMasterPriceRef.current = priceKey;
         setValue(`items.${index}.unit_price`, masterPrice, { shouldDirty: false });
-    }, [currency, formState.dirtyFields, index, isEditing, masterPrice, selectedRm, setValue, supplierSlug]);
+    }, [currency, formState.dirtyFields, getValues, index, isEditing, masterPrice, selectedRm, setValue, supplierSlug]);
     useEffect(() => {
         const selected = rms.find((item) => item.slug === rm);
         if (selected && !supplierTransitioning && supplierSlug) {

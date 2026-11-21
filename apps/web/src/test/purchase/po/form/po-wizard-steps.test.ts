@@ -23,7 +23,7 @@ describe("wizard steps (DS-F05)", () => {
 
     test.each([
         ["supplier_slug", "supplier"], ["currency", "supplier"], ["po_date", "supplier"], ["expected_delivery_date", "supplier"],
-        ["destination_warehouse_slug", "supplier"], ["exchange_rate", "supplier"], ["exchange_rate_date", "supplier"],
+        ["exchange_rate", "supplier"], ["exchange_rate_date", "supplier"],
         ["items", "material"], ["items.0.ordered_qty", "material"], ["items.2.rm_slug", "material"],
         ["charges", "charges"], ["charges.1.label", "charges"], ["payment_terms", "charges"], ["payment_terms.0.due_date", "charges"],
         ["notes", "charges"], ["no_additional_charges", "charges"], ["vat_exempt", "charges"],
@@ -33,10 +33,11 @@ describe("wizard steps (DS-F05)", () => {
     });
 
     test.each([
-        ["supplier", "supplier"], ["destination_warehouse", "supplier"], ["expected_delivery_date", "supplier"], ["exchange_rate", "supplier"],
+        ["supplier", "supplier"], ["expected_delivery_date", "supplier"], ["exchange_rate", "supplier"],
         ["items", "material"], ["items[poi-1].manual_reason", "material"], ["items[poi-1].override_reason", "material"],
         ["payment_terms", "charges"], ["charges", "charges"], ["vat", "charges"],
-        ["a_key_the_web_does_not_know", "summary"],
+        // A key of the removed destination gate (BR7) is unknown now: the summary lists every issue.
+        ["destination_warehouse", "summary"], ["a_key_the_web_does_not_know", "summary"],
     ] as const)("server completeness key %s opens the %s step (AC27)", (key, step) => {
         expect(wizardStepForIncompleteKey(key)).toBe(step);
     });
@@ -53,13 +54,13 @@ import { serverGapsStillOpen } from "@/features/purchase/po/components/form/po-w
 import type { PurchaseOrderFormValues } from "@/features/purchase/po/components/form/po.form.schema";
 
 describe("serverGapsStillOpen: the last saved gaps that the current form still has", () => {
-    const form = (over: Partial<PurchaseOrderFormValues>) => ({ supplier_slug: "sup-a", destination_warehouse_slug: "", items: [], charges: [], payment_terms: [], ...over }) as PurchaseOrderFormValues;
+    const form = (over: Partial<PurchaseOrderFormValues>) => ({ supplier_slug: "sup-a", items: [], charges: [], payment_terms: [], ...over }) as PurchaseOrderFormValues;
 
     test("a gap that the form now answers is dropped; one it does not answer stays", () => {
-        const keys = ["destination_warehouse", "expected_delivery_date", "payment_terms", "charges", "vat", "supplier"];
-        expect(serverGapsStillOpen(keys, form({ destination_warehouse_slug: "wh-1", expected_delivery_date: "2026-12-01", payment_terms: [{ percent_of_total: "100", due_date: "2026-12-15" }], no_additional_charges: true, vat_exempt: true })))
+        const keys = ["expected_delivery_date", "payment_terms", "charges", "vat", "supplier"];
+        expect(serverGapsStillOpen(keys, form({ expected_delivery_date: "2026-12-01", payment_terms: [{ percent_of_total: "100", due_date: "2026-12-15" }], no_additional_charges: true, vat_exempt: true })))
             .toEqual([]);
-        expect(serverGapsStillOpen(keys, form({}))).toEqual(["destination_warehouse", "expected_delivery_date", "payment_terms", "charges", "vat"]);
+        expect(serverGapsStillOpen(keys, form({}))).toEqual(["expected_delivery_date", "payment_terms", "charges", "vat"]);
     });
 
     test("a key the form cannot answer by itself stays until the server answers", () => {

@@ -3,7 +3,7 @@ import { PurchaseOrderFormSchema } from "@/features/purchase/po/components/form/
 import { cutAllocationsToOrdered, toPurchaseOrderRequest } from "@/features/purchase/po/components/form/po-form-payload";
 
 const line = (orderedQty: string, allocations: { work_order_id: number; allocated_qty: string }[]) => ({
-    supplier_slug: "sup", destination_warehouse_slug: "wh", po_date: "2026-10-13", currency: "IDR" as const,
+    supplier_slug: "sup", po_date: "2026-10-13", currency: "IDR" as const,
     items: [{
         rm_slug: "rm-1", ordered_qty: orderedQty, manual_qty: "0", unit_price: "10", allocations,
         sync_master_price: false, override_reason: "", manual_reason: "Sebagian",
