@@ -42,7 +42,7 @@ const callV = async (method: string, path: string, token: string | null, body?: 
     }
     return call(method, path, token, body);
 };
-type Body = { success: boolean; data: Record<string, unknown> & { slug: string; version: number; replayed?: boolean; items: Array<{ id: string }>; receipts: Array<{ id: string }>; resolutions: Array<{ id: string }> }; code?: string };
+type Body = { success: boolean; data: Record<string, unknown> & { slug: string; version: number; replayed?: boolean; items: Array<{ id: string }>; receipts: Array<{ id: string }>; resolutions: Array<{ id: string; status?: string }> }; code?: string };
 const json = async (res: Response) => (await res.json()) as Body;
 const draftBody = (over: Record<string, unknown> = {}) => ({
     entity_type: "RM", source_warehouse_slug: fx.source.slug, destination_warehouse_slug: fx.destination.slug,
@@ -427,7 +427,7 @@ describe("the remaining write routes reach their handler and log once (B5-F2)", 
 
         // POST /:slug/resolutions/:id/cancel
         const another = await json(await call("POST", `/${slug}/resolutions`, staff, { line_id: line, kind: "LOSS", qty: 1, reason: "Hilang", expected_version: await versionOf(slug), idempotency_key: key() }));
-        const cancelId = another.data.resolutions.find((row: { status: string; id: string }) => row.status === "PENDING")?.id;
+        const cancelId = another.data.resolutions.find((row: { status?: string; id: string }) => row.status === "PENDING")?.id;
         staffLogs = await logCount(STAFF);
         const cancelled = await callV("POST", `/${slug}/resolutions/${cancelId}/cancel`, staff, { idempotency_key: key() });
         expect(cancelled.status).toBe(200);
