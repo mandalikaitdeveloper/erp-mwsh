@@ -41,6 +41,7 @@ const followup = (overrides: Record<string, unknown> = {}) => ({
     voided_by: null,
     voided_at: null,
     voided_reason: null,
+    viewer_can_follow_up: true,
     ...overrides,
 });
 // reason: a fixture of the fields these two sections read; the rest of the PO response is not rendered here.
@@ -103,11 +104,21 @@ describe("PoRejectFollowups (AC7–AC10)", () => {
         expect(screen.getByRole("button", { name: "Tindak lanjut LOT-202611-00001" })).toBeTruthy();
     });
 
-    test("hides the action without the order key (AC10) and on a DONE or VOIDED row", () => {
-        const { unmount } = view([], po());
+    test("hides the action for the QC decider and shows it to another order-key holder (AC21, BR16)", () => {
+        const { unmount } = view(ORDER, po({ reject_followups: [followup({ viewer_can_follow_up: false })] }));
+        expect(screen.getByText("Menunggu tindak lanjut")).toBeTruthy();
         expect(screen.queryByRole("button", { name: /Tindak lanjut LOT/ })).toBeNull();
         unmount();
-        view(ORDER, po({ reject_followups: [followup({ status: "DONE", outcome: "REPLACE", reason: "Ganti" }), followup({ slug: "fu-2", lot_code: "LOT-2", status: "VOIDED", voided_reason: "Koreksi QC" })] }));
+        view(ORDER, po({ reject_followups: [followup({ viewer_can_follow_up: true })] }));
+        expect(screen.getByRole("button", { name: "Tindak lanjut LOT-202611-00001" })).toBeTruthy();
+    });
+
+    test("follows the server flag, not the permission key, and shows no action on a DONE or VOIDED row (AC10)", () => {
+        // A user without the order key gets the flag false from the server.
+        const { unmount } = view([], po({ reject_followups: [followup({ viewer_can_follow_up: false })] }));
+        expect(screen.queryByRole("button", { name: /Tindak lanjut LOT/ })).toBeNull();
+        unmount();
+        view(ORDER, po({ reject_followups: [followup({ status: "DONE", outcome: "REPLACE", reason: "Ganti", viewer_can_follow_up: false }), followup({ slug: "fu-2", lot_code: "LOT-2", status: "VOIDED", voided_reason: "Koreksi QC", viewer_can_follow_up: false })] }));
         expect(screen.queryByRole("button", { name: /Tindak lanjut LOT/ })).toBeNull();
         expect(screen.getByText("Minta pengganti")).toBeTruthy();
         expect(screen.getByText("Dibatalkan oleh koreksi QC")).toBeTruthy();

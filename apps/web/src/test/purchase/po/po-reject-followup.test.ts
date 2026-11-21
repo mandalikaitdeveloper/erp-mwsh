@@ -20,18 +20,22 @@ const row = (overrides: Record<string, unknown> = {}) => ({
     voided_by: null,
     voided_at: null,
     voided_reason: null,
+    viewer_can_follow_up: true,
     ...overrides,
 });
 
-describe("canFollowUpReject", () => {
-    it("shows the action only for a PENDING row and a holder of the order key", () => {
-        expect(canFollowUpReject(row(), true)).toBe(true);
-        expect(canFollowUpReject(row(), false)).toBe(false);
+describe("canFollowUpReject (BR16, AC21)", () => {
+    it("shows the action when the server says the viewer may follow up", () => {
+        expect(canFollowUpReject(row({ viewer_can_follow_up: true }))).toBe(true);
     });
 
-    it("hides the action on a DONE or VOIDED row", () => {
-        expect(canFollowUpReject(row({ status: "DONE", outcome: "REPLACE" }), true)).toBe(false);
-        expect(canFollowUpReject(row({ status: "VOIDED" }), true)).toBe(false);
+    it("hides the action for the user who made the QC decision, whatever the status", () => {
+        expect(canFollowUpReject(row({ viewer_can_follow_up: false }))).toBe(false);
+    });
+
+    it("hides the action on a DONE or VOIDED row even if a stale flag says true", () => {
+        expect(canFollowUpReject(row({ status: "DONE", outcome: "REPLACE", viewer_can_follow_up: true }))).toBe(false);
+        expect(canFollowUpReject(row({ status: "VOIDED", viewer_can_follow_up: true }))).toBe(false);
     });
 });
 

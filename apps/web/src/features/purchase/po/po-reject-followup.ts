@@ -7,11 +7,12 @@ import {
 type FollowupRow = Pick<ResponsePurchaseRejectFollowupDTO, "status" | "outcome">;
 
 /**
- * Whether the "Tindak lanjut" action shows on a row (UX only; the API decides, BR6, BR16). A PENDING row and the order key
- * of the PO category. The user who made the QC decision is not known to the web yet: the API refuses that user with 403.
+ * Whether the "Tindak lanjut" action shows on a row (UX only; the API decides again, BR6, BR16). The server flag is the
+ * source: it is true only for a PENDING row, a viewer with the order key of the PO category, and a viewer who did not make
+ * the QC decision. The status check keeps a stale flag from offering an action on a closed row.
  */
-export function canFollowUpReject(row: FollowupRow, canOrder: boolean): boolean {
-    return canOrder && row.status === "PENDING";
+export function canFollowUpReject(row: FollowupRow & Pick<ResponsePurchaseRejectFollowupDTO, "viewer_can_follow_up">): boolean {
+    return row.status === "PENDING" && row.viewer_can_follow_up;
 }
 
 /** The form holds the two wire fields the user picks; the key and the PO version come from the hook and the PO. */

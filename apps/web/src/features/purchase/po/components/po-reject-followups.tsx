@@ -4,9 +4,7 @@ import type { ResponsePurchaseRejectFollowupDTO } from "@erp/shared/purchase/po/
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { usePermissions } from "@/features/auth/use.permissions";
 import { formatQuantity } from "@/lib/utils";
-import { poPermission } from "../po-permissions";
 import { canFollowUpReject, rejectFollowupLabel } from "../po-reject-followup";
 import { PoRejectFollowupDialog } from "./po-reject-followup-dialog";
 
@@ -21,11 +19,9 @@ export type PoRejectFollowupsProps = {
 
 /** "Tindak Lanjut REJECT" section of the PO detail. Hidden when the PO has no REJECT (ui.md → States). */
 export function PoRejectFollowups({ po, onReload }: PoRejectFollowupsProps) {
-    const { has } = usePermissions();
     const [target, setTarget] = useState<ResponsePurchaseRejectFollowupDTO | null>(null);
     const rows = po.reject_followups ?? [];
     if (rows.length === 0) return null;
-    const canOrder = has(poPermission(po.category, "order"));
     const itemOf = (slug: string) => (po.items ?? []).find((item) => item.slug === slug);
     const unit = target === null ? null : (itemOf(target.po_item_slug)?.rm.uom ?? null);
 
@@ -57,7 +53,7 @@ export function PoRejectFollowups({ po, onReload }: PoRejectFollowupsProps) {
                                             {row.status === "VOIDED" && row.voided_reason && <span className="block text-muted-foreground">{row.voided_reason}</span>}
                                         </TableCell>
                                         <TableCell className={CELL}>
-                                            {canFollowUpReject(row, canOrder) && (
+                                            {canFollowUpReject(row) && (
                                                 <Button type="button" size="sm" variant="outline" aria-label={`Tindak lanjut ${row.lot_code}`} onClick={() => setTarget(row)}>Tindak lanjut</Button>
                                             )}
                                         </TableCell>
