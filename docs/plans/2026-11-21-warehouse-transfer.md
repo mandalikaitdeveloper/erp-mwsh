@@ -173,7 +173,7 @@ Files of flow §6.3 and their one owner: `schema.prisma`, `migrations/`, `seed-d
 - Parallel executors (one per other track): `be = claude:sonnet; fe = codex:gpt-6-luna` (user, 2026-11-21). Under `orca` the Codex worker needs no sandbox flag: the O3 probe committed in a linked worktree (ledger)
 - Code reviewer: `agy:gemini-4-neon-high`
 - Review cap: 5 per stage (Full)
-- Finish: stop before push
+- Finish: push + PR + CI check (user, 2026-11-22 02:49 WIB: "kerjakan sampai selesai dan pr tanpa konfirmasi apapun ke saya"; replaces `stop before push`). Merge stays with the user
 - GitHub tracking: no
 - Team mode: solo
 - Positions: `SA=solo; ARC=solo; BE=solo; FE=solo; QA=solo`
