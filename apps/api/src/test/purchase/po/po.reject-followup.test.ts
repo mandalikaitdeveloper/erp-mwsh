@@ -230,6 +230,23 @@ describe("T08: idempotency of the follow-up", () => {
         expect(await prisma.purchaseReceiptQuantityCorrection.count({ where: { po_id: scenario.po.po_id, source_kind: "REJECT_REPLACE" } })).toBe(1);
     });
 
+    test("the route answers a replay with 200 and replayed true, and writes one activity row for the follow-up", async () => {
+        const scenario = await seedRejectScenario();
+        const version = await poVersionOf(scenario.po);
+        const body = followupBody(version);
+        const activityRows = () => prisma.loggingActivity.count({ where: { description: { contains: scenario.followupSlug } } });
+
+        const first = await post(tokens.buyer, scenario, body);
+        const replay = await post(tokens.buyer, scenario, body);
+
+        expect(first.status).toBe(200);
+        expect(ResponsePurchaseRejectFollowupDecisionSchema.parse(await dataOf(first)).replayed).toBeUndefined();
+        expect(replay.status).toBe(200);
+        expect(ResponsePurchaseRejectFollowupDecisionSchema.parse(await dataOf(replay)).replayed).toBe(true);
+        expect(await activityRows()).toBe(1);
+        expect(await poVersionOf(scenario.po)).toBe(version + 1);
+    });
+
     test("the same key with another payload is 409", async () => {
         const scenario = await seedRejectScenario();
         const version = await poVersionOf(scenario.po);

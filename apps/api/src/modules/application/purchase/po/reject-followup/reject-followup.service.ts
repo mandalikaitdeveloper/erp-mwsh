@@ -7,7 +7,7 @@ import { assertPurchaseOrderPermission, jakartaDay, lockPurchaseOrder, stalePurc
 import { refreshPurchaseOrderCoverage } from "../../internal/reject-followup.shared.js";
 import type { RequestPurchaseRejectFollowupDTO, ResponsePurchaseRejectFollowupDecisionDTO } from "./reject-followup.schema.js";
 
-export type DecideRejectFollowupResult = { data: ResponsePurchaseRejectFollowupDecisionDTO; activity: string };
+export type DecideRejectFollowupResult = { data: ResponsePurchaseRejectFollowupDecisionDTO; activity: string; replayed: boolean };
 
 const OUTCOME_LABELS = { REPLACE: "minta pengganti", CLOSE_SHORT: "tutup kurang" } as const;
 
@@ -55,9 +55,11 @@ export const decideRejectFollowup = async (
                 throw new ConflictError("Idempotency key sudah dipakai untuk payload lain", "IDEMPOTENCY_CONFLICT");
             }
             // The replay returns the stored outcome with the current PO version; the first version is not stored.
+            // It is not a new effect: the controller writes no activity row for it.
             return {
                 data: toResponse({ ...replay, decided_version: po.version }, true),
-                activity: `Tindak lanjut REJECT ${replay.slug} diulang (replay)`,
+                activity: "",
+                replayed: true,
             };
         }
 
@@ -110,6 +112,7 @@ export const decideRejectFollowup = async (
         return {
             data: toResponse({ slug: followup.slug, outcome: body.outcome, reason, decided_by: actor.email, decided_at: decidedAt, decided_version: next.version }, false),
             activity: `Tindak lanjut REJECT ${followup.slug} PO ${po.slug}: ${label} ${new Prisma.Decimal(followup.reject_qty).toFixed(2)}`,
+            replayed: false,
         };
     });
 };
