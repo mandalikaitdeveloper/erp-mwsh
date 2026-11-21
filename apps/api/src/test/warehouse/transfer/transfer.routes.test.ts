@@ -33,6 +33,7 @@ const call = (method: string, path: string, token: string | null, body?: unknown
 // Writes on an existing transfer need expected_version (D12). callV fills the current version when a flow test leaves it out;
 // the schema tests below use `call` to send the body as it is.
 const SLUG_WRITE = /^\/([^/]+)\/(?:submit|cancel|prepare|request-send|approve|reject|send|receipts\/[^/]+\/(?:approve|reject)|resolutions\/[^/]+\/(?:confirm|approve|reject|cancel))$/;
+const versionOf = async (slug: string) => (await prisma.stockTransfer.findUniqueOrThrow({ where: { slug }, select: { version: true } })).version;
 const callV = async (method: string, path: string, token: string | null, body?: Record<string, unknown>) => {
     const slug = SLUG_WRITE.exec(path)?.[1];
     if (slug && body && !("expected_version" in body)) {
@@ -348,5 +349,89 @@ describe("per-route request schemas (B2-F1, B2-F2, H02)", () => {
         expect(stale.status).toBe(409);
         expect((await json(stale)).code).toBe("STALE_VERSION");
         expect((await call("POST", `/${created.data.slug}/submit`, system, { expected_version: created.data.version, idempotency_key: key() })).status).toBe(200);
+    });
+});
+
+// B5-F2: prepare, reject, receipt reject, return confirm, loss reject, and outcome cancel reach their handler through the
+// route: 200 with the DTO, one activity row per write, and none on a replay (S02, T02).
+describe("the remaining write routes reach their handler and log once (B5-F2)", () => {
+    const STAFF = "staff@test.local";
+    const BOSS = "superadmin@test.local";
+    const logCount = (email: string) => prisma.loggingActivity.count({ where: { email } });
+
+    test("prepare, reject, receipt reject, return confirm, loss reject, and outcome cancel", async () => {
+        const staff = await tokenWith([...TRANSFER_KEYS]);
+        const created = await json(await call("POST", "/", staff, draftBody()));
+        const slug = created.data.slug;
+        const line = created.data.items[0]?.id;
+        await callV("POST", `/${slug}/submit`, staff, { idempotency_key: key() });
+
+        // POST /:slug/prepare
+        let staffLogs = await logCount(STAFF);
+        const prepareBody = { items: [{ line_id: line, prepared_qty: 35 }], expected_version: await versionOf(slug), idempotency_key: key() };
+        const prepared = await call("POST", `/${slug}/prepare`, staff, prepareBody);
+        expect(prepared.status).toBe(200);
+        expect((await json(prepared)).data).toMatchObject({ status: "PREPARED" });
+        expect(await logCount(STAFF)).toBe(staffLogs + 1);
+        const prepareReplay = await call("POST", `/${slug}/prepare`, staff, prepareBody);
+        expect(prepareReplay.status).toBe(200);
+        expect((await json(prepareReplay)).data.replayed).toBe(true);
+        expect(await logCount(STAFF)).toBe(staffLogs + 1);
+
+        // POST /:slug/reject (the approver is not the preparer)
+        await callV("POST", `/${slug}/request-send`, staff, { idempotency_key: key() });
+        let bossLogs = await logCount(BOSS);
+        const rejectBody = { reason: "Qty terlalu besar", expected_version: await versionOf(slug), idempotency_key: key() };
+        const rejected = await call("POST", `/${slug}/reject`, system, rejectBody);
+        expect(rejected.status).toBe(200);
+        expect((await json(rejected)).data).toMatchObject({ status: "PREPARED" });
+        expect(await logCount(BOSS)).toBe(bossLogs + 1);
+        expect((await call("POST", `/${slug}/reject`, system, rejectBody)).status).toBe(200);
+        expect(await logCount(BOSS)).toBe(bossLogs + 1);
+
+        await callV("POST", `/${slug}/request-send`, staff, { idempotency_key: key() });
+        await callV("POST", `/${slug}/approve`, system, { idempotency_key: key() });
+        const sent = await json(await callV("POST", `/${slug}/send`, staff, { idempotency_key: key() }));
+        expect(sent.data.status).toBe("IN_TRANSIT");
+
+        // POST /:slug/receipts/:receipt/reject
+        const receipt = await json(await call("POST", `/${slug}/receipts`, staff, { items: [{ line_id: line, qty: 20 }], expected_version: sent.data.version, idempotency_key: key() }));
+        const receiptId = receipt.data.receipts[0]?.id;
+        bossLogs = await logCount(BOSS);
+        const receiptReject = await callV("POST", `/${slug}/receipts/${receiptId}/reject`, system, { reason: "Salah hitung", idempotency_key: key() });
+        expect(receiptReject.status).toBe(200);
+        const receiptDto = (await json(receiptReject)).data;
+        expect(receiptDto.receipts[0]).toMatchObject({ status: "REJECTED", reject_reason: "Salah hitung" });
+        expect(await logCount(BOSS)).toBe(bossLogs + 1);
+
+        // POST /:slug/resolutions/:id/confirm (a RETURN; the recorder holds the send key as well, B1-F2)
+        const returned = await json(await call("POST", `/${slug}/resolutions`, staff, { line_id: line, kind: "RETURN", qty: 2, reason: "Salah kirim", expected_version: receiptDto.version, idempotency_key: key() }));
+        const returnId = returned.data.resolutions[0]?.id;
+        staffLogs = await logCount(STAFF);
+        const confirmBody = { expected_version: returned.data.version, idempotency_key: key() };
+        const confirmed = await call("POST", `/${slug}/resolutions/${returnId}/confirm`, staff, confirmBody);
+        expect(confirmed.status).toBe(200);
+        expect((await json(confirmed)).data.resolutions[0]).toMatchObject({ kind: "RETURN", status: "DONE" });
+        expect(await logCount(STAFF)).toBe(staffLogs + 1);
+        expect((await call("POST", `/${slug}/resolutions/${returnId}/confirm`, staff, confirmBody)).status).toBe(200);
+        expect(await logCount(STAFF)).toBe(staffLogs + 1);
+
+        // POST /:slug/resolutions/:id/reject (a LOSS decided by someone else)
+        const loss = await json(await call("POST", `/${slug}/resolutions`, staff, { line_id: line, kind: "LOSS", qty: 3, reason: "Rusak", expected_version: await versionOf(slug), idempotency_key: key() }));
+        const lossId = loss.data.resolutions.find((row: { id: string }) => row.id !== returnId)?.id;
+        bossLogs = await logCount(BOSS);
+        const lossReject = await callV("POST", `/${slug}/resolutions/${lossId}/reject`, system, { reason: "Bukti kurang", idempotency_key: key() });
+        expect(lossReject.status).toBe(200);
+        expect((await json(lossReject)).data.resolutions.find((row: { id: string }) => row.id === lossId)).toMatchObject({ status: "REJECTED" });
+        expect(await logCount(BOSS)).toBe(bossLogs + 1);
+
+        // POST /:slug/resolutions/:id/cancel
+        const another = await json(await call("POST", `/${slug}/resolutions`, staff, { line_id: line, kind: "LOSS", qty: 1, reason: "Hilang", expected_version: await versionOf(slug), idempotency_key: key() }));
+        const cancelId = another.data.resolutions.find((row: { status: string; id: string }) => row.status === "PENDING")?.id;
+        staffLogs = await logCount(STAFF);
+        const cancelled = await callV("POST", `/${slug}/resolutions/${cancelId}/cancel`, staff, { idempotency_key: key() });
+        expect(cancelled.status).toBe(200);
+        expect((await json(cancelled)).data.resolutions.find((row: { id: string }) => row.id === cancelId)).toMatchObject({ status: "CANCELLED" });
+        expect(await logCount(STAFF)).toBe(staffLogs + 1);
     });
 });
