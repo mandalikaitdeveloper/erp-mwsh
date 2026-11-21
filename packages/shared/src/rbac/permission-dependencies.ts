@@ -3,6 +3,7 @@
 // (purchase-capabilities.ts). Generated once from the registry; edit by hand.
 import type { PermissionKey } from "./permissions.js";
 import { parseScopedKey } from "./scoped-keys.js";
+import { WAREHOUSE_MASTER_KEYS } from "./warehouse-access.js";
 
 export const PERMISSION_PREREQUISITES = {
   "system:settings:manage": [],
@@ -198,10 +199,17 @@ export function isPrerequisiteMet(prerequisite: string, held: Iterable<string>):
   return false;
 }
 
-/** Direct prerequisites of `key` that `held` does not meet. */
+/**
+ * Direct prerequisites of `key` that `held` does not meet. README BR14 (revised 2026-11-21): for the
+ * four Warehouse master keys only `warehouse:read` itself meets `warehouse:read` (BR17); a scoped
+ * Warehouse key still meets it for `warehouse:stock:read` and the keys of other modules.
+ */
 export function missingPrerequisites(key: string, held: Iterable<string>): string[] {
   const heldKeys = [...held];
-  return permissionPrerequisites(key).filter((needed) => !isPrerequisiteMet(needed, heldKeys));
+  const exactOnly = WAREHOUSE_MASTER_KEYS.includes(key);
+  return permissionPrerequisites(key).filter((needed) =>
+    exactOnly ? !heldKeys.includes(needed) : !isPrerequisiteMet(needed, heldKeys),
+  );
 }
 
 /** Keys that list this key as a direct prerequisite. */

@@ -96,10 +96,27 @@ describe("prerequisite resolver", () => {
         expect(isPrerequisiteMet("warehouse:update", ["warehouse:read:gfg-sby"])).toBe(false);
     });
 
+    // README BR14 revised (2026-11-21), AC23, AC24: a Warehouse key never meets the prerequisite of a master key.
+    test("a Warehouse key does not meet warehouse:read for the four master keys", () => {
+        for (const key of ["warehouse:create", "warehouse:update", "warehouse:delete", "warehouse:restore"]) {
+            expect(missingPrerequisites(key, ["warehouse:read:gfg-sby"])).toEqual(["warehouse:read"]);
+            expect(missingPrerequisites(key, ["warehouse:read"])).toEqual([]);
+        }
+    });
+
+    test("a Warehouse key still meets warehouse:read for warehouse:stock:read and other modules (AC23)", () => {
+        expect(missingPrerequisites("warehouse:stock:read", ["warehouse:read:gfg-sby"])).toEqual([]);
+        const missing = missingPrerequisites("purchase:po:local:write", ["warehouse:read:gfg-sby"]);
+        expect(missing).not.toContain("warehouse:read");
+    });
+
+    test("a PO write key lists warehouse:read when no warehouse key is held (AC24)", () => {
+        expect(missingPrerequisites("purchase:po:local:write", [])).toContain("warehouse:read");
+    });
+
     test("missingPrerequisites lists the unmet direct prerequisites of a key", () => {
         expect(missingPrerequisites("warehouse:update", [])).toEqual(["warehouse:read"]);
         expect(missingPrerequisites("warehouse:update", ["warehouse:read"])).toEqual([]);
-        expect(missingPrerequisites("warehouse:update", ["warehouse:read:gfg-sby"])).toEqual([]);
         expect(missingPrerequisites("warehouse:stock:read", ["warehouse:read:gfg-sby"])).toEqual([]);
         expect(missingPrerequisites("warehouse:stock:read", ["warehouse:update"])).toEqual(["warehouse:read"]);
         expect(missingPrerequisites("warehouse:read", [])).toEqual([]);
