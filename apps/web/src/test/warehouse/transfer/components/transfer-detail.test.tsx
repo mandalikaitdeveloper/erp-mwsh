@@ -53,6 +53,7 @@ describe("TransferDetail", () => {
     state.status = "COMPLETED";
     state.permissions.add(PERMISSIONS.warehouse.transferRead);
     renderPage();
+    expect(screen.getByRole("button", { name: "Cetak Bukti Penerimaan #1" })).toBeDefined();
     const firstTrigger = screen.getByRole("button", { name: "Cetak" });
     fireEvent.pointerDown(firstTrigger, { button: 0, pointerType: "mouse" });
     expect(await screen.findByRole("menuitem", { name: "Cetak Bukti Penerimaan #1" })).toBeDefined();

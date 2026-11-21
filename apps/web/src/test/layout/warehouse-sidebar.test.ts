@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterSidebarGroups, SIDEBAR_GROUPS } from "@/components/layout/sidebar.config";
+import { filterSidebarGroups, isPathActive, SIDEBAR_GROUPS } from "@/components/layout/sidebar.config";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { PermissionKey } from "@/shared/permissions";
 
@@ -18,5 +18,10 @@ describe("warehouse sidebar group", () => {
     const groups = filterSidebarGroups(SIDEBAR_GROUPS, can);
     const warehouse = groups.flatMap((group) => group.items).find((item) => item.title === "Gudang");
     expect(warehouse?.items?.map((item) => item.title)).toEqual(expected);
+  });
+
+  it("activates only transfer item for transfer paths", () => {
+    expect(isPathActive("/warehouse/transfer", "/warehouse")).toBe(false);
+    expect(isPathActive("/warehouse/transfer", "/warehouse/transfer")).toBe(true);
   });
 });

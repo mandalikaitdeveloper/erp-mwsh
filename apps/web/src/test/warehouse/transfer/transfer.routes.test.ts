@@ -51,6 +51,7 @@ describe("warehouse transfer routes", () => {
     const listOptions = listRoute.options as unknown as RouteTestOptions;
     const parsed = listOptions.validateSearch?.({ status_group: "in_transit", page: 2 });
     expect(parsed).toMatchObject({ status_group: "in_transit", page: 2 });
+    expect(() => listOptions.validateSearch?.({ status_group: "unknown" })).toThrow();
 
     const routes = [listRoute, newRoute, detailRoute, editRoute, prepareRoute, receiveRoute];
     expect((newRoute.options as unknown as RouteTestOptions).validateSearch).toBeTypeOf("function");
@@ -63,7 +64,11 @@ describe("warehouse transfer routes", () => {
       await options.loader?.({ context, deps: { search: {} }, params: { slug: "trf-1" } } as never);
       expect(query).toHaveBeenCalledTimes(route === editRoute ? 2 : 1);
       expect(query.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ staleTime: "static" }));
-      if (route === listRoute) expect(query.mock.calls[0]?.[0]).toMatchObject({ queryKey: warehouseTransferKeys.list({}) });
+      const queryKeys = query.mock.calls.map(([option]) => option.queryKey);
+      if (route === listRoute) expect(queryKeys).toEqual([warehouseTransferKeys.list({})]);
+      if (route === newRoute) expect(queryKeys).toEqual([warehouseTransferKeys.warehouses()]);
+      if (route === detailRoute || route === prepareRoute || route === receiveRoute) expect(queryKeys).toEqual([warehouseTransferKeys.detail("trf-1")]);
+      if (route === editRoute) expect(queryKeys).toEqual([warehouseTransferKeys.detail("trf-1"), warehouseTransferKeys.warehouses()]);
     }
   });
 });
