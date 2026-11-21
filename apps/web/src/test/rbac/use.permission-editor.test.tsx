@@ -169,3 +169,55 @@ describe("usePermissionEditor levels and prerequisites (#111)", () => {
         expect(result.current.selected.has("warehouse:read")).toBe(false);
     });
 });
+
+describe("usePermissionEditor with Warehouse keys (BR14)", () => {
+    const SCOPED = "warehouse:read:gfg-sby";
+    const open = async (held: string[]) => {
+        detailMock.mockReset().mockResolvedValue(makeRole("r1", held));
+        const hook = renderHook(() => usePermissionEditor({ open: true, role: makeRole("r1", held) }), { wrapper: makeWrapper() });
+        await waitFor(() => expect(hook.result.current.isInitialized).toBe(true));
+        return hook.result;
+    };
+    beforeEach(() => {
+        catalogMock.mockReset().mockResolvedValue([
+            { key: "warehouse:read", description: "Lihat gudang", module: "warehouse" },
+            { key: "warehouse:update", description: "Edit gudang", module: "warehouse" },
+            { key: "warehouse:stock:read", description: "Lihat stok", module: "warehouse" },
+            { key: SCOPED, description: "Lihat gudang GFG", module: "warehouse" },
+        ]);
+        mutateMock.mockReset();
+    });
+
+    test("selecting warehouse:update or warehouse:stock:read adds no warehouse:read and lists nothing (AC23)", async () => {
+        const result = await open([SCOPED]);
+        act(() => result.current.toggleKey("warehouse:update"));
+        expect(result.current.selected).toEqual(new Set([SCOPED, "warehouse:update"]));
+        expect(result.current.autoAdded).toEqual([]);
+        act(() => result.current.toggleKey("warehouse:stock:read"));
+        expect(result.current.selected.has("warehouse:read")).toBe(false);
+        expect(result.current.autoAdded).toEqual([]);
+    });
+
+    test("selecting warehouse:update with no warehouse read key adds and lists warehouse:read (AC24)", async () => {
+        const result = await open([]);
+        act(() => result.current.toggleKey("warehouse:update"));
+        expect(result.current.selected).toEqual(new Set(["warehouse:update", "warehouse:read"]));
+        expect(result.current.autoAdded).toEqual(["warehouse:read"]);
+    });
+
+    test("a level change in the Warehouse scope adds no warehouse:read when a Warehouse key is held (AC23)", async () => {
+        const result = await open([SCOPED]);
+        act(() => result.current.setScopeLevel(["warehouse:read", "warehouse:update", "warehouse:stock:read"], "none"));
+        act(() => result.current.toggleScope(["warehouse:update"]));
+        expect(result.current.selected.has("warehouse:read")).toBe(false);
+        expect(result.current.autoAdded).toEqual([]);
+    });
+
+    test("clearing the last Warehouse key asks to confirm and clears the keys that need warehouse:read", async () => {
+        const result = await open([SCOPED, "warehouse:update"]);
+        act(() => result.current.toggleKey(SCOPED));
+        expect(result.current.pendingClear).toEqual({ key: SCOPED, dependents: ["warehouse:update"] });
+        act(() => result.current.confirmClear());
+        expect(result.current.selected.size).toBe(0);
+    });
+});

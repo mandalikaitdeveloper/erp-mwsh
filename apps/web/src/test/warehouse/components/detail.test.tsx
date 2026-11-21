@@ -26,13 +26,23 @@ vi.mock("@/features/warehouse/warehouse.service", () => ({
     clean: vi.fn(),
 }));
 
+const perms = vi.hoisted(() => ({ denied: new Set<string>() }));
 vi.mock("@/features/auth/use.permissions", () => ({
-    usePermissions: () => ({ has: () => true }),
+    usePermissions: () => ({ has: (key: string) => !perms.denied.has(key) }),
+}));
+
+const sectionProps = vi.hoisted(() => ({ last: null as null | { slug: string; warehouseTypes: string[] } }));
+vi.mock("@/features/warehouse/stock/components/stock-section", () => ({
+    WarehouseStockSection: (props: { slug: string; warehouseTypes: string[] }) => {
+        sectionProps.last = props;
+        return <div data-testid="stock-section">Stok</div>;
+    },
 }));
 
 import * as warehouseService from "@/features/warehouse/warehouse.service";
 import { WarehouseDetail } from "@/features/warehouse/components/detail";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
+import type { QueryWarehouseStockDTO } from "@erp/shared/warehouse/stock/stock.schema";
 
 const BASE_WAREHOUSE: ResponseWarehouseDTO = {
     slug: "gudang-pusat",
@@ -49,6 +59,8 @@ const BASE_WAREHOUSE: ResponseWarehouseDTO = {
     outlets: [],
 };
 
+const STOCK_QUERY: QueryWarehouseStockDTO = { include_zero: false, page: 1, take: 25, sortBy: "code", sortOrder: "asc" };
+
 function renderDetail(warehouse: ResponseWarehouseDTO) {
     vi.mocked(warehouseService.detail).mockResolvedValue(warehouse);
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -57,13 +69,15 @@ function renderDetail(warehouse: ResponseWarehouseDTO) {
     );
     return render(
         <Wrapper>
-            <WarehouseDetail slug={warehouse.slug} />
+            <WarehouseDetail slug={warehouse.slug} query={STOCK_QUERY} navigate={vi.fn()} />
         </Wrapper>,
     );
 }
 
 beforeEach(() => {
     vi.mocked(warehouseService.detail).mockReset();
+    perms.denied.clear();
+    sectionProps.last = null;
 });
 
 afterEach(() => {
@@ -94,6 +108,25 @@ describe("WarehouseDetail", () => {
         });
         expect(await screen.findByText("Outlet Menteng")).toBeDefined();
         expect(screen.getByText("Prioritas 1")).toBeDefined();
+    });
+
+    it("shows the Stok section with the Warehouse types when the user holds warehouse:stock:read (AC10)", async () => {
+        renderDetail({ ...BASE_WAREHOUSE, type: ["FINISH_GOODS", "RAW_MATERIAL"] });
+        expect(await screen.findByTestId("stock-section")).toBeDefined();
+        expect(sectionProps.last).toMatchObject({ slug: "gudang-pusat", warehouseTypes: ["FINISH_GOODS", "RAW_MATERIAL"] });
+    });
+
+    it("hides the Stok section without warehouse:stock:read (AC11)", async () => {
+        perms.denied.add("warehouse:stock:read");
+        renderDetail(BASE_WAREHOUSE);
+        expect(await screen.findByText("Gudang Pusat")).toBeDefined();
+        expect(screen.queryByTestId("stock-section")).toBeNull();
+    });
+
+    it("hides the Stok section for a trashed Warehouse", async () => {
+        renderDetail({ ...BASE_WAREHOUSE, deleted_at: new Date("2026-01-03") });
+        expect(await screen.findByRole("button", { name: /pulihkan/i })).toBeDefined();
+        expect(screen.queryByTestId("stock-section")).toBeNull();
     });
 
     it("shows Restore instead of Edit/Hapus when trashed", async () => {

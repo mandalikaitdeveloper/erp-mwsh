@@ -9,14 +9,19 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { ParseDate, cn } from "@/lib/utils";
 import { OUTLET_TYPE_LABELS, OUTLET_TYPE_STYLES } from "@/features/outlet/outlet.schema";
 import { useWarehouse, useWarehouseActions } from "../use.warehouse";
+import type { QueryWarehouseStockDTO } from "@erp/shared/warehouse/stock/stock.schema";
+import { WarehouseStockSection } from "../stock/components/stock-section";
 import { WarehouseFormDialog } from "./warehouse-form-dialog";
 import { WAREHOUSE_TYPE_LABELS, WAREHOUSE_STOCK_ROLE_LABELS } from "../warehouse.constants";
 
 interface Props {
     slug: string;
+    /** Stok section list state, from the URL search of the route (FD04). */
+    query: QueryWarehouseStockDTO;
+    navigate: (next: QueryWarehouseStockDTO, replace?: boolean) => void;
 }
 
-export function WarehouseDetail({ slug }: Props) {
+export function WarehouseDetail({ slug, query, navigate: navigateStock }: Props) {
     const navigate = useNavigate();
     const { warehouse, isLoading } = useWarehouse(undefined, slug);
     const { remove, restore } = useWarehouseActions();
@@ -238,6 +243,12 @@ export function WarehouseDetail({ slug }: Props) {
                     )}
                 </CardContent>
             </Card>
+
+            {!isTrashed && (
+                <Can perm={PERMISSIONS.warehouse.stockRead}>
+                    <WarehouseStockSection slug={slug} warehouseTypes={warehouse.type} query={query} navigate={navigateStock} />
+                </Can>
+            )}
 
             <WarehouseFormDialog open={editOpen} warehouse={warehouse} onOpenChange={setEditOpen} />
         </div>

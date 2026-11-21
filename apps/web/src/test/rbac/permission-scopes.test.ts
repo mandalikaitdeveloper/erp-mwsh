@@ -132,6 +132,45 @@ describe("permission scope hierarchy", () => {
     });
 });
 
+describe("Warehouse access scope (plan N3)", () => {
+    test("a Warehouse key lands in Akses per Gudang, not in Warehouse: the first match wins", () => {
+        expect(classifyPermission(permission("warehouse:read:gfg-sby"))).toMatchObject({ id: "warehouse-access", label: "Warehouse — Akses per Gudang" });
+        expect(classifyPermission(permission("warehouse:read")).id).toBe("warehouse");
+        expect(classifyPermission(permission("warehouse:stock:read")).id).toBe("warehouse");
+        expect(classifyPermission(permission("warehouse:update")).id).toBe("warehouse");
+    });
+
+    test("the panel follows the Warehouse panel and carries the note", () => {
+        const scopes = getPermissionScopes([
+            permission("warehouse:read:gfg-sby"),
+            permission("outlet:read"),
+            permission("warehouse:read"),
+            permission("warehouse:stock:read"),
+        ]);
+        const ids = scopes.map((scope) => scope.id);
+        expect(ids.indexOf("warehouse-access")).toBe(ids.indexOf("warehouse") + 1);
+        expect(scopes.find((scope) => scope.id === "warehouse-access")?.description).toBe(
+            "Lihat data gudang memberi akses ke semua gudang. Pilih gudang di sini hanya untuk Jabatan yang dibatasi.",
+        );
+    });
+
+    test("with no active Warehouse the panel stays, empty", () => {
+        const scopes = getPermissionScopes([permission("warehouse:read"), permission("outlet:read")]);
+        const access = scopes.find((scope) => scope.id === "warehouse-access");
+        expect(access?.items).toEqual([]);
+        expect(scopes.map((scope) => scope.id).indexOf("warehouse-access")).toBe(scopes.map((scope) => scope.id).indexOf("warehouse") + 1);
+    });
+
+    test("a catalog without any warehouse key shows no Warehouse panel", () => {
+        expect(getPermissionScopes([permission("outlet:read")]).some((scope) => scope.id === "warehouse-access")).toBe(false);
+    });
+
+    test("search finds a Warehouse by its name", () => {
+        const items = [{ key: "warehouse:read:gfg-sby", description: "Lihat gudang Pusat SBY", module: "warehouse" }];
+        expect(searchPermissionScopes(getPermissionScopes(items), "pusat sby")[0]?.items).toHaveLength(1);
+    });
+});
+
 describe("system settings permission (BR16)", () => {
     test("has its own scope, apart from organization management and Forecast settings", () => {
         expect(classifyPermission(permission("system:settings:manage"))).toMatchObject({ id: "system-settings", label: "System — Pengaturan" });

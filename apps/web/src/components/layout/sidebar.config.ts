@@ -38,6 +38,7 @@ import {
   BarChart3,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
+import { WAREHOUSE_READ_BASE, type ScopedKeyBase } from "@erp/shared/rbac/scoped-keys";
 import { anyPurchaseApprovePermission } from "@/features/purchase/po/po-permissions";
 import { RBAC_READ_PERMISSIONS } from "@/features/rbac/rbac-access";
 import { type RmNavigationGroup, rmPlanningGroupActive } from "@/features/forecast/rm/planning-navigation";
@@ -72,6 +73,8 @@ export type SidebarItemConfig = {
   allOf?: readonly PermissionKey[];
   /** The item also shows when the caller can start act-as (`can_start`), without `perm` (BR13, UX only). */
   orActAsStart?: boolean;
+  /** The item also shows when the caller holds one scoped key of this base, without `perm` (ADR 0008, UX only). */
+  orScoped?: ScopedKeyBase;
   items?: SidebarItemConfig[];
 };
 
@@ -112,6 +115,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         url: "/warehouse",
         icon: Warehouse,
         perm: PERMISSIONS.warehouse.read,
+        orScoped: WAREHOUSE_READ_BASE,
       },
       {
         title: "Daftar Outlet",
@@ -684,11 +688,16 @@ export type PermPredicate = (perm: PermissionKey | PermissionKey[]) => boolean;
 export interface SidebarFilterOptions {
   /** `can_start` of the act-as status: opens items marked `orActAsStart`. */
   canStartActAs?: boolean;
+  /** True when the caller holds a scoped key of `base`: opens items marked `orScoped`. */
+  holdsScoped?: (base: ScopedKeyBase) => boolean;
 }
 
 function isItemAllowed(item: SidebarItemConfig, can: PermPredicate, options: SidebarFilterOptions): boolean {
   return (
-    (item.perm === undefined || can(item.perm) || (item.orActAsStart === true && options.canStartActAs === true)) &&
+    (item.perm === undefined ||
+      can(item.perm) ||
+      (item.orActAsStart === true && options.canStartActAs === true) ||
+      (item.orScoped !== undefined && options.holdsScoped?.(item.orScoped) === true)) &&
     (item.allOf === undefined || item.allOf.every((key) => can(key)))
   );
 }

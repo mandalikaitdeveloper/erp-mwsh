@@ -1,5 +1,7 @@
 import { permissionLevel, type PermissionLevel } from "@erp/shared/rbac/permission-levels";
-import { permissionDependents, permissionPrerequisites } from "@erp/shared/rbac/permission-dependencies";
+import { isPrerequisiteMet, missingPrerequisites, permissionDependents } from "@erp/shared/rbac/permission-dependencies";
+import { isValidPermissionKey, type PermissionKey } from "@erp/shared/rbac/permissions";
+import { parseScopedKey } from "@erp/shared/rbac/scoped-keys";
 
 export function togglePermissionScope(selected: ReadonlySet<string>, keys: readonly string[]): Set<string> {
     const next = new Set(selected);
@@ -54,12 +56,16 @@ export function scopeLevelOf(selected: ReadonlySet<string>, scopeKeys: readonly 
 export function selectWithPrerequisites(selected: ReadonlySet<string>, key: string): { selected: Set<string>; added: string[] } {
     const next = new Set(selected);
     const added: string[] = [];
+    if (next.has(key)) return { selected: next, added };
+    next.add(key);
     const stack = [key];
     for (let current = stack.pop(); current !== undefined; current = stack.pop()) {
-        if (next.has(current)) continue;
-        next.add(current);
-        if (current !== key) added.push(current);
-        stack.push(...permissionPrerequisites(current));
+        // BR14: a Warehouse key meets `warehouse:read`, so `missingPrerequisites` does not list it.
+        for (const needed of missingPrerequisites(current, next)) {
+            next.add(needed);
+            added.push(needed);
+            stack.push(needed);
+        }
     }
     return { selected: next, added };
 }
@@ -71,7 +77,10 @@ export function clearWithDependents(selected: ReadonlySet<string>, key: string):
     const dependents: string[] = [];
     const stack = [key];
     for (let current = stack.pop(); current !== undefined; current = stack.pop()) {
-        for (const dependent of permissionDependents(current)) {
+        // BR14: a Warehouse key stands for `warehouse:read`. Its dependents go only when nothing meets that key any more.
+        const needed = parseScopedKey(current)?.base ?? current;
+        if (isPrerequisiteMet(needed, next)) continue;
+        for (const dependent of permissionDependents(needed)) {
             if (!next.has(dependent)) continue;
             next.delete(dependent);
             dependents.push(dependent);
@@ -85,13 +94,28 @@ export function clearWithDependents(selected: ReadonlySet<string>, key: string):
 export function withPrerequisites(before: ReadonlySet<string>, next: ReadonlySet<string>): { selected: Set<string>; added: string[] } {
     const selected = new Set(next);
     const added: string[] = [];
-    // Walk the prerequisites of each newly added key; `next` already holds the key itself.
-    const stack = [...next].filter((key) => !before.has(key)).flatMap((key) => [...permissionPrerequisites(key)]);
+    // Walk the missing prerequisites of each newly added key; `next` already holds the key itself.
+    const stack = [...next].filter((key) => !before.has(key));
     for (let current = stack.pop(); current !== undefined; current = stack.pop()) {
-        if (selected.has(current)) continue;
-        selected.add(current);
-        added.push(current);
-        stack.push(...permissionPrerequisites(current));
+        for (const needed of missingPrerequisites(current, selected)) {
+            selected.add(needed);
+            added.push(needed);
+            stack.push(needed);
+        }
     }
     return { selected, added };
+}
+
+/**
+ * BR5, BR15: can the actor give `key` to a Role? UX only; the backend delegation rule decides on save.
+ * A Warehouse key needs a system position, the same key, or `warehouse:read`. Unknown and malformed keys never pass.
+ */
+export function canDelegatePermission(
+    key: string,
+    actor: { isSuperAdmin: boolean; perms: readonly string[]; has: (key: PermissionKey) => boolean },
+): boolean {
+    if (isValidPermissionKey(key)) return actor.has(key);
+    const scoped = parseScopedKey(key);
+    if (!scoped) return false;
+    return actor.isSuperAdmin || actor.perms.includes(key) || actor.has(scoped.base);
 }
