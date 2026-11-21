@@ -15,9 +15,9 @@ stateDiagram-v2
 
 | Status | Add a file | Delete a file | Rule | Status |
 |---|---|---|---|---|
-| `AWAITING_RECEIPT` | yes | yes, with a reason, unless it is the last active Surat Jalan file | BR6 | planned |
-| `QUANTITY_CHECK`, `QUALITY_CHECK`, `INSPECTION_COMPLETED` | yes | no | BR7 | planned |
-| `CANCELLED` | no | no | BR7; ASSUMPTION A6 in `README.md` | planned |
+| `AWAITING_RECEIPT` | yes | yes, with a reason, unless it is the last active Surat Jalan file | BR6 | implemented |
+| `QUANTITY_CHECK`, `QUALITY_CHECK`, `INSPECTION_COMPLETED` | yes | no | BR7 | implemented |
+| `CANCELLED` | no | no | BR7; ASSUMPTION A6 in `README.md` | implemented |
 
 ## Main flow — create with files
 

@@ -1,6 +1,6 @@
 # QC Incoming — arrival with Surat Jalan document
 
-Status: planned ([2026-11-20-arrival-sj-document](../../../plans/2026-11-20-arrival-sj-document.md))
+Status: implemented ([2026-11-20-arrival-sj-document](../../../plans/2026-11-20-arrival-sj-document.md))
 Owner modules: backend `apps/api/src/modules/application/qc/` (`incoming/`, `attachment/`), contract `packages/shared/src/qc/`, frontend `apps/web/src/features/qc/` (entry from `apps/web/src/features/purchase/po/`)
 Base path: `/api/app/qc`
 Plans: [2026-11-20-arrival-sj-document](../../../plans/2026-11-20-arrival-sj-document.md)
@@ -105,15 +105,15 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | A new arrival is saved only with at least one file of type Surat Jalan. | User, Q2 | service | planned |
-| BR2 | The arrival and its files are saved together; a failed file leaves no arrival. | User, Q2 ("tidak tersimpan tanpa file") | service | planned |
-| BR3 | Each attachment of an arrival has one document type: Surat Jalan, Packing List, or Lainnya. | User, Q3 | contract, DB | planned |
-| BR4 | A Packing List file is optional. | User, Q3; SAP Help (Practice) | form | planned |
-| BR5 | `Qty SJ` of each item starts at `Dapat dicatat` (supplier open quantity minus active arrivals). The user can change it or clear it. | User, Q4; Odoo (Practice) | form | planned |
-| BR6 | Before the receive, a file can be added, or deleted with a reason. A delete that leaves no active Surat Jalan file is refused. | User, Q6 | service | planned |
-| BR7 | After the receive, a file can be added only. A delete is refused. | User, Q6; rule S13 | service | planned |
+| BR1 | A new arrival is saved only with at least one file of type Surat Jalan. | User, Q2 | service | implemented |
+| BR2 | The arrival and its files are saved together; a failed file leaves no arrival. | User, Q2 ("tidak tersimpan tanpa file") | service | implemented |
+| BR3 | Each attachment of an arrival has one document type: Surat Jalan, Packing List, or Lainnya. | User, Q3 | contract, DB | implemented |
+| BR4 | A Packing List file is optional. | User, Q3; SAP Help (Practice) | form | implemented |
+| BR5 | `Qty SJ` of each item starts at `Dapat dicatat` (supplier open quantity minus active arrivals). The user can change it or clear it. | User, Q4; Odoo (Practice) | form | implemented |
+| BR6 | Before the receive, a file can be added, or deleted with a reason. A delete that leaves no active Surat Jalan file is refused. | User, Q6 | service | implemented |
+| BR7 | After the receive, a file can be added only. A delete is refused. | User, Q6; rule S13 | service | implemented |
 | BR8 | An arrival does not change the PO open quantity. The receive changes it. | User, Q5; `incoming.service.ts:811` | service (unchanged) | implemented |
-| BR9 | A file follows the existing limits: PDF, JPEG, PNG, or WebP; 50 MB; 30 active files per arrival. One save holds at most 5 files and 100 MB in total. | `term-document.schema.ts:7-8`; user, D2; ASSUMPTION A5 | service | planned (the per-file and per-arrival limits are implemented on the upload) |
+| BR9 | A file follows the existing limits: PDF, JPEG, PNG, or WebP; 50 MB; 30 active files per arrival. One save holds at most 5 files and 100 MB in total. | `term-document.schema.ts:7-8`; user, D2; ASSUMPTION A5 | service | implemented |
 
 ## Acceptance criteria
 
@@ -121,21 +121,21 @@ Example PO-A: item RM-1, ordered 100 kg, supplier open 100 kg, no active arrival
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
-| AC1 | BR1 | Given PO-A, when the user saves an arrival with SJ number, date, 60 kg, and one PDF of type Surat Jalan, then the arrival is saved and shows one Surat Jalan file. | PO detail → `Catat Kedatangan` | PENDING (plan) |
-| AC2 | BR1 | Given PO-A, when the user saves an arrival without a Surat Jalan file, then the save is refused with a message that the SJ file is required, and no arrival exists. | same | PENDING (plan) |
-| AC3 | BR1 | Given PO-A, when the user saves an arrival with only a Packing List file, then the save is refused as in AC2. | same | PENDING (plan) |
-| AC4 | BR2 | Given PO-A, when the SJ file is a 60 MB PDF, then the save is refused, no arrival exists, and `Dapat dicatat` stays 100 kg. | same | PENDING (plan) |
-| AC5 | BR3, BR4 | Given PO-A, when the user saves an arrival with one Surat Jalan file and one Packing List file, then the arrival lists both files, each with its type. | same; `/qc/incoming/$slug` | PENDING (plan) |
-| AC6 | BR3 | Given an upload request with a document type outside the three values, then the request is refused with a validation error. | `-` | PENDING (plan) |
-| AC7 | BR5 | Given PO-A with an active arrival of 60 kg, when the user opens `Catat Kedatangan`, then `Qty SJ` of RM-1 shows 40. | PO detail → `Catat Kedatangan` | PENDING (plan) |
-| AC8 | BR5 | Given AC7, when the user changes `Qty SJ` to 25 and saves with an SJ file, then the arrival holds 25 kg and `Dapat dicatat` becomes 15 kg. | same | PENDING (plan) |
-| AC9 | BR5 | Given a PO with two items, when the user clears `Qty SJ` of one item and saves, then the arrival holds only the other item. | same | PENDING (plan) |
-| AC10 | BR6 | Given an arrival that waits for the receive, with two Surat Jalan files, when the user deletes one with a reason, then one active Surat Jalan file stays. | `/qc/incoming/$slug` | PENDING (plan) |
-| AC11 | BR6 | Given an arrival that waits for the receive, with one Surat Jalan file, when the user deletes it, then the delete is refused with a message that one SJ file must stay. | same | PENDING (plan) |
-| AC12 | BR7 | Given a received arrival, when the user deletes a file, then the delete is refused. | same | PENDING (plan) |
-| AC13 | BR7 | Given a received arrival, when the user adds a file of type Lainnya, then the file is saved. | same | PENDING (plan) |
-| AC14 | BR8 | Given PO-A, when an arrival of 60 kg is saved, then the PO open quantity stays 100 kg and the PO status does not change. | PO detail | PENDING (plan) |
-| AC15 | BR9 | Given PO-A, when the SJ file is a `.docx`, then the save is refused with a file type message. | PO detail → `Catat Kedatangan` | PENDING (plan) |
+| AC1 | BR1 | Given PO-A, when the user saves an arrival with SJ number, date, 60 kg, and one PDF of type Surat Jalan, then the arrival is saved and shows one Surat Jalan file. | PO detail → `Catat Kedatangan` | see the plan → AC and BR coverage; QA report `docs/qa/2026-11-20-arrival-sj-document.md` |
+| AC2 | BR1 | Given PO-A, when the user saves an arrival without a Surat Jalan file, then the save is refused with a message that the SJ file is required, and no arrival exists. | same | see the plan → AC and BR coverage; QA report `docs/qa/2026-11-20-arrival-sj-document.md` |
+| AC3 | BR1 | Given PO-A, when the user saves an arrival with only a Packing List file, then the save is refused as in AC2. | same | see the plan → AC and BR coverage; QA report `docs/qa/2026-11-20-arrival-sj-document.md` |
+| AC4 | BR2 | Given PO-A, when the SJ file is a 60 MB PDF, then the save is refused, no arrival exists, and `Dapat dicatat` stays 100 kg. | same | see the plan → AC and BR coverage; QA report `docs/qa/2026-11-20-arrival-sj-document.md` |
+| AC5 | BR3, BR4 | Given PO-A, when the user saves an arrival with one Surat Jalan file and one Packing List file, then the arrival lists both files, each with its type. | same; `/qc/incoming/$slug` | see the plan → AC and BR coverage; QA report `docs/qa/2026-11-20-arrival-sj-document.md` |
+| AC6 | BR3 | Given an upload request with a document type outside the three values, then the request is refused with a validation error. | `-` | see the plan → AC and BR coverage; QA report `docs/qa/2026-11-20-arrival-sj-document.md` |
+| AC7 | BR5 | Given PO-A with an active arrival of 60 kg, when the user opens `Catat Kedatangan`, then `Qty SJ` of RM-1 shows 40. | PO detail → `Catat Kedatangan` | see the plan → AC and BR coverage; QA report `docs/qa/2026-11-20-arrival-sj-document.md` |
+| AC8 | BR5 | Given AC7, when the user changes `Qty SJ` to 25 and saves with an SJ file, then the arrival holds 25 kg and `Dapat dicatat` becomes 15 kg. | same | see the plan → AC and BR coverage; QA report `docs/qa/2026-11-20-arrival-sj-document.md` |
+| AC9 | BR5 | Given a PO with two items, when the user clears `Qty SJ` of one item and saves, then the arrival holds only the other item. | same | see the plan → AC and BR coverage; QA report `docs/qa/2026-11-20-arrival-sj-document.md` |
+| AC10 | BR6 | Given an arrival that waits for the receive, with two Surat Jalan files, when the user deletes one with a reason, then one active Surat Jalan file stays. | `/qc/incoming/$slug` | see the plan → AC and BR coverage; QA report `docs/qa/2026-11-20-arrival-sj-document.md` |
+| AC11 | BR6 | Given an arrival that waits for the receive, with one Surat Jalan file, when the user deletes it, then the delete is refused with a message that one SJ file must stay. | same | see the plan → AC and BR coverage; QA report `docs/qa/2026-11-20-arrival-sj-document.md` |
+| AC12 | BR7 | Given a received arrival, when the user deletes a file, then the delete is refused. | same | see the plan → AC and BR coverage; QA report `docs/qa/2026-11-20-arrival-sj-document.md` |
+| AC13 | BR7 | Given a received arrival, when the user adds a file of type Lainnya, then the file is saved. | same | see the plan → AC and BR coverage; QA report `docs/qa/2026-11-20-arrival-sj-document.md` |
+| AC14 | BR8 | Given PO-A, when an arrival of 60 kg is saved, then the PO open quantity stays 100 kg and the PO status does not change. | PO detail | see the plan → AC and BR coverage; QA report `docs/qa/2026-11-20-arrival-sj-document.md` |
+| AC15 | BR9 | Given PO-A, when the SJ file is a `.docx`, then the save is refused with a file type message. | PO detail → `Catat Kedatangan` | see the plan → AC and BR coverage; QA report `docs/qa/2026-11-20-arrival-sj-document.md` |
 
 QA scope: report needed: black box AC1–AC15, white box BR1–BR9 (`docs/qa/README.md`: solo, a
 form and an endpoint change).
@@ -144,12 +144,12 @@ form and an endpoint change).
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Double submit | The same create request with files sent twice, or in parallel | One arrival and one set of files; the replay returns the first result | S11 | PENDING (plan) | planned |
-| AB2 | Wrong type label | A Packing List sent with type Surat Jalan to pass BR1 | Accepted: the server cannot read the paper. The uploader and the time stay in the audit event | S02 | PENDING (plan) | planned |
-| AB3 | Delete race | Two parallel deletes of the last two Surat Jalan files | One succeeds, one is refused; one active SJ file stays | D12–D14 | PENDING (plan) | planned |
-| AB4 | Delete after receive | A delete request sent while the receive commits | The delete is refused when the receive commits first | D12, S13 | PENDING (plan) | planned |
-| AB5 | Cross-category read | An actor without the Purchase category key of the PO downloads the file | 404 or 403 as the attachment service does now | S05 | PENDING (plan) | planned |
-| AB6 | Disguised file | An executable renamed to `.pdf` | Refused by the content type check of the existing service | S (uploads) | PENDING (plan) | planned |
+| AB1 | Double submit | The same create request with files sent twice, or in parallel | One arrival and one set of files; the replay returns the first result | S11 | see the plan → AC and BR coverage; QA report `docs/qa/2026-11-20-arrival-sj-document.md` | implemented |
+| AB2 | Wrong type label | A Packing List sent with type Surat Jalan to pass BR1 | Accepted: the server cannot read the paper. The uploader and the time stay in the audit event | S02 | see the plan → AC and BR coverage; QA report `docs/qa/2026-11-20-arrival-sj-document.md` | implemented |
+| AB3 | Delete race | Two parallel deletes of the last two Surat Jalan files | One succeeds, one is refused; one active SJ file stays | D12–D14 | see the plan → AC and BR coverage; QA report `docs/qa/2026-11-20-arrival-sj-document.md` | implemented |
+| AB4 | Delete after receive | A delete request sent while the receive commits | The delete is refused when the receive commits first | D12, S13 | see the plan → AC and BR coverage; QA report `docs/qa/2026-11-20-arrival-sj-document.md` | implemented |
+| AB5 | Cross-category read | An actor without the Purchase category key of the PO downloads the file | 404 or 403 as the attachment service does now | S05 | see the plan → AC and BR coverage; QA report `docs/qa/2026-11-20-arrival-sj-document.md` | implemented |
+| AB6 | Disguised file | An executable renamed to `.pdf` | Refused by the content type check of the existing service | S (uploads) | see the plan → AC and BR coverage; QA report `docs/qa/2026-11-20-arrival-sj-document.md` | implemented |
 
 ## SOP decisions
 
@@ -207,6 +207,9 @@ form and an endpoint change).
   server holds every file in memory during the save.
 - A6 (confirmed by the user in the start bundle, 2026-11-20): a cancelled arrival accepts no new file and no delete; the screen already hides
   both actions.
+- Accepted risk (2026-11-20, be security finding SF3): one create holds about twice its body in
+  memory, and the route has no concurrency cap. Low for the expected use (a few Purchase staff).
+  A cap with 429 is a follow-up change when the use grows.
 - ASSUMPTION A7: "replace" a file means add the new file, then delete the old one with a reason.
 - ASSUMPTION A8: the document type of a saved file cannot be edited; delete and upload again.
 

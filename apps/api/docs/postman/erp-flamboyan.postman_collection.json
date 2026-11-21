@@ -15295,11 +15295,6 @@
                     "key": "Authorization",
                     "value": "Bearer {{access_token}}",
                     "type": "text"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json",
-                    "type": "text"
                   }
                 ],
                 "url": {
@@ -15314,15 +15309,26 @@
                     "incoming"
                   ]
                 },
-                "description": "Allocate PO remaining quantity to one arrival. Requires qc:incoming:create and the PO category receive key. Send expected_po_version as a number. 201 new, 200 replay; 400 QC_STATE_INVALID, QC_QUANTITY_MISMATCH (no remaining), WAREHOUSE_STOCK_ROLE_INVALID, QC_DESTINATION_MISMATCH; 403; 404 QC_DOCUMENT_NOT_FOUND; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "description": "Allocate PO remaining quantity to one arrival. Requires qc:incoming:create and the PO category receive key. Send expected_po_version as a number. 201 new, 200 replay; 400 QC_STATE_INVALID, QC_QUANTITY_MISMATCH (no remaining), WAREHOUSE_STOCK_ROLE_INVALID, QC_DESTINATION_MISMATCH; 403; 404 QC_DOCUMENT_NOT_FOUND; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true. Multipart since 2026-11-20: part payload (JSON text), sj_files (1-5 files, required), packing_list_files (0-4 files); at most 5 files and 100 MB per request. A JSON body is refused. 400 QC_SJ_DOCUMENT_REQUIRED without sj_files; 400 DOCUMENT_LIMIT_REACHED over 5 files; 413 DOCUMENT_FILE_TOO_LARGE.",
                 "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"po_slug\": \"{{qc_po_slug}}\",\n  \"expected_po_version\": {{qc_po_version}},\n  \"sj_number\": \"SJ-POSTMAN-001\",\n  \"sj_date\": \"{{qc_today}}\",\n  \"qc_warehouse_slug\": \"{{qc_warehouse_slug}}\",\n  \"notes\": \"Opsional\",\n  \"items\": [\n    {\n      \"po_item_slug\": \"{{qc_po_item_slug}}\",\n      \"sj_qty\": 10\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "payload",
+                      "type": "text",
+                      "value": "{\n  \"po_slug\": \"{{qc_po_slug}}\",\n  \"expected_po_version\": {{qc_po_version}},\n  \"sj_number\": \"SJ-POSTMAN-001\",\n  \"sj_date\": \"{{qc_today}}\",\n  \"qc_warehouse_slug\": \"{{qc_warehouse_slug}}\",\n  \"notes\": \"Opsional\",\n  \"items\": [\n    {\n      \"po_item_slug\": \"{{qc_po_item_slug}}\",\n      \"sj_qty\": 10\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                    },
+                    {
+                      "key": "sj_files",
+                      "type": "file",
+                      "src": []
+                    },
+                    {
+                      "key": "packing_list_files",
+                      "type": "file",
+                      "src": []
                     }
-                  }
+                  ]
                 }
               },
               "event": [
@@ -16948,7 +16954,7 @@
                     "{{qc_incoming_slug}}"
                   ]
                 },
-                "description": "Upload one PDF/JPEG/PNG/WebP file (max 50 MiB, max 30 active) to an owner: INCOMING, ISSUE, or HANDOVER. expected_version is the owner version. Requires the owner write key (qc:incoming:create, qc:issue:write, qc:handover:write) and the category read key. 201 new, 200 replay; 400 DOCUMENT_FILE_INVALID, DOCUMENT_LIMIT_REACHED; 404 QC_DOCUMENT_NOT_FOUND; 409 IDEMPOTENCY_CONFLICT, STALE_VERSION; 413 DOCUMENT_FILE_TOO_LARGE; 422.",
+                "description": "Upload one PDF/JPEG/PNG/WebP file (max 50 MiB, max 30 active) to an owner: INCOMING, ISSUE, or HANDOVER. expected_version is the owner version. Requires the owner write key (qc:incoming:create, qc:issue:write, qc:handover:write) and the category read key. 201 new, 200 replay; 400 DOCUMENT_FILE_INVALID, DOCUMENT_LIMIT_REACHED; 404 QC_DOCUMENT_NOT_FOUND; 409 IDEMPOTENCY_CONFLICT, STALE_VERSION; 413 DOCUMENT_FILE_TOO_LARGE; 422. document_type: SURAT_JALAN, PACKING_LIST, or OTHER; required for INCOMING, only OTHER for ISSUE and HANDOVER.",
                 "body": {
                   "mode": "formdata",
                   "formdata": [
@@ -16956,6 +16962,11 @@
                       "key": "file",
                       "type": "file",
                       "src": []
+                    },
+                    {
+                      "key": "document_type",
+                      "value": "OTHER",
+                      "type": "text"
                     },
                     {
                       "key": "title",

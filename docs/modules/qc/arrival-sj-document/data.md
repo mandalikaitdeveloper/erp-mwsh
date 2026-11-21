@@ -31,14 +31,14 @@ erDiagram
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `QCAttachment` (`qc_attachments`) | New column `document_type`, not null, default `OTHER` | CHECK: `document_type = 'OTHER'` unless `owner_type = 'INCOMING'` | none new; the count of Surat Jalan files uses `@@index([incoming_id, deleted_at])` (at most 90 rows per arrival) | planned |
-| `QCIncoming` (`qc_incomings`) | New column `sj_document_required`, not null, default `false`. The create sets `true`. Rows saved before this change keep `false` | Deferred constraint trigger, see Data rules | none new | planned |
+| `QCAttachment` (`qc_attachments`) | New column `document_type`, not null, default `OTHER` | CHECK: `document_type = 'OTHER'` unless `owner_type = 'INCOMING'` | none new; the count of Surat Jalan files uses `@@index([incoming_id, deleted_at])` (at most 90 rows per arrival) | implemented |
+| `QCIncoming` (`qc_incomings`) | New column `sj_document_required`, not null, default `false`. The create sets `true`. Rows saved before this change keep `false` | Deferred constraint trigger, see Data rules | none new | implemented |
 
 ## Enums
 
 | Prisma enum | `@erp/shared` export | Values | Status |
 |---|---|---|---|
-| `QCAttachmentDocumentType` | in `packages/shared/src/enums.ts` | `SURAT_JALAN`, `PACKING_LIST`, `OTHER` | planned |
+| `QCAttachmentDocumentType` | in `packages/shared/src/enums.ts` | `SURAT_JALAN`, `PACKING_LIST`, `OTHER` | implemented |
 
 `bun run check:parity` fails when the two lists differ.
 
@@ -67,5 +67,10 @@ No new model. `document_type` depends only on the attachment row (`id`); the tab
   refuses that update. It is internal: no DTO shows it.
 - Arrivals saved before this change keep `false`, so they stay valid without a file
   (ASSUMPTION A2).
+- Names in the migration `20261120140043_qc_arrival_sj_document`: CHECK
+  `qc_attachments_document_type_owner_check`, function `qc_arrival_sj_document_check`, triggers
+  `qc_arrival_sj_document_incoming` and `qc_arrival_sj_document_attachment`.
+- The test reset (`apps/api/src/test/setup.ts`) deletes the QC rows in one transaction, so the
+  deferred trigger checks after the arrivals are gone.
 - The create writes the arrival, its items, its attachments, and the audit events in one
   transaction (BR2).

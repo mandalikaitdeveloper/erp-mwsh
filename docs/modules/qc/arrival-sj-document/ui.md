@@ -26,8 +26,8 @@ A user without `qc:incoming:read` stays on the PO detail after the save, as toda
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/po/$slug` → `Catat Kedatangan` dialog | Record an arrival with its files | PO read key of the category | create (`qc:incoming:create`) | planned (changed) |
-| `/qc/incoming/$slug` → section `Lampiran` | Files of the arrival, with type | `qc:incoming:read` | add, delete (`qc:incoming:create`) | planned (changed) |
+| `/purchase/po/$slug` → `Catat Kedatangan` dialog | Record an arrival with its files | PO read key of the category | create (`qc:incoming:create`) | implemented (changed) |
+| `/qc/incoming/$slug` → section `Lampiran` | Files of the arrival, with type | `qc:incoming:read` | add, delete (`qc:incoming:create`) | implemented (changed) |
 
 ## Elements
 
@@ -86,9 +86,9 @@ Tipe | Judul | File | Diunggah oleh | Tanggal | Aksi @table
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Attachment row | `document_type` (label), `title`, `original_name`, `uploaded_by`, `created_at` | download → `GET /api/app/qc/attachments/INCOMING/:owner_slug/:attachment_slug/download` | `qc:incoming:read` | AC5 |
+| Attachment row | `document_type` (label), `title`, `original_name`, `uploaded_by`, `created_at` | download → `GET /api/app/qc/attachment/INCOMING/:owner_slug/:attachment_slug/download` | `qc:incoming:read` | AC5 |
 | `Tambah Lampiran` | – | → `Tambah Lampiran` dialog | `qc:incoming:create` | AC13 |
-| `Hapus` (row) | – | → `Hapus Lampiran` dialog → `DELETE /api/app/qc/attachments/INCOMING/:owner_slug/:attachment_slug` | `qc:incoming:create` | AC10, AC11, AC12 |
+| `Hapus` (row) | – | → `Hapus Lampiran` dialog → `DELETE /api/app/qc/attachment/INCOMING/:owner_slug/:attachment_slug` | `qc:incoming:create` | AC10, AC11, AC12 |
 
 - `Hapus` is hidden when the arrival is received (status after `AWAITING_RECEIPT`) or cancelled.
 - `Hapus` is disabled on the only active Surat Jalan row, with the tooltip
@@ -108,7 +108,7 @@ Batal @muted | Unggah @primary
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | `Tipe dokumen` | `Surat Jalan`, `Packing List`, `Lainnya`; no default | `document_type` in the upload request | `qc:incoming:create` | AC6, AC13 |
-| `Judul`, file area | unchanged | `POST /api/app/qc/attachments/INCOMING/:owner_slug` | `qc:incoming:create` | AC13 |
+| `Judul`, file area | unchanged | `POST /api/app/qc/attachment/INCOMING/:owner_slug` | `qc:incoming:create` | AC13 |
 
 For owner `ISSUE` and `HANDOVER`, the dialog shows no `Tipe dokumen`; the server stores `OTHER`.
 
@@ -133,9 +133,9 @@ No new list screen. The `Lampiran` table shows every active file (at most 30), w
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| `Catat Kedatangan` | present fields, plus the files of the two areas | `QC_SJ_DOCUMENT_REQUIRED` → area `Surat Jalan`; file type or size → the area of that file; 409 version → reload, as today | planned |
-| `Tambah Lampiran` (`INCOMING`) | `document_type`, `title`, file | validation → field; other → form error | planned |
-| `Hapus Lampiran` | `reason` (unchanged) | `QC_SJ_DOCUMENT_REQUIRED`, `QC_ATTACHMENT_LOCKED` → form error | planned |
+| `Catat Kedatangan` | present fields, plus the files of the two areas | `QC_SJ_DOCUMENT_REQUIRED` → area `Surat Jalan`; file type or size → the area of that file; 409 version → reload, as today | implemented |
+| `Tambah Lampiran` (`INCOMING`) | `document_type`, `title`, file | validation → field; other → form error | implemented |
+| `Hapus Lampiran` | `reason` (unchanged) | `QC_SJ_DOCUMENT_REQUIRED`, `QC_ATTACHMENT_LOCKED` → form error | implemented |
 
 UI wording:
 

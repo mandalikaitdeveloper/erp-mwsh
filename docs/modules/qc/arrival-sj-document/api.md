@@ -6,10 +6,10 @@ that this change touches. Error envelope and codes: `apps/api/docs/ERROR_HANDLIN
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| POST | `/api/app/qc/incoming` | Create an arrival with its files in one multipart request. Consumer: `Catat Kedatangan` dialog | `qc:incoming:create` + PO category key | 201 | 400, 401, 403, 404, 409, 413 | planned (changed: JSON → multipart) |
-| POST | `/api/app/qc/attachments/:owner_type/:owner_slug` | Upload one file. New field `document_type`. Consumer: `Tambah Lampiran` dialog | owner write key | 201 | 400, 401, 403, 404, 409, 413 | planned (changed) |
-| DELETE | `/api/app/qc/attachments/:owner_type/:owner_slug/:attachment_slug` | Delete one file with a reason. New guards for owner `INCOMING`. Consumer: `Hapus Lampiran` dialog | owner write key | 200 | 400, 401, 403, 404, 409 | planned (changed) |
-| GET | `/api/app/qc/incoming/:slug` | Detail. Each attachment now has `document_type`. Consumer: section `Lampiran` | `qc:incoming:read` | 200 | 401, 403, 404 | planned (changed, additive) |
+| POST | `/api/app/qc/incoming` | Create an arrival with its files in one multipart request. Consumer: `Catat Kedatangan` dialog | `qc:incoming:create` + PO category key | 201 | 400, 401, 403, 404, 409, 413 | implemented (changed: JSON → multipart) |
+| POST | `/api/app/qc/attachment/:owner_type/:owner_slug` | Upload one file. New field `document_type`. Consumer: `Tambah Lampiran` dialog | owner write key | 201 | 400, 401, 403, 404, 409, 413 | implemented (changed) |
+| DELETE | `/api/app/qc/attachment/:owner_type/:owner_slug/:attachment_slug` | Delete one file with a reason. New guards for owner `INCOMING`. Consumer: `Hapus Lampiran` dialog | owner write key | 200 | 400, 401, 403, 404, 409 | implemented (changed) |
+| GET | `/api/app/qc/incoming/:slug` | Detail. Each attachment now has `document_type`. Consumer: section `Lampiran` | `qc:incoming:read` | 200 | 401, 403, 404 | implemented (changed, additive) |
 
 ## Create request (multipart)
 
@@ -27,6 +27,8 @@ that this change touches. Error envelope and codes: `apps/api/docs/ERROR_HANDLIN
 - `idempotency_key` is now required (S11). The request hash covers the payload and the SHA-256
   of each file.
 - The response is the present arrival DTO, with its `attachments`.
+- Order of work (security findings SF1, SF2): the PO category check and a cheap PO version and
+  status read run before the files are hashed or stored. A forbidden or stale request stores nothing.
 
 ## Upload request
 
@@ -38,14 +40,14 @@ that this change touches. Error envelope and codes: `apps/api/docs/ERROR_HANDLIN
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 400 | `QC_SJ_DOCUMENT_REQUIRED` | The create request has no `sj_files` part | planned |
-| 400 | `QC_SJ_DOCUMENT_REQUIRED` | A delete would leave an `AWAITING_RECEIPT` arrival that has a Surat Jalan file without one | planned |
-| 400 | `DOCUMENT_LIMIT_REACHED` | More than 5 files in one create request | planned (code exists) |
-| 400 | `VALIDATION_ERROR` | `document_type` is missing for `INCOMING`, outside the enum, or not `OTHER` for another owner | planned |
-| 400 | existing file codes | The content is not PDF, JPEG, PNG, or WebP (`assertDocumentFile`) | planned on the create; implemented on the upload |
-| 409 | `QC_ATTACHMENT_LOCKED` | A delete on an arrival in any status other than `AWAITING_RECEIPT`; an upload on a `CANCELLED` arrival | planned |
-| 409 | `IDEMPOTENCY_CONFLICT` | The same key with another payload or another file content | planned (the code exists; the file hash is new) |
-| 413 | `DOCUMENT_FILE_TOO_LARGE` | One file over 50 MB, or the files of one create request over 100 MB in total | planned (the code exists; the create limit is new) |
+| 400 | `QC_SJ_DOCUMENT_REQUIRED` | The create request has no `sj_files` part. `details` path: `["sj_files"]` | implemented |
+| 400 | `QC_SJ_DOCUMENT_REQUIRED` | A delete would leave an `AWAITING_RECEIPT` arrival that has a Surat Jalan file without one | implemented |
+| 400 | `DOCUMENT_LIMIT_REACHED` | More than 5 files in one create request | implemented |
+| 400 | `VALIDATION_ERROR` | `document_type` is missing for `INCOMING`, outside the enum, or not `OTHER` for another owner | implemented |
+| 400 | existing file codes | The content is not PDF, JPEG, PNG, or WebP (`assertDocumentFile`). On the create, `details` path names the part and the index of the file, for example `["sj_files", 0]` | implemented |
+| 409 | `QC_ATTACHMENT_LOCKED` | A delete on an arrival in any status other than `AWAITING_RECEIPT`; an upload on a `CANCELLED` arrival | implemented |
+| 409 | `IDEMPOTENCY_CONFLICT` | The same key with another payload or another file content | implemented |
+| 413 | `DOCUMENT_FILE_TOO_LARGE` | One file over 50 MB, or the files of one create request over 100 MB in total | implemented |
 
 The present errors of the create (PO version, remainder, warehouse) do not change.
 
