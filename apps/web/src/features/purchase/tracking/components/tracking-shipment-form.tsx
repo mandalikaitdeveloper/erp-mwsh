@@ -82,6 +82,8 @@ function TrackingShipmentFormBody({ poSlug, listSearch, detail, shipment, onRelo
     const isNew = base.shipment === null;
     // A new shipment is added to an active PO only. A completed PO allows corrections of an existing shipment.
     const readOnly = !writable || (isNew && mode !== "EDIT");
+    // After "Tandai Tiba" the items and quantities lock; corrections go through QC (receipt flow D1, AC14).
+    const itemsLocked = (shipment ?? base.shipment)?.qc_incoming != null;
     const correction = mode === "CORRECTION";
     const saving = create.isPending || update.isPending;
     // The live shipment moved to a newer revision than the one this draft was built on (another user saved). That is a
@@ -225,8 +227,9 @@ function TrackingShipmentFormBody({ poSlug, listSearch, detail, shipment, onRelo
                                 liveItems={detail.items}
                                 rowSlugs={watched.items.map((entry) => entry.po_item_slug)}
                                 overShipped={overShipped}
-                                disabled={locked}
+                                disabled={locked || itemsLocked}
                             />
+                            {itemsLocked && <p role="note" className="text-xs text-muted-foreground">Pengiriman sudah tiba. Item dan kuantitas terkunci; koreksi lewat QC.</p>}
                             {itemsError && <p role="alert" className="text-sm text-destructive">{itemsError}</p>}
                         </section>
 
