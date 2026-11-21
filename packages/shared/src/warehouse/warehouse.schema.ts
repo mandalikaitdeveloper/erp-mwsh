@@ -74,10 +74,13 @@ const queryBool = z.preprocess(
   z.boolean(),
 );
 
+// The list filter never selects the IN_TRANSIT system Warehouse (plan note N1, ADR 0009).
+export const WAREHOUSE_QUERY_STOCK_ROLE = ["STANDARD", "QC_INCOMING"] as const;
+
 export const QueryWarehouseSchema = z.object({
   search: z.string().trim().optional(),
   type: z.enum(WAREHOUSE_TYPE).optional(),
-  stock_role: WarehouseStockRoleEnumSchema.optional(),
+  stock_role: z.enum(WAREHOUSE_QUERY_STOCK_ROLE, { error: "Peran gudang harus STANDARD atau QC_INCOMING" }).optional(),
   trash: queryBool.default(false).optional(),
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25).optional(),

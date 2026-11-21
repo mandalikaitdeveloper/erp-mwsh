@@ -71,3 +71,25 @@ describe("no satellite key in the static dependency map (AC51)", () => {
         expect(names.filter((key) => key.startsWith("sso:") || key.startsWith("drp:"))).toEqual([]);
     });
 });
+
+// Warehouse transfer: the read key is the prerequisite of every other transfer key.
+describe("warehouse transfer dependencies", () => {
+    const others = [
+        "warehouse:transfer:write",
+        "warehouse:transfer:prepare",
+        "warehouse:transfer:approve-send",
+        "warehouse:transfer:send",
+        "warehouse:transfer:receive",
+        "warehouse:transfer:approve-receive",
+        "warehouse:transfer:approve-loss",
+    ] as const;
+
+    test("every other transfer key needs warehouse:transfer:read and nothing else", () => {
+        for (const key of others) expect(permissionPrerequisites(key)).toEqual(["warehouse:transfer:read"]);
+        expect(permissionPrerequisites("warehouse:transfer:read")).toEqual([]);
+    });
+
+    test("the dependents of the read key are the seven other transfer keys", () => {
+        expect(permissionDependents("warehouse:transfer:read").sort()).toEqual([...others].sort());
+    });
+});
