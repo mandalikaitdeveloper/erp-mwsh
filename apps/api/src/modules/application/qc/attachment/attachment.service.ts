@@ -154,8 +154,6 @@ export const upload = async (
 ): Promise<AttachmentResult> => {
     const owner = await authorizeOwner(type, ownerSlug, actor, "write");
     const documentType = resolveDocumentType(type, input.document_type);
-    // An early refusal keeps a cancelled arrival away from S3; the owner lock repeats the check (BR7).
-    if (owner.status === "CANCELLED") throw uploadLocked();
     const buffer = Buffer.from(await file.arrayBuffer());
     const title = input.title.trim();
     const originalName = file.name.slice(0, 255);
@@ -165,6 +163,9 @@ export const upload = async (
     });
     const replay = await findUploadReplay(prisma, type, input.idempotency_key, hash);
     if (replay) return { attachment: replay, replayed: true };
+    // A retry of a stored upload replays above even after the cancel (S11). A new upload is refused here, before S3;
+    // the owner lock repeats the check after its own replay check (BR7).
+    if (owner.status === "CANCELLED") throw uploadLocked();
     // Checks outside the lock keep obvious rejections away from S3; the lock repeats the limit check.
     const detected = assertDocumentFile(buffer, file.type, file.size);
     if (await activeCount(prisma, type, owner.id) >= QC_ATTACHMENT_MAX_ACTIVE) throw limitReached();

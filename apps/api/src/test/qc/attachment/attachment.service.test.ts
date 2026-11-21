@@ -280,6 +280,56 @@ describe("QC attachment file guards on an Incoming (BR6, BR7, AB3, AB4)", () => 
         expect(await prisma.qCAttachment.count({ where: { incoming: { slug } } })).toBe(1);
     });
 
+    test("a retry of an upload after the arrival is cancelled returns the first result and stores no object (S11, T08)", async () => {
+        const { slug, version } = await seedAwaiting();
+        const input = uploadInput(version, crypto.randomUUID(), "OTHER");
+        const file = () => fileOf(PDF, "sj.pdf", "application/pdf");
+        const first = await attachmentService.upload("INCOMING", slug, input, file(), SYSTEM_ACTOR);
+        await incomingService.cancel(slug, { expected_version: first.attachment.owner_version!, idempotency_key: crypto.randomUUID(), reason: "Salah catat" }, SYSTEM_ACTOR);
+        putSpy.mockClear();
+        deleteSpy.mockClear();
+
+        const retry = await attachmentService.upload("INCOMING", slug, input, file(), SYSTEM_ACTOR);
+        expect(retry).toEqual({ attachment: first.attachment, replayed: true });
+        expect(putSpy).not.toHaveBeenCalled();
+        expect(deleteSpy).not.toHaveBeenCalled();
+        // The Surat Jalan file of the create plus the first upload; the retry added nothing.
+        expect(await prisma.qCAttachment.count({ where: { incoming: { slug } } })).toBe(2);
+        // The same key with another payload stays a conflict, also after the cancel.
+        await expect(attachmentService.upload("INCOMING", slug, { ...input, title: "Lain" }, file(), SYSTEM_ACTOR))
+            .rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT", statusCode: 409 });
+        expect(putSpy).not.toHaveBeenCalled();
+    });
+
+    test("a new upload after the cancel is refused with QC_ATTACHMENT_LOCKED while the first key still replays", async () => {
+        const { slug, version } = await seedAwaiting();
+        const first = await attachmentService.upload("INCOMING", slug, uploadInput(version, crypto.randomUUID(), "OTHER"), fileOf(PDF, "a.pdf", "application/pdf"), SYSTEM_ACTOR);
+        await incomingService.cancel(slug, { expected_version: first.attachment.owner_version!, idempotency_key: crypto.randomUUID(), reason: "Salah catat" }, SYSTEM_ACTOR);
+        putSpy.mockClear();
+        deleteSpy.mockClear();
+
+        await expect(attachmentService.upload("INCOMING", slug, uploadInput(await versionOfSlug(slug)), fileOf(PDF, "b.pdf", "application/pdf"), SYSTEM_ACTOR))
+            .rejects.toMatchObject({ code: "QC_ATTACHMENT_LOCKED", statusCode: 409 });
+        expect(putSpy).not.toHaveBeenCalled();
+        expect(deleteSpy).not.toHaveBeenCalled();
+        expect(await prisma.qCAttachment.count({ where: { incoming: { slug } } })).toBe(2);
+    });
+
+    test("a retry of a delete after the receive status change returns the first result, not QC_ATTACHMENT_LOCKED", async () => {
+        const { slug, version } = await seedAwaiting();
+        const added = await attachmentService.upload("INCOMING", slug, uploadInput(version, crypto.randomUUID(), "OTHER"), fileOf(PDF, "a.pdf", "application/pdf"), SYSTEM_ACTOR);
+        const body = { expected_version: added.attachment.owner_version!, idempotency_key: crypto.randomUUID(), reason: "Salah unggah" };
+        const removed = await attachmentService.remove("INCOMING", slug, added.attachment.slug, body, SYSTEM_ACTOR);
+        // The receive needs a purchase receipt row; the cancel moves the status out of AWAITING_RECEIPT the same way.
+        await incomingService.cancel(slug, { expected_version: removed.attachment.owner_version!, idempotency_key: crypto.randomUUID(), reason: "Salah catat" }, SYSTEM_ACTOR);
+
+        const retry = await attachmentService.remove("INCOMING", slug, added.attachment.slug, body, SYSTEM_ACTOR);
+        expect(retry).toEqual({ attachment: removed.attachment, replayed: true });
+        // A new delete with another key on the same file is refused by the status guard.
+        await expect(attachmentService.remove("INCOMING", slug, added.attachment.slug, { ...body, idempotency_key: crypto.randomUUID(), expected_version: await versionOfSlug(slug) }, SYSTEM_ACTOR))
+            .rejects.toMatchObject({ code: "QC_ATTACHMENT_LOCKED", statusCode: 409 });
+    });
+
     test("after the receive a file can be added (AC13) but not deleted (AC12)", async () => {
         const lot = await seedLot({ qty: 10 });
         const slug = lot.incoming.slug;
