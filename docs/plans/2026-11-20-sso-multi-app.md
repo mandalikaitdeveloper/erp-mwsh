@@ -196,3 +196,7 @@ Filled by `github-tracking` after the approval.
 | 2026-11-20 | review-CODE branch | r2 | codex:gpt-6-luna high | REVISE @77ceca327, 1 medium (422 lists only 50 held keys) | docs/reviews/2026-11-20-sso-multi-app-code-branch-r2.md |
 | 2026-11-20 | launch | be fix branch r2 | claude:sonnet (orca, ctx_49fa2a15ee26) | running | /tmp/sso-multi-app/spec-be-fix5.txt |
 | 2026-11-21 | launch | be fix branch r2 (resume) | claude:sonnet (orca, ctx_e4bc128006a5) | running. Incident: Orca restarted; ctx_49fa2a15ee26 lost (`stopReason=lost`) with one uncommitted RED test change, kept; /tmp/sso-multi-app was gone, spec rewritten (L094) | /tmp/sso-multi-app/spec-be-fix5-resume.txt |
+| 2026-11-21 | be fix | branch r2 F1 | claude:sonnet (orca, ctx_e4bc128006a5) | succeeded @2e78d1ca5: RED → GREEN (15 pass); 515 pass; gate, parity 0. Merged @14e828994; orchestrator reran integration-client → 76 pass | commit 2e78d1ca5 |
+| 2026-11-21 | review-CODE branch | r3 | codex:gpt-6-luna high | APPROVED @14e828994, 0 open | docs/reviews/2026-11-20-sso-multi-app-code-branch-r3.md |
+| 2026-11-21 | hand-off | T18 | orchestrator | records and CODE branch review closed; next QA (Mikael) | – |
+
