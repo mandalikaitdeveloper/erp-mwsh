@@ -6,8 +6,8 @@ Findings: no must-fix (high) finding. Four should-fix findings (SF1–SF4, mediu
 Remediation: SF1, SF2, SF3 (part a) fixed in `5a60fb633` (`fix(qc): SF1 SF2 SF3 create checks before file work`). SF4 fixed in
 `bdb33423e` (`test(api): SF4 reset QC rows in one transaction`). `e3488c43f` fixes the SF1 route test so it clears the storage spy
 that another test file installs. SF3 parts (b) and (c) are rejected or accepted as a low risk (see SF3). N1 and N2: no action.
-Re-review after CODE r1 F1 (401 tests for download and delete, commit `142665404`): `bun run --cwd apps/api test src/test/qc/attachment/` (27 pass, 0 fail);
-`bun run --cwd apps/api typecheck:heap` (exit 0); `bun run --cwd apps/api check:conventions` did not finish: the system stopped it for low memory, so it has no result for this commit.
+Re-review: after CODE r1 F1 (401 tests for download and delete, commit `142665404`): `bun run --cwd apps/api test src/test/qc/attachment/` (27 pass, 0 fail);
+`bun run --cwd apps/api typecheck:heap` (exit 0); `bun run --cwd apps/api check:conventions` did not finish in the worker (the system stopped it for low memory); the orchestrator reran it on `5f0f801f4`: 0 error, 1 warn (R007 in `forecast/settings/settings.service.ts`, outside this change).
 Earlier re-review: on HEAD `e3488c43f`, all green, run in this order:
 `bun run --cwd apps/api test src/test/qc/` (180 pass, 0 fail);
 `po.cancel-incoming.test.ts` (1 pass), `receipt.routes.test.ts` (17 pass), `warehouse.service.test.ts` (22 pass),
