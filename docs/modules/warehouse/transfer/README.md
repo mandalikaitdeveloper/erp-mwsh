@@ -1,10 +1,10 @@
 # Warehouse transfer
 
-Status: designed (DESIGN review approved 2026-11-21, branch `feature/warehouse-transfer`)
+Status: planned ([plan](../../../plans/2026-11-21-warehouse-transfer.md), approved 2026-11-21)
 Owner modules: backend `apps/api/src/modules/application/warehouse/transfer/`, contract `packages/shared/src/warehouse/transfer/`, frontend `apps/web/src/features/warehouse/transfer/`
 Base path: `/api/app/warehouse/transfer`
 Design: [ui](ui.md), [api](api.md), [data](data.md), [flow](flow.md), [ADR 0009](../../../architecture/0009-in-transit-warehouse.md)
-Plans: PENDING
+Plans: [2026-11-21-warehouse-transfer](../../../plans/2026-11-21-warehouse-transfer.md)
 
 ## Purpose
 

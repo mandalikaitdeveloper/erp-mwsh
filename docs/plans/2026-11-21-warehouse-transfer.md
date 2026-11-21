@@ -164,7 +164,7 @@ Files of flow §6.3 and their one owner: `schema.prisma`, `migrations/`, `seed-d
 
 ## Execution Context
 
-- Execution mode: `PENDING` (the user named `1` on 2026-11-21; the start bundle confirms it, and the approval commit sets it)
+- Execution mode: `1` (Full execution; user, start bundle approved 2026-11-21)
 - Transport: `orca`
 - Orchestrator: `claude:claude-fable-5-2` (this session)
 - Doc author: `claude:claude-fable-5-2`
@@ -203,3 +203,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN | r4 | agy:gemini-4-neon-high | `fe6469222` | same, delta `68eafd20b..fe6469222` | REVISE, `fe6469222`, 3 open | `docs/reviews/2026-11-21-warehouse-transfer-plan-r4.md` |
 | review-DESIGN | r6 (fix-only) | agy:gemini-4-neon-high | `e735cd014` | same, delta `fe6469222..e735cd014` | APPROVED, `e735cd014`, 0 open | `docs/reviews/2026-11-21-warehouse-transfer-design-r6.md` |
 | review-PLAN | r5 | agy:gemini-4-neon-high | `e735cd014` | same, delta `fe6469222..e735cd014` | APPROVED, `e735cd014`, 0 open | `docs/reviews/2026-11-21-warehouse-transfer-plan-r5.md` |
+| self-review ARC | – | claude:claude-opus-5-5 | `a30f1ac2f` | `feature-plan` checklist | PASS | Every task has Owner, REQUIRED SKILL, Rules, Verification; one owner per §6.3 file; no track writes `inventory`; N7 maps AC1–AC40, BR1–BR27, AB1–AB9; every `api.md` endpoint has a `ui.md` consumer |
+| approval | start bundle | user | `a30f1ac2f` | Start bundle: module docs and plan approved, mode 1 | ya | User message 2026-11-21 20:55 WIB |
