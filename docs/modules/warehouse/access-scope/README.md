@@ -1,6 +1,6 @@
 # Warehouse access scope
 
-Status: planned (docs/plans/2026-11-20-warehouse-access-scope.md)
+Status: implemented (docs/plans/2026-11-20-warehouse-access-scope.md)
 Owner modules: backend `apps/api/src/modules/application/warehouse/`, contract `packages/shared/src/warehouse/` and `packages/shared/src/rbac/`, frontend `apps/web/src/features/warehouse/`
 Base path: `/api/app/warehouse`
 Plans: [2026-11-20-warehouse-access-scope](../../../plans/2026-11-20-warehouse-access-scope.md)
@@ -88,11 +88,11 @@ Later sessions add transactions between Warehouses and their approval on top of 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
 | Role with all-warehouse access | List and open every Warehouse | `warehouse:read` | all | implemented |
-| Role of one Warehouse | List and open only the named Warehouses | `warehouse:read:<slug>` per Warehouse | the named Warehouses | planned |
-| Role with stock access | See the stock section of a Warehouse it can read | `warehouse:stock:read` | the Warehouses it can read | planned |
-| Role with a write key | Update, delete, or restore a Warehouse it can read | `warehouse:update`, `warehouse:delete`, `warehouse:restore` | the Warehouses it can read | planned (scope) |
+| Role of one Warehouse | List and open only the named Warehouses | `warehouse:read:<slug>` per Warehouse | the named Warehouses | implemented |
+| Role with stock access | See the stock section of a Warehouse it can read | `warehouse:stock:read` | the Warehouses it can read | implemented |
+| Role with a write key | Update, delete, or restore a Warehouse it can read | `warehouse:update`, `warehouse:delete`, `warehouse:restore` | the Warehouses it can read | implemented (scope) |
 | Role with create or clean | Add a Warehouse; clean the trash | `warehouse:create`, `warehouse:delete` | all | implemented |
-| RBAC administrator | Give a Warehouse key to a Role | `system:role:manage` | Roles it may edit | planned (new keys) |
+| RBAC administrator | Give a Warehouse key to a Role | `system:role:manage` | Roles it may edit | implemented (new keys) |
 
 A system position passes every permission check. Do not use it to show a 403 or a hidden
 control.
@@ -122,20 +122,20 @@ Out of scope:
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
 | BR1 | `warehouse:read` lets the actor list and open every Warehouse. | User Q7 | route + service | implemented |
-| BR2 | Each Warehouse has one read key, `warehouse:read:<slug>`, built from the Warehouse slug. | User Q10, Q15 | registry + service | planned |
-| BR3 | An actor with per-warehouse keys and without `warehouse:read` lists only the Warehouses of its keys. | User Q1, Q10 | service | planned |
-| BR4 | A request for a Warehouse outside the actor's scope answers 404, as for a missing Warehouse. | OWASP API1:2023; template AB4 | service | planned |
-| BR5 | An actor with neither `warehouse:read` nor a per-warehouse key gets 403 on the Warehouse list and detail. | `permission.ts:7-20`; user Q7 | route | planned |
-| BR6 | Update, soft delete, and restore work only on a Warehouse the actor can read, and still need their own key. | User Q14 | service | planned |
+| BR2 | Each Warehouse has one read key, `warehouse:read:<slug>`, built from the Warehouse slug. | User Q10, Q15 | registry + service | implemented |
+| BR3 | An actor with per-warehouse keys and without `warehouse:read` lists only the Warehouses of its keys. | User Q1, Q10 | service | implemented |
+| BR4 | A request for a Warehouse outside the actor's scope answers 404, as for a missing Warehouse. | OWASP API1:2023; template AB4 | service | implemented |
+| BR5 | An actor with neither `warehouse:read` nor a per-warehouse key gets 403 on the Warehouse list and detail. | `permission.ts:7-20`; user Q7 | route | implemented |
+| BR6 | Update, soft delete, and restore work only on a Warehouse the actor can read, and still need their own key. | User Q14 | service | implemented |
 | BR7 | Create and clean need only their key; they have no Warehouse scope. | User Q14 | route | implemented |
-| BR8 | The stock section of a Warehouse needs `warehouse:stock:read` and read access to that Warehouse. | User Q8, Q11 | route + service | planned |
-| BR9 | The stock section lists the balance per item and condition for one period month: FG for a `FINISH_GOODS` Warehouse, RM for a `RAW_MATERIAL` Warehouse. It is read only. | ASSUMPTION (Q17 skipped) | service | planned |
-| BR10 | A Role save accepts a per-warehouse key only when its slug is an existing Warehouse that is not in the trash. | User Q10 | service | planned |
-| BR11 | The soft delete of a Warehouse is refused while a Role holds its per-warehouse key. The message names the Roles. | User Q15 | service | planned |
-| BR12 | The Gudang menu and the Warehouse routes open for an actor with `warehouse:read` or one per-warehouse key. | User Q10; `sidebar.config.ts:112-114` | frontend (UX) | planned |
+| BR8 | The stock section of a Warehouse needs `warehouse:stock:read` and read access to that Warehouse. | User Q8, Q11 | route + service | implemented |
+| BR9 | The stock section lists the balance per item and condition for one period month: FG for a `FINISH_GOODS` Warehouse, RM for a `RAW_MATERIAL` Warehouse. It is read only. | ASSUMPTION (Q17 skipped) | service | implemented |
+| BR10 | A Role save accepts a per-warehouse key only when its slug is an existing Warehouse that is not in the trash. | User Q10 | service | implemented |
+| BR11 | The soft delete of a Warehouse is refused while a Role holds its per-warehouse key. The message names the Roles. | User Q15 | service | implemented |
+| BR12 | The Gudang menu and the Warehouse routes open for an actor with `warehouse:read` or one per-warehouse key. | User Q10; `sidebar.config.ts:112-114` | frontend (UX) | implemented |
 | BR13 | A system position reads every Warehouse and its stock. | `permission.ts:11-14` | middleware | implemented |
-| BR14 | In the Role permission editor, a selected Warehouse key meets the `warehouse:read` prerequisite of another key. The editor then does not add `warehouse:read`. | Design session (ASSUMPTION); extends `docs/modules/rbac/README.md` BR3 | shared dependency resolver + FE (UX) | planned |
-| BR15 | An actor may add `warehouse:read:<slug>` to a Role only when the actor is a system position, holds that key, or holds `warehouse:read`. | Design session (ASSUMPTION); extends `docs/modules/rbac/README.md` BR5; BR1 | service (delegation helper) | planned |
+| BR14 | In the Role permission editor, a selected Warehouse key meets the `warehouse:read` prerequisite of another key. The editor then does not add `warehouse:read`. | Design session (ASSUMPTION); extends `docs/modules/rbac/README.md` BR3 | shared dependency resolver + FE (UX) | implemented |
+| BR15 | An actor may add `warehouse:read:<slug>` to a Role only when the actor is a system position, holds that key, or holds `warehouse:read`. | Design session (ASSUMPTION); extends `docs/modules/rbac/README.md` BR5; BR1 | service (delegation helper) | implemented |
 
 ## Acceptance criteria
 
@@ -179,13 +179,24 @@ QA scope: report needed: black box AC1–AC28, white box BR1–BR15.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Cross-scope read | An actor with only `warehouse:read:gfg-sby` requests the detail or the stock of `grm-prd` by slug | 404 `NOT_FOUND`; `grm-prd` is not in the list | BR4, S05 | AC4, AC12 | planned |
-| AB2 | Cross-scope write | The same actor, with `warehouse:update` or `warehouse:delete`, sends the slug `grm-prd` | 404; no row changes | BR6 | AC7 | planned |
-| AB3 | Scope by filter | The same actor sends a list search, sort, or trash filter that matches other Warehouses | Only Warehouses in its scope come back; the total counts only those | BR3 | list test | planned |
-| AB4 | Forged key | An administrator saves a Role with a key for a slug that does not exist, or a wildcard such as `warehouse:read:*` | Save refused; no pattern match grants access | BR10 | AC15, AC21, AC22 | planned |
-| AB5 | Privilege by delegation | An actor without `warehouse:read` and without the key of `grm-prd` gives `warehouse:read:grm-prd` to a Role | Save refused with 403 by the delegation rule | BR15 | AC26 | planned |
-| AB6 | Delete and re-create | An actor deletes `gfg-sby`, then creates a new Warehouse with the same name to inherit old keys | The delete is refused while a Role holds the key | BR11 | AC17 | planned |
-| AB7 | Stale token | A Role loses `warehouse:read:gfg-sby`; its account keeps using an old access token | The old token works until it expires, at most 900 s (`apps/api/src/config/env.ts:35`); the refreshed token has no key and gets 403. An act-as session is refused on the next request (`apps/api/src/middleware/auth.ts:36-52`) | S05 | auth test (refresh) | planned |
+| AB1 | Cross-scope read | An actor with only `warehouse:read:gfg-sby` requests the detail or the stock of `grm-prd` by slug | 404 `NOT_FOUND`; `grm-prd` is not in the list | BR4, S05 | AC4, AC12 | implemented |
+| AB2 | Cross-scope write | The same actor, with `warehouse:update` or `warehouse:delete`, sends the slug `grm-prd` | 404; no row changes | BR6 | AC7 | implemented |
+| AB3 | Scope by filter | The same actor sends a list search, sort, or trash filter that matches other Warehouses | Only Warehouses in its scope come back; the total counts only those | BR3 | list test | implemented |
+| AB4 | Forged key | An administrator saves a Role with a key for a slug that does not exist, or a wildcard such as `warehouse:read:*` | Save refused; no pattern match grants access | BR10 | AC15, AC21, AC22 | implemented |
+| AB5 | Privilege by delegation | An actor without `warehouse:read` and without the key of `grm-prd` gives `warehouse:read:grm-prd` to a Role | Save refused with 403 by the delegation rule | BR15 | AC26 | implemented |
+| AB6 | Delete and re-create | An actor deletes `gfg-sby`, then creates a new Warehouse with the same name to inherit old keys | The delete is refused while a Role holds the key | BR11 | AC17 | implemented |
+| AB7 | Stale token | A Role loses `warehouse:read:gfg-sby`; its account keeps using an old access token | The old token works until it expires, at most 900 s (`apps/api/src/config/env.ts:35`); the refreshed token has no key and gets 403. An act-as session is refused on the next request (`apps/api/src/middleware/auth.ts:36-52`) | S05 | auth test (refresh) | implemented |
+
+## Release notes
+
+- Before the release, list the Roles that hold `warehouse:update`, `warehouse:delete`, or
+  `warehouse:restore` without `warehouse:read` and without a Warehouse key. Those Roles got the
+  action before; they get 404 now (BR6). Read-only query per deployment database:
+  `SELECT slug FROM roles WHERE permissions && ARRAY['warehouse:update','warehouse:delete','warehouse:restore'] AND NOT ('warehouse:read' = ANY(permissions)) AND NOT EXISTS (SELECT 1 FROM unnest(permissions) k WHERE k LIKE 'warehouse:read:%');`
+  Give each listed Role `warehouse:read` or its Warehouse keys in the Role permission editor.
+- A change of a Role's keys reaches a signed-in account at its next token refresh, at most
+  900 s later (AB7).
+- No migration. No environment variable.
 
 ## SOP decisions
 
@@ -194,7 +205,7 @@ QA scope: report needed: black box AC1–AC28, white box BR1–BR15.
 | D11 | No change: Warehouse keeps soft delete with `deleted_at` | The feature adds a guard (BR11), not a delete strategy |
 | S01 | The warehouse read routes keep `requirePerm("warehouse:read", ...)` with a new option that also accepts one scoped key of that prefix | `requireAnyPerm` accepts only static keys; the name `requirePerm` keeps BSEC001 unchanged (`scripts/check-security-quality.ts:83`) |
 | S05 | The row scope is applied in the service; out of scope answers 404 | A slug from the client must never read another Warehouse (BR4) |
-| D10 | The stock table is paged: 25 per page, at most 100 | ASSUMPTION (Q18); same as the outlet stock view |
+| D10 | The stock table is paged: 25 per page, at most 100, with the item id as the last sort key | ASSUMPTION (Q18); same as the outlet stock view |
 | S22 | The stock read has a rate limit, as the outlet stock view | It is an aggregate read per request |
 | H06 | Additive contract only: new key, new schemas, longer key limit | No deployed client breaks ([api.md](api.md) → Contract changes) |
 | – | No Prisma model and no migration | Keys live in `Role.permissions`; the roles table is small, so the BR11 lookup needs no index |

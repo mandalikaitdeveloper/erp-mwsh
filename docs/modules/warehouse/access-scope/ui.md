@@ -27,9 +27,9 @@ enters at the Role sheet (`docs/modules/rbac/ui.md`).
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/warehouse` (`app/(application)/warehouse/index.tsx`) | Warehouse list, limited to the actor's scope | `warehouse:read` or one `warehouse:read:<slug>` | create (`warehouse:create`), delete (`warehouse:delete`), restore (`warehouse:restore`), clean (`warehouse:delete`): unchanged | planned (scope) |
-| `/warehouse/$slug` (`app/(application)/warehouse/$slug/index.tsx`) | Warehouse detail with the new Stok section | `warehouse:read` or `warehouse:read:<slug>` of this Warehouse | edit (`warehouse:update`), delete (`warehouse:delete`), restore (`warehouse:restore`): unchanged keys, now scoped | planned (scope, Stok section) |
-| Role permission editor (dialog of the Role sheet, `features/rbac/role/components/permissions-dialog.tsx`) | Give keys to a Role | `system:role:manage` | save (`system:role:manage`) | planned (new scope panel) |
+| `/warehouse` (`app/(application)/warehouse/index.tsx`) | Warehouse list, limited to the actor's scope | `warehouse:read` or one `warehouse:read:<slug>` | create (`warehouse:create`), delete (`warehouse:delete`), restore (`warehouse:restore`), clean (`warehouse:delete`): unchanged | implemented (scope) |
+| `/warehouse/$slug` (`app/(application)/warehouse/$slug/index.tsx`) | Warehouse detail with the new Stok section | `warehouse:read` or `warehouse:read:<slug>` of this Warehouse | edit (`warehouse:update`), delete (`warehouse:delete`), restore (`warehouse:restore`): unchanged keys, now scoped | implemented (scope, Stok section) |
+| Role permission editor (dialog of the Role sheet, `features/rbac/role/components/permissions-dialog.tsx`) | Give keys to a Role | `system:role:manage` | save (`system:role:manage`) | implemented (new scope panel) |
 
 ## Elements
 
@@ -157,5 +157,5 @@ No new form. The Role permission editor keeps its form; it sends the Warehouse k
 - Detail outside the scope (404): the standard not-found state of the detail.
 - List for a Role of one Warehouse: only its cards. No hint about other Warehouses.
 - Editor, no active Warehouse: the "Akses per Gudang" panel shows "Belum ada gudang aktif."
-- Delete refused (409): error toast with the server message, for example "Gudang masih dipakai
-  hak akses Jabatan: Kepala Gudang Pusat. Pindahkan hak akses terlebih dahulu."
+- Delete refused (409): error toast with the server message, for example "Gudang masih
+  menjadi akses Jabatan: Kepala Gudang Pusat. Pindahkan hak akses gudang itu dulu."

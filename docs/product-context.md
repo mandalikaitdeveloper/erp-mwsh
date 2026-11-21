@@ -143,6 +143,15 @@ lengkap; baca feature spec dan kontrak aktual sebelum mengandalkannya.
   Capability ini tidak mencakup alur PO terpisah, split baris PO per sumber,
   dan engine PERCENTAGE untuk Prodev.
 
+- Warehouse access scope (implemented di branch `feature/warehouse-access-scope`, belum
+  di-deploy; `docs/modules/warehouse/access-scope/`, ADR 0008): Jabatan dengan
+  `warehouse:read` melihat semua gudang; Jabatan dengan key `warehouse:read:<slug>` hanya
+  melihat gudang itu di daftar, detail, edit, hapus, dan restore gudang. Detail gudang
+  menampilkan stok read-only per bulan periode dengan `warehouse:stock:read`. Gudang tidak
+  bisa dihapus selama sebuah Jabatan memegang key-nya. Capability ini tidak mencakup batas
+  gudang di monitoring stok FG/RM, PO, receipt, QC, outlet, import stok, dan integration API,
+  serta transaksi antar gudang dan approval.
+
 ### Target or unverified domains
 
 - Sales dan produksi: belum ada modul application/shared yang memverifikasi

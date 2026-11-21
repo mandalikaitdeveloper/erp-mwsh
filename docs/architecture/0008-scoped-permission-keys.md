@@ -1,6 +1,6 @@
 # 0008 Scoped permission keys
 
-Status: Proposed (2026-11-20, branch `feature/warehouse-access-scope`). Module docs: `docs/modules/warehouse/access-scope/`.
+Status: Accepted (2026-11-20, branch `feature/warehouse-access-scope`; built per plan `docs/plans/2026-11-20-warehouse-access-scope.md`). Module docs: `docs/modules/warehouse/access-scope/`.
 
 ## Context
 

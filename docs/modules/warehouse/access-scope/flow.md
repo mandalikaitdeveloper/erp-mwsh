@@ -23,9 +23,9 @@ flowchart TD
 
 | Step | Where | Rule | Status |
 |---|---|---|---|
-| Guard: the actor holds `warehouse:read` or one Warehouse key | `requirePerm` with a scoped-key option (`apps/api/src/middleware/permission.ts`) | BR5, S01 | planned |
-| Scope: all, or the slugs parsed from the actor's keys | controller, from `c.get("user")`, passed to the service | BR1, BR3, BR13 | planned |
-| Filter: the list and every by-slug query add the scope to the `where` | `warehouse.service.ts`, `warehouse/stock/stock.service.ts` | BR3, BR4, BR6, BR8 | planned |
+| Guard: the actor holds `warehouse:read` or one Warehouse key | `requirePerm` with a scoped-key option (`apps/api/src/middleware/permission.ts`) | BR5, S01 | implemented |
+| Scope: all, or the slugs parsed from the actor's keys | controller, from `c.get("user")`, passed to the service | BR1, BR3, BR13 | implemented |
+| Filter: the list and every by-slug query add the scope to the `where` | `warehouse.service.ts`, `warehouse/stock/stock.service.ts` | BR3, BR4, BR6, BR8 | implemented |
 
 The permission keys of the actor come from the access token, as for every other key
 (`apps/api/src/middleware/auth.ts:105`). A change of a Role's keys reaches an account at its
@@ -55,9 +55,9 @@ sequenceDiagram
 
 | Name | Queue | Trigger | Lock / idempotency key | Retry | Status |
 |---|---|---|---|---|---|
-| Role save checks Warehouse keys | none (direct query on `warehouses` in `rbac/role/role.service.ts`) | `PUT /rbac/roles/:id/permissions` with a Warehouse key | The Warehouse rows are locked in the save transaction, so a parallel delete waits | none | planned |
-| Permission catalog lists Warehouses | none (direct query in the `rbac/permission` feature) | `GET /rbac/permissions` | none, read only | none | planned |
-| Warehouse delete checks Role keys | none (direct query on `roles` in `warehouse.service.ts`) | `DELETE /warehouse/:slug` | The Warehouse row lock that `softDelete` takes, read of `roles` after the lock (BR11) | none | planned |
+| Role save checks Warehouse keys | none (direct query on `warehouses` in `rbac/role/role.service.ts`) | `PUT /rbac/roles/:id/permissions` with a Warehouse key | The Warehouse rows are locked in the save transaction, so a parallel delete waits | none | implemented |
+| Permission catalog lists Warehouses | none (direct query in the `rbac/permission` feature) | `GET /rbac/permissions` | none, read only | none | implemented |
+| Warehouse delete checks Role keys | none (direct query on `roles` in `warehouse.service.ts`) | `DELETE /warehouse/:slug` | The Warehouse row lock that `softDelete` takes, read of `roles` after the lock (BR11) | none | implemented |
 
 No service imports another feature's service (A02). Each side reads the other table with its
 own query, and the shared key helpers live in `@erp/shared`.
