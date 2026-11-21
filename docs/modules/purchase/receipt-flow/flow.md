@@ -1,6 +1,6 @@
 # Purchase — Receipt Flow — Flow
 
-Status: planned (design 2026-11-21).
+Status: planned ([plan](../../../plans/2026-11-21-purchase-receipt-flow.md), design 2026-11-21).
 
 ## Delivery lifecycle (one record)
 

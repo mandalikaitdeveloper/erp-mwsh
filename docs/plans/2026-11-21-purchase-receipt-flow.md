@@ -63,7 +63,7 @@ Non-goals: F1 approval without hierarchy (README BR11, separate delivery); suppl
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; start bundle approved by the user 2026-11-21)
 - Transport: `orca`; reviewers use the read-only CLI transport
 - Orchestrator: Claude Code `opus` (this session)
 - Doc author: Claude Code `opus` (this session)
@@ -86,9 +86,9 @@ Non-goals: F1 approval without hierarchy (README BR11, separate delivery); suppl
 
 Only when `GitHub tracking: yes`. Filled by `github-tracking` after the approval.
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING` (repo setting not verified; `github-tracking` → Branch cleanup). A `keep` choice is a ledger `cleanup` row, never an edit here
+- Milestone: #27
+- Issues: contract #392, be #393, fe #394, docs #395, qa #396
+- Branch cleanup: ask after merge (`delete_branch_on_merge` is off, `POLICY.md`); a `keep` choice is a ledger `cleanup` row, never an edit here
 
 ## Ledger
 
@@ -101,3 +101,4 @@ Only when `GitHub tracking: yes`. Filled by `github-tracking` after the approval
 | review-PLAN | r1 | Codex CLI gpt-6-luna high | `a920943c3` | full plan | REVISE, 5 medium / 2 low | [plan r1](../reviews/2026-11-21-purchase-receipt-flow-plan-r1.md); 7 accepted |
 | review-PLAN | r2 | Codex CLI gpt-6-luna high | `882f375c1` | delta | REVISE, 2 medium | [plan r2](../reviews/2026-11-21-purchase-receipt-flow-plan-r2.md); 2 accepted |
 | review-PLAN | r3 | Codex CLI gpt-6-luna high | `c63419da1` | delta | APPROVED, 0 open | [plan r3](../reviews/2026-11-21-purchase-receipt-flow-plan-r3.md) |
+| approval | start bundle | user | `27d76b4ac` | AskUserQuestion | 0 | module docs and plan approved; Execution mode 1; GitHub milestone #27, issues #392–#396 |
