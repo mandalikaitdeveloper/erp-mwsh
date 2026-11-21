@@ -102,7 +102,7 @@ export function WarehouseDetail({ slug, query, navigate: navigateStock }: Props)
 
                         <div className="flex items-center gap-2 shrink-0">
                             {isTrashed ? (
-                                <Can perm={PERMISSIONS.warehouse.restore}>
+                                <Can allOf={[PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.restore]}>
                                     <ConfirmDialog
                                         trigger={
                                             <Button
@@ -126,7 +126,7 @@ export function WarehouseDetail({ slug, query, navigate: navigateStock }: Props)
                                 </Can>
                             ) : (
                                 <>
-                                    <Can perm={PERMISSIONS.warehouse.update}>
+                                    <Can allOf={[PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.update]}>
                                         <Button
                                             variant="outline"
                                             size="sm"
@@ -136,7 +136,7 @@ export function WarehouseDetail({ slug, query, navigate: navigateStock }: Props)
                                             <Pencil className="h-4 w-4 mr-2" /> Edit
                                         </Button>
                                     </Can>
-                                    <Can perm={PERMISSIONS.warehouse.delete}>
+                                    <Can allOf={[PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.delete]}>
                                         <ConfirmDialog
                                             trigger={
                                                 <Button
