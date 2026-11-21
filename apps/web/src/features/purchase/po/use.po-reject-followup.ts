@@ -1,0 +1,38 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { ApiClientError } from "@/lib/api";
+import type {
+    RequestPurchaseRejectFollowupDTO,
+    ResponsePurchaseRejectFollowupDecisionDTO,
+} from "@erp/shared/purchase/po/reject-followup/reject-followup.schema";
+import { purchaseTrackingKeys } from "@/features/purchase/tracking/tracking.queries";
+import { purchasePoKeys } from "./po.queries";
+import * as poService from "./po.service";
+import { useDecisionIdempotencyKey } from "./use.po";
+
+export type RejectFollowupVariables = {
+    slug: string;
+    followupSlug: string;
+    body: Omit<RequestPurchaseRejectFollowupDTO, "idempotency_key">;
+};
+
+/**
+ * Tindak Lanjut REJECT. One command key per dialog open (FS10): the same payload reuses the key, a changed payload or a
+ * success renews it. The outcome moves the PO Open quantity, so PO and tracking caches refresh.
+ */
+export function useFormRejectFollowup(open: boolean) {
+    const queryClient = useQueryClient();
+    const { keyFor, reset } = useDecisionIdempotencyKey(open);
+    return useMutation<ResponsePurchaseRejectFollowupDecisionDTO, ApiClientError, RejectFollowupVariables>({
+        mutationKey: [...purchasePoKeys.all, "reject-followup"],
+        mutationFn: ({ slug, followupSlug, body }) =>
+            poService.decideRejectFollowup(slug, followupSlug, {
+                ...body,
+                idempotency_key: keyFor(JSON.stringify([slug, followupSlug, body])),
+            }),
+        onSuccess: () => {
+            reset();
+            void queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" });
+            void queryClient.invalidateQueries({ queryKey: purchaseTrackingKeys.all, type: "all" });
+        },
+    });
+}

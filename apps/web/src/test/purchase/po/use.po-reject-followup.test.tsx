@@ -1,0 +1,79 @@
+/** @vitest-environment jsdom */
+import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createStore, Provider } from "jotai";
+import type { ReactNode } from "react";
+import { ApiClientError } from "@/lib/api";
+
+const decideMock = vi.fn();
+
+vi.mock("@/features/purchase/po/po.service", () => ({
+    decideRejectFollowup: (...args: unknown[]) => decideMock(...args),
+}));
+
+import { purchasePoKeys } from "@/features/purchase/po/po.queries";
+import { purchaseTrackingKeys } from "@/features/purchase/tracking/tracking.queries";
+import { useFormRejectFollowup } from "@/features/purchase/po/use.po-reject-followup";
+
+let queryClient: QueryClient;
+function wrapper({ children }: { children: ReactNode }) {
+    return <Provider store={createStore()}><QueryClientProvider client={queryClient}>{children}</QueryClientProvider></Provider>;
+}
+
+const KEY_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const variables = (reason = "Cetakan cacat") => ({
+    slug: "po-a",
+    followupSlug: "fu-1",
+    body: { expected_version: 5, outcome: "REPLACE" as const, reason },
+});
+const keys = () => decideMock.mock.calls.map((call) => (call[2] as { idempotency_key: string }).idempotency_key);
+const response = { followup: { slug: "fu-1", status: "DONE" }, version: 6 };
+
+beforeEach(() => {
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    decideMock.mockReset();
+});
+afterEach(() => {
+    vi.restoreAllMocks();
+});
+
+describe("useFormRejectFollowup", () => {
+    test("sends the service call with a UUID idempotency key and invalidates PO and tracking", async () => {
+        decideMock.mockResolvedValueOnce(response);
+        const spy = vi.spyOn(queryClient, "invalidateQueries");
+        const { result } = renderHook(() => useFormRejectFollowup(true), { wrapper });
+        await act(async () => { await result.current.mutateAsync(variables()); });
+        expect(decideMock.mock.calls).toEqual([
+            ["po-a", "fu-1", { expected_version: 5, outcome: "REPLACE", reason: "Cetakan cacat", idempotency_key: expect.stringMatching(KEY_PATTERN) }],
+        ]);
+        expect(spy.mock.calls.map((call) => call[0])).toEqual(
+            expect.arrayContaining([
+                { queryKey: purchasePoKeys.all, type: "all" },
+                { queryKey: purchaseTrackingKeys.all, type: "all" },
+            ]),
+        );
+    });
+
+    test("a retry of the same payload reuses the key and a changed reason renews it", async () => {
+        decideMock.mockRejectedValueOnce(new ApiClientError(500, "gagal")).mockRejectedValueOnce(new ApiClientError(500, "gagal")).mockResolvedValueOnce(response);
+        const { result } = renderHook(() => useFormRejectFollowup(true), { wrapper });
+        await act(async () => { await result.current.mutateAsync(variables()).catch(() => undefined); });
+        await act(async () => { await result.current.mutateAsync(variables()).catch(() => undefined); });
+        await act(async () => { await result.current.mutateAsync(variables("Alasan lain")); });
+        const [first, second, third] = keys();
+        expect(first).toBe(second);
+        expect(third).not.toBe(first);
+    });
+
+    test("opening the dialog again renews the key", async () => {
+        decideMock.mockRejectedValueOnce(new ApiClientError(500, "gagal")).mockResolvedValueOnce(response);
+        const { result, rerender } = renderHook(({ open }) => useFormRejectFollowup(open), { wrapper, initialProps: { open: true } });
+        await act(async () => { await result.current.mutateAsync(variables()).catch(() => undefined); });
+        rerender({ open: false });
+        rerender({ open: true });
+        await act(async () => { await result.current.mutateAsync(variables()); });
+        const [first, second] = keys();
+        expect(first).not.toBe(second);
+    });
+});

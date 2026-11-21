@@ -4,6 +4,7 @@ import {
     QueryPurchaseTrackingChangeSchema,
     QueryPurchaseTrackingSchema,
     QueryPurchaseTrackingShipmentSchema,
+    ResponsePurchaseTrackingArrivalSchema,
     ResponsePurchaseTrackingChangeListSchema,
     ResponsePurchaseTrackingDetailSchema,
     ResponsePurchaseTrackingListSchema,
@@ -13,9 +14,11 @@ import {
     type QueryPurchaseTrackingChangeDTO,
     type QueryPurchaseTrackingDTO,
     type QueryPurchaseTrackingShipmentDTO,
+    type RequestPurchaseTrackingArrivalDTO,
     type RequestPurchaseTrackingProductionDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
     type RequestPurchaseTrackingShipmentUpdateDTO,
+    type ResponsePurchaseTrackingArrivalDTO,
     type ResponsePurchaseTrackingChangeListDTO,
     type ResponsePurchaseTrackingDetailDTO,
     type ResponsePurchaseTrackingListDTO,
@@ -116,4 +119,15 @@ export const updateShipment = async (
     readResponse(
         ResponsePurchaseTrackingShipmentSchema,
         await apiFetch<unknown>(`${poPath(poSlug)}/shipments/${encodeURIComponent(shipmentSlug)}`, { method: "PATCH", json: body }),
+    );
+
+/** Tandai Tiba: sets the arrival and creates the QC incoming of the shipment in one command (receipt flow BR2, BR9). */
+export const arrival = async (
+    poSlug: string,
+    shipmentSlug: string,
+    body: RequestPurchaseTrackingArrivalDTO,
+): Promise<ResponsePurchaseTrackingArrivalDTO> =>
+    readResponse(
+        ResponsePurchaseTrackingArrivalSchema,
+        await apiFetch<unknown>(`${poPath(poSlug)}/shipments/${encodeURIComponent(shipmentSlug)}/arrival`, { method: "POST", json: body }),
     );
