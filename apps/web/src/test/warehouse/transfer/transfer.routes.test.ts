@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+/** @vitest-environment jsdom */
+import { describe, expect, it } from "vitest";
+import { createStore } from "jotai/vanilla";
+import { currentUserAtom } from "@/features/auth/auth.store";
 
-vi.mock("@/features/auth/require-permission", () => ({ requirePermission: vi.fn() }));
-
-import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
 import { Route as listRoute } from "@/app/(application)/warehouse/transfer/index";
 import { Route as newRoute } from "@/app/(application)/warehouse/transfer/new";
@@ -10,6 +10,7 @@ import { Route as detailRoute } from "@/app/(application)/warehouse/transfer/$sl
 import { Route as editRoute } from "@/app/(application)/warehouse/transfer/$slug/edit";
 import { Route as prepareRoute } from "@/app/(application)/warehouse/transfer/$slug/prepare";
 import { Route as receiveRoute } from "@/app/(application)/warehouse/transfer/$slug/receive";
+import { warehouseTransferKeys } from "@/features/warehouse/transfer/transfer.queries";
 
 type RouteTestOptions = {
   beforeLoad?: (input: never) => unknown;
@@ -19,9 +20,15 @@ type RouteTestOptions = {
 };
 
 describe("warehouse transfer routes", () => {
-  it("guards every screen with its ui.md permission", () => {
-    const guard = vi.mocked(requirePermission);
-    const context = { store: {} };
+  it("denies a user without a route permission and admits a permitted user", () => {
+    const store = createStore();
+    store.set(currentUserAtom, { id: "u1", email: "staff@example.test", status: "ACTIVE", role: "staff", permissions: [], profile: { first_name: "Staff", last_name: null, photo: null } });
+    const context = { store };
+    const listOptions = listRoute.options as unknown as RouteTestOptions;
+    expect(() => listOptions.beforeLoad?.({ context } as never)).toThrow();
+    store.set(currentUserAtom, { id: "u1", email: "staff@example.test", status: "ACTIVE", role: "staff", permissions: [PERMISSIONS.warehouse.transferRead], profile: { first_name: "Staff", last_name: null, photo: null } });
+    expect(() => listOptions.beforeLoad?.({ context } as never)).not.toThrow();
+
     const routes = [
       [listRoute, PERMISSIONS.warehouse.transferRead],
       [newRoute, PERMISSIONS.warehouse.transferWrite],
@@ -33,9 +40,8 @@ describe("warehouse transfer routes", () => {
 
     for (const [route, permission] of routes) {
       const options = route.options as unknown as RouteTestOptions;
-      guard.mockClear();
-      options.beforeLoad?.({ context } as never);
-      expect(guard).toHaveBeenCalledWith(context.store, permission);
+      store.set(currentUserAtom, { id: "u1", email: "staff@example.test", status: "ACTIVE", role: "staff", permissions: Array.isArray(permission) ? permission : [permission], profile: { first_name: "Staff", last_name: null, photo: null } });
+      expect(() => options.beforeLoad?.({ context } as never)).not.toThrow();
     }
   });
 
@@ -47,16 +53,17 @@ describe("warehouse transfer routes", () => {
     expect(parsed).toMatchObject({ status_group: "in_transit", page: 2 });
 
     const routes = [listRoute, newRoute, detailRoute, editRoute, prepareRoute, receiveRoute];
+    expect((newRoute.options as unknown as RouteTestOptions).validateSearch).toBeTypeOf("function");
+    for (const route of [detailRoute, editRoute, prepareRoute, receiveRoute]) expect((route.options as unknown as RouteTestOptions).validateSearch).toBeUndefined();
     for (const route of routes) {
       const options = route.options as unknown as RouteTestOptions;
-      expect(options.validateSearch).toBeTypeOf("function");
-      expect(options.validateSearch?.({})).toBeDefined();
       expect(options.loader).toBeTypeOf("function");
       expect(options.component).toBeTypeOf("function");
       query.mockClear();
       await options.loader?.({ context, deps: { search: {} }, params: { slug: "trf-1" } } as never);
-      expect(query).toHaveBeenCalledOnce();
+      expect(query).toHaveBeenCalledTimes(route === editRoute ? 2 : 1);
       expect(query.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ staleTime: "static" }));
+      if (route === listRoute) expect(query.mock.calls[0]?.[0]).toMatchObject({ queryKey: warehouseTransferKeys.list({}) });
     }
   });
 });

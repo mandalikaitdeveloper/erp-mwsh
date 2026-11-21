@@ -63,6 +63,23 @@ describe("TransferDetail", () => {
     expect(screen.queryByRole("menuitem", { name: "Cetak Bukti Penerimaan #1" })).toBeNull();
   });
 
+  it("shows print menu items only after their transfer step", async () => {
+    state.permissions.add(PERMISSIONS.warehouse.transferRead);
+    state.status = "DRAFT";
+    const draft = renderPage();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Cetak" }), { button: 0, pointerType: "mouse" });
+    expect(screen.queryByRole("menuitem", { name: "Packing List" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Surat Jalan Transfer" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Berita Acara Selisih" })).toBeNull();
+    draft.unmount();
+
+    state.status = "PACKING_LIST";
+    renderPage();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Cetak" }), { button: 0, pointerType: "mouse" });
+    expect(await screen.findByRole("menuitem", { name: "Packing List" })).toBeDefined();
+    expect(screen.queryByRole("menuitem", { name: "Surat Jalan Transfer" })).toBeNull();
+  });
+
   it("hides print menu without transfer read permission", () => {
     state.status = "COMPLETED";
     renderPage();

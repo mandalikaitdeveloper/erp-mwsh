@@ -15,18 +15,38 @@ const base = { transfer, generated_at: new Date("2026-01-03T00:00:00Z") };
 const actor = { id: "user-a", email: "a@example.test", name: "Petugas" };
 
 describe("renderTransferPrintHtml", () => {
-  it("escapes values in packing list and delivery note", () => {
-    for (const kind of ["PACKING_LIST", "DELIVERY_NOTE"] as const) {
-      const html = renderTransferPrintHtml(ResponseStockTransferPrintDataSchema.parse({ ...base, kind }));
-      expect(html).toContain("Gudang &lt;Asal&gt;");
-      expect(html).toContain("Karton &lt;Kuat&gt;");
-      expect(html).not.toContain("Gudang <Asal>");
-    }
+  it("escapes packing list and prints requested and prepared columns", () => {
+    const html = renderTransferPrintHtml(ResponseStockTransferPrintDataSchema.parse({ ...base, kind: "PACKING_LIST" }));
+    expect(html).toContain("Gudang &lt;Asal&gt;");
+    expect(html).toContain("Karton &lt;Kuat&gt;");
+    expect(html).toContain("Diminta");
+    expect(html).toContain("Disiapkan");
+    expect(html).not.toContain("Gudang <Asal>");
   });
-  it("renders receipt proof and difference report from their accepted data", () => {
-    const receipt = ResponseStockTransferPrintDataSchema.parse({ ...base, kind: "RECEIPT_PROOF", receipt: { id: "00000000-0000-4000-8000-000000000002", sequence: 1, status: "ACCEPTED", approval_required: false, checked_by: actor, decided_by: actor, decided_at: new Date("2026-01-03T00:00:00Z"), reject_reason: null, posting_group_id: null, created_at: new Date("2026-01-03T00:00:00Z"), items: [{ line_id: "00000000-0000-4000-8000-000000000001", qty: 3 }] } });
-    const difference = ResponseStockTransferPrintDataSchema.parse({ ...base, kind: "DIFFERENCE_REPORT", resolutions: [] });
-    expect(renderTransferPrintHtml(receipt)).toContain("Jumlah diterima");
-    expect(renderTransferPrintHtml(difference)).toContain("Berita Acara Selisih");
+  it("escapes delivery note values and prints sent column", () => {
+    const html = renderTransferPrintHtml(ResponseStockTransferPrintDataSchema.parse({ ...base, kind: "DELIVERY_NOTE" }));
+    expect(html).toContain("Dikirim");
+    expect(html).toContain("Petugas &lt;A&gt;");
+    expect(html).not.toContain("Petugas <A>");
+  });
+  it("escapes receipt proof values and prints sent, received, and remaining quantities", () => {
+    const checkedBy = { ...actor, name: "Penerima <B>" };
+    const receipt = ResponseStockTransferPrintDataSchema.parse({ ...base, kind: "RECEIPT_PROOF", receipt: { id: "00000000-0000-4000-8000-000000000002", sequence: 1, status: "ACCEPTED", approval_required: false, checked_by: checkedBy, decided_by: actor, decided_at: new Date("2026-01-03T00:00:00Z"), reject_reason: null, posting_group_id: null, created_at: new Date("2026-01-03T00:00:00Z"), items: [{ line_id: "00000000-0000-4000-8000-000000000001", qty: 3 }] } });
+    const html = renderTransferPrintHtml(receipt);
+    expect(html).toContain("Dikirim");
+    expect(html).toContain("Jumlah diterima");
+    expect(html).toContain("Sisa");
+    expect(html).toContain("Penerima &lt;B&gt;");
+    expect(html).not.toContain("Penerima <B>");
+  });
+  it("escapes difference reasons and prints all outcome columns", () => {
+    const difference = ResponseStockTransferPrintDataSchema.parse({ ...base, kind: "DIFFERENCE_REPORT", resolutions: [{ id: "00000000-0000-4000-8000-000000000003", line_id: "00000000-0000-4000-8000-000000000001", kind: "LOSS", qty: 1, reason: "Rusak <saat kirim>", status: "PENDING", recorded_by: actor, decided_by: null, decided_at: null, reject_reason: null, posting_group_id: null, created_at: new Date("2026-01-03T00:00:00Z") }] });
+    const html = renderTransferPrintHtml(difference);
+    expect(html).toContain("Penyelesaian");
+    expect(html).toContain("Jumlah");
+    expect(html).toContain("Alasan");
+    expect(html).toContain("Status");
+    expect(html).toContain("Rusak &lt;saat kirim&gt;");
+    expect(html).not.toContain("Rusak <saat kirim>");
   });
 });
