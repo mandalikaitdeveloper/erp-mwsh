@@ -6,15 +6,17 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import { PERMISSIONS } from "@/shared/permissions";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TransferReceive } from "@/features/warehouse/transfer/components/transfer-receive";
+import { ApiClientError } from "@/lib/api";
 
 const mutation = vi.hoisted(() => vi.fn());
 const navigate = vi.hoisted(() => vi.fn());
+const state = vi.hoisted(() => ({ pending: false }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
 vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
   useTransferDetail: () => ({ data: { slug: "trf-a", document_number: "TRF-001", version: 1, entity_type: "FG", source_warehouse: { name: "Gudang A" }, destination_warehouse: { name: "Gudang B" }, items: [{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang A" }, stock_condition: "GOOD", sent_qty: 5, received_qty: 1, free_qty: 2 }] } }),
-  useActionTransferReceive: () => ({ mutateAsync: mutation, isPending: false }),
+  useActionTransferReceive: () => ({ mutateAsync: mutation, isPending: state.pending }),
 }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); state.pending = false; });
 
 function renderReceive(allowed: boolean) {
   const store = createStore();
@@ -44,5 +46,19 @@ describe("TransferReceive permissions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Simpan Penerimaan" }));
     await waitFor(() => expect(screen.getByText("Jumlah tidak boleh melebihi 2")).toBeDefined());
     expect(mutation).not.toHaveBeenCalled();
+  });
+
+  it("maps a server field error to receive quantity", async () => {
+    mutation.mockRejectedValueOnce(new ApiClientError(400, "Invalid", { details: [{ path: ["items", 0, "qty"], message: "Jumlah ditolak server" }] }));
+    renderReceive(true);
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Jumlah diterima Barang A" }), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Penerimaan" }));
+    await waitFor(() => expect(screen.getByText("Jumlah ditolak server")).toBeDefined());
+  });
+
+  it("disables receipt submission while mutation is pending", () => {
+    state.pending = true;
+    renderReceive(true);
+    expect((screen.getByRole("button", { name: "Menyimpan..." }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

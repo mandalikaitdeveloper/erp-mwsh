@@ -1,27 +1,74 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 
-const { useNavigateMock, useSearchMock } = vi.hoisted(() => ({ useNavigateMock: vi.fn(), useSearchMock: vi.fn() }));
+const { useNavigateMock, useSearchMock, serviceMock } = vi.hoisted(() => ({
+  useNavigateMock: vi.fn(), useSearchMock: vi.fn(),
+  serviceMock: {
+    list: vi.fn(), detail: vi.fn(), warehouseOptions: vi.fn(), itemOptions: vi.fn(), printData: vi.fn(),
+    create: vi.fn(), edit: vi.fn(), submit: vi.fn(), requestSend: vi.fn(), approveSend: vi.fn(), rejectSend: vi.fn(), cancel: vi.fn(),
+    prepare: vi.fn(), send: vi.fn(), receive: vi.fn(), approveReceipt: vi.fn(), rejectReceipt: vi.fn(), resolveDifference: vi.fn(),
+    confirmReturn: vi.fn(), approveLoss: vi.fn(), rejectLoss: vi.fn(), cancelResolution: vi.fn(),
+  },
+}));
 
-vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
+vi.mock("@/features/warehouse/transfer/transfer.service", () => serviceMock);
 vi.mock("@tanstack/react-router", () => ({ useNavigate: useNavigateMock, useSearch: useSearchMock }));
 
 import * as transferService from "@/features/warehouse/transfer/transfer.service";
+import * as transferHooks from "@/features/warehouse/transfer/use.transfer";
 import { useActionTransferRequestSend, useActionTransferRejectSend, useActionTransferSend, useActionTransferSubmit, useActionTransferSubmitCreated, useTransferTableState } from "@/features/warehouse/transfer/use.transfer";
+import { notificationAtom, errorAtom } from "@/shared/store";
+import { transferQueries, warehouseTransferKeys } from "@/features/warehouse/transfer/transfer.queries";
 
 function makeWrapper() {
-  const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const store = createStore();
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}><JotaiProvider store={store}>{children}</JotaiProvider></QueryClientProvider>;
-  return { queryClient, wrapper };
+  return { queryClient, store, wrapper };
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); vi.useRealTimers(); });
+
+describe("transfer query factories and read hooks", () => {
+  it("nests query keys and separates parameterized entries", () => {
+    expect(transferQueries.list({ page: 1 }).queryKey.slice(0, warehouseTransferKeys.all.length)).toEqual(warehouseTransferKeys.all);
+    expect(transferQueries.list({ page: 1 }).queryKey).not.toEqual(transferQueries.list({ page: 2 }).queryKey);
+    expect(transferQueries.itemOptions({ source_warehouse: "wh-a", entity_type: "RM" }).queryKey.slice(0, warehouseTransferKeys.all.length)).toEqual(warehouseTransferKeys.all);
+    expect(transferQueries.detail("trf-a").queryKey).toEqual(warehouseTransferKeys.detail("trf-a"));
+  });
+
+  it("calls each read service with params and skips undefined detail and item options", async () => {
+    vi.mocked(transferService.list).mockResolvedValue({ items: [], total: 0, page: 1, take: 20, query: {}, group_counts: {} } as never);
+    vi.mocked(transferService.detail).mockResolvedValue({ slug: "trf-a" } as never);
+    vi.mocked(transferService.warehouseOptions).mockResolvedValue([]);
+    vi.mocked(transferService.itemOptions).mockResolvedValue([]);
+    const { wrapper } = makeWrapper();
+    const listQuery = { page: 2, take: 10 };
+    const list = renderHook(() => transferHooks.useTransferList(listQuery), { wrapper });
+    await act(async () => { await list.result.current.refetch(); });
+    expect(transferService.list).toHaveBeenCalledWith(listQuery);
+    const detail = renderHook(() => transferHooks.useTransferDetail(undefined), { wrapper });
+    const options = renderHook(() => transferHooks.useTransferItemOptions(undefined), { wrapper });
+    expect(detail.result.current.fetchStatus).toBe("idle");
+    expect(options.result.current.fetchStatus).toBe("idle");
+    expect(transferService.detail).not.toHaveBeenCalled();
+    expect(transferService.itemOptions).not.toHaveBeenCalled();
+    const activeDetail = renderHook(() => transferHooks.useTransferDetail("trf-a"), { wrapper });
+    await waitFor(() => expect(activeDetail.result.current.data).toMatchObject({ slug: "trf-a" }));
+    expect(transferService.detail).toHaveBeenCalledWith("trf-a");
+    const warehouses = renderHook(() => transferHooks.useTransferWarehouses(), { wrapper });
+    await act(async () => { await warehouses.result.current.refetch(); });
+    expect(transferService.warehouseOptions).toHaveBeenCalled();
+    const itemOptions = renderHook(() => transferHooks.useTransferItemOptions({ source_warehouse: "wh-a", entity_type: "RM" }), { wrapper });
+    await act(async () => { await itemOptions.result.current.refetch(); });
+    expect(transferService.itemOptions).toHaveBeenCalledWith({ source_warehouse: "wh-a", entity_type: "RM" });
+  });
+});
 
 describe("useTransferTableState", () => {
   it("keeps status_group in URL state and resets page on tab change", () => {
@@ -39,6 +86,36 @@ describe("useTransferTableState", () => {
       page: 1, take: 20, status_group: "in_transit", search: "TRF-10",
     });
   });
+
+  it("clears filters, resets page size, and trims search updates", () => {
+    const navigate = vi.fn();
+    useSearchMock.mockReturnValue({ page: 4, take: 20, search: " old ", status_group: "draft" });
+    useNavigateMock.mockReturnValue(navigate);
+    const { wrapper } = makeWrapper();
+    const { result } = renderHook(() => useTransferTableState(), { wrapper });
+    act(() => { result.current.setStatusGroup("all"); result.current.setEntityType("RM"); result.current.setSourceWarehouse("wh-a"); result.current.setDestinationWarehouse("wh-b"); result.current.setPage(3); result.current.setPageSize(50); result.current.reset(); });
+    const updates = navigate.mock.calls.map(([arg]) => arg.search({ page: 4, take: 20, search: "old", status_group: "draft" }));
+    expect(updates[0]).toMatchObject({ status_group: undefined, page: 1 });
+    expect(updates[1]).toMatchObject({ entity_type: "RM", page: 1 });
+    expect(updates[2]).toMatchObject({ source_warehouse: "wh-a", page: 1 });
+    expect(updates[3]).toMatchObject({ destination_warehouse: "wh-b", page: 1 });
+    expect(updates[4]).toMatchObject({ page: 3 });
+    expect(updates[5]).toMatchObject({ take: 50, page: 1 });
+    expect(updates[6]).toMatchObject({ search: undefined, status_group: undefined, entity_type: undefined, page: 1 });
+  });
+
+  it("commits trimmed debounced search and resets page", () => {
+    vi.useFakeTimers();
+    const navigate = vi.fn();
+    useSearchMock.mockReturnValue({ page: 4, take: 20, search: "old" });
+    useNavigateMock.mockReturnValue(navigate);
+    const { wrapper } = makeWrapper();
+    const { result } = renderHook(() => useTransferTableState(), { wrapper });
+    act(() => { result.current.setSearch("  TRF-22  "); });
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(navigate.mock.calls[0]?.[0].search({ page: 4, take: 20 })).toMatchObject({ search: "TRF-22", page: 1 });
+  });
 });
 
 describe("useActionTransferRequestSend", () => {
@@ -46,7 +123,7 @@ describe("useActionTransferRequestSend", () => {
     const action = vi.spyOn(transferService, "requestSend")
       .mockRejectedValueOnce(new Error("temporary failure"))
       .mockResolvedValueOnce({ slug: "transfer-1" } as never);
-    const { queryClient, wrapper } = makeWrapper();
+    const { queryClient, store, wrapper } = makeWrapper();
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
     const { result } = renderHook(() => useActionTransferRequestSend("transfer-1"), { wrapper });
     const body = { items: [{ line_id: "line-1", prepared_qty: 4 }], expected_version: 2 };
@@ -63,6 +140,8 @@ describe("useActionTransferRequestSend", () => {
     await act(async () => { await result.current.mutateAsync({ items: [{ line_id: "line-1", prepared_qty: 5 }], expected_version: 2 }); });
     expect(action.mock.calls[2]?.[1].idempotency_key).not.toBe(firstKey);
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["warehouse.transfer"], type: "all" });
+    expect(store.get(notificationAtom)).toMatchObject({ title: "Transfer Stok" });
+    expect(store.get(errorAtom)).toMatchObject({ message: "temporary failure" });
   });
 });
 
@@ -91,6 +170,22 @@ describe("stock posting invalidation", () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["inventory.fg.stock.summary"], type: "all" });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["forecast-rm"], type: "all" });
     expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["inventory.rm.stock"], type: "all" });
+  });
+
+  it.each([
+    ["receive", () => transferHooks.useActionTransferReceive("trf-a")],
+    ["approveReceipt", () => transferHooks.useActionTransferApproveReceipt("trf-a", "receipt-a")],
+    ["confirmReturn", () => transferHooks.useActionTransferConfirmReturn("trf-a", "resolution-a")],
+    ["approveLoss", () => transferHooks.useActionTransferApproveLoss("trf-a", "resolution-a")],
+  ] as const)("invalidates RM and forecast caches after %s", async (_name, hook) => {
+    for (const service of Object.values(serviceMock)) service.mockResolvedValue({ slug: "trf-a", entity_type: "RM" });
+    const { queryClient, wrapper } = makeWrapper();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const useHook: () => unknown = hook;
+    const { result } = renderHook(() => useHook(), { wrapper });
+    await act(async () => { await (result.current as unknown as MutationHandle).mutateAsync({ expected_version: 2, items: [], reason: "Alasan" }); });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["inventory.rm.stock"], type: "all" });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["forecast-rm"], type: "all" });
   });
 });
 
@@ -123,5 +218,51 @@ describe("useActionTransferSubmitCreated", () => {
 
     await act(async () => { await result.current.mutateAsync({ ...variables, expected_version: 3 }); });
     expect(action.mock.calls[2]?.[1].idempotency_key).not.toBe(firstKey);
+    await act(async () => { await result.current.mutateAsync({ ...variables, expected_version: 3 }); });
+    expect(action.mock.calls[3]?.[1].idempotency_key).not.toBe(action.mock.calls[2]?.[1].idempotency_key);
   });
 });
+
+describe("transfer mutation hook wiring", () => {
+  it("calls every exported mutation service and invalidates transfer queries", async () => {
+    const response = { slug: "trf-a", entity_type: "RM" };
+    for (const service of Object.values(serviceMock)) service.mockResolvedValue(response);
+    const body = { expected_version: 1, reason: "Alasan", items: [], entity_type: "RM", source_warehouse_slug: "wh-a", destination_warehouse_slug: "wh-b", line_id: "line-a", kind: "RETURN", qty: 1 };
+    const cases = [
+      ["create", () => transferHooks.useFormTransferCreate(), (m: MutationHandle) => m.mutateAsync(body)],
+      ["edit", () => transferHooks.useFormTransferEdit("trf-a"), (m: MutationHandle) => m.mutateAsync(body)],
+      ["submit", () => transferHooks.useActionTransferSubmit("trf-a"), (m: MutationHandle) => m.mutateAsync(body)],
+      ["submit", () => transferHooks.useActionTransferSubmitCreated(), (m: MutationHandle) => m.mutateAsync({ slug: "trf-a", ...body })],
+      ["requestSend", () => transferHooks.useActionTransferRequestSend("trf-a"), (m: MutationHandle) => m.mutateAsync(body)],
+      ["approveSend", () => transferHooks.useActionTransferApproveSend("trf-a"), (m: MutationHandle) => m.mutateAsync(body)],
+      ["rejectSend", () => transferHooks.useActionTransferRejectSend("trf-a"), (m: MutationHandle) => m.mutateAsync(body)],
+      ["cancel", () => transferHooks.useActionTransferCancel("trf-a"), (m: MutationHandle) => m.mutateAsync(body)],
+      ["prepare", () => transferHooks.useActionTransferPrepare("trf-a"), (m: MutationHandle) => m.mutateAsync(body)],
+      ["send", () => transferHooks.useActionTransferSend("trf-a"), (m: MutationHandle) => m.mutateAsync(body)],
+      ["receive", () => transferHooks.useActionTransferReceive("trf-a"), (m: MutationHandle) => m.mutateAsync(body)],
+      ["approveReceipt", () => transferHooks.useActionTransferApproveReceipt("trf-a", "receipt-a"), (m: MutationHandle) => m.mutateAsync(body)],
+      ["rejectReceipt", () => transferHooks.useActionTransferRejectReceipt("trf-a", "receipt-a"), (m: MutationHandle) => m.mutateAsync(body)],
+      ["resolveDifference", () => transferHooks.useActionTransferResolveDifference("trf-a"), (m: MutationHandle) => m.mutateAsync(body)],
+      ["confirmReturn", () => transferHooks.useActionTransferConfirmReturn("trf-a", "resolution-a"), (m: MutationHandle) => m.mutateAsync(body)],
+      ["approveLoss", () => transferHooks.useActionTransferApproveLoss("trf-a", "resolution-a"), (m: MutationHandle) => m.mutateAsync(body)],
+      ["rejectLoss", () => transferHooks.useActionTransferRejectLoss("trf-a", "resolution-a"), (m: MutationHandle) => m.mutateAsync(body)],
+      ["cancelResolution", () => transferHooks.useActionTransferCancelResolution("trf-a", "resolution-a"), (m: MutationHandle) => m.mutateAsync(body)],
+    ] as const;
+    for (const [serviceName, hook, invoke] of cases) {
+      const { queryClient, wrapper } = makeWrapper();
+      const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+      const useHook: () => unknown = hook;
+      const { result, unmount } = renderHook(() => useHook(), { wrapper });
+      // reason: exported mutation hooks have distinct generic DTOs; test their common mutation boundary.
+      await act(async () => { await invoke(result.current as unknown as MutationHandle); });
+      expect(serviceMock[serviceName]).toHaveBeenCalled();
+      expect(serviceMock[serviceName].mock.calls[0]?.at(-1)).toMatchObject({ idempotency_key: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i) });
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: warehouseTransferKeys.all, type: "all" });
+      unmount();
+      vi.clearAllMocks();
+      for (const service of Object.values(serviceMock)) service.mockResolvedValue(response);
+    }
+  });
+});
+
+type MutationHandle = { mutateAsync: (variables: Record<string, unknown>) => Promise<unknown> };

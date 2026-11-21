@@ -38,6 +38,19 @@ describe("TransferPolicyCard", () => {
     expect(update).toHaveBeenCalledWith({ send_approval_enabled: false, receive_approval_enabled: true, reason: "Perubahan SOP", expected_revision: 2 });
   });
 
+  it("maps 422 policy errors to reason and checks exact settings permission", async () => {
+    update.mockRejectedValueOnce(new ApiClientError(422, "Invalid", { details: [{ path: ["reason"], message: "Alasan belum memenuhi kebijakan" }] }));
+    renderPolicy(true);
+    fireEvent.click(screen.getByRole("switch", { name: "Persetujuan sebelum kirim" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /Alasan perubahan/ }), { target: { value: "Perubahan SOP" } });
+    fireEvent.click(screen.getByRole("button", { name: "Terapkan" }));
+    await waitFor(() => expect(screen.getByText("Alasan belum memenuhi kebijakan")).toBeDefined());
+    expect(update).toHaveBeenCalledWith({ send_approval_enabled: false, receive_approval_enabled: true, reason: "Perubahan SOP", expected_revision: 2 });
+    cleanup();
+    renderPolicy(false);
+    expect(screen.queryByRole("switch")).toBeNull();
+  });
+
   it("shows policy read-only without settings permission", () => {
     renderPolicy(false);
     expect(screen.getByText("Persetujuan sebelum kirim: Aktif")).toBeDefined();

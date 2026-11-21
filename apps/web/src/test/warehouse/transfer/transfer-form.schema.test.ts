@@ -38,4 +38,12 @@ describe("TransferFormSchema", () => {
     expect(emptySlug.success).toBe(false);
     if (!emptySlug.success) expect(emptySlug.error.issues).toContainEqual(expect.objectContaining({ path: ["source_warehouse_slug"], message: "Slug wajib diisi" }));
   });
+
+  it("accepts 2000-character trimmed notes and rejects notes above shared limit", () => {
+    const maximum = TransferFormSchema.safeParse({ ...valid, notes: ` ${"n".repeat(2000)} ` });
+    expect(maximum.success).toBe(true);
+    const tooLong = TransferFormSchema.safeParse({ ...valid, notes: "n".repeat(2001) });
+    expect(tooLong.success).toBe(false);
+    if (!tooLong.success) expect(tooLong.error.issues).toContainEqual(expect.objectContaining({ path: ["notes"], message: expect.any(String) }));
+  });
 });
