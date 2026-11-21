@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import { Client } from "pg";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
@@ -173,6 +174,38 @@ describe("Handover FG destination only for Kertas Tester with a pair (BR8, AC13,
         const { handover } = await handoverService.create(draftInput({ ctx, ...counted }, rm.slug, 10), maker);
 
         expect(handover.destination_kind).toBe("RM");
+    });
+
+    test("T07: a held unpair makes create to an FG warehouse wait, then answer 422 (the pair check locks the RM row)", async () => {
+        const ctx = await seedKtContext({ ordered: [20] });
+        const counted = await receiveAndCount(ctx, 20, { good: 20 });
+        const fg = await seedWarehouse("FG");
+        const holder = new Client({ connectionString: process.env.DATABASE_URL });
+        await holder.connect();
+        let committed = false;
+        try {
+            await holder.query("BEGIN");
+            await holder.query("UPDATE raw_materials SET paired_fg_id = NULL WHERE id = $1", [ctx.po.rm_ids[0]!]);
+            const outcome = handoverService.create(draftInput({ ctx, ...counted }, fg.slug, 10), maker).then(
+                () => ({ ok: true as const }),
+                (error: unknown) => ({ ok: false as const, error }),
+            );
+            let waited = false;
+            for (let attempt = 0; attempt < 150 && !waited; attempt += 1) {
+                const rows = await holder.query<{ n: number }>("SELECT COUNT(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'");
+                waited = (rows.rows[0]?.n ?? 0) >= 1;
+                if (!waited) await Bun.sleep(20);
+            }
+            await holder.query("COMMIT");
+            committed = true;
+
+            expect(waited).toBe(true);
+            expect(await outcome).toMatchObject({ ok: false, error: { statusCode: 422, code: "HANDOVER_DESTINATION_FG_ITEM" } });
+            expect(await prisma.qCHandover.count()).toBe(0);
+        } finally {
+            if (!committed) await holder.query("ROLLBACK");
+            await holder.end();
+        }
     });
 
     test("revise to an FG warehouse is checked the same way (AB4)", async () => {

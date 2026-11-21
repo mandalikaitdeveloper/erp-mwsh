@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { validate } from "../../../../../lib/validator.js";
+import { forbidActAs } from "../../../../../middleware/act-as.js";
 import { requireAnyPerm } from "../../../../../middleware/permission.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import type { RequestUser } from "../../../../../types/index.js";
@@ -13,6 +14,7 @@ const orderPermissions = [PERMISSIONS.purchase.fragranceOrder, PERMISSIONS.purch
 rejectFollowupRoute.post(
     "/:slug/reject-followups/:followupSlug",
     requireAnyPerm(...orderPermissions),
+    forbidActAs,
     validate("param", ParamPurchaseRejectFollowupSchema, 400),
     validate("json", RequestPurchaseRejectFollowupSchema, 400),
     decideRejectFollowupHandler,

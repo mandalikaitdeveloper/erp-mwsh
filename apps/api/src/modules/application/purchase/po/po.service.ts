@@ -1186,8 +1186,8 @@ export async function lockPublishResources(
     items: readonly LockedPurchaseOrderItemRow[],
 ): Promise<PublishLockState> {
     const rmIds = [...new Set(items.map((item) => item.rm_id))].sort();
-    const rmRows = rmIds.length === 0 ? [] : await tx.$queryRaw<Array<{ id: string; deleted_at: Date | null; paired_fg_id: string | null }>>(Prisma.sql`
-        SELECT id, deleted_at, paired_fg_id FROM "raw_materials"
+    const rmRows = rmIds.length === 0 ? [] : await tx.$queryRaw<Array<{ id: string; deleted_at: Date | null }>>(Prisma.sql`
+        SELECT id, deleted_at FROM "raw_materials"
         WHERE id IN (${Prisma.join(rmIds)})
         ORDER BY id
         FOR UPDATE

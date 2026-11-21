@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { ConflictError, ValidationError } from "../../../../../lib/errors.js";
 import type { QCClient } from "../../internal/qc.shared.js";
 
@@ -9,7 +10,17 @@ import type { QCClient } from "../../internal/qc.shared.js";
  * 422 HANDOVER_DESTINATION_FG_ITEM, so no handover row and no allocation exists.
  */
 export async function assertFgDestinationLots(tx: QCClient, rmIds: readonly string[]): Promise<void> {
-    const unique = [...new Set(rmIds)];
+    const unique = [...new Set(rmIds)].sort();
+    if (unique.length === 0) return;
+    // D14: the caller holds the lot locks. Share-lock the RM rows, then their paired FG rows, in id order, so a
+    // parallel unpair or FG delete commits first (the count then fails) or waits for this transaction.
+    const locked = await tx.$queryRaw<Array<{ paired_fg_id: string | null }>>(Prisma.sql`
+        SELECT paired_fg_id FROM "raw_materials" WHERE id IN (${Prisma.join(unique)}) ORDER BY id FOR SHARE
+    `);
+    const fgIds = [...new Set(locked.flatMap((row) => row.paired_fg_id ? [row.paired_fg_id] : []))].sort();
+    if (fgIds.length > 0) {
+        await tx.$queryRaw(Prisma.sql`SELECT id FROM "finish_goods" WHERE id IN (${Prisma.join(fgIds)}) ORDER BY id FOR SHARE`);
+    }
     const paired = await tx.rawMaterial.count({
         where: { id: { in: unique }, paired_fg_id: { not: null }, paired_fg: { deleted_at: null } },
     });
