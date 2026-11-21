@@ -4,7 +4,7 @@ Status: planned (design 2026-11-21). Contract source: `@erp/shared` (`packages/s
 
 Compatibility (H06):
 - New routes: the arrival command and the reject follow-up command.
-- Changed wire contracts (no URL change): `POST /api/app/qc/incoming` (refuses creates); `POST`/`PATCH /api/app/qc/handover` (destination picked by QC); PO draft create and replace (request loses `destination_warehouse_slug`); PO submit and approve gate (drops the destination checks).
+- Changed wire contracts (no URL change): `POST /api/app/qc/incoming` (refuses creates); `POST`/`PATCH /api/app/qc/handover` (destination picked by QC); PO draft create and replace (`destination_warehouse_slug` deprecated: accepted and ignored in this release, removed by a later chore); PO submit and approve gate (drops the destination checks).
 - Changed semantics by `coverage_rule`: QC receive, counts, decisions, corrections.
 - Additive responses: PO detail, Tracking detail and shipments, QC incoming detail.
 - The web app is the only client of the changed routes; the integration API keeps its shape (`destination_warehouse` becomes null for new POs).
@@ -63,7 +63,7 @@ Compatibility (H06):
 
 ### PO draft create, replace, submit, approve — **changed** (destination)
 
-- `destination_warehouse_slug` is removed from the PO request schemas; an existing value stays readable on old POs. The publish gate drops `destination_warehouse` and the FG destination check (`po.service.ts:1471-1495`) moves to the handover (BR7, BR8).
+- `destination_warehouse_slug` is deprecated in the PO request schemas: accepted and ignored in this release, removed by a later chore; an existing value stays readable on old POs. The publish gate drops `destination_warehouse` and the FG destination check (`po.service.ts:1471-1495`) moves to the handover (BR7, BR8).
 
 ## Removed from the web app
 

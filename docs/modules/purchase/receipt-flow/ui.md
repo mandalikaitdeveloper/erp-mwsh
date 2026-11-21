@@ -139,7 +139,7 @@ destination prefills it, and QC may change it (Q9); a handover created before th
 
 The "Gudang Tujuan" field and its hint are removed from step 1 (BR7). A line added with
 "+ Tambah Baris" gets the supplier master price when its RM is chosen, as the first line does
-(BR10, AC15). No new endpoint; the draft request schema loses `destination_warehouse_slug` ([api.md](api.md)).
+(BR10, AC15). No new endpoint; the wizard stops sending the deprecated `destination_warehouse_slug` ([api.md](api.md)).
 
 ## Permission matrix
 
