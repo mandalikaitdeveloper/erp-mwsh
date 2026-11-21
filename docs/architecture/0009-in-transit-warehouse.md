@@ -27,24 +27,36 @@ stock there during the transfer (Microsoft Learn, "Transfer orders",
 ## Decision
 
 1. `WarehouseStockRole` gains the value `IN_TRANSIT`. One system Warehouse row has this role,
-   the name "Dalam Perjalanan", and an empty `type`. The migration inserts it. A partial unique
+   the slug `dalam-perjalanan`, the name "Dalam Perjalanan", and an empty `type`. The migration inserts it. A partial unique
    index allows one such row. A CHECK ties `IN_TRANSIT` to the empty `type`.
 2. Send posts source −qty and system Warehouse +qty. An accepted receipt, a confirmed return,
    and an approved loss post system Warehouse −qty, with the matching +qty at the destination or
    the source. A loss has no +qty entry.
 3. The transfer lines hold the quantity in transit per document (`sent_qty` less the received,
    returned, and lost quantities). The ledger holds the total per item.
-4. The Warehouse module hides the system row from its list and refuses every write on it. The
-   integration Warehouse reply hides it.
+4. The Warehouse module never returns the system row from its list or its detail, and refuses
+   every write on it. The integration Warehouse list and detail never return it. The integration
+   schemas keep their own two-value role enum, so the published OpenAPI contract does not change.
+5. A daily job writes the balance row of the current month for each item with an open balance at
+   the system Warehouse, with no stock movement (BR27).
+6. The Stok RM and Stok FG reads leave the system Warehouse out of `available_qty`.
 
 ## Consequences
 
-- The Forecast and the stock screens need no query change: the system Warehouse is a location
-  like any other, and it is not `QC_INCOMING`.
+- The Forecast needs no query change: the system Warehouse is a location like any other, and it
+  is not `QC_INCOMING`.
+- The stock screens show the location row with no change. Their "available" total needs one
+  change: `qcWarehouseIds()` marks only `QC_INCOMING` as not operational
+  (`apps/api/src/modules/application/inventory/rm/stock/stock.service.ts:58-61`), so the set
+  must also hold the system Warehouse (BR19).
 - Writers that find a Warehouse by `type has RAW_MATERIAL` or `type has FINISH_GOODS` (manual
   adjust, FG reject, imports, PO destination) never find the system row, because its `type` is
   empty.
-- The period rules of the ledger apply to the stock in transit with no new code.
+- Every stock read uses the rows of its exact month (`docs/modules/inventory/rm-stock/README.md`
+  BR1, BR4, BR10). The ledger opens a month only at a posting, and a stock import cannot name the
+  system Warehouse. Without decision 5, the stock in transit would read 0 from the first day of
+  a new month until the next posting. The user chose the job on 2026-11-21 over a carry-forward
+  read in the Forecast.
 - The ledger guard keeps the total in transit of an item at 0 or above. The line CHECKs keep
   each document within its sent quantity.
 - Cost: every reader of `stock_role` and every list of Warehouses must be checked once

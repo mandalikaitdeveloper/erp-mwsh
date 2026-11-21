@@ -39,11 +39,11 @@ flowchart LR
 |---|---|---|---|---|
 | `/warehouse/$slug` (existing; new section) | Transfers of one Warehouse | `warehouse:transfer:read` | create (`warehouse:transfer:write`) | planned |
 | `/warehouse/transfer` | List of all transfers | `warehouse:transfer:read` | create (`warehouse:transfer:write`) | planned |
-| `/warehouse/transfer/new`, `/warehouse/transfer/$slug/edit` | Create and edit a draft | `warehouse:transfer:write` | save, submit (`warehouse:transfer:write`) | planned |
+| `/warehouse/transfer/new`, `/warehouse/transfer/$slug/edit` | Create and edit a draft | `warehouse:transfer:write` (the reads of this screen accept it, `api.md`) | save, submit (`warehouse:transfer:write`) | planned |
 | `/warehouse/transfer/$slug` | Detail and decisions | `warehouse:transfer:read` | see Elements | planned |
 | `/warehouse/transfer/$slug/prepare` | Prepared quantity per line | `warehouse:transfer:prepare` | save (`warehouse:transfer:prepare`) | planned |
 | `/warehouse/transfer/$slug/receive` | Receipt check per line | `warehouse:transfer:receive` | save (`warehouse:transfer:receive`) | planned |
-| `/system-settings` (existing; new card) | Approval switches | `system:settings:manage` or `warehouse:transfer:read` | change (`system:settings:manage`) | planned |
+| `/system-settings` (existing; new card) | Approval switches | `system:settings:manage` (the existing route guard) | change (`system:settings:manage`) | planned |
 
 ## Elements
 
@@ -70,8 +70,10 @@ Nomor | Jenis | Gudang lawan | Status | Tanggal @table
 
 ### List `/warehouse/transfer`
 
-Floorplan: list report. Status tabs: Semua, Draft, Menunggu Persetujuan, Disiapkan, Dalam
-Perjalanan, Selesai, Dibatalkan.
+Floorplan: list report. Status tabs and their statuses: Semua (all), Draft (`DRAFT`), Menunggu
+Persetujuan (`PENDING_SEND_APPROVAL`), Disiapkan (`PACKING_LIST`, `PREPARED`), Dalam Perjalanan
+(`IN_TRANSIT`), Selesai (`COMPLETED`), Dibatalkan (`CANCELLED`). `api.md` → List query names the
+wire values.
 
 ```wireframe
 Sidebar @sidebar | Transfer Stok @primary | Buat Transfer Stok @primary
@@ -132,16 +134,17 @@ Selisih: barang | Jenis | Jumlah | Alasan | Status | Aksi @table
 | Ajukan (draft) | – | `POST …/:slug/submit` | `warehouse:transfer:write` | AC8, AC10 |
 | Setujui, Tolak (waiting for the send approval) | reject reason | `POST …/:slug/approve`, `POST …/:slug/reject` | `warehouse:transfer:approve-send` | AC8, AC9, AC11 |
 | Batalkan (before send) | cancel reason | `POST …/:slug/cancel` | `warehouse:transfer:write` | AC6, AC7 |
-| Siapkan (packing list) | – | → `/warehouse/transfer/$slug/prepare` | `warehouse:transfer:prepare` | AC12 |
+| Siapkan (packing list), Ubah Persiapan (prepared) | – | → `/warehouse/transfer/$slug/prepare` | `warehouse:transfer:prepare` | AC12, AC15 |
 | Kirim (prepared) | prepared quantity total | `POST …/:slug/send` | `warehouse:transfer:send` | AC13–AC15, AC31 |
 | Catat Penerimaan (in transit) | – | → `/warehouse/transfer/$slug/receive` | `warehouse:transfer:receive` | AC16 |
 | Penerimaan rows: Setujui, Tolak | receipt number, checker, quantities, `status`, reject reason | `POST …/:slug/receipts/:receipt/approve`, `…/reject` | `warehouse:transfer:approve-receive` | AC17, AC18 |
+| Penerimaan rows: Cetak Bukti Penerimaan (accepted) | – | `GET …/:slug/print?kind=bukti-penerimaan&receipt` | `warehouse:transfer:read` | AC30 |
 | Selesaikan Selisih (open difference) | – | → Selisih dialog | `warehouse:transfer:receive` | AC21, AC22 |
 | Selisih rows: Konfirmasi Kembali | kind, quantity, reason, `status` | `POST …/:slug/resolutions/:id/confirm` | `warehouse:transfer:send` | AC21 |
 | Selisih rows: Setujui, Tolak (loss) | kind, quantity, reason, `status` | `POST …/:slug/resolutions/:id/approve`, `…/reject` | `warehouse:transfer:approve-loss` | AC22, AC23 |
 | Selisih rows: Batalkan (waiting) | – | `POST …/:slug/resolutions/:id/cancel` | `warehouse:transfer:receive` | AC36 |
 | Riwayat | action, actor, time, reason | – | `warehouse:transfer:read` | AC11 |
-| Cetak menu | Packing List, Surat Jalan Transfer, Bukti Penerimaan, Berita Acara Selisih, each from its step | `GET …/:slug/print?kind` | `warehouse:transfer:read` | AC29, AC30 |
+| Cetak menu | Packing List, Surat Jalan Transfer, Berita Acara Selisih, each from its step (BR22) | `GET …/:slug/print?kind` | `warehouse:transfer:read` | AC29, AC30 |
 
 ### Prepare `/warehouse/transfer/$slug/prepare`
 
@@ -208,8 +211,8 @@ Riwayat perubahan @table
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Two switches | `send_approval_enabled`, `receive_approval_enabled` | read → `GET /api/app/warehouse/transfer/settings/approval-policy`, change → `PUT` the same path | read: `system:settings:manage` or `warehouse:transfer:read`; change: `system:settings:manage` | AC27, AC28 |
-| Riwayat perubahan | actor, time, old and new values | same read | same | AC27 |
+| Two switches, reason | `send_approval_enabled`, `receive_approval_enabled`, `revision`, input `reason` | read → `GET /api/app/warehouse/transfer/settings/approval-policy`, change → `PUT` the same path with the read `revision` | `system:settings:manage` | AC27, AC28, AC39 |
+| Riwayat perubahan | actor, time, old and new values, reason | same read | same | AC27 |
 
 ## Permission matrix
 
@@ -255,6 +258,7 @@ Roles in the RBAC editor.
 | receipt check | `items` with the received quantity, `notes` | 400 → line field, 409 → page message | planned |
 | difference outcome | line, `kind`, `qty`, `reason` | 400 → field, 409 → dialog message | planned |
 | decision dialogs (reject, cancel) | `reason` | 409 → dialog message | planned |
+| approval policy | the two switches, `reason`, `expected_revision` | 409 `STOCK_TRANSFER_POLICY_STALE` → card message "Pengaturan sudah berubah. Muat ulang halaman.", 422 → field | planned |
 
 ## States
 

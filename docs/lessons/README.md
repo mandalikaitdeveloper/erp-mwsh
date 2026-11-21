@@ -235,3 +235,5 @@ Historical menu search review replies and ledger rows retain their original iden
 | L205 | 2026-11-21 | tooling | Give each worktree its own API port, Vite port, databases, and Redis indexes; never queue browser QA behind another. | port, proxy, vite, worktree, browser, QA, parallel, redis, database | active |
 | L206 | 2026-11-21 | process | Quote the BR text verbatim in every worker spec; never restate it with your own conditions or limits. | spec, worker, BR, quote, restate, orchestrator, condition, limit | active |
 | L207 | 2026-11-21 | docs | When a user answer names where a feature lives, apply it to the module, routes, menu, and permission keys. | placement, module, route, menu, permission, design, answer | active |
+| L208 | 2026-11-21 | database | Before a design adds a stock location, name what writes its balance row in each new month. | period_month, exact-month, stock, location, carry, in-transit, forecast | active |
+| L209 | 2026-11-21 | backend | Give each write action of a multi-step document its own idempotency record, not one slot per row. | idempotency, S11, document, action, event, replay, request_hash | active |

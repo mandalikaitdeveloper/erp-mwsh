@@ -57,21 +57,21 @@ erDiagram
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `StockTransfer` (`stock_transfers`) | The document header: Warehouses, entity type, status, version, the send approval flag taken at submit, the send posting group | `document_number` unique; `slug` unique; idempotency scope and key unique; CHECK source differs from destination | `(source_warehouse_id, created_at)`, `(destination_warehouse_id, created_at)`, `(status, created_at)` | planned |
+| `StockTransfer` (`stock_transfers`) | The document header: Warehouses, entity type, status, version, the send approval flag taken at submit, the send posting group, the cancel reason | `document_number` unique; `slug` unique; Warehouse FKs `ON DELETE RESTRICT`; CHECK source differs from destination; the status CHECKs of Data rules | `(source_warehouse_id, created_at)`, `(destination_warehouse_id, created_at)`, `(status, created_at)` | planned |
 | `StockTransferItem` (`stock_transfer_items`) | One line: the item, the condition, and the quantity counters | Exactly one of `rm_id`, `fg_id`; unique `(transfer_id, rm_id, stock_condition)` and `(transfer_id, fg_id, stock_condition)`; the quantity CHECKs of Data rules | `(transfer_id)`, `(rm_id)`, `(fg_id)` | planned |
-| `StockTransferReceipt` (`stock_transfer_receipts`) | One receipt check: checker, status, the receive approval flag taken at save, the decider, the posting group | `(transfer_id, sequence)` unique; idempotency unique; at most one waiting receipt per transfer (partial unique) | `(transfer_id, created_at)` | planned |
+| `StockTransferReceipt` (`stock_transfer_receipts`) | One receipt check: checker, status, the receive approval flag taken at save, the decider, the posting group | `(transfer_id, sequence)` unique; at most one waiting receipt per transfer (partial unique); the status and actor CHECKs of Data rules | `(transfer_id, created_at)` | planned |
 | `StockTransferReceiptItem` (`stock_transfer_receipt_items`) | The received quantity of one line in one receipt | `(receipt_id, transfer_item_id)` unique; CHECK quantity > 0 | `(transfer_item_id)` | planned |
-| `StockTransferResolution` (`stock_transfer_resolutions`) | One return or loss of one line: quantity, reason, status, recorder, decider, posting group | idempotency unique; CHECK quantity > 0; CHECK reason not empty | `(transfer_id, status)`, `(transfer_item_id)` | planned |
-| `StockTransferEvent` (`stock_transfer_events`) | Immutable history: action, actor, time, reason, status before and after (S14, S17) | no update or delete path | `(transfer_id, created_at)` | planned |
-| `StockTransferApprovalPolicy` (`stock_transfer_approval_policies`) | One row with the two switches and a revision | single row | – | planned |
-| `StockTransferApprovalPolicyChange` (`stock_transfer_approval_policy_changes`) | History of switch changes: actor, time, old and new values | `(policy_id, revision)` unique | – | planned |
+| `StockTransferResolution` (`stock_transfer_resolutions`) | One return or loss of one line: quantity, reason, status, recorder, decider, posting group | CHECK quantity > 0; CHECK reason not empty; the status and actor CHECKs of Data rules | `(transfer_id, status)`, `(transfer_item_id)` | planned |
+| `StockTransferEvent` (`stock_transfer_events`) | Immutable history and idempotency record of every write: action, actor, time, reason, status before and after, `idempotency_scope`, `idempotency_key`, `request_hash` (S11, S14, S17) | `(idempotency_scope, idempotency_key)` unique; no update or delete path | `(transfer_id, created_at)` | planned |
+| `StockTransferApprovalPolicy` (`stock_transfer_approval_policies`) | One row with the two switches and a revision. The migration inserts it with both switches on (BR21) | CHECK `id = 1` | – | planned |
+| `StockTransferApprovalPolicyChange` (`stock_transfer_approval_policy_changes`) | History of switch changes: actor, time, old and new values, reason, and the idempotency fields | `(policy_id, revision)` unique; idempotency scope and key unique; CHECK reason not empty | – | planned |
 
 Changed models:
 
 | Model | Change | Reason | Status |
 |---|---|---|---|
-| `Warehouse` | One system row with `stock_role` `IN_TRANSIT`, an empty `type`, and the name "Dalam Perjalanan", inserted by the migration. Partial unique: at most one row with `IN_TRANSIT`. CHECK: `IN_TRANSIT` if and only if `type` is empty | Holds the stock in transit ([ADR 0009](../../../architecture/0009-in-transit-warehouse.md)) | planned |
-| `StockMovement` | No column change. A transfer posting sets `ref_type` `RM_TRANSFER` or `FG_TRANSFER` only when `feature-plan` finds the column still in use for new postings; `posting_group_id` is the link | The legacy spec reserves the two values (`docs/superpowers/specs/2026-07-16-fg-rm-stock-monitoring-design.md:171`) | planned |
+| `Warehouse` | One system row with `stock_role` `IN_TRANSIT`, an empty `type`, the slug `dalam-perjalanan`, and the name "Dalam Perjalanan", inserted by the migration. Partial unique: at most one row with `IN_TRANSIT`. CHECK: `IN_TRANSIT` if and only if `type` is empty | Holds the stock in transit ([ADR 0009](../../../architecture/0009-in-transit-warehouse.md)) | planned |
+| `StockMovement` | No column change. A transfer posting does not set `ref_type`; `posting_group_id` links the movements to the transfer, the receipt, or the outcome | `ref_type` is legacy (`schema.prisma:1305`), and `postStockEntries` does not write it (`stock-ledger.ts:305-359`) | planned |
 
 ## Enums
 
@@ -119,17 +119,31 @@ Changed models:
 
 ## Data rules
 
-- Per line: `prepared_qty` ≤ `requested_qty`; `sent_qty` ≤ `prepared_qty`;
-  `received_qty` + `returned_qty` + `lost_qty` + `pending_qty` ≤ `sent_qty`; every counter ≥ 0.
-  Named CHECKs in the migration (D13). This closes AB3 at the database.
+- Per line: `requested_qty` > 0; `prepared_qty` ≤ `requested_qty`; `sent_qty` ≤ `prepared_qty`;
+  `received_qty` + `returned_qty` + `lost_qty` + `pending_qty` ≤ `sent_qty`; every other counter
+  ≥ 0. Named CHECKs in the migration (D13). This closes AB3 at the database.
 - `pending_qty` holds the quantity of a receipt check that waits for its approval, and of return
-  and loss outcomes that wait. It keeps two actors from closing the same difference twice.
+  and loss outcomes that wait. It rises when the entry is saved. It falls when the entry is
+  accepted, rejected, or cancelled; an accepted entry raises its own counter by the same
+  quantity in the same statement (`flow.md` → Counters).
+- Status CHECKs (pattern of `apps/api/prisma/migrations/20261019090000_qc_incoming/migration.sql:931-948`):
+  a transfer in `IN_TRANSIT` or `COMPLETED` has its send posting group, sender, and send time;
+  a `CANCELLED` transfer has its cancel reason and actor; an `ACCEPTED` receipt has its posting
+  group; a `DONE` outcome has its posting group and decider; a rejected receipt or outcome has
+  its reason.
+- Actor CHECKs: the decider of a receipt differs from its checker; the decider of a loss
+  differs from its recorder. The rule about earlier editors and other receipt checkers (BR6,
+  BR17) needs other rows, so the service enforces it under the transfer row lock.
 - The stock tables keep their rule: a balance never falls below 0 (`rm_stocks_qty_nonnegative_check`).
   For the system Warehouse this means the total in transit of one item never falls below 0.
 - HOLD is refused by a CHECK on `stock_transfer_items.stock_condition`.
 - Quantities: `Decimal(18, 2)`; an FG line holds whole numbers only, checked in the service and
   by the ledger (`apps/api/src/lib/stock-ledger.ts:120-129`).
-- A Warehouse cannot be archived while it is the source or the destination of a transfer that
-  is not `COMPLETED` or `CANCELLED` (A9).
+- A Warehouse cannot be archived, change its `stock_role`, or lose a `type` that a transfer
+  needs, while it is the source or the destination of a transfer that is not `COMPLETED` or
+  `CANCELLED` (A9). The trash clean refuses a Warehouse that any transfer names; the foreign keys
+  are `ON DELETE RESTRICT`.
+- The month carry (BR27) inserts balance rows of the system Warehouse only. It writes no
+  `stock_movements` row.
 - Before the migration adds a CHECK or the system row, the plan greps `stock_role`, `warehouses`
   inserts, and `resetDatabase()` in scripts, seeds, and test fixtures (L137).
