@@ -178,8 +178,8 @@ Files of flow §6.3 and their one owner: `schema.prisma`, `migrations/`, `seed-d
 - Team mode: solo
 - Positions: `SA=solo; ARC=solo; BE=solo; FE=solo; QA=solo`
 - QA report: `docs/qa/2026-11-21-warehouse-transfer.md` (black box AC1–AC40, white box BR1–BR27)
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
+- Contract SHA: `cf0fa53d3`
+- Fork SHA (track worktrees start here): `cf0fa53d3`
 - Base commit: `ca88a01de` (approval commit)
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
   - contract: `flamboyan_whtransfer_contract`, `flamboyan_whtransfer_contract_test`, REDIS_DB dev 6 / test 4, worktree `feature/warehouse-transfer` (this checkout)
@@ -213,4 +213,6 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | launch | O3 probe | codex:gpt-6-luna | `ca88a01de` | Orca `worker-start --agent codex --model gpt-6-luna`, Codex 0.170.0 | fail | `start_failed: agent_readiness: Agent startup blocked: agent-hooks-review-prompt` (the user's global Codex hooks); dispatch released |
 | launch | O3 probe retry | codex:gpt-6-luna | `ca88a01de` → `84d1d6c77` (throwaway `probe/whtransfer-codex`) | `worker-start --task task_f47b174860b2 --retry-of ctx_0177452fbfcb`; the user approved the Codex hooks review | pass | Both commits verified with `git log`; Postgres and Redis reachable; no file left; no sandbox flag needed; worktree removed |
 | launch | O3 env | claude:claude-opus-5-5 | `ca88a01de` | `createdb` x4; `apps/api/.env` and `.env.test` on the contract databases; `prisma migrate deploy` on both; `redis-cli -n 4,5,6,8 dbsize` = 0 | 0 | Environment per track above |
-| launch | T4 phase A | claude:sonnet | `ca88a01de` | Orca run `run_46d23c3b238b`, dispatch `ctx_fcb1f1c82249`, spec `/private/tmp/warehouse-transfer/t4a-spec.md` | running | – |
+| launch | T4 phase A | claude:sonnet | `ca88a01de` | Orca run `run_46d23c3b238b`, dispatch `ctx_fcb1f1c82249`, spec `/private/tmp/warehouse-transfer/t4a-spec.md` | checkpoint | `schema.prisma` valid, `prisma generate` 0; no `worker_done` sent (Orca escalation `stopReason=finished`); report read with `worker-read` |
+| task | T4 migration | claude:claude-opus-5-5 | – | `env DATABASE_URL=<contract dev db> bunx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script`, split into `20261121130000_stock_transfer_enum_values` and `20261121130100_stock_transfers` (a new enum value cannot be used in its own transaction) | 0 | No `DROP`; orchestrator decision: `warehouses_in_transit_type_check` is one-way (`IN_TRANSIT` → empty type) because legacy rows may have an empty type; `data.md` fix in T25 |
+| task | T4 | claude:sonnet | `ca88a01de` → `cf0fa53d3` | phase B continuation (`/private/tmp/warehouse-transfer/t4b-spec.md`): SQL review and 24 named CHECKs, system Warehouse and policy rows, shared contract, permission keys with levels and prerequisites | succeeded | Orchestrator rerun on `cf0fa53d3`: `bun run --cwd packages/shared gate` 1647 pass, exit 0; `bun run test:migration` 275 pass, 3 skip, 0 fail, exit 0; `bun run check:parity` 0 error, exit 0; `turbo run typecheck --filter=@erp/api --filter=@erp/web` 3/3, exit 0; DB rows checked with `psql`. Approved caller fixes (L115, L148): one expected value each in `stock-condition.schema.test.ts:41` and `stock-condition.migration.test.ts:184` |
