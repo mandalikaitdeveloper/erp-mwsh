@@ -875,3 +875,31 @@ describe("a replay returns the first result, not the current state (F2, S11)", (
         expect(replay.timeline?.every((event) => event.created_at instanceof Date)).toBe(true);
     });
 });
+
+describe("the decider rule covers a LOSS only (B1-F2, data.md → Data rules, BR16, BR17)", () => {
+    test("the recorder of a RETURN who holds the send key confirms it, and the posting succeeds", async () => {
+        const t = await inTransit();
+        const line = lineIds(t)[0]!;
+        const recorded = await resolve(t.slug, t.version, line, "RETURN", 2, U.sender);
+        const id = (await resolutionOf(t.slug)).id;
+
+        const confirmed = await transfers.confirmReturn(t.slug, id, act({ expected_version: recorded.version }), U.sender);
+
+        expect(confirmed.resolutions?.[0]).toMatchObject({ status: "DONE", recorded_by: { email: U.sender.email }, decided_by: { email: U.sender.email } });
+        expect(confirmed.items?.[0]).toMatchObject({ returned_qty: 2, pending_qty: 0 });
+        expect(await rmStock(fx.rm.id, fx.source.id)).toBe(67);
+        expect(await rmStock(fx.rm.id, transit.id)).toBe(33);
+    });
+
+    test("a LOSS recorder is still refused with 409, and the database CHECK still refuses the row", async () => {
+        const t = await inTransit();
+        const line = lineIds(t)[0]!;
+        const recorded = await resolve(t.slug, t.version, line, "LOSS", 2, U.lossApprover);
+        const id = (await resolutionOf(t.slug)).id;
+
+        await expect(transfers.approveLoss(t.slug, id, act({ expected_version: recorded.version }), U.lossApprover)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_ACTOR_INVALID" });
+        await expect((async () => prisma.stockTransferResolution.update({ where: { id }, data: { status: "REJECTED", reject_reason: "x", decided_by_id: U.lossApprover.id, decided_by: U.lossApprover.email } }))())
+            .rejects.toThrow(/stock_transfer_resolutions_decider_check/);
+        expect((await resolutionOf(t.slug)).status).toBe("PENDING");
+    });
+});
