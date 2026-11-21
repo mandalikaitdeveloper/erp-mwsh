@@ -100,3 +100,4 @@ Only when `GitHub tracking: yes`. Filled by `github-tracking` after the approval
 | self-review ARC | plan | Claude Code opus | `8f50779f3` | feature-plan checklist | 0 | every task has Owner, REQUIRED SKILL, Rules, Verification; AC1–AC21 (except AC16) and BR1–BR16 (except BR11, F1) map to T4–T14 and T19–T20; one owner per §6.3 file; no fe task before T3 |
 | review-PLAN | r1 | Codex CLI gpt-6-luna high | `a920943c3` | full plan | REVISE, 5 medium / 2 low | [plan r1](../reviews/2026-11-21-purchase-receipt-flow-plan-r1.md); 7 accepted |
 | review-PLAN | r2 | Codex CLI gpt-6-luna high | `882f375c1` | delta | REVISE, 2 medium | [plan r2](../reviews/2026-11-21-purchase-receipt-flow-plan-r2.md); 2 accepted |
+| review-PLAN | r3 | Codex CLI gpt-6-luna high | `c63419da1` | delta | APPROVED, 0 open | [plan r3](../reviews/2026-11-21-purchase-receipt-flow-plan-r3.md) |
