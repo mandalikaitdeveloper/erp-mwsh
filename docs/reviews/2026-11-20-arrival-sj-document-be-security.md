@@ -6,7 +6,8 @@ Findings: no must-fix (high) finding. Four should-fix findings (SF1–SF4, mediu
 Remediation: SF1, SF2, SF3 (part a) fixed in `5a60fb633` (`fix(qc): SF1 SF2 SF3 create checks before file work`). SF4 fixed in
 `bdb33423e` (`test(api): SF4 reset QC rows in one transaction`). `e3488c43f` fixes the SF1 route test so it clears the storage spy
 that another test file installs. SF3 parts (b) and (c) are rejected or accepted as a low risk (see SF3). N1 and N2: no action.
-Re-review: after CODE r1 F1 (401 tests for download and delete, commit `142665404`): `bun run --cwd apps/api test src/test/qc/attachment/` (27 pass, 0 fail);
+Re-review: O7 baseline on the merged branch (2026-11-21, after the records commit `36a5c90c2`): `bun run check:security -- --base ee56c6dbd98c3d25e00cd5b3ff54f5cfe17a93c7 --head HEAD` → `security-quality: PASS (80 changed files, 2 security scope(s))`. Earlier re-review lines follow.
+Earlier re-review: after CODE r1 F1 (401 tests for download and delete, commit `142665404`): `bun run --cwd apps/api test src/test/qc/attachment/` (27 pass, 0 fail);
 `bun run --cwd apps/api typecheck:heap` (exit 0); `bun run --cwd apps/api check:conventions` did not finish in the worker (the system stopped it for low memory); the orchestrator reran it on `5f0f801f4`: 0 error, 1 warn (R007 in `forecast/settings/settings.service.ts`, outside this change).
 Earlier re-review: on HEAD `e3488c43f`, all green, run in this order:
 `bun run --cwd apps/api test src/test/qc/` (180 pass, 0 fail);
