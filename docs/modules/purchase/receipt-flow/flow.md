@@ -29,9 +29,13 @@ stateDiagram-v2
   [*] --> Pending: QC decision with REJECT > 0 (COUNT incoming)
   Pending --> Done_Replace: Purchasing "minta pengganti" (coverage -= reject)
   Pending --> Done_CloseShort: Purchasing "tutup kurang" (coverage unchanged)
+  Pending --> Voided: QC decision correction
+  Done_Replace --> Voided: QC decision correction (reversing correction, coverage += reject)
+  Done_CloseShort --> Voided: QC decision correction (no coverage change)
 ```
 
-- A QC decision correction that removes the REJECT also removes a `PENDING` follow-up; after `DONE` the correction creates a reversing follow-up and the planning task decides its details (plan).
+- A follow-up is never deleted (D11, S13). A QC decision correction sets it `VOIDED` with `voided_by`, `voided_at`, and the correction reference; a `REPLACE` follow-up also gets one reversing quantity correction. A new decision after the correction creates a new follow-up.
+- Separation of duties (S14, README BR16): the user who made the QC decision cannot pick its follow-up.
 
 ## PO status
 
@@ -41,7 +45,7 @@ Derived from coverage as today (`purchase.coverage.utils.ts:41-48`): `ORDERED` (
 
 - Tracking arrival (purchase) creates the QC incoming (qc) through a shared internal primitive in `apps/api/src/modules/application/qc/incoming/internal/` (no cross-feature service import, A02); the call runs inside the arrival transaction.
 - QC decision (qc) creates the reject follow-up (purchase) through a shared internal primitive in `apps/api/src/modules/application/purchase/internal/`.
-- Penyerahan RM (qc) checks the FG pair rule with the helper moved from `purchase/po/po.service.ts:1471-1495` to a shared place (`apps/api/src/lib/warehouse-destination.ts` already holds the warehouse kind rule).
+- Penyerahan RM (qc) checks the "Kertas Tester" FG pair rule with a domain-owned primitive in `apps/api/src/modules/application/qc/handover/internal/` (moved from `purchase/po/po.service.ts:1471-1495`). `apps/api/src/lib/warehouse-destination.ts` keeps only the generic warehouse kind rule (A08: `src/lib/` stays business-agnostic).
 
 ## Locking (D14)
 

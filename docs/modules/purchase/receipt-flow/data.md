@@ -20,8 +20,8 @@ erDiagram
 | `qc_incomings` | add `coverage_rule` (`LEGACY` \| `COUNT`, not null); the migration sets `LEGACY` on every existing row, new rows get `COUNT` | BR3, BR4, BR12 |
 | `qc_incomings` | `destination_warehouse_id` and `destination_kind` become nullable | BR7: a new arrival has no destination |
 | `qc_lots` | `destination_warehouse_id` becomes nullable; the composite FK to the incoming stays (Postgres `MATCH SIMPLE` skips a null) | BR7 |
-| `purchase_reject_followups` (new) | `id`, `slug`, `po_id`, `po_item_id`, `qc_lot_id`, `qc_decision_id` (unique), `reject_qty` (> 0), `status` (`PENDING` \| `DONE`), `outcome` (`REPLACE` \| `CLOSE_SHORT`, null while pending), `reason`, `decided_by`, `decided_at`, `idempotency_key`, `request_hash`, timestamps | BR6 |
-| `purchase_receipt_quantity_corrections` | allow the kind `REJECT_REPLACE` (signed negative quantity) written by a `REPLACE` follow-up | BR6, AC8 |
+| `purchase_reject_followups` (new) | `id`, `slug`, `po_id`, `po_item_id`, `qc_lot_id`, `qc_decision_id` (unique), `reject_qty` (> 0), `status` (`PENDING` \| `DONE` \| `VOIDED`), `outcome` (`REPLACE` \| `CLOSE_SHORT`, null while pending), `reason`, `decided_by`, `decided_at`, `voided_by`, `voided_at`, `voided_by_correction_id`, `idempotency_key`, `request_hash`, timestamps | BR6, BR16 |
+| `purchase_receipt_quantity_corrections` | add `source_kind` (`COUNT` \| `REJECT_REPLACE` \| `REJECT_REPLACE_REVERSAL`, not null; the migration sets `COUNT` on every existing row) and `reject_followup_id` (nullable FK to `purchase_reject_followups`) | BR6, AC8; today the model has no kind column (`apps/api/prisma/schema.prisma:2780-2800`) |
 | `purchase_orders` | `destination_warehouse_id` stays (nullable, read-only for old POs); no new write | BR7, Q9 |
 | `purchase_tracking_shipments` | no column change; `arrived_on` set by the arrival command; items lock while a linked incoming exists | BR13, D1 |
 
@@ -37,16 +37,31 @@ erDiagram
 
 For a `COUNT` incoming the receipt row (kind `RECEIPT`) is written at the count with the counted quantity, not at physical receipt; for a `LEGACY` incoming today's posting stays (BR12).
 
+## Normalization
+
+| Model (table) | Determinants | Check | Form |
+|---|---|---|---|
+| `purchase_reject_followups` | `id` → all; `qc_decision_id` → all (one follow-up per REJECT decision) | `po_id` and `po_item_id` are derivable from the lot and stored as the scope keys of the PO lock and the category check; `reject_qty` is copied from the decision because the decision is immutable | 3NF; the two copies are immutable facts, not caches |
+
+## Reference check
+
+| Reference element | Decision | Reason |
+|---|---|---|
+| `PurchaseReceiptQuantityCorrection` (`apps/api/prisma/schema.prisma:2780-2800`) | changed | the REPLACE outcome reuses the existing coverage source instead of a new movement table |
+| `QCDecision` (`schema.prisma:2724-2746`) | kept | immutable; the follow-up points to it |
+| `PurchaseTrackingShipment` (`schema.prisma:1807-1830`) | kept | the link lives on `qc_incomings`, so a shipment row needs no change |
+
 ## Invariants and constraints (D13)
 
 - `qc_incomings.tracking_shipment_id` unique (BR9, AB1).
-- `purchase_reject_followups`: `CHECK (reject_qty > 0)`; `CHECK ((status = 'PENDING' AND outcome IS NULL AND decided_at IS NULL) OR (status = 'DONE' AND outcome IS NOT NULL AND decided_at IS NOT NULL AND reason IS NOT NULL))`; unique `qc_decision_id`; unique (`po_id`, `idempotency_key`).
+- `purchase_reject_followups`: `CHECK (reject_qty > 0)`; a status CHECK — `PENDING` has no outcome and no decision fields, `DONE` has outcome, reason, `decided_by`, `decided_at`, `VOIDED` has `voided_by` and `voided_at`; unique `qc_decision_id`; unique (`po_id`, `idempotency_key`).
+- `purchase_receipt_quantity_corrections`: at most one `REJECT_REPLACE` and one `REJECT_REPLACE_REVERSAL` row per `reject_followup_id` (partial unique indexes); `reject_followup_id` is set exactly when `source_kind` is a REJECT kind (CHECK).
 - `qc_incomings.coverage_rule` CHECK in (`LEGACY`, `COUNT`).
 - Arrival room never negative after an arrival (service check under the PO row lock, AB2; D14).
 
 ## Delete strategy (D11) and immutability (S13, S17)
 
-- A reject follow-up is never deleted or edited after `DONE`; a wrong outcome is fixed by a QC decision correction, which creates a new follow-up.
+- A reject follow-up is never deleted; after `DONE` only the move to `VOIDED` by a QC decision correction is allowed ([flow.md](flow.md#reject-follow-up)).
 - Shipments keep their delete rules; a shipment with a linked incoming cannot be deleted or have its items changed.
 
 ## Migration (data-preserving, production)

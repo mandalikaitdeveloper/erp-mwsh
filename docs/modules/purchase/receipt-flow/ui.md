@@ -128,7 +128,7 @@ with "Muat ulang". No confirm dialog: the action loses no data and is recorded w
 Floorplan: object page form (existing). Change: a "Gudang Tujuan" combobox at the top, required.
 Options: STANDARD RM warehouses; FG warehouses appear only when every chosen lot is a
 "Kertas Tester" RM with an active paired FG. A lot from a pre-release incoming that still holds a
-destination prefills it (BR12, Q9).
+destination prefills it, and QC may change it (Q9); a handover created before the release keeps its destination (BR12).
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
@@ -139,7 +139,7 @@ destination prefills it (BR12, Q9).
 
 The "Gudang Tujuan" field and its hint are removed from step 1 (BR7). A line added with
 "+ Tambah Baris" gets the supplier master price when its RM is chosen, as the first line does
-(BR10, AC15). No endpoint change.
+(BR10, AC15). No new endpoint; the draft request schema loses `destination_warehouse_slug` ([api.md](api.md)).
 
 ## Permission matrix
 

@@ -2,7 +2,12 @@
 
 Status: planned (design 2026-11-21). Contract source: `@erp/shared` (`packages/shared/src/purchase/tracking/`, `packages/shared/src/purchase/po/`, `packages/shared/src/qc/incoming/`, `packages/shared/src/qc/handover/`). Responses use `sendSuccess`; writes carry `idempotency_key` (S11) and an optimistic version.
 
-Compatibility (H06): every change is additive except the two marked **changed**; the web app is the only client of the changed routes, and the integration API keeps its shape (`destination_warehouse` becomes null for new POs).
+Compatibility (H06):
+- New routes: the arrival command and the reject follow-up command.
+- Changed wire contracts (no URL change): `POST /api/app/qc/incoming` (refuses creates); `POST`/`PATCH /api/app/qc/handover` (destination picked by QC); PO draft create and replace (request loses `destination_warehouse_slug`); PO submit and approve gate (drops the destination checks).
+- Changed semantics by `coverage_rule`: QC receive, counts, decisions, corrections.
+- Additive responses: PO detail, Tracking detail and shipments, QC incoming detail.
+- The web app is the only client of the changed routes; the integration API keeps its shape (`destination_warehouse` becomes null for new POs).
 
 ## New endpoints
 
@@ -22,7 +27,7 @@ Compatibility (H06): every change is additive except the two marked **changed**;
 - Request: `idempotency_key`, `expected_version` (PO version), `outcome` (`REPLACE` | `CLOSE_SHORT`), `reason` (1–500).
 - Effect: `REPLACE` lowers the item received quantity by the rejected quantity, so the PO Open rises (BR6, AC8); `CLOSE_SHORT` keeps it (AC9); both store the outcome once, bump the PO version, recompute the PO status, and write the activity log and a PO change row.
 - Response 200: the follow-up (`slug`, `status: DONE`, `outcome`, `reason`, `decided_by`, `decided_at`) and the PO `version`.
-- Refusals: 409 when the follow-up is already done or the PO version changed (AB3); 422 on a missing reason; 403 for a user without the order key (AC10).
+- Refusals: 409 when the follow-up is already done or voided, or the PO version changed (AB3); 422 on a missing reason; 403 for a user without the order key (AC10); 403 for the user who made the QC decision (BR16, AC21).
 
 ## Changed endpoints
 
@@ -42,7 +47,7 @@ Compatibility (H06): every change is additive except the two marked **changed**;
 
 ### `POST /api/app/qc/incoming` — **changed**
 
-- New arrivals come from the Tracking arrival endpoint. This route refuses a create with 409 `ARRIVAL_VIA_TRACKING` (BR12, AB5). The update, cancel, receive, count, decision, and correction routes stay.
+- Discontinued as a create path. Consumer: none after the release (the web dialog is removed); the route stays only to refuse stale browser tabs and old bundles with 409 `ARRIVAL_VIA_TRACKING` (BR12, AB5). The update, cancel, receive, count, decision, and correction routes stay.
 - `cancel` of an incoming created by an arrival (status `AWAITING_RECEIPT` only) clears the shipment `arrived_on`, so the shipment can arrive again (D1).
 
 ### `POST /api/app/qc/incoming/:slug/receive`, `/counts`, `/decisions`, `/corrections` — semantics by `coverage_rule`
@@ -52,7 +57,7 @@ Compatibility (H06): every change is additive except the two marked **changed**;
 
 ### `POST /api/app/qc/handover`, `PATCH /api/app/qc/handover/:slug` — **changed**
 
-- `destination_warehouse_slug` is chosen by QC and no longer has to equal the lot destination; a lot without a destination accepts any allowed destination; a pre-release lot with a destination still requires that destination (BR7, BR12).
+- `destination_warehouse_slug` is chosen by QC and no longer has to equal the lot destination (BR7). A lot without a destination accepts any allowed destination. A pre-release lot that holds a destination offers it as the default, and QC may change it (Q9); its stored lot destination stays as history. A handover created before the release keeps its own destination until it is received or cancelled (BR12).
 - Allowed destination: STANDARD RM warehouse; FG warehouse only when every lot is a "Kertas Tester" RM with an active paired FG (BR8); otherwise 422 (AC13, AB4).
 - Options for the picker come from the existing `GET /api/app/warehouse?type=&stock_role=STANDARD` (`packages/shared/src/warehouse/warehouse.schema.ts:77-80`).
 

@@ -114,10 +114,13 @@ Draft rules from question round 1 (sources in Clarifications). Examples follow a
 | BR13 | Marking a shipment arrived requires the arrival date; an empty ship date takes the arrival date. | Q12 | service | planned |
 | BR14 | The Tracking production progress is the supplier's production, and the screen says so. | Q11, tracking BR14, BR29 | UI | planned |
 | BR15 | Per PO item, Dikirim, Dalam QC, Diterima, and Open show the same values on the PO detail, the Tracking detail, and QC Incoming. | Q10 | service (one coverage source) | planned |
+| BR16 | The user who made a QC decision cannot pick the follow-up of its REJECT. | S14 (design review r1 D1-F3) | service | planned |
 
 Definitions used by the rules (ASSUMPTION A1, A2 in Clarifications): Dikirim = sum of the item quantity of shipments with a ship date; Dalam QC = quantity physically received and not yet decided (HOLD); Diterima = counted quantity minus the REJECT quantity marked "minta pengganti"; Open = ordered − cancelled − Diterima.
 
 ## Acceptance criteria
+
+QA scope: a QA report is needed (`docs/qa/README.md`): ACs for black box, BRs for white box.
 
 Example PO: one item, 1.000 PCS ordered, Purchasing records shipments in Tracking.
 
@@ -142,6 +145,7 @@ Example PO: one item, 1.000 PCS ordered, Purchasing records shipments in Trackin
 | AC17 | BR12 | Given a QC incoming created before the release and not yet received, when QC receives 300 after the release, then Open drops by 300 at the receipt, as under the old rule. | QC Incoming | automated test |
 | AC18 | BR13 | Given SJ-03 without a ship date, when Purchasing marks it arrived on 21 Nov 2026, then the ship date is 21 Nov 2026 and Dikirim includes SJ-03. | Tracking shipment | QA black box |
 | AC19 | BR14 | Given the production dialog, when Purchasing opens it, then its title and labels name the supplier's production. | Tracking detail | visual |
+| AC21 | BR16 | Given the 30 waiting and a user who holds the order key and made the QC decision, when that user picks an outcome, then the request is refused with 403. | PO detail | QA black box |
 | AC20 | BR15 | Given AC5, when the user opens the PO detail, the Tracking detail, and QC Incoming, then each shows Dikirim 600, Dalam QC 580, Diterima 580, Open 420. | PO detail, Tracking, QC Incoming | QA black box |
 | BR7 | A PO has no destination warehouse; QC picks the RM or FG warehouse per lot at Penyerahan RM. | Q4 | service | planned |
 | BR8 | An FG destination at Penyerahan RM accepts only "Kertas Tester" RM that has an active paired FG. | Q4, `docs/modules/qc/handover-to-fg/README.md` BR2 | service | planned |
