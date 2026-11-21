@@ -9,12 +9,16 @@ import * as incomingService from "../../modules/application/qc/incoming/incoming
 import * as issueService from "../../modules/application/qc/issue/issue.service.js";
 import { cleanupQcIncoming, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, seedQcContext, staffActor, SYSTEM_ACTOR } from "../qc/incoming/incoming.fixture.js";
 import { seedCountedLot, type CountedLot } from "../qc/qc-flow.fixture.js";
+import { holdLock, waitForLockWaiters } from "../fixtures/race.js";
 
 const ACTOR = "wh.test@test.local";
 
 async function cleanup() {
+    await prisma.stockTransfer.deleteMany({ where: { slug: { startsWith: "wh-t8-" } } });
     await prisma.outlet.deleteMany({ where: { name: { startsWith: "WH-TEST-" } } });
     await prisma.warehouse.deleteMany({ where: { name: { startsWith: "WH-TEST-" } } });
+    // Rows of the reserved-slug test if the guard failed; never the system slug dalam-perjalanan.
+    await prisma.warehouse.deleteMany({ where: { slug: { in: ["transfer", "transfer-2", "dalam-perjalanan-2"] } } });
 }
 afterEach(cleanup);
 
@@ -316,5 +320,161 @@ describe("warehouse guard for active QC documents (Q04)", () => {
         await prisma.qCHandover.update({ where: { slug: approved.slug }, data: { status: "CANCELLED", cancel_reason: "Batal", cancelled_by: ACTOR, cancelled_at: new Date() } });
         expect(await warehouseService.softDelete(lot.ctx.qcWarehouse.slug, ACTOR)).toEqual({ deleted: true });
         expect(await warehouseService.softDelete(lot.ctx.destination.slug, ACTOR)).toEqual({ deleted: true });
+    });
+});
+
+// T8 (warehouse transfer): the system Warehouse "Dalam Perjalanan" (ADR 0009) and the transfer guards (A9).
+describe("system Warehouse and transfer guards", () => {
+    const SYSTEM_SLUG = "dalam-perjalanan";
+    let documentCounter = 0;
+
+    // A header row is enough for the guards: they read only the Warehouse ids and the status.
+    async function transferFixture(
+        source: { id: string }, destination: { id: string },
+        over: { status?: "PACKING_LIST" | "CANCELLED"; entity_type?: "RM" | "FG" } = {},
+    ) {
+        documentCounter += 1;
+        const status = over.status ?? "PACKING_LIST";
+        return prisma.stockTransfer.create({
+            data: {
+                slug: `wh-t8-${Date.now()}-${documentCounter}`,
+                document_number: `TRF-209901-${String(documentCounter).padStart(5, "0")}-T8`,
+                entity_type: over.entity_type ?? "RM",
+                status,
+                source_warehouse_id: source.id, destination_warehouse_id: destination.id,
+                created_by_id: "u1", created_by: ACTOR,
+                ...(status === "CANCELLED" && { cancel_reason: "Batal", cancelled_by_id: "u1", cancelled_by: ACTOR, cancelled_at: new Date() }),
+            },
+        });
+    }
+
+    async function pair(types: Array<"RAW_MATERIAL" | "FINISH_GOODS"> = ["RAW_MATERIAL"]) {
+        const a = await prisma.warehouse.create({ data: { slug: `wh-t8-a-${Date.now()}-${++documentCounter}`, name: "WH-TEST-T8-A", type: types } });
+        const b = await prisma.warehouse.create({ data: { slug: `wh-t8-b-${Date.now()}-${++documentCounter}`, name: "WH-TEST-T8-B", type: types } });
+        return { a, b };
+    }
+
+    test("list never returns the system Warehouse, with or without a filter", async () => {
+        const all = await warehouseService.list({ take: 500 });
+        expect(all.items.some((w) => w.slug === SYSTEM_SLUG || w.stock_role === "IN_TRANSIT")).toBe(false);
+        const searched = await warehouseService.list({ search: "Perjalanan" });
+        expect(searched.items).toHaveLength(0);
+        expect(searched.total).toBe(0);
+    });
+
+    test("list total excludes the system Warehouse", async () => {
+        const before = await prisma.warehouse.count({ where: { deleted_at: null } });
+        const result = await warehouseService.list({ take: 500 });
+        expect(result.total).toBe(before - 1);
+    });
+
+    test("detail, update, delete, and restore answer 404 for the system Warehouse", async () => {
+        await expect(warehouseService.detail(SYSTEM_SLUG)).rejects.toMatchObject({ statusCode: 404, code: "NOT_FOUND" });
+        await expect(warehouseService.update(SYSTEM_SLUG, { name: "Dicuri" }, ACTOR)).rejects.toMatchObject({ statusCode: 404, code: "NOT_FOUND" });
+        await expect(warehouseService.softDelete(SYSTEM_SLUG, ACTOR)).rejects.toMatchObject({ statusCode: 404, code: "NOT_FOUND" });
+        await expect(warehouseService.restore(SYSTEM_SLUG, ACTOR)).rejects.toMatchObject({ statusCode: 404, code: "NOT_FOUND" });
+        const row = await prisma.warehouse.findFirstOrThrow({ where: { stock_role: "IN_TRANSIT" } });
+        expect(row).toMatchObject({ name: "Dalam Perjalanan", deleted_at: null });
+    });
+
+    test("clean never deletes the system Warehouse, even when its row is in the trash", async () => {
+        await prisma.warehouse.updateMany({ where: { stock_role: "IN_TRANSIT" }, data: { deleted_at: new Date() } });
+        try {
+            await expect(warehouseService.clean(ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+            expect(await prisma.warehouse.count({ where: { stock_role: "IN_TRANSIT" } })).toBe(1);
+        } finally {
+            await prisma.warehouse.updateMany({ where: { stock_role: "IN_TRANSIT" }, data: { deleted_at: null } });
+        }
+    });
+
+    test("create and update refuse the IN_TRANSIT role at runtime", async () => {
+        await expect(warehouseService.create({ name: "WH-TEST-T8-Role", type: ["RAW_MATERIAL"], stock_role: "IN_TRANSIT" }, ACTOR))
+            .rejects.toMatchObject({ statusCode: 400, code: "WAREHOUSE_STOCK_ROLE_INVALID" });
+        const w = await warehouseService.create({ name: "WH-TEST-T8-Role2", type: ["RAW_MATERIAL"] }, ACTOR);
+        await expect(warehouseService.update(w.slug, { stock_role: "IN_TRANSIT" }, ACTOR))
+            .rejects.toMatchObject({ statusCode: 400, code: "WAREHOUSE_STOCK_ROLE_INVALID" });
+        expect((await prisma.warehouse.findUniqueOrThrow({ where: { slug: w.slug } })).stock_role).toBe("STANDARD");
+        expect(await prisma.warehouse.count({ where: { stock_role: "IN_TRANSIT" } })).toBe(1);
+    });
+
+    test("the slug generator never issues the reserved slugs transfer and dalam-perjalanan", async () => {
+        const transfer = await warehouseService.create({ name: "Transfer", type: ["RAW_MATERIAL"] }, ACTOR);
+        const transit = await warehouseService.create({ name: "Dalam Perjalanan", type: ["RAW_MATERIAL"] }, ACTOR);
+        expect(transfer.slug).toBe("transfer-2");
+        expect(transit.slug).toBe("dalam-perjalanan-2");
+        await prisma.warehouse.deleteMany({ where: { slug: { in: [transfer.slug, transit.slug] } } });
+    });
+
+    test("archive is refused while an open transfer names the Warehouse, and allowed after it is cancelled", async () => {
+        const { a, b } = await pair();
+        const transfer = await transferFixture(a, b);
+
+        await expect(warehouseService.softDelete(a.slug, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "WAREHOUSE_HAS_TRANSFER" });
+        await expect(warehouseService.softDelete(b.slug, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "WAREHOUSE_HAS_TRANSFER" });
+        expect((await prisma.warehouse.findUniqueOrThrow({ where: { id: a.id } })).deleted_at).toBeNull();
+
+        await prisma.stockTransfer.update({
+            where: { id: transfer.id },
+            data: { status: "CANCELLED", cancel_reason: "Batal", cancelled_by_id: "u1", cancelled_by: ACTOR, cancelled_at: new Date() },
+        });
+        expect(await warehouseService.softDelete(a.slug, ACTOR)).toEqual({ deleted: true });
+    });
+
+    test("a role change is refused while an open transfer names the Warehouse", async () => {
+        const { a, b } = await pair();
+        await transferFixture(a, b);
+
+        await expect(warehouseService.update(a.slug, { stock_role: "QC_INCOMING" }, ACTOR))
+            .rejects.toMatchObject({ statusCode: 409, code: "WAREHOUSE_HAS_TRANSFER" });
+        expect((await prisma.warehouse.findUniqueOrThrow({ where: { id: a.id } })).stock_role).toBe("STANDARD");
+    });
+
+    test("a type change that drops the type of an open transfer is refused; other changes pass", async () => {
+        const { a, b } = await pair(["RAW_MATERIAL", "FINISH_GOODS"]);
+        await transferFixture(a, b, { entity_type: "RM" });
+
+        await expect(warehouseService.update(a.slug, { type: ["FINISH_GOODS"] }, ACTOR))
+            .rejects.toMatchObject({ statusCode: 409, code: "WAREHOUSE_HAS_TRANSFER" });
+        expect((await prisma.warehouse.findUniqueOrThrow({ where: { id: a.id } })).type).toEqual(["RAW_MATERIAL", "FINISH_GOODS"]);
+
+        const dropFg = await warehouseService.update(a.slug, { type: ["RAW_MATERIAL"] }, ACTOR);
+        expect(dropFg.type).toEqual(["RAW_MATERIAL"]);
+        const renamed = await warehouseService.update(b.slug, { name: "WH-TEST-T8-B2" }, ACTOR);
+        expect(renamed.name).toBe("WH-TEST-T8-B2");
+    });
+
+    test("a trash clean is refused while any transfer names a trashed Warehouse, finished ones included", async () => {
+        const { a, b } = await pair();
+        const transfer = await transferFixture(a, b, { status: "CANCELLED" });
+        await warehouseService.softDelete(a.slug, ACTOR);
+
+        await expect(warehouseService.clean(ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "WAREHOUSE_HAS_TRANSFER" });
+        expect(await prisma.warehouse.count({ where: { id: a.id } })).toBe(1);
+        expect(transfer.id).toBeTruthy();
+    });
+
+    test("an archive that races a transfer insert under the Warehouse FOR SHARE lock sees the transfer (T07)", async () => {
+        const { a, b } = await pair();
+        const holder = await holdLock(async (tx) => {
+            // The transfer create holds FOR SHARE on both Warehouses while it inserts (flow.md → Lock order).
+            await tx.$queryRaw`SELECT id FROM warehouses WHERE id IN (${a.id}, ${b.id}) ORDER BY id FOR SHARE`;
+            await tx.stockTransfer.create({
+                data: {
+                    slug: `wh-t8-race-${Date.now()}`, document_number: "TRF-209901-99999-T8", entity_type: "RM", status: "PACKING_LIST",
+                    source_warehouse_id: a.id, destination_warehouse_id: b.id, created_by_id: "u1", created_by: ACTOR,
+                },
+            });
+        });
+        const archive = warehouseService.softDelete(a.slug, ACTOR).then(
+            (value) => ({ status: "fulfilled" as const, value }),
+            (reason: unknown) => ({ status: "rejected" as const, reason }),
+        );
+        await waitForLockWaiters(1);
+        await holder.release();
+
+        const outcome = await archive;
+        expect(outcome.status).toBe("rejected");
+        expect(outcome.status === "rejected" && outcome.reason).toMatchObject({ statusCode: 409, code: "WAREHOUSE_HAS_TRANSFER" });
+        expect((await prisma.warehouse.findUniqueOrThrow({ where: { id: a.id } })).deleted_at).toBeNull();
     });
 });

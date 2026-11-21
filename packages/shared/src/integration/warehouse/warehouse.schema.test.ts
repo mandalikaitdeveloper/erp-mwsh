@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { OUTLET_TYPE, WAREHOUSE_TYPE, WarehouseStockRole } from "../../enums.js";
 import {
+  INTEGRATION_WAREHOUSE_STOCK_ROLE,
   ParamIntegrationWarehouseSchema,
   QueryIntegrationWarehousePageSchema,
   ResponseIntegrationWarehouseDetailSchema,
@@ -238,7 +239,7 @@ describe("ResponseIntegrationWarehouseDetailSchema", () => {
   });
 
   test("accepts every stock role and outlet type and rejects an unknown one", () => {
-    for (const stock_role of WarehouseStockRole) {
+    for (const stock_role of INTEGRATION_WAREHOUSE_STOCK_ROLE) {
       expect(ResponseIntegrationWarehouseDetailSchema.safeParse(detail({ stock_role })).success).toBe(true);
     }
     for (const type of OUTLET_TYPE) {
@@ -281,5 +282,19 @@ describe("ResponseIntegrationWarehouseDetailSchema", () => {
 
   test("requires at least one type", () => {
     expect(ResponseIntegrationWarehouseDetailSchema.safeParse(detail({ type: [] })).success).toBe(false);
+  });
+});
+
+describe("integration Warehouse stock role (ADR 0009)", () => {
+  test("has its own two values, so the published OpenAPI enum does not change", () => {
+    expect([...INTEGRATION_WAREHOUSE_STOCK_ROLE]).toEqual(["STANDARD", "QC_INCOMING"]);
+    expect([...WarehouseStockRole]).toContain("IN_TRANSIT");
+  });
+
+  test("accepts STANDARD and QC_INCOMING and refuses IN_TRANSIT on the detail", () => {
+    for (const role of ["STANDARD", "QC_INCOMING"]) {
+      expect(ResponseIntegrationWarehouseDetailSchema.safeParse(detail({ stock_role: role })).success).toBe(true);
+    }
+    expect(ResponseIntegrationWarehouseDetailSchema.safeParse(detail({ stock_role: "IN_TRANSIT" })).success).toBe(false);
   });
 });
