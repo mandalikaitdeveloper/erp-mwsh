@@ -813,7 +813,7 @@ describe("a replay returns the first result, not the current state (F2, S11)", (
         const t = await packing({ stock: 100 });
         const input = { items: [{ line_id: lineIds(t)[0]!, prepared_qty: 35 }], idempotency_key: key() };
         const first = await transfers.prepare(t.slug, input, U.preparer);
-        await transfers.requestSend(t.slug, act(first.version), U.preparer);
+        await transfers.requestSend(t.slug, act({ expected_version: first.version }), U.preparer);
 
         const replay = await transfers.prepare(t.slug, input, U.preparer);
 
@@ -824,7 +824,7 @@ describe("a replay returns the first result, not the current state (F2, S11)", (
 
     test("send approval and send: a replay after the next step returns the state of its own step", async () => {
         const t = await prepared();
-        const pending = await transfers.requestSend(t.slug, act(t.version), U.preparer);
+        const pending = await transfers.requestSend(t.slug, act({ expected_version: t.version }), U.preparer);
         const approveInput = { expected_version: pending.version, idempotency_key: key() };
         const approved = await transfers.approveSend(t.slug, approveInput, U.approver);
         const sendInput = { expected_version: approved.version, idempotency_key: key() };
@@ -842,7 +842,7 @@ describe("a replay returns the first result, not the current state (F2, S11)", (
         const t = await inTransit();
         const input = { items: [{ line_id: lineIds(t)[0]!, qty: 30 }], expected_version: t.version, idempotency_key: key() };
         const saved = await transfers.saveReceipt(t.slug, input, U.receiver);
-        await transfers.approveReceipt(t.slug, (await pendingReceiptOf(t.slug)).id, act(saved.version), U.approver);
+        await transfers.approveReceipt(t.slug, (await pendingReceiptOf(t.slug)).id, act({ expected_version: saved.version }), U.approver);
 
         const replay = await transfers.saveReceipt(t.slug, input, U.receiver);
 
@@ -857,7 +857,7 @@ describe("a replay returns the first result, not the current state (F2, S11)", (
         const line = lineIds(t)[0]!;
         const input = { line_id: line, kind: "LOSS" as const, qty: 5, reason: "Rusak", expected_version: t.version, idempotency_key: key() };
         const recorded = await transfers.recordResolution(t.slug, input, U.receiver);
-        await transfers.approveLoss(t.slug, (await resolutionOf(t.slug)).id, act(recorded.version), U.lossApprover);
+        await transfers.approveLoss(t.slug, (await resolutionOf(t.slug)).id, act({ expected_version: recorded.version }), U.lossApprover);
 
         const replay = await transfers.recordResolution(t.slug, input, U.receiver);
 

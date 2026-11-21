@@ -6,9 +6,9 @@ Plan: `docs/plans/2026-11-21-warehouse-transfer.md` (task T15) · Module docs: `
 Scope: apps/api (modules/application/warehouse incl. transfer/, modules/integration/warehouse, config/queue.ts, worker.ts, test/warehouse, test/integration, test/fixtures, test/setup*.ts, test/middleware/forbid-act-as.routes.test.ts), packages/shared (integration/warehouse)
 Skill: backend-security-review
 Findings: 1 high (F1, S14, S20), 8 medium or low (F2–F9); each with its disposition in "Dispositions" below
-Remediation: F1, F3, F4, F6, F8 fixed test-first in the continuation launch (commits `3534050d2`, `71479ae56`, `189ee15e4`, `e1d3833cb`); F5 and F7 risks accepted; F9 recorded; F2 needs a migration and stays open
-Re-review: continuation launch, `backend-security-review` rerun on `git diff da214a52b..e1d3833cb` (see "Re-review of the fix diff"). Single-file runs only; the gate, the typecheck, and `check:security` run in the next launch
-Status: OPEN. F2 stays OPEN until its migration lands; every other finding is closed or accepted. `Status: PASS` follows the F2 re-review
+Remediation: F1, F2, F3, F4, F6, F8 fixed test-first in the continuation launches (commits `3534050d2`, `71479ae56`, `189ee15e4`, `e1d3833cb`, `43a31e423`, `704347db7`); F5 and F7 risks accepted; F9 recorded
+Re-review: `backend-security-review` rerun on `git diff da214a52b..704347db7` (see "Re-review of the fix diff" and "Re-review of F2"). Checks of the last launch: API gate 0, `src/test/warehouse/` 296 pass, `src/test/integration/` 337 pass, `src/test/middleware/` 209 pass, shared tests 1649 pass, API build 0, `check:parity` 0, `test:migration` 275 pass. `check:security` and the full suite run in O7
+Status: PASS
 
 Routes reviewed: 24 transfer endpoints (`transfer.route.ts` 22 registrations + `policy.route.ts` 2), the Warehouse routes
 (`warehouse.route.ts`, 7 + the mount), and the integration Warehouse reads (2). Method: read the diff, the route lists, and the
@@ -144,7 +144,7 @@ Orchestrator dispositions of 2026-11-22; fixes by the be worker.
 | Finding | Disposition | Status | Evidence |
 |---|---|---|---|
 | F1 act-as bypass | accepted, fixed | CLOSED | `forbidActAs` after the permission check on all 17 write routes of `transfer.route.ts` (create, edit, submit, cancel, prepare, request-send, approve, reject, send, receipts, receipt approve and reject, resolutions, confirm, approve, reject, cancel), like `qc/handover/handover.route.ts`. RED: `forbid-act-as.routes.test.ts` with the 17 routes added, 123 pass / 18 fail; `transfer.routes.test.ts` per-route guard test, 84 pass / 17 fail. GREEN: 141 pass and 101 pass. Not a new decision: `docs/modules/act-as/README.md` BR7 already covers approvals, approval-flow starts, and print signature slots |
-| F2 replay returns the current document | accepted; needs a migration | OPEN | Schema edit (`response Json?` on `StockTransferEvent` and `StockTransferApprovalPolicyChange`) left uncommitted for the orchestrator's migration step (O4 phase A). The service change follows after the migration |
+| F2 replay returns the current document | accepted, fixed | CLOSED | Migration `20261122020000_stock_transfer_event_response` (two `ADD COLUMN "response" JSONB`, nothing else), reviewed, applied to the development and test databases, `test:migration` 275 pass (`43a31e423`). Code: each write reads its response DTO in its own transaction and stores it on its event row (`stock_transfer_events.response`, and `stock_transfer_approval_policy_changes.response` for the policy); an identical replay returns that stored DTO with `replayed: true`. A row without a stored response falls back to the current document. RED: draft 32 pass / 1 fail, posting 1 pass / 4 fail, policy 0 pass / 1 fail. GREEN: 33, 67, and 12 pass (`704347db7`). One test per kind of write proves a replay after a later step returns the first state: create, edit, and submit (draft), prepare, send approval, send, receipt save, outcome record, and the policy change |
 | F3 race tests without guard-removal proof | accepted, done | CLOSED | Three probes, each restored with `git apply -R`: (1) Warehouse `FOR SHARE` lock removed: `transfer.draft.service.test.ts` race tests 2 fail / 1 pass (the create and edit archive test timed out at 30 s). (2) Policy shared lock removed: policy lock tests 2 fail / 1 pass (both timed out at 30 s). (3) Carry parent lock removed: the first version of the test PASSED, because the foreign key insert alone waits for the lock. The test was too weak; it now changes the February balance inside the held lock and expects the carry to read the new balance: with the guard 1 pass, without it 1 fail (carried 35 instead of 25) |
 | F4 T08 gaps | accepted, done | CLOSED | Replay, conflict, and parallel cases for receipt reject, loss reject, outcome cancel, and draft cancel in `transfer.posting.service.test.ts` (62 pass). They passed on the first run: the code already held; they close the test gap |
 | F5 index for item search | risk accepted | ACCEPTED | Bounded by the location, the month, and `LIMIT 100`. No change |
@@ -160,4 +160,14 @@ Orchestrator dispositions of 2026-11-22; fixes by the be worker.
 - Data exposure (S26): the not-found message no longer echoes user input.
 - Tests: the new tests use fixtures with the `trf-t-` prefix and clean up; they use no mock of Prisma.
 - New abuse case: act-as self-approval. It is covered by the act-as exact-list test (403 per route). Add it to `README.md` → Abuse cases (docs owner, outside this track).
-- Open: F2. The continuation after the migration stores the response on the event row, returns it on a replay, and reruns this review on that diff.
+
+## Re-review of F2 (`43a31e423..704347db7`)
+
+- Authorization (S01, S05): no route changed. A replay still passes `requirePerm`, `forbidActAs`, and `validate` first, so a stored response is never served to a caller who lacks the key.
+- Data exposure (H04, S03): the stored response is the same mapped DTO that the endpoint returns (no raw row, no secret); the policy response holds the actor id and email that the policy screen already shows. The column is read only by the replay path. The routes return the DTO and nothing else.
+- Integrity (S11, S17, D13): the response is written by an update of the event row inside the transaction that created it, so the effect, the history row, and the stored response commit or roll back together. The event row's other columns are not changed, and no update or delete path was added (the update sets `response` only, in the creating transaction). The idempotency key, scope, and hash checks run before the stored response is read, so another payload is still 409.
+- Replays: the stored DTO is parsed with the shared response schema (`ResponseStockTransferSchema`, `ResponseStockTransferPolicySchema`) before it is returned; a stored value that no longer parses falls back to the current document instead of failing the replay. Dates come back as dates.
+- Cost (S22): one extra update per write and a JSON column of at most one document (at most 100 lines plus the history); no query inside a loop.
+- Migration (D01): two nullable columns, no default, no lock beyond a metadata change; the old rows keep `NULL`.
+
+Result: no finding. Every finding is CLOSED, ACCEPTED, or RECORDED, so the status is PASS.
