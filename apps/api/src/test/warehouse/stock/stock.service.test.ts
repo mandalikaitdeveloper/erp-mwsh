@@ -158,8 +158,7 @@ describe("warehouse stock service", () => {
             await prisma.rMStock.createMany({
                 data: [a, b].map((rm) => ({ rm_id: rm.id, location_id: wh.id, stock_condition: "GOOD" as const, period_month: PERIOD, qty: "5.00" })),
             });
-            ids[`wstk-tie-${k}`] = [a.name, b.name].map((name, i) => [name, [a, b][i]!.id] as const)
-                .sort((x, y) => (x[1] < y[1] ? -1 : 1)).map((x) => x[0]) as [string, string];
+            ids[`wstk-tie-${k}`] = a.id < b.id ? [a.name, b.name] : [b.name, a.name];
         }
         const names: string[] = [];
         for (let page = 1; page <= 16; page += 1) {
