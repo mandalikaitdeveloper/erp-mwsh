@@ -120,7 +120,7 @@ Definitions used by the rules (ASSUMPTION A1, A2 in Clarifications): Dikirim = s
 
 ## Acceptance criteria
 
-QA scope: a QA report is needed (`docs/qa/README.md`): ACs for black box, BRs for white box.
+QA scope: a QA report is needed (`docs/qa/README.md`): ACs for black box, BRs for white box. AC16 and BR11 (F1) are tested in the separate F1 delivery.
 
 Example PO: one item, 1.000 PCS ordered, Purchasing records shipments in Tracking.
 
