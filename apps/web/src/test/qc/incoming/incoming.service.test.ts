@@ -14,17 +14,6 @@ afterEach(() => {
     apiFetchMock.mockReset();
 });
 
-const createBody: Parameters<typeof incomingService.create>[0] = {
-    po_slug: "po-1",
-    expected_po_version: 5,
-    idempotency_key: KEY_1,
-    sj_number: "SJ-001",
-    sj_date: "2026-10-16",
-    qc_warehouse_slug: "wh-qc",
-    destination_warehouse_slug: "wh-rm",
-    notes: "Kiriman pertama",
-    items: [{ po_item_slug: "poi-1", sj_qty: 100 }],
-};
 const editBody: Parameters<typeof incomingService.edit>[1] = {
     expected_version: 3,
     idempotency_key: KEY_1,
@@ -89,7 +78,6 @@ describe("incomingService reads", () => {
 
 describe("incomingService mutations", () => {
     const cases = [
-        { name: "create", call: () => incomingService.create(createBody), path: "/qc/incoming", method: "POST", body: createBody },
         { name: "edit", call: () => incomingService.edit("inc-1", editBody), path: "/qc/incoming/inc-1", method: "PATCH", body: editBody },
         { name: "receive", call: () => incomingService.receive("inc-1", receiveBody), path: "/qc/incoming/inc-1/receive", method: "POST", body: receiveBody },
         { name: "count", call: () => incomingService.count("inc-1", countBody), path: "/qc/incoming/inc-1/counts", method: "POST", body: countBody },

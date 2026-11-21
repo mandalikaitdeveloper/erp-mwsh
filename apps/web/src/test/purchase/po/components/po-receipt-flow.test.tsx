@@ -143,6 +143,28 @@ describe("PoRejectFollowups (AC7–AC10)", () => {
         await waitFor(() => expect(store.get(notificationAtom).message).toBe("Tindak lanjut disimpan."));
     });
 
+    test("the outcome choice is a radio group with arrow keys, one tab stop and Space (DS-O02)", () => {
+        view(ORDER, po());
+        fireEvent.click(screen.getByRole("button", { name: "Tindak lanjut LOT-202611-00001" }));
+        const group = screen.getByRole("radiogroup", { name: "Hasil tindak lanjut" });
+        const replace = within(group).getByRole("radio", { name: /Minta pengganti/ });
+        const close = within(group).getByRole("radio", { name: /Tutup kurang/ });
+        // Only the checked option is tabbable.
+        expect([replace.getAttribute("tabindex"), close.getAttribute("tabindex")]).toEqual(["0", "-1"]);
+        fireEvent.keyDown(replace, { key: "ArrowDown" });
+        expect([close.getAttribute("aria-checked"), replace.getAttribute("aria-checked")]).toEqual(["true", "false"]);
+        expect([replace.getAttribute("tabindex"), close.getAttribute("tabindex")]).toEqual(["-1", "0"]);
+        expect(document.activeElement).toBe(close);
+        fireEvent.keyDown(close, { key: "ArrowUp" });
+        expect(replace.getAttribute("aria-checked")).toBe("true");
+        fireEvent.keyDown(replace, { key: "ArrowLeft" });
+        expect(close.getAttribute("aria-checked")).toBe("true");
+        fireEvent.keyDown(close, { key: "ArrowRight" });
+        expect(replace.getAttribute("aria-checked")).toBe("true");
+        fireEvent.keyDown(replace, { key: " " });
+        expect(replace.getAttribute("aria-checked")).toBe("true");
+    });
+
     test("maps 409 and the 403 of BR16 to an alert with Muat ulang", async () => {
         view(ORDER, po());
         mutateAsync.mockRejectedValueOnce(new ApiClientError(403, "Pembuat keputusan QC tidak boleh memilih tindak lanjut"));

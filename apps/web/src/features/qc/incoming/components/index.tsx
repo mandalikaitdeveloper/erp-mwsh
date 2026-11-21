@@ -11,7 +11,6 @@ import { QCFilterBar } from "../../components/qc-filter-bar";
 import { IncomingListTable } from "./incoming-list-table";
 
 export { IncomingDetailPage } from "./incoming-detail";
-export { IncomingCreateDialog } from "./incoming-create-dialog";
 export { PurchaseOrderQCCoverage } from "./po-qc-coverage";
 
 const STATUS_OPTIONS = QCIncomingStatus.map((value) => ({ value, label: INCOMING_STATUS[value].label }));

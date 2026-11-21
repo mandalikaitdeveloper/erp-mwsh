@@ -88,7 +88,7 @@ export function TrackingShipmentsSection({ poSlug, listSearch, canWrite, categor
                     const arrived = entry.arrived_on !== null;
                     return (
                         <div className="flex flex-wrap items-center gap-2">
-                            {!arrived && canArrive && <Button type="button" size="sm" variant="success" aria-label={`Tandai tiba pengiriman ${name}`} onClick={() => setArriving(entry)}>Tandai Tiba</Button>}
+                            {!arrived && canArrive && <Button type="button" size="sm" variant="outline" aria-label={`Tandai tiba pengiriman ${name}`} onClick={() => setArriving(entry)}>Tandai Tiba</Button>}
                             {arrived && entry.qc_incoming && canOpenIncoming && (
                                 <Button asChild variant="outline" size="sm">
                                     <Link to="/qc/incoming/$slug" params={{ slug: entry.qc_incoming.slug }} aria-label={`Buka dokumen QC ${entry.qc_incoming.code}`}>{entry.qc_incoming.code}</Link>

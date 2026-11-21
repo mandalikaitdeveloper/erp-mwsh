@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { useSetAtom } from "jotai";
@@ -78,10 +78,21 @@ export function PoRejectFollowupDialog({ open, onOpenChange, poSlug, poVersion, 
     };
 
     const locked = save.isPending;
+    const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
     const choices = [
         { value: "REPLACE", label: `Minta pengganti — ${quantity} kembali menjadi Open` },
         { value: "CLOSE_SHORT", label: `Tutup kurang — PO dianggap kurang kirim ${quantity}` },
     ] as const;
+
+    // Radio group keyboard (WAI-ARIA): arrows move and select, Space selects, only the checked option is tabbable.
+    const onChoiceKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+        const step = event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 0;
+        if (step === 0 && event.key !== " ") return;
+        event.preventDefault();
+        const target = step === 0 ? index : (index + step + choices.length) % choices.length;
+        form.setValue("outcome", choices[target]!.value, { shouldDirty: true });
+        optionRefs.current[target]?.focus();
+    };
 
     return (
         <Dialog open={open} onOpenChange={(next) => { if (!(locked && !next)) onOpenChange(next); }}>
@@ -106,9 +117,12 @@ export function PoRejectFollowupDialog({ open, onOpenChange, poSlug, poVersion, 
 
                 <Form methods={form} onSubmit={submit} noValidate className="space-y-4">
                     <div role="radiogroup" aria-label="Hasil tindak lanjut" className="flex flex-col gap-2">
-                        {choices.map((choice) => (
+                        {choices.map((choice, index) => (
                             <Button
                                 key={choice.value}
+                                ref={(node) => { optionRefs.current[index] = node; }}
+                                tabIndex={outcome === choice.value ? 0 : -1}
+                                onKeyDown={(event) => onChoiceKeyDown(event, index)}
                                 type="button"
                                 role="radio"
                                 aria-checked={outcome === choice.value}

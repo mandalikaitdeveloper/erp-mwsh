@@ -57,14 +57,6 @@ export function useIncomingDetail(slug: string | undefined) {
   });
 }
 
-export function useIncomingCreate() {
-  return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.create>[0]>>({
-    mutationFn: (body, idempotency_key) => incomingService.create({ ...body, idempotency_key }),
-    invalidates: () => [qcIncomingKeys.lists(), ...PURCHASE_KEYS],
-    reloads: (body) => [purchasePoKeys.detail(body.po_slug)],
-  });
-}
-
 export function useIncomingEdit(slug: string) {
   return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.edit>[1]>>({
     mutationFn: (body, idempotency_key) => incomingService.edit(slug, { ...body, idempotency_key }),
