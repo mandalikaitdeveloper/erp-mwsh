@@ -9,6 +9,7 @@ import { transferEntityLabels, transferStatusLabels } from "../transfer.labels";
 const columns: ColumnDef<ResponseStockTransferDTO>[] = [
   {
     id: "document_number",
+    enableHiding: false,
     meta: { label: "Nomor" },
     header: "Nomor",
     cell: ({ row }) => <Link className="font-bold text-primary underline-offset-4 hover:underline" to="/warehouse/transfer/$slug" params={{ slug: row.original.slug }}>{row.original.document_number}</Link>,
@@ -21,13 +22,15 @@ const columns: ColumnDef<ResponseStockTransferDTO>[] = [
   { id: "created_at", meta: { label: "Tanggal" }, header: "Tanggal", cell: ({ row }) => formatWib(row.original.created_at) },
 ];
 
-export function TransferListTable({ rows, page, take, total, onPageChange, onPageSizeChange }: {
+interface TransferListTableProps {
   rows: ResponseStockTransferDTO[];
   page: number;
   take: number;
   total: number;
   onPageChange: (page: number) => void;
   onPageSizeChange: (take: number) => void;
-}) {
+}
+
+export function TransferListTable({ rows, page, take, total, onPageChange, onPageSizeChange }: TransferListTableProps) {
   return <DataTable tableId="warehouse-transfer-list" columns={columns} data={rows} page={page} pageSize={take} pageLength={[10, 20, 50]} total={total} onPageChange={onPageChange} onPageSizeChange={onPageSizeChange} getRowId={(row) => row.slug} />;
 }

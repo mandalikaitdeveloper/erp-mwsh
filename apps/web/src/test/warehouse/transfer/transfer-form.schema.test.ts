@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TransferFormSchema } from "@/features/warehouse/transfer/transfer-form.schema";
+import { toTransferRequest, TransferFormSchema } from "@/features/warehouse/transfer/transfer-form.schema";
 
 const valid = { entity_type: "FG" as const, source_warehouse_slug: "gudang-a", destination_warehouse_slug: "gudang-b", items: [{ item_slug: "item-a", stock_condition: "GOOD" as const, qty: 3 }] };
 
@@ -7,9 +7,35 @@ describe("TransferFormSchema", () => {
   it("converts valid form body and preserves item quantities", () => {
     expect(TransferFormSchema.parse(valid)).toMatchObject({ entity_type: "FG", items: valid.items });
   });
-  it("rejects same warehouse, missing lines, and fractional FG quantity", () => {
-    expect(TransferFormSchema.safeParse({ ...valid, destination_warehouse_slug: "gudang-a" }).success).toBe(false);
-    expect(TransferFormSchema.safeParse({ ...valid, items: [] }).success).toBe(false);
-    expect(TransferFormSchema.safeParse({ ...valid, items: [{ ...valid.items[0], qty: 1.5 }] }).success).toBe(false);
+  it("reports same warehouse and fractional Finish Good errors at exact paths", () => {
+    const sameWarehouse = TransferFormSchema.safeParse({ ...valid, destination_warehouse_slug: "gudang-a" });
+    expect(sameWarehouse.success).toBe(false);
+    if (!sameWarehouse.success) expect(sameWarehouse.error.issues).toContainEqual(expect.objectContaining({ path: ["destination_warehouse_slug"], message: "Gudang asal dan tujuan harus berbeda" }));
+    const fractional = TransferFormSchema.safeParse({ ...valid, items: [{ ...valid.items[0], qty: 1.5 }] });
+    expect(fractional.success).toBe(false);
+    if (!fractional.success) expect(fractional.error.issues).toContainEqual(expect.objectContaining({ path: ["items", 0, "qty"], message: "Jumlah Finish Good harus bilangan bulat" }));
+  });
+
+  it("uses shared line rules, notes trimming, and typed request conversion", () => {
+    const duplicate = TransferFormSchema.safeParse({ ...valid, items: [valid.items[0], valid.items[0]] });
+    expect(duplicate.success).toBe(false);
+    if (!duplicate.success) expect(duplicate.error.issues).toContainEqual(expect.objectContaining({ path: ["items", 1], message: "Baris tidak boleh duplikat" }));
+    expect(TransferFormSchema.parse({ ...valid, notes: `  ${"n".repeat(501)}  ` }).notes).toHaveLength(501);
+    expect(toTransferRequest({ ...valid, notes: "  catatan  " })).toMatchObject({ ...valid, notes: "catatan" });
+  });
+
+  it("rejects more than 100 lines, invalid stock condition, and out-of-range quantities", () => {
+    expect(TransferFormSchema.safeParse({ ...valid, items: Array.from({ length: 101 }, (_, index) => ({ ...valid.items[0], item_slug: `item-${index}` })) }).success).toBe(false);
+    const invalidCondition = TransferFormSchema.safeParse({ ...valid, items: [{ ...valid.items[0], stock_condition: "HOLD" }] });
+    expect(invalidCondition.success).toBe(false);
+    if (!invalidCondition.success) expect(invalidCondition.error.issues).toContainEqual(expect.objectContaining({ path: ["items", 0, "stock_condition"], message: "Kondisi stok transfer harus GOOD atau REJECT" }));
+    expect(TransferFormSchema.safeParse({ ...valid, items: [{ ...valid.items[0], qty: 0 }] }).success).toBe(false);
+  });
+
+  it("accepts fractional reject RM quantities and rejects empty required slugs", () => {
+    expect(TransferFormSchema.safeParse({ ...valid, entity_type: "RM", items: [{ ...valid.items[0], stock_condition: "REJECT", qty: 1.25 }] }).success).toBe(true);
+    const emptySlug = TransferFormSchema.safeParse({ ...valid, source_warehouse_slug: " " });
+    expect(emptySlug.success).toBe(false);
+    if (!emptySlug.success) expect(emptySlug.error.issues).toContainEqual(expect.objectContaining({ path: ["source_warehouse_slug"], message: "Slug wajib diisi" }));
   });
 });

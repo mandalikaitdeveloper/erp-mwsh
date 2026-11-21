@@ -1,5 +1,5 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useCallback, useMemo } from "react";
 import { useSetAtom } from "jotai";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -12,7 +12,6 @@ import type {
   RequestStockTransferReceiptDTO,
   RequestStockTransferResolutionDTO,
 } from "@erp/shared/warehouse/transfer/transfer.schema";
-import { QueryStockTransferSchema } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import type { ApiClientError } from "@/lib/api";
 import type { ResponseStockTransferDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
@@ -21,7 +20,7 @@ import * as transferService from "./transfer.service";
 import { transferQueries, warehouseTransferKeys } from "./transfer.queries";
 
 export function useTransferList(query: Partial<QueryStockTransferDTO>) {
-  return useQuery(transferQueries.list(query));
+  return useQuery({ ...transferQueries.list(query), staleTime: 30_000 });
 }
 
 export function useTransferDetail(slug: string | undefined) {
@@ -42,7 +41,7 @@ const TRANSFER_ROUTE_ID = "/(application)/warehouse/transfer/";
 const TRANSFER_ROUTE_PATH = "/warehouse/transfer/";
 
 export function useTransferTableState() {
-  const search = QueryStockTransferSchema.parse(useSearch({ from: TRANSFER_ROUTE_ID }));
+  const search = useSearch({ from: TRANSFER_ROUTE_ID });
   const navigate = useNavigate({ from: TRANSFER_ROUTE_PATH });
   const patch = useCallback((next: Partial<QueryStockTransferDTO>) => navigate({
     search: (previous: QueryStockTransferDTO) => ({ ...previous, ...next }),
@@ -84,32 +83,50 @@ type ActionVariables<T extends IdempotentBody> = Omit<T, "idempotency_key">;
 
 function useTransferAction<T extends IdempotentBody>(
   action: (body: T) => Promise<ResponseStockTransferDTO>,
+  scope: string,
+  open = true,
+  postsStock = false,
+  inlineErrors = false,
 ) {
   const queryClient = useQueryClient();
   const setNotification = useSetAtom(notificationAtom);
   const setError = useSetAtom(errorAtom);
   const pending = useRef<{ fingerprint: string; key: string } | null>(null);
+  const wasClosed = useRef(!open);
+  useEffect(() => {
+    if (open && wasClosed.current) pending.current = null;
+    wasClosed.current = !open;
+  }, [open]);
   return useMutation<ResponseStockTransferDTO, ApiClientError, ActionVariables<T>>({
     mutationFn: (variables) => {
-      const fingerprint = JSON.stringify(variables);
+      const fingerprint = JSON.stringify({ scope, variables });
       if (pending.current?.fingerprint !== fingerprint) {
         pending.current = { fingerprint, key: crypto.randomUUID() };
       }
       return action({ ...variables, idempotency_key: pending.current.key } as T);
     },
-    onSuccess: async () => {
+    onSuccess: async (data) => {
       pending.current = null;
       setNotification({ title: "Transfer Stok", message: "Perubahan transfer disimpan" });
       await queryClient.invalidateQueries({ queryKey: warehouseTransferKeys.all, type: "all" });
+      if (postsStock) await Promise.all([
+        queryClient.invalidateQueries({ queryKey: data.entity_type === "RM" ? ["inventory.rm.stock"] : ["inventory.fg.stock"], type: "all" }),
+        queryClient.invalidateQueries({ queryKey: data.entity_type === "RM" ? ["inventory.rm.stock.summary"] : ["inventory.fg.stock.summary"], type: "all" }),
+        queryClient.invalidateQueries({ queryKey: data.entity_type === "RM" ? ["inventory", "rm", "stock", "summary"] : ["inventory", "fg", "stock", "summary"], type: "all" }),
+        queryClient.invalidateQueries({ queryKey: data.entity_type === "RM" ? ["inventory-rm-stock"] : ["inventory-fg-stock"], type: "all" }),
+        queryClient.invalidateQueries({ queryKey: ["forecast-rm"], type: "all" }),
+        queryClient.invalidateQueries({ queryKey: ["forecast-others"], type: "all" }),
+        queryClient.invalidateQueries({ queryKey: ["forecast"], type: "all" }),
+      ]);
     },
-    onError: (error) => setError({ message: error.message || "Gagal menyimpan transfer" }),
+    onError: (error) => { if (!inlineErrors || ![400, 409, 422].includes(error.status)) setError({ message: error.message || "Gagal menyimpan transfer" }); },
   });
 }
 
-export function useTransferCreate() { return useTransferAction<RequestStockTransferDTO>(transferService.create); }
-export function useTransferEdit(slug: string) { return useTransferAction<RequestStockTransferDTO>((body) => transferService.edit(slug, body)); }
-export function useTransferSubmit(slug: string) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.submit(slug, body)); }
-export function useTransferSubmitCreated() {
+export function useFormTransferCreate() { return useTransferAction<RequestStockTransferDTO>(transferService.create, "create", true, false, true); }
+export function useFormTransferEdit(slug: string) { return useTransferAction<RequestStockTransferDTO>((body) => transferService.edit(slug, body), slug, true, false, true); }
+export function useActionTransferSubmit(slug: string, inlineErrors = false) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.submit(slug, body), slug, true, false, inlineErrors); }
+export function useActionTransferSubmitCreated() {
   const queryClient = useQueryClient();
   const setNotification = useSetAtom(notificationAtom);
   const setError = useSetAtom(errorAtom);
@@ -125,20 +142,20 @@ export function useTransferSubmitCreated() {
       setNotification({ title: "Transfer Stok", message: "Transfer diajukan" });
       await queryClient.invalidateQueries({ queryKey: warehouseTransferKeys.all, type: "all" });
     },
-    onError: (error) => setError({ message: error.message || "Gagal mengajukan transfer" }),
+    onError: (error) => { if (![400, 409, 422].includes(error.status)) setError({ message: error.message || "Gagal mengajukan transfer" }); },
   });
 }
-export function useTransferRequestSend(slug: string) { return useTransferAction<RequestStockTransferPrepareDTO>((body) => transferService.requestSend(slug, body)); }
-export function useTransferApproveSend(slug: string) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.approveSend(slug, body)); }
-export function useTransferRejectSend(slug: string) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.rejectSend(slug, body)); }
-export function useTransferCancel(slug: string) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.cancel(slug, body)); }
-export function useTransferPrepare(slug: string) { return useTransferAction<RequestStockTransferPrepareDTO>((body) => transferService.prepare(slug, body)); }
-export function useTransferSend(slug: string) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.send(slug, body)); }
-export function useTransferReceive(slug: string) { return useTransferAction<RequestStockTransferReceiptDTO>((body) => transferService.receive(slug, body)); }
-export function useTransferApproveReceipt(slug: string, receipt: string) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.approveReceipt(slug, receipt, body)); }
-export function useTransferRejectReceipt(slug: string, receipt: string) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.rejectReceipt(slug, receipt, body)); }
-export function useTransferResolveDifference(slug: string) { return useTransferAction<RequestStockTransferResolutionDTO>((body) => transferService.resolveDifference(slug, body)); }
-export function useTransferConfirmReturn(slug: string, id: string) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.confirmReturn(slug, id, body)); }
-export function useTransferApproveLoss(slug: string, id: string) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.approveLoss(slug, id, body)); }
-export function useTransferRejectLoss(slug: string, id: string) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.rejectLoss(slug, id, body)); }
-export function useTransferCancelResolution(slug: string, id: string) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.cancelResolution(slug, id, body)); }
+export function useActionTransferRequestSend(slug: string, inlineErrors = false) { return useTransferAction<RequestStockTransferPrepareDTO>((body) => transferService.requestSend(slug, body), slug, true, false, inlineErrors); }
+export function useActionTransferApproveSend(slug: string) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.approveSend(slug, body), slug); }
+export function useActionTransferRejectSend(slug: string, open = true) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.rejectSend(slug, body), slug, open, false, true); }
+export function useActionTransferCancel(slug: string, open = true) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.cancel(slug, body), slug, open, false, true); }
+export function useActionTransferPrepare(slug: string) { return useTransferAction<RequestStockTransferPrepareDTO>((body) => transferService.prepare(slug, body), slug, true, false, true); }
+export function useActionTransferSend(slug: string, open = true) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.send(slug, body), slug, open, true, true); }
+export function useActionTransferReceive(slug: string) { return useTransferAction<RequestStockTransferReceiptDTO>((body) => transferService.receive(slug, body), slug, true, true, true); }
+export function useActionTransferApproveReceipt(slug: string, receipt: string) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.approveReceipt(slug, receipt, body), `${slug}:${receipt}`, true, true); }
+export function useActionTransferRejectReceipt(slug: string, receipt: string, open = true) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.rejectReceipt(slug, receipt, body), `${slug}:${receipt}`, open, false, true); }
+export function useActionTransferResolveDifference(slug: string, open = true) { return useTransferAction<RequestStockTransferResolutionDTO>((body) => transferService.resolveDifference(slug, body), slug, open, false, true); }
+export function useActionTransferConfirmReturn(slug: string, id: string) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.confirmReturn(slug, id, body), `${slug}:${id}`, true, true); }
+export function useActionTransferApproveLoss(slug: string, id: string, open = true) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.approveLoss(slug, id, body), `${slug}:${id}`, open, true, true); }
+export function useActionTransferRejectLoss(slug: string, id: string, open = true) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.rejectLoss(slug, id, body), `${slug}:${id}`, open, false, true); }
+export function useActionTransferCancelResolution(slug: string, id: string, open = true) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.cancelResolution(slug, id, body), `${slug}:${id}`, open, false, true); }

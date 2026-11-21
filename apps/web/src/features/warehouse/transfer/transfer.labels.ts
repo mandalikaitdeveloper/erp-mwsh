@@ -1,9 +1,9 @@
 import type { StockTransferStatusDTO, StockTransferResolutionKindDTO, StockTransferResolutionStatusDTO } from "@erp/shared/enums";
-import type { StockTransferPrintKindEnumDTO, StockTransferStatusGroupEnumDTO, StockTransferConditionEnumDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
+import type { StockTransferPrintKindEnumDTO, StockTransferStatusGroupEnumDTO, StockTransferConditionEnumDTO, ResponseStockTransferDTO, StockTransferReceiptStatusDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 
 export const transferStatusLabels: Record<StockTransferStatusDTO, string> = {
-  DRAFT: "Draft",
-  PACKING_LIST: "Daftar Muat",
+  DRAFT: "Draf",
+  PACKING_LIST: "Packing List",
   PREPARED: "Disiapkan",
   PENDING_SEND_APPROVAL: "Menunggu Persetujuan Kirim",
   READY_TO_SEND: "Siap Kirim",
@@ -14,7 +14,7 @@ export const transferStatusLabels: Record<StockTransferStatusDTO, string> = {
 
 export const transferStatusGroupLabels: Record<StockTransferStatusGroupEnumDTO | "all", string> = {
   all: "Semua",
-  draft: "Draft",
+  draft: "Draf",
   preparing: "Disiapkan",
   pending_approval: "Menunggu Persetujuan",
   ready_to_send: "Siap Kirim",
@@ -24,12 +24,17 @@ export const transferStatusGroupLabels: Record<StockTransferStatusGroupEnumDTO |
 };
 
 export const transferConditionLabels: Record<StockTransferConditionEnumDTO, string> = { GOOD: "Baik", REJECT: "Reject" };
-export const transferEntityLabels = { RM: "Raw Material", FG: "Finish Good" } as const;
+export const transferEntityLabels: Record<ResponseStockTransferDTO["entity_type"], string> = { RM: "Raw Material", FG: "Finish Good" };
 export const transferPrintLabels: Record<StockTransferPrintKindEnumDTO, string> = {
-  PACKING_LIST: "Daftar Muat",
+  PACKING_LIST: "Packing List",
   DELIVERY_NOTE: "Surat Jalan Transfer",
   RECEIPT_PROOF: "Bukti Penerimaan",
   DIFFERENCE_REPORT: "Berita Acara Selisih",
+};
+export const transferReceiptStatusLabels: Record<StockTransferReceiptStatusDTO, string> = {
+  PENDING_APPROVAL: "Menunggu Persetujuan",
+  ACCEPTED: "Diterima",
+  REJECTED: "Ditolak",
 };
 export const transferResolutionKindLabels: Record<StockTransferResolutionKindDTO, string> = { RETURN: "Retur", LOSS: "Kehilangan" };
 export const transferResolutionStatusLabels: Record<StockTransferResolutionStatusDTO, string> = {

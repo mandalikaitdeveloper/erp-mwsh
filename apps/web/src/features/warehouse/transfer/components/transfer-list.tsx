@@ -29,7 +29,7 @@ export function TransferList() {
   const filtered = Boolean(table.queryParams.entity_type || table.queryParams.source_warehouse || table.queryParams.destination_warehouse);
 
   return (
-    <main className="flex w-full flex-col gap-5">
+    <section aria-label="Daftar Transfer Stok" className="flex w-full flex-col gap-5">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div><h1 className="text-xl font-bold text-foreground">Transfer Stok</h1><p className="text-sm text-muted-foreground">Daftar perpindahan stok antar gudang.</p></div>
         <Can perm={PERMISSIONS.warehouse.transferWrite}>
@@ -43,7 +43,7 @@ export function TransferList() {
               const count = group === "all"
                 ? Object.values(data?.group_counts ?? {}).reduce((total, groupCount) => total + groupCount, 0)
                 : data?.group_counts[group] ?? 0;
-              return <Button key={group} type="button" role="tab" aria-selected={table.statusGroup === group} variant={table.statusGroup === group ? "default" : "outline"} size="sm" onClick={() => table.setStatusGroup(group)}>{transferStatusGroupLabels[group]} ({count})</Button>;
+              return <Button key={group} type="button" role="tab" aria-selected={table.statusGroup === group} variant="ghost" size="sm" onClick={() => table.setStatusGroup(group)}>{transferStatusGroupLabels[group]} ({count})</Button>;
             })}
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -57,15 +57,15 @@ export function TransferList() {
             <Select value={table.queryParams.destination_warehouse ?? "all"} onValueChange={(value) => table.setDestinationWarehouse(value === "all" ? undefined : value)}>
               <SelectTrigger aria-label="Gudang tujuan"><SelectValue placeholder="Gudang tujuan" /></SelectTrigger><SelectContent><SelectItem value="all">Semua gudang tujuan</SelectItem>{(warehouses.data ?? []).map((warehouse) => <SelectItem key={warehouse.slug} value={warehouse.slug}>{warehouse.name}</SelectItem>)}</SelectContent>
             </Select>
-            {filtered || table.search ? <Button type="button" variant="ghost" onClick={table.reset}>Reset</Button> : null}
+            {filtered || table.queryParams.search ? <Button type="button" variant="ghost" onClick={table.reset}>Reset</Button> : null}
           </div>
         </CardHeader>
         <CardContent className="border-t border-border p-4">
-          {list.isLoading || list.isFetching ? <TableSkeleton /> : list.isError ? <p role="alert" className="text-sm text-destructive">Gagal memuat transfer stok.</p> : data?.items.length ? (
+          {list.isLoading || list.isFetching ? <TableSkeleton /> : list.isError ? <div role="alert" className="space-y-2 text-sm text-destructive"><p>Gagal memuat transfer stok.</p><Button type="button" variant="outline" onClick={() => void list.refetch()}>Coba lagi</Button></div> : data?.items.length ? (
             <TransferListTable rows={data.items} page={table.queryParams.page ?? 1} take={table.queryParams.take ?? 20} total={data.total} onPageChange={table.setPage} onPageSizeChange={table.setPageSize} />
-          ) : <p className="rounded-md border border-dashed border-border p-8 text-center text-sm text-muted-foreground">{emptyMessage({ total: data?.total ?? 0, hasFilters: filtered, hasSearch: Boolean(table.search), statusGroup: table.statusGroup })}</p>}
+          ) : <p className="rounded-md border border-dashed border-border p-8 text-center text-sm text-muted-foreground">{emptyMessage({ total: data?.total ?? 0, hasFilters: filtered, hasSearch: Boolean(table.queryParams.search?.trim()), statusGroup: table.statusGroup })}</p>}
         </CardContent>
       </Card>
-    </main>
+    </section>
   );
 }

@@ -1,19 +1,57 @@
-import { useState } from "react";
+import { useEffect, useMemo } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { RequestStockTransferResolutionSchema, type RequestStockTransferResolutionDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
+import type { MovementEntityTypeEnumDTO } from "@erp/shared/enums";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import type { RequestStockTransferResolutionDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
+import { Form } from "@/components/ui/form/main";
+import { InputForm } from "@/components/ui/form/input";
+import { TextareaForm } from "@/components/ui/form/text.area";
+import { handleApiFormError } from "@/lib/utils/error";
+import { transferResolutionKindLabels } from "../transfer.labels";
 
-export function TransferResolutionDialog({ open, lineId, maximum, pending = false, onOpenChange, onSave }: {
-  open: boolean; lineId: string; maximum: number; pending?: boolean; onOpenChange: (open: boolean) => void;
+const ResolutionFormBaseSchema = RequestStockTransferResolutionSchema.omit({ idempotency_key: true, expected_version: true });
+type ResolutionFormValues = z.input<typeof ResolutionFormBaseSchema>;
+interface Props {
+  open: boolean;
+  lineId: string;
+  itemName: string;
+  entityType: MovementEntityTypeEnumDTO;
+  maximum: number;
+  pending?: boolean;
+  onOpenChange: (open: boolean) => void;
   onSave: (body: Omit<RequestStockTransferResolutionDTO, "idempotency_key" | "expected_version">) => Promise<unknown>;
-}) {
-  const [kind, setKind] = useState<"RETURN" | "LOSS">("RETURN");
-  const [qty, setQty] = useState(maximum);
-  const [reason, setReason] = useState("");
-  return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent><DialogHeader><DialogTitle>Selesaikan Selisih</DialogTitle></DialogHeader>
-    <div className="space-y-3"><p className="text-xs text-muted-foreground">Sisa selisih: {maximum}</p><div className="flex gap-2"><Button type="button" variant={kind === "RETURN" ? "default" : "outline"} onClick={() => setKind("RETURN")}>Kembali ke gudang asal</Button><Button type="button" variant={kind === "LOSS" ? "default" : "outline"} onClick={() => setKind("LOSS")}>Hilang</Button></div><label className="text-xs font-bold">Jumlah<Input type="number" min="0.01" max={maximum} step="0.01" value={qty} onChange={(event) => setQty(Number(event.target.value))} /></label><label className="text-xs font-bold">Alasan<Textarea value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} /></label></div>
-    <DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>Batal</Button><Button disabled={pending || qty <= 0 || qty > maximum || !reason.trim()} onClick={() => void onSave({ line_id: lineId, kind, qty, reason: reason.trim() })}>Simpan</Button></DialogFooter>
+}
+
+export function TransferResolutionDialog({ open, lineId, itemName, entityType, maximum, pending = false, onOpenChange, onSave }: Props) {
+  const schema = useMemo(() => ResolutionFormBaseSchema.superRefine((values, ctx) => {
+    if (values.qty > maximum) ctx.addIssue({ code: "custom", path: ["qty"], message: `Jumlah tidak boleh melebihi ${maximum}` });
+    if (entityType === "FG" && !Number.isInteger(values.qty)) ctx.addIssue({ code: "custom", path: ["qty"], message: "Jumlah Finish Good harus bilangan bulat" });
+  }), [entityType, maximum]);
+  const form = useForm<ResolutionFormValues>({ resolver: zodResolver(schema), defaultValues: { line_id: lineId, kind: "RETURN", qty: maximum, reason: "" } });
+  useEffect(() => { form.reset({ line_id: lineId, kind: "RETURN", qty: maximum, reason: "" }); }, [form, lineId, maximum, open]);
+
+  const submit = form.handleSubmit(async (values) => {
+    try {
+      await onSave(ResolutionFormBaseSchema.parse(values));
+      onOpenChange(false);
+    } catch (error) {
+      const mapped = handleApiFormError(error, form.setError, { onUnmappedIssue: (message) => form.setError("root.server", { message }) });
+      if (!mapped) form.setError("root.server", { message: error instanceof Error ? error.message : "Gagal menyimpan penyelesaian" });
+    }
+  });
+
+  return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent><DialogHeader><DialogTitle>Selesaikan Selisih: {itemName}</DialogTitle></DialogHeader>
+    <p className="text-xs text-muted-foreground">Sisa selisih: {maximum}</p>
+    <Form methods={form} noValidate onSubmit={submit}>
+      <div className="space-y-3"><div className="flex gap-2" aria-label="Jenis penyelesaian">{(["RETURN", "LOSS"] as const).map((kind) => <Button key={kind} type="button" variant="outline" aria-pressed={form.watch("kind") === kind} onClick={() => form.setValue("kind", kind)}>{transferResolutionKindLabels[kind]}</Button>)}</div>
+        <InputForm control={form.control} name="qty" label="Jumlah" type="number" min="0.01" max={maximum} step={entityType === "FG" ? 1 : 0.01} required error={form.formState.errors.qty} />
+        <TextareaForm control={form.control} name="reason" label="Alasan" maxLength={500} required error={form.formState.errors.reason} />
+        {form.formState.errors.root?.server?.message && <p role="alert" className="text-destructive">{form.formState.errors.root.server.message}</p>}
+      </div>
+      <DialogFooter><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Batal</Button><Button type="submit" disabled={pending}>{pending ? "Menyimpan..." : "Simpan"}</Button></DialogFooter>
+    </Form>
   </DialogContent></Dialog>;
 }

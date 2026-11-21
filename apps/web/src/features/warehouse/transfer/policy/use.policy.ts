@@ -8,7 +8,7 @@ import * as policyService from "./policy.service";
 import { transferPolicyKey, transferPolicyQuery } from "./policy.queries";
 
 export function useTransferPolicy() { return useQuery(transferPolicyQuery()); }
-export function useUpdateTransferPolicy() {
+export function useActionUpdateTransferPolicy() {
   const qc = useQueryClient();
   const setError = useSetAtom(errorAtom);
   const setNotification = useSetAtom(notificationAtom);
@@ -20,6 +20,6 @@ export function useUpdateTransferPolicy() {
       return policyService.updatePolicy({ ...body, idempotency_key: pending.current.key });
     },
     onSuccess: async () => { pending.current = null; setNotification({ title: "Pengaturan System", message: "Persetujuan Transfer Stok diperbarui" }); await qc.invalidateQueries({ queryKey: transferPolicyKey, type: "all" }); },
-    onError: (error) => setError({ message: error.message || "Gagal memperbarui kebijakan" }),
+    onError: (error) => { if (error.status !== 409 && error.status !== 400 && error.status !== 422) setError({ message: error.message || "Gagal memperbarui kebijakan" }); },
   });
 }

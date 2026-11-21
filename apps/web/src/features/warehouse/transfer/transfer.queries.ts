@@ -15,7 +15,7 @@ export const warehouseTransferKeys = {
 
 export const transferQueries = {
   list: (query: Partial<QueryStockTransferDTO>) => queryOptions({
-    queryKey: warehouseTransferKeys.list(query), queryFn: () => transferService.list(query),
+    queryKey: warehouseTransferKeys.list(query), queryFn: () => transferService.list(query), staleTime: 30_000,
   }),
   detail: (slug: string) => queryOptions({
     queryKey: warehouseTransferKeys.detail(slug), queryFn: () => transferService.detail(slug),

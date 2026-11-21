@@ -641,6 +641,8 @@ const BLOCKED_SUBMODULES = new Set([
   // or the draft history: each has its own nav item.
   "approvals",
   "deleted-drafts",
+  // "Daftar Gudang" (/warehouse) must not stay active on the transfer child.
+  "transfer",
 ]);
 
 export function isPathActive(pathname: string, target: string) {

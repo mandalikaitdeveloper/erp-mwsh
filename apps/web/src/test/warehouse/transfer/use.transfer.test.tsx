@@ -12,7 +12,7 @@ vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: useNavigateMock, useSearch: useSearchMock }));
 
 import * as transferService from "@/features/warehouse/transfer/transfer.service";
-import { useTransferRequestSend, useTransferSubmitCreated, useTransferTableState } from "@/features/warehouse/transfer/use.transfer";
+import { useActionTransferRequestSend, useActionTransferSubmit, useActionTransferSubmitCreated, useTransferTableState } from "@/features/warehouse/transfer/use.transfer";
 
 function makeWrapper() {
   const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
@@ -41,14 +41,14 @@ describe("useTransferTableState", () => {
   });
 });
 
-describe("useTransferRequestSend", () => {
+describe("useActionTransferRequestSend", () => {
   it("reuses one idempotency key for retry and invalidates transfer queries after success", async () => {
     const action = vi.spyOn(transferService, "requestSend")
       .mockRejectedValueOnce(new Error("temporary failure"))
       .mockResolvedValueOnce({ slug: "transfer-1" } as never);
     const { queryClient, wrapper } = makeWrapper();
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
-    const { result } = renderHook(() => useTransferRequestSend("transfer-1"), { wrapper });
+    const { result } = renderHook(() => useActionTransferRequestSend("transfer-1"), { wrapper });
     const body = { items: [{ line_id: "line-1", prepared_qty: 4 }], expected_version: 2 };
 
     await act(async () => {
@@ -64,11 +64,25 @@ describe("useTransferRequestSend", () => {
   });
 });
 
-describe("useTransferSubmitCreated", () => {
+describe("useActionTransferSubmit scope", () => {
+  it("uses a distinct idempotency key when bound transfer slug changes", async () => {
+    const action = vi.spyOn(transferService, "submit").mockRejectedValueOnce(new Error("temporary failure")).mockRejectedValueOnce(new Error("temporary failure"));
+    const { wrapper } = makeWrapper();
+    const { result, rerender } = renderHook(({ slug }: { slug: string }) => useActionTransferSubmit(slug), { initialProps: { slug: "transfer-a" }, wrapper });
+
+    await act(async () => { await expect(result.current.mutateAsync({ expected_version: 2 })).rejects.toThrow("temporary failure"); });
+    rerender({ slug: "transfer-b" });
+    await act(async () => { await expect(result.current.mutateAsync({ expected_version: 2 })).rejects.toThrow("temporary failure"); });
+
+    expect(action.mock.calls[1]?.[1].idempotency_key).not.toBe(action.mock.calls[0]?.[1].idempotency_key);
+  });
+});
+
+describe("useActionTransferSubmitCreated", () => {
   it("reuses key for unchanged retry and replaces it after payload changes", async () => {
     const action = vi.spyOn(transferService, "submit").mockRejectedValueOnce(new Error("temporary failure")).mockResolvedValue({ slug: "transfer-1" } as never);
     const { wrapper } = makeWrapper();
-    const { result } = renderHook(() => useTransferSubmitCreated(), { wrapper });
+    const { result } = renderHook(() => useActionTransferSubmitCreated(), { wrapper });
     const variables = { slug: "transfer-1", expected_version: 2 };
 
     await act(async () => { await expect(result.current.mutateAsync(variables)).rejects.toThrow("temporary failure"); });
