@@ -228,6 +228,26 @@ describe("Role routes: scoped Warehouse keys", () => {
         expect(await saved(target.roleId)).toEqual([keyOf(WH_A)]);
     });
 
+    test("AC31/BR17: a master key with only a Warehouse key answers 422 and the Role keys stay", async () => {
+        const target = await createRoleFixture(PREFIX, "wh-br17", { permissions: ["supplier:read"] });
+        const res = await put(target.roleId, superToken, [keyOf(WH_A), "warehouse:update"]);
+        expect(res.status).toBe(422);
+        const body = (await res.json()) as { code: string; message: string };
+        expect(body.code).toBe("VALIDATION_ERROR");
+        expect(body.message).toBe("Kelola master gudang butuh cakupan Semua gudang.");
+        expect(await saved(target.roleId)).toEqual(["supplier:read"]);
+    });
+
+    test("BR17: a master key with warehouse:read saves, and a scoped read key with warehouse:stock:read saves", async () => {
+        const master = await createRoleFixture(PREFIX, "wh-br17-all");
+        expect((await put(master.roleId, superToken, ["warehouse:read", "warehouse:update"])).status).toBe(200);
+        expect(await saved(master.roleId)).toEqual(["warehouse:read", "warehouse:update"]);
+
+        const stock = await createRoleFixture(PREFIX, "wh-br17-stock");
+        expect((await put(stock.roleId, superToken, [keyOf(WH_A), "warehouse:stock:read"])).status).toBe(200);
+        expect(await saved(stock.roleId)).toEqual([keyOf(WH_A), "warehouse:stock:read"]);
+    });
+
     test("an actor with no Warehouse key cannot add one, and keeps removing free", async () => {
         const target = await createRoleFixture(PREFIX, "wh-deleg-plain", { permissions: [keyOf(WH_A)] });
         expect((await put(target.roleId, managerToken, [keyOf(WH_A), keyOf(WH_B)])).status).toBe(403);

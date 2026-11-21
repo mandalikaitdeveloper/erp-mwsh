@@ -7,6 +7,7 @@ import {
 } from "../../../../lib/prisma-errors.js";
 import { getAllPermissionKeys } from "@erp/shared/rbac/permissions";
 import { appPrefixOf } from "@erp/shared/rbac/satellite";
+import { holdsMasterKeyWithoutWarehouseRead } from "@erp/shared/rbac/warehouse-access";
 import { buildWarehouseReadKey, hasScopedKeyPrefix, isScopedKey, parseWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
 import { logger } from "../../../../lib/logger.js";
 import { isValidPermissionKey } from "../../../../lib/permissions.js";
@@ -172,6 +173,8 @@ export async function updateRolePermissions(id: string, permissions: string[], a
     // A wildcard or an empty slug fails the form check (AC21).
     const invalid = next.filter((key) => (hasScopedKeyPrefix(key) ? !isScopedKey(key) : !isValidPermissionKey(key)));
     if (invalid.length > 0) throw new ValidationError(`Permission key tidak valid: ${invalid.join(", ")}`);
+    // BR17: a master key needs the scope "Semua gudang". The check reads only the request, so it runs before the transaction.
+    if (holdsMasterKeyWithoutWarehouseRead(next)) throw new ValidationError("Kelola master gudang butuh cakupan Semua gudang.");
     const warehouseSlugs = next.flatMap((key) => parseWarehouseReadKey(key) ?? []);
 
     let saved: { dto: ResponseRoleDTO; changedKeys: string[] };
