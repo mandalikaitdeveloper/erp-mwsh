@@ -426,3 +426,14 @@ describe("be review r1: trashed items, item-option warehouse type, and the event
         expect(await prisma.stockTransferEvent.count({ where: { idempotency_key: shared } })).toBe(1);
     });
 });
+
+describe("an edit with one key runs once in parallel (B4-F4, T08)", () => {
+    test("parallel identical edits make one change", async () => {
+        const created = await transferService.create(rmDraft(), MAKER);
+        const input = { expected_version: created.version, notes: "Paralel", idempotency_key: key() };
+        const results = await Promise.all(Array.from({ length: 5 }, () => transferService.edit(created.slug, input, MAKER)));
+        expect(results.filter((result) => !result.replayed)).toHaveLength(1);
+        expect(await prisma.stockTransferEvent.count({ where: { transfer: { slug: created.slug }, action: "EDIT" } })).toBe(1);
+        expect((await prisma.stockTransfer.findUniqueOrThrow({ where: { slug: created.slug } })).version).toBe(created.version + 1);
+    });
+});

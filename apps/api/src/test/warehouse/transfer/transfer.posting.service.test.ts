@@ -972,3 +972,80 @@ describe("every line and quantity of a request is checked, also a zero or a nega
         expect(await statusOf(t.slug)).toBe("PACKING_LIST");
     });
 });
+
+describe("the request-send actor is a preparer too (B4-F3, BR6, A15)", () => {
+    test("an actor who only submitted the prepared quantities cannot approve or reject them", async () => {
+        const t = await packing({ stock: 100 });
+        const prep = await transfers.prepare(t.slug, { items: [{ line_id: lineIds(t)[0]!, prepared_qty: 35 }], idempotency_key: key() }, U.preparer);
+        const pending = await transfers.requestSend(t.slug, act({ expected_version: prep.version }), U.editor); // no PREPARE event of U.editor
+
+        await expect(transfers.approveSend(t.slug, act({ expected_version: pending.version }), U.editor)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_ACTOR_INVALID" });
+        await expect(transfers.rejectSend(t.slug, act({ expected_version: pending.version, reason: "Salah" }), U.editor)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_ACTOR_INVALID" });
+        expect(await statusOf(t.slug)).toBe("PENDING_SEND_APPROVAL");
+        // The first preparer is barred as well, and a third actor decides.
+        await expect(transfers.approveSend(t.slug, act({ expected_version: pending.version }), U.preparer)).rejects.toMatchObject({ code: "STOCK_TRANSFER_ACTOR_INVALID" });
+        expect((await transfers.approveSend(t.slug, act({ expected_version: pending.version }), U.approver)).status).toBe("READY_TO_SEND");
+    });
+
+    test("an actor who used Simpan dan Ajukan (request-send with items) cannot approve or reject", async () => {
+        const t = await packing({ stock: 100 });
+        const pending = await transfers.requestSend(t.slug, { items: [{ line_id: lineIds(t)[0]!, prepared_qty: 30 }], expected_version: t.version, idempotency_key: key() }, U.preparer);
+        expect((await prisma.stockTransferEvent.findMany({ where: { transfer: { slug: t.slug }, action: "PREPARE" } }))).toHaveLength(0);
+
+        await expect(transfers.approveSend(t.slug, act({ expected_version: pending.version }), U.preparer)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_ACTOR_INVALID" });
+        await expect(transfers.rejectSend(t.slug, act({ expected_version: pending.version, reason: "Salah" }), U.preparer)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_ACTOR_INVALID" });
+        expect(await statusOf(t.slug)).toBe("PENDING_SEND_APPROVAL");
+    });
+});
+
+describe("the T08 matrix: parallel identical calls and the payload conflict on every write (B4-F4)", () => {
+    const parallel = async <T extends { replayed?: boolean }>(call: () => Promise<T>, count = 5) => {
+        const results = await Promise.all(Array.from({ length: count }, () => call()));
+        expect(results.filter((result) => !result.replayed)).toHaveLength(1);
+        return results.find((result) => !result.replayed)!;
+    };
+
+    test("prepare, request-send with items, and reject send run once when called in parallel", async () => {
+        const a = await packing({ stock: 100 });
+        const prepareInput = { items: [{ line_id: lineIds(a)[0]!, prepared_qty: 20 }], expected_version: a.version, idempotency_key: key() };
+        await parallel(() => transfers.prepare(a.slug, prepareInput, U.preparer));
+        expect(await prisma.stockTransferEvent.count({ where: { transfer: { slug: a.slug }, action: "PREPARE" } })).toBe(1);
+
+        const b = await packing();
+        const sendInput = { items: [{ line_id: lineIds(b)[0]!, prepared_qty: 25 }], expected_version: b.version, idempotency_key: key() };
+        const pending = await parallel(() => transfers.requestSend(b.slug, sendInput, U.preparer));
+        expect(await prisma.stockTransferEvent.count({ where: { transfer: { slug: b.slug }, action: "REQUEST_SEND" } })).toBe(1);
+
+        const rejectInput = { expected_version: pending.version, reason: "Salah", idempotency_key: key() };
+        await parallel(() => transfers.rejectSend(b.slug, rejectInput, U.approver));
+        expect(await prisma.stockTransferEvent.count({ where: { transfer: { slug: b.slug }, action: "REJECT_SEND" } })).toBe(1);
+    });
+
+    test("receipt save and outcome record run once in parallel; approvals and a confirm conflict on another payload", async () => {
+        const t = await inTransit();
+        const line = lineIds(t)[0]!;
+        const receiptInput = { items: [{ line_id: line, qty: 30 }], expected_version: t.version, idempotency_key: key() };
+        const saved = await parallel(() => transfers.saveReceipt(t.slug, receiptInput, U.receiver));
+        expect(await prisma.stockTransferReceipt.count({ where: { transfer: { slug: t.slug } } })).toBe(1);
+
+        const receiptId = (await pendingReceiptOf(t.slug)).id;
+        const approveInput = { expected_version: saved.version, idempotency_key: key() };
+        const approved = await transfers.approveReceipt(t.slug, receiptId, approveInput, U.approver);
+        await expect(transfers.approveReceipt(t.slug, receiptId, { ...approveInput, expected_version: approveInput.expected_version + 9 }, U.approver)).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+
+        const lossInput = { line_id: line, kind: "LOSS" as const, qty: 2, reason: "Rusak", expected_version: approved.version, idempotency_key: key() };
+        const recorded = await parallel(() => transfers.recordResolution(t.slug, lossInput, U.receiver));
+        expect(await prisma.stockTransferResolution.count({ where: { transfer: { slug: t.slug } } })).toBe(1);
+
+        const lossId = (await resolutionOf(t.slug)).id;
+        const lossDecision = { expected_version: recorded.version, idempotency_key: key() };
+        const lossDone = await transfers.approveLoss(t.slug, lossId, lossDecision, U.lossApprover);
+        await expect(transfers.approveLoss(t.slug, lossId, { ...lossDecision, expected_version: lossDecision.expected_version + 9 }, U.lossApprover)).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+
+        const returnRecorded = await resolve(t.slug, lossDone.version, line, "RETURN", 1);
+        const returnId = (await resolutionOf(t.slug, "RETURN")).id;
+        const confirmInput = { expected_version: returnRecorded.version, idempotency_key: key() };
+        await transfers.confirmReturn(t.slug, returnId, confirmInput, U.sender);
+        await expect(transfers.confirmReturn(t.slug, returnId, { ...confirmInput, expected_version: confirmInput.expected_version + 9 }, U.sender)).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+    });
+});
