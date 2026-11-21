@@ -357,3 +357,20 @@ describe("abuse AB8 draft part and S10", () => {
         expect(created.items?.[0]).toMatchObject({ sent_qty: 0, prepared_qty: 0 });
     });
 });
+
+describe("a replay returns the first result, not the current state (F2, S11)", () => {
+    test("create, edit, and submit replay the state of their own step after later steps", async () => {
+        const createInput = rmDraft();
+        const created = await transferService.create(createInput, MAKER);
+        const editInput = { expected_version: created.version, notes: "Baru", idempotency_key: key() };
+        const edited = await transferService.edit(created.slug, editInput, MAKER);
+        const submitInput = { expected_version: edited.version, idempotency_key: key() };
+        const submitted = await transferService.submit(created.slug, submitInput, MAKER);
+        await transferService.cancel(created.slug, { reason: "Batal", idempotency_key: key() }, MAKER);
+
+        expect(await transferService.create(createInput, MAKER)).toMatchObject({ replayed: true, status: "DRAFT", version: 1, notes: null });
+        expect(await transferService.edit(created.slug, editInput, MAKER)).toMatchObject({ replayed: true, status: "DRAFT", version: edited.version, notes: "Baru" });
+        expect(await transferService.submit(created.slug, submitInput, MAKER)).toMatchObject({ replayed: true, status: "PACKING_LIST", version: submitted.version });
+        expect((await transferService.detail(created.slug)).status).toBe("CANCELLED");
+    });
+});

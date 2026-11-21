@@ -1,8 +1,8 @@
 import prisma from "../../../../../config/prisma.js";
 import { ValidationError } from "../../../../../lib/errors.js";
-import type { RequestStockTransferPolicyDTO, ResponseStockTransferPolicyDTO } from "./policy.schema.js";
+import { ResponseStockTransferPolicySchema, type RequestStockTransferPolicyDTO, type ResponseStockTransferPolicyDTO } from "./policy.schema.js";
 import {
-    STOCK_TRANSFER_POLICY_ID, idempotencyConflict, stalePolicy, takeExclusivePolicyLock,
+    STOCK_TRANSFER_POLICY_ID, idempotencyConflict, stalePolicy, takeExclusivePolicyLock, toResponseJson,
     type TransferActor, type TransferClient,
 } from "../internal/transfer.shared.js";
 import { hashRequest } from "../../../../../lib/idempotency.js";
@@ -34,6 +34,13 @@ async function readPolicy(client: TransferClient | typeof prisma): Promise<Respo
     };
 }
 
+async function storePolicyResponse(tx: TransferClient, scope: string, key: string, response: ResponseStockTransferPolicyDTO): Promise<void> {
+    await tx.stockTransferApprovalPolicyChange.update({
+        where: { idempotency_scope_idempotency_key: { idempotency_scope: scope, idempotency_key: key } },
+        data: { response: toResponseJson(response) },
+    });
+}
+
 /** The switches, the revision, and the latest history rows. */
 export const getPolicy = async (): Promise<ResponseStockTransferPolicyDTO> => readPolicy(prisma);
 
@@ -52,11 +59,13 @@ export const changePolicy = async (input: RequestStockTransferPolicyDTO, actor: 
         await takeExclusivePolicyLock(tx);
         const replay = await tx.stockTransferApprovalPolicyChange.findUnique({
             where: { idempotency_scope_idempotency_key: { idempotency_scope: scope, idempotency_key: input.idempotency_key } },
-            select: { request_hash: true },
+            select: { request_hash: true, response: true },
         });
         if (replay) {
             if (replay.request_hash !== hash) throw idempotencyConflict();
-            return { ...(await readPolicy(tx)), replayed: true };
+            // The first response of the change (S11, F2); a row from before F2 falls back to the current policy.
+            const stored = ResponseStockTransferPolicySchema.safeParse(replay.response);
+            return { ...(stored.success ? stored.data : await readPolicy(tx)), replayed: true };
         }
         const current = await tx.stockTransferApprovalPolicy.findUniqueOrThrow({ where: { id: STOCK_TRANSFER_POLICY_ID } });
         if (current.revision !== input.expected_revision) throw stalePolicy();
@@ -78,6 +87,8 @@ export const changePolicy = async (input: RequestStockTransferPolicyDTO, actor: 
                 idempotency_scope: scope, idempotency_key: input.idempotency_key, request_hash: hash,
             },
         });
-        return readPolicy(tx);
+        const response = await readPolicy(tx);
+        await storePolicyResponse(tx, scope, input.idempotency_key, response);
+        return response;
     }, { maxWait: 10_000, timeout: 30_000 });
 };

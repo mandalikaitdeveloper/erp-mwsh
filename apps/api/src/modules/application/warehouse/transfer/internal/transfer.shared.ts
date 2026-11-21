@@ -128,15 +128,27 @@ export async function writeEvent(tx: TransferClient, input: TransferEventInput):
     });
 }
 
-/** The transfer of an identical earlier request; the same key with another payload is a 409. */
-export async function findReplay(tx: TransferClient, idempotency: TransferIdempotency): Promise<{ transfer_id: string } | null> {
+/** The transfer and the stored response of an identical earlier request; the same key with another payload is a 409. */
+export async function findReplay(tx: TransferClient, idempotency: TransferIdempotency): Promise<{ transfer_id: string; response: Prisma.JsonValue | null } | null> {
     const event = await tx.stockTransferEvent.findUnique({
         where: { idempotency_scope_idempotency_key: { idempotency_scope: idempotency.scope, idempotency_key: idempotency.key } },
-        select: { transfer_id: true, request_hash: true },
+        select: { transfer_id: true, request_hash: true, response: true },
     });
     if (!event) return null;
     if (event.request_hash !== idempotency.hash) throw idempotencyConflict();
-    return { transfer_id: event.transfer_id };
+    return { transfer_id: event.transfer_id, response: event.response };
+}
+
+/** The wire form of a response (ISO dates, no undefined fields), as the event row stores it. */
+// reason: JSON.parse returns any; the round trip gives the wire form of the response.
+export const toResponseJson = (value: object): Prisma.InputJsonObject => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonObject;
+
+/** Stores the first response on the event row of the write, in the caller's transaction (S11, F2). */
+export async function storeResponse(tx: TransferClient, idempotency: TransferIdempotency, response: object): Promise<void> {
+    await tx.stockTransferEvent.update({
+        where: { idempotency_scope_idempotency_key: { idempotency_scope: idempotency.scope, idempotency_key: idempotency.key } },
+        data: { response: toResponseJson(response) },
+    });
 }
 
 /** Serializes identical requests that have no row to lock yet (a create). Take it first. */

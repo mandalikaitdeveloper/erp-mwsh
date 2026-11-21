@@ -18,11 +18,12 @@ import type {
     StockTransferLineInputDTO,
 } from "./transfer.schema.js";
 import { ValidationError } from "../../../../lib/errors.js";
+import { ResponseStockTransferSchema } from "./transfer.schema.js";
 import {
     DETAIL_INCLUDE, STATUS_GROUPS, assertVersion, assertWarehousesUsable, detailActorIds, dec, groupOfStatus,
     loadActorNames, lockIdempotencyKey, lockTransfer, lockWarehouses, mapDetail, mapHeader, quantityInvalid,
     reasonRequired, pendingExists, resolveActor, serverPeriod, stateInvalid, toQty, transferNotFound, transferIdempotency, transferInvalid,
-    findReplay, writeEvent, assertLineInputs, assertWarehouseUsable, bumpCounters, decideReceipt, decideResolution, insertReceipt,
+    findReplay, storeResponse, writeEvent, assertLineInputs, assertWarehouseUsable, bumpCounters, decideReceipt, decideResolution, insertReceipt,
     insertResolution, isClosed, lineOf, loadLines, markSent, postMoves, preparedTotal, preparerIds, readPolicySwitches,
     receiptCheckerIds, savePrepared, actorInvalid, systemWarehouseId, takeSharedPolicyLock, freeQty,
     type ItemSums, type LockedTransfer, type ResolvedActor, type TransferActor, type TransferClient,
@@ -153,6 +154,20 @@ export const itemOptions = async (query: QueryStockTransferItemOptionDTO): Promi
     return rows.map((row) => ({ slug: row.slug, code: row.code, name: row.name, good_qty: toQty(row.good_qty), reject_qty: toQty(row.reject_qty) }));
 };
 
+// ─── First result of a write (S11, F2) ───────────────────────────────────────
+/** The response of a write: read in its transaction and stored on its event row, so a replay returns it unchanged. */
+async function respondWith(tx: TransferClient, idempotency: TransferIdempotency, transferId: string): Promise<ResponseStockTransferDTO> {
+    const response = await loadDetail(tx, { id: transferId });
+    await storeResponse(tx, idempotency, response);
+    return response;
+}
+
+/** The stored first response with `replayed: true`. A row without a stored response (written before F2) falls back to the current document. */
+async function replayOf(tx: TransferClient, replay: { transfer_id: string; response: Prisma.JsonValue | null }): Promise<ResponseStockTransferDTO> {
+    const stored = ResponseStockTransferSchema.safeParse(replay.response);
+    return { ...(stored.success ? stored.data : await loadDetail(tx, { id: replay.transfer_id })), replayed: true };
+}
+
 // ─── Draft writes ────────────────────────────────────────────────────────────
 type ResolvedLine = { item_id: string; stock_condition: "GOOD" | "REJECT"; qty: number };
 
@@ -238,7 +253,7 @@ export const create = async (input: RequestStockTransferDTO, actor: TransferActo
     return prisma.$transaction(async (tx) => {
         await lockIdempotencyKey(tx, idempotency);
         const replay = await findReplay(tx, idempotency);
-        if (replay) return { ...(await loadDetail(tx, { id: replay.transfer_id })), replayed: true as const };
+        if (replay) return replayOf(tx, replay);
 
         const warehouses = await lockAndCheckWarehouses(tx, { entity_type, source_slug: source_warehouse_slug, destination_slug: destination_warehouse_slug });
         const lines = await resolveLines(tx, entity_type, items);
@@ -254,7 +269,7 @@ export const create = async (input: RequestStockTransferDTO, actor: TransferActo
             select: { id: true },
         });
         await writeEvent(tx, { transfer_id: created.id, action: "CREATE", status_before: null, status_after: "DRAFT", actor: who, idempotency });
-        return loadDetail(tx, { id: created.id });
+        return respondWith(tx, idempotency, created.id);
     }, TX_OPTIONS);
 };
 
@@ -269,9 +284,9 @@ async function withTransfer<T>(
         if (options.policy === "shared") await takeSharedPolicyLock(tx);
         const locked = await lockTransfer(tx, slug);
         const replay = await findReplay(tx, idempotency);
-        if (replay) return { ...(await loadDetail(tx, { id: replay.transfer_id })), replayed: true as const };
+        if (replay) return replayOf(tx, replay);
         await run(tx, locked, await resolveActor(tx, actor));
-        return loadDetail(tx, { id: locked.id });
+        return respondWith(tx, idempotency, locked.id);
     }, TX_OPTIONS);
 }
 

@@ -109,3 +109,17 @@ describe("approval policy lock (flow.md → Lock order level 1, T07)", () => {
         expect((await getPolicy()).revision).toBe(2);
     });
 });
+
+describe("a policy replay returns the first result (F2, S11)", () => {
+    test("a replay after a later change still shows the revision and history of its own change", async () => {
+        const first = change();
+        const one = await changePolicy(first, MAKER);
+        await changePolicy(change({ expected_revision: 2, send_approval_enabled: true }), MAKER);
+
+        const replay = await changePolicy(first, MAKER);
+
+        expect(replay).toMatchObject({ replayed: true, revision: one.revision, send_approval_enabled: false });
+        expect(replay.history).toHaveLength(1);
+        expect((await getPolicy()).revision).toBe(3);
+    });
+});

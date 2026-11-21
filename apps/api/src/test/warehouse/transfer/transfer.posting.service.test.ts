@@ -807,3 +807,71 @@ describe("replay of the reject, cancel, and outcome-cancel writes (F4, T08)", ()
         expect(await prisma.stockTransferEvent.count({ where: { transfer: { slug: t.slug }, action: "RESOLUTION_CANCEL" } })).toBe(1);
     });
 });
+
+describe("a replay returns the first result, not the current state (F2, S11)", () => {
+    test("prepare: a replay after the request-send still shows PREPARED with the first quantities", async () => {
+        const t = await packing({ stock: 100 });
+        const input = { items: [{ line_id: lineIds(t)[0]!, prepared_qty: 35 }], idempotency_key: key() };
+        const first = await transfers.prepare(t.slug, input, U.preparer);
+        await transfers.requestSend(t.slug, act(first.version), U.preparer);
+
+        const replay = await transfers.prepare(t.slug, input, U.preparer);
+
+        expect(replay).toMatchObject({ replayed: true, status: "PREPARED", version: first.version });
+        expect(replay.items?.[0]).toMatchObject({ prepared_qty: 35 });
+        expect(await statusOf(t.slug)).toBe("PENDING_SEND_APPROVAL");
+    });
+
+    test("send approval and send: a replay after the next step returns the state of its own step", async () => {
+        const t = await prepared();
+        const pending = await transfers.requestSend(t.slug, act(t.version), U.preparer);
+        const approveInput = { expected_version: pending.version, idempotency_key: key() };
+        const approved = await transfers.approveSend(t.slug, approveInput, U.approver);
+        const sendInput = { expected_version: approved.version, idempotency_key: key() };
+        const sent = await transfers.send(t.slug, sendInput, U.sender);
+
+        expect(await transfers.approveSend(t.slug, approveInput, U.approver)).toMatchObject({ replayed: true, status: "READY_TO_SEND", version: approved.version });
+        const sendReplay = await transfers.send(t.slug, sendInput, U.sender);
+        expect(sendReplay).toMatchObject({ replayed: true, status: "IN_TRANSIT", version: sent.version, send_posting_group_id: sent.send_posting_group_id });
+        const receiptInput = { items: [{ line_id: lineIds(t)[0]!, qty: 35 }], expected_version: sent.version, idempotency_key: key() };
+        await transfers.saveReceipt(t.slug, receiptInput, U.receiver);
+        expect((await transfers.send(t.slug, sendInput, U.sender)).items?.[0]).toMatchObject({ pending_qty: 0, received_qty: 0 });
+    });
+
+    test("receipt: a replay after the approval still shows the waiting check", async () => {
+        const t = await inTransit();
+        const input = { items: [{ line_id: lineIds(t)[0]!, qty: 30 }], expected_version: t.version, idempotency_key: key() };
+        const saved = await transfers.saveReceipt(t.slug, input, U.receiver);
+        await transfers.approveReceipt(t.slug, (await pendingReceiptOf(t.slug)).id, act(saved.version), U.approver);
+
+        const replay = await transfers.saveReceipt(t.slug, input, U.receiver);
+
+        expect(replay).toMatchObject({ replayed: true, version: saved.version });
+        expect(replay.receipts).toHaveLength(1);
+        expect(replay.receipts?.[0]).toMatchObject({ status: "PENDING_APPROVAL" });
+        expect(replay.items?.[0]).toMatchObject({ pending_qty: 30, received_qty: 0 });
+    });
+
+    test("outcome: a replay after the loss approval still shows the pending outcome", async () => {
+        const t = await inTransit();
+        const line = lineIds(t)[0]!;
+        const input = { line_id: line, kind: "LOSS" as const, qty: 5, reason: "Rusak", expected_version: t.version, idempotency_key: key() };
+        const recorded = await transfers.recordResolution(t.slug, input, U.receiver);
+        await transfers.approveLoss(t.slug, (await resolutionOf(t.slug)).id, act(recorded.version), U.lossApprover);
+
+        const replay = await transfers.recordResolution(t.slug, input, U.receiver);
+
+        expect(replay).toMatchObject({ replayed: true, version: recorded.version });
+        expect(replay.resolutions?.[0]).toMatchObject({ status: "PENDING", kind: "LOSS", qty: 5 });
+        expect(replay.items?.[0]).toMatchObject({ pending_qty: 5, lost_qty: 0 });
+    });
+
+    test("a stored response keeps its dates as dates on a replay", async () => {
+        const t = await packing();
+        const input = { items: [{ line_id: lineIds(t)[0]!, prepared_qty: 5 }], idempotency_key: key() };
+        await transfers.prepare(t.slug, input, U.preparer);
+        const replay = await transfers.prepare(t.slug, input, U.preparer);
+        expect(replay.created_at).toBeInstanceOf(Date);
+        expect(replay.timeline?.every((event) => event.created_at instanceof Date)).toBe(true);
+    });
+});
