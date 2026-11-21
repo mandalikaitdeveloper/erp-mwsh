@@ -1,9 +1,11 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "@tanstack/react-router";
 import type { ResponseStockTransferDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { Button } from "@/components/ui/button";
+import { Can } from "@/components/auth/can";
+import { PERMISSIONS } from "@/shared/permissions";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
@@ -19,6 +21,7 @@ export function TransferForm({ transfer, sourceWarehouse }: { transfer?: Respons
   const edit = useTransferEdit(transfer?.slug ?? "");
   const submit = useTransferSubmit(transfer?.slug ?? "");
   const submitCreated = useTransferSubmitCreated();
+  const [createdTransfer, setCreatedTransfer] = useState<{ transfer: ResponseStockTransferDTO; fingerprint: string }>();
   const form = useForm<TransferFormValues>({ resolver: zodResolver(TransferFormSchema), defaultValues: { entity_type: transfer?.entity_type ?? "RM", source_warehouse_slug: transfer?.source_warehouse.slug ?? sourceWarehouse ?? "", destination_warehouse_slug: transfer?.destination_warehouse.slug ?? "", notes: transfer?.notes ?? "", items: transfer?.items?.map((line) => ({ item_slug: line.item.slug, stock_condition: line.stock_condition, qty: line.requested_qty })) ?? [] } });
   const entity = form.watch("entity_type");
   const source = form.watch("source_warehouse_slug");
@@ -42,15 +45,22 @@ export function TransferForm({ transfer, sourceWarehouse }: { transfer?: Respons
     const body = TransferFormSchema.parse(data);
     let saved: ResponseStockTransferDTO | undefined;
     try {
-      saved = transfer ? await edit.mutateAsync({ ...body, expected_version: transfer.version }) : await create.mutateAsync(body);
+      const fingerprint = JSON.stringify(body);
+      saved = transfer
+        ? await edit.mutateAsync({ ...body, expected_version: transfer.version })
+        : createdTransfer?.fingerprint === fingerprint
+          ? createdTransfer.transfer
+          : createdTransfer
+            ? await edit.mutateAsync({ ...body, expected_version: createdTransfer.transfer.version })
+            : await create.mutateAsync(body);
+      if (!transfer && createdTransfer?.fingerprint !== fingerprint) setCreatedTransfer({ transfer: saved, fingerprint });
       if (request === "submit") {
         if (transfer) await submit.mutateAsync({ expected_version: saved.version });
-        else await submitCreated.mutateAsync({ slug: saved.slug, expected_version: saved.version, idempotency_key: crypto.randomUUID() });
+        else await submitCreated.mutateAsync({ slug: saved.slug, expected_version: saved.version });
       }
       await navigate({ to: "/warehouse/transfer/$slug", params: { slug: saved.slug } });
     } catch (error) {
       form.setError("root.server", { message: error instanceof Error ? error.message : "Gagal menyimpan transfer" });
-      if (saved && request === "submit") await navigate({ to: "/warehouse/transfer/$slug", params: { slug: saved.slug } });
     }
   };
   const addItem = () => form.setValue("items", [...rows, { item_slug: "", stock_condition: "GOOD", qty: 1 }], { shouldDirty: true });
@@ -75,7 +85,7 @@ export function TransferForm({ transfer, sourceWarehouse }: { transfer?: Respons
         </div>;
       })}</div>
       {form.formState.errors.root?.server?.message && <p role="alert" className="text-destructive">{form.formState.errors.root.server.message}</p>}
-      <div className="mt-6 flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => navigate({ to: "/warehouse/transfer" })}>Batal</Button><Button type="submit" variant="outline" disabled={busy}>Simpan Draft</Button><Button type="button" disabled={busy} onClick={form.handleSubmit((data) => save(data, "submit"))}>Simpan dan Ajukan</Button></div>
+      <div className="mt-6 flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => navigate({ to: "/warehouse/transfer" })}>Batal</Button><Can perm={PERMISSIONS.warehouse.transferWrite}><Button type="submit" variant="outline" disabled={busy}>Simpan Draft</Button><Button type="button" disabled={busy} onClick={form.handleSubmit((data) => save(data, "submit"))}>Simpan dan Ajukan</Button></Can></div>
     </Form>
   </CardContent></Card>;
 }

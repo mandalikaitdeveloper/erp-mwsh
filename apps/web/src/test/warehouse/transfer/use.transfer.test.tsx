@@ -12,7 +12,7 @@ vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: useNavigateMock, useSearch: useSearchMock }));
 
 import * as transferService from "@/features/warehouse/transfer/transfer.service";
-import { useTransferRequestSend, useTransferTableState } from "@/features/warehouse/transfer/use.transfer";
+import { useTransferRequestSend, useTransferSubmitCreated, useTransferTableState } from "@/features/warehouse/transfer/use.transfer";
 
 function makeWrapper() {
   const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
@@ -61,5 +61,23 @@ describe("useTransferRequestSend", () => {
     expect(action.mock.calls[1]?.[1].idempotency_key).toBe(firstKey);
     expect(action.mock.calls[1]?.[1].items).toEqual(body.items);
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["warehouse.transfer"], type: "all" });
+  });
+});
+
+describe("useTransferSubmitCreated", () => {
+  it("reuses key for unchanged retry and replaces it after payload changes", async () => {
+    const action = vi.spyOn(transferService, "submit").mockRejectedValueOnce(new Error("temporary failure")).mockResolvedValue({ slug: "transfer-1" } as never);
+    const { wrapper } = makeWrapper();
+    const { result } = renderHook(() => useTransferSubmitCreated(), { wrapper });
+    const variables = { slug: "transfer-1", expected_version: 2 };
+
+    await act(async () => { await expect(result.current.mutateAsync(variables)).rejects.toThrow("temporary failure"); });
+    await act(async () => { await result.current.mutateAsync(variables); });
+    const firstKey = action.mock.calls[0]?.[1].idempotency_key;
+    expect(firstKey).toEqual(expect.any(String));
+    expect(action.mock.calls[1]?.[1].idempotency_key).toBe(firstKey);
+
+    await act(async () => { await result.current.mutateAsync({ ...variables, expected_version: 3 }); });
+    expect(action.mock.calls[2]?.[1].idempotency_key).not.toBe(firstKey);
   });
 });

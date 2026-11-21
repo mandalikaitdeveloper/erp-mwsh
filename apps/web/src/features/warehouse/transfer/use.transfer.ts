@@ -113,9 +113,15 @@ export function useTransferSubmitCreated() {
   const queryClient = useQueryClient();
   const setNotification = useSetAtom(notificationAtom);
   const setError = useSetAtom(errorAtom);
-  return useMutation<ResponseStockTransferDTO, ApiClientError, { slug: string; expected_version: number; idempotency_key: string }>({
-    mutationFn: ({ slug, ...body }) => transferService.submit(slug, body),
+  const pending = useRef<{ fingerprint: string; key: string } | null>(null);
+  return useMutation<ResponseStockTransferDTO, ApiClientError, { slug: string; expected_version: number }>({
+    mutationFn: ({ slug, ...variables }) => {
+      const fingerprint = JSON.stringify({ slug, ...variables });
+      if (pending.current?.fingerprint !== fingerprint) pending.current = { fingerprint, key: crypto.randomUUID() };
+      return transferService.submit(slug, { ...variables, idempotency_key: pending.current.key });
+    },
     onSuccess: async () => {
+      pending.current = null;
       setNotification({ title: "Transfer Stok", message: "Transfer diajukan" });
       await queryClient.invalidateQueries({ queryKey: warehouseTransferKeys.all, type: "all" });
     },

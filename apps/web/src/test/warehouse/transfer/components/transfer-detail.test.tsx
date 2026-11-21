@@ -13,7 +13,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({ ...(await importO
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: (key: string) => state.permissions.has(key) }) }));
 vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
   useTransferDetail: () => ({ data: { slug: "trf-001", document_number: "TRF-001", entity_type: "FG", status: state.status, version: 1, source_warehouse: { slug: "gudang-a", name: "Gudang A" }, destination_warehouse: { slug: "gudang-b", name: "Gudang B" }, notes: null, send_approval_required: null, sent_by: null, sent_at: null, send_posting_group_id: null, cancel_reason: null, cancelled_by: null, cancelled_at: null, created_by: "admin", created_at: new Date("2026-01-01"), updated_at: new Date("2026-01-01"), summary: { line_count: 0, total_requested: 0, total_prepared: 0, total_sent: 0, total_open: 0 }, items: [], receipts: [{ id: "receipt-001", sequence: 1, status: state.receiptStatus, approval_required: true, checked_by: { id: "user-1", email: "a@example.test", name: "Petugas" }, decided_by: null, decided_at: null, reject_reason: null, posting_group_id: null, created_at: new Date("2026-01-02"), items: [] }], resolutions: [], timeline: [] } }),
-  useTransferSubmit: () => ({ mutateAsync: mutation, isPending: false }), useTransferApproveSend: () => ({ mutateAsync: mutation, isPending: false }), useTransferRejectSend: () => ({ mutateAsync: mutation, isPending: false }), useTransferSend: () => ({ mutateAsync: mutation, isPending: false }), useTransferCancel: () => ({ mutateAsync: mutation, isPending: false }),
+  useTransferSubmit: () => ({ mutateAsync: mutation, isPending: false }), useTransferRequestSend: () => ({ mutateAsync: mutation, isPending: false }), useTransferApproveSend: () => ({ mutateAsync: mutation, isPending: false }), useTransferRejectSend: () => ({ mutateAsync: mutation, isPending: false }), useTransferSend: () => ({ mutateAsync: mutation, isPending: false }), useTransferCancel: () => ({ mutateAsync: mutation, isPending: false }),
   useTransferResolveDifference: () => ({ mutateAsync: mutation, isPending: false }), useTransferApproveReceipt: () => ({ mutateAsync: mutation, isPending: false }), useTransferRejectReceipt: () => ({ mutateAsync: mutation, isPending: false }), useTransferApproveLoss: () => ({ mutateAsync: mutation, isPending: false }), useTransferRejectLoss: () => ({ mutateAsync: mutation, isPending: false }), useTransferConfirmReturn: () => ({ mutateAsync: mutation, isPending: false }), useTransferCancelResolution: () => ({ mutateAsync: mutation, isPending: false }),
 }));
 
@@ -48,6 +48,7 @@ describe("TransferDetail", () => {
 
   it("offers receipt proof print only for accepted receipts", async () => {
     state.status = "COMPLETED";
+    state.permissions.add("warehouse:transfer:read");
     renderPage();
     const firstTrigger = screen.getByRole("button", { name: "Cetak" });
     fireEvent.pointerDown(firstTrigger, { button: 0, pointerType: "mouse" });
@@ -57,5 +58,21 @@ describe("TransferDetail", () => {
     renderPage();
     fireEvent.pointerDown(screen.getByRole("button", { name: "Cetak" }), { button: 0, pointerType: "mouse" });
     expect(screen.queryByRole("menuitem", { name: "Cetak Bukti Penerimaan #1" })).toBeNull();
+  });
+
+  it("hides print menu without transfer read permission", () => {
+    state.status = "COMPLETED";
+    renderPage();
+    expect(screen.queryByRole("button", { name: "Cetak" })).toBeNull();
+  });
+
+  it("gates Ajukan Persetujuan by prepare permission", () => {
+    state.status = "PREPARED";
+    renderPage();
+    expect(screen.queryByRole("button", { name: "Ajukan Persetujuan" })).toBeNull();
+    cleanup();
+    state.permissions.add("warehouse:transfer:prepare");
+    renderPage();
+    expect(screen.getByRole("button", { name: "Ajukan Persetujuan" })).toBeDefined();
   });
 });
