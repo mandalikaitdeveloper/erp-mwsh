@@ -30,9 +30,16 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
     ...await importOriginal<typeof import("@tanstack/react-router")>(),
     Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }));
-vi.mock("@/features/auth/use.permissions", () => ({
-    usePermissions: () => ({ has: (permission: string) => !permission.endsWith(":delete") || view.canDelete }),
-}));
+vi.mock("@/features/auth/use.permissions", () => {
+    const has = (permission: string) => !permission.endsWith(":delete") || view.canDelete;
+    return {
+        usePermissions: () => ({
+            has,
+            hasAny: (permissions: readonly string[]) => permissions.some(has),
+            hasAll: (permissions: readonly string[]) => permissions.every(has),
+        }),
+    };
+});
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
 vi.mock("@/features/outlet/use.outlet", () => ({
     useOutletQuery: () => listQuery(),
