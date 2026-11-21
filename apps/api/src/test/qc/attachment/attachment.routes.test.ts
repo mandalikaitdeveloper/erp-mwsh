@@ -177,6 +177,17 @@ describe("QC attachment routes", () => {
         expect((await upload(tokens.writer, `${BASE}/INCOMING/qci-unknown`, form(fields))).status).toBe(404);
     });
 
+    test("download and delete without a token are 401 (CODE r1 F1)", async () => {
+        const path = `${BASE}/INCOMING/${lot.incoming.slug}/qcat-unknown`;
+        const download = await app.request(`${path}/download`);
+        expect(download.status).toBe(401);
+        const noToken = await app.request(path, { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Salah" }) });
+        expect(noToken.status).toBe(401);
+        // A malformed token is refused the same way.
+        const bad = await app.request(`${path}/download`, { headers: { Authorization: "Bearer not-a-token" } });
+        expect(bad.status).toBe(401);
+    });
+
     test("delete checks the key of the owner type before the body validation and the owner lookup (Q12R CR-6)", async () => {
         const remove = (t: string, payload: Record<string, unknown>) =>
             app.request(`${BASE}/INCOMING/qci-unknown/qcat-unknown`, { method: "DELETE", headers: { Authorization: `Bearer ${t}`, "content-type": "application/json" }, body: JSON.stringify(payload) });
