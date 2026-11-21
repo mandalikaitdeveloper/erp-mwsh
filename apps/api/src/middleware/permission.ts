@@ -4,7 +4,16 @@ import type { PermissionKey } from '@erp/shared/rbac/permissions';
 import { ForbiddenError } from '../lib/errors.js';
 import type { RequestUser } from '../types/index.js';
 
-export const requirePerm = (key: PermissionKey): MiddlewareHandler<{ Variables: { user: RequestUser } }> =>
+export type RequirePermOptions = {
+  /**
+   * Also accept one scoped key of the static key: any held key that starts with `<key>:`
+   * (ADR 0008). The guard only checks the prefix. The service applies the row scope (S05)
+   * and ignores a malformed scoped key such as a wildcard.
+   */
+  scoped?: boolean;
+};
+
+export const requirePerm = (key: PermissionKey, options: RequirePermOptions = {}): MiddlewareHandler<{ Variables: { user: RequestUser } }> =>
   async (c, next) => {
     const user = c.get('user');
     // System positions bypass per-key checks — access must not depend on the
@@ -13,7 +22,9 @@ export const requirePerm = (key: PermissionKey): MiddlewareHandler<{ Variables: 
       await next();
       return;
     }
-    if (!user?.perms?.includes(key)) {
+    const scopedPrefix = `${key}:`;
+    const allowed = user?.perms?.some((perm) => perm === key || (options.scoped === true && perm.startsWith(scopedPrefix)));
+    if (!allowed) {
       throw new ForbiddenError(`Permission required: ${key}`);
     }
     await next();

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors.js";
 import {
@@ -10,6 +10,7 @@ import {
 } from "../../modules/application/rbac/role/role.service.js";
 import { cleanupRbacFixtures, createAccountFixture, createRoleFixture, type RoleFixture } from "../fixtures/rbac.js";
 import { TEST_SUPERADMIN_ID } from "../setup.js";
+import { softDelete as softDeleteWarehouse } from "../../modules/application/warehouse/warehouse.service.js";
 
 const PREFIX = `rsvc-${Date.now()}`;
 const MISSING = "11111111-1111-4111-8111-111111111111";
@@ -148,6 +149,99 @@ describe("updateRolePermissions", () => {
 
     test("404 for a missing Role", async () => {
         await expect(updateRolePermissions(MISSING, [], TEST_SUPERADMIN_ID)).rejects.toThrow(NotFoundError);
+    });
+});
+
+// Warehouse access scope, plan N2 and T07: the Role save and the Warehouse soft delete share the Warehouse row.
+// The save takes RBAC_GRANT, the Role row, then FOR SHARE on each Warehouse row; the delete takes FOR UPDATE on the
+// Warehouse row and reads `roles` after it. Neither path takes the other's lock, so they cannot deadlock.
+describe("updateRolePermissions and the Warehouse soft delete (BR10, BR11)", () => {
+    const SLUG = `${PREFIX}-whrace`;
+    const KEY = `warehouse:read:${SLUG}`;
+    const ALL = { all: true } as const;
+
+    const settled = (promise: Promise<unknown>) => {
+        const state = { done: false };
+        const tracked = promise.then(
+            (value) => { state.done = true; return { ok: true as const, value }; },
+            (error: unknown) => { state.done = true; return { ok: false as const, error }; },
+        );
+        return { state, tracked };
+    };
+
+    beforeEach(async () => {
+        await prisma.warehouse.deleteMany({ where: { slug: { startsWith: `${PREFIX}-whrace` } } });
+        await prisma.warehouse.create({ data: { slug: SLUG, name: `${PREFIX} Race`, type: ["FINISH_GOODS"], updated_by: "t@test.local" } });
+    });
+    afterEach(async () => {
+        await prisma.warehouse.deleteMany({ where: { slug: { startsWith: `${PREFIX}-whrace` } } });
+    });
+
+    test("a save waits behind a delete that holds the Warehouse row, then answers 422 once the Warehouse is trashed", async () => {
+        const role = await createRoleFixture(PREFIX, "race-save-waits");
+        const warehouse = await prisma.warehouse.findUniqueOrThrow({ where: { slug: SLUG } });
+        let save: ReturnType<typeof settled> | undefined;
+        await prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM warehouses WHERE id = ${warehouse.id} FOR UPDATE`;
+            save = settled(updateRolePermissions(role.roleId, [KEY], TEST_SUPERADMIN_ID));
+            await Bun.sleep(300);
+            expect(save.state.done).toBe(false);
+            await tx.warehouse.update({ where: { id: warehouse.id }, data: { deleted_at: new Date() } });
+        });
+        const result = await save!.tracked;
+        expect(result.ok).toBe(false);
+        expect(!result.ok && result.error).toBeInstanceOf(ValidationError);
+        expect((await prisma.role.findUniqueOrThrow({ where: { id: role.roleId } })).permissions).toEqual([]);
+    });
+
+    test("a delete waits behind a save that holds the Warehouse row, then answers 409 because the Role holds the key", async () => {
+        const role = await createRoleFixture(PREFIX, "race-delete-waits");
+        const warehouse = await prisma.warehouse.findUniqueOrThrow({ where: { slug: SLUG } });
+        let removal: ReturnType<typeof settled> | undefined;
+        await prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM warehouses WHERE id = ${warehouse.id} FOR SHARE`;
+            removal = settled(softDeleteWarehouse(SLUG, "t@test.local", ALL));
+            await Bun.sleep(300);
+            expect(removal.state.done).toBe(false);
+            await tx.role.update({ where: { id: role.roleId }, data: { permissions: [KEY] } });
+        });
+        const result = await removal!.tracked;
+        expect(result.ok).toBe(false);
+        expect(!result.ok && result.error).toBeInstanceOf(ConflictError);
+        expect((await prisma.warehouse.findUniqueOrThrow({ where: { slug: SLUG } })).deleted_at).toBeNull();
+    });
+
+    test("parallel save and delete never leave a trashed Warehouse with a key in a Role", async () => {
+        for (let round = 0; round < 6; round += 1) {
+            const role = await createRoleFixture(PREFIX, `race-both-${round}`);
+            await prisma.warehouse.update({ where: { slug: SLUG }, data: { deleted_at: null } });
+            await Promise.allSettled([
+                updateRolePermissions(role.roleId, [KEY], TEST_SUPERADMIN_ID),
+                softDeleteWarehouse(SLUG, "t@test.local", ALL),
+            ]);
+            const warehouse = await prisma.warehouse.findUniqueOrThrow({ where: { slug: SLUG } });
+            const holders = await prisma.role.count({ where: { permissions: { has: KEY } } });
+            expect(warehouse.deleted_at !== null && holders > 0).toBe(false);
+            await prisma.role.update({ where: { id: role.roleId }, data: { permissions: [] } });
+        }
+    });
+
+    test("missingPermissions: warehouse:read covers every Warehouse key and nothing else (BR15)", async () => {
+        const { missingPermissions } = await import("../../lib/rbac/role-assignment.js");
+        expect(missingPermissions(["warehouse:read"], ["warehouse:read:a", "warehouse:read:b"])).toEqual([]);
+        expect(missingPermissions(["warehouse:read"], ["warehouse:update", "warehouse:read:a"])).toEqual(["warehouse:update"]);
+        expect(missingPermissions(["warehouse:read:a"], ["warehouse:read:a", "warehouse:read:b"])).toEqual(["warehouse:read:b"]);
+        expect(missingPermissions(["warehouse:read"], ["warehouse:read:*", "warehouse:read:"])).toEqual(["warehouse:read:*", "warehouse:read:"]);
+        expect(missingPermissions([], ["warehouse:read:a"])).toEqual(["warehouse:read:a"]);
+    });
+
+    test("a Warehouse key is checked in one query for any number of keys", async () => {
+        const role = await createRoleFixture(PREFIX, "race-many");
+        const slugs = [SLUG, `${SLUG}-2`, `${SLUG}-3`];
+        await prisma.warehouse.createMany({ data: slugs.slice(1).map((slug) => ({ slug, name: slug, type: ["FINISH_GOODS" as const], updated_by: "t@test.local" })) });
+        const saved = await updateRolePermissions(role.roleId, slugs.map((slug) => `warehouse:read:${slug}`), TEST_SUPERADMIN_ID);
+        expect(saved.permissions).toHaveLength(3);
+        await expect(updateRolePermissions(role.roleId, [...saved.permissions, `warehouse:read:${SLUG}-nope`], TEST_SUPERADMIN_ID)).rejects.toThrow(/-nope/);
     });
 });
 

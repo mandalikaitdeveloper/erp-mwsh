@@ -6,6 +6,7 @@ import {
     listHandler, detailHandler, createHandler, updateHandler,
     softDeleteHandler, restoreHandler, cleanHandler,
 } from "./warehouse.controller.js";
+import createStockRoute from "./stock/stock.route.js";
 import type { RequestUser } from "../../../types/index.js";
 
 const warehouseRoute = new Hono<{ Variables: { user: RequestUser } }>();
@@ -22,9 +23,12 @@ warehouseRoute.patch("/restore/:slug",
     restoreHandler,
 );
 
+// Stock of one Warehouse: GET /:slug/stock (own key and rate limit; static segment, so no clash with /:slug)
+warehouseRoute.route("/", createStockRoute());
+
 // Collection routes
 warehouseRoute.get("/",
-    requirePerm("warehouse:read"),
+    requirePerm("warehouse:read", { scoped: true }),
     validate("query", QueryWarehouseSchema),
     listHandler,
 );
@@ -44,7 +48,7 @@ warehouseRoute.put("/:slug",
 );
 
 warehouseRoute.get("/:slug",
-    requirePerm("warehouse:read"),
+    requirePerm("warehouse:read", { scoped: true }),
     validate("param", ParamWarehouseSchema),
     detailHandler,
 );
