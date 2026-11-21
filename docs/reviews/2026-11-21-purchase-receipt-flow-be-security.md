@@ -5,9 +5,9 @@ Reviewer: Claude Sonnet (builder session, `backend-security-review`). This is a 
 Scope: apps/api (purchase/po, purchase/tracking, purchase/internal, qc/handover, qc/incoming, integration/purchase-order) and packages/shared (purchase/po/reject-followup); range `git diff cb8344277..HEAD -- apps/api packages/shared` at commit ccf3019a8.
 Skill: backend-security-review
 Findings: 1 medium (F1), 2 low (F2, F3), 2 info (F4, F5). No high finding. Details below.
-Remediation: none in this launch. The proposed fix of each finding is written under it. The fix dispatch follows this checkpoint.
-Re-review: not run. After the fixes, re-run the held-lock test of F2, the route test of F1, and `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD`.
-Status: OPEN (checkpoint; set to PASS only after F1 and F2 are fixed and re-reviewed, so check:security fails on this file until then)
+Remediation: F1 fixed in e81813a06 (`forbidActAs` on the follow-up decision route, test first). F2 fixed in e81813a06 (RM rows and paired FG rows share-locked in id order, held-lock test first). F5 fixed in e81813a06 (dead `paired_fg_id` select removed; `destination_warehouse_slug` optional in the two controller types). F3 accepted as designed (the follow-up is decided once; another actor's same key answers 409 and gets no effect or data; the orchestrator records it in api.md). F4 no change in this release.
+Re-review: after e81813a06, in apps/api unless noted: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0; `NODE_ENV=test bun test --serial --timeout 60000 src/test/middleware/forbid-act-as.routes.test.ts` exit 0 (90 pass; red before the fix: 2 fail); `NODE_ENV=test bun test --serial --timeout 60000 src/test/qc/handover/handover.destination.test.ts` exit 0 (13 pass; red before the fix: the held-lock test failed); `NODE_ENV=test bun test --serial --timeout 60000 src/test/purchase src/test/qc src/test/integration` exit 0 (1624 pass, 0 fail); `bun run test:migration` exit 0 (291 pass, 3 skip); `bun run check:parity` exit 0. check:security is run by the orchestrator.
+Status: PASS
 
 ## Routes reviewed
 
