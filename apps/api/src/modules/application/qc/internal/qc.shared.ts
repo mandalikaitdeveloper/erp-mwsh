@@ -25,6 +25,9 @@ export const downstreamExists = (message: string) => new BadRequestError(message
 export const insufficientBalance = (message = "Saldo kondisi stok tidak mencukupi") => new BadRequestError(message, "STOCK_INSUFFICIENT");
 export const destinationMismatch = (message: string) => new BadRequestError(message, "QC_DESTINATION_MISMATCH");
 export const approvalActorInvalid = (message: string) => new BadRequestError(message, "QC_APPROVAL_ACTOR_INVALID");
+// Arrival Surat Jalan document (BR1, BR6, BR7): the file guards of an Incoming.
+export const attachmentLocked = (message: string) => new ConflictError(message, "QC_ATTACHMENT_LOCKED");
+export const sjDocumentRequired = (message = "Minimal satu file Surat Jalan wajib ada") => new BadRequestError(message, "QC_SJ_DOCUMENT_REQUIRED");
 
 /**
  * Refuses a reversal that posts stock into a trashed warehouse. Call it after the warehouse row lock (FOR SHARE),
@@ -249,13 +252,14 @@ export const sumDecimal = <T>(rows: readonly T[], pick: (row: T) => Prisma.Decim
 
 // ─── Attachments on aggregate responses ──────────────────────────────────────
 type AttachmentRow = {
-    slug: string; owner_type: "INCOMING" | "ISSUE" | "HANDOVER"; title: string; original_name: string; mime_type: string;
+    slug: string; owner_type: "INCOMING" | "ISSUE" | "HANDOVER"; document_type: "SURAT_JALAN" | "PACKING_LIST" | "OTHER";
+    title: string; original_name: string; mime_type: string;
     size_bytes: number; uploaded_by: string; created_at: Date; deleted_at: Date | null;
 };
 
 /** Wire attachment metadata; the internal file_key never leaves the service. */
 export const toQcAttachment = (row: AttachmentRow, ownerVersion?: number): ResponseQCAttachmentDTO => ResponseQCAttachmentSchema.parse({
-    slug: row.slug, owner_type: row.owner_type, title: row.title, original_name: row.original_name, mime_type: row.mime_type,
+    slug: row.slug, owner_type: row.owner_type, document_type: row.document_type, title: row.title, original_name: row.original_name, mime_type: row.mime_type,
     size_bytes: row.size_bytes, uploaded_by: row.uploaded_by, created_at: row.created_at, deleted_at: row.deleted_at,
     ...(ownerVersion !== undefined && { owner_version: ownerVersion }),
 });

@@ -1,6 +1,10 @@
+import { createHash } from "node:crypto";
 import { Prisma, type PurchaseOrderStatus, type QCDestinationKind, type QCIncomingStatus } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
-import { BadRequestError } from "../../../../lib/errors.js";
+import { assertDocumentFile, DOCUMENT_FILE_MAX_BYTES, type DocumentFileMime } from "../../../../lib/document-file.js";
+import { AppError, BadRequestError, PayloadTooLargeError, ValidationError } from "../../../../lib/errors.js";
+import { logger } from "../../../../lib/logger.js";
+import { deleteObject, putObject } from "../../../../lib/s3.js";
 import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
 import { lockStockWarehouse, postStockEntries } from "../../../../lib/stock-ledger.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
@@ -34,12 +38,14 @@ import {
     quantityMismatch,
     readablePurchaseCategories,
     resolveBusinessDate,
+    sjDocumentRequired,
     staleVersion,
     stateInvalid,
     storeQcResult,
     sumDecimal,
     supplierCategoryWhere,
     toQcAttachment,
+    toQcResultJson,
     toQty,
     writeAuditEvents,
     destinationMismatch,
@@ -49,7 +55,13 @@ import {
     type QCIdempotency,
     type QCReplay,
 } from "../internal/qc.shared.js";
-import { ResponseQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "./incoming.schema.js";
+import {
+    QC_INCOMING_CREATE_MAX_FILES,
+    QC_INCOMING_CREATE_MAX_TOTAL_BYTES,
+    ResponseQCIncomingSchema,
+    type QueryQCIncomingDTO,
+    type ResponseQCIncomingDTO,
+} from "./incoming.schema.js";
 
 // QC Incoming aggregate: arrival, allocation of PO remaining quantity, receipt into QC HOLD,
 // counts, quality decisions, and corrections. Lock order on every path: PO, Incoming, lots,
@@ -68,6 +80,9 @@ export type CreateIncomingInput = {
     destination_warehouse_slug?: string | undefined;
     notes?: string | undefined;
     items: IncomingItemInput[];
+    // BR1: at least one Surat Jalan file; the service checks it. At most 5 files in total, 100 MB in total (BR9).
+    sj_files: File[];
+    packing_list_files?: File[] | undefined;
 };
 export type UpdateIncomingInput = {
     expected_version: number;
@@ -549,8 +564,92 @@ export const detail = async (slug: string, actor: QCActor): Promise<ResponseQCIn
     return mapIncoming(row, await coverageFor(prisma, [row]));
 };
 
+// ─── Surat Jalan files of the create (BR1, BR2, BR9) ─────────────────────────
+type ArrivalFileKind = "SURAT_JALAN" | "PACKING_LIST";
+type ArrivalFileEntry = { kind: ArrivalFileKind; field: string; index: number; file: File };
+// SF3: a read file keeps its bytes, name, and size only. The File reference is not kept, so the service holds one copy.
+type ArrivalFile = { kind: ArrivalFileKind; name: string; size: number; buffer: Buffer; sha256: string; mime: DocumentFileMime; extension: string };
+type StoredArrivalFile = ArrivalFile & { key: string };
+
+const arrivalFilesTooLarge = (message: string) => new PayloadTooLargeError(message, "DOCUMENT_FILE_TOO_LARGE");
+
+// A per-file error names its part and its index inside that part; count and total errors have no path.
+const atFile = (error: AppError, field: string, index: number) =>
+    new ValidationError(error.message, [{ path: [field, index], message: error.message }], error.statusCode, error.code);
+
+/**
+ * Checks the count and the sizes before any byte is read: one Surat Jalan file at least (BR1), at most 5 files and
+ * 100 MB in total (BR9). The sizes come from the File objects, so an oversize request never reaches the buffer copy.
+ */
+function checkArrivalFiles(data: CreateIncomingInput): ArrivalFileEntry[] {
+    const packing = data.packing_list_files ?? [];
+    if (data.sj_files.length === 0) {
+        // The path names the part, so the screen shows the message at the Surat Jalan area.
+        const missing = sjDocumentRequired("File Surat Jalan wajib dilampirkan");
+        throw new ValidationError(missing.message, [{ path: ["sj_files"], message: missing.message }], missing.statusCode, missing.code);
+    }
+    if (data.sj_files.length + packing.length > QC_INCOMING_CREATE_MAX_FILES) {
+        throw new BadRequestError(`Maksimal ${QC_INCOMING_CREATE_MAX_FILES} file per kedatangan`, "DOCUMENT_LIMIT_REACHED");
+    }
+    const entries = [
+        ...data.sj_files.map((file, index) => ({ kind: "SURAT_JALAN" as const, field: "sj_files", index, file })),
+        ...packing.map((file, index) => ({ kind: "PACKING_LIST" as const, field: "packing_list_files", index, file })),
+    ];
+    for (const { field, index, file } of entries) {
+        if (file.size > DOCUMENT_FILE_MAX_BYTES) throw atFile(arrivalFilesTooLarge("Ukuran file maksimal 50 MB"), field, index);
+    }
+    if (entries.reduce((total, { file }) => total + file.size, 0) > QC_INCOMING_CREATE_MAX_TOTAL_BYTES) {
+        throw arrivalFilesTooLarge("Total ukuran file per kedatangan maksimal 100 MB");
+    }
+    return entries;
+}
+
+/** Reads each file once and checks its content: PDF, JPEG, PNG, or WebP by its bytes. SF1: runs after the PO checks. */
+function readArrivalFiles(entries: readonly ArrivalFileEntry[]): Promise<ArrivalFile[]> {
+    return Promise.all(entries.map(async ({ kind, field, index, file }): Promise<ArrivalFile> => {
+        const buffer = Buffer.from(await file.arrayBuffer());
+        try {
+            const detected = assertDocumentFile(buffer, file.type, file.size);
+            return { kind, name: file.name, size: file.size, buffer, sha256: createHash("sha256").update(buffer).digest("hex"), mime: detected.mime, extension: detected.extension };
+        } catch (error) {
+            throw error instanceof AppError ? atFile(error, field, index) : error;
+        }
+    }));
+}
+
+/** The files in the request hash: type, name, size, and the SHA-256 of the content, in a stable order (S11). */
+const arrivalFilesHash = (files: readonly ArrivalFile[]) =>
+    files
+        .map((item) => ({ kind: item.kind, original_name: item.name.slice(0, 255), mime_type: item.mime, size_bytes: item.size, sha256: item.sha256 }))
+        .sort((left, right) => `${left.kind}:${left.sha256}:${left.original_name}`.localeCompare(`${right.kind}:${right.sha256}:${right.original_name}`));
+
+const discardArrivalObjects = (keys: readonly string[]) =>
+    Promise.all(keys.map((key) => deleteObject(key).catch(() => logger.warn("orphan QC attachment object", { key }))));
+
+/** Stores every file under the new arrival id. When one put fails, the objects already stored go away and the error rises. */
+async function storeArrivalFiles(incomingId: string, files: readonly ArrivalFile[]): Promise<StoredArrivalFile[]> {
+    const stored = files.map((item): StoredArrivalFile => ({ ...item, key: `qc-attachments/incoming/${incomingId}/${crypto.randomUUID()}.${item.extension}` }));
+    const settled = await Promise.allSettled(stored.map((item) => putObject(item.key, item.buffer, item.mime)));
+    const failed = settled.find((result): result is PromiseRejectedResult => result.status === "rejected");
+    if (failed) {
+        await discardArrivalObjects(stored.filter((_item, index) => settled[index]?.status === "fulfilled").map((item) => item.key));
+        throw failed.reason;
+    }
+    return stored;
+}
+
 // ─── Create, edit, cancel ────────────────────────────────────────────────────
 export const create = async (data: CreateIncomingInput, actor: QCActor): Promise<IncomingResult> => {
+    const entries = checkArrivalFiles(data);
+    // SF1: the PO lookup and the category check come before any byte is read or hashed.
+    const po = await prisma.purchaseOrder.findUnique({
+        where: { slug: data.po_slug },
+        select: { id: true, status: true, version: true, supplier: { select: { is_fragrance: true, source: true } } },
+    });
+    if (!po) throw qcNotFound("PO tidak ditemukan");
+    // An early check keeps a forbidden actor away from the file work; the transaction repeats it under the PO lock.
+    assertPurchaseCategory(actor, po.supplier, "receive");
+    const files = await readArrivalFiles(entries);
     const idempotency: QCIdempotency = {
         scope: qcScope("QC_INCOMING_CREATE", actor.id),
         key: data.idempotency_key,
@@ -563,64 +662,130 @@ export const create = async (data: CreateIncomingInput, actor: QCActor): Promise
             destination_warehouse_slug: data.destination_warehouse_slug,
             notes: data.notes?.trim() || null,
             items: itemsHash(data.items),
+            files: arrivalFilesHash(files),
         }),
     };
     const replay = await storedReplay(idempotency, { actor, action: "receive" });
     if (replay) return replay;
-    const po = await prisma.purchaseOrder.findUnique({ where: { slug: data.po_slug }, select: { id: true } });
-    if (!po) throw qcNotFound("PO tidak ditemukan");
+    // SF2: one cheap read keeps a stale or closed PO away from storage. The transaction stays the authority.
+    if (po.version !== data.expected_po_version) throw staleVersion();
+    if (!RECEIVABLE_PO_STATUSES.includes(po.status)) throw stateInvalid("Status PO tidak dapat menerima kedatangan");
 
-    return settleMutation(idempotency, { actor, action: "receive" }, () => prisma.$transaction(async (tx): Promise<Outcome> => {
-        const locked = await lockPurchaseOrder(tx, po.id);
-        assertPurchaseCategory(actor, locked, "receive");
-        const concurrent = await findQcReplay(tx, idempotency);
-        if (concurrent?.incoming_id) return null;
-        if (locked.version !== data.expected_po_version) throw staleVersion();
-        assertReceivablePo(locked);
-        const [incomingNumber] = await nextQcNumbers(tx, "QCI");
-        const warehouses = await resolveWarehouses(tx, locked, data.qc_warehouse_slug, data.destination_warehouse_slug);
-        const items = await resolvePoItems(tx, locked.id, data.items.map((item) => item.po_item_slug));
-        const allocation = await allocateRemaining(tx, items, data.items, new Map());
+    // The objects go to storage before the transaction, as the upload does. Any failure after that, and a replay that
+    // lost the race, deletes them: no arrival exists without its files, and no object stays without an arrival (BR2).
+    const incomingId = crypto.randomUUID();
+    const stored = await storeArrivalFiles(incomingId, files);
+    try {
+        const result = await settleMutation(idempotency, { actor, action: "receive" }, () => prisma.$transaction(async (tx): Promise<Outcome> => {
+            const locked = await lockPurchaseOrder(tx, po.id);
+            assertPurchaseCategory(actor, locked, "receive");
+            const concurrent = await findQcReplay(tx, idempotency);
+            if (concurrent?.incoming_id) return null;
+            if (locked.version !== data.expected_po_version) throw staleVersion();
+            assertReceivablePo(locked);
+            const [incomingNumber] = await nextQcNumbers(tx, "QCI");
+            const warehouses = await resolveWarehouses(tx, locked, data.qc_warehouse_slug, data.destination_warehouse_slug);
+            const items = await resolvePoItems(tx, locked.id, data.items.map((item) => item.po_item_slug));
+            const allocation = await allocateRemaining(tx, items, data.items, new Map());
+            return createIncomingRows(tx, { data, actor, idempotency, incomingId, incomingNumber: incomingNumber!, locked, warehouses, items, allocation, stored });
+        }, TX_OPTIONS));
+        if (result.replayed) await discardArrivalObjects(stored.map((item) => item.key));
+        return result;
+    } catch (error) {
+        await discardArrivalObjects(stored.map((item) => item.key));
+        throw error;
+    }
+};
 
-        const incoming = await tx.qCIncoming.create({
-            data: {
-                slug: `qci-${crypto.randomUUID()}`,
-                incoming_number: incomingNumber!,
-                po_id: locked.id,
-                qc_warehouse_id: warehouses.qcId,
-                destination_warehouse_id: warehouses.destinationId,
-                // Stored once (README BR3): a later warehouse type change cannot alter it.
-                destination_kind: warehouses.destinationKind,
-                sj_number: data.sj_number.trim(),
-                sj_date: new Date(`${data.sj_date}T00:00:00.000Z`),
-                notes: data.notes?.trim() || null,
-                created_by: actor.email,
-                created_by_id: actor.id,
-            },
-            select: { id: true },
-        });
-        await tx.qCIncomingItem.createMany({
-            data: items.map((item) => ({
-                slug: `qcii-${crypto.randomUUID()}`,
-                incoming_id: incoming.id,
-                po_id: locked.id,
-                po_item_id: item.id,
-                rm_id: item.rm_id,
-                uom_snapshot: item.rm_uom_snapshot,
-                sj_qty: data.items.find((row) => row.po_item_slug === item.slug)!.sj_qty,
-                allocated_qty: allocation.get(item.id)!,
-            })),
-        });
-        await writeAuditEvents(tx, [{
+type CreateRows = {
+    data: CreateIncomingInput;
+    actor: QCActor;
+    idempotency: QCIdempotency;
+    incomingId: string;
+    incomingNumber: string;
+    locked: LockedPo;
+    warehouses: { qcId: string; destinationId: string; destinationKind: QCDestinationKind };
+    items: readonly ResolvedPoItem[];
+    allocation: Map<string, Prisma.Decimal>;
+    stored: readonly StoredArrivalFile[];
+};
+
+/** The arrival, its items, its files, and the audit events, in the caller's transaction (BR2). */
+async function createIncomingRows(tx: QCClient, input: CreateRows): Promise<Outcome> {
+    const { data, actor, idempotency, locked, warehouses, items, allocation, stored } = input;
+    const sjNumber = data.sj_number.trim();
+    const incoming = await tx.qCIncoming.create({
+        data: {
+            // The id is chosen before the transaction: the object keys of the files carry it.
+            id: input.incomingId,
+            slug: `qci-${crypto.randomUUID()}`,
+            incoming_number: input.incomingNumber,
+            po_id: locked.id,
+            qc_warehouse_id: warehouses.qcId,
+            destination_warehouse_id: warehouses.destinationId,
+            // Stored once (README BR3): a later warehouse type change cannot alter it.
+            destination_kind: warehouses.destinationKind,
+            sj_number: sjNumber,
+            sj_date: new Date(`${data.sj_date}T00:00:00.000Z`),
+            notes: data.notes?.trim() || null,
+            // BR1 at the database: the deferred trigger of the migration refuses a commit without an active Surat Jalan file (D13).
+            sj_document_required: true,
+            created_by: actor.email,
+            created_by_id: actor.id,
+        },
+        select: { id: true },
+    });
+    await tx.qCIncomingItem.createMany({
+        data: items.map((item) => ({
+            slug: `qcii-${crypto.randomUUID()}`,
+            incoming_id: incoming.id,
+            po_id: locked.id,
+            po_item_id: item.id,
+            rm_id: item.rm_id,
+            uom_snapshot: item.rm_uom_snapshot,
+            sj_qty: data.items.find((row) => row.po_item_slug === item.slug)!.sj_qty,
+            allocated_qty: allocation.get(item.id)!,
+        })),
+    });
+    // A1: the server sets the title. Each file gets a later created_at, so the detail lists Surat Jalan files first in upload order.
+    const uploadedAt = Date.now();
+    const attachments = await tx.qCAttachment.createManyAndReturn({
+        data: stored.map((item, index) => ({
+            slug: `qcat-${crypto.randomUUID()}`,
+            owner_type: "INCOMING" as const,
+            incoming_id: incoming.id,
+            document_type: item.kind,
+            title: `${item.kind === "SURAT_JALAN" ? "Surat Jalan" : "Packing List"} ${sjNumber}`.slice(0, 120),
+            file_key: item.key,
+            original_name: item.name.slice(0, 255),
+            mime_type: item.mime,
+            size_bytes: item.size,
+            uploaded_by: actor.email,
+            // The create owns the replay; this key is never used again by the upload route.
+            idempotency_key: crypto.randomUUID(),
+            request_hash: item.sha256,
+            created_at: new Date(uploadedAt + index),
+        })),
+    });
+    await writeAuditEvents(tx, [
+        {
             event_type: "INCOMING_CREATED",
             owner: { incoming_id: incoming.id },
             actor,
             idempotency,
-            payload: { po_slug: locked.slug, sj_number: data.sj_number.trim(), items: itemsHash(data.items) ?? [] },
-        }]);
-        return storeResult(tx, idempotency, incoming.id);
-    }, TX_OPTIONS));
-};
+            payload: { po_slug: locked.slug, sj_number: sjNumber, items: itemsHash(data.items) ?? [] },
+        },
+        ...attachments.map((attachment) => ({
+            event_type: "ATTACHMENT_ADDED" as const,
+            owner: { incoming_id: incoming.id },
+            actor,
+            source_type: "QC_ATTACHMENT",
+            source_id: attachment.id,
+            payload: { title: attachment.title, mime_type: attachment.mime_type, size_bytes: attachment.size_bytes, result: toQcResultJson(toQcAttachment(attachment)) },
+        })),
+    ]);
+    return storeResult(tx, idempotency, incoming.id);
+}
 
 export const update = async (slug: string, data: UpdateIncomingInput, actor: QCActor): Promise<IncomingResult> => {
     const idempotency: QCIdempotency = {

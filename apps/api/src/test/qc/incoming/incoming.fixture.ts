@@ -1,6 +1,8 @@
+import { spyOn } from "bun:test";
 import { Prisma } from "@prisma/client";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
+import * as s3Lib from "../../../lib/s3.js";
 import type { RequestUser } from "../../../types/index.js";
 import { cleanupReceiptFixtures, RECEIPT_PREFIX, seedOrderedPo, type OrderedPoFixture } from "../../purchase/receipt/receipt.fixtures.js";
 import { cleanupQcRows } from "../qc.fixture.js";
@@ -110,6 +112,23 @@ export const cleanupQcIncoming = async (): Promise<void> => {
     await prisma.loggingActivity.deleteMany({ where: { email: { in: ["qc-system@test.local", "qc-staff@test.local", "superadmin@test.local", "staff@test.local"] } } });
 };
 
+const isMocked = (fn: unknown): boolean => typeof fn === "function" && "mock" in fn;
+
+/**
+ * The create stores each Surat Jalan file through `src/lib/s3.ts` (plan note N3). This fake keeps a test off the network:
+ * `putObject` and `deleteObject` do nothing. It installs itself when the fixture loads and again in `createInput`, so a
+ * test file that restored its own spies still creates arrivals without S3. A test that asserts S3 calls spies on its own.
+ */
+export const fakeS3Storage = (): void => {
+    if (!isMocked(s3Lib.putObject)) spyOn(s3Lib, "putObject").mockImplementation(async () => {});
+    if (!isMocked(s3Lib.deleteObject)) spyOn(s3Lib, "deleteObject").mockImplementation(async () => {});
+};
+fakeS3Storage();
+
+/** A small valid PDF; `variant` changes the bytes (and so the SHA-256) without changing the type. */
+export const pdfFile = (name = "sj.pdf", variant = ""): File =>
+    new File([new Uint8Array(Buffer.from(`%PDF-1.7\n1 0 obj\n<<>>\nendobj\n${variant}`))], name, { type: "application/pdf" });
+
 export const createInput = (ctx: QcContext, overrides: Partial<{
     sj_number: string;
     sj_date: string;
@@ -119,17 +138,25 @@ export const createInput = (ctx: QcContext, overrides: Partial<{
     idempotency_key: string;
     notes: string;
     items: Array<{ po_item_slug: string; sj_qty: number }>;
-}> = {}) => ({
-    po_slug: ctx.po.po_slug,
-    expected_po_version: overrides.expected_po_version ?? ctx.po.version,
-    idempotency_key: overrides.idempotency_key ?? crypto.randomUUID(),
-    sj_number: overrides.sj_number ?? `SJ-${crypto.randomUUID().slice(0, 6)}`,
-    sj_date: overrides.sj_date ?? jakartaDate(),
-    qc_warehouse_slug: overrides.qc_warehouse_slug ?? ctx.qcWarehouse.slug,
-    ...(overrides.destination_warehouse_slug !== undefined && { destination_warehouse_slug: overrides.destination_warehouse_slug }),
-    ...(overrides.notes !== undefined && { notes: overrides.notes }),
-    items: overrides.items ?? ctx.po.po_item_slugs.map((slug) => ({ po_item_slug: slug, sj_qty: 60 })),
-});
+    sj_files: File[];
+    packing_list_files: File[];
+}> = {}) => {
+    fakeS3Storage();
+    return {
+        // The default arrival holds one small Surat Jalan file (BR1); a test that needs another set passes its own files.
+        sj_files: overrides.sj_files ?? [pdfFile()],
+        ...(overrides.packing_list_files !== undefined && { packing_list_files: overrides.packing_list_files }),
+        po_slug: ctx.po.po_slug,
+        expected_po_version: overrides.expected_po_version ?? ctx.po.version,
+        idempotency_key: overrides.idempotency_key ?? crypto.randomUUID(),
+        sj_number: overrides.sj_number ?? `SJ-${crypto.randomUUID().slice(0, 6)}`,
+        sj_date: overrides.sj_date ?? jakartaDate(),
+        qc_warehouse_slug: overrides.qc_warehouse_slug ?? ctx.qcWarehouse.slug,
+        ...(overrides.destination_warehouse_slug !== undefined && { destination_warehouse_slug: overrides.destination_warehouse_slug }),
+        ...(overrides.notes !== undefined && { notes: overrides.notes }),
+        items: overrides.items ?? ctx.po.po_item_slugs.map((slug) => ({ po_item_slug: slug, sj_qty: 60 })),
+    };
+};
 
 export const jakartaDate = (offsetDays = 0): string => {
     const now = new Date(Date.now() + offsetDays * 86_400_000);

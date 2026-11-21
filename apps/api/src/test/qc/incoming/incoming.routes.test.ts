@@ -1,12 +1,13 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
+import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { QC_INCOMING_CREATE_MAX_TOTAL_BYTES, ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { getAllPermissions } from "../../../lib/permissions.js";
+import * as s3Lib from "../../../lib/s3.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
-import { cleanupQcIncoming, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, QC_INCOMING_KEYS, seedQcContext, type QcContext } from "./incoming.fixture.js";
+import { cleanupQcIncoming, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, pdfFile, QC_INCOMING_KEYS, seedQcContext, type QcContext } from "./incoming.fixture.js";
 
 // Q04 Langkah 5: every Incoming route has a validator and a permission (QC-24).
 const BASE = "/api/app/qc/incoming";
@@ -31,17 +32,43 @@ afterEach(cleanupQcIncoming);
 
 const json = (t: string) => ({ Authorization: `Bearer ${t}`, "content-type": "application/json" });
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+const filesOf = (value: unknown): File[] => (Array.isArray(value) ? value.filter((item): item is File => item instanceof File) : []);
+/** The create is multipart (api.md): part `payload` holds the JSON fields, `sj_files` and `packing_list_files` hold the files. */
+const createForm = (input: Record<string, unknown>): FormData => {
+    const { sj_files, packing_list_files, ...fields } = input;
+    const form = new FormData();
+    form.append("payload", JSON.stringify(fields));
+    for (const file of filesOf(sj_files)) form.append("sj_files", file);
+    for (const file of filesOf(packing_list_files)) form.append("packing_list_files", file);
+    return form;
+};
+// A POST to the create path sends the fields and files of `createInput` as multipart; every other call stays JSON.
 const send = (t: string, method: string, path: string, payload: Record<string, unknown>) =>
-    app.request(path, { method, headers: json(t), body: JSON.stringify(payload) });
+    method === "POST" && path === BASE
+        ? app.request(path, { method, headers: auth(t), body: createForm(payload) })
+        : app.request(path, { method, headers: json(t), body: JSON.stringify(payload) });
 type IncomingBody = { data: { slug: string; version: number; status: string; items?: Array<{ allocated_qty: number }> } };
 
 describe("POST /qc/incoming", () => {
     test("401 without a token and 403 without qc:incoming:create or the PO category key", async () => {
-        expect((await app.request(BASE, { method: "POST", body: JSON.stringify(createInput(ctx)) })).status).toBe(401);
+        expect((await app.request(BASE, { method: "POST", body: createForm(createInput(ctx)) })).status).toBe(401);
         expect((await app.request(BASE)).status).toBe(401);
         expect((await send(tokens.none, "POST", BASE, createInput(ctx))).status).toBe(403);
         expect((await send(tokens.readOnly, "POST", BASE, createInput(ctx))).status).toBe(403);
         expect((await send(tokens.createNoCategory, "POST", BASE, createInput(ctx))).status).toBe(403);
+        expect(await prisma.qCIncoming.count()).toBe(0);
+    });
+
+    test("403 for a token without the PO category key, with a large valid body and no storage call (SF1)", async () => {
+        // A spy from another test file may be active already (createInput installs one): clear its calls, never restore it.
+        const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
+        putSpy.mockClear();
+        const large = new Uint8Array(30 * 1024 * 1024);
+        large.set(Buffer.from("%PDF-1.7\n"));
+        const input = createInput(ctx, { sj_files: [new File([large], "besar.pdf", { type: "application/pdf" })] });
+        const response = await send(tokens.createNoCategory, "POST", BASE, input);
+        expect(response.status).toBe(403);
+        expect(putSpy).not.toHaveBeenCalled();
         expect(await prisma.qCIncoming.count()).toBe(0);
     });
 
@@ -67,6 +94,76 @@ describe("POST /qc/incoming", () => {
             items: [{ po_item_slug: ctx.po.po_item_slugs[0], sj_qty: 5 }, { po_item_slug: ctx.po.po_item_slugs[0], sj_qty: 5 }],
         })).status).toBe(422);
         expect((await send(tokens.local, "POST", BASE, { ...payload, idempotency_key: crypto.randomUUID(), expected_po_version: 9 })).status).toBe(409);
+    });
+
+    test("201 multipart returns the arrival with typed files, writes one activity log, and a changed file is 409 (AC1, AC5, AB1)", async () => {
+        const input = createInput(ctx, { sj_files: [pdfFile("sj.pdf", "a")], packing_list_files: [pdfFile("packing.pdf", "b")] });
+        const first = await send(tokens.local, "POST", BASE, input);
+        expect(first.status).toBe(201);
+        const body = await first.json() as IncomingBody & { data: { attachments: Array<{ document_type: string }> } };
+        expect(ResponseQCIncomingSchema.safeParse(body.data).success).toBe(true);
+        expect(body.data.attachments.map((item) => item.document_type)).toEqual(["SURAT_JALAN", "PACKING_LIST"]);
+        expect(await prisma.loggingActivity.count({ where: { description: { contains: body.data.slug } } })).toBe(1);
+        expect((await send(tokens.local, "POST", BASE, input)).status).toBe(200);
+        expect((await send(tokens.local, "POST", BASE, { ...input, sj_files: [pdfFile("sj.pdf", "other")] })).status).toBe(409);
+        expect(await prisma.qCIncoming.count()).toBe(1);
+    });
+
+    test("400 without sj_files or with only a Packing List, and the error names the part (AC2, AC3)", async () => {
+        for (const input of [createInput(ctx, { sj_files: [] }), createInput(ctx, { sj_files: [], packing_list_files: [pdfFile("packing.pdf")] })]) {
+            const response = await send(tokens.local, "POST", BASE, input);
+            expect(response.status).toBe(400);
+            const error = await response.json() as { code: string; details: Array<{ path: unknown[] }> };
+            expect(error.code).toBe("QC_SJ_DOCUMENT_REQUIRED");
+            expect(error.details[0]?.path).toEqual(["sj_files"]);
+        }
+        expect(await prisma.qCIncoming.count()).toBe(0);
+    });
+
+    test("400 on a sixth file, a file of the wrong type names its part and index, and nothing is saved (BR9, AC15)", async () => {
+        const sixth = await send(tokens.local, "POST", BASE, createInput(ctx, {
+            sj_files: [pdfFile("1.pdf", "1"), pdfFile("2.pdf", "2"), pdfFile("3.pdf", "3")], packing_list_files: [pdfFile("4.pdf", "4"), pdfFile("5.pdf", "5"), pdfFile("6.pdf", "6")],
+        }));
+        expect(sixth.status).toBe(400);
+        expect(((await sixth.json()) as { code: string }).code).toBe("DOCUMENT_LIMIT_REACHED");
+
+        const docx = new File([new Uint8Array([0x50, 0x4b, 0x03, 0x04])], "sj.docx", { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+        const wrong = await send(tokens.local, "POST", BASE, createInput(ctx, { sj_files: [pdfFile("ok.pdf", "ok"), docx] }));
+        expect(wrong.status).toBe(400);
+        const error = await wrong.json() as { code: string; details: Array<{ path: unknown[] }> };
+        expect(error.code).toBe("DOCUMENT_FILE_INVALID");
+        expect(error.details[0]?.path).toEqual(["sj_files", 1]);
+        expect(await prisma.qCIncoming.count()).toBe(0);
+    });
+
+    test("413 over the body limit, before the body is parsed or any arrival is saved (S06, S22)", async () => {
+        const huge = new File([new Uint8Array(QC_INCOMING_CREATE_MAX_TOTAL_BYTES + 2 * 1024 * 1024)], "besar.pdf", { type: "application/pdf" });
+        const response = await send(tokens.local, "POST", BASE, createInput(ctx, { sj_files: [huge] }));
+        expect(response.status).toBe(413);
+        expect(((await response.json()) as { code: string }).code).toBe("DOCUMENT_FILE_TOO_LARGE");
+        expect(await prisma.qCIncoming.count()).toBe(0);
+    });
+
+    test("400 on a JSON body, and 400 on a missing or broken payload part", async () => {
+        const { sj_files: _files, ...fields } = createInput(ctx);
+        const asJson = await app.request(BASE, { method: "POST", headers: json(tokens.local), body: JSON.stringify(fields) });
+        expect(asJson.status).toBe(400);
+        const withoutPayload = new FormData();
+        withoutPayload.append("sj_files", pdfFile());
+        expect((await app.request(BASE, { method: "POST", headers: auth(tokens.local), body: withoutPayload })).status).toBe(400);
+        const broken = new FormData();
+        broken.append("payload", "{not json");
+        broken.append("sj_files", pdfFile());
+        expect((await app.request(BASE, { method: "POST", headers: auth(tokens.local), body: broken })).status).toBe(400);
+        // A file sent as text, and a part the route does not know, never reach the service.
+        const textFile = new FormData();
+        textFile.append("payload", JSON.stringify(fields));
+        textFile.append("sj_files", "not a file");
+        expect((await app.request(BASE, { method: "POST", headers: auth(tokens.local), body: textFile })).status).toBe(400);
+        const unknownPart = createForm(createInput(ctx));
+        unknownPart.append("title", "x");
+        expect((await app.request(BASE, { method: "POST", headers: auth(tokens.local), body: unknownPart })).status).toBe(422);
+        expect(await prisma.qCIncoming.count()).toBe(0);
     });
 });
 
