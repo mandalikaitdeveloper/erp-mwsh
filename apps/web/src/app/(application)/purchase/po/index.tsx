@@ -7,12 +7,12 @@ import {
 import { PurchaseOrderListPage } from "@/features/purchase/po/components";
 import { PurchaseOrderRouteError, PurchaseOrderRoutePending } from "@/features/purchase/po/components/po-route-boundary";
 import { poQueries } from "@/features/purchase/po/po.queries";
-import { PurchaseOrderListSearchSchema } from "@/features/purchase/po/po-list.schema";
+import { parsePurchaseOrderListSearch } from "@/features/purchase/po/po-list.schema";
 import { purchaseOrderFeedQuery, purchaseOrderListTab } from "@/features/purchase/po/po-list-tabs";
 import { readPurchaseOrderViewMode } from "@/features/purchase/po/po-view-mode";
 
 export const Route = createFileRoute("/(application)/purchase/po/")({
-    validateSearch: (search) => PurchaseOrderListSearchSchema.parse(search),
+    validateSearch: parsePurchaseOrderListSearch,
     loaderDeps: ({ search }) => ({ search }),
     beforeLoad: ({ context, search }) => {
         requireAnyPurchaseOrderCapability(context.store, "read");

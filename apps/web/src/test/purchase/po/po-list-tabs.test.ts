@@ -5,7 +5,6 @@ import {
     purchaseOrderOpenStatus,
     purchaseOrderTabPatch,
     purchaseOrderTabQuery,
-    readyWorkOrderQuery,
     workOrderPeriod,
 } from "@/features/purchase/po/po-list-tabs";
 
@@ -52,12 +51,6 @@ describe("purchase list tabs", () => {
     test("the per-item query of Terbuka keeps one of its two statuses", () => {
         expect(purchaseOrderOpenStatus({ scope: "open" })).toBe("ORDERED");
         expect(purchaseOrderOpenStatus({ status: "PARTIALLY_RECEIVED" })).toBe("PARTIALLY_RECEIVED");
-    });
-
-    test("the WO query shares the category and keeps its own search, period and page", () => {
-        expect(readyWorkOrderQuery({ category: "LOCAL", search: "draft text", wo_search: "kertas", wo_month: 11, wo_year: 2026, wo_page: 3 }))
-            .toEqual({ category: "LOCAL", search: "kertas", month: 11, year: 2026, page: 3, take: 25 });
-        expect(readyWorkOrderQuery({})).toEqual({ page: 1, take: 25 });
     });
 });
 
