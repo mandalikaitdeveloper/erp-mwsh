@@ -12,6 +12,7 @@ import {
     activateHandler, createHandler, createKeyHandler, createSsoSecretHandler, revokeSsoSecretHandler, updateSsoHandler, detailHandler, listHandler, revokeKeyHandler, stockLocationOptionsHandler,
     suspendHandler, updateHandler,
 } from "./integration-client.controller.js";
+import ssoCatalogRoute from "./sso-catalog/sso-catalog.route.js";
 
 const integrationClientRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
@@ -28,5 +29,6 @@ integrationClientRoute.post("/:code/keys/:prefix/revoke", requirePerm(PERMISSION
 integrationClientRoute.put("/:code/sso", requirePerm(PERMISSIONS.system.integrationManage), validate("param", ParamIntegrationClientSchema), validate("json", RequestIntegrationSsoSettingsSchema), updateSsoHandler);
 integrationClientRoute.post("/:code/sso/secrets", requirePerm(PERMISSIONS.system.integrationManage), validate("param", ParamIntegrationClientSchema), validate("json", RequestIntegrationSsoSecretSchema), createSsoSecretHandler);
 integrationClientRoute.post("/:code/sso/secrets/:prefix/revoke", requirePerm(PERMISSIONS.system.integrationManage), validate("param", ParamIntegrationSsoSecretSchema), revokeSsoSecretHandler);
+integrationClientRoute.route("/:code/sso/catalog", ssoCatalogRoute);
 
 export default integrationClientRoute;

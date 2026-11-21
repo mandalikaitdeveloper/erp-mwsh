@@ -8,7 +8,7 @@ import { login, refresh } from "../../modules/auth/auth.service.js";
 import { getSsoEndQueue } from "../../queues/sso-session.queue.js";
 import { cleanupRbacFixtures, createRoleFixture, type RoleFixture } from "../fixtures/rbac.js";
 import { flushRedis } from "../setup.js";
-import { cleanupOidc, createOidcClient, signIdTokenHint, type OidcClientFixture } from "./oidc.fixture.js";
+import { cleanupOidc, createOidcClient, oidcAccessKey, signIdTokenHint, type OidcClientFixture } from "./oidc.fixture.js";
 
 // D14 for the logout endpoint: it takes the account lock like every other revocation, so a refresh of the same family
 // that runs in parallel cannot leave a live token behind.
@@ -61,7 +61,7 @@ async function runBehindAccountLock(accountId: string, calls: Array<() => Promis
 }
 
 beforeAll(async () => {
-    regular = await createRoleFixture(PREFIX, "regular", { permissions: ["supplier:read", "sso:drp:access"] });
+    regular = await createRoleFixture(PREFIX, "regular", { permissions: ["supplier:read", oidcAccessKey("logoutrace")] });
 });
 beforeEach(async () => {
     await flushRedis();

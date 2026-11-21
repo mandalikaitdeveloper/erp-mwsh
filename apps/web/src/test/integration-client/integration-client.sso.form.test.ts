@@ -5,7 +5,7 @@ import {
 } from "@/features/integration-client/integration-client-form.schema";
 
 const valid: IntegrationSsoFormValues = {
-    sso_enabled: true, sso_access_permission: "sso:drp:access", sso_redirect_uris: ["https://drp.example/callback"],
+    sso_enabled: true, sso_redirect_uris: ["https://drp.example/callback"],
     sso_backchannel_logout_uri: "https://drp.example/logout", sso_launch_url: "https://drp.example/",
 };
 const issues = (values: IntegrationSsoFormValues) => {
@@ -18,15 +18,16 @@ describe("IntegrationSsoFormSchema", () => {
         expect(issues(valid)).toEqual([]);
     });
 
-    test("SSO on without an access key or a redirect URI fails on those fields (AC9b)", () => {
-        expect(issues({ ...valid, sso_access_permission: "", sso_redirect_uris: [""] })).toEqual([
-            ["sso_access_permission", "Pilih hak akses aplikasi"],
+    test("SSO on without a redirect URI fails on that field (AC9b)", () => {
+        expect(issues({ ...valid, sso_redirect_uris: [""] })).toEqual([
             ["sso_redirect_uris", "Isi minimal 1 redirect URI"],
         ]);
     });
 
-    test("a key outside the registry fails on the key field", () => {
-        expect(issues({ ...valid, sso_access_permission: "user:read" }).map(([path]) => path)).toEqual(["sso_access_permission"]);
+    test("the form has no access key field: the server sets it (BR6)", () => {
+        expect(Object.keys(toIntegrationSsoRequest(valid))).not.toContain("sso_access_permission");
+        expect(Object.keys(toIntegrationSsoFormValues({ ...valid, sso_access_permission: "sso:drp:access" } as unknown as ResponseIntegrationClientDetailDTO)))
+            .not.toContain("sso_access_permission");
     });
 
     test("a bad URL names its own row, counted before blank rows are dropped", () => {
@@ -46,24 +47,24 @@ describe("IntegrationSsoFormSchema", () => {
     });
 
     test("SSO off accepts an empty form", () => {
-        expect(issues({ sso_enabled: false, sso_access_permission: "", sso_redirect_uris: [""], sso_backchannel_logout_uri: "", sso_launch_url: "" })).toEqual([]);
+        expect(issues({ sso_enabled: false, sso_redirect_uris: [""], sso_backchannel_logout_uri: "", sso_launch_url: "" })).toEqual([]);
     });
 });
 
 describe("toIntegrationSsoRequest", () => {
     test("trims, drops blank rows, and sends null for blank text", () => {
         expect(toIntegrationSsoRequest({
-            sso_enabled: false, sso_access_permission: "", sso_redirect_uris: [" https://drp.example/callback ", ""],
+            sso_enabled: false, sso_redirect_uris: [" https://drp.example/callback ", ""],
             sso_backchannel_logout_uri: "  ", sso_launch_url: "",
         })).toEqual({
-            sso_enabled: false, sso_access_permission: null, sso_redirect_uris: ["https://drp.example/callback"],
+            sso_enabled: false, sso_redirect_uris: ["https://drp.example/callback"],
             sso_backchannel_logout_uri: null, sso_launch_url: null,
         });
     });
 
     test("keeps a complete form as sent", () => {
         expect(toIntegrationSsoRequest(valid)).toEqual({
-            sso_enabled: true, sso_access_permission: "sso:drp:access", sso_redirect_uris: ["https://drp.example/callback"],
+            sso_enabled: true, sso_redirect_uris: ["https://drp.example/callback"],
             sso_backchannel_logout_uri: "https://drp.example/logout", sso_launch_url: "https://drp.example/",
         });
     });
@@ -79,7 +80,7 @@ describe("toIntegrationSsoFormValues", () => {
 
     test("an unset client opens with one blank redirect row and empty texts", () => {
         expect(toIntegrationSsoFormValues(client({}))).toEqual({
-            sso_enabled: false, sso_access_permission: "", sso_redirect_uris: [""], sso_backchannel_logout_uri: "", sso_launch_url: "",
+            sso_enabled: false, sso_redirect_uris: [""], sso_backchannel_logout_uri: "", sso_launch_url: "",
         });
     });
 

@@ -3,24 +3,30 @@ import { getAllPermissionKeys } from "@erp/shared/rbac/permissions";
 import { appPrefixOf } from "@erp/shared/rbac/satellite";
 import { Node, Project, SyntaxKind, type CallExpression } from "ts-morph";
 
-// BR19, AC28: ERP never checks a satellite key with requirePerm or requireAnyPerm; a satellite key grants nothing
-// inside ERP. A satellite prefix is the `<app>:` of every registry access key `sso:<app>:access` (BR18), so a new
-// satellite app joins the guard when its access key joins the registry.
+// BR19, AC28, AC51: ERP never checks a satellite key with requirePerm or requireAnyPerm; a satellite key grants nothing
+// inside ERP. The static registry holds no satellite key and no access key (N6), so a satellite key is data of an
+// app catalog. The guard scans for the prefix of the one shipped satellite app, `drp:`, plus any prefix that an
+// access key `sso:<app>:access` in the registry would name (BR18).
 // The scan reads source text through ts-morph, not the modules: an import would load config/env, and the arch gate
 // runs without a DATABASE_URL (ARCH_ONLY=1). Two checks:
 //   1. every requirePerm / requireAnyPerm call: its arguments, and the initializers of the identifiers they name
 //      (followed across files), name no satellite key and call no satellite helper;
 //   2. no production source names a satellite key at all (a string with the prefix, or PERMISSIONS.<app>.*), so a key
 //      that reaches a call through a function parameter is caught at its source.
-// The only production reader of a satellite key is the token service, through registryKeysWithPrefix, never by name.
+// No production source reads a satellite key by name; the token service reads the app catalog from the database.
 const GATE_CALLS = new Set(["requirePerm", "requireAnyPerm"]);
-const SATELLITE_HELPERS = new Set(["registryKeysWithPrefix", "appPrefixOf"]);
+const SATELLITE_HELPERS = new Set(["appPrefixOf"]);
+const SHIPPED_SATELLITE_PREFIXES = ["drp:"];
 const MAX_FOLLOW_DEPTH = 4;
 // The registry object holds every key by design. A PERMISSIONS.<app>.* path is checked by its text, so the identifier is not followed.
 const REGISTRY_NAME = "PERMISSIONS";
 
-const satellitePrefixes = (): string[] =>
-    [...new Set(getAllPermissionKeys().map((key) => appPrefixOf(key)).filter((prefix): prefix is string => prefix !== null))];
+const satellitePrefixes = (): string[] => [
+    ...new Set([
+        ...SHIPPED_SATELLITE_PREFIXES,
+        ...getAllPermissionKeys().map((key) => appPrefixOf(key)).filter((prefix): prefix is string => prefix !== null),
+    ]),
+];
 
 const namesSatelliteKey = (node: Node, prefixes: string[], depth = 0, seen = new Set<Node>()): string | null => {
     if (seen.has(node) || depth > MAX_FOLLOW_DEPTH) return null;
@@ -80,9 +86,28 @@ const fixture = (files: Record<string, string>): Project => {
     return project;
 };
 
-describe("the satellite prefixes come from the registry", () => {
-    test("drp: is a satellite prefix, so the guard cannot pass by scanning nothing", () => {
+describe("N6, AC51: the static registry holds no satellite key", () => {
+    test("no static key starts with drp: and none equals sso:<app>:access", () => {
+        const keys = getAllPermissionKeys();
+        expect(keys.filter((key) => key.startsWith("drp:"))).toEqual([]);
+        expect(keys.filter((key) => appPrefixOf(key) !== null)).toEqual([]);
+    });
+
+    test("the guard still scans the drp: prefix, so it cannot pass by scanning nothing", () => {
         expect(satellitePrefixes()).toContain("drp:");
+    });
+});
+
+describe("N6: requirePerm and requireAnyPerm take only PermissionKey values", () => {
+    const project = new Project({ tsConfigFilePath: "tsconfig.json", skipAddingFilesFromTsConfig: true });
+    project.addSourceFilesAtPaths(["src/middleware/permission.ts"]);
+    const parameterTypes = (name: string): string[] =>
+        project.getSourceFileOrThrow("src/middleware/permission.ts").getVariableDeclarationOrThrow(name)
+            .getInitializerIfKindOrThrow(SyntaxKind.ArrowFunction).getParameters().map((parameter) => parameter.getTypeNode()?.getText() ?? "");
+
+    test("the key parameters are typed PermissionKey, never string", () => {
+        expect(parameterTypes("requirePerm")).toEqual(["PermissionKey"]);
+        expect(parameterTypes("requireAnyPerm")).toEqual(["PermissionKey[]"]);
     });
 });
 
@@ -96,7 +121,7 @@ describe("the scanner itself", () => {
             "/c.ts": `declare const requirePerm: (k: string) => void; const KEY = "drp:activity-log:read"; requirePerm(KEY);`,
             "/d.ts": `declare const requireAnyPerm: (...k: string[]) => void; const KEYS = ["supplier:read", "drp:integration:manage"]; requireAnyPerm(...KEYS);`,
             "/e.ts": `declare const requirePerm: (k: string) => void; declare const kind: string; requirePerm(kind === "a" ? "drp:integration:read" : "supplier:read");`,
-            "/f.ts": `declare const requireAnyPerm: (...k: string[]) => void; declare const registryKeysWithPrefix: (p: string) => string[]; requireAnyPerm(...registryKeysWithPrefix(prefix));`,
+            "/f.ts": `declare const requireAnyPerm: (...k: string[]) => void; declare const appPrefixOf: (k: string) => string | null; requireAnyPerm(appPrefixOf(access) as string);`,
         });
 
         expect(gateViolations(project, prefixes).map((line) => line.split(" ").slice(0, 3).join(" "))).toEqual([

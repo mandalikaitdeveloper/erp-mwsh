@@ -35,9 +35,11 @@ middleware, dan test yang relevan tersedia.
 | RBAC | Kontrol akses berbasis role/position dan permission registry. |
 | Activity log | Rekam jejak aktivitas aplikasi; bukan pengganti audit/business rule spesifik domain. |
 | Prodev | Product development (R&D): perencanaan FG berstatus `NEW_LAUNCHING` sebelum FG punya penjualan sendiri (`docs/modules/prodev/`). |
-| Aplikasi satelit (satellite app) | Aplikasi internal terpisah (repo sendiri) yang terdaftar di ERP sebagai integration client dan memakai login ERP lewat SSO. RBAC di dalam aplikasi satelit milik aplikasi itu, kecuali bila ERP memegang izinnya (DRP, `docs/modules/sso/README.md` BR18). |
+| Aplikasi satelit (satellite app) | Aplikasi internal terpisah (repo sendiri) yang terdaftar di ERP sebagai integration client dan memakai login ERP lewat SSO. Aplikasi mendefinisikan dan memeriksa izinnya sendiri; ERP memegang daftar izinnya bila aplikasi meng-upload katalog izin aplikasi (`docs/modules/sso/README.md` BR22). |
+| Katalog izin aplikasi (app permission catalog) | Daftar izin satu aplikasi satelit yang ERP simpan sebagai data, bukan kode: key, deskripsi, grup, level, dependensi. Admin memberi key-nya ke Jabatan di editor Hak Akses (BR22, BR29). |
+| Manifest | File JSON dari aplikasi satelit berisi katalog izin aplikasinya; admin meng-upload-nya di bagian SSO integration client (BR24). |
 | SSO | Login ke aplikasi satelit lewat ERP (OpenID Connect): ERP membuktikan identitas dan akses aplikasi; aplikasi satelit mengatur izin di dalamnya, atau menerima izinnya dari ERP (`app_permissions`). |
-| DRP | Distribution Requirements Planning: aplikasi satelit pertama yang memakai SSO ERP. ERP memegang izin DRP (key `drp:*`) dan mengirimnya di ID token. |
+| DRP | Distribution Requirements Planning: aplikasi satelit pertama yang memakai SSO ERP. Izin DRP (key `drp:*`) ada di katalog izin aplikasi DRP, dan ERP mengirimnya di ID token. |
 | Projection (Proyeksi) | Rencana Prodev untuk satu FG Grouping New Launching: grup referensi, bulan launch, dan horizon. |
 
 ## Domain Boundaries And Source Of Truth
