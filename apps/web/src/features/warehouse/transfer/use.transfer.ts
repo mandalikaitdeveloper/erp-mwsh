@@ -109,6 +109,19 @@ function useTransferAction<T extends IdempotentBody>(
 export function useTransferCreate() { return useTransferAction<RequestStockTransferDTO>(transferService.create); }
 export function useTransferEdit(slug: string) { return useTransferAction<RequestStockTransferDTO>((body) => transferService.edit(slug, body)); }
 export function useTransferSubmit(slug: string) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.submit(slug, body)); }
+export function useTransferSubmitCreated() {
+  const queryClient = useQueryClient();
+  const setNotification = useSetAtom(notificationAtom);
+  const setError = useSetAtom(errorAtom);
+  return useMutation<ResponseStockTransferDTO, ApiClientError, { slug: string; expected_version: number; idempotency_key: string }>({
+    mutationFn: ({ slug, ...body }) => transferService.submit(slug, body),
+    onSuccess: async () => {
+      setNotification({ title: "Transfer Stok", message: "Transfer diajukan" });
+      await queryClient.invalidateQueries({ queryKey: warehouseTransferKeys.all, type: "all" });
+    },
+    onError: (error) => setError({ message: error.message || "Gagal mengajukan transfer" }),
+  });
+}
 export function useTransferRequestSend(slug: string) { return useTransferAction<RequestStockTransferPrepareDTO>((body) => transferService.requestSend(slug, body)); }
 export function useTransferApproveSend(slug: string) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.approveSend(slug, body)); }
 export function useTransferRejectSend(slug: string) { return useTransferAction<RequestStockTransferActionDTO>((body) => transferService.rejectSend(slug, body)); }
