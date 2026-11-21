@@ -56,7 +56,7 @@ describe("TransferList", () => {
     listMock.mockReturnValueOnce({ data: { ...emptyData, total: 3, group_counts: { ...emptyData.group_counts, draft: 3, in_transit: 5 } }, isLoading: false, isFetching: false });
     renderList([PERMISSIONS.warehouse.transferRead]);
     expect(screen.getByRole("tab", { name: "Semua (8)" })).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Draft (3)" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Draf (3)" })).toBeTruthy();
   });
 
   it.each([
