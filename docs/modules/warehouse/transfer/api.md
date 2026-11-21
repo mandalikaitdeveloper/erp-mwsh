@@ -24,7 +24,7 @@ screen that an action key opens can then read what it shows.
 | POST | `/` | Create a draft | `warehouse:transfer:write` | 201 | 400, 401, 403, 409, 422 | planned |
 | PUT | `/:slug` | Edit a draft | `warehouse:transfer:write` | 200 | 400, 401, 403, 404, 409, 422 | planned |
 | POST | `/:slug/submit` | Submit a draft; it becomes a packing list | `warehouse:transfer:write` | 200 | 401, 403, 404, 409 | planned |
-| POST | `/:slug/request-send` | Submit the prepared quantities for the send approval | `warehouse:transfer:prepare` | 200 | 400, 401, 403, 404, 409 | planned |
+| POST | `/:slug/request-send` | Submit the prepared quantities for the send approval. Optional `items` with the prepared quantities: the save and the submit run in one transaction ("Simpan dan Ajukan") | `warehouse:transfer:prepare` | 200 | 400, 401, 403, 404, 409, 422 | planned |
 | POST | `/:slug/approve` | Approve the prepared quantities | `warehouse:transfer:approve-send` | 200 | 401, 403, 404, 409 | planned |
 | POST | `/:slug/reject` | Reject the prepared quantities with a reason | `warehouse:transfer:approve-send` | 200 | 401, 403, 404, 409, 422 | planned |
 | POST | `/:slug/cancel` | Cancel before send, with a reason | `warehouse:transfer:write` | 200 | 401, 403, 404, 409, 422 | planned |
@@ -49,7 +49,7 @@ renames an existing Warehouse with one of them.
 
 | Param | Values | Default |
 |---|---|---|
-| `page`, `take` | page ≥ 1; take 1–100 | 1, 20 |
+| `page`, `take` | page ≥ 1; take 1–500 (user, 2026-11-21) | 1, 20 |
 | `status_group` | `draft` (`DRAFT`), `preparing` (`PACKING_LIST`, `PREPARED`), `pending_approval` (`PENDING_SEND_APPROVAL`), `ready_to_send` (`READY_TO_SEND`), `in_transit` (`IN_TRANSIT`), `completed` (`COMPLETED`), `cancelled` (`CANCELLED`) | all |
 | `search` | document number | empty |
 | `entity_type` | `RM`, `FG` | all |

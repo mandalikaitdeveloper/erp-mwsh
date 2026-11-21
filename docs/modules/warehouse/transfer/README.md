@@ -188,7 +188,7 @@ difference only.
 | BR18 | A transfer is complete when every line has an open difference of 0. A complete or cancelled transfer accepts no action except read and print. | user R2-Q3; S13 | service | planned |
 | BR19 | In-transit stock is not available stock of the source or the destination Warehouse. It counts in the item total of the stock screens, at the location "Dalam Perjalanan". | Microsoft Learn "Transfer orders"; SAP two-step; user 2026-11-21 | system Warehouse, `postStockEntries` | planned |
 | BR20 | Permission keys gate each action. No row scope per Warehouse applies. | user Q5 | route | planned |
-| BR21 | Both approval switches are on at the first deploy. A change of a switch needs `system:settings:manage` and a reason, records who and when, and applies to documents submitted or checked after the change. | user R3-Q1, review r1 F5; `schema.prisma:1438-1465`; ASSUMPTION A4 | service | planned |
+| BR21 | Both approval switches are on at the first deploy. A change of a switch needs `system:settings:manage` and a reason, records who and when, and applies to prepared quantities submitted for the send approval (request-send) and to receipt checks saved after the change. | user R3-Q1, review r1 F5; `schema.prisma:1438-1465`; ASSUMPTION A4 | service | planned |
 | BR22 | Each printout exists from its step: packing list after the draft is submitted, surat jalan after send, bukti penerimaan per accepted receipt, berita acara selisih when a line has a difference or a return or loss outcome. | user R3-Q4, R4-Q3, review r1 F10 | service, print | planned |
 | BR23 | The same request sent twice has one effect. | S11; `apps/api/src/lib/idempotency.ts:7-13` | service | planned |
 | BR24 | Stock in transit counts as stock in the Forecast and the RM Recommendation. | user DQ1 | system Warehouse ([ADR 0009](../../../architecture/0009-in-transit-warehouse.md)) | planned |
@@ -213,10 +213,10 @@ STANDARD) holds 0. Transfer T1 asks 40.
 | AC8 | BR6 | Given the send switch on and T1 prepared 35 by U4, who submits it, when U2 with the approve-send key approves, then T1 is ready to send; A stays 100 | `/warehouse/transfer/$slug` | test |
 | AC9 | BR6 | Given the send switch on and T1 prepared and submitted by U4, when U4 (who also has the approve-send key) approves, then 409 `STOCK_TRANSFER_ACTOR_INVALID` with "Penyiap barang tidak dapat menyetujui persiapannya sendiri" | `/warehouse/transfer/$slug` | test |
 | AC10 | BR7 | Given T1 as draft, when U1 submits it, then T1 is a packing list at once. Given the send switch off and T1 prepared 35, when U4 submits the prepared quantities, then T1 is ready to send at once | `/warehouse/transfer/$slug` | test |
-| AC11 | BR8 | Given T1 prepared 35 and submitted, when the approver rejects with a reason, then T1 returns to the prepare step with the reason; the staff changes the quantity to 30 and submits again; the lines and the requested quantity 40 are unchanged | `/warehouse/transfer/$slug` | test |
+| AC11 | BR8 | Given T1 prepared 35 and submitted, when the approver rejects with a reason, then T1 returns to the prepare step with the reason; the staff changes the quantity to 30 and submits again; the lines and the requested quantity 40 are unchanged | `/warehouse/transfer/$slug`, `/warehouse/transfer/$slug/prepare` | test |
 | AC12 | BR9 | Given T1 packing list qty 40, when the staff enters prepared 35, then it is saved; when the staff enters 41, then 400 | `/warehouse/transfer/$slug/prepare` | test |
 | AC13 | BR10 | Given T1 prepared 35 and ready to send, when the staff sends, then A is 65, in transit is 35, and B is 0 | `/warehouse/transfer/$slug` | test |
-| AC14 | BR10 | Given every line prepared 0, when the staff submits the prepared quantities, then 400 and no status or stock changes | `/warehouse/transfer/$slug/prepare` | test |
+| AC14 | BR10 | Given every line prepared 0, when the staff uses "Simpan dan Ajukan" (or submits saved quantities of 0), then 400 and no status, quantity, version, event, or stock changes | `/warehouse/transfer/$slug/prepare` | test |
 | AC15 | BR11 | Given T1 prepared 35 and ready to send, and A fell to 30 through another document, when the staff sends, then 400 `STOCK_INSUFFICIENT`; A stays 30 | `/warehouse/transfer/$slug` | test |
 | AC16 | BR12 | Given T1 sent 35, when the receiver enters 30, then the check is saved with difference 5; when the receiver enters 36, then 400 | `/warehouse/transfer/$slug/receive` | test |
 | AC17 | BR13, BR14 | Given the receive switch on and a check of 30 by U3, when U4 with the approve-receive key approves, then B is 30 and in transit is 5 | `/warehouse/transfer/$slug` | test |
@@ -229,7 +229,7 @@ STANDARD) holds 0. Transfer T1 asks 40.
 | AC24 | BR18 | Given AC22 done, then T1 is complete, and 35 = 32 received + 2 returned + 1 lost; a new receipt on T1 is refused with 409 | `/warehouse/transfer/$slug` | test |
 | AC25 | BR19 | Given T1 sent 35 and nothing received, when a user opens the stock of A and of B, then A shows 65 and B shows 0; a manual adjust or a new transfer cannot take the 35 from A or from B | `/inventory/rm/stock`, `/warehouse/transfer/$slug` | test, QA black box |
 | AC26 | BR20 | Given a token without `warehouse:transfer:write`, when it creates a draft, then 403; without a token, then 401 | - | test |
-| AC27 | BR21 | Given the send switch on and T2 waiting for approval, when the administrator turns the switch off, then T2 still needs its approval, and a transfer submitted after the change needs none; the history shows the actor and the time | `/system-settings` | test |
+| AC27 | BR21 | Given the send switch on and T2 waiting for the send approval, when the administrator turns the switch off, then T2 still needs its approval; a transfer whose prepared quantities are submitted after the change needs none, also when its draft was submitted before; the history shows the actor and the time | `/system-settings` | test |
 | AC28 | BR21 | Given a token without `system:settings:manage`, when it changes a switch, then 403 | `/system-settings` | test |
 | AC29 | BR22 | Given T1 as packing list, when the user prints, then the packing list shows qty 40; the surat jalan is not offered before send | `/warehouse/transfer/$slug` | QA black box |
 | AC30 | BR22 | Given the receipt of 30 from 35, when the user prints, then the bukti penerimaan shows sent 35, received 30, difference 5, and the berita acara selisih is offered | `/warehouse/transfer/$slug` | QA black box |
@@ -402,6 +402,8 @@ QA scope: report needed: black box AC1–AC40, white box BR1–BR27.
   AC13–AC15, AC38, AB5, AB8 changed. This replaces the draft actor rule of review r1 F6 and r2 F3
   for the send approval. The author reads "prepared" as saving prepared quantities or submitting
   them (ASSUMPTION A15).
+- Revision (user, 2026-11-21): the page size of the list of transfers is 1–500 (`take`); the
+  lines per document stay 1–100 (A1).
 - ASSUMPTION A15: the actor who submits prepared quantities for the approval counts as a
   preparer under BR6.
 - ASSUMPTION A14: while a receipt check waits for its approval, no other check can be saved for
@@ -412,9 +414,10 @@ QA scope: report needed: black box AC1–AC40, white box BR1–BR27.
   (`apps/api/src/lib/stock-ledger.ts:120-129`).
 - ASSUMPTION A3: document number → one number per transfer, format `TRF-YYYYMM-00001`, with the
   Jakarta month.
-- ASSUMPTION A4: switch change → applies to documents submitted or checked after the change; a
+- ASSUMPTION A4: switch change → applies to request-send and to receipt checks after the change; a
   document that waits for an approval still needs it.
-- ASSUMPTION A5: rejected draft → returns to draft with a reason; a rejected receipt check is
+- ASSUMPTION A5: (first clause superseded by BR8 on 2026-11-21: rejected prepared quantities return to
+  the prepare step) rejected draft → returns to draft with a reason; a rejected receipt check is
   entered again.
 - ASSUMPTION A6: reservation → none. The stock is checked at send only.
 - ASSUMPTION A7: receive approval → the destination stock rises at the approval when the switch
@@ -439,6 +442,6 @@ DESIGN review closed `APPROVED` at `b81105d39` (round 4). No open question for `
 
 ## Open questions
 
-- None. Open items are the ASSUMPTION rows A1–A12 and A14 in Clarifications. BR24–BR27 and the
-  changes of BR5, BR6, BR13, BR17, BR21, and BR22 came from user answers after Ready; the start
-  bundle confirms them.
+- None. Open items are the ASSUMPTION rows A1–A12, A14, and A15 in Clarifications. BR24–BR27
+  and the changes of BR5–BR8, BR13, BR17, BR21, and BR22 came from user answers after Ready; the
+  start bundle confirms them.

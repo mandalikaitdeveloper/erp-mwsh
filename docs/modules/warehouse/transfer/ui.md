@@ -130,7 +130,7 @@ Selisih: barang | Jenis | Jumlah | Alasan | Status | Aksi @table
 |---|---|---|---|---|
 | Header and key facts | `document_number`, `status`, Warehouses, `entity_type`, maker, step actors and times | read → `GET /api/app/warehouse/transfer/:slug` | any transfer key | AC13 |
 | Barang table | item, `stock_condition`, `requested_qty`, `prepared_qty`, `sent_qty`, `received_qty`, `returned_qty`, `lost_qty`, open difference, waiting quantity | – | any transfer key | AC13, AC24 |
-| Ubah (draft) | – | → `/warehouse/transfer/$slug/edit` | `warehouse:transfer:write` | AC11 |
+| Ubah (draft) | – | → `/warehouse/transfer/$slug/edit` | `warehouse:transfer:write` | AC1–AC3, AC26 |
 | Ajukan (draft) | – | `POST …/:slug/submit` | `warehouse:transfer:write` | AC10 |
 | Setujui, Tolak (waiting for the send approval) | prepared quantities, preparer, reject reason | `POST …/:slug/approve`, `POST …/:slug/reject` | `warehouse:transfer:approve-send` | AC8, AC9, AC11, AC38 |
 | Batalkan (before send) | cancel reason | `POST …/:slug/cancel` | `warehouse:transfer:write` | AC6, AC7 |
@@ -163,7 +163,8 @@ Batal @muted | Simpan Persiapan @muted | Simpan dan Ajukan @primary
 |---|---|---|---|---|
 | Line table | item, `stock_condition`, `requested_qty`, input `prepared_qty` | read → `GET …/:slug` | `warehouse:transfer:prepare` | AC12 |
 | Simpan Persiapan | – | `POST …/:slug/prepare` | `warehouse:transfer:prepare` | AC12 |
-| Simpan dan Ajukan (prepare page) | – | save, then `POST …/:slug/request-send` | `warehouse:transfer:prepare` | AC8, AC10, AC14 |
+| Alert (after a reject) | reject reason, approver, time | read → `GET …/:slug` | `warehouse:transfer:prepare` | AC11 |
+| Simpan dan Ajukan (prepare page) | – | `POST …/:slug/request-send` with the prepared quantities (one transaction) | `warehouse:transfer:prepare` | AC8, AC10, AC14 |
 
 ### Receive `/warehouse/transfer/$slug/receive`
 

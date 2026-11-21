@@ -34,7 +34,7 @@ the draft are not preparers.
 | create, edit (DRAFT) | `warehouse:transfer:write` | BR1–BR4; both Warehouses locked `FOR SHARE` in sorted id order, then checked: not trashed, `STANDARD`, the type of the entity; edit needs `expected_version` | event row; activity log | planned |
 | DRAFT → PACKING_LIST | `warehouse:transfer:write` | at least one line | event row; activity log | planned |
 | PACKING_LIST or PREPARED → PREPARED | `warehouse:transfer:prepare` | 0 ≤ prepared ≤ requested per line (BR9) | event row; activity log | planned |
-| PREPARED → PENDING_SEND_APPROVAL or READY_TO_SEND | `warehouse:transfer:prepare` | prepared total > 0 (BR10); shared policy lock, then the send switch is read once and stored on the transfer (BR7, BR21) | event row; activity log | planned |
+| PACKING_LIST or PREPARED → PENDING_SEND_APPROVAL or READY_TO_SEND (request-send) | `warehouse:transfer:prepare` | with `items`: the prepare guard first (BR9), in the same transaction; then prepared total > 0 (BR10); shared policy lock, then the send switch is read once and stored on the transfer (BR7, BR21). A refused request changes nothing | event row; activity log | planned |
 | PENDING_SEND_APPROVAL → READY_TO_SEND | `warehouse:transfer:approve-send` | the actor is not a preparer (BR6); a system position does not pass | event row; activity log | planned |
 | PENDING_SEND_APPROVAL → PREPARED | `warehouse:transfer:approve-send` | reason required; the same actor rule | event row; activity log | planned |
 | READY_TO_SEND → IN_TRANSIT | `warehouse:transfer:send` | both Warehouses not trashed, `STANDARD`, with the type of the entity; source stock covers each line (BR10, BR11) | one posting: source −qty, system Warehouse +qty; `sent_qty` set; event row; activity log | planned |
