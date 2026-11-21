@@ -232,3 +232,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L202 | 2026-11-20 | process | Before moving static registry keys to data, grep every helper import and key parser, and name each in the design. | registry, static, data, catalog, isValidPermissionKey, parser, regex, design | active |
 | L203 | 2026-11-20 | backend | Give every new list read a hard take and fixed order; an argued bound is no cap (S22, D10). | take, S22, D10, API4, list, cap, bounded, quadratic | active |
 | L204 | 2026-11-20 | backend | Call mockClear right after spyOn before you count calls; another test file may keep that spy alive. | spyOn, mockClear, logger, warn, serial, flaky, isolation | active |
+| L205 | 2026-11-21 | tooling | Give each worktree its own API port, Vite port, databases, and Redis indexes; never queue browser QA behind another. | port, proxy, vite, worktree, browser, QA, parallel, redis, database | active |

@@ -204,3 +204,4 @@ Filled by `github-tracking` after the approval.
 | 2026-11-21 | self-review QA | T21 | claude:claude-opus-5-5 | pass: every AC of the README QA scope has a BB row, every BR has a WB row, every finding has a status, no secret in the evidence | docs/qa/2026-11-20-sso-multi-app.md at a66c4e2cf |
 | 2026-11-21 | review-QA final | r1 | codex:gpt-6-luna high | REVISE @a66c4e2cf, 1 medium (ledger self-review rows) | docs/reviews/2026-11-20-sso-multi-app-qa-final-r1.md |
 | 2026-11-21 | review-QA final | r2 | codex:gpt-6-luna high | APPROVED @d4b6c649a, 0 open | docs/reviews/2026-11-20-sso-multi-app-qa-final-r2.md |
+| 2026-11-21 | lesson | user correction | claude:claude-opus-5-5 | L205: give each worktree its own API port, Vite port, databases, and Redis indexes; follow-up issue #389 (milestone #26) makes the Vite proxy target configurable | docs/lessons/L205-worktree-own-ports.md |
