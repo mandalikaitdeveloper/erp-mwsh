@@ -1,0 +1,401 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import app from "../../../app.js";
+import prisma from "../../../config/prisma.js";
+import { encryptAccess } from "../../../lib/paseto.js";
+import { ResponsePurchaseTrackingArrivalSchema } from "../../../modules/application/purchase/tracking/tracking.schema.js";
+import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
+import { TEST_STAFF_ID } from "../../setup.js";
+import { jakartaDate } from "../../qc/incoming/incoming.fixture.js";
+import { cleanupTracking, day, seedShipment, seedTrackingPo, trackingActor, type TrackingPoFixture } from "./tracking.fixture.js";
+
+// bun test --serial src/test/purchase/tracking/tracking.arrival.test.ts
+// Tandai Tiba (receipt flow T4): AC1–AC3, AC6, AC14, AC18, AB1, AB2, T08 idempotency, 401 and 403.
+// The QC cancel race (T07) and the old create path (AB5) live in src/test/qc/incoming/incoming.arrival.test.ts.
+const BASE = "/api/app/purchase/tracking";
+const P = PERMISSIONS.purchase;
+const QC_WAREHOUSE_PREFIX = "trk-arr-wh-";
+const ARRIVER = trackingActor([P.trackingRead, P.trackingWrite, P.localRead, P.localReceive, PERMISSIONS.qc.incomingCreate], "arriver");
+const OTHER_ARRIVER = trackingActor([P.trackingRead, P.trackingWrite, P.localRead, P.localReceive, PERMISSIONS.qc.incomingCreate], "other-arriver");
+
+const tokens = { arriver: "", noWrite: "", noReceive: "", noQcCreate: "", noCategory: "", none: "" };
+const token = (perms: string[]) => encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms, is_system: false, email: "staff@test.local" });
+
+beforeAll(async () => {
+    tokens.arriver = await token([P.trackingRead, P.trackingWrite, P.localRead, P.localReceive, PERMISSIONS.qc.incomingCreate]);
+    tokens.noWrite = await token([P.trackingRead, P.localRead, P.localReceive, PERMISSIONS.qc.incomingCreate]);
+    tokens.noReceive = await token([P.trackingRead, P.trackingWrite, P.localRead, PERMISSIONS.qc.incomingCreate]);
+    tokens.noQcCreate = await token([P.trackingRead, P.trackingWrite, P.localRead, P.localReceive]);
+    tokens.noCategory = await token([P.trackingRead, P.trackingWrite, PERMISSIONS.qc.incomingCreate]);
+    tokens.none = await token([]);
+});
+
+const cleanup = async () => {
+    await cleanupTracking();
+    await prisma.warehouse.deleteMany({ where: { slug: { startsWith: QC_WAREHOUSE_PREFIX } } });
+};
+beforeEach(cleanup);
+afterEach(cleanup);
+
+const key = (): string => crypto.randomUUID();
+
+const seedQcWarehouse = async (over: { stock_role?: "QC_INCOMING" | "STANDARD" } = {}): Promise<string> => {
+    const tag = crypto.randomUUID().slice(0, 8);
+    const warehouse = await prisma.warehouse.create({
+        data: {
+            slug: `${QC_WAREHOUSE_PREFIX}${tag}`,
+            name: `QC Arrival ${tag}`,
+            type: ["RAW_MATERIAL"],
+            stock_role: over.stock_role ?? "QC_INCOMING",
+            updated_by: "arrival-fixture@test.local",
+        },
+        select: { slug: true },
+    });
+    return warehouse.slug;
+};
+
+const arrivalBody = (warehouseSlug: string, over: Record<string, unknown> = {}) => ({
+    idempotency_key: key(),
+    expected_revision: 1,
+    arrived_on: jakartaDate(),
+    qc_warehouse_slug: warehouseSlug,
+    sj_number: "SJ-ARR-001",
+    sj_date: jakartaDate(),
+    ...over,
+});
+
+const arrivalPath = (po: TrackingPoFixture, shipmentSlug: string) => `${BASE}/${po.po_slug}/shipments/${shipmentSlug}/arrival`;
+const postArrival = (bearer: string, po: TrackingPoFixture, shipmentSlug: string, payload: Record<string, unknown>) =>
+    app.request(arrivalPath(po, shipmentSlug), {
+        method: "POST",
+        headers: { Authorization: `Bearer ${bearer}`, "content-type": "application/json" },
+        body: JSON.stringify(payload),
+    });
+const body = async <T>(response: Response): Promise<T> => (await response.json() as { data: T }).data;
+const errorBody = async (response: Response) => await response.json() as { success: boolean; code?: string; message?: string };
+
+const incomingsOf = (po: TrackingPoFixture) => prisma.qCIncoming.findMany({ where: { po_id: po.po_id }, include: { items: true } });
+const activityCount = (needle: string) => prisma.loggingActivity.count({ where: { description: { contains: needle } } });
+const shippedOnly = (po: TrackingPoFixture, qty: number) =>
+    seedShipment(po, { reference: "SJ-SUP-01", shipped_on: day("2026-11-10"), items: [{ index: 0, qty }] });
+
+describe("AC1 and AC2: the arrival creates one QC incoming from the shipment", () => {
+    test("creates the incoming with SJ qty = shipment quantity, no destination, COUNT rule, and sets arrived_on", async () => {
+        const po = await seedTrackingPo({ quantities: [1000] });
+        const shipment = await shippedOnly(po, 600);
+        const warehouse = await seedQcWarehouse();
+
+        const { arrival, replayed } = await trackingService.arriveShipment(
+            po.po_slug, shipment.slug, arrivalBody(warehouse, { arrived_on: "2026-11-12", sj_number: " SJ-01 ", notes: "Pintu 3" }), ARRIVER,
+        );
+
+        expect(replayed).toBe(false);
+        expect(ResponsePurchaseTrackingArrivalSchema.safeParse(arrival).success).toBe(true);
+        expect(arrival.slug).toBe(shipment.slug);
+        expect(arrival.revision).toBe(2);
+        expect(arrival.arrived_on.toISOString().slice(0, 10)).toBe("2026-11-12");
+        expect(arrival.shipped_on.toISOString().slice(0, 10)).toBe("2026-11-10");
+        expect(arrival.qc_incoming.status).toBe("AWAITING_RECEIPT");
+        const [incoming] = await incomingsOf(po);
+        expect(incoming).toMatchObject({
+            slug: arrival.qc_incoming.slug,
+            incoming_number: arrival.qc_incoming.code,
+            tracking_shipment_id: shipment.id,
+            destination_warehouse_id: null,
+            destination_kind: null,
+            coverage_rule: "COUNT",
+            sj_number: "SJ-01",
+            notes: "Pintu 3",
+            status: "AWAITING_RECEIPT",
+        });
+        expect(incoming!.items).toHaveLength(1);
+        expect(Number(incoming!.items[0]!.sj_qty)).toBe(600);
+        expect(Number(incoming!.items[0]!.allocated_qty)).toBe(600);
+        const stored = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } });
+        expect(stored.arrived_on?.toISOString().slice(0, 10)).toBe("2026-11-12");
+        expect(stored.revision).toBe(2);
+    });
+
+    test("writes the tracking change row (UPDATE of the shipment) and the QC audit event with the shipment reference", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const shipment = await shippedOnly(po, 40);
+        const warehouse = await seedQcWarehouse();
+
+        const { arrival } = await trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody(warehouse), ARRIVER);
+
+        const change = await prisma.purchaseTrackingChange.findFirstOrThrow({ where: { po_id: po.po_id, target_id: shipment.id } });
+        expect(change).toMatchObject({ target: "SHIPMENT", operation: "UPDATE", actor_id: ARRIVER.id });
+        expect(change.before).toMatchObject({ arrived_on: null, revision: 1 });
+        expect(change.after).toMatchObject({ shipment_slug: shipment.slug, revision: 2, qc_incoming_slug: arrival.qc_incoming.slug });
+        const events = await prisma.qCAuditEvent.findMany({ where: { incoming: { slug: arrival.qc_incoming.slug } } });
+        expect(events.map((event) => event.event_type)).toEqual(["INCOMING_CREATED"]);
+        expect(events[0]!.payload).toMatchObject({ shipment_slug: shipment.slug });
+    });
+
+    test("route answers 201 with the shipment and the incoming, and writes one activity log row", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const shipment = await shippedOnly(po, 40);
+        const warehouse = await seedQcWarehouse();
+
+        const response = await postArrival(tokens.arriver, po, shipment.slug, arrivalBody(warehouse));
+
+        expect(response.status).toBe(201);
+        const data = await body<unknown>(response);
+        expect(ResponsePurchaseTrackingArrivalSchema.safeParse(data).success).toBe(true);
+        expect(await activityCount(shipment.slug)).toBe(1);
+    });
+});
+
+describe("AC3: a QC warehouse is required and must be QC_INCOMING", () => {
+    test("route refuses a body without qc_warehouse_slug with 422 and creates no incoming", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const shipment = await shippedOnly(po, 40);
+        const { qc_warehouse_slug: _omit, ...withoutWarehouse } = arrivalBody("x");
+
+        const response = await postArrival(tokens.arriver, po, shipment.slug, withoutWarehouse);
+
+        expect(response.status).toBe(422);
+        expect(await incomingsOf(po)).toHaveLength(0);
+    });
+
+    test("refuses a warehouse that is not QC_INCOMING with 422 and changes nothing", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const shipment = await shippedOnly(po, 40);
+        const standard = await seedQcWarehouse({ stock_role: "STANDARD" });
+
+        await expect(trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody(standard), ARRIVER)).rejects.toMatchObject({ statusCode: 422 });
+
+        expect(await incomingsOf(po)).toHaveLength(0);
+        const stored = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } });
+        expect(stored.arrived_on).toBeNull();
+        expect(stored.revision).toBe(1);
+    });
+
+    test("404 for an unknown QC warehouse slug", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const shipment = await shippedOnly(po, 40);
+
+        await expect(trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody("no-such-warehouse"), ARRIVER)).rejects.toMatchObject({ statusCode: 404 });
+    });
+});
+
+describe("AC6: the arrival room caps the quantity (no clamping)", () => {
+    test("refuses 500 with 422 when 600 is already in an active arrival, accepts 400", async () => {
+        const po = await seedTrackingPo({ quantities: [1000] });
+        const first = await shippedOnly(po, 600);
+        const tooMuch = await shippedOnly(po, 500);
+        const fits = await shippedOnly(po, 400);
+        const warehouse = await seedQcWarehouse();
+        await trackingService.arriveShipment(po.po_slug, first.slug, arrivalBody(warehouse), ARRIVER);
+
+        await expect(trackingService.arriveShipment(po.po_slug, tooMuch.slug, arrivalBody(warehouse), ARRIVER)).rejects.toMatchObject({ statusCode: 422 });
+        const stored = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: tooMuch.id } });
+        expect(stored.arrived_on).toBeNull();
+        expect(await prisma.qCIncoming.count({ where: { tracking_shipment_id: tooMuch.id } })).toBe(0);
+
+        const { arrival } = await trackingService.arriveShipment(po.po_slug, fits.slug, arrivalBody(warehouse), ARRIVER);
+        expect(arrival.qc_incoming.status).toBe("AWAITING_RECEIPT");
+        const incoming = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: arrival.qc_incoming.slug }, include: { items: true } });
+        expect(Number(incoming.items[0]!.allocated_qty)).toBe(400);
+    });
+});
+
+describe("AC14 and AB1: one arrival per shipment", () => {
+    test("a second arrival of the same shipment answers 409 and keeps one incoming", async () => {
+        const po = await seedTrackingPo({ quantities: [1000] });
+        const shipment = await shippedOnly(po, 100);
+        const warehouse = await seedQcWarehouse();
+        await trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody(warehouse), ARRIVER);
+
+        const second = await postArrival(tokens.arriver, po, shipment.slug, arrivalBody(warehouse, { expected_revision: 2 }));
+
+        expect(second.status).toBe(409);
+        expect(await incomingsOf(po)).toHaveLength(1);
+    });
+
+    test("a stale expected_revision answers 409 STALE_VERSION and changes nothing", async () => {
+        const po = await seedTrackingPo({ quantities: [1000] });
+        const shipment = await shippedOnly(po, 100);
+        const warehouse = await seedQcWarehouse();
+
+        await expect(trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody(warehouse, { expected_revision: 7 }), ARRIVER))
+            .rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
+
+        expect(await incomingsOf(po)).toHaveLength(0);
+    });
+
+    test("AB1: ten parallel arrivals of one shipment with different keys create one incoming", async () => {
+        const po = await seedTrackingPo({ quantities: [1000] });
+        const shipment = await shippedOnly(po, 100);
+        const warehouse = await seedQcWarehouse();
+
+        const results = await Promise.allSettled(Array.from({ length: 10 }, () =>
+            trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody(warehouse), ARRIVER)));
+
+        expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        for (const result of results) if (result.status === "rejected") expect(result.reason).toMatchObject({ statusCode: 409 });
+        expect(await incomingsOf(po)).toHaveLength(1);
+    });
+});
+
+describe("AC18: an arrival without a ship date sets it (BR13)", () => {
+    test("shipped_on takes the arrival date and Dikirim counts the shipment", async () => {
+        const po = await seedTrackingPo({ quantities: [1000] });
+        const shipment = await seedShipment(po, { reference: "SJ-03", items: [{ index: 0, qty: 250 }] });
+        const warehouse = await seedQcWarehouse();
+
+        const { arrival } = await trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody(warehouse, { arrived_on: "2026-11-21" }), ARRIVER);
+
+        expect(arrival.shipped_on.toISOString().slice(0, 10)).toBe("2026-11-21");
+        const stored = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } });
+        expect(stored.shipped_on?.toISOString().slice(0, 10)).toBe("2026-11-21");
+        const audit = await prisma.qCAuditEvent.findFirstOrThrow({ where: { incoming: { slug: arrival.qc_incoming.slug } } });
+        expect(audit.payload).toMatchObject({ shipped_on_set: "2026-11-21" });
+    });
+
+    test("an existing ship date stays and an arrival before it answers 422", async () => {
+        const po = await seedTrackingPo({ quantities: [1000] });
+        const shipment = await shippedOnly(po, 100);
+        const warehouse = await seedQcWarehouse();
+
+        await expect(trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody(warehouse, { arrived_on: "2026-11-01" }), ARRIVER))
+            .rejects.toMatchObject({ statusCode: 422 });
+
+        expect(await incomingsOf(po)).toHaveLength(0);
+    });
+});
+
+describe("AB2: parallel arrivals never pass the cap", () => {
+    test("two shipments of 400 against a room of 400: one succeeds, one is refused with 422", async () => {
+        const po = await seedTrackingPo({ quantities: [400] });
+        const a = await shippedOnly(po, 400);
+        const b = await shippedOnly(po, 400);
+        const warehouse = await seedQcWarehouse();
+
+        const results = await Promise.allSettled([a, b].map((shipment) =>
+            trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody(warehouse), ARRIVER)));
+
+        expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        for (const result of results) if (result.status === "rejected") expect(result.reason).toMatchObject({ statusCode: 422 });
+        const incomings = await incomingsOf(po);
+        expect(incomings).toHaveLength(1);
+        expect(Number(incomings[0]!.items[0]!.allocated_qty)).toBe(400);
+    });
+});
+
+describe("T08: idempotency of the arrival", () => {
+    test("the same key and payload replays the first response with replayed: true and writes no second incoming", async () => {
+        const po = await seedTrackingPo({ quantities: [1000] });
+        const shipment = await shippedOnly(po, 100);
+        const warehouse = await seedQcWarehouse();
+        const payload = arrivalBody(warehouse);
+
+        const first = await trackingService.arriveShipment(po.po_slug, shipment.slug, payload, ARRIVER);
+        const replay = await trackingService.arriveShipment(po.po_slug, shipment.slug, payload, ARRIVER);
+
+        expect(first.replayed).toBe(false);
+        expect(replay.replayed).toBe(true);
+        expect(replay.arrival.qc_incoming.slug).toBe(first.arrival.qc_incoming.slug);
+        expect(replay.arrival.revision).toBe(first.arrival.revision);
+        expect(await incomingsOf(po)).toHaveLength(1);
+    });
+
+    test("route answers 201 first, then 200 with replayed: true and one activity log row", async () => {
+        const po = await seedTrackingPo({ quantities: [1000] });
+        const shipment = await shippedOnly(po, 100);
+        const warehouse = await seedQcWarehouse();
+        const payload = arrivalBody(warehouse);
+
+        const first = await postArrival(tokens.arriver, po, shipment.slug, payload);
+        const replay = await postArrival(tokens.arriver, po, shipment.slug, payload);
+
+        expect(first.status).toBe(201);
+        expect(replay.status).toBe(200);
+        expect((await body<{ replayed?: boolean }>(replay)).replayed).toBe(true);
+        expect(await activityCount(shipment.slug)).toBe(1);
+    });
+
+    test("the same key with another payload answers 409 IDEMPOTENCY_CONFLICT", async () => {
+        const po = await seedTrackingPo({ quantities: [1000] });
+        const shipment = await shippedOnly(po, 100);
+        const warehouse = await seedQcWarehouse();
+        const payload = arrivalBody(warehouse);
+        await trackingService.arriveShipment(po.po_slug, shipment.slug, payload, ARRIVER);
+
+        await expect(trackingService.arriveShipment(po.po_slug, shipment.slug, { ...payload, sj_number: "SJ-OTHER" }, ARRIVER))
+            .rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+    });
+
+    test("the same key sent in parallel creates one incoming and one replay", async () => {
+        const po = await seedTrackingPo({ quantities: [1000] });
+        const shipment = await shippedOnly(po, 100);
+        const warehouse = await seedQcWarehouse();
+        const payload = arrivalBody(warehouse);
+
+        const results = await Promise.all(Array.from({ length: 5 }, () => trackingService.arriveShipment(po.po_slug, shipment.slug, payload, ARRIVER)));
+
+        expect(results.filter((result) => !result.replayed)).toHaveLength(1);
+        expect(new Set(results.map((result) => result.arrival.qc_incoming.slug)).size).toBe(1);
+        expect(await incomingsOf(po)).toHaveLength(1);
+    });
+
+    test("the same key from another actor is not a replay", async () => {
+        const po = await seedTrackingPo({ quantities: [1000] });
+        const one = await shippedOnly(po, 100);
+        const two = await shippedOnly(po, 100);
+        const warehouse = await seedQcWarehouse();
+        const payload = arrivalBody(warehouse);
+        await trackingService.arriveShipment(po.po_slug, one.slug, payload, ARRIVER);
+
+        // The other actor uses the first key on a second shipment: a new arrival, not the first response.
+        const other = await trackingService.arriveShipment(po.po_slug, two.slug, payload, OTHER_ARRIVER);
+
+        expect(other.replayed).toBe(false);
+        expect(other.arrival.slug).toBe(two.slug);
+        expect(await incomingsOf(po)).toHaveLength(2);
+    });
+});
+
+describe("401 and 403", () => {
+    const setup = async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const shipment = await shippedOnly(po, 40);
+        const warehouse = await seedQcWarehouse();
+        return { po, shipment, payload: arrivalBody(warehouse) };
+    };
+
+    test("401 without a token", async () => {
+        const { po, shipment, payload } = await setup();
+
+        const response = await app.request(arrivalPath(po, shipment.slug), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+
+        expect(response.status).toBe(401);
+        expect(await incomingsOf(po)).toHaveLength(0);
+    });
+
+    test.each([
+        ["tracking write key", "noWrite"],
+        ["PO category receive key", "noReceive"],
+        ["qc:incoming:create", "noQcCreate"],
+        ["PO category read key", "noCategory"],
+        ["every key", "none"],
+    ] as const)("403 without the %s", async (_label, who) => {
+        const { po, shipment, payload } = await setup();
+
+        const response = await postArrival(tokens[who], po, shipment.slug, payload);
+
+        expect(response.status).toBe(403);
+        expect((await errorBody(response)).success).toBe(false);
+        expect(await incomingsOf(po)).toHaveLength(0);
+        const stored = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } });
+        expect(stored.arrived_on).toBeNull();
+    });
+
+    test("404 for a shipment outside the PO", async () => {
+        const { po, payload } = await setup();
+
+        const response = await postArrival(tokens.arriver, po, "trk-no-such-shipment", payload);
+
+        expect(response.status).toBe(404);
+    });
+});

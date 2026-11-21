@@ -1,4 +1,4 @@
-import { Prisma, type PurchaseOrderStatus, type QCDestinationKind, type QCIncomingStatus } from "@prisma/client";
+import { Prisma, type QCDestinationKind, type QCIncomingStatus } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError } from "../../../../lib/errors.js";
 import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
@@ -49,6 +49,16 @@ import {
     type QCIdempotency,
     type QCReplay,
 } from "../internal/qc.shared.js";
+import {
+    assertReceivablePo,
+    invalidQcWarehouse,
+    lockPurchaseOrder,
+    resolvePoItems,
+    lockArrivalShipment,
+    reopenArrivalShipment,
+    type LockedPo,
+    type ResolvedPoItem,
+} from "./internal/incoming-arrival.shared.js";
 import { ResponseQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "./incoming.schema.js";
 
 // QC Incoming aggregate: arrival, allocation of PO remaining quantity, receipt into QC HOLD,
@@ -122,7 +132,6 @@ export type ReceiveIncomingInput = {
 };
 
 const TX_OPTIONS = { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 30_000 } as const;
-const RECEIVABLE_PO_STATUSES: readonly PurchaseOrderStatus[] = ["ORDERED", "PARTIALLY_RECEIVED"];
 
 // ─── Response projection (list rows and detail) ──────────────────────────────
 // The list projection loads only the header and the lot balances of the summary. The detail adds the item
@@ -354,31 +363,8 @@ async function loadIncoming(client: QCClient, id: string): Promise<ResponseQCInc
 }
 
 // ─── Locks and resolution ────────────────────────────────────────────────────
-type LockedPo = {
-    id: string;
-    slug: string;
-    status: PurchaseOrderStatus;
-    version: number;
-    destination_warehouse_id: string | null;
-    source: "LOCAL" | "IMPORT";
-    is_fragrance: boolean;
-    supplier_deleted_at: Date | null;
-};
-
-async function lockPurchaseOrder(tx: QCClient, poId: string): Promise<LockedPo> {
-    const [row] = await tx.$queryRaw<LockedPo[]>`
-        SELECT po.id, po.slug, po.status, po.version, po.destination_warehouse_id,
-            supplier.source, supplier.is_fragrance, supplier.deleted_at AS supplier_deleted_at
-        FROM purchase_orders po
-        JOIN suppliers supplier ON supplier.id = po.supplier_id
-        WHERE po.id = ${poId}
-        FOR UPDATE OF po, supplier
-    `;
-    if (!row) throw qcNotFound("PO tidak ditemukan");
-    return row;
-}
-
-type LockedIncoming = { id: string; po_id: string; status: QCIncomingStatus; version: number; qc_warehouse_id: string; destination_warehouse_id: string; destination_kind: QCDestinationKind; sj_date: Date };
+// The PO lock, the receivable check, and the PO item lookup are shared with the Tracking arrival (./internal).
+type LockedIncoming = { id: string; po_id: string; status: QCIncomingStatus; version: number; qc_warehouse_id: string; destination_warehouse_id: string | null; destination_kind: QCDestinationKind | null; sj_date: Date };
 
 async function lockIncoming(tx: QCClient, id: string): Promise<LockedIncoming> {
     const [row] = await tx.$queryRaw<LockedIncoming[]>`
@@ -389,18 +375,11 @@ async function lockIncoming(tx: QCClient, id: string): Promise<LockedIncoming> {
     return row;
 }
 
-async function findIncomingIdentity(slug: string): Promise<{ id: string; po_id: string }> {
-    const identity = await prisma.qCIncoming.findUnique({ where: { slug }, select: { id: true, po_id: true } });
+async function findIncomingIdentity(slug: string): Promise<{ id: string; po_id: string; tracking_shipment_id: string | null }> {
+    const identity = await prisma.qCIncoming.findUnique({ where: { slug }, select: { id: true, po_id: true, tracking_shipment_id: true } });
     if (!identity) throw qcNotFound("Incoming QC tidak ditemukan");
     return identity;
 }
-
-function assertReceivablePo(po: LockedPo): void {
-    if (!RECEIVABLE_PO_STATUSES.includes(po.status)) throw stateInvalid("Status PO tidak dapat menerima kedatangan");
-    if (po.supplier_deleted_at !== null) throw stateInvalid("Supplier PO sudah tidak aktif");
-}
-
-const invalidQcWarehouse = () => new BadRequestError("Gudang penerimaan wajib gudang QC_INCOMING bertipe RAW_MATERIAL", "WAREHOUSE_STOCK_ROLE_INVALID");
 
 /** QC warehouse from the request and RM destination from the PO, both under the share lock. */
 async function resolveWarehouses(tx: QCClient, po: LockedPo, qcSlug: string, destinationSlug: string | undefined): Promise<{ qcId: string; destinationId: string; destinationKind: QCDestinationKind }> {
@@ -426,18 +405,6 @@ async function resolveWarehouses(tx: QCClient, po: LockedPo, qcSlug: string, des
         throw destinationMismatch("Gudang tujuan harus sama dengan gudang tujuan PO");
     }
     return { qcId: qcRow.id, destinationId: destination.id, destinationKind };
-}
-
-type ResolvedPoItem = { id: string; slug: string; rm_id: string; rm_uom_snapshot: string | null };
-
-async function resolvePoItems(tx: QCClient, poId: string, slugs: readonly string[]): Promise<ResolvedPoItem[]> {
-    const items = await tx.purchaseOrderItem.findMany({
-        where: { po_id: poId, slug: { in: [...slugs] } },
-        select: { id: true, slug: true, rm_id: true, rm_uom_snapshot: true, rm: { select: { deleted_at: true } } },
-    });
-    if (items.length !== new Set(slugs).size) throw qcNotFound("Item PO tidak ditemukan pada PO ini");
-    if (items.some((item) => item.rm.deleted_at !== null)) throw stateInvalid("Raw Material PO sudah tidak aktif");
-    return items.map(({ id, slug, rm_id, rm_uom_snapshot }) => ({ id, slug, rm_id, rm_uom_snapshot }));
 }
 
 /**
@@ -707,6 +674,8 @@ export const cancel = async (slug: string, data: CancelIncomingInput, actor: QCA
     return settleMutation(idempotency, { actor, action: "receive" }, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         const po = await lockPurchaseOrder(tx, identity.po_id);
         assertPurchaseCategory(actor, po, "receive");
+        // An arrival incoming locks its shipment between the PO and the incoming (plan N2).
+        const shipment = identity.tracking_shipment_id ? await lockArrivalShipment(tx, identity.tracking_shipment_id) : null;
         const incoming = await lockIncoming(tx, identity.id);
         const concurrent = await findQcReplay(tx, idempotency);
         if (concurrent?.incoming_id) return null;
@@ -714,18 +683,22 @@ export const cancel = async (slug: string, data: CancelIncomingInput, actor: QCA
             throw stateInvalid("Incoming yang sudah diterima atau dibatalkan tidak dapat dibatalkan; gunakan koreksi penerimaan");
         }
         if (incoming.version !== data.expected_version) throw staleVersion();
-        // Cancel releases the active allocation of PO remaining quantity.
+        // Cancel releases the active allocation of PO remaining quantity, and reopens the shipment of an arrival (D1).
         await tx.qCIncomingItem.updateMany({ where: { incoming_id: incoming.id }, data: { allocated_qty: 0 } });
+        const reopened = shipment ? await reopenArrivalShipment(tx, { incomingId: incoming.id, shipment, actorEmail: actor.email }) : null;
         await tx.qCIncoming.update({
             where: { id: incoming.id },
-            data: { status: "CANCELLED", cancel_reason: reason, cancelled_by: actor.email, cancelled_at: new Date(), version: { increment: 1 } },
+            data: {
+                status: "CANCELLED", cancel_reason: reason, cancelled_by: actor.email, cancelled_at: new Date(), version: { increment: 1 },
+                ...(shipment && { tracking_shipment_id: null }),
+            },
         });
         await writeAuditEvents(tx, [{
             event_type: "INCOMING_CANCELLED",
             owner: { incoming_id: incoming.id },
             actor,
             idempotency,
-            payload: { reason },
+            payload: { reason, ...(reopened ?? {}) },
         }]);
         return storeResult(tx, idempotency, incoming.id);
     }, TX_OPTIONS));

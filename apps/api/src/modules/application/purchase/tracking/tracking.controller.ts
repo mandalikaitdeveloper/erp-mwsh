@@ -10,6 +10,7 @@ import type {
     QueryPurchaseTrackingChangeDTO,
     QueryPurchaseTrackingDTO,
     QueryPurchaseTrackingShipmentDTO,
+    RequestPurchaseTrackingArrivalDTO,
     RequestPurchaseTrackingProductionDTO,
     RequestPurchaseTrackingShipmentCreateDTO,
     RequestPurchaseTrackingShipmentUpdateDTO,
@@ -62,6 +63,16 @@ export const createShipmentHandler = async (c: TrackingContext) => {
     if (replayed) return sendSuccess(c, shipment, 200);
     await logActivity(c, "CREATE", `Created tracking shipment ${shipment.slug} for PO ${poSlug}`);
     return sendSuccess(c, shipment, 201);
+};
+
+// Tandai Tiba: 201 on the first arrival, 200 with replayed: true on a replay of the same key (no second activity event).
+export const arriveShipmentHandler = async (c: TrackingContext) => {
+    const { poSlug, shipmentSlug } = getValidated<ParamPurchaseTrackingShipmentDTO>(c, "param");
+    const body = getValidated<RequestPurchaseTrackingArrivalDTO>(c, "json");
+    const { arrival, replayed } = await trackingService.arriveShipment(poSlug, shipmentSlug, body, c.get("user"));
+    if (replayed) return sendSuccess(c, arrival, 200);
+    await logActivity(c, "CREATE", `Marked tracking shipment ${arrival.slug} of PO ${poSlug} arrived, QC Incoming ${arrival.qc_incoming.code}`);
+    return sendSuccess(c, arrival, 201);
 };
 
 export const updateShipmentHandler = async (c: TrackingContext) => {
