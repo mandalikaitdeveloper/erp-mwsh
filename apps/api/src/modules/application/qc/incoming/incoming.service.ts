@@ -211,7 +211,7 @@ function mapIncomingSummary(row: IncomingListRow, coverageByItem: Map<string, Su
         received_on: row.received_on ? dateOnly(row.received_on) : null,
         qc_warehouse: row.qc_warehouse,
         destination_warehouse: row.destination_warehouse,
-        destination_kind: row.destination_kind,
+        destination_kind: row.destination_kind ?? undefined,
         receipt: row.receipt,
         notes: row.notes,
         cancel_reason: row.cancel_reason,

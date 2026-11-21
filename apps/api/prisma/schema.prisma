@@ -2603,8 +2603,9 @@ model QCIncoming {
   // One arrival per shipment; null for pre-release incomings.
   tracking_shipment_id     String?                @unique
   qc_warehouse_id          String                 @db.VarChar(255)
-  destination_warehouse_id String                 @db.VarChar(255)
-  destination_kind         QCDestinationKind      @default(RM)
+  // Null for a new arrival; the handover sets the destination.
+  destination_warehouse_id String?                @db.VarChar(255)
+  destination_kind         QCDestinationKind?
   // Phase B backfills LEGACY on existing rows before the default becomes COUNT.
   coverage_rule            QCIncomingCoverageRule @default(COUNT)
   sj_number                String                 @db.VarChar(100)
@@ -2625,7 +2626,7 @@ model QCIncoming {
 
   po                    PurchaseOrder             @relation(fields: [po_id], references: [id], onDelete: Restrict)
   qc_warehouse          Warehouse                 @relation("QCIncomingQCWarehouse", fields: [qc_warehouse_id], references: [id], onDelete: Restrict)
-  destination_warehouse Warehouse                 @relation("QCIncomingDestinationWarehouse", fields: [destination_warehouse_id], references: [id], onDelete: Restrict)
+  destination_warehouse Warehouse?                @relation("QCIncomingDestinationWarehouse", fields: [destination_warehouse_id], references: [id], onDelete: Restrict)
   receipt               PurchaseReceipt?          @relation(fields: [receipt_id, po_id], references: [id, po_id], onDelete: Restrict, map: "qc_incomings_receipt_po_id_fkey")
   tracking_shipment     PurchaseTrackingShipment? @relation(fields: [tracking_shipment_id, po_id], references: [id, po_id], onDelete: Restrict, map: "qc_incomings_tracking_shipment_po_fkey")
 
@@ -2639,6 +2640,8 @@ model QCIncoming {
   // Target of the composite shipment key: the arrival and its shipment stay in one PO.
   @@unique([tracking_shipment_id, po_id])
   @@unique([id, qc_warehouse_id, destination_warehouse_id])
+  // Target of the lot key: Postgres MATCH SIMPLE skips a key with a null column.
+  @@unique([id, qc_warehouse_id])
   @@index([status, created_at])
   @@index([qc_warehouse_id, created_at])
   @@index([destination_warehouse_id, created_at])
@@ -2686,8 +2689,9 @@ model QCLot {
   po_item_id               String
   rm_id                    String    @db.VarChar(36)
   qc_warehouse_id          String    @db.VarChar(255)
-  destination_warehouse_id String    @db.VarChar(255)
-  supplier_batch           String?   @db.VarChar(100)
+  // History of the handover; null while the lot has no destination.
+  destination_warehouse_id String?   @db.VarChar(255)
+  supplier_batch          String?   @db.VarChar(100)
   receipt_item_id          String    @unique
   received_qty             Decimal   @db.Decimal(18, 2)
   accepted_qty             Decimal   @db.Decimal(18, 2)
@@ -2704,7 +2708,7 @@ model QCLot {
   created_at               DateTime  @default(now())
   updated_at               DateTime  @updatedAt
 
-  incoming      QCIncoming          @relation(fields: [incoming_id, qc_warehouse_id, destination_warehouse_id], references: [id, qc_warehouse_id, destination_warehouse_id], onDelete: Restrict, map: "qc_lots_incoming_warehouses_fkey")
+  incoming      QCIncoming          @relation(fields: [incoming_id, qc_warehouse_id], references: [id, qc_warehouse_id], onDelete: Restrict, map: "qc_lots_incoming_warehouses_fkey")
   incoming_item QCIncomingItem      @relation(fields: [incoming_item_id, incoming_id, po_item_id, rm_id], references: [id, incoming_id, po_item_id, rm_id], onDelete: Restrict, map: "qc_lots_incoming_item_fkey")
   receipt_item  PurchaseReceiptItem @relation(fields: [receipt_item_id, po_item_id], references: [id, po_item_id], onDelete: Restrict, map: "qc_lots_receipt_item_fkey")
 
@@ -3098,7 +3102,7 @@ model QCHandoverItem {
 
   handover QCHandover  @relation(fields: [handover_id, source_warehouse_id, destination_warehouse_id], references: [id, source_warehouse_id, destination_warehouse_id], onDelete: Restrict, map: "qc_handover_items_handover_warehouses_fkey")
   fg       FinishGood? @relation(fields: [fg_id], references: [id], onDelete: Restrict)
-  lot      QCLot       @relation(fields: [lot_id, source_warehouse_id, destination_warehouse_id], references: [id, qc_warehouse_id, destination_warehouse_id], onDelete: Restrict, map: "qc_handover_items_lot_warehouses_fkey")
+  lot      QCLot       @relation(fields: [lot_id, source_warehouse_id], references: [id, qc_warehouse_id], onDelete: Restrict, map: "qc_handover_items_lot_warehouses_fkey")
 
   @@unique([handover_id, lot_id])
   @@index([lot_id])
