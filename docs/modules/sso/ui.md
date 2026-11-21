@@ -121,6 +121,7 @@ Secret SSO table @table | + Buat secret
 |---|---|---|---|---|
 | Form | `sso_enabled`, `sso_redirect_uris` (1–5 HTTPS URLs), `sso_backchannel_logout_uri`, `sso_launch_url` | Simpan → `PUT /api/app/integration-clients/:code/sso` | `system:integration:manage` | AC9b, AC37 |
 | Access key (read-only text, change 2026-11-20) | `sso_access_permission` when set; before the first save with SSO on: the text "Dibuat otomatis: sso:{code}:access" | – | `system:integration:read` | AC9b |
+| Reserved code note (QA Q2, 2026-11-21) | when the client has no key and its code is reserved (BR23): the text "Kode client {code} dipakai modul ERP. Buat client dengan kode lain untuk SSO." instead of "Dibuat otomatis …" | – | `system:integration:read` | AC37 |
 | Code refused (field error on `sso_enabled`) | message "Kode client {code} dipakai modul ERP. Buat client dengan kode lain untuk SSO." | – | – | AC37 |
 
 Change 2026-11-20: the access key select is removed. The server sets the key (BR6).
