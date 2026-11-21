@@ -87,4 +87,4 @@ that needs a database read answers 400 or 409 from the service.
 | 2026-11-21 | `WarehouseStockRole` gains `IN_TRANSIT` (see `data.md`). The application Warehouse list and detail never return the system row | additive enum value | PENDING |
 | 2026-11-21 | The integration Warehouse schemas (`packages/shared/src/integration/warehouse/warehouse.schema.ts`) get their own two-value role enum (`STANDARD`, `QC_INCOMING`), so `docs/integration/openapi.v1.json` does not change. The integration list and detail never return the system row | no | PENDING |
 | 2026-11-21 | `StockDocumentSequenceType` gains `TRF` | no | PENDING |
-| 2026-11-21 | Stok RM and Stok FG replies: `available_qty` leaves out the system Warehouse; the location breakdown gains the row "Dalam Perjalanan" | no (same shape) | PENDING |
+| 2026-11-21 | Stok RM and Stok FG replies, with no code change in `inventory`: the location breakdown gains the row "Dalam Perjalanan", and its GOOD stock counts in `available_qty` | no (same shape) | PENDING |

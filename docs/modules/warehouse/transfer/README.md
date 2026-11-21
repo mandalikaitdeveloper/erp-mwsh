@@ -75,9 +75,9 @@ stays RM, and FG stays FG.
 - Reuse: `postStockEntries` for every stock write; `logActivity`
   (`apps/api/src/lib/activity-logger.ts:84-91`); `lockStockWarehouse` (`stock-ledger.ts:68-73`).
 - Affected: the transfer is a new caller of `postStockEntries`; the function does not change.
-  The system Warehouse changes the `warehouse` module, the Stok RM and Stok FG reads, the
-  integration Warehouse reply, and the web Warehouse screens. The document number issuer moves
-  to `apps/api/src/lib/`. `flow.md` → Affected readers and writers lists each file.
+  The system Warehouse changes the `warehouse` module, the integration Warehouse reply, and the
+  web Warehouse screens. The `inventory` module does not change (user, 2026-11-21).
+  `flow.md` → Affected readers and writers lists each file.
 - Not found: a transfer module, a transfer permission key, an in-transit stock bucket, a stock
   period closing or lock, and a DB CHECK that ties RM or FG stock to the Warehouse type.
 - Not found on this branch: the Warehouse access scope (`warehouse:read:<slug>`). It lives on
@@ -186,7 +186,7 @@ difference only.
 | BR16 | A return raises the source stock and lowers the in-transit stock only when the source Warehouse confirms the returned quantity. | user R4-Q2 | service, `postStockEntries` | planned |
 | BR17 | A loss needs a reason and a decision by a holder of the loss key. An actor who recorded the loss, or who entered a receipt check of the transfer, cannot approve or reject it. The approved loss lowers the in-transit stock. | user R4-Q2, review r1 F6 | service, `postStockEntries` | planned |
 | BR18 | A transfer is complete when every line has an open difference of 0. A complete or cancelled transfer accepts no action except read and print. | user R2-Q3; S13 | service | planned |
-| BR19 | In-transit stock is not available stock of the source or the destination Warehouse. | Microsoft Learn "Transfer orders"; SAP two-step | service (stock reads) | planned |
+| BR19 | In-transit stock is not available stock of the source or the destination Warehouse. It counts in the item total of the stock screens, at the location "Dalam Perjalanan". | Microsoft Learn "Transfer orders"; SAP two-step | service (stock reads) | planned |
 | BR20 | Permission keys gate each action. No row scope per Warehouse applies. | user Q5 | route | planned |
 | BR21 | Both approval switches are on at the first deploy. A change of a switch needs `system:settings:manage` and a reason, records who and when, and applies to documents submitted or checked after the change. | user R3-Q1, review r1 F5; `schema.prisma:1438-1465`; ASSUMPTION A4 | service | planned |
 | BR22 | Each printout exists from its step: packing list after the draft is accepted, surat jalan after send, bukti penerimaan per accepted receipt, berita acara selisih when a line has a difference or a return or loss outcome. | user R3-Q4, R4-Q3, review r1 F10 | service, print | planned |
@@ -243,7 +243,7 @@ STANDARD) holds 0. Transfer T1 asks 40.
 | AC37 | BR27 | Given T1 sent 35 on 30 November and nothing received, when the month carry runs on 1 December, then "Dalam Perjalanan" shows 35 in December on Stok RM, the RM Recommendation of December counts the 35, and no stock movement is added. A second run changes nothing | `/inventory/rm/stock` | test |
 | AC38 | BR6 | Given the send switch on, U1 creates T1 with qty 10, U2 edits the qty to 1000, and U1 edits the notes and submits, when U2 approves, then 409 `STOCK_TRANSFER_ACTOR_INVALID` | `/warehouse/transfer/$slug` | test |
 | AC39 | BR21 | Given a new deployment, when the administrator opens Pengaturan System, then both switches are on. When the administrator saves a change with an empty reason, then 422 | `/system-settings` | test |
-| AC40 | BR19 | Given T1 sent 35 and nothing received, when a user opens Stok RM for "Botol 30ml", then the available total is 65 and the physical total is 100 | `/inventory/rm/stock` | test |
+| AC40 | BR19, BR25 | Given T1 sent 35 and nothing received, when a user opens Stok RM for "Botol 30ml", then location A shows available 65, location "Dalam Perjalanan" shows 35, and the item total shows available 100 and physical 100 | `/inventory/rm/stock` | test |
 
 QA scope: report needed: black box AC1–AC40, white box BR1–BR27.
 
@@ -272,6 +272,7 @@ QA scope: report needed: black box AC1–AC40, white box BR1–BR27.
 | S05 | No row scope per Warehouse in release 1 | user Q5; PR #391 is not merged |
 | S11 | `idempotency_key` on every write; the key, scope, and request hash live on the event row of the action | BR23, review r1 F2 |
 | S14 | One key per decision; BR6, BR13, and BR17 name who cannot decide; a system position does not pass them; an event row per decision; a switch change needs a reason and refuses act-as | review r1 F5, F6 |
+| A02 | The `inventory` module does not change; the transfer keeps its own number issuer | user decision 2026-11-21 |
 | J02, J09 | No job for the document steps. One repeatable job writes the month carry of the system Warehouse (BR27) | At most 100 lines per request (A1); exact-month stock reads |
 | D10, FD04 | Paged lists, take 20 (list) and 10 (Detail Gudang) | user R4-Q4 |
 | H06 | `WarehouseStockRole` gains `IN_TRANSIT`; the Warehouse list and the integration reply hide the system row | A deployed client parses the old enum |
@@ -387,6 +388,13 @@ QA scope: report needed: black box AC1–AC40, white box BR1–BR27.
   BR17 changed: every maker, editor, and submitter of the draft is barred from its decision; the
   loss recorder and every receipt checker are barred from the loss decision; the same rule holds
   for a reject and for a system position; any write-key holder edits a draft and cancels before send.
+- Decision (user, 2026-11-21): "module Inventory seharusnya jangan diubah dulu, biarkan berjalan
+  seperti saat ini". No file of `apps/api/src/modules/application/inventory/` or
+  `apps/web/src/features/inventory/` changes in release 1. Effects: the item total "available"
+  on Stok RM and Stok FG includes the GOOD stock in transit (AC40, BR19); the role checks of
+  adjust, reject, and import stay as they are, and the empty `type` keeps the system Warehouse
+  out of them; the transfer has its own document number issuer. This reverses two fixes of
+  review r1 (F3a, the defense-in-depth part of F4, and the issuer move of F10a).
 - ASSUMPTION A14: while a receipt check waits for its approval, no other check can be saved for
   the same transfer. A return or a loss can still be recorded within the free difference.
 - ASSUMPTION A1: lines per document → one entity type per document, 1 to 100 lines, each item and

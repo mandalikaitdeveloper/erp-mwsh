@@ -39,16 +39,19 @@ stock there during the transfer (Microsoft Learn, "Transfer orders",
    schemas keep their own two-value role enum, so the published OpenAPI contract does not change.
 5. A daily job writes the balance row of the current month for each item with an open balance at
    the system Warehouse, with no stock movement (BR27).
-6. The Stok RM and Stok FG reads leave the system Warehouse out of `available_qty`.
+6. The `inventory` module does not change in this release (user, 2026-11-21). The Stok RM and
+   Stok FG reads show the system Warehouse as a location, and count its GOOD stock in the
+   `available_qty` total of the item.
 
 ## Consequences
 
 - The Forecast needs no query change: the system Warehouse is a location like any other, and it
   is not `QC_INCOMING`.
-- The stock screens show the location row with no change. Their "available" total needs one
-  change: `qcWarehouseIds()` marks only `QC_INCOMING` as not operational
-  (`apps/api/src/modules/application/inventory/rm/stock/stock.service.ts:58-61`), so the set
-  must also hold the system Warehouse (BR19).
+- The stock screens show the location row with no change. `qcWarehouseIds()` marks only
+  `QC_INCOMING` as not operational
+  (`apps/api/src/modules/application/inventory/rm/stock/stock.service.ts:58-61`), so the item
+  total "available" includes the GOOD stock in transit. The user accepted this on 2026-11-21.
+  The stock per Warehouse stays correct: the source and the destination never show it (BR19).
 - Writers that find a Warehouse by `type has RAW_MATERIAL` or `type has FINISH_GOODS` (manual
   adjust, FG reject, imports, PO destination) never find the system row, because its `type` is
   empty.
