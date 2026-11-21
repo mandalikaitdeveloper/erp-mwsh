@@ -17,6 +17,8 @@ import {
   PurchaseOrderTermDocumentTypeEnumSchema,
 } from "../../enums.js";
 import { ResponsePurchaseOrderTermDocumentSchema } from "./term-document/term-document.schema.js";
+import { ResponsePurchaseRejectFollowupSchema } from "./reject-followup/reject-followup.schema.js";
+import { PurchaseItemQuantitiesSchema } from "./item-quantities.schema.js";
 export const PurchaseQuantitySchema = z.number().finite().min(0.01).max(1_000_000_000)
   .refine(hasMaxDecimals(2), "Maksimal 2 angka desimal");
 export type PurchaseQuantityDTO = z.infer<typeof PurchaseQuantitySchema>;
@@ -168,6 +170,7 @@ const PurchaseOrderCancellationSchema = z.object({
 
 export const RequestPurchaseOrderSchema = z.object({
   supplier_slug: z.string().trim().min(1).max(255).optional(),
+  // Deprecated (receipt flow BR7, plan N5): accepted and ignored by the server after T7; a later chore removes it.
   destination_warehouse_slug: z.string().trim().min(1).max(255).optional(),
   po_date: zDate.optional(),
   expected_delivery_date: zDate.nullable().optional(),
@@ -554,6 +557,11 @@ export const ResponsePurchaseOrderSchema = z.object({
   cancelled_qty: z.number().nonnegative(),
   open_qty: z.number().nonnegative(),
   qc: PurchaseOrderQCSummarySchema.optional(),
+  // Detail-only, additive (receipt flow BR15): the four item quantities keyed by item slug. PO level, because the item
+  // schema is strict and a deployed web build parses it (H06, L034). Null on a list row.
+  item_quantities: z.record(z.string(), PurchaseItemQuantitiesSchema).nullable().optional(),
+  // Detail-only, additive (receipt flow BR6): one row per REJECT decision, newest first. A VOIDED row is history.
+  reject_followups: z.array(ResponsePurchaseRejectFollowupSchema).optional(),
   // List-only: DRAFT whose latest approval is CORRECTION_REQUESTED (reason-only included).
   correction_requested: z.boolean().optional(),
   // Detail-only collections: the list endpoint omits them to keep its payload

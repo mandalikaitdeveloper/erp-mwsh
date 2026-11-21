@@ -9,11 +9,13 @@ import {
   QueryPurchaseTrackingChangeSchema,
   QueryPurchaseTrackingSchema,
   QueryPurchaseTrackingShipmentSchema,
+  RequestPurchaseTrackingArrivalSchema,
   RequestPurchaseTrackingProductionBaseSchema,
   RequestPurchaseTrackingProductionSchema,
   RequestPurchaseTrackingShipmentCreateBaseSchema,
   RequestPurchaseTrackingShipmentCreateSchema,
   RequestPurchaseTrackingShipmentUpdateSchema,
+  ResponsePurchaseTrackingArrivalSchema,
   ResponsePurchaseTrackingChangeListSchema,
   ResponsePurchaseTrackingDetailSchema,
   ResponsePurchaseTrackingListSchema,
@@ -21,6 +23,7 @@ import {
   ResponsePurchaseTrackingShipmentListSchema,
   ResponsePurchaseTrackingShipmentSchema,
 } from "./tracking.schema.js";
+import { PurchaseItemQuantitiesSchema } from "../po/item-quantities.schema.js";
 
 const KEY = "4f42e875-6912-4239-a98e-e589e9240564";
 const messages = (result: { success: boolean; error?: { issues: { message: string }[] } }): string[] =>
@@ -456,5 +459,95 @@ describe("base request schemas (no refinement)", () => {
   test("the base schemas can be omitted and extended", () => {
     expect(() => RequestPurchaseTrackingProductionBaseSchema.omit({ idempotency_key: true, expected_revision: true })).not.toThrow();
     expect(() => RequestPurchaseTrackingShipmentCreateBaseSchema.omit({ idempotency_key: true }).extend({ items: RequestPurchaseTrackingShipmentCreateBaseSchema.shape.reason })).not.toThrow();
+  });
+});
+
+describe("arrival command contract (receipt flow)", () => {
+  const body = {
+    idempotency_key: KEY, expected_revision: 2, arrived_on: "2026-11-21", qc_warehouse_slug: "gudang-qc",
+    sj_number: "SJ-001", sj_date: "2026-11-20", notes: "Pintu 2",
+  };
+
+  test("request accepts the api.md fields and trims the SJ number", () => {
+    expect(RequestPurchaseTrackingArrivalSchema.parse({ ...body, sj_number: " SJ-001 " }).sj_number).toBe("SJ-001");
+    const { notes: _notes, ...withoutNotes } = body;
+    expect(RequestPurchaseTrackingArrivalSchema.safeParse(withoutNotes).success).toBe(true);
+  });
+
+  test("request refuses a missing key, revision, date, warehouse, or SJ field", () => {
+    for (const field of ["idempotency_key", "expected_revision", "arrived_on", "qc_warehouse_slug", "sj_number", "sj_date"] as const) {
+      expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, [field]: undefined }).success).toBe(false);
+    }
+  });
+
+  test("request bounds: SJ number 100, notes 2000, revision at least 1, calendar dates only", () => {
+    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, sj_number: "x".repeat(101) }).success).toBe(false);
+    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, sj_number: "x".repeat(100) }).success).toBe(true);
+    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, notes: "x".repeat(2001) }).success).toBe(false);
+    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, expected_revision: 0 }).success).toBe(false);
+    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, arrived_on: "21-11-2026" }).success).toBe(false);
+    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, sj_date: "2026-02-30" }).success).toBe(false);
+  });
+
+  test("request refuses server fields", () => {
+    expect(RequestPurchaseTrackingArrivalSchema.safeParse({ ...body, shipped_on: "2026-11-19" }).success).toBe(false);
+  });
+
+  test("response carries the shipment dates, revision, and the created QC incoming", () => {
+    const response = {
+      slug: "ship-1", arrived_on: "2026-11-21", shipped_on: "2026-11-19", revision: 3,
+      qc_incoming: { slug: "incoming-a", code: "QCI-202611-0001", status: "AWAITING_RECEIPT" },
+    };
+    const parsed = ResponsePurchaseTrackingArrivalSchema.parse(response);
+    expect(parsed.qc_incoming.code).toBe("QCI-202611-0001");
+    expect(parsed.arrived_on).toBeInstanceOf(Date);
+    expect(ResponsePurchaseTrackingArrivalSchema.parse({ ...response, replayed: true }).replayed).toBe(true);
+    expect(ResponsePurchaseTrackingArrivalSchema.safeParse({ ...response, qc_incoming: undefined }).success).toBe(false);
+    expect(ResponsePurchaseTrackingArrivalSchema.safeParse({ ...response, qc_incoming: { ...response.qc_incoming, status: "DONE" } }).success).toBe(false);
+  });
+});
+
+describe("tracking additive fields (receipt flow)", () => {
+  const shipment = {
+    slug: "ship-1", po_slug: "po-1", transport_method: "SEA", reference: null, shipped_on: "2026-11-19", eta_date: null, arrived_on: null,
+    is_shipped: true, overdue_days: null, missing_eta: true, revision: 1,
+    items: [{ po_item_slug: "item-1", rm_code: "RM-1", rm_name: "Botol", unit: "pcs", quantity: 600 }],
+    created_by: "buyer@example.test", updated_by: "buyer@example.test",
+    created_at: "2026-11-18T10:00:00.000Z", updated_at: "2026-11-18T10:00:00.000Z",
+  };
+
+  test("an old shipment payload still parses; the new fields are absent", () => {
+    const parsed = ResponsePurchaseTrackingShipmentSchema.parse(shipment);
+    expect(parsed.qc_incoming).toBeUndefined();
+    expect(parsed.items[0]?.arrival_room_qty).toBeUndefined();
+  });
+
+  test("an arrived shipment carries qc_incoming and an arrival room per item", () => {
+    const parsed = ResponsePurchaseTrackingShipmentSchema.parse({
+      ...shipment,
+      qc_incoming: { slug: "incoming-a", code: "QCI-202611-0001", status: "QUANTITY_CHECK" },
+      items: [{ ...shipment.items[0], arrival_room_qty: 400 }],
+    });
+    expect(parsed.qc_incoming?.status).toBe("QUANTITY_CHECK");
+    expect(parsed.items[0]?.arrival_room_qty).toBe(400);
+    expect(ResponsePurchaseTrackingShipmentSchema.parse({ ...shipment, qc_incoming: null }).qc_incoming).toBeNull();
+    expect(ResponsePurchaseTrackingShipmentSchema.safeParse({ ...shipment, items: [{ ...shipment.items[0], arrival_room_qty: -1 }] }).success).toBe(false);
+  });
+
+  test("the four item quantities share one schema", () => {
+    const quantities = { shipped_qty: 100, in_qc_qty: 20, received_qty: 30, open_qty: 50 };
+    expect(PurchaseItemQuantitiesSchema.parse(quantities)).toEqual(quantities);
+    for (const field of Object.keys(quantities)) {
+      expect(PurchaseItemQuantitiesSchema.safeParse({ ...quantities, [field]: -1 }).success).toBe(false);
+      expect(PurchaseItemQuantitiesSchema.safeParse({ ...quantities, [field]: undefined }).success).toBe(false);
+    }
+  });
+
+  test("a tracking item adds in_qc_qty and open_qty beside shipped_qty and received_qty", () => {
+    const itemSchema = ResponsePurchaseTrackingDetailSchema.shape.items.element;
+    expect(itemSchema.shape.in_qc_qty.safeParse(20).success).toBe(true);
+    expect(itemSchema.shape.open_qty.safeParse(50).success).toBe(true);
+    expect(itemSchema.shape.open_qty.safeParse(-1).success).toBe(false);
+    expect(itemSchema.shape.in_qc_qty.safeParse(undefined).success).toBe(true);
   });
 });

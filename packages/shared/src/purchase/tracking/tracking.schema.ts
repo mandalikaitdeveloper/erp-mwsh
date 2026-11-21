@@ -5,9 +5,11 @@ import {
   PurchaseOrderCategory,
   PurchaseOrderPaymentStatusEnumSchema,
   PurchaseTrackingProductionStageEnumSchema,
+  QCIncomingStatusEnumSchema,
 } from "../../enums.js";
 import {
   StockBusinessDateSchema,
+  StockNotesSchema,
   StockReasonSchema,
   StockSlugSchema,
 } from "../../inventory/stock-condition/stock-condition.schema.js";
@@ -222,6 +224,19 @@ export const RequestPurchaseTrackingShipmentUpdateSchema = z
   });
 export type RequestPurchaseTrackingShipmentUpdateDTO = z.input<typeof RequestPurchaseTrackingShipmentUpdateSchema>;
 
+// POST /:poSlug/shipments/:shipmentSlug/arrival (Tandai Tiba). One transaction sets arrived_on and creates the QC incoming.
+// The server sets shipped_on (when empty), the incoming items, and the allocation; the strict object refuses them.
+export const RequestPurchaseTrackingArrivalSchema = z.strictObject({
+  idempotency_key: PurchaseTrackingCommandKeySchema,
+  expected_revision: PurchaseTrackingRevisionSchema,
+  arrived_on: StockBusinessDateSchema,
+  qc_warehouse_slug: StockSlugSchema,
+  sj_number: z.string({ error: "Nomor SJ wajib diisi" }).trim().min(1, "Nomor SJ wajib diisi").max(100, "Nomor SJ maksimal 100 karakter"),
+  sj_date: StockBusinessDateSchema,
+  notes: StockNotesSchema.optional(),
+});
+export type RequestPurchaseTrackingArrivalDTO = z.input<typeof RequestPurchaseTrackingArrivalSchema>;
+
 // ─── Responses ───────────────────────────────────────────────────────────────
 const PoStatusSchema = z.enum(PURCHASE_TRACKING_STATUS);
 const PagingSchema = {
@@ -250,8 +265,18 @@ export const ResponsePurchaseTrackingShipmentItemSchema = z.object({
   rm_name: z.string(),
   unit: z.string().nullable(),
   quantity: z.number().positive(),
+  // Additive: the room the Tandai Tiba dialog offers for this PO item (receipt flow BR5).
+  arrival_room_qty: z.number().nonnegative().optional(),
 });
 export type ResponsePurchaseTrackingShipmentItemDTO = z.infer<typeof ResponsePurchaseTrackingShipmentItemSchema>;
+
+// The QC incoming that one arrival created.
+export const ResponsePurchaseTrackingQcIncomingSchema = z.object({
+  slug: z.string(),
+  code: z.string(),
+  status: QCIncomingStatusEnumSchema,
+});
+export type ResponsePurchaseTrackingQcIncomingDTO = z.infer<typeof ResponsePurchaseTrackingQcIncomingSchema>;
 
 export const ResponsePurchaseTrackingShipmentSchema = z.object({
   slug: z.string(),
@@ -269,12 +294,25 @@ export const ResponsePurchaseTrackingShipmentSchema = z.object({
   missing_eta: z.boolean(),
   revision: PurchaseTrackingRevisionSchema,
   items: z.array(ResponsePurchaseTrackingShipmentItemSchema),
+  // Additive: the QC incoming of the arrival; absent or null while the shipment has not arrived.
+  qc_incoming: ResponsePurchaseTrackingQcIncomingSchema.nullable().optional(),
   created_by: z.string(),
   updated_by: z.string(),
   created_at: zDate,
   updated_at: zDate,
 });
 export type ResponsePurchaseTrackingShipmentDTO = z.infer<typeof ResponsePurchaseTrackingShipmentSchema>;
+
+// Arrival command response. A replay of the same key returns the first response with 200 and replayed: true.
+export const ResponsePurchaseTrackingArrivalSchema = z.object({
+  slug: z.string(),
+  arrived_on: zDate,
+  shipped_on: zDate,
+  revision: PurchaseTrackingRevisionSchema,
+  qc_incoming: ResponsePurchaseTrackingQcIncomingSchema,
+  replayed: z.boolean().optional(),
+});
+export type ResponsePurchaseTrackingArrivalDTO = z.infer<typeof ResponsePurchaseTrackingArrivalSchema>;
 
 export const ResponsePurchaseTrackingShipmentListSchema = z.object({
   items: z.array(ResponsePurchaseTrackingShipmentSchema),
@@ -354,6 +392,9 @@ export const ResponsePurchaseTrackingItemSchema = z.object({
   // Physical receipt and the open supplier obligation come from supplier coverage.
   received_qty: z.number().nonnegative(),
   supplier_open_qty: z.number().nonnegative(),
+  // Additive: the other two of the four item quantities (receipt flow BR15).
+  in_qc_qty: z.number().nonnegative().optional(),
+  open_qty: z.number().nonnegative().optional(),
   production: ResponsePurchaseTrackingProductionSchema.nullable(),
 });
 export type ResponsePurchaseTrackingItemDTO = z.infer<typeof ResponsePurchaseTrackingItemSchema>;

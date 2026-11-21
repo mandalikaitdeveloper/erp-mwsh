@@ -61,8 +61,8 @@ const savedRows = (handover: ResponseQCHandoverDTO | undefined): Row[] =>
     incoming_number: item.lot.incoming_number,
     source_warehouse_slug: item.lot.qc_warehouse.slug,
     source_name: item.lot.qc_warehouse.name,
-    destination_warehouse_slug: item.lot.destination_warehouse.slug,
-    destination_name: item.lot.destination_warehouse.name,
+    destination_warehouse_slug: item.lot.destination_warehouse?.slug ?? "",
+    destination_name: item.lot.destination_warehouse?.name ?? "—",
     free_good_qty: null,
     fg: item.fg ?? item.lot.fg ?? null,
   }));
@@ -98,7 +98,7 @@ export function HandoverEditor({ open, onOpenChange, handover }: {
 
   const incomingOptions = (candidates.data?.items ?? [])
     .filter((row) => row.summary.good_qty - row.summary.allocated_good_qty > 0)
-    .map((row) => ({ value: row.slug, label: `${row.incoming_number} · SJ ${row.sj_number}`, description: `${row.supplier.name} → ${row.destination_warehouse.name}` }));
+    .map((row) => ({ value: row.slug, label: `${row.incoming_number} · SJ ${row.sj_number}`, description: `${row.supplier.name} → ${row.destination_warehouse?.name ?? "—"}` }));
   const freeLots = (incoming.data?.items ?? []).flatMap((item) =>
     item.lots.filter((lot) => lot.free_good_qty > 0 && !watched.some((row) => row.lot_slug === lot.slug)).map((lot) => ({ item, lot })));
   const route = handoverRoute(watched);
@@ -194,8 +194,8 @@ export function HandoverEditor({ open, onOpenChange, handover }: {
                       incoming_number: incoming.data.incoming_number,
                       source_warehouse_slug: incoming.data.qc_warehouse.slug,
                       source_name: incoming.data.qc_warehouse.name,
-                      destination_warehouse_slug: incoming.data.destination_warehouse.slug,
-                      destination_name: incoming.data.destination_warehouse.name,
+                      destination_warehouse_slug: incoming.data.destination_warehouse?.slug ?? "",
+                      destination_name: incoming.data.destination_warehouse?.name ?? "—",
                       free_good_qty: lot.free_good_qty,
                       fg: lot.fg ?? null,
                     })}>
