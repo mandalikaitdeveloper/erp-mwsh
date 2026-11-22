@@ -5,7 +5,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/warehouse/t
 (`feature-plan`).
 
 The UI name of the document is "Transfer Stok" (user, DQ3: "gunakan kalimat yang baik").
-Every item below has the status `planned`.
+Every item below has the status `implemented` (plan `docs/plans/2026-11-21-warehouse-transfer.md`).
 
 ## Screen flow
 
@@ -37,13 +37,13 @@ flowchart LR
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/warehouse/$slug` (existing; new section) | Transfers of one Warehouse | `warehouse:transfer:read` | create (`warehouse:transfer:write`) | planned |
-| `/warehouse/transfer` | List of all transfers | `warehouse:transfer:read` | create (`warehouse:transfer:write`) | planned |
-| `/warehouse/transfer/new`, `/warehouse/transfer/$slug/edit` | Create and edit a draft | `warehouse:transfer:write` (the reads of this screen accept it, `api.md`) | save, submit (`warehouse:transfer:write`) | planned |
-| `/warehouse/transfer/$slug` | Detail and decisions | any transfer key (`api.md`) | see Elements | planned |
-| `/warehouse/transfer/$slug/prepare` | Prepared quantity per line | `warehouse:transfer:prepare` | save, request send (`warehouse:transfer:prepare`) | planned |
-| `/warehouse/transfer/$slug/receive` | Receipt check per line | `warehouse:transfer:receive` | save (`warehouse:transfer:receive`) | planned |
-| `/system-settings` (existing; new card) | Approval switches | `system:settings:manage` (the existing route guard) | change (`system:settings:manage`) | planned |
+| `/warehouse/$slug` (existing; new section) | Transfers of one Warehouse | `warehouse:transfer:read` | create (`warehouse:transfer:write`) | implemented |
+| `/warehouse/transfer` | List of all transfers | `warehouse:transfer:read` | create (`warehouse:transfer:write`) | implemented |
+| `/warehouse/transfer/new`, `/warehouse/transfer/$slug/edit` | Create and edit a draft | `warehouse:transfer:write` (the reads of this screen accept it, `api.md`) | save, submit (`warehouse:transfer:write`) | implemented |
+| `/warehouse/transfer/$slug` | Detail and decisions | any transfer key (`api.md`) | see Elements | implemented |
+| `/warehouse/transfer/$slug/prepare` | Prepared quantity per line | `warehouse:transfer:prepare` | save, request send (`warehouse:transfer:prepare`) | implemented |
+| `/warehouse/transfer/$slug/receive` | Receipt check per line | `warehouse:transfer:receive` | save (`warehouse:transfer:receive`) | implemented |
+| `/system-settings` (existing; new card) | Approval switches | `system:settings:manage` (the existing route guard) | change (`system:settings:manage`) | implemented |
 
 ## Elements
 
@@ -257,12 +257,12 @@ Roles in the RBAC editor.
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| transfer draft | `entity_type`, `source_warehouse_slug`, `destination_warehouse_slug`, `notes`, `items` | 400 → field, 409 `STALE_VERSION` → page message, 422 → fields | planned |
-| prepare | `items` with `prepared_qty` | 400 → line field, 409 → page message | planned |
-| receipt check | `items` with the received quantity, `notes` | 400 → line field, 409 → page message | planned |
-| difference outcome | line, `kind`, `qty`, `reason` | 400 → field, 409 → dialog message | planned |
-| decision dialogs (reject, cancel) | `reason` | 409 → dialog message | planned |
-| approval policy | the two switches, `reason`, `expected_revision` | 409 `STOCK_TRANSFER_POLICY_STALE` → card message "Pengaturan sudah berubah. Muat ulang halaman.", 422 → field | planned |
+| transfer draft | `entity_type`, `source_warehouse_slug`, `destination_warehouse_slug`, `notes`, `items` | 400 → field, 409 `STALE_VERSION` → page message, 422 → fields | implemented |
+| prepare | `items` with `prepared_qty` | 400 → line field, 409 → page message | implemented |
+| receipt check | `items` with the received quantity, `notes` | 400 → line field, 409 → page message | implemented |
+| difference outcome | line, `kind`, `qty`, `reason` | 400 → field, 409 → dialog message | implemented |
+| decision dialogs (reject, cancel) | `reason` | 409 → dialog message | implemented |
+| approval policy | the two switches, `reason`, `expected_revision` | 409 `STOCK_TRANSFER_POLICY_STALE` → card message "Pengaturan sudah berubah. Muat ulang halaman.", 422 → field | implemented |
 
 ## States
 

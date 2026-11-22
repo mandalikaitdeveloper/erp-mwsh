@@ -1,6 +1,6 @@
 # Warehouse transfer
 
-Status: planned ([plan](../../../plans/2026-11-21-warehouse-transfer.md), approved 2026-11-21)
+Status: implemented ([plan](../../../plans/2026-11-21-warehouse-transfer.md), branch `feature/warehouse-transfer`)
 Owner modules: backend `apps/api/src/modules/application/warehouse/transfer/`, contract `packages/shared/src/warehouse/transfer/`, frontend `apps/web/src/features/warehouse/transfer/`
 Base path: `/api/app/warehouse/transfer`
 Design: [ui](ui.md), [api](api.md), [data](data.md), [flow](flow.md), [ADR 0009](../../../architecture/0009-in-transit-warehouse.md)
@@ -124,15 +124,15 @@ release 1 (BR20).
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Warehouse staff | Read the list, the detail, and the printouts | `warehouse:transfer:read` | all | planned |
-| Warehouse staff (maker) | Create, edit, submit, and cancel a draft | `warehouse:transfer:write` | all | planned |
-| Head of the source Warehouse | Approve or reject the prepared quantities before send | `warehouse:transfer:approve-send` | all | planned |
-| Warehouse staff of the source ("anak gudang") | Enter the prepared quantity; submit it for the send approval | `warehouse:transfer:prepare` | all | planned |
-| Warehouse staff of the source | Send the prepared goods; confirm returned goods | `warehouse:transfer:send` | all | planned |
-| Warehouse staff of the destination | Enter the receipt check; choose the outcome of a difference | `warehouse:transfer:receive` | all | planned |
-| Head of the destination Warehouse | Approve or reject a receipt check | `warehouse:transfer:approve-receive` | all | planned |
-| Loss approver | Approve or reject a recorded loss | `warehouse:transfer:approve-loss` | all | planned |
-| System administrator | Change the two approval switches | `system:settings:manage` (exists) | all | planned |
+| Warehouse staff | Read the list, the detail, and the printouts | `warehouse:transfer:read` | all | implemented |
+| Warehouse staff (maker) | Create, edit, submit, and cancel a draft | `warehouse:transfer:write` | all | implemented |
+| Head of the source Warehouse | Approve or reject the prepared quantities before send | `warehouse:transfer:approve-send` | all | implemented |
+| Warehouse staff of the source ("anak gudang") | Enter the prepared quantity; submit it for the send approval | `warehouse:transfer:prepare` | all | implemented |
+| Warehouse staff of the source | Send the prepared goods; confirm returned goods | `warehouse:transfer:send` | all | implemented |
+| Warehouse staff of the destination | Enter the receipt check; choose the outcome of a difference | `warehouse:transfer:receive` | all | implemented |
+| Head of the destination Warehouse | Approve or reject a receipt check | `warehouse:transfer:approve-receive` | all | implemented |
+| Loss approver | Approve or reject a recorded loss | `warehouse:transfer:approve-loss` | all | implemented |
+| System administrator | Change the two approval switches | `system:settings:manage` (exists) | all | implemented |
 
 A system position passes every permission check. It does not pass the actor rules of BR6, BR13, and BR17.
 
@@ -168,33 +168,33 @@ difference only.
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | A transfer holds one entity type: RM lines only, or FG lines only. | user (first answer); ASSUMPTION A1 | service | planned |
-| BR2 | The source Warehouse and the destination Warehouse differ. | `QCHandover` CHECK (`migrations/20261019090000_qc_incoming/migration.sql:931-944`) | service, DB | planned |
-| BR3 | Both Warehouses have the `STANDARD` stock role and the type of the entity: `RAW_MATERIAL` for RM, `FINISH_GOODS` for FG. | user Q4; `rm/stock/stock.service.ts:484-502` | service | planned |
-| BR4 | A line moves GOOD or REJECT stock. HOLD is refused. The stock keeps its condition at the destination. | user Q4 | service | planned |
-| BR5 | A holder of the write key can edit a transfer only while it is a draft, and can cancel it with a reason at any step before send. | user R3-Q4, review r1 F9; S13 | service | planned |
-| BR6 | With the send approval switch on, the prepared quantities need an approval before send. An actor who saved prepared quantities of the transfer, or who submitted them for the approval, cannot approve or reject them. | user 2026-11-21 (approval after prepare: "takutnya ada adjust dari anak gudang"); review r1 F6 | service | planned |
-| BR7 | A submitted draft becomes a packing list at once. With the send approval switch off, submitted prepared quantities are ready to send at once. | user 2026-11-21; ASSUMPTION A4 | service | planned |
-| BR8 | Rejected prepared quantities return to the prepare step with a reason. The staff can change them and submit them again; the lines and the requested quantities do not change. | user 2026-11-21 | service | planned |
-| BR9 | At prepare, the staff enters a prepared quantity per line, from 0 to the packing list quantity. | user R4-Q1 | service | planned |
-| BR10 | Send posts the prepared quantity: the source stock falls and the in-transit stock rises by the same quantity, in one posting. A line with prepared quantity 0 is not sent. A transfer with no prepared quantity cannot be sent. | user R2-Q1, R4-Q1 | service, `postStockEntries` | planned |
-| BR11 | Send is refused when the source stock is below the prepared quantity. No stock is reserved before send. | `stock-ledger.ts:131`; ASSUMPTION A6 | `postStockEntries` | planned |
-| BR12 | At receive, the staff enters a received quantity per line, from 0 to the free difference of the line. | user Q3, review r1 F1 | service, DB CHECK | planned |
-| BR13 | With the receive approval switch on, a receipt check needs an approval before the destination stock rises. The person who entered the check cannot approve or reject it. | user Q1, R2-Q2, review r1 F5; ASSUMPTION A7 | service, DB CHECK | planned |
-| BR14 | An accepted receipt posts the received quantity: the in-transit stock falls and the destination stock rises, in one posting. | user R2-Q1 | service, `postStockEntries` | planned |
-| BR15 | An open difference is closed by one or more of: a later receipt (BR12–BR14), a return, or a loss. | user R2-Q3 | service | planned |
-| BR16 | A return raises the source stock and lowers the in-transit stock only when the source Warehouse confirms the returned quantity. | user R4-Q2 | service, `postStockEntries` | planned |
-| BR17 | A loss needs a reason and a decision by a holder of the loss key. An actor who recorded the loss, or who entered a receipt check of the transfer, cannot approve or reject it. The approved loss lowers the in-transit stock. | user R4-Q2, review r1 F6 | service, `postStockEntries` | planned |
-| BR18 | A transfer is complete when every line has an open difference of 0. A complete or cancelled transfer accepts no action except read and print. | user R2-Q3; S13 | service | planned |
-| BR19 | In-transit stock is not available stock of the source or the destination Warehouse. It counts in the item total of the stock screens, at the location "Dalam Perjalanan". | Microsoft Learn "Transfer orders"; SAP two-step; user 2026-11-21 | system Warehouse, `postStockEntries` | planned |
-| BR20 | Permission keys gate each action. No row scope per Warehouse applies. | user Q5 | route | planned |
-| BR21 | Both approval switches are on at the first deploy. A change of a switch needs `system:settings:manage` and a reason, records who and when, and applies to prepared quantities submitted for the send approval (request-send) and to receipt checks saved after the change. | user R3-Q1, review r1 F5; `schema.prisma:1438-1465`; ASSUMPTION A4 | service | planned |
-| BR22 | Each printout exists from its step: packing list after the draft is submitted, surat jalan after send, bukti penerimaan per accepted receipt, berita acara selisih when a line has a difference or a return or loss outcome. | user R3-Q4, R4-Q3, review r1 F10 | service, print | planned |
-| BR23 | The same request sent twice has one effect. | S11; `apps/api/src/lib/idempotency.ts:7-13` | service | planned |
-| BR24 | Stock in transit counts as stock in the Forecast and the RM Recommendation. | user DQ1 | system Warehouse ([ADR 0009](../../../architecture/0009-in-transit-warehouse.md)) | planned |
-| BR25 | The Stok RM and Stok FG screens show stock in transit as the location "Dalam Perjalanan". | user DQ4 | system Warehouse | planned |
-| BR26 | A user opens a transfer from Detail Gudang or from the list of all transfers. | user DQ3, DQ5 | web | planned |
-| BR27 | At the start of each month, the system writes the open in-transit balance of each item as the balance of the new month, with no stock movement. | user, review r1 F3; `docs/modules/inventory/rm-stock/README.md` BR1, BR6 | job | planned |
+| BR1 | A transfer holds one entity type: RM lines only, or FG lines only. | user (first answer); ASSUMPTION A1 | service | implemented |
+| BR2 | The source Warehouse and the destination Warehouse differ. | `QCHandover` CHECK (`migrations/20261019090000_qc_incoming/migration.sql:931-944`) | service, DB | implemented |
+| BR3 | Both Warehouses have the `STANDARD` stock role and the type of the entity: `RAW_MATERIAL` for RM, `FINISH_GOODS` for FG. | user Q4; `rm/stock/stock.service.ts:484-502` | service | implemented |
+| BR4 | A line moves GOOD or REJECT stock. HOLD is refused. The stock keeps its condition at the destination. | user Q4 | service | implemented |
+| BR5 | A holder of the write key can edit a transfer only while it is a draft, and can cancel it with a reason at any step before send. | user R3-Q4, review r1 F9; S13 | service | implemented |
+| BR6 | With the send approval switch on, the prepared quantities need an approval before send. An actor who saved prepared quantities of the transfer, or who submitted them for the approval, cannot approve or reject them. | user 2026-11-21 (approval after prepare: "takutnya ada adjust dari anak gudang"); review r1 F6 | service | implemented |
+| BR7 | A submitted draft becomes a packing list at once. With the send approval switch off, submitted prepared quantities are ready to send at once. | user 2026-11-21; ASSUMPTION A4 | service | implemented |
+| BR8 | Rejected prepared quantities return to the prepare step with a reason. The staff can change them and submit them again; the lines and the requested quantities do not change. | user 2026-11-21 | service | implemented |
+| BR9 | At prepare, the staff enters a prepared quantity per line, from 0 to the packing list quantity. | user R4-Q1 | service | implemented |
+| BR10 | Send posts the prepared quantity: the source stock falls and the in-transit stock rises by the same quantity, in one posting. A line with prepared quantity 0 is not sent. A transfer with no prepared quantity cannot be sent. | user R2-Q1, R4-Q1 | service, `postStockEntries` | implemented |
+| BR11 | Send is refused when the source stock is below the prepared quantity. No stock is reserved before send. | `stock-ledger.ts:131`; ASSUMPTION A6 | `postStockEntries` | implemented |
+| BR12 | At receive, the staff enters a received quantity per line, from 0 to the free difference of the line. | user Q3, review r1 F1 | service, DB CHECK | implemented |
+| BR13 | With the receive approval switch on, a receipt check needs an approval before the destination stock rises. The person who entered the check cannot approve or reject it. | user Q1, R2-Q2, review r1 F5; ASSUMPTION A7 | service, DB CHECK | implemented |
+| BR14 | An accepted receipt posts the received quantity: the in-transit stock falls and the destination stock rises, in one posting. | user R2-Q1 | service, `postStockEntries` | implemented |
+| BR15 | An open difference is closed by one or more of: a later receipt (BR12–BR14), a return, or a loss. | user R2-Q3 | service | implemented |
+| BR16 | A return raises the source stock and lowers the in-transit stock only when the source Warehouse confirms the returned quantity. | user R4-Q2 | service, `postStockEntries` | implemented |
+| BR17 | A loss needs a reason and a decision by a holder of the loss key. An actor who recorded the loss, or who entered a receipt check of the transfer, cannot approve or reject it. The approved loss lowers the in-transit stock. | user R4-Q2, review r1 F6 | service, `postStockEntries` | implemented |
+| BR18 | A transfer is complete when every line has an open difference of 0. A complete or cancelled transfer accepts no action except read and print. | user R2-Q3; S13 | service | implemented |
+| BR19 | In-transit stock is not available stock of the source or the destination Warehouse. It counts in the item total of the stock screens, at the location "Dalam Perjalanan". | Microsoft Learn "Transfer orders"; SAP two-step; user 2026-11-21 | system Warehouse, `postStockEntries` | implemented |
+| BR20 | Permission keys gate each action. No row scope per Warehouse applies. | user Q5 | route | implemented |
+| BR21 | Both approval switches are on at the first deploy. A change of a switch needs `system:settings:manage` and a reason, records who and when, and applies to prepared quantities submitted for the send approval (request-send) and to receipt checks saved after the change. | user R3-Q1, review r1 F5; `schema.prisma:1438-1465`; ASSUMPTION A4 | service | implemented |
+| BR22 | Each printout exists from its step: packing list after the draft is submitted, surat jalan after send, bukti penerimaan per accepted receipt, berita acara selisih when a line has a difference or a return or loss outcome. | user R3-Q4, R4-Q3, review r1 F10 | service, print | implemented |
+| BR23 | The same request sent twice has one effect. | S11; `apps/api/src/lib/idempotency.ts:7-13` | service | implemented |
+| BR24 | Stock in transit counts as stock in the Forecast and the RM Recommendation. | user DQ1 | system Warehouse ([ADR 0009](../../../architecture/0009-in-transit-warehouse.md)) | implemented |
+| BR25 | The Stok RM and Stok FG screens show stock in transit as the location "Dalam Perjalanan". | user DQ4 | system Warehouse | implemented |
+| BR26 | A user opens a transfer from Detail Gudang or from the list of all transfers. | user DQ3, DQ5 | web | implemented |
+| BR27 | At the start of each month, the system writes the open in-transit balance of each item as the balance of the new month, with no stock movement. | user, review r1 F3; `docs/modules/inventory/rm-stock/README.md` BR1, BR6 | job | implemented |
 
 ## Acceptance criteria
 
@@ -250,15 +250,16 @@ QA scope: report needed: black box AC1–AC40, white box BR1–BR27.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Double send | The send request is sent twice, or in parallel | One posting; A falls once | S11, BR23 | PENDING | planned |
-| AB2 | Oversend race | Two transfers of 60 from A (stock 100) are sent in parallel | One succeeds; the other gets `STOCK_INSUFFICIENT`; A is never negative | D12–D14, BR11 | PENDING | planned |
-| AB3 | Over-receive | The receiver enters more than the open difference, or two receipts run in parallel for the same line | Total received never exceeds sent; the second is refused | BR12, D14 | PENDING | planned |
-| AB4 | Read without a key | Not a cross-scope case in release 1: BR20 sets no row scope. An actor with no `warehouse:transfer:*` key requests a transfer id. An actor without `warehouse:transfer:read` requests the list | 403 for both; an actor with an action key reads the detail (200) and not the list | S01, BR20 | PENDING | planned |
-| AB5 | Self-approval | The staff approves the own prepared quantities; the checker approves the own receipt or loss | Refused; no state change | BR6, BR13, BR17 | PENDING | planned |
-| AB6 | Hidden loss | The receiver closes a difference as a loss without an approval, or edits the sent quantity after send | Refused; a sent document is not edited | BR17, S13 | PENDING | planned |
-| AB7 | Tampered quantity | The client sends a sent quantity, a status, or a stock balance in the body | Ignored or 422; the server computes them | S10 | PENDING | planned |
-| AB8 | Wrong order | Receive before send; prepare before the packing list; send before the send approval; return confirm before the return is recorded | 409; no stock change | D12 | PENDING | planned |
-| AB9 | Switch bypass | An actor turns the approval switch off to skip a waiting approval | The waiting document still needs its approval (BR21); the change is in the history | BR21, S02 | PENDING | planned |
+| AB1 | Double send | The send request is sent twice, or in parallel | One posting; A falls once | S11, BR23 | PENDING | implemented |
+| AB2 | Oversend race | Two transfers of 60 from A (stock 100) are sent in parallel | One succeeds; the other gets `STOCK_INSUFFICIENT`; A is never negative | D12–D14, BR11 | PENDING | implemented |
+| AB3 | Over-receive | The receiver enters more than the open difference, or two receipts run in parallel for the same line | Total received never exceeds sent; the second is refused | BR12, D14 | PENDING | implemented |
+| AB4 | Read without a key | Not a cross-scope case in release 1: BR20 sets no row scope. An actor with no `warehouse:transfer:*` key requests a transfer id. An actor without `warehouse:transfer:read` requests the list | 403 for both; an actor with an action key reads the detail (200) and not the list | S01, BR20 | PENDING | implemented |
+| AB5 | Self-approval | The staff approves the own prepared quantities; the checker approves the own receipt or loss | Refused; no state change | BR6, BR13, BR17 | PENDING | implemented |
+| AB6 | Hidden loss | The receiver closes a difference as a loss without an approval, or edits the sent quantity after send | Refused; a sent document is not edited | BR17, S13 | PENDING | implemented |
+| AB7 | Tampered quantity | The client sends a sent quantity, a status, or a stock balance in the body | Ignored or 422; the server computes them | S10 | PENDING | implemented |
+| AB8 | Wrong order | Receive before send; prepare before the packing list; send before the send approval; return confirm before the return is recorded | 409; no stock change | D12 | PENDING | implemented |
+| AB9 | Switch bypass | An actor turns the approval switch off to skip a waiting approval | The waiting document still needs its approval (BR21); the change is in the history | BR21, S02 | PENDING | implemented |
+| AB10 | Act-as self-approval | A preparer, checker, or loss recorder starts an act-as session as a holder of the decision key and decides the own entry | 403 `ACT_AS_BLOCKED` on every transfer write route (act-as BR7) | S14, S20 | `transfer.routes.test.ts`, `forbid-act-as.routes.test.ts` | implemented |
 
 ## SOP decisions
 
@@ -406,6 +407,11 @@ QA scope: report needed: black box AC1–AC40, white box BR1–BR27.
   lines per document stay 1–100 (A1).
 - ASSUMPTION A15: the actor who submits prepared quantities for the approval counts as a
   preparer under BR6.
+- Build decisions (2026-11-22), each recorded in the plan ledger and its review file:
+  - Act-as: every transfer write route refuses an act-as session (act-as BR7; security review F1). Added AB10.
+  - A replay returns the stored first response (S11; security review F2; column `response` on the event and policy change rows).
+  - The decider CHECK of a resolution covers LOSS only, as data.md states (CODE review be r1 B1-F2).
+  - The CHECK `warehouses_in_transit_type_check` is one-way (`IN_TRANSIT` → empty type) because legacy rows may have an empty type.
 - ASSUMPTION A14: while a receipt check waits for its approval, no other check can be saved for
   the same transfer. A return or a loss can still be recorded within the free difference.
 - ASSUMPTION A1: lines per document → one entity type per document, 1 to 100 lines, each item and

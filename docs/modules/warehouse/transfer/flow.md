@@ -1,6 +1,6 @@
 # Warehouse transfer — Flows
 
-Every item below has the status `planned`.
+Every item below has the status `implemented` (plan `docs/plans/2026-11-21-warehouse-transfer.md`).
 
 ## Status lifecycle
 
@@ -12,6 +12,8 @@ stateDiagram-v2
     PREPARED --> PREPARED: prepare again
     PREPARED --> PENDING_SEND_APPROVAL: request send, switch on
     PREPARED --> READY_TO_SEND: request send, switch off
+    PACKING_LIST --> PENDING_SEND_APPROVAL: request send with items, switch on
+    PACKING_LIST --> READY_TO_SEND: request send with items, switch off
     PENDING_SEND_APPROVAL --> READY_TO_SEND: approve
     PENDING_SEND_APPROVAL --> PREPARED: reject with reason
     READY_TO_SEND --> IN_TRANSIT: send
@@ -31,15 +33,15 @@ the draft are not preparers.
 
 | Transition | Who | Guard | Side effects | Status |
 |---|---|---|---|---|
-| create, edit (DRAFT) | `warehouse:transfer:write` | BR1–BR4; both Warehouses locked `FOR SHARE` in sorted id order, then checked: not trashed, `STANDARD`, the type of the entity; edit needs `expected_version` | event row; activity log | planned |
-| DRAFT → PACKING_LIST | `warehouse:transfer:write` | at least one line | event row; activity log | planned |
-| PACKING_LIST or PREPARED → PREPARED | `warehouse:transfer:prepare` | 0 ≤ prepared ≤ requested per line (BR9) | event row; activity log | planned |
-| PACKING_LIST or PREPARED → PENDING_SEND_APPROVAL or READY_TO_SEND (request-send) | `warehouse:transfer:prepare` | with `items`: the prepare guard first (BR9), in the same transaction; then prepared total > 0 (BR10); shared policy lock, then the send switch is read once and stored on the transfer (BR7, BR21). A refused request changes nothing | event row; activity log | planned |
-| PENDING_SEND_APPROVAL → READY_TO_SEND | `warehouse:transfer:approve-send` | the actor is not a preparer (BR6); a system position does not pass | event row; activity log | planned |
-| PENDING_SEND_APPROVAL → PREPARED | `warehouse:transfer:approve-send` | reason required; the same actor rule | event row; activity log | planned |
-| READY_TO_SEND → IN_TRANSIT | `warehouse:transfer:send` | both Warehouses not trashed, `STANDARD`, with the type of the entity; source stock covers each line (BR10, BR11) | one posting: source −qty, system Warehouse +qty; `sent_qty` set; event row; activity log | planned |
-| any state before IN_TRANSIT → CANCELLED | `warehouse:transfer:write` | reason required | event row; activity log; no stock change | planned |
-| IN_TRANSIT → COMPLETED | system, inside the write that closes the last difference | every line: sent = received + returned + lost, and `pending_qty` = 0 (BR18) | event row | planned |
+| create, edit (DRAFT) | `warehouse:transfer:write` | BR1–BR4; both Warehouses locked `FOR SHARE` in sorted id order, then checked: not trashed, `STANDARD`, the type of the entity; edit needs `expected_version` | event row; activity log | implemented |
+| DRAFT → PACKING_LIST | `warehouse:transfer:write` | at least one line | event row; activity log | implemented |
+| PACKING_LIST or PREPARED → PREPARED | `warehouse:transfer:prepare` | 0 ≤ prepared ≤ requested per line (BR9) | event row; activity log | implemented |
+| PACKING_LIST or PREPARED → PENDING_SEND_APPROVAL or READY_TO_SEND (request-send) | `warehouse:transfer:prepare` | with `items`: the prepare guard first (BR9), in the same transaction; then prepared total > 0 (BR10); shared policy lock, then the send switch is read once and stored on the transfer (BR7, BR21). A refused request changes nothing | event row; activity log | implemented |
+| PENDING_SEND_APPROVAL → READY_TO_SEND | `warehouse:transfer:approve-send` | the actor is not a preparer (BR6); a system position does not pass | event row; activity log | implemented |
+| PENDING_SEND_APPROVAL → PREPARED | `warehouse:transfer:approve-send` | reason required; the same actor rule | event row; activity log | implemented |
+| READY_TO_SEND → IN_TRANSIT | `warehouse:transfer:send` | both Warehouses not trashed, `STANDARD`, with the type of the entity; source stock covers each line (BR10, BR11) | one posting: source −qty, system Warehouse +qty; `sent_qty` set; event row; activity log | implemented |
+| any state before IN_TRANSIT → CANCELLED | `warehouse:transfer:write` | reason required | event row; activity log; no stock change | implemented |
+| IN_TRANSIT → COMPLETED | system, inside the write that closes the last difference | every line: sent = received + returned + lost, and `pending_qty` = 0 (BR18) | event row | implemented |
 
 ## Receipt and difference outcomes (while IN_TRANSIT)
 
@@ -65,14 +67,14 @@ the transaction of its posting.
 
 | Step | Who | Guard | Counters | Stock posting | Status |
 |---|---|---|---|---|---|
-| Save a receipt check | `warehouse:transfer:receive` | shared policy lock, then the receive switch is read once and stored on the receipt; no other check waits (A14); 0 ≤ quantity ≤ free difference per line; total > 0 (BR12) | switch on: `pending_qty` rises. Switch off: `received_qty` rises | switch off: system Warehouse −qty, destination +qty. Switch on: none | planned |
-| Approve a receipt check | `warehouse:transfer:approve-receive` | the actor did not enter the check (BR13); the destination Warehouse is not trashed, `STANDARD`, with the type of the entity | `pending_qty` falls; `received_qty` rises | system Warehouse −qty, destination +qty (BR14) | planned |
-| Reject a receipt check | `warehouse:transfer:approve-receive` | reason required; the actor did not enter the check (BR13) | `pending_qty` falls | none; a new check can be saved (A5) | planned |
-| Record a return or a loss | `warehouse:transfer:receive` | quantity ≤ free difference of the line; reason required | `pending_qty` rises | none | planned |
-| Confirm a return | `warehouse:transfer:send` | the source Warehouse is not trashed, `STANDARD`, with the type of the entity | `pending_qty` falls; `returned_qty` rises | system Warehouse −qty, source +qty (BR16) | planned |
-| Approve a loss | `warehouse:transfer:approve-loss` | the actor did not record the loss and did not enter a receipt check of this transfer (BR17) | `pending_qty` falls; `lost_qty` rises | system Warehouse −qty with the reason | planned |
-| Reject a loss | `warehouse:transfer:approve-loss` | reason required; the same actor rule as the approval (BR17) | `pending_qty` falls | none | planned |
-| Cancel a waiting outcome | `warehouse:transfer:receive` | the outcome is `PENDING` | `pending_qty` falls | none | planned |
+| Save a receipt check | `warehouse:transfer:receive` | shared policy lock, then the receive switch is read once and stored on the receipt; no other check waits (A14); 0 ≤ quantity ≤ free difference per line; total > 0 (BR12) | switch on: `pending_qty` rises. Switch off: `received_qty` rises | switch off: system Warehouse −qty, destination +qty. Switch on: none | implemented |
+| Approve a receipt check | `warehouse:transfer:approve-receive` | the actor did not enter the check (BR13); the destination Warehouse is not trashed, `STANDARD`, with the type of the entity | `pending_qty` falls; `received_qty` rises | system Warehouse −qty, destination +qty (BR14) | implemented |
+| Reject a receipt check | `warehouse:transfer:approve-receive` | reason required; the actor did not enter the check (BR13) | `pending_qty` falls | none; a new check can be saved (A5) | implemented |
+| Record a return or a loss | `warehouse:transfer:receive` | quantity ≤ free difference of the line; reason required | `pending_qty` rises | none | implemented |
+| Confirm a return | `warehouse:transfer:send` | the source Warehouse is not trashed, `STANDARD`, with the type of the entity | `pending_qty` falls; `returned_qty` rises | system Warehouse −qty, source +qty (BR16) | implemented |
+| Approve a loss | `warehouse:transfer:approve-loss` | the actor did not record the loss and did not enter a receipt check of this transfer (BR17) | `pending_qty` falls; `lost_qty` rises | system Warehouse −qty with the reason | implemented |
+| Reject a loss | `warehouse:transfer:approve-loss` | reason required; the same actor rule as the approval (BR17) | `pending_qty` falls | none | implemented |
+| Cancel a waiting outcome | `warehouse:transfer:receive` | the outcome is `PENDING` | `pending_qty` falls | none | implemented |
 
 A system position passes the permission check of each step and does not pass its actor rule.
 
@@ -133,11 +135,11 @@ sequenceDiagram
 
 | Name | Trigger | Detail | Status |
 |---|---|---|---|
-| Month carry of the system Warehouse (BR27) | BullMQ repeatable job, daily at 00:05 `Asia/Jakarta`, fixed `jobId`, queue named in `QUEUES` (J07, J09) | Two passes, one for `rm_stocks` and one for `fg_stocks`. Each pass works in chunks of at most 500 items, one transaction per chunk (C05, D03). In a chunk: lock the item parent rows `FOR UPDATE` in sorted id order (level 3 of `apps/api/src/lib/stock-ledger.ts:53-65`); then, per item and condition, read the latest row of the system Warehouse with `period_month` before the current month; keep it only when its `qty` is above 0 and no row of the current month exists; insert the kept rows in one statement with `qty` and `qty_before` equal to that balance and `ON CONFLICT DO NOTHING` (D09, J03). The parent lock is the lock of `postStockEntries`, so a posting and the carry never both write the month row of one item, and the carry never reads a balance that a posting in flight changes. An item whose latest earlier balance is 0 gets no row. No stock movement is written, like the stock import of an unchanged balance (`docs/modules/inventory/rm-stock/README.md` BR6). A Redis `SET NX` lock guards the run. The daily schedule repeats a missed run | planned |
-| `postStockEntries` (`apps/api/src/lib/stock-ledger.ts:240`) | send, accepted receipt, confirmed return, approved loss | New caller; the function does not change | planned |
-| Document number issuer | create | `StockDocumentSequence` with the type `TRF` and the Jakarta month (A3). The transfer has its own issuer in its service. The FG reject service keeps its private issuer (`inventory/fg/stock/reject/reject.service.ts:124-137`), because the `inventory` module stays as it is (user, 2026-11-21). Follow-up: one shared issuer in `apps/api/src/lib/` when `inventory` is next changed | planned |
-| Warehouse guards | Warehouse soft delete, update, clean | `warehouse.service.ts` refuses an archive, a role change, and a type change that an open transfer needs, and a trash clean while any transfer names the Warehouse (A9). Both are in the `warehouse` module | planned |
-| Reserved slugs | Warehouse create | The slug generator skips `transfer` and `dalam-perjalanan` (`warehouse.service.ts:114-120`) | planned |
+| Month carry of the system Warehouse (BR27) | BullMQ repeatable job, daily at 00:05 `Asia/Jakarta`, fixed `jobId`, queue named in `QUEUES` (J07, J09) | Two passes, one for `rm_stocks` and one for `fg_stocks`. Each pass works in chunks of at most 500 items, one transaction per chunk (C05, D03). In a chunk: lock the item parent rows `FOR UPDATE` in sorted id order (level 3 of `apps/api/src/lib/stock-ledger.ts:53-65`); then, per item and condition, read the latest row of the system Warehouse with `period_month` before the current month; keep it only when its `qty` is above 0 and no row of the current month exists; insert the kept rows in one statement with `qty` and `qty_before` equal to that balance and `ON CONFLICT DO NOTHING` (D09, J03). The parent lock is the lock of `postStockEntries`, so a posting and the carry never both write the month row of one item, and the carry never reads a balance that a posting in flight changes. An item whose latest earlier balance is 0 gets no row. No stock movement is written, like the stock import of an unchanged balance (`docs/modules/inventory/rm-stock/README.md` BR6). A Redis `SET NX` lock guards the run. The daily schedule repeats a missed run | implemented |
+| `postStockEntries` (`apps/api/src/lib/stock-ledger.ts:240`) | send, accepted receipt, confirmed return, approved loss | New caller; the function does not change | implemented |
+| Document number issuer | create | `StockDocumentSequence` with the type `TRF` and the Jakarta month (A3). The transfer has its own issuer in its service. The FG reject service keeps its private issuer (`inventory/fg/stock/reject/reject.service.ts:124-137`), because the `inventory` module stays as it is (user, 2026-11-21). Follow-up: one shared issuer in `apps/api/src/lib/` when `inventory` is next changed | implemented |
+| Warehouse guards | Warehouse soft delete, update, clean | `warehouse.service.ts` refuses an archive, a role change, and a type change that an open transfer needs, and a trash clean while any transfer names the Warehouse (A9). Both are in the `warehouse` module | implemented |
+| Reserved slugs | Warehouse create | The slug generator skips `transfer` and `dalam-perjalanan` (`warehouse.service.ts:114-120`) | implemented |
 
 ## Affected readers and writers of the system Warehouse
 

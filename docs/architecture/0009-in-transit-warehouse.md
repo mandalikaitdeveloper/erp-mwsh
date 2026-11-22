@@ -1,6 +1,6 @@
 # 0009 In-transit stock in a system Warehouse
 
-Status: Proposed (2026-11-21, branch `feature/warehouse-transfer`). Module docs:
+Status: Accepted (2026-11-22, built on branch `feature/warehouse-transfer`). Module docs:
 `docs/modules/warehouse/transfer/`. Number 0008 is taken by the unmerged branch
 `feature/warehouse-access-scope` (scoped permission keys).
 
