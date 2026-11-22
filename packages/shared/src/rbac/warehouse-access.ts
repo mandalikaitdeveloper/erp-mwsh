@@ -39,9 +39,9 @@ export const WAREHOUSE_MASTER_KEYS: readonly string[] = [
 ];
 
 /**
- * Transfer BR32: the eight transfer keys give nothing without Warehouse access. Each has the
- * prerequisite `warehouse:read` (one `warehouse:read:<slug>` meets it), and the Role editor never
- * adds it for them.
+ * Transfer BR32 and stock opname BR26: the eight transfer keys and the four opname keys give
+ * nothing without Warehouse access. Each has the prerequisite `warehouse:read` (one
+ * `warehouse:read:<slug>` meets it), and the Role editor never adds it for them.
  */
 export const WAREHOUSE_ACCESS_REQUIRED_KEYS: readonly string[] = [
   PERMISSIONS.warehouse.transferRead,
@@ -52,6 +52,10 @@ export const WAREHOUSE_ACCESS_REQUIRED_KEYS: readonly string[] = [
   PERMISSIONS.warehouse.transferReceive,
   PERMISSIONS.warehouse.transferApproveReceive,
   PERMISSIONS.warehouse.transferApproveLoss,
+  PERMISSIONS.warehouse.opnameRead,
+  PERMISSIONS.warehouse.opnameWrite,
+  PERMISSIONS.warehouse.opnameApprove,
+  PERMISSIONS.warehouse.opnameTolerance,
 ];
 
 /** Transfer BR28: every Warehouse, or the named Warehouses of the actor. */

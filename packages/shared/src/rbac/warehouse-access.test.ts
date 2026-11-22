@@ -206,10 +206,15 @@ describe("stock opname keys in warehouseAccessChoiceOf (BR26)", () => {
     });
 });
 
-// Transfer revision 2026-11-22 (BR28, BR32): the keys that need Warehouse access, and the scope.
-describe("WAREHOUSE_ACCESS_REQUIRED_KEYS (BR32)", () => {
-    test("lists the eight transfer keys", () => {
+// Transfer revision 2026-11-22 (BR28, BR32) and stock opname BR26 (AC36): the keys that need Warehouse access.
+describe("WAREHOUSE_ACCESS_REQUIRED_KEYS (transfer BR32, opname BR26)", () => {
+    test("lists the eight transfer keys and the four opname keys", () => {
+        expect(WAREHOUSE_ACCESS_REQUIRED_KEYS).toHaveLength(12);
         expect([...WAREHOUSE_ACCESS_REQUIRED_KEYS].sort()).toEqual([
+            "warehouse:opname:approve",
+            "warehouse:opname:read",
+            "warehouse:opname:tolerance",
+            "warehouse:opname:write",
             "warehouse:transfer:approve-loss",
             "warehouse:transfer:approve-receive",
             "warehouse:transfer:approve-send",
