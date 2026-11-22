@@ -31,6 +31,7 @@ What cross-model review rounds taught about the reviewer side. Every prompt that
   file in the slice list, or a review record that is not written yet.
 - List deleted files separately ("check in the diff only"). Write the record of round N before
   round N+1 starts, and name only records that exist.
+- A prompt that asks the reviewer to confirm a failing run before a fix also names the file with that run (L003).
 - Give each input as a commit-pinned path or a copy in `/tmp/<topic>/` (L099). A branch switch in the
   worktree then hides nothing: `git show <sha>:<path> > /tmp/<topic>/<copy>`.
 
