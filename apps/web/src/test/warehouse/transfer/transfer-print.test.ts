@@ -70,9 +70,10 @@ describe("renderTransferPrintHtml", () => {
     expect(html).toContain("Belum ditindaklanjuti");
     expect(html).not.toContain("Rusak <saat kirim>");
   });
-  it("prints accepted 30 of 35 with pending receipt 5 as open difference 5", () => {
+  it("prints pending receipt 5 separately from free difference", () => {
     const difference = ResponseStockTransferPrintDataSchema.parse({ ...base, transfer: {
       ...transfer,
+      items: [{ ...transfer.items[0], pending_qty: 5, free_qty: 0 }],
       receipts: [
         { id: "00000000-0000-4000-8000-000000000010", sequence: 1, status: "ACCEPTED", approval_required: false, checked_by: actor, decided_by: actor, decided_at: new Date("2026-01-03T00:00:00Z"), reject_reason: null, posting_group_id: null, created_at: new Date("2026-01-03T00:00:00Z"), items: [{ line_id: "00000000-0000-4000-8000-000000000001", qty: 30 }] },
         { id: "00000000-0000-4000-8000-000000000011", sequence: 2, status: "PENDING_APPROVAL", approval_required: true, checked_by: actor, decided_by: null, decided_at: null, reject_reason: null, posting_group_id: null, created_at: new Date("2026-01-04T00:00:00Z"), items: [{ line_id: "00000000-0000-4000-8000-000000000001", qty: 5 }] },
@@ -88,6 +89,33 @@ describe("renderTransferPrintHtml", () => {
     expect(html).toContain('<td class="num">30</td>');
     expect(html).toContain('<td class="num">0</td>');
     expect(html).toContain('<td class="num">5</td>');
+    expect(html).toContain("Menunggu persetujuan penerimaan");
+    expect(html.match(/Menunggu persetujuan penerimaan/g)).toHaveLength(1);
+    expect(html).not.toContain("Belum ditindaklanjuti");
     expect(html).not.toContain("Belum ada data");
+  });
+  it("does not count a pending loss as an unhandled difference twice", () => {
+    const difference = ResponseStockTransferPrintDataSchema.parse({ ...base, transfer: {
+      ...transfer,
+      items: [{ ...transfer.items[0], pending_qty: 5, free_qty: 0 }],
+    }, kind: "DIFFERENCE_REPORT", resolutions: [
+      { id: "00000000-0000-4000-8000-000000000003", line_id: "00000000-0000-4000-8000-000000000001", kind: "LOSS", qty: 5, reason: "Rusak", status: "PENDING", recorded_by: actor, decided_by: null, decided_at: null, reject_reason: null, posting_group_id: null, created_at: new Date("2026-01-03T00:00:00Z") },
+    ] });
+    const html = renderTransferPrintHtml(difference);
+    expect(html).toContain("Kehilangan");
+    expect(html).not.toContain("Belum ditindaklanjuti");
+  });
+  it("rounds derived differences and suppresses float-noise rows", () => {
+    const closed = ResponseStockTransferPrintDataSchema.parse({ ...base, transfer: {
+      ...transfer,
+      items: [{ ...transfer.items[0], sent_qty: 1.3, received_qty: 0.1, returned_qty: 0.2, lost_qty: 1, pending_qty: 0, free_qty: 0 }],
+    }, kind: "DIFFERENCE_REPORT", resolutions: [] });
+    expect(renderTransferPrintHtml(closed)).not.toContain("Belum ditindaklanjuti");
+
+    const open = ResponseStockTransferPrintDataSchema.parse({ ...base, transfer: {
+      ...transfer,
+      items: [{ ...transfer.items[0], sent_qty: 0.3, received_qty: 0.1, returned_qty: 0, lost_qty: 0, pending_qty: 0, free_qty: 0.2 }],
+    }, kind: "DIFFERENCE_REPORT", resolutions: [] });
+    expect(renderTransferPrintHtml(open)).toContain('<td class="num">0.2</td>');
   });
 });
