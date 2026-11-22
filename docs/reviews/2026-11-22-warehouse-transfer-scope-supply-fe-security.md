@@ -6,7 +6,7 @@ Findings:
 - Low, functional: `apps/web/src/features/warehouse/use.warehouse.ts` — warehouse update invalidates detail and transfer queries but not warehouse list queries. A name or type edit can leave list rows stale until another refresh. This is not an authorization or data exposure finding.
 Remediation:
 - Invalidate `['warehouses']` list queries after every warehouse update, alongside detail and transfer query invalidation. Keep finding open for the owning follow-up; no code fix in this security task.
-Re-review: Reviewed committed diff `9c195b666..HEAD`; permission gates and shared `apiFetch` transport checked; role editor guards checked as UX only; print HTML escaping delegated to shared `renderDocumentPrintHtml`; no token, Web Storage, env, redirect, upload, or dependency changes. Detailed checks below. `check:security` pending evidence commit.
+Re-review: Reviewed committed diff `9c195b666..HEAD`; permission gates and shared `apiFetch` transport checked; role editor guards checked as UX only; print HTML escaping delegated to shared `renderDocumentPrintHtml`; no token, Web Storage, env, redirect, upload, or dependency changes. `bun run check:security -- --base 9c195b666 --head HEAD`: security-quality PASS (44 changed files, 1 security scope).
 Status: PASS
 
 ## Review
