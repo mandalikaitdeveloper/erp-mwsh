@@ -101,6 +101,8 @@ const shipmentSelect = {
     updated_by: true,
     created_at: true,
     updated_at: true,
+    // The arrival incoming (at most one per shipment) comes in the same query (D09).
+    qc_incoming: { select: { slug: true, incoming_number: true, status: true } },
     items: {
         orderBy: [{ po_item: { created_at: "asc" } }, { po_item: { slug: "asc" } }],
         select: {
@@ -567,7 +569,7 @@ const runCreateShipment = async (
         idempotencyKey: body.idempotency_key,
         hash: hashRequest({
             action: "SHIPMENT_CREATE", po_slug: poSlug, transport_method: transport, reference, shipped_on: body.shipped_on ?? null,
-            eta_date: body.eta_date ?? null, arrived_on: body.arrived_on ?? null, items: canonicalItems(body.items), reason: reason ?? null,
+            eta_date: body.eta_date ?? null, items: canonicalItems(body.items), reason: reason ?? null,
         }),
         parse: (stored) => ResponsePurchaseTrackingShipmentSchema.parse(stored),
         run: async (tx, po, identity) => {
@@ -585,7 +587,6 @@ const runCreateShipment = async (
                     reference,
                     shipped_on: dayOrNull(body.shipped_on),
                     eta_date: dayOrNull(body.eta_date),
-                    arrived_on: dayOrNull(body.arrived_on),
                     created_by: identity.email,
                     updated_by: identity.email,
                 },
@@ -631,7 +632,6 @@ const runUpdateShipment = async (
             transport_method: transport ?? null, reference: reference ?? null, reference_set: reference !== undefined,
             shipped_on: body.shipped_on ?? null, shipped_on_set: body.shipped_on !== undefined,
             eta_date: body.eta_date ?? null, eta_date_set: body.eta_date !== undefined,
-            arrived_on: body.arrived_on ?? null, arrived_on_set: body.arrived_on !== undefined,
             items: canonicalItems(body.items), reason: reason ?? null,
         }),
         parse: (stored) => ResponsePurchaseTrackingShipmentSchema.parse(stored),
@@ -645,12 +645,12 @@ const runUpdateShipment = async (
             // The correction reason is asked once the shipment is known to belong to this PO (a child outside it is 404).
             if (po.status === "RECEIVED" && !reason) throw reasonRequired("Alasan wajib diisi untuk koreksi pelacakan PO yang sudah selesai");
             if (body.expected_revision !== existing.revision) throw staleRevision();
+            // Receipt flow D1: after Tandai Tiba the items, the quantities, and the shipping date are locked.
+            if (existing.arrived_on !== null && (body.items !== undefined || body.shipped_on !== undefined)) {
+                throw new ConflictError("Pengiriman sudah tiba; item, kuantitas, dan tanggal kirim tidak dapat diubah", SHIPMENT_ALREADY_ARRIVED);
+            }
 
             const shippedOn = body.shipped_on === undefined ? existing.shipped_on : dayOrNull(body.shipped_on);
-            const arrivedOn = body.arrived_on === undefined ? existing.arrived_on : dayOrNull(body.arrived_on);
-            if (shippedOn && arrivedOn && arrivedOn < shippedOn) {
-                throw new ValidationError("Tanggal tiba tidak boleh sebelum tanggal konfirmasi pengiriman");
-            }
 
             const previousAllocations: ShipmentAllocation[] = existing.items.map((row) => ({ po_item_slug: row.po_item.slug, quantity: row.quantity }));
             const requestedItems = body.items ? await resolveItems(tx, po.id, body.items.map((row) => row.po_item_slug)) : null;
@@ -684,7 +684,6 @@ const runUpdateShipment = async (
                 (transport === undefined || transport === existing.transport_method) &&
                 (reference === undefined || reference === existing.reference) &&
                 sameDay(shippedOn, existing.shipped_on) &&
-                sameDay(arrivedOn, existing.arrived_on) &&
                 (body.eta_date === undefined || sameDay(dayOrNull(body.eta_date), existing.eta_date))
             ) {
                 return { result: toShipment(po.slug, po.status, existing, now), change: null };
@@ -697,7 +696,6 @@ const runUpdateShipment = async (
                     ...(reference !== undefined && { reference }),
                     ...(body.shipped_on !== undefined && { shipped_on: shippedOn }),
                     ...(body.eta_date !== undefined && { eta_date: dayOrNull(body.eta_date) }),
-                    ...(body.arrived_on !== undefined && { arrived_on: arrivedOn }),
                     revision: existing.revision + 1,
                     updated_by: identity.email,
                 },
