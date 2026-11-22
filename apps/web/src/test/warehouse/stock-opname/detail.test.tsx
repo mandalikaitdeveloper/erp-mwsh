@@ -6,6 +6,8 @@ import { createStore, Provider as JotaiProvider } from "jotai";
 import type { ReactNode } from "react";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
+import { ApiClientError } from "@/lib/api";
+import { errorAtom } from "@/shared/store";
 import type {
     ResponseStockOpnameDTO,
     ResponseStockOpnameItemDTO,
@@ -209,13 +211,14 @@ function renderDetail(userId: string) {
     };
     store.set(currentUserAtom, authUser);
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return render(
+    const result = render(
         <JotaiProvider store={store}>
             <QueryClientProvider client={qc}>
                 <StockOpnameDetail slug="so-202611-00001" />
             </QueryClientProvider>
         </JotaiProvider>,
     );
+    return { ...result, store };
 }
 
 beforeEach(() => {
@@ -230,6 +233,9 @@ beforeEach(() => {
     hookMocks.finish.mockReset();
     hookMocks.saveCounts.mockReset();
     hookMocks.approve.mockReset();
+    hookMocks.returnOpname.mockReset();
+    hookMocks.cancel.mockReset();
+    hookMocks.refetchDetail.mockReset();
     hookMocks.pjOptionsSpy.mockReset();
     hookMocks.warehouseSpy.mockReset();
 });
@@ -332,5 +338,51 @@ describe("StockOpnameDetail", () => {
         renderDetail("acc-reader");
         expect(hookMocks.pjOptionsSpy).not.toHaveBeenCalled();
         expect(hookMocks.warehouseSpy).not.toHaveBeenCalled();
+    });
+
+    it("maps 422 return note validation error to the field without emitting a duplicate toast (FF06, DS-M01)", async () => {
+        perms.held = new Set(["warehouse:opname:read", "warehouse:opname:approve"]);
+        hookMocks.opname = {
+            ...BASE_OPNAME,
+            status: "WAITING_APPROVAL",
+            summary: { item_count: 1, counted_count: 1, outside_count: 1, accuracy_pct: 0 },
+        };
+        hookMocks.returnOpname.mockRejectedValueOnce(
+            new ApiClientError(422, "Validasi gagal", {
+                details: [{ path: "note", message: "Catatan pengembalian tidak valid" }],
+            }),
+        );
+
+        const { store } = renderDetail("acc-approver");
+        fireEvent.click(screen.getByRole("button", { name: "Kembalikan" }));
+        fireEvent.change(screen.getByPlaceholderText("Tuliskan catatan pengembalian"), {
+            target: { value: "Cek ulang rak A" },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Kirim" }));
+
+        await waitFor(() => {
+            expect(screen.getByText("Catatan pengembalian tidak valid")).toBeDefined();
+        });
+        expect(store.get(errorAtom).message).toBe("");
+    });
+
+    it("emits toast and reloads detail on 409 STOCK_OPNAME_STATUS_CONFLICT in cancel dialog", async () => {
+        hookMocks.cancel.mockRejectedValueOnce(
+            new ApiClientError(409, "Status stock opname sudah berubah", {
+                code: "STOCK_OPNAME_STATUS_CONFLICT",
+            }),
+        );
+
+        const { store } = renderDetail("acc-pj");
+        fireEvent.click(screen.getByRole("button", { name: "Batalkan" }));
+        fireEvent.change(screen.getByPlaceholderText("Tuliskan alasan pembatalan"), {
+            target: { value: "Salah periode" },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Batalkan SO" }));
+
+        await waitFor(() => {
+            expect(store.get(errorAtom)?.message).toBe("Status stock opname sudah berubah");
+            expect(hookMocks.refetchDetail).toHaveBeenCalledTimes(1);
+        });
     });
 });

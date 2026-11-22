@@ -153,11 +153,13 @@ export function StockOpnameDetail({ slug }: Props) {
     }, [actions.saveCounts, drafts, handleActionError, itemsQuery, slug]);
 
     const runAction = useCallback(
-        async (fn: () => Promise<unknown>, fallback: string) => {
+        async (fn: () => Promise<unknown>, fallback: string, options?: { skipToastOn422?: boolean }) => {
             try {
                 await fn();
             } catch (err: unknown) {
-                handleActionError(err, fallback);
+                if (!(options?.skipToastOn422 && err instanceof ApiClientError && err.status === 422)) {
+                    handleActionError(err, fallback);
+                }
                 throw err;
             }
         },
@@ -206,13 +208,17 @@ export function StockOpnameDetail({ slug }: Props) {
 
     const handleReturn = useCallback(
         (body: RequestReturnStockOpnameDTO) =>
-            runAction(() => actions.returnOpname.mutateAsync({ slug, body }), "Gagal mengembalikan stock opname"),
+            runAction(() => actions.returnOpname.mutateAsync({ slug, body }), "Gagal mengembalikan stock opname", {
+                skipToastOn422: true,
+            }),
         [actions.returnOpname, runAction, slug],
     );
 
     const handleCancel = useCallback(
         async (body: RequestCancelStockOpnameDTO) => {
-            await runAction(() => actions.cancel.mutateAsync({ slug, body }), "Gagal membatalkan stock opname");
+            await runAction(() => actions.cancel.mutateAsync({ slug, body }), "Gagal membatalkan stock opname", {
+                skipToastOn422: true,
+            });
             setDrafts({});
         },
         [actions.cancel, runAction, slug],
