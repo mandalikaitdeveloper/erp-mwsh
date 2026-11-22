@@ -1,6 +1,7 @@
 import { apiFetch } from "@/lib/api";
 import type {
     RequestWarehouseDTO,
+    UpdateWarehouseDTO,
     ResponseWarehouseDTO,
     QueryWarehouseDTO,
 } from "@erp/shared/warehouse/warehouse.schema";
@@ -45,7 +46,7 @@ export const create = (body: RequestWarehouseDTO): Promise<ResponseWarehouseDTO>
 // does NOT re-slug the row and the identity stays stable across updates.
 export const update = (
     slug: string,
-    body: Partial<RequestWarehouseDTO>,
+    body: UpdateWarehouseDTO,
 ): Promise<ResponseWarehouseDTO> =>
     apiFetch(`${BASE}/${slug}`, { method: "PUT", json: body });
 

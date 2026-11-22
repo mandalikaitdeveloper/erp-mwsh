@@ -14,7 +14,7 @@ import type {
 } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import type { ApiClientError } from "@/lib/api";
-import type { ResponseStockTransferDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
+import type { QueryStockTransferWarehouseOptionDTO, ResponseStockTransferDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import * as transferService from "./transfer.service";
 import { transferQueries, warehouseTransferKeys } from "./transfer.queries";
@@ -31,8 +31,8 @@ export function useTransferDetail(slug: string | undefined) {
   return useQuery({ ...options, queryFn: slug ? options.queryFn : skipToken });
 }
 
-export function useTransferWarehouses() {
-  return useQuery(transferQueries.warehouses());
+export function useTransferWarehouses(query: QueryStockTransferWarehouseOptionDTO) {
+  return useQuery(transferQueries.warehouses(query));
 }
 
 export function useTransferItemOptions(query: QueryStockTransferItemOptionDTO | undefined) {

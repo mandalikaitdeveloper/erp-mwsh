@@ -9,9 +9,11 @@ import { warehouseQueries } from "./warehouse.queries";
 import * as warehouseService from "./warehouse.service";
 import type {
     RequestWarehouseDTO,
+    UpdateWarehouseDTO,
     ResponseWarehouseDTO,
     QueryWarehouseDTO,
 } from "@erp/shared/warehouse/warehouse.schema";
+import { warehouseTransferKeys } from "@/features/warehouse/transfer/transfer.queries";
 
 // `useSearch` resolves `from` against the route ID (group included);
 // `useNavigate` resolves `from` against the fullPath (group stripped).
@@ -45,7 +47,12 @@ export function useWarehouse(params?: QueryWarehouseDTO, slug?: string) {
 export function useWarehouseForm() {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
-    const invalidate = () => qc.invalidateQueries({ queryKey: ["warehouses"], type: "all" });
+    const invalidate = async (slug?: string) => {
+        await Promise.all([
+            qc.invalidateQueries({ queryKey: slug ? warehouseQueries.detail(slug).queryKey : ["warehouses"], type: "all" }),
+            qc.invalidateQueries({ queryKey: warehouseTransferKeys.all, type: "all" }),
+        ]);
+    };
 
     const create = useMutation<ResponseWarehouseDTO, ApiClientError, RequestWarehouseDTO>({
         mutationKey: ["warehouses", "create"],
@@ -59,13 +66,13 @@ export function useWarehouseForm() {
     const update = useMutation<
         ResponseWarehouseDTO,
         ApiClientError,
-        { slug: string; body: Partial<RequestWarehouseDTO> }
+        { slug: string; body: UpdateWarehouseDTO }
     >({
         mutationKey: ["warehouses", "update"],
         mutationFn: ({ slug, body }) => warehouseService.update(slug, body),
-        onSuccess: () => {
+        onSuccess: async (_data, variables) => {
             setNotif({ title: "Ubah Gudang", message: "Gudang berhasil diperbarui" });
-            invalidate();
+            await invalidate(variables.slug);
         },
     });
 

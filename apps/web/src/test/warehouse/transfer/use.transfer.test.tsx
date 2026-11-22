@@ -62,9 +62,11 @@ describe("transfer query factories and read hooks", () => {
     const activeDetail = renderHook(() => transferHooks.useTransferDetail("trf-a"), { wrapper });
     await waitFor(() => expect(activeDetail.result.current.data).toMatchObject({ slug: "trf-a" }));
     expect(transferService.detail).toHaveBeenCalledWith("trf-a");
-    const warehouses = renderHook(() => transferHooks.useTransferWarehouses(), { wrapper });
+    const warehouses = renderHook(() => transferHooks.useTransferWarehouses({ purpose: "source" }), { wrapper });
     await act(async () => { await warehouses.result.current.refetch(); });
-    expect(transferService.warehouseOptions).toHaveBeenCalled();
+    expect(transferService.warehouseOptions).toHaveBeenCalledWith({ purpose: "source" });
+    expect(transferQueries.warehouses({ purpose: "destination", source_warehouse: "wh-a" }).queryKey)
+      .toContainEqual({ purpose: "destination", source_warehouse: "wh-a" });
     const itemOptions = renderHook(() => transferHooks.useTransferItemOptions({ source_warehouse: "wh-a", entity_type: "RM" }), { wrapper });
     await act(async () => { await itemOptions.result.current.refetch(); });
     expect(transferService.itemOptions).toHaveBeenCalledWith({ source_warehouse: "wh-a", entity_type: "RM" });

@@ -46,8 +46,8 @@ const transferCalls = [
   },
   {
     name: "warehouseOptions",
-    call: () => transferService.warehouseOptions(),
-    expected: [["/warehouse/transfer/warehouse-options"]],
+    call: () => transferService.warehouseOptions({ purpose: "destination", source_warehouse: "gudang-a" }),
+    expected: [["/warehouse/transfer/warehouse-options", { searchParams: { purpose: "destination", source_warehouse: "gudang-a" } }]],
   },
   {
     name: "itemOptions",
