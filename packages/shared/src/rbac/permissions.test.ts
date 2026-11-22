@@ -408,10 +408,10 @@ test("registers the eight warehouse transfer keys with Indonesian descriptions a
   expect(isValidPermissionKey("warehouse:transfer:print")).toBe(false);
 });
 
-test("the five legacy warehouse keys stay and carry no group", () => {
+test("the warehouse keys outside transfer stay and carry no group", () => {
   const legacy = getAllPermissions().filter((permission) => permission.module === "warehouse" && !permission.key.startsWith("warehouse:transfer:"));
   expect(legacy.map((permission) => permission.key)).toEqual([
-    "warehouse:read", "warehouse:create", "warehouse:update", "warehouse:delete", "warehouse:restore",
+    "warehouse:read", "warehouse:create", "warehouse:update", "warehouse:delete", "warehouse:restore", "warehouse:stock:read",
   ]);
   expect(legacy.every((permission) => permission.group === undefined)).toBe(true);
 });

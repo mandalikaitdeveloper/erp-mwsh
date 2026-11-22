@@ -43,7 +43,7 @@ screen that an action key opens can then read what it shows.
 The static paths (`/warehouse-options`, `/item-options`, `/settings/…`) are registered before
 `/:slug`. The transfer route is mounted in `warehouse.route.ts` before `GET /warehouse/:slug`.
 The Warehouse slug generator never issues the slugs `transfer` and `dalam-perjalanan`
-(`apps/api/src/modules/application/warehouse/warehouse.service.ts:155-166`); the migration
+(`apps/api/src/modules/application/warehouse/warehouse.service.ts:154-166`); the migration
 renames an existing Warehouse with one of them.
 
 ## List query

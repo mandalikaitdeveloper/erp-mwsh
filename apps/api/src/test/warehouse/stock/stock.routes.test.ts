@@ -4,6 +4,7 @@ import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { ResponseWarehouseStockSchema } from "@erp/shared/warehouse/stock/stock.schema";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
+import { IN_TRANSIT_SLUG, ensureSystemWarehouse } from "../../fixtures/system-warehouse.js";
 
 // GET /api/app/warehouse/:slug/stock (access-scope AC10-AC12, AC20, AB1, 401, 403, 404, 422).
 const P = "WSTKR-";
@@ -81,6 +82,13 @@ describe("GET /api/app/warehouse/:slug/stock", () => {
         expect(out.status).toBe(404);
         expect(missing.status).toBe(404);
         expect((await out.json()).code).toBe((await missing.json()).code);
+    });
+
+    test("ADR 0009: the system Warehouse has no stock view, even for a system token", async () => {
+        await ensureSystemWarehouse();
+        const res = await get(IN_TRANSIT_SLUG, tokens.system!);
+        expect(res.status).toBe(404);
+        expect((await res.json()).code).toBe("NOT_FOUND");
     });
 
     test("warehouse:stock:read alone, with no read key, reaches no Warehouse", async () => {

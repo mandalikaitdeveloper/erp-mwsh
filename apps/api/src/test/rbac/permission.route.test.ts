@@ -8,6 +8,7 @@ import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../setup.js";
 import { logger } from "../../lib/logger.js";
 import { listPermissionItems } from "../../modules/application/rbac/permission/permission.service.js";
 import { OIDC_CLIENT_PREFIX, createOidcClient } from "../oidc/oidc.fixture.js";
+import { IN_TRANSIT_SLUG, ensureSystemWarehouse } from "../fixtures/system-warehouse.js";
 
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
 let superToken: string;
@@ -58,6 +59,13 @@ describe("GET /api/app/rbac/permissions", () => {
         } finally {
             await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "prt-wh-" } } });
         }
+    });
+
+    test("the system Warehouse has no warehouse:read:<slug> item (ADR 0009)", async () => {
+        await ensureSystemWarehouse();
+        const res = await app.request("/api/app/rbac/permissions", { headers: auth(superToken) });
+        const body = (await res.json()) as { data: Array<{ key: string }> };
+        expect(body.data.map((item) => item.key)).not.toContain(`warehouse:read:${IN_TRANSIT_SLUG}`);
     });
 
     test("a Warehouse key is listed for a reader without warehouse:read (RBAC_READ_KEYS only)", async () => {

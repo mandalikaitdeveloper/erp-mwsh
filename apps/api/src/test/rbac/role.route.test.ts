@@ -8,6 +8,7 @@ import { processEndSsoSessionsJob } from "../../modules/oidc/queue/sso-end.worke
 import { getSsoEndQueue, getSsoLogoutQueue } from "../../queues/sso-session.queue.js";
 import { OIDC_CLIENT_PREFIX, createOidcClient, type OidcClientFixture } from "../oidc/oidc.fixture.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID, flushRedis } from "../setup.js";
+import { IN_TRANSIT_SLUG, ensureSystemWarehouse } from "../fixtures/system-warehouse.js";
 
 const BASE = "/api/app/rbac/roles";
 const PREFIX = `rrt-${Date.now()}`;
@@ -185,6 +186,15 @@ describe("Role routes: scoped Warehouse keys", () => {
         expect(missing.status).toBe(422);
         expect(((await missing.json()) as { code: string }).code).toBe("VALIDATION_ERROR");
         expect((await put(target.roleId, superToken, [keyOf(WH_TRASH)])).status).toBe(422);
+        expect(await saved(target.roleId)).toEqual(["supplier:read"]);
+    });
+
+    test("ADR 0009: the key of the system Warehouse answers 422 and nothing is saved", async () => {
+        await ensureSystemWarehouse();
+        const target = await createRoleFixture(PREFIX, "wh-transit", { permissions: ["supplier:read"] });
+        const res = await put(target.roleId, superToken, ["supplier:read", keyOf(IN_TRANSIT_SLUG)]);
+        expect(res.status).toBe(422);
+        expect(((await res.json()) as { code: string }).code).toBe("VALIDATION_ERROR");
         expect(await saved(target.roleId)).toEqual(["supplier:read"]);
     });
 

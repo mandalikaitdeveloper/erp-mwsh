@@ -94,7 +94,7 @@ Lock order (L061, D14):
 4. The ledger order of `apps/api/src/lib/stock-ledger.ts:53-65`.
 
 The Warehouse writes (`softDelete`, `update`, `clean`) lock the Warehouse row `FOR UPDATE`
-(`warehouse.service.ts:244`, `:304`) and then read `stock_transfers`. A transfer create or edit
+(`warehouse.service.ts:246`, `:322`, `:363`) and then read `stock_transfers`. A transfer create or edit
 holds the `FOR SHARE` lock when it reads the Warehouse, so the two never both commit.
 
 ## Idempotency
@@ -139,7 +139,7 @@ sequenceDiagram
 | `postStockEntries` (`apps/api/src/lib/stock-ledger.ts:240`) | send, accepted receipt, confirmed return, approved loss | New caller; the function does not change | implemented |
 | Document number issuer | create | `StockDocumentSequence` with the type `TRF` and the Jakarta month (A3). The transfer has its own issuer in its service. The FG reject service keeps its private issuer (`inventory/fg/stock/reject/reject.service.ts:124-137`), because the `inventory` module stays as it is (user, 2026-11-21). Follow-up: one shared issuer in `apps/api/src/lib/` when `inventory` is next changed | implemented |
 | Warehouse guards | Warehouse soft delete, update, clean | `warehouse.service.ts` refuses an archive, a role change, and a type change that an open transfer needs, and a trash clean while any transfer names the Warehouse (A9). Both are in the `warehouse` module | implemented |
-| Reserved slugs | Warehouse create | The slug generator skips `transfer` and `dalam-perjalanan` (`warehouse.service.ts:155-166`) | implemented |
+| Reserved slugs | Warehouse create | The slug generator skips `transfer` and `dalam-perjalanan` (`warehouse.service.ts:154-166`) | implemented |
 
 ## Affected readers and writers of the system Warehouse
 
@@ -152,7 +152,10 @@ The system Warehouse has an empty `type`. Every writer and picker that filters
 | Stok RM and Stok FG lists and summaries (`inventory/rm/stock/stock.service.ts:58-61`, `:136`, `:284-312`, `:396`; `inventory/fg/stock/stock.service.ts:55-58`, `:161`, `:405`) | The location breakdown shows the row "Dalam Perjalanan" (BR25). `qcWarehouseIds()` marks only `QC_INCOMING` as not operational, so the GOOD stock in transit counts in the item total `available_qty` (BR19, user decision) | none (user, 2026-11-21: the `inventory` module stays as it is). Known effect: the GOOD stock in transit counts in the `available_qty` total of an item, on its own location row (AC40) |
 | Manual adjust, FG reject, stock imports (`rm/stock/stock.service.ts:487-502`, `fg/stock/stock.service.ts:498-529`, `reject.service.ts:101-111`, `*/import/import.service.ts`, `*/import/bulk/bulk.upsert.ts`) | Find a Warehouse by `type has …`; the system Warehouse is never found | none (the `inventory` module stays as it is); a test in the transfer suite proves that an adjust, a reject, and an import cannot name the system Warehouse |
 | PO destination, QC incoming, QC handover (`purchase/po/po.service.ts`, `lib/warehouse-destination.ts:5-15`) | Choose by type | none; the PO and QC suites stay green |
-| Warehouse module (`warehouse/warehouse.service.ts:170` list, `:200` detail, `:232` update, `:285` soft delete, `:319` restore, `:335` clean) | List and detail would show the row; the writes would change it; the `stock_role` query filter could select it | list and detail never return it (detail answers 404); the `stock_role` filter accepts `STANDARD` and `QC_INCOMING` only; create and update refuse `IN_TRANSIT`; update, delete, restore, and clean refuse the system row; the guards of "Warehouse guards" above |
+| Warehouse module (`warehouse/warehouse.service.ts:169` list, `:201` detail, `:233` update, `:303` soft delete, `:341` restore, `:357` clean) | List and detail would show the row; the writes would change it; the `stock_role` query filter could select it | list and detail never return it (detail answers 404); the `stock_role` filter accepts `STANDARD` and `QC_INCOMING` only; create and update refuse `IN_TRANSIT`; update, delete, restore, and clean refuse the system row; the guards of "Warehouse guards" above |
 | Integration Warehouse API (`modules/integration/warehouse/warehouse.service.ts:49` list, `:73-77` detail; `packages/shared/src/integration/warehouse/warehouse.schema.ts:3`, `:82-83`; `apps/api/src/lib/integration-openapi.ts:665`) | The detail would return the system row with an empty `type` and the new role; the shared enum would change the published OpenAPI enum | list and detail never return the system row; the integration schemas use their own two-value role enum, so the published contract does not change (H06, S24) |
+| RBAC permission list (`rbac/permission/permission.service.ts` `listWarehouseItems`) | Would list a `warehouse:read:dalam-perjalanan` key | the query adds `stock_role: { not: "IN_TRANSIT" }`; it inlines the filter because of rule A02 (ADR 0009, decision 4) |
+| RBAC Role save (`rbac/role/role.service.ts` `assertWarehouseKeysActive`) | Would accept the key of the system Warehouse | the SQL adds `AND stock_role <> 'IN_TRANSIT'`; the key answers 422 like a missing Warehouse |
+| Warehouse stock view (`warehouse/stock/stock.service.ts`) | Would return a stock view for `GET /:slug/stock` of the system Warehouse | the lookup adds `NOT_SYSTEM_WAREHOUSE` from `warehouse.shared.ts`; the route answers 404 |
 | Web Warehouse screens (`apps/web/src/features/warehouse/warehouse.constants.ts`, `warehouse-form-dialog.tsx`, `components/detail.tsx:88-93`) | Role labels and the role choice | add the label; the form does not offer `IN_TRANSIT` |
 | Test reset (`apps/api/src/test/setup.ts` → `resetDatabase()`) | Deletes Warehouse rows | keeps the system row and resets the policy row (task T7) |

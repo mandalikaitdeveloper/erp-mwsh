@@ -7,7 +7,7 @@ import { isPrismaUniqueError, isPrismaNotFoundError, isPrismaForeignKeyError } f
 import { roleDisplayName } from "../../../lib/rbac/role-name.js";
 import { buildWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
 import type { PaginatedResponse } from "../../../types/index.js";
-import { scopedSlugWhere, warehouseScopeWhere, type WarehouseScope } from "./warehouse.shared.js";
+import { NOT_SYSTEM_WAREHOUSE, scopedSlugWhere, warehouseScopeWhere, type WarehouseScope } from "./warehouse.shared.js";
 import type {
     RequestWarehouseDTO,
     ResponseWarehouseDTO,
@@ -50,10 +50,6 @@ const mapDetail = (w: WarehouseWithOutlets): ResponseWarehouseDTO => ({
         }))
         .sort((a, b) => a.name.localeCompare(b.name)),
 });
-
-// The system Warehouse "Dalam Perjalanan" (stock_role IN_TRANSIT, ADR 0009) is invisible and read-only
-// here: list and detail never return it, every write on it answers 404, and no write can create one.
-const NOT_SYSTEM_WAREHOUSE = { stock_role: { not: "IN_TRANSIT" } } satisfies Prisma.WarehouseWhereInput;
 
 // QC_INCOMING requires the RAW_MATERIAL type (contract §3); the database CHECK enforces the same rule.
 // IN_TRANSIT is refused at runtime: the request schema keeps the shared enum (plan note N1).

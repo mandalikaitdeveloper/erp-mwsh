@@ -24,3 +24,9 @@ export const warehouseScopeWhere = (scope: WarehouseScope): Prisma.WarehouseWher
 /** One Warehouse by slug, only when it is in the scope. */
 export const scopedSlugWhere = (slug: string, scope: WarehouseScope): Prisma.WarehouseWhereInput =>
     ({ AND: [{ slug }, warehouseScopeWhere(scope)] });
+
+/**
+ * The system Warehouse "Dalam Perjalanan" (stock_role IN_TRANSIT, ADR 0009) is invisible and read-only to users:
+ * readers never return it, every write on it answers 404, and no write can create one.
+ */
+export const NOT_SYSTEM_WAREHOUSE = { stock_role: { not: "IN_TRANSIT" } } satisfies Prisma.WarehouseWhereInput;
