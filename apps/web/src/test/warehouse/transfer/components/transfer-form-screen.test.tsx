@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(), edit: vi.fn(), submit: vi.fn(), submitCreated: vi.fn(),
   pending: false,
   sourceError: false,
+  destinationPending: false,
   detailError: false,
   destinationOptions: [{ slug: "wh-b", name: "Gudang B", type: ["RAW_MATERIAL"] }],
   warehouseQueries: [] as Array<{ purpose: string; source_warehouse?: string }>,
@@ -47,9 +48,10 @@ vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
     mocks.itemOptionResults.set(search, results);
     return { data: results };
   },
-  useTransferWarehouses: (query: { purpose: string; source_warehouse?: string } = { purpose: "source" }) => {
+  useTransferWarehouses: (query?: { purpose: string; source_warehouse?: string }) => {
+    if (!query) return { data: [], isError: false, isPending: true, refetch: vi.fn() };
     mocks.warehouseQueries.push(query);
-    return { data: query.purpose === "destination" ? mocks.destinationOptions : mocks.warehouses, isError: query.purpose === "source" && mocks.sourceError, isPending: false, refetch: vi.fn() };
+    return { data: query.purpose === "destination" ? mocks.destinationOptions : mocks.warehouses, isError: query.purpose === "source" && mocks.sourceError, isPending: query.purpose === "destination" && mocks.destinationPending, refetch: vi.fn() };
   },
   useActionTransferSubmit: () => ({ mutateAsync: mocks.submit, isPending: mocks.pending }),
   useActionTransferSubmitCreated: () => ({ mutateAsync: mocks.submitCreated, isPending: mocks.pending }),
@@ -59,12 +61,12 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
 });
-afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); mocks.pending = false; mocks.sourceError = false; mocks.detailError = false; mocks.destinationOptions = [{ slug: "wh-b", name: "Gudang B", type: ["RAW_MATERIAL"] }]; mocks.warehouseQueries = []; });
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); mocks.pending = false; mocks.sourceError = false; mocks.detailError = false; mocks.destinationPending = false; mocks.destinationOptions = [{ slug: "wh-b", name: "Gudang B", type: ["RAW_MATERIAL"] }]; mocks.warehouseQueries = []; });
 
-function renderForm(allowed: boolean) {
+function renderForm(allowed: boolean, sourceWarehouse: string | null = "wh-a") {
   const store = createStore();
   store.set(currentUserAtom, { id: "u1", email: "staff@example.test", status: "ACTIVE", role: "staff", permissions: allowed ? [PERMISSIONS.warehouse.transferWrite] : [], profile: { first_name: "Staff", last_name: null, photo: null } });
-  return render(<Provider store={store}><TransferForm sourceWarehouse="wh-a" /></Provider>);
+  return render(<Provider store={store}><TransferForm sourceWarehouse={sourceWarehouse ?? undefined} /></Provider>);
 }
 
 function renderEditForm(transfer: Parameters<typeof TransferForm>[0]["transfer"]) {
@@ -83,6 +85,27 @@ async function fillValidTransfer(qty = "1") {
 }
 
 describe("TransferForm", () => {
+  it("does not show destination loading before source selection", () => {
+    renderForm(true, null);
+    const destination = screen.getByRole("combobox", { name: "Gudang tujuan" });
+    expect((destination as HTMLButtonElement).disabled).toBe(true);
+    expect(destination.textContent).toContain("Pilih gudang tujuan");
+    expect(destination.textContent).not.toContain("Memuat...");
+    expect(destination.querySelector("svg.animate-spin")).toBeNull();
+  });
+
+  it("keeps a saved destination visible when edit options omit it", async () => {
+    mocks.destinationOptions = [];
+    const transfer = {
+      slug: "transfer-a", document_number: "TRF-EDIT-002", entity_type: "RM", status: "DRAFT", version: 1,
+      source_warehouse: { slug: "wh-a", name: "Gudang A" }, destination_warehouse: { slug: "wh-gone", name: "Gudang Tujuan Tersimpan" },
+      notes: null, items: [],
+    } as NonNullable<Parameters<typeof TransferForm>[0]["transfer"]>;
+    renderEditForm(transfer);
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Gudang tujuan" }).textContent).toContain("Gudang Tujuan Tersimpan"));
+    expect(screen.queryByText("Belum ada gudang yang dipasok dari gudang ini.")).toBeNull();
+  });
+
   it("sets create title and shows a retryable Indonesian source load error", () => {
     mocks.sourceError = true;
     renderForm(true);

@@ -42,6 +42,15 @@ export function TransferForm({ transfer, sourceWarehouse }: Props) {
   const rows = form.watch("items") ?? [];
   const [selectedOptions, setSelectedOptions] = useState(new Map<string, NonNullable<typeof itemOptions.data>[number]>());
   const transferMatchesSelection = Boolean(transfer && entity === transfer.entity_type && source === transfer.source_warehouse.slug);
+  const destinationLoading = Boolean(source) && destinationWarehouses.isPending;
+  const destinationOptions = (destinationWarehouses.data ?? []).filter((w) => w.type.includes(entity === "FG" ? "FINISH_GOODS" : "RAW_MATERIAL"));
+  const savedDestinationOption = transferMatchesSelection && transfer && !destinationOptions.some((option) => option.slug === transfer.destination_warehouse.slug)
+    ? { value: transfer.destination_warehouse.slug, label: transfer.destination_warehouse.name }
+    : undefined;
+  const destinationSelectOptions = [
+    ...(savedDestinationOption ? [savedDestinationOption] : []),
+    ...destinationOptions.map((w) => ({ value: w.slug, label: w.name })),
+  ];
   const savedOptions = new Map((transferMatchesSelection ? transfer?.items ?? [] : []).map((line) => [line.item.slug, {
     slug: line.item.slug,
     code: line.item.code,
@@ -97,8 +106,8 @@ export function TransferForm({ transfer, sourceWarehouse }: Props) {
           {sourceWarehouses.isError && <Alert variant="destructive"><AlertDescription>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" size="sm" onClick={() => void sourceWarehouses.refetch()}>Coba Lagi</Button></Alert>}
         </div>
         <div className="space-y-1.5">
-          <SelectForm control={form.control} name="destination_warehouse_slug" label="Gudang tujuan" placeholder="Pilih gudang tujuan" disabled={!source || destinationWarehouses.isPending || destinationWarehouses.isError} isLoading={destinationWarehouses.isPending} error={form.formState.errors.destination_warehouse_slug} options={(destinationWarehouses.data ?? []).filter((w) => w.type.includes(entity === "FG" ? "FINISH_GOODS" : "RAW_MATERIAL")).map((w) => ({ value: w.slug, label: w.name }))} />
-          {source && !destinationWarehouses.isPending && !destinationWarehouses.isError && (destinationWarehouses.data ?? []).filter((w) => w.type.includes(entity === "FG" ? "FINISH_GOODS" : "RAW_MATERIAL")).length === 0 && <div className="space-y-1 text-xs text-muted-foreground"><p>Belum ada gudang yang dipasok dari gudang ini. Atur gudang yang dipasok di Detail Gudang.</p><Button asChild type="button" variant="link" size="sm" className="h-auto p-0"><Link to="/warehouse/$slug" params={{ slug: source }}>Buka Detail Gudang</Link></Button></div>}
+          <SelectForm control={form.control} name="destination_warehouse_slug" label="Gudang tujuan" placeholder={destinationLoading ? "Memuat..." : "Pilih gudang tujuan"} disabled={!source || destinationLoading || destinationWarehouses.isError} isLoading={destinationLoading} error={form.formState.errors.destination_warehouse_slug} options={destinationSelectOptions} />
+          {source && !destinationWarehouses.isPending && !destinationWarehouses.isError && destinationOptions.length === 0 && !savedDestinationOption && <div className="space-y-1 text-xs text-muted-foreground"><p>Belum ada gudang yang dipasok dari gudang ini. Atur gudang yang dipasok di Detail Gudang.</p><Button asChild type="button" variant="link" size="sm" className="h-auto p-0"><Link to="/warehouse/$slug" params={{ slug: source }}>Buka Detail Gudang</Link></Button></div>}
           {source && destinationWarehouses.isError && <div role="alert" className="text-xs text-destructive"><p>Gudang tujuan gagal dimuat. Coba lagi.</p><Button type="button" variant="link" size="sm" className="h-auto p-0 text-destructive" onClick={() => void destinationWarehouses.refetch()}>Coba Lagi</Button></div>}
         </div>
       </div>
