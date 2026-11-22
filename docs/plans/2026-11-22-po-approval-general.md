@@ -91,3 +91,4 @@ SA: n/a (discovery reused, Ready 2026-11-21 in the receipt flow README). No cont
 | self-review ARC | T1 | Claude Code opus | `77dc551f0` | feature-plan checklist | 0 | every task has Owner, REQUIRED SKILL, Rules, Verification; AC16 and BR11 map to T3, T7, T13, T14; #397 to T4, T8, T13; one owner per path; no contract task (no shared change) |
 | review-PLAN | r1 | Codex CLI gpt-6-luna high | `0d2c3d920` | full plan (combined DESIGN+PLAN) | REVISE, 1 medium | [plan r1](../reviews/2026-11-22-po-approval-general-plan-r1.md); accepted |
 | review-PLAN | r2 | Codex CLI gpt-6-luna high | `db0b18e23` | delta | REVISE, 1 medium | [plan r2](../reviews/2026-11-22-po-approval-general-plan-r2.md); T5 and T9 skills set to the security review checklists (template rows) |
+| review-PLAN | r3 | Codex CLI gpt-6-luna high | `54c614513` | delta | APPROVED, 0 open | [plan r3](../reviews/2026-11-22-po-approval-general-plan-r3.md) |
