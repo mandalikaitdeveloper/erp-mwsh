@@ -21,14 +21,14 @@ const current: ResponseWarehouseDTO = {
     slug: "warehouse-a", name: "Gudang A", type: ["FINISH_GOODS"], stock_role: "STANDARD", address: null,
     latitude: null, longitude: null, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null,
 };
-const supplyOptions = vi.hoisted(() => ({ result: { data: undefined as WarehouseListResult | undefined, isPending: false, isError: false } }));
+const supplyOptions = vi.hoisted(() => ({ result: { data: undefined as WarehouseListResult | undefined, isPending: false, isError: false, refetch: vi.fn() } }));
 const option = (slug: string, stockRole: "STANDARD" | "QC_INCOMING", type: ResponseWarehouseDTO["type"], deletedAt: Date | null = null): ResponseWarehouseDTO => ({
     ...current, slug, name: `Gudang ${slug}`, stock_role: stockRole, type, deleted_at: deletedAt,
 });
 
 function renderDialog(
     mutateAsync: ReturnType<typeof vi.fn>,
-    result: { data: WarehouseListResult | undefined; isPending: boolean; isError: boolean } = { data: { items: [option("fg-b", "STANDARD", ["FINISH_GOODS"]), option("rm-b", "STANDARD", ["RAW_MATERIAL"]), option("qc-b", "QC_INCOMING", ["FINISH_GOODS"]), option("trash-b", "STANDARD", ["FINISH_GOODS"], new Date())], total: 4, page: 1, take: 500 }, isPending: false, isError: false },
+    result: { data: WarehouseListResult | undefined; isPending: boolean; isError: boolean; refetch: ReturnType<typeof vi.fn> } = { data: { items: [option("fg-b", "STANDARD", ["FINISH_GOODS"]), option("rm-b", "STANDARD", ["RAW_MATERIAL"]), option("qc-b", "QC_INCOMING", ["FINISH_GOODS"]), option("trash-b", "STANDARD", ["FINISH_GOODS"], new Date())], total: 4, page: 1, take: 500 }, isPending: false, isError: false, refetch: vi.fn() },
 ) {
     supplyOptions.result = result;
     vi.mocked(useWarehouseForm).mockReturnValue({ update: { mutateAsync, isPending: false }, create: { isPending: false } } as never);
@@ -61,14 +61,24 @@ test("uses supply options hook and shows required helper text", async () => {
 });
 
 test("shows loading and empty option states and enables search", async () => {
-    const { rerender } = renderDialog(vi.fn(), { data: undefined, isPending: true, isError: false });
+    const { rerender } = renderDialog(vi.fn(), { data: undefined, isPending: true, isError: false, refetch: vi.fn() });
     const loadingField = screen.getByRole("combobox");
     expect(loadingField.hasAttribute("disabled")).toBe(true);
     expect(screen.getByText("Memuat...")).toBeDefined();
 
-    supplyOptions.result = { data: { items: [], total: 0, page: 1, take: 500 }, isPending: false, isError: false };
+    supplyOptions.result = { data: { items: [], total: 0, page: 1, take: 500 }, isPending: false, isError: false, refetch: vi.fn() };
     rerender(<WarehouseSupplyDialog open warehouse={current} direction="supplies-to" onOpenChange={vi.fn()} />);
     expect(screen.getByText("Tidak ada gudang lain yang dapat dipilih.")).toBeDefined();
     fireEvent.click(screen.getByRole("combobox"));
     expect(await screen.findByPlaceholderText("Cari...")).toBeDefined();
+});
+
+test("shows retry state when supply options fail to load", async () => {
+    const refetch = vi.fn();
+    renderDialog(vi.fn(), { data: undefined, isPending: false, isError: true, refetch });
+
+    expect(screen.getByText("Gudang gagal dimuat. Periksa koneksi, lalu coba lagi.")).toBeDefined();
+    expect(screen.queryByText("Tidak ada gudang lain yang dapat dipilih.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+    expect(refetch).toHaveBeenCalledOnce();
 });

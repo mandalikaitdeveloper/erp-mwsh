@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2 } from "lucide-react";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Form } from "@/components/ui/form/main";
 import { MultiSelectForm } from "@/components/ui/form/multi.select";
@@ -95,7 +96,12 @@ export function WarehouseSupplyDialog({ open, warehouse, direction, onOpenChange
                             canSearching
                         />
                         <p className="text-xs text-muted-foreground">Hanya gudang STANDARD dengan tipe yang sama yang dapat dipilih.</p>
-                        {!optionsQuery.isLoading && filteredOptions.length === 0 && <p className="text-xs text-muted-foreground">Tidak ada gudang lain yang dapat dipilih.</p>}
+                        {optionsQuery.isError ? (
+                            <Alert variant="destructive" className="flex flex-col items-start gap-3">
+                                <AlertDescription>Gudang gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription>
+                                <Button type="button" variant="outline" onClick={() => void optionsQuery.refetch()}>Coba Lagi</Button>
+                            </Alert>
+                        ) : !optionsQuery.isLoading && filteredOptions.length === 0 && <p className="text-xs text-muted-foreground">Tidak ada gudang lain yang dapat dipilih.</p>}
                     </div>
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Batal</Button>
