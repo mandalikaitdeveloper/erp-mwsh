@@ -237,6 +237,9 @@ orca orchestration worker-release --dispatch <id> --json
 - `--worktree "path:$WT"` works for a worktree that git created: Orca reports
   `worktree action: reused` (verified 2026-10-17).
 - Pass the real path to `--worktree`, such as `/private/tmp/...`; a `/tmp` path gives `selector_not_found` (L175).
+  Orca 1.4.268 (2026-11-22) gave `selector_not_found` for a git worktree under `/private/tmp` even with
+  the real path. Create a worker worktree with `worker-start --worktree new-child --name <n>`, then
+  check out the track branch in it (L175).
 - Pass the Claude CLI alias, such as `sonnet`, to `--model`; a roster label such as `sonnet-5.5` fails (L177).
 - After each accepted `worker_done`: `worker-release --dispatch <id>`, then
   `check --ack <delivery_id>`.
