@@ -2,7 +2,6 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import prisma from "../../../../config/prisma.js";
 import * as stockService from "../../../../modules/application/inventory/fg/stock/stock.service.js";
 import * as rejectService from "../../../../modules/application/inventory/fg/stock/reject/reject.service.js";
-import { applyFGStockImport } from "../../../../modules/application/inventory/fg/stock/import/bulk/bulk.upsert.js";
 
 // Plan 2 (BR6, AC13, AB9): ERP FG writers refuse or skip an outlet that an integration client writes.
 const P = "IGM-";
@@ -196,43 +195,5 @@ describe("FG reject at an outlet of a client", () => {
         const group = await prisma.stockConditionDocument.findUniqueOrThrow({ where: { slug: first.document.slug }, select: { posting_group_id: true } });
         expect(await prisma.stockMovement.count({ where: { posting_group_id: group.posting_group_id } })).toBe(2);
         expect(await goodQty()).toBe(5);
-    }, 30_000);
-});
-
-describe("FG stock import at an outlet of a client (N5)", () => {
-    test("skips the row with a warning, applies a free outlet, and writes nothing for a no-op zero row", async () => {
-        await assign();
-
-        const result = await applyFGStockImport([
-            { fg_id: ids.fg, location_id: ids.outlet, stock_condition: "GOOD", qty: 7 },
-            { fg_id: ids.fg, location_id: ids.free, stock_condition: "GOOD", qty: 3 },
-            { fg_id: ids.fg, location_id: ids.outlet, stock_condition: "REJECT", qty: 0 },
-        ], ACTOR.email, currentPeriod);
-
-        expect(result).toMatchObject({ applied: 1, skipped: 1, unchanged: 1 });
-        expect(result.warnings).toHaveLength(1);
-        expect(result.warnings).toEqual([`Outlet ${OUTLET_CODE} dikelola client integrasi — baris FG ${P}FG (GOOD) dilewati`]);
-        expect(await goodQty()).toBeNull();
-        expect(await goodQty(ids.free)).toBe(3);
-    });
-
-    test("a row that waits on the outlet lock of a save sees the new assignment and is skipped", async () => {
-        const release = gate();
-        const held = gate();
-        const save = prisma.$transaction(async (tx) => {
-            await tx.$queryRaw`SELECT id FROM outlets WHERE id = ${ids.outlet} FOR UPDATE`;
-            await tx.integrationStockLocation.create({ data: { client_id: ids.client, outlet_id: ids.outlet, created_by: ACTOR.email } });
-            held.open();
-            await release.opened;
-        }, { timeout: 20_000 });
-        await held.opened;
-
-        const run = applyFGStockImport([{ fg_id: ids.fg, location_id: ids.outlet, stock_condition: "GOOD", qty: 7 }], ACTOR.email, currentPeriod);
-        await waitUntil(async () => (await lockWaiters()) >= 1);
-        release.open();
-        await save;
-
-        expect(await run).toMatchObject({ applied: 0, skipped: 1 });
-        expect(await goodQty()).toBeNull();
     }, 30_000);
 });

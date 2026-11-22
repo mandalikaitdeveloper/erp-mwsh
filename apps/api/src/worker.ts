@@ -15,8 +15,6 @@ import { createSupplierFragranceImportWorker } from './modules/application/suppl
 import { createSupplierSheetSyncWorker } from './modules/application/suppliers/sheet/sheet.worker.js';
 import { createSupplierFragranceSheetSyncWorker } from './modules/application/suppliers/fragrance/sheet/sheet.worker.js';
 import { createRMSheetSyncWorker } from './modules/application/inventory/rm/sheet/sheet.worker.js';
-import { createFGStockImportWorker } from './modules/application/inventory/fg/stock/import/queue/fg-stock-import.worker.js';
-import { createRMStockImportWorker } from './modules/application/inventory/rm/stock/import/queue/rm-stock-import.worker.js';
 import { createFGIssuanceImportWorker } from './modules/application/inventory/issuance/fg/import/queue/issuance-import.worker.js';
 import { createRMIssuanceImportWorker } from './modules/application/inventory/issuance/rm/import/queue/issuance-import.worker.js';
 import { createForecastRunWorker } from './modules/application/forecast/run/queue/run.worker.js';
@@ -81,8 +79,6 @@ attachWorkerLogging(QUEUES.FG_SHEET_SYNC, createFGSheetSyncWorker());
 attachWorkerLogging(QUEUES.FG_IMPORT, createFGImportWorker());
 attachWorkerLogging(QUEUES.RM_IMPORT, createRMImportWorker());
 attachWorkerLogging(QUEUES.RM_SHEET_SYNC, createRMSheetSyncWorker());
-attachWorkerLogging(QUEUES.FG_STOCK_IMPORT, createFGStockImportWorker());
-attachWorkerLogging(QUEUES.RM_STOCK_IMPORT, createRMStockImportWorker());
 attachWorkerLogging(QUEUES.FG_ISSUANCE_IMPORT, createFGIssuanceImportWorker());
 attachWorkerLogging(QUEUES.RM_ISSUANCE_IMPORT, createRMIssuanceImportWorker());
 attachWorkerLogging(QUEUES.SUPPLIER_IMPORT, createSupplierImportWorker());
