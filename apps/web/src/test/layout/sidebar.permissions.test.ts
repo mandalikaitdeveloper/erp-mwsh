@@ -94,7 +94,7 @@ describe("Gudang menu with scoped warehouse keys (AC5, AC19)", () => {
         const perms = [buildWarehouseReadKey("pusat-sby")];
         expect(titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom(perms))).has("Gudang")).toBe(false);
     });
-    // The Gudang parent holds "Daftar Gudang" and "Transfer Stok"; the list item carries the scoped read.
+    // The Gudang parent holds "Daftar Gudang", "Transfer Stok", and "Stock Opname"; the list item carries the scoped read.
     it("the Daftar Gudang item declares orScoped for warehouse:read", () => {
         const [item] = itemsOf(SIDEBAR_GROUPS, "Daftar Gudang");
         expect(item.orScoped).toBe(WAREHOUSE_READ_BASE);
@@ -131,7 +131,7 @@ describe("sidebar permission filtering", () => {
 
     it("places every menu in the group of its workflow step", () => {
         const topLevel: Record<string, string[]> = {
-            "Data master": ["Daftar Produk", "Daftar RM", "Gudang", "Stock Opname", "Daftar Outlet", "Suppliers", "Satuan UOM", "Jenis Biaya PO", "Kurs Valuta"],
+            "Data master": ["Daftar Produk", "Daftar RM", "Gudang", "Daftar Outlet", "Suppliers", "Satuan UOM", "Jenis Biaya PO", "Kurs Valuta"],
             PPIC: ["Forecast FG", "Forecast RM", "Discontinue", "Pengaturan Forecast"],
             Prodev: ["Proyeksi New Launching"],
             Purchasing: ["Approval PO", "Pesanan Pembelian", "Pelacakan PO", "Draft Logs"],
@@ -742,5 +742,33 @@ describe("Draft Logs stays reachable (D)", () => {
         expect(entry).toEqual(expect.objectContaining({ url: "/purchase/po/deleted-drafts", perm: [PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.localRead] }));
         expect(titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.purchase.localRead]))).has("Draft Logs")).toBe(true);
         expect(titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.supplier.read]))).has("Draft Logs")).toBe(false);
+    });
+});
+
+describe("Gudang › Stock Opname menu placement", () => {
+    it("places Stock Opname as the third child of Gudang with its own icon, url, perm, and keywords", () => {
+        const gudang = groupNamed(SIDEBAR_GROUPS, "Data master")?.items.find((item) => item.title === "Gudang");
+        expect(gudang?.items?.map((item) => item.title)).toEqual(["Daftar Gudang", "Transfer Stok", "Stock Opname"]);
+
+        const [daftar, transfer, opname] = gudang?.items ?? [];
+        expect(opname).toEqual(expect.objectContaining({
+            title: "Stock Opname",
+            url: "/warehouse/stock-opname",
+            perm: PERMISSIONS.warehouse.opnameRead,
+            keywords: ["so", "stock opname", "opname", "hitung stok"],
+        }));
+        expect(opname?.icon).toBeDefined();
+        expect(opname?.icon).not.toBe(daftar?.icon);
+        expect(opname?.icon).not.toBe(transfer?.icon);
+    });
+
+    it("gates Stock Opname on warehouse:opname:read inside Gudang", () => {
+        const opnameOnly = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.warehouse.opnameRead]));
+        const opnameGudang = groupNamed(opnameOnly, "Data master")?.items.find((item) => item.title === "Gudang");
+        expect(opnameGudang?.items?.map((item) => item.title)).toEqual(["Stock Opname"]);
+
+        const readOnly = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.warehouse.read]));
+        const readGudang = groupNamed(readOnly, "Data master")?.items.find((item) => item.title === "Gudang");
+        expect(readGudang?.items?.map((item) => item.title)).toEqual(["Daftar Gudang"]);
     });
 });

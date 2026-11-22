@@ -77,4 +77,20 @@ describe("local navigation matching", () => {
         expect(results.map(entry => entry.item.rmPlanningGroup)).toEqual(["FFO", "FP_IMPORT", "FP_LOCAL", "TESTER"]);
         expect(results.every(entry => entry.context === "PPIC › Rekomendasi")).toBe(true);
     });
+
+    it("finds Stock Opname under Data master › Gudang via its keywords and respects warehouse:opname:read", () => {
+        for (const query of ["so", "stock opname", "hitung stok", "gudang opname"]) {
+            const results = searchNavigation(catalog(), query);
+            expect(results.map(entry => entry.item.url), query).toEqual(["/warehouse/stock-opname"]);
+            expect(results[0]?.context, query).toBe("Data master › Gudang");
+        }
+
+        const canOpname = (keys: string | string[]) => (Array.isArray(keys) ? keys : [keys]).includes(PERMISSIONS.warehouse.opnameRead);
+        const permitted = buildNavigationCatalog(filterSidebarGroups(SIDEBAR_GROUPS, canOpname), []);
+        expect(searchNavigation(permitted, "stock opname").map(entry => entry.item.url)).toEqual(["/warehouse/stock-opname"]);
+
+        const canWarehouseOnly = (keys: string | string[]) => (Array.isArray(keys) ? keys : [keys]).includes(PERMISSIONS.warehouse.read);
+        const denied = buildNavigationCatalog(filterSidebarGroups(SIDEBAR_GROUPS, canWarehouseOnly), []);
+        expect(searchNavigation(denied, "stock opname")).toEqual([]);
+    });
 });
