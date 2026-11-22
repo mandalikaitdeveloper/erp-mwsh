@@ -7,6 +7,7 @@ import { ApiClientError } from "@/lib/api";
 import { WarehouseSupplyDialog } from "@/features/warehouse/components/warehouse-supply-dialog";
 import { useWarehouseForm, useWarehouseSupplyOptions } from "@/features/warehouse/use.warehouse";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
+import type { WarehouseListResult } from "@/features/warehouse/warehouse.service";
 
 vi.mock("@/features/warehouse/use.warehouse", async () => {
     const actual = await vi.importActual<typeof import("@/features/warehouse/use.warehouse")>("@/features/warehouse/use.warehouse");
@@ -20,14 +21,14 @@ const current: ResponseWarehouseDTO = {
     slug: "warehouse-a", name: "Gudang A", type: ["FINISH_GOODS"], stock_role: "STANDARD", address: null,
     latitude: null, longitude: null, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null,
 };
-const supplyOptions = vi.hoisted(() => ({ result: { data: undefined as { items: ResponseWarehouseDTO[] } | undefined, isPending: false, isError: false } }));
+const supplyOptions = vi.hoisted(() => ({ result: { data: undefined as WarehouseListResult | undefined, isPending: false, isError: false } }));
 const option = (slug: string, stockRole: "STANDARD" | "QC_INCOMING", type: ResponseWarehouseDTO["type"], deletedAt: Date | null = null): ResponseWarehouseDTO => ({
     ...current, slug, name: `Gudang ${slug}`, stock_role: stockRole, type, deleted_at: deletedAt,
 });
 
 function renderDialog(
     mutateAsync: ReturnType<typeof vi.fn>,
-    result = { data: { items: [option("fg-b", "STANDARD", ["FINISH_GOODS"]), option("rm-b", "STANDARD", ["RAW_MATERIAL"]), option("qc-b", "QC_INCOMING", ["FINISH_GOODS"]), option("trash-b", "STANDARD", ["FINISH_GOODS"], new Date())] }, isPending: false, isError: false },
+    result: { data: WarehouseListResult | undefined; isPending: boolean; isError: boolean } = { data: { items: [option("fg-b", "STANDARD", ["FINISH_GOODS"]), option("rm-b", "STANDARD", ["RAW_MATERIAL"]), option("qc-b", "QC_INCOMING", ["FINISH_GOODS"]), option("trash-b", "STANDARD", ["FINISH_GOODS"], new Date())], total: 4, page: 1, take: 500 }, isPending: false, isError: false },
 ) {
     supplyOptions.result = result;
     vi.mocked(useWarehouseForm).mockReturnValue({ update: { mutateAsync, isPending: false }, create: { isPending: false } } as never);
@@ -65,7 +66,7 @@ test("shows loading and empty option states and enables search", async () => {
     expect(loadingField.hasAttribute("disabled")).toBe(true);
     expect(screen.getByText("Memuat...")).toBeDefined();
 
-    supplyOptions.result = { data: { items: [] }, isPending: false, isError: false };
+    supplyOptions.result = { data: { items: [], total: 0, page: 1, take: 500 }, isPending: false, isError: false };
     rerender(<WarehouseSupplyDialog open warehouse={current} direction="supplies-to" onOpenChange={vi.fn()} />);
     expect(screen.getByText("Tidak ada gudang lain yang dapat dipilih.")).toBeDefined();
     fireEvent.click(screen.getByRole("combobox"));

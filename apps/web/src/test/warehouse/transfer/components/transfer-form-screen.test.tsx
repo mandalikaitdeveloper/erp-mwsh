@@ -99,7 +99,9 @@ describe("TransferForm", () => {
     const transfer = {
       slug: "transfer-a", document_number: "TRF-EDIT-002", entity_type: "RM", status: "DRAFT", version: 1,
       source_warehouse: { slug: "wh-a", name: "Gudang A" }, destination_warehouse: { slug: "wh-gone", name: "Gudang Tujuan Tersimpan" },
-      notes: null, items: [],
+      notes: null, send_approval_required: null, sent_by: null, sent_at: null, send_posting_group_id: null,
+      cancel_reason: null, cancelled_by: null, cancelled_at: null, created_by: "staff@example.test",
+      created_at: new Date(), updated_at: new Date(), summary: { line_count: 0, total_requested: 0, total_prepared: 0, total_sent: 0, total_open: 0 }, items: [],
     } as NonNullable<Parameters<typeof TransferForm>[0]["transfer"]>;
     renderEditForm(transfer);
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Gudang tujuan" }).textContent).toContain("Gudang Tujuan Tersimpan"));
