@@ -244,8 +244,13 @@ describe("route registration structure (BSEC001)", () => {
             if (method === "get") continue;
             const at = (needle: string) => registration.indexOf(needle);
             expect(at("requirePerm(PERMISSIONS.purchase.trackingRead)")).toBeLessThan(at("requirePerm(PERMISSIONS.purchase.trackingWrite)"));
-            expect(at("requirePerm(PERMISSIONS.purchase.trackingWrite)")).toBeLessThan(at("limitBody()"));
-            expect(at("limitBody()")).toBeLessThan(at('validate("json"'));
+            // The arrival is multipart: it has its own limit and no JSON validator (the controller parses the parts, T27).
+            const isArrival = registration.includes("/arrival");
+            const limit = isArrival ? "limitArrivalBody()" : "limitBody()";
+            const firstValidator = isArrival ? 'validate("param"' : 'validate("json"';
+            expect(at("requirePerm(PERMISSIONS.purchase.trackingWrite)")).toBeLessThan(at(limit));
+            expect(at(limit)).toBeLessThan(at(firstValidator));
+            if (isArrival) expect(registration).not.toContain('validate("json"');
         }
         expect(registrations.filter((registration) => registration.startsWith("get"))).toHaveLength(5);
         // The day helper keeps the import used by the shared fixtures of this folder.

@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import { QC_INCOMING_CREATE_MAX_TOTAL_BYTES } from "@erp/shared/qc/incoming/incoming.schema";
 import { PayloadTooLargeError } from "../../../../lib/errors.js";
 import { validate } from "../../../../lib/validator.js";
 import { requirePerm } from "../../../../middleware/permission.js";
@@ -12,7 +13,6 @@ import {
     QueryPurchaseTrackingChangeSchema,
     QueryPurchaseTrackingSchema,
     QueryPurchaseTrackingShipmentSchema,
-    RequestPurchaseTrackingArrivalSchema,
     RequestPurchaseTrackingProductionSchema,
     RequestPurchaseTrackingShipmentCreateSchema,
     RequestPurchaseTrackingShipmentUpdateSchema,
@@ -41,6 +41,14 @@ const TRACKING_MAX_BODY_BYTES = 256 * 1024;
 const limitBody = () => bodyLimit({
     maxSize: TRACKING_MAX_BODY_BYTES,
     onError: () => { throw new PayloadTooLargeError("Body pelacakan melebihi 256 KB"); },
+});
+
+// The arrival is multipart (api.md): the files of one request are at most 100 MB, plus 1 MiB of multipart overhead.
+// The body is bounded before it is parsed (S06, S22). The controller parses the parts; the service checks the exact sizes.
+const ARRIVAL_MULTIPART_OVERHEAD_BYTES = 1024 * 1024;
+const limitArrivalBody = () => bodyLimit({
+    maxSize: QC_INCOMING_CREATE_MAX_TOTAL_BYTES + ARRIVAL_MULTIPART_OVERHEAD_BYTES,
+    onError: () => { throw new PayloadTooLargeError("Total ukuran file maksimal 100 MB", "DOCUMENT_FILE_TOO_LARGE"); },
 });
 
 const trackingRoute = new Hono<{ Variables: { user: RequestUser } }>()
@@ -93,9 +101,8 @@ const trackingRoute = new Hono<{ Variables: { user: RequestUser } }>()
         "/:poSlug/shipments/:shipmentSlug/arrival",
         requirePerm(PERMISSIONS.purchase.trackingRead),
         requirePerm(PERMISSIONS.purchase.trackingWrite),
-        limitBody(),
+        limitArrivalBody(),
         validate("param", ParamPurchaseTrackingShipmentSchema, 400),
-        validate("json", RequestPurchaseTrackingArrivalSchema),
         arriveShipmentHandler,
     )
     .patch(

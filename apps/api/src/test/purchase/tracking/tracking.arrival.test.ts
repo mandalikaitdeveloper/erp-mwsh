@@ -1,12 +1,20 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import {
+    PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD,
+    PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD,
+    PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD,
+} from "@erp/shared/purchase/tracking/tracking.schema";
+import { QC_INCOMING_CREATE_MAX_TOTAL_BYTES } from "@erp/shared/qc/incoming/incoming.schema";
 import app from "../../../app.js";
+import * as s3Lib from "../../../lib/s3.js";
+import type { ArrivalFilesInput } from "../../../modules/application/qc/incoming/internal/incoming-arrival-files.shared.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { ResponsePurchaseTrackingArrivalSchema } from "../../../modules/application/purchase/tracking/tracking.schema.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { arrivalFiles, jakartaDate } from "../../qc/incoming/incoming.fixture.js";
+import { arrivalFiles, jakartaDate, pdfFile } from "../../qc/incoming/incoming.fixture.js";
 import { cleanupTracking, day, seedShipment, seedTrackingPo, trackingActor, type TrackingPoFixture } from "./tracking.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.arrival.test.ts
@@ -69,12 +77,18 @@ const arrivalBody = (warehouseSlug: string, over: Record<string, unknown> = {}) 
 });
 
 const arrivalPath = (po: TrackingPoFixture, shipmentSlug: string) => `${BASE}/${po.po_slug}/shipments/${shipmentSlug}/arrival`;
-const postArrival = (bearer: string, po: TrackingPoFixture, shipmentSlug: string, payload: Record<string, unknown>) =>
-    app.request(arrivalPath(po, shipmentSlug), {
-        method: "POST",
-        headers: { Authorization: `Bearer ${bearer}`, "content-type": "application/json" },
-        body: JSON.stringify(payload),
-    });
+// The route is multipart (api.md): part `payload` holds the JSON fields, `sj_files` and `packing_list_files` hold the files.
+const arrivalForm = (payload: Record<string, unknown>, files: ArrivalFilesInput = arrivalFiles()): FormData => {
+    const form = new FormData();
+    form.append(PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD, JSON.stringify(payload));
+    for (const file of files.sj_files) form.append(PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD, file);
+    for (const file of files.packing_list_files ?? []) form.append(PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD, file);
+    return form;
+};
+const postForm = (bearer: string, po: TrackingPoFixture, shipmentSlug: string, form: FormData) =>
+    app.request(arrivalPath(po, shipmentSlug), { method: "POST", headers: { Authorization: `Bearer ${bearer}` }, body: form });
+const postArrival = (bearer: string, po: TrackingPoFixture, shipmentSlug: string, payload: Record<string, unknown>, files?: ArrivalFilesInput) =>
+    postForm(bearer, po, shipmentSlug, arrivalForm(payload, files));
 const body = async <T>(response: Response): Promise<T> => (await response.json() as { data: T }).data;
 const errorBody = async (response: Response) => await response.json() as { success: boolean; code?: string; message?: string };
 
@@ -394,7 +408,7 @@ describe("401 and 403", () => {
     test("401 without a token", async () => {
         const { po, shipment, payload } = await setup();
 
-        const response = await app.request(arrivalPath(po, shipment.slug), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+        const response = await app.request(arrivalPath(po, shipment.slug), { method: "POST", body: arrivalForm(payload) });
 
         expect(response.status).toBe(401);
         expect(await incomingsOf(po)).toHaveLength(0);
@@ -424,5 +438,131 @@ describe("401 and 403", () => {
         const response = await postArrival(tokens.arriver, po, "trk-no-such-shipment", payload);
 
         expect(response.status).toBe(404);
+    });
+
+    test("403 with a large valid body makes no storage call (SF1)", async () => {
+        const { po, shipment, payload } = await setup();
+        // A spy from another test file may be active already: clear its calls, never restore it.
+        const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
+        putSpy.mockClear();
+        const large = new Uint8Array(30 * 1024 * 1024);
+        large.set(Buffer.from("%PDF-1.7\n"));
+
+        const response = await postArrival(tokens.noReceive, po, shipment.slug, payload, { sj_files: [new File([large], "besar.pdf", { type: "application/pdf" })] });
+
+        expect(response.status).toBe(403);
+        expect(putSpy).not.toHaveBeenCalled();
+        expect(await incomingsOf(po)).toHaveLength(0);
+    });
+});
+
+describe("T27: the arrival route takes multipart (AC17, S06, S22)", () => {
+    const setup = async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const shipment = await shippedOnly(po, 40);
+        const warehouse = await seedQcWarehouse();
+        return { po, shipment, payload: arrivalBody(warehouse) };
+    };
+    const expectNothingSaved = async (po: TrackingPoFixture, shipmentId: string) => {
+        expect(await incomingsOf(po)).toHaveLength(0);
+        const stored = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipmentId } });
+        expect(stored.arrived_on).toBeNull();
+    };
+
+    test("400 on a JSON body (AC17)", async () => {
+        const { po, shipment, payload } = await setup();
+
+        const response = await app.request(arrivalPath(po, shipment.slug), {
+            method: "POST",
+            headers: { Authorization: `Bearer ${tokens.arriver}`, "content-type": "application/json" },
+            body: JSON.stringify(payload),
+        });
+
+        expect(response.status).toBe(400);
+        await expectNothingSaved(po, shipment.id);
+    });
+
+    test("400 on a missing payload part, a broken payload part, and a text value in a file part", async () => {
+        const { po, shipment, payload } = await setup();
+        const withoutPayload = new FormData();
+        withoutPayload.append(PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD, pdfFile());
+        const broken = new FormData();
+        broken.append(PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD, "{not json");
+        broken.append(PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD, pdfFile());
+        const textFile = new FormData();
+        textFile.append(PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD, JSON.stringify(payload));
+        textFile.append(PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD, "not a file");
+
+        for (const form of [withoutPayload, broken, textFile]) {
+            expect((await postForm(tokens.arriver, po, shipment.slug, form)).status).toBe(400);
+        }
+        await expectNothingSaved(po, shipment.id);
+    });
+
+    test("400 QC_SJ_DOCUMENT_REQUIRED without sj_files, and the error names the part", async () => {
+        const { po, shipment, payload } = await setup();
+
+        for (const files of [{ sj_files: [] }, { sj_files: [], packing_list_files: [pdfFile("packing.pdf")] }]) {
+            const response = await postArrival(tokens.arriver, po, shipment.slug, payload, files);
+            expect(response.status).toBe(400);
+            const error = await response.json() as { code: string; details: Array<{ path: unknown[] }> };
+            expect(error.code).toBe("QC_SJ_DOCUMENT_REQUIRED");
+            expect(error.details[0]?.path).toEqual(["sj_files"]);
+        }
+        await expectNothingSaved(po, shipment.id);
+    });
+
+    test("422 on an unknown part", async () => {
+        const { po, shipment, payload } = await setup();
+        const form = arrivalForm(payload);
+        form.append("title", "x");
+
+        const response = await postForm(tokens.arriver, po, shipment.slug, form);
+
+        expect(response.status).toBe(422);
+        await expectNothingSaved(po, shipment.id);
+    });
+
+    test("422 on an invalid payload field, with the field path as the JSON route answered", async () => {
+        const { po, shipment, payload } = await setup();
+
+        const response = await postArrival(tokens.arriver, po, shipment.slug, { ...payload, idempotency_key: "not-a-uuid" });
+
+        expect(response.status).toBe(422);
+        const error = await response.json() as { details: Array<{ path: unknown[] }> };
+        expect(error.details.map((detail) => detail.path)).toEqual([["idempotency_key"]]);
+        await expectNothingSaved(po, shipment.id);
+    });
+
+    test("413 over the body limit, before the body is parsed, and nothing is stored", async () => {
+        const { po, shipment, payload } = await setup();
+        const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
+        putSpy.mockClear();
+        const huge = new File([new Uint8Array(QC_INCOMING_CREATE_MAX_TOTAL_BYTES + 2 * 1024 * 1024)], "besar.pdf", { type: "application/pdf" });
+
+        const response = await postArrival(tokens.arriver, po, shipment.slug, payload, { sj_files: [huge] });
+
+        expect(response.status).toBe(413);
+        expect((await errorBody(response)).code).toBe("DOCUMENT_FILE_TOO_LARGE");
+        expect(putSpy).not.toHaveBeenCalled();
+        await expectNothingSaved(po, shipment.id);
+    });
+
+    test("201 with Surat Jalan and Packing List parts stores typed attachments; an identical replay answers 200 with one activity log row", async () => {
+        const { po, shipment, payload } = await setup();
+        const files = (): ArrivalFilesInput => ({ sj_files: [pdfFile("sj.pdf", "a")], packing_list_files: [pdfFile("packing.pdf", "b")] });
+        arrivalFiles();
+
+        const first = await postArrival(tokens.arriver, po, shipment.slug, payload, files());
+        const replay = await postArrival(tokens.arriver, po, shipment.slug, payload, files());
+
+        expect(first.status).toBe(201);
+        expect(replay.status).toBe(200);
+        const created = await body<{ qc_incoming: { slug: string } }>(first);
+        expect((await body<{ qc_incoming: { slug: string } }>(replay)).qc_incoming.slug).toBe(created.qc_incoming.slug);
+        const attachments = await prisma.qCAttachment.findMany({ where: { incoming: { slug: created.qc_incoming.slug } } });
+        expect(attachments.map((attachment) => attachment.document_type).sort()).toEqual(["PACKING_LIST", "SURAT_JALAN"]);
+        expect(await activityCount(shipment.slug)).toBe(1);
+        expect(await incomingsOf(po)).toHaveLength(1);
     });
 });
