@@ -115,10 +115,12 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       },
       {
         title: "Gudang",
-        url: "/warehouse",
         icon: Warehouse,
-        perm: PERMISSIONS.warehouse.read,
-        orScoped: WAREHOUSE_READ_BASE,
+        keywords: ["warehouse", "transfer"],
+        items: [
+          { title: "Daftar Gudang", url: "/warehouse", icon: Warehouse, perm: PERMISSIONS.warehouse.read, orScoped: WAREHOUSE_READ_BASE },
+          { title: "Transfer Stok", url: "/warehouse/transfer", icon: Container, perm: PERMISSIONS.warehouse.transferRead },
+        ],
       },
       {
         title: "Stock Opname",
@@ -636,7 +638,8 @@ const BLOCKED_SUBMODULES = new Set([
   // or the draft history: each has its own nav item.
   "approvals",
   "deleted-drafts",
-  // "Gudang" (/warehouse) must not stay active on its /stock-opname sibling nav item.
+  // "Daftar Gudang" (/warehouse) must not stay active on its /transfer and /stock-opname children.
+  "transfer",
   "stock-opname",
 ]);
 

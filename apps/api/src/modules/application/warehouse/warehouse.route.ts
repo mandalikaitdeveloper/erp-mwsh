@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { requirePerm } from "../../../middleware/permission.js";
 import { validate } from "../../../lib/validator.js";
-import { RequestWarehouseSchema, QueryWarehouseSchema, ParamWarehouseSchema } from "./warehouse.schema.js";
+import { RequestWarehouseSchema, UpdateWarehouseSchema, QueryWarehouseSchema, ParamWarehouseSchema } from "./warehouse.schema.js";
 import {
     listHandler, detailHandler, createHandler, updateHandler,
     softDeleteHandler, restoreHandler, cleanHandler,
@@ -9,6 +9,7 @@ import {
 import createStockRoute from "./stock/stock.route.js";
 import stockOpnameRoute from "./stock-opname/stock-opname.route.js";
 import createToleranceRoute from "./stock-opname/tolerance/tolerance.route.js";
+import transferRoute from "./transfer/transfer.route.js";
 import type { RequestUser } from "../../../types/index.js";
 
 // Master actions (BR6, BR7): the action key plus the static `warehouse:read`, never a scoped read key.
@@ -16,6 +17,9 @@ import type { RequestUser } from "../../../types/index.js";
 const warehouseRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 // Specific paths — MUST come before /:slug
+// The transfer route is a static path beside /:slug; the slug "transfer" is reserved (api.md).
+warehouseRoute.route("/transfer", transferRoute);
+
 warehouseRoute.delete("/clean",
     requirePerm("warehouse:read"),
     requirePerm("warehouse:delete"),
@@ -57,7 +61,7 @@ warehouseRoute.put("/:slug",
     requirePerm("warehouse:read"),
     requirePerm("warehouse:update"),
     validate("param", ParamWarehouseSchema),
-    validate("json", RequestWarehouseSchema.partial()),
+    validate("json", UpdateWarehouseSchema),
     updateHandler,
 );
 

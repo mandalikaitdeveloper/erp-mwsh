@@ -190,6 +190,23 @@ describe("bulk prerequisites (code review §B r1 F1)", () => {
     });
 });
 
+describe("warehouse transfer prerequisite", () => {
+    const transferKey = "warehouse:transfer:write";
+
+    test("selecting a transfer action does not add warehouse:read", () => {
+        const result = selectWithPrerequisites(new Set(), transferKey);
+        expect(result.selected).toEqual(new Set(["warehouse:transfer:read", transferKey]));
+        expect(result.added).not.toContain("warehouse:read");
+    });
+
+    test("bulk and level selection do not add warehouse:read for transfer actions", () => {
+        const bulk = withPrerequisites(new Set(), new Set([transferKey]));
+        const level = withPrerequisites(new Set(), applyScopeLevel(new Set(), [transferKey], "manage"));
+        expect(bulk.selected.has("warehouse:read")).toBe(false);
+        expect(level.selected.has("warehouse:read")).toBe(false);
+    });
+});
+
 describe("warehouse access (BR16-BR18, AC32, AC33, AC35, AC36)", () => {
     test("applies the keys of a Cakupan and Level pair and keeps every other key", () => {
         const before = new Set(["a", "drp:warehouse:read", "warehouse:read:gfg-sby", "warehouse:stock:read"]);

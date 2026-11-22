@@ -99,7 +99,7 @@ The types live in `@erp/shared`.
 |---|---|
 | Template columns | `code`, `name`, `entity_type`, `counted_qty` (empty), `item_id`; one row per item, ordered by type and code. An RM without a barcode has an empty `code` |
 | Upload | one file, `text/csv`, at most 1 MB and 2,000 lines; header must match the template. The route sets `bodyLimit` and refuses a larger body with 413 before it parses (S06) |
-| Row match | `item_id` of an item of this opname; a row without `item_id` (the old 4-column header) matches by `entity_type` + `code` only for a non-empty code that is unique on the opname; any other row is rejected (AC16, L243) |
+| Row match | `item_id` of an item of this opname; a row without `item_id` (the old 4-column header) matches by `entity_type` + `code` only for a non-empty code that is unique on the opname; any other row is rejected (AC16, L248) |
 | Cell safety | the template writes a cell that starts with `=`, `+`, `-`, or `@` with a leading `'`; the parser strips one leading `'` (AB8, S18) |
 | Repeated code | the last row of the file wins; the preview names the earlier lines as rejected "duplikat" |
 

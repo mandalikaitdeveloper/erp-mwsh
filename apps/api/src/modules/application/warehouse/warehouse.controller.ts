@@ -3,8 +3,8 @@ import { sendSuccess } from "../../../lib/api.response.js";
 import { getValidated } from "../../../lib/validator.js";
 import { logActivity } from "../../../lib/activity-logger.js";
 import * as warehouseService from "./warehouse.service.js";
-import { resolveWarehouseScope } from "./warehouse.shared.js";
-import type { RequestWarehouseDTO, QueryWarehouseDTO, ParamWarehouseDTO } from "./warehouse.schema.js";
+import { resolveWarehouseScope, supplyActivityLines } from "./warehouse.shared.js";
+import type { RequestWarehouseDTO, UpdateWarehouseDTO, QueryWarehouseDTO, ParamWarehouseDTO } from "./warehouse.schema.js";
 import type { RequestUser } from "../../../types/index.js";
 
 const scopeOf = (c: Context) => resolveWarehouseScope(c.get("user") as RequestUser);
@@ -29,10 +29,11 @@ export const createHandler = async (c: Context) => {
 
 export const updateHandler = async (c: Context) => {
     const { slug }   = getValidated<ParamWarehouseDTO>(c, "param");
-    const body       = getValidated<Partial<RequestWarehouseDTO>>(c, "json");
+    const body       = getValidated<UpdateWarehouseDTO>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data       = await warehouseService.update(slug, body, actorEmail, scopeOf(c));
-    await logActivity(c, "UPDATE", `Warehouse #${slug}: ${data.name}`);
+    const { data, change } = await warehouseService.updateWithSupplyChange(slug, body, actorEmail, scopeOf(c));
+    // S14: every slug removed or added by a relation save is recorded, in further rows when one row is too short.
+    for (const line of supplyActivityLines(slug, data.name, change)) await logActivity(c, "UPDATE", line);
     return sendSuccess(c, data, 200);
 };
 

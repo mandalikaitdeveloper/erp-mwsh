@@ -164,3 +164,41 @@ describe("warehouse:opname:* dependencies", () => {
         expect(isPrerequisiteMet("warehouse:read", ["warehouse:read:gfg-sby"])).toBe(true);
     });
 });
+
+// Warehouse transfer: the read key is the prerequisite of every other transfer key.
+describe("warehouse transfer dependencies", () => {
+    const others = [
+        "warehouse:transfer:write",
+        "warehouse:transfer:prepare",
+        "warehouse:transfer:approve-send",
+        "warehouse:transfer:send",
+        "warehouse:transfer:receive",
+        "warehouse:transfer:approve-receive",
+        "warehouse:transfer:approve-loss",
+    ] as const;
+
+    test("every other transfer key needs warehouse:transfer:read and warehouse:read (BR32)", () => {
+        for (const key of others) {
+            expect([...permissionPrerequisites(key)].sort()).toEqual(["warehouse:read", "warehouse:transfer:read"]);
+        }
+    });
+
+    test("the read key needs warehouse:read (BR32)", () => {
+        expect(permissionPrerequisites("warehouse:transfer:read")).toEqual(["warehouse:read"]);
+    });
+
+    test("the dependents of the transfer read key are the seven other transfer keys", () => {
+        expect(permissionDependents("warehouse:transfer:read").sort()).toEqual([...others].sort());
+    });
+
+    test("every transfer key is a dependent of warehouse:read", () => {
+        const dependents = permissionDependents("warehouse:read");
+        for (const key of [...others, "warehouse:transfer:read"]) expect(dependents).toContain(key);
+    });
+
+    test("one warehouse:read:<slug> key meets the prerequisite; a wildcard does not (BR32)", () => {
+        expect(missingPrerequisites("warehouse:transfer:send", ["warehouse:transfer:read", "warehouse:read:gfg-sby"])).toEqual([]);
+        expect(missingPrerequisites("warehouse:transfer:send", ["warehouse:transfer:read", "warehouse:read:*"])).toEqual(["warehouse:read"]);
+        expect(missingPrerequisites("warehouse:transfer:read", [])).toEqual(["warehouse:read"]);
+    });
+});

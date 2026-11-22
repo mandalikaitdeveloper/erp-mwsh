@@ -18,6 +18,8 @@ export function defaultPermissionLevel(key: string): PermissionLevel {
 /** Keys whose level differs from the default, each with its reason. */
 export const PERMISSION_LEVEL_OVERRIDES: Partial<Record<PermissionKey, { level: PermissionLevel; reason: string }>> = {
   "qc:handover:print": { level: "view", reason: "Printing a handover document only reads data that the page already shows." },
+  "warehouse:transfer:prepare": { level: "manage", reason: "Entering the prepared quantity is a daily entry of the source Warehouse staff; the approval has its own full key." },
+  "warehouse:transfer:send": { level: "manage", reason: "Sending the prepared goods and confirming a return are daily steps of the source Warehouse staff." },
   "qc:incoming:count": { level: "manage", reason: "Recording the counted lot quantity is a daily QC entry, not a decision." },
   "qc:issue:return": { level: "manage", reason: "Recording a returned loan is a daily QC entry, not a decision." },
   "purchase:po:fragrance:document": { level: "manage", reason: "Uploading term documents is part of daily PO handling." },
@@ -118,6 +120,14 @@ export const PERMISSION_LEVELS = {
   "warehouse:opname:write": "manage",
   "warehouse:opname:approve": "full",
   "warehouse:opname:tolerance": "full",
+  "warehouse:transfer:read": "view",
+  "warehouse:transfer:write": "manage",
+  "warehouse:transfer:prepare": "manage",
+  "warehouse:transfer:approve-send": "full",
+  "warehouse:transfer:send": "manage",
+  "warehouse:transfer:receive": "manage",
+  "warehouse:transfer:approve-receive": "full",
+  "warehouse:transfer:approve-loss": "full",
   "outlet:read": "view",
   "outlet:create": "manage",
   "outlet:update": "manage",

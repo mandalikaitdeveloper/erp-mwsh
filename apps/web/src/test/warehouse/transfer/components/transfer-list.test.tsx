@@ -1,0 +1,117 @@
+/** @vitest-environment jsdom */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { Provider as JotaiProvider } from "jotai";
+import { createStore } from "jotai/vanilla";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { PERMISSIONS } from "@/shared/permissions";
+import { currentUserAtom } from "@/features/auth/auth.store";
+
+const tableStateMock = vi.fn();
+const listMock = vi.fn();
+const warehousesMock = vi.fn();
+const warehouseQueries: unknown[] = [];
+
+vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
+  useTransferTableState: () => tableStateMock(),
+  useTransferList: (...args: unknown[]) => listMock(...args),
+  useTransferWarehouses: (query: unknown) => { warehouseQueries.push(query); return warehousesMock(); },
+}));
+vi.mock("@tanstack/react-router", async () => {
+  const actual = await vi.importActual<typeof import("@tanstack/react-router")>("@tanstack/react-router");
+  return { ...actual, Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a> };
+});
+vi.mock("@/components/providers/page-title", () => ({ usePageTitle: (title: string) => { document.title = title; } }));
+
+import { TransferList } from "@/features/warehouse/transfer/components/transfer-list";
+
+function renderList(permissions: string[]) {
+  const store = createStore();
+  store.set(currentUserAtom, {
+    id: "u1", email: "staff@example.test", status: "ACTIVE", role: "staff", permissions,
+    profile: { first_name: "Staff", last_name: null, photo: null },
+  });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={queryClient}><JotaiProvider store={store}>{children}</JotaiProvider></QueryClientProvider>
+  );
+  return render(<TransferList />, { wrapper });
+}
+
+const emptyData = { items: [], total: 0, page: 1, take: 20, query: {}, group_counts: { draft: 0, preparing: 0, pending_approval: 0, ready_to_send: 0, in_transit: 0, completed: 0, cancelled: 0 } };
+const state = {
+  search: "", setSearch: vi.fn(), queryParams: { page: 1, take: 20 }, statusGroup: "all",
+  setStatusGroup: vi.fn(), setEntityType: vi.fn(), setSourceWarehouse: vi.fn(), setDestinationWarehouse: vi.fn(),
+  setPage: vi.fn(), setPageSize: vi.fn(), reset: vi.fn(),
+};
+
+beforeEach(() => {
+  warehouseQueries.length = 0;
+  tableStateMock.mockReturnValue(state);
+  listMock.mockReturnValue({ data: emptyData, isLoading: false, isFetching: false, isError: false });
+  warehousesMock.mockReturnValue({ data: [] });
+});
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+describe("TransferList", () => {
+  it("shows status tabs with API counts", () => {
+    listMock.mockReturnValueOnce({ data: { ...emptyData, total: 3, group_counts: { ...emptyData.group_counts, draft: 3, in_transit: 5 } }, isLoading: false, isFetching: false });
+    renderList([PERMISSIONS.warehouse.transferRead]);
+    expect(screen.getByRole("tab", { name: "Semua (8)" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Draf (3)" })).toBeTruthy();
+    expect(warehouseQueries).toContainEqual({ purpose: "filter" });
+  });
+
+  it("shows access-scoped empty copy when actor has no Warehouse read scope", () => {
+    renderList([PERMISSIONS.warehouse.transferRead]);
+    expect(screen.getByText("Belum ada transfer stok di gudang yang dapat Anda akses.")).toBeDefined();
+  });
+
+  it("sets list title and shows standard retry error without raw fetch text", () => {
+    listMock.mockReturnValue({ data: undefined, isLoading: false, isFetching: false, isError: true, refetch: vi.fn() });
+    renderList([PERMISSIONS.warehouse.transferRead]);
+    expect(document.title).toBe("Transfer Stok");
+    expect(screen.getByRole("alert").textContent).toContain("Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.");
+    expect(screen.getByRole("alert").getAttribute("data-slot")).toBe("alert");
+    expect(screen.getByRole("alert").className).toContain("flex flex-col items-start gap-3");
+    expect(screen.getByRole("button", { name: "Coba Lagi" })).toBeDefined();
+    expect(screen.queryByText("Failed to fetch")).toBeNull();
+  });
+
+  it("marks active status tab with primary underline and text", () => {
+    tableStateMock.mockReturnValue({ ...state, statusGroup: "draft" });
+    renderList([PERMISSIONS.warehouse.transferRead]);
+    const activeTab = screen.getByRole("tab", { name: "Draf (0)" });
+    expect(activeTab.getAttribute("aria-selected")).toBe("true");
+    expect(activeTab.className).toContain("aria-selected:border-primary");
+    expect(activeTab.className).toContain("aria-selected:text-primary");
+    expect(screen.getByRole("tab", { name: "Semua (0)" }).getAttribute("aria-selected")).toBe("false");
+  });
+
+  it.each([
+    ["first use", "Belum ada transfer stok. Buat transfer dari halaman Detail Gudang atau tombol Buat Transfer Stok."],
+    ["search", "Tidak ada transfer yang sesuai dengan pencarian."],
+    ["filters", "Tidak ada transfer yang sesuai dengan filter."],
+    ["status", "Belum ada transfer pada status ini."],
+  ])("shows designed empty message for %s", (caseName, message) => {
+    tableStateMock.mockReturnValue({
+      ...state,
+      ...(caseName === "search" ? { search: "TRF-404", queryParams: { ...state.queryParams, search: "TRF-404" } } : {}),
+      ...(caseName === "filters" ? { queryParams: { ...state.queryParams, entity_type: "RM" } } : {}),
+      ...(caseName === "status" ? { statusGroup: "draft" } : {}),
+    });
+    renderList(caseName === "first use" ? [PERMISSIONS.warehouse.transferRead, PERMISSIONS.warehouse.read] : [PERMISSIONS.warehouse.transferRead]);
+    expect(screen.getByText(message)).toBeTruthy();
+  });
+
+  it("hides create action without transfer-write permission", () => {
+    renderList([PERMISSIONS.warehouse.transferRead]);
+    expect(screen.queryByRole("link", { name: "Buat Transfer Stok" })).toBeNull();
+  });
+
+  it("shows create action with transfer-write permission", () => {
+    renderList([PERMISSIONS.warehouse.transferWrite]);
+    expect(screen.getByRole("link", { name: "Buat Transfer Stok" })).toBeTruthy();
+  });
+});

@@ -38,7 +38,7 @@ describe("stock condition enums", () => {
     });
 
     test("warehouse role and document enums match the contract", () => {
-        expect([...WarehouseStockRole]).toEqual(["STANDARD", "QC_INCOMING"]);
+        expect([...WarehouseStockRole]).toEqual(["STANDARD", "QC_INCOMING", "IN_TRANSIT"]);
         expect([...ConditionDocumentStatus]).toEqual(["POSTED", "REVERSED"]);
         expect([...ConditionDocumentOperation]).toEqual(["RECLASSIFY", "REVERSAL"]);
     });

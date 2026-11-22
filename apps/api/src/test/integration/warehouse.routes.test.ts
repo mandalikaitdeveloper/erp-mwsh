@@ -257,3 +257,33 @@ describe("GET /warehouses/:slug", () => {
         expect(result.outlets).toHaveLength(2);
     });
 });
+
+// T8 (warehouse transfer): the system Warehouse "Dalam Perjalanan" is not part of the integration contract (ADR 0009, H06, S24).
+describe("the system Warehouse in the integration reads", () => {
+    test("the list never returns it and still parses with the strict page schema", async () => {
+        const res = await page("take=500&page=1");
+        expect(res.status).toBe(200);
+        expect(slugs(res.body.data.items)).not.toContain("dalam-perjalanan");
+        expect(ResponseIntegrationWarehousePageSchema.safeParse(res.body.data).success).toBe(true);
+        const live = await prisma.warehouse.count({ where: { deleted_at: null, stock_role: { in: ["STANDARD", "QC_INCOMING"] } } });
+        expect(res.body.data.total).toBe(live);
+    });
+
+    test("a search for its name finds nothing", async () => {
+        const res = await page("search=Perjalanan");
+        expect(res.body.data.items).toEqual([]);
+        expect(res.body.data.total).toBe(0);
+    });
+
+    test("the detail answers 404 NOT_FOUND for its slug", async () => {
+        const res = await request("/dalam-perjalanan");
+        expect(res.status).toBe(404);
+        expect(await res.json()).toMatchObject({ success: false, code: "NOT_FOUND" });
+    });
+
+    test("the service detail and page refuse it directly", async () => {
+        await expect(warehouseService.detail("dalam-perjalanan")).rejects.toMatchObject({ statusCode: 404 });
+        const result = await warehouseService.page({ page: 1, take: 500, sortBy: "name", sortOrder: "asc" });
+        expect(result.items.map((row) => row.slug)).not.toContain("dalam-perjalanan");
+    });
+});

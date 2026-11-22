@@ -3,7 +3,7 @@ import { Client } from "pg";
 import { env } from "../../config/env.js";
 
 // Run only this path: bun test --serial src/test/migration/stock-opname.migration.test.ts
-// Checks 20261122150000_stock_opname on the migrated tables. Every test runs in one transaction that rolls back.
+// Checks 20261122160000_stock_opname on the migrated tables. Every test runs in one transaction that rolls back.
 const client = new Client({ connectionString: env.DATABASE_URL });
 
 const ids = {
@@ -88,7 +88,7 @@ beforeEach(async () => {
     }
 });
 
-describe("20261122150000_stock_opname", () => {
+describe("20261122160000_stock_opname", () => {
     it("defaults the Warehouse tolerance to 0 and refuses a value outside 0 to 100", async () => {
         const { rows } = await client.query<{ opname_tolerance_pct: string }>(
             `SELECT opname_tolerance_pct FROM warehouses WHERE id = $1`,

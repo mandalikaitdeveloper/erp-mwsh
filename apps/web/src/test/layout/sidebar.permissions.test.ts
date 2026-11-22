@@ -94,8 +94,9 @@ describe("Gudang menu with scoped warehouse keys (AC5, AC19)", () => {
         const perms = [buildWarehouseReadKey("pusat-sby")];
         expect(titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom(perms))).has("Gudang")).toBe(false);
     });
-    it("the Gudang item declares orScoped for warehouse:read", () => {
-        const [item] = itemsOf(SIDEBAR_GROUPS, "Gudang");
+    // The Gudang parent holds "Daftar Gudang" and "Transfer Stok"; the list item carries the scoped read.
+    it("the Daftar Gudang item declares orScoped for warehouse:read", () => {
+        const [item] = itemsOf(SIDEBAR_GROUPS, "Daftar Gudang");
         expect(item.orScoped).toBe(WAREHOUSE_READ_BASE);
     });
 });

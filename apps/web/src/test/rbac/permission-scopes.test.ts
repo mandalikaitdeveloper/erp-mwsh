@@ -11,6 +11,12 @@ const appItem = (code: string, name: string, key: string, extra: Partial<Respons
 });
 
 describe("permission scope hierarchy", () => {
+    test("groups warehouse transfer permissions in their own scope", () => {
+        const scopes = getPermissionScopes(getAllPermissions().filter((item) => item.key.startsWith("warehouse:transfer:")));
+        expect(scopes.map((scope) => scope.id)).toEqual(["warehouse-transfer"]);
+        expect(scopes[0]?.items).toHaveLength(8);
+    });
+
     test("identifies inventory forecast permissions as master parameters and preserves legacy assignments", () => {
         const items = ["inventory:fg-forecast:read", "inventory:fg-forecast:write", "inventory:rm-forecast:read", "inventory:rm-forecast:write"].map(permission);
         const scopes = getPermissionScopes(items);

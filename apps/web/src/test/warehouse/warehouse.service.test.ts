@@ -79,6 +79,17 @@ describe("warehouseService.detail / create / update", () => {
             json: { name: "Gudang Baru" },
         });
     });
+
+    it("PUTs one supply relation field without adding the other", async () => {
+        apiFetchMock.mockResolvedValueOnce({ slug: "gudang-pusat" } as never);
+
+        await warehouseService.update("gudang-pusat", { supplies_to_warehouse_slugs: ["gudang-cabang"] });
+
+        expect(apiFetchMock.mock.calls).toEqual([["/warehouse/gudang-pusat", {
+            method: "PUT",
+            json: { supplies_to_warehouse_slugs: ["gudang-cabang"] },
+        }]]);
+    });
 });
 
 describe("warehouseService trash lifecycle (against route SOURCE — mirrors RM)", () => {

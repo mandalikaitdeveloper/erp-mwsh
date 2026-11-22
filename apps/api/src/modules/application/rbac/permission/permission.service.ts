@@ -20,7 +20,8 @@ const DEFAULT_CAPS: PermissionListCaps = { clients: MAX_PERMISSION_LIST_CLIENTS,
  */
 async function listWarehouseItems(cap: number): Promise<ResponsePermissionItemDTO[]> {
     const warehouses = await prisma.warehouse.findMany({
-        where: { deleted_at: null },
+        // The system Warehouse "Dalam Perjalanan" never has a read key (ADR 0009, decision 4).
+        where: { deleted_at: null, stock_role: { not: "IN_TRANSIT" } },
         select: { slug: true, name: true },
         orderBy: [{ name: "asc" }, { slug: "asc" }],
         take: cap + 1,

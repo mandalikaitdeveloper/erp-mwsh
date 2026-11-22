@@ -41,7 +41,7 @@ Findings:
   evidence: Kalimat tentang share lock pada baris 64–66 berjumlah lebih dari 25 kata.
   fix: Pisahkan klaim lock dari daftar verifikasi.
 
-Coverage: `/tmp/stock-opname/code-branch-r2/delta.diff:1–184`; `.agents/skills/feature-plan/SKILL.md:150–216`; `docs/conventions/discovery.md:48–84`; `docs/lessons/README.md:255–278`; `docs/lessons/L238-access-from-rbac-registry.md:1–36`; `docs/lessons/L243-csv-row-identity-unique-not-null.md:1–30`; `docs/modules/warehouse/stock-opname/README.md:1–24`; `api.md:22–60`; `flow.md:54–75`; `ui.md:122–140, 176–196, 225–240`; `docs/prd/README.md:20–36, 70–80`; `.claude/settings.json:1–110`; `docs/ai-development-flow.md:300–345`; `plan.controller.ts:25–47`; pencarian referensi `L148`, `L241`, dan `Status values`.
+Coverage: `/tmp/stock-opname/code-branch-r2/delta.diff:1–184`; `.agents/skills/feature-plan/SKILL.md:150–216`; `docs/conventions/discovery.md:48–84`; `docs/lessons/README.md:255–278`; `docs/lessons/L243-access-from-rbac-registry.md:1–36`; `docs/lessons/L248-csv-row-identity-unique-not-null.md:1–30`; `docs/modules/warehouse/stock-opname/README.md:1–24`; `api.md:22–60`; `flow.md:54–75`; `ui.md:122–140, 176–196, 225–240`; `docs/prd/README.md:20–36, 70–80`; `.claude/settings.json:1–110`; `docs/ai-development-flow.md:300–345`; `plan.controller.ts:25–47`; pencarian referensi `L148`, `L246`, dan `Status values`.
 
 Limitations: Tidak menjalankan Git, tes, atau gate sesuai instruksi. Penolakan B5 F3 mengacu pada bukti historis di `previous.md`; saya tidak memverifikasi commit dasar secara independen karena larangan Git dan cakupan delta.
 

@@ -4,6 +4,7 @@ import {
     QueryWarehouseSchema,
     ResponseWarehouseSchema,
 } from "@erp/shared/warehouse/warehouse.schema";
+import { WarehouseSupplyFormSchema } from "@/features/warehouse/warehouse.schema";
 
 describe("RequestWarehouseSchema", () => {
     it("accepts a minimal valid warehouse (name + one type)", () => {
@@ -111,5 +112,13 @@ describe("ResponseWarehouseSchema", () => {
         expect(parsed.created_at).toBeInstanceOf(Date);
         expect(parsed.type).toEqual(["FINISH_GOODS", "RAW_MATERIAL"]);
         expect(parsed.opname_tolerance_pct).toBe(0);
+    });
+});
+
+describe("WarehouseSupplyFormSchema", () => {
+    it("keeps the shared unique and maximum slug rules for either supply direction", () => {
+        expect(WarehouseSupplyFormSchema.safeParse({ supplies_to_warehouse_slugs: ["  warehouse-a  "] }).success).toBe(true);
+        expect(WarehouseSupplyFormSchema.safeParse({ supplied_from_warehouse_slugs: ["warehouse-a", "warehouse-a"] }).success).toBe(false);
+        expect(WarehouseSupplyFormSchema.safeParse({ supplies_to_warehouse_slugs: Array.from({ length: 51 }, (_, index) => `warehouse-${index}`) }).success).toBe(false);
     });
 });

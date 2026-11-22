@@ -98,13 +98,13 @@ Findings:
 - id: F1
   severity: low
   rule: Writing Standard §8
-  path: docs/lessons/L238-access-from-rbac-registry.md:24
+  path: docs/lessons/L243-access-from-rbac-registry.md:24
   evidence: “read … and propose …; never invent …” memuat tiga instruksi dalam satu kalimat.
   fix: Jadikan Rule satu instruksi tunggal yang merangkum penggunaan registry.
 - id: F2
   severity: low
   rule: Writing Standard §8
-  path: docs/lessons/L243-csv-row-identity-unique-not-null.md:18
+  path: docs/lessons/L248-csv-row-identity-unique-not-null.md:18
   evidence: “Match …; add …” memuat dua instruksi dalam satu kalimat.
   fix: Tulis Rule sebagai satu instruksi; pindahkan syarat penambahan record ID ke Guard atau aturan terpisah.
 - id: F3
@@ -114,7 +114,7 @@ Findings:
   evidence: Sel Verification T4 memuat rangkaian perintah migrasi, gate, parity, dan typecheck dalam satu baris prosedural yang panjang.
   fix: Pecah Verification menjadi langkah-langkah terpisah dengan satu instruksi per kalimat.
 
-Coverage: `docs/lessons/README.md` 1–273; L237 1–29; L238 1–35; L239 1–30; L240 1–27; L241 1–27; L242 1–26; L243 1–26; `docs/conventions/discovery.md` 49–60; `.agents/skills/feature-plan/SKILL.md` 208–214; `.agents/skills/feature-plan/templates/plan.md` 37–43; `.agents/skills/import-pipeline/SKILL.md` 142–148; saved diff 20475–20924.
+Coverage: `docs/lessons/README.md` 1–273; L242 1–29; L243 1–35; L244 1–30; L245 1–27; L246 1–27; L247 1–26; L248 1–26; `docs/conventions/discovery.md` 49–60; `.agents/skills/feature-plan/SKILL.md` 208–214; `.agents/skills/feature-plan/templates/plan.md` 37–43; `.agents/skills/import-pipeline/SKILL.md` 142–148; saved diff 20475–20924.
 
 Limitations: Saya tidak memvalidasi ulang riwayat insiden terhadap kode atau review terdahulu; pemeriksaan dibatasi pada slice lesson, guard yang disebut, dan diff tersimpan.
 
@@ -164,7 +164,7 @@ Limitations: Tes dan gate tidak dijalankan sesuai instruksi. Postman diperiksa h
 - B4 F2 (medium): accepted. `discovery.md` §1 item 6: `psql` is on no allow list; the session that talks to the user runs it with an approved prompt; a worker or a denied prompt writes "development data: not read".
 - B4 F3 (medium): accepted. The exact-object rule for shared constant objects is restored; the exact-list rule for named DB constraints is a separate sentence.
 - B4 F4 (low): accepted with F3 (two sentences, each under 20 words).
-- B5 F1, F2 (low): accepted. L238 and L243 rules are one instruction each (lesson files and index rows).
+- B5 F1, F2 (low): accepted. L243 and L248 rules are one instruction each (lesson files and index rows).
 - B5 F3 (low): rejected. The T4 Verification cell of `feature-plan/templates/plan.md` was a command chain before this branch (`git show 339a1e2ed:.agents/skills/feature-plan/templates/plan.md`, line 40); the branch added one command. Task rules define Verification as a command list.
 - B6 F1 (medium): accepted. `ui.md`: template columns include `item_id`; the counts form row includes `entity_type`.
 - B6 F2 (medium): accepted. `api.md`: plan create answers 201, and 200 on a replay (`plan.controller.ts:39`).

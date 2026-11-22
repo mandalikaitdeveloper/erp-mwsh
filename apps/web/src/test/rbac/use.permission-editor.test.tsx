@@ -4,6 +4,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponseRoleDTO } from "@erp/shared/rbac/role/role.schema";
+import { WAREHOUSE_ACCESS_REQUIRED_KEYS } from "@erp/shared/rbac/warehouse-access";
 
 const catalogMock = vi.fn();
 const detailMock = vi.fn();
@@ -228,6 +229,61 @@ describe("usePermissionEditor with Warehouse keys (BR14)", () => {
         expect(result.current.pendingClear).toEqual({ key: SCOPED, dependents: ["warehouse:stock:read"] });
         act(() => result.current.confirmClear());
         expect(result.current.selected.size).toBe(0);
+    });
+});
+
+describe("usePermissionEditor with transfer access keys (T14, BR32)", () => {
+    const transferRead = "warehouse:transfer:read";
+    const transferWrite = "warehouse:transfer:write";
+    const specificRead = "warehouse:read:gfg-sby";
+    const ready = async (held: string[] = [], copied: string[] = []) => {
+        const currentRole = makeRole("r-transfer", held);
+        catalogMock.mockReset().mockResolvedValue(WAREHOUSE_ACCESS_REQUIRED_KEYS.map((key) => ({
+            key,
+            description: key,
+            module: "warehouse",
+            depends_on: key === transferRead ? ["warehouse:read"] : [transferRead, "warehouse:read"],
+        })));
+        detailMock.mockReset().mockImplementation(async (id: string) => id === currentRole.id ? currentRole : makeRole(id, copied));
+        mutateMock.mockReset();
+        const hook = renderHook(() => usePermissionEditor({ open: true, role: currentRole }), { wrapper: makeWrapper() });
+        await waitFor(() => expect(hook.result.current.isInitialized).toBe(true));
+        return hook.result;
+    };
+
+    test("checkbox adds transfer read prerequisite without adding warehouse:read", async () => {
+        const result = await ready();
+        act(() => result.current.toggleKey(transferWrite));
+        expect(result.current.selected).toEqual(new Set([transferWrite, transferRead]));
+        expect(result.current.selected.has("warehouse:read")).toBe(false);
+    });
+
+    test("bulk selection adds no warehouse:read", async () => {
+        const result = await ready();
+        act(() => result.current.toggleScope(WAREHOUSE_ACCESS_REQUIRED_KEYS));
+        expect(result.current.selected).toEqual(new Set(WAREHOUSE_ACCESS_REQUIRED_KEYS));
+        expect(result.current.selected.has("warehouse:read")).toBe(false);
+    });
+
+    test("full access level adds transfer keys without warehouse:read", async () => {
+        const result = await ready();
+        act(() => result.current.setScopeLevel(WAREHOUSE_ACCESS_REQUIRED_KEYS, "full"));
+        expect(result.current.selected).toEqual(new Set(WAREHOUSE_ACCESS_REQUIRED_KEYS));
+        expect(result.current.selected.has("warehouse:read")).toBe(false);
+    });
+
+    test("copyFrom preserves transfer keys without adding warehouse:read", async () => {
+        const result = await ready([], [transferRead, transferWrite]);
+        await act(async () => { await result.current.copyFrom("r-source"); });
+        expect(result.current.selected).toEqual(new Set([transferRead, transferWrite]));
+        expect(result.current.selected.has("warehouse:read")).toBe(false);
+    });
+
+    test("a scoped Warehouse read key meets transfer prerequisite", async () => {
+        const result = await ready([specificRead]);
+        act(() => result.current.toggleKey(transferWrite));
+        expect(result.current.selected).toEqual(new Set([specificRead, transferRead, transferWrite]));
+        expect(result.current.selected.has("warehouse:read")).toBe(false);
     });
 });
 
