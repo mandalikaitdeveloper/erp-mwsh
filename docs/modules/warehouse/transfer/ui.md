@@ -318,7 +318,7 @@ comes above the existing action list of the scope. It changes no other panel.
 Gudang — Transfer Stok @primary
 Langkah 1 Akses Gudang: Belum diatur | Buka Akses Gudang @muted
 Langkah 2 Aksi transfer
-Akses Gudang belum diatur. Aksi transfer hanya berlaku di gudang yang ada di Akses Gudang. Pilih Akses Gudang lebih dulu. @danger
+Akses Gudang belum diatur. Aksi transfer hanya berlaku di gudang yang ada di Akses Gudang. Pilih Akses Gudang lebih dulu. @warning
 [ ] Lihat transfer | [ ] Buat dan ubah draft | [ ] Siapkan barang | [ ] Setujui kirim @muted
 [ ] Kirim | [ ] Terima | [ ] Setujui penerimaan | [ ] Setujui kehilangan @muted
 Batal @muted | Simpan @primary
@@ -328,7 +328,7 @@ Batal @muted | Simpan @primary
 |---|---|---|---|---|
 | Langkah 1 Akses Gudang | the Cakupan of the panel "Gudang" from the selected keys: "Belum diatur" (no `warehouse:read` and no `warehouse:read:<slug>`), "Semua gudang" (`warehouse:read`), "Gudang tertentu: <names>" (the Warehouse keys, names from `GET /api/app/rbac/permissions`) | – | `system:role:manage` | AC49, AC50 |
 | Buka Akses Gudang | – | switch the editor to the panel "Gudang" (`setActiveScope("warehouse")`); no key changes | `system:role:manage` | AC50 |
-| Alert (step 1 missing, nothing selected) | "Akses Gudang belum diatur. Aksi transfer hanya berlaku di gudang yang ada di Akses Gudang. Pilih Akses Gudang lebih dulu." | – | – | AC50 |
+| Alert, warning tone (step 1 missing, nothing selected) | "Akses Gudang belum diatur. Aksi transfer hanya berlaku di gudang yang ada di Akses Gudang. Pilih Akses Gudang lebih dulu." | – | – | AC50 |
 | Alert (saved Role with transfer keys and no Warehouse key) | "Aksi transfer berikut belum berlaku karena Jabatan ini belum punya Akses Gudang: <labels>. Pilih Akses Gudang lebih dulu." The keys stay selected; the administrator can clear them | – | – | AC51 |
 | Langkah 2 action controls, "Pilih semua", level control | the eight transfer keys with their labels (existing) | toggle. While step 1 is "Belum diatur": an unticked checkbox is disabled; the scope bulk button is disabled whenever not every key is selected ("Pilih semua" and "Pilih sisanya"), and "Batalkan pilihan" stays enabled; the level control disables "Lihat", "Kelola", and "Penuh" and keeps "Tidak ada" enabled; a ticked checkbox stays enabled and can be cleared. A selection adds `warehouse:transfer:read` when it is missing and never adds `warehouse:read` (BR32) | `system:role:manage` | AC49 |
 | Simpan | – | `PUT /api/app/rbac/roles/:id/permissions` (existing); a Role with transfer keys and no Warehouse key saves (A21) | `system:role:manage` | AC51 |
