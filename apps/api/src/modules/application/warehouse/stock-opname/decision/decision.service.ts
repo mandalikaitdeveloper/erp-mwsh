@@ -83,13 +83,14 @@ async function postOpname(
     try {
         const outcome = await prisma.$transaction(async (tx) => {
             const opname = await lockOpname(tx, slug, scope);
+            // S14: the approver is checked before the replay answer, so a revoked key gets no result back.
+            if (kind === "approve") assertApprover(await currentAuthority(tx, actor), opname);
             // A replay is read after the lock: an identical request that held it has committed its key (S11).
             if (opname.post_idempotency_key === key) {
                 if (opname.post_request_hash !== requestHash) throw idempotencyConflict();
                 return { id: opname.id, replayed: true };
             }
             if (kind === "post") assertPj(actor, opname);
-            else assertApprover(await currentAuthority(tx, actor), opname);
             const expected = kind === "post" ? "COUNTED" : "WAITING_APPROVAL";
             if (opname.status !== expected) {
                 throw statusConflict(kind === "post"

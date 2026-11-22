@@ -294,6 +294,18 @@ describe("decisions read the actor's key from the database (S14, L2)", () => {
     await expect(decisionService.approve(row.slug, { idempotency_key: key() }, approver(), all)).resolves.toMatchObject({ status: "POSTED" });
   });
 
+  test("an approve replay answers 403 when the Role lost the approve key after the first approve", async () => {
+    const row = await seed({ status: "WAITING_APPROVAL", rows: [[200, 195], [0, 0], [0, 0]] });
+    const idempotency_key = key();
+    await decisionService.approve(row.slug, { idempotency_key }, approver(), all);
+
+    await withoutKey(people.approver, PERM.approve, async () => {
+      await expect(decisionService.approve(row.slug, { idempotency_key }, approver(), all)).rejects.toMatchObject({ statusCode: 403 });
+    });
+
+    await expect(decisionService.approve(row.slug, { idempotency_key }, approver(), all)).resolves.toMatchObject({ replayed: true, status: "POSTED" });
+  });
+
   test("cancel of a plan answers 403 when the Role lost the write key", async () => {
     const row = await createPlanRow({ warehouseId: ids.wh, pjId: people.pj.id });
 
