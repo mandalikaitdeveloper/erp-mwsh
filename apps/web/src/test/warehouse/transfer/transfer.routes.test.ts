@@ -1,5 +1,13 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import type { ReactNode } from "react";
+import { render, screen } from "@testing-library/react";
+import { ApiClientError } from "@/lib/api";
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tanstack/react-router")>();
+  return { ...actual, Link: ({ to, children }: { to: string; children: ReactNode }) => createElement("a", { href: to }, children) };
+});
 import { createStore } from "jotai/vanilla";
 import { currentUserAtom } from "@/features/auth/auth.store";
 
@@ -18,6 +26,7 @@ type RouteTestOptions = {
   loaderDeps?: (input: { search: unknown }) => unknown;
   loader?: (input: never) => Promise<unknown> | unknown;
   component?: unknown;
+  errorComponent?: (props: { error: unknown; reset: () => void }) => ReactNode;
 };
 
 describe("warehouse transfer routes", () => {
@@ -74,5 +83,22 @@ describe("warehouse transfer routes", () => {
       if (route === detailRoute || route === prepareRoute || route === receiveRoute) expect(queryKeys).toEqual([warehouseTransferKeys.detail("trf-1")]);
       if (route === editRoute) expect(queryKeys).toEqual([warehouseTransferKeys.detail("trf-1"), warehouseTransferKeys.warehouses({ purpose: "source" })]);
     }
+  });
+
+  it("uses local transfer load errors on all routes and preserves access and not-found errors", () => {
+    const routes = [listRoute, newRoute, detailRoute, editRoute, prepareRoute, receiveRoute];
+    for (const route of routes) expect((route.options as unknown as RouteTestOptions).errorComponent).toBeTypeOf("function");
+
+    const errorComponent = (listRoute.options as unknown as RouteTestOptions).errorComponent;
+    if (!errorComponent) throw new Error("Transfer route error component missing");
+    const reset = vi.fn();
+    const { rerender } = render(createElement(errorComponent, { error: new TypeError("Failed to fetch"), reset }));
+    expect(screen.getByRole("alert").textContent).toContain("Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.");
+    expect(screen.getByRole("button", { name: "Coba Lagi" })).toBeDefined();
+
+    rerender(createElement(errorComponent, { error: new ApiClientError(403, "Forbidden"), reset }));
+    expect(screen.getByText("Akses Ditolak")).toBeDefined();
+    rerender(createElement(errorComponent, { error: new ApiClientError(404, "Not found"), reset }));
+    expect(screen.getByText("Gagal Memuat Halaman")).toBeDefined();
   });
 });
