@@ -5,7 +5,8 @@ import { logger } from "../../../lib/logger.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
-import { fakeS3Storage, jakartaDate, pdfFile } from "../../qc/incoming/incoming.fixture.js";
+import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
+import { fakeS3Storage, jakartaDate, pdfFile, SYSTEM_ACTOR } from "../../qc/incoming/incoming.fixture.js";
 import { cleanupTracking, day, seedShipment, seedTrackingPo, trackingActor, type TrackingPoFixture } from "./tracking.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.arrival-files.test.ts
@@ -152,7 +153,7 @@ describe("the files are checked before any object is stored (AC2–AC4, AC15, AC
         expect(await openQuantity(po)).toEqual({ open: 100, active: 0 });
     });
 
-    test("a .docx file and a disguised file are refused with a file type error at their part and index (AC15, AC16)", async () => {
+    test("a .docx file and a disguised file are refused with a file type error at their part and index (AC15, AB6)", async () => {
         const { po, shipment, warehouse } = await setup();
         const docx = new File([new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00])], "sj.docx", { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
         await expect(trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody(warehouse), ARRIVER, { sj_files: [docx] }))
@@ -185,6 +186,48 @@ describe("the files are checked before any object is stored (AC2–AC4, AC15, AC
         });
         expect(await prisma.qCAttachment.count()).toBe(5);
         expect(putSpy).toHaveBeenCalledTimes(5);
+    });
+});
+
+describe("a second arrival after a QC cancel needs its own Surat Jalan file (AC16)", () => {
+    const cancelFirst = (incomingSlug: string) =>
+        incomingService.cancel(incomingSlug, { expected_version: 1, idempotency_key: crypto.randomUUID(), reason: "Barang belum datang" }, SYSTEM_ACTOR);
+
+    test("refuses the arrival without a file, then accepts a new file as a second incoming with its own attachment; the first attachment stays", async () => {
+        const { po, shipment, warehouse } = await setup();
+        const first = await trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody(warehouse), ARRIVER, { sj_files: [pdfFile("sj-first.pdf", "first")] });
+        await cancelFirst(first.arrival.qc_incoming.slug);
+        const reopened = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id }, select: { revision: true, arrived_on: true } });
+        expect(reopened.arrived_on).toBeNull();
+        const firstIncoming = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: first.arrival.qc_incoming.slug } });
+        const firstBefore = await prisma.qCAttachment.findMany({ where: { incoming_id: firstIncoming.id, document_type: "SURAT_JALAN" } });
+        expect(firstBefore).toHaveLength(1);
+        putSpy.mockClear();
+
+        // a. no file: refused, nothing changes, no object is stored
+        await expect(trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody(warehouse, { expected_revision: reopened.revision }), ARRIVER, { sj_files: [] }))
+            .rejects.toMatchObject({ code: "QC_SJ_DOCUMENT_REQUIRED", statusCode: 400, details: [{ path: ["sj_files"] }] });
+        expect(await arrivedOn(shipment.id)).toBeNull();
+        expect(await incomingsOf(po)).toHaveLength(1);
+        expect(await prisma.qCAttachment.count()).toBe(1);
+        expect(putSpy).not.toHaveBeenCalled();
+
+        // b. a new file: a second incoming with exactly one active Surat Jalan attachment of its own
+        const second = await trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody(warehouse, { expected_revision: reopened.revision }), ARRIVER, { sj_files: [pdfFile("sj-second.pdf", "second")] });
+        expect(second.arrival.qc_incoming.slug).not.toBe(first.arrival.qc_incoming.slug);
+        expect(await incomingsOf(po)).toHaveLength(2);
+        const secondIncoming = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: second.arrival.qc_incoming.slug } });
+        expect(secondIncoming.sj_document_required).toBe(true);
+        const secondFiles = await prisma.qCAttachment.findMany({ where: { incoming_id: secondIncoming.id, document_type: "SURAT_JALAN", deleted_at: null } });
+        expect(secondFiles.map((file) => file.original_name)).toEqual(["sj-second.pdf"]);
+        expect(putSpy).toHaveBeenCalledTimes(1);
+
+        // c. the first attachment still belongs to the first incoming and is active
+        const firstAfter = await prisma.qCAttachment.findMany({ where: { incoming_id: firstIncoming.id, document_type: "SURAT_JALAN" } });
+        expect(firstAfter.map((file) => ({ id: file.id, incoming: file.incoming_id, deleted: file.deleted_at })))
+            .toEqual(firstBefore.map((file) => ({ id: file.id, incoming: firstIncoming.id, deleted: null })));
+        expect(await prisma.qCAttachment.count({ where: { id: firstBefore[0]!.id, incoming_id: firstIncoming.id, deleted_at: null } })).toBe(1);
+        expect(deleteSpy).not.toHaveBeenCalled();
     });
 });
 
