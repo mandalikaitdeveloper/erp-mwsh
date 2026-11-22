@@ -120,7 +120,7 @@ export function SubmitDialog({ open, onOpenChange, po }: {
                         <DialogDescription className="text-[11px] text-muted-foreground">
                             {publishing
                                 ? "Nomor PO terbit setelah PO lengkap. Approval Work Order sudah menjadi persetujuan kuantitas."
-                                : "Ajukan draft PO ini ke Kepala Purchasing. Nomor PO terbit setelah approval."}
+                                : "Ajukan draft PO ini untuk persetujuan. Nomor PO terbit setelah PO disetujui."}
                         </DialogDescription>
                     </div>
                 </DialogHeader>

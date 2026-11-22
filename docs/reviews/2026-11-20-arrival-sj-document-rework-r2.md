@@ -13,7 +13,7 @@
 | F1 | medium | accepted | `api.md` → Order of work puts the replay lookup before the shipment read; `flow.md` and plan N9 agree; the T26 Verification names the retry after a success |
 | F2 | medium | accepted | `api.md` and `flow.md` state that the delete is best effort and logged; README records the accepted low risk; the T26 Verification names the failed delete case |
 
-Lessons: no new lesson. L227 (replay before a state guard) and L228 (unlocked check) state the rules.
+Lessons: no new lesson. L232 (replay before a state guard) and L233 (unlocked check) state the rules.
 
 ## Reviewer output
 

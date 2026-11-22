@@ -31,37 +31,37 @@ test("forecast write assignments explain the Master prerequisite and retain orig
 test("the level control sets the scope level and shows the current level", () => {
     const onScopeLevel = vi.fn();
     const items = [
-        { key: "warehouse:read", description: "Lihat gudang", module: "warehouse" },
-        { key: "warehouse:create", description: "Tambah gudang", module: "warehouse" },
-        { key: "warehouse:delete", description: "Hapus gudang", module: "warehouse" },
+        { key: "master:unit:read", description: "Lihat unit", module: "master" },
+        { key: "master:unit:create", description: "Tambah unit", module: "master" },
+        { key: "master:unit:delete", description: "Hapus unit", module: "master" },
     ];
     render(<PermissionScopePanel
         scopes={getPermissionScopes(items)}
-        selected={new Set(["warehouse:read"])}
+        selected={new Set(["master:unit:read"])}
         onToggle={vi.fn()}
         onToggleScope={vi.fn()}
         onScopeLevel={onScopeLevel}
         delegable={() => true}
     />);
-    const group = screen.getByRole("radiogroup", { name: "Level akses Warehouse" });
+    const group = screen.getByRole("radiogroup", { name: "Level akses Master — Unit" });
     expect(within(group).getByRole("radio", { name: "Lihat" }).getAttribute("aria-checked")).toBe("true");
     fireEvent.click(within(group).getByRole("radio", { name: "Kelola" }));
-    expect(onScopeLevel).toHaveBeenCalledWith(["warehouse:read", "warehouse:create", "warehouse:delete"], "manage");
+    expect(onScopeLevel).toHaveBeenCalledWith(["master:unit:read", "master:unit:create", "master:unit:delete"], "manage");
 });
 
 test("a custom selection shows Kustom and a key the actor cannot delegate shows as blocked", () => {
     const items = [
-        { key: "warehouse:read", description: "Lihat gudang", module: "warehouse" },
-        { key: "warehouse:delete", description: "Hapus gudang", module: "warehouse" },
-        { key: "warehouse:create", description: "Tambah gudang", module: "warehouse" },
+        { key: "master:unit:read", description: "Lihat unit", module: "master" },
+        { key: "master:unit:delete", description: "Hapus unit", module: "master" },
+        { key: "master:unit:create", description: "Tambah unit", module: "master" },
     ];
     render(<PermissionScopePanel
         scopes={getPermissionScopes(items)}
-        selected={new Set(["warehouse:read", "warehouse:delete"])}
+        selected={new Set(["master:unit:read", "master:unit:delete"])}
         onToggle={vi.fn()}
         onToggleScope={vi.fn()}
         onScopeLevel={vi.fn()}
-        delegable={(key) => key !== "warehouse:delete"}
+        delegable={(key) => key !== "master:unit:delete"}
     />);
     expect(screen.getByText("Kustom")).toBeDefined();
     expect(screen.getByText("Tidak bisa didelegasikan")).toBeDefined();

@@ -50,6 +50,6 @@ Business rules touched: none.
 
 ## Candidate lessons
 
-- L224: a fix for a shared hook goes to every caller of the hook (F2).
-- L225: before a track checkpoint, compare each `Elements` row and matrix line of `ui.md` with
+- L229: a fix for a shared hook goes to every caller of the hook (F2).
+- L230: before a track checkpoint, compare each `Elements` row and matrix line of `ui.md` with
   the component (F1, F3).

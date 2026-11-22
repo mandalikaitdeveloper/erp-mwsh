@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAtomValue } from "jotai";
 import { AlertTriangle, Copy, Loader2, Search, ShieldCheck, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -11,12 +11,13 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponseRoleDTO } from "@erp/shared/rbac/role/role.schema";
 import { getPermissionScopes, searchPermissionScopes } from "../../permission/permission-scopes";
-import { buildPermissionMeta } from "../permission-selection";
+import { buildPermissionMeta, canDelegatePermission } from "../permission-selection";
 import { usePermissionEditor } from "../use.permission-editor";
 import { CopyRolePicker } from "./copy-role-picker";
 import { PermissionChangeSummary } from "./permission-change-summary";
 import { PermissionNavigation } from "./permission-navigation";
 import { PermissionScopePanel } from "./permission-scope-panel";
+import { WarehouseAccessPanel } from "./warehouse-access-panel";
 
 /** Permission editor for a non-system Role. System Roles show "Akses penuh (otomatis)" in the sheet instead. */
 export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = false }: {
@@ -27,7 +28,11 @@ export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = f
     openCopyPicker?: boolean;
 }) {
     const currentUser = useAtomValue(currentUserAtom);
-    const editor = usePermissionEditor({ open, role, onSaved: () => onOpenChange(false) });
+    // #111 BR5: a key the actor does not hold is shown as blocked; the backend delegation rule decides on save.
+    // BR15: a Warehouse key also passes for a system position, the same key, or `warehouse:read`.
+    const { has, perms, isSuperAdmin } = usePermissions();
+    const actorCanDelegate = useCallback((key: string) => canDelegatePermission(key, { has, perms, isSuperAdmin }), [has, perms, isSuperAdmin]);
+    const editor = usePermissionEditor({ open, role, onSaved: () => onOpenChange(false), delegable: actorCanDelegate });
     const [copyOpen, setCopyOpen] = useState(false);
     const scopes = useMemo(() => getPermissionScopes(editor.catalog), [editor.catalog]);
     const matchingScopes = useMemo(() => searchPermissionScopes(scopes, editor.search), [editor.search, scopes]);
@@ -36,12 +41,10 @@ export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = f
     const isOwnRole = !!role && currentUser?.role === role.slug;
     const manageKey = PERMISSIONS.system.roleManage;
     const isRemovingOwnManage = isOwnRole && detail?.position.is_system === false && detail.permissions.includes(manageKey) && !editor.selected.has(manageKey);
-    // #111 BR5: a key the actor does not hold is shown as blocked; the backend delegation rule decides on save.
-    // The key list is the API list (static and catalog keys); the actor must hold the key too (BR29, AC52).
-    const { perms, isSuperAdmin } = usePermissions();
+    // The key list is the API list (static and catalog keys); the actor must be able to delegate the key too (BR29, AC52).
     const meta = useMemo(() => buildPermissionMeta(editor.catalog), [editor.catalog]);
     const catalogKeys = useMemo(() => new Set(editor.catalog.map((item) => item.key)), [editor.catalog]);
-    const delegable = (key: string) => catalogKeys.has(key) && (isSuperAdmin || perms.includes(key));
+    const delegable = (key: string) => catalogKeys.has(key) && actorCanDelegate(key);
     const descriptions = useMemo(() => new Map(editor.catalog.map((item) => [item.key, item.description])), [editor.catalog]);
     const describe = (key: string) => descriptions.get(key) ?? key;
 
@@ -121,7 +124,22 @@ export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = f
                         <div className="flex min-h-0 flex-1 flex-col gap-4 sm:flex-row sm:overflow-hidden">
                             <PermissionNavigation scopes={matchingScopes} selected={editor.selected} activeScope={editor.activeScope} onScopeChange={editor.setActiveScope} />
                             <div className="min-h-0 min-w-0 flex-1 sm:overflow-y-auto sm:pr-1">
-                                <PermissionScopePanel scopes={visibleScopes} selected={editor.selected} onToggle={editor.toggleKey} onToggleScope={editor.toggleScope} onScopeLevel={editor.setScopeLevel} delegable={delegable} meta={meta} />
+                                <div className="flex min-w-0 flex-col gap-4">
+                                    {visibleScopes.length === 0 && <PermissionScopePanel scopes={[]} selected={editor.selected} onToggle={editor.toggleKey} onToggleScope={editor.toggleScope} onScopeLevel={editor.setScopeLevel} delegable={delegable} meta={meta} />}
+                                    {visibleScopes.map((scope) => scope.kind === "warehouse" ? (
+                                        <WarehouseAccessPanel
+                                            key={scope.id}
+                                            scope={scope}
+                                            choice={editor.warehouseChoice}
+                                            adjusted={editor.warehouseAdjusted}
+                                            incomplete={editor.warehouseIncomplete}
+                                            onChange={editor.setWarehouseAccess}
+                                            delegable={delegable}
+                                        />
+                                    ) : (
+                                        <PermissionScopePanel key={scope.id} scopes={[scope]} selected={editor.selected} onToggle={editor.toggleKey} onToggleScope={editor.toggleScope} onScopeLevel={editor.setScopeLevel} delegable={delegable} meta={meta} />
+                                    ))}
+                                </div>
                             </div>
                         </div>
                     )}
@@ -131,6 +149,11 @@ export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = f
                     {editor.autoAdded.length > 0 && (
                         <p role="status" className="mb-3 rounded-md border border-info/25 bg-info/10 px-3 py-2 text-xs text-foreground">
                             Ditambahkan otomatis: {editor.autoAdded.map(describe).join(", ")}
+                        </p>
+                    )}
+                    {editor.undelegableAdded.length > 0 && (
+                        <p role="alert" className="mb-3 rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-foreground">
+                            Tidak bisa disimpan. Hapus hak akses yang tidak bisa didelegasikan: {editor.undelegableAdded.map(describe).join(", ")}
                         </p>
                     )}
                     <PermissionChangeSummary

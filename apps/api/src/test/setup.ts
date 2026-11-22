@@ -182,11 +182,9 @@ async function seedRbacFixtures(): Promise<void> {
     },
   });
 
-  // #110: a PO decision now reads the approver's Position from the DB (BR4: a submitter without a
-  // ranked account can be decided only by a system account). These are the approver emails of the
-  // purchase tests written before the hierarchy rule; they get the system Role so those tests keep
-  // checking numbering, rates, and corrections. The hierarchy itself is covered by
-  // src/test/purchase/po/po.approval-hierarchy.test.ts with ranked accounts.
+  // Seeded approver accounts of the purchase tests written before F1 (BR11). A PO decision no longer
+  // reads the approver's Position; the accounts keep the system Role so those tests stay unchanged.
+  // The F1 rule is covered by src/test/purchase/po/po.approval-hierarchy.test.ts.
   for (const email of LEGACY_PO_APPROVER_EMAILS) {
     await prisma.account.create({
       data: { email, password: 'dummy-not-used-in-token-tests', status: 'ACTIVE', role_id: superadminRole.id },

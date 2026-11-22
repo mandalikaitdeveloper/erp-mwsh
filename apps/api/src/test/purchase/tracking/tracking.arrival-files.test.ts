@@ -231,7 +231,7 @@ describe("a second arrival after a QC cancel needs its own Surat Jalan file (AC1
     });
 });
 
-describe("a refused arrival never reaches storage (SF1, SF2, L227)", () => {
+describe("a refused arrival never reaches storage (SF1, SF2, L232)", () => {
     test("a forbidden actor is refused before any file is read, for a missing key and for an unknown PO (SF1)", async () => {
         const { po, shipment, warehouse } = await setup();
         const sj = pdfFile("sj.pdf", "forbidden");

@@ -371,12 +371,10 @@ describe("POST /:slug/approve (AC20)", () => {
         expect(res.status).toBe(200);
     });
 
-    test("403 PURCHASE_APPROVAL_HIERARCHY when the Position may not decide", async () => {
+    test("200 when another account of the submitter's Position holds the approve key (F1, BR11: no hierarchy)", async () => {
         const slug = await draft();
         const version = await pendingVersion(slug);
-        // CODE branch w5 F2 (T01): two different accounts. The submitter is the ranked staff account; the approver is
-        // another account of the same Position, which cannot decide it. With one account for both, the SoD rule
-        // (FORBIDDEN) would refuse first and the hierarchy check could be removed without failing this test.
+        // Two different accounts of the same Position: the submitter is the ranked staff account, the approver is a peer.
         const peer = `peer-${RUN}@test.local`;
         const staffAccount = await prisma.account.findUniqueOrThrow({ where: { email: "staff@test.local" }, select: { role_id: true } });
         await prisma.account.create({ data: { email: peer, password: "dummy-not-used-in-token-tests", status: "ACTIVE", role_id: staffAccount.role_id } });
@@ -385,8 +383,7 @@ describe("POST /:slug/approve (AC20)", () => {
 
             const res = await post(await staff(["purchase:po:local:approve"], peer), slug, "approve", keyed(version));
 
-            expect(res.status).toBe(403);
-            expect(await res.json()).toMatchObject({ code: "PURCHASE_APPROVAL_HIERARCHY" });
+            expect(res.status).toBe(200);
         } finally {
             await prisma.account.deleteMany({ where: { email: peer } });
         }

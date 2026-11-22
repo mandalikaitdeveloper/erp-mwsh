@@ -241,6 +241,26 @@ describe("AC6: the arrival room caps the quantity (no clamping)", () => {
     });
 });
 
+describe("#397: the room message names the RM", () => {
+    test("422 ARRIVAL_ROOM_EXCEEDED names the RM code and name, not the PO item slug; the details path stays", async () => {
+        const po = await seedTrackingPo({ quantities: [1000] });
+        const first = await shippedOnly(po, 600);
+        const tooMuch = await shippedOnly(po, 500);
+        const warehouse = await seedQcWarehouse();
+        await arrive(po.po_slug, first.slug, arrivalBody(warehouse), ARRIVER);
+        const item = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { po: { slug: po.po_slug } }, select: { slug: true, rm_code_snapshot: true, rm_name_snapshot: true } });
+
+        const error = await arrive(po.po_slug, tooMuch.slug, arrivalBody(warehouse), ARRIVER).catch((caught: unknown) => caught);
+
+        expect(error).toMatchObject({ statusCode: 422, code: "ARRIVAL_ROOM_EXCEEDED", details: { po_item_slug: item.slug, room_qty: 400 } });
+        const message = (error as Error).message;
+        expect(message).toContain(item.rm_name_snapshot);
+        if (item.rm_code_snapshot) expect(message).toContain(item.rm_code_snapshot);
+        expect(message).not.toContain(item.slug);
+        expect(message).toContain("melebihi sisa yang dapat tiba");
+    });
+});
+
 describe("AC14 and AB1: one arrival per shipment", () => {
     test("a second arrival of the same shipment answers 409 and keeps one incoming", async () => {
         const po = await seedTrackingPo({ quantities: [1000] });

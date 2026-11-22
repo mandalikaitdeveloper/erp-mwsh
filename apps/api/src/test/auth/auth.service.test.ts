@@ -263,6 +263,26 @@ describe("Role claims", () => {
         expect((await decryptAccess(next.accessToken)).perms).toContain("system:role:manage");
     });
 
+    test("AB7: refresh drops a key the Role lost, so the old token is the only one that still carries it", async () => {
+        const key = "warehouse:read:ab7-gudang";
+        const fixture = await createRoleFixture(PREFIX, "ab7", { permissions: ["supplier:read", key] });
+        const email = `${PREFIX}-ab7@test.local`;
+        const acc = await prisma.account.create({
+            data: { email, password: await hashPassword(PASSWORD), status: "ACTIVE", role_id: fixture.roleId },
+        });
+        await prisma.user.create({ data: { account_id: acc.id, first_name: "Ab7" } });
+        const first = await login({ email, password: PASSWORD }, device);
+        expect((await decryptAccess(first.accessToken)).perms).toContain(key);
+
+        await prisma.role.update({ where: { id: fixture.roleId }, data: { permissions: ["supplier:read"] } });
+        const next = await refresh(first.refreshToken, device);
+        const perms = (await decryptAccess(next.accessToken)).perms;
+        expect(perms).toEqual(["supplier:read"]);
+        expect(perms).not.toContain(key);
+        // The token issued before the change keeps its claim until it expires (at most ACCESS_TOKEN_TTL_SEC).
+        expect((await decryptAccess(first.accessToken)).perms).toContain(key);
+    });
+
     test("me returns the same session shape as login", async () => {
         const acc = await createAccount("claims-me@example.com", "Me");
         const result = await me(acc.id);

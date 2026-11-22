@@ -12,7 +12,7 @@
 |---|---|---|---|
 | F1 | medium | accepted | Fix dispatch to the be worker: a full AC16 test (refusal without a file after the cancel; the second arrival owns its file; the first keeps its file) and the wrong AC16 label fixed |
 
-Lessons: F1 → L230.
+Lessons: F1 → L235.
 
 ## Reviewer output
 

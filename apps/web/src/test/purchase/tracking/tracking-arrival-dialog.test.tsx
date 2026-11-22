@@ -282,6 +282,19 @@ describe("TrackingArrivalDialog", () => {
         expect(await screen.findByText("Gudang bukan QC Incoming")).toBeTruthy();
     });
 
+    test("#397: a 422 ARRIVAL_ROOM_EXCEEDED message shows as the server sent it and keeps the dialog open", async () => {
+        const message = "Jumlah Bahan A melebihi ruang tiba: 600 KG dikirim, ruang tiba 400 KG";
+        mutateAsync.mockRejectedValueOnce(new ApiClientError(422, message, { code: "ARRIVAL_ROOM_EXCEEDED" }));
+        view();
+        fireEvent.change(screen.getByLabelText("Gudang QC"), { target: { value: "qc-pusat" } });
+        // BR1: the dialog sends no request without a Surat Jalan file.
+        choose(sjInput(), fileOf("sj.pdf"));
+        submit();
+        const alert = await screen.findByRole("alert");
+        expect(alert.textContent).toBe(message);
+        expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
     test("locks the buttons and both file areas while the request runs", () => {
         pending = true;
         view();

@@ -83,7 +83,7 @@ ASSUMPTION A5). BR6 and BR7 are unchanged; the cancelled status is ASSUMPTION A6
 
 ## Candidate lessons
 
-- L218: a design names the database constraint of each invariant (F3).
-- L219: one permission or status rule reads the same in README, `ui.md`, and `flow.md`; changed
+- L223: a design names the database constraint of each invariant (F3).
+- L224: one permission or status rule reads the same in README, `ui.md`, and `flow.md`; changed
   behavior is `planned` (F1, F4, F5).
-- L220: a multipart endpoint states its total body limit (F2).
+- L225: a multipart endpoint states its total body limit (F2).

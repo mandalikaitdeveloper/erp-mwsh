@@ -62,5 +62,5 @@ Business rules touched: none. The permission of the create is the present rule o
 
 ## Candidate lessons
 
-- L227: an idempotent replay is checked before every state guard (F1).
-- F2 is the L221 class (a claim about code without reading the code); no new lesson.
+- L232: an idempotent replay is checked before every state guard (F1).
+- F2 is the L226 class (a claim about code without reading the code); no new lesson.

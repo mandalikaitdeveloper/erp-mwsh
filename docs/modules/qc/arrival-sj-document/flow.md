@@ -53,7 +53,7 @@ Notes:
   stops before any database write. So no arrival exists without its files (BR2).
 - A replay of the same key and the same content returns the first response and stores no file.
   The replay lookup runs before the shipment check, so a retry after a success is not refused as
-  already arrived (S11, L227).
+  already arrived (S11, L232).
 - A replay that loses the race inside the transaction also deletes its stored files.
 - The shipment check before the storage takes no lock. A shipment that changes after it is caught
   by the check under the shipment lock in the transaction; the stored files are then deleted.

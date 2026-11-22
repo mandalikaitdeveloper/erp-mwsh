@@ -110,7 +110,7 @@ describe("processFGStockImportJob — stock_role race (review r1 F2)", () => {
         const job = runJob(importId);
         await waitUntil(async () => (await lockWaiters()) >= 1);
         let roleSettled = false;
-        const roleChange = warehouseService.update("fg-wrk-wh", { stock_role: "QC_INCOMING" }, ACTOR).finally(() => { roleSettled = true; });
+        const roleChange = warehouseService.update("fg-wrk-wh", { stock_role: "QC_INCOMING" }, ACTOR, { all: true }).finally(() => { roleSettled = true; });
         await waitUntil(async () => roleSettled || (await lockWaiters()) >= 2);
         release();
         await holder;

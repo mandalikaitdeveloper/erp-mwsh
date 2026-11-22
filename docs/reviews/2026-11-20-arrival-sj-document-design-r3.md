@@ -50,6 +50,6 @@ Business rules touched: none.
 
 ## Candidate lessons
 
-- F1 is the L221 class again: a claim about code written without reading the cited code. The
-  r2 fix cited `qc-mutation.ts` but did not read `normalize`. No new lesson; L221 gains this
+- F1 is the L226 class again: a claim about code written without reading the cited code. The
+  r2 fix cited `qc-mutation.ts` but did not read `normalize`. No new lesson; L226 gains this
   evidence line at the next fold.

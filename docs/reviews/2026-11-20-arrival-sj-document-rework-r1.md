@@ -13,7 +13,7 @@
 | F1 | medium | accepted | `api.md` and `flow.md` state that the cheap shipment read takes no lock, that the transaction stays the authority, and that stored objects are deleted when it refuses. Plan N9 and the T26 Verification name the race test |
 | F2 | medium | accepted | The T26 Verification names the server tests of the 5-file and 100 MB limits; the T31 Verification names the dialog tests |
 
-Lessons: F1 → L228; F2 → L229.
+Lessons: F1 → L233; F2 → L234.
 
 ## Reviewer output
 
