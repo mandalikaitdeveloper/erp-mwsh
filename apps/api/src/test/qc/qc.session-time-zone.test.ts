@@ -153,7 +153,7 @@ describe("QC raw writes in a non-UTC session time zone (UIT D1)", () => {
         const { version } = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: lot.incoming.slug }, select: { version: true } });
         const startedAt = Date.now();
         const pdf = new File([new Uint8Array(Buffer.from("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n"))], "sj.pdf", { type: "application/pdf" });
-        await attachmentService.upload("INCOMING", lot.incoming.slug, { title: "Foto SJ", expected_version: version, idempotency_key: crypto.randomUUID() }, pdf, SYSTEM_ACTOR);
+        await attachmentService.upload("INCOMING", lot.incoming.slug, { document_type: "OTHER", title: "Foto SJ", expected_version: version, idempotency_key: crypto.randomUUID() }, pdf, SYSTEM_ACTOR);
         const owner = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: lot.incoming.slug }, select: { updated_at: true } });
         expectUtcSince(owner.updated_at, startedAt);
     });

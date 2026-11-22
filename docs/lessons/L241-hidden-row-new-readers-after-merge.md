@@ -1,4 +1,4 @@
-# L227 — New readers of a hidden row after a merge
+# L241 — New readers of a hidden row after a merge
 
 Date: 2026-11-22 · Area: backend · Source: review · Status: active
 Keywords: merge, main, hidden row, system Warehouse, IN_TRANSIT, reader, permission list, role save

@@ -54,6 +54,9 @@ Pengiriman                                              [Tambah Pengiriman]
 
 ### Tandai Tiba dialog
 
+Since 2026-11-22 the dialog also has two file areas, Surat Jalan (required) and Packing List
+(optional): [qc/arrival-sj-document](../../qc/arrival-sj-document/ui.md#tandai-tiba-dialog).
+
 ```wireframe
 Tandai Tiba — SJ-OASE-0001
 Tanggal Tiba*        [21/11/2026]

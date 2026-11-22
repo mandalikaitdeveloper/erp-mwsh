@@ -14316,10 +14316,6 @@
                     "key": "Authorization",
                     "value": "Bearer {{access_token}}",
                     "type": "text"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
                   }
                 ],
                 "url": {
@@ -14348,15 +14344,26 @@
                     }
                   ]
                 },
-                "description": "Requires purchase:tracking:read and purchase:tracking:write, plus the PO category receive key and qc:incoming:create (checked in the service). One transaction: sets arrived_on (and shipped_on when empty), creates one QC incoming (coverage_rule COUNT, no destination) from the shipment items, and allocates arrival room. 201 first save; 200 replay with replayed=true. Errors: 401, 403, 404, 409 SHIPMENT_ALREADY_ARRIVED, STALE_VERSION, IDEMPOTENCY_CONFLICT; 422 ARRIVAL_ROOM_EXCEEDED, QC warehouse not QC_INCOMING, VALIDATION_ERROR.",
+                "description": "Requires purchase:tracking:read and purchase:tracking:write, plus the PO category receive key and qc:incoming:create (checked in the service). Multipart: part payload (JSON text), parts sj_files (1 to 5, Surat Jalan, required) and packing_list_files (0 to 4); at most 5 files, 50 MB each, 100 MB in total. One transaction: saves the files as typed attachments, sets arrived_on (and shipped_on when empty), creates one QC incoming (coverage_rule COUNT, no destination) from the shipment items, and allocates arrival room. 201 first save; 200 replay with replayed=true. Errors: 400 QC_SJ_DOCUMENT_REQUIRED, DOCUMENT_LIMIT_REACHED, a JSON body; 413 DOCUMENT_FILE_TOO_LARGE; 401, 403, 404, 409 SHIPMENT_ALREADY_ARRIVED, STALE_VERSION, IDEMPOTENCY_CONFLICT; 422 ARRIVAL_ROOM_EXCEEDED, QC warehouse not QC_INCOMING, VALIDATION_ERROR.",
                 "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": 1,\n  \"arrived_on\": \"{{qc_today}}\",\n  \"qc_warehouse_slug\": \"{{qc_warehouse_slug}}\",\n  \"sj_number\": \"SJ-POSTMAN-001\",\n  \"sj_date\": \"{{qc_today}}\",\n  \"notes\": \"Opsional\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "payload",
+                      "type": "text",
+                      "value": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": 1,\n  \"arrived_on\": \"{{qc_today}}\",\n  \"qc_warehouse_slug\": \"{{qc_warehouse_slug}}\",\n  \"sj_number\": \"SJ-POSTMAN-001\",\n  \"sj_date\": \"{{qc_today}}\",\n  \"notes\": \"Opsional\"\n}"
+                    },
+                    {
+                      "key": "sj_files",
+                      "type": "file",
+                      "src": []
+                    },
+                    {
+                      "key": "packing_list_files",
+                      "type": "file",
+                      "src": []
                     }
-                  }
+                  ]
                 }
               },
               "response": []
@@ -18755,7 +18762,7 @@
                     "{{qc_incoming_slug}}"
                   ]
                 },
-                "description": "Upload one PDF/JPEG/PNG/WebP file (max 50 MiB, max 30 active) to an owner: INCOMING, ISSUE, or HANDOVER. expected_version is the owner version. Requires the owner write key (qc:incoming:create, qc:issue:write, qc:handover:write) and the category read key. 201 new, 200 replay; 400 DOCUMENT_FILE_INVALID, DOCUMENT_LIMIT_REACHED; 404 QC_DOCUMENT_NOT_FOUND; 409 IDEMPOTENCY_CONFLICT, STALE_VERSION; 413 DOCUMENT_FILE_TOO_LARGE; 422.",
+                "description": "Upload one PDF/JPEG/PNG/WebP file (max 50 MiB, max 30 active) to an owner: INCOMING, ISSUE, or HANDOVER. expected_version is the owner version. Requires the owner write key (qc:incoming:create, qc:issue:write, qc:handover:write) and the category read key. 201 new, 200 replay; 400 DOCUMENT_FILE_INVALID, DOCUMENT_LIMIT_REACHED; 404 QC_DOCUMENT_NOT_FOUND; 409 IDEMPOTENCY_CONFLICT, STALE_VERSION; 413 DOCUMENT_FILE_TOO_LARGE; 422. document_type: SURAT_JALAN, PACKING_LIST, or OTHER; required for INCOMING, only OTHER for ISSUE and HANDOVER.",
                 "body": {
                   "mode": "formdata",
                   "formdata": [
@@ -18763,6 +18770,11 @@
                       "key": "file",
                       "type": "file",
                       "src": []
+                    },
+                    {
+                      "key": "document_type",
+                      "value": "OTHER",
+                      "type": "text"
                     },
                     {
                       "key": "title",

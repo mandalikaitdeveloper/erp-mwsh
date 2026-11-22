@@ -1,4 +1,6 @@
+import { QCAttachmentDocumentType } from "@erp/shared/enums";
 import type {
+  QCAttachmentDocumentTypeDTO,
   QCAuditEventTypeDTO,
   QCHandoverStatusDTO,
   QCIncomingStatusDTO,
@@ -48,6 +50,16 @@ export const ISSUE_PURPOSE: Record<QCIssuePurposeDTO, string> = {
   CUSTOMS: "Bea Cukai",
   OTHER: "Lainnya",
 };
+
+// Attachment document type (FU07): a new enum value fails typecheck here.
+export const QC_DOCUMENT_TYPE: Record<QCAttachmentDocumentTypeDTO, string> = {
+  SURAT_JALAN: "Surat Jalan",
+  PACKING_LIST: "Packing List",
+  OTHER: "Lainnya",
+};
+
+export const QC_INCOMING_DOCUMENT_TYPE_OPTIONS: ReadonlyArray<{ value: QCAttachmentDocumentTypeDTO; label: string }> =
+  QCAttachmentDocumentType.map((value) => ({ value, label: QC_DOCUMENT_TYPE[value] }));
 
 export const CONDITION_LABEL: Record<"GOOD" | "HOLD" | "REJECT", string> = {
   GOOD: "GOOD",

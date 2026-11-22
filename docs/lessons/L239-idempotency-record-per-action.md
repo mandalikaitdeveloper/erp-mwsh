@@ -1,4 +1,4 @@
-# L225 — Idempotency record per action
+# L239 — Idempotency record per action
 
 Date: 2026-11-21 · Area: backend · Source: review · Status: active
 Keywords: idempotency, S11, document, action, event, replay, request_hash

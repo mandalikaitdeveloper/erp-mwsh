@@ -1,6 +1,10 @@
 import type { ZodType } from "zod";
 import { ApiClientError, apiFetch } from "@/lib/api";
+import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import {
+    PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD,
+    PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD,
+    PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD,
     QueryPurchaseTrackingChangeSchema,
     QueryPurchaseTrackingSchema,
     QueryPurchaseTrackingShipmentSchema,
@@ -121,13 +125,26 @@ export const updateShipment = async (
         await apiFetch<unknown>(`${poPath(poSlug)}/shipments/${encodeURIComponent(shipmentSlug)}`, { method: "PATCH", json: body }),
     );
 
-/** Tandai Tiba: sets the arrival and creates the QC incoming of the shipment in one command (receipt flow BR2, BR9). */
+/**
+ * Tandai Tiba: sets the arrival and creates the QC incoming of the shipment with its files in one command (receipt flow
+ * BR2, BR9; arrival-sj-document api.md). One multipart request: the body as JSON text, then the files of the two areas.
+ * The selection id only tells two chosen files apart for the idempotency key; it never goes on the wire.
+ */
 export const arrival = async (
     poSlug: string,
     shipmentSlug: string,
-    body: RequestPurchaseTrackingArrivalDTO,
-): Promise<ResponsePurchaseTrackingArrivalDTO> =>
-    readResponse(
+    input: {
+        payload: RequestPurchaseTrackingArrivalDTO;
+        sj_files: readonly QCFileSelection[];
+        packing_list_files: readonly QCFileSelection[];
+    },
+): Promise<ResponsePurchaseTrackingArrivalDTO> => {
+    const formData = new FormData();
+    formData.append(PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD, JSON.stringify(input.payload));
+    for (const { file } of input.sj_files) formData.append(PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD, file);
+    for (const { file } of input.packing_list_files) formData.append(PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD, file);
+    return readResponse(
         ResponsePurchaseTrackingArrivalSchema,
-        await apiFetch<unknown>(`${poPath(poSlug)}/shipments/${encodeURIComponent(shipmentSlug)}/arrival`, { method: "POST", json: body }),
+        await apiFetch<unknown>(`${poPath(poSlug)}/shipments/${encodeURIComponent(shipmentSlug)}/arrival`, { method: "POST", formData }),
     );
+};

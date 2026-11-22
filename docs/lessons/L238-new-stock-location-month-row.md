@@ -1,4 +1,4 @@
-# L224 — New stock location month row
+# L238 — New stock location month row
 
 Date: 2026-11-21 · Area: database · Source: review · Status: active
 Keywords: period_month, exact-month, stock, location, carry, in-transit, forecast

@@ -213,3 +213,14 @@ describe("QC Incoming Purchase category access (QC-24)", () => {
         expect(bySj.items[0]?.items).toBeUndefined();
     });
 });
+
+describe("QC Incoming PO quantity", () => {
+    test("an arrival does not change the PO open quantity or status (BR8, AC14)", async () => {
+        const ctx = await seedQcContext({ ordered: [100] });
+        await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 60 }] }), SYSTEM_ACTOR);
+        const [coverage] = await loadSupplierCoverage(prisma, [ctx.po.po_id]);
+        expect({ open: coverage?.open_qty.toNumber(), active: coverage?.active_incoming_qty.toNumber() }).toEqual({ open: 100, active: 60 });
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: ctx.po.po_id } });
+        expect(po).toMatchObject({ status: "ORDERED", version: 1 });
+    });
+});

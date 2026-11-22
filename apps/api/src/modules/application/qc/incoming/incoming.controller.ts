@@ -4,7 +4,10 @@ import { logActivity } from "../../../../lib/activity-logger.js";
 import { ConflictError } from "../../../../lib/errors.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
-import type { ParamQCIncomingDTO, QueryQCIncomingDTO } from "./incoming.schema.js";
+import {
+    type ParamQCIncomingDTO,
+    type QueryQCIncomingDTO,
+} from "./incoming.schema.js";
 import * as incomingService from "./incoming.service.js";
 
 type QCContext = Context<{ Variables: { user: RequestUser } }>;

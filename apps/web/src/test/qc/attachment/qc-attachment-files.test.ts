@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { QCAttachmentDocumentType } from "@erp/shared/enums";
 import { defaultQCAttachmentTitle, formatFileSize, validateQCAttachmentFile } from "@/features/qc/attachment/qc-attachment-files";
+import { QC_DOCUMENT_TYPE, QC_INCOMING_DOCUMENT_TYPE_OPTIONS } from "@/features/qc/components/qc-labels";
 
 const fileOf = (size: number, type: string) => {
     const file = new File(["x"], "bukti.pdf", { type });
@@ -17,6 +19,20 @@ describe("validateQCAttachmentFile", () => {
         expect(validateQCAttachmentFile(fileOf(0, "application/pdf"))).toBe("File kosong");
         expect(validateQCAttachmentFile(fileOf(50 * 1024 * 1024 + 1, "application/pdf"))).toBe("Ukuran maksimal 50 MB");
         expect(validateQCAttachmentFile(fileOf(10, "text/html"))).toBe("Format harus PDF, JPEG, PNG, atau WebP");
+    });
+});
+
+describe("QC_DOCUMENT_TYPE labels", () => {
+    it("labels every document type in Indonesian, in the order of the contract enum", () => {
+        expect(QCAttachmentDocumentType.map((type) => QC_DOCUMENT_TYPE[type])).toEqual(["Surat Jalan", "Packing List", "Lainnya"]);
+    });
+
+    it("offers the three types as select options", () => {
+        expect(QC_INCOMING_DOCUMENT_TYPE_OPTIONS).toEqual([
+            { value: "SURAT_JALAN", label: "Surat Jalan" },
+            { value: "PACKING_LIST", label: "Packing List" },
+            { value: "OTHER", label: "Lainnya" },
+        ]);
     });
 });
 

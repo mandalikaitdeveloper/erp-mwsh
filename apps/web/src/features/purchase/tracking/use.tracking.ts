@@ -19,6 +19,7 @@ import {
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
+import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import { heldPosOf, purchaseTrackingKeys, trackingDeniedKey, trackingListSubject, trackingPoSubject, trackingQueries } from "./tracking.queries";
 import { TRACKING_DENIED_MESSAGE } from "./tracking-errors";
 import { trackingAuthScopeFromStore, useTrackingAuthScope } from "./tracking-scope";
@@ -225,6 +226,9 @@ export type TrackingArrivalVariables = {
     poSlug: string;
     shipmentSlug: string;
     body: WithoutKey<RequestPurchaseTrackingArrivalDTO>;
+    /** Files of the Surat Jalan area. The selection id tells two choices of one file apart for the key (FS10). */
+    sj_files: readonly QCFileSelection[];
+    packing_list_files: readonly QCFileSelection[];
 };
 export type TrackingShipmentCreateVariables = { poSlug: string; body: WithoutKey<RequestPurchaseTrackingShipmentCreateDTO> };
 export type TrackingShipmentUpdateVariables = {
@@ -276,8 +280,10 @@ export function useFormTrackingShipment() {
 
 /**
  * Tandai Tiba. One command key per dialog open (FS10): opening the dialog renews it, a retry of the same payload reuses
- * it, a changed payload or a success renews it. The arrival creates a QC incoming and moves PO quantities, so the PO and
- * QC incoming caches refresh with the tracking caches.
+ * it, a changed payload or a success renews it. The chosen files are part of the payload for the key through their
+ * selection ids (a `File` has no JSON form): a file added, removed, moved to the other area, or chosen again makes a
+ * new key, while a retry of the same selection keeps it. The arrival creates a QC incoming and moves PO quantities, so
+ * the PO and QC incoming caches refresh with the tracking caches.
  */
 export function useFormTrackingArrival(open: boolean) {
     const queryClient = useQueryClient();
@@ -287,10 +293,20 @@ export function useFormTrackingArrival(open: boolean) {
         if (open) reset();
     }, [open, reset]);
     return useMutation<ResponsePurchaseTrackingArrivalDTO, ApiClientError, TrackingArrivalVariables>({
-        mutationFn: (variables) =>
-            command.send(variables, (key) =>
-                trackingService.arrival(variables.poSlug, variables.shipmentSlug, { ...variables.body, idempotency_key: key }),
-            ),
+        mutationFn: (variables) => {
+            const keyed = {
+                ...variables,
+                sj_files: variables.sj_files.map(({ id }) => id),
+                packing_list_files: variables.packing_list_files.map(({ id }) => id),
+            };
+            return command.send(keyed, (key) =>
+                trackingService.arrival(variables.poSlug, variables.shipmentSlug, {
+                    payload: { ...variables.body, idempotency_key: key },
+                    sj_files: variables.sj_files,
+                    packing_list_files: variables.packing_list_files,
+                }),
+            );
+        },
         onSuccess: () => {
             void queryClient.invalidateQueries({ queryKey: purchaseTrackingKeys.all, type: "all" });
             void queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" });

@@ -24,26 +24,30 @@ export async function resetDatabase(): Promise<void> {
   await prisma.purchaseOrderDeletionAudit.deleteMany();
   // QC rows reference PO, receipt, lot, and warehouse rows (RESTRICT FKs): delete children first,
   // reversals before their originals, and corrections before their source events.
-  await prisma.qCAttachment.deleteMany();
-  await prisma.qCAuditEvent.deleteMany();
-  await prisma.qCApproval.deleteMany();
-  await prisma.qCHandoverItem.deleteMany();
-  await prisma.qCHandover.deleteMany();
-  await prisma.qCIssueCorrection.deleteMany();
-  await prisma.qCReturn.deleteMany();
-  await prisma.qCLoanSettlement.deleteMany();
-  await prisma.qCIssueItem.deleteMany();
-  await prisma.qCIssue.deleteMany();
-  await prisma.purchaseReceiptQuantityCorrection.deleteMany({ where: { reversal_of_id: { not: null } } });
-  await prisma.purchaseReceiptQuantityCorrection.deleteMany();
-  // Reject follow-ups restrict their decision, lot, and voiding correction, and corrections restrict them (L144).
-  await prisma.purchaseRejectFollowup.deleteMany();
-  await prisma.qCIncomingCorrection.deleteMany();
-  await prisma.qCDecision.deleteMany();
-  await prisma.qCCount.deleteMany();
-  await prisma.qCLot.deleteMany();
-  await prisma.qCIncomingItem.deleteMany();
-  await prisma.qCIncoming.deleteMany();
+  // One transaction: the deferred trigger qc_arrival_sj_document checks at commit, when the arrivals are gone.
+  // Separate statements would refuse the delete of the last Surat Jalan file of an arrival left by a crashed run.
+  await prisma.$transaction(async (tx) => {
+    await tx.qCAttachment.deleteMany();
+    await tx.qCAuditEvent.deleteMany();
+    await tx.qCApproval.deleteMany();
+    await tx.qCHandoverItem.deleteMany();
+    await tx.qCHandover.deleteMany();
+    await tx.qCIssueCorrection.deleteMany();
+    await tx.qCReturn.deleteMany();
+    await tx.qCLoanSettlement.deleteMany();
+    await tx.qCIssueItem.deleteMany();
+    await tx.qCIssue.deleteMany();
+    await tx.purchaseReceiptQuantityCorrection.deleteMany({ where: { reversal_of_id: { not: null } } });
+    await tx.purchaseReceiptQuantityCorrection.deleteMany();
+    // Reject follow-ups restrict their decision, lot, and voiding correction (L144).
+    await tx.purchaseRejectFollowup.deleteMany();
+    await tx.qCIncomingCorrection.deleteMany();
+    await tx.qCDecision.deleteMany();
+    await tx.qCCount.deleteMany();
+    await tx.qCLot.deleteMany();
+    await tx.qCIncomingItem.deleteMany();
+    await tx.qCIncoming.deleteMany();
+  }, { timeout: 60_000 });
   await prisma.purchaseReceiptItem.deleteMany();
   await prisma.purchaseReceipt.deleteMany();
   await prisma.purchaseApprovalCorrection.deleteMany();

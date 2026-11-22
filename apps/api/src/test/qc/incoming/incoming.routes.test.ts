@@ -65,6 +65,7 @@ describe("POST /qc/incoming (refused since the receipt flow, AB5)", () => {
         expect(await prisma.loggingActivity.count({ where: { description: { contains: ctx.po.po_slug } } })).toBe(2);
         expect((await send(tokens.local, "POST", BASE, { ...payload, idempotency_key: undefined })).status).toBe(422);
     });
+
 });
 
 describe("GET, PATCH, and cancel /qc/incoming", () => {

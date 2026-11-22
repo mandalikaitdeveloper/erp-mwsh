@@ -1,4 +1,4 @@
-# L226 — Worker evidence in checker format
+# L240 — Worker evidence in checker format
 
 Date: 2026-11-22 · Area: security · Source: verify · Status: active
 Keywords: check:security, evidence, Scope, Status, worker, spec, frontend-security-review

@@ -5,7 +5,7 @@ import * as trackingService from "../../../modules/application/purchase/tracking
 import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
 import { cleanupTracking, day, seedShipment, seedTrackingPo, trackingActor, type TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
 import { cleanupQcRows } from "../qc.fixture.js";
-import { jakartaDate, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { arrivalFiles, jakartaDate, SYSTEM_ACTOR } from "./incoming.fixture.js";
 
 // Receipt flow T5 support: COUNT incomings are created through the Tracking arrival (the only create path after the
 // release), then received and counted through the QC service. One PO item per PO keeps the quantities readable.
@@ -62,7 +62,7 @@ export const arriveRaw = (po: TrackingPoFixture, shipmentSlug: string, warehouse
         qc_warehouse_slug: warehouse,
         sj_number: reference,
         sj_date: jakartaDate(),
-    }, ARRIVER);
+    }, ARRIVER, arrivalFiles());
 
 export type IncomingView = Awaited<ReturnType<typeof incomingService.detail>>;
 

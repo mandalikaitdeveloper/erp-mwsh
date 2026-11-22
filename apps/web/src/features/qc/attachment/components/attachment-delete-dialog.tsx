@@ -7,14 +7,20 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { RequestQCAttachmentSchema, type ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import type { QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
-import { showQCApiError } from "../../qc-form";
-import { useQCDialogSession } from "../../use.qc-dialog-session";
-import { QCForm, QCFormError } from "../../components/qc-ui";
+import { apiErrorCode } from "@/lib/api";
+import { showQCApiError } from "@/features/qc/qc-form";
+import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
+import { QCForm, QCFormError } from "@/features/qc/components/qc-ui";
 import { useAttachmentDelete } from "../use.attachment";
 
 // The API requires a reason; the hook adds expected_version and idempotency_key.
 const DeleteFormSchema = RequestQCAttachmentSchema.pick({ reason: true }).required({ reason: true });
 type DeleteFormValues = { reason: string };
+
+const GUARD_MESSAGE: Record<string, string> = {
+  QC_SJ_DOCUMENT_REQUIRED: "Minimal satu file Surat Jalan harus ada",
+  QC_ATTACHMENT_LOCKED: "Lampiran tidak dapat dihapus setelah kedatangan diterima",
+};
 
 export function AttachmentDeleteDialog({
   open,
@@ -52,7 +58,12 @@ export function AttachmentDeleteDialog({
         // Only reason is a form field; every other issue and every non-field error (409, 403, 413)
         // shows on the dialog.
         onError: (error) => {
-          if (isCurrent()) showQCApiError(error, form.setError, (path) => (path === "reason" ? "reason" : null));
+          if (!isCurrent()) return;
+          // The two guards of an arrival document show the wording of ui.md; the rest follows the server.
+          const code = apiErrorCode(error);
+          const message = code ? GUARD_MESSAGE[code] : undefined;
+          if (message) form.setError("root", { type: "server", message });
+          else showQCApiError(error, form.setError, (path) => (path === "reason" ? "reason" : null));
         },
       },
     );
