@@ -8,6 +8,8 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { Can } from "@/components/auth/can";
+import { PERMISSIONS } from "@/shared/permissions";
 import type {
     QueryStockOpnameItemDTO,
     ResponseStockOpnameItemDTO,
@@ -146,56 +148,60 @@ export function StockOpnameItemTable({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                        {canDownloadTemplate && (
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                disabled={isDownloadingTemplate}
-                                onClick={onDownloadTemplate}
-                                className="font-bold"
-                            >
-                                {isDownloadingTemplate ? (
-                                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                                ) : (
-                                    <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                                )}
-                                Unduh template
-                            </Button>
-                        )}
-                        {canEditCount && (
-                            <>
+                        <Can perm={PERMISSIONS.warehouse.opnameWrite}>
+                            {canDownloadTemplate && (
                                 <Button
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    onClick={onOpenUpload}
+                                    disabled={isDownloadingTemplate}
+                                    onClick={onDownloadTemplate}
                                     className="font-bold"
                                 >
-                                    <Upload className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                                    Upload CSV
-                                </Button>
-                                <Button
-                                    type="button"
-                                    variant="success"
-                                    size="sm"
-                                    disabled={dirtyCount === 0 || isSavingCounts}
-                                    onClick={onSaveCounts}
-                                    className="font-bold"
-                                >
-                                    {isSavingCounts ? (
+                                    {isDownloadingTemplate ? (
                                         <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                                     ) : (
-                                        <Save className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                                        <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
                                     )}
-                                    {isSavingCounts
-                                        ? "Menyimpan..."
-                                        : dirtyCount > 0
-                                          ? `Simpan hitungan (${dirtyCount})`
-                                          : "Simpan hitungan"}
+                                    Unduh template
                                 </Button>
-                            </>
-                        )}
+                            )}
+                        </Can>
+                        <Can perm={PERMISSIONS.warehouse.opnameWrite}>
+                            {canEditCount && (
+                                <>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={onOpenUpload}
+                                        className="font-bold"
+                                    >
+                                        <Upload className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                                        Upload CSV
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        variant="success"
+                                        size="sm"
+                                        disabled={dirtyCount === 0 || isSavingCounts}
+                                        onClick={onSaveCounts}
+                                        className="font-bold"
+                                    >
+                                        {isSavingCounts ? (
+                                            <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                                        ) : (
+                                            <Save className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                                        )}
+                                        {isSavingCounts
+                                            ? "Menyimpan..."
+                                            : dirtyCount > 0
+                                              ? `Simpan hitungan (${dirtyCount})`
+                                              : "Simpan hitungan"}
+                                    </Button>
+                                </>
+                            )}
+                        </Can>
                     </div>
                 </div>
             </CardHeader>

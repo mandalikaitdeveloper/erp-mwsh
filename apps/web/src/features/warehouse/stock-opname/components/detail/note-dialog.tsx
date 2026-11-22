@@ -111,6 +111,7 @@ interface CancelDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     documentNumber: string;
+    hasUnsavedCounts?: boolean;
     isPending: boolean;
     onSubmitReason: (body: RequestCancelStockOpnameDTO) => Promise<void>;
 }
@@ -119,6 +120,7 @@ export function StockOpnameCancelDialog({
     open,
     onOpenChange,
     documentNumber,
+    hasUnsavedCounts = false,
     isPending,
     onSubmitReason,
 }: CancelDialogProps) {
@@ -155,6 +157,11 @@ export function StockOpnameCancelDialog({
                     <DialogDescription>
                         Pembatalan tidak mengubah saldo stok dan mengakhiri pembekuan gudang jika sudah dimulai.
                     </DialogDescription>
+                    {hasUnsavedCounts && (
+                        <p className="text-xs font-medium text-warning">
+                            Hitungan yang belum disimpan akan hilang.
+                        </p>
+                    )}
                 </DialogHeader>
                 <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
                     <TextareaForm

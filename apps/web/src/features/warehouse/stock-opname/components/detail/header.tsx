@@ -3,6 +3,8 @@ import { id as idLocale } from "date-fns/locale";
 import { Check, Loader2, Pencil, Play, RotateCcw, Send, XCircle } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Can } from "@/components/auth/can";
+import { PERMISSIONS } from "@/shared/permissions";
 import { cn, formatQuantity, formatWib } from "@/lib/utils";
 import type { ResponseStockOpnameDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import { STOCK_OPNAME_STATUS_LABELS, STOCK_OPNAME_STATUS_STYLES } from "../../stock-opname.labels";
@@ -19,10 +21,8 @@ function todayJakartaYmd(): string {
 
 interface Props {
     opname: ResponseStockOpnameDTO;
-    hasWrite: boolean;
-    hasApprove: boolean;
-    canActAsPj: boolean;
-    canApproveOrReturn: boolean;
+    isPjActor: boolean;
+    isPjAccount: boolean;
     unsavedCount: number;
     pendingAction: string | null;
     onEditPlan: () => void;
@@ -36,10 +36,8 @@ interface Props {
 
 export function StockOpnameDetailHeader({
     opname,
-    hasWrite,
-    hasApprove,
-    canActAsPj,
-    canApproveOrReturn,
+    isPjActor,
+    isPjAccount,
     unsavedCount,
     pendingAction,
     onEditPlan,
@@ -52,9 +50,29 @@ export function StockOpnameDetailHeader({
 }: Props) {
     const canStartToday = todayJakartaYmd() >= opname.scheduled_on;
     const scheduledLabel = format(parseISO(opname.scheduled_on), "dd MMM yyyy", { locale: idLocale });
-    const canCancelStarted = canActAsPj || hasApprove;
     const hasUnsaved = unsavedCount > 0;
     const isBusy = pendingAction !== null;
+
+    const cancelStartedButton = (
+        <Button
+            variant="destructive"
+            size="sm"
+            disabled={isBusy}
+            onClick={onCancelClick}
+            className="font-bold"
+        >
+            <XCircle className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+            Batalkan
+        </Button>
+    );
+
+    const cancelStartedControl = isPjActor ? (
+        <Can anyOf={[PERMISSIONS.warehouse.opnameWrite, PERMISSIONS.warehouse.opnameApprove]}>
+            {cancelStartedButton}
+        </Can>
+    ) : (
+        <Can perm={PERMISSIONS.warehouse.opnameApprove}>{cancelStartedButton}</Can>
+    );
 
     return (
         <Card className="rounded-md border-border shadow-none">
@@ -81,22 +99,24 @@ export function StockOpnameDetailHeader({
                         <div className="flex flex-wrap items-center gap-2">
                             {opname.status === "PLANNED" && (
                                 <>
-                                    {canActAsPj && (
-                                        <Button
-                                            size="sm"
-                                            disabled={!canStartToday || isBusy}
-                                            onClick={onStartClick}
-                                            className="font-bold"
-                                        >
-                                            {pendingAction === "start" ? (
-                                                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />
-                                            ) : (
-                                                <Play className="mr-1.5 h-4 w-4" aria-hidden="true" />
-                                            )}
-                                            Mulai hitung
-                                        </Button>
-                                    )}
-                                    {hasWrite && (
+                                    <Can perm={PERMISSIONS.warehouse.opnameWrite}>
+                                        {isPjActor && (
+                                            <Button
+                                                size="sm"
+                                                disabled={!canStartToday || isBusy}
+                                                onClick={onStartClick}
+                                                className="font-bold"
+                                            >
+                                                {pendingAction === "start" ? (
+                                                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />
+                                                ) : (
+                                                    <Play className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                                                )}
+                                                Mulai hitung
+                                            </Button>
+                                        )}
+                                    </Can>
+                                    <Can perm={PERMISSIONS.warehouse.opnameWrite}>
                                         <Button
                                             variant="outline"
                                             size="sm"
@@ -107,8 +127,8 @@ export function StockOpnameDetailHeader({
                                             <Pencil className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
                                             Edit plan
                                         </Button>
-                                    )}
-                                    {hasWrite && (
+                                    </Can>
+                                    <Can perm={PERMISSIONS.warehouse.opnameWrite}>
                                         <Button
                                             variant="destructive"
                                             size="sm"
@@ -119,126 +139,109 @@ export function StockOpnameDetailHeader({
                                             <XCircle className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
                                             Batalkan
                                         </Button>
-                                    )}
+                                    </Can>
                                 </>
                             )}
 
                             {opname.status === "COUNTING" && (
                                 <>
-                                    {canActAsPj && (
-                                        <Button
-                                            size="sm"
-                                            disabled={hasUnsaved || isBusy}
-                                            onClick={onFinishClick}
-                                            className="font-bold"
-                                        >
-                                            {pendingAction === "finish" ? (
-                                                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />
-                                            ) : (
-                                                <Check className="mr-1.5 h-4 w-4" aria-hidden="true" />
-                                            )}
-                                            Selesai hitung
-                                        </Button>
-                                    )}
-                                    {canCancelStarted && (
-                                        <Button
-                                            variant="destructive"
-                                            size="sm"
-                                            disabled={isBusy}
-                                            onClick={onCancelClick}
-                                            className="font-bold"
-                                        >
-                                            <XCircle className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                                            Batalkan
-                                        </Button>
-                                    )}
+                                    <Can perm={PERMISSIONS.warehouse.opnameWrite}>
+                                        {isPjActor && (
+                                            <Button
+                                                size="sm"
+                                                disabled={hasUnsaved || isBusy}
+                                                onClick={onFinishClick}
+                                                className="font-bold"
+                                            >
+                                                {pendingAction === "finish" ? (
+                                                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />
+                                                ) : (
+                                                    <Check className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                                                )}
+                                                Selesai hitung
+                                            </Button>
+                                        )}
+                                    </Can>
+                                    {cancelStartedControl}
                                 </>
                             )}
 
                             {opname.status === "COUNTED" && (
                                 <>
-                                    {canActAsPj && (
-                                        <Button
-                                            size="sm"
-                                            disabled={isBusy}
-                                            onClick={onPostClick}
-                                            className="font-bold"
-                                        >
-                                            {pendingAction === "post" ? (
-                                                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />
-                                            ) : (
-                                                <Send className="mr-1.5 h-4 w-4" aria-hidden="true" />
-                                            )}
-                                            Posting
-                                        </Button>
-                                    )}
-                                    {canCancelStarted && (
-                                        <Button
-                                            variant="destructive"
-                                            size="sm"
-                                            disabled={isBusy}
-                                            onClick={onCancelClick}
-                                            className="font-bold"
-                                        >
-                                            <XCircle className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                                            Batalkan
-                                        </Button>
-                                    )}
+                                    <Can perm={PERMISSIONS.warehouse.opnameWrite}>
+                                        {isPjActor && (
+                                            <Button
+                                                size="sm"
+                                                disabled={isBusy}
+                                                onClick={onPostClick}
+                                                className="font-bold"
+                                            >
+                                                {pendingAction === "post" ? (
+                                                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />
+                                                ) : (
+                                                    <Send className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                                                )}
+                                                Posting
+                                            </Button>
+                                        )}
+                                    </Can>
+                                    {cancelStartedControl}
                                 </>
                             )}
 
                             {opname.status === "WAITING_APPROVAL" && (
                                 <>
-                                    {canApproveOrReturn && (
-                                        <Button
-                                            size="sm"
-                                            disabled={isBusy}
-                                            onClick={onApproveClick}
-                                            className="font-bold"
-                                        >
-                                            {pendingAction === "approve" ? (
-                                                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />
-                                            ) : (
-                                                <Check className="mr-1.5 h-4 w-4" aria-hidden="true" />
-                                            )}
-                                            Approve
-                                        </Button>
-                                    )}
-                                    {canApproveOrReturn && (
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            disabled={isBusy}
-                                            onClick={onReturnClick}
-                                            className="font-bold"
-                                        >
-                                            <RotateCcw className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                                            Kembalikan
-                                        </Button>
-                                    )}
-                                    {canCancelStarted && (
-                                        <Button
-                                            variant="destructive"
-                                            size="sm"
-                                            disabled={isBusy}
-                                            onClick={onCancelClick}
-                                            className="font-bold"
-                                        >
-                                            <XCircle className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                                            Batalkan
-                                        </Button>
-                                    )}
+                                    <Can perm={PERMISSIONS.warehouse.opnameApprove}>
+                                        {!isPjAccount && (
+                                            <Button
+                                                size="sm"
+                                                disabled={isBusy}
+                                                onClick={onApproveClick}
+                                                className="font-bold"
+                                            >
+                                                {pendingAction === "approve" ? (
+                                                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />
+                                                ) : (
+                                                    <Check className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                                                )}
+                                                Approve
+                                            </Button>
+                                        )}
+                                    </Can>
+                                    <Can perm={PERMISSIONS.warehouse.opnameApprove}>
+                                        {!isPjAccount && (
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                disabled={isBusy}
+                                                onClick={onReturnClick}
+                                                className="font-bold"
+                                            >
+                                                <RotateCcw className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                                                Kembalikan
+                                            </Button>
+                                        )}
+                                    </Can>
+                                    {cancelStartedControl}
                                 </>
                             )}
                         </div>
 
-                        {opname.status === "PLANNED" && canActAsPj && !canStartToday && (
-                            <p className="text-xs text-muted-foreground">
-                                Bisa dimulai mulai {scheduledLabel}
-                            </p>
+                        {opname.status === "PLANNED" && !canStartToday && (
+                            <Can perm={PERMISSIONS.warehouse.opnameWrite}>
+                                {isPjActor && (
+                                    <p className="text-xs text-muted-foreground">
+                                        Bisa dimulai mulai {scheduledLabel}
+                                    </p>
+                                )}
+                            </Can>
                         )}
-                        {opname.status === "COUNTING" && canActAsPj && hasUnsaved && (
-                            <p className="text-xs font-medium text-warning">Simpan hitungan dulu.</p>
+                        {opname.status === "COUNTING" && hasUnsaved && (
+                            <Can perm={PERMISSIONS.warehouse.opnameWrite}>
+                                {isPjActor && (
+                                    <p className="text-xs font-medium text-warning">Simpan hitungan dulu.</p>
+                                )}
+                            </Can>
                         )}
                     </div>
                 </div>

@@ -32,6 +32,7 @@ interface Props {
     slug: string;
     opname: ResponseStockOpnameDTO;
     canEditPlan: boolean;
+    hasUnsavedCounts: boolean;
     diffItemCount: number;
     countMonthLabel: string;
     activeModal: StockOpnameDetailModal;
@@ -58,6 +59,7 @@ export function StockOpnameDetailDialogs({
     slug,
     opname,
     canEditPlan,
+    hasUnsavedCounts,
     diffItemCount,
     countMonthLabel,
     activeModal,
@@ -140,6 +142,7 @@ export function StockOpnameDetailDialogs({
                 open={activeModal === "cancel"}
                 onOpenChange={toggle("cancel")}
                 documentNumber={opname.document_number}
+                hasUnsavedCounts={hasUnsavedCounts}
                 isPending={isCancelPending}
                 onSubmitReason={onCancel}
             />

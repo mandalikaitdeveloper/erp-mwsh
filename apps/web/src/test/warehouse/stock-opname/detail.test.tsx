@@ -162,6 +162,7 @@ vi.mock("@/features/warehouse/use.warehouse", () => ({
 }));
 
 import { StockOpnameDetail } from "@/features/warehouse/stock-opname/components/detail";
+import { StockOpnameDetailHeader } from "@/features/warehouse/stock-opname/components/detail/header";
 
 const BASE_OPNAME: ResponseStockOpnameDTO = {
     slug: "so-202611-00001",
@@ -384,5 +385,90 @@ describe("StockOpnameDetail", () => {
             expect(store.get(errorAtom)?.message).toBe("Status stock opname sudah berubah");
             expect(hookMocks.refetchDetail).toHaveBeenCalledTimes(1);
         });
+    });
+
+    it("gates detail header write controls via <Can> while enforcing PJ and approver actor rules (FS01)", () => {
+        const headerHandlers = {
+            unsavedCount: 0,
+            pendingAction: null,
+            onEditPlan: vi.fn(),
+            onStartClick: vi.fn(),
+            onFinishClick: vi.fn(),
+            onPostClick: vi.fn(),
+            onApproveClick: vi.fn(),
+            onReturnClick: vi.fn(),
+            onCancelClick: vi.fn(),
+        };
+
+        const plannedOpname: ResponseStockOpnameDTO = {
+            ...BASE_OPNAME,
+            status: "PLANNED",
+            started_at: null,
+            count_month: null,
+        };
+
+        // Without write/approve keys, even a PJ/non-PJ actor sees no header write controls
+        perms.held = new Set(["warehouse:opname:read"]);
+        const { unmount: unmountNoPerm } = render(
+            <StockOpnameDetailHeader
+                opname={plannedOpname}
+                isPjActor
+                isPjAccount
+                {...headerHandlers}
+            />,
+        );
+        expect(screen.queryByRole("button", { name: "Mulai hitung" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Edit plan" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Batalkan" })).toBeNull();
+        unmountNoPerm();
+
+        // With write key and PJ actor on PLANNED, header renders Mulai hitung, Edit plan, Batalkan
+        perms.held = new Set(["warehouse:opname:read", "warehouse:opname:write"]);
+        const { unmount: unmountWritePj } = render(
+            <StockOpnameDetailHeader
+                opname={plannedOpname}
+                isPjActor
+                isPjAccount
+                {...headerHandlers}
+            />,
+        );
+        expect(screen.getByRole("button", { name: "Mulai hitung" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Edit plan" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Batalkan" })).toBeDefined();
+        unmountWritePj();
+
+        // Read-only user sees no write controls across COUNTING, COUNTED, and WAITING_APPROVAL
+        perms.held = new Set(["warehouse:opname:read"]);
+        for (const status of ["PLANNED", "COUNTING", "COUNTED", "WAITING_APPROVAL"] as const) {
+            hookMocks.opname = { ...BASE_OPNAME, status };
+            const { unmount } = renderDetail(status === "WAITING_APPROVAL" ? "acc-approver" : "acc-pj");
+            expect(screen.queryByRole("button", { name: "Mulai hitung" })).toBeNull();
+            expect(screen.queryByRole("button", { name: "Edit plan" })).toBeNull();
+            expect(screen.queryByRole("button", { name: "Selesai hitung" })).toBeNull();
+            expect(screen.queryByRole("button", { name: "Posting" })).toBeNull();
+            expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+            expect(screen.queryByRole("button", { name: "Kembalikan" })).toBeNull();
+            expect(screen.queryByRole("button", { name: "Batalkan" })).toBeNull();
+            unmount();
+        }
+    });
+
+    it("warns in cancel dialog when page has unsaved count rows and omits warning when clean (DS-M03)", async () => {
+        const { unmount } = renderDetail("acc-pj");
+        fireEvent.click(screen.getByRole("button", { name: "Batalkan" }));
+        expect(screen.getByText(/Batalkan SO-202611-00001\?/)).toBeDefined();
+        expect(screen.queryByText("Hitungan yang belum disimpan akan hilang.")).toBeNull();
+        unmount();
+
+        renderDetail("acc-pj");
+        const countInput = screen.getByLabelText("Hitungan FG-001");
+        fireEvent.change(countInput, { target: { value: "18" } });
+
+        await waitFor(() => {
+            expect(screen.getByText("Belum disimpan")).toBeDefined();
+        });
+
+        fireEvent.click(screen.getByRole("button", { name: "Batalkan" }));
+        expect(screen.getByText("Hitungan yang belum disimpan akan hilang.")).toBeDefined();
     });
 });

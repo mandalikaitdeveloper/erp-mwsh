@@ -261,9 +261,7 @@ export function StockOpnameDetail({ slug }: Props) {
     const isPjAccount = Boolean(user && opname.pj.id === user.id);
     const isPjActor = isPjAccount || permissions.isSuperAdmin;
     const hasWrite = permissions.has(PERMISSIONS.warehouse.opnameWrite);
-    const hasApprove = permissions.has(PERMISSIONS.warehouse.opnameApprove);
     const canActAsPj = hasWrite && isPjActor;
-    const canApproveOrReturn = hasApprove && !isPjAccount;
 
     const latestReturnDecision = [...opname.decisions]
         .reverse()
@@ -302,10 +300,8 @@ export function StockOpnameDetail({ slug }: Props) {
 
             <StockOpnameDetailHeader
                 opname={opname}
-                hasWrite={hasWrite}
-                hasApprove={hasApprove}
-                canActAsPj={canActAsPj}
-                canApproveOrReturn={canApproveOrReturn}
+                isPjActor={isPjActor}
+                isPjAccount={isPjAccount}
                 unsavedCount={unsavedCount}
                 pendingAction={pendingAction}
                 onEditPlan={() => setActiveModal("edit")}
@@ -368,6 +364,7 @@ export function StockOpnameDetail({ slug }: Props) {
                 slug={slug}
                 opname={opname}
                 canEditPlan={hasWrite && opname.status === "PLANNED"}
+                hasUnsavedCounts={hasUnsaved}
                 diffItemCount={diffItemCount}
                 countMonthLabel={countMonthLabel}
                 activeModal={activeModal}
