@@ -12,6 +12,8 @@ only the approval hierarchy. The legacy files get one cross-link line, no new co
 
 ## Purpose
 
+> Replaced on 2026-11-22: the Position hierarchy below no longer applies. [Receipt flow BR11](receipt-flow/README.md#business-rules) decides: any holder of `purchase:po:<category>:approve` except the creator and the submitter ([plan 2026-11-22-po-approval-general](../../plans/2026-11-22-po-approval-general.md)). The text below is the #110 history.
+
 A Purchase Order in `PENDING_APPROVAL` today can be decided by any account with
 `purchase:po:<category>:approve` that did not create or submit it. The organization needs the
 decision to follow the Position hierarchy: a higher Position in the same Division line, or a
@@ -98,6 +100,8 @@ Since 2026-11-22 [receipt flow BR11 and AC16](receipt-flow/README.md#business-ru
 | AB4 | Forged token claim | A token claims another role or rank | Ignored; the database Role decides | BR5, S20 | covered by AB3 test | replaced 2026-11-22 (receipt flow BR11) |
 
 ## SOP decisions
+
+History (#110). Since 2026-11-22 the decisions take the PO row lock first, check the approve key of the category and SoD, and take no `DIVISION_TREE` lock and no party rows (plan 2026-11-22-po-approval-general, N1); the inbox lists every pending PO of the approvable categories except the viewer's own.
 
 | Rule | Decision | Reason |
 |---|---|---|
