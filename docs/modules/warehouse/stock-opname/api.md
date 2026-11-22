@@ -88,7 +88,8 @@ The types live in `@erp/shared`.
 | Counts preview | `valid` (`item_id`, `code`, `counted_qty`), `valid_count`, `rejected` (`line`, `code`, `reason`) |
 | PJ option | `id`, `name`, `email` |
 
-"Result hidden" means status `COUNTING` with `count_round` 1 (BR10, ASSUMPTION A2).
+"Result hidden" means status `COUNTING` with `count_round` 1, or status `CANCELLED` with no
+`finished_at` (BR10, ASSUMPTION A2, AC40).
 
 ## Count CSV
 

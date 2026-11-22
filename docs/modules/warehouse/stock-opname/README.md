@@ -173,7 +173,7 @@ Out of scope:
 | BR7 | Only the PJ of the plan, or a system position, starts the count, enters counts, finishes the count, and posts. "Mulai hitung" opens on or after the scheduled date (Asia/Jakarta). | User Q7, Q18 | service | planned |
 | BR8 | "Mulai hitung" takes the snapshot: every active item of the Warehouse type (FG for `FINISH_GOODS`, RM for `RAW_MATERIAL`), each with its GOOD ledger balance of the count month as the system quantity: the count month row, else the latest earlier row, else 0. | User Q1, Q2, Q14; design answer 2026-11-22; `stock-ledger.ts:263-265` | service | planned |
 | BR9 | From "Mulai hitung" until the posting or the cancel, every other stock posting into that Warehouse is refused with 409; the message names the opname. Other Warehouses are not affected. | User Q2, Q6 | stock ledger guard | planned |
-| BR10 | While the opname is counting for the first time, no screen, API response, or CSV template shows the system quantity, the difference, or the difference %. | User Q11; GAO-02-447G | service + FE | planned |
+| BR10 | While the opname is counting for the first time, no screen, API response, or CSV template shows the system quantity, the difference, or the difference %. An opname cancelled before its first "Selesai hitung" keeps them hidden. | User Q11; GAO-02-447G; user 2026-11-22 (security finding L6) | service + FE | planned |
 | BR11 | The PJ enters a counted quantity per item on the screen or by a CSV upload. The CSV template lists every item of the opname with its code and name and an empty count column. A later value of the same item replaces the earlier one. | User Q5, Q12 | service + FE | planned |
 | BR12 | A counted quantity is 0 or more: FG a whole number up to 1,000,000,000; RM up to two decimals, within the RM stock quantity limit. | `packages/shared/src/inventory/stock-condition/stock-condition.schema.ts:17-22`; import schemas | shared schema | planned |
 | BR13 | "Selesai hitung" needs a counted quantity for every item (0 allowed). After it, the system quantity, the difference, the difference %, and the accuracy show. | User Q1, Q10, Q11 | service | planned |
@@ -234,9 +234,10 @@ Out of scope:
 | AC36 | BR26 | Given the RBAC editor, when the administrator selects `warehouse:opname:approve`, then `warehouse:opname:read` and `warehouse:read` are added (or a `warehouse:read:<slug>` key meets it), and the scope level shows Penuh | RBAC editor | shared test + FE logic test |
 | AC37 | BR27 | Given any write of BR27, then one activity log row names the actor, the opname number, and the action; an idempotent replay writes none | - | route test |
 | AC38 | BR8 | Given RM `R1` at `grm-kdn` with GOOD October 100 and no November row, when the PJ starts in November, then `R1` has system quantity 100; counted 90 and posted → November 90, one movement −10 | count screen | service test |
+| AC40 | BR10 | Given an opname that the PJ started, counted, and cancelled before "Selesai hitung", when the PJ opens its detail or items, then no system quantity, difference, %, or accuracy is in the response | document detail | route test |
 | AC39 | BR3 | Given a plan scheduled 2026-11-28 with period November, when its PJ starts it on 2026-12-01, then 409 `STOCK_OPNAME_PERIOD_INVALID` and the plan stays planned | plan detail | service test |
 
-QA scope: report needed: black box AC1–AC39, white box BR1–BR27.
+QA scope: report needed: black box AC1–AC40, white box BR1–BR27.
 
 ## Abuse cases
 
@@ -274,7 +275,7 @@ QA scope: report needed: black box AC1–AC39, white box BR1–BR27.
 | C1 | Problem and outcome | Clear | user 2026-11-22, Q19 |
 | C2 | Actors, permissions, scope | Clear | user Q7, Q8, Q17, Q22, Q23; access-scope BR2, BR16 |
 | C3 | Scope and non-goals | Clear | user 2026-11-22, Q1, Q4, Q5, Q14, Q15, Q20 |
-| C4 | Rules and examples | Clear | BR1–BR27, AC1–AC39 |
+| C4 | Rules and examples | Clear | BR1–BR27, AC1–AC40 |
 | C5 | Data, lifecycle, delete strategy | Clear | Q15 (posted is final, S13), Q18 (edit or cancel before start); a plan is cancelled, never deleted (ASSUMPTION A6) |
 | C6 | States and transitions | Clear | Q9, Q18, Q21: planned → counting → (counted ready to post \| waiting approval → counting) → posted; planned or started → cancelled |
 | C7 | UX flow and list mode | Clear | Q16 (paged list, infinite virtual items); screens in `ui.md` (design) |
@@ -415,6 +416,12 @@ QA scope: report needed: black box AC1–AC39, white box BR1–BR27.
 - Design decision (no question): start and posting run in the request, not in a BullMQ job
   (SOP decisions, J02). The plan stores the period month and "Mulai hitung" checks it again
   (BR3, AC39).
+
+### Session 2026-11-22 (build)
+
+- Q: The BE security review (L6) found that a cancel before "Selesai hitung" opened the system
+  quantity, so a PJ could cancel, read it, and recount. Extend BR10? → A: yes, an opname cancelled
+  before its first "Selesai hitung" keeps the result hidden; adds AC40. (user, recommended default)
 
 ## Ready
 
