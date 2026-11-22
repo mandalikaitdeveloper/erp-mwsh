@@ -180,13 +180,14 @@ async function lockBalances(tx: Prisma.TransactionClient, entityType: MovementEn
 
 /**
  * Freeze guard (BR9): a Warehouse with an active stock opname refuses every posting except the opname's own.
- * One read for the distinct locations of the posting (D09). It runs after the caller's Warehouse share lock:
- * "Mulai hitung" holds a stronger lock while it inserts the active row, so a writer either committed before
- * the snapshot or sees the row here. An outlet id matches no opname row and passes.
+ * One read for the distinct locations (D09). Call it after the Warehouse lock of the writer: "Mulai hitung"
+ * holds a stronger lock while it inserts the active row, so a writer either committed before the snapshot
+ * or sees the row here. An outlet id matches no opname row and passes.
  */
-async function assertNotFrozen(tx: Prisma.TransactionClient, entries: StockPostingEntry[], context: StockPostingContext): Promise<void> {
-    const locations = [...new Set(entries.map((entry) => entry.location_id))].sort(compareText);
-    const own = context.stock_opname_id === undefined ? Prisma.empty : Prisma.sql`AND id <> ${context.stock_opname_id}::uuid`;
+export async function assertWarehouseNotFrozen(tx: Prisma.TransactionClient, locationIds: string[], ownOpnameId?: string): Promise<void> {
+    const locations = [...new Set(locationIds)].sort(compareText);
+    if (locations.length === 0) return;
+    const own = ownOpnameId === undefined ? Prisma.empty : Prisma.sql`AND id <> ${ownOpnameId}::uuid`;
     const [frozen] = await tx.$queryRaw<Array<{ document_number: string }>>`
         SELECT document_number FROM stock_opnames
         WHERE warehouse_id IN (${Prisma.join(locations)})
@@ -271,7 +272,7 @@ export async function postStockEntries(
 ): Promise<StockPostingResult[]> {
     if (entries.length === 0) throw new RangeError("Stock posting requires at least one entry");
     assertIdempotency(entries, context);
-    await assertNotFrozen(tx, entries, context);
+    await assertWarehouseNotFrozen(tx, entries.map((entry) => entry.location_id), context.stock_opname_id);
     const deltas = new Map(entries.map((entry) => [entry, normalizeDelta(entry)]));
     const ordered = [...entries].sort(compareEntries);
 
