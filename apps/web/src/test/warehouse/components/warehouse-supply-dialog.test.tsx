@@ -15,6 +15,9 @@ vi.mock("@/features/warehouse/use.warehouse", async () => {
     return { ...actual, useWarehouseForm: vi.fn() };
 });
 
+vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+Element.prototype.scrollIntoView ??= () => {};
+
 const current: ResponseWarehouseDTO = {
     slug: "warehouse-a", name: "Gudang A", type: ["FINISH_GOODS"], stock_role: "STANDARD", address: null,
     latitude: null, longitude: null, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null,
@@ -35,10 +38,11 @@ test("filters options, sends only one supply field, and maps server 400 to the f
     const mutateAsync = vi.fn().mockRejectedValue(new ApiClientError(400, "Invalid relation", { details: [{ path: ["supplies_to_warehouse_slugs"], message: "Gudang tidak valid" }] }));
     renderDialog(mutateAsync);
 
-    fireEvent.click(await screen.findByRole("combobox", { name: "Gudang yang Dipasok" }));
+    fireEvent.click(await screen.findByRole("combobox", { name: /Gudang yang Dipasok/ }));
     expect(await screen.findByRole("option", { name: /Gudang fg-b/ })).toBeDefined();
     expect(screen.queryByRole("option", { name: /Gudang rm-b|Gudang qc-b|Gudang trash-b/ })).toBeNull();
     fireEvent.click(screen.getByRole("option", { name: /Gudang fg-b/ }));
+    fireEvent.keyDown(document, { key: "Escape" });
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
     await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ slug: "warehouse-a", body: { supplies_to_warehouse_slugs: ["fg-b"] } }));

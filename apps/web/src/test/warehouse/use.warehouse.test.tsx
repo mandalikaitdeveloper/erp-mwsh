@@ -39,7 +39,10 @@ describe("warehouse supply update cache", () => {
         });
 
         expect(warehouseService.update).toHaveBeenCalledWith("warehouse-a", { supplies_to_warehouse_slugs: ["warehouse-b"] });
-        expect(invalidate).toHaveBeenCalledWith({ queryKey: ["warehouses", "warehouse-a"], type: "all" });
-        expect(invalidate).toHaveBeenCalledWith({ queryKey: warehouseTransferKeys.all, type: "all" });
+        expect(invalidate.mock.calls.map(([filters]) => filters)).toEqual([
+            { queryKey: ["warehouses", "warehouse-a"], type: "all" },
+            { queryKey: ["warehouses"], type: "all" },
+            { queryKey: warehouseTransferKeys.all, type: "all" },
+        ]);
     });
 });

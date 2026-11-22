@@ -3,10 +3,10 @@
 Skill: frontend-security-review
 Scope: apps/web (warehouse transfer, warehouse supply detail, warehouse RBAC editor; diff 9c195b666..HEAD, T13–T17 and T26)
 Findings:
-- Low, functional: `apps/web/src/features/warehouse/use.warehouse.ts` — warehouse update invalidates detail and transfer queries but not warehouse list queries. A name or type edit can leave list rows stale until another refresh. This is not an authorization or data exposure finding.
+- Low, functional — F1 CLOSED: `apps/web/src/features/warehouse/use.warehouse.ts` now invalidates warehouse list queries after update. Stale list rows no longer remain after a name or type edit. This was not an authorization or data exposure finding.
 Remediation:
-- Invalidate `['warehouses']` list queries after every warehouse update, alongside detail and transfer query invalidation. Keep finding open for the owning follow-up; no code fix in this security task.
-Re-review: Reviewed committed diff `9c195b666..HEAD`; permission gates and shared `apiFetch` transport checked; role editor guards checked as UX only; print HTML escaping delegated to shared `renderDocumentPrintHtml`; no token, Web Storage, env, redirect, upload, or dependency changes. `bun run check:security -- --base 9c195b666 --head HEAD`: security-quality PASS (44 changed files, 1 security scope).
+- F1 closed by invalidating `['warehouses']` after Warehouse update, alongside detail and transfer query keys. Reused `MultiSelectForm`; option name and warehouse type map to its typed `label` and `description` fields.
+Re-review: Exact invalidation keys pass in `use.warehouse.test.tsx`; warehouse logic 12 files/101 tests pass; warehouse and RBAC UI 20 files/179 tests pass; `typecheck:heap` and `verify-greps --include-ui` pass. Prior `check:security` result remains PASS (44 changed files, 1 security scope); no new authorization, transport, token, storage, redirect, upload, or dependency surface.
 Status: PASS
 
 ## Review

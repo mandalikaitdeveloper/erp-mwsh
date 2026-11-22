@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
-import { Check, ChevronsUpDown, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import type { ResponseWarehouseDTO, UpdateWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Form } from "@/components/ui/form/main";
+import { MultiSelectForm } from "@/components/ui/form/multi.select";
 import { ApiClientError } from "@/lib/api";
 import { errorAtom } from "@/shared/store";
 import { useSetAtom } from "jotai";
@@ -31,8 +31,6 @@ export function WarehouseSupplyDialog({ open, warehouse, direction, onOpenChange
     const { update } = useWarehouseForm();
     const setError = useSetAtom(errorAtom);
     const form = useForm<FormValues>({ defaultValues: { warehouse_slugs: [] } });
-    const [pickerOpen, setPickerOpen] = useState(false);
-    const selected = form.watch("warehouse_slugs");
     const [options, setOptions] = useState<ResponseWarehouseDTO[]>([]);
 
     useEffect(() => {
@@ -69,26 +67,21 @@ export function WarehouseSupplyDialog({ open, warehouse, direction, onOpenChange
                 <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
                 <Form methods={form} onSubmit={form.handleSubmit(submit)}>
                     <div className="flex flex-col gap-2 py-3">
-                        <span className="text-xs font-bold text-foreground">{isFrom ? "Gudang Pemasok" : "Gudang yang Dipasok"}</span>
-                        <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
-                            <PopoverTrigger asChild>
-                                <Button type="button" variant="outline" role="combobox" aria-label={isFrom ? "Gudang Pemasok" : "Gudang yang Dipasok"} aria-expanded={pickerOpen} className="w-full justify-between font-normal">
-                                    {selected.length ? `${selected.length} gudang dipilih` : "Pilih gudang"}<ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                                </Button>
-                            </PopoverTrigger>
-                            <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
-                                <div className="max-h-60 overflow-y-auto p-1" role="listbox" aria-label={isFrom ? "Gudang Pemasok" : "Gudang yang Dipasok"}>
-                                    {filteredOptions.length === 0 ? <p className="p-3 text-center text-sm text-muted-foreground">Tidak ada gudang yang sesuai.</p> : filteredOptions.map((option) => {
-                                        const isSelected = selected.includes(option.slug);
-                                        return <div key={option.slug} role="option" aria-selected={isSelected} tabIndex={0} className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-2 text-sm hover:bg-accent" onClick={() => form.setValue("warehouse_slugs", isSelected ? selected.filter((slug) => slug !== option.slug) : [...selected, option.slug], { shouldDirty: true })} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); form.setValue("warehouse_slugs", isSelected ? selected.filter((slug) => slug !== option.slug) : [...selected, option.slug], { shouldDirty: true }); } }}>
-                                            <Check className={isSelected ? "opacity-100" : "opacity-0"} />
-                                            {option.name} <span className="text-xs text-muted-foreground">{option.type.map((type) => WAREHOUSE_TYPE_LABELS[type]).join(", ")}</span>
-                                        </div>;
-                                    })}
-                                </div>
-                            </PopoverContent>
-                        </Popover>
-                        {form.formState.errors.warehouse_slugs && <p className="text-xs text-destructive">{form.formState.errors.warehouse_slugs.message}</p>}
+                        <label className="text-xs font-bold text-foreground">
+                            {isFrom ? "Gudang Pemasok" : "Gudang yang Dipasok"}
+                            <MultiSelectForm
+                                name="warehouse_slugs"
+                                control={form.control}
+                                options={filteredOptions.map((option) => ({
+                                    value: option.slug,
+                                    label: option.name,
+                                    description: option.type.map((type) => WAREHOUSE_TYPE_LABELS[type]).join(", "),
+                                }))}
+                                placeholder="Pilih gudang"
+                                error={form.formState.errors.warehouse_slugs}
+                                canSearching={false}
+                            />
+                        </label>
                     </div>
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Batal</Button>

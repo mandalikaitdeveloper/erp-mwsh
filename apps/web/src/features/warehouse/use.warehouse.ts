@@ -50,6 +50,7 @@ export function useWarehouseForm() {
     const invalidate = async (slug?: string) => {
         await Promise.all([
             qc.invalidateQueries({ queryKey: slug ? warehouseQueries.detail(slug).queryKey : ["warehouses"], type: "all" }),
+            ...(slug ? [qc.invalidateQueries({ queryKey: ["warehouses"], type: "all" })] : []),
             qc.invalidateQueries({ queryKey: warehouseTransferKeys.all, type: "all" }),
         ]);
     };
