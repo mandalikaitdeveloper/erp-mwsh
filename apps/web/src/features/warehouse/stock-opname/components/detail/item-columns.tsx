@@ -85,7 +85,7 @@ function StockOpnameCountCell({ row }: CellContext<ResponseStockOpnameItemDTO, u
                     inputMode="decimal"
                     value={value}
                     onChange={(e) => onCountChange(item, e.target.value)}
-                    placeholder={item.entity_type === "FG" ? "0" : "0,00"}
+                    placeholder="—"
                     aria-invalid={Boolean(rowError)}
                     className={cn(
                         "h-8 w-28 text-right font-mono text-xs tabular-nums bg-card",

@@ -508,4 +508,26 @@ describe("StockOpnameDetail", () => {
         expect(document.activeElement).toBe(secondInput);
         expect((screen.getByLabelText("Hitungan FG-001") as HTMLInputElement).value).toBe("1245");
     });
+
+    it("uses placeholder '—' for uncounted FG and RM cells and keeps uncounted semantics (QA2)", () => {
+        hookMocks.opname = {
+            ...BASE_OPNAME,
+            warehouse: { slug: "gmix-sby", name: "Gudang Mix SBY", type: ["FINISH_GOODS", "RAW_MATERIAL"] },
+        };
+        hookMocks.items = [
+            { ...BLIND_ITEM, id: "11111111-1111-4111-8111-111111111111", entity_type: "FG", code: "FG-001", counted_qty: null },
+            { ...BLIND_ITEM, id: "22222222-2222-4222-8222-222222222222", entity_type: "RM", code: "RM-001", name: "Bibit A", counted_qty: null },
+        ];
+        renderDetail("acc-pj");
+
+        const fgInput = screen.getByLabelText("Hitungan FG-001") as HTMLInputElement;
+        const rmInput = screen.getByLabelText("Hitungan RM-001") as HTMLInputElement;
+
+        expect(fgInput.value).toBe("");
+        expect(rmInput.value).toBe("");
+        expect(fgInput.placeholder).toBe("—");
+        expect(rmInput.placeholder).toBe("—");
+        expect(screen.queryByText("Belum disimpan")).toBeNull();
+        expect(screen.getByLabelText("Belum dihitung")).toBeDefined();
+    });
 });
