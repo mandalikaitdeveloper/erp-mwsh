@@ -37,14 +37,18 @@ This module changes only the request encoding and adds the files.
   `GET /api/app/qc/incoming/:slug`.
 - Order of work (security findings SF1, SF2; S11):
   1. Check the file counts and sizes from the request.
-  2. Check the permission and the PO category. A forbidden request reads no file.
+  2. Check the permission and the PO category. A forbidden request reads no file. The controller
+     runs this check before it parses the body, so a forbidden request is not buffered.
   3. Read and hash the files.
   4. Look for a replay of the key. An identical replay returns the first response here, also when
      the shipment has arrived since. It stores nothing.
   5. Read the shipment without a lock (`arrived_on`, `revision`). A request that is stale or
      already arrived at this read stores nothing.
-  6. Store the files.
-  7. Run the transaction.
+  6. Take a short Redis lock on the PO, the actor, and the key (90 s, released at the end). A
+     second identical request waits, then returns the replay; it stores nothing. A Redis outage
+     does not stop the command: the transaction stays the authority.
+  7. Store the files.
+  8. Run the transaction.
 - The transaction stays the authority: it locks the PO and the shipment, looks for the replay
   again, and checks `arrived_on` and `revision` again (D12, D14). When the shipment changes between
   step 5 and the transaction, the files are in storage for a short time. The transaction refuses
@@ -74,6 +78,7 @@ This module changes only the request encoding and adds the files.
 | 400 | existing file codes | The content is not PDF, JPEG, PNG, or WebP (`assertDocumentFile`). On the arrival, `details` path names the part and the index of the file, for example `["sj_files", 0]` | implemented |
 | 400 | `VALIDATION_ERROR` | The arrival request is not `multipart/form-data`, its multipart body is broken, or the `payload` part is missing or not JSON | implemented |
 | 422 | `VALIDATION_ERROR` | The arrival request has an unknown part, an invalid `payload` field, or a `payload` part over 16 KiB (`details` path `["payload"]`) | implemented |
+| 409 | `ARRIVAL_IN_PROGRESS` | An identical arrival request (same actor and key) still runs after a wait of 10 s. The client retries with the same key | implemented |
 | 409 | `QC_ATTACHMENT_LOCKED` | A delete on an arrival in any status other than `AWAITING_RECEIPT`; an upload on a `CANCELLED` arrival | implemented |
 | 409 | `IDEMPOTENCY_CONFLICT` (upload), the idempotency conflict code of the Tracking command (arrival) | The same key with another payload or another file content | implemented |
 | 413 | `DOCUMENT_FILE_TOO_LARGE` | One file over 50 MB, or the files of one arrival request over 100 MB in total | implemented |

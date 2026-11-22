@@ -243,6 +243,8 @@ form and an endpoint change).
 - Accepted risks (2026-11-22, be security RW-SF2, RW-SF3): a caller without the PO category key
   still makes the server buffer one body before the 403; parallel identical requests each store
   their files before one wins. Both are cost only; the data stays correct. Same decision as SF3.
+  Closed on 2026-11-22 by T40 (user instruction: no debt): the access check runs before the body
+  is parsed, and a short Redis lock lets one of the identical requests store the files.
 - ASSUMPTION A7: "replace" a file means add the new file, then delete the old one with a reason.
 - ASSUMPTION A8: the document type of a saved file cannot be edited; delete and upload again.
 
