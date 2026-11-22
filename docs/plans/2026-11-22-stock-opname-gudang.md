@@ -126,7 +126,7 @@ Notes (only decisions a skill template cannot show):
 - Team mode: `solo`
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-11-22-warehouse-stock-opname.md` (black box AC1–AC39, AB1–AB9; white box BR1–BR27)
-- Contract SHA: `a8445ff8f` (T4, 2026-11-22)
+- Contract SHA: `a8445ff8f` (T4, 2026-11-22); `053534889` (list `accuracy_pct`, after the fe CODE review r1 W3 F1)
 - Fork SHA (track worktrees start here): `a8445ff8f`
 - Base commit: `88e79861f` (origin/main, fetched 2026-11-22; no newer merge)
 - Environment per track (O3, 2026-11-22; every index had `dbsize` 0):
@@ -180,3 +180,4 @@ Notes (only decisions a skill template cannot show):
 | review-CODE fe | r1 | codex:gpt-6-luna high | `bc1c5c458` | `codex exec -s read-only`, 4 slices | REVISE, 7 medium (two high lowered to medium), 2 low | [code-fe-r1](../reviews/2026-11-22-stock-opname-code-fe-r1.md); all accepted |
 | launch | fe fix r1 | antigravity:gemini-4-neon-high (orca) | `bc1c5c458` → running | `worker-start` dispatch `ctx_93a75d1db564` | running | nine fix items of the r1 record |
 | merge O7 | be track | claude:opus (orchestrator) | `39201dd62` → `35387f232` | `git merge --no-ff feature/stock-opname-gudang-be` | 0 | no conflict; fe track merges after its CODE gate |
+| contract change | list accuracy | claude:sonnet (orca) | `a9204631e` → `053534889` | shared tests (53), shared gate (1772), API stock-opname tests (140), API gate, build, `check:parity` | succeeded | `accuracy_pct` (required, nullable) on the list row, one grouped query, shared helper with the detail summary; RED recorded; orchestrator recheck: shared stock-opname schema tests 35 pass. `fe` item 5 waits for the merge into its branch (flow §6.2) |
