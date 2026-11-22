@@ -21,8 +21,8 @@ describe("renderTransferPrintHtml", () => {
     expect(html).toContain("Karton &lt;Kuat&gt;");
     expect(html).toContain("Diminta");
     expect(html).toContain("Disiapkan");
-    expect(html).toContain("40");
-    expect(html).toContain("35");
+    expect(html).toContain('<td class="num">40</td>');
+    expect(html).toContain('<td class="num">35</td>');
     expect(html).toContain("Packing List");
     expect(html).toContain("Catatan &amp; bukti");
     expect(html).not.toContain("Catatan & bukti");
@@ -44,9 +44,9 @@ describe("renderTransferPrintHtml", () => {
     expect(html).toContain("Dikirim");
     expect(html).toContain("Jumlah diterima");
     expect(html).toContain("Bukti Penerimaan");
-    expect(html).toContain("35");
-    expect(html).toContain("30");
-    expect(html).toContain("5");
+    expect(html).toContain('<td class="num">35</td>');
+    expect(html).toContain('<td class="num">30</td>');
+    expect(html).toContain('<td class="num">5</td>');
     expect(html).toContain("Sisa");
     expect(html).toContain("Penerima &lt;B&gt;");
     expect(html).not.toContain("Penerima <B>");

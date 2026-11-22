@@ -21,8 +21,9 @@ vi.mock("@tanstack/react-router", () => ({ useNavigate: useNavigateMock, useSear
 
 import * as transferService from "@/features/warehouse/transfer/transfer.service";
 import * as transferHooks from "@/features/warehouse/transfer/use.transfer";
-import { useActionTransferRequestSend, useActionTransferRejectSend, useActionTransferSend, useActionTransferSubmit, useActionTransferSubmitCreated, useTransferTableState } from "@/features/warehouse/transfer/use.transfer";
+import { useActionTransferApproveLoss, useActionTransferCancelResolution, useActionTransferRequestSend, useActionTransferRejectSend, useActionTransferSend, useActionTransferSubmit, useActionTransferSubmitCreated, useTransferTableState } from "@/features/warehouse/transfer/use.transfer";
 import { notificationAtom, errorAtom } from "@/shared/store";
+import { ApiClientError } from "@/lib/api";
 import { transferQueries, warehouseTransferKeys } from "@/features/warehouse/transfer/transfer.queries";
 
 function makeWrapper() {
@@ -222,10 +223,10 @@ describe("useActionTransferSubmitCreated", () => {
     const variables = { slug: "transfer-1", expected_version: 2 };
 
     await act(async () => { await expect(result.current.mutateAsync(variables)).rejects.toThrow("temporary failure"); });
-    await act(async () => { await result.current.mutateAsync({ ...variables, expected_version: 3 }); });
+    await act(async () => { await result.current.mutateAsync(variables); });
     const firstKey = action.mock.calls[0]?.[1].idempotency_key;
     expect(firstKey).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
-    expect(action.mock.calls[1]?.[1].idempotency_key).not.toBe(firstKey);
+    expect(action.mock.calls[1]?.[1].idempotency_key).toBe(firstKey);
 
     await act(async () => { await result.current.mutateAsync({ ...variables, expected_version: 3 }); });
     expect(action.mock.calls[2]?.[1].idempotency_key).not.toBe(action.mock.calls[1]?.[1].idempotency_key);
@@ -242,6 +243,20 @@ describe("useActionTransferSubmitCreated", () => {
 });
 
 describe("transfer mutation hook wiring", () => {
+  it.each([
+    ["send confirmation", useActionTransferSend, serviceMock.send, 409],
+    ["loss approval confirmation", useActionTransferApproveLoss, serviceMock.approveLoss, 409],
+    ["outcome cancellation confirmation", useActionTransferCancelResolution, serviceMock.cancelResolution, 400],
+  ] as const)("surfaces %s failure in global error state", async (_name, createAction, service, status) => {
+    service.mockRejectedValueOnce(new ApiClientError(status, "Transfer action rejected"));
+    const { store, wrapper } = makeWrapper();
+    const hook = createAction === useActionTransferSend
+      ? renderHook(() => createAction("trf-a"), { wrapper })
+      : renderHook(() => createAction("trf-a", "outcome-a"), { wrapper });
+    await act(async () => { await expect(hook.result.current.mutateAsync({ expected_version: 4 })).rejects.toThrow("Transfer action rejected"); });
+    expect(store.get(errorAtom)).toMatchObject({ message: "Transfer action rejected" });
+  });
+
   it("calls every exported mutation service and invalidates transfer queries", async () => {
     const response = { slug: "trf-a", entity_type: "RM" };
     for (const service of Object.values(serviceMock)) service.mockResolvedValue(response);

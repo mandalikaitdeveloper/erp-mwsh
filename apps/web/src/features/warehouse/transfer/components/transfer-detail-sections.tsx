@@ -6,7 +6,7 @@ import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatWib } from "@/lib/utils";
+import { formatQuantity, formatWib } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
 import { formatTransferEventAction, transferConditionLabels, transferReceiptStatusLabels, transferResolutionKindLabels, transferResolutionStatusLabels } from "../transfer.labels";
 import { useActionTransferApproveReceipt, useActionTransferRejectReceipt, useActionTransferApproveLoss, useActionTransferRejectLoss, useActionTransferConfirmReturn, useActionTransferCancelResolution } from "../use.transfer";
@@ -19,7 +19,33 @@ interface ResolutionRowProps { slug: string; documentNumber: string; version: nu
 export function TransferDetailSections({ transfer, onResolve, onPrintReceipt }: TransferDetailSectionsProps) {
   const numberClass = "text-right tabular-nums";
   return <div className="space-y-4">
-    <Card><CardHeader><h2 className="font-bold">Barang</h2></CardHeader><CardContent><Table><TableHeader><TableRow>{["Barang", "Kondisi", "Diminta", "Disiapkan", "Menunggu", "Dikirim", "Diterima", "Kembali", "Hilang", "Selisih"].map((label) => <TableHead key={label} className={label === "Barang" || label === "Kondisi" ? undefined : numberClass}>{label}</TableHead>)}</TableRow></TableHeader><TableBody>{(transfer.items ?? []).map((item) => <TableRow key={item.id}><TableCell><span className="block font-medium">{item.item.name}</span><span className="text-xs text-muted-foreground">{item.item.code ?? "—"}</span></TableCell><TableCell>{transferConditionLabels[item.stock_condition]}</TableCell><TableCell className={numberClass}>{item.requested_qty}</TableCell><TableCell className={numberClass}>{item.prepared_qty}</TableCell><TableCell className={numberClass}>{item.pending_qty}</TableCell><TableCell className={numberClass}>{item.sent_qty}</TableCell><TableCell className={numberClass}>{item.received_qty}</TableCell><TableCell className={numberClass}>{item.returned_qty}</TableCell><TableCell className={numberClass}>{item.lost_qty}</TableCell><TableCell className={numberClass}>{item.sent_qty - item.received_qty - item.returned_qty - item.lost_qty}{item.free_qty > 0 && <Can perm={PERMISSIONS.warehouse.transferReceive}><Button size="sm" variant="outline" onClick={() => onResolve(item.id, item.free_qty)}>Selesaikan Selisih</Button></Can>}</TableCell></TableRow>)}</TableBody></Table></CardContent></Card>
+    <Card>
+      <CardHeader><h2 className="font-bold">Barang</h2></CardHeader>
+      <CardContent>
+        <Table>
+          <TableHeader>
+            <TableRow>{["Barang", "Kondisi", "Diminta", "Disiapkan", "Menunggu", "Dikirim", "Diterima", "Kembali", "Hilang", "Selisih"].map((label) => <TableHead key={label} className={label === "Barang" || label === "Kondisi" ? undefined : numberClass}>{label}</TableHead>)}</TableRow>
+          </TableHeader>
+          <TableBody>
+            {(transfer.items ?? []).map((item) => <TableRow key={item.id}>
+              <TableCell><span className="block font-medium">{item.item.name}</span><span className="text-xs text-muted-foreground">{item.item.code ?? "—"}</span></TableCell>
+              <TableCell>{transferConditionLabels[item.stock_condition]}</TableCell>
+              <TableCell className={numberClass}>{item.requested_qty}</TableCell>
+              <TableCell className={numberClass}>{item.prepared_qty}</TableCell>
+              <TableCell className={numberClass}>{item.pending_qty}</TableCell>
+              <TableCell className={numberClass}>{item.sent_qty}</TableCell>
+              <TableCell className={numberClass}>{item.received_qty}</TableCell>
+              <TableCell className={numberClass}>{item.returned_qty}</TableCell>
+              <TableCell className={numberClass}>{item.lost_qty}</TableCell>
+              <TableCell className={numberClass}>
+                {formatQuantity(Number((item.sent_qty - item.received_qty - item.returned_qty - item.lost_qty).toFixed(2)) || 0)}
+                {transfer.status === "IN_TRANSIT" && item.free_qty > 0 && <Can perm={PERMISSIONS.warehouse.transferReceive}><Button size="sm" variant="outline" onClick={() => onResolve(item.id, item.free_qty)}>Selesaikan Selisih</Button></Can>}
+              </TableCell>
+            </TableRow>)}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
     {(transfer.receipts?.length ?? 0) > 0 && <Card><CardHeader><h2 className="font-bold">Penerimaan</h2></CardHeader><CardContent className="space-y-3">{transfer.receipts?.map((receipt) => <ReceiptRow key={receipt.id} slug={transfer.slug} version={transfer.version} transferStatus={transfer.status} receipt={receipt} items={transfer.items ?? []} onPrintReceipt={onPrintReceipt} />)}</CardContent></Card>}
     {(transfer.resolutions?.length ?? 0) > 0 && <Card><CardHeader><h2 className="font-bold">Selisih</h2></CardHeader><CardContent className="space-y-3">{transfer.resolutions?.map((resolution) => <ResolutionRow key={resolution.id} slug={transfer.slug} documentNumber={transfer.document_number} version={transfer.version} transferStatus={transfer.status} resolution={resolution} items={transfer.items ?? []} />)}</CardContent></Card>}
     <Card><CardHeader><h2 className="font-bold">Riwayat</h2></CardHeader><CardContent className="space-y-3">{(transfer.timeline ?? []).map((event) => <div key={`${event.action}-${event.created_at}`} className="border-l-2 border-border pl-3 text-sm"><p className="font-bold">{formatTransferEventAction(event.action)}</p><p className="text-muted-foreground">{event.actor.name} · {formatWib(event.created_at)}{event.reason ? ` · ${event.reason}` : ""}</p></div>)}</CardContent></Card>
@@ -52,7 +78,7 @@ function ResolutionRow({ slug, documentNumber, version, transferStatus, resoluti
     {transferStatus === "IN_TRANSIT" && resolution.status === "PENDING" && resolution.kind === "LOSS" && <Can perm={PERMISSIONS.warehouse.transferApproveLoss}><Button size="sm" disabled={approve.isPending} onClick={() => setApproveOpen(true)}>Setujui</Button><Button size="sm" variant="outline" onClick={() => setRejectOpen(true)}>Tolak</Button></Can>}
     {transferStatus === "IN_TRANSIT" && resolution.status === "PENDING" && <Can perm={PERMISSIONS.warehouse.transferReceive}><Button size="sm" variant="outline" disabled={cancel.isPending} onClick={() => setCancelOpen(true)}>Batalkan</Button></Can>}
     <TransferDecisionDialog open={rejectOpen} title={`Tolak Kehilangan ${documentNumber} (${resolution.qty} unit)?`} confirmLabel="Tolak" summary={`${documentNumber} · ${itemName} · ${resolution.qty} unit`} requiresReason pending={reject.isPending} onOpenChange={setRejectOpen} onConfirm={(body) => reject.mutateAsync({ ...body, expected_version: version })} />
-    <ConfirmDialog open={approveOpen} title={`Setujui Kehilangan ${documentNumber} (${resolution.qty} unit)?`} description={`${itemName} · ${documentNumber} · ${resolution.qty} unit`} confirmLabel="Setujui" cancelLabel="Kembali" variant="destructive" isPending={approve.isPending} onOpenChange={setApproveOpen} onConfirm={async () => { await approve.mutateAsync({ expected_version: version }); }} />
+    <ConfirmDialog open={approveOpen} title={`Setujui Kehilangan ${documentNumber} (${resolution.qty} unit)?`} description={`${itemName} · ${documentNumber} · ${resolution.qty} unit`} confirmLabel="Setujui" variant="destructive" isPending={approve.isPending} onOpenChange={setApproveOpen} onConfirm={async () => { await approve.mutateAsync({ expected_version: version }); }} />
     <ConfirmDialog open={cancelOpen} title={`Batalkan Penyelesaian ${documentNumber} (${resolution.qty} unit)?`} description={`${itemName} · ${documentNumber} · ${resolution.qty} unit`} confirmLabel="Batalkan Penyelesaian" cancelLabel="Kembali" variant="destructive" isPending={cancel.isPending} onOpenChange={setCancelOpen} onConfirm={async () => { await cancel.mutateAsync({ expected_version: version }); }} />
   </div>;
 }

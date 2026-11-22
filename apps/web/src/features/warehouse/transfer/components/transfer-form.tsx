@@ -37,11 +37,23 @@ export function TransferForm({ transfer, sourceWarehouse }: Props) {
   const itemOptions = useTransferItemOptions(source ? { entity_type: entity, source_warehouse: source, search: itemSearch || undefined } : undefined);
   const [knownOptions, setKnownOptions] = useState(new Map<string, NonNullable<typeof itemOptions.data>[number]>());
   const rows = form.watch("items") ?? [];
-  useEffect(() => { if (itemOptions.data) setKnownOptions((current) => new Map([...current, ...itemOptions.data.map((option) => [option.slug, option] as const)])); }, [itemOptions.data]);
+  const selectedSlugsKey = rows.map((row) => row.item_slug).filter(Boolean).sort().join("\u0000");
+  useEffect(() => {
+    const selectedSlugs = new Set(selectedSlugsKey.split("\u0000").filter(Boolean));
+    setKnownOptions((current) => {
+      const next = new Map([...current].filter(([slug]) => selectedSlugs.has(slug)));
+      for (const option of itemOptions.data ?? []) if (selectedSlugs.has(option.slug)) next.set(option.slug, option);
+      for (const line of transfer?.items ?? []) {
+        const slug = line.item.slug;
+        if (selectedSlugs.has(slug) && !next.has(slug)) next.set(slug, { slug, code: line.item.code, name: line.item.name, good_qty: 0, reject_qty: 0 });
+      }
+      return next;
+    });
+  }, [itemOptions.data, selectedSlugsKey, transfer?.items]);
   const options = useMemo(() => {
-    const selected = (transfer?.items ?? []).map((line) => ({ slug: line.item.slug, code: line.item.code, name: line.item.name, good_qty: 0, reject_qty: 0 }));
-    return [...new Map([...selected, ...knownOptions.values()].map((option) => [option.slug, option])).values()];
-  }, [knownOptions, transfer?.items]);
+    const selected = [...knownOptions.values()];
+    return [...new Map([...selected, ...(itemOptions.data ?? [])].map((option) => [option.slug, option])).values()];
+  }, [itemOptions.data, knownOptions]);
 
   useEffect(() => {
     if (transfer) form.reset({ entity_type: transfer.entity_type, source_warehouse_slug: transfer.source_warehouse.slug, destination_warehouse_slug: transfer.destination_warehouse.slug, notes: transfer.notes ?? "", items: transfer.items?.map((line) => ({ item_slug: line.item.slug, stock_condition: line.stock_condition, qty: line.requested_qty })) ?? [] });

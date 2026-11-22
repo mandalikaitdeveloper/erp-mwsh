@@ -48,19 +48,35 @@ describe("useActionUpdateTransferPolicy", () => {
     expect(transferPolicyQuery().queryKey).toEqual(transferPolicyKey);
     expect(getPolicy).toHaveBeenCalledOnce();
 
-    updatePolicy.mockRejectedValueOnce(new ApiClientError(500, "Server down")).mockResolvedValueOnce(policy);
+    updatePolicy.mockRejectedValueOnce(new ApiClientError(500, "Server down")).mockRejectedValueOnce(new ApiClientError(500, "Server down")).mockResolvedValueOnce(policy);
     const mutation = renderHook(() => useActionUpdateTransferPolicy(), { wrapper: Wrapper });
     const body = { send_approval_enabled: false, receive_approval_enabled: true, reason: "SOP baru", expected_revision: 1 };
     await act(async () => { await expect(mutation.result.current.mutateAsync(body)).rejects.toThrow("Server down"); });
     const retryKey = updatePolicy.mock.calls[0]?.[0].idempotency_key;
     expect(store.get(errorAtom)).toMatchObject({ message: "Server down" });
     expect(invalidate).not.toHaveBeenCalled();
+    await act(async () => { await expect(mutation.result.current.mutateAsync(body)).rejects.toThrow("Server down"); });
+    expect(updatePolicy.mock.calls[1]?.[0].idempotency_key).toBe(retryKey);
     expect(invalidate).not.toHaveBeenCalled();
+    await act(async () => { await mutation.result.current.mutateAsync(body); });
+    expect(updatePolicy.mock.calls[1]?.[0]).toMatchObject({ reason: "SOP baru" });
+    expect(updatePolicy.mock.calls[1]?.[0].idempotency_key).toBe(retryKey);
+    expect(updatePolicy.mock.calls[2]?.[0].idempotency_key).toBe(retryKey);
+    expect(store.get(errorAtom)).toMatchObject({ message: "Server down" });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: transferPolicyKey, type: "all" });
+  });
+
+  it("replaces failed policy key when payload changes before success", async () => {
+    updatePolicy.mockRejectedValueOnce(new ApiClientError(500, "Server down")).mockResolvedValueOnce(policy);
+    const { store, Wrapper } = makeWrapper();
+    const mutation = renderHook(() => useActionUpdateTransferPolicy(), { wrapper: Wrapper });
+    const body = { send_approval_enabled: false, receive_approval_enabled: true, reason: "SOP baru", expected_revision: 1 };
+    await act(async () => { await expect(mutation.result.current.mutateAsync(body)).rejects.toThrow("Server down"); });
+    const retryKey = updatePolicy.mock.calls[0]?.[0].idempotency_key;
     await act(async () => { await mutation.result.current.mutateAsync({ ...body, reason: "SOP revisi" }); });
     expect(updatePolicy.mock.calls[1]?.[0]).toMatchObject({ reason: "SOP revisi" });
     expect(updatePolicy.mock.calls[1]?.[0].idempotency_key).not.toBe(retryKey);
-    expect(updatePolicy.mock.calls[1]?.[0].idempotency_key).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(updatePolicy.mock.calls[1]?.[0].idempotency_key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
     expect(store.get(errorAtom)).toMatchObject({ message: "Server down" });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: transferPolicyKey, type: "all" });
   });
 });

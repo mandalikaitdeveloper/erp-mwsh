@@ -7,6 +7,7 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import { PERMISSIONS } from "@/shared/permissions";
 import { TransferPrepare } from "@/features/warehouse/transfer/components/transfer-prepare";
 import { ApiClientError } from "@/lib/api";
+import { formatWib } from "@/lib/utils";
 
 const requestSend = vi.fn();
 const prepare = vi.fn();
@@ -51,6 +52,7 @@ describe("TransferPrepare", () => {
     renderPrepare(true);
     expect(screen.getByText(/Persetujuan ditolak: Jumlah perlu diperbaiki/)).toBeDefined();
     expect(screen.getByText(/Supervisor/)).toBeDefined();
+    expect(screen.getByRole("alert").textContent).toContain(formatWib("2026-01-01T00:00:00Z"));
     fireEvent.change(screen.getByRole("spinbutton", { name: "Jumlah disiapkan Barang A" }), { target: { value: "4" } });
     fireEvent.click(screen.getByRole("button", { name: "Simpan Persiapan" }));
     await waitFor(() => expect(prepare).toHaveBeenCalledWith({ expected_version: 4, items: [{ line_id: "00000000-0000-4000-8000-000000000001", prepared_qty: 4 }] }));

@@ -9,10 +9,10 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe("transfer decision dialogs", () => {
   it("shows non-reason API details in root alert when dialog has no reason field", async () => {
-    const confirm = vi.fn().mockRejectedValue(new ApiClientError(422, "Invalid", { details: [{ path: ["items", 0], message: "Jumlah ditolak server" }] }));
+    const confirm = vi.fn().mockRejectedValue(new ApiClientError(422, "Invalid", { details: [{ path: ["items", 0], message: "Jumlah ditolak server" }, { path: ["expected_version"], message: "Versi berubah" }] }));
     render(<TransferDecisionDialog open title="Kirim TRF-1?" confirmLabel="Kirim" onOpenChange={vi.fn()} onConfirm={confirm} />);
     fireEvent.click(screen.getByRole("button", { name: "Kirim" }));
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Jumlah ditolak server"));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Jumlah ditolak server · Versi berubah"));
   });
 
   it("requires reason before confirming reject or cancel", async () => {

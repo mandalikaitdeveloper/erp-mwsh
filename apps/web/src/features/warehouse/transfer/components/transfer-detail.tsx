@@ -41,8 +41,6 @@ function stockShortLines(body: unknown): string[] {
 
 export function TransferDetail({ slug }: TransferDetailProps) {
   const [dialog, setDialog] = useState<"reject" | "cancel" | "send" | null>(null);
-  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
-  const [cancelReasonOpen, setCancelReasonOpen] = useState(false);
   const [resolution, setResolution] = useState<{ lineId: string; maximum: number } | null>(null);
   const [insufficientStockMessage, setInsufficientStockMessage] = useState<string | null>(null);
   const [insufficientStockLines, setInsufficientStockLines] = useState<string[]>([]);
@@ -56,7 +54,7 @@ export function TransferDetail({ slug }: TransferDetailProps) {
   const approve = useActionTransferApproveSend(slug);
   const reject = useActionTransferRejectSend(slug, dialog === "reject");
   const send = useActionTransferSend(slug, dialog === "send");
-  const cancel = useActionTransferCancel(slug, cancelReasonOpen);
+  const cancel = useActionTransferCancel(slug, dialog === "cancel");
   const resolveDifference = useActionTransferResolveDifference(slug, resolution !== null);
   if (transferQuery.isPending) return <div aria-label="Memuat transfer" className="space-y-3"><Skeleton className="h-10 w-1/2" /><Skeleton className="h-64 w-full" /></div>;
   if (transferQuery.isError || !transfer) return <Alert variant="destructive"><AlertDescription>Gagal memuat transfer. <Button variant="outline" onClick={() => void transferQuery.refetch()}>Coba lagi</Button></AlertDescription></Alert>;
@@ -74,7 +72,6 @@ export function TransferDetail({ slug }: TransferDetailProps) {
     if (kind === "reject") await reject.mutateAsync({ ...body, expected_version: transfer.version });
     else await cancel.mutateAsync({ ...body, expected_version: transfer.version });
     setDialog(null);
-    setCancelReasonOpen(false);
   };
   const canPrintPackingList = (transfer.status !== "DRAFT" && transfer.status !== "CANCELLED") || (transfer.status === "CANCELLED" && transfer.timeline?.some((event) => event.action === "SUBMIT") === true);
   const canPrintDeliveryNote = transfer.status === "IN_TRANSIT" || transfer.status === "COMPLETED";
@@ -90,13 +87,12 @@ export function TransferDetail({ slug }: TransferDetailProps) {
       {transfer.status === "PENDING_SEND_APPROVAL" && <Can perm={PERMISSIONS.warehouse.transferApproveSend}><Button disabled={approve.isPending} onClick={() => void approve.mutateAsync({ expected_version: transfer.version }).catch(() => undefined)}>Setujui</Button><Button variant="outline" onClick={() => setDialog("reject")}>Tolak</Button></Can>}
       {transfer.status === "READY_TO_SEND" && <Can perm={PERMISSIONS.warehouse.transferSend}><Button onClick={() => { setInsufficientStockMessage(null); setInsufficientStockLines([]); setDialog("send"); }}>Kirim</Button></Can>}
       {transfer.status === "IN_TRANSIT" && <Can perm={PERMISSIONS.warehouse.transferReceive}><Button asChild><Link to="/warehouse/transfer/$slug/receive" params={{ slug }}>Catat Penerimaan</Link></Button></Can>}
-      {["DRAFT", "PACKING_LIST", "PREPARED", "PENDING_SEND_APPROVAL", "READY_TO_SEND"].includes(transfer.status) && <Can perm={PERMISSIONS.warehouse.transferWrite}><Button variant="outline" onClick={() => setCancelConfirmOpen(true)}>Batalkan</Button></Can>}</div></div>
+      {["DRAFT", "PACKING_LIST", "PREPARED", "PENDING_SEND_APPROVAL", "READY_TO_SEND"].includes(transfer.status) && <Can perm={PERMISSIONS.warehouse.transferWrite}><Button variant="outline" onClick={() => setDialog("cancel")}>Batalkan</Button></Can>}</div></div>
     <Card><CardHeader><h2 className="font-bold">Informasi Transfer</h2></CardHeader><CardContent className="grid gap-3 text-sm md:grid-cols-3"><p>Gudang asal: {transfer.source_warehouse.name}</p><p>Gudang tujuan: {transfer.destination_warehouse.name}</p><p>Jenis: {transferEntityLabels[transfer.entity_type]}</p><p>Dibuat oleh: {transfer.created_by}</p><p>Tanggal: {formatWib(transfer.created_at)}</p><p>Dikirim: {transfer.sent_by?.name ?? "—"}</p></CardContent></Card>
     {insufficientStockMessage && <Alert variant="destructive"><AlertDescription><p>{insufficientStockMessage}</p>{insufficientStockLines.length > 0 && <ul className="list-disc pl-5">{insufficientStockLines.map((line) => <li key={line}>{line}</li>)}</ul>}</AlertDescription></Alert>}
     <TransferDetailSections transfer={transfer} onResolve={(lineId, maximum) => setResolution({ lineId, maximum })} onPrintReceipt={(receiptId) => void runPrint("RECEIPT_PROOF", receiptId)} />
     {dialog === "send" && <ConfirmDialog open title={`Kirim ${transfer.document_number} (${transfer.summary.total_prepared} barang)?`} description={`Kirim ${transfer.summary.total_prepared} barang dari ${transfer.document_number}?`} confirmLabel="Kirim" isPending={send.isPending} onOpenChange={(open) => !open && setDialog(null)} onConfirm={async () => { try { await send.mutateAsync({ expected_version: transfer.version }); setDialog(null); } catch (error) { if (error instanceof ApiClientError && apiErrorCode(error) === "STOCK_INSUFFICIENT") { setInsufficientStockMessage(error.message); setInsufficientStockLines(stockShortLines(error.body)); setDialog(null); return; } throw error; } }} />}
-    <ConfirmDialog open={cancelConfirmOpen} title={`Batalkan Transfer Stok ${transfer.document_number}?`} description={`${transfer.document_number} · ${transfer.status === "DRAFT" || transfer.status === "PACKING_LIST" ? transfer.summary.total_requested : transfer.summary.total_prepared} barang`} confirmLabel="Batalkan Transfer Stok" cancelLabel="Kembali" variant="destructive" isPending={cancel.isPending} onOpenChange={setCancelConfirmOpen} onConfirm={() => { setCancelConfirmOpen(false); setCancelReasonOpen(true); }} />
-    <TransferDecisionDialog open={dialog === "reject" || cancelReasonOpen} title={dialog === "reject" ? `Tolak Transfer Stok ${transfer.document_number}?` : `Batalkan Transfer Stok ${transfer.document_number}?`} requiresReason confirmLabel={dialog === "reject" ? "Tolak" : "Batalkan Transfer Stok"} cancelLabel={dialog === "reject" ? "Batal" : "Kembali"} destructive={cancelReasonOpen} summary={`${transfer.document_number} · ${transfer.status === "DRAFT" || transfer.status === "PACKING_LIST" ? transfer.summary.total_requested : transfer.summary.total_prepared} barang`} pending={reject.isPending || cancel.isPending} onOpenChange={(open) => { if (!open) { setDialog(null); setCancelReasonOpen(false); } }} onConfirm={(body) => decide(dialog === "reject" ? "reject" : "cancel", body)} />
+    <TransferDecisionDialog open={dialog === "reject" || dialog === "cancel"} title={dialog === "reject" ? `Tolak Transfer Stok ${transfer.document_number}?` : `Batalkan Transfer Stok ${transfer.document_number}?`} requiresReason confirmLabel={dialog === "reject" ? "Tolak" : "Batalkan Transfer Stok"} cancelLabel={dialog === "reject" ? "Batal" : "Kembali"} destructive={dialog === "cancel"} summary={`${transfer.document_number} · ${transfer.status === "DRAFT" || transfer.status === "PACKING_LIST" ? transfer.summary.total_requested : transfer.summary.total_prepared} barang`} pending={reject.isPending || cancel.isPending} onOpenChange={(open) => { if (!open) setDialog(null); }} onConfirm={(body) => decide(dialog === "reject" ? "reject" : "cancel", body)} />
     {resolution && <TransferResolutionDialog open lineId={resolution.lineId} itemName={transfer.items?.find((item) => item.id === resolution.lineId)?.item.name ?? "Barang"} entityType={transfer.entity_type} maximum={resolution.maximum} pending={resolveDifference.isPending} onOpenChange={(open) => !open && setResolution(null)} onSave={(body) => resolveDifference.mutateAsync({ ...body, expected_version: transfer.version })} />}
   </div>;
 }

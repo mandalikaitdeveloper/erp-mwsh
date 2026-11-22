@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, type UseFormSetError } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { RequestStockTransferActionSchema } from "@erp/shared/warehouse/transfer/transfer.schema";
@@ -41,10 +41,11 @@ export function TransferDecisionDialog({ open, title, requiresReason = false, pe
       onOpenChange(false);
     } catch (error) {
       const unmappedMessages: string[] = [];
-      const mapped = handleApiFormError(error, form.setError, {
-        mapPath: (path) => requiresReason && (path === "reason" || (Array.isArray(path) && path.length === 1 && path[0] === "reason")) ? "reason" : "root.server" as never,
-        onUnmappedIssue: (message) => unmappedMessages.push(message),
-      });
+      const routeError: UseFormSetError<DecisionFormValues> = (name, fieldError, options) => {
+        if (requiresReason && name === "reason") form.setError("reason", fieldError, options);
+        else if (fieldError.message) unmappedMessages.push(fieldError.message);
+      };
+      const mapped = handleApiFormError(error, routeError, { onUnmappedIssue: (message) => unmappedMessages.push(message) });
       if (unmappedMessages.length > 0) form.setError("root.server", { message: unmappedMessages.join(" · ") });
       if (!mapped) form.setError("root.server", { message: error instanceof Error ? error.message : "Gagal menyimpan keputusan" });
     }

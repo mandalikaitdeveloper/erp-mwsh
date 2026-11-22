@@ -15,14 +15,27 @@ const mocks = vi.hoisted(() => ({
     { slug: "wh-a", name: "Gudang A", type: ["RAW_MATERIAL"] },
     { slug: "wh-b", name: "Gudang B", type: ["RAW_MATERIAL"] },
   ],
-  itemOptions: [{ slug: "item-a", code: "RM-1", name: "Barang A", good_qty: 5, reject_qty: 0 }],
+  itemOptions: [
+    { slug: "item-a", code: "RM-1", name: "Barang A", good_qty: 5, reject_qty: 0 },
+    { slug: "item-b", code: "RM-2", name: "Barang B", good_qty: 8, reject_qty: 1 },
+    { slug: "item-c", code: "RM-3", name: "Barang C", good_qty: 9, reject_qty: 0 },
+  ],
+  itemOptionResults: new Map<string, Array<{ slug: string; code: string; name: string; good_qty: number; reject_qty: number }>>(),
 }));
 const navigate = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
 vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
   useFormTransferCreate: () => ({ mutateAsync: mocks.create, isPending: mocks.pending }),
   useFormTransferEdit: () => ({ mutateAsync: mocks.edit, isPending: mocks.pending }),
-  useTransferItemOptions: () => ({ data: mocks.itemOptions }),
+  useTransferItemOptions: (query?: { search?: string }) => {
+    const search = query?.search?.toLowerCase();
+    if (!search) return { data: mocks.itemOptions };
+    const cached = mocks.itemOptionResults.get(search);
+    if (cached) return { data: cached };
+    const results = mocks.itemOptions.filter((item) => `${item.code} ${item.name}`.toLowerCase().includes(search));
+    mocks.itemOptionResults.set(search, results);
+    return { data: results };
+  },
   useTransferWarehouses: () => ({ data: mocks.warehouses }),
   useActionTransferSubmit: () => ({ mutateAsync: mocks.submit, isPending: mocks.pending }),
   useActionTransferSubmitCreated: () => ({ mutateAsync: mocks.submitCreated, isPending: mocks.pending }),
@@ -50,6 +63,18 @@ async function fillValidTransfer(qty = "1") {
 }
 
 describe("TransferForm", () => {
+  it("filters server results and keeps selected item label during search", async () => {
+    renderForm(true);
+    fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Barang" }));
+    fireEvent.click(await screen.findByRole("option", { name: /RM-1 Barang A/ }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Barang" }));
+    fireEvent.change(screen.getByPlaceholderText("Search..."), { target: { value: "RM-2" } });
+    expect(await screen.findByRole("option", { name: /RM-2 Barang B/ })).toBeDefined();
+    expect(screen.queryByRole("option", { name: /RM-3 Barang C/ })).toBeNull();
+    expect(document.querySelector<HTMLButtonElement>('[id="items.0.item_slug"]')?.textContent).toContain("RM-1 Barang A");
+  });
+
   it("hides write actions without transfer permission", () => {
     renderForm(false);
     expect(screen.queryByRole("button", { name: "Simpan Draft" })).toBeNull();
