@@ -246,12 +246,16 @@ export const list = async (
 
 // ─── QC warehouse options ────────────────────────────────────────────────────
 // The select of the Tandai Tiba dialog (receipt-flow BR17, AC22). It reads the Warehouse master without a Warehouse key,
-// so it returns slug and name of active QC_INCOMING rows only. The route guards are the access check; a handful of rows.
+// so it returns slug and name of active QC_INCOMING rows only. The route guards are the access check.
+// The list feeds one select, so a hard cap bounds the read and there is no paging.
+const QC_WAREHOUSE_OPTION_LIMIT = 100;
+
 export const listQcWarehouses = (): Promise<ResponsePurchaseTrackingQcWarehouseListDTO> =>
     prisma.warehouse.findMany({
         where: { stock_role: "QC_INCOMING", deleted_at: null },
         select: { slug: true, name: true },
         orderBy: [{ name: "asc" }, { id: "asc" }],
+        take: QC_WAREHOUSE_OPTION_LIMIT,
     });
 
 // ─── Detail ──────────────────────────────────────────────────────────────────

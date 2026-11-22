@@ -84,6 +84,27 @@ describe("GET /qc-warehouses: 200 (AC22)", () => {
         for (const option of data) expect(Object.keys(option).sort()).toEqual(["name", "slug"]);
     });
 
+    test("caps the list at 100 rows, sorted by name", async () => {
+        const names = Array.from({ length: 101 }, (_, index) => `${PREFIX}${String(index).padStart(3, "0")}`);
+        await prisma.warehouse.createMany({
+            data: names.map((name) => ({
+                slug: name,
+                name,
+                type: ["RAW_MATERIAL" as const],
+                stock_role: "QC_INCOMING" as const,
+                updated_by: "qc-warehouses-fixture@test.local",
+            })),
+        });
+
+        const response = await get(tokens.both);
+
+        expect(response.status).toBe(200);
+        const data = ResponsePurchaseTrackingQcWarehouseListSchema.parse((await response.json() as { data: unknown }).data);
+        expect(data).toHaveLength(100);
+        const mine = data.map((option) => option.name).filter((name) => name.startsWith(PREFIX));
+        expect(mine).toEqual([...mine].sort());
+    });
+
     test("answers an empty array when no QC Warehouse is active", async () => {
         await seed("Dihapus", { deleted: true });
 
