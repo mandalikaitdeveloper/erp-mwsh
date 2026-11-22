@@ -4,7 +4,7 @@ Skill: backend-security-review
 Scope: apps/api (lib/stock-ledger.ts, lib/stock-document-number.ts, modules/application/warehouse/stock-opname/{plan,count,decision,tolerance}, warehouse.service.ts slug, warehouse.route.ts mounts, removal of the FG and RM stock import in inventory/{fg,rm}/stock, config/queue.ts, worker.ts), commits 41af51b6b..be16b78d5 on contract SHA a8445ff8f
 Findings: no high finding. Three medium (M1–M3) and seven low (L1–L7); all have a disposition: fixed (M1–M3, L1–L6, L7b) or rejected (L7a).
 Remediation: M1–M3, L1–L6, and L7(b) are fixed test-first, one commit per finding or small group (SHAs under each finding). L7(a) is rejected by the orchestrator. Dispositions of the orchestrator: 2026-11-22.
-Re-review: on head `2140cda60` (the last code fix commit of CODE review r1), run from the repo root. `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` → 0 error, 1 existing warn (R007 in forecast settings), arch 33 pass, tsc clean. `bun run --cwd apps/api test src/test/warehouse/ src/test/lib/ src/test/inventory/ src/test/purchase/receipt/ src/test/qc/handover/` → 1775 pass, 0 fail. `bun run check:parity` → 0 error, 0 warn. The r1 fixes: tolerance update under a Warehouse row lock (S2 F1), approver check before the approve replay (S2 F2, S14), count CSV `item_id` identity (S2 F3), in-memory item sort (S2 F4). Not run by the worker: `check:security`, `check-parity --strict`, the full test suite. Integrated scan on feature/stock-opname-gudang `d2ae0b4b8` (after merging origin/main `339a1e2ed`): `bun run check:security -- --base 339a1e2edfdd5e344bf890c84bc8a5fbfb054b9d --head HEAD` → `security-quality: PASS (145 changed files, 2 security scope(s))`; backend-verify 11/11 (API 6936 pass), web check, test:logic 3534 pass, test:ui 2467 pass, build ok.
+Re-review: on head `2140cda60` (the last code fix commit of CODE review r1), run from the repo root. `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` → 0 error, 1 existing warn (R007 in forecast settings), arch 33 pass, tsc clean. `bun run --cwd apps/api test src/test/warehouse/ src/test/lib/ src/test/inventory/ src/test/purchase/receipt/ src/test/qc/handover/` → 1775 pass, 0 fail. `bun run check:parity` → 0 error, 0 warn. The r1 fixes: tolerance update under a Warehouse row lock (S2 F1), approver check before the approve replay (S2 F2, S14), count CSV `item_id` identity (S2 F3), in-memory item sort (S2 F4). Not run by the worker: `check:security`, `check-parity --strict`, the full test suite. Integrated scan on feature/stock-opname-gudang `d2ae0b4b8` (after merging origin/main `339a1e2ed`): `bun run check:security -- --base 339a1e2edfdd5e344bf890c84bc8a5fbfb054b9d --head HEAD` → `security-quality: PASS (145 changed files, 2 security scope(s))`; backend-verify 11/11 (API 6936 pass), web check, test:logic 3534 pass, test:ui 2467 pass, build ok. Revision 2026-11-23 on HEAD `9765cd139` (scope in the section "Revision 2026-11-23"): `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` → `security-quality: PASS (193 changed files, 2 security scope(s))`.
 Status: PASS
 
 Routes reviewed: 16 new routes under `/api/app/warehouse`: GET `/stock-opname`, GET `/stock-opname/pj-options`, POST `/stock-opname`, PUT `/stock-opname/:slug`, GET `/stock-opname/:slug`, GET `/stock-opname/:slug/items`, POST `/stock-opname/:slug/start`, PUT `/stock-opname/:slug/counts`, GET `/stock-opname/:slug/count-template`, POST `/stock-opname/:slug/counts/preview`, POST `/stock-opname/:slug/finish`, POST `/stock-opname/:slug/post`, POST `/stock-opname/:slug/approve`, POST `/stock-opname/:slug/return`, POST `/stock-opname/:slug/cancel`, PUT `/:slug/opname-tolerance`; plus the changed `GET /:slug` (additive field) and the removed `/api/app/inventory/{fg,rm}/stock/import/*` (10 routes now 404). Every new route has `requirePerm` or `requireAnyPerm` as its first middleware (BSEC001 pattern), `validate` before the handler, and a 401 and a 403 test with an `is_system: false` token.
@@ -109,3 +109,65 @@ Disposition: (a) rejected by the orchestrator: the preview is a dry run and writ
 | POST `/:slug/return` | ok (strict body, note required) | ok (409 on a repeat) | ok (403; PJ never returns) | ok (404) | n/a | ok (409) | n/a |
 | POST `/:slug/cancel` | ok (strict body, reason required) | ok (409 on a repeat) | ok (403 by status rule) | ok (404) | n/a | ok (409) | n/a |
 | PUT `/:slug/opname-tolerance` | ok (strict body, 0–100, two decimals) | ok (same value) | ok (403 without the key) | ok (404) | ok (422 outside range) | n/a | n/a |
+
+## Revision 2026-11-23
+
+Skill: backend-security-review (solo run: the be owner). Fixes: none in this launch.
+
+### Scope
+
+The backend code added after the integrated scan of `d2ae0b4b8` (the file diff from `3097099f5~1` to `9765cd139`, limited to this list):
+
+- `apps/api/src/lib/stock-ledger.ts`: the freeze guard joins `warehouses` and names the Warehouse in the 409 message (QA5, `6af33e4a2`).
+- `apps/api/src/lib/stock-document-number.ts` and `modules/application/warehouse/transfer/transfer.service.ts`: the transfer uses the shared allocator with an optional `month` key (`bb732cd67`).
+- `packages/shared/src/rbac/warehouse-access.ts`, `permission-dependencies.ts`, `modules/application/rbac/{role,permission}`: the list `WAREHOUSE_ACCESS_REQUIRED_KEYS` and the opname and transfer prerequisites (`6629db357`).
+- The list `accuracy_pct` contract change (`053534889`: `stock-opname.shared.ts`, `plan.service.ts`, shared schema) and the T22 removal of the FG and RM import schemas.
+- BR17: `permission-dependencies.ts` and `purchase-capabilities.ts` (no `warehouse:read` for the PO write keys, `a255b0c3b`), `tracking.schema.ts`, and `purchase/tracking/{route,controller,service}` with `GET /qc-warehouses` capped at 100 rows (`454c18e1a`, `59c9febce`).
+
+Routes reviewed: 1 new route, `GET /api/app/purchase/tracking/qc-warehouses`. The list `GET /api/app/warehouse/stock-opname` changed its response only. The 16 opname routes keep the findings of the first review.
+
+### Findings
+
+No high finding. No medium finding. Three low points; none needs a fix before the merge. Each has a proposed fix for the coordinator to accept or reject.
+
+**R1 — The lookup lists every active QC_INCOMING Warehouse, not only the Warehouses in the actor's Warehouse scope (S05, API1).** Low, by design (BR17, AC22).
+`tracking.service.ts` `listQcWarehouses` reads `stock_role = QC_INCOMING` and `deleted_at IS NULL` and selects `slug` and `name`. An actor with only `warehouse:read:<slug>` keys sees the names of other QC Warehouses. The caller needs `purchase:tracking:write` and `qc:incoming:create`, and the arrival write (`resolveArrivalQcWarehouse`) has never checked the Warehouse scope. The response holds no stock, no id, no type. Proposed fix: none. Record the design in `docs/modules/purchase/receipt-flow` if it is not there. The `IN_TRANSIT` system Warehouse is not listed (`stock_role` filter; test `ensureSystemWarehouse`).
+
+**R2 — The lookup does not filter `type` for RAW_MATERIAL (S12 class, functional).** Low.
+`resolveArrivalQcWarehouse` refuses a QC_INCOMING Warehouse without the type `RAW_MATERIAL` (422 `WAREHOUSE_STOCK_ROLE_INVALID`). The lookup offers such a row, so a user can pick an option the arrival refuses. The server stays safe. Proposed fix: add `type: { has: "RAW_MATERIAL" }` to the `where` and one test row.
+
+**R3 — `nextStockDocumentNumber(prefix, client, month?)` does not check the format of `month` (D13).** Low.
+The one caller (`transfer.service.ts` `serverPeriod().key`) computes it from the clock. The value is a bound parameter, so there is no injection. A future caller could create a sequence row with any text. Proposed fix: refuse a `month` that does not match `^\d{6}$` with an `Error` in the function, and add one test.
+
+Note without a fix. The server does not enforce the `warehouse:read` prerequisite of the opname and transfer keys when a Role saves (`role.service.ts` checks only the BR17 master rule). The prerequisite lives in the Role editor and in `warehouseScopeOf`. A Role with `warehouse:opname:write` and no Warehouse key reaches the route guard, then gets an empty scope: 404 for every read and write (AB4 tests). No data leaks. This was the state at the first review (A01 line).
+
+### What the review checked
+
+1. **`requirePerm` on the new route.** `.get("/qc-warehouses", requirePerm(trackingWrite), requirePerm(incomingCreate), handler)` is the first middleware (BSEC001). The static path is registered before `/:poSlug`, so the param route cannot catch it. `tracking.qc-warehouses.test.ts` has 401 (no token), 403 (only `qc:incoming:create`; no key), 403 (only `purchase:tracking:write`, AC23), and 200 with both keys and no Warehouse key (AC22). The 403 tokens use `is_system: false`.
+2. **The data the lookup returns.** A bare array of `{ slug, name }`, parsed with `ResponsePurchaseTrackingQcWarehouseListSchema` in the test, key set asserted equal to `["name", "slug"]`. Soft-deleted, STANDARD, and `IN_TRANSIT` rows are not returned. `take: 100` with `orderBy name, id` bounds the read (D10, S22), and a test inserts 101 rows.
+3. **No purchase or QC write lost a scope check.** The diff touches no write handler of `purchase/tracking`, `purchase/po`, or `qc/incoming`. The arrival still runs `createArrivalIncoming` → `resolveArrivalQcWarehouse` under the Warehouse share lock (active, `QC_INCOMING`, `RAW_MATERIAL`). The route keys of the arrival POST are unchanged. The PO write ignores a sent `destination_warehouse_slug` (receipt flow BR7), so the PO draft needs no Warehouse read.
+4. **PO draft keys without `warehouse:read` read no Warehouse data beyond the lookup.** `rg` over `purchase/po` finds no `prisma.warehouse` read except the include of `{ slug, name }` for the stored destination and the receipt Warehouse in the PO detail (`po.service.ts:117,147`). Both exist before this change and sit behind the PO read keys. No `/api/app/warehouse` route accepts a PO key: `requirePerm(warehouse:read)` or its scoped form guards them. Dropping the prerequisite changes the Role editor only. No backend code reads `PERMISSION_PREREQUISITES`.
+5. **Freeze guard (QA5).** The SQL is a tagged template; the opname id and the location ids are bound; `ownOpnameId` is bound too. The join adds the Warehouse name to the 409 text. The writer already names that Warehouse in its own request, so the text adds no new data. The call sites and the lock order are unchanged (M1 evidence stays valid). `stock-ledger.opname-freeze.test.ts` and `transfer-freeze.test.ts` cover the message.
+6. **List `accuracy_pct`.** One grouped tagged query per page, ids bound as `uuid[]`, no `await` in a loop (D09). `isSummaryHidden` gives no entry for PLANNED, COUNTING round 1, and CANCELLED before the first finish, so the list does not open the blind count (BR10, AC40). Tests: `plan.service.test.ts` (hidden and visible rows), `stock-opname.routes.test.ts`, `stock-opname.schema.test.ts`.
+7. **T22.** No import schema or route of the FG and RM stock import remains in `apps/api/src`. The 10 routes still answer 404 (AC35 tests).
+8. **Transfer integration.** The allocator keeps one statement and a unique `document_number`; the `month` key follows the Jakarta month for `TRF` only (`bb732cd67`; test `stock-document-number.test.ts`). Point R3 applies.
+
+### Coverage lines that changed (owasp.md)
+
+- Idempotency: unchanged. The new route is a read. The stock writers keep their keys.
+- Race conditions: unchanged. M1 stays closed. The freeze guard has the same locks.
+- N+1: not found. The list accuracy is one query per page; the lookup is one query.
+- A01 Access control / API1 / API5: found none open. New route has two `requirePerm` keys with 401 and 403 tests. R1 is by design. The Warehouse scope of the opname routes is unchanged.
+- A06 Insecure design / API6: found the note on the server-side prerequisite (no data leak). R2 is a functional mismatch.
+- A08 Data integrity: found R3 (format of the allocator `month`).
+- API3 Object properties: not found. The lookup returns `slug` and `name`; the list returns `accuracy_pct` only for a visible result.
+- API4 Resource consumption: not found. Lookup cap 100; list accuracy is one grouped query per page.
+- All other lines (A02, A03, A04, A05, A07, A09, A10, API2, API7–API10): unchanged. No new dependency, env variable, outbound call, or log field.
+
+### Abuse-case walk (new route)
+
+| Endpoint | 1 tamper | 2 repeat | 3 low-priv | 4 other scope | 5 amount | 6 posted | 7 file/CSV |
+|---|---|---|---|---|---|---|---|
+| GET `/purchase/tracking/qc-warehouses` | n/a (no body, no query) | n/a (read) | ok (403 with one key only) | 🟡 R1 by design (names only) | n/a | n/a | n/a |
+
+Remediation: none in this launch. Dispositions of R1–R3: for the coordinator.
