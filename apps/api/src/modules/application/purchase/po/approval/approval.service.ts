@@ -2,13 +2,11 @@ import { prisma } from "../../../../../config/prisma.js";
 import { Prisma } from "@prisma/client";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderCorrectionDTO, RequestPurchaseOrderSubmitDTO } from "@erp/shared/purchase/approval/approval.schema";
-import { decisionRequestKey, findDecisionReplay, storeDecisionRequest, type DecisionRequestKey, type DecisionResult } from "./decision-request.shared.js";
+import { correctionRequestKey, decisionRequestKey, findDecisionReplay, storeDecisionRequest, type DecisionRequestKey, type DecisionResult } from "./decision-request.shared.js";
 import { ResponsePurchaseOrderApprovalPreviewSchema, type PurchaseOrderCorrectionInputDTO, type ResponsePurchaseOrderApprovalPreviewDTO } from "@erp/shared/purchase/approval/approval.schema";
 import { correctionValuesEqual, resolveCorrectionOutcome, toCorrectionDay, type CorrectionRowsSnapshot, type CorrectionTarget } from "@erp/shared/purchase/approval/correction-outcome";
 import type { RequestUser } from "../../../../../types/index.js";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
-import { canDecide, lockDecisionParties } from "../../../../../lib/rbac/approval-hierarchy.js";
-import { DIVISION_TREE, takeSharedLock } from "../../../../../lib/rbac/locks.js";
 import { stalePurchaseOrder, assertPurchaseOrderPermission, supplierFromLockedPo, derivePurchaseOrderSource, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, lockPurchaseOrder, lockPurchaseOrderItems, lockPurchaseDocumentSequence, formatPurchaseDocumentNumber, toNumber, toMoneyNumber, toUnitPriceNumber, createChargesAndPaymentTerms } from "../../internal/purchase-order.shared.js";
 import { resolveDetail, lockPublishResources, readCompletenessInput, woOpenQtyByItem, assertWorkOrderCommitment, type PublishLockState } from "../po.service.js";
 import { findMissingFields } from "./completeness.utils.js";
@@ -258,13 +256,6 @@ export const previewPurchaseOrderApproval = async (slug: string, actor: RequestU
             third_party_amount_idr: toMoneyNumber(totals.thirdPartyAmountIdr),
         });
     });
-const hierarchyRefused = () =>
-    new ForbiddenError("Posisi Anda tidak berwenang memutuskan PO ini", "PURCHASE_APPROVAL_HIERARCHY");
-// #110 BR1-BR5: call after the PO row lock and the SoD check. Locks both parties (N7) and refuses
-// a decision the Position hierarchy does not allow. A system approver passes BR1 (BR3), not SoD.
-async function assertDecisionHierarchy(tx: Prisma.TransactionClient, approverEmail: string, submitterEmail: string): Promise<void> {
-    if (!canDecide(await lockDecisionParties(tx, approverEmail, submitterEmail))) throw hierarchyRefused();
-}
 export const approvePurchaseOrder = async (
     slug: string,
     body: RequestPurchaseOrderApproveDTO,
@@ -272,8 +263,6 @@ export const approvePurchaseOrder = async (
     actorEmail: string,
 ): Promise<DecisionResult> =>
     prisma.$transaction(async (tx) => {
-        // N7: shared DIVISION_TREE first, so a Division move cannot change the tree under the decision.
-        await takeSharedLock(tx, DIVISION_TREE);
         const po = await lockPurchaseOrder(tx, slug);
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "approve");
         const key = decisionRequestKey(po.id, "approve", actor, { expected_version: body.expected_version, idempotency_key: body.idempotency_key });
@@ -290,7 +279,6 @@ export const approvePurchaseOrder = async (
         ) {
             throw new ForbiddenError("Pembuat atau pengaju PO tidak dapat menyetujui PO yang sama");
         }
-        await assertDecisionHierarchy(tx, actorEmail, approval.submitted_by);
         const items = await lockPurchaseOrderItems(tx, po.id);
         // The gate runs again at approve (BR6).
         await runPublishChecks(tx, po, items);
@@ -303,11 +291,14 @@ export const requestPurchaseOrderCorrection = async (
     body: RequestPurchaseOrderCorrectionDTO,
     actor: RequestUser,
     actorEmail: string,
-): Promise<ResponsePurchaseOrderDTO> => {
-    const resultSlug = await prisma.$transaction(async (tx) => {
-        await takeSharedLock(tx, DIVISION_TREE);
+): Promise<DecisionResult> =>
+    prisma.$transaction(async (tx) => {
         const po = await lockPurchaseOrder(tx, slug);
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "approve");
+        // S11: the replay check comes after the PO lock and the permission check, before any status rule.
+        const key = correctionRequestKey(po.id, actor, body);
+        const replay = await findDecisionReplay(tx, key);
+        if (replay) return { data: replay, replayed: true };
         if (po.status !== "PENDING_APPROVAL") throw new ValidationError("Hanya PO pending approval yang dapat dikoreksi");
         if (po.version !== body.expected_version) stalePurchaseOrder();
         const approval = await tx.purchaseApproval.findFirst({ where: { purchase_order_id: po.id, decision: "PENDING" }, orderBy: { submission_no: "desc" } });
@@ -319,17 +310,14 @@ export const requestPurchaseOrderCorrection = async (
         ) {
             throw new ForbiddenError("Pembuat atau pengaju PO tidak dapat meminta koreksi pada PO yang sama");
         }
-        await assertDecisionHierarchy(tx, actorEmail, approval.submitted_by);
         // Resolve anchors and snapshot previous values before any write so a rejected request changes nothing.
         const correctionRows = await buildCorrectionRows(tx, po.id, approval.id, body.corrections ?? []);
         await tx.purchaseApproval.update({ where: { id: approval.id }, data: { decision: "CORRECTION_REQUESTED", decided_by: actorEmail, decided_at: new Date(), reason: body.reason } });
         if (correctionRows.length > 0) await tx.purchaseApprovalCorrection.createMany({ data: correctionRows });
         await tx.purchaseOrder.update({ where: { id: po.id }, data: { status: "DRAFT", version: po.version + 1, updated_by: actorEmail } });
         await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "CORRECTION_REQUESTED", reason: body.reason, before: { status: "PENDING_APPROVAL", version: po.version }, after: { status: "DRAFT", version: po.version + 1 }, created_by: actorEmail } });
-        return po.slug;
+        return finishDecision(tx, po, key, actor);
     });
-    return resolveDetail(resultSlug, actor, false);
-};
 // Resubmit freezes what happened to each open correction; it never blocks the resubmit.
 async function freezeCorrectionOutcomes(tx: Prisma.TransactionClient, poId: string): Promise<void> {
     const open = await tx.purchaseApprovalCorrection.findMany({

@@ -14636,7 +14636,7 @@
                     "{{purchase_po_slug}}"
                   ]
                 },
-                "description": "Returns viewer_can_decide (boolean, detail only): true when the caller may approve or request a correction now (PENDING_APPROVAL, approve key, SoD, Position hierarchy; #110)."
+                "description": "Returns viewer_can_decide (boolean, detail only): true when the caller may approve or request a correction now (PENDING_APPROVAL, approve key of the PO category, not the creator or the submitter; receipt flow BR11)."
               },
               "response": []
             },
@@ -15947,7 +15947,7 @@
                     "approve"
                   ]
                 },
-                "description": "Requires purchase:po:<category>:approve. idempotency_key (UUID) is required; a retry with the same key and body replays the first result, a different body returns 409 IDEMPOTENCY_CONFLICT. The completeness gate runs again: 422 PO_INCOMPLETE with details.missing. 409 PURCHASE_ORDER_INVALID_STATUS when the PO is not PENDING_APPROVAL. 403 for the creator or submitter (SoD) and 403 PURCHASE_APPROVAL_HIERARCHY outside the Position hierarchy. 409 STALE_VERSION. 200 ORDERED PO with po_number.",
+                "description": "Requires purchase:po:<category>:approve. idempotency_key (UUID) is required; a retry with the same key and body replays the first result, a different body returns 409 IDEMPOTENCY_CONFLICT. The completeness gate runs again: 422 PO_INCOMPLETE with details.missing. 409 PURCHASE_ORDER_INVALID_STATUS when the PO is not PENDING_APPROVAL. 403 for the creator or submitter (SoD), a system account included; no rank or division check (receipt flow BR11). 409 STALE_VERSION. 200 ORDERED PO with po_number.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"expected_version\": 2,\n  \"idempotency_key\": \"{{$guid}}\"\n}",
@@ -16040,10 +16040,10 @@
                     "request-correction"
                   ]
                 },
-                "description": "Requires purchase:po:<category>:approve. 200 PO back to DRAFT. 403 for the creator or submitter (SoD). Position hierarchy (#110): the approver must rank higher than the submitter and sit in the submitter's Division or an ancestor, or hold a cross-division Position; a system account passes the hierarchy but not SoD. 403 PURCHASE_APPROVAL_HIERARCHY otherwise. 409 STALE_VERSION.",
+                "description": "Requires purchase:po:<category>:approve. idempotency_key (UUID) is required; a retry with the same key and body replays the first result (200, no second change row or activity log), a different body returns 409 IDEMPOTENCY_CONFLICT; the key is scoped per PO and actor. 200 PO back to DRAFT. 403 for the creator or submitter (SoD), a system account included; any other holder of the approve key of the category may request the correction (receipt flow BR11). 409 STALE_VERSION.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"expected_version\": 2,\n  \"reason\": \"Perlu revisi\",\n  \"corrections\": []\n}",
+                  "raw": "{\n  \"expected_version\": 2,\n  \"reason\": \"Perlu revisi\",\n  \"idempotency_key\": \"{{$guid}}\",\n  \"corrections\": []\n}",
                   "options": {
                     "raw": {
                       "language": "json"

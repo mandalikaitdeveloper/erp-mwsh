@@ -267,6 +267,14 @@ describe("purchasePoService", () => {
         );
     });
 
+    test("requestPurchaseOrderCorrection() POSTs the body with idempotency_key to /purchase/po/:slug/request-correction", async () => {
+        apiFetchMock.mockResolvedValue(po() as never);
+        await poService.requestPurchaseOrderCorrection("po-a", { expected_version: 2, reason: "Cek harga", idempotency_key: KEY });
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/purchase/po/po-a/request-correction", { method: "POST", json: { expected_version: 2, reason: "Cek harga", idempotency_key: KEY } }],
+        ]);
+    });
+
     test("amendPurchaseOrder() PATCHes /purchase/po/:slug/amend", async () => {
         apiFetchMock.mockResolvedValue(po() as never);
         await poService.amendPurchaseOrder("po-a", {

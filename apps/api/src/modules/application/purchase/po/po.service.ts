@@ -15,7 +15,6 @@ import type { PaginatedResponse, RequestUser } from "../../../../types/index.js"
 import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { arrivalRoomQty, loadSupplierCoverage, loadSupplierCoverageForItems, summarizeSupplierCoverage, toItemQuantities, type SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
-import { canDecide, eligibleSubmitterEmails, lockDecisionParties } from "../../../../lib/rbac/approval-hierarchy.js";
 import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, type LockedWorkOrderRow, lockPurchaseOrder, lockWorkOrders, lockAllocatedWorkOrders, lockPurchaseOrderItems, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms, assertChargeChoices, resolveChargeChoices, type ChargeChoices } from "../internal/purchase-order.shared.js";
 import { type PurchaseOrderItemPayload, type ReceiptItemPayload, type ReceiptSummaryPayload, type PurchaseOrderDetailPayload, mapPurchaseOrderDetail, mapPurchaseOrderListRow, publishedWithoutApproval, hasSkippedPurchaseOrderTimeline, mapPurchaseOrderTimeline, mapAmendChoiceChanges } from "../internal/purchase-order.mapper.shared.js";
 import { findMissingFields } from "./approval/completeness.utils.js";
@@ -331,14 +330,13 @@ export async function resolveDetail(
         completeness_missing: completenessMissing,
         amend_choice_changes: mapAmendChoiceChanges(po.changes),
     };
-    return { ...mapPurchaseOrderDetail(payload), viewer_can_decide: await viewerCanDecide(po, actor, db) };
+    return { ...mapPurchaseOrderDetail(payload), viewer_can_decide: viewerCanDecide(po, actor) };
 }
-// #110 AC10 (N9): display flag only, from unlocked reads; the decision endpoints stay the authority.
-async function viewerCanDecide(
+// F1 (BR11) display flag only, from unlocked reads; the decision endpoints stay the authority.
+function viewerCanDecide(
     po: { status: string; created_by: string; supplier: Parameters<typeof assertPurchaseOrderPermission>[1]; approvals: Array<{ decision: string; submitted_by: string; submission_no: number }> },
     actor: RequestUser,
-    db: Prisma.TransactionClient,
-): Promise<boolean> {
+): boolean {
     if (po.status !== "PENDING_APPROVAL") return false;
     try {
         assertPurchaseOrderPermission(actor, po.supplier, "approve");
@@ -349,8 +347,7 @@ async function viewerCanDecide(
     if (!pending) return false;
     const me = actor.email.trim().toLowerCase();
     if (pending.submitted_by.trim().toLowerCase() === me || po.created_by.trim().toLowerCase() === me) return false;
-    // canDecide reads the system bypass from the approver's Position in the database (BR5).
-    return canDecide(await lockDecisionParties(db, actor.email, pending.submitted_by, { lock: false }));
+    return true;
 }
 export const detail = async (slug: string, actor: RequestUser): Promise<ResponsePurchaseOrderDTO> =>
     resolveDetail(slug, actor);
@@ -758,14 +755,10 @@ export const listApprovals = async (
     const search = query.search?.trim();
     const categoryWhere = supplierCategoryWhere(categories);
     const actorEmail = actor.email;
-    // #110 AC9 (N8): only PO whose pending submitter the actor may decide; resolved once per request.
-    // The system bypass comes from the Position in the database, not the token claim (BR5).
-    const eligible = await eligibleSubmitterEmails(actorEmail);
-    if (!eligible.all && eligible.emails.size === 0) return empty();
+    // F1 (BR11): every pending PO of the approvable categories, except the viewer's own (SoD).
     const where: Prisma.PurchaseOrderWhereInput = {
         status: "PENDING_APPROVAL",
         supplier: { is: categoryWhere },
-        ...(eligible.all ? {} : { approvals: { some: { decision: "PENDING", submitted_by: { in: [...eligible.emails], mode: "insensitive" } } } }),
         NOT: [
             { created_by: { equals: actorEmail, mode: "insensitive" } },
             {

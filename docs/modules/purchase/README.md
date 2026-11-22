@@ -12,6 +12,8 @@ only the approval hierarchy. The legacy files get one cross-link line, no new co
 
 ## Purpose
 
+> Replaced on 2026-11-22: the Position hierarchy below no longer applies. [Receipt flow BR11](receipt-flow/README.md#business-rules) decides: any holder of `purchase:po:<category>:approve` except the creator and the submitter ([plan 2026-11-22-po-approval-general](../../plans/2026-11-22-po-approval-general.md)). The text below is the #110 history.
+
 A Purchase Order in `PENDING_APPROVAL` today can be decided by any account with
 `purchase:po:<category>:approve` that did not create or submit it. The organization needs the
 decision to follow the Position hierarchy: a higher Position in the same Division line, or a
@@ -63,15 +65,17 @@ Out of scope:
 
 | ID | Rule | Enforced in | Status |
 |---|---|---|---|
-| BR1 | Approver X may decide a PO submitted by Y only when the rank of X's Position is smaller than the rank of Y's Position (rank 1 = highest), and X's Position is cross-division or X's Division is Y's Division or an ancestor of it. | service (approve, request correction, inbox, detail flag) | implemented |
+| BR1 | Approver X may decide a PO submitted by Y only when the rank of X's Position is smaller than the rank of Y's Position (rank 1 = highest), and X's Position is cross-division or X's Division is Y's Division or an ancestor of it. | service (approve, request correction, inbox, detail flag) | replaced 2026-11-22 by [receipt flow BR11](receipt-flow/README.md#business-rules): no rank or division check; the approve key of the category and SoD decide |
 | BR2 | X is not the creator and not the submitter of the PO (existing SoD). This holds for system accounts too. | service | implemented |
-| BR3 | A system account (`Position.is_system`) skips BR1. | service | implemented |
-| BR4 | Y is the submitter of the latest `PENDING` approval. When Y has no account, no Role, or a Position without a rank, only a system account can decide. | service | implemented |
-| BR5 | X's Position, rank, and Division are read from the database inside the decision transaction, never from token claims. After the PO row lock, the transaction takes `FOR SHARE` on the account rows of X and Y (id order), then on their Position rows (id order), and reads the Roles under those locks. A concurrent Role change (`FOR UPDATE` on the account, `role-assignment.ts:72-75`) or rank reorder (writes the Position rows) waits for the decision or makes it wait, so the decision never uses a Role or rank that another transaction is changing. | service | implemented |
-| BR7 | The decision takes the shared `DIVISION_TREE` advisory lock first; a Division move holds the exclusive form. The Division ancestry of Y is read under it, so a move either commits before the decision reads the tree or waits until the decision commits. | service | implemented |
-| BR6 | A refused decision returns 403 `PURCHASE_APPROVAL_HIERARCHY` with "Posisi Anda tidak berwenang memutuskan PO ini" and changes nothing. | service | implemented |
+| BR3 | A system account (`Position.is_system`) skips BR1. | service | replaced 2026-11-22 by [receipt flow BR11](receipt-flow/README.md#business-rules): no rank or division check; the approve key of the category and SoD decide |
+| BR4 | Y is the submitter of the latest `PENDING` approval. When Y has no account, no Role, or a Position without a rank, only a system account can decide. | service | replaced 2026-11-22 by [receipt flow BR11](receipt-flow/README.md#business-rules): no rank or division check; the approve key of the category and SoD decide |
+| BR5 | X's Position, rank, and Division are read from the database inside the decision transaction, never from token claims. After the PO row lock, the transaction takes `FOR SHARE` on the account rows of X and Y (id order), then on their Position rows (id order), and reads the Roles under those locks. A concurrent Role change (`FOR UPDATE` on the account, `role-assignment.ts:72-75`) or rank reorder (writes the Position rows) waits for the decision or makes it wait, so the decision never uses a Role or rank that another transaction is changing. | service | replaced 2026-11-22 by [receipt flow BR11](receipt-flow/README.md#business-rules): no rank or division check; the approve key of the category and SoD decide |
+| BR7 | The decision takes the shared `DIVISION_TREE` advisory lock first; a Division move holds the exclusive form. The Division ancestry of Y is read under it, so a move either commits before the decision reads the tree or waits until the decision commits. | service | replaced 2026-11-22 by [receipt flow BR11](receipt-flow/README.md#business-rules): no rank or division check; the approve key of the category and SoD decide |
+| BR6 | A refused decision returns 403 `PURCHASE_APPROVAL_HIERARCHY` with "Posisi Anda tidak berwenang memutuskan PO ini" and changes nothing. | service | replaced 2026-11-22 by [receipt flow BR11](receipt-flow/README.md#business-rules): no rank or division check; the approve key of the category and SoD decide |
 
 ## Acceptance criteria
+
+Since 2026-11-22 [receipt flow BR11 and AC16](receipt-flow/README.md#business-rules) replace the hierarchy: AC2–AC5 and AC7 no longer hold (any holder of the approve key of the category decides, except the creator and the submitter); AC1, AC6, and AC8–AC10 still hold under that rule.
 
 | ID | Given / when / then | Covered by |
 |---|---|---|
@@ -90,12 +94,14 @@ Out of scope:
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Lateral approval | A Manager of another Division calls approve directly | 403, PO unchanged | BR1, S05 | `po.approval-hierarchy.test.ts` → AC3, routes | implemented |
+| AB1 | Lateral approval | A Manager of another Division calls approve directly | 403, PO unchanged | BR1, S05 | `po.approval-hierarchy.test.ts` → AC3, routes | replaced 2026-11-22 (receipt flow BR11) |
 | AB2 | Self approval | The submitter has the approve key and calls approve | 403 (SoD) | BR2, S14 | `po.approval-hierarchy.test.ts` → BR2, AB2 | implemented |
-| AB3 | Stale hierarchy | The approver's Role changes after the inbox load, or a Role change runs at the same time as the decision | The decision reads the current Role under the account row lock; 403 when no longer eligible; a held-lock race test proves the order (L036) | BR5, D14 | `po.approval-hierarchy.test.ts` → AB3 race | implemented |
-| AB4 | Forged token claim | A token claims another role or rank | Ignored; the database Role decides | BR5, S20 | covered by AB3 test | implemented |
+| AB3 | Stale hierarchy | The approver's Role changes after the inbox load, or a Role change runs at the same time as the decision | The decision reads the current Role under the account row lock; 403 when no longer eligible; a held-lock race test proves the order (L036) | BR5, D14 | `po.approval-hierarchy.test.ts` → AB3 race | replaced 2026-11-22 (receipt flow BR11) |
+| AB4 | Forged token claim | A token claims another role or rank | Ignored; the database Role decides | BR5, S20 | covered by AB3 test | replaced 2026-11-22 (receipt flow BR11) |
 
 ## SOP decisions
+
+History (#110). Since 2026-11-22 the decisions take the PO row lock first, check the approve key of the category and SoD, and take no `DIVISION_TREE` lock and no party rows (plan 2026-11-22-po-approval-general, N1); the inbox lists every pending PO of the approvable categories except the viewer's own.
 
 | Rule | Decision | Reason |
 |---|---|---|

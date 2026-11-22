@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { ApiClientError } from "@/lib/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
@@ -23,6 +24,9 @@ function wrapper({ children }: { children: ReactNode }) {
     return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const keyOfCall = (index: number): string => (requestCorrectionMock.mock.calls[index][1] as { idempotency_key: string }).idempotency_key;
+
 const pendingWith = (itemCount: number) => ({
     ...buildPurchaseOrder({ status: "PENDING_APPROVAL", items: Array.from({ length: itemCount }, (_, i) => ({ rmSlug: `rm-${i}`, qty: 10, price: 1000 })) }),
     version: 2,
@@ -40,7 +44,60 @@ describe("RequestCorrectionDialog", () => {
 
         fireEvent.change(screen.getByLabelText(/Alasan umum/), { target: { value: "Cek ulang harga" } });
         fireEvent.click(screen.getByRole("button", { name: "Minta Koreksi" }));
-        await waitFor(() => expect(requestCorrectionMock).toHaveBeenCalledWith("po-new", { expected_version: 2, reason: "Cek ulang harga" }));
+        await waitFor(() => expect(requestCorrectionMock).toHaveBeenCalledWith("po-new", { expected_version: 2, reason: "Cek ulang harga", idempotency_key: expect.stringMatching(UUID) }));
+    });
+
+    describe("idempotency key (FS10, S11)", () => {
+        const fillAndSend = (reason: string) => {
+            fireEvent.change(screen.getByLabelText(/Alasan umum/), { target: { value: reason } });
+            fireEvent.click(screen.getByRole("button", { name: "Minta Koreksi" }));
+        };
+
+        test("a retry of the same payload after an error reuses the key", async () => {
+            requestCorrectionMock.mockRejectedValueOnce(new ApiClientError(500, "gagal")).mockResolvedValueOnce({ ...pendingWith(1), status: "DRAFT" });
+            render(<RequestCorrectionDialog open onOpenChange={() => {}} po={pendingWith(1)} />, { wrapper });
+            fillAndSend("Cek ulang harga");
+            await waitFor(() => expect(requestCorrectionMock).toHaveBeenCalledTimes(1));
+            await screen.findByRole("alert");
+            fireEvent.click(screen.getByRole("button", { name: "Minta Koreksi" }));
+            await waitFor(() => expect(requestCorrectionMock).toHaveBeenCalledTimes(2));
+            expect(keyOfCall(0)).toMatch(UUID);
+            expect(keyOfCall(1)).toBe(keyOfCall(0));
+        });
+
+        test("a changed reason gets a new key", async () => {
+            requestCorrectionMock.mockRejectedValueOnce(new ApiClientError(500, "gagal")).mockRejectedValueOnce(new ApiClientError(500, "gagal"));
+            render(<RequestCorrectionDialog open onOpenChange={() => {}} po={pendingWith(1)} />, { wrapper });
+            fillAndSend("Alasan satu");
+            await waitFor(() => expect(requestCorrectionMock).toHaveBeenCalledTimes(1));
+            await screen.findByRole("alert");
+            fillAndSend("Alasan dua");
+            await waitFor(() => expect(requestCorrectionMock).toHaveBeenCalledTimes(2));
+            expect(keyOfCall(1)).not.toBe(keyOfCall(0));
+        });
+
+        test("a success renews the key for the next send", async () => {
+            requestCorrectionMock.mockResolvedValue({ ...pendingWith(1), status: "DRAFT" });
+            render(<RequestCorrectionDialog open onOpenChange={() => {}} po={pendingWith(1)} />, { wrapper });
+            fillAndSend("Cek ulang harga");
+            await waitFor(() => expect(requestCorrectionMock).toHaveBeenCalledTimes(1));
+            fireEvent.click(screen.getByRole("button", { name: "Minta Koreksi" }));
+            await waitFor(() => expect(requestCorrectionMock).toHaveBeenCalledTimes(2));
+            expect(keyOfCall(1)).not.toBe(keyOfCall(0));
+        });
+
+        test("a 409 IDEMPOTENCY_CONFLICT releases the key, so the same payload gets a new one", async () => {
+            requestCorrectionMock
+                .mockRejectedValueOnce(new ApiClientError(409, "Kunci dipakai payload lain", { code: "IDEMPOTENCY_CONFLICT" }))
+                .mockResolvedValueOnce({ ...pendingWith(1), status: "DRAFT" });
+            render(<RequestCorrectionDialog open onOpenChange={() => {}} po={pendingWith(1)} />, { wrapper });
+            fillAndSend("Cek ulang harga");
+            await waitFor(() => expect(requestCorrectionMock).toHaveBeenCalledTimes(1));
+            await waitFor(() => expect(screen.getByRole("button", { name: "Minta Koreksi" }).hasAttribute("disabled")).toBe(false));
+            fireEvent.click(screen.getByRole("button", { name: "Minta Koreksi" }));
+            await waitFor(() => expect(requestCorrectionMock).toHaveBeenCalledTimes(2));
+            expect(keyOfCall(1)).not.toBe(keyOfCall(0));
+        });
     });
 
     test("links a suggestion's validation message to its input via aria-describedby", async () => {

@@ -2,8 +2,9 @@ import type { Prisma } from "@prisma/client";
 import { ResponsePurchaseOrderSchema, type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { assertSameRequest, hashRequest } from "../../../../../lib/idempotency.js";
 import type { RequestUser } from "../../../../../types/index.js";
+import { correctionAnchorKey, type RequestPurchaseOrderCorrectionDTO } from "./approval.schema.js";
 
-export type DecisionAction = "submit" | "approve";
+export type DecisionAction = "submit" | "approve" | "request_correction";
 export type DecisionRequestKey = { scope: string; key: string; hash: string };
 export type DecisionResult = { data: ResponsePurchaseOrderDTO; replayed: boolean };
 
@@ -23,6 +24,28 @@ export const decisionRequestKey = (
         : { scope: `po:${poId}:${action}:${actor.id}`, key: body.idempotency_key, hash: hashRequest(body.expected_policy_revision === undefined
             ? { expected_version: body.expected_version }
             : { expected_version: body.expected_version, expected_policy_revision: body.expected_policy_revision }) };
+
+/**
+ * S11: the request correction key. The hash covers the version, the reason, and the corrections in a
+ * stable order (anchor order, fixed field order, a missing note as null), so a reordered list is the same request.
+ */
+export const correctionRequestKey = (poId: string, actor: RequestUser, body: RequestPurchaseOrderCorrectionDTO): DecisionRequestKey => ({
+    scope: `po:${poId}:request_correction:${actor.id}`,
+    key: body.idempotency_key,
+    hash: hashRequest({
+        expected_version: body.expected_version,
+        reason: body.reason,
+        corrections: [...(body.corrections ?? [])]
+            .map((correction) => ({
+                anchor: correctionAnchorKey(correction),
+                scope: correction.scope,
+                field: correction.field,
+                suggested_value: correction.suggested_value,
+                reason: correction.reason ?? null,
+            }))
+            .sort((a, b) => (a.anchor < b.anchor ? -1 : a.anchor > b.anchor ? 1 : 0)),
+    }),
+});
 
 /**
  * Call after the PO row lock and the category permission check. Returns the stored first response,
