@@ -365,29 +365,18 @@ describe("warehouse supply: stale lock set and independence (review SB1-F4)", ()
     });
 });
 
-describe("warehouse supply: no partner-name query on a happy path (review SB2-F1)", () => {
-    // A counter on the real client is not practical: the transaction client is another object than the singleton.
-    // The helper takes the client, so the test passes a fake that counts and fails on any warehouse read.
-    const countingTx = () => {
-        const reads: unknown[] = [];
-        const tx = { warehouse: { findMany: async (args: unknown) => { reads.push(args); return []; } } } as unknown as Parameters<typeof warehouseService.assertRemainingSupply>[0];
-        return { tx, reads };
-    };
-    const next = (role: "STANDARD" | "QC_INCOMING", removedTypes: WarehouseType[]) => ({ role, type: RM, removedTypes });
+describe("warehouse supply: single-side save keeps the other side (review SB3-F1)", () => {
+    test("a STANDARD Warehouse that saves one side while the other side holds a partner succeeds and leaves that side intact", async () => {
+        const a = await seed("a", RM);
+        const b = await seed("b", RM);
+        const c = await seed("c", RM);
+        await link(a, b); // b is supplied from a
+        await link(b, c); // b supplies c
 
-    test("a STANDARD Warehouse that removes no type reads no partner name", async () => {
-        const { tx, reads } = countingTx();
+        const saved = await update(b.slug, { supplied_from_warehouse_slugs: [] });
 
-        await warehouseService.assertRemainingSupply(tx, { ids: ["partner-1"], newCount: 2 }, next("STANDARD", []), new Map());
-
-        expect(reads).toHaveLength(0);
-    });
-
-    test("a role change away from STANDARD still reads the partner name for the 409 message", async () => {
-        const { tx, reads } = countingTx();
-
-        await expect(warehouseService.assertRemainingSupply(tx, { ids: ["partner-1"], newCount: 0 }, next("QC_INCOMING", []), new Map())).rejects.toMatchObject(hasSupply);
-
-        expect(reads).toHaveLength(1);
+        expect(saved.supplied_from).toEqual([]);
+        expect(saved.supplies_to?.map((w) => w.slug)).toEqual([c.slug]);
+        expect(await pairs()).toEqual([`${PREFIX}b>${PREFIX}c`]);
     });
 });

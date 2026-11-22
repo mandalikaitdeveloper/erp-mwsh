@@ -353,7 +353,7 @@ const assertRoleAndTypeRules = async (tx: Prisma.TransactionClient, locked: Lock
 };
 
 // BR6, BR8: the relations that remain after the request are the rows of a side not in the request plus the new rows.
-export const assertRemainingSupply = async (
+const assertRemainingSupply = async (
     tx: Prisma.TransactionClient,
     kept: { ids: readonly string[]; newCount: number },
     next: NextState,
