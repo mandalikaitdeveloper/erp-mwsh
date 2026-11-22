@@ -237,3 +237,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L207 | 2026-11-21 | docs | When a user answer names where a feature lives, apply it to the module, routes, menu, and permission keys. | placement, module, route, menu, permission, design, answer | active |
 | L208 | 2026-11-21 | database | Before a design adds a stock location, name what writes its balance row in each new month. | period_month, exact-month, stock, location, carry, in-transit, forecast | active |
 | L209 | 2026-11-21 | backend | Give each write action of a multi-step document its own idempotency record, not one slot per row. | idempotency, S11, document, action, event, replay, request_hash | active |
+| L210 | 2026-11-22 | security | A worker spec for a security row quotes the three lines check:security reads: Skill, Scope with apps path, Status: PASS. | check:security, evidence, Scope, Status, worker, spec, frontend-security-review | active |
