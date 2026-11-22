@@ -30,7 +30,7 @@ export function TransferAccessSteps({ selected, catalog, onOpenWarehouseAccess }
                 <span className="font-semibold text-foreground">Langkah 2 Aksi transfer</span>
             </div>
             {choice.scope === "none" && (transferKeys.length === 0 ? (
-                <Alert variant="destructive" className="border-warning/25 bg-warning/10 text-warning">
+                <Alert variant="default" className="border-warning/25 bg-warning/10 text-warning *:data-[slot=alert-description]:text-warning">
                     <AlertDescription>Akses Gudang belum diatur. Aksi transfer hanya berlaku di gudang yang ada di Akses Gudang. Pilih Akses Gudang lebih dulu.</AlertDescription>
                 </Alert>
             ) : (
