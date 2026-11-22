@@ -58,6 +58,7 @@ import { Route as applicationQcIssueIndexRouteImport } from './app/(application)
 import { Route as applicationSuppliersFragranceIndexRouteImport } from './app/(application)/suppliers/fragrance/index'
 import { Route as applicationSuppliersImportIndexRouteImport } from './app/(application)/suppliers/import/index'
 import { Route as applicationWarehouseSlugIndexRouteImport } from './app/(application)/warehouse/$slug/index'
+import { Route as applicationWarehouseStockOpnameIndexRouteImport } from './app/(application)/warehouse/stock-opname/index'
 import { Route as applicationForecastRecipeMaterialsRm_slugRouteImport } from './app/(application)/forecast/recipe/materials/$rm_slug'
 import { Route as applicationInventoryFgBuilderIndexRouteImport } from './app/(application)/inventory/fg/builder/index'
 import { Route as applicationInventoryFgImportIndexRouteImport } from './app/(application)/inventory/fg/import/index'
@@ -381,6 +382,12 @@ const applicationWarehouseSlugIndexRoute =
     path: '/warehouse/$slug/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationWarehouseStockOpnameIndexRoute =
+  applicationWarehouseStockOpnameIndexRouteImport.update({
+    id: '/warehouse/stock-opname/',
+    path: '/warehouse/stock-opname/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationForecastRecipeMaterialsRm_slugRoute =
   applicationForecastRecipeMaterialsRm_slugRouteImport.update({
     id: '/materials/$rm_slug',
@@ -665,6 +672,7 @@ export interface FileRoutesByFullPath {
   '/suppliers/fragrance/': typeof applicationSuppliersFragranceIndexRoute
   '/suppliers/import/': typeof applicationSuppliersImportIndexRoute
   '/warehouse/$slug/': typeof applicationWarehouseSlugIndexRoute
+  '/warehouse/stock-opname/': typeof applicationWarehouseStockOpnameIndexRoute
   '/forecast/recipe/materials/$rm_slug': typeof applicationForecastRecipeMaterialsRm_slugRoute
   '/purchase/po/$slug/edit': typeof applicationPurchasePoSlugEditRoute
   '/purchase/po/deleted-drafts/$id': typeof applicationPurchasePoDeletedDraftsIdRoute
@@ -752,6 +760,7 @@ export interface FileRoutesByTo {
   '/suppliers/fragrance': typeof applicationSuppliersFragranceIndexRoute
   '/suppliers/import': typeof applicationSuppliersImportIndexRoute
   '/warehouse/$slug': typeof applicationWarehouseSlugIndexRoute
+  '/warehouse/stock-opname': typeof applicationWarehouseStockOpnameIndexRoute
   '/forecast/recipe/materials/$rm_slug': typeof applicationForecastRecipeMaterialsRm_slugRoute
   '/purchase/po/$slug/edit': typeof applicationPurchasePoSlugEditRoute
   '/purchase/po/deleted-drafts/$id': typeof applicationPurchasePoDeletedDraftsIdRoute
@@ -843,6 +852,7 @@ export interface FileRoutesById {
   '/(application)/suppliers/fragrance/': typeof applicationSuppliersFragranceIndexRoute
   '/(application)/suppliers/import/': typeof applicationSuppliersImportIndexRoute
   '/(application)/warehouse/$slug/': typeof applicationWarehouseSlugIndexRoute
+  '/(application)/warehouse/stock-opname/': typeof applicationWarehouseStockOpnameIndexRoute
   '/(application)/forecast/recipe/materials/$rm_slug': typeof applicationForecastRecipeMaterialsRm_slugRoute
   '/(application)/purchase/po/$slug/edit': typeof applicationPurchasePoSlugEditRoute
   '/(application)/purchase/po/deleted-drafts/$id': typeof applicationPurchasePoDeletedDraftsIdRoute
@@ -934,6 +944,7 @@ export interface FileRouteTypes {
     | '/suppliers/fragrance/'
     | '/suppliers/import/'
     | '/warehouse/$slug/'
+    | '/warehouse/stock-opname/'
     | '/forecast/recipe/materials/$rm_slug'
     | '/purchase/po/$slug/edit'
     | '/purchase/po/deleted-drafts/$id'
@@ -1021,6 +1032,7 @@ export interface FileRouteTypes {
     | '/suppliers/fragrance'
     | '/suppliers/import'
     | '/warehouse/$slug'
+    | '/warehouse/stock-opname'
     | '/forecast/recipe/materials/$rm_slug'
     | '/purchase/po/$slug/edit'
     | '/purchase/po/deleted-drafts/$id'
@@ -1111,6 +1123,7 @@ export interface FileRouteTypes {
     | '/(application)/suppliers/fragrance/'
     | '/(application)/suppliers/import/'
     | '/(application)/warehouse/$slug/'
+    | '/(application)/warehouse/stock-opname/'
     | '/(application)/forecast/recipe/materials/$rm_slug'
     | '/(application)/purchase/po/$slug/edit'
     | '/(application)/purchase/po/deleted-drafts/$id'
@@ -1502,6 +1515,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationWarehouseSlugIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/warehouse/stock-opname/': {
+      id: '/(application)/warehouse/stock-opname/'
+      path: '/warehouse/stock-opname'
+      fullPath: '/warehouse/stock-opname/'
+      preLoaderRoute: typeof applicationWarehouseStockOpnameIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/forecast/recipe/materials/$rm_slug': {
       id: '/(application)/forecast/recipe/materials/$rm_slug'
       path: '/materials/$rm_slug'
@@ -1866,6 +1886,7 @@ interface applicationRouteRouteChildren {
   applicationSuppliersFragranceIndexRoute: typeof applicationSuppliersFragranceIndexRoute
   applicationSuppliersImportIndexRoute: typeof applicationSuppliersImportIndexRoute
   applicationWarehouseSlugIndexRoute: typeof applicationWarehouseSlugIndexRoute
+  applicationWarehouseStockOpnameIndexRoute: typeof applicationWarehouseStockOpnameIndexRoute
   applicationPurchasePoSlugEditRoute: typeof applicationPurchasePoSlugEditRoute
   applicationPurchasePoDeletedDraftsIdRoute: typeof applicationPurchasePoDeletedDraftsIdRoute
   applicationInventoryFgBuilderIndexRoute: typeof applicationInventoryFgBuilderIndexRoute
@@ -1956,6 +1977,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationSuppliersFragranceIndexRoute,
   applicationSuppliersImportIndexRoute: applicationSuppliersImportIndexRoute,
   applicationWarehouseSlugIndexRoute: applicationWarehouseSlugIndexRoute,
+  applicationWarehouseStockOpnameIndexRoute:
+    applicationWarehouseStockOpnameIndexRoute,
   applicationPurchasePoSlugEditRoute: applicationPurchasePoSlugEditRoute,
   applicationPurchasePoDeletedDraftsIdRoute:
     applicationPurchasePoDeletedDraftsIdRoute,

@@ -37,6 +37,7 @@ import {
   ShoppingBag,
   Rocket,
   BarChart3,
+  ListChecks,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { WAREHOUSE_READ_BASE, type ScopedKeyBase } from "@erp/shared/rbac/scoped-keys";
@@ -118,6 +119,13 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         icon: Warehouse,
         perm: PERMISSIONS.warehouse.read,
         orScoped: WAREHOUSE_READ_BASE,
+      },
+      {
+        title: "Stock Opname",
+        keywords: ["so", "stock opname", "opname", "hitung stok"],
+        url: "/warehouse/stock-opname",
+        icon: ListChecks,
+        perm: PERMISSIONS.warehouse.opnameRead,
       },
       {
         title: "Daftar Outlet",
@@ -652,6 +660,8 @@ const BLOCKED_SUBMODULES = new Set([
   // or the draft history: each has its own nav item.
   "approvals",
   "deleted-drafts",
+  // "Gudang" (/warehouse) must not stay active on its /stock-opname sibling nav item.
+  "stock-opname",
 ]);
 
 export function isPathActive(pathname: string, target: string) {

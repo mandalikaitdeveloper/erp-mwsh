@@ -1,24 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
+import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
+import type { StockOpnameStatusDTO } from "@erp/shared";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
-import type {
-    QueryStockOpnameDTO,
-    QueryStockOpnameItemDTO,
-    RequestCancelStockOpnameDTO,
-    RequestCreateStockOpnameDTO,
-    RequestReturnStockOpnameDTO,
-    RequestSaveStockOpnameCountsDTO,
-    RequestStockOpnameToleranceDTO,
-    RequestUpdateStockOpnameDTO,
-    ResponsePostStockOpnameDTO,
-    ResponseStockOpnameCountsPreviewDTO,
-    ResponseStockOpnameDTO,
+import {
+    QueryStockOpnameSchema,
+    type QueryStockOpnameDTO,
+    type QueryStockOpnameItemDTO,
+    type RequestCancelStockOpnameDTO,
+    type RequestCreateStockOpnameDTO,
+    type RequestReturnStockOpnameDTO,
+    type RequestSaveStockOpnameCountsDTO,
+    type RequestStockOpnameToleranceDTO,
+    type RequestUpdateStockOpnameDTO,
+    type ResponsePostStockOpnameDTO,
+    type ResponseStockOpnameCountsPreviewDTO,
+    type ResponseStockOpnameDTO,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
-import { STOCK_OPNAME_KEY, stockOpnameQueries } from "./stock-opname.queries";
+import { STOCK_OPNAME_KEY, STOCK_OPNAME_LIST_TAKE, stockOpnameQueries } from "./stock-opname.queries";
 import * as stockOpnameService from "./stock-opname.service";
+
+const LIST_ROUTE_ID = "/(application)/warehouse/stock-opname/";
+const LIST_ROUTE_PATH = "/warehouse/stock-opname/";
 
 // Shared FS10 idempotency lifecycle: one UUID per dialog open, reused on identical retry,
 // rotated when the payload changes, and reset after success.
@@ -350,5 +357,95 @@ export function useActionStockOpname(options?: { postOpen?: boolean; approveOpen
         resetPostIdempotencyKey: postKey.resetKey,
         approveIdempotencyKey: approveKey.key,
         resetApproveIdempotencyKey: approveKey.resetKey,
+    };
+}
+
+// 4. TABLE STATE — list page, URL-based (FD04)
+export function useStockOpnameTableState() {
+    const navigate = useNavigate({ from: LIST_ROUTE_PATH });
+    const search = QueryStockOpnameSchema.parse(useSearch({ from: LIST_ROUTE_ID }));
+
+    const patch = useCallback(
+        (next: Partial<QueryStockOpnameDTO>) =>
+            navigate({
+                from: LIST_ROUTE_PATH,
+                search: (prev: QueryStockOpnameDTO) => ({ ...prev, ...next }),
+            }),
+        [navigate],
+    );
+
+    const commitSearch = useCallback(
+        (value: string) => {
+            void patch({ search: value.trim() || undefined, page: 1 });
+        },
+        [patch],
+    );
+    const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(
+        search.search ?? "",
+        commitSearch,
+    );
+
+    const sortBy = search.sortBy ?? "updated_at";
+    const sortOrder = search.sortOrder ?? "desc";
+
+    const onSort = useCallback(
+        (key: QueryStockOpnameDTO["sortBy"]) => {
+            void patch({
+                sortBy: key,
+                sortOrder: sortBy === key && sortOrder === "asc" ? "desc" : "asc",
+                page: 1,
+            });
+        },
+        [sortBy, sortOrder, patch],
+    );
+
+    const resetFilters = useCallback(() => {
+        setSearchInput("");
+        void patch({
+            search: undefined,
+            warehouse: undefined,
+            status: undefined,
+            stock_period: undefined,
+            sortBy: undefined,
+            sortOrder: undefined,
+            page: 1,
+        });
+    }, [patch, setSearchInput]);
+
+    const queryParams = useMemo<QueryStockOpnameDTO>(
+        () => ({
+            search: search.search ?? undefined,
+            warehouse: search.warehouse ?? undefined,
+            status: search.status ?? undefined,
+            stock_period: search.stock_period ?? undefined,
+            page: search.page ?? 1,
+            take: search.take ?? STOCK_OPNAME_LIST_TAKE,
+            sortBy,
+            sortOrder,
+        }),
+        [search, sortBy, sortOrder],
+    );
+
+    const hasActiveFilters = Boolean(
+        searchInput.trim() || search.warehouse || search.status || search.stock_period,
+    );
+
+    return {
+        search: searchInput,
+        setSearch: setSearchInput,
+        warehouse: search.warehouse,
+        setWarehouse: (warehouse: string | undefined) => void patch({ warehouse, page: 1 }),
+        status: search.status,
+        setStatus: (status: StockOpnameStatusDTO | undefined) => void patch({ status, page: 1 }),
+        stockPeriod: search.stock_period,
+        setStockPeriod: (stock_period: string | undefined) => void patch({ stock_period, page: 1 }),
+        sortBy,
+        sortOrder,
+        onSort,
+        setPage: (page: number) => void patch({ page }),
+        setPageSize: (take: number) => void patch({ take, page: 1 }),
+        resetFilters,
+        hasActiveFilters,
+        queryParams,
     };
 }
