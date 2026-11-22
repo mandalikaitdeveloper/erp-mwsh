@@ -136,6 +136,7 @@ Two branches that each run `new` take the same next id. Keep every lesson of bot
 3. Rename its entry file, and change its `# L0NN` title to the new id. When both branches used
    one slug for two different lessons, give the renumbered lesson a new slug too. When both
    branches added the same lesson (same rule), keep one entry.
+   After the rename, check that each title id equals the id in its file name (L249).
 4. Move its index row to the end of the index.
 5. Grep the old id in the `docs/plans/`, `docs/reviews/`, and skill lines of that branch.
    Change each citation of the renumbered lesson.

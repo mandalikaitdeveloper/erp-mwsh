@@ -1,4 +1,4 @@
-# L247 — Strip schema param for psql
+# L242 — Strip schema param for psql
 
 Date: 2026-11-22 · Area: tooling · Source: execution · Status: active
 Keywords: psql, DATABASE_URL, schema, invalid URI query parameter, prisma, development data
