@@ -2,16 +2,25 @@
 
 Scope: apps/api (modules/application/purchase/tracking, modules/application/qc/incoming, modules/application/qc/attachment, modules/application/qc/internal, test/purchase/tracking, test/qc, test/setup.ts)
 Skill: backend-security-review
-Findings: no must-fix (high) finding. Original review: four should-fix findings (SF1–SF4) and two notes (N1–N2), all closed below. Rework review of `git diff 226114141..HEAD` (T26, T27): three should-fix findings (RW-SF1 to RW-SF3, low or medium) and three notes (RW-N1 to RW-N3), all dispositioned on 2026-11-22: RW-SF1 and RW-N2 fixed, RW-SF2 and RW-SF3 accepted as low risks, RW-N1 and RW-N3 no action. No open high or medium finding. Details in "Rework 2026-11-22".
+Findings: no must-fix (high) finding. Original review: four should-fix findings (SF1–SF4) and two notes (N1–N2), all closed below. Rework review of `git diff 226114141..HEAD` (T26, T27): three should-fix findings (RW-SF1 to RW-SF3, low or medium) and three notes (RW-N1 to RW-N3), all dispositioned on 2026-11-22: RW-SF1 and RW-N2 fixed, RW-SF2 and RW-SF3 first accepted as low risks and then fixed in the debt close-out T40 (`939a4e1ba`, `55df9a23d`), RW-N1 and RW-N3 no action. No open high or medium finding. Details in "Rework 2026-11-22".
 Remediation: Original review: SF1, SF2, SF3 (part a) fixed in `5a60fb633` (`fix(qc): SF1 SF2 SF3 create checks before file work`). SF4 fixed in
 `bdb33423e` (`test(api): SF4 reset QC rows in one transaction`). `e3488c43f` fixes the SF1 route test so it clears the storage spy
 that another test file installs. SF3 parts (b) and (c) are rejected or accepted as a low risk (see SF3). N1 and N2: no action.
 Rework (dispositions of 2026-11-22, orchestrator decision):
 RW-SF1 ACCEPTED and fixed in `3b2d181c4` (`fix(api): RW-SF1 cap the arrival payload part`): `tracking.controller.ts` refuses a `payload` text part over 16 KiB (`ARRIVAL_PAYLOAD_MAX_CHARS`) with 422 and path `["payload"]` before `JSON.parse`.
 RW-N2 ACCEPTED and fixed in the same commit: the present answer was 500, so the controller maps a `parseBody` failure to 400 (the parse failure only).
-RW-SF2 ACCEPTED AS A LOW RISK, no code change: same exposure and decision as SF3 of the first review (README → Clarifications, accepted risk of 2026-11-20). An authenticated insider with three of the four keys can make the server buffer one body of 101 MiB.
-RW-SF3 ACCEPTED AS A LOW RISK, no code change: data stays correct (AB1, T08); a Redis lock would add a dependency to the command for a cost-only case.
+RW-SF2 first ACCEPTED AS A LOW RISK, later FIXED in `939a4e1ba` (`fix(api): T40 RW-SF2 answer arrival access before the body is parsed`, debt close-out T40, option (b)): `arriveShipmentHandler` calls `trackingService.assertArrivalAllowed` before `parseBody`; it runs the tracking write check, the scoped PO lookup (404), and the arrival grants (403). The command repeats the checks and stays the authority.
+RW-SF3 first ACCEPTED AS A LOW RISK, later FIXED in `55df9a23d` (`fix(api): T40 RW-SF3 lock parallel identical arrival requests`, debt close-out T40): a Redis `SET NX PX` lock (90 s) on PO, actor, and idempotency key wraps the store and the transaction (`incoming-arrival-lock.shared.ts`); a loser polls for the replay for at most 10 s, then answers 409 `ARRIVAL_IN_PROGRESS`; Redis down fails open.
 RW-N1: no backend action; the branch review checks the web mapping. RW-N3: no action.
+Re-review: Debt close-out T40, 2026-11-22, after `939a4e1ba` (RW-SF2) and `55df9a23d` (RW-SF3), all green, run in this order:
+`bun run --cwd apps/api test src/test/purchase/tracking/tracking.arrival.test.ts` RED first (3 fail: a broken multipart body from a caller without the receive key or `qc:incoming:create` answered 400, an unknown PO answered 400; the 403 and 404 answers came after the parse), then GREEN (40 pass, 0 fail);
+`bun run --cwd apps/api test src/test/purchase/tracking/tracking.arrival-files.test.ts` RED first (4 fail: 10 `putObject` calls for 5 parallel identical requests, no 409 under a held lock, no fail-open warning), then GREEN (23 pass, 0 fail);
+`bun run --cwd apps/api typecheck:heap` (exit 0, 0 errors);
+`bun run --cwd apps/api check:conventions` (0 error, 1 warn R007 in `forecast/settings/settings.service.ts`, not in this change);
+`bun run --cwd apps/api check:arch` (32 pass, 1 timeout: AC28 `satellite-permission.arch.test.ts`, known slow; the file alone: 10 pass, 0 fail);
+`bun run --cwd apps/api test src/test/purchase/tracking` (210 pass, 0 fail);
+`bun run --cwd apps/api test src/test/qc` (206 pass, 0 fail).
+`bun run check:security` and the full gates run in the verify step of the branch, not in this launch.
 Re-review: Rework fix launch, 2026-11-22, after `3b2d181c4`, all green, run in this order:
 `bun run --cwd apps/api test src/test/purchase/tracking/tracking.arrival.test.ts` RED first (2 fail: the 1 MiB `payload` part answered 422 with path `[]` from the strict schema, not `["payload"]`; the no-boundary request answered 500), then GREEN (36 pass, 0 fail) after the fix;
 `bun run --cwd apps/api typecheck:heap` (exit 0, 0 errors);
@@ -84,8 +93,8 @@ with the replay lookup after the lock frees. Decide with the owner; the second o
 ### Dispositions (2026-11-22)
 
 - RW-SF1: ACCEPTED, fixed in `3b2d181c4`. Tests: "422 on a payload part over 16 KiB, before JSON.parse, and the service is not called (RW-SF1)" (no `JSON.parse` of the large text, no service call, no storage call, no arrival).
-- RW-SF2: ACCEPTED AS A LOW RISK, no code change (as SF3 of the first review).
-- RW-SF3: ACCEPTED AS A LOW RISK, no code change (data stays correct; a Redis lock adds a dependency for a cost-only case).
+- RW-SF2: ACCEPTED AS A LOW RISK on 2026-11-22; FIXED later in `939a4e1ba` (debt close-out T40). Tests: "403 before the body is parsed for a caller without the PO category receive key / qc:incoming:create: a broken multipart body answers 403, not 400 (RW-SF2, broken-body proof)" and the 404 twin for an unknown PO.
+- RW-SF3: ACCEPTED AS A LOW RISK on 2026-11-22; FIXED later in `55df9a23d` (debt close-out T40). Tests in `tracking.arrival-files.test.ts`: five parallel identical requests call `putObject` for one set of files and share one arrival slug; lock released after success and after a refusal; 409 `ARRIVAL_IN_PROGRESS` after the bounded wait with the other lock untouched; fail-open on a Redis outage; a failed release does not change the answer.
 - RW-N2: ACCEPTED, fixed in `3b2d181c4` (present answer was 500, now 400). Test: "a multipart request without a boundary answers 4xx, not 500, and stores nothing (RW-N2)".
 - RW-N1: no backend action (the branch review checks the web mapping). RW-N3: no action.
 
