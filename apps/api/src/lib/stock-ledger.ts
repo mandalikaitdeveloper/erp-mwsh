@@ -187,18 +187,20 @@ async function lockBalances(tx: Prisma.TransactionClient, entityType: MovementEn
 export async function assertWarehouseNotFrozen(tx: Prisma.TransactionClient, locationIds: string[], ownOpnameId?: string): Promise<void> {
     const locations = [...new Set(locationIds)].sort(compareText);
     if (locations.length === 0) return;
-    const own = ownOpnameId === undefined ? Prisma.empty : Prisma.sql`AND id <> ${ownOpnameId}::uuid`;
-    const [frozen] = await tx.$queryRaw<Array<{ document_number: string }>>`
-        SELECT document_number FROM stock_opnames
-        WHERE warehouse_id IN (${Prisma.join(locations)})
-          AND status IN ('COUNTING'::"StockOpnameStatus", 'COUNTED'::"StockOpnameStatus", 'WAITING_APPROVAL'::"StockOpnameStatus")
+    const own = ownOpnameId === undefined ? Prisma.empty : Prisma.sql`AND so.id <>${ownOpnameId}::uuid`;
+    const [frozen] = await tx.$queryRaw<Array<{ document_number: string; warehouse_name: string }>>`
+        SELECT so.document_number, w.name AS warehouse_name
+        FROM stock_opnames so
+        JOIN warehouses w ON w.id = so.warehouse_id
+        WHERE so.warehouse_id IN (${Prisma.join(locations)})
+          AND so.status IN ('COUNTING'::"StockOpnameStatus", 'COUNTED'::"StockOpnameStatus", 'WAITING_APPROVAL'::"StockOpnameStatus")
           ${own}
-        ORDER BY document_number
+        ORDER BY so.document_number
         LIMIT 1
     `;
     if (frozen) {
         throw new ConflictError(
-            `Gudang sedang stock opname ${frozen.document_number}. Posting stok ditolak sampai opname diposting atau dibatalkan.`,
+            `${frozen.warehouse_name} sedang stock opname ${frozen.document_number}. Posting stok ditolak sampai opname diposting atau dibatalkan.`,
             "STOCK_WAREHOUSE_FROZEN",
         );
     }

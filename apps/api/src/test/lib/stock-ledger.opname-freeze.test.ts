@@ -74,13 +74,13 @@ const fgRow = (location_id: string, period: string, fg_id = ids.fg) =>
 
 describe("postStockEntries freeze guard (BR9)", () => {
     for (const status of ["COUNTING", "COUNTED", "WAITING_APPROVAL"] as const) {
-        test(`refuses a posting into a Warehouse with a ${status} opname and names the opname number`, async () => {
+        test(`refuses a posting into a Warehouse with a ${status} opname and names the Warehouse and the opname number`, async () => {
             const opname = await createOpname(ids.frozen, status);
 
             await expect(post([fgEntry(ids.frozen, 5)])).rejects.toMatchObject({
                 statusCode: 409,
                 code: "STOCK_WAREHOUSE_FROZEN",
-                message: expect.stringContaining(opname.document_number),
+                message: `SOF Frozen sedang stock opname ${opname.document_number}. Posting stok ditolak sampai opname diposting atau dibatalkan.`,
             });
             expect(await fgRow(ids.frozen, "2026-11")).toBeNull();
             expect(await prisma.stockMovement.count({ where: { created_by: ACTOR } })).toBe(0);
