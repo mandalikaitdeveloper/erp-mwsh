@@ -71,7 +71,7 @@ Item: KERTAS VIAL 2ML … · 600 PCS · Dapat tiba 1.000 PCS
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Fields | `arrived_on`, `qc_warehouse_slug`, `sj_number`, `sj_date`, `notes` | – | – | AC2, AC3, AC18 |
-| QC warehouse select | `slug`, `name` of active `QC_INCOMING` Warehouses | load → `GET /api/app/purchase/tracking/qc-warehouses` (planned, BR17) | `purchase:tracking:write` + `qc:incoming:create` | AC22 |
+| QC warehouse select | `slug`, `name` of active `QC_INCOMING` Warehouses | load → `GET /api/app/purchase/tracking/qc-warehouses` (BR17) | `purchase:tracking:write` + `qc:incoming:create` | AC22 |
 | Item summary | `items[].quantity`, `items[].arrival_room_qty` | – | – | AC6 |
 | Tandai Tiba (primary) | – | `POST /api/app/purchase/tracking/:poSlug/shipments/:shipmentSlug/arrival` | write keys above | AC2, AC6, AC14, AC18 |
 

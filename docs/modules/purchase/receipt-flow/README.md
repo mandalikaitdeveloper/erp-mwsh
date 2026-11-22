@@ -152,7 +152,7 @@ Example PO: one item, 1.000 PCS ordered, Purchasing records shipments in Trackin
 | AC24 | BR17 | Given that same Role without a Warehouse key, then the sidebar shows no "Daftar Gudang" | sidebar | UI test |
 | BR7 | A PO has no destination warehouse; QC picks the RM or FG warehouse per lot at Penyerahan RM. | Q4 | service | implemented |
 | BR8 | An FG destination at Penyerahan RM accepts only "Kertas Tester" RM that has an active paired FG. | Q4, `docs/modules/qc/handover-to-fg/README.md` BR2 | service | implemented |
-| BR17 | Tandai Tiba lists its QC warehouses through a tracking lookup: active `QC_INCOMING` Warehouses, slug and name only. The lookup needs `purchase:tracking:write` and `qc:incoming:create`. A purchasing Role needs no Warehouse key (BR7). | user 2026-11-22 (stock opname branch) | service + FE | planned ([plan](../../../plans/2026-11-22-stock-opname-gudang.md)) |
+| BR17 | Tandai Tiba lists its QC warehouses through a tracking lookup: active `QC_INCOMING` Warehouses, slug and name only. The lookup needs `purchase:tracking:write` and `qc:incoming:create`. A purchasing Role needs no Warehouse key (BR7). | user 2026-11-22 (stock opname branch) | service + FE | implemented ([plan](../../../plans/2026-11-22-stock-opname-gudang.md)) |
 
 ## Abuse cases
 
