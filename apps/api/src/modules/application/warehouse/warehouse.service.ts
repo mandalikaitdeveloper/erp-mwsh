@@ -113,11 +113,14 @@ const assertNoActiveQcDocuments = async (tx: Prisma.TransactionClient, warehouse
     }
 };
 
+// `/api/app/warehouse/stock-opname` is the stock opname route: a Warehouse slug may not shadow it.
+const RESERVED_WAREHOUSE_SLUGS: ReadonlySet<string> = new Set(["stock-opname"]);
+
 const generateWarehouseSlug = async (name: string): Promise<string> => {
     const base = normalizeSlug(name);
     let slug = base;
     let counter = 2;
-    while (await prisma.warehouse.findFirst({ where: { slug }, select: { id: true } })) {
+    while (RESERVED_WAREHOUSE_SLUGS.has(slug) || await prisma.warehouse.findFirst({ where: { slug }, select: { id: true } })) {
         if (counter > 100) throw new BadRequestError("Gagal generate slug unik — terlalu banyak duplikasi");
         slug = `${base}-${counter++}`;
     }
