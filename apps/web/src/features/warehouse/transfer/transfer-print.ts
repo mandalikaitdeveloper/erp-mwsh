@@ -3,6 +3,8 @@ import { renderDocumentPrintHtml, type PrintDocumentOptions } from "@/lib/utils/
 import { formatWib } from "@/lib/utils";
 import { transferConditionLabels, transferEntityLabels, transferPrintLabels, transferResolutionKindLabels, transferResolutionStatusLabels, transferStatusLabels } from "./transfer.labels";
 
+const roundQty = (quantity: number): number => Number(quantity.toFixed(2)) || 0;
+
 export function buildTransferPrintDocument(data: ResponseStockTransferPrintDataDTO): PrintDocumentOptions {
   const { transfer } = data;
   const items = transfer.items ?? [];
@@ -45,12 +47,22 @@ export function buildTransferPrintDocument(data: ResponseStockTransferPrintDataD
       lost: "—",
       difference: "—",
       kind: transferResolutionKindLabels[resolution.kind],
-      qty: resolution.qty,
+      qty: roundQty(resolution.qty),
       reason: resolution.reason,
       status: transferResolutionStatusLabels[resolution.status],
     })), ...items.flatMap((item) => {
-      const difference = item.sent_qty - item.received_qty - item.returned_qty - item.lost_qty;
-      return difference > 0 ? [{ item: item.item.name, sent: item.sent_qty, received: item.received_qty, returned: item.returned_qty, lost: item.lost_qty, difference, kind: "Belum ditindaklanjuti", qty: difference, reason: "—", status: "Terbuka" }] : [];
+      const difference = roundQty(item.sent_qty - item.received_qty - item.returned_qty - item.lost_qty);
+      const pendingResolutionQty = roundQty(data.resolutions
+        .filter((resolution) => resolution.line_id === item.id && resolution.status === "PENDING")
+        .reduce((total, resolution) => total + resolution.qty, 0));
+      const pendingReceiptQty = roundQty(item.pending_qty - pendingResolutionQty);
+      const pendingReceiptRow = pendingReceiptQty > 0
+        ? [{ item: item.item.name, sent: roundQty(item.sent_qty), received: roundQty(item.received_qty), returned: roundQty(item.returned_qty), lost: roundQty(item.lost_qty), difference, kind: "Menunggu persetujuan penerimaan", qty: pendingReceiptQty, reason: "—", status: "Menunggu Persetujuan" }]
+        : [];
+      const openDifferenceRow = item.free_qty > 0
+        ? [{ item: item.item.name, sent: roundQty(item.sent_qty), received: roundQty(item.received_qty), returned: roundQty(item.returned_qty), lost: roundQty(item.lost_qty), difference, kind: "Belum ditindaklanjuti", qty: roundQty(item.free_qty), reason: "—", status: "Terbuka" }]
+        : [];
+      return [...pendingReceiptRow, ...openDifferenceRow];
     })]
     : rows;
   const finalRows = data.kind === "DIFFERENCE_REPORT" && printRows.length === 0
