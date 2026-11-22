@@ -213,8 +213,9 @@ describe(`Migration ${MIGRATION_NAME}: constraints`, () => {
     expect(await sqlState(lot("lot-x1", { poItem: "qcmig-poi-a2", rm: "qcmig-rm-2" }))).toBe(FK_VIOLATION);
     // Lot in a QC warehouse that is not the QC warehouse of its Incoming.
     expect(await sqlState(lot("lot-x2", { qc: "qcmig-wh-qc-2" }))).toBe(FK_VIOLATION);
-    // Lot with a destination that is not the destination of its Incoming.
-    expect(await sqlState(lot("lot-x3", { dest: "qcmig-wh-rm-2" }))).toBe(FK_VIOLATION);
+    // The lot destination is history after plan N6: another destination, or none, is accepted.
+    expect(await sqlState(lot("lot-x3", { dest: "qcmig-wh-rm-2" }))).toBeNull();
+    expect(await sqlState(`DELETE FROM "qc_lots" WHERE slug = 'lot-x3'`)).toBeNull();
     // Lot linked to a receipt item of another PO item.
     expect(await sqlState(lot("lot-x4", { receiptItem: "qcmig-ri-a2b" }))).toBe(FK_VIOLATION);
     // Two lots cannot share one receipt item.
@@ -401,13 +402,15 @@ describe(`Migration ${MIGRATION_NAME}: constraints`, () => {
     const item = (slug: string, handoverId: string, destination: string, qty: number, lot = LOT_A1) => `
       INSERT INTO "qc_handover_items" ("id", "slug", "handover_id", "lot_id", "source_warehouse_id", "destination_warehouse_id", "qty", "updated_at")
       VALUES (gen_random_uuid(), '${slug}', '${handoverId}', '${lot}', 'qcmig-wh-qc', '${destination}', ${qty}, now())`;
-    // A lot with destination RM 1 cannot go to a handover for RM 2 (QC_DESTINATION_MISMATCH).
-    expect(await sqlState(item("hi-x1", second, "qcmig-wh-rm-2", 5))).toBe(FK_VIOLATION);
+    // QC picks the handover destination after plan N6: a lot with default destination RM 1 can go to RM 2.
+    expect(await sqlState(item("hi-x1", second, "qcmig-wh-rm-2", 5))).toBeNull();
+    expect(await sqlState(`DELETE FROM "qc_handover_items" WHERE slug = 'hi-x1'`)).toBeNull();
     expect(await sqlState(item("hi-x2", HANDOVER_1, "qcmig-wh-rm", 0))).toBe(CHECK_VIOLATION);
     expect(await sqlState(item("hi-1", HANDOVER_1, "qcmig-wh-rm", 5))).toBeNull();
     expect(await sqlState(item("hi-x3", HANDOVER_1, "qcmig-wh-rm", 5))).toBe(UNIQUE_VIOLATION);
-    // Changing the destination of a handover with lots for RM 1 fails through the item constraint.
-    expect(await sqlState(`UPDATE "qc_handovers" SET destination_warehouse_id = 'qcmig-wh-rm-2' WHERE id = '${HANDOVER_1}'`)).toBe(FK_VIOLATION);
+    // The item destination follows its handover through the composite key (ON UPDATE CASCADE); the lot no longer pins it.
+    expect(await sqlState(`UPDATE "qc_handovers" SET destination_warehouse_id = 'qcmig-wh-rm-2' WHERE id = '${HANDOVER_1}'`)).toBeNull();
+    expect(await sqlState(`UPDATE "qc_handovers" SET destination_warehouse_id = 'qcmig-wh-rm' WHERE id = '${HANDOVER_1}'`)).toBeNull();
 
     const approval = (slug: string, revision: number, stage: string, decision: string, reason: string | null) => `
       INSERT INTO "qc_approvals" ("id", "slug", "handover_id", "revision", "stage", "decision", "reason", "actor_id", "actor_email", "actor_name")

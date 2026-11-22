@@ -1,0 +1,144 @@
+import { Prisma } from "@prisma/client";
+import type { ResponsePurchaseRejectFollowupDTO } from "@erp/shared/purchase/po/reject-followup/reject-followup.schema";
+import { ConflictError } from "../../../../lib/errors.js";
+import type { RequestUser } from "../../../../types/index.js";
+import { loadPurchaseOrderCoverageStatus } from "./purchase.coverage.shared.js";
+import { assertPurchaseOrderPermission, type PurchaseOrderSupplierCategory } from "./purchase-order.shared.js";
+
+// Internal primitive of the Purchase module for the REJECT follow-up (receipt flow N4, A02). The QC decision creates
+// the follow-up and the QC decision correction voids it through these functions, inside the caller's transaction.
+// The caller holds the PO row lock first (plan N2, flow.md Locking D14).
+
+const PENDING_HASH = "PENDING";
+
+export type NewRejectFollowup = {
+    po_id: string;
+    po_item_id: string;
+    qc_lot_id: string;
+    qc_decision_id: string;
+    reject_qty: Prisma.Decimal;
+};
+
+/**
+ * Creates one PENDING follow-up per REJECT decision (BR6). The stored key and hash are placeholders: the outcome
+ * command replaces them with the request key and hash of its own request (unique per PO, S11).
+ */
+export async function createRejectFollowups(tx: Prisma.TransactionClient, rows: readonly NewRejectFollowup[]): Promise<void> {
+    if (rows.length === 0) return;
+    await tx.purchaseRejectFollowup.createMany({
+        data: rows.map((row) => ({
+            slug: `prf-${crypto.randomUUID()}`,
+            po_id: row.po_id,
+            po_item_id: row.po_item_id,
+            qc_lot_id: row.qc_lot_id,
+            qc_decision_id: row.qc_decision_id,
+            reject_qty: row.reject_qty,
+            idempotency_key: crypto.randomUUID(),
+            request_hash: PENDING_HASH,
+        })),
+    });
+}
+
+/** Recomputes the PO status from coverage and bumps the PO version. The caller holds the PO lock. */
+export async function refreshPurchaseOrderCoverage(
+    tx: Prisma.TransactionClient,
+    po: { id: string; version: number },
+    actorEmail: string,
+): Promise<{ status: Awaited<ReturnType<typeof loadPurchaseOrderCoverageStatus>>; version: number }> {
+    const status = await loadPurchaseOrderCoverageStatus(tx, po.id);
+    const updated = await tx.purchaseOrder.updateMany({
+        where: { id: po.id, version: po.version },
+        data: { status, version: { increment: 1 }, updated_by: actorEmail },
+    });
+    if (updated.count !== 1) throw new ConflictError("Versi Purchase Order sudah berubah; muat ulang data", "STALE_PURCHASE_ORDER_VERSION");
+    return { status, version: po.version + 1 };
+}
+
+/** The PO detail rows (api.md). viewer_can_follow_up is a display flag; the command stays the authority (BR16). */
+export async function loadRejectFollowups(
+    db: Prisma.TransactionClient,
+    po: { id: string; supplier: PurchaseOrderSupplierCategory },
+    actor: RequestUser,
+): Promise<ResponsePurchaseRejectFollowupDTO[]> {
+    const rows = await db.purchaseRejectFollowup.findMany({
+        where: { po_id: po.id },
+        orderBy: [{ created_at: "asc" }, { id: "asc" }],
+        include: {
+            po_item: { select: { slug: true } },
+            lot: { select: { lot_code: true, incoming: { select: { incoming_number: true } } } },
+            decision: { select: { reason: true, created_by_id: true } },
+            voided_by_correction: { select: { reason: true } },
+        },
+    });
+    let holdsOrderKey = true;
+    try {
+        assertPurchaseOrderPermission(actor, po.supplier, "order");
+    } catch {
+        holdsOrderKey = false;
+    }
+    return rows.map((row) => ({
+        slug: row.slug,
+        po_item_slug: row.po_item.slug,
+        lot_code: row.lot.lot_code,
+        qc_incoming_code: row.lot.incoming.incoming_number,
+        reject_qty: row.reject_qty.toNumber(),
+        qc_reason: row.decision.reason,
+        status: row.status,
+        outcome: row.outcome,
+        reason: row.reason,
+        decided_by: row.decided_by,
+        decided_at: row.decided_at,
+        voided_by: row.voided_by,
+        voided_at: row.voided_at,
+        voided_reason: row.voided_by_correction?.reason ?? null,
+        viewer_can_follow_up: row.status === "PENDING" && holdsOrderKey && row.decision.created_by_id !== actor.id,
+    }));
+}
+
+export type VoidRejectFollowupInput = {
+    qc_decision_id: string;
+    correction_id: string;
+    receipt_item_id: string;
+    po: { id: string; version: number };
+    actor_email: string;
+    occurred_on: Date;
+};
+
+/**
+ * Voids the follow-up of a corrected QC decision. A DONE REPLACE follow-up also gets one reversing quantity
+ * correction, which raises the coverage back by the rejected quantity; the PO status and version follow. A
+ * follow-up is never deleted (D11). Returns true when the coverage moved.
+ */
+export async function voidRejectFollowupForDecision(tx: Prisma.TransactionClient, input: VoidRejectFollowupInput): Promise<boolean> {
+    const followup = await tx.purchaseRejectFollowup.findUnique({ where: { qc_decision_id: input.qc_decision_id } });
+    if (!followup || followup.status === "VOIDED") return false;
+    let coverageMoved = false;
+    if (followup.status === "DONE" && followup.outcome === "REPLACE") {
+        const original = await tx.purchaseReceiptQuantityCorrection.findFirstOrThrow({
+            where: { reject_followup_id: followup.id, source_kind: "REJECT_REPLACE" },
+            select: { id: true },
+        });
+        await tx.purchaseReceiptQuantityCorrection.create({
+            data: {
+                slug: `prqc-${crypto.randomUUID()}`,
+                po_id: followup.po_id,
+                po_item_id: followup.po_item_id,
+                receipt_item_id: input.receipt_item_id,
+                incoming_correction_id: input.correction_id,
+                reversal_of_id: original.id,
+                source_kind: "REJECT_REPLACE_REVERSAL",
+                reject_followup_id: followup.id,
+                delta_qty: followup.reject_qty,
+                occurred_on: input.occurred_on,
+                created_by: input.actor_email,
+            },
+        });
+        coverageMoved = true;
+    }
+    await tx.purchaseRejectFollowup.update({
+        where: { id: followup.id },
+        data: { status: "VOIDED", voided_by: input.actor_email, voided_at: new Date(), voided_by_correction_id: input.correction_id },
+    });
+    if (coverageMoved) await refreshPurchaseOrderCoverage(tx, input.po, input.actor_email);
+    return coverageMoved;
+}

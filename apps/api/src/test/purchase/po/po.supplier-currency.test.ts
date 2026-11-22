@@ -52,7 +52,7 @@ afterEach(cleanup);
 async function masterPrices(poSlug: string): Promise<Record<string, number | undefined>> {
     return prisma.$transaction(async (tx) => {
         const po = await tx.purchaseOrder.findUniqueOrThrow({ where: { slug: poSlug }, include: { items: true } });
-        const input = await readCompletenessInput(tx, po, po.items, { activeRmIds: new Set(po.items.map((item) => item.rm_id)), destination: "OK", woOpenQty: new Map() });
+        const input = await readCompletenessInput(tx, po, po.items, { activeRmIds: new Set(po.items.map((item) => item.rm_id)), woOpenQty: new Map() });
         const rmBySlug = new Map(po.items.map((item) => [item.slug, item.rm_id]));
         return Object.fromEntries(input.items.map((item) => [rmBySlug.get(item.slug)!, item.masterPrice?.toNumber()]));
     });

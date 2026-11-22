@@ -60,21 +60,24 @@ export const cleanupTracking = async (): Promise<void> => {
     await prisma.loggingActivity.deleteMany({ where: { OR: batch.map((row) => ({ description: { contains: row.po_slug } })) } });
 
     await prisma.purchaseTrackingChange.deleteMany({ where: { po_id: inPos } });
-    await prisma.purchaseTrackingShipmentItem.deleteMany({ where: { po_id: inPos } });
-    await prisma.purchaseTrackingShipment.deleteMany({ where: { po_id: inPos } });
-    await prisma.purchaseTrackingProduction.deleteMany({ where: { po_id: inPos } });
 
-    // QC coverage rows of these POs (seedCountCorrection): corrections and counts first, QC warehouses last.
+    // QC rows of these POs (seedCountCorrection, arrivals): audit events, corrections and counts first, QC warehouses last.
+    // An arrival links its incoming to a shipment (qc_incomings.tracking_shipment_id), so the incomings go before the shipments.
     const incomings = await prisma.qCIncoming.findMany({ where: { po_id: inPos }, select: { id: true, qc_warehouse_id: true } });
     const incomingIds = incomings.map((row) => row.id);
+    await prisma.qCAuditEvent.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.purchaseReceiptQuantityCorrection.deleteMany({ where: { po_id: inPos, reversal_of_id: { not: null } } });
     await prisma.purchaseReceiptQuantityCorrection.deleteMany({ where: { po_id: inPos } });
+    await prisma.purchaseRejectFollowup.deleteMany({ where: { po_id: inPos } });
     await prisma.qCIncomingCorrection.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.qCDecision.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.qCCount.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.qCLot.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.qCIncomingItem.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.qCIncoming.deleteMany({ where: { id: { in: incomingIds } } });
+    await prisma.purchaseTrackingShipmentItem.deleteMany({ where: { po_id: inPos } });
+    await prisma.purchaseTrackingShipment.deleteMany({ where: { po_id: inPos } });
+    await prisma.purchaseTrackingProduction.deleteMany({ where: { po_id: inPos } });
     const qcWarehouseIds = incomings.map((row) => row.qc_warehouse_id);
     await prisma.rMStock.deleteMany({ where: { location_id: { in: qcWarehouseIds } } });
     await prisma.warehouse.deleteMany({ where: { id: { in: qcWarehouseIds } } });

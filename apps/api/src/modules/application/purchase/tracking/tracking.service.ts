@@ -7,12 +7,14 @@ import { IDEMPOTENCY_CONFLICT_MESSAGE, hashRequest } from "../../../../lib/idemp
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {
+    PURCHASE_ORDER_PERMISSIONS,
     lockPurchaseOrder,
     purchaseOrderCategoriesForAction,
     supplierCategoryWhere,
     derivePurchaseOrderCategory,
     supplierFromLockedPo,
 } from "../internal/purchase-order.shared.js";
+import { createArrivalIncoming, lockArrivalShipment } from "../../qc/incoming/internal/incoming-arrival.shared.js";
 import { loadSupplierCoverage, type SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import {
@@ -20,14 +22,17 @@ import {
     PURCHASE_TRACKING_ERROR_CODE,
     PURCHASE_TRACKING_HISTORY_STATUS,
     PURCHASE_TRACKING_STATUS,
+    ResponsePurchaseTrackingArrivalSchema,
     ResponsePurchaseTrackingProductionSchema,
     ResponsePurchaseTrackingShipmentSchema,
     type QueryPurchaseTrackingChangeDTO,
     type QueryPurchaseTrackingDTO,
     type QueryPurchaseTrackingShipmentDTO,
+    type RequestPurchaseTrackingArrivalDTO,
     type RequestPurchaseTrackingProductionDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
     type RequestPurchaseTrackingShipmentUpdateDTO,
+    type ResponsePurchaseTrackingArrivalDTO,
     type ResponsePurchaseTrackingChangeListDTO,
     type ResponsePurchaseTrackingDetailDTO,
     type ResponsePurchaseTrackingListDTO,
@@ -36,6 +41,7 @@ import {
     type ResponsePurchaseTrackingShipmentListDTO,
 } from "./tracking.schema.js";
 import {
+    arrivalRoomBySlug,
     buildDetail,
     buildRow,
     dayOrNull,
@@ -249,7 +255,8 @@ export const listShipments = async (
             where, select: shipmentSelect, orderBy: [{ created_at: "desc" }, { id: "desc" }], skip, take,
         });
         const total = await db.purchaseTrackingShipment.count({ where });
-        return { items: rows.map((row) => toShipment(po.slug, po.status, row, now)), total, page: query.page, take };
+        const room = arrivalRoomBySlug(po.items, await loadSupplierCoverage(db, [po.id]));
+        return { items: rows.map((row) => toShipment(po.slug, po.status, row, now, room)), total, page: query.page, take };
     });
 };
 
@@ -263,7 +270,7 @@ export const getShipment = async (
         const po = await findScopedPo(db, poSlug, actor);
         const row = await db.purchaseTrackingShipment.findFirst({ where: { slug: shipmentSlug, po_id: po.id }, select: shipmentSelect });
         if (!row) throw new NotFoundError("Pengiriman tidak ditemukan");
-        return toShipment(po.slug, po.status, row, now);
+        return toShipment(po.slug, po.status, row, now, arrivalRoomBySlug(po.items, await loadSupplierCoverage(db, [po.id])));
     });
 };
 
@@ -300,6 +307,10 @@ export const listChanges = async (
 
 export type ProductionResult = { production: ResponsePurchaseTrackingProductionDTO; replayed: boolean };
 export type ShipmentResult = { shipment: ResponsePurchaseTrackingShipmentDTO; replayed: boolean };
+export type ArrivalResult = { arrival: ResponsePurchaseTrackingArrivalDTO; replayed: boolean };
+
+// Local codes: the shared PURCHASE_TRACKING_ERROR_CODE has no arrival entry yet (the contract lock owns that file).
+const SHIPMENT_ALREADY_ARRIVED = "SHIPMENT_ALREADY_ARRIVED";
 
 const staleRevision = (): ConflictError =>
     new ConflictError("Data pelacakan sudah berubah. Muat ulang lalu coba lagi", PURCHASE_TRACKING_ERROR_CODE.STALE_VERSION);
@@ -331,6 +342,8 @@ type Command<T> = {
     actor: Actor;
     idempotencyKey: string;
     hash: string;
+    /** Extra grants of the command, checked after the category scope and before a replay is returned. */
+    authorize?: (category: PurchaseOrderCategoryDTO) => void;
     parse: (stored: unknown) => T;
     run: (tx: Prisma.TransactionClient, po: Awaited<ReturnType<typeof lockPurchaseOrder>>, identity: AuditIdentity) => Promise<{ result: T; change: ChangeDraft | null }>;
 };
@@ -352,7 +365,9 @@ async function executeCommand<T>(command: Command<T>): Promise<{ result: T; repl
     const identity = auditIdentityOf(command.actor);
     return prisma.$transaction(async (tx) => {
         const po = await lockPurchaseOrder(tx, command.poSlug);
-        if (!categories.includes(derivePurchaseOrderCategory(supplierFromLockedPo(po)))) throw poNotFound();
+        const category = derivePurchaseOrderCategory(supplierFromLockedPo(po));
+        if (!categories.includes(category)) throw poNotFound();
+        command.authorize?.(category);
         const stored = await tx.purchaseTrackingChange.findUnique({
             where: { po_id_actor_id_idempotency_key: { po_id: po.id, actor_id: command.actor.id, idempotency_key: command.idempotencyKey } },
             select: { request_hash: true, response: true },
@@ -711,6 +726,101 @@ const runUpdateShipment = async (
     });
     return { shipment: outcome.result, replayed: outcome.replayed };
 };
+
+// ─── Arrival (Tandai Tiba) ───────────────────────────────────────────────────
+/** The arrival also needs the PO category receive key and qc:incoming:create (api.md); the route holds the tracking keys. */
+const assertArrivalAccess = (actor: Actor, category: PurchaseOrderCategoryDTO): void => {
+    if (actor.is_system) return;
+    for (const key of [PURCHASE_ORDER_PERMISSIONS[category].receive, PERMISSIONS.qc.incomingCreate]) {
+        if (!actor.perms.includes(key)) throw new ForbiddenError(`Permission required: ${key}`);
+    }
+};
+
+/**
+ * One transaction (PO lock, then the shipment lock, then the new incoming; N2): sets `arrived_on`, sets `shipped_on`
+ * when empty (BR13), creates the QC incoming from the shipment items through the QC primitive (BR2, BR9), and writes
+ * the change row. The quantities come from the shipment; a quantity above the arrival room answers 422 (BR5, AC6).
+ */
+const runArriveShipment = async (
+    poSlug: string,
+    shipmentSlug: string,
+    body: RequestPurchaseTrackingArrivalDTO,
+    actor: Actor,
+): Promise<ArrivalResult> => {
+    const sjNumber = body.sj_number.trim();
+    const notes = body.notes?.trim() || undefined;
+    const outcome = await executeCommand<ResponsePurchaseTrackingArrivalDTO>({
+        poSlug,
+        actor,
+        idempotencyKey: body.idempotency_key,
+        hash: hashRequest({
+            action: "SHIPMENT_ARRIVE", po_slug: poSlug, shipment_slug: shipmentSlug, expected_revision: body.expected_revision,
+            arrived_on: body.arrived_on, qc_warehouse_slug: body.qc_warehouse_slug, sj_number: sjNumber, sj_date: body.sj_date, notes: notes ?? null,
+        }),
+        authorize: (category) => assertArrivalAccess(actor, category),
+        parse: (stored) => ({ ...ResponsePurchaseTrackingArrivalSchema.parse(stored), replayed: true }),
+        run: async (tx, po, identity) => {
+            if (!isActiveStatus(po.status)) throw notEditable();
+            const found = await tx.purchaseTrackingShipment.findFirst({ where: { slug: shipmentSlug, po_id: po.id }, select: { id: true } });
+            if (!found) throw new NotFoundError("Pengiriman tidak ditemukan");
+            const shipment = await lockArrivalShipment(tx, found.id);
+            if (shipment.arrived_on !== null) {
+                throw new ConflictError("Pengiriman ini sudah ditandai tiba", SHIPMENT_ALREADY_ARRIVED);
+            }
+            if (body.expected_revision !== shipment.revision) throw staleRevision();
+            const arrivedOn = dayOrNull(body.arrived_on)!;
+            if (shipment.shipped_on && arrivedOn < shipment.shipped_on) {
+                throw new ValidationError("Tanggal tiba tidak boleh sebelum tanggal konfirmasi pengiriman");
+            }
+
+            const before = await tx.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id }, select: { id: true, ...shipmentSelect } });
+            if (before.items.length === 0) throw new ValidationError("Pengiriman tidak memiliki item");
+            const allocations: ShipmentAllocation[] = before.items.map((row) => ({ po_item_slug: row.po_item.slug, quantity: row.quantity }));
+            const shippedOnSet = shipment.shipped_on ? null : body.arrived_on;
+            const incoming = await createArrivalIncoming(tx, {
+                poId: po.id,
+                shipment,
+                items: allocations.map((row) => ({ po_item_slug: row.po_item_slug, quantity: new Prisma.Decimal(row.quantity) })),
+                qc_warehouse_slug: body.qc_warehouse_slug,
+                sj_number: sjNumber,
+                sj_date: body.sj_date,
+                notes,
+                shipped_on_set: shippedOnSet,
+                actor: { id: actor.id, email: identity.email },
+            });
+            const saved = await tx.purchaseTrackingShipment.update({
+                where: { id: shipment.id },
+                data: { arrived_on: arrivedOn, ...(shippedOnSet && { shipped_on: arrivedOn }), revision: shipment.revision + 1, updated_by: identity.email },
+                select: { id: true, ...shipmentSelect },
+            });
+            return {
+                result: {
+                    slug: saved.slug,
+                    arrived_on: arrivedOn,
+                    shipped_on: saved.shipped_on!,
+                    revision: saved.revision,
+                    qc_incoming: { slug: incoming.slug, code: incoming.incoming_number, status: incoming.status },
+                    replayed: false,
+                },
+                change: {
+                    target: "SHIPMENT",
+                    target_id: shipment.id,
+                    operation: "UPDATE",
+                    before: shipmentSnapshot(before, allocations),
+                    after: { ...shipmentSnapshot(saved, allocations), qc_incoming_slug: incoming.slug },
+                },
+            };
+        },
+    });
+    return { arrival: outcome.result, replayed: outcome.replayed };
+};
+
+export const arriveShipment = (
+    poSlug: string,
+    shipmentSlug: string,
+    body: RequestPurchaseTrackingArrivalDTO,
+    actor: Actor,
+): Promise<ArrivalResult> => runArriveShipment(poSlug, shipmentSlug, body, actor);
 
 export const setProduction = (
     poSlug: string,

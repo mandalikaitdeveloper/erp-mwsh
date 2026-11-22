@@ -1162,7 +1162,7 @@ describe("receipt flow additive PO detail fields", () => {
   const followup = {
     slug: "rf-a", po_item_slug: "poi-a", lot_code: "LOT-202611-0001", qc_incoming_code: "QCI-202611-0001",
     reject_qty: 10, qc_reason: "Kemasan rusak", status: "PENDING", outcome: null, reason: null,
-    decided_by: null, decided_at: null, voided_by: null, voided_at: null, voided_reason: null,
+    decided_by: null, decided_at: null, voided_by: null, voided_at: null, voided_reason: null, viewer_can_follow_up: true,
   };
 
   test("the four item quantities are keyed by item slug at PO level, so the strict item schema keeps its keys (L034)", () => {

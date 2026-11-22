@@ -35,6 +35,8 @@ export async function resetDatabase(): Promise<void> {
   await prisma.qCIssue.deleteMany();
   await prisma.purchaseReceiptQuantityCorrection.deleteMany({ where: { reversal_of_id: { not: null } } });
   await prisma.purchaseReceiptQuantityCorrection.deleteMany();
+  // Reject follow-ups restrict their decision, lot, and voiding correction, and corrections restrict them (L144).
+  await prisma.purchaseRejectFollowup.deleteMany();
   await prisma.qCIncomingCorrection.deleteMany();
   await prisma.qCDecision.deleteMany();
   await prisma.qCCount.deleteMany();

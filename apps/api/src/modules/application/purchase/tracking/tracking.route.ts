@@ -12,11 +12,13 @@ import {
     QueryPurchaseTrackingChangeSchema,
     QueryPurchaseTrackingSchema,
     QueryPurchaseTrackingShipmentSchema,
+    RequestPurchaseTrackingArrivalSchema,
     RequestPurchaseTrackingProductionSchema,
     RequestPurchaseTrackingShipmentCreateSchema,
     RequestPurchaseTrackingShipmentUpdateSchema,
 } from "./tracking.schema.js";
 import {
+    arriveShipmentHandler,
     createShipmentHandler,
     detailHandler,
     listChangesHandler,
@@ -86,6 +88,15 @@ const trackingRoute = new Hono<{ Variables: { user: RequestUser } }>()
         validate("param", ParamPurchaseTrackingPoSchema, 400),
         validate("json", RequestPurchaseTrackingShipmentCreateSchema),
         createShipmentHandler,
+    )
+    .post(
+        "/:poSlug/shipments/:shipmentSlug/arrival",
+        requirePerm(PERMISSIONS.purchase.trackingRead),
+        requirePerm(PERMISSIONS.purchase.trackingWrite),
+        limitBody(),
+        validate("param", ParamPurchaseTrackingShipmentSchema, 400),
+        validate("json", RequestPurchaseTrackingArrivalSchema),
+        arriveShipmentHandler,
     )
     .patch(
         "/:poSlug/shipments/:shipmentSlug",
