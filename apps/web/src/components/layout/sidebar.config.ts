@@ -120,14 +120,14 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         items: [
           { title: "Daftar Gudang", url: "/warehouse", icon: Warehouse, perm: PERMISSIONS.warehouse.read, orScoped: WAREHOUSE_READ_BASE },
           { title: "Transfer Stok", url: "/warehouse/transfer", icon: Container, perm: PERMISSIONS.warehouse.transferRead },
+          {
+            title: "Stock Opname",
+            keywords: ["so", "stock opname", "opname", "hitung stok"],
+            url: "/warehouse/stock-opname",
+            icon: ListChecks,
+            perm: PERMISSIONS.warehouse.opnameRead,
+          },
         ],
-      },
-      {
-        title: "Stock Opname",
-        keywords: ["so", "stock opname", "opname", "hitung stok"],
-        url: "/warehouse/stock-opname",
-        icon: ListChecks,
-        perm: PERMISSIONS.warehouse.opnameRead,
       },
       {
         title: "Daftar Outlet",

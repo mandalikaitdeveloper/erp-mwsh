@@ -18,7 +18,7 @@ vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect()
 Element.prototype.scrollIntoView ??= () => {};
 
 const current: ResponseWarehouseDTO = {
-    slug: "warehouse-a", name: "Gudang A", type: ["FINISH_GOODS"], stock_role: "STANDARD", address: null,
+    slug: "warehouse-a", name: "Gudang A", type: ["FINISH_GOODS"], stock_role: "STANDARD", opname_tolerance_pct: 0, address: null,
     latitude: null, longitude: null, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null,
 };
 const supplyOptions = vi.hoisted(() => ({ result: { data: undefined as WarehouseListResult | undefined, isPending: false, isError: false, refetch: () => {} } }));
