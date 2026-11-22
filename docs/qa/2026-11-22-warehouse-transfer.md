@@ -246,7 +246,7 @@ CODE review (another model family): `agy:gemini-4-neon-high`.
 - whole branch: `docs/reviews/2026-11-22-warehouse-transfer-code-branch-r1.md` to `-r5.md`.
 - scope and supply, be: r1 REVISE (SB1-F1 medium), r2 APPROVED, r3 REVISE (SB3-F1 medium), r4 APPROVED with no finding: `docs/reviews/2026-11-22-warehouse-transfer-scope-supply-code-be-r1.md` to `-r4.md`.
 - scope and supply, fe: r1 REVISE (3 high, 6 medium), r2 REVISE (3 medium), r3 APPROVED (1 low), r4 APPROVED with no finding: `docs/reviews/2026-11-22-warehouse-transfer-scope-supply-code-fe-r1.md` to `-r4.md`.
-- final delta (`03832e73c`, `38c20a691`, `e107a832b`, `3cb0f112b`): round 1 APPROVED, 2 low. SX1-F1 fixed in `946166610`. SX1-F2 fixed in `feb193aaa` on `feature/warehouse-transfer-fe` (a web test only; merge pending). The record is the agent output of that review; it has no `docs/reviews/` file.
+- final delta (`03832e73c`, `38c20a691`, `e107a832b`, `3cb0f112b`): round 1 APPROVED, 2 low. SX1-F1 fixed in `946166610`. SX1-F2 fixed in `feb193aaa` (a web test only; merged in `2cadb5443`). Record: `docs/reviews/2026-11-22-warehouse-transfer-scope-supply-code-final-r1.md`.
 
 Automated verify:
 - At `d1739a37a` (full): API 7355 pass, migration 329 pass, parity strict, web gate 3604, web UI 2557, web build, `check:security` PASS (220 files).
