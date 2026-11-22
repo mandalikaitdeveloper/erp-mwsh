@@ -102,21 +102,25 @@ Notes (only decisions a skill template cannot show):
 
 ## Revision 2026-11-22: Purchasing needs no Warehouse key
 
-The user found during the live QA that a purchasing Role shows the menu "Daftar Gudang" only because the three
-`purchase:po:*:write` keys need `warehouse:read` (`packages/shared/src/rbac/permission-dependencies.ts:119`, `:131`,
-`:143`, and the draft bundle `purchase-capabilities.ts:42`). A PO has no destination warehouse
-(`docs/modules/purchase/receipt-flow/README.md` BR7), so that prerequisite is a leftover. The one real need is the QC
-warehouse select of Tandai Tiba (`apps/web/src/features/purchase/tracking/components/tracking-arrival-dialog.tsx:51`,
-`apps/web/src/features/qc/incoming/use.incoming.ts:26-39`). Decision (user, 2026-11-22): fix it on this branch; existing
-Roles keep the stored key until an administrator clears it in the Role editor (no data migration).
+The live QA showed the menu "Daftar Gudang" for a purchasing Role. The user decided to fix it on this branch, with no
+data migration for stored Role keys.
+
+Codebase findings:
+
+- Exists: the three `purchase:po:*:write` keys need `warehouse:read` (`packages/shared/src/rbac/permission-dependencies.ts:119`, `:131`, `:143`); the draft bundle holds it too (`purchase-capabilities.ts:42`).
+- Exists: a PO has no destination warehouse (`docs/modules/purchase/receipt-flow/README.md` BR7); the web PO form sends no `destination_warehouse_slug`.
+- Affected: the Tandai Tiba QC warehouse select reads the Warehouse master with `warehouse:read` (`apps/web/src/features/purchase/tracking/components/tracking-arrival-dialog.tsx:51`, `apps/web/src/features/qc/incoming/use.incoming.ts:26-39`); `canArrive` checks it (`tracking-shipments-section.tsx:60`).
+- Not found: a Warehouse scope check in a purchase or QC service (searched `warehouseScope`, `scopedSlugWhere`); a lookup of QC warehouses without `warehouse:read`.
+- Not found: a need for the BSEC001 global lookup allowlist (`scripts/check-security-quality.ts:28-34`): the new lookup has its own `requirePerm` guards.
+- Recommendation: drop the prerequisite and add a narrow tracking lookup gated by the Tandai Tiba keys.
 
 Docs: receipt-flow BR17, AC22, `api.md` (`GET /api/app/purchase/tracking/qc-warehouses`), `ui.md`; access-scope AC24
 revised; rbac BR3, AC5 (removed), AB1.
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|---|
-| T29 | be | BE | shared contract, endpoint | `packages/shared/src/rbac/permission-dependencies.ts` and test, `packages/shared/src/rbac/purchase-capabilities.ts` and test, `packages/shared/src/purchase/tracking/tracking.schema.ts` and test (QC warehouse option response), `apps/api/src/modules/application/purchase/tracking/` (route, controller, service), `apps/api/src/test/purchase/tracking/`, every shared or API test that asserts `warehouse:read` in the PO bundle | `backend-auth`, `backend-endpoint`, `backend-testing` | S01, S05, H01, BR17 | test first: `bun test packages/shared/src/rbac packages/shared/src/purchase/tracking`; `bun run --cwd apps/api test src/test/purchase/tracking/` (401, 403 without `purchase:tracking:write`, 200 lists only active `QC_INCOMING` slug and name, AC22); shared gate; API gate; build | T23 |
-| T30 | fe | FE | api-client, ui | `apps/web/src/features/qc/incoming/use.incoming.ts` (`useQCWarehouseOptions`), a tracking service and query for the lookup, `apps/web/src/features/purchase/tracking/components/tracking-arrival-dialog.tsx`, `tracking-shipments-section.tsx` (`canArrive` without the Warehouse key), every web test that asserts `warehouse:read` in the PO bundle or in Tandai Tiba (`apps/web/src/test/purchase/`, `apps/web/src/test/rbac/`, `apps/web/src/test/layout/`) | `frontend-api-client`, `frontend-auth`, `frontend-testing` | FA02, FS01, FQ01, BR17 | test first: `bun run --cwd apps/web test:logic` and `test:ui` for the touched folders (AC22: a Role without a Warehouse key sees the QC options and no "Daftar Gudang"); web gate; verify-greps | T29 |
+| T29 | be | BE | shared contract, endpoint | `packages/shared/src/rbac/permission-dependencies.ts` and test, `packages/shared/src/rbac/purchase-capabilities.ts` and test, `packages/shared/src/purchase/tracking/tracking.schema.ts` and test (QC warehouse option response), `apps/api/src/modules/application/purchase/tracking/` (route, controller, service), `apps/api/src/test/purchase/tracking/`, every shared or API test that asserts `warehouse:read` in the PO bundle | `backend-auth`, `backend-endpoint`, `backend-testing` | S01, S05, H01, BR17 | test first: `bun test packages/shared/src/rbac packages/shared/src/purchase/tracking`; `bun run --cwd apps/api test src/test/purchase/tracking/` (401; 403 without `purchase:tracking:write` and 403 without `qc:incoming:create`, AC23; 200 lists only active `QC_INCOMING` slug and name, AC22); shared gate; API gate; build | T23 |
+| T30 | fe | FE | api-client, ui | `apps/web/src/features/qc/incoming/use.incoming.ts` (`useQCWarehouseOptions`), a tracking service and query for the lookup, `apps/web/src/features/purchase/tracking/components/tracking-arrival-dialog.tsx`, `tracking-shipments-section.tsx` (`canArrive` without the Warehouse key), every web test that asserts `warehouse:read` in the PO bundle or in Tandai Tiba (`apps/web/src/test/purchase/`, `apps/web/src/test/rbac/`, `apps/web/src/test/layout/`) | `frontend-api-client`, `frontend-auth`, `frontend-testing` | FA02, FS01, FQ01, BR17 | test first: `bun run --cwd apps/web test:logic` and `test:ui` for the touched folders (AC22: a Role without a Warehouse key sees the QC options; AC24: no "Daftar Gudang" in its sidebar); web gate; verify-greps | T29 |
 | T31 | docs | ARC | docs | receipt-flow, access-scope, rbac module docs (statuses `implemented`), this plan | `module-documentation` | – | links resolve | T29, T30 |
 
 Rollout note: after the deploy, an administrator opens Hak Akses of each purchasing Role and sets Akses Gudang to

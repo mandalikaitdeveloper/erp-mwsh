@@ -147,10 +147,12 @@ Example PO: one item, 1.000 PCS ordered, Purchasing records shipments in Trackin
 | AC19 | BR14 | Given the production dialog, when Purchasing opens it, then its title and labels name the supplier's production. | Tracking detail | visual |
 | AC21 | BR16 | Given the 30 waiting and a user who holds the order key and made the QC decision, when that user picks an outcome, then the request is refused with 403. | PO detail | QA black box |
 | AC20 | BR15 | Given AC5, when the user opens the PO detail, the Tracking detail, and QC Incoming, then each shows Dikirim 600, Dalam QC 580, Diterima 580, Open 420. | PO detail, Tracking, QC Incoming | QA black box |
-| AC22 | BR17 | Given a Role with `purchase:tracking:write`, `purchase:po:local:receive`, and `qc:incoming:create` and no Warehouse key, when it opens Tandai Tiba, then the QC warehouse select lists every active `QC_INCOMING` Warehouse; a token without `purchase:tracking:write` gets 403 from the lookup; the sidebar shows no "Daftar Gudang" | Tandai Tiba dialog | route test + UI test |
+| AC22 | BR17 | Given a Role with `purchase:tracking:write`, `purchase:po:local:receive`, and `qc:incoming:create` and no Warehouse key, when it opens Tandai Tiba, then the QC warehouse select lists every active `QC_INCOMING` Warehouse | Tandai Tiba dialog | route test + UI test |
+| AC23 | BR17 | Given a token without `purchase:tracking:write`, or without `qc:incoming:create`, when it calls the lookup, then 403 | – | route test |
+| AC24 | BR17 | Given that same Role without a Warehouse key, then the sidebar shows no "Daftar Gudang" | sidebar | UI test |
 | BR7 | A PO has no destination warehouse; QC picks the RM or FG warehouse per lot at Penyerahan RM. | Q4 | service | implemented |
 | BR8 | An FG destination at Penyerahan RM accepts only "Kertas Tester" RM that has an active paired FG. | Q4, `docs/modules/qc/handover-to-fg/README.md` BR2 | service | implemented |
-| BR17 | The QC warehouse options of Tandai Tiba come from a lookup of the tracking module: active `QC_INCOMING` Warehouses, slug and name only. It needs `purchase:tracking:write` and `qc:incoming:create`, the keys of Tandai Tiba, and never `warehouse:read`. A purchasing Role needs no Warehouse key (a PO has no destination warehouse, BR7). | user 2026-11-22 (stock opname branch) | service + FE | planned ([plan](../../../plans/2026-11-22-stock-opname-gudang.md)) |
+| BR17 | Tandai Tiba lists its QC warehouses through a tracking lookup: active `QC_INCOMING` Warehouses, slug and name only. The lookup needs `purchase:tracking:write` and `qc:incoming:create`. A purchasing Role needs no Warehouse key (BR7). | user 2026-11-22 (stock opname branch) | service + FE | planned ([plan](../../../plans/2026-11-22-stock-opname-gudang.md)) |
 
 ## Abuse cases
 
