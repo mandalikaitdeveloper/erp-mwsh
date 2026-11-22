@@ -79,6 +79,20 @@ const assertStockRoleChangeable = async (tx: Prisma.TransactionClient, warehouse
     }
 };
 
+// BR9: a Warehouse with a counting, counted, or waiting stock opname keeps its role and stays active until the opname ends.
+const assertNoActiveStockOpname = async (tx: Prisma.TransactionClient, warehouseId: string): Promise<void> => {
+    const active = await tx.stockOpname.findFirst({
+        where: { warehouse_id: warehouseId, status: { in: ["COUNTING", "COUNTED", "WAITING_APPROVAL"] } },
+        select: { document_number: true },
+    });
+    if (active) {
+        throw new ConflictError(
+            `Gudang sedang stock opname ${active.document_number}. Selesaikan atau batalkan dulu.`,
+            "WAREHOUSE_STOCK_OPNAME_ACTIVE",
+        );
+    }
+};
+
 // A warehouse with an active QC Incoming, QC stock, open loan, or open handover cannot be archived (contract §3).
 const assertNoActiveQcDocuments = async (tx: Prisma.TransactionClient, warehouseId: string): Promise<void> => {
     const [incoming, lot, loan, handover] = await Promise.all([
@@ -113,11 +127,14 @@ const assertNoActiveQcDocuments = async (tx: Prisma.TransactionClient, warehouse
     }
 };
 
+// `/api/app/warehouse/stock-opname` is the stock opname route: a Warehouse slug may not shadow it.
+const RESERVED_WAREHOUSE_SLUGS: ReadonlySet<string> = new Set(["stock-opname"]);
+
 const generateWarehouseSlug = async (name: string): Promise<string> => {
     const base = normalizeSlug(name);
     let slug = base;
     let counter = 2;
-    while (await prisma.warehouse.findFirst({ where: { slug }, select: { id: true } })) {
+    while (RESERVED_WAREHOUSE_SLUGS.has(slug) || await prisma.warehouse.findFirst({ where: { slug }, select: { id: true } })) {
         if (counter > 100) throw new BadRequestError("Gagal generate slug unik — terlalu banyak duplikasi");
         slug = `${base}-${counter++}`;
     }
@@ -208,6 +225,7 @@ export const update = async (
             });
             assertStockRoleMatchesType(data.stock_role ?? locked.stock_role, data.type ?? locked.type);
             if (data.stock_role !== undefined && data.stock_role !== locked.stock_role) {
+                await assertNoActiveStockOpname(tx, existing.id);
                 await assertStockRoleChangeable(tx, existing.id);
             }
             await tx.warehouse.update({
@@ -273,6 +291,7 @@ export const softDelete = async (slug: string, actorEmail: string, scope: Wareho
             // Recheck under the lock (D12, D14): a parallel delete may have trashed the row after the read above.
             const locked = await tx.warehouse.findUniqueOrThrow({ where: { id: w.id }, select: { deleted_at: true } });
             if (locked.deleted_at) throw new BadRequestError("Gudang sudah berada di trash");
+            await assertNoActiveStockOpname(tx, w.id);
             await assertNoRoleHoldsWarehouseKey(tx, w.slug);
             await assertNoActiveQcDocuments(tx, w.id);
             await tx.warehouse.update({

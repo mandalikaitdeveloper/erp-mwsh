@@ -22,6 +22,7 @@ import {
     RequestUpdateStockOpnameSchema,
     ResponseStockOpnameCountsPreviewSchema,
     ResponseStockOpnameItemSchema,
+    ResponseStockOpnameListItemSchema,
     ResponseStockOpnameSchema,
 } from "./stock-opname.schema.js";
 
@@ -275,6 +276,19 @@ const header = {
     cancel_reason: null,
     updated_at: "2026-12-05T01:00:00.000Z",
 };
+
+describe("ResponseStockOpnameListItemSchema (BR16, AC40)", () => {
+    test("accepts a null accuracy while the result is hidden and a number once it shows", () => {
+        expect(ok(ResponseStockOpnameListItemSchema, { ...header, accuracy_pct: null })).toBe(true);
+        expect(ok(ResponseStockOpnameListItemSchema, { ...header, accuracy_pct: 66.67 })).toBe(true);
+    });
+
+    test("refuses a missing accuracy and a value outside 0 to 100", () => {
+        expect(ok(ResponseStockOpnameListItemSchema, header)).toBe(false);
+        expect(ok(ResponseStockOpnameListItemSchema, { ...header, accuracy_pct: 100.01 })).toBe(false);
+        expect(ok(ResponseStockOpnameListItemSchema, { ...header, accuracy_pct: -1 })).toBe(false);
+    });
+});
 
 describe("ResponseStockOpnameSchema (BR10)", () => {
     const detail = {
