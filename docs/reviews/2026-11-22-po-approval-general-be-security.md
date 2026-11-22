@@ -56,3 +56,27 @@ None.
 Scan: not run in this launch. The orchestrator runs `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` in O7.
 
 The body above is the first review (checkpoint launch). Its F1 and F5 text describes the state before the dispositions. This line was edited after the last check; the orchestrator runs the scan again in O7.
+
+## T17 request correction idempotency
+
+Review of the T17 diff (`d051cfd48` contract, `46a88553f` service): `backend-security-review`, 2026-11-22. Scope: `POST /:slug/request-correction`, rules S11, T08, H06, S01, S10.
+
+| Check | Result |
+|---|---|
+| Permission before replay | ok: `assertPurchaseOrderPermission` runs after the PO row lock and before `findDecisionReplay`. A caller without the approve key of the category gets 403 and never reads a stored response. |
+| Scope per actor | ok: the scope is `po:<po id>:request_correction:<actor id>`. The actor id comes from the token (S10). Another actor with the same key is not a replay; the test shows it meets the status rule. |
+| Payload binding | ok: the hash covers `expected_version`, `reason`, and the corrections in anchor order with a fixed field order. The key itself stays out of the hash. The same key with another payload is 409 `IDEMPOTENCY_CONFLICT`. |
+| Race | ok: the PO row lock makes parallel calls with one key wait for each other. The unique index on scope and key is the backstop. Three parallel calls give one effect and two replays. |
+| Same transaction | ok: `finishDecision` stores the key and the response in the transaction of the status change. A failed call stores no key. |
+| Activity log | ok: the controller writes the log only when `replayed` is false. A replay adds no second row. |
+| Data in the stored response | ok: the response is the PO detail that the actor may already read. It adds no new data class. A replay returns the first response, also after later PO changes (documented rule of the table). |
+| Input validation | ok: `idempotency_key` is `z.uuid` and required on a strict schema. A body without it is 400 and nothing changes. |
+
+Findings: none. No open finding.
+
+Notes (no fix needed):
+
+- **H06 rollout.** The required key is a breaking change of the request. The web build before T18 gets 400 on this endpoint. T18 and the contract commit ship in one branch, so no released client sends the old body.
+- **Key table growth.** Each correction adds one row to `purchase_order_decision_requests`, like submit and approve. No retention rule exists for the table; this is an existing gap and not part of T17.
+
+Scan: not run in this launch. The orchestrator runs `check:security` in O7.
