@@ -40,6 +40,11 @@ middleware, dan test yang relevan tersedia.
 | Manifest | File JSON dari aplikasi satelit berisi katalog izin aplikasinya; admin meng-upload-nya di bagian SSO integration client (BR24). |
 | SSO | Login ke aplikasi satelit lewat ERP (OpenID Connect): ERP membuktikan identitas dan akses aplikasi; aplikasi satelit mengatur izin di dalamnya, atau menerima izinnya dari ERP (`app_permissions`). |
 | DRP | Distribution Requirements Planning: aplikasi satelit pertama yang memakai SSO ERP. Izin DRP (key `drp:*`) ada di katalog izin aplikasi DRP, dan ERP mengirimnya di ID token. |
+| Stock opname (SO) | Hitung fisik stok GOOD satu Warehouse `STANDARD` dalam satu dokumen: plan, "Mulai hitung" (snapshot dan freeze), hitungan buta, "Selesai hitung", lalu posting selisih lewat stock ledger (`docs/modules/warehouse/stock-opname/`). Outlet tidak di-SO di ERP. |
+| PJ SO | Akun yang ditunjuk di plan SO; hanya PJ yang memulai, mengisi hitungan, menyelesaikan, dan memposting SO itu. PJ tidak pernah meng-approve SO-nya sendiri. |
+| Plan SO | Jadwal satu SO: Gudang, tanggal jadwal, periode stok (bulan hitung atau bulan berikutnya), PJ, dan salinan toleransi. |
+| Toleransi SO | Persentase selisih per item yang boleh diposting PJ tanpa approval; diatur per Warehouse (default 0 %) dan disalin ke plan saat dibuat. |
+| Freeze (SO) | Sejak "Mulai hitung" sampai posting atau batal, semua posting stok lain ke Warehouse itu ditolak (409). |
 | Projection (Proyeksi) | Rencana Prodev untuk satu FG Grouping New Launching: grup referensi, bulan launch, dan horizon. |
 
 ## Domain Boundaries And Source Of Truth

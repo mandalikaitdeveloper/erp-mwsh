@@ -5,7 +5,7 @@ Routes: `apps/web/src/app/(application)/warehouse/stock-opname/`. QA report (bla
 `docs/qa/<YYYY-MM-DD>-warehouse-stock-opname.md`. Endpoints: [api.md](api.md). States and
 guards: [flow.md](flow.md).
 
-Status of every item in this file: planned ([plan](../../../plans/2026-11-22-stock-opname-gudang.md)).
+Status of every item in this file: implemented ([plan](../../../plans/2026-11-22-stock-opname-gudang.md)).
 
 ## Screen flow
 
@@ -25,8 +25,8 @@ flowchart LR
   tol -->|"Simpan"| wh
 ```
 
-Entry per actor: the planner, the PJ, and the approver enter at the sidebar item "Stock Opname"
-(under "Gudang"). The tolerance administrator enters at the Warehouse detail. The RBAC
+Entry per actor: the planner, the PJ, and the approver enter at the sidebar item "Stock Opname",
+a top-level item directly below "Gudang" in Data master. "Gudang" stays a single item (decision 2026-11-22). The tolerance administrator enters at the Warehouse detail. The RBAC
 administrator gives the keys in the Role permission editor (`docs/modules/rbac/ui.md`).
 
 ## Screens
@@ -135,7 +135,7 @@ disabled (DS-O):
 | Posting | confirm: "Posting SO-…? Selisih <n> item masuk ke stok <bulan hitung>." One `idempotency_key` per dialog open, reset after success (FS10) | `POST .../:slug/post` | `warehouse:opname:write`, PJ | AC24, AC29, AC30 |
 | Approve | confirm: "Approve dan posting SO-…? <n> item di luar toleransi." One `idempotency_key` per dialog open, reset after success (FS10) | `POST .../:slug/approve` | `warehouse:opname:approve`, not the PJ | AC26, AC27 |
 | Kembalikan | Note dialog, "Catatan" required | `POST .../:slug/return` | `warehouse:opname:approve`, not the PJ | AC28 |
-| Batalkan | Note dialog, "Alasan" required, destructive button "Batalkan SO" | `POST .../:slug/cancel` | write or approve, by status (table above) | AC31, AC32 |
+| Batalkan | Note dialog, "Alasan" required, destructive button "Batalkan SO"; with unsaved counts the dialog adds "Hitungan yang belum disimpan akan hilang." (DS-M03) | `POST .../:slug/cancel` | write or approve, by status (table above) | AC31, AC32 |
 | Riwayat keputusan | `decisions`: `type` ("Approve" / "Dikembalikan"), `note`, `decided_by.name`, `decided_at` | – | `warehouse:opname:read` | AC27, AC28 |
 
 Rules of the page:

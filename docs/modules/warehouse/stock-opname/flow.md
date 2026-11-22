@@ -1,6 +1,6 @@
 # Warehouse stock opname — Flows
 
-Status of every item in this file: planned ([plan](../../../plans/2026-11-22-stock-opname-gudang.md)).
+Status of every item in this file: implemented ([plan](../../../plans/2026-11-22-stock-opname-gudang.md)).
 
 ## Status lifecycle
 
@@ -69,6 +69,11 @@ active row, so a writer either commits before the snapshot (and is in it) or see
 
 `QC_INCOMING` Warehouses never get an opname (BR1), so QC incoming and QC issue are never
 frozen. QC handover into a `STANDARD` Warehouse is frozen (AC12).
+
+The legacy receipt reversal (`purchase/po/receipt/receipt.service.ts`) writes `rm_stocks` without
+`postStockEntries`. It calls the exported guard `assertWarehouseNotFrozen` after its Warehouse lock
+(security review M1, L181). A Warehouse with an active opname refuses a soft delete and a `stock_role`
+change with 409, checked after the Warehouse row lock (security review L5).
 
 ## Snapshot (BR8, user design answer 2026-11-22)
 

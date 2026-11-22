@@ -1,6 +1,6 @@
 # Warehouse stock opname
 
-Status: planned ([plan](../../../plans/2026-11-22-stock-opname-gudang.md))
+Status: implemented ([plan](../../../plans/2026-11-22-stock-opname-gudang.md), branch `feature/stock-opname-gudang`)
 Owner modules: backend `apps/api/src/modules/application/warehouse/stock-opname/`, contract
 `packages/shared/src/warehouse/stock-opname/`, frontend `apps/web/src/features/warehouse/stock-opname/`
 Base path: `/api/app/warehouse/stock-opname` ([api.md](api.md))
@@ -130,10 +130,10 @@ BR16). A Warehouse outside the scope answers 404.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Opname user | Read opname plans and documents | `warehouse:opname:read` (Lihat) | its Warehouses | planned |
-| Opname planner and PJ SO | Create, edit, cancel a plan; as the PJ named in the plan: start, count (screen or CSV), finish, post within the tolerance, cancel | `warehouse:opname:write` (Kelola) | its Warehouses | planned |
-| Opname approver | Approve (post) or return an opname with an item outside the tolerance; never as the PJ of that opname | `warehouse:opname:approve` (Penuh) | its Warehouses | planned |
-| Tolerance administrator | Change the tolerance % of a Warehouse | `warehouse:opname:tolerance` (Penuh) | its Warehouses | planned |
+| Opname user | Read opname plans and documents | `warehouse:opname:read` (Lihat) | its Warehouses | implemented |
+| Opname planner and PJ SO | Create, edit, cancel a plan; as the PJ named in the plan: start, count (screen or CSV), finish, post within the tolerance, cancel | `warehouse:opname:write` (Kelola) | its Warehouses | implemented |
+| Opname approver | Approve (post) or return an opname with an item outside the tolerance; never as the PJ of that opname | `warehouse:opname:approve` (Penuh) | its Warehouses | implemented |
+| Tolerance administrator | Change the tolerance % of a Warehouse | `warehouse:opname:tolerance` (Penuh) | its Warehouses | implemented |
 | RBAC administrator | Give the new keys to a Role in the existing RBAC editor | `system:role:manage` | Roles it may edit | implemented |
 
 A system position passes every permission check. Do not use it to show a 403 or a hidden
@@ -164,34 +164,33 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | An opname runs only for a `STANDARD` Warehouse that the actor can read. An outlet or a `QC_INCOMING` Warehouse is refused. | User 2026-11-22; FG stock README | service | planned |
-| BR2 | Every opname starts as a plan with one Warehouse, a scheduled date, a stock period, and one PJ: an Account whose Role holds `warehouse:opname:write` and can read that Warehouse. | User Q7, Q12, Q13, Q8 (revised) | service + form | planned |
-| BR3 | The stock period of a plan is the count month or the month after it. The count month is the Asia/Jakarta month of "Mulai hitung". The plan stores the period month: create and edit check it against the month of the scheduled date; "Mulai hitung" checks it again against the count month and refuses a period that no longer fits. | User Q13; design 2026-11-22 | shared schema + service | planned |
-| BR4 | A plan copies the tolerance % of its Warehouse when it is created. The plan never changes it; a later change of the Warehouse setting does not reach an existing plan. | User Q23 | service | planned |
-| BR5 | A plan can be edited (date, period, PJ) or cancelled only before "Mulai hitung". | User Q18 | service | planned |
-| BR6 | A Warehouse has at most one active opname: counting, counted, or waiting for approval. | User Q18 | service + DB constraint | planned |
-| BR7 | Only the PJ of the plan, or a system position, starts the count, enters counts, finishes the count, and posts. "Mulai hitung" opens on or after the scheduled date (Asia/Jakarta). | User Q7, Q18 | service | planned |
-| BR8 | "Mulai hitung" takes the snapshot: every active item of the Warehouse type (FG for `FINISH_GOODS`, RM for `RAW_MATERIAL`), each with its GOOD ledger balance of the count month as the system quantity: the count month row, else the latest earlier row, else 0. | User Q1, Q2, Q14; design answer 2026-11-22; `stock-ledger.ts:263-265` | service | planned |
-| BR9 | From "Mulai hitung" until the posting or the cancel, every other stock posting into that Warehouse is refused with 409; the message names the opname. Other Warehouses are not affected. | User Q2, Q6 | stock ledger guard | planned |
-| BR10 | While the opname is counting for the first time, no screen, API response, or CSV template shows the system quantity, the difference, or the difference %. An opname cancelled before its first "Selesai hitung" keeps them hidden. | User Q11; GAO-02-447G; user 2026-11-22 (security finding L6) | service + FE | planned |
-| BR11 | The PJ enters a counted quantity per item on the screen or by a CSV upload. The CSV template lists every item of the opname with its code and name and an empty count column. A later value of the same item replaces the earlier one. | User Q5, Q12 | service + FE | planned |
-| BR12 | A counted quantity is 0 or more: FG a whole number up to 1,000,000,000; RM up to two decimals, within the RM stock quantity limit. | `packages/shared/src/inventory/stock-condition/stock-condition.schema.ts:17-22`; import schemas | shared schema | planned |
-| BR13 | "Selesai hitung" needs a counted quantity for every item (0 allowed). After it, the system quantity, the difference, the difference %, and the accuracy show. | User Q1, Q10, Q11 | service | planned |
-| BR14 | Difference = counted − system. Difference % = difference / system × 100, rounded to two decimals. System 0 and counted 0 is 0 %. System 0 and counted above 0 is outside every tolerance. | User Q10 | service | planned |
-| BR15 | An item is within the tolerance when the absolute difference % is at most the tolerance % of the opname. With tolerance 0 %, only an item without a difference is within. | User Q9, Q10, Q23 | service | planned |
-| BR16 | Accuracy = items without a difference / all items × 100, rounded to two decimals. | User Q10 | service | planned |
-| BR17 | When every item is within the tolerance, the PJ posts at once. When one item is outside, "Selesai hitung" moves the opname to waiting for approval. | User Q9 | service | planned |
-| BR18 | A holder of `warehouse:opname:approve` who can read the Warehouse approves, which posts, or returns the opname to counting with a note. The PJ of an opname never approves it (pattern of `docs/modules/purchase/receipt-flow/README.md` BR11). | User Q9, Q17 (revised), Q21 | service | planned |
-| BR19 | A returned opname is counting again: the freeze stays, the PJ changes counts and runs "Selesai hitung" again. | User Q21 | service | planned |
-| BR20 | The posting puts each item's difference into the count month through the stock ledger in one transaction and one posting group, and writes the count month row of every item. A difference of 0 writes no movement. | User Q1, Q13; `rm-stock` BR6; `stock-ledger.ts:233-237` | service (`postStockEntries`) | planned |
-| BR21 | When the stock period is the month after the count month, the posting also writes the period month row of every item with its counted quantity. A later posting into the count month moves that row too (ledger rule). | User Q13 | service | planned |
-| BR22 | The posting ends the freeze. A posted opname is final: no edit, no reversal. A fix is a new plan (recount) or an adjust. | User Q15 | service | planned |
-| BR23 | The PJ or an approver can cancel a started opname before the posting, with a reason. The cancel posts nothing and ends the freeze. | User Q15; ASSUMPTION (who cancels) | service | planned |
-| BR24 | Each Warehouse has one tolerance %, 0 by default (every difference then needs approval). Only a holder of `warehouse:opname:tolerance` who can read that Warehouse changes it. | User Q21, Q22, Q23 | service | planned |
-| BR25 | The FG and RM stock CSV import of Inventory is removed. The count CSV of an opname replaces it. The manual adjust stays. | User Q4, Q5 | route removal + FE | planned |
-| BR26 | The four opname keys live in the RBAC registry with their levels in `permission-levels.ts` (read Lihat, write Kelola, approve and tolerance Penuh) and their prerequisites in `permission-dependencies.ts` (each needs `warehouse:read`, met by a `warehouse:read:<slug>` key; write, approve, and tolerance also need `warehouse:opname:read`). No new level ladder: the Warehouse Cakupan + Level editor is unchanged. | User Q8, Q17, Q22 (revised 2026-11-22); `docs/modules/rbac/README.md` BR1, BR3, BR7 | shared registry + RBAC editor | planned |
-| BR27 | Every plan create, edit, cancel, start, count upload, finish, return, approve, post, and tolerance change writes the activity log. | AGENTS.md backend rules | controller | planned |
-
+| BR1 | An opname runs only for a `STANDARD` Warehouse that the actor can read. An outlet or a `QC_INCOMING` Warehouse is refused. | User 2026-11-22; FG stock README | service | implemented |
+| BR2 | Every opname starts as a plan with one Warehouse, a scheduled date, a stock period, and one PJ: an Account whose Role holds `warehouse:opname:write` and can read that Warehouse. | User Q7, Q12, Q13, Q8 (revised) | service + form | implemented |
+| BR3 | The stock period of a plan is the count month or the month after it. The count month is the Asia/Jakarta month of "Mulai hitung". The plan stores the period month: create and edit check it against the month of the scheduled date; "Mulai hitung" checks it again against the count month and refuses a period that no longer fits. | User Q13; design 2026-11-22 | shared schema + service | implemented |
+| BR4 | A plan copies the tolerance % of its Warehouse when it is created. The plan never changes it; a later change of the Warehouse setting does not reach an existing plan. | User Q23 | service | implemented |
+| BR5 | A plan can be edited (date, period, PJ) or cancelled only before "Mulai hitung". | User Q18 | service | implemented |
+| BR6 | A Warehouse has at most one active opname: counting, counted, or waiting for approval. | User Q18 | service + DB constraint | implemented |
+| BR7 | Only the PJ of the plan, or a system position, starts the count, enters counts, finishes the count, and posts. "Mulai hitung" opens on or after the scheduled date (Asia/Jakarta). | User Q7, Q18 | service | implemented |
+| BR8 | "Mulai hitung" takes the snapshot: every active item of the Warehouse type (FG for `FINISH_GOODS`, RM for `RAW_MATERIAL`), each with its GOOD ledger balance of the count month as the system quantity: the count month row, else the latest earlier row, else 0. | User Q1, Q2, Q14; design answer 2026-11-22; `stock-ledger.ts:263-265` | service | implemented |
+| BR9 | From "Mulai hitung" until the posting or the cancel, every other stock posting into that Warehouse is refused with 409; the message names the opname. Other Warehouses are not affected. | User Q2, Q6 | stock ledger guard | implemented |
+| BR10 | While the opname is counting for the first time, no screen, API response, or CSV template shows the system quantity, the difference, or the difference %. An opname cancelled before its first "Selesai hitung" keeps them hidden. | User Q11; GAO-02-447G; user 2026-11-22 (security finding L6) | service + FE | implemented |
+| BR11 | The PJ enters a counted quantity per item on the screen or by a CSV upload. The CSV template lists every item of the opname with its code and name and an empty count column. A later value of the same item replaces the earlier one. | User Q5, Q12 | service + FE | implemented |
+| BR12 | A counted quantity is 0 or more: FG a whole number up to 1,000,000,000; RM up to two decimals, within the RM stock quantity limit. | `packages/shared/src/inventory/stock-condition/stock-condition.schema.ts:17-22`; import schemas | shared schema | implemented |
+| BR13 | "Selesai hitung" needs a counted quantity for every item (0 allowed). After it, the system quantity, the difference, the difference %, and the accuracy show. | User Q1, Q10, Q11 | service | implemented |
+| BR14 | Difference = counted − system. Difference % = difference / system × 100, rounded to two decimals. System 0 and counted 0 is 0 %. System 0 and counted above 0 is outside every tolerance. | User Q10 | service | implemented |
+| BR15 | An item is within the tolerance when the absolute difference % is at most the tolerance % of the opname. With tolerance 0 %, only an item without a difference is within. | User Q9, Q10, Q23 | service | implemented |
+| BR16 | Accuracy = items without a difference / all items × 100, rounded to two decimals. | User Q10 | service | implemented |
+| BR17 | When every item is within the tolerance, the PJ posts at once. When one item is outside, "Selesai hitung" moves the opname to waiting for approval. | User Q9 | service | implemented |
+| BR18 | A holder of `warehouse:opname:approve` who can read the Warehouse approves, which posts, or returns the opname to counting with a note. The PJ of an opname never approves it (pattern of `docs/modules/purchase/receipt-flow/README.md` BR11). | User Q9, Q17 (revised), Q21 | service | implemented |
+| BR19 | A returned opname is counting again: the freeze stays, the PJ changes counts and runs "Selesai hitung" again. | User Q21 | service | implemented |
+| BR20 | The posting puts each item's difference into the count month through the stock ledger in one transaction and one posting group, and writes the count month row of every item. A difference of 0 writes no movement. | User Q1, Q13; `rm-stock` BR6; `stock-ledger.ts:233-237` | service (`postStockEntries`) | implemented |
+| BR21 | When the stock period is the month after the count month, the posting also writes the period month row of every item with its counted quantity. A later posting into the count month moves that row too (ledger rule). | User Q13 | service | implemented |
+| BR22 | The posting ends the freeze. A posted opname is final: no edit, no reversal. A fix is a new plan (recount) or an adjust. | User Q15 | service | implemented |
+| BR23 | The PJ or an approver can cancel a started opname before the posting, with a reason. The cancel posts nothing and ends the freeze. | User Q15; ASSUMPTION (who cancels) | service | implemented |
+| BR24 | Each Warehouse has one tolerance %, 0 by default (every difference then needs approval). Only a holder of `warehouse:opname:tolerance` who can read that Warehouse changes it. | User Q21, Q22, Q23 | service | implemented |
+| BR25 | The FG and RM stock CSV import of Inventory is removed. The count CSV of an opname replaces it. The manual adjust stays. | User Q4, Q5 | route removal + FE | implemented |
+| BR26 | The four opname keys live in the RBAC registry with their levels in `permission-levels.ts` (read Lihat, write Kelola, approve and tolerance Penuh) and their prerequisites in `permission-dependencies.ts` (each needs `warehouse:read`, met by a `warehouse:read:<slug>` key; write, approve, and tolerance also need `warehouse:opname:read`). No new level ladder: the Warehouse Cakupan + Level editor is unchanged. | User Q8, Q17, Q22 (revised 2026-11-22); `docs/modules/rbac/README.md` BR1, BR3, BR7 | shared registry + RBAC editor | implemented |
+| BR27 | Every plan create, edit, cancel, start, count upload, finish, return, approve, post, and tolerance change writes the activity log. | AGENTS.md backend rules | controller | implemented |
 ## Acceptance criteria
 
 | ID | Rule | Given / when / then | Screen | Covered by |
@@ -243,16 +242,15 @@ QA scope: report needed: black box AC1–AC40, white box BR1–BR27.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Server-computed values | The client sends `system_qty`, `difference`, `tolerance`, or `status` in a body | 422 `VALIDATION_ERROR` (strict object); the server computes them | S10, BR4, BR14 | shared schema + route test | planned |
-| AB2 | Double post | The same post or approve sent twice, or in parallel | One posting; the second gets the same result or 409; balances move once | S11, BR20 | race test | planned |
-| AB3 | Freeze bypass | Adjust, QC handover, or FG reject into a frozen Warehouse, also in parallel with "Mulai hitung" | The posting either commits before the snapshot (and is in it) or gets 409 | D12–D14, BR8, BR9 | held-lock race test | planned |
-| AB4 | Cross-scope read | An actor with another Warehouse's scope requests an opname id or slug | 404 `NOT_FOUND`; absent from the list | S09, BR1 | route test | planned |
-| AB5 | Self approval | The PJ, who also holds `warehouse:opname:approve`, approves its own opname | 403 | BR18 | route test | planned |
-| AB6 | Blind count leak | The PJ reads the detail, the list, the CSV template, or an export while counting | No system quantity or difference in any response | BR10 | route test | planned |
-| AB7 | Non-PJ count | Another Account with `warehouse:opname:write` uploads counts | 403 | BR7 | route test | planned |
-| AB8 | CSV formula injection | A code or name that starts with `=`, `+`, `-`, or `@` in the template or upload | Written with a leading `'`; the upload strips it | S18 | service test | planned |
-| AB9 | Tolerance loosening | A planner changes the tolerance in a plan body, or an approver without the tolerance key changes the setting | 422 for the body field; 403 for the setting | BR4, BR24 | route test | planned |
-
+| AB1 | Server-computed values | The client sends `system_qty`, `difference`, `tolerance`, or `status` in a body | 422 `VALIDATION_ERROR` (strict object); the server computes them | S10, BR4, BR14 | shared schema + route test | implemented |
+| AB2 | Double post | The same post or approve sent twice, or in parallel | One posting; the second gets the same result or 409; balances move once | S11, BR20 | race test | implemented |
+| AB3 | Freeze bypass | Adjust, QC handover, or FG reject into a frozen Warehouse, also in parallel with "Mulai hitung" | The posting either commits before the snapshot (and is in it) or gets 409 | D12–D14, BR8, BR9 | held-lock race test | implemented |
+| AB4 | Cross-scope read | An actor with another Warehouse's scope requests an opname id or slug | 404 `NOT_FOUND`; absent from the list | S09, BR1 | route test | implemented |
+| AB5 | Self approval | The PJ, who also holds `warehouse:opname:approve`, approves its own opname | 403 | BR18 | route test | implemented |
+| AB6 | Blind count leak | The PJ reads the detail, the list, the CSV template, or an export while counting | No system quantity or difference in any response | BR10 | route test | implemented |
+| AB7 | Non-PJ count | Another Account with `warehouse:opname:write` uploads counts | 403 | BR7 | route test | implemented |
+| AB8 | CSV formula injection | A code or name that starts with `=`, `+`, `-`, or `@` in the template or upload | Written with a leading `'`; the upload strips it | S18 | service test | implemented |
+| AB9 | Tolerance loosening | A planner changes the tolerance in a plan body, or an approver without the tolerance key changes the setting | 422 for the body field; 403 for the setting | BR4, BR24 | route test | implemented |
 ## SOP decisions
 
 | Choice | Decision | Rule ID |

@@ -53,7 +53,7 @@ erDiagram
 
 ## Models
 
-All models: planned ([plan](../../../plans/2026-11-22-stock-opname-gudang.md)).
+All models: implemented ([plan](../../../plans/2026-11-22-stock-opname-gudang.md)); migration `20261122134118_stock_opname`.
 
 | Prisma model (table) | Purpose | Key constraints | Indexes |
 |---|---|---|---|
@@ -77,9 +77,9 @@ The service reads code and name through the type.
 
 | Prisma enum | `@erp/shared` export | Values | Status |
 |---|---|---|---|
-| `StockOpnameStatus` | `STOCK_OPNAME_STATUS` in `packages/shared/src/enums.ts` | `PLANNED`, `COUNTING`, `COUNTED`, `WAITING_APPROVAL`, `POSTED`, `CANCELLED` | planned |
-| `StockOpnameDecisionType` | `STOCK_OPNAME_DECISION_TYPE` | `APPROVE`, `RETURN` | planned |
-| `StockDocumentSequenceType` (changed) | none: backend only, as today | adds `SO` | planned |
+| `StockOpnameStatus` | `STOCK_OPNAME_STATUS` in `packages/shared/src/enums.ts` | `PLANNED`, `COUNTING`, `COUNTED`, `WAITING_APPROVAL`, `POSTED`, `CANCELLED` | implemented |
+| `StockOpnameDecisionType` | `STOCK_OPNAME_DECISION_TYPE` | `APPROVE`, `RETURN` | implemented |
+| `StockDocumentSequenceType` (changed) | none: backend only, as today | adds `SO` | implemented |
 | `MovementEntityType` (existing) | `MOVEMENT_ENTITY_TYPE` | `FG`, `RM`: reused for `StockOpnameItem.entity_type` | implemented |
 
 `bun run check:parity` fails when the two lists differ.
