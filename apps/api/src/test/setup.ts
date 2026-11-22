@@ -38,6 +38,8 @@ export async function resetDatabase(): Promise<void> {
     await tx.qCIssue.deleteMany();
     await tx.purchaseReceiptQuantityCorrection.deleteMany({ where: { reversal_of_id: { not: null } } });
     await tx.purchaseReceiptQuantityCorrection.deleteMany();
+    // Reject follow-ups restrict their decision, lot, and voiding correction (L144).
+    await tx.purchaseRejectFollowup.deleteMany();
     await tx.qCIncomingCorrection.deleteMany();
     await tx.qCDecision.deleteMany();
     await tx.qCCount.deleteMany();
@@ -50,6 +52,12 @@ export async function resetDatabase(): Promise<void> {
   await prisma.purchaseApprovalCorrection.deleteMany();
   await prisma.purchaseApproval.deleteMany();
   await prisma.purchaseOrderChange.deleteMany();
+  // Tracking rows restrict their PO and PO Items (L144): changes, then allocations, then their
+  // shipments, then production, all before PO Items and POs.
+  await prisma.purchaseTrackingChange.deleteMany();
+  await prisma.purchaseTrackingShipmentItem.deleteMany();
+  await prisma.purchaseTrackingShipment.deleteMany();
+  await prisma.purchaseTrackingProduction.deleteMany();
   // Payment term documents restrict their PO.
   await prisma.purchaseOrderPaymentTermDocument.deleteMany();
   await prisma.pOWorkOrderAllocation.deleteMany();
@@ -116,6 +124,7 @@ export async function resetDatabase(): Promise<void> {
   await prisma.integrationStockDocument.deleteMany();
   await prisma.integrationStockLocation.deleteMany();
   await prisma.integrationApiKey.deleteMany();
+  await prisma.integrationSsoPermission.deleteMany();
   await prisma.integrationClient.deleteMany();
   await prisma.loggingActivity.deleteMany();
   await prisma.refreshToken.deleteMany();

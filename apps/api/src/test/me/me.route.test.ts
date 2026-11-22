@@ -182,10 +182,14 @@ describe("PATCH /api/app/me/password", () => {
         expect(ResponseOkSchema.safeParse(body.data).success).toBe(true);
     });
 
+    // The password change above ends every access token issued before it (#387): later tests use a new token.
+    const freshToken = () => encryptAccess({ sub: accountId, role: "staff", perms: [], is_system: false, email: "active@test.local" });
+
     test("401 for wrong current password", async () => {
+        await Bun.sleep(5);
         const res = await app.request("/api/app/me/password", {
             method:  "PATCH",
-            headers: { ...auth(activeToken), ...json },
+            headers: { ...auth(await freshToken()), ...json },
             body:    JSON.stringify({ current_password: "WrongPass!", new_password: "NewPass2@" }),
         });
         expect(res.status).toBe(401);
@@ -194,7 +198,7 @@ describe("PATCH /api/app/me/password", () => {
     test("422 when new_password too short", async () => {
         const res = await app.request("/api/app/me/password", {
             method:  "PATCH",
-            headers: { ...auth(activeToken), ...json },
+            headers: { ...auth(await freshToken()), ...json },
             body:    JSON.stringify({ current_password: "AnyPass1!", new_password: "short" }),
         });
         expect(res.status).toBe(422);

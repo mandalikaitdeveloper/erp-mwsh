@@ -2,7 +2,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "b
 import pg from "pg";
 import prisma from "../../../config/prisma.js";
 import { redisClient } from "../../../config/redis.js";
-import { decryptAccess } from "../../../lib/paseto.js";
+import app from "../../../app.js";
+import { revokeAccountAccess } from "../../../lib/auth-revocation.js";
+import { decryptAccess, encryptAccess } from "../../../lib/paseto.js";
 import { readActAsSession, startActAsSession } from "../../../lib/rbac/act-as-session.js";
 import {
     endSession,
@@ -24,6 +26,56 @@ afterEach(async () => {
     for (const k of ["budi", "dev", "andi"]) await redisClient.del(key(k));
 });
 afterAll(async () => { await fx.cleanup(); });
+
+// Audit r4-f1-F3: the act-as token takes the issue time of the token that authenticated the request.
+describe("act-as token issue time (r4-f1-F3, L168)", () => {
+    async function authenticatingToken(accountKey: string) {
+        const token = await encryptAccess({ sub: fx.acc(accountKey), role: accountKey, perms: [], is_system: false, email: fx.email(accountKey) });
+        const issuedAt = new Date((await decryptAccess(token)).iat!);
+        await Bun.sleep(5);
+        return issuedAt;
+    }
+    const callAsActAs = (token: string) => app.request("/api/app/me", { headers: { Authorization: `Bearer ${token}` } });
+
+    test("a start with a token issued before an account revocation gets a token that ends with the revocation", async () => {
+        const issuedAt = await authenticatingToken("budi");
+        await revokeAccountAccess(fx.acc("budi"), Date.now());
+        await Bun.sleep(5);
+
+        const { response } = await startSession(actor("budi"), fx.acc("sari"), issuedAt);
+
+        expect((await decryptAccess(response.tokens.accessToken)).iat).toBe(issuedAt.toISOString());
+        expect((await callAsActAs(response.tokens.accessToken)).status).toBe(401);
+    });
+
+    test("a resume with a token issued before an account revocation gets a token that ends with the revocation", async () => {
+        await startSession(actor("budi"), fx.acc("sari"));
+        const issuedAt = await authenticatingToken("budi");
+        await revokeAccountAccess(fx.acc("budi"), Date.now());
+        await Bun.sleep(5);
+
+        const { response } = await resumeSession(actor("budi"), issuedAt);
+
+        expect((await callAsActAs(response.tokens.accessToken)).status).toBe(401);
+    });
+
+    test("the act-as token keeps the session expiry when it takes an earlier issue time", async () => {
+        const issuedAt = await authenticatingToken("budi");
+
+        const { response } = await startSession(actor("budi"), fx.acc("sari"), issuedAt);
+
+        const claims = await decryptAccess(response.tokens.accessToken);
+        expect(Date.parse((claims as { exp?: string }).exp!)).toBe(response.expires_at.getTime());
+    });
+
+    test("a start without a prior revocation works as before", async () => {
+        const issuedAt = await authenticatingToken("budi");
+
+        const { response } = await startSession(actor("budi"), fx.acc("sari"), issuedAt);
+
+        expect((await callAsActAs(response.tokens.accessToken)).status).toBe(200);
+    });
+});
 
 describe("startSession (BR4, BR5)", () => {
     test("a grantee starts on a lower rank in a granted sub-Division (AC5) and in the same Division (AC6)", async () => {

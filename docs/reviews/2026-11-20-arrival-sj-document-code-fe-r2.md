@@ -59,5 +59,5 @@ Business rules touched: none.
 
 ## Candidate lessons
 
-- L210: a fix dispatch names the rule rows that the touched files must still meet; both r2
+- L226: a fix dispatch names the rule rows that the touched files must still meet; both r2
   findings came from the r1 fix itself.

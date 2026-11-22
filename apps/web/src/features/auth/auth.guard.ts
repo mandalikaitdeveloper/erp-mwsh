@@ -2,7 +2,8 @@ import { ApiClientError } from "@/lib/api";
 import { isServer } from "@/lib/ssr";
 import type { jotaiStore } from "@/lib/store";
 import * as authService from "./auth.service";
-import { dedupRefresh } from "./auth.refresh-lock";
+import { assertRefreshForOwnAccount, refreshForCurrentSession, StaleRefreshSessionError } from "./auth.refresh-lock";
+import { currentRefreshSession } from "./auth.refresh-session";
 import { effectiveTokenAtom, setTokensAtom } from "./auth.store";
 
 type Store = typeof jotaiStore;
@@ -35,11 +36,28 @@ export async function resolveAuthToken(store: Store): Promise<string | null> {
   }
 
   try {
-    const tokens = await dedupRefresh(() => authService.refresh());
-    if (!isServer) store.set(setTokensAtom, tokens);
-    return tokens.accessToken;
+    // Bound to the session of the tab now. When that session ends meanwhile, the refresh starts over once for the new one,
+    // so the token this guard applies and returns always belongs to the session that is current when it arrives.
+    // The tokens are applied in the same step as the last check of their session.
+    const tokens = await refreshForCurrentSession(
+      () => authService.refresh(),
+      () => currentRefreshSession(store),
+      isServer
+        ? undefined
+        : (fresh) => {
+            // Another tab may have signed in as another account: refuse the answer (throws, so no token is applied).
+            assertRefreshForOwnAccount(store, fresh);
+            store.set(setTokensAtom, fresh);
+          },
+    );
+    // Browser: the answer is whatever the live session holds now (the act-as token during act-as), or null. There is no
+    // fallback to the refreshed token: it belongs to the session that asked for it, which may be gone.
+    return isServer ? tokens.accessToken : store.get(effectiveTokenAtom);
   } catch (err) {
     if (err instanceof ApiClientError && err.status === 429) throw err;
+    // The session kept changing while the refresh waited: no tokens of an older session are exposed. Whatever the live
+    // session holds is the answer, or null when it holds nothing.
+    if (err instanceof StaleRefreshSessionError && !isServer) return store.get(effectiveTokenAtom);
     return null;
   }
 }

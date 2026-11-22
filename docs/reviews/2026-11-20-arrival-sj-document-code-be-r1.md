@@ -53,4 +53,4 @@ Business rules touched: none.
 
 - No new lesson: T02 already states the rule, and the plan row of T24 named "401 and 403
   unchanged" without a test for the delete and the download. The fix dispatch names the rule
-  rows (L210).
+  rows (L226).

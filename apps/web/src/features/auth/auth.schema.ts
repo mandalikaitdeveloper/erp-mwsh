@@ -37,6 +37,7 @@ export interface AuthTokens {
 }
 
 export type ResponseLoginDTO = { user: AuthUser } & AuthTokens;
-export type ResponseRefreshDTO = AuthTokens;
+/** The refresh answer names the account of the refresh cookie. The cookie is shared by all tabs (s04-F1). */
+export type ResponseRefreshDTO = AuthTokens & { accountId: string };
 export type ResponseLogoutDTO = { ok: true };
 export type ResponseMeDTO = { account: AuthUser & { created_at: string } };

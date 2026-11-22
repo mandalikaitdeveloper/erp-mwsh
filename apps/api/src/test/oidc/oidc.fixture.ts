@@ -7,6 +7,7 @@ import prisma from "../../config/prisma.js";
 import { redisClient } from "../../config/redis.js";
 import { AUTH_CODE_TTL_SEC, authCodeKey, newAuthCode, type AuthCodePayload } from "../../lib/oidc-code.js";
 import { generateSsoSecret } from "../../lib/integration-key.js";
+import { ssoAccessKeyOf } from "@erp/shared/rbac/satellite";
 import { cleanupRbacFixtures, createAccountFixture, createRoleFixture } from "../fixtures/rbac.js";
 
 export const OIDC_CLIENT_PREFIX = "it_oidc";
@@ -15,14 +16,32 @@ export const VERIFIER = "v".repeat(64);
 export const CHALLENGE = createHash("sha256").update(VERIFIER).digest("base64url");
 export const FID = "oidcfam0123456789abcdef012345678";
 
-export type OidcClientFixture = { code: string; clientSecret: string; secretPrefix: string; clientId: string; logoutUri: string | null };
+// A client code is `it_oidc_<suffix>`; its access key is `sso:<code>:access` and its catalog keys start with `<code>:` (BR6, BR22).
+export const oidcCode = (suffix: string): string => `${OIDC_CLIENT_PREFIX}_${suffix}`;
+export const oidcAccessKey = (suffix: string): string => ssoAccessKeyOf(oidcCode(suffix));
+export const oidcKey = (suffix: string, tail: string): string => `${oidcCode(suffix)}:${tail}`;
 
-export async function createOidcClient(suffix: string, patch: Record<string, unknown> = {}): Promise<OidcClientFixture> {
-    const code = `${OIDC_CLIENT_PREFIX}_${suffix}`;
+export type OidcClientFixture = {
+    code: string; clientSecret: string; secretPrefix: string; clientId: string; logoutUri: string | null;
+    accessKey: string; key: (tail: string) => string;
+};
+
+/** Active catalog rows of a client, one per key tail (`order:read` → `<code>:order:read`). */
+export async function addCatalogKeys(client: Pick<OidcClientFixture, "clientId" | "key">, tails: string[], retired = false): Promise<void> {
+    await prisma.integrationSsoPermission.createMany({
+        data: tails.map((tail) => ({
+            client_id: client.clientId, key: client.key(tail), description: `Izin ${tail}`, group_label: "Umum", level: "view", retired_at: retired ? new Date() : null,
+        })),
+    });
+}
+
+/** `catalog` lists the key tails that the client gets as active catalog rows. */
+export async function createOidcClient(suffix: string, patch: Record<string, unknown> = {}, catalog: string[] = []): Promise<OidcClientFixture> {
+    const code = oidcCode(suffix);
     const client = await prisma.integrationClient.create({
         data: {
             code, name: `App ${suffix}`, scopes: [], created_by: "fixture@test.local", sso_enabled: true,
-            sso_access_permission: "sso:drp:access", sso_redirect_uris: [REDIRECT_URI],
+            sso_access_permission: ssoAccessKeyOf(code), sso_redirect_uris: [REDIRECT_URI],
             sso_backchannel_logout_uri: `https://${suffix}.example.test/logout`, sso_launch_url: `https://${suffix}.example.test/`,
             ...patch,
         },
@@ -31,13 +50,18 @@ export async function createOidcClient(suffix: string, patch: Record<string, unk
     await prisma.integrationSsoSecret.create({
         data: { client_id: client.id, secret_prefix: secret.prefix, secret_hash: secret.hash, label: "fixture", created_by: "fixture@test.local" },
     });
-    return { code, clientSecret: secret.clientSecret, secretPrefix: secret.prefix, clientId: client.id, logoutUri: client.sso_backchannel_logout_uri };
+    const fixture: OidcClientFixture = {
+        code, clientSecret: secret.clientSecret, secretPrefix: secret.prefix, clientId: client.id, logoutUri: client.sso_backchannel_logout_uri,
+        accessKey: client.sso_access_permission ?? ssoAccessKeyOf(code), key: (tail) => `${code}:${tail}`,
+    };
+    await addCatalogKeys(fixture, catalog);
+    return fixture;
 }
 
 export type OidcAccountFixture = { id: string; email: string };
 
 export async function createOidcAccount(
-    prefix: string, key: string, isSystem = false, permissions: string[] = ["sso:drp:access"],
+    prefix: string, key: string, isSystem = false, permissions: string[] = [oidcAccessKey("drp")],
 ): Promise<OidcAccountFixture> {
     const role = await createRoleFixture(prefix, key, { permissions, isSystem });
     const id = await createAccountFixture(prefix, key, role.roleId);
@@ -62,6 +86,7 @@ export const basicAuth = (clientId: string, clientSecret: string): string =>
 export async function cleanupOidc(prefix: string): Promise<void> {
     await prisma.ssoSession.deleteMany({ where: { client: { code: { startsWith: OIDC_CLIENT_PREFIX } } } });
     await prisma.integrationSsoSecret.deleteMany({ where: { client: { code: { startsWith: OIDC_CLIENT_PREFIX } } } });
+    await prisma.integrationSsoPermission.deleteMany({ where: { client: { code: { startsWith: OIDC_CLIENT_PREFIX } } } });
     await prisma.integrationClient.deleteMany({ where: { code: { startsWith: OIDC_CLIENT_PREFIX } } });
     await cleanupRbacFixtures(prefix);
 }

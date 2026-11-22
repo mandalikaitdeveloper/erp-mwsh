@@ -18,8 +18,6 @@ export type CompletenessItem = {
 
 export type CompletenessInput = {
     supplierActive: boolean;
-    // MISSING: not set. INVALID: in trash or without a destination kind.
-    destinationWarehouse: "OK" | "MISSING" | "INVALID";
     expectedDeliveryDate: Date | null;
     exchangeRate: Prisma.Decimal;
     supplierPayable: Prisma.Decimal;
@@ -34,9 +32,9 @@ const hasText = (value: string | null): boolean => value !== null && value.trim(
 
 // Hotfix 2026-11-04 (user decision): these keys are temporarily optional at submit and approve.
 // The checks stay in place; remove a key from this set to require it again.
-// A warehouse in trash or without a destination kind stays listed; only an unset warehouse is optional.
+// The PO has no destination warehouse (receipt flow BR7): QC picks it at the handover.
 const TEMPORARILY_OPTIONAL_KEYS: ReadonlySet<string> = new Set([
-    "expected_delivery_date", "payment_terms", "charges", "vat", "destination_warehouse", "manual_reason", "override_reason",
+    "expected_delivery_date", "payment_terms", "charges", "vat", "manual_reason", "override_reason",
 ]);
 const required = (key: string): boolean => !TEMPORARILY_OPTIONAL_KEYS.has(key);
 
@@ -56,7 +54,6 @@ export function findMissingFields(input: CompletenessInput): string[] {
     }
     // Same bounds as assertPurchaseExchangeRate; a missing master snapshot is not a gap.
     if (input.exchangeRate.lte(0) || input.exchangeRate.gt(1_000_000)) missing.push("exchange_rate");
-    if (input.destinationWarehouse === "INVALID" || (input.destinationWarehouse === "MISSING" && required("destination_warehouse"))) missing.push("destination_warehouse");
     if (input.expectedDeliveryDate === null && required("expected_delivery_date")) missing.push("expected_delivery_date");
     const termsTotal = input.termAmounts.reduce((sum, amount) => sum.plus(amount), new Prisma.Decimal(0));
     // Terms that are given must still equal the supplier payable, also while terms are optional.

@@ -1156,3 +1156,39 @@ describe("po-draft-idempotency contract (N1, BR1, BR11)", () => {
     expect(PURCHASE_ORDER_ERROR_CODE.WORK_ORDER_ALLOCATION_OVERFLOW).toBe("WORK_ORDER_ALLOCATION_OVERFLOW");
   });
 });
+
+describe("receipt flow additive PO detail fields", () => {
+  const quantities = { shipped_qty: 100, in_qc_qty: 20, received_qty: 30, open_qty: 50 };
+  const followup = {
+    slug: "rf-a", po_item_slug: "poi-a", lot_code: "LOT-202611-0001", qc_incoming_code: "QCI-202611-0001",
+    reject_qty: 10, qc_reason: "Kemasan rusak", status: "PENDING", outcome: null, reason: null,
+    decided_by: null, decided_at: null, voided_by: null, voided_at: null, voided_reason: null, viewer_can_follow_up: true,
+  };
+
+  test("the four item quantities are keyed by item slug at PO level, so the strict item schema keeps its keys (L034)", () => {
+    const quantitiesSchema = ResponsePurchaseOrderSchema.shape.item_quantities;
+    expect(quantitiesSchema.parse({ "poi-a": quantities })).toEqual({ "poi-a": quantities });
+    expect(quantitiesSchema.parse(null)).toBeNull();
+    expect(quantitiesSchema.parse(undefined)).toBeUndefined();
+    expect(quantitiesSchema.safeParse({ "poi-a": { ...quantities, open_qty: -1 } }).success).toBe(false);
+    const itemSchema = ResponsePurchaseOrderSchema.shape.items.unwrap().element;
+    expect("in_qc_qty" in itemSchema.shape).toBe(false);
+  });
+
+  test("reject_followups is optional and parses PENDING, DONE, and VOIDED rows", () => {
+    const schema = ResponsePurchaseOrderSchema.shape.reject_followups;
+    expect(schema.parse(undefined)).toBeUndefined();
+    const rows = schema.unwrap().parse([
+      followup,
+      { ...followup, slug: "rf-b", status: "DONE", outcome: "REPLACE", reason: "Ganti", decided_by: "buyer@test.local", decided_at: "2026-11-21T02:00:00.000Z" },
+      { ...followup, slug: "rf-c", status: "VOIDED", voided_by: "qc@test.local", voided_at: "2026-11-22T02:00:00.000Z", voided_reason: "Salah putusan" },
+    ]);
+    expect(rows.map((row) => row.status)).toEqual(["PENDING", "DONE", "VOIDED"]);
+    expect(schema.safeParse([{ ...followup, status: "OPEN" }]).success).toBe(false);
+  });
+
+  test("destination_warehouse_slug stays accepted in the request (deprecated, ignored by the server)", () => {
+    expect(RequestPurchaseOrderSchema.safeParse({ destination_warehouse_slug: "gudang-rm" }).success).toBe(true);
+    expect(RequestPurchaseOrderSchema.safeParse({}).success).toBe(true);
+  });
+});

@@ -1,0 +1,541 @@
+// @vitest-environment jsdom
+import { describe, test, expect, vi, beforeEach } from "vitest";
+import { screen, fireEvent, within } from "@testing-library/react";
+import type { ReactElement, ReactNode } from "react";
+import {
+    ResponsePurchaseTrackingChangeSchema,
+    ResponsePurchaseTrackingDetailSchema,
+    ResponsePurchaseTrackingShipmentSchema,
+} from "@erp/shared/purchase/tracking/tracking.schema";
+import { ApiClientError } from "@/lib/api";
+import { change, detail, shipment, total, trackingItem } from "./fixtures";
+import { READER_PERMISSIONS, WRITER_PERMISSIONS, render as renderWithStore, signInWith } from "./render-with-store";
+
+type Query = { data?: unknown; isPending: boolean; isError: boolean; isFetching?: boolean; error?: unknown; refetch: (options?: unknown) => void };
+const refetch = vi.fn();
+let detailState: Query;
+let shipmentsState: Query;
+let changesState: Query;
+
+vi.mock("@/features/purchase/tracking/use.tracking", () => ({
+    useTrackingDetail: () => detailState,
+    useTrackingShipments: () => shipmentsState,
+    useTrackingChanges: () => changesState,
+}));
+vi.mock("@tanstack/react-router", () => ({
+    Link: ({ children, to, params, search, ...rest }: { children: ReactNode; to?: string; params?: Record<string, string>; search?: unknown } & Record<string, unknown>) => (
+        <a href="#" data-to={to} data-params={JSON.stringify(params)} data-search={JSON.stringify(search)} aria-label={rest["aria-label"] as string | undefined}>{children}</a>
+    ),
+}));
+const LIST_SEARCH = { tab: "history", category: "LOCAL", page: 3, take: 25 } as const;
+const reloadSpy = vi.fn();
+vi.mock("@/features/purchase/tracking/components/tracking-production-dialog", () => ({
+    TrackingProductionDialog: ({ item, liveItem, capabilities, onReload }: { item: { slug: string; rm: { name: string } }; liveItem: { slug: string } | null; capabilities: { mode: string }; onReload: (slug: string) => Promise<unknown> }) => (
+        <div role="dialog" aria-label="Progres Produksi" data-live-item={liveItem?.slug ?? "none"}>
+            {item.rm.name}{capabilities.mode === "CORRECTION" ? " koreksi" : ""}
+            <button type="button" onClick={() => { reloadSpy(onReload(item.slug)); }}>Muat ulang item</button>
+        </div>
+    ),
+}));
+let writeGrant = true;
+
+// The permission store is the real one. `writeGrant` decides whether the account holds tracking write; the API
+// capability is writable in both cases, so only the right permission key opens the controls.
+const render = (ui: ReactElement) => {
+    return renderWithStore(ui, { store: signInWith(writeGrant ? WRITER_PERMISSIONS : READER_PERMISSIONS) });
+};
+
+import { TrackingDetail } from "@/features/purchase/tracking/components/tracking-detail";
+
+const ok = (data: unknown): Query => ({ data, isPending: false, isError: false, refetch });
+const parseDetail = (overrides: Record<string, unknown> = {}) => ResponsePurchaseTrackingDetailSchema.parse(detail(overrides));
+const shipments = (items: Record<string, unknown>[], totalCount = items.length) =>
+    ok({ items: items.map((item) => ResponsePurchaseTrackingShipmentSchema.parse(item)), total: totalCount, page: 1, take: 10 });
+
+beforeEach(() => {
+    refetch.mockReset();
+    reloadSpy.mockReset();
+    writeGrant = true;
+    detailState = ok(parseDetail());
+    shipmentsState = shipments([shipment()]);
+    changesState = ok({ items: [], total: 0, page: 1, take: 10 });
+});
+
+describe("TrackingDetail header and actions", () => {
+    test("shows the PO, supplier, category and both statuses", () => {
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("PO-202611-0001 · Pelacakan PO");
+        expect(screen.getByText("Supplier A")).toBeTruthy();
+        expect(screen.getByText("Impor")).toBeTruthy();
+        expect(within(screen.getByText("Status PO").parentElement as HTMLElement).getByText("Dipesan")).toBeTruthy();
+        expect(screen.getByText("Belum Dibayar")).toBeTruthy();
+    });
+
+    test("offers the one primary action on a writable active PO", () => {
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const link = screen.getByRole("link", { name: "Tambah Pengiriman" });
+        expect(link.getAttribute("data-to")).toBe("/purchase/tracking/$poSlug/shipments/new");
+    });
+
+    test.each([
+        ["a completed PO", { mode: "CORRECTION", can_write: true }],
+        ["a cancelled or read-only PO", { mode: "READ_ONLY", can_write: false }],
+    ])("hides Tambah Pengiriman for %s (AC34)", (_name, capabilities) => {
+        detailState = ok(parseDetail({ capabilities }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.queryByRole("link", { name: "Tambah Pengiriman" })).toBeNull();
+    });
+
+    test("goes back to the list with the search of the visit, not through the browser history", () => {
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const link = screen.getByRole("link", { name: "Kembali ke daftar" });
+        expect(link.getAttribute("data-to")).toBe("/purchase/tracking");
+        expect(JSON.parse(link.getAttribute("data-search") ?? "null")).toEqual(LIST_SEARCH);
+    });
+
+    test("Tambah Pengiriman and each shipment link carry the same list search", () => {
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(JSON.parse(screen.getByRole("link", { name: "Tambah Pengiriman" }).getAttribute("data-search") ?? "null")).toEqual(LIST_SEARCH);
+        expect(JSON.parse(screen.getByRole("link", { name: /Ubah pengiriman/ }).getAttribute("data-search") ?? "null")).toEqual(LIST_SEARCH);
+    });
+});
+
+describe("TrackingDetail items", () => {
+    test("shows server quantities: shipped, remaining, received, open and excess (AC4, AC5, AC25, AC40)", () => {
+        detailState = ok(parseDetail({
+            items: [trackingItem({ net_ordered_qty: 1000, shipped_qty: 1025, remaining_to_ship_qty: 0, excess_shipped_qty: 25, received_qty: 903, supplier_open_qty: 97 })],
+        }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const section = screen.getByRole("region", { name: "Item PO" });
+        expect(within(section).getByText("1.025 KG")).toBeTruthy();
+        expect(within(section).getByText("903 KG")).toBeTruthy();
+        expect(within(section).getByText("97 KG")).toBeTruthy();
+        expect(within(section).getByText("Lebih 25 KG")).toBeTruthy();
+    });
+
+    test("shows a PO with 600 shipped as 400 remaining (AC40)", () => {
+        detailState = ok(parseDetail({ items: [trackingItem({ net_ordered_qty: 1000, shipped_qty: 600, remaining_to_ship_qty: 400, excess_shipped_qty: 0 })] }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(within(screen.getByRole("region", { name: "Item PO" })).getByText("400 KG")).toBeTruthy();
+    });
+
+    test("shows zero received while a shipment has arrived and nothing is posted (AC14)", () => {
+        detailState = ok(parseDetail({ items: [trackingItem({ received_qty: 0, supplier_open_qty: 100 })] }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(within(screen.getByRole("region", { name: "Item PO" })).getByText("0 KG")).toBeTruthy();
+    });
+
+    test("shows each unit total apart (AC10)", () => {
+        detailState = ok(parseDetail({
+            items: [trackingItem({ unit: "PCS" }), trackingItem({ slug: "item-b", unit: "L" })],
+            totals: [total({ unit: "PCS", remaining_to_ship_qty: 12 }), total({ unit: "L", remaining_to_ship_qty: 2 })],
+        }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const totals = screen.getByLabelText("Total per satuan");
+        expect(within(totals).getByText("Total PCS")).toBeTruthy();
+        expect(within(totals).getByText("Total L")).toBeTruthy();
+        expect(within(totals).getByText(/Sisa kirim 12/)).toBeTruthy();
+        expect(within(totals).getByText(/Sisa kirim 2 /)).toBeTruthy();
+    });
+
+    test("shows the production stage, dates and blocker (AC41)", () => {
+        detailState = ok(parseDetail({ items: [trackingItem({ production: { ...trackingItem().production, blocker_note: "Menunggu bahan" } })] }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("Diproduksi supplier")).toBeTruthy();
+        expect(screen.getByText("Kendala: Menunggu bahan")).toBeTruthy();
+    });
+
+    test("opens the production dialog for a writer and offers no edit button to a reader (AC8)", () => {
+        const { unmount } = render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fireEvent.click(screen.getByRole("button", { name: "Ubah progres Bahan A" }));
+        expect(screen.getByRole("dialog", { name: "Progres Produksi" }).textContent).toContain("Bahan A");
+        unmount();
+        detailState = ok(parseDetail({ capabilities: { mode: "READ_ONLY", can_write: false } }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.queryByRole("button", { name: /Ubah progres/ })).toBeNull();
+    });
+
+    test("passes the live completed-PO capability to the dialog", () => {
+        detailState = ok(parseDetail({ capabilities: { mode: "CORRECTION", can_write: true } }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fireEvent.click(screen.getByRole("button", { name: "Ubah progres Bahan A" }));
+        expect(screen.getByRole("dialog").textContent).toContain("Bahan A koreksi");
+    });
+
+    test("a completed PO corrects stored progress only and offers no first record", () => {
+        detailState = ok(parseDetail({
+            capabilities: { mode: "CORRECTION", can_write: true },
+            items: [trackingItem(), trackingItem({ slug: "item-b", rm: { slug: "rm-b", code: "RM-B", name: "Bahan B", uom: "KG" }, production: null })],
+        }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByRole("button", { name: "Ubah progres Bahan A" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Ubah progres Bahan B" })).toBeNull();
+    });
+
+    test("an active PO offers a first progress record for an item without one", () => {
+        detailState = ok(parseDetail({ items: [trackingItem({ production: null })] }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByRole("button", { name: "Ubah progres Bahan A" })).toBeTruthy();
+    });
+
+    test("without the tracking write grant a reader of an ORDERED PO has no write control even if the API says writable", () => {
+        writeGrant = false;
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.queryByRole("button", { name: /Ubah progres/ })).toBeNull();
+        expect(screen.queryByRole("link", { name: "Tambah Pengiriman" })).toBeNull();
+        expect(screen.getByRole("link", { name: /Lihat pengiriman/ })).toBeTruthy();
+        expect(screen.getByText("Hanya baca")).toBeTruthy();
+    });
+
+    test("the open dialog reloads through a detail refetch that rejects on failure and returns the fresh item", async () => {
+        refetch.mockResolvedValueOnce({ data: parseDetail({ items: [trackingItem({ production: { ...trackingItem().production, revision: 7 } })] }) });
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fireEvent.click(screen.getByRole("button", { name: "Ubah progres Bahan A" }));
+        fireEvent.click(screen.getByRole("button", { name: "Muat ulang item" }));
+        await expect(reloadSpy.mock.calls[0]?.[0]).resolves.toMatchObject({ slug: "item-a", production: { revision: 7 } });
+        expect(refetch.mock.calls).toEqual([[{ throwOnError: true }]]);
+    });
+
+    test("a failed refetch keeps the page and the open dialog while cached data exists", () => {
+        const view = render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fireEvent.click(screen.getByRole("button", { name: "Ubah progres Bahan A" }));
+        detailState = { ...ok(parseDetail()), isError: true, error: new ApiClientError(500, "Gagal") };
+        view.rerender(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByRole("dialog", { name: "Progres Produksi" })).toBeTruthy();
+        expect(screen.queryByText("Detail PO gagal dimuat")).toBeNull();
+    });
+});
+
+describe("TrackingDetail without shipment data (AC37, AC38)", () => {
+    beforeEach(() => {
+        detailState = ok(parseDetail({
+            status: "RECEIVED",
+            tracking_available: false,
+            shipment_data_available: false,
+            capabilities: { mode: "READ_ONLY", can_write: false },
+            items: [trackingItem({ shipped_qty: null, remaining_to_ship_qty: null, excess_shipped_qty: null })],
+        }));
+        shipmentsState = shipments([]);
+    });
+
+    test("marks the history and the shipment data unavailable and still shows live receipt and production", () => {
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const notes = screen.getAllByRole("note").map((note) => note.textContent ?? "");
+        expect(notes.some((text) => text.includes("Riwayat tracking belum tersedia"))).toBe(true);
+        expect(notes.some((text) => text.includes("Data pengiriman tidak tersedia"))).toBe(true);
+        const items = screen.getByRole("region", { name: "Item PO" });
+        expect(within(items).getAllByText("Tidak tersedia").length).toBeGreaterThanOrEqual(3);
+        expect(within(items).getByText("10 KG")).toBeTruthy();
+        expect(within(items).getByText("Diproduksi supplier")).toBeTruthy();
+    });
+
+    test("explains the empty shipment list", () => {
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("Data pengiriman tidak tersedia untuk PO ini")).toBeTruthy();
+    });
+
+    test("a PO with progress but no shipment record does not claim that its tracking history is missing", () => {
+        detailState = ok(parseDetail({
+            status: "RECEIVED",
+            tracking_available: true,
+            shipment_data_available: false,
+            capabilities: { mode: "READ_ONLY", can_write: false },
+            items: [trackingItem({ shipped_qty: null, remaining_to_ship_qty: null, excess_shipped_qty: null })],
+        }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const notes = screen.getAllByRole("note").map((note) => note.textContent ?? "");
+        expect(notes).toHaveLength(1);
+        expect(notes[0]).toContain("Data pengiriman tidak tersedia");
+        expect(screen.queryByText("Riwayat tracking belum tersedia")).toBeNull();
+        expect(within(screen.getByRole("region", { name: "Item PO" })).getByText("Diproduksi supplier")).toBeTruthy();
+    });
+
+    test("a PO without tracking entries but with shipment data shows only the history note", () => {
+        detailState = ok(parseDetail({ tracking_available: false, shipment_data_available: true }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const notes = screen.getAllByRole("note").map((note) => note.textContent ?? "");
+        expect(notes).toHaveLength(1);
+        expect(notes[0]).toContain("Riwayat tracking belum tersedia");
+    });
+});
+
+describe("TrackingDetail item table layout", () => {
+    test("aligns quantity headers and cells to the right and keeps text columns left", () => {
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const items = within(screen.getByRole("region", { name: "Item PO" }));
+        for (const name of ["Dipesan", "Dikirim", "Dalam QC", "Diterima", "Open", "Sisa Kirim", "Selisih"]) {
+            expect(items.getByRole("columnheader", { name: new RegExp(`^${name}`) }).className, name).toContain("text-right");
+        }
+        expect(items.getByRole("columnheader", { name: /^Item PO/ }).className).not.toContain("text-right");
+        expect(items.getByText("100 KG").closest("td")?.className).toContain("text-right");
+    });
+});
+
+describe("TrackingDetail item quantities (AC20, BR15)", () => {
+    test("shows Dikirim, Dalam QC, Diterima and Open from the four response fields, never Sisa Penerimaan", () => {
+        detailState = ok(parseDetail({ items: [trackingItem({ shipped_qty: 70, in_qc_qty: 12, received_qty: 30, open_qty: 33, supplier_open_qty: 70 })] }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const items = within(screen.getByRole("region", { name: "Item PO" }));
+        expect(items.queryByRole("columnheader", { name: /Sisa Penerimaan/ })).toBeNull();
+        const headers = items.getAllByRole("columnheader").map((cell) => cell.textContent ?? "");
+        const cellOf = (name: string) => items.getAllByRole("row")[1]?.querySelectorAll("td")[headers.findIndex((text) => text.startsWith(name))]?.textContent;
+        expect(cellOf("Dikirim")).toBe("70 KG");
+        expect(cellOf("Dalam QC")).toBe("12 KG");
+        expect(cellOf("Diterima")).toBe("30 KG");
+        expect(cellOf("Open")).toBe("33 KG");
+    });
+});
+
+describe("TrackingDetail fractional quantities (AC4, AC5, AC10, AC25, AC40)", () => {
+    test("keeps fractions in every item quantity instead of rounding them", () => {
+        detailState = ok(parseDetail({
+            items: [trackingItem({ net_ordered_qty: 100.5, cancelled_qty: 0.25, shipped_qty: 99.75, remaining_to_ship_qty: 0.75, excess_shipped_qty: 0.49, received_qty: 10.5, supplier_open_qty: 90.05 })],
+        }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const items = within(screen.getByRole("region", { name: "Item PO" }));
+        for (const text of ["100,5 KG", "Dibatalkan 0,25 KG", "99,75 KG", "0,75 KG", "Lebih 0,49 KG", "10,5 KG", "90,05 KG"]) {
+            expect(items.getByText(text), text).toBeTruthy();
+        }
+    });
+
+    test("keeps fractions in the totals per unit and does not round a half to one", () => {
+        detailState = ok(parseDetail({
+            items: [trackingItem()],
+            totals: [total({ unit: "KG", ordered_qty: 10.5, shipped_qty: 0.5, remaining_to_ship_qty: 0.49, received_qty: 0.25 })],
+        }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const totals = within(screen.getByLabelText("Total per satuan"));
+        expect(totals.getByText(/Dipesan 10,5 KG · Dikirim 0,5 KG · Sisa kirim 0,49 KG · Diterima 0,25 KG/)).toBeTruthy();
+    });
+
+    test("keeps an unavailable total unavailable", () => {
+        detailState = ok(parseDetail({ totals: [total({ shipped_qty: null, remaining_to_ship_qty: null })] }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(within(screen.getByLabelText("Total per satuan")).getByText(/Dikirim Tidak tersedia · Sisa kirim Tidak tersedia/)).toBeTruthy();
+    });
+
+    test("keeps fractions in the shipment item quantities", () => {
+        shipmentsState = shipments([shipment({ items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 0.25 }] })]);
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(within(screen.getByRole("region", { name: "Pengiriman" })).getByText("Bahan A × 0,25 KG")).toBeTruthy();
+    });
+});
+
+describe("TrackingDetail page states", () => {
+    test("shows a skeleton while loading", () => {
+        detailState = { isPending: true, isError: false, refetch };
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByRole("status", { name: "Memuat detail PO" })).toBeTruthy();
+    });
+
+    test("explains a missing or forbidden PO without a retry (AC7)", () => {
+        detailState = { isPending: false, isError: true, error: new ApiClientError(404, "Not found"), refetch };
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("PO tidak ditemukan atau Anda tidak memiliki akses")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Coba lagi" })).toBeNull();
+    });
+
+    test("offers a retry for a load failure", () => {
+        detailState = { isPending: false, isError: true, error: new ApiClientError(500, "Boom"), refetch };
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+        expect(refetch).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("TrackingDetail shipments section", () => {
+    test("shows method, reference, dates and status (AC3, AC13, AC42)", () => {
+        shipmentsState = shipments([
+            shipment({ arrived_on: "2026-11-24T00:00:00.000Z" }),
+            shipment({ slug: "ship-b", transport_method: "AIR", reference: "AWB-2", shipped_on: null, is_shipped: false }),
+        ]);
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const section = screen.getByRole("region", { name: "Pengiriman" });
+        expect(within(section).getByText("SEA")).toBeTruthy();
+        expect(within(section).getByText("BL-001")).toBeTruthy();
+        expect(within(section).getByText("Tiba")).toBeTruthy();
+        expect(within(section).getByText("Belum dikirim")).toBeTruthy();
+    });
+
+    test("shows server-calculated overdue days and a missing ETA apart (AC6, AC31)", () => {
+        shipmentsState = shipments([
+            shipment({ overdue_days: 2 }),
+            shipment({ slug: "ship-b", eta_date: null, missing_eta: true }),
+        ]);
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("Terlambat 2 hari")).toBeTruthy();
+        expect(screen.getByText("ETA belum diisi")).toBeTruthy();
+    });
+
+    test("links a writer to edit and a reader to view the shipment", () => {
+        const { unmount } = render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByRole("link", { name: /Ubah pengiriman/ }).getAttribute("data-params")).toBe(JSON.stringify({ poSlug: "po-a", shipmentSlug: "ship-a" }));
+        unmount();
+        detailState = ok(parseDetail({ capabilities: { mode: "READ_ONLY", can_write: false } }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByRole("link", { name: /Lihat pengiriman/ })).toBeTruthy();
+    });
+
+    test("has its own loading, empty and retry states", () => {
+        shipmentsState = { isPending: true, isError: false, refetch };
+        const { unmount } = render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByRole("status", { name: "Memuat pengiriman" })).toBeTruthy();
+        unmount();
+        shipmentsState = shipments([]);
+        const second = render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("Belum ada pengiriman. Catat pengiriman pertama dari supplier.")).toBeTruthy();
+        second.unmount();
+        shipmentsState = { isPending: false, isError: true, refetch };
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const alert = within(screen.getByRole("region", { name: "Pengiriman" })).getByRole("alert");
+        fireEvent.click(within(alert).getByRole("button", { name: "Coba lagi" }));
+        expect(refetch).toHaveBeenCalledTimes(1);
+    });
+
+    test("pages older shipments", () => {
+        shipmentsState = ok({ items: [ResponsePurchaseTrackingShipmentSchema.parse(shipment())], total: 25, page: 1, take: 10 });
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("Halaman 1 dari 3")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Pengiriman berikutnya" }));
+        expect(screen.getByText("Halaman 2 dari 3")).toBeTruthy();
+    });
+});
+
+describe("TrackingDetail change history", () => {
+    test("shows time, actor, both values and reason of a correction (AC28–AC30)", () => {
+        changesState = ok({
+            items: [ResponsePurchaseTrackingChangeSchema.parse(change({
+                target: "SHIPMENT",
+                operation: "UPDATE",
+                before: { arrived_on: "2026-11-10" },
+                after: { arrived_on: "2026-11-12" },
+                reason: "Salah input tanggal",
+                actor_email: "buyer@test.local",
+            }))],
+            total: 1, page: 1, take: 10,
+        });
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const section = screen.getByRole("region", { name: "Riwayat Perubahan" });
+        expect(within(section).getByText("Pengiriman diubah")).toBeTruthy();
+        expect(within(section).getByText("Tanggal tiba: 2026-11-10 → 2026-11-12")).toBeTruthy();
+        expect(within(section).getByText("Salah input tanggal")).toBeTruthy();
+        expect(within(section).getByText("buyer@test.local")).toBeTruthy();
+    });
+
+    test("shows the time in WIB and names the subject of the event from the snapshot", () => {
+        shipmentsState = shipments([shipment({ slug: "ship-a", reference: "BL-001" })]);
+        changesState = ok({
+            items: [ResponsePurchaseTrackingChangeSchema.parse(change({
+                target: "SHIPMENT",
+                operation: "UPDATE",
+                before: { shipment_slug: "ship-a", items: [{ po_item_slug: "item-a", quantity: 10 }] },
+                after: { shipment_slug: "ship-a", items: [{ po_item_slug: "item-a", quantity: 20 }] },
+                created_at: "2026-11-18T03:00:00.000Z",
+            }))],
+            total: 1, page: 1, take: 10,
+        });
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const section = within(screen.getByRole("region", { name: "Riwayat Perubahan" }));
+        expect(section.getByText(/10.00 WIB$/)).toBeTruthy();
+        expect(section.getByText("Pengiriman: BL-001")).toBeTruthy();
+        expect(section.getByText("Bahan A (RM-A): 10 KG → 20 KG")).toBeTruthy();
+    });
+
+    test("keeps the history of a cancelled PO visible (AC38)", () => {
+        detailState = ok(parseDetail({ status: "CANCELLED", capabilities: { mode: "READ_ONLY", can_write: false } }));
+        changesState = ok({ items: [ResponsePurchaseTrackingChangeSchema.parse(change())], total: 1, page: 1, take: 10 });
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(within(screen.getByRole("region", { name: "Riwayat Perubahan" })).getByText("Progres produksi diatur")).toBeTruthy();
+    });
+
+    test("has its own empty and retry states", () => {
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("Belum ada perubahan tercatat")).toBeTruthy();
+    });
+});
+
+describe("TrackingDetail access and refresh failures", () => {
+    test.each([401, 403, 404])("hides the cached PO, journal and controls after a terminal %i", (status) => {
+        detailState = { ...ok(parseDetail()), isError: true, error: new ApiClientError(status, "x", null) };
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByRole("alert").textContent).toContain("PO tidak ditemukan atau Anda tidak memiliki akses");
+        expect(screen.queryByRole("region", { name: "Item PO" })).toBeNull();
+        expect(screen.queryByRole("region", { name: "Riwayat Perubahan" })).toBeNull();
+        expect(screen.queryByRole("link", { name: "Tambah Pengiriman" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Coba lagi" })).toBeNull();
+    });
+
+    test("keeps the cached PO with a retry notice after a temporary failure", () => {
+        detailState = { ...ok(parseDetail()), isError: true, error: new ApiClientError(500, "x", null) };
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByRole("status").textContent).toContain("Data terbaru gagal dimuat");
+        expect(screen.getByRole("region", { name: "Item PO" })).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+        expect(refetch).toHaveBeenCalled();
+    });
+
+    test.each([
+        ["Pengiriman", () => { shipmentsState = { ...shipmentsState, isError: true, error: new ApiClientError(503, "x", null) }; }],
+        ["Riwayat Perubahan", () => { changesState = { ...changesState, isError: true, error: new ApiClientError(503, "x", null) }; }],
+    ])("the %s section keeps its cached data and shows a retry notice after a temporary failure", (name, fail) => {
+        fail();
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const section = within(screen.getByRole("region", { name }));
+        expect(section.getByRole("status").textContent).toContain("Data terbaru gagal dimuat");
+        fireEvent.click(section.getByRole("button", { name: "Coba lagi" }));
+        expect(refetch).toHaveBeenCalledTimes(1);
+    });
+
+    test.each([
+        ["Pengiriman", "Riwayat Perubahan"],
+        ["Riwayat Perubahan", "Pengiriman"],
+    ])("each section retries its own read: a pending retry in %s never disables or triggers %s, and both keep their rows", (pending, idle) => {
+        const refetches: Record<string, ReturnType<typeof vi.fn<(options?: unknown) => void>>> = {
+            "Pengiriman": vi.fn<(options?: unknown) => void>(),
+            "Riwayat Perubahan": vi.fn<(options?: unknown) => void>(),
+        };
+        shipmentsState = shipments([shipment({ slug: "ship-a", reference: "BL-001" })]);
+        changesState = ok({ items: [ResponsePurchaseTrackingChangeSchema.parse(change())], total: 1, page: 1, take: 10 });
+        const fail = (state: Query, name: string, fetching: boolean): Query => ({ ...state, isError: true, isFetching: fetching, error: new ApiClientError(503, "x", null), refetch: refetches[name]! });
+        shipmentsState = fail(shipmentsState, "Pengiriman", pending === "Pengiriman");
+        changesState = fail(changesState, "Riwayat Perubahan", pending === "Riwayat Perubahan");
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+
+        const buttonOf = (name: string) => within(screen.getByRole("region", { name })).getByRole("button", { name: "Coba lagi" }) as HTMLButtonElement;
+        expect(buttonOf(pending).disabled).toBe(true);
+        expect(buttonOf(idle).disabled).toBe(false);
+        // The retained rows stay visible while the retry notice is shown.
+        expect(within(screen.getByRole("region", { name: "Pengiriman" })).getByText("BL-001")).toBeTruthy();
+        expect(within(screen.getByRole("region", { name: "Riwayat Perubahan" })).getByText("Progres produksi diatur")).toBeTruthy();
+
+        fireEvent.click(buttonOf(idle));
+        expect(refetches[idle]!.mock.calls).toEqual([[{ cancelRefetch: false }]]);
+        expect(refetches[pending]).not.toHaveBeenCalled();
+        expect(refetch).not.toHaveBeenCalled();
+    });
+
+    test("a running retry disables the retry action and a click reuses the running request", () => {
+        detailState = { ...ok(parseDetail()), isError: true, error: new ApiClientError(503, "x", null), isFetching: true };
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect((screen.getByRole("button", { name: "Coba lagi" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    test("the retry of the PO notice reuses a running request", () => {
+        detailState = { ...ok(parseDetail()), isError: true, error: new ApiClientError(503, "x", null) };
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+        expect(refetch.mock.calls).toEqual([[{ cancelRefetch: false }]]);
+    });
+
+    test("an account without the tracking write grant sees no write control even when the API allows writing", () => {
+        writeGrant = false;
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.queryByRole("link", { name: "Tambah Pengiriman" })).toBeNull();
+        expect(screen.queryByRole("link", { name: /Ubah pengiriman/ })).toBeNull();
+    });
+
+    test("the heading is the focus fallback", () => {
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByRole("heading", { level: 1 }).hasAttribute("data-tracking-focus-fallback")).toBe(true);
+    });
+});

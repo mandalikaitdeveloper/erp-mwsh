@@ -281,7 +281,7 @@ export async function lockLots(tx: QCClient, ids: readonly string[]) {
  * README handover-to-fg BR6: a lot of an FG incoming becomes FG stock, which is whole, so every
  * quantity that moves it must be whole. No silent rounding.
  */
-export function assertFgWholeQuantities(kind: QCDestinationKind, quantities: ReadonlyArray<Prisma.Decimal.Value>): void {
+export function assertFgWholeQuantities(kind: QCDestinationKind | null,quantities: ReadonlyArray<Prisma.Decimal.Value>): void {
     if (kind !== "FG") return;
     if (quantities.some((value) => !new Prisma.Decimal(value).isInteger())) {
         throw new ValidationError(
@@ -391,7 +391,7 @@ export const toLotReference = (lot: LotReferenceRow): QCLotReferenceDTO => ({
     },
     qc_warehouse: lot.incoming.qc_warehouse,
     destination_warehouse: lot.incoming.destination_warehouse,
-    destination_kind: lot.incoming.destination_kind,
+    destination_kind: lot.incoming.destination_kind ?? undefined,
     fg: lot.incoming.destination_kind === "FG" && lot.incoming_item.po_item.rm.paired_fg
         ? { code: lot.incoming_item.po_item.rm.paired_fg.code, name: lot.incoming_item.po_item.rm.paired_fg.name }
         : null,

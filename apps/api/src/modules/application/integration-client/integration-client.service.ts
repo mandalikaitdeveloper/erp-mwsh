@@ -1,4 +1,5 @@
 import { Prisma, type IntegrationClientStatus } from "@prisma/client";
+import { isReservedSsoClientCode, ssoAccessKeyOf } from "@erp/shared/rbac/satellite";
 import prisma from "../../../config/prisma.js";
 import { env } from "../../../config/env.js";
 import { BadRequestError, ConflictError, NotFoundError, ValidationError } from "../../../lib/errors.js";
@@ -407,17 +408,34 @@ const assertSsoUrlsForEnvironment = (data: RequestIntegrationSsoSettingsDTO): vo
 export const updateSso = async (code: string, data: RequestIntegrationSsoSettingsDTO, actorEmail: string): Promise<ResponseIntegrationClientDetailDTO> => {
     assertSsoUrlsForEnvironment(data);
     try {
-        const row = await prisma.integrationClient.update({
-            where: { code },
-            data: {
-                sso_enabled: data.sso_enabled,
-                sso_access_permission: data.sso_access_permission ?? null,
-                sso_redirect_uris: data.sso_redirect_uris,
-                sso_backchannel_logout_uri: blankToNull(data.sso_backchannel_logout_uri) ?? null,
-                sso_launch_url: blankToNull(data.sso_launch_url) ?? null,
-                updated_by: actorEmail,
-            },
-            include: CLIENT_INCLUDE,
+        const row = await prisma.$transaction(async (tx) => {
+            const current = await tx.integrationClient.findUnique({ where: { code }, select: { sso_access_permission: true } });
+            if (!current) throw new NotFoundError(NOT_FOUND);
+            if (data.sso_enabled && current.sso_access_permission === null) {
+                // BR23: a code that is an ERP key prefix cannot name an app. Only a save that turns SSO on binds the key and is checked (BR6).
+                if (isReservedSsoClientCode(code)) {
+                    throw new ValidationError("Validasi gagal", [
+                        { code: "custom", path: ["sso_enabled"], message: `Kode client ${code} dipakai modul ERP. Buat client dengan kode lain untuk SSO.` },
+                    ]);
+                }
+                // BR6: the server sets sso:<code>:access once. The guard keeps a key set by a parallel save, and it runs first
+                // so the CHECK (sso_enabled needs an access key) holds for the update below.
+                await tx.integrationClient.updateMany({
+                    where: { code, sso_access_permission: null },
+                    data: { sso_access_permission: ssoAccessKeyOf(code) },
+                });
+            }
+            return tx.integrationClient.update({
+                where: { code },
+                data: {
+                    sso_enabled: data.sso_enabled,
+                    sso_redirect_uris: data.sso_redirect_uris,
+                    sso_backchannel_logout_uri: blankToNull(data.sso_backchannel_logout_uri) ?? null,
+                    sso_launch_url: blankToNull(data.sso_launch_url) ?? null,
+                    updated_by: actorEmail,
+                },
+                include: CLIENT_INCLUDE,
+            });
         });
         return await toClientDetailDTO(prisma, row);
     } catch (error) {

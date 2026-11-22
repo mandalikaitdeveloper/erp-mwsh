@@ -29,7 +29,7 @@ export function useIncompleteKeys(
         for (const key of keys) {
             const path = incompleteKeyToFormPath(key, items);
             const formPath = path === null ? null : purchaseOrderFormPath(path);
-            if (formPath) form.setError(formPath, { type: "server", message: incompleteKeyMessage(key, { destinationWarehouseChosen: Boolean(form.getValues("destination_warehouse_slug")) }) });
+            if (formPath) form.setError(formPath, { type: "server", message: incompleteKeyMessage(key) });
             else withoutField.push(key);
         }
         // Keys without a field of their own (vat, charges, unknown) still reach the user as a form message (s1-F4).

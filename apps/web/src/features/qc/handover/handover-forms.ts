@@ -47,14 +47,47 @@ export function handoverActions(
   };
 }
 
-// One QC source warehouse and one RM destination per document (contract §9); null when the lots differ.
-export function handoverRoute(
-  rows: ReadonlyArray<{ source_warehouse_slug: string; destination_warehouse_slug: string }>,
-): { source: string; destination: string } | null {
+// One QC source warehouse per document (contract §9); null when the lots differ. QC picks the destination
+// for the whole document (receipt flow BR7), so the lots no longer have to share one.
+export function handoverSource(rows: ReadonlyArray<{ source_warehouse_slug: string }>): string | null {
   const [first] = rows;
   if (!first) return null;
-  const same = rows.every((row) => row.source_warehouse_slug === first.source_warehouse_slug && row.destination_warehouse_slug === first.destination_warehouse_slug);
-  return same ? { source: first.source_warehouse_slug, destination: first.destination_warehouse_slug } : null;
+  return rows.every((row) => row.source_warehouse_slug === first.source_warehouse_slug) ? first.source_warehouse_slug : null;
+}
+
+// A lot from a pre-release incoming still holds a destination: it is the default of "Gudang Tujuan" and QC may change it (Q9).
+// Lots without a destination, or with different ones, give no default.
+export function handoverDefaultDestination(rows: ReadonlyArray<{ destination_warehouse_slug: string }>): string {
+  const [first] = rows;
+  if (!first || first.destination_warehouse_slug === "") return "";
+  return rows.every((row) => row.destination_warehouse_slug === first.destination_warehouse_slug) ? first.destination_warehouse_slug : "";
+}
+
+type DestinationWarehouse = { slug: string; name: string };
+export type HandoverDestinationOption = { value: string; label: string; description: string };
+
+// Options of "Gudang Tujuan": the STANDARD RM warehouses, plus the STANDARD FG warehouses only when every lot is a
+// "Kertas Tester" RM with an active paired FG (BR8). `carried` is the destination the document or a pre-release lot
+// already holds. With known lists it is offered only when the lists above hold it (a STANDARD RM warehouse, or an allowed FG
+// warehouse), so a stale FG destination is never offered back. Without a warehouse read key the lists are unknown and the
+// carried value stays so the saved choice shows; the API rechecks the rule either way (AB4).
+export function handoverDestinationOptions(input: {
+  rm: readonly DestinationWarehouse[];
+  fg: readonly DestinationWarehouse[];
+  allowFg: boolean;
+  carried: DestinationWarehouse | null;
+  /** False while the lists are not loaded or not readable. Defaults to true. */
+  listsKnown?: boolean;
+}): HandoverDestinationOption[] {
+  const options = [
+    ...input.rm.map((warehouse) => ({ value: warehouse.slug, label: warehouse.name, description: "RM" })),
+    ...(input.allowFg ? input.fg.map((warehouse) => ({ value: warehouse.slug, label: warehouse.name, description: "FG" })) : []),
+  ];
+  const { carried } = input;
+  if (carried && input.listsKnown === false && !options.some((option) => option.value === carried.slug)) {
+    options.push({ value: carried.slug, label: carried.name, description: "Tersimpan" });
+  }
+  return options;
 }
 
 export const buildHandoverItems = (rows: readonly HandoverItemRow[]) =>

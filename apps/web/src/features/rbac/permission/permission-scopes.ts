@@ -1,4 +1,5 @@
 import type { ResponsePermissionItemDTO } from "@erp/shared/rbac/permission/permission.schema";
+import { ssoAccessKeyOf } from "@erp/shared/rbac/satellite";
 
 export type PermissionScope = {
     id: string;
@@ -9,6 +10,8 @@ export type PermissionScope = {
     description?: string;
     writeDescription?: string;
     items: ResponsePermissionItemDTO[];
+    /** Set on the scope of a satellite app: its items are grouped by the manifest group. */
+    app?: { code: string; name: string };
 };
 
 type ScopeDefinition = Omit<PermissionScope, "items"> & { prefixes?: readonly string[]; exact?: readonly string[] };
@@ -37,6 +40,11 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
     { id: "purchase-po-fragrance", module: "purchase", family: "fragrance", label: "Purchase Order — Fragrance", breadcrumb: ["Purchase", "Purchase Order", "Fragrance"], prefixes: ["purchase:po:fragrance:"] },
     { id: "purchase-po-import", module: "purchase", family: "import", label: "Purchase Order — Import", breadcrumb: ["Purchase", "Purchase Order", "Import"], prefixes: ["purchase:po:import:"] },
     { id: "purchase-po-local", module: "purchase", family: "local", label: "Purchase Order — Local", breadcrumb: ["Purchase", "Purchase Order", "Local"], prefixes: ["purchase:po:local:"] },
+    {
+        id: "purchase-tracking", module: "purchase", label: "Purchase Order — Pelacakan", breadcrumb: ["Purchase", "Pelacakan PO"], prefixes: ["purchase:tracking:"],
+        description: "Membuka Pelacakan PO membutuhkan izin baca ini serta izin baca pada kategori PO terkait.",
+        writeDescription: "Mencatat produksi dan pengiriman membutuhkan izin ini, izin baca Pelacakan PO, dan izin baca pada kategori PO terkait.",
+    },
     { id: "qc-incoming", module: "qc", family: "incoming", label: "QC — Incoming", breadcrumb: ["QC", "Incoming"], prefixes: ["qc:incoming:"] },
     { id: "qc-issue", module: "qc", family: "issue", label: "QC — Goods Issue", breadcrumb: ["QC", "Goods Issue"], prefixes: ["qc:issue:"] },
     { id: "qc-handover", module: "qc", family: "handover", label: "QC — Penyerahan RM", breadcrumb: ["QC", "Penyerahan RM"], prefixes: ["qc:handover:"] },
@@ -49,8 +57,6 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
     { id: "forecast-configuration", module: "forecast", family: "configuration", label: "Forecast — Configuration", breadcrumb: ["Forecast", "Configuration"], exact: ["forecast:settings", "forecast:horizon-settings", "forecast:acuan-manage", "forecast:edar-manage", "forecast:history-clear"] },
     { id: "forecast-recipe", module: "forecast", family: "recipe", label: "Forecast — Recipe", breadcrumb: ["Forecast", "Recipe"], prefixes: ["forecast:recipe:"] },
     { id: "forecast-operational", module: "forecast", family: "operational", label: "Forecast — Operational", breadcrumb: ["Forecast", "Operational"], prefixes: ["forecast:"] },
-    { id: "sso", module: "sso", label: "SSO — Aplikasi", breadcrumb: ["SSO", "Aplikasi"], prefixes: ["sso:"], description: "Izin masuk ke aplikasi satelit lewat ERP. Satu izin untuk satu aplikasi." },
-    { id: "drp", module: "drp", label: "DRP", breadcrumb: ["Aplikasi satelit", "DRP"], prefixes: ["drp:"], description: "Hak akses di dalam DRP. ERP mengirim izin ini ke DRP saat login." },
     { id: "prodev", module: "prodev", label: "Prodev", breadcrumb: ["Prodev"], prefixes: ["prodev:"] },
     { id: "activity-log", module: "activityLog", family: "management", label: "Activity Log", breadcrumb: ["Activity Log", "Management"], prefixes: ["activity_log:"] },
     { id: "warehouse", module: "warehouse", family: "management", label: "Warehouse", breadcrumb: ["Warehouse", "Management"], prefixes: ["warehouse:"] },
@@ -66,7 +72,19 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
 const matches = (definition: ScopeDefinition, key: string): boolean =>
     definition.exact?.includes(key) === true || definition.prefixes?.some((prefix) => key.startsWith(prefix)) === true;
 
+// One scope per satellite app (BR22, AC49). Static keys never carry an app (BR19).
+const appScope = (app: { code: string; name: string }): PermissionScope => ({
+    id: `app-${app.code}`,
+    module: "satellite",
+    label: app.name,
+    breadcrumb: ["Aplikasi satelit", app.name],
+    description: `Izin masuk dan hak akses di dalam ${app.name}. ERP mengirim izin ini ke aplikasi saat login.`,
+    items: [],
+    app,
+});
+
 export function classifyPermission(item: ResponsePermissionItemDTO): PermissionScope {
+    if (item.app) return appScope(item.app);
     const definition = SCOPE_DEFINITIONS.find((candidate) => matches(candidate, item.key));
     if (definition) return { ...definition, items: [] };
     return {
@@ -86,7 +104,17 @@ export function getPermissionScopes(items: ResponsePermissionItemDTO[]): Permiss
         if (existing) existing.items.push(item);
         else map.set(scope.id, { ...scope, items: [item] });
     }
-    return [...map.values()];
+    return [...map.values()].map(orderAppItems);
+}
+
+// The access key first ("Masuk ke {client name}"), then the catalog keys by their manifest group, groups in order of first appearance.
+function orderAppItems(scope: PermissionScope): PermissionScope {
+    if (!scope.app) return scope;
+    const accessKey = ssoAccessKeyOf(scope.app.code);
+    const access = scope.items.filter((item) => item.key === accessKey).map((item) => ({ ...item, description: `Masuk ke ${scope.app?.name}` }));
+    const rest = scope.items.filter((item) => item.key !== accessKey);
+    const groups = [...new Set(rest.map((item) => item.group ?? ""))];
+    return { ...scope, items: [...access, ...groups.flatMap((group) => rest.filter((item) => (item.group ?? "") === group))] };
 }
 
 export function searchPermissionScopes(scopes: PermissionScope[], search: string): PermissionScope[] {

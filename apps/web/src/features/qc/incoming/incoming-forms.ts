@@ -1,4 +1,3 @@
-import type { PurchaseOrderQCSummaryDTO } from "@erp/shared/purchase/po/po.schema";
 import type {
   QCIncomingCountItemInputDTO,
   QCIncomingDecisionItemInputDTO,
@@ -8,8 +7,7 @@ import { QC_ATTACHMENT_MAX_BYTES, QC_ATTACHMENT_MIME_TYPES } from "@erp/shared/q
 import { QC_INCOMING_CREATE_MAX_FILES, QC_INCOMING_CREATE_MAX_PACKING_LIST_FILES, QC_INCOMING_CREATE_MAX_TOTAL_BYTES } from "@erp/shared/qc/incoming/incoming.schema";
 import { keepRows, optionalText } from "../qc-form";
 
-// Form rows of the Incoming dialogs. Number inputs give null when blank.
-export type ArrivalRow = { po_item_slug: string; sj_qty: number | null };
+// Form rows of the Incoming dialogs (an arrival is created from Tracking, not here). Number inputs give null when blank.
 export type ReceiveRow = { po_item_slug: string; received_qty: number | null; supplier_batch: string; over_receipt_reason: string };
 export type CountRow = {
   lot_slug: string;
@@ -56,19 +54,6 @@ export function validateArrivalFile(
   if (bytes + file.size > QC_INCOMING_CREATE_MAX_TOTAL_BYTES) return TOTAL_TOO_LARGE_MESSAGE;
   return null;
 }
-
-// Qty SJ starts at the arrival room (AC7); the user can change or clear it.
-export const initialArrivalRow = (item: { slug: string; open_qty: number; qc?: Pick<PurchaseOrderQCSummaryDTO, "supplier_open_qty" | "active_incoming_qty"> }): ArrivalRow => ({
-  po_item_slug: item.slug,
-  sj_qty: arrivalRoom(item),
-});
-
-// Create: PO items that are on the SJ. A PO item without an SJ quantity stays open on the PO.
-export const buildArrivalItems = (rows: readonly ArrivalRow[]) =>
-  keepRows(rows, (row) => filled(row.sj_qty), (row): Required<Pick<QCIncomingItemInputDTO, "po_item_slug" | "sj_qty">> => ({
-    po_item_slug: row.po_item_slug,
-    sj_qty: row.sj_qty ?? 0,
-  }));
 
 // Receive: an item that did not arrive is not posted as an empty receipt (contract §7). The over-receipt
 // reason field shows only when the item total is above its allocation; a hidden value is not sent.
@@ -124,8 +109,3 @@ export const buildDecisionItems = (rows: readonly DecisionRow[]) =>
 
 export const holdAfterDecision = (hold: number, good: number | null, reject: number | null): number =>
   round2(hold - (good ?? 0) - (reject ?? 0));
-
-// Supplier remainder that a new arrival can still take: open supplier quantity minus active arrivals.
-// The API rechecks the same rule under lock; this value only guides the form.
-export const arrivalRoom = (item: { open_qty: number; qc?: Pick<PurchaseOrderQCSummaryDTO, "supplier_open_qty" | "active_incoming_qty"> }): number =>
-  Math.max(round2((item.qc?.supplier_open_qty ?? item.open_qty) - (item.qc?.active_incoming_qty ?? 0)), 0);

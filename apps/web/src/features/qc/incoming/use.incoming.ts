@@ -46,7 +46,11 @@ export function useQCWarehouseOptions({ enabled, canReadWarehouse }: { enabled: 
     : canReadWarehouse
       ? "Belum ada gudang dengan peran QC Incoming. Minta admin gudang menambahkannya."
       : "Belum ada gudang QC yang dapat dipilih. Role Anda perlu akses baca gudang (warehouse:read); hubungi admin.";
-  return { options, isLoading: master.isLoading || recent.isLoading, emptyMessage };
+  // A failed read (no access or a network error) leaves the picker empty: the caller shows the error and retry.
+  const active = canReadWarehouse ? master : recent;
+  const isError = enabled && active.isError;
+  const retry = () => void active.refetch();
+  return { options, isLoading: master.isLoading || recent.isLoading, emptyMessage, isError, retry };
 }
 
 // skipToken (not enabled) also blocks a manual refetch without a slug.
@@ -54,17 +58,6 @@ export function useIncomingDetail(slug: string | undefined) {
   return useQuery({
     ...incomingQueries.detail(slug ?? ""),
     queryFn: slug ? incomingQueries.detail(slug).queryFn : skipToken,
-  });
-}
-
-// The files are part of the payload for the key (FS10): the dialog gives each chosen file a selection id, so a
-// file added, removed, or chosen again makes a new key. The key goes into the multipart payload.
-type CreateInput = Parameters<typeof incomingService.create>[0];
-export function useIncomingCreate() {
-  return useQCMutation<ResponseQCIncomingDTO, Omit<CreateInput, "payload"> & { payload: Vars<CreateInput["payload"]> }>({
-    mutationFn: (input, idempotency_key) => incomingService.create({ ...input, payload: { ...input.payload, idempotency_key } }),
-    invalidates: () => [qcIncomingKeys.lists(), ...PURCHASE_KEYS],
-    reloads: (input) => [purchasePoKeys.detail(input.payload.po_slug)],
   });
 }
 

@@ -138,25 +138,18 @@ export const createInput = (ctx: QcContext, overrides: Partial<{
     idempotency_key: string;
     notes: string;
     items: Array<{ po_item_slug: string; sj_qty: number }>;
-    sj_files: File[];
-    packing_list_files: File[];
-}> = {}) => {
-    fakeS3Storage();
-    return {
-        // The default arrival holds one small Surat Jalan file (BR1); a test that needs another set passes its own files.
-        sj_files: overrides.sj_files ?? [pdfFile()],
-        ...(overrides.packing_list_files !== undefined && { packing_list_files: overrides.packing_list_files }),
-        po_slug: ctx.po.po_slug,
-        expected_po_version: overrides.expected_po_version ?? ctx.po.version,
-        idempotency_key: overrides.idempotency_key ?? crypto.randomUUID(),
-        sj_number: overrides.sj_number ?? `SJ-${crypto.randomUUID().slice(0, 6)}`,
-        sj_date: overrides.sj_date ?? jakartaDate(),
-        qc_warehouse_slug: overrides.qc_warehouse_slug ?? ctx.qcWarehouse.slug,
-        ...(overrides.destination_warehouse_slug !== undefined && { destination_warehouse_slug: overrides.destination_warehouse_slug }),
-        ...(overrides.notes !== undefined && { notes: overrides.notes }),
-        items: overrides.items ?? ctx.po.po_item_slugs.map((slug) => ({ po_item_slug: slug, sj_qty: 60 })),
-    };
-};
+}> = {}) => ({
+    po_slug: ctx.po.po_slug,
+    expected_po_version: overrides.expected_po_version ?? ctx.po.version,
+    idempotency_key: overrides.idempotency_key ?? crypto.randomUUID(),
+    sj_number: overrides.sj_number ?? `SJ-${crypto.randomUUID().slice(0, 6)}`,
+    sj_date: overrides.sj_date ?? jakartaDate(),
+    qc_warehouse_slug: overrides.qc_warehouse_slug ?? ctx.qcWarehouse.slug,
+    // The PO has no destination (BR7); a LEGACY fixture incoming (BR12) holds the one the request names.
+    destination_warehouse_slug: overrides.destination_warehouse_slug ?? ctx.destination.slug,
+    ...(overrides.notes !== undefined && { notes: overrides.notes }),
+    items: overrides.items ?? ctx.po.po_item_slugs.map((slug) => ({ po_item_slug: slug, sj_qty: 60 })),
+});
 
 export const jakartaDate = (offsetDays = 0): string => {
     const now = new Date(Date.now() + offsetDays * 86_400_000);

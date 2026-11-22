@@ -87,7 +87,7 @@ Business rules touched: none.
 
 ## Candidate lessons
 
-- L206: a plan note states the present code and the planned change apart (F1).
+- L222: a plan note states the present code and the planned change apart (F1).
 - F2 and F3 are covered by `feature-plan` Task rule 1 and the Ownership rules; the author
   skipped the checklist line "No two tracks list the same path" for a file inside a folder row.
-  L207: check ownership per file, also inside a folder row.
+  L223: check ownership per file, also inside a folder row.

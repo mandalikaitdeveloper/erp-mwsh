@@ -59,7 +59,7 @@ export function IncomingListTable({ rows, total, page, take, onPage, onTake }: {
       header: "Gudang QC → Tujuan",
       cell: ({ row }) => (
         <span className="text-xs text-foreground">
-          {row.original.qc_warehouse.name} → {row.original.destination_warehouse.name}
+          {row.original.qc_warehouse.name} → {row.original.destination_warehouse?.name ?? "—"}
         </span>
       ),
     },

@@ -166,6 +166,9 @@ const CATALOG = {
     localDocument: { key: "purchase:po:local:document", description: "Unggah dan hapus dokumen termin Purchase Order local", group: "Purchase Order — Local" },
     localCandidateApprove: { key: "purchase:po:local:candidate-approve", description: "Approve Work Order kandidat RM local", group: "Purchase Order — Local" },
     localCandidateCorrection: { key: "purchase:po:local:candidate-correction", description: "Isi dan edit usulan koreksi kandidat RM local", group: "Purchase Order — Local" },
+    // Tracking needs one of these keys plus at least one PO category read key; the category key sets the scope.
+    trackingRead: { key: "purchase:tracking:read", description: "Lihat pelacakan Purchase Order", group: "Purchase Order — Pelacakan" },
+    trackingWrite: { key: "purchase:tracking:write", description: "Catat produksi dan pengiriman pelacakan Purchase Order", group: "Purchase Order — Pelacakan" },
   },
   // QC access that shows PO references also needs the Purchase category key (read, receive, or reverse).
   // Non-system users get these keys through Role (Jabatan) permissions; no Divisi/Posisi name is hard-coded.
@@ -191,19 +194,6 @@ const CATALOG = {
     handoverCancel: { key: "qc:handover:cancel", description: "Batalkan penyerahan sebelum diterima", group: "QC — Penyerahan RM" },
     handoverReverse: { key: "qc:handover:reverse", description: "Balik penyerahan yang sudah diterima", group: "QC — Penyerahan RM" },
     handoverPrint: { key: "qc:handover:print", description: "Cetak dokumen penyerahan", group: "QC — Penyerahan RM" },
-  },
-  sso: {
-    drpAccess: { key: "sso:drp:access", description: "Masuk ke DRP lewat ERP" },
-  },
-  drp: {
-    activityLogRead: { key: "drp:activity-log:read", description: "Lihat log aktivitas DRP" },
-    activityLogClean: { key: "drp:activity-log:clean", description: "Bersihkan log aktivitas DRP" },
-    integrationRead: { key: "drp:integration:read", description: "Lihat client & API key integrasi DRP" },
-    integrationManage: { key: "drp:integration:manage", description: "Kelola client & API key integrasi DRP" },
-    finishedGoodsRead: { key: "drp:finished-goods:read", description: "Lihat katalog produk jadi di DRP" },
-    warehouseRead: { key: "drp:warehouse:read", description: "Lihat gudang di DRP" },
-    outletRead: { key: "drp:outlet:read", description: "Lihat outlet di DRP" },
-    fgGroupingRead: { key: "drp:fg-grouping:read", description: "Lihat FG Grouping di DRP" },
   },
   user: {
     read: { key: "user:read", description: "Lihat daftar & detail user" },

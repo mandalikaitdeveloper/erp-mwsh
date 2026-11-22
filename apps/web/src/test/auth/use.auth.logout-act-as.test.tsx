@@ -89,8 +89,8 @@ describe("logout during act-as (F3)", () => {
     await waitFor(() => expect(result.current.logout.isSuccess).toBe(true));
     expect(calls).toEqual(["endSession", "logout"]);
     expect(tokenAtEnd).toBe("OWN-TOKEN");
-    // Logout keeps the own token: it ends whatever session is current.
-    expect(actAsService.endSession).toHaveBeenCalledWith(undefined);
+    // The act-as token is captured before it is released and sent explicitly, so the DELETE can never need a refresh.
+    expect(actAsService.endSession).toHaveBeenCalledWith("ACT-TOKEN");
     expect(store.get(actAsTokenAtom)).toBeNull();
   });
 

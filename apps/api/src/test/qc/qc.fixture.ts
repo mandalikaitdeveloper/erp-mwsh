@@ -20,6 +20,8 @@ export const cleanupQcRows = async (): Promise<void> => {
         await tx.qCIssue.deleteMany();
         await tx.purchaseReceiptQuantityCorrection.deleteMany({ where: { reversal_of_id: { not: null } } });
         await tx.purchaseReceiptQuantityCorrection.deleteMany();
+        // Reject follow-ups restrict their decision, lot, and voiding correction (L144).
+        await tx.purchaseRejectFollowup.deleteMany();
         await tx.qCIncomingCorrection.deleteMany();
         await tx.qCDecision.deleteMany();
         await tx.qCCount.deleteMany();
@@ -76,6 +78,8 @@ export const seedCountCorrection = async (
             po_id: target.po_id,
             qc_warehouse_id: qcWarehouse.id,
             destination_warehouse_id: target.destination_warehouse_id,
+            // The receipt of this fixture is coverage (a receipt posted at the physical receipt): the LEGACY rule (BR12).
+            coverage_rule: "LEGACY",
             sj_number: `SJ-${tag}`,
             sj_date: receipt.receipt_date,
             status: "QUALITY_CHECK",

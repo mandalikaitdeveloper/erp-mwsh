@@ -38,6 +38,12 @@ export function LoginPage() {
           </div>
         )}
 
+        {notice === "account_changed" && (
+          <div className="rounded-md border border-warning/25 bg-warning/10 px-4 py-3 text-center text-[13px] font-medium text-warning">
+            Akun di tab ini berganti karena login di tab lain. Masuk lagi.
+          </div>
+        )}
+
         <Card className="rounded-md border border-border/60 bg-card/80 backdrop-blur-sm shadow-none">
           <CardHeader className="space-y-1 pt-8 pb-6 text-center">
             <CardTitle className="text-2xl font-bold tracking-tight text-foreground">

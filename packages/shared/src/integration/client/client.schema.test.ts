@@ -142,37 +142,40 @@ test("the outlet option search pages by 20 with take at most 100 (D10, FD04)", (
   expect(ResponseIntegrationStockLocationOptionSchema.safeParse({ ...option, id: "x" }).success).toBe(false);
 });
 
+// The request body: the server sets the access key (BR6), so the body has no such field.
 const ssoOn = {
   sso_enabled: true,
-  sso_access_permission: "sso:drp:access",
   sso_redirect_uris: ["https://drp.example.com/auth/callback"],
   sso_backchannel_logout_uri: "https://drp.example.com/auth/backchannel-logout",
   sso_launch_url: "https://drp.example.com/login/erp",
 };
+// The detail response keeps the access key.
+const ssoOnDetail = { ...ssoOn, sso_access_permission: "sso:drp:access" };
 
-test("AC9b: SSO on needs an access key from module sso and 1 to 5 redirect URIs", () => {
+test("AC9b: SSO on needs 1 to 5 redirect URIs and no access key in the body", () => {
   const S = RequestIntegrationSsoSettingsSchema;
   expect(MAX_SSO_REDIRECT_URIS).toBe(5);
   expect(S.safeParse(ssoOn).success).toBe(true);
-  expect(S.safeParse({ ...ssoOn, sso_access_permission: null }).success).toBe(false);
-  expect(S.safeParse({ ...ssoOn, sso_access_permission: undefined }).success).toBe(false);
   expect(S.safeParse({ ...ssoOn, sso_redirect_uris: [] }).success).toBe(false);
   const uris = (count: number) => Array.from({ length: count }, (_, i) => `https://drp.example.com/cb${i}`);
   expect(S.safeParse({ ...ssoOn, sso_redirect_uris: uris(5) }).success).toBe(true);
   expect(S.safeParse({ ...ssoOn, sso_redirect_uris: uris(6) }).success).toBe(false);
 });
 
-test("AC9b: the access key must be a registry key of module sso", () => {
+test("AC9b, BR6: a client value for the access key is dropped, never validated or passed on", () => {
   const S = RequestIntegrationSsoSettingsSchema;
-  for (const sso_access_permission of ["system:integration:manage", "sso:other:access", "sso:drp:access ", ""]) {
-    expect(S.safeParse({ ...ssoOn, sso_access_permission }).success, sso_access_permission).toBe(false);
+  for (const sso_access_permission of ["system:integration:manage", "sso:other:access", "sso:drp:access", null, ""]) {
+    const result = S.safeParse({ ...ssoOn, sso_access_permission });
+    expect(result.success, String(sso_access_permission)).toBe(true);
+    expect(result.data).not.toHaveProperty("sso_access_permission");
   }
+  expect(Object.keys(S.parse(ssoOn)).sort()).toEqual(["sso_backchannel_logout_uri", "sso_enabled", "sso_launch_url", "sso_redirect_uris"]);
 });
 
 test("SSO off keeps the other fields optional, and the redirect list may be empty", () => {
   const S = RequestIntegrationSsoSettingsSchema;
   expect(S.safeParse({ sso_enabled: false, sso_redirect_uris: [] }).success).toBe(true);
-  expect(S.safeParse({ sso_enabled: false, sso_redirect_uris: [], sso_access_permission: null, sso_backchannel_logout_uri: null, sso_launch_url: null }).success).toBe(true);
+  expect(S.safeParse({ sso_enabled: false, sso_redirect_uris: [], sso_backchannel_logout_uri: null, sso_launch_url: null }).success).toBe(true);
   expect(S.safeParse({ ...ssoOn, sso_enabled: false }).success).toBe(true);
   expect(S.safeParse({ sso_redirect_uris: [] }).success).toBe(false);
 });
@@ -257,8 +260,9 @@ test("H06: the detail response adds the SSO settings and the secret list, and ke
   };
   const D = ResponseIntegrationClientDetailSchema;
   expect(D.safeParse({ ...client, ...ssoOff }).success).toBe(true);
-  expect(D.safeParse({ ...client, ...ssoOn, sso_secrets: [ssoSecret] }).success).toBe(true);
-  expect(D.safeParse({ ...client, ...ssoOn, sso_secrets: [{ ...ssoSecret, secret_hash: "x" }] }).success).toBe(false);
+  expect(D.safeParse({ ...client, ...ssoOnDetail, sso_secrets: [ssoSecret] }).success).toBe(true);
+  expect(D.parse({ ...client, ...ssoOnDetail, sso_secrets: [ssoSecret] }).sso_access_permission).toBe("sso:drp:access");
+  expect(D.safeParse({ ...client, ...ssoOnDetail, sso_secrets: [{ ...ssoSecret, secret_hash: "x" }] }).success).toBe(false);
   expect(D.safeParse(client).success).toBe(false);
   // The list item stays as it was: no SSO field.
   const { stock_outlets: _outlets, ...listItem } = client;

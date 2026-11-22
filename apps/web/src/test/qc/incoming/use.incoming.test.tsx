@@ -20,7 +20,6 @@ import {
     useIncomingCancel,
     useIncomingCorrect,
     useIncomingCount,
-    useIncomingCreate,
     useIncomingDecide,
     useIncomingDetail,
     useIncomingEdit,
@@ -78,30 +77,9 @@ const receiveVars = {
     items: [{ po_item_slug: "poi-1", received_qty: 100 }],
 };
 const cancelVars = { expected_version: 3, reason: "SJ batal" };
-const sjFile = new File(["%PDF-1.7"], "sj.pdf", { type: "application/pdf", lastModified: 1 });
-const createVars = {
-    payload: {
-        po_slug: "po-1",
-        expected_po_version: 5,
-        sj_number: "SJ-001",
-        sj_date: "2026-10-16",
-        qc_warehouse_slug: "wh-qc",
-        items: [{ po_item_slug: "poi-1", sj_qty: 100 }],
-    },
-    sj_files: [{ id: "sel-1", file: sjFile }],
-    packing_list_files: [],
-};
 
 describe("incoming mutation hooks", () => {
     const cases = [
-        {
-            name: "useIncomingCreate",
-            hook: () => useIncomingCreate(),
-            vars: createVars,
-            service: incomingService.create,
-            args: (vars: object, key: string) => [{ ...vars, payload: { ...createVars.payload, idempotency_key: key } }],
-            keys: [LISTS, ...PURCHASE_KEYS],
-        },
         {
             name: "useIncomingEdit",
             hook: () => useIncomingEdit("inc-1"),
@@ -168,11 +146,9 @@ describe("incoming mutation hooks", () => {
             await result.current.mutateAsync(vars);
         });
 
-        // Create carries its key inside the multipart payload; every other mutation carries it at the top level.
-        const sent = vi.mocked(service).mock.calls[0]?.at(-1) as { idempotency_key?: string; payload?: { idempotency_key: string } };
-        const key = sent.idempotency_key ?? sent.payload?.idempotency_key ?? "";
-        expect(key).toMatch(UUID);
-        expect(service).toHaveBeenCalledWith(...args(vars, key));
+        const key = vi.mocked(service).mock.calls[0]?.at(-1) as { idempotency_key: string };
+        expect(key.idempotency_key).toMatch(UUID);
+        expect(service).toHaveBeenCalledWith(...args(vars, key.idempotency_key));
         expect(invalidatedKeys(invalidate)).toEqual(keySet(keys));
     });
 });
@@ -196,84 +172,6 @@ describe("incoming idempotency and conflicts", () => {
         const keys = vi.mocked(incomingService.receive).mock.calls.map(([, body]) => body.idempotency_key);
         expect(keys[1]).toBe(keys[0]);
         expect(keys[2]).not.toBe(keys[0]);
-    });
-
-    describe("useIncomingCreate files (N5)", () => {
-        const keysSent = () => vi.mocked(incomingService.create).mock.calls.map(([input]) => input.payload.idempotency_key);
-
-        it("reuses the key when the same payload and the same selection are retried after a network failure", async () => {
-            const { wrapper } = setupQueryClient();
-            const { result } = renderHook(() => useIncomingCreate(), { wrapper });
-            vi.mocked(incomingService.create).mockRejectedValueOnce(new TypeError("Failed to fetch"));
-
-            await act(async () => {
-                await result.current.mutateAsync(createVars).catch(() => undefined);
-            });
-            await act(async () => {
-                await result.current.mutateAsync(createVars);
-            });
-
-            const [first, second] = keysSent();
-            expect(first).toMatch(UUID);
-            expect(second).toBe(first);
-        });
-
-        it("makes a new key when a file is chosen again with the same name, size, type, and date but a new selection id", async () => {
-            const { wrapper } = setupQueryClient();
-            const { result } = renderHook(() => useIncomingCreate(), { wrapper });
-            vi.mocked(incomingService.create).mockRejectedValueOnce(new TypeError("Failed to fetch"));
-            const sameFileAgain = new File(["%PDF-1.7"], "sj.pdf", { type: "application/pdf", lastModified: 1 });
-
-            await act(async () => {
-                await result.current.mutateAsync(createVars).catch(() => undefined);
-            });
-            await act(async () => {
-                await result.current.mutateAsync({ ...createVars, sj_files: [{ id: "sel-2", file: sameFileAgain }] });
-            });
-
-            const [first, second] = keysSent();
-            expect(second).not.toBe(first);
-        });
-
-        it("makes a new key when a file is added to the second area", async () => {
-            const { wrapper } = setupQueryClient();
-            const { result } = renderHook(() => useIncomingCreate(), { wrapper });
-            vi.mocked(incomingService.create).mockRejectedValueOnce(new TypeError("Failed to fetch"));
-
-            await act(async () => {
-                await result.current.mutateAsync(createVars).catch(() => undefined);
-            });
-            await act(async () => {
-                await result.current.mutateAsync({
-                    ...createVars,
-                    packing_list_files: [{ id: "sel-9", file: new File(["x"], "pl.pdf", { type: "application/pdf" }) }],
-                });
-            });
-
-            const [first, second] = keysSent();
-            expect(second).not.toBe(first);
-        });
-
-        it("reloads the PO detail on 409 and starts a new key after a success", async () => {
-            const { invalidate, wrapper } = setupQueryClient();
-            const { result } = renderHook(() => useIncomingCreate(), { wrapper });
-            vi.mocked(incomingService.create).mockRejectedValueOnce(new ApiClientError(409, "Versi sudah berubah", { code: "STALE_VERSION" }));
-
-            await act(async () => {
-                await result.current.mutateAsync(createVars).catch(() => undefined);
-            });
-            expect(invalidatedKeys(invalidate)).toEqual(keySet([["purchase-po", "detail", "po-1"]]));
-
-            await act(async () => {
-                await result.current.mutateAsync(createVars);
-            });
-            await act(async () => {
-                await result.current.mutateAsync(createVars);
-            });
-            const [first, second, third] = keysSent();
-            expect(second).toBe(first);
-            expect(third).not.toBe(first);
-        });
     });
 
     it("reloads the detail and lists on 409 so the next attempt sends the current version", async () => {

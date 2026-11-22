@@ -67,7 +67,7 @@ No new model. `document_type` depends only on the attachment row (`id`); the tab
   refuses that update. It is internal: no DTO shows it.
 - Arrivals saved before this change keep `false`, so they stay valid without a file
   (ASSUMPTION A2).
-- Names in the migration `20261120140043_qc_arrival_sj_document`: CHECK
+- Names in the migration `20261122140000_qc_arrival_sj_document`: CHECK
   `qc_attachments_document_type_owner_check`, function `qc_arrival_sj_document_check`, triggers
   `qc_arrival_sj_document_incoming` and `qc_arrival_sj_document_attachment`.
 - The test reset (`apps/api/src/test/setup.ts`) deletes the QC rows in one transaction, so the

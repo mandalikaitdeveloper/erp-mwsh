@@ -14,6 +14,7 @@ import { redisClient } from "../../config/redis.js";
 import { countWithinWindow } from "../../lib/rate-counter.js";
 import { logger } from "../../lib/logger.js";
 import { lockAccountSessions } from "../../lib/account-session-lock.js";
+import { revokeFamilyAccess } from "../../lib/auth-revocation.js";
 import { enqueueEndSsoSessions } from "../../queues/sso-session.queue.js";
 import type { RequestLoginDTO, DeviceMeta } from "./auth.schema.js";
 import type { RefreshClaims } from "../../lib/paseto.js";
@@ -39,6 +40,10 @@ function sessionAccess(role: SessionRole) {
         is_system: role.position.is_system,
     };
 }
+
+type RefreshAccount = Prisma.AccountGetPayload<{
+    include: { role: { select: { slug: true; permissions: true; position: { select: { is_system: true } } } } };
+}>;
 
 /** Revoked/rotated credentials must not spend the active account's rate-limit quota. */
 export async function getActiveRefreshRateLimitAccount(claims: RefreshClaims): Promise<string | null> {
@@ -108,8 +113,11 @@ export async function login(input: RequestLoginDTO, device: DeviceMeta) {
     // D14 (r2a-F1): the password check above is slow and runs outside the lock. The token is created under the account
     // lock that suspend, password reset, role change, and refresh take, after the account is read again. A suspend,
     // a password change, or a Role change that committed in between is seen here, and no token is created for it.
-    const current = await prisma.$transaction(async (tx) => {
+    // The Role is read and the access token issue time is taken under the lock (L168): a Role change that waits for
+    // the lock takes its revocation time after `issuedAt`, so its revocation entry ends this token.
+    const { current, issuedAt } = await prisma.$transaction(async (tx) => {
         await lockAccountSessions(tx, account.id);
+        const issuedAt = new Date();
         const row = await tx.account.findUnique({
             where: { id: account.id },
             include: { role: { select: SESSION_ROLE_SELECT }, user: true },
@@ -126,7 +134,7 @@ export async function login(input: RequestLoginDTO, device: DeviceMeta) {
                 ip: device.ip,
             },
         });
-        return row;
+        return { current: row, issuedAt };
     });
 
     // Reset the attempt counter only for a login that produced a session
@@ -135,7 +143,7 @@ export async function login(input: RequestLoginDTO, device: DeviceMeta) {
     const access = sessionAccess(current.role);
 
     const [accessToken, refreshToken] = await Promise.all([
-        encryptAccess({ sub: current.id, role: access.role, perms: access.permissions, is_system: access.is_system, email: current.email, fid: familyId }),
+        encryptAccess({ sub: current.id, role: access.role, perms: access.permissions, is_system: access.is_system, email: current.email, fid: familyId }, { issuedAt }),
         encryptRefresh({ sub: current.id, jti, fid: familyId }),
     ]);
 
@@ -183,6 +191,7 @@ export async function refresh(rawToken: string | undefined, device: DeviceMeta) 
     const newExpiresAt = new Date(Date.now() + env.REFRESH_TOKEN_TTL_SEC * 1000);
 
     let reuseDetected = false;
+    let rotated: { account: RefreshAccount | null; issuedAt: Date } | undefined;
 
     // C2: Atomic rotate inside $transaction — prevents TOCTOU race on concurrent refresh requests.
     // updateMany guards on revoked_at/replaced_by_id; count=0 means token already used → reuse.
@@ -201,6 +210,14 @@ export async function refresh(rawToken: string | undefined, device: DeviceMeta) 
             reuseDetected = true;
             return;
         }
+        // L168: read the Role and take the access token issue time under the account lock. A Role change or suspend
+        // that waits for the lock takes its revocation time after `issuedAt`, so its entry ends the token minted here.
+        const issuedAt = new Date();
+        const account = await tx.account.findUnique({
+            where: { id: record.account_id },
+            include: { role: { select: { slug: true, permissions: true, position: { select: { is_system: true } } } } },
+        });
+        rotated = { account, issuedAt };
         const created = await tx.refreshToken.create({
             data: {
                 jti: newJtiValue,
@@ -220,15 +237,13 @@ export async function refresh(rawToken: string | undefined, device: DeviceMeta) 
 
     if (reuseDetected) {
         // After the commit: a satellite that holds a session of this ERP session learns of the end (BR13).
+        await revokeFamilyAccess(claims.fid);
         await enqueueEndSsoSessions({ kind: "family", fid: claims.fid });
         throw new UnauthorizedError("Refresh token reuse detected");
     }
 
-    // Fetch the current Role + permissions for the new access token
-    const account = await prisma.account.findUnique({
-        where: { id: record.account_id },
-        include: { role: { select: { slug: true, permissions: true, position: { select: { is_system: true } } } } },
-    });
+    if (!rotated) throw new UnauthorizedError("Invalid refresh token");
+    const { account, issuedAt } = rotated;
 
     try {
         assertActiveAccount(account);
@@ -240,6 +255,7 @@ export async function refresh(rawToken: string | undefined, device: DeviceMeta) 
                 data: { revoked_at: new Date() },
             });
         });
+        await revokeFamilyAccess(claims.fid);
         await enqueueEndSsoSessions({ kind: "family", fid: claims.fid });
         throw error;
     }
@@ -252,13 +268,14 @@ export async function refresh(rawToken: string | undefined, device: DeviceMeta) 
             is_system: account.role.position.is_system,
             email: account.email,
             fid: claims.fid,
-        }),
+        }, { issuedAt }),
         encryptRefresh({ sub: account.id, jti: newJtiValue, fid: claims.fid }),
     ]);
 
     return {
         accessToken,
         refreshToken,
+        accountId: account.id,
         accessTokenExpiresIn: env.ACCESS_TOKEN_TTL_SEC,
         refreshTokenExpiresIn: env.REFRESH_TOKEN_TTL_SEC,
     };
@@ -276,46 +293,60 @@ export async function logout(rawToken: string | undefined): Promise<string | und
         });
         return; // Invalid token — treat as already logged out
     }
-    const isCurrent = (row: Awaited<ReturnType<typeof prisma.refreshToken.findUnique>>): boolean =>
+    type TokenRow = Awaited<ReturnType<typeof prisma.refreshToken.findUnique>>;
+    // Only the family and account named by the authentic token are ever touched.
+    const ownsFamily = (row: NonNullable<TokenRow>): boolean => row.family_id === payload.fid && row.account_id === payload.sub;
+    const isCurrent = (row: TokenRow): boolean =>
         row !== null &&
-        row.family_id === payload.fid &&
-        row.account_id === payload.sub &&
+        ownsFamily(row) &&
         row.revoked_at === null &&
         row.replaced_by_id === null &&
         row.expires_at > new Date();
 
-    // A token that is already rotated, revoked, or expired changes nothing.
+    // The repair condition (r5-g1-F1): the token is authentic, its own row is not expired, and its family has no
+    // active row. Then every row of the family is revoked, whether or not this token was rotated first, and the
+    // Redis entry of the family is written again: an earlier request may have committed the revocation and then
+    // failed on that write. The write is idempotent. A rotated token of a family that still has an active row
+    // changes nothing: a stale token must not end the live session.
+    // This early read takes no lock and cannot race with a refresh: a refresh needs an active row of the family
+    // to rotate, so a family with no active row never gets one again (a token of a revoked family only triggers
+    // reuse detection, which revokes and writes the entry itself). The transaction below decides under the lock.
+    const familyIsRevoked = async (row: NonNullable<TokenRow>): Promise<boolean> =>
+        (await prisma.refreshToken.count({ where: { family_id: row.family_id, account_id: row.account_id, revoked_at: null } })) === 0;
     const record = await prisma.refreshToken.findUnique({ where: { jti: payload.jti } });
-    if (!record || !isCurrent(record)) return;
+    if (!record) return;
+    if (!isCurrent(record)) {
+        if (ownsFamily(record) && record.expires_at > new Date() && (await familyIsRevoked(record))) {
+            await revokeFamilyAccess(record.family_id);
+        }
+        return;
+    }
 
     // D14 (b6-F1): serialize with refresh and every other revocation of this account, then read the token again.
     // A refresh that committed while this request waited has rotated the token: the logout still applies to its
-    // family, because the token was current when the request arrived. A family that is already revoked is a no-op.
-    const email = await prisma.$transaction(async (tx) => {
+    // family, because the token was current when the request arrived. A family with no active row left is a no-op
+    // in the database; the Redis entry is written again after the transaction (r5-g1-F1).
+    const outcome = await prisma.$transaction(async (tx): Promise<{ email?: string; repair: boolean }> => {
         await lockAccountSessions(tx, record.account_id);
         const again = await tx.refreshToken.findUnique({ where: { jti: payload.jti } });
-        if (
-            !again ||
-            again.family_id !== payload.fid ||
-            again.account_id !== payload.sub ||
-            again.expires_at <= new Date() ||
-            (again.revoked_at !== null && again.replaced_by_id === null)
-        ) {
-            return undefined;
-        }
+        if (!again || !ownsFamily(again) || again.expires_at <= new Date()) return { repair: false };
         const account = await tx.account.findUnique({ where: { id: record.account_id } });
-        if (!account) return undefined;
+        if (!account) return { repair: false };
         // C3: Revoke instead of delete: reuse detection needs the row until it expires. The cleanup job
         // deletes the row REFRESH_TOKEN_RETENTION_DAYS (default 30) after expires_at.
-        await tx.refreshToken.updateMany({
+        const { count } = await tx.refreshToken.updateMany({
             where: { family_id: record.family_id, account_id: record.account_id, revoked_at: null },
             data: { revoked_at: new Date() },
         });
-        return account.email;
+        // Under the lock, count 0 means the family had no active row: an earlier request revoked it. Only the
+        // Redis entry remains, and the logout is not a second LOGOUT event.
+        return count === 0 ? { repair: true } : { email: account.email, repair: true };
     });
-    if (email === undefined) return;
+    if (!outcome.repair) return;
+    await revokeFamilyAccess(record.family_id);
+    if (outcome.email === undefined) return;
     await enqueueEndSsoSessions({ kind: "family", fid: record.family_id });
-    return email;
+    return outcome.email;
 }
 
 export async function me(sub: string) {

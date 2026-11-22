@@ -4,10 +4,12 @@ import type { QueryQCHandoverDTO, ResponseQCHandoverDTO } from "@erp/shared/qc/h
 import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { userQueries } from "@/features/user/user.queries";
+import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
 import { incomingQueries, qcIncomingKeys } from "../incoming/incoming.queries";
 import { useQCMutation } from "../incoming/qc-mutation";
 import * as handoverService from "./handover.service";
 import { handoverQueries, qcHandoverKeys } from "./handover.queries";
+import { handoverDestinationOptions } from "./handover-forms";
 
 // The hook owns idempotency_key (see useQCMutation); callers send the rest of the body.
 type Vars<T> = Omit<T, "idempotency_key">;
@@ -159,4 +161,27 @@ export function useHandoverReverse(slug: string) {
     alsoInvalidate: invalidateAllRMStockCaches,
     reloads: () => own(slug),
   });
+}
+
+// "Gudang Tujuan" options (receipt flow BR7, BR8): STANDARD RM warehouses, and STANDARD FG warehouses only when every lot is a
+// paired "Kertas Tester". skipToken (not enabled) blocks the request without warehouse:read or while the editor is closed;
+// `carried` keeps the destination of the saved document or the pre-release lot selectable.
+const destinationQuery = (type: "RAW_MATERIAL" | "FINISH_GOODS") => ({ type, stock_role: "STANDARD", take: 100, sortBy: "name", sortOrder: "asc" }) as const;
+export function useHandoverDestinationOptions({ enabled, canReadWarehouse, allowFg, carried }: {
+  enabled: boolean;
+  canReadWarehouse: boolean;
+  allowFg: boolean;
+  carried: { slug: string; name: string } | null;
+}) {
+  const rmQuery = warehouseQueries.list(destinationQuery("RAW_MATERIAL"));
+  const fgQuery = warehouseQueries.list(destinationQuery("FINISH_GOODS"));
+  const rm = useQuery({ ...rmQuery, queryFn: enabled && canReadWarehouse ? rmQuery.queryFn : skipToken });
+  const fg = useQuery({ ...fgQuery, queryFn: enabled && canReadWarehouse && allowFg ? fgQuery.queryFn : skipToken });
+  const loaded = canReadWarehouse && rm.isSuccess && (!allowFg || fg.isSuccess);
+  const options = handoverDestinationOptions({ rm: rm.data?.items ?? [], fg: fg.data?.items ?? [], allowFg, carried, listsKnown: loaded });
+  return {
+    options,
+    isLoading: rm.isLoading || fg.isLoading,
+    emptyMessage: !enabled || (canReadWarehouse && !loaded) || options.length > 0 ? null : "Tidak ada gudang tujuan yang cocok untuk lot ini.",
+  };
 }

@@ -1,49 +1,13 @@
 import { describe, expect, test } from "vitest";
 import {
-  arrivalRoom,
-  buildArrivalItems,
   buildCountItems,
   buildDecisionItems,
   buildReceiveItems,
   canMatchSJ,
   holdAfterDecision,
-  initialArrivalRow,
   SJ_FILE_REQUIRED_MESSAGE,
   validateArrivalFile,
 } from "@/features/qc/incoming/incoming-forms";
-
-describe("buildArrivalItems", () => {
-  test("sends only PO items that the SJ lists", () => {
-    const result = buildArrivalItems([
-      { po_item_slug: "poi-1", sj_qty: 60 },
-      { po_item_slug: "poi-2", sj_qty: null },
-      { po_item_slug: "poi-3", sj_qty: 0 },
-    ]);
-    expect(result.items).toEqual([{ po_item_slug: "poi-1", sj_qty: 60 }]);
-    expect(result.wireRows).toEqual([0]);
-  });
-});
-
-describe("initialArrivalRow", () => {
-  const qc = { received_qc_qty: 0, count_adjustment_qty: 0, in_qc_qty: 0, supplier_received_qty: 0, legacy_settled_missing_qty: 0 };
-
-  test("AC7: Qty SJ starts at the arrival room (PO 100, active 60 → 40)", () => {
-    const item = { slug: "poi-1", open_qty: 100, qc: { ...qc, supplier_open_qty: 100, active_incoming_qty: 60 } };
-    expect(initialArrivalRow(item)).toEqual({ po_item_slug: "poi-1", sj_qty: 40 });
-  });
-
-  test("uses open_qty when the PO item has no QC summary", () => {
-    expect(initialArrivalRow({ slug: "poi-2", open_qty: 7.5 })).toEqual({ po_item_slug: "poi-2", sj_qty: 7.5 });
-  });
-
-  test("a row with the default quantity goes to the wire; a cleared one stays out (AC8, AC9)", () => {
-    const rows = [
-      initialArrivalRow({ slug: "poi-1", open_qty: 40 }),
-      { ...initialArrivalRow({ slug: "poi-2", open_qty: 10 }), sj_qty: null },
-    ];
-    expect(buildArrivalItems(rows).items).toEqual([{ po_item_slug: "poi-1", sj_qty: 40 }]);
-  });
-});
 
 const fileOf = (name: string, size: number, type: string): File => {
   const file = new File(["x"], name, { type });
@@ -207,23 +171,6 @@ describe("holdAfterDecision", () => {
     expect(holdAfterDecision(0.3, 0.1, 0.1)).toBe(0.1);
     expect(holdAfterDecision(5, null, null)).toBe(5);
     expect(holdAfterDecision(5, 6, 0)).toBe(-1);
-  });
-});
-
-describe("arrivalRoom", () => {
-  const qc = { received_qc_qty: 0, count_adjustment_qty: 0, in_qc_qty: 0, supplier_received_qty: 0, legacy_settled_missing_qty: 0 };
-
-  test("supplier open quantity minus quantity already allocated to active arrivals", () => {
-    expect(arrivalRoom({ open_qty: 100, qc: { ...qc, supplier_open_qty: 100, active_incoming_qty: 60 } })).toBe(40);
-  });
-
-  test("a count shortage reopens supplier quantity (PO 100, count 98 → room 2)", () => {
-    expect(arrivalRoom({ open_qty: 0, qc: { ...qc, supplier_open_qty: 2, active_incoming_qty: 0 } })).toBe(2);
-  });
-
-  test("never negative, and uses open_qty when the PO has no QC summary", () => {
-    expect(arrivalRoom({ open_qty: 10, qc: { ...qc, supplier_open_qty: 5, active_incoming_qty: 8 } })).toBe(0);
-    expect(arrivalRoom({ open_qty: 7.5 })).toBe(7.5);
   });
 });
 

@@ -56,5 +56,5 @@ Business rules touched: none changed. BR9 changed its status and source cells on
 
 ## Candidate lessons
 
-- F1 repeats L203 (status cell). No new lesson; L203 covers it.
-- L205: a design that cites a rule ID copies every clause of the rule (F2).
+- F1 repeats L219 (status cell). No new lesson; L219 covers it.
+- L221: a design that cites a rule ID copies every clause of the rule (F2).

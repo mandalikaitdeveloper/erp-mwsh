@@ -5,6 +5,10 @@ import { classifyPermission, getPermissionScopes, searchPermissionScopes } from 
 import { selectWithPrerequisites } from "@/features/rbac/role/permission-selection";
 
 const permission = (key: string): ResponsePermissionItemDTO => ({ key, description: key, module: key.split(":")[0] ?? "unknown" });
+// API-shaped fixture of a satellite app item (GET /rbac/permissions, docs/modules/rbac/api.md).
+const appItem = (code: string, name: string, key: string, extra: Partial<ResponsePermissionItemDTO>): ResponsePermissionItemDTO => ({
+    key, description: key, module: code, app: { code, name }, ...extra,
+});
 
 describe("permission scope hierarchy", () => {
     test("identifies inventory forecast permissions as master parameters and preserves legacy assignments", () => {
@@ -67,36 +71,44 @@ describe("permission scope hierarchy", () => {
         expect(scopes.every((scope) => scope.module === "qc")).toBe(true);
     });
 
-    test("places the DRP access key in the SSO scope, not in Lainnya", () => {
-        const items = getAllPermissions().filter((item) => item.key.startsWith("sso:"));
-        expect(items.map((item) => item.key)).toEqual(["sso:drp:access"]);
+    test("two app items make two scopes named by the client, the access key first (AC49, AC25)", () => {
+        const items: ResponsePermissionItemDTO[] = [
+            appItem("ecommerce", "E-commerce", "ecommerce:order:refund", { group: "Order", level: "full", depends_on: ["ecommerce:order:read"] }),
+            appItem("ecommerce", "E-commerce", "ecommerce:order:read", { group: "Order", level: "view" }),
+            appItem("ecommerce", "E-commerce", "ecommerce:stock:read", { group: "Stok", level: "view" }),
+            appItem("ecommerce", "E-commerce", "sso:ecommerce:access", { level: "view", description: "Akses aplikasi" }),
+            appItem("drp", "DRP", "sso:drp:access", { level: "view" }),
+            appItem("drp", "DRP", "drp:outlet:read", { group: "Outlet", level: "view" }),
+        ];
         const scopes = getPermissionScopes(items);
-        expect(scopes).toHaveLength(1);
-        expect(scopes[0]).toMatchObject({ id: "sso", module: "sso", label: "SSO — Aplikasi", breadcrumb: ["SSO", "Aplikasi"] });
+
+        expect(scopes.map((scope) => scope.label)).toEqual(["E-commerce", "DRP"]);
+        expect(scopes[0]).toMatchObject({
+            breadcrumb: ["Aplikasi satelit", "E-commerce"],
+            description: "Izin masuk dan hak akses di dalam E-commerce. ERP mengirim izin ini ke aplikasi saat login.",
+        });
+        expect(scopes[0]?.items.map((item) => item.key)).toEqual([
+            "sso:ecommerce:access", "ecommerce:order:refund", "ecommerce:order:read", "ecommerce:stock:read",
+        ]);
+        expect(scopes[0]?.items[0]?.description).toBe("Masuk ke E-commerce");
+        expect(scopes[1]?.items.map((item) => item.key)).toEqual(["sso:drp:access", "drp:outlet:read"]);
+        expect(scopes.some((scope) => scope.id === "unknown" || scope.label === "Lainnya")).toBe(false);
     });
 
-    test("places the eight DRP keys in the DRP scope, none in Lainnya (AC25, T21)", () => {
-        const items = getAllPermissions().filter((item) => item.key.startsWith("drp:"));
-        expect(items.map((item) => item.key).sort()).toEqual([
-            "drp:activity-log:clean", "drp:activity-log:read", "drp:fg-grouping:read", "drp:finished-goods:read", "drp:integration:manage",
-            "drp:integration:read", "drp:outlet:read", "drp:warehouse:read",
+    test("no static scope claims sso: or drp: keys any more; an item without app lands in Lainnya", () => {
+        expect(classifyPermission(permission("sso:drp:access")).id).toBe("unknown");
+        expect(classifyPermission(permission("drp:warehouse:read")).id).toBe("unknown");
+        expect(classifyPermission(appItem("drp", "DRP", "drp:warehouse:read", {})).id).toBe("app-drp");
+    });
+
+    test("search finds an app scope by its client name and by a catalog key", () => {
+        const scopes = getPermissionScopes([
+            appItem("ecommerce", "E-commerce", "sso:ecommerce:access", {}),
+            appItem("ecommerce", "E-commerce", "ecommerce:order:read", { description: "Lihat order" }),
+            permission("supplier:read"),
         ]);
-        const scopes = getPermissionScopes(items);
-        expect(scopes).toHaveLength(1);
-        expect(scopes[0]).toMatchObject({
-            id: "drp",
-            module: "drp",
-            label: "DRP",
-            breadcrumb: ["Aplikasi satelit", "DRP"],
-            description: "Hak akses di dalam DRP. ERP mengirim izin ini ke DRP saat login.",
-        });
-        expect(scopes[0]?.items).toHaveLength(8);
-        expect(scopes.some((scope) => scope.id === "unknown" || scope.label === "Lainnya")).toBe(false);
-        expect(classifyPermission(permission("drp:finished-goods:read")).id).toBe("drp");
-        expect(classifyPermission(permission("drp:warehouse:read")).id).toBe("drp");
-        expect(classifyPermission(permission("drp:outlet:read")).id).toBe("drp");
-        expect(classifyPermission(permission("drp:fg-grouping:read")).id).toBe("drp");
-        expect(classifyPermission(permission("sso:drp:access")).id).toBe("sso");
+        expect(searchPermissionScopes(scopes, "e-commerce").map((scope) => scope.label)).toEqual(["E-commerce"]);
+        expect(searchPermissionScopes(scopes, "lihat order")[0]?.items.map((item) => item.key)).toEqual(["ecommerce:order:read"]);
     });
 
     test("places the three Prodev keys in the Prodev scope, none in Lainnya (AC20)", () => {
@@ -116,9 +128,26 @@ describe("permission scope hierarchy", () => {
         });
     });
 
-    test("covers the registered catalog without falling back to unknown", () => {
-        const scopes = getPermissionScopes(getAllPermissions());
-        expect(scopes.flatMap((scope) => scope.items)).toHaveLength(getAllPermissions().length);
+    test("groups the two tracking keys in their own Purchase scope, apart from the PO categories (AC8)", () => {
+        const items = getAllPermissions().filter((item) => item.key.startsWith("purchase:tracking:"));
+        expect(items.map((item) => item.key).sort()).toEqual(["purchase:tracking:read", "purchase:tracking:write"]);
+        const scopes = getPermissionScopes(items);
+        expect(scopes).toHaveLength(1);
+        expect(scopes[0]).toMatchObject({
+            id: "purchase-tracking",
+            module: "purchase",
+            label: "Purchase Order — Pelacakan",
+            breadcrumb: ["Purchase", "Pelacakan PO"],
+        });
+        expect(scopes[0]?.items).toHaveLength(2);
+        expect(classifyPermission(permission("purchase:po:local:read")).id).toBe("purchase-po-local");
+    });
+
+    test("covers the static registry without falling back to unknown", () => {
+        // sso: and drp: keys come from data with an app (BR19, BR30); until T9 removes them from the registry, leave them out here.
+        const registry = getAllPermissions().filter((item) => !item.key.startsWith("sso:") && !item.key.startsWith("drp:"));
+        const scopes = getPermissionScopes(registry);
+        expect(scopes.flatMap((scope) => scope.items)).toHaveLength(registry.length);
         expect(scopes.some((scope) => scope.id === "unknown")).toBe(false);
     });
 
