@@ -1,0 +1,183 @@
+/** @vitest-environment jsdom */
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Provider } from "jotai";
+import { createStore } from "jotai/vanilla";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { PERMISSIONS } from "@/shared/permissions";
+import { ApiClientError } from "@/lib/api";
+import { TransferForm } from "@/features/warehouse/transfer/components/transfer-form";
+
+const mocks = vi.hoisted(() => ({
+  create: vi.fn(), edit: vi.fn(), submit: vi.fn(), submitCreated: vi.fn(),
+  pending: false,
+  warehouses: [
+    { slug: "wh-a", name: "Gudang A", type: ["RAW_MATERIAL"] },
+    { slug: "wh-b", name: "Gudang B", type: ["RAW_MATERIAL"] },
+  ],
+  itemOptions: [
+    { slug: "item-a", code: "RM-1", name: "Barang A", good_qty: 5, reject_qty: 0 },
+    { slug: "item-b", code: "RM-2", name: "Barang B", good_qty: 8, reject_qty: 1 },
+    { slug: "item-c", code: "RM-3", name: "Barang C", good_qty: 9, reject_qty: 0 },
+  ],
+  searchedItem: { slug: "item-d", code: "RM-4", name: "Barang D", good_qty: 12, reject_qty: 2 },
+  itemOptionResults: new Map<string, Array<{ slug: string; code: string; name: string; good_qty: number; reject_qty: number }>>(),
+}));
+const navigate = vi.hoisted(() => vi.fn());
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
+vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
+  useFormTransferCreate: () => ({ mutateAsync: mocks.create, isPending: mocks.pending }),
+  useFormTransferEdit: () => ({ mutateAsync: mocks.edit, isPending: mocks.pending }),
+  useTransferItemOptions: (query?: { search?: string }) => {
+    const search = query?.search?.toLowerCase();
+    if (!search) return { data: mocks.itemOptions };
+    const cached = mocks.itemOptionResults.get(search);
+    if (cached) return { data: cached };
+    const results = `${mocks.searchedItem.code} ${mocks.searchedItem.name}`.toLowerCase().includes(search)
+      ? [mocks.searchedItem]
+      : mocks.itemOptions.filter((item) => `${item.code} ${item.name}`.toLowerCase().includes(search));
+    mocks.itemOptionResults.set(search, results);
+    return { data: results };
+  },
+  useTransferWarehouses: () => ({ data: mocks.warehouses }),
+  useActionTransferSubmit: () => ({ mutateAsync: mocks.submit, isPending: mocks.pending }),
+  useActionTransferSubmitCreated: () => ({ mutateAsync: mocks.submitCreated, isPending: mocks.pending }),
+}));
+
+beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+});
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); mocks.pending = false; });
+
+function renderForm(allowed: boolean) {
+  const store = createStore();
+  store.set(currentUserAtom, { id: "u1", email: "staff@example.test", status: "ACTIVE", role: "staff", permissions: allowed ? [PERMISSIONS.warehouse.transferWrite] : [], profile: { first_name: "Staff", last_name: null, photo: null } });
+  return render(<Provider store={store}><TransferForm sourceWarehouse="wh-a" /></Provider>);
+}
+
+function renderEditForm(transfer: Parameters<typeof TransferForm>[0]["transfer"]) {
+  const store = createStore();
+  store.set(currentUserAtom, { id: "u1", email: "staff@example.test", status: "ACTIVE", role: "staff", permissions: [PERMISSIONS.warehouse.transferWrite], profile: { first_name: "Staff", last_name: null, photo: null } });
+  return render(<Provider store={store}><TransferForm transfer={transfer} /></Provider>);
+}
+
+async function fillValidTransfer(qty = "1") {
+  fireEvent.click(screen.getByRole("combobox", { name: "Gudang tujuan" }));
+  fireEvent.click(await screen.findByRole("option", { name: "Gudang B" }));
+  fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
+  fireEvent.click(screen.getByRole("combobox", { name: "Barang" }));
+  fireEvent.click(await screen.findByRole("option", { name: /RM-1 Barang A/ }));
+  fireEvent.change(screen.getByRole("spinbutton", { name: /Jumlah \(stok 5\)/ }), { target: { value: qty } });
+}
+
+describe("TransferForm", () => {
+  it("keeps searched item label and stock after selecting result outside default page", async () => {
+    renderForm(true);
+    fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Barang" }));
+    fireEvent.change(screen.getByPlaceholderText("Search..."), { target: { value: "RM-4" } });
+    fireEvent.click(await screen.findByRole("option", { name: /RM-4 Barang D/ }));
+    expect(document.querySelector<HTMLButtonElement>('[id="items.0.item_slug"]')?.textContent).toContain("RM-4 Barang D");
+    expect(screen.getByRole("spinbutton", { name: /Jumlah \(stok 12\)/ })).toBeDefined();
+  });
+
+  it("keeps another row's selected option out of this row's dropdown", async () => {
+    renderForm(true);
+    fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
+    const itemSelectors = screen.getAllByRole("combobox", { name: "Barang" });
+    fireEvent.click(itemSelectors[1]!);
+    fireEvent.change(screen.getByPlaceholderText("Search..."), { target: { value: "RM-4" } });
+    fireEvent.click(await screen.findByRole("option", { name: /RM-4 Barang D/ }));
+    await waitFor(() => expect(itemSelectors[1]?.getAttribute("aria-expanded")).toBe("false"));
+    expect(itemSelectors[1]?.textContent).toContain("RM-4 Barang D");
+    expect(itemSelectors[0]?.textContent).toContain("Pilih barang");
+    fireEvent.click(itemSelectors[0]!);
+    await waitFor(() => expect(itemSelectors[0]?.getAttribute("aria-expanded")).toBe("true"));
+    expect(screen.queryByRole("option", { name: /RM-4 Barang D/ })).toBeNull();
+  });
+
+  it("shows empty search state when server returns no items", async () => {
+    renderForm(true);
+    fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Barang" }));
+    fireEvent.change(screen.getByPlaceholderText("Search..."), { target: { value: "missing" } });
+    expect(await screen.findByText("No results found")).toBeDefined();
+  });
+
+  it("shows saved item labels and stock in edit mode", () => {
+    renderEditForm({
+      slug: "transfer-a", entity_type: "RM", source_warehouse: { slug: "wh-a" }, destination_warehouse: { slug: "wh-b" },
+      items: [{ item: { slug: "saved-item", code: "RM-S", name: "Barang Tersimpan" }, stock_condition: "GOOD", requested_qty: 1 }],
+    } as NonNullable<Parameters<typeof TransferForm>[0]["transfer"]>);
+    expect(document.querySelector<HTMLButtonElement>('[id="items.0.item_slug"]')?.textContent).toContain("RM-S Barang Tersimpan");
+    expect(screen.getByRole("spinbutton", { name: /Jumlah \(stok 0\)/ })).toBeDefined();
+  });
+
+  it("filters server results and keeps selected item label during search", async () => {
+    renderForm(true);
+    fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Barang" }));
+    fireEvent.click(await screen.findByRole("option", { name: /RM-1 Barang A/ }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Barang" }));
+    fireEvent.change(screen.getByPlaceholderText("Search..."), { target: { value: "RM-2" } });
+    expect(await screen.findByRole("option", { name: /RM-2 Barang B/ })).toBeDefined();
+    expect(screen.queryByRole("option", { name: /RM-3 Barang C/ })).toBeNull();
+    expect(document.querySelector<HTMLButtonElement>('[id="items.0.item_slug"]')?.textContent).toContain("RM-1 Barang A");
+  });
+
+  it("hides write actions without transfer permission", () => {
+    renderForm(false);
+    expect(screen.queryByRole("button", { name: "Simpan Draft" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Simpan dan Ajukan" })).toBeNull();
+  });
+
+  it("saves draft and allows draft quantity above available stock as information only", async () => {
+    mocks.create.mockResolvedValue({ slug: "trf-a", version: 1 });
+    renderForm(true);
+    await fillValidTransfer("6");
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ source_warehouse_slug: "wh-a", destination_warehouse_slug: "wh-b", items: [{ item_slug: "item-a", stock_condition: "GOOD", qty: 6 }] })));
+  });
+
+  it("creates once and retries create-then-submit against saved draft", async () => {
+    mocks.create.mockResolvedValue({ slug: "trf-a", version: 3 });
+    mocks.submitCreated.mockRejectedValueOnce(new ApiClientError(500, "Gagal sementara")).mockResolvedValueOnce({ slug: "trf-a" });
+    renderForm(true);
+    await fillValidTransfer();
+    fireEvent.click(screen.getByRole("button", { name: "Simpan dan Ajukan" }));
+    await waitFor(() => expect(screen.getByText("Gagal sementara")).toBeDefined());
+    fireEvent.click(screen.getByRole("button", { name: "Simpan dan Ajukan" }));
+    await waitFor(() => expect(mocks.submitCreated).toHaveBeenCalledTimes(2));
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    expect(mocks.submitCreated).toHaveBeenNthCalledWith(1, { slug: "trf-a", expected_version: 3 });
+    expect(mocks.submitCreated).toHaveBeenNthCalledWith(2, { slug: "trf-a", expected_version: 3 });
+  });
+
+  it("maps API validation details onto quantity field", async () => {
+    mocks.create.mockRejectedValueOnce(new ApiClientError(422, "Invalid", { details: [{ path: ["items", 0, "qty"], message: "Jumlah tidak valid dari server" }] }));
+    renderForm(true);
+    await fillValidTransfer();
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+    await waitFor(() => expect(screen.getByText("Jumlah tidak valid dari server")).toBeDefined());
+  });
+
+  it("shows duplicate line validation beside affected item row", async () => {
+    renderForm(true);
+    await fillValidTransfer();
+    fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
+    fireEvent.click(screen.getAllByRole("combobox", { name: "Barang" })[1]!);
+    fireEvent.click(await screen.findByRole("option", { name: /RM-1 Barang A/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+    await waitFor(() => expect(screen.getByText("Baris tidak boleh duplikat")).toBeDefined());
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("disables both submit actions while create is pending", () => {
+    mocks.pending = true;
+    renderForm(true);
+    expect((screen.getByRole("button", { name: "Menyimpan..." }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Simpan dan Ajukan" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});

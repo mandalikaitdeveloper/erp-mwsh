@@ -11,6 +11,7 @@ import { OUTLET_TYPE_LABELS, OUTLET_TYPE_STYLES } from "@/features/outlet/outlet
 import { useWarehouse, useWarehouseActions } from "../use.warehouse";
 import { WarehouseFormDialog } from "./warehouse-form-dialog";
 import { WAREHOUSE_TYPE_LABELS, WAREHOUSE_STOCK_ROLE_LABELS } from "../warehouse.constants";
+import { WarehouseTransferSection } from "../transfer/components/warehouse-transfer-section";
 
 interface Props {
     slug: string;
@@ -193,6 +194,8 @@ export function WarehouseDetail({ slug }: Props) {
                     </div>
                 </CardContent>
             </Card>
+
+            <WarehouseTransferSection warehouse={warehouse} />
 
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader className="p-4 md:p-6 border-b border-border">
