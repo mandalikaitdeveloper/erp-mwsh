@@ -152,6 +152,7 @@ export const wireHandoverPrintData = {
 export const wireAttachment = {
     slug: "att-1",
     owner_type: "INCOMING",
+    document_type: "SURAT_JALAN",
     title: "Foto SJ",
     original_name: "sj.jpg",
     mime_type: "image/jpeg",

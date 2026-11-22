@@ -1,7 +1,7 @@
 import { useMutation, type QueryKey } from "@tanstack/react-query";
 import { ApiClientError } from "@/lib/api";
 import type { ResponseQCAttachmentDTO, ResponseQCAttachmentDownloadDTO } from "@erp/shared/qc/attachment/attachment.schema";
-import type { QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
+import type { QCAttachmentDocumentTypeDTO, QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
 import { qcIncomingKeys } from "../incoming/incoming.queries";
 import { useQCMutation } from "../incoming/qc-mutation";
 import { qcIssueKeys } from "../issue/issue.queries";
@@ -16,10 +16,16 @@ const OWNER_KEYS: Record<QCAttachmentOwnerTypeDTO, (slug: string) => QueryKey[]>
 };
 
 // The hook arguments (ownerType, ownerSlug) set the request path. The hook owns idempotency_key
-// (see useQCMutation): a retry of the same file keeps the first key.
+// (see useQCMutation): a retry of the same selection keeps the first key. The selection id (FS10) is random
+// per file choice, so the same file chosen again is a new payload. It is part of the key fingerprint only and
+// never goes to the service or the wire.
 export function useAttachmentUpload(ownerType: QCAttachmentOwnerTypeDTO, ownerSlug: string) {
-  return useQCMutation<ResponseQCAttachmentDTO, { file: File; title: string; expected_version: number }>({
-    mutationFn: (variables, idempotency_key) => attachmentService.upload(ownerType, ownerSlug, { ...variables, idempotency_key }),
+  return useQCMutation<
+    ResponseQCAttachmentDTO,
+    { file: File; title: string; document_type?: QCAttachmentDocumentTypeDTO; expected_version: number; selection_id: string }
+  >({
+    mutationFn: ({ selection_id: _selectionId, ...variables }, idempotency_key) =>
+      attachmentService.upload(ownerType, ownerSlug, { ...variables, idempotency_key }),
     invalidates: () => OWNER_KEYS[ownerType](ownerSlug),
     reloads: () => OWNER_KEYS[ownerType](ownerSlug),
   });

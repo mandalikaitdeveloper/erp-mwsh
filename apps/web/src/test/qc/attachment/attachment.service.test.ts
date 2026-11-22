@@ -47,6 +47,36 @@ describe("attachmentService.upload", () => {
         expect(formData.get("idempotency_key")).toBe(KEY_1);
     });
 
+    it("adds document_type to the multipart fields when the caller gives one (owner INCOMING)", async () => {
+        apiFetchMock.mockResolvedValueOnce(wireAttachment);
+
+        await attachmentService.upload("INCOMING", "inc-1", {
+            file,
+            title: "Packing List 1",
+            document_type: "PACKING_LIST",
+            expected_version: 4,
+            idempotency_key: KEY_1,
+        });
+
+        const formData = sentFormData();
+        expect([...formData.keys()].sort()).toEqual(["document_type", "expected_version", "file", "idempotency_key", "title"]);
+        expect(formData.get("document_type")).toBe("PACKING_LIST");
+    });
+
+    it("parses document_type from the response", async () => {
+        apiFetchMock.mockResolvedValueOnce({ ...wireAttachment, document_type: "OTHER" });
+
+        const res = await attachmentService.upload("INCOMING", "inc-1", {
+            file,
+            title: "Foto",
+            document_type: "OTHER",
+            expected_version: 4,
+            idempotency_key: KEY_1,
+        });
+
+        expect(res.document_type).toBe("OTHER");
+    });
+
     it("trims the title and cuts it to the contract maximum of 120 characters", async () => {
         apiFetchMock.mockResolvedValueOnce(wireAttachment);
         await attachmentService.upload("ISSUE", "iss-1", { file, title: `   ${"A".repeat(130)}`, expected_version: 1, idempotency_key: KEY_1 });

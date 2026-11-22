@@ -1,16 +1,27 @@
 import prisma from "../../config/prisma.js";
 import * as incomingService from "../../modules/application/qc/incoming/incoming.service.js";
 import type { ResponseQCIncomingDTO } from "../../modules/application/qc/incoming/incoming.schema.js";
-import { createInput, jakartaDate, seedQcContext, SYSTEM_ACTOR, type QcContext } from "./incoming/incoming.fixture.js";
+import { createArrivalWithFile, createInput, jakartaDate, seedQcContext, SYSTEM_ACTOR, type QcContext } from "./incoming/incoming.fixture.js";
 
 // End-to-end QC fixture through the real services: arrival, receive, count, and optional decision.
 export type CountedLot = { ctx: QcContext; incoming: ResponseQCIncomingDTO; lotSlug: string; lotId: string };
 
-export const receiveAndCount = async (ctx: QcContext, qty: number, decision: { good?: number; reject?: number } = {}): Promise<Omit<CountedLot, "ctx">> => {
+/**
+ * `viaArrival` makes the incoming through the arrival command, so it holds a Surat Jalan file (plan N11). The default is the
+ * LEGACY fixture path of `incomingService.create` (with a destination warehouse), which the handover suites need.
+ */
+export const receiveAndCount = async (
+    ctx: QcContext,
+    qty: number,
+    decision: { good?: number; reject?: number } = {},
+    viaArrival = false,
+): Promise<Omit<CountedLot, "ctx">> => {
     const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: ctx.po.po_id }, select: { version: true } });
-    const { incoming } = await incomingService.create(createInput(ctx, {
-        items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: qty }], expected_po_version: po.version,
-    }), SYSTEM_ACTOR);
+    const { incoming } = viaArrival
+        ? await createArrivalWithFile(ctx, { qty })
+        : await incomingService.create(createInput(ctx, {
+            items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: qty }], expected_po_version: po.version,
+        }), SYSTEM_ACTOR);
     let current = (await incomingService.receive(incoming.slug, {
         expected_version: 1, expected_po_version: po.version, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
         items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: qty }],
@@ -34,10 +45,12 @@ export const receiveAndCount = async (ctx: QcContext, qty: number, decision: { g
 };
 
 /** A counted lot of a new PO; HOLD = qty − good − reject. */
-export const seedCountedLot = async (input: { qty?: number; good?: number; reject?: number; category?: "LOCAL" | "IMPORT" | "FRAGRANCE" } = {}): Promise<CountedLot> => {
+export const seedCountedLot = async (
+    input: { qty?: number; good?: number; reject?: number; category?: "LOCAL" | "IMPORT" | "FRAGRANCE"; viaArrival?: boolean } = {},
+): Promise<CountedLot> => {
     const qty = input.qty ?? 100;
     const ctx = await seedQcContext({ ordered: [qty], ...(input.category && { category: input.category }) });
-    return { ctx, ...(await receiveAndCount(ctx, qty, { good: input.good ?? 0, reject: input.reject ?? 0 })) };
+    return { ctx, ...(await receiveAndCount(ctx, qty, { good: input.good ?? 0, reject: input.reject ?? 0 }, input.viaArrival ?? false)) };
 };
 
 export const lotState = async (slug: string) => {

@@ -5,18 +5,27 @@ import { Paperclip } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { InputForm } from "@/components/ui/form/input";
+import { SelectForm } from "@/components/ui/form/select";
+import { z } from "zod";
 import { RequestQCAttachmentSchema } from "@erp/shared/qc/attachment/attachment.schema";
-import type { QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
-import { showQCApiError } from "../../qc-form";
-import { useQCDialogSession } from "../../use.qc-dialog-session";
-import { QCForm, QCFormError } from "../../components/qc-ui";
+import { QCAttachmentDocumentType, type QCAttachmentDocumentTypeDTO, type QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
+import { showQCApiError } from "@/features/qc/qc-form";
+import { selectQCFile, type QCFileSelection } from "@/features/qc/qc-file-selection";
+import { useQCDialogSession } from "@/features/qc/use.qc-dialog-session";
+import { QCForm, QCFormError } from "@/features/qc/components/qc-ui";
+import { QC_INCOMING_DOCUMENT_TYPE_OPTIONS } from "@/features/qc/components/qc-labels";
 import { useAttachmentUpload } from "../use.attachment";
 import { defaultQCAttachmentTitle } from "../qc-attachment-files";
 import { AttachmentDropzone } from "./attachment-dropzone";
 
-// The form edits only the title; the hook adds expected_version and idempotency_key.
-const UploadFormSchema = RequestQCAttachmentSchema.pick({ title: true }).required({ title: true });
-type UploadFormValues = { title: string };
+// The form edits the title, and for owner INCOMING the document type; the hook adds expected_version and
+// idempotency_key. ISSUE and HANDOVER send no type: the server stores OTHER.
+const TitleFormSchema = RequestQCAttachmentSchema.pick({ title: true }).required({ title: true });
+// The type has no default: the officer chooses it (ui.md → Tambah Lampiran dialog).
+const IncomingUploadFormSchema = TitleFormSchema.extend({
+  document_type: z.enum(QCAttachmentDocumentType, { error: "Tipe dokumen wajib dipilih" }),
+});
+type UploadFormValues = { title: string; document_type?: QCAttachmentDocumentTypeDTO };
 
 export function AttachmentUploadDialog({
   open,
@@ -33,43 +42,52 @@ export function AttachmentUploadDialog({
   ownerVersion: number;
 }) {
   const upload = useAttachmentUpload(ownerType, ownerSlug);
-  const [file, setFile] = useState<File | null>(null);
+  // The id is random per choice (FS10, same helper as the Catat Kedatangan dialog).
+  const [selected, setSelected] = useState<QCFileSelection | null>(null);
   const [fileError, setFileError] = useState<string | undefined>();
-  const form = useForm<UploadFormValues>({ resolver: zodResolver(UploadFormSchema), defaultValues: { title: "" } });
+  const needsType = ownerType === "INCOMING";
+  const form = useForm<UploadFormValues>({
+    resolver: zodResolver(needsType ? IncomingUploadFormSchema : TitleFormSchema),
+    defaultValues: { title: "" },
+  });
   const startRequest = useQCDialogSession(open);
 
   // Reset only when the dialog opens. A version change after a 409 keeps the file and the error.
   useEffect(() => {
     if (!open) return;
-    setFile(null);
+    setSelected(null);
     setFileError(undefined);
     form.reset({ title: "" });
   }, [open, form]);
 
   const chooseFile = (next: File | null) => {
-    setFile(next);
+    setSelected(next ? selectQCFile(next) : null);
     setFileError(undefined);
     // The title follows the chosen file until the officer types one (an automatic value is not dirty).
     if (next && !form.getFieldState("title").isDirty) form.setValue("title", defaultQCAttachmentTitle(next.name), { shouldValidate: true });
   };
 
-  const submit = form.handleSubmit(({ title }) => {
-    if (!file) {
+  const submit = form.handleSubmit(({ title, document_type }) => {
+    if (!selected) {
       setFileError("Pilih file dokumen");
       return;
     }
     form.clearErrors("root");
     const isCurrent = startRequest();
     upload.mutate(
-      { file, title, expected_version: ownerVersion },
+      { file: selected.file, selection_id: selected.id, title, ...(needsType && document_type ? { document_type } : {}), expected_version: ownerVersion },
       {
         onSuccess: () => {
           if (isCurrent()) onOpenChange(false);
         },
-        // Only title is a form field; every other issue and every non-field error (409, 403, 413)
-        // shows on the dialog.
+        // Title and, for owner INCOMING, document_type are form fields; every other issue and every
+        // non-field error (409, 403, 413) shows on the dialog.
         onError: (error) => {
-          if (isCurrent()) showQCApiError(error, form.setError, (path) => (path === "title" ? "title" : null));
+          if (isCurrent()) {
+            showQCApiError(error, form.setError, (path) =>
+              path === "title" ? "title" : path === "document_type" && needsType ? "document_type" : null,
+            );
+          }
         },
       },
     );
@@ -88,8 +106,18 @@ export function AttachmentUploadDialog({
           </div>
         </DialogHeader>
         <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-3">
+          {needsType && (
+            <SelectForm
+              name="document_type"
+              control={form.control}
+              label="Tipe dokumen"
+              placeholder="Pilih tipe dokumen"
+              options={[...QC_INCOMING_DOCUMENT_TYPE_OPTIONS]}
+              error={form.formState.errors.document_type}
+            />
+          )}
           <InputForm name="title" control={form.control} label="Judul" error={form.formState.errors.title} maxLength={120} />
-          <AttachmentDropzone file={file} onFileChange={chooseFile} error={fileError} />
+          <AttachmentDropzone file={selected?.file ?? null}onFileChange={chooseFile} error={fileError} />
           <QCFormError message={form.formState.errors.root?.message} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>

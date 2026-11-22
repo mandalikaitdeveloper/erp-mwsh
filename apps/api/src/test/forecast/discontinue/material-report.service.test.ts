@@ -20,11 +20,10 @@ async function seed() {
 }
 
 const CAP = 50_000;
-const BATCH = 1000;
 
 /**
  * One anchored FG with CAP + 1 counted recipe RMs: CAP + 1 real material rows, each with need 1.
- * Rows go in batches of BATCH (createMany), as `test/reports/master-reports.service.test.ts` does.
+ * Rows go in with one set INSERT per table (generate_series).
  * @returns the slugs of the CAP non-anchor RMs.
  */
 async function seedOverCap(): Promise<string[]> {
@@ -32,17 +31,17 @@ async function seedOverCap(): Promise<string[]> {
   const anchor = await createRm("cap-anchor");
   await setRecipe(fg.id, [{ rm_id: anchor.id, quantity: 1 }]);
   await setAnchor(fg.id, anchor.id, 1);
-  const slugs: string[] = [];
-  for (let start = 0; start < CAP; start += BATCH) {
-    const keys = Array.from({ length: Math.min(BATCH, CAP - start) }, (_, offset) => `cap-${String(start + offset).padStart(5, "0")}`);
-    const rms = await prisma.rawMaterial.createManyAndReturn({
-      data: keys.map((key) => ({ slug: `fdisc-rm-${key}`, barcode: `FDISC-${key}`, name: `FDISC RM ${key}`, unit_id: anchor.unit_id, updated_by: ACTOR })),
-      select: { id: true, slug: true },
-    });
-    await prisma.fGRecipeItem.createMany({ data: rms.map((rm) => ({ fg_id: fg.id, rm_id: rm.id, quantity: 1 })) });
-    slugs.push(...rms.map((rm) => rm.slug));
-  }
-  return slugs;
+  // Two set statements instead of 100 batched ORM calls (49 s to 110 s of the 180 s limit under load).
+  // The rows are the same: CAP counted RMs with a recipe line each; the AFTER INSERT trigger still runs per row.
+  await prisma.$executeRaw`
+    INSERT INTO raw_materials (id, slug, barcode, name, unit_id, updated_by, updated_at)
+    SELECT gen_random_uuid()::text, 'fdisc-rm-cap-' || lpad(n::text, 5, '0'), 'FDISC-cap-' || lpad(n::text, 5, '0'),
+           'FDISC RM cap-' || lpad(n::text, 5, '0'), ${anchor.unit_id}, ${ACTOR}, now()
+    FROM generate_series(0, ${CAP - 1}) AS n`;
+  await prisma.$executeRaw`
+    INSERT INTO fg_recipe_items (fg_id, rm_id, quantity, updated_at)
+    SELECT ${fg.id}, rm.id, 1, now() FROM raw_materials rm WHERE rm.barcode ~ '^FDISC-cap-[0-9]{5}$'`;
+  return Array.from({ length: CAP }, (_, n) => `fdisc-rm-cap-${String(n).padStart(5, "0")}`);
 }
 
 describe("BR12 material CSV", () => {

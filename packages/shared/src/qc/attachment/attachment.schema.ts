@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
-import { QCAttachmentOwnerTypeEnumSchema } from "../../enums.js";
+import { QCAttachmentDocumentTypeEnumSchema, QCAttachmentOwnerTypeEnumSchema } from "../../enums.js";
 import {
   DOCUMENT_ATTACHMENT_MAX_ACTIVE,
   DOCUMENT_ATTACHMENT_MAX_BYTES,
@@ -17,7 +17,9 @@ export const QC_ATTACHMENT_MIME_TYPES = DOCUMENT_ATTACHMENT_MIME_TYPES;
 // delete (JSON: expected_version, idempotency_key, reason). Routes pick and require fields.
 // The owner comes from the path (owner_type + owner_slug); the request has no owner id.
 // expected_version is the version of the owner document; it accepts a multipart string.
+// document_type: the upload route requires it for owner INCOMING; ISSUE and HANDOVER accept only OTHER (service check).
 export const RequestQCAttachmentSchema = z.strictObject({
+  document_type: QCAttachmentDocumentTypeEnumSchema.optional(),
   title: z.string().trim().min(1, "Judul lampiran wajib diisi").max(120, "Judul maksimal 120 karakter").optional(),
   expected_version: zQueryNumber.pipe(z.number().int("Versi harus bilangan bulat").positive("Versi harus > 0")),
   idempotency_key: z.uuid("Idempotency key harus UUID"),
@@ -29,6 +31,7 @@ export type RequestQCAttachmentDTO = z.input<typeof RequestQCAttachmentSchema>;
 export const ResponseQCAttachmentSchema = z.strictObject({
   slug: z.string(),
   owner_type: QCAttachmentOwnerTypeEnumSchema,
+  document_type: QCAttachmentDocumentTypeEnumSchema,
   title: z.string(),
   original_name: z.string(),
   mime_type: z.enum(QC_ATTACHMENT_MIME_TYPES),

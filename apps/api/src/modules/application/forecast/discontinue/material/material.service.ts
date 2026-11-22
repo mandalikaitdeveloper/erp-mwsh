@@ -13,7 +13,7 @@ import { lockFinalizedWorkOrderPeriods, workOrderPeriodKey } from "../../rm/inte
 import { computeAnchorNeeds, recommendationOf } from "../discontinue.calc.utils.js";
 import {
     ANCHOR_SELECT,
-    COUNTED_RM_WHERE,
+    COUNTED_RM_SQL,
     DISCONTINUE_FG_WHERE,
     effectiveMapOf,
     loadDiscontinueRecipes,
@@ -336,16 +336,28 @@ const csvCell = (value: CsvValue): string => {
 /**
  * S18 cap before any row read: an upper bound of the material rows of the month, the counted recipe RMs of
  * every anchored Discontinue FG plus the RMs with a Discontinue Work Order of the month.
+ * One set query: each branch is read once and the two are merged with UNION (distinct RM ids). The Prisma
+ * relation filter put an EXISTS over the whole recipe of the FG inside an EXISTS per RM, so the planner could
+ * fall back to a per-RM loop over every recipe line (RMs x lines). A counted recipe line of the FG also
+ * proves BR1 (the FG has a counted line), so BR1 needs no separate subquery.
  */
-const countMaterialCandidates = (db: DiscontinueDb, period: Period): Promise<number> =>
-    db.rawMaterial.count({
-        where: {
-            OR: [
-                { AND: [COUNTED_RM_WHERE, { recipe_items: { some: { recipe: { fg: { ...DISCONTINUE_FG_WHERE, discontinue_anchors: { some: period } } } } } }] },
-                { work_orders: { some: { source: "DISCONTINUE", month: period.month, year: period.year } } },
-            ],
-        },
-    });
+export const countMaterialCandidates = async (db: DiscontinueDb, period: Period): Promise<number> => {
+    const [row] = await db.$queryRaw<Array<{ total: bigint }>>(Prisma.sql`
+        SELECT COUNT(*) AS total FROM (
+            SELECT i.rm_id
+            FROM fg_recipe_items i
+            JOIN raw_materials rm ON rm.id = i.rm_id
+            WHERE ${COUNTED_RM_SQL}
+              AND EXISTS (SELECT 1 FROM finish_goods fg WHERE fg.id = i.fg_id AND fg.status = 'DISCONTINUE' AND fg.deleted_at IS NULL)
+              AND EXISTS (SELECT 1 FROM discontinue_anchors a WHERE a.fg_id = i.fg_id AND a.month = ${period.month} AND a.year = ${period.year})
+            UNION
+            SELECT w.rm_id
+            FROM rm_work_orders w
+            WHERE w.source = 'DISCONTINUE' AND w.month = ${period.month} AND w.year = ${period.year}
+        ) candidates
+    `);
+    return Number(row?.total ?? 0);
+};
 
 /**
  * BR12: the material CSV of one month (BOM, CRLF). ALL exports every filtered row up to the cap;
