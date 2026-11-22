@@ -65,7 +65,7 @@ export function TransferPrepare({ slug }: Props) {
   };
 
   if (detail.isPending) return <div aria-label="Memuat persiapan" className="space-y-3"><Skeleton className="h-10 w-1/2" /><Skeleton className="h-64 w-full" /></div>;
-  if (detail.isError || !transfer) return <div role="alert" className="space-y-2"><p>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</p><Button type="button" variant="outline" onClick={() => void detail.refetch()}>Coba Lagi</Button></div>;
+  if (detail.isError || !transfer) return <Alert variant="destructive"><AlertDescription>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" onClick={() => void detail.refetch()}>Coba Lagi</Button></Alert>;
   const latestDecision = [...(transfer.timeline ?? [])].reverse().find((event) => event.action === "REJECT_SEND" || event.action === "APPROVE_SEND");
   const rejected = transfer.status === "PREPARED" && latestDecision?.action === "REJECT_SEND" ? latestDecision : undefined;
   return <Card><CardHeader><h1 className="text-xl font-bold">Siapkan Barang: {transfer.document_number}</h1><p>{transfer.source_warehouse.name} → {transfer.destination_warehouse.name}</p></CardHeader><CardContent>

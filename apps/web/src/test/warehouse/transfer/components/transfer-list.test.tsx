@@ -73,6 +73,7 @@ describe("TransferList", () => {
     renderList([PERMISSIONS.warehouse.transferRead]);
     expect(document.title).toBe("Transfer Stok");
     expect(screen.getByRole("alert").textContent).toContain("Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.");
+    expect(screen.getByRole("alert").getAttribute("data-slot")).toBe("alert");
     expect(screen.getByRole("button", { name: "Coba Lagi" })).toBeDefined();
     expect(screen.queryByText("Failed to fetch")).toBeNull();
   });

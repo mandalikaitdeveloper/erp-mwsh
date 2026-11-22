@@ -35,6 +35,7 @@ describe("TransferPrepare", () => {
     renderPrepare(true);
     expect(document.title).toBe("Siapkan Barang");
     expect(screen.getByRole("alert").textContent).toContain("Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.");
+    expect(screen.getByRole("alert").getAttribute("data-slot")).toBe("alert");
     expect(screen.getByRole("button", { name: "Coba Lagi" })).toBeDefined();
     expect(screen.queryByText("Failed to fetch")).toBeNull();
   });

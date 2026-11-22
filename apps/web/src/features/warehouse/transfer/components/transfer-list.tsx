@@ -1,6 +1,7 @@
 import { usePageTitle } from "@/components/providers/page-title";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -67,7 +68,7 @@ export function TransferList() {
           </div>
         </CardHeader>
         <CardContent className="border-t border-border p-4">
-          {list.isLoading || list.isFetching ? <TableSkeleton /> : list.isError ? <div role="alert" className="space-y-2 text-sm text-destructive"><p>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</p><Button type="button" variant="outline" onClick={() => void list.refetch()}>Coba Lagi</Button></div> : data?.items.length ? (
+          {list.isLoading || list.isFetching ? <TableSkeleton /> : list.isError ? <Alert variant="destructive"><AlertDescription>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" onClick={() => void list.refetch()}>Coba Lagi</Button></Alert> : data?.items.length ? (
             <TransferListTable rows={data.items} page={table.queryParams.page ?? 1} take={table.queryParams.take ?? 20} total={data.total} onPageChange={table.setPage} onPageSizeChange={table.setPageSize} />
           ) : <p className="rounded-md border border-dashed border-border p-8 text-center text-sm text-muted-foreground">{emptyMessage({ total: data?.total ?? 0, hasFilters: filtered, hasSearch: Boolean(table.queryParams.search?.trim()), statusGroup: table.statusGroup, hasWarehouseAccess })}</p>}
         </CardContent>

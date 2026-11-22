@@ -6,6 +6,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { RequestStockTransferReceiptSchema, StockTransferReceiptItemInputSchema } from "@erp/shared/warehouse/transfer/transfer.schema";
 import type { RequestStockTransferReceiptDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -62,7 +63,7 @@ export function TransferReceive({ slug }: Props) {
   };
 
   if (detail.isPending) return <div aria-label="Memuat penerimaan" className="space-y-3"><Skeleton className="h-10 w-1/2" /><Skeleton className="h-64 w-full" /></div>;
-  if (detail.isError || !transfer) return <div role="alert" className="space-y-2"><p>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</p><Button type="button" variant="outline" onClick={() => void detail.refetch()}>Coba Lagi</Button></div>;
+  if (detail.isError || !transfer) return <Alert variant="destructive"><AlertDescription>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" onClick={() => void detail.refetch()}>Coba Lagi</Button></Alert>;
   return <Card><CardHeader><h1 className="text-xl font-bold">Catat Penerimaan: {transfer.document_number}</h1><p>{transfer.source_warehouse.name} → {transfer.destination_warehouse.name}</p><p>Tanggal kirim: {transfer.sent_at ? formatWib(transfer.sent_at) : "—"}</p></CardHeader><CardContent>
     <Form methods={form} noValidate onSubmit={form.handleSubmit(save)}>
       {form.formState.errors.items?.message && <p role="alert" className="text-destructive">{form.formState.errors.items.message}</p>}
