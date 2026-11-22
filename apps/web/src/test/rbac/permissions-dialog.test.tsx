@@ -43,9 +43,14 @@ const role: ResponseRoleDTO = {
 };
 const WH_SBY = "warehouse:read:gfg-sby";
 const WH_PRD = "warehouse:read:grm-prd";
+const REFUND = "ecommerce:order:refund";
+const READ_ORDER = "ecommerce:order:read";
+const app = { code: "ecommerce", name: "E-commerce" };
 const baseCatalog = [
     { key: MANAGE, description: "Kelola jabatan", module: "SYSTEM" },
     { key: DIVISION_MANAGE, description: "Kelola divisi", module: "SYSTEM" },
+    { key: READ_ORDER, description: "Lihat order", module: "ecommerce", app, group: "Order", level: "view", depends_on: [] },
+    { key: REFUND, description: "Refund order", module: "ecommerce", app, group: "Order", level: "full", depends_on: [READ_ORDER] },
 ];
 const MASTER_KEYS = ["warehouse:create", "warehouse:update", "warehouse:delete", "warehouse:restore"];
 const warehouseCatalog = [
@@ -62,7 +67,7 @@ const warehouseCatalog = [
     { key: "master:charge_category:read", description: "Lihat jenis biaya", module: "master" },
 ];
 let catalog = baseCatalog;
-const viewer = { permissions: [MANAGE], is_system: false };
+const viewer = { permissions: [MANAGE, READ_ORDER], is_system: false };
 let latestMutate: ReturnType<typeof vi.fn>;
 // #111: per-test overrides of the editor state the dialog shows.
 const editorState = {
@@ -100,7 +105,7 @@ describe("PermissionsDialog", () => {
         editorState.pendingClear = null;
         catalog = baseCatalog;
         services.updatePermissions.mockReset();
-        viewer.permissions = [MANAGE];
+        viewer.permissions = [MANAGE, READ_ORDER];
         viewer.is_system = false;
         vi.mocked(usePermissionEditor).mockImplementation(({ onSaved }) => {
             const [selected, setSelected] = useState(() => new Set(role.permissions));
@@ -340,5 +345,21 @@ describe("PermissionsDialog", () => {
         expect(dialog.textContent).toContain("Kelola divisi");
         fireEvent.click(within(dialog).getByRole("button", { name: "Hapus semuanya", hidden: true }));
         expect(editorState.confirmClear).toHaveBeenCalledTimes(1);
+    });
+
+    test("an app scope from the API list shows as its own section (AC49)", async () => {
+        renderDialog();
+        const section = await screen.findByRole("region", { name: "E-commerce" });
+        expect(within(section).getByRole("checkbox", { name: /Lihat order/ })).toBeDefined();
+    });
+
+    test("delegable comes from the API list: a selected catalog key the actor lacks shows as blocked, one the actor holds does not (AC52)", async () => {
+        renderDialog();
+        const section = await screen.findByRole("region", { name: "E-commerce" });
+        fireEvent.click(within(section).getByRole("checkbox", { name: /Refund order/ }));
+        fireEvent.click(within(section).getByRole("checkbox", { name: /Lihat order/ }));
+
+        expect(within(section).getAllByText("Tidak bisa didelegasikan")).toHaveLength(1);
+        expect(within(section).getByText("Refund order").closest("label")?.textContent).toContain("Tidak bisa didelegasikan");
     });
 });

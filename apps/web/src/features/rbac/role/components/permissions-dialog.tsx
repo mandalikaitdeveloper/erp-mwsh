@@ -11,7 +11,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponseRoleDTO } from "@erp/shared/rbac/role/role.schema";
 import { getPermissionScopes, searchPermissionScopes } from "../../permission/permission-scopes";
-import { canDelegatePermission } from "../permission-selection";
+import { buildPermissionMeta, canDelegatePermission } from "../permission-selection";
 import { usePermissionEditor } from "../use.permission-editor";
 import { CopyRolePicker } from "./copy-role-picker";
 import { PermissionChangeSummary } from "./permission-change-summary";
@@ -31,8 +31,8 @@ export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = f
     // #111 BR5: a key the actor does not hold is shown as blocked; the backend delegation rule decides on save.
     // BR15: a Warehouse key also passes for a system position, the same key, or `warehouse:read`.
     const { has, perms, isSuperAdmin } = usePermissions();
-    const delegable = useCallback((key: string) => canDelegatePermission(key, { has, perms, isSuperAdmin }), [has, perms, isSuperAdmin]);
-    const editor = usePermissionEditor({ open, role, onSaved: () => onOpenChange(false), delegable });
+    const actorCanDelegate = useCallback((key: string) => canDelegatePermission(key, { has, perms, isSuperAdmin }), [has, perms, isSuperAdmin]);
+    const editor = usePermissionEditor({ open, role, onSaved: () => onOpenChange(false), delegable: actorCanDelegate });
     const [copyOpen, setCopyOpen] = useState(false);
     const scopes = useMemo(() => getPermissionScopes(editor.catalog), [editor.catalog]);
     const matchingScopes = useMemo(() => searchPermissionScopes(scopes, editor.search), [editor.search, scopes]);
@@ -41,6 +41,10 @@ export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = f
     const isOwnRole = !!role && currentUser?.role === role.slug;
     const manageKey = PERMISSIONS.system.roleManage;
     const isRemovingOwnManage = isOwnRole && detail?.position.is_system === false && detail.permissions.includes(manageKey) && !editor.selected.has(manageKey);
+    // The key list is the API list (static and catalog keys); the actor must be able to delegate the key too (BR29, AC52).
+    const meta = useMemo(() => buildPermissionMeta(editor.catalog), [editor.catalog]);
+    const catalogKeys = useMemo(() => new Set(editor.catalog.map((item) => item.key)), [editor.catalog]);
+    const delegable = (key: string) => catalogKeys.has(key) && actorCanDelegate(key);
     const descriptions = useMemo(() => new Map(editor.catalog.map((item) => [item.key, item.description])), [editor.catalog]);
     const describe = (key: string) => descriptions.get(key) ?? key;
 
@@ -121,7 +125,7 @@ export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = f
                             <PermissionNavigation scopes={matchingScopes} selected={editor.selected} activeScope={editor.activeScope} onScopeChange={editor.setActiveScope} />
                             <div className="min-h-0 min-w-0 flex-1 sm:overflow-y-auto sm:pr-1">
                                 <div className="flex min-w-0 flex-col gap-4">
-                                    {visibleScopes.length === 0 && <PermissionScopePanel scopes={[]} selected={editor.selected} onToggle={editor.toggleKey} onToggleScope={editor.toggleScope} onScopeLevel={editor.setScopeLevel} delegable={delegable} />}
+                                    {visibleScopes.length === 0 && <PermissionScopePanel scopes={[]} selected={editor.selected} onToggle={editor.toggleKey} onToggleScope={editor.toggleScope} onScopeLevel={editor.setScopeLevel} delegable={delegable} meta={meta} />}
                                     {visibleScopes.map((scope) => scope.kind === "warehouse" ? (
                                         <WarehouseAccessPanel
                                             key={scope.id}
@@ -133,7 +137,7 @@ export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = f
                                             delegable={delegable}
                                         />
                                     ) : (
-                                        <PermissionScopePanel key={scope.id} scopes={[scope]} selected={editor.selected} onToggle={editor.toggleKey} onToggleScope={editor.toggleScope} onScopeLevel={editor.setScopeLevel} delegable={delegable} />
+                                        <PermissionScopePanel key={scope.id} scopes={[scope]} selected={editor.selected} onToggle={editor.toggleKey} onToggleScope={editor.toggleScope} onScopeLevel={editor.setScopeLevel} delegable={delegable} meta={meta} />
                                     ))}
                                 </div>
                             </div>

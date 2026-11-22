@@ -6,13 +6,21 @@ import { ResponseRoleListSchema, ResponseRoleSchema } from "../../modules/applic
 import { cleanupRbacFixtures, createAccountFixture, createRoleFixture, type RoleFixture } from "../fixtures/rbac.js";
 import { processEndSsoSessionsJob } from "../../modules/oidc/queue/sso-end.worker.js";
 import { getSsoEndQueue, getSsoLogoutQueue } from "../../queues/sso-session.queue.js";
-import { createOidcClient, type OidcClientFixture } from "../oidc/oidc.fixture.js";
+import { OIDC_CLIENT_PREFIX, createOidcClient, type OidcClientFixture } from "../oidc/oidc.fixture.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID, flushRedis } from "../setup.js";
 
 const BASE = "/api/app/rbac/roles";
 const PREFIX = `rrt-${Date.now()}`;
 const ID = "11111111-1111-4111-8111-111111111111";
 const json = { "Content-Type": "application/json" };
+
+// Restrict FKs: sessions, secrets, and catalog rows go before their clients.
+const cleanupOidcClients = async () => {
+    await prisma.ssoSession.deleteMany({ where: { client: { code: { startsWith: OIDC_CLIENT_PREFIX } } } });
+    await prisma.integrationSsoSecret.deleteMany({ where: { client: { code: { startsWith: OIDC_CLIENT_PREFIX } } } });
+    await prisma.integrationSsoPermission.deleteMany({ where: { client: { code: { startsWith: OIDC_CLIENT_PREFIX } } } });
+    await prisma.integrationClient.deleteMany({ where: { code: { startsWith: OIDC_CLIENT_PREFIX } } });
+};
 
 let superToken: string;
 let noPermToken: string;
@@ -103,26 +111,6 @@ describe("Role routes — behaviour", () => {
         const removed = await send("PUT", `/${target.roleId}/permissions`, managerToken, { permissions: ["supplier:read"] });
         expect(removed.status).toBe(200);
         expect(((await removed.json()) as { data: { permissions: string[] } }).data.permissions).toEqual(["supplier:read"]);
-    });
-
-    test("PUT permissions: drp:unknown is 422 VALIDATION_ERROR and nothing is saved (AC26)", async () => {
-        const target = await createRoleFixture(PREFIX, "put-drp-unknown", { permissions: ["supplier:read"] });
-
-        const res = await send("PUT", `/${target.roleId}/permissions`, superToken, { permissions: ["supplier:read", "drp:unknown"] });
-
-        expect(res.status).toBe(422);
-        expect(((await res.json()) as { code: string }).code).toBe("VALIDATION_ERROR");
-        expect((await prisma.role.findUniqueOrThrow({ where: { id: target.roleId } })).permissions).toEqual(["supplier:read"]);
-    });
-
-    test("PUT permissions: a drp key of the registry is saved and read back (AC26)", async () => {
-        const target = await createRoleFixture(PREFIX, "put-drp-saved");
-
-        const res = await send("PUT", `/${target.roleId}/permissions`, superToken, { permissions: ["sso:drp:access", "drp:integration:read"] });
-
-        expect(res.status).toBe(200);
-        expect(((await res.json()) as { data: { permissions: string[] } }).data.permissions).toEqual(["sso:drp:access", "drp:integration:read"]);
-        expect((await prisma.role.findUniqueOrThrow({ where: { id: target.roleId } })).permissions).toEqual(["sso:drp:access", "drp:integration:read"]);
     });
 
     test("stale token: a key revoked in the DB cannot be delegated although the token still holds it", async () => {
@@ -261,6 +249,74 @@ describe("Role routes: scoped Warehouse keys", () => {
     });
 });
 
+// BR29, AC26, AC45 (N3): a key is valid when it is a static key, a client access key, an active catalog key,
+// or a retired catalog key that the Jabatan already holds. The delegation rule covers every added key (review r1 F3).
+describe("Role routes: catalog keys in a Jabatan save (BR29)", () => {
+    let app1: OidcClientFixture;
+
+    beforeEach(async () => {
+        await flushRedis();
+        app1 = await createOidcClient("rolecat", {}, ["order:read", "order:refund"]);
+    });
+    afterEach(cleanupOidcClients);
+
+    const put = (roleId: string, permissions: string[], token = superToken) => send("PUT", `/${roleId}/permissions`, token, { permissions });
+    const savedPermissions = async (roleId: string) => (await prisma.role.findUniqueOrThrow({ where: { id: roleId } })).permissions;
+
+    test("AC26: an unknown key of the app is 422 VALIDATION_ERROR and nothing is saved", async () => {
+        const target = await createRoleFixture(PREFIX, "put-cat-unknown", { permissions: ["supplier:read"] });
+
+        const res = await put(target.roleId, ["supplier:read", app1.key("unknown")]);
+
+        expect(res.status).toBe(422);
+        expect(((await res.json()) as { code: string }).code).toBe("VALIDATION_ERROR");
+        expect(await savedPermissions(target.roleId)).toEqual(["supplier:read"]);
+    });
+
+    test("AC26: the access key and an active catalog key are saved and read back", async () => {
+        const target = await createRoleFixture(PREFIX, "put-cat-saved");
+
+        const res = await put(target.roleId, [app1.accessKey, app1.key("order:read")]);
+
+        expect(res.status).toBe(200);
+        expect(((await res.json()) as { data: { permissions: string[] } }).data.permissions).toEqual([app1.accessKey, app1.key("order:read")]);
+        expect(await savedPermissions(target.roleId)).toEqual([app1.accessKey, app1.key("order:read")]);
+    });
+
+    test("AC45: a retired key cannot be added, and a Jabatan that holds it keeps it on a save", async () => {
+        await prisma.integrationSsoPermission.update({ where: { key: app1.key("order:refund") }, data: { retired_at: new Date() } });
+        const holder = await createRoleFixture(PREFIX, "put-cat-held", { permissions: [app1.key("order:refund")] });
+        const other = await createRoleFixture(PREFIX, "put-cat-new");
+
+        const refused = await put(other.roleId, [app1.key("order:refund")]);
+        const kept = await put(holder.roleId, [app1.key("order:refund"), "supplier:read"]);
+
+        expect(refused.status).toBe(422);
+        expect(await savedPermissions(other.roleId)).toEqual([]);
+        expect(kept.status).toBe(200);
+        expect(await savedPermissions(holder.roleId)).toEqual([app1.key("order:refund"), "supplier:read"]);
+    });
+
+    test("a key of another app is 422: the catalog of one client does not open the keys of another", async () => {
+        const second = await createOidcClient("rolecat2", {}, ["x:read"]);
+        const target = await createRoleFixture(PREFIX, "put-cat-prefix");
+
+        const res = await put(target.roleId, [`${second.code}:order:read`]);
+
+        expect(res.status).toBe(422);
+    });
+
+    test("a direct PUT by an actor without the catalog key is 403 from the delegation rule (BR29, review r1 F3)", async () => {
+        const target = await createRoleFixture(PREFIX, "put-cat-deleg");
+
+        const res = await put(target.roleId, [app1.key("order:refund")], managerToken);
+
+        expect(res.status).toBe(403);
+        expect(((await res.json()) as { message: string }).message).toContain(app1.key("order:refund"));
+        expect(await savedPermissions(target.roleId)).toEqual([]);
+    });
+});
+
 // BR21, AC27 (be security F2): an edit of the key list of a Jabatan that adds or removes a satellite key or an
 // `sso:*:access` key ends the satellite sessions of its accounts. The ERP sessions stay.
 describe("Role routes: satellite sessions after a key-list edit (BR21, AC27)", () => {
@@ -269,30 +325,28 @@ describe("Role routes: satellite sessions after a key-list edit (BR21, AC27)", (
 
     beforeEach(async () => {
         await flushRedis();
-        drp = await createOidcClient(`role${Date.now()}`);
+        drp = await createOidcClient(`role${Date.now()}`, {}, ["integration:read"]);
     });
     afterEach(async () => {
-        await prisma.ssoSession.deleteMany({ where: { client: { code: { startsWith: "it_oidc" } } } });
-        await prisma.integrationSsoSecret.deleteMany({ where: { client: { code: { startsWith: "it_oidc" } } } });
-        await prisma.integrationClient.deleteMany({ where: { code: { startsWith: "it_oidc" } } });
+        await cleanupOidcClients();
         await prisma.refreshToken.deleteMany({ where: { account: { email: { startsWith: PREFIX } } } });
     });
 
-    async function holder(key: string, permissions: string[]) {
+    async function holder(key: string, permissions: string[], client: OidcClientFixture = drp) {
         const role = await createRoleFixture(PREFIX, key, { permissions });
         const accountId = await createAccountFixture(PREFIX, key, role.roleId);
         await prisma.refreshToken.create({ data: { jti: crypto.randomUUID(), family_id: FAMILY, account_id: accountId, expires_at: new Date(Date.now() + 3_600_000) } });
         const sid = `sid-role-${key}-${Date.now()}`;
-        await prisma.ssoSession.create({ data: { sid, client_id: drp.clientId, subject: accountId, erp_family_id: FAMILY } });
+        await prisma.ssoSession.create({ data: { sid, client_id: client.clientId, subject: accountId, erp_family_id: FAMILY } });
         return { roleId: role.roleId, accountId, sid };
     }
 
     const endJobs = async () => (await getSsoEndQueue().getJobs(["waiting", "delayed", "active"])).map((job) => job.data);
 
-    test("AC27: removing drp:integration:read queues one end job for B, the DRP session ends, the ERP session stays", async () => {
-        const b = await holder("ac27", ["sso:drp:access", "drp:integration:read", "supplier:read"]);
+    test("AC27: removing a catalog key queues one end job for B, the DRP session ends, the ERP session stays", async () => {
+        const b = await holder("ac27", [drp.accessKey, drp.key("integration:read"), "supplier:read"]);
 
-        const res = await send("PUT", `/${b.roleId}/permissions`, superToken, { permissions: ["sso:drp:access", "supplier:read"] });
+        const res = await send("PUT", `/${b.roleId}/permissions`, superToken, { permissions: [drp.accessKey, "supplier:read"] });
 
         expect(res.status).toBe(200);
         const jobs = await endJobs();
@@ -304,20 +358,43 @@ describe("Role routes: satellite sessions after a key-list edit (BR21, AC27)", (
         expect(await prisma.refreshToken.count({ where: { account_id: b.accountId, revoked_at: null } })).toBe(1);
     });
 
-    test("adding or removing sso:drp:access queues the end job as well", async () => {
-        const added = await holder("add-access", ["supplier:read"]);
-        const removed = await holder("rem-access", ["sso:drp:access"]);
+    test("AC53, BR21: removing a key of an app code with an underscore ends the sessions of that app", async () => {
+        const myApp = await createOidcClient("my_app", {}, ["report:read"]);
+        const b = await holder("ac53", [myApp.accessKey, myApp.key("report:read")], myApp);
 
-        await send("PUT", `/${added.roleId}/permissions`, superToken, { permissions: ["supplier:read", "sso:drp:access"] });
+        const res = await send("PUT", `/${b.roleId}/permissions`, superToken, { permissions: [myApp.accessKey] });
+
+        expect(res.status).toBe(200);
+        const jobs = await endJobs();
+        expect(jobs).toHaveLength(1);
+        await processEndSsoSessionsJob({ data: jobs[0] as never });
+        expect((await prisma.ssoSession.findUniqueOrThrow({ where: { sid: b.sid } })).ended_at).not.toBeNull();
+    });
+
+    test("a retired key that the Jabatan drops ends the sessions too (BR21 counts the prefix, not the catalog state)", async () => {
+        await prisma.integrationSsoPermission.update({ where: { key: drp.key("integration:read") }, data: { retired_at: new Date() } });
+        const b = await holder("retired-drop", [drp.accessKey, drp.key("integration:read")]);
+
+        const res = await send("PUT", `/${b.roleId}/permissions`, superToken, { permissions: [drp.accessKey] });
+
+        expect(res.status).toBe(200);
+        expect(await endJobs()).toHaveLength(1);
+    });
+
+    test("adding or removing the access key queues the end job as well", async () => {
+        const added = await holder("add-access", ["supplier:read"]);
+        const removed = await holder("rem-access", [drp.accessKey]);
+
+        await send("PUT", `/${added.roleId}/permissions`, superToken, { permissions: ["supplier:read", drp.accessKey] });
         await send("PUT", `/${removed.roleId}/permissions`, superToken, { permissions: [] });
 
         expect((await endJobs()).map((data) => (data as { subject: string }).subject).sort()).toEqual([added.accountId, removed.accountId].sort());
     });
 
     test("an edit that changes no satellite key and no access key queues nothing, even when the Jabatan holds them", async () => {
-        const b = await holder("plain", ["sso:drp:access", "drp:integration:read", "supplier:read"]);
+        const b = await holder("plain", [drp.accessKey, drp.key("integration:read"), "supplier:read"]);
 
-        const res = await send("PUT", `/${b.roleId}/permissions`, superToken, { permissions: ["sso:drp:access", "drp:integration:read", "inventory:fg:read"] });
+        const res = await send("PUT", `/${b.roleId}/permissions`, superToken, { permissions: [drp.accessKey, drp.key("integration:read"), "inventory:fg:read"] });
 
         expect(res.status).toBe(200);
         expect(await endJobs()).toEqual([]);
@@ -325,16 +402,16 @@ describe("Role routes: satellite sessions after a key-list edit (BR21, AC27)", (
     });
 
     test("a refused edit (unknown key) queues nothing", async () => {
-        const b = await holder("refused", ["drp:integration:read"]);
+        const b = await holder("refused", [drp.key("integration:read")]);
 
-        const res = await send("PUT", `/${b.roleId}/permissions`, superToken, { permissions: ["drp:unknown"] });
+        const res = await send("PUT", `/${b.roleId}/permissions`, superToken, { permissions: [drp.key("unknown")] });
 
         expect(res.status).toBe(422);
         expect(await endJobs()).toEqual([]);
     });
 
     test("C05: a Jabatan with 105 accounts gets one job per account, from one account query", async () => {
-        const role = await createRoleFixture(PREFIX, "many", { permissions: ["drp:integration:read"] });
+        const role = await createRoleFixture(PREFIX, "many", { permissions: [drp.key("integration:read")] });
         await prisma.account.createMany({
             data: Array.from({ length: 105 }, (_, index) => ({ email: `${PREFIX}-many-${index}@test.local`, password: "x", status: "ACTIVE" as const, role_id: role.roleId })),
         });

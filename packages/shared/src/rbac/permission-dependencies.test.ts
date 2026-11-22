@@ -129,48 +129,11 @@ describe("prerequisite resolver", () => {
     });
 });
 
-describe("sso:drp:access dependencies", () => {
-    test("needs no prerequisite and no key lists it as a prerequisite", () => {
-        expect(permissionPrerequisites("sso:drp:access")).toEqual([]);
-        expect(permissionDependents("sso:drp:access")).toEqual([]);
-    });
-});
 
-describe("drp satellite key dependencies (AC36)", () => {
-    test("clean needs activity-log read and manage needs integration read", () => {
-        expect(permissionPrerequisites("drp:activity-log:read")).toEqual([]);
-        expect(permissionPrerequisites("drp:integration:read")).toEqual([]);
-        expect(permissionPrerequisites("drp:activity-log:clean")).toEqual(["drp:activity-log:read"]);
-        expect(permissionPrerequisites("drp:integration:manage")).toEqual(["drp:integration:read"]);
-        expect(permissionDependents("drp:activity-log:read")).toEqual(["drp:activity-log:clean"]);
-        expect(permissionDependents("drp:integration:read")).toEqual(["drp:integration:manage"]);
-    });
-});
-
-describe("drp finished goods read dependencies (T21)", () => {
-    test("needs no prerequisite and no key lists it as a prerequisite", () => {
-        expect(permissionPrerequisites("drp:finished-goods:read")).toEqual([]);
-        expect(permissionDependents("drp:finished-goods:read")).toEqual([]);
-    });
-});
-
-describe("drp warehouse read dependencies", () => {
-    test("needs no prerequisite and no key lists it as a prerequisite", () => {
-        expect(permissionPrerequisites("drp:warehouse:read")).toEqual([]);
-        expect(permissionDependents("drp:warehouse:read")).toEqual([]);
-    });
-});
-
-describe("drp outlet read dependencies", () => {
-    test("needs no prerequisite and no key lists it as a prerequisite", () => {
-        expect(permissionPrerequisites("drp:outlet:read")).toEqual([]);
-        expect(permissionDependents("drp:outlet:read")).toEqual([]);
-    });
-});
-
-describe("drp FG grouping read dependencies", () => {
-    test("needs no prerequisite and no key lists it as a prerequisite", () => {
-        expect(permissionPrerequisites("drp:fg-grouping:read")).toEqual([]);
-        expect(permissionDependents("drp:fg-grouping:read")).toEqual([]);
+// AC51: the dependencies of the DRP keys now live in the app catalog (depends_on), not in the static map.
+describe("no satellite key in the static dependency map (AC51)", () => {
+    test("the map names no sso: or drp: key as a key or as a prerequisite", () => {
+        const names = Object.entries(PERMISSION_PREREQUISITES).flatMap(([key, needs]) => [key, ...needs]);
+        expect(names.filter((key) => key.startsWith("sso:") || key.startsWith("drp:"))).toEqual([]);
     });
 });

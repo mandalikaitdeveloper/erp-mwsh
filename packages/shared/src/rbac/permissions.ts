@@ -193,19 +193,6 @@ const CATALOG = {
     handoverReverse: { key: "qc:handover:reverse", description: "Balik penyerahan yang sudah diterima", group: "QC — Penyerahan RM" },
     handoverPrint: { key: "qc:handover:print", description: "Cetak dokumen penyerahan", group: "QC — Penyerahan RM" },
   },
-  sso: {
-    drpAccess: { key: "sso:drp:access", description: "Masuk ke DRP lewat ERP" },
-  },
-  drp: {
-    activityLogRead: { key: "drp:activity-log:read", description: "Lihat log aktivitas DRP" },
-    activityLogClean: { key: "drp:activity-log:clean", description: "Bersihkan log aktivitas DRP" },
-    integrationRead: { key: "drp:integration:read", description: "Lihat client & API key integrasi DRP" },
-    integrationManage: { key: "drp:integration:manage", description: "Kelola client & API key integrasi DRP" },
-    finishedGoodsRead: { key: "drp:finished-goods:read", description: "Lihat katalog produk jadi di DRP" },
-    warehouseRead: { key: "drp:warehouse:read", description: "Lihat gudang di DRP" },
-    outletRead: { key: "drp:outlet:read", description: "Lihat outlet di DRP" },
-    fgGroupingRead: { key: "drp:fg-grouping:read", description: "Lihat FG Grouping di DRP" },
-  },
   user: {
     read: { key: "user:read", description: "Lihat daftar & detail user" },
     create: { key: "user:create", description: "Tambah user baru" },

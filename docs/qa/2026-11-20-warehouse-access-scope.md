@@ -75,7 +75,7 @@ Findings rerun, 2026-11-22 (the user asked to fix every open finding: plan → "
 
 - Same stack (API :3000, web :3001, Redis :6380, `flamboyan_qa391`) at `c213d6723`. Orca
   browser in a split pane of 494 px. Widths from 700 px to 1440 px were measured in one
-  same-origin iframe that the agent resized (L205).
+  same-origin iframe that the agent resized (L210).
 - No fixture was added. Two editor sessions ended with Batal; both Roles stayed unchanged in the
   database.
 

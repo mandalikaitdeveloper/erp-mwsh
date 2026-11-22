@@ -1,7 +1,8 @@
+import type { ResponsePermissionItemDTO } from "@erp/shared/rbac/permission/permission.schema";
 import { permissionLevel, type PermissionLevel } from "@erp/shared/rbac/permission-levels";
-import { isPrerequisiteMet, missingPrerequisites, permissionDependents } from "@erp/shared/rbac/permission-dependencies";
+import { isPrerequisiteMet, missingPrerequisites, permissionDependents, permissionPrerequisites } from "@erp/shared/rbac/permission-dependencies";
 import { isValidPermissionKey, type PermissionKey } from "@erp/shared/rbac/permissions";
-import { parseScopedKey } from "@erp/shared/rbac/scoped-keys";
+import { hasScopedKeyPrefix, parseScopedKey } from "@erp/shared/rbac/scoped-keys";
 import { warehouseAccessChoiceOf, warehouseAccessKeys, type WarehouseAccessChoice } from "@erp/shared/rbac/warehouse-access";
 
 export function togglePermissionScope(selected: ReadonlySet<string>, keys: readonly string[]): Set<string> {
@@ -30,31 +31,70 @@ export function replacePermissionSelection(initial: ReadonlySet<string>, source:
 export type ScopeLevel = "none" | PermissionLevel;
 export type ScopeLevelState = ScopeLevel | "custom";
 
+/**
+ * Level, prerequisites, and retired state of each key. The API list carries them for static and catalog keys alike (BR29);
+ * an item without the field falls back to the static helpers (the contract keeps both fields optional).
+ */
+export type PermissionMeta = {
+    level: (key: string) => PermissionLevel;
+    prerequisites: (key: string) => readonly string[];
+    dependents: (key: string) => readonly string[];
+    retired: (key: string) => boolean;
+};
+
+/** Meta for code that has no API list (tests of the static registry). */
+export const STATIC_PERMISSION_META: PermissionMeta = {
+    level: permissionLevel,
+    prerequisites: permissionPrerequisites,
+    dependents: permissionDependents,
+    retired: () => false,
+};
+
+export function buildPermissionMeta(items: readonly ResponsePermissionItemDTO[]): PermissionMeta {
+    const byKey = new Map(items.map((item) => [item.key, item]));
+    const prerequisites = (key: string): readonly string[] => byKey.get(key)?.depends_on ?? permissionPrerequisites(key);
+    const dependentsOf = new Map<string, string[]>();
+    for (const item of items) {
+        for (const needed of prerequisites(item.key)) dependentsOf.set(needed, [...(dependentsOf.get(needed) ?? []), item.key]);
+    }
+    return {
+        level: (key) => byKey.get(key)?.level ?? permissionLevel(key),
+        prerequisites,
+        dependents: (key) => dependentsOf.get(key) ?? [],
+        retired: (key) => byKey.get(key)?.retired === true,
+    };
+}
+
+/** BR29: an admin can untick a retired key but never tick it. Drops the retired keys that `next` gained over `before`. */
+export function withoutNewRetired(before: ReadonlySet<string>, next: ReadonlySet<string>, meta: PermissionMeta): Set<string> {
+    return new Set([...next].filter((key) => before.has(key) || !meta.retired(key)));
+}
+
 const LEVEL_ORDER: Record<PermissionLevel, number> = { view: 1, manage: 2, full: 3 };
 
 /** Keys of a scope up to and including `level`. */
-const keysUpTo = (keys: readonly string[], level: ScopeLevel): string[] =>
-    level === "none" ? [] : keys.filter((key) => LEVEL_ORDER[permissionLevel(key)] <= LEVEL_ORDER[level]);
+const keysUpTo = (keys: readonly string[], level: ScopeLevel, meta: PermissionMeta): string[] =>
+    level === "none" ? [] : keys.filter((key) => LEVEL_ORDER[meta.level(key)] <= LEVEL_ORDER[level]);
 
 /** BR2: select every key of `level` and the lower levels in the scope; clear the higher ones. */
-export function applyScopeLevel(selected: ReadonlySet<string>, scopeKeys: readonly string[], level: ScopeLevel): Set<string> {
+export function applyScopeLevel(selected: ReadonlySet<string>, scopeKeys: readonly string[], level: ScopeLevel, meta: PermissionMeta = STATIC_PERMISSION_META): Set<string> {
     const next = new Set([...selected].filter((key) => !scopeKeys.includes(key)));
-    keysUpTo(scopeKeys, level).forEach((key) => next.add(key));
+    keysUpTo(scopeKeys, level, meta).forEach((key) => next.add(key));
     return next;
 }
 
 /** The level the selection of a scope matches exactly, or "custom". */
-export function scopeLevelOf(selected: ReadonlySet<string>, scopeKeys: readonly string[]): ScopeLevelState {
+export function scopeLevelOf(selected: ReadonlySet<string>, scopeKeys: readonly string[], meta: PermissionMeta = STATIC_PERMISSION_META): ScopeLevelState {
     const held = scopeKeys.filter((key) => selected.has(key)).sort();
     for (const level of ["none", "view", "manage", "full"] as const) {
-        const expected = keysUpTo(scopeKeys, level).sort();
+        const expected = keysUpTo(scopeKeys, level, meta).sort();
         if (expected.length === held.length && expected.every((key, index) => key === held[index])) return level;
     }
     return "custom";
 }
 
 /** BR3: select `key` and its prerequisites (transitively); `added` lists the keys that were not selected before. */
-export function selectWithPrerequisites(selected: ReadonlySet<string>, key: string): { selected: Set<string>; added: string[] } {
+export function selectWithPrerequisites(selected: ReadonlySet<string>, key: string, meta: PermissionMeta = STATIC_PERMISSION_META): { selected: Set<string>; added: string[] } {
     const next = new Set(selected);
     const added: string[] = [];
     if (next.has(key)) return { selected: next, added };
@@ -62,7 +102,7 @@ export function selectWithPrerequisites(selected: ReadonlySet<string>, key: stri
     const stack = [key];
     for (let current = stack.pop(); current !== undefined; current = stack.pop()) {
         // BR14: a Warehouse key meets `warehouse:read`, so `missingPrerequisites` does not list it.
-        for (const needed of missingPrerequisites(current, next)) {
+        for (const needed of missingPrerequisites(current, next, meta.prerequisites)) {
             next.add(needed);
             added.push(needed);
             stack.push(needed);
@@ -72,7 +112,7 @@ export function selectWithPrerequisites(selected: ReadonlySet<string>, key: stri
 }
 
 /** BR4: clear `key` and every selected key that needs it (transitively); `dependents` is what the confirm lists. */
-export function clearWithDependents(selected: ReadonlySet<string>, key: string): { selected: Set<string>; dependents: string[] } {
+export function clearWithDependents(selected: ReadonlySet<string>, key: string, meta: PermissionMeta = STATIC_PERMISSION_META): { selected: Set<string>; dependents: string[] } {
     const next = new Set(selected);
     next.delete(key);
     const dependents: string[] = [];
@@ -81,7 +121,7 @@ export function clearWithDependents(selected: ReadonlySet<string>, key: string):
         // BR14: a Warehouse key stands for `warehouse:read`. Its dependents go only when nothing meets that key any more.
         const needed = parseScopedKey(current)?.base ?? current;
         if (isPrerequisiteMet(needed, next)) continue;
-        for (const dependent of permissionDependents(needed)) {
+        for (const dependent of meta.dependents(needed)) {
             if (!next.has(dependent)) continue;
             next.delete(dependent);
             dependents.push(dependent);
@@ -92,13 +132,13 @@ export function clearWithDependents(selected: ReadonlySet<string>, key: string):
 }
 
 /** BR3 for bulk changes: add the prerequisites of every key that `next` gained over `before`. */
-export function withPrerequisites(before: ReadonlySet<string>, next: ReadonlySet<string>): { selected: Set<string>; added: string[] } {
+export function withPrerequisites(before: ReadonlySet<string>, next: ReadonlySet<string>, meta: PermissionMeta = STATIC_PERMISSION_META): { selected: Set<string>; added: string[] } {
     const selected = new Set(next);
     const added: string[] = [];
     // Walk the missing prerequisites of each newly added key; `next` already holds the key itself.
     const stack = [...next].filter((key) => !before.has(key));
     for (let current = stack.pop(); current !== undefined; current = stack.pop()) {
-        for (const needed of missingPrerequisites(current, selected)) {
+        for (const needed of missingPrerequisites(current, selected, meta.prerequisites)) {
             selected.add(needed);
             added.push(needed);
             stack.push(needed);
@@ -129,12 +169,12 @@ export function applyWarehouseAccess(selected: ReadonlySet<string>, choice: Ware
  * `key` is the first removed key that has dependents; `dependents` is what a confirm lists. A Warehouse key
  * meets `warehouse:read` for the non-master keys (BR14), so a Gudang tertentu choice with a Warehouse clears nothing.
  */
-export function applyWarehouseAccessWithDependents(selected: ReadonlySet<string>, choice: WarehouseAccessChoice): { selected: Set<string>; dependents: string[]; key?: string } {
+export function applyWarehouseAccessWithDependents(selected: ReadonlySet<string>, choice: WarehouseAccessChoice, meta: PermissionMeta = STATIC_PERMISSION_META): { selected: Set<string>; dependents: string[]; key?: string } {
     let next = applyWarehouseAccess(selected, choice);
     const dependents: string[] = [];
     let key: string | undefined;
     for (const removed of [...selected].filter((candidate) => !next.has(candidate))) {
-        const result = clearWithDependents(next, removed);
+        const result = clearWithDependents(next, removed, meta);
         if (result.dependents.length === 0) continue;
         key ??= removed;
         dependents.push(...result.dependents);
@@ -151,7 +191,9 @@ export function normalizeWarehouseAccess(selected: ReadonlySet<string>): { selec
 
 /**
  * BR5, BR15: can the actor give `key` to a Role? UX only; the backend delegation rule decides on save.
- * A Warehouse key needs a system position, the same key, or `warehouse:read`. Unknown and malformed keys never pass.
+ * A Warehouse key needs a system position, the same key, or `warehouse:read`. A malformed scoped key never passes.
+ * Any other key (a satellite access or catalog key, SSO BR29, AC52) needs a system position or the same key.
+ * The caller checks that the key is in the API list.
  */
 export function canDelegatePermission(
     key: string,
@@ -159,6 +201,7 @@ export function canDelegatePermission(
 ): boolean {
     if (isValidPermissionKey(key)) return actor.has(key);
     const scoped = parseScopedKey(key);
-    if (!scoped) return false;
-    return actor.isSuperAdmin || actor.perms.includes(key) || actor.has(scoped.base);
+    if (scoped) return actor.isSuperAdmin || actor.perms.includes(key) || actor.has(scoped.base);
+    if (hasScopedKeyPrefix(key)) return false;
+    return actor.isSuperAdmin || actor.perms.includes(key);
 }

@@ -1,4 +1,4 @@
-# L202 — Check the host of a copied DATABASE_URL
+# L207 — Check the host of a copied DATABASE_URL
 
 Date: 2026-11-21 · Area: database · Source: execution · Status: active
 Keywords: DATABASE_URL, remote, db.prisma.io, host, worktree, migrate deploy, env, track database

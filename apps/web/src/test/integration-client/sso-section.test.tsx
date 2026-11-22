@@ -8,7 +8,9 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 
 vi.mock("@/features/integration-client/integration-client.service", () => ({
     list: vi.fn(), detail: vi.fn(), create: vi.fn(), update: vi.fn(), suspend: vi.fn(), activate: vi.fn(), revokeKey: vi.fn(), createKey: vi.fn(),
-    updateSso: vi.fn(), createSsoSecret: vi.fn(), revokeSsoSecret: vi.fn(),
+    updateSso: vi.fn(), createSsoSecret: vi.fn(), revokeSsoSecret: vi.fn(), stockLocationOptions: vi.fn(),
+    previewSsoCatalog: vi.fn(), applySsoCatalog: vi.fn(),
+    ssoCatalog: vi.fn().mockResolvedValue({ catalog_version: 0, catalog_updated_at: null, permissions: [] }),
 }));
 
 import { SsoSection } from "@/features/integration-client/components/sso-section";
@@ -33,7 +35,7 @@ function show(client: ResponseIntegrationClientDetailDTO, permissions: string[])
         profile: { first_name: "U", last_name: null, photo: null },
     });
     render(
-        <Provider store={store}><QueryClientProvider client={new QueryClient()}><SsoSection client={client} /></QueryClientProvider></Provider>,
+        <Provider store={store}><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><SsoSection client={client} /></QueryClientProvider></Provider>,
     );
 }
 
@@ -73,5 +75,18 @@ describe("SsoSection", () => {
         expect(screen.getByText("SSO belum aktif untuk client ini.")).toBeTruthy();
         expect(screen.getByRole("button", { name: "Atur SSO" })).toBeTruthy();
         expect(screen.getByText("Belum ada secret SSO.")).toBeTruthy();
+    });
+
+    test("the catalog part shows for a client with an access key and loads its catalog (AC38)", async () => {
+        show(base, ["system:integration:read"]);
+
+        expect(await screen.findByRole("heading", { name: "Katalog izin aplikasi" })).toBeTruthy();
+        expect(await screen.findByText(/Belum ada katalog izin/)).toBeTruthy();
+    });
+
+    test("the catalog part is absent when the client has no access key", () => {
+        show({ ...base, sso_enabled: false, sso_access_permission: null, sso_redirect_uris: [], sso_secrets: [] }, ["system:integration:manage"]);
+
+        expect(screen.queryByRole("heading", { name: "Katalog izin aplikasi" })).toBeNull();
     });
 });

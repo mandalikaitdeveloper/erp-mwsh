@@ -17378,10 +17378,131 @@
                 }
               ]
             },
-            "description": "system:integration:manage. sso_access_permission is a registry key of module sso (for example sso:drp:access). Redirect URIs: 1 to 5, https only (http://localhost outside production), exact match at authorize. 422 VALIDATION_ERROR per field.",
+            "description": "system:integration:manage. The server sets the access key sso:<code>:access once when SSO turns on (BR6); a code equal to an ERP permission module is refused (BR23). Redirect URIs: 1 to 5, https only (http://localhost outside production), exact match at authorize. 422 VALIDATION_ERROR per field.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"sso_enabled\": true,\n  \"sso_access_permission\": \"sso:drp:access\",\n  \"sso_redirect_uris\": [\n    \"https://drp.example/callback\"\n  ],\n  \"sso_backchannel_logout_uri\": \"https://drp.example/backchannel-logout\",\n  \"sso_launch_url\": \"https://drp.example/\"\n}"
+              "raw": "{\n  \"sso_enabled\": true,\n  \"sso_redirect_uris\": [\n    \"https://drp.example/callback\"\n  ],\n  \"sso_backchannel_logout_uri\": \"https://drp.example/backchannel-logout\",\n  \"sso_launch_url\": \"https://drp.example/\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get SSO permission catalog",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/app/integration-clients/:code/sso/catalog",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "app",
+                "integration-clients",
+                ":code",
+                "sso",
+                "catalog"
+              ],
+              "variable": [
+                {
+                  "key": "code",
+                  "value": "drp"
+                }
+              ]
+            },
+            "description": "system:integration:read. Every catalog key with description, group, level, depends_on, retired_at, plus catalog_version and catalog_updated_at (BR22). 404 for an unknown client or a client without an access key."
+          }
+        },
+        {
+          "name": "Preview SSO permission catalog",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/app/integration-clients/:code/sso/catalog/preview",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "app",
+                "integration-clients",
+                ":code",
+                "sso",
+                "catalog",
+                "preview"
+              ],
+              "variable": [
+                {
+                  "key": "code",
+                  "value": "drp"
+                }
+              ]
+            },
+            "description": "system:integration:manage. Validates the manifest (BR24, BR25) and returns added, retired, removed, revived, changed, unchanged, and the catalog_version it compared with. Writes nothing. 422 VALIDATION_ERROR with per-key details; 413 over 512 KiB.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"format\": 1,\n  \"app\": \"drp\",\n  \"permissions\": [\n    {\n      \"key\": \"drp:outlet:read\",\n      \"description\": \"Lihat outlet di DRP\",\n      \"group\": \"DRP\",\n      \"level\": \"view\",\n      \"depends_on\": []\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Apply SSO permission catalog",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/app/integration-clients/:code/sso/catalog",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "app",
+                "integration-clients",
+                ":code",
+                "sso",
+                "catalog"
+              ],
+              "variable": [
+                {
+                  "key": "code",
+                  "value": "drp"
+                }
+              ]
+            },
+            "description": "system:integration:manage. Applies the manifest with the catalog_version of the preview under RBAC_GRANT (BR26, BR28). 409 CONFLICT when the version changed; 422 per-key details; 413 over 512 KiB. An equal manifest returns unchanged and writes nothing.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"manifest\": {\n    \"format\": 1,\n    \"app\": \"drp\",\n    \"permissions\": [\n      {\n        \"key\": \"drp:outlet:read\",\n        \"description\": \"Lihat outlet di DRP\",\n        \"group\": \"DRP\",\n        \"level\": \"view\",\n        \"depends_on\": []\n      }\n    ]\n  },\n  \"catalog_version\": 0\n}"
             }
           }
         },

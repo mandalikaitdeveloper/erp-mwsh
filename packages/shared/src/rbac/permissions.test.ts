@@ -367,70 +367,19 @@ test("QC permissions do not replace the Purchase category boundary", () => {
   expect(isValidPermissionKey("qc:read")).toBe(false);
 });
 
-test("registers the SSO app access key of the DRP integration", () => {
-  expect(PERMISSIONS.sso.drpAccess).toBe("sso:drp:access");
-  expect(isValidPermissionKey("sso:drp:access")).toBe(true);
-  const ssoKeys = getAllPermissions().filter((permission) => permission.module === "sso");
-  expect(ssoKeys.map((permission) => permission.key)).toEqual(["sso:drp:access"]);
-  expect(ssoKeys[0]!.description).toBe("Masuk ke DRP lewat ERP");
+// AC51, BR19: a satellite app key is data (the app catalog), never a static registry key.
+test("the static registry holds no satellite key and no app access key (AC51, BR19)", () => {
+  const keys = getAllPermissionKeys();
+  expect(keys.filter((key) => key.startsWith("drp:"))).toEqual([]);
+  expect(keys.filter((key) => /^sso:[^:]+:access$/.test(key))).toEqual([]);
+  expect(keys.filter((key) => key.startsWith("sso:"))).toEqual([]);
+  expect(Object.keys(PERMISSIONS)).not.toContain("sso");
+  expect(Object.keys(PERMISSIONS)).not.toContain("drp");
+  expect(getAllPermissions().filter((permission) => permission.module === "sso" || permission.module === "drp")).toEqual([]);
 });
 
-test("registers the DRP satellite keys in module drp (BR18, AC36, T21)", () => {
-  expect(PERMISSIONS.drp.activityLogRead).toBe("drp:activity-log:read");
-  expect(PERMISSIONS.drp.activityLogClean).toBe("drp:activity-log:clean");
-  expect(PERMISSIONS.drp.integrationRead).toBe("drp:integration:read");
-  expect(PERMISSIONS.drp.integrationManage).toBe("drp:integration:manage");
-  const drpKeys = getAllPermissions().filter((permission) => permission.module === "drp");
-  expect(drpKeys.map((permission) => permission.key)).toEqual([
-    "drp:activity-log:read",
-    "drp:activity-log:clean",
-    "drp:integration:read",
-    "drp:integration:manage",
-    "drp:finished-goods:read",
-    "drp:warehouse:read",
-    "drp:outlet:read",
-    "drp:fg-grouping:read",
-  ]);
-  expect(drpKeys.every((permission) => permission.description.trim().length > 0)).toBe(true);
-  expect(isValidPermissionKey("drp:old")).toBe(false);
-});
-
-test("registers the DRP finished goods read key in module drp (T21)", () => {
-  expect(PERMISSIONS.drp.finishedGoodsRead).toBe("drp:finished-goods:read");
-  expect(isValidPermissionKey("drp:finished-goods:read")).toBe(true);
-  const entry = getAllPermissions().find((permission) => permission.key === "drp:finished-goods:read");
-  expect(entry?.module).toBe("drp");
-  expect(entry?.description.trim().length).toBeGreaterThan(0);
-  expect(getAllPermissions().filter((permission) => permission.key === "drp:finished-goods:read")).toHaveLength(1);
-  expect(isValidPermissionKey("drp:finished-goods:write")).toBe(false);
-});
-
-test("registers the DRP warehouse read key in module drp", () => {
-  expect(PERMISSIONS.drp.warehouseRead).toBe("drp:warehouse:read");
-  expect(isValidPermissionKey("drp:warehouse:read")).toBe(true);
-  const entry = getAllPermissions().find((permission) => permission.key === "drp:warehouse:read");
-  expect(entry?.module).toBe("drp");
-  expect(entry?.description).toBe("Lihat gudang di DRP");
-  expect(getAllPermissions().filter((permission) => permission.key === "drp:warehouse:read")).toHaveLength(1);
-  expect(isValidPermissionKey("drp:warehouse:write")).toBe(false);
-});
-
-test("registers the DRP outlet read key in module drp", () => {
-  expect(PERMISSIONS.drp.outletRead).toBe("drp:outlet:read");
-  expect(isValidPermissionKey("drp:outlet:read")).toBe(true);
-  const entry = getAllPermissions().find((permission) => permission.key === "drp:outlet:read");
-  expect(entry?.module).toBe("drp");
-  expect(entry?.description).toBe("Lihat outlet di DRP");
-  expect(getAllPermissions().filter((permission) => permission.key === "drp:outlet:read")).toHaveLength(1);
-  expect(isValidPermissionKey("drp:outlet:write")).toBe(false);
-});
-
-test("registers the DRP FG grouping read key in module drp (BR2)", () => {
-  expect(PERMISSIONS.drp.fgGroupingRead).toBe("drp:fg-grouping:read");
-  expect(isValidPermissionKey("drp:fg-grouping:read")).toBe(true);
-  const entry = getAllPermissions().find((permission) => permission.key === "drp:fg-grouping:read");
-  expect(entry?.module).toBe("drp");
-  expect(entry?.description).toBe("Lihat FG Grouping di DRP");
-  expect(getAllPermissions().filter((permission) => permission.key === "drp:fg-grouping:read")).toHaveLength(1);
-  expect(isValidPermissionKey("drp:fg-grouping:write")).toBe(false);
+test("a key that moved to the DRP catalog is not a valid static key (AC51)", () => {
+  for (const key of ["sso:drp:access", "drp:activity-log:read", "drp:outlet:read", "drp:old"]) {
+    expect(isValidPermissionKey(key), key).toBe(false);
+  }
 });

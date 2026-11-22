@@ -1,4 +1,4 @@
-# L203 — A worker stops only its own processes
+# L208 — A worker stops only its own processes
 
 Date: 2026-11-21 · Area: process · Source: execution · Status: active
 Keywords: worker, kill, pkill, process, host load, other worktree, check-conventions, orca

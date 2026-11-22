@@ -46,6 +46,46 @@ Existing module `apps/api/src/modules/application/integration-client/`.
 | PUT | `/api/app/integration-clients/:code/sso` | Set the SSO settings | `system:integration:manage` | 200 | 401, 403, 404, 422 | implemented |
 | POST | `/api/app/integration-clients/:code/sso/secrets` | Create an SSO secret; the response holds the plain secret once | `system:integration:manage` | 201 | 401, 403, 404, 409, 422 | implemented |
 | POST | `/api/app/integration-clients/:code/sso/secrets/:prefix/revoke` | Revoke an SSO secret at once | `system:integration:manage` | 200 | 401, 403, 404 | implemented |
+| GET | `/api/app/integration-clients/:code/sso/catalog` | The app permission catalog: every key with `description`, `group`, `level`, `depends_on`, `retired_at`, plus `catalog_version` and `catalog_updated_at` (consumer: part "Katalog izin aplikasi", "Unduh katalog") | `system:integration:read` | 200 | 401, 403, 404 | implemented |
+| POST | `/api/app/integration-clients/:code/sso/catalog/preview` | Validate a manifest (BR24, BR25) and return the diff against the stored catalog: lists `added`, `retired` (held by a Jabatan), `removed` (held by none, BR26), `revived`, `changed` (old and new values), `unchanged` flag, and the `catalog_version` it compared with. Writes nothing (consumer: Upload katalog izin dialog, step 2) | `system:integration:manage` | 200 | 401, 403, 404, 413, 422 | implemented |
+| PUT | `/api/app/integration-clients/:code/sso/catalog` | Apply a manifest: body = the manifest and the `catalog_version` from the preview. Replaces the catalog in one transaction under `RBAC_GRANT` (BR24, BR26, BR28); returns the counts and the new `catalog_version`. An equal manifest returns `unchanged: true` and writes nothing | `system:integration:manage` | 200 | 401, 403, 404, 409, 413, 422 | implemented |
+
+Change 2026-11-20 to `PUT /:code/sso`: the request has no `sso_access_permission` field. When
+SSO turns on for a client without an access key, the server sets `sso:<code>:access` (BR6). A
+code equal to the first segment of a static ERP key gets 422 on `sso_enabled` (BR23). The
+response keeps `sso_access_permission`.
+
+## Manifest file (change 2026-11-20)
+
+The satellite app produces the file from its own registry (A-4). Shape (the Zod schema in
+`packages/shared/src/integration/client/` is the source after the contract lock):
+
+```json
+{
+  "format": 1,
+  "app": "ecommerce",
+  "permissions": [
+    { "key": "ecommerce:order:read", "description": "Lihat order", "group": "Order", "level": "view", "depends_on": [] },
+    { "key": "ecommerce:order:refund", "description": "Refund order", "group": "Order", "level": "full", "depends_on": ["ecommerce:order:read"] }
+  ]
+}
+```
+
+Checks (BR24, BR25; one failure refuses the whole file): `format` is `1`; `app` equals the
+client code; at most 200 permissions; each `key` has the client's prefix, is at most 100
+characters, matches `^<app>(:[a-z0-9_-]+)+$`, is not the access key, and appears once;
+`description` 1–100 and `group` 1–50 characters (A-2); `level` is `view`, `manage`, or `full`;
+`depends_on` holds at most 20 keys of the same file, without the key itself, and the graph has no
+cycle. Access key parsers (`packages/shared/src/rbac/satellite.ts`) accept the full client
+code format, underscore included (BR6, review r1 F2). The catalog routes have a body limit of 512 KiB (413 above it). "Unduh katalog" writes
+the same shape from the active keys.
+
+## RBAC permission list (extended, change 2026-11-20)
+
+| Method | Path | Change | Permission | Status |
+|---|---|---|---|---|
+| GET | `/api/app/rbac/permissions` | Hard caps (S22, CODE review be r1): at most 100 clients with an access key and 20000 catalog rows, in a fixed order; a cap that is reached writes one warn log. Additive: every item gets `level` and `depends_on`; static keys keep `module` and `group`. New items: for each integration client with an access key, its access key (`level: view`) and its catalog keys, each with `app` (`code`, `name`) and `retired` (`true` for a retired key). The `drp:*` and `sso:drp:access` items now come from data with the same strings (BR30) | `requireAnyPerm(RBAC_READ_KEYS)` (existing) | implemented |
+| PUT | `/api/app/rbac/roles/:id/permissions` | Validation (BR29), read inside the save transaction after `RBAC_GRANT`: a key is valid when it is a static ERP key, an access key of a client, an active catalog key, or a retired catalog key that the Jabatan already holds. Others: 422 `VALIDATION_ERROR`. The delegation rule (#111 BR5) applies to catalog keys as to static keys. BR21 counts any key with the prefix of a client access key, and every access key | `system:role:manage` (existing) | implemented |
 
 ## Authorize request parameters
 
@@ -58,8 +98,9 @@ unchanged. Required: `client_id`, `redirect_uri`, `response_type=code`, `scope` 
 
 Protocol: `iss`, `sub` (account id), `aud` (client `code`), `exp` (5 min), `iat`, `nonce`, `sid`.
 Profile (BR15): `email`, `name`, `erp_is_system`, `erp_division` (slug), `erp_position` (slug).
-Satellite permissions (BR18, implemented): `app_permissions`, an array of the account's Jabatan keys
-that are registry keys with the audience's prefix (a stored key outside the registry is left out). The prefix is `<app>:` from the client's access key
+Satellite permissions (BR18, implemented; source changed 2026-11-20): `app_permissions`, an
+array of the account's Jabatan keys that are active catalog keys of the audience client (a
+retired key or a key outside the catalog is left out). The prefix is `<app>:` from the client's access key
 `sso:<app>:access` (DRP: `drp:`). An `is_system` account gets its Jabatan keys too, often `[]`;
 the satellite applies `erp_is_system` itself.
 Signed with `ES256`; the header names the `kid`.
@@ -84,7 +125,11 @@ ERP posts `logout_token` (form field, RFC: OIDC Back-Channel Logout 1.0 §2.5) t
 | 401 (token) | `invalid_client` | Unknown client, SSO off, client suspended, or wrong or revoked secret (BR9, BR16) | implemented |
 | 400 (token) | `unsupported_grant_type` | Any grant other than `authorization_code` | implemented |
 | 409 | `CONFLICT` | A third active SSO secret | implemented |
-| 422 | `VALIDATION_ERROR` | SSO settings: SSO on without an access key, a key not in the registry module `sso`, a non-HTTPS URI outside development, or more than 5 redirect URIs (AC9b) | implemented |
+| 422 | `VALIDATION_ERROR` | SSO settings: a non-HTTPS URI outside development, or more than 5 redirect URIs (AC9b); since 2026-11-20 also a client code that equals a static ERP key prefix (BR23, AC37) | implemented |
+| 422 | `VALIDATION_ERROR` | Catalog preview or apply: a manifest check fails; `details` lists each key and its reason (BR24, BR25; AC39, AC40, AC42); or the stored catalog would exceed 1000 rows, and `details` lists the retired keys that Jabatan still hold (BR25, AC56) | implemented |
+| 409 | `CONFLICT` | Catalog apply: `catalog_version` differs from the stored one (another upload ran after the preview) (BR28, AC48) | implemented |
+| 413 | `PAYLOAD_TOO_LARGE` | Catalog preview or apply: body over 512 KiB (AB16) | implemented |
+| 404 | `NOT_FOUND` | Catalog routes: unknown client, or a client without an access key (A-1) | implemented |
 
 ## Contract changes
 
@@ -93,4 +138,5 @@ ERP posts `logout_token` (form field, RFC: OIDC Back-Channel Logout 1.0 §2.5) t
 | 2026-11-16 | Integration client detail response: add SSO settings and SSO secrets | no (additive) | implemented |
 | 2026-11-16 | New `@erp/shared` module `sso`: authorize request and response, app list item | no (new) | implemented |
 | 2026-11-17 | ID token: add `app_permissions` (BR18); discovery: add `end_session_endpoint` and `app_permissions` to `claims_supported`; new `GET /api/oidc/logout` (BR20); registry: new module `drp` with 4 keys | no (additive) | `docs/plans/2026-11-17-sso-satellite-permissions.md` |
+| 2026-11-20 | `PUT /:code/sso` request: remove `sso_access_permission` (the server sets it). Breaking for the request; the only caller is ERP web, changed in the same release. New catalog routes. `GET /rbac/permissions`: additive fields and items. The static registry loses `sso:drp:access` and `drp:*`; the strings stay in data, so the ID token claim keeps its values | request field removal only (single in-repo consumer) | `docs/plans/2026-11-20-sso-multi-app.md` |
 | 2026-11-16 | Access token claims: add `fid` (ERP session family) for the `sid` binding (D3) | no (server-internal claim) | implemented |

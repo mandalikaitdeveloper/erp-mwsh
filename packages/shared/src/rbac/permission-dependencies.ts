@@ -163,15 +163,6 @@ export const PERMISSION_PREREQUISITES = {
   "qc:handover:cancel": ["qc:handover:read"],
   "qc:handover:reverse": ["qc:handover:read"],
   "qc:handover:print": ["qc:handover:read"],
-  "sso:drp:access": [],
-  "drp:activity-log:read": [],
-  "drp:activity-log:clean": ["drp:activity-log:read"],
-  "drp:integration:read": [],
-  "drp:integration:manage": ["drp:integration:read"],
-  "drp:finished-goods:read": [],
-  "drp:warehouse:read": [],
-  "drp:outlet:read": [],
-  "drp:fg-grouping:read": [],
   "user:read": [],
   "user:create": ["user:read"],
   "user:update": ["user:read"],
@@ -203,11 +194,16 @@ export function isPrerequisiteMet(prerequisite: string, held: Iterable<string>):
  * Direct prerequisites of `key` that `held` does not meet. README BR14 (revised 2026-11-21): for the
  * four Warehouse master keys only `warehouse:read` itself meets `warehouse:read` (BR17); a scoped
  * Warehouse key still meets it for `warehouse:stock:read` and the keys of other modules.
+ * `prerequisitesOf` lets the editor pass the prerequisites of the API list (SSO BR29); the default is the static map.
  */
-export function missingPrerequisites(key: string, held: Iterable<string>): string[] {
+export function missingPrerequisites(
+  key: string,
+  held: Iterable<string>,
+  prerequisitesOf: (key: string) => readonly string[] = permissionPrerequisites,
+): string[] {
   const heldKeys = [...held];
   const exactOnly = WAREHOUSE_MASTER_KEYS.includes(key);
-  return permissionPrerequisites(key).filter((needed) =>
+  return prerequisitesOf(key).filter((needed) =>
     exactOnly ? !heldKeys.includes(needed) : !isPrerequisiteMet(needed, heldKeys),
   );
 }

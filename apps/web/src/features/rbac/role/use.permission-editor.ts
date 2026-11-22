@@ -10,6 +10,7 @@ import { useFormRole } from "./use.role";
 import {
     applyScopeLevel,
     applyWarehouseAccessWithDependents,
+    buildPermissionMeta,
     clearWithDependents,
     normalizeWarehouseAccess,
     permissionDiff,
@@ -17,6 +18,7 @@ import {
     selectWithPrerequisites,
     togglePermissionScope,
     withPrerequisites,
+    withoutNewRetired,
     type ScopeLevel,
 } from "./permission-selection";
 
@@ -92,6 +94,8 @@ export function usePermissionEditor({
         }
     }, [catalog.data, detail.data, open, sessionKey]);
 
+    // Level, prerequisites, and retired state come from the API items, static and catalog keys alike (BR29).
+    const meta = useMemo(() => buildPermissionMeta(catalog.data ?? []), [catalog.data]);
     const diff = useMemo(() => permissionDiff(initial, selected), [initial, selected]);
     // QA Q8: the delegation rule checks only added keys, so a saved key the actor cannot grant does not block.
     const undelegableAdded = useMemo(() => diff.added.filter((key) => !delegable(key)), [diff.added, delegable]);
@@ -107,7 +111,7 @@ export function usePermissionEditor({
         const slugs = merged.scope === "specific" ? merged.slugs : [];
         const level = merged.scope === "specific" && merged.level === "master" ? "stock" : merged.level;
         const next: WarehouseAccessChoice = { scope: merged.scope, level, slugs };
-        const result = applyWarehouseAccessWithDependents(selected, next);
+        const result = applyWarehouseAccessWithDependents(selected, next, meta);
         // BR4: the same confirm as `toggleKey` when the change removes a key that another selected key needs.
         if (result.key !== undefined) {
             setPendingClear({ key: result.key, dependents: result.dependents });
@@ -120,42 +124,42 @@ export function usePermissionEditor({
     }, [selected, warehouseChoice]);
     // Bulk changes add prerequisites too (BR3, code review §B r1 F1).
     const toggleScope = useCallback((keys: readonly string[]) => {
-        const result = withPrerequisites(selected, togglePermissionScope(selected, keys));
-        setSelected(result.selected);
+        const result = withPrerequisites(selected, togglePermissionScope(selected, keys), meta);
+        setSelected(withoutNewRetired(selected, result.selected, meta));
         setAutoAdded(result.added);
-    }, [selected]);
+    }, [meta, selected]);
     const setScopeLevel = useCallback((scopeKeys: readonly string[], level: ScopeLevel) => {
-        const result = withPrerequisites(selected, applyScopeLevel(selected, scopeKeys, level));
-        setSelected(result.selected);
+        const result = withPrerequisites(selected, applyScopeLevel(selected, scopeKeys, level, meta), meta);
+        setSelected(withoutNewRetired(selected, result.selected, meta));
         setAutoAdded(result.added);
-    }, [selected]);
+    }, [meta, selected]);
     const toggleKey = useCallback((key: string) => {
         if (!selected.has(key)) {
-            const result = selectWithPrerequisites(selected, key);
-            setSelected(result.selected);
+            const result = selectWithPrerequisites(selected, key, meta);
+            setSelected(withoutNewRetired(selected, result.selected, meta));
             setAutoAdded(result.added);
             return;
         }
-        const result = clearWithDependents(selected, key);
+        const result = clearWithDependents(selected, key, meta);
         if (result.dependents.length > 0) {
             setPendingClear({ key, dependents: result.dependents });
             return;
         }
         setSelected(result.selected);
         setAutoAdded([]);
-    }, [selected]);
+    }, [meta, selected]);
     const confirmClear = useCallback(() => {
         if (!pendingClear) return;
         if (pendingWarehouse) {
-            setSelected((current) => applyWarehouseAccessWithDependents(current, pendingWarehouse).selected);
+            setSelected((current) => applyWarehouseAccessWithDependents(current, pendingWarehouse, meta).selected);
             setWarehouseDraft({ scope: pendingWarehouse.scope, level: pendingWarehouse.level });
             setPendingWarehouse(null);
         } else {
-            setSelected((current) => clearWithDependents(current, pendingClear.key).selected);
+            setSelected((current) => clearWithDependents(current, pendingClear.key, meta).selected);
         }
         setPendingClear(null);
         setAutoAdded([]);
-    }, [pendingClear, pendingWarehouse]);
+    }, [meta, pendingClear, pendingWarehouse]);
     const cancelClear = useCallback(() => {
         setPendingClear(null);
         setPendingWarehouse(null);
@@ -187,7 +191,9 @@ export function usePermissionEditor({
                 setError({ message: "Jabatan sistem memakai akses penuh otomatis dan tidak bisa disalin." });
                 return;
             }
-            const normalized = normalizeWarehouseAccess(replacePermissionSelection(initial, source.permissions).selected);
+            // BR29: a retired key the source holds and the target lacks must not be added.
+            const copied = replacePermissionSelection(initial, source.permissions);
+            const normalized = normalizeWarehouseAccess(withoutNewRetired(initial, copied.selected, meta));
             setSelected(normalized.selected);
             setWarehouseAdjusted(normalized.removed);
             setWarehouseDraft(NO_WAREHOUSE_DRAFT);
@@ -197,7 +203,7 @@ export function usePermissionEditor({
         } finally {
             setIsCopying(false);
         }
-    }, [initial, qc, role, setError]);
+    }, [initial, meta, qc, role, setError]);
 
     return {
         catalog: catalog.data ?? [],

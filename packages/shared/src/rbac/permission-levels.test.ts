@@ -52,58 +52,10 @@ describe("warehouse:stock:read level", () => {
     });
 });
 
-describe("sso:drp:access level", () => {
-    test("is view by an override with a reason, though the default by its last segment is full", () => {
-        expect(defaultPermissionLevel("sso:drp:access")).toBe("full");
-        expect(permissionLevel("sso:drp:access")).toBe("view");
-        expect(PERMISSION_LEVEL_OVERRIDES["sso:drp:access"]?.level).toBe("view");
-        expect(PERMISSION_LEVEL_OVERRIDES["sso:drp:access"]?.reason.trim().length).toBeGreaterThan(10);
-    });
-});
-
-describe("drp satellite key levels (AC36)", () => {
-    test("read keys are view and clean and manage keys are full, all by default rule", () => {
-        expect(permissionLevel("drp:activity-log:read")).toBe("view");
-        expect(permissionLevel("drp:integration:read")).toBe("view");
-        expect(permissionLevel("drp:activity-log:clean")).toBe("full");
-        expect(permissionLevel("drp:integration:manage")).toBe("full");
-        expect(PERMISSION_LEVELS["drp:activity-log:read"]).toBe("view");
-        expect(PERMISSION_LEVELS["drp:integration:manage"]).toBe("full");
-    });
-});
-
-describe("drp finished goods read level (T21)", () => {
-    test("is view by the default rule, with no override", () => {
-        expect(permissionLevel("drp:finished-goods:read")).toBe("view");
-        expect(defaultPermissionLevel("drp:finished-goods:read")).toBe("view");
-        expect(PERMISSION_LEVELS["drp:finished-goods:read"]).toBe("view");
-        expect(PERMISSION_LEVEL_OVERRIDES["drp:finished-goods:read"]).toBeUndefined();
-    });
-});
-
-describe("drp warehouse read level", () => {
-    test("is view by the default rule, with no override", () => {
-        expect(permissionLevel("drp:warehouse:read")).toBe("view");
-        expect(defaultPermissionLevel("drp:warehouse:read")).toBe("view");
-        expect(PERMISSION_LEVELS["drp:warehouse:read"]).toBe("view");
-        expect(PERMISSION_LEVEL_OVERRIDES["drp:warehouse:read"]).toBeUndefined();
-    });
-});
-
-describe("drp outlet read level", () => {
-    test("is view by the default rule, with no override", () => {
-        expect(permissionLevel("drp:outlet:read")).toBe("view");
-        expect(defaultPermissionLevel("drp:outlet:read")).toBe("view");
-        expect(PERMISSION_LEVELS["drp:outlet:read"]).toBe("view");
-        expect(PERMISSION_LEVEL_OVERRIDES["drp:outlet:read"]).toBeUndefined();
-    });
-});
-
-describe("drp FG grouping read level", () => {
-    test("is view by the default rule, with no override", () => {
-        expect(permissionLevel("drp:fg-grouping:read")).toBe("view");
-        expect(defaultPermissionLevel("drp:fg-grouping:read")).toBe("view");
-        expect(PERMISSION_LEVELS["drp:fg-grouping:read"]).toBe("view");
-        expect(PERMISSION_LEVEL_OVERRIDES["drp:fg-grouping:read"]).toBeUndefined();
+// AC51: the levels of the DRP keys now live in the app catalog, not in the static tables.
+describe("no satellite key in the static level tables (AC51)", () => {
+    test("the level map and the override map name no sso: or drp: key", () => {
+        const names = [...Object.keys(PERMISSION_LEVELS), ...Object.keys(PERMISSION_LEVEL_OVERRIDES)];
+        expect(names.filter((key) => key.startsWith("sso:") || key.startsWith("drp:"))).toEqual([]);
     });
 });

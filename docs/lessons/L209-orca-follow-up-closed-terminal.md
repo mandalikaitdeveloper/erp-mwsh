@@ -1,4 +1,4 @@
-# L204 — Check a follow-up send receipt
+# L209 — Check a follow-up send receipt
 
 Date: 2026-11-21 · Area: tooling · Source: execution · Status: active
 Keywords: orca, send, follow-up, agent_not_in_foreground, reopened, retry-of, worker-release, fresh session

@@ -269,7 +269,8 @@ describe("listApps (AC16)", () => {
         await prisma.integrationClient.createMany({
             data: Array.from({ length: 105 }, (_, index) => ({
                 code: `it_ssosvc_m${String(index).padStart(3, "0")}`, name: `Many ${index}`, scopes: [], created_by: "fixture@test.local",
-                sso_enabled: true, sso_access_permission: ACCESS_KEY, sso_redirect_uris: [REDIRECT], sso_launch_url: `https://m${index}.example.test/`,
+                // One access key per client: the key is unique (BR6, A-8).
+                sso_enabled: true, sso_access_permission: `sso:it_ssosvc_m${String(index).padStart(3, "0")}:access`, sso_redirect_uris: [REDIRECT], sso_launch_url: `https://m${index}.example.test/`,
             })),
         });
 
