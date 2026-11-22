@@ -192,6 +192,29 @@ Ownership of the rework: `contract` writes only the T25 files. `be` writes
 `apps/web/src/test/purchase/tracking/`, and `apps/web/src/test/qc/`. `docs` and `qa` as before.
 No path has two tracks.
 
+## Debt close-out 2026-11-22 (user instruction: no development debt on this branch)
+
+The user asked for a clean branch after the O7 baseline, and added two items outside the module
+(R007 warning, the slow discontinue test). Each code task gets a delta CODE review round.
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T38 | contract | ARC | migration | `apps/api/prisma/migrations/20261122140000_qc_arrival_sj_document/migration.sql` (unreleased: edit in place), `apps/api/src/test/migration/qc-arrival-sj-document.migration.test.ts` | `backend-database`, `backend-testing` | D01, D13 | RED first: a migration test proves that an insert of an arrival with `sj_document_required = false` queues no trigger event (an `ALTER TABLE "qc_incomings"` in the same transaction succeeds). `bun run --cwd apps/api test:migration` green, also `purchase-receipt-flow.test.ts` | – |
+| T39 | contract | ARC | shared contract | `packages/shared/src/qc/incoming/incoming.schema.ts` and its test (rename `QC_INCOMING_CREATE_MAX_FILES`, `QC_INCOMING_CREATE_MAX_PACKING_LIST_FILES`, `QC_INCOMING_CREATE_MAX_TOTAL_BYTES` to `QC_ARRIVAL_MAX_*`); every importer in `apps/api` and `apps/web`; rename `apps/web/src/features/qc/incoming/components/incoming-create-files.tsx` to `arrival-files.tsx` with its importers | `backend-endpoint`, `frontend-ui` | H01, FA05, G-naming | `bun run --cwd packages/shared gate`; API and web type checks; `test:ui src/test/purchase/tracking`; no old name left (`rg`) | T38 |
+| T40 | be | BE | endpoint | `apps/api/src/modules/application/purchase/tracking/tracking.controller.ts`, `tracking.service.ts`, tests in `apps/api/src/test/purchase/tracking/` | `backend-endpoint`, `backend-auth`, `backend-jobs`, `backend-testing` | S01, S11, S22, J03, T08 | RED first: RW-SF2 (a caller without the PO category receive key gets 403 before the body is parsed) and RW-SF3 (parallel identical requests store one set of objects). `bun run --cwd apps/api test src/test/purchase/tracking` | T39 |
+| T41 | be-forecast | BE | service | `apps/api/src/modules/application/forecast/settings/settings.service.ts` (`updateForecastHorizon`), its test | `backend-endpoint`, `backend-testing` | R007, E-rules | RED first where a behavior changes. `bun run --cwd apps/api check:conventions`: 0 error, 0 warn | – |
+| T42 | be-forecast | BE | service (bug) | `apps/api/src/modules/application/forecast/discontinue/` (the material report count), `apps/api/src/test/forecast/discontinue/material-report.service.test.ts` | `bug-fix`, `backend-database`, `backend-testing` | D08, D10, T05, T09 | Root cause first. `bun run --cwd apps/api test src/test/forecast/discontinue` green inside the present 180 s limit, with the 50,000-row case unchanged | – |
+
+Notes:
+- N14 (T38): present state: the constraint triggers `qc_arrival_sj_document_incoming` and
+  `qc_arrival_sj_document_attachment` queue a deferred event for every row. Symptom: the receipt flow
+  migration test of `main` fails with `cannot ALTER TABLE "qc_incomings" because it has pending
+  trigger events` (2 tests). Change: a `WHEN` clause, so only rows that can break the invariant
+  queue an event.
+- N15 (T42): the stuck statement is the `COUNT(*)` over `raw_materials` with nested relation
+  `EXISTS` filters; at 50,000 rows it ran 21 minutes in the O7 baseline. The test is not the cause.
+- T41 and T42 are outside the module scope. They get their own commits and a line in the PR body.
+
 ## Execution Context
 
 - Execution mode: `1` (Full execution; user, start bundle 2026-11-20)
@@ -281,5 +304,7 @@ No path has two tracks.
 | merge | be and fe tracks → branch | claude:fable (orchestrator) | dbc32ec73 → 56305359a | `git merge --no-ff` twice | 0 | no conflict |
 | merge | main `88e79861f` (PR #398) → branch | claude:fable (orchestrator) | 56305359a → 5be74b173 | `git merge --no-ff origin/main`; 2 conflicted files | committed | `docs/lessons/README.md`: branch lessons moved to L223–L235 (L118). `tracking-arrival-dialog.test.tsx`: both tests kept; the #397 test of `main` chooses a Surat Jalan file (BR1). `tracking.arrival.test.ts`: the two #397 service calls of `main` pass the file helper. API and web type checks 0 errors; `test src/test/purchase src/test/qc reset-database` 1310 pass (one run without `--timeout 60000` failed the 30 s lock test of `main`; green through the package script); web UI 886 pass, logic 1111 pass (purchase, qc); shared gate 1729 pass (`no lesson`: L118 and L151 state the rules) |
 | task | T34 records | claude:fable (orchestrator) | 5be74b173 → 8930bd418 and this commit | `postman:validate` | 0 | Module docs `implemented`; receipt-flow `api.md` and `ui.md` link lines; PRD row; Postman: arrival request as multipart, `POST /qc/incoming` request as on `main` |
+| review-CODE branch (rework) | 1 | codex:gpt-6-luna (high) | ce5e26265 | `codex exec -s read-only` | APPROVED, 1 low | `docs/reviews/2026-11-20-arrival-sj-document-rework-code-branch-r1.md`; F1 (api.md status cells) fixed in this commit (`no lesson`) |
+| verify | O7 baseline | claude:fable (orchestrator) | ce5e26265 | `check:bun`; API gate; shared gate; `apps/api test`; `test:migration`; `check-parity.ts --strict`; web gate; `test:ui`; `verify-greps.ts --include-ui`; `check:security`; `postman:validate`; `check-commit-msg.ts` | not green | Green: Bun pin, shared 1729, parity, web gate (3517 logic), UI 2444, greps, `security-quality: PASS (109 changed files, 2 security scope(s))`, Postman, commit subjects. API gate: arch N1 and AC28 timed out under load; rerun alone 33 pass (L069). API suite 6867 pass, 2 fail: the 50,000-row discontinue test (its `COUNT(*)` ran 21 min; cancelled with `pg_cancel_backend` on the contract test database) and one SSO delivery deadline test (passes alone, 114 pass). `test:migration` 309 pass, 2 fail, also alone: `purchase-receipt-flow.test.ts` → `cannot ALTER TABLE "qc_incomings" because it has pending trigger events` (the deferred trigger of this branch; T38, L236) |
 
 Lessons: L223, L224, L225, L226 (DESIGN review); L227, L228 (PLAN review); L229, L230, L231 (CODE fe); L232 (CODE branch). Rows without a lesson: CODE be r1 F1 (`no lesson`: T02 states the rule); CODE fe r3, be r2, branch r2 (no finding); the launch failures `agent_not_in_foreground` and `agent_readiness: timeout` (`no lesson`: machine state, a stale pyenv lock and host load, not a repo rule); the worker spec breaches (`git checkout`, a pipe, `sed -i`) are covered by L110. `lessons.ts check` ✅. Active lessons: 14 (below the fold threshold of 15).

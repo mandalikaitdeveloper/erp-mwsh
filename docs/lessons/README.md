@@ -263,3 +263,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L233 | 2026-11-22 | docs | State the lock of each check before a side effect. Without a lock, write the cleanup and its test. | precheck, lock, storage, race, revision, D12, D14, api.md, guarantee | active |
 | L234 | 2026-11-22 | process | When a rework removes tests, list each rule they proved. Name its new test in a task Verification. | rework, removed test, Verification, limits, BR9, L007, plan | active |
 | L235 | 2026-11-22 | backend | Quote each new AC text in the worker spec. Before review, match each AC label to its Given and Then. | AC label, test name, Given When Then, T01, coverage, worker report, AC16 | active |
+| L236 | 2026-11-22 | database | Give a deferred constraint trigger a WHEN clause. Rows that cannot break the invariant queue no event. | deferred constraint trigger, WHEN clause, pending trigger events, ALTER TABLE, 55006, migration test | active |
