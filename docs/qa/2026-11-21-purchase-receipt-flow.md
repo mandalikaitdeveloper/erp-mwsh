@@ -2,11 +2,12 @@
 
 Date: 2026-11-22 · Branch: `feature/purchase-order-tracking` · Plan: [2026-11-21-purchase-receipt-flow](../plans/2026-11-21-purchase-receipt-flow.md)
 Modules: [purchase/receipt-flow](../modules/purchase/receipt-flow/README.md)
-Head commit: `976d5a693` · Team mode: solo · QA holder: Mikael Aditya N (agent: Claude Code opus)
-Result: FAIL (live walkthrough Q3 high, Q4 medium open; fixes dispatched) · Sign-off: pending
+Head commit: `4c1076832` · Team mode: solo · QA holder: Mikael Aditya N (agent: Claude Code opus)
+Result: PENDING (user black box sign-off; solo only; every BB and WB row PASS, the live walkthrough findings fixed and retested) · Sign-off: pending
 
 ## Environment
 
+- Live walkthrough (2026-11-22): Orca browser on web `:3001` with `VITE_API_URL=http://localhost:3000` (L053) and the API `:3000` on `flamboyan_prf_rehearsal`; sessions developer (QC actions, Tandai Tiba) and staff-purchasing (REJECT follow-up, PO wizard). Screenshots: `.design-board/qa/receipt-flow/shots/01-…31-*.png` (local, gitignored).
 - API and web: the automated HTTP route tests (`app.request` on the real Hono app, real Postgres and Redis) and the web component tests. The browser walkthrough in the Orca browser did not run: ports 3000 and 3001 were held by the dev servers of another session (worktree `391`, flow §6.4: one worktree at a time can browse through the Vite proxy), and this session does not stop another session's processes.
 - Databases: `flamboyan_prf_contract_test` (O7 baseline, REDIS_DB 15), `flamboyan_prf_be_test` (be track, REDIS_DB 9). Migration rehearsal: `flamboyan_prf_rehearsal`, a copy of the 2026-11-21 E2E database (never production).
 - Accounts per role: test tokens per role from the route test fixtures (order-key holder, QC decider, reader without keys, act-as session); no password in this report.
@@ -14,7 +15,7 @@ Result: FAIL (live walkthrough Q3 high, Q4 medium open; fixes dispatched) · Sig
 
 ## Black box
 
-Each row names the HTTP-level or component test that runs the case from outside the service code. The user walks the same cases in the browser at the end stop (solo sign-off).
+Each row names the HTTP-level or component test that runs the case from outside the service code. The live column adds the Orca browser result of 2026-11-22 (screenshot names under `.design-board/qa/receipt-flow/shots/`): BB1 live PASS (02), BB2 (05), BB3 (04), BB4 PO detail Open 1.000 after receipt, BB5 Diterima 580 / Open 420, BB6 (31: 500 refused, room 450), BB7 follow-up waiting, BB8 Diterima 550 / Open 450 (17), BB11 wizard without Gudang Tujuan (18), BB12 QC picked Produksi and saved the draft (24; approval and receive not run live: one QC account, SoD), BB13 RM-only options for a non-tester lot (22), BB15 appended line Rp169 (19), BB19 after the fixes (28, 30), BB20 action hidden for the decider (14) and shown to staff. The user signs the black box at the end stop (solo).
 
 | ID | AC | Type | Steps | Expected | Actual | Result | Evidence |
 |---|---|---|---|---|---|---|---|
@@ -84,12 +85,16 @@ CODE review (another model family): Codex CLI `gpt-6-luna` high. Tracks: fe r2 A
 |---|---|---|---|---|---|
 | Q1 | low | baseline 1 | `forecast-group.service.test.ts` "25 groups of 500" hit a statement timeout under host load during the full gate | – | not a defect of this change (lesson L201); green alone and in baseline 2 |
 | Q2 | low | QA environment | the first browser walkthrough could not run (ports held by another session) | QA | closed: the live walkthrough ran on 2026-11-22 in the Orca browser (screenshots in `.design-board/qa/receipt-flow/shots/`) |
-| Q3 | high | live walkthrough | Shipment create and update still accept `arrived_on` (`tracking.service.ts:588`, `:700`; form field "Tanggal Tiba"): SJ-QA-02 (500) became "Tiba" with no QC incoming, past the arrival room (Open 450) and without a ship date; the row then offers no Tandai Tiba (BR1, BR2, BR5, BR9, BR13) | BE, FE | open: fix dispatch |
-| Q4 | medium | live walkthrough | AC20 on screen: the Tracking items table has no "Dalam QC" column and labels Open "Sisa Penerimaan"; the QC Incoming detail does not render `po_coverage` (the four quantities) | FE | open: fix dispatch |
-| Q5 | low | live walkthrough | The shipment row shows "Tiba" and "Lihat" but not the QC incoming code and link that ui.md names | FE | open: fix dispatch |
-| Q6 | low | live walkthrough | The tracking change history prints the raw key `qc_incoming_slug` | FE | open: fix dispatch |
-| Q7 | low | live walkthrough | The REJECT follow-up row does not show `decided_by` and `decided_at` (ui.md row data) | FE | open: fix dispatch |
-| Q8 | low | live walkthrough | ui.md names the route `/qc/handover/new`; the editor is the "Draft Penyerahan" dialog on `/qc/handover` | ARC | open: docs fix |
+| Q3 | high | live walkthrough | Shipment create and update still accept `arrived_on` (`tracking.service.ts:588`, `:700`; form field "Tanggal Tiba"): SJ-QA-02 (500) became "Tiba" with no QC incoming, past the arrival room (Open 450) and without a ship date; the row then offers no Tandai Tiba (BR1, BR2, BR5, BR9, BR13) | BE, FE | fixed `9ee0c7b56` (contract, API, tests), `bdb65f46e` (Postman), `1a87281bd` (web form); live retest: create or update with `arrived_on` answers 422, the form has no Tanggal Tiba |
+| Q4 | medium | live walkthrough | AC20 on screen: the Tracking items table has no "Dalam QC" column and labels Open "Sisa Penerimaan"; the QC Incoming detail does not render `po_coverage` (the four quantities) | FE | fixed `1a87281bd`; live retest: Tracking, PO detail, QC Incoming each show 600 / 0 / 550 / 450 (screenshots 28, 30) |
+| Q5 | low | live walkthrough | The shipment row shows "Tiba" and "Lihat" but not the QC incoming code and link that ui.md names; cause: the shipment reads returned `qc_incoming: null` | BE | fixed `445d06f40`; live retest: "Tiba · QCI-202611-00002" with its link |
+| Q6 | low | live walkthrough | The tracking change history prints the raw key `qc_incoming_slug` | FE | fixed `1a87281bd`; live retest: "Dokumen QC: — → QCI-202611-00002" |
+| Q7 | low | live walkthrough | The REJECT follow-up row does not show `decided_by` and `decided_at` (ui.md row data) | FE | fixed `1a87281bd`; live retest: "Diputuskan oleh staff-purchasing@… · 22 Nov 2026, 14.04 WIB" |
+| Q8 | low | live walkthrough | ui.md names the route `/qc/handover/new`; the editor is the "Draft Penyerahan" dialog on `/qc/handover` | ARC | fixed `6b30b35be` (ui.md names the dialog on `/qc/handover`) |
+
+| Q9 | low | live retest (AC6) | The arrival room error names the PO item slug: "Kuantitas item PO poi-a7936ffb-99d melebihi sisa yang dapat tiba (450)"; the refusal itself is correct | BE, FE | accepted risk; follow-up issue #397 |
+
+CODE review of the fixes: Codex `gpt-6-luna` high, branch round 3 APPROVED (`docs/reviews/2026-11-21-purchase-receipt-flow-code-branch-r3.md`). Full verify on `4c1076832`: api 6746 pass / 0 fail, migration 301 pass, shared 1665, web logic 3411, ui 2337, build, parity, security PASS (337 files).
 
 ## Sign-off
 
