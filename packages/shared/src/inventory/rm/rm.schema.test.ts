@@ -188,3 +188,19 @@ describe("RM supplier limits (rm-supplier-limit README BR1, BR4)", () => {
     expect(RequestRMSupplierRowsSchema.safeParse([]).success).toBe(true);
   });
 });
+
+describe("RM barcode formula guard (QA Q9)", () => {
+  test("RequestRMSchema refuses a barcode that starts with a formula character", () => {
+    for (const barcode of ["=QA-SO-FORMULA", "+1", "-A", "@x", "'=x"]) {
+      const parsed = RequestRMSchema.safeParse({ barcode, name: "Kain Katun", unit: "Meter" });
+      expect(parsed.success).toBe(false);
+      expect(parsed.error?.issues[0]?.path).toEqual(["barcode"]);
+    }
+  });
+
+  test("RequestRMSchema keeps a plain, empty, or null barcode", () => {
+    for (const barcode of ["RM-001", "", null, undefined]) {
+      expect(RequestRMSchema.safeParse({ barcode, name: "Kain Katun", unit: "Meter" }).success).toBe(true);
+    }
+  });
+});
