@@ -17,10 +17,21 @@ import type {
 type PostKind = "post" | "approve";
 type LockedOpname = Awaited<ReturnType<typeof lockOpname>>;
 
+// S14: the keys of an approve, a return, and a cancel are read from the database inside the transaction.
+// The token may be older than the Role: an Account that lost the key, or is no longer ACTIVE, is refused.
+async function currentAuthority(tx: OpnameClient, actor: OpnameActor): Promise<OpnameActor> {
+    const account = await tx.account.findUnique({
+        where: { id: actor.id },
+        select: { status: true, role: { select: { permissions: true, position: { select: { is_system: true } } } } },
+    });
+    if (!account || account.status !== "ACTIVE") throw new ForbiddenError("Akun tidak aktif");
+    return { ...actor, is_system: account.role.position.is_system, perms: account.role.permissions };
+}
+
 // BR18: the approver is any approve-key holder except the PJ account, a system position included (AB5).
-function assertApprover(actor: OpnameActor, opname: { pj_account_id: string }): void {
-    if (!hasKey(actor, OPNAME_APPROVE_KEY)) throw new ForbiddenError(`Permission required: ${OPNAME_APPROVE_KEY}`);
-    if (actor.id === opname.pj_account_id) throw new ForbiddenError("PJ tidak dapat menyetujui atau mengembalikan stock opname sendiri");
+function assertApprover(authority: OpnameActor, opname: { pj_account_id: string }): void {
+    if (!hasKey(authority, OPNAME_APPROVE_KEY)) throw new ForbiddenError(`Permission required: ${OPNAME_APPROVE_KEY}`);
+    if (authority.id === opname.pj_account_id) throw new ForbiddenError("PJ tidak dapat menyetujui atau mengembalikan stock opname sendiri");
 }
 
 const requestHashOf = (slug: string, kind: PostKind, actor: OpnameActor): string =>
@@ -78,7 +89,7 @@ async function postOpname(
                 return { id: opname.id, replayed: true };
             }
             if (kind === "post") assertPj(actor, opname);
-            else assertApprover(actor, opname);
+            else assertApprover(await currentAuthority(tx, actor), opname);
             const expected = kind === "post" ? "COUNTED" : "WAITING_APPROVAL";
             if (opname.status !== expected) {
                 throw statusConflict(kind === "post"
@@ -101,7 +112,7 @@ async function postOpname(
                 },
             });
             return { id: opname.id, replayed: false };
-        }, { maxWait: 10_000, timeout: 60_000 });
+        }, { maxWait: 10_000, timeout: 30_000 });
         return { ...(await loadDetail(prisma, outcome.id)), replayed: outcome.replayed };
     } catch (err) {
         // The same key on another opname hit the unique column: that is another payload.
@@ -120,10 +131,10 @@ export const approve = (slug: string, data: RequestApproveStockOpnameDTO, actor:
 export const returnToCounting = async (slug: string, data: RequestReturnStockOpnameDTO, actor: OpnameActor, scope: WarehouseScope): Promise<ResponseStockOpnameDTO> => {
     const id = await prisma.$transaction(async (tx) => {
         const opname = await lockOpname(tx, slug, scope);
-        assertApprover(actor, opname);
+        assertApprover(await currentAuthority(tx, actor), opname);
         if (opname.status !== "WAITING_APPROVAL") throw statusConflict("Kembalikan hanya untuk stock opname yang menunggu persetujuan");
         await tx.stockOpnameDecision.create({ data: { stock_opname_id: opname.id, type: "RETURN", round: opname.count_round, note: data.note, decided_by_id: actor.id } });
-        await tx.stockOpname.update({ where: { id: opname.id }, data: { status: "COUNTING", count_round: { increment: 1 }, finished_at: null } });
+        await tx.stockOpname.update({ where: { id: opname.id }, data: { status: "COUNTING", count_round: { increment: 1 } } });
         return opname.id;
     });
     return loadDetail(prisma, id);
@@ -133,10 +144,11 @@ export const returnToCounting = async (slug: string, data: RequestReturnStockOpn
 export const cancel = async (slug: string, data: RequestCancelStockOpnameDTO, actor: OpnameActor, scope: WarehouseScope): Promise<ResponseStockOpnameDTO> => {
     const id = await prisma.$transaction(async (tx) => {
         const opname = await lockOpname(tx, slug, scope);
+        const authority = await currentAuthority(tx, actor);
         if (opname.status === "PLANNED") {
-            if (!hasKey(actor, OPNAME_WRITE_KEY)) throw new ForbiddenError(`Permission required: ${OPNAME_WRITE_KEY}`);
+            if (!hasKey(authority, OPNAME_WRITE_KEY)) throw new ForbiddenError(`Permission required: ${OPNAME_WRITE_KEY}`);
         } else if (isActiveStatus(opname.status)) {
-            if (!actor.is_system && actor.id !== opname.pj_account_id && !hasKey(actor, OPNAME_APPROVE_KEY)) {
+            if (!authority.is_system && authority.id !== opname.pj_account_id && !hasKey(authority, OPNAME_APPROVE_KEY)) {
                 throw new ForbiddenError("Hanya PJ atau penyetuju yang dapat membatalkan stock opname yang berjalan");
             }
         } else {
