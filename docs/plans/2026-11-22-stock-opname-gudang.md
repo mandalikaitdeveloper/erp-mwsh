@@ -1,0 +1,145 @@
+# Plan: Warehouse stock opname
+
+Date: 2026-11-22 · Branch: `feature/stock-opname-gudang` (flow §2.0) · Tier: Full
+Modules: [warehouse/stock-opname](../modules/warehouse/stock-opname/README.md),
+[warehouse/access-scope](../modules/warehouse/access-scope/README.md) (detail page),
+`inventory/fg/stock` and `inventory/rm/stock` (import removal), `lib/stock-ledger.ts`, `rbac` (registry)
+
+## Change brief
+
+- Adds a stock opname document per `STANDARD` Warehouse: plan → "Mulai hitung" (freeze and
+  snapshot) → blind count on screen or by CSV → "Selesai hitung" (difference, %, accuracy,
+  tolerance) → posting by the PJ, or approval by another approve-key holder → posting through the
+  stock ledger. Rules: [README BR1–BR27, AC1–AC39](../modules/warehouse/stock-opname/README.md#business-rules).
+- Screens first: [ui.md](../modules/warehouse/stock-opname/ui.md); endpoints:
+  [api.md](../modules/warehouse/stock-opname/api.md); tables: [data.md](../modules/warehouse/stock-opname/data.md);
+  states, lock order, freeze guard, snapshot, posting: [flow.md](../modules/warehouse/stock-opname/flow.md).
+- Changes outside the module: freeze guard and `openStockPeriods` in `apps/api/src/lib/stock-ledger.ts`;
+  the monthly stock document number allocator moves to `apps/api/src/lib/`; four registry keys
+  with levels and prerequisites; the Warehouse tolerance column, detail field, and reserved slug;
+  the FG and RM stock CSV import leaves the API, the worker, the contract, and the web app (BR25).
+- Design review closed: [r1](../reviews/2026-11-22-stock-opname-design-r1.md),
+  [r2](../reviews/2026-11-22-stock-opname-design-r2.md) (APPROVED at `fa5e6f0c1`).
+- Non-goals: outlet opname, `QC_INCOMING` Warehouses, REJECT and HOLD counts, reversal of a
+  posted opname, the adjust with a Berita Acara (a later change, Q20), a cycle count.
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA (`docs/team.md` → Hand-offs). Solo mode:
+one developer holds every position; the orchestrator session runs the administrative rows.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | T1–T3 | Ready stop passed (2026-11-22); design answers recorded; `self-review SA` row | ARC (Mikael Aditya N) |
+| ARC | Mikael Aditya N | T4–T6, T22–T23 | Start bundle approved, `self-review ARC` row, contract SHA with the `packages/shared` gate green. Records: module docs `implemented`, PRD row, Postman, product vocabulary | BE, FE (Mikael Aditya N); after T22: QA |
+| BE | Mikael Aditya N | T7–T14 | `be` tasks in the ledger, affected tests and API type check green, security evidence file, CODE track review APPROVED, merged into the branch | ARC for records |
+| FE | Mikael Aditya N | T15–T21 | `fe` tasks in the ledger, affected tests and web type check green, security evidence file, CODE track review APPROVED, merged into the branch | ARC for records |
+| QA | Mikael Aditya N | T24–T27 | CODE branch review APPROVED, QA report PASS, no open high or medium finding, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in
+`branch-finish` §2 (flow §1 principle 8). It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/warehouse/stock-opname/README.md`, `ui.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded (`d0ca710bd`); design answers in Clarifications (`1d88ac9eb`) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR has an AC, every rejecting BR has a negative AC, every `ui.md` element names its data and endpoint | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off: commit `8b8972b3d`, next ARC (Mikael Aditya N). Solo: the orchestrator records it and goes on | T2 |
+| T4 | contract | ARC | migration, shared contract | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_stock_opname/migration.sql`, `packages/shared/src/warehouse/stock-opname/stock-opname.schema.ts`, `stock-opname.schema.test.ts`, `packages/shared/src/warehouse/warehouse.schema.ts` (`opname_tolerance_pct`, tolerance request), `packages/shared/src/enums.ts`, `packages/shared/src/rbac/permissions.ts`, `permission-levels.ts`, `permission-dependencies.ts`, `permissions.test.ts`, `permission-levels.test.ts`, `permission-dependencies.test.ts` | `backend-database`, `backend-module`, `backend-auth` | D01, D11, D12, H01, H07, S01, S10, BR4, BR6, BR12, BR24, BR26 | One commit (L111). Two phases (`orchestrator` O4, see N1): schema → `migrate dev --create-only` (or `migrate diff`, L085) by the orchestrator → SQL review (partial unique index, CHECKs, no unintended `DROP`). From `apps/api`: `env DATABASE_URL=<contract dev db> bunx prisma migrate deploy`; same with `migrate status`; `bunx prisma generate`; `env DATABASE_URL=<contract test db> bunx prisma migrate deploy`; `bun run test:migration`. Then `bun test packages/shared/src/warehouse/stock-opname packages/shared/src/rbac` (fails first: AC4, AC17, AB1, AB9, AC36); `bun run --cwd packages/shared gate`; `bun run check:parity` | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist, Consumer rule, every BR and AC mapped to a Verification (L007) | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA recorded in Execution Context; next BE and FE (Mikael Aditya N); fork SHA = contract SHA | T4, T5 |
+| T7 | be | BE | lib (ledger) | `apps/api/src/lib/stock-ledger.ts`, `apps/api/src/lib/stock-document-number.ts` (new), `apps/api/src/modules/application/inventory/fg/stock/reject/reject.service.ts`, `apps/api/src/test/lib/stock-ledger.opname-freeze.test.ts` (new), `apps/api/src/test/lib/stock-document-number.test.ts` (new) | `backend-database`, `backend-testing` | D09, D12, D13, D14, BR9, BR20, BR21, AB3 | `bun run --cwd apps/api test src/test/lib/stock-ledger.opname-freeze.test.ts src/test/lib/stock-document-number.test.ts` (fails first: frozen posting 409 with the opname number, own posting passes, outlet posting passes, `openStockPeriods` opens count and period rows at the ledger balance, empty list refused); then `bun run --cwd apps/api test src/test/inventory/stock-condition/stock-ledger.test.ts src/test/inventory/fg/stock/reject/` green (see N2) | T6 |
+| T8 | be | BE | service (plan, tolerance, Warehouse) | `apps/api/src/modules/application/warehouse/stock-opname/plan/` (`plan.{schema,service}.ts`), `.../stock-opname/tolerance/tolerance.{schema,service}.ts`, `.../stock-opname/stock-opname.shared.ts` (scope, PJ, status guards), `apps/api/src/modules/application/warehouse/warehouse.service.ts` (reserved slug, detail field), `apps/api/src/test/warehouse/stock-opname/plan.service.test.ts`, `tolerance.service.test.ts`, `apps/api/src/test/warehouse/warehouse.slug.test.ts` | `backend-module`, `backend-database`, `backend-auth`, `backend-testing` | A04, A05, D03, D10, S05, S09, S10, S11, BR1–BR5, BR24, AB4, AB9 | `bun run --cwd apps/api test src/test/warehouse/stock-opname/plan.service.test.ts src/test/warehouse/stock-opname/tolerance.service.test.ts src/test/warehouse/warehouse.slug.test.ts` (fails first: AC1, AC3, AC4, AC5, AC6, AC34, cross-scope 404, create idempotency replay, slug `stock-opname` skipped) | T7 |
+| T9 | be | BE | service (start, count, CSV, finish) | `apps/api/src/modules/application/warehouse/stock-opname/count/` (`count.{schema,service}.ts`, `count-csv.ts`), `apps/api/src/test/warehouse/stock-opname/count.service.test.ts`, `count.races.test.ts` | `backend-database`, `backend-testing`, `import-pipeline` | D09, D12–D14, S10, S18, J02, BR6–BR16, AB3, AB6, AB8 | `bun run --cwd apps/api test src/test/warehouse/stock-opname/count.service.test.ts src/test/warehouse/stock-opname/count.races.test.ts` (fails first: AC7, AC8 parallel start, AC9, AC11, AC12, AC14 blind null fields, AC15, AC16 preview, AC17, AC18, AC19–AC23, AC38, AC39, AB3 held-lock race, AB8 formula cells) | T8 |
+| T10 | be | BE | service (post, approve, return, cancel) | `apps/api/src/modules/application/warehouse/stock-opname/decision/` (`decision.{schema,service}.ts`), `apps/api/src/test/warehouse/stock-opname/decision.service.test.ts`, `decision.races.test.ts` | `backend-database`, `backend-testing` | D12–D14, S11, BR17–BR23, AB2, AB5 | `bun run --cwd apps/api test src/test/warehouse/stock-opname/decision.service.test.ts src/test/warehouse/stock-opname/decision.races.test.ts` (fails first: AC13, AC24, AC25, AC27–AC32, a posting with no difference ends `POSTED` with every month row open, AB2 parallel post moves balances once) | T9 |
+| T11 | be | BE | endpoint | `apps/api/src/modules/application/warehouse/stock-opname/**/*.{route,controller}.ts`, `stock-opname.route.ts`, `apps/api/src/modules/application/warehouse/warehouse.route.ts` (mount before `/:slug`), `apps/api/src/test/warehouse/stock-opname/stock-opname.routes.test.ts`, `apps/api/src/test/warehouse/warehouse.routes.test.ts` (detail field) | `backend-endpoint`, `backend-auth`, `backend-testing` | A01, A06, E01, S01, S02, S05, S11, T02, T03, BR7, BR18, BR27, AB1, AB4–AB7, AB9 | `bun run --cwd apps/api test src/test/warehouse/` (fails first: 401 and 403 per route, AC2, AC10, AC26, AC33, AC37 one activity log row per write and none on replay, AB1 strict body 422, AB6 no blind field in any response, response parsed with the `@erp/shared` schema); `bun run --cwd apps/api build` | T10 |
+| T12 | be | BE | removal | `apps/api/src/modules/application/inventory/fg/stock/import/`, `.../rm/stock/import/`, `.../fg/stock/stock.route.ts`, `.../rm/stock/stock.route.ts`, `apps/api/src/config/queue.ts`, `apps/api/src/worker.ts`, `packages/shared/src/inventory/fg/stock/import/`, `packages/shared/src/inventory/rm/stock/import/`, `apps/api/src/test/inventory/fg/stock/import/`, `apps/api/src/test/inventory/rm/stock/import/`, `apps/api/src/test/inventory/fg/stock/integration-managed.test.ts` (import cases), `apps/api/src/test/inventory/fg/stock/stock.routes.test.ts` (new 404 case) | `backend-endpoint`, `backend-jobs`, `backend-testing` | A08, H06, J01, BR25 | `bun run --cwd apps/api test src/test/inventory/fg/stock/ src/test/inventory/rm/stock/` (fails first: AC35 import paths answer 404); `rg -n -e "stock/import" -e "STOCK_IMPORT" -e "applyFGStockImport" apps/api/src packages/shared/src` finds nothing; `bun run --cwd packages/shared gate` (see N3) | T6 |
+| T13 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; `docs/reviews/2026-11-22-stock-opname-be-security.md`; ledger row `self-review BE`. No full gate here | T11, T12 |
+| T14 | be | BE | hand-off | – | none (hand-off) | – | `be` track settled, CODE track review APPROVED (O6), merged into `feature/stock-opname-gudang` (O7); next ARC for records | T13 |
+| T15 | fe | FE | api-client | `apps/web/src/features/warehouse/stock-opname/stock-opname.{service,queries}.ts`, `use.stock-opname.ts`, `stock-opname.schema.ts` (form-only `.extend()`), `apps/web/src/test/warehouse/stock-opname/stock-opname.service.test.ts`, `use.stock-opname.test.tsx` | `frontend-api-client`, `frontend-testing`, `import-pipeline` | FA02, FA03, FQ01–FQ07, FT02, FS10 | `bun run --cwd apps/web test:logic src/test/warehouse/stock-opname` (fails first: exact `apiFetch` call per endpoint, infinite item query, invalidation after each action, one `idempotency_key` per plan dialog open) | T6 |
+| T16 | fe | FE | route, form, ui (list, plan dialog) | `apps/web/src/app/(application)/warehouse/stock-opname/index.tsx`, `apps/web/src/features/warehouse/stock-opname/components/list/`, `components/plan-dialog/`, `apps/web/src/components/layout/sidebar.config.ts` (item "Stock Opname"), `apps/web/src/routeTree.gen.ts`, `apps/web/src/test/warehouse/stock-opname/list.test.tsx`, `plan-dialog.test.tsx` | `frontend-design`, `frontend-route`, `frontend-forms`, `frontend-ui`, `frontend-auth`, `frontend-testing` | FD04, FF01–FF06, FU01–FU08, DS-F04, DS-G02, DS-G06, DS-W01 | `bun run --cwd apps/web test:ui src/test/warehouse/stock-opname/list.test.tsx src/test/warehouse/stock-opname/plan-dialog.test.tsx` (fails first: URL state, + Buat plan hidden without write, 422 mapped to the PJ and period fields, AC3, AC4); `visual: /warehouse/stock-opname` | T15 |
+| T17 | fe | FE | route, form, ui (detail) | `apps/web/src/app/(application)/warehouse/stock-opname/$slug/index.tsx`, `apps/web/src/features/warehouse/stock-opname/components/detail/` (header actions, item table, count cells, upload dialog, note dialog, decisions), `apps/web/src/test/warehouse/stock-opname/detail.test.tsx`, `upload-dialog.test.tsx` | `frontend-design`, `frontend-route`, `frontend-forms`, `frontend-ui`, `frontend-auth`, `frontend-testing`, `import-pipeline` | FD04, FF01–FF06, FU01–FU08, DS-B01, DS-M01–M03, DS-O, DS-T02, BR10, BR17–BR19 | `bun run --cwd apps/web test:ui src/test/warehouse/stock-opname/detail.test.tsx src/test/warehouse/stock-opname/upload-dialog.test.tsx` (fails first: actions per status and actor, Approve hidden for the PJ, no system column in round 1, unsaved guard, "Selesai hitung" blocked with unsaved rows, preview then Terapkan); `visual: /warehouse/stock-opname/$slug` in each status | T16 |
+| T18 | fe | FE | ui, auth (Warehouse detail, RBAC editor) | `apps/web/src/features/warehouse/components/detail.tsx`, `apps/web/src/features/warehouse/stock-opname/components/tolerance-dialog.tsx`, `apps/web/src/features/rbac/permission/permission-scopes.ts` (scope `warehouse:opname:` before `warehouse:`, N4), `apps/web/src/test/warehouse/components/detail.test.tsx`, `apps/web/src/test/rbac/permission-scopes.test.ts`, `apps/web/src/test/rbac/permission-selection.test.ts` | `frontend-forms`, `frontend-ui`, `frontend-auth`, `frontend-testing` | FA01, FF01, FU08, BR24, BR26 | `bun run --cwd apps/web test:ui src/test/warehouse/components/detail.test.tsx` (fails first: tolerance line, "Ubah toleransi" hidden without the key, AC5, AC33, AC34); `bun run --cwd apps/web test:logic src/test/rbac/permission-scopes.test.ts src/test/rbac/permission-selection.test.ts` (fails first: opname keys in their own scope, Gudang panel save keeps them, AC36) | T15 |
+| T19 | fe | FE | removal | `apps/web/src/features/inventory/fg/stock/import/`, `apps/web/src/features/inventory/rm/stock/import/`, `apps/web/src/app/(application)/inventory/fg/stock/import/`, `apps/web/src/app/(application)/inventory/rm/stock/import/`, `apps/web/src/test/inventory/fg/stock/import/`, `apps/web/src/test/inventory/rm/stock/import/`, `apps/web/src/components/layout/sidebar.config.ts` (import links), `apps/web/src/routeTree.gen.ts` | `frontend-route`, `frontend-testing` | FA03, BR25 | after the route tree regenerates, `rg -n -e "stock/import" -e "StockImport" apps/web/src` finds nothing; `bun run --cwd apps/web typecheck`; `visual: sidebar without import links` (AC35) | T16 |
+| T20 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and `bun run --cwd apps/web typecheck` green; `bun run check:parity` (warnings only before the merge); `docs/reviews/2026-11-22-stock-opname-fe-security.md`; ledger row `self-review FE` | T17, T18, T19 |
+| T21 | fe | FE | hand-off | – | none (hand-off) | – | `fe` track settled, CODE track review APPROVED (O6), merged into `feature/stock-opname-gudang` (O7); `bun scripts/check-parity.ts --strict` after the merge (L135); next ARC for records | T20 |
+| T22 | docs | ARC | docs | `docs/modules/warehouse/stock-opname/`, `docs/modules/warehouse/access-scope/ui.md` (tolerance line), `docs/modules/README.md`, `docs/prd/README.md`, `docs/product-context.md` (terms: stock opname (SO), PJ SO, plan SO, toleransi SO, freeze), `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (stock-opname folder; import items removed) | `module-documentation` | – | Links resolve; statuses `implemented`; `bun run --cwd apps/api postman:validate`; committed before the CODE branch review | T14, T21 |
+| T23 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA (Mikael Aditya N) | T22 |
+| T24 | qa | QA | black box | `docs/qa/2026-11-22-warehouse-stock-opname.md` → Black box | `frontend-testing`, `backend-testing` | – | One BB case per AC1–AC39 and AB1–AB9, with negative, boundary, and permission cases; every row PASS (`docs/qa/README.md`) | T23 |
+| T25 | qa | QA | white box | same file → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR27 with `path:line` and its test; both security evidence files PASS; CODE branch review APPROVED | T23 |
+| T26 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review round APPROVED | T24, T25 |
+| T27 | qa | QA | hand-off | same file → Sign-off | none (hand-off) | – | Sign-off by the user (solo), then `branch-finish`, end stop | T26 |
+
+T4 is the contract lock: one commit for the migration, the enums, the shared schemas, and the
+registry keys (L111).
+
+Notes (only decisions a skill template cannot show):
+
+- N1: The migration has two phases. The SQL adds by hand what Prisma cannot declare: the partial
+  unique index `stock_opnames (warehouse_id) WHERE status IN ('COUNTING','COUNTED','WAITING_APPROVAL')`,
+  the CHECKs of `data.md` → Models, and the tolerance CHECK on `warehouses`. `test:migration`
+  proves each one refuses a bad row.
+- N2: The freeze guard reads `stock_opnames` inside `postStockEntries` after the caller's Warehouse
+  share lock (`flow.md` → Freeze guard). Every existing caller keeps its tests green with no code
+  change. The guard query runs once per posting for the distinct Warehouse locations, not per entry (D09).
+- N3: The `be` track deletes the shared import schemas after the contract lock (`be` owns
+  `packages/shared` then, Ownership). The `fe` track does not import them after T19; no `fe`
+  pause is needed, because both tracks only delete. O7 checks the merged branch with
+  `check:parity --strict` and both type checks.
+- N4: `classifyPermission` takes the first matching scope
+  (`apps/web/src/features/rbac/permission/permission-scopes.ts:76-91`). The new scope "Stock
+  Opname" (prefix `warehouse:opname:`, generic level control) sits before the "Gudang" scope. The
+  Gudang matcher ignores the opname keys (`packages/shared/src/rbac/warehouse-access.ts:40-49`), so
+  its save keeps them; clearing `warehouse:read` asks to remove them as dependents (RBAC BR4).
+- N5: Never run a recursive delete under `apps/` or `packages/` (AGENTS.md coding guideline 8). The
+  removal tasks run `git rm` per file, one command per file.
+- N6: Lock order of each opname transaction: opname row `FOR UPDATE`, then the Warehouse
+  (`FOR NO KEY UPDATE` at start, `FOR SHARE` through `lockStockWarehouse` at posting), then item and
+  balance rows inside the ledger (`flow.md` → Lock order, L061).
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | Main executor | `feature/stock-opname-gudang` (feature worktree) | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `packages/shared/src/warehouse/`, `packages/shared/src/enums.ts`, `packages/shared/src/rbac/permissions.ts`, `permission-levels.ts`, `permission-dependencies.ts` and their tests (no route, flow §6.2) | `apps/web/`, `apps/api/src/` |
+| be | `be` executor | `feature/stock-opname-gudang-be` | `apps/api/src/modules/application/warehouse/`, `apps/api/src/lib/stock-ledger.ts`, `apps/api/src/lib/stock-document-number.ts`, `apps/api/src/modules/application/inventory/fg/stock/` (import, `stock.route.ts`, `reject/reject.service.ts`), `apps/api/src/modules/application/inventory/rm/stock/` (import, `stock.route.ts`), `apps/api/src/config/queue.ts`, `apps/api/src/worker.ts`, `apps/api/src/test/warehouse/`, `apps/api/src/test/lib/stock-ledger.opname-freeze.test.ts`, `apps/api/src/test/lib/stock-document-number.test.ts`, `apps/api/src/test/inventory/fg/stock/`, `apps/api/src/test/inventory/rm/stock/`; after the lock: `packages/shared/src/inventory/fg/stock/import/`, `packages/shared/src/inventory/rm/stock/import/`, any contract fix | `apps/web/` |
+| fe | `fe` executor | `feature/stock-opname-gudang-fe` | `apps/web/src/features/warehouse/`, `apps/web/src/app/(application)/warehouse/`, `apps/web/src/features/inventory/fg/stock/import/`, `apps/web/src/features/inventory/rm/stock/import/`, `apps/web/src/app/(application)/inventory/fg/stock/import/`, `apps/web/src/app/(application)/inventory/rm/stock/import/`, `apps/web/src/test/warehouse/`, `apps/web/src/test/inventory/fg/stock/import/`, `apps/web/src/test/inventory/rm/stock/import/`, `apps/web/src/test/rbac/permission-scopes.test.ts`, `apps/web/src/test/rbac/permission-selection.test.ts`; wiring (§6.3): `apps/web/src/routeTree.gen.ts`, `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/features/rbac/permission/permission-scopes.ts` | `apps/api/`, `packages/` |
+| docs | Orchestrator (ARC) | `feature/stock-opname-gudang`, after the tracks merge | `docs/modules/warehouse/`, `docs/modules/README.md`, `docs/prd/README.md`, `docs/product-context.md`, Postman collection, the plan's ledger | `apps/*/src/`, `packages/` |
+| qa | Orchestrator session as QA (solo) | `feature/stock-opname-gudang`, after the records commit | `docs/qa/2026-11-22-warehouse-stock-opname.md`, its review records in `docs/reviews/`, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca`
+- Orchestrator: `claude:opus` (this session, `claude-opus-5-5`)
+- Doc author: `claude:opus`
+- Doc reviewer: `codex:gpt-6-luna`, effort `high`
+- Main executor (contract; solo: also `be`): `claude:sonnet`
+- Parallel executors: `be = claude:sonnet (main executor); fe = agy:gemini-4-neon-high` (Orca agent `antigravity`; O3 smoke test `PENDING`; permission flag approval `PENDING`)
+- Code reviewer: `codex:gpt-6-luna`, effort `high`
+- Review cap: `5`
+- Finish: `push + draft PR + CI check`
+- GitHub tracking: `yes`
+- Team mode: `solo`
+- Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
+- QA report: `docs/qa/2026-11-22-warehouse-stock-opname.md` (black box AC1–AC39, AB1–AB9; white box BR1–BR27)
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+
+## GitHub
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: `PENDING`
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:opus | `d0ca710bd` → `8b8972b3d` | feature-discovery checklist, `module-documentation` checklist | pass | every BR1–BR27 has an AC; rejecting rules have negative ACs (AC1–AC4, AC6–AC10, AC16–AC18, AC25, AC26, AC31, AC33, AC35); every `ui.md` element names its data and endpoint |
+| review-DESIGN | r1 | codex:gpt-6-luna high | `1d88ac9eb` | `codex exec -s read-only` | REVISE, 2 medium | [r1](../reviews/2026-11-22-stock-opname-design-r1.md) |
+| review-DESIGN | r2 | codex:gpt-6-luna high | `fa5e6f0c1` | `codex exec -s read-only` | APPROVED, 0 open | [r2](../reviews/2026-11-22-stock-opname-design-r2.md) |
+| self-review ARC | – | claude:opus | `8b8972b3d` → plan commit | feature-plan checklist | pass | every task has Owner, REQUIRED SKILL, Rules, Verification; groups in hand-off order; no path in two tracks; §6.3 wiring files owned once (fe: routeTree, sidebar, permission-scopes); BR1–BR27 and AC1–AC39, AB1–AB9 mapped to T4, T7–T12, T15–T19 Verifications (L007); Consumer rule holds |
