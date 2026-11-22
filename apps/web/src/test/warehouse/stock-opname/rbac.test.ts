@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { createStore } from "jotai";
 import { requirePermission } from "@/features/auth/require-permission";
-import { currentUserAtom, type AuthUser } from "@/features/auth/auth.store";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import type { AuthUser } from "@/features/auth/auth.schema";
 import { filterSidebarGroups, isPathActive, SIDEBAR_GROUPS } from "@/components/layout/sidebar.config";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 

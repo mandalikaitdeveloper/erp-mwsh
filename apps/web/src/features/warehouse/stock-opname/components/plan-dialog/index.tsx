@@ -107,7 +107,7 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null }: Pro
     }, [standardWarehouses, opname]);
 
     const pjOptions = useMemo<Option[]>(() => {
-        const list = (pjOptionsQuery.data ?? []).map((p) => ({
+        const list: Option[] = (pjOptionsQuery.data ?? []).map((p) => ({
             value: p.id,
             label: p.name,
             description: p.email,

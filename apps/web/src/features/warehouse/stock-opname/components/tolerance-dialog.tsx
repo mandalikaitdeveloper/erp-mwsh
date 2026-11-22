@@ -103,9 +103,11 @@ export function StockOpnameToleranceDialog({
                         inputMode="decimal"
                         numberAsString
                         required
-                        description="Nilai 0–100 dengan maksimal 2 angka desimal."
                         error={form.formState.errors.opname_tolerance_pct}
                     />
+                    <p className="text-xs text-muted-foreground">
+                        Nilai 0–100 dengan maksimal 2 angka desimal.
+                    </p>
 
                     <p className="text-xs text-muted-foreground">
                         Plan yang sudah dibuat tetap memakai toleransi lamanya.

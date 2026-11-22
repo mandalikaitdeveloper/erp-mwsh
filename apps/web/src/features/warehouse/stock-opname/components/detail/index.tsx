@@ -76,11 +76,13 @@ export function StockOpnameDetail({ slug }: Props) {
     const actions = useActionStockOpname({ postOpen, approveOpen });
     const itemState = useStockOpnameItemTableState(slug);
 
-    const isStarted = opname !== undefined && opname.status !== "PLANNED";
+    const isStarted = opname !== undefined && opname.started_at !== null && opname.status !== "PLANNED";
     const isBlindRound =
         opname === undefined ||
         opname.status === "PLANNED" ||
-        (opname.status === "COUNTING" && opname.count_round === 1);
+        (opname.status === "COUNTING" && opname.count_round === 1) ||
+        (opname.status === "CANCELLED" && opname.finished_at === null) ||
+        (opname.summary.outside_count === null && opname.summary.accuracy_pct === null);
     const showResults = !isBlindRound;
 
     const effectiveItemParams = useMemo(

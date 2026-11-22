@@ -4,7 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider as JotaiProvider } from "jotai";
 import type { ReactNode } from "react";
-import { currentUserAtom, type AuthUser } from "@/features/auth/auth.store";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import type { AuthUser } from "@/features/auth/auth.schema";
 import type {
     ResponseStockOpnameDTO,
     ResponseStockOpnameItemDTO,
@@ -288,5 +289,23 @@ describe("StockOpnameDetail", () => {
         const startBtn = screen.getByRole("button", { name: "Mulai hitung" });
         expect((startBtn as HTMLButtonElement).disabled).toBe(true);
         expect(screen.getByText(/Bisa dimulai mulai/i)).toBeDefined();
+    });
+
+    it("keeps system_qty, difference, accuracy, and tolerance filter hidden for CANCELLED before first finish (BR10 extended, AC40)", () => {
+        hookMocks.opname = {
+            ...BASE_OPNAME,
+            status: "CANCELLED",
+            finished_at: null,
+            cancelled_at: new Date("2026-11-22T09:30:00Z"),
+            cancel_reason: "Salah jadwal",
+            summary: { item_count: 1, counted_count: 1, outside_count: null, accuracy_pct: null },
+        };
+        hookMocks.items = [BLIND_ITEM];
+        renderDetail("acc-pj");
+        expect(screen.queryByText("Saldo sistem")).toBeNull();
+        expect(screen.queryByText("Selisih")).toBeNull();
+        expect(screen.queryByText("Akurasi")).toBeNull();
+        expect(screen.queryByText("Di luar toleransi")).toBeNull();
+        expect(screen.queryByLabelText("Hanya di luar toleransi")).toBeNull();
     });
 });
