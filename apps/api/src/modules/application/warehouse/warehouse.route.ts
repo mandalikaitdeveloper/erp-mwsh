@@ -6,11 +6,15 @@ import {
     listHandler, detailHandler, createHandler, updateHandler,
     softDeleteHandler, restoreHandler, cleanHandler,
 } from "./warehouse.controller.js";
+import transferRoute from "./transfer/transfer.route.js";
 import type { RequestUser } from "../../../types/index.js";
 
 const warehouseRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 // Specific paths — MUST come before /:slug
+// The transfer route is a static path beside /:slug; the slug "transfer" is reserved (api.md).
+warehouseRoute.route("/transfer", transferRoute);
+
 warehouseRoute.delete("/clean",
     requirePerm("warehouse:delete"),
     cleanHandler,

@@ -1,0 +1,560 @@
+import { Prisma, type MovementEntityType, type StockTransferStatus, type WarehouseStockRole, type WarehouseType } from "@prisma/client";
+import type {
+    ResponseStockTransferDTO,
+    ResponseStockTransferEventDTO,
+    ResponseStockTransferItemDTO,
+    ResponseStockTransferReceiptDTO,
+    ResponseStockTransferResolutionDTO,
+    StockTransferActorDTO,
+    StockTransferStatusGroupEnumDTO,
+} from "../transfer.schema.js";
+import { BadRequestError, ConflictError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
+import { jakartaToday } from "../../../../../lib/outlet-safety-stock.js";
+import { hashRequest } from "../../../../../lib/idempotency.js";
+import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
+import { lockStockWarehouse, postStockEntries, type StockPostingEntry } from "../../../../../lib/stock-ledger.js";
+import type { RequestUser } from "../../../../../types/index.js";
+
+// Shared helpers of the warehouse transfer services. Helpers take the caller's transaction client;
+// only services import config/prisma. Lock order (flow.md → Lock order, L061, D14): policy advisory
+// lock, transfer row FOR UPDATE, Warehouses FOR SHARE in sorted id order, then the ledger order.
+
+export type TransferClient = Prisma.TransactionClient;
+export type TransferActor = Pick<RequestUser, "id" | "email" | "perms" | "is_system">;
+
+// ─── Errors (api.md → Error cases) ───────────────────────────────────────────
+export const transferNotFound = () => new NotFoundError("Transfer stok tidak ditemukan", "NOT_FOUND");
+export const transferInvalid = (message: string) => new BadRequestError(message, "STOCK_TRANSFER_INVALID");
+export const quantityInvalid = (message: string) => new BadRequestError(message, "STOCK_TRANSFER_QUANTITY_INVALID");
+export const stateInvalid = (message: string) => new ConflictError(message, "STOCK_TRANSFER_STATE_INVALID");
+export const actorInvalid = (message: string) => new ConflictError(message, "STOCK_TRANSFER_ACTOR_INVALID");
+export const pendingExists = () => new ConflictError("Pemeriksaan penerimaan sebelumnya masih menunggu persetujuan", "STOCK_TRANSFER_PENDING_EXISTS");
+export const staleVersion = () => new ConflictError("Versi dokumen sudah berubah, muat ulang data", "STALE_VERSION");
+export const idempotencyConflict = () => new ConflictError("Idempotency key sudah dipakai untuk payload lain", "IDEMPOTENCY_CONFLICT");
+export const reasonRequired = () => new ValidationError("Alasan wajib diisi");
+
+// ─── Dates ───────────────────────────────────────────────────────────────────
+/** The server business date (A12): the posting period is the first day of the Jakarta month. */
+export function serverPeriod(now = new Date()): { today: string; key: string; period: Date } {
+    const today = jakartaToday(now);
+    return { today, key: today.slice(0, 7).replace("-", ""), period: new Date(`${today.slice(0, 7)}-01T00:00:00.000Z`) };
+}
+
+// ─── Quantities ──────────────────────────────────────────────────────────────
+export const dec = (value: Prisma.Decimal.Value): Prisma.Decimal => new Prisma.Decimal(value);
+// "+ 0" turns a negative zero into 0 on the wire.
+export const toQty = (value: Prisma.Decimal.Value): number => Number(new Prisma.Decimal(value).toFixed(2)) + 0;
+
+// ─── Idempotency and history (S11, S14, S17) ─────────────────────────────────
+type Canonical = string | number | boolean | null | Canonical[] | { [key: string]: Canonical | undefined };
+
+const canonicalize = (value: Canonical | undefined): Canonical => {
+    if (value === undefined || value === null) return null;
+    if (Array.isArray(value)) return value.map(canonicalize);
+    if (typeof value === "object") {
+        return Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonicalize(value[key])]));
+    }
+    return value;
+};
+
+export type TransferIdempotency = { scope: string; key: string; hash: string };
+
+/** One scope per action and actor, so a key never crosses actions or actors (AC31, T08). */
+export const transferIdempotency = (
+    action: TransferAction,
+    actor: Pick<TransferActor, "id">,
+    key: string,
+    payload: { [key: string]: Canonical | undefined },
+): TransferIdempotency => ({
+    scope: `${action.toLowerCase()}:${actor.id}`,
+    key,
+    hash: hashRequest(canonicalize({ action, ...payload })),
+});
+
+export const TRANSFER_ACTIONS = [
+    "CREATE", "EDIT", "SUBMIT", "CANCEL", "PREPARE", "REQUEST_SEND", "APPROVE_SEND", "REJECT_SEND", "SEND",
+    "RECEIPT_SAVE", "RECEIPT_APPROVE", "RECEIPT_REJECT", "RESOLUTION_RECORD", "RETURN_CONFIRM",
+    "LOSS_APPROVE", "LOSS_REJECT", "RESOLUTION_CANCEL",
+] as const;
+export type TransferAction = (typeof TRANSFER_ACTIONS)[number];
+
+export type ResolvedActor = { id: string; email: string; name: string };
+
+const personName = (user: { first_name: string; last_name: string | null } | null | undefined, fallback: string): string =>
+    user ? [user.first_name, user.last_name].filter(Boolean).join(" ") || fallback : fallback;
+
+/** The actor with the display name that the history row keeps as a snapshot. One query. */
+export async function resolveActor(tx: TransferClient, actor: TransferActor): Promise<ResolvedActor> {
+    const user = await tx.user.findUnique({ where: { account_id: actor.id }, select: { first_name: true, last_name: true } });
+    return { id: actor.id, email: actor.email, name: personName(user, actor.email) };
+}
+
+/** Display names of accounts for a response, in one query. An account without a user row shows its email. */
+export async function loadActorNames(client: TransferClient | Prisma.DefaultPrismaClient, ids: readonly (string | null)[]): Promise<Map<string, string>> {
+    const unique = [...new Set(ids.filter((id): id is string => id !== null))];
+    if (unique.length === 0) return new Map();
+    const users = await client.user.findMany({ where: { account_id: { in: unique } }, select: { account_id: true, first_name: true, last_name: true } });
+    return new Map(users.map((user) => [user.account_id, personName(user, "")]));
+}
+
+export const mapActor = (id: string | null, email: string | null, names: Map<string, string>): StockTransferActorDTO | null =>
+    id === null || email === null ? null : { id, email, name: names.get(id) || email };
+
+export type TransferEventInput = {
+    transfer_id: string;
+    action: TransferAction;
+    status_before: StockTransferStatus | null;
+    status_after: StockTransferStatus | null;
+    reason?: string | null;
+    actor: ResolvedActor;
+    idempotency: TransferIdempotency;
+};
+
+/** Writes the immutable history and idempotency row of one write, in the transaction of its effect. */
+export async function writeEvent(tx: TransferClient, input: TransferEventInput): Promise<void> {
+    try {
+        await tx.stockTransferEvent.create({
+            data: {
+                transfer_id: input.transfer_id,
+                action: input.action,
+                status_before: input.status_before,
+                status_after: input.status_after,
+                reason: input.reason ?? null,
+                actor_id: input.actor.id,
+                actor_email: input.actor.email,
+                actor_name: input.actor.name,
+                idempotency_scope: input.idempotency.scope,
+                idempotency_key: input.idempotency.key,
+                request_hash: input.idempotency.hash,
+            },
+        });
+    } catch (err) {
+        // The key lock of a create and the row lock of an action do not meet when one key names two transfers (E03, B1-F4).
+        // The loser rolls back, and the key stays with the first request.
+        if (isPrismaUniqueError(err)) throw idempotencyConflict();
+        throw err;
+    }
+}
+
+/** The transfer and the stored response of an identical earlier request; the same key with another payload is a 409. */
+export async function findReplay(tx: TransferClient, idempotency: TransferIdempotency): Promise<{ transfer_id: string; response: Prisma.JsonValue | null } | null> {
+    const event = await tx.stockTransferEvent.findUnique({
+        where: { idempotency_scope_idempotency_key: { idempotency_scope: idempotency.scope, idempotency_key: idempotency.key } },
+        select: { transfer_id: true, request_hash: true, response: true },
+    });
+    if (!event) return null;
+    if (event.request_hash !== idempotency.hash) throw idempotencyConflict();
+    return { transfer_id: event.transfer_id, response: event.response };
+}
+
+/** The wire form of a response (ISO dates, no undefined fields), as the event row stores it. */
+// reason: JSON.parse returns any; the round trip gives the wire form of the response.
+export const toResponseJson = (value: object): Prisma.InputJsonObject => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonObject;
+
+/** Stores the first response on the event row of the write, in the caller's transaction (S11, F2). */
+export async function storeResponse(tx: TransferClient, idempotency: TransferIdempotency, response: object): Promise<void> {
+    await tx.stockTransferEvent.update({
+        where: { idempotency_scope_idempotency_key: { idempotency_scope: idempotency.scope, idempotency_key: idempotency.key } },
+        data: { response: toResponseJson(response) },
+    });
+}
+
+/** Serializes identical requests that have no row to lock yet (a create). Take it first. */
+export async function lockIdempotencyKey(tx: TransferClient, idempotency: TransferIdempotency): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${idempotency.scope}:${idempotency.key}`}))`;
+}
+
+// ─── Locks and guards ────────────────────────────────────────────────────────
+export type LockedTransfer = {
+    id: string; slug: string; status: StockTransferStatus; version: number; entity_type: MovementEntityType;
+    source_warehouse_id: string; destination_warehouse_id: string;
+};
+
+/** Locks the transfer row FOR UPDATE (level 2). A missing slug is a 404. */
+export async function lockTransfer(tx: TransferClient, slug: string): Promise<LockedTransfer> {
+    const [row] = await tx.$queryRaw<LockedTransfer[]>`
+        SELECT id, slug, status, version, entity_type, source_warehouse_id, destination_warehouse_id
+        FROM stock_transfers WHERE slug = ${slug} FOR UPDATE
+    `;
+    if (!row) throw transferNotFound();
+    return row;
+}
+
+/** D12: every write on an existing transfer names the version it read. A missing version is a 422, a stale one a 409. */
+export function assertVersion(locked: Pick<LockedTransfer, "version">, expected: number | undefined): void {
+    if (expected === undefined) throw new ValidationError("Versi dokumen wajib diisi");
+    if (expected !== locked.version) throw staleVersion();
+}
+
+export type WarehouseCheck = { id: string; slug: string; name: string; type: WarehouseType[]; stock_role: WarehouseStockRole; deleted_at: Date | null };
+
+const REQUIRED_TYPE = { RM: "RAW_MATERIAL", FG: "FINISH_GOODS" } as const satisfies Record<MovementEntityType, WarehouseType>;
+
+/**
+ * Locks the Warehouses FOR SHARE in sorted id order (level 3), then reads their committed state, so an
+ * archive, role change, or type change (FOR UPDATE) and this write never both commit. Each id comes back
+ * or the call fails with 400 (L045).
+ */
+export async function lockWarehouses(tx: TransferClient, ids: readonly string[]): Promise<Map<string, WarehouseCheck>> {
+    const sorted = [...new Set(ids)].sort();
+    for (const id of sorted) {
+        if ((await lockStockWarehouse(tx, id)) === null) throw transferInvalid("Gudang tidak ditemukan");
+    }
+    const rows = await tx.warehouse.findMany({
+        where: { id: { in: sorted } },
+        select: { id: true, slug: true, name: true, type: true, stock_role: true, deleted_at: true },
+    });
+    if (rows.length !== sorted.length) throw transferInvalid("Gudang tidak ditemukan");
+    return new Map(rows.map((row) => [row.id, row]));
+}
+
+/** BR3: the Warehouse is live, has the STANDARD role, and holds the type of the entity. */
+export function assertWarehouseUsable(entity: MovementEntityType, warehouse: WarehouseCheck): void {
+    if (warehouse.deleted_at !== null) throw transferInvalid(`Gudang ${warehouse.name} sudah diarsipkan`);
+    if (warehouse.stock_role !== "STANDARD") throw transferInvalid(`Gudang ${warehouse.name} tidak berperan STANDARD`);
+    if (!warehouse.type.includes(REQUIRED_TYPE[entity])) {
+        throw transferInvalid(`Gudang ${warehouse.name} tidak bertipe ${REQUIRED_TYPE[entity]}`);
+    }
+}
+
+/** BR2, BR3: the Warehouses differ and both are usable. */
+export function assertWarehousesUsable(entity: MovementEntityType, source: WarehouseCheck, destination: WarehouseCheck): void {
+    if (source.id === destination.id) throw transferInvalid("Gudang asal dan tujuan harus berbeda");
+    assertWarehouseUsable(entity, source);
+    assertWarehouseUsable(entity, destination);
+}
+
+// ─── Status groups (api.md → List query) ─────────────────────────────────────
+export const STATUS_GROUPS = {
+    draft: ["DRAFT"],
+    preparing: ["PACKING_LIST", "PREPARED"],
+    pending_approval: ["PENDING_SEND_APPROVAL"],
+    ready_to_send: ["READY_TO_SEND"],
+    in_transit: ["IN_TRANSIT"],
+    completed: ["COMPLETED"],
+    cancelled: ["CANCELLED"],
+} as const satisfies Record<StockTransferStatusGroupEnumDTO, readonly StockTransferStatus[]>;
+
+export const groupOfStatus = (status: StockTransferStatus): StockTransferStatusGroupEnumDTO =>
+    (Object.keys(STATUS_GROUPS) as StockTransferStatusGroupEnumDTO[]).find((group) => (STATUS_GROUPS[group] as readonly StockTransferStatus[]).includes(status)) ?? "draft";
+
+// ─── Response mapping (H04) ──────────────────────────────────────────────────
+export const DETAIL_INCLUDE = {
+    source_warehouse: { select: { slug: true, name: true } },
+    destination_warehouse: { select: { slug: true, name: true } },
+    items: {
+        include: {
+            raw_material: { select: { slug: true, barcode: true, name: true } },
+            finish_good: { select: { slug: true, code: true, name: true } },
+        },
+        orderBy: [{ created_at: "asc" }, { id: "asc" }],
+    },
+    receipts: { include: { items: true }, orderBy: { sequence: "asc" } },
+    resolutions: { orderBy: [{ created_at: "asc" }, { id: "asc" }] },
+    events: { orderBy: [{ created_at: "asc" }, { id: "asc" }] },
+} satisfies Prisma.StockTransferInclude;
+
+export type TransferDetailRow = Prisma.StockTransferGetPayload<{ include: typeof DETAIL_INCLUDE }>;
+export type TransferHeaderRow = Prisma.StockTransferGetPayload<{ include: { source_warehouse: { select: { slug: true; name: true } }; destination_warehouse: { select: { slug: true; name: true } } } }>;
+type ItemRow = TransferDetailRow["items"][number];
+
+/** Free difference: sent − received − returned − lost − pending (README → Business rules). */
+export const freeQty = (item: Pick<ItemRow, "sent_qty" | "received_qty" | "returned_qty" | "lost_qty" | "pending_qty">): Prisma.Decimal =>
+    item.sent_qty.minus(item.received_qty).minus(item.returned_qty).minus(item.lost_qty).minus(item.pending_qty);
+
+/** Open difference: sent − received − returned − lost. */
+export const openQty = (item: Pick<ItemRow, "sent_qty" | "received_qty" | "returned_qty" | "lost_qty">): Prisma.Decimal =>
+    item.sent_qty.minus(item.received_qty).minus(item.returned_qty).minus(item.lost_qty);
+
+export type ItemSums = { count: number; requested: Prisma.Decimal; prepared: Prisma.Decimal; sent: Prisma.Decimal; open: Prisma.Decimal };
+
+const mapItem = (item: ItemRow): ResponseStockTransferItemDTO => {
+    const ref = item.raw_material
+        ? { slug: item.raw_material.slug, code: item.raw_material.barcode, name: item.raw_material.name }
+        : { slug: item.finish_good?.slug ?? "", code: item.finish_good?.code ?? null, name: item.finish_good?.name ?? "" };
+    return {
+        id: item.id,
+        item: ref,
+        stock_condition: item.stock_condition === "REJECT" ? "REJECT" : "GOOD",
+        requested_qty: toQty(item.requested_qty),
+        prepared_qty: toQty(item.prepared_qty),
+        sent_qty: toQty(item.sent_qty),
+        received_qty: toQty(item.received_qty),
+        returned_qty: toQty(item.returned_qty),
+        lost_qty: toQty(item.lost_qty),
+        pending_qty: toQty(item.pending_qty),
+        free_qty: toQty(freeQty(item)),
+    };
+};
+
+export const sumItems = (items: readonly Pick<ItemRow, "requested_qty" | "prepared_qty" | "sent_qty" | "received_qty" | "returned_qty" | "lost_qty">[]): ItemSums => ({
+    count: items.length,
+    requested: items.reduce((sum, item) => sum.plus(item.requested_qty), dec(0)),
+    prepared: items.reduce((sum, item) => sum.plus(item.prepared_qty), dec(0)),
+    sent: items.reduce((sum, item) => sum.plus(item.sent_qty), dec(0)),
+    open: items.reduce((sum, item) => sum.plus(openQty(item)), dec(0)),
+});
+
+export function mapHeader(row: TransferHeaderRow, sums: ItemSums, names: Map<string, string>): ResponseStockTransferDTO {
+    return {
+        slug: row.slug,
+        document_number: row.document_number,
+        entity_type: row.entity_type,
+        status: row.status,
+        version: row.version,
+        source_warehouse: { slug: row.source_warehouse.slug, name: row.source_warehouse.name },
+        destination_warehouse: { slug: row.destination_warehouse.slug, name: row.destination_warehouse.name },
+        notes: row.notes,
+        send_approval_required: row.send_approval_required,
+        sent_by: mapActor(row.sent_by_id, row.sent_by, names),
+        sent_at: row.sent_at,
+        send_posting_group_id: row.send_posting_group_id,
+        cancel_reason: row.cancel_reason,
+        cancelled_by: mapActor(row.cancelled_by_id, row.cancelled_by, names),
+        cancelled_at: row.cancelled_at,
+        created_by: row.created_by,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        summary: {
+            line_count: sums.count,
+            total_requested: toQty(sums.requested),
+            total_prepared: toQty(sums.prepared),
+            total_sent: toQty(sums.sent),
+            total_open: toQty(sums.open),
+        },
+    };
+}
+
+const mapReceipt = (receipt: TransferDetailRow["receipts"][number], names: Map<string, string>): ResponseStockTransferReceiptDTO => ({
+    id: receipt.id,
+    sequence: receipt.sequence,
+    status: receipt.status,
+    approval_required: receipt.approval_required,
+    checked_by: mapActor(receipt.checked_by_id, receipt.checked_by, names) ?? { id: receipt.checked_by_id, email: receipt.checked_by, name: receipt.checked_by },
+    decided_by: mapActor(receipt.decided_by_id, receipt.decided_by, names),
+    decided_at: receipt.decided_at,
+    reject_reason: receipt.reject_reason,
+    posting_group_id: receipt.posting_group_id,
+    created_at: receipt.created_at,
+    items: receipt.items.map((item) => ({ line_id: item.transfer_item_id, qty: toQty(item.qty) })),
+});
+
+const mapResolution = (resolution: TransferDetailRow["resolutions"][number], names: Map<string, string>): ResponseStockTransferResolutionDTO => ({
+    id: resolution.id,
+    line_id: resolution.transfer_item_id,
+    kind: resolution.kind,
+    status: resolution.status,
+    qty: toQty(resolution.qty),
+    reason: resolution.reason,
+    recorded_by: mapActor(resolution.recorded_by_id, resolution.recorded_by, names) ?? { id: resolution.recorded_by_id, email: resolution.recorded_by, name: resolution.recorded_by },
+    decided_by: mapActor(resolution.decided_by_id, resolution.decided_by, names),
+    decided_at: resolution.decided_at,
+    reject_reason: resolution.reject_reason,
+    posting_group_id: resolution.posting_group_id,
+    created_at: resolution.created_at,
+});
+
+const mapEvent = (event: TransferDetailRow["events"][number]): ResponseStockTransferEventDTO => ({
+    action: event.action,
+    status_before: event.status_before,
+    status_after: event.status_after,
+    reason: event.reason,
+    actor: { id: event.actor_id, email: event.actor_email, name: event.actor_name },
+    created_at: event.created_at,
+});
+
+/** The account ids whose names the detail shows. */
+export const detailActorIds = (row: TransferDetailRow): (string | null)[] => [
+    row.sent_by_id, row.cancelled_by_id,
+    ...row.receipts.flatMap((receipt) => [receipt.checked_by_id, receipt.decided_by_id]),
+    ...row.resolutions.flatMap((resolution) => [resolution.recorded_by_id, resolution.decided_by_id]),
+];
+
+export function mapDetail(row: TransferDetailRow, names: Map<string, string>): ResponseStockTransferDTO {
+    return {
+        ...mapHeader(row, sumItems(row.items), names),
+        items: row.items.map(mapItem),
+        receipts: row.receipts.map((receipt) => mapReceipt(receipt, names)),
+        resolutions: row.resolutions.map((resolution) => mapResolution(resolution, names)),
+        timeline: row.events.map(mapEvent),
+    };
+}
+
+// ─── Approval policy lock and read (BR21, flow.md → Lock order level 1) ──────
+// One deployment-wide row. Its advisory lock serializes a policy change with a request-send and a saved
+// receipt check, so each reads one policy and stores it on its own row. Own key: not the purchase key.
+export const STOCK_TRANSFER_POLICY_ID = 1;
+export const STOCK_TRANSFER_POLICY_LOCK = 7_302_101;
+
+export const stalePolicy = (): ConflictError =>
+    new ConflictError("Pengaturan approval sudah berubah, muat ulang halaman", "STOCK_TRANSFER_POLICY_STALE");
+
+/** A policy change: waits for every shared holder, then blocks them until commit. Take it first. */
+export async function takeExclusivePolicyLock(tx: TransferClient): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${STOCK_TRANSFER_POLICY_LOCK}::bigint)`;
+}
+
+/** A request-send or a saved receipt check: runs with the others, waits for a policy change. Take it first. */
+export async function takeSharedPolicyLock(tx: TransferClient): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(${STOCK_TRANSFER_POLICY_LOCK}::bigint)`;
+}
+
+/** The two switches and the revision. Call it after the policy lock, in the same transaction. */
+export async function readPolicySwitches(tx: TransferClient): Promise<{ send: boolean; receive: boolean; revision: number }> {
+    const row = await tx.stockTransferApprovalPolicy.findUniqueOrThrow({ where: { id: STOCK_TRANSFER_POLICY_ID } });
+    return { send: row.send_approval_enabled, receive: row.receive_approval_enabled, revision: row.revision };
+}
+
+// ─── Lines, counters, and postings ───────────────────────────────────────────
+export type LineRow = Prisma.StockTransferItemGetPayload<object>;
+
+export const loadLines = (tx: TransferClient, transferId: string): Promise<LineRow[]> =>
+    tx.stockTransferItem.findMany({ where: { transfer_id: transferId }, orderBy: [{ created_at: "asc" }, { id: "asc" }] });
+
+/** The line of this transfer by id, or a 400 (a foreign or unknown line id). */
+export function lineOf(lines: readonly LineRow[], lineId: string): LineRow {
+    const line = lines.find((row) => row.id === lineId);
+    if (!line) throw transferInvalid("Baris tidak ditemukan pada transfer ini");
+    return line;
+}
+
+/** A line id appears once per request; FG quantities are whole numbers (A2). */
+export function assertLineInputs(entity: MovementEntityType, entries: readonly { line_id: string; qty: number }[]): void {
+    if (new Set(entries.map((entry) => entry.line_id)).size !== entries.length) throw transferInvalid("Baris tidak boleh duplikat");
+    if (entity === "FG" && entries.some((entry) => !Number.isInteger(entry.qty))) throw quantityInvalid("Qty FG harus bilangan bulat");
+}
+
+/** Sets the prepared quantity of several lines in one statement (D09). The CHECKs bound it by the request. */
+export async function savePrepared(tx: TransferClient, rows: readonly { line_id: string; qty: number }[]): Promise<void> {
+    if (rows.length === 0) return;
+    const values = rows.map((row) => Prisma.sql`(${row.line_id}::uuid, ${dec(row.qty).toFixed(2)}::numeric)`);
+    await tx.$executeRaw`
+        UPDATE stock_transfer_items AS item
+        SET prepared_qty = changed.qty, updated_at = NOW() AT TIME ZONE 'UTC'
+        FROM (VALUES ${Prisma.join(values)}) AS changed(id, qty)
+        WHERE item.id = changed.id
+    `;
+}
+
+export async function preparedTotal(tx: TransferClient, transferId: string): Promise<Prisma.Decimal> {
+    const sum = await tx.stockTransferItem.aggregate({ where: { transfer_id: transferId }, _sum: { prepared_qty: true } });
+    return sum._sum.prepared_qty ?? dec(0);
+}
+
+/** The send sets every sent quantity to the prepared quantity, in one statement. */
+export async function markSent(tx: TransferClient, transferId: string): Promise<void> {
+    await tx.$executeRaw`
+        UPDATE stock_transfer_items SET sent_qty = prepared_qty, updated_at = NOW() AT TIME ZONE 'UTC'
+        WHERE transfer_id = ${transferId}::uuid
+    `;
+}
+
+export type CounterDelta = { line_id: string; pending?: Prisma.Decimal; received?: Prisma.Decimal; returned?: Prisma.Decimal; lost?: Prisma.Decimal };
+
+/**
+ * Adds signed deltas to the counters of several lines in one atomic statement (D08, D09). The outcome CHECK
+ * (received + returned + lost + pending ≤ sent) is the database backstop of the service guards (D13).
+ */
+export async function bumpCounters(tx: TransferClient, deltas: readonly CounterDelta[]): Promise<void> {
+    if (deltas.length === 0) return;
+    const num = (value: Prisma.Decimal | undefined) => (value ?? dec(0)).toFixed(2);
+    const values = deltas.map((delta) =>
+        Prisma.sql`(${delta.line_id}::uuid, ${num(delta.pending)}::numeric, ${num(delta.received)}::numeric, ${num(delta.returned)}::numeric, ${num(delta.lost)}::numeric)`);
+    await tx.$executeRaw`
+        UPDATE stock_transfer_items AS item
+        SET pending_qty = item.pending_qty + changed.pending, received_qty = item.received_qty + changed.received,
+            returned_qty = item.returned_qty + changed.returned, lost_qty = item.lost_qty + changed.lost,
+            updated_at = NOW() AT TIME ZONE 'UTC'
+        FROM (VALUES ${Prisma.join(values)}) AS changed(id, pending, received, returned, lost)
+        WHERE item.id = changed.id
+    `;
+}
+
+/** BR18: every line has an open difference of 0 and nothing waits. Call it after the counters changed. */
+export async function isClosed(tx: TransferClient, transferId: string): Promise<boolean> {
+    const open = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM stock_transfer_items
+        WHERE transfer_id = ${transferId}::uuid
+          AND (sent_qty - received_qty - returned_qty - lost_qty <> 0 OR pending_qty <> 0)
+        LIMIT 1
+    `;
+    return open.length === 0;
+}
+
+export async function systemWarehouseId(tx: TransferClient): Promise<string> {
+    const row = await tx.warehouse.findFirstOrThrow({ where: { stock_role: "IN_TRANSIT" }, select: { id: true } });
+    return row.id;
+}
+
+export type StockMove = { line: LineRow; qty: Prisma.Decimal; from: string | null; to: string | null };
+
+/** One posting group for the moves of one step: `from` loses the quantity, `to` gains it (BR10, BR14, BR16, BR17). */
+export async function postMoves(tx: TransferClient, entity: MovementEntityType, moves: readonly StockMove[], context: { actor: string; reason: string }): Promise<string> {
+    const { period } = serverPeriod();
+    const entries: StockPostingEntry[] = moves.filter((move) => move.qty.greaterThan(0)).flatMap((move) => {
+        const entityId = entity === "RM" ? move.line.rm_id : move.line.fg_id;
+        if (!entityId) throw transferInvalid("Baris tidak punya item");
+        const base = { entity_type: entity, entity_id: entityId, stock_condition: move.line.stock_condition, period_month: period } as const;
+        return [
+            ...(move.from ? [{ ...base, location_id: move.from, delta: move.qty.negated() }] : []),
+            ...(move.to ? [{ ...base, location_id: move.to, delta: move.qty }] : []),
+        ];
+    });
+    if (entries.length === 0) throw quantityInvalid("Tidak ada kuantitas untuk diposting");
+    const postingGroupId = crypto.randomUUID();
+    await postStockEntries(tx, entries, { posting_group_id: postingGroupId, actor: context.actor, reason: context.reason.slice(0, 255) });
+    return postingGroupId;
+}
+
+/** The accounts that prepared or requested the send of this transfer, at any time (BR6, A15). */
+export async function preparerIds(tx: TransferClient, transferId: string): Promise<Set<string>> {
+    const events = await tx.stockTransferEvent.findMany({
+        where: { transfer_id: transferId, action: { in: ["PREPARE", "REQUEST_SEND"] } },
+        select: { actor_id: true },
+    });
+    return new Set(events.map((event) => event.actor_id));
+}
+
+/** The accounts that entered a receipt check of this transfer (BR17). */
+export async function receiptCheckerIds(tx: TransferClient, transferId: string): Promise<Set<string>> {
+    const receipts = await tx.stockTransferReceipt.findMany({ where: { transfer_id: transferId }, select: { checked_by_id: true } });
+    return new Set(receipts.map((receipt) => receipt.checked_by_id));
+}
+
+// ─── Writes of receipts and outcomes (single statements, guarded by status) ──
+export async function insertReceipt(tx: TransferClient, input: {
+    transfer_id: string; sequence: number; approval_required: boolean; actor: ResolvedActor; posting_group_id: string | null;
+    lines: readonly { line_id: string; qty: Prisma.Decimal }[];
+}): Promise<void> {
+    await tx.stockTransferReceipt.create({
+        data: {
+            transfer_id: input.transfer_id, sequence: input.sequence, approval_required: input.approval_required,
+            status: input.approval_required ? "PENDING_APPROVAL" : "ACCEPTED",
+            checked_by_id: input.actor.id, checked_by: input.actor.email, posting_group_id: input.posting_group_id,
+            items: { create: input.lines.map((line) => ({ transfer_item_id: line.line_id, qty: line.qty })) },
+        },
+    });
+}
+
+/** Decides a waiting receipt in one conditional write; a count of 0 means it is no longer waiting. */
+export async function decideReceipt(tx: TransferClient, receiptId: string, data: Prisma.StockTransferReceiptUncheckedUpdateManyInput): Promise<void> {
+    const updated = await tx.stockTransferReceipt.updateMany({ where: { id: receiptId, status: "PENDING_APPROVAL" }, data });
+    if (updated.count !== 1) throw stateInvalid("Pemeriksaan penerimaan sudah diputuskan");
+}
+
+export async function insertResolution(tx: TransferClient, input: {
+    transfer_id: string; line_id: string; kind: "RETURN" | "LOSS"; qty: number; reason: string; actor: ResolvedActor;
+}): Promise<void> {
+    await tx.stockTransferResolution.create({
+        data: {
+            transfer_id: input.transfer_id, transfer_item_id: input.line_id, kind: input.kind, qty: input.qty, reason: input.reason,
+            recorded_by_id: input.actor.id, recorded_by: input.actor.email,
+        },
+    });
+}
+
+/** Decides a waiting outcome in one conditional write. */
+export async function decideResolution(tx: TransferClient, resolutionId: string, data: Prisma.StockTransferResolutionUncheckedUpdateManyInput): Promise<void> {
+    const updated = await tx.stockTransferResolution.updateMany({ where: { id: resolutionId, status: "PENDING" }, data });
+    if (updated.count !== 1) throw stateInvalid("Penyelesaian selisih sudah diputuskan");
+}

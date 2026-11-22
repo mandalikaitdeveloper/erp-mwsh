@@ -1,12 +1,18 @@
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
-import { OUTLET_TYPE, WAREHOUSE_TYPE, WarehouseStockRoleEnumSchema } from "../../enums.js";
+import { OUTLET_TYPE, WAREHOUSE_TYPE } from "../../enums.js";
 import { WAREHOUSE_SORT_KEYS } from "../../warehouse/warehouse.schema.js";
 
 // Read-only warehouse reads for integration clients (DRP). No id, updated_by, or deleted_at on the wire.
 const INT32_MAX = 2147483647;
 export const INTEGRATION_WAREHOUSE_PAGE_MAX_TAKE = 500;
 export const INTEGRATION_WAREHOUSE_OUTLETS_MAX = 500;
+
+// Own two-value role enum: the shared WarehouseStockRole also holds IN_TRANSIT (ADR 0009), a system
+// Warehouse that the integration reads never return. A deployed client parses the old two values (H06).
+export const INTEGRATION_WAREHOUSE_STOCK_ROLE = ["STANDARD", "QC_INCOMING"] as const;
+export const IntegrationWarehouseStockRoleEnumSchema = z.enum(INTEGRATION_WAREHOUSE_STOCK_ROLE, { error: "Peran gudang tidak valid" });
+export type IntegrationWarehouseStockRoleEnumDTO = z.infer<typeof IntegrationWarehouseStockRoleEnumSchema>;
 
 const rejectUnknownKey = (issue: { code: string }): string | undefined =>
   issue.code === "unrecognized_keys" ? "Parameter tidak dikenal" : undefined;
@@ -80,7 +86,7 @@ export const ResponseIntegrationWarehouseDetailSchema = z.object({
   slug: z.string(),
   name: z.string(),
   type: z.array(z.enum(WAREHOUSE_TYPE)).min(1),
-  stock_role: WarehouseStockRoleEnumSchema,
+  stock_role: IntegrationWarehouseStockRoleEnumSchema,
   address: z.string().nullable(),
   latitude: z.number().nullable(),
   longitude: z.number().nullable(),

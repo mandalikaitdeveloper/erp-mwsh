@@ -1,0 +1,138 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import * as rmStock from "../../../modules/application/inventory/rm/stock/stock.service.js";
+import * as fgStock from "../../../modules/application/inventory/fg/stock/stock.service.js";
+import * as fgReject from "../../../modules/application/inventory/fg/stock/reject/reject.service.js";
+import * as rmImport from "../../../modules/application/inventory/rm/stock/import/import.service.js";
+import * as fgImport from "../../../modules/application/inventory/fg/stock/import/import.service.js";
+import { loadOpeningFgStock, loadOperationalRmStock } from "../../../modules/application/forecast/internal/forecast.stock.shared.js";
+import { bufferedNeedProduceSql } from "../../../modules/application/forecast/rm/internal/rm-planning.scope.shared.js";
+import { Prisma } from "@prisma/client";
+import { transfers } from "../../fixtures/transfer-api.js";
+import { serverPeriod } from "../../../modules/application/warehouse/transfer/internal/transfer.shared.js";
+import prisma from "../../../config/prisma.js";
+import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
+import { actorOf, cleanupTransferFixtures, seedFgStock, seedRmStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
+
+// T14 (N6): a read-only use of the existing inventory and forecast modules. No inventory or forecast file changes.
+// ADR 0009: the stock in transit sits in the system Warehouse, so the readers count it with no change (BR24, BR25, BR19).
+const maker = actorOf("dddddddd-0000-0000-0000-000000000001", "x1-maker@test.local");
+const preparer = actorOf("dddddddd-0000-0000-0000-000000000002", "x2-prep@test.local");
+const approver = actorOf("dddddddd-0000-0000-0000-000000000003", "x3-approver@test.local");
+
+let fx: TransferFixture;
+let transit: { id: string };
+beforeEach(async () => { await cleanupTransferFixtures(); await resetTransferPolicy(); transit = await ensureSystemWarehouse(); fx = await seedTransferFixture(); });
+afterEach(async () => { await cleanupTransferFixtures(); await resetTransferPolicy(); });
+
+const key = () => crypto.randomUUID();
+const act = (expected_version: number) => ({ expected_version, idempotency_key: key() });
+const { period } = serverPeriod();
+const month = period.getUTCMonth() + 1;
+const year = period.getUTCFullYear();
+
+async function sendTransfer(entity: "RM" | "FG", qty: number, sent: number) {
+    const rm = entity === "RM";
+    const draft = await transfers.create({
+        entity_type: entity,
+        source_warehouse_slug: rm ? fx.source.slug : fx.fgWarehouses.source.slug,
+        destination_warehouse_slug: rm ? fx.destination.slug : fx.fgWarehouses.destination.slug,
+        items: [{ item_slug: rm ? fx.rm.slug : fx.fg.slug, stock_condition: "GOOD", qty }], idempotency_key: key(),
+    }, maker);
+    const packing = await transfers.submit(draft.slug, act(draft.version), maker);
+    const prepared = await transfers.prepare(packing.slug, { items: [{ line_id: packing.items![0]!.id, prepared_qty: sent }], idempotency_key: key() }, preparer);
+    const pending = await transfers.requestSend(packing.slug, act(prepared.version), preparer);
+    const ready = await transfers.approveSend(packing.slug, act(pending.version), approver);
+    return transfers.send(packing.slug, act(ready.version), approver);
+}
+
+describe("readers that count the stock in transit (AC32, AC33, AC40, BR19, BR24, BR25)", () => {
+  test("AC32: the RM Recommendation stock reader still reads 100 after a send of 35 (65 at A + 35 in transit)", async () => {
+    await seedRmStock(fx.rm.id, fx.source.id, 100);
+    const before = await loadOperationalRmStock(prisma, [fx.rm.id], month, year);
+    expect(before.get(fx.rm.id)).toBe(100);
+
+    await sendTransfer("RM", 40, 35);
+
+    const after = await loadOperationalRmStock(prisma, [fx.rm.id], month, year);
+    expect(after.get(fx.rm.id)).toBe(100);
+  });
+
+  test("F6, AC32: the stock SQL of the RM Recommendation scope (buffered need) counts the stock in transit", async () => {
+    await seedRmStock(fx.rm.id, fx.source.id, 100);
+    // Same query the scope runs for its need_produce sort: GREATEST(0, ROUND(final + base × pct ÷ 100) − operational stock).
+    const need = async () => {
+      const { join, expr } = bufferedNeedProduceSql({
+        forecast: Prisma.sql`f`, rmId: Prisma.sql`rm.id`, anchor: { month, year },
+        buffer: { enabled: true, active: { name: "Uji", percentage: 10 } }, stored: Prisma.sql`0`,
+      });
+      const [row] = await prisma.$queryRaw<Array<{ need: number }>>`
+        SELECT ${expr}::float8 AS need
+        FROM (SELECT ${fx.rm.id}::text AS id) rm
+        CROSS JOIN (SELECT true AS is_actionable, 1000::numeric AS base_forecast, 1000::numeric AS final_forecast,
+                           'DRAFT' AS status, NULL::numeric AS buffer_percentage_snapshot) f
+        ${join}`;
+      return row?.need;
+    };
+    expect(await need()).toBe(1000); // 1100 − 100
+
+    await sendTransfer("RM", 40, 35);
+
+    expect(await need()).toBe(1000); // 1100 − (65 + 35 in transit), unchanged by the send
+  });
+
+  test("the FG opening stock reader counts the FG in transit too", async () => {
+    await seedFgStock(fx.fg.id, fx.fgWarehouses.source.id, 50);
+    await sendTransfer("FG", 20, 12);
+    const opening = await loadOpeningFgStock(prisma, [fx.fg.id], month, year);
+    expect(opening.get(fx.fg.id)).toBe(50);
+  });
+
+  test("AC33 and AC40: Stok RM shows A 65 and Dalam Perjalanan 35, and the item total is 100 available and 100 physical", async () => {
+    await seedRmStock(fx.rm.id, fx.source.id, 100);
+    await sendTransfer("RM", 40, 35);
+
+    const result = await rmStock.list({ search: "TRF-T RM a", page: 1, take: 25, sortBy: "updated_at", sortOrder: "desc" });
+    const item = result.items.find((row) => row.slug === fx.rm.slug);
+    expect(item).toBeDefined();
+    const byName = new Map(item!.locations.map((location) => [location.location_name, location]));
+    expect(byName.get("Dalam Perjalanan")).toMatchObject({ qty: 35, good_qty: 35 });
+    expect(byName.get(`TRF-T src ${fx.source.slug.split("-").pop()}`)).toMatchObject({ qty: 65, good_qty: 65 });
+    expect(byName.get(`TRF-T dst ${fx.destination.slug.split("-").pop()}`)).toBeUndefined();
+    expect(item).toMatchObject({ total: 100, good_qty: 100, available_qty: 100, physical_qty: 100 });
+  });
+
+  test("Stok FG shows the location Dalam Perjalanan with the FG in transit", async () => {
+    await seedFgStock(fx.fg.id, fx.fgWarehouses.source.id, 50);
+    await sendTransfer("FG", 20, 12);
+    const result = await fgStock.list({ search: "TRF-T FG", page: 1, take: 25, sortBy: "updated_at", sortOrder: "desc" });
+    const item = result.items.find((row) => row.slug === fx.fg.slug);
+    expect(item).toBeDefined();
+    expect(item!.locations.find((location) => location.location_name === "Dalam Perjalanan")).toMatchObject({ qty: 12 });
+    expect(item).toMatchObject({ total: 50 });
+  });
+});
+
+describe("writers that cannot name the system Warehouse (flow.md → Affected readers and writers)", () => {
+  test("a manual RM adjust at Dalam Perjalanan is refused and the balance is unchanged", async () => {
+    await expect(rmStock.adjust({ rm_slug: fx.rm.slug, location_slug: "dalam-perjalanan", mode: "IN", qty: 5, reason: "Uji", idempotency_key: key() }, maker))
+      .rejects.toMatchObject({ statusCode: 404 });
+    expect(await prisma.rMStock.count({ where: { rm_id: fx.rm.id, location_id: transit.id } })).toBe(0);
+  });
+
+  test("a manual FG adjust at Dalam Perjalanan is refused", async () => {
+    await expect(fgStock.adjust({ fg_slug: fx.fg.slug, location_slug: "dalam-perjalanan", mode: "IN", qty: 5, reason: "Uji", idempotency_key: key() }, maker))
+      .rejects.toMatchObject({ statusCode: 404 });
+    expect(await prisma.fGStock.count({ where: { fg_id: fx.fg.id, location_id: transit.id } })).toBe(0);
+  });
+
+  test("an FG reject at Dalam Perjalanan is refused", async () => {
+    await expect(fgReject.create({ fg_slug: fx.fg.slug, location_type: "WAREHOUSE", location_slug: "dalam-perjalanan", occurred_on: serverPeriod().today, qty: 1, reason: "Uji", idempotency_key: key() }, maker))
+      .rejects.toMatchObject({ statusCode: 404 });
+    expect(await prisma.fGStock.count({ where: { fg_id: fx.fg.id, location_id: transit.id } })).toBe(0);
+  });
+
+  test("an RM and an FG stock import with a Dalam Perjalanan column are refused at the preview", async () => {
+    await expect(rmImport.preview(Buffer.from("BARCODE,dalam-perjalanan\nX,1\n"), "x@test.local")).rejects.toMatchObject({ statusCode: 400 });
+    await expect(fgImport.preview(Buffer.from("CODE,dalam-perjalanan\nX,1\n"), "x@test.local")).rejects.toMatchObject({ statusCode: 400 });
+  });
+});

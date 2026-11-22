@@ -1603,6 +1603,8 @@ model StockTransferEvent {
   idempotency_scope String               @db.VarChar(64)
   idempotency_key   String               @db.Uuid
   request_hash      String               @db.VarChar(64)
+  // The response DTO of the write, stored in its transaction: an identical replay returns it (S11, F2 of the security review).
+  response          Json?
   created_at        DateTime             @default(now())
 
   transfer StockTransfer @relation(fields: [transfer_id], references: [id], onDelete: Restrict)
@@ -1641,6 +1643,8 @@ model StockTransferApprovalPolicyChange {
   idempotency_scope      String   @db.VarChar(64)
   idempotency_key        String   @db.Uuid
   request_hash           String   @db.VarChar(64)
+  // The response DTO of the change, stored in its transaction: an identical replay returns it (S11, F2).
+  response               Json?
   created_at             DateTime @default(now())
 
   policy StockTransferApprovalPolicy @relation(fields: [policy_id], references: [id], onDelete: Restrict)
