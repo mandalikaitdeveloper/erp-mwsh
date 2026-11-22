@@ -172,3 +172,34 @@ describe("holdsMasterKeyWithoutWarehouseRead (BR17)", () => {
         expect(holdsMasterKeyWithoutWarehouseRead(["drp:warehouse:read"])).toBe(false);
     });
 });
+
+// BR26, plan N4: the Gudang matcher ignores the stock opname keys, so a save keeps them.
+describe("stock opname keys in warehouseAccessChoiceOf (BR26)", () => {
+    const opnameKeys = ["warehouse:opname:read", "warehouse:opname:write", "warehouse:opname:approve", "warehouse:opname:tolerance"];
+
+    test("the four opname keys alone are Tidak ada akses, not adjusted, nothing removed", () => {
+        expect(warehouseAccessChoiceOf(opnameKeys)).toEqual({ scope: "none", level: "view", slugs: [], adjusted: false, removed: [] });
+    });
+
+    test("the opname keys do not change the choice of the Warehouse keys", () => {
+        const choice = { scope: "all", level: "stock", slugs: [] } as const;
+        expect(warehouseAccessChoiceOf([...warehouseAccessKeys(choice), ...opnameKeys])).toEqual({
+            ...choice,
+            slugs: [],
+            adjusted: false,
+            removed: [],
+        });
+        expect(warehouseAccessChoiceOf(["warehouse:read:gfg-sby", ...opnameKeys])).toEqual({
+            scope: "specific",
+            level: "view",
+            slugs: ["gfg-sby"],
+            adjusted: false,
+            removed: [],
+        });
+    });
+
+    test("an opname key is not a master key", () => {
+        expect(holdsMasterKeyWithoutWarehouseRead(opnameKeys)).toBe(false);
+        expect(warehouseAccessKeys({ scope: "all", level: "master", slugs: [] })).not.toContain("warehouse:opname:read");
+    });
+});

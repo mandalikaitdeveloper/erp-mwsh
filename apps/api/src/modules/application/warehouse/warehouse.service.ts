@@ -19,6 +19,7 @@ const mapResponse = (w: Warehouse): Omit<ResponseWarehouseDTO, "outlets"> => ({
     name:       w.name,
     type:       w.type,
     stock_role: w.stock_role,
+    opname_tolerance_pct: Number(w.opname_tolerance_pct),
     address:    w.address,
     latitude:   w.latitude   != null ? Number(w.latitude)   : null,
     longitude:  w.longitude  != null ? Number(w.longitude)  : null,

@@ -114,6 +114,10 @@ const CATALOG = {
     delete: { key: "warehouse:delete", description: "Soft-delete / clean gudang" },
     restore: { key: "warehouse:restore", description: "Restore gudang dari trash" },
     stockRead: { key: "warehouse:stock:read", description: "Lihat stok FG dan RM per gudang" },
+    opnameRead: { key: "warehouse:opname:read", description: "Lihat Stock Opname gudang" },
+    opnameWrite: { key: "warehouse:opname:write", description: "Rencanakan dan hitung Stock Opname gudang" },
+    opnameApprove: { key: "warehouse:opname:approve", description: "Setujui atau kembalikan Stock Opname gudang" },
+    opnameTolerance: { key: "warehouse:opname:tolerance", description: "Ubah toleransi selisih Stock Opname gudang" },
   },
   outlet: {
     read: { key: "outlet:read", description: "Lihat data outlet" },

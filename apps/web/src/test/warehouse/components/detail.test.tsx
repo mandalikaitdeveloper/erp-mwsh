@@ -66,6 +66,7 @@ const BASE_WAREHOUSE: ResponseWarehouseDTO = {
     name: "Gudang Pusat",
     type: ["FINISH_GOODS"],
     stock_role: "STANDARD",
+    opname_tolerance_pct: 0,
     address: "Jl. Industri No. 1",
     latitude: -6.2088,
     longitude: 106.8456,

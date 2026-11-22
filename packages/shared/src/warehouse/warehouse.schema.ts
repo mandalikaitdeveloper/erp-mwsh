@@ -56,6 +56,8 @@ export const ResponseWarehouseSchema = z.object({
   name: z.string(),
   type: z.array(z.enum(WAREHOUSE_TYPE)),
   stock_role: WarehouseStockRoleEnumSchema,
+  // Percent copied into each new stock opname plan (BR4, BR24).
+  opname_tolerance_pct: z.number().min(0).max(100),
   address: z.string().nullable(),
   latitude: z.number().nullable(),
   longitude: z.number().nullable(),

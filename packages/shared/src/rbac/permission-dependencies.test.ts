@@ -137,3 +137,30 @@ describe("no satellite key in the static dependency map (AC51)", () => {
         expect(names.filter((key) => key.startsWith("sso:") || key.startsWith("drp:"))).toEqual([]);
     });
 });
+
+// BR26: write, approve, and tolerance need warehouse:opname:read, and every opname key needs warehouse:read.
+describe("warehouse:opname:* dependencies", () => {
+    test("read needs warehouse:read only", () => {
+        expect(permissionPrerequisites("warehouse:opname:read")).toEqual(["warehouse:read"]);
+    });
+
+    test("write, approve, and tolerance need warehouse:read and warehouse:opname:read", () => {
+        for (const key of ["warehouse:opname:write", "warehouse:opname:approve", "warehouse:opname:tolerance"] as const) {
+            expect([...permissionPrerequisites(key)].sort()).toEqual(["warehouse:opname:read", "warehouse:read"]);
+        }
+    });
+
+    test("dependents: warehouse:read and opname:read list the opname keys; the existing entries do not change", () => {
+        expect(permissionDependents("warehouse:read")).toEqual(expect.arrayContaining(["warehouse:opname:read", "warehouse:opname:write"]));
+        expect([...permissionDependents("warehouse:opname:read")].sort()).toEqual([
+            "warehouse:opname:approve",
+            "warehouse:opname:tolerance",
+            "warehouse:opname:write",
+        ]);
+        expect(permissionPrerequisites("warehouse:update")).toEqual(["warehouse:read"]);
+    });
+
+    test("a scoped Warehouse key meets warehouse:read for the opname keys", () => {
+        expect(isPrerequisiteMet("warehouse:read", ["warehouse:read:gfg-sby"])).toBe(true);
+    });
+});

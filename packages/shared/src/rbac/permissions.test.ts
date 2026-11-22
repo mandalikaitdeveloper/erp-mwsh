@@ -383,3 +383,22 @@ test("a key that moved to the DRP catalog is not a valid static key (AC51)", () 
     expect(isValidPermissionKey(key), key).toBe(false);
   }
 });
+
+test("registers the four stock opname keys under warehouse with Indonesian descriptions (BR26)", () => {
+  const all = getAllPermissions();
+  const expected = {
+    read: "warehouse:opname:read",
+    write: "warehouse:opname:write",
+    approve: "warehouse:opname:approve",
+    tolerance: "warehouse:opname:tolerance",
+  } as const;
+  expect(PERMISSIONS.warehouse.opnameRead).toBe(expected.read);
+  expect(PERMISSIONS.warehouse.opnameWrite).toBe(expected.write);
+  expect(PERMISSIONS.warehouse.opnameApprove).toBe(expected.approve);
+  expect(PERMISSIONS.warehouse.opnameTolerance).toBe(expected.tolerance);
+  for (const key of Object.values(expected)) {
+    expect(isValidPermissionKey(key)).toBe(true);
+    expect(all).toContainEqual(expect.objectContaining({ key, module: "warehouse" }));
+    expect(all.find((permission) => permission.key === key)?.description.length).toBeGreaterThan(5);
+  }
+});
