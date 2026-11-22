@@ -143,4 +143,21 @@ describe("month carry of the system Warehouse (BR27, AC37)", () => {
     const sum = await prisma.rMStock.aggregate({ where: { rm_id: fx.rm.id, period_month: MARCH, stock_condition: "GOOD" }, _sum: { qty: true } });
     expect(Number(sum._sum.qty)).toBe(35);
   });
+
+  test("F7: the afterChunk callback runs after each chunk, and a throw stops the run before the next chunk", async () => {
+    const extra = await Promise.all(Array.from({ length: 3 }, (_, index) =>
+      prisma.rawMaterial.create({ data: { barcode: `TRFT-AC${index}-${Date.now()}`, slug: `trf-t-after-${index}-${Date.now()}`, name: `TRF-T after ${index}`, is_others: false }, select: { id: true } })));
+    for (const rm of extra) await rmRow(rm.id, FEB, 4);
+    const carried = () => prisma.rMStock.count({ where: { rm_id: { in: extra.map((rm) => rm.id) }, period_month: MARCH } });
+    const seen: number[] = [];
+
+    await expect(runMonthCarry({ now: NOW, chunkSize: 1, afterChunk: async () => { seen.push(await carried()); } })).resolves.toMatchObject({ rm: 3 });
+    expect(seen).toEqual([1, 2, 3]);
+
+    await prisma.rMStock.deleteMany({ where: { rm_id: { in: extra.map((rm) => rm.id) }, period_month: MARCH } });
+    let calls = 0;
+    await expect(runMonthCarry({ now: NOW, chunkSize: 1, afterChunk: async () => { calls += 1; if (calls === 2) throw new Error("lock lost"); } })).rejects.toThrow("lock lost");
+    expect(calls).toBe(2);
+    expect(await carried()).toBe(2);
+  });
 });

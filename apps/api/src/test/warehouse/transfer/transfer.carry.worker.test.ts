@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { redisClient } from "../../../config/redis.js";
 import * as carryService from "../../../modules/application/warehouse/transfer/carry/carry.service.js";
-import { TRANSFER_CARRY_LOCK_KEY } from "../../../modules/application/warehouse/transfer/carry/queue/carry.queue.js";
+import { TRANSFER_CARRY_LOCK_KEY, TRANSFER_CARRY_LOCK_TTL_SECONDS, renewTransferCarryLock } from "../../../modules/application/warehouse/transfer/carry/queue/carry.queue.js";
 import { processTransferCarryJob } from "../../../modules/application/warehouse/transfer/carry/queue/carry.worker.js";
 
 // J06: the processor parses the payload, calls one service function, and holds a Redis SET NX lock for the run.
@@ -63,6 +63,51 @@ describe("processTransferCarryJob (N5, AC37)", () => {
     try {
       await expect(processTransferCarryJob(job())).rejects.toThrow("db down");
       expect(await redisClient.get(TRANSFER_CARRY_LOCK_KEY)).toBeNull();
+    } finally { spy.mockRestore(); }
+  });
+
+  test("F7: the lock TTL is renewed after each chunk, so a long run keeps its lock", async () => {
+    const ttls: number[] = [];
+    const spy = spyOn(carryService, "runMonthCarry").mockImplementation(async (options) => {
+      for (let chunk = 0; chunk < 3; chunk += 1) {
+        await redisClient.expire(TRANSFER_CARRY_LOCK_KEY, 5); // the chunk took long: the TTL ran down
+        await options?.afterChunk?.();
+        ttls.push(await redisClient.ttl(TRANSFER_CARRY_LOCK_KEY));
+      }
+      return { rm: 3, fg: 0 };
+    });
+    try {
+      expect(await processTransferCarryJob(job())).toEqual({ rm: 3, fg: 0, skipped: false });
+      expect(ttls).toHaveLength(3);
+      for (const ttl of ttls) expect(ttl).toBeGreaterThan(TRANSFER_CARRY_LOCK_TTL_SECONDS - 60);
+    } finally { spy.mockRestore(); }
+  });
+
+  test("F7: a renewal by another token fails and leaves the lock and its TTL alone", async () => {
+    await redisClient.set(TRANSFER_CARRY_LOCK_KEY, "owner-run", "EX", 30, "NX");
+
+    expect(await renewTransferCarryLock("other-run")).toBe(false);
+    expect(await redisClient.get(TRANSFER_CARRY_LOCK_KEY)).toBe("owner-run");
+    expect(await redisClient.ttl(TRANSFER_CARRY_LOCK_KEY)).toBeLessThanOrEqual(30);
+    expect(await renewTransferCarryLock("owner-run")).toBe(true);
+    expect(await redisClient.ttl(TRANSFER_CARRY_LOCK_KEY)).toBeGreaterThan(30);
+    await redisClient.del(TRANSFER_CARRY_LOCK_KEY);
+    expect(await renewTransferCarryLock("owner-run")).toBe(false);
+  });
+
+  test("F7: a lost lock stops the run at the next chunk and releases nothing it does not own", async () => {
+    let chunksAfterLoss = 0;
+    const spy = spyOn(carryService, "runMonthCarry").mockImplementation(async (options) => {
+      await options?.afterChunk?.(); // chunk 1: the lock is still ours
+      await redisClient.set(TRANSFER_CARRY_LOCK_KEY, "next-run", "EX", 60); // the TTL ran out and the next run took the lock
+      await options?.afterChunk?.(); // chunk 2: the renewal fails and throws
+      chunksAfterLoss += 1;
+      return { rm: 0, fg: 0 };
+    });
+    try {
+      await expect(processTransferCarryJob(job())).rejects.toThrow();
+      expect(chunksAfterLoss).toBe(0);
+      expect(await redisClient.get(TRANSFER_CARRY_LOCK_KEY)).toBe("next-run");
     } finally { spy.mockRestore(); }
   });
 });

@@ -69,13 +69,15 @@ async function carryChunk(pass: Pass, transitId: string, month: Date, ids: reado
     }, TX_OPTIONS);
 }
 
-async function runPass(pass: Pass, transitId: string, month: Date, chunkSize: number): Promise<number> {
+async function runPass(pass: Pass, transitId: string, month: Date, chunkSize: number, afterChunk?: () => Promise<void>): Promise<number> {
     let written = 0;
     let after: string | null = null;
     for (;;) {
         const ids = await nextItemIds(pass, transitId, month, after, chunkSize);
         if (ids.length === 0) return written;
         written += await carryChunk(pass, transitId, month, ids);
+        // The caller renews its lock here (N10); a throw stops the run before the next chunk. The service imports no Redis (A02).
+        await afterChunk?.();
         after = ids[ids.length - 1] ?? null;
         if (ids.length < chunkSize) return written;
     }
@@ -84,14 +86,14 @@ async function runPass(pass: Pass, transitId: string, month: Date, chunkSize: nu
 /**
  * Writes the balance row of the current Jakarta month for each item with an open balance at the system
  * Warehouse. Two passes (RM, FG) in chunks of at most 500 items. A balance of 0 gets no row; a month that
- * already has a row is left as it is. Returns the rows written per pass.
+ * already has a row is left as it is. `afterChunk` runs after each committed chunk. Returns the rows written per pass.
  */
-export async function runMonthCarry(options: { now?: Date; chunkSize?: number } = {}): Promise<{ rm: number; fg: number }> {
+export async function runMonthCarry(options: { now?: Date; chunkSize?: number; afterChunk?: () => Promise<void> } = {}): Promise<{ rm: number; fg: number }> {
     const chunkSize = Math.min(Math.max(1, options.chunkSize ?? CARRY_CHUNK_SIZE), CARRY_CHUNK_SIZE);
     const { period } = serverPeriod(options.now);
     const transit = await prisma.warehouse.findFirst({ where: { stock_role: "IN_TRANSIT" }, select: { id: true } });
     if (!transit) return { rm: 0, fg: 0 };
-    const rm = await runPass(PASSES.rm, transit.id, period, chunkSize);
-    const fg = await runPass(PASSES.fg, transit.id, period, chunkSize);
+    const rm = await runPass(PASSES.rm, transit.id, period, chunkSize, options.afterChunk);
+    const fg = await runPass(PASSES.fg, transit.id, period, chunkSize, options.afterChunk);
     return { rm, fg };
 }

@@ -3,7 +3,7 @@ import { Worker, type Job } from "bullmq";
 import { z } from "zod";
 import { bullConnection, QUEUES } from "../../../../../../config/queue.js";
 import * as carryService from "../carry.service.js";
-import { acquireTransferCarryLock, releaseTransferCarryLock, type TransferCarryJobData } from "./carry.queue.js";
+import { acquireTransferCarryLock, releaseTransferCarryLock, renewTransferCarryLock, type TransferCarryJobData } from "./carry.queue.js";
 
 // The repeatable job carries no data; reject anything else before work starts (J06, BSEC005).
 const TransferCarryPayloadSchema = z.strictObject({});
@@ -15,8 +15,12 @@ export async function processTransferCarryJob(job: CarryJob): Promise<TransferCa
     TransferCarryPayloadSchema.parse(job.data);
     const token = `${job.id ?? "carry"}:${randomUUID()}`;
     if (!(await acquireTransferCarryLock(token))) return { rm: 0, fg: 0, skipped: true };
+    // After each chunk the run renews its lock; a failed renewal means another run may hold the lock, so this one stops.
+    const afterChunk = async (): Promise<void> => {
+        if (!(await renewTransferCarryLock(token))) throw new Error("Kunci carry transfer hilang, run dihentikan");
+    };
     try {
-        return { ...(await carryService.runMonthCarry()), skipped: false };
+        return { ...(await carryService.runMonthCarry({ afterChunk })), skipped: false };
     } finally {
         await releaseTransferCarryLock(token);
     }
