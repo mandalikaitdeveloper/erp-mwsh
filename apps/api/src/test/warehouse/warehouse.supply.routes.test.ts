@@ -146,7 +146,7 @@ describe("Warehouse relation visibility and lifecycle", () => {
         expect(refused.status).toBe(409);
         const body = await refused.json() as { code: string; message: string };
         expect(body.code).toBe("WAREHOUSE_HAS_SUPPLY");
-        expect(body.message).toContain("RT-SUP-B");
+        expect(body.message).toBe("Gudang masih terhubung di jaringan pasokan: RT-SUP-B. Keluarkan hubungan itu dulu.");
 
         await put(superToken, a.slug, { supplies_to_warehouse_slugs: [] });
         const ok = await app.request(`${BASE}/${a.slug}`, { method: "DELETE", headers: auth(superToken) });

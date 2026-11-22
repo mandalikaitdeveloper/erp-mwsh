@@ -366,12 +366,12 @@ const assertRemainingSupply = async (
     const extra = unknown.length > 0 ? await tx.warehouse.findMany({ where: { id: { in: unknown } }, select: { id: true, name: true } }) : [];
     const nameOf = (id: string): string => byId.get(id)?.name ?? extra.find((w) => w.id === id)?.name ?? "gudang lain";
     if (next.role !== "STANDARD" && kept.ids.length + kept.newCount > 0) {
-        throw supplyHeld(`Gudang masih punya relasi pasokan: ${[...new Set(kept.ids.map(nameOf))].join(", ")}. Hapus relasi itu dulu.`);
+        throw supplyHeld(`Gudang masih terhubung di jaringan pasokan: ${[...new Set(kept.ids.map(nameOf))].join(", ")}. Keluarkan hubungan itu dulu.`);
     }
     if (next.removedTypes.length === 0) return;
     const stranded = kept.ids.filter((id) => !sharesType(byId.get(id)?.type ?? [], next.type));
     if (stranded.length > 0) {
-        throw supplyHeld(`Tipe tidak dapat dihapus: gudang ${[...new Set(stranded.map(nameOf))].join(", ")} tidak lagi punya tipe yang sama. Hapus relasi itu dulu.`);
+        throw supplyHeld(`Tipe tidak dapat dihapus: gudang ${[...new Set(stranded.map(nameOf))].join(", ")} tidak lagi punya tipe yang sama. Keluarkan hubungan itu dulu.`);
     }
 };
 
@@ -517,7 +517,7 @@ const assertNoSupplyRelation = async (tx: Prisma.TransactionClient, warehouseId:
     });
     if (links.length === 0) return;
     const names = [...new Set(links.map((l) => (l.warehouse.id === warehouseId ? l.supplier_warehouse.name : l.warehouse.name)))];
-    throw supplyHeld(`Gudang masih punya relasi pasokan: ${names.join(", ")}. Hapus relasi itu dulu.`);
+    throw supplyHeld(`Gudang masih terhubung di jaringan pasokan: ${names.join(", ")}. Keluarkan hubungan itu dulu.`);
 };
 
 export const softDelete = async (slug: string, actorEmail: string, scope: WarehouseScope): Promise<{ deleted: boolean }> => {
@@ -597,7 +597,7 @@ export const clean = async (_actorEmail: string): Promise<{ deleted: number }> =
                 select: { slug: true },
             });
             if (supplyReferenced.length > 0) {
-                throw supplyHeld(`Gudang masih punya relasi pasokan: ${supplyReferenced.map((r) => r.slug).join(", ")}. Hapus relasi itu dulu.`);
+                throw supplyHeld(`Gudang masih terhubung di jaringan pasokan: ${supplyReferenced.map((r) => r.slug).join(", ")}. Keluarkan hubungan itu dulu.`);
             }
 
             // QC documents keep their warehouses (ON DELETE RESTRICT); QC writes refuse trashed warehouses.

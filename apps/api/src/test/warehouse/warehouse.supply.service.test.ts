@@ -47,6 +47,10 @@ async function cleanup() {
 }
 afterEach(cleanup);
 
+// DS-W01: "Hapus" destroys a stored object; leaving the supply network is "Keluarkan" (supply ui.md, messages).
+const REFUSAL_HEAD = "Gudang masih terhubung di jaringan pasokan: ";
+const REFUSAL_TAIL = ". Keluarkan hubungan itu dulu.";
+
 const invalid = { statusCode: 400, code: "WAREHOUSE_SUPPLY_INVALID" };
 const hasSupply = { statusCode: 409, code: "WAREHOUSE_HAS_SUPPLY" };
 
@@ -171,6 +175,7 @@ describe("warehouse supply: BR5, BR6, BR8 guards", () => {
         const toA = await warehouseService.softDelete(a.slug, ACTOR, ALL).catch((e: Error) => e);
         expect(toA).toMatchObject(hasSupply);
         expect((toA as Error).message).toContain("WH-SUP-B");
+        expect((toA as Error).message).toBe(`${REFUSAL_HEAD}WH-SUP-B${REFUSAL_TAIL}`);
         await expect(warehouseService.softDelete(b.slug, ACTOR, ALL)).rejects.toMatchObject(hasSupply);
 
         await update(a.slug, { supplies_to_warehouse_slugs: [] });
@@ -200,6 +205,7 @@ describe("warehouse supply: BR5, BR6, BR8 guards", () => {
         // SB1-F1: the message names the partner, never an internal id.
         expect((error as Error).message).toContain("WH-SUP-A");
         expect((error as Error).message).not.toContain(a.id);
+        expect((error as Error).message).toBe(`${REFUSAL_HEAD}WH-SUP-A${REFUSAL_TAIL}`);
         expect((await prisma.warehouse.findUniqueOrThrow({ where: { id: c.id } })).stock_role).toBe("STANDARD");
     });
 
@@ -225,6 +231,8 @@ describe("warehouse supply: BR5, BR6, BR8 guards", () => {
         const bare = await update(b.slug, { type: FG }).catch((e: Error) => e);
         expect(bare).toMatchObject(hasSupply);
         expect((bare as Error).message).toContain("WH-SUP-A");
+        expect((bare as Error).message).toEndWith(REFUSAL_TAIL);
+        expect((bare as Error).message).not.toContain("Hapus");
 
         await expect(update(b.slug, { type: FG, supplies_to_warehouse_slugs: [f.slug] })).rejects.toMatchObject(hasSupply);
 

@@ -3396,7 +3396,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Gudang masih punya relasi pasokan: Gudang RM Pusat. Hapus relasi itu dulu.\",\n  \"code\": \"WAREHOUSE_HAS_SUPPLY\"\n}"
+              "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Gudang masih terhubung di jaringan pasokan: Gudang RM Pusat. Keluarkan hubungan itu dulu.\",\n  \"code\": \"WAREHOUSE_HAS_SUPPLY\"\n}"
             },
             {
               "name": "422 duplicate slug",
@@ -3530,7 +3530,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Tipe tidak dapat dihapus: gudang Gudang Cabang SBY tidak lagi punya tipe yang sama. Hapus relasi itu dulu.\",\n  \"code\": \"WAREHOUSE_HAS_SUPPLY\"\n}"
+              "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Tipe tidak dapat dihapus: gudang Gudang Cabang SBY tidak lagi punya tipe yang sama. Keluarkan hubungan itu dulu.\",\n  \"code\": \"WAREHOUSE_HAS_SUPPLY\"\n}"
             }
           ]
         },
@@ -3590,7 +3590,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Gudang masih punya relasi pasokan: Gudang RM Pusat. Hapus relasi itu dulu.\",\n  \"code\": \"WAREHOUSE_HAS_SUPPLY\"\n}"
+              "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Gudang masih terhubung di jaringan pasokan: Gudang RM Pusat. Keluarkan hubungan itu dulu.\",\n  \"code\": \"WAREHOUSE_HAS_SUPPLY\"\n}"
             }
           ]
         },
