@@ -241,7 +241,7 @@ describe("return (BR19)", () => {
 
     const result = await decisionService.returnToCounting(row.slug, { note: "Hitung ulang rak B" }, approver(), all);
 
-    expect(result).toMatchObject({ status: "COUNTING", count_round: 2, finished_at: null, decisions: [{ type: "RETURN", note: "Hitung ulang rak B", round: 1, decided_by: { id: people.approver.id } }] });
+    expect(result).toMatchObject({ status: "COUNTING", count_round: 2, decisions: [{ type: "RETURN", note: "Hitung ulang rak B", round: 1, decided_by: { id: people.approver.id } }] });
     // Round 2 shows the result to the PJ (A2).
     expect(result.summary.outside_count).toBe(1);
     await expect(prisma.$transaction((tx) => outsidePost(tx, ids.f2, 5))).rejects.toMatchObject({ statusCode: 409, code: "STOCK_WAREHOUSE_FROZEN" });
@@ -264,6 +264,54 @@ describe("return (BR19)", () => {
     await expect(decisionService.returnToCounting(row.slug, { note: "x" }, approver(), { all: false, slugs: [`${WH}b`] })).rejects.toMatchObject({ statusCode: 404 });
     await prisma.stockOpname.update({ where: { id: row.id }, data: { status: "COUNTED" } });
     await expect(decisionService.returnToCounting(row.slug, { note: "x" }, approver(), all)).rejects.toMatchObject({ statusCode: 409 });
+  });
+});
+
+// The token still holds the key, but the Role lost it: the decision reads the database (S14, L2).
+async function withoutKey<T>(person: Person, key: string, run: () => Promise<T>): Promise<T> {
+  const account = await prisma.account.findUniqueOrThrow({ where: { id: person.id }, select: { role_id: true } });
+  const role = await prisma.role.findUniqueOrThrow({ where: { id: account.role_id }, select: { permissions: true } });
+  await prisma.role.update({ where: { id: account.role_id }, data: { permissions: role.permissions.filter((permission) => permission !== key) } });
+  try {
+    return await run();
+  } finally {
+    await prisma.role.update({ where: { id: account.role_id }, data: { permissions: role.permissions } });
+  }
+}
+
+describe("decisions read the actor's key from the database (S14, L2)", () => {
+  test("approve, return, and cancel of a started opname answer 403 when the Role lost the approve key", async () => {
+    const row = await seed({ status: "WAITING_APPROVAL", rows: [[200, 195], [0, 0], [0, 0]] });
+    expect(approver().perms).toContain(PERM.approve);
+
+    await withoutKey(people.approver, PERM.approve, async () => {
+      await expect(decisionService.approve(row.slug, { idempotency_key: key() }, approver(), all)).rejects.toMatchObject({ statusCode: 403 });
+      await expect(decisionService.returnToCounting(row.slug, { note: "x" }, approver(), all)).rejects.toMatchObject({ statusCode: 403 });
+      await expect(decisionService.cancel(row.slug, { reason: "x" }, approver(), all)).rejects.toMatchObject({ statusCode: 403 });
+    });
+
+    expect(await statusOf(row.id)).toBe("WAITING_APPROVAL");
+    await expect(decisionService.approve(row.slug, { idempotency_key: key() }, approver(), all)).resolves.toMatchObject({ status: "POSTED" });
+  });
+
+  test("cancel of a plan answers 403 when the Role lost the write key", async () => {
+    const row = await createPlanRow({ warehouseId: ids.wh, pjId: people.pj.id });
+
+    await withoutKey(people.other, PERM.write, async () => {
+      await expect(decisionService.cancel(row.slug, { reason: "x" }, actorOf(people.other), all)).rejects.toMatchObject({ statusCode: 403 });
+    });
+
+    expect(await statusOf(row.id)).toBe("PLANNED");
+  });
+
+  test("a suspended Account answers 403 even with the key in its token", async () => {
+    const row = await seed({ status: "WAITING_APPROVAL", rows: [[200, 195], [0, 0], [0, 0]] });
+    await prisma.account.update({ where: { id: people.approver.id }, data: { status: "SUSPENDED" } });
+    try {
+      await expect(decisionService.approve(row.slug, { idempotency_key: key() }, approver(), all)).rejects.toMatchObject({ statusCode: 403 });
+    } finally {
+      await prisma.account.update({ where: { id: people.approver.id }, data: { status: "ACTIVE" } });
+    }
   });
 });
 

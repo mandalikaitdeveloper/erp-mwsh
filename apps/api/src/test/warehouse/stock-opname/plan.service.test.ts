@@ -151,7 +151,15 @@ describe("plan create idempotency (S11)", () => {
         await expect(planService.create(data, actorOf(people.pj), all)).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
     });
 
-    test("parallel identical calls create one plan and burn no number", async () => {
+    test("applies the Warehouse scope before it answers a replay: 404 once the scope is gone (L3)", async () => {
+    const data = input();
+    await create(data);
+
+    await expect(create(data, { all: false, slugs: [`${WH}gfg2`] })).rejects.toMatchObject({ statusCode: 404 });
+    await expect(create(data)).resolves.toMatchObject({ replayed: true });
+  });
+
+  test("parallel identical calls create one plan and burn no number", async () => {
         const data = input();
 
         const results = await Promise.all(Array.from({ length: 4 }, () => create(data)));
@@ -293,7 +301,21 @@ describe("plan items (blind count, BR10)", () => {
         expect((await planService.listItems(slug, { ...itemQuery, sortBy: "difference_pct", sortOrder: "desc" }, all)).items.map((i) => i.code)).toEqual(["SOPL-B", "SOPL-A"]);
     });
 
-    test("ignores outside_only while the result is hidden and answers 404 outside the scope", async () => {
+    test("keeps the result hidden for an opname cancelled before its first finish, and shows it once it was finished (BR10, L6)", async () => {
+    const slug = await seedItems("COUNTING");
+    await prisma.stockOpname.update({ where: { slug }, data: { status: "CANCELLED", cancelled_at: new Date(), cancel_reason: "x" } });
+
+    const hiddenItems = await planService.listItems(slug, itemQuery, all);
+    const hiddenDetail = await planService.detail(slug, all);
+
+    expect(hiddenItems.items.every((item) => item.system_qty === null && item.difference === null && item.difference_pct === null && item.within_tolerance === null)).toBe(true);
+    expect(hiddenDetail.summary).toMatchObject({ outside_count: null, accuracy_pct: null });
+    await prisma.stockOpname.update({ where: { slug }, data: { finished_at: new Date() } });
+    expect((await planService.listItems(slug, itemQuery, all)).items[0]?.system_qty).toBe(200);
+    expect((await planService.detail(slug, all)).summary.outside_count).toBe(1);
+  });
+
+  test("ignores outside_only while the result is hidden and answers 404 outside the scope", async () => {
         const slug = await seedItems("COUNTING");
 
         expect((await planService.listItems(slug, { ...itemQuery, outside_only: true }, all)).total).toBe(2);

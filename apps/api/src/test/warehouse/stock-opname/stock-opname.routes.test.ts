@@ -310,6 +310,27 @@ describe("count, decision, and tolerance routes (end to end)", () => {
         expect(await logCount(people.pj, `${number}: dibatalkan`)).toBe(1);
     });
 
+    test("an opname cancelled before its first finish keeps system quantity, difference, percent, and accuracy hidden (AC40)", async () => {
+        const { body } = await createPlan();
+        const slug = body.data.slug as string;
+        await call("POST", `${base}/${slug}/start`, tokens.pj, {});
+        const items = await itemIds(slug, tokens.pj);
+        expect((await countAll(slug, tokens.pj, items, 7)).status).toBe(200);
+
+        const cancelled = await call("POST", `${base}/${slug}/cancel`, tokens.pj, { reason: "Salah hitung" });
+        const detail = await json(await call("GET", `${base}/${slug}`, tokens.pj));
+        const list = await json(await call("GET", `${base}/${slug}/items`, tokens.pj));
+
+        expect(cancelled.status).toBe(200);
+        expect(detail.data).toMatchObject({ status: "CANCELLED", summary: { outside_count: null, accuracy_pct: null } });
+        expect(list.data.items.length).toBeGreaterThan(0);
+        for (const item of list.data.items) {
+            expect(item.counted_qty).toBe(7);
+            expect([item.system_qty, item.difference, item.difference_pct, item.within_tolerance]).toEqual([null, null, null, null]);
+        }
+        expect(JSON.stringify(detail.data)).not.toContain("system_qty");
+    });
+
     test("an unknown field in a count body, a strict start body, and a missing idempotency key answer 422 (AB1)", async () => {
         const { body } = await createPlan();
         const slug = body.data.slug as string;
