@@ -3,7 +3,7 @@
 Date: 2026-11-19 · Branch: `feature/purchase-order-tracking` · Plan: [2026-11-18-purchase-order-tracking](../plans/2026-11-18-purchase-order-tracking.md)
 Modules: [purchase/tracking](../modules/purchase/tracking/README.md)
 Head commit: `1770685dd` (first sign-off); audit fixes verified on `61cc873fe` after the main merge (see "Audit fixes (2026-11-20)") · Team mode: solo · QA holder: Mikael Aditya N (agent: claude-opus-5-5)
-Result: PENDING (BBA1–BBA4 PASS by the agent; user black box sign-off) · First sign-off: Mikael Aditya N (user), 2026-11-20, on `1770685dd`
+Result: PASS (BBA1–BBA4 PASS by the agent; user black box sign-off 2026-11-21: "ok sign-off") · First sign-off: Mikael Aditya N (user), 2026-11-20, on `1770685dd`
 
 ## Environment
 
@@ -185,8 +185,8 @@ Security evidence: [`audit-be-security`](../reviews/2026-11-20-purchase-order-tr
 
 ## Sign-off
 
-- [x] Every BB and WB row is PASS (BBA1–BBA4 run by the agent on 2026-11-21; the user black box sign-off is pending).
+- [x] Every BB and WB row is PASS (BBA1–BBA4 run by the agent on 2026-11-21; the user signed them off on 2026-11-21).
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: Mikael Aditya N (agent: claude-opus-5-5), 2026-11-20. Black box sign-off (solo mode): Mikael Aditya N (user), 2026-11-20, on the BB1–BB52 rerun; BB41 and BB53 were rerun after the Q8 fix and passed.
+QA sign-off: Mikael Aditya N (agent: claude-opus-5-5), 2026-11-20. Black box sign-off (solo mode): Mikael Aditya N (user), 2026-11-20, on the BB1–BB52 rerun; BB41 and BB53 were rerun after the Q8 fix and passed. BBA1–BBA4 (audit A10–A14): Mikael Aditya N (user), 2026-11-21 ("ok sign-off").
