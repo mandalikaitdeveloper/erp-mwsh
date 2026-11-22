@@ -26,7 +26,7 @@ flowchart LR
 ```
 
 Entry per actor: the planner, the PJ, and the approver enter at the sidebar item "Stock Opname",
-a top-level item directly below "Gudang" in Data master. "Gudang" stays a single item (decision 2026-11-22). The tolerance administrator enters at the Warehouse detail. The RBAC
+a child of the group "Gudang" after "Daftar Gudang" and "Transfer Stok" (decision 2026-11-22). The tolerance administrator enters at the Warehouse detail. The RBAC
 administrator gives the keys in the Role permission editor (`docs/modules/rbac/ui.md`).
 
 ## Screens
@@ -185,7 +185,9 @@ The four keys show as one group "Stock Opname". The group uses the generic level
 RBAC editor: Lihat = `warehouse:opname:read`, Kelola = `+ warehouse:opname:write`, Penuh =
 `+ warehouse:opname:approve`, `warehouse:opname:tolerance` (BR26, `docs/modules/rbac/README.md`
 BR1–BR3). The Warehouse panel "Gudang" does not change. A Warehouse key meets the prerequisite
-`warehouse:read` (RBAC BR7, AC36).
+`warehouse:read` (RBAC BR7, AC36). As for the transfer keys (transfer BR32, BR33), the editor never adds
+`warehouse:read` for an opname key: step 1 is the Warehouse access in the panel "Gudang", step 2 the
+opname level. Without Warehouse access the opname controls are disabled, with the warning of the transfer group.
 
 ## Permission matrix
 

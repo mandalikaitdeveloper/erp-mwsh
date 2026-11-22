@@ -189,7 +189,7 @@ Out of scope:
 | BR23 | The PJ or an approver can cancel a started opname before the posting, with a reason. The cancel posts nothing and ends the freeze. | User Q15; ASSUMPTION (who cancels) | service | implemented |
 | BR24 | Each Warehouse has one tolerance %, 0 by default (every difference then needs approval). Only a holder of `warehouse:opname:tolerance` who can read that Warehouse changes it. | User Q21, Q22, Q23 | service | implemented |
 | BR25 | The FG and RM stock CSV import of Inventory is removed. The count CSV of an opname replaces it. The manual adjust stays. | User Q4, Q5 | route removal + FE | implemented |
-| BR26 | The four opname keys live in the RBAC registry with their levels in `permission-levels.ts` (read Lihat, write Kelola, approve and tolerance Penuh) and their prerequisites in `permission-dependencies.ts` (each needs `warehouse:read`, met by a `warehouse:read:<slug>` key; write, approve, and tolerance also need `warehouse:opname:read`). No new level ladder: the Warehouse Cakupan + Level editor is unchanged. | User Q8, Q17, Q22 (revised 2026-11-22); `docs/modules/rbac/README.md` BR1, BR3, BR7 | shared registry + RBAC editor | implemented |
+| BR26 | The four opname keys live in the RBAC registry with their levels in `permission-levels.ts` (read Lihat, write Kelola, approve and tolerance Penuh) and their prerequisites in `permission-dependencies.ts` (each needs `warehouse:read`, met by a `warehouse:read:<slug>` key; write, approve, and tolerance also need `warehouse:opname:read`). No new level ladder: the Warehouse Cakupan + Level editor is unchanged. Like the transfer keys (`docs/modules/warehouse/transfer/README.md` BR32, BR33), the opname keys are in `WAREHOUSE_ACCESS_REQUIRED_KEYS`: the Role editor never adds `warehouse:read` for them, and without Warehouse access no opname key can be newly selected. | User Q8, Q17, Q22 (revised 2026-11-22), user 2026-11-22 (transfer merge); `docs/modules/rbac/README.md` BR1, BR3, BR7 | shared registry + RBAC editor | implemented |
 | BR27 | Every plan create, edit, cancel, start, count upload, finish, return, approve, post, and tolerance change writes the activity log. | AGENTS.md backend rules | controller | implemented |
 ## Acceptance criteria
 
@@ -230,7 +230,7 @@ Out of scope:
 | AC33 | BR24 | Given a Role with `warehouse:opname:approve` but without `warehouse:opname:tolerance`, when it changes the tolerance of `gfg-sby`, then 403 | Warehouse detail | route test |
 | AC34 | BR24 | Given a new Warehouse, then its tolerance is 0 % | Warehouse detail | service test |
 | AC35 | BR25 | When a client calls the old FG or RM stock import endpoints, then 404, and the sidebar and the Inventory stock screens show no import link | Inventory stock | route test + visual |
-| AC36 | BR26 | Given the RBAC editor, when the administrator selects `warehouse:opname:approve`, then `warehouse:opname:read` and `warehouse:read` are added (or a `warehouse:read:<slug>` key meets it), and the scope level shows Penuh | RBAC editor | shared test + FE logic test |
+| AC36 | BR26 | Given a Role with the scope "Gudang tertentu" `gfg-sby`, when the administrator selects `warehouse:opname:approve`, then the editor adds `warehouse:opname:read` only, the Role holds no `warehouse:read`, and the scope level shows Penuh. Given "Tidak ada akses", the opname controls are disabled and no key changes | RBAC editor | shared test + FE logic test + UI test |
 | AC37 | BR27 | Given any write of BR27, then one activity log row names the actor, the opname number, and the action; an idempotent replay writes none | - | route test |
 | AC38 | BR8 | Given RM `R1` at `grm-kdn` with GOOD October 100 and no November row, when the PJ starts in November, then `R1` has system quantity 100; counted 90 and posted → November 90, one movement −10 | count screen | service test |
 | AC40 | BR10 | Given an opname that the PJ started, counted, and cancelled before "Selesai hitung", when the PJ opens its detail or items, then no system quantity, difference, %, or accuracy is in the response | document detail | route test |
@@ -420,6 +420,12 @@ QA scope: report needed: black box AC1–AC40, white box BR1–BR27.
 - Q: The BE security review (L6) found that a cancel before "Selesai hitung" opened the system
   quantity, so a PJ could cancel, read it, and recount. Extend BR10? → A: yes, an opname cancelled
   before its first "Selesai hitung" keeps the result hidden; adds AC40. (user, recommended default)
+
+- Q: PR #399 (warehouse transfer) made "Gudang" a sidebar group and added BR32: the Role editor never
+  adds `warehouse:read` for a key that needs Warehouse access. Where does "Stock Opname" go, and do the
+  opname keys follow BR32? → A: "Stock Opname" is a child of the group "Gudang" (Daftar Gudang, Transfer
+  Stok, Stock Opname); the four opname keys join `WAREHOUSE_ACCESS_REQUIRED_KEYS`. Changes BR26 and AC36.
+  (user, recommended defaults)
 
 ## Ready
 
