@@ -40,18 +40,19 @@ This module changes only the request encoding and adds the files.
   2. Check the permission and the PO category. A forbidden request reads no file. The controller
      runs this check before it parses the body, so a forbidden request is not buffered.
   3. Read and hash the files.
-  4. Look for a replay of the key. An identical replay returns the first response here, also when
+  4. Take a short Redis lock on the PO, the actor, and the key (90 s, released at the end). A
+     second identical request waits here for at most 10 s; when the lock is still held it answers
+     409 `ARRIVAL_IN_PROGRESS`. A Redis outage does not stop the command: the transaction stays
+     the authority.
+  5. Look for a replay of the key. An identical replay returns the first response here, also when
      the shipment has arrived since. It stores nothing.
-  5. Read the shipment without a lock (`arrived_on`, `revision`). A request that is stale or
+  6. Read the shipment without a row lock (`arrived_on`, `revision`). A request that is stale or
      already arrived at this read stores nothing.
-  6. Take a short Redis lock on the PO, the actor, and the key (90 s, released at the end). A
-     second identical request waits, then returns the replay; it stores nothing. A Redis outage
-     does not stop the command: the transaction stays the authority.
   7. Store the files.
   8. Run the transaction.
 - The transaction stays the authority: it locks the PO and the shipment, looks for the replay
   again, and checks `arrived_on` and `revision` again (D12, D14). When the shipment changes between
-  step 5 and the transaction, the files are in storage for a short time. The transaction refuses
+  step 6 and the transaction, the files are in storage for a short time. The transaction refuses
   the request, and the command then deletes those objects. No attachment row and no arrival exist
   for them.
 - The delete of stored objects is best effort, as in the present upload (`attachment.service.ts`,
