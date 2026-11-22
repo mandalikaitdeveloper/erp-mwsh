@@ -20,7 +20,7 @@ export function buildTransferPrintDocument(data: ResponseStockTransferPrintDataD
   }));
   const kindLabel = transferPrintLabels[data.kind];
   const columns = data.kind === "DIFFERENCE_REPORT"
-    ? [{ key: "item", label: "Barang" }, { key: "kind", label: "Penyelesaian" }, { key: "qty", label: "Jumlah", align: "right" as const }, { key: "reason", label: "Alasan" }, { key: "status", label: "Status" }]
+    ? [{ key: "item", label: "Barang" }, { key: "sent", label: "Dikirim", align: "right" as const }, { key: "received", label: "Diterima", align: "right" as const }, { key: "returned", label: "Dikembalikan", align: "right" as const }, { key: "lost", label: "Hilang", align: "right" as const }, { key: "difference", label: "Selisih terbuka", align: "right" as const }, { key: "kind", label: "Penyelesaian" }, { key: "qty", label: "Jumlah", align: "right" as const }, { key: "reason", label: "Alasan" }, { key: "status", label: "Status" }]
     : data.kind === "PACKING_LIST"
       ? [{ key: "no", label: "No", align: "right" as const }, { key: "item", label: "Barang" }, { key: "condition", label: "Kondisi" }, { key: "requested", label: "Diminta", align: "right" as const }, { key: "prepared", label: "Disiapkan", align: "right" as const }]
       : [{ key: "no", label: "No", align: "right" as const }, { key: "item", label: "Barang" }, { key: "condition", label: "Kondisi" }, { key: "sent", label: "Dikirim", align: "right" as const }];
@@ -39,16 +39,27 @@ export function buildTransferPrintDocument(data: ResponseStockTransferPrintDataD
   const printRows = data.kind === "DIFFERENCE_REPORT"
     ? [...data.resolutions.map((resolution) => ({
       item: items.find((item) => item.id === resolution.line_id)?.item.name ?? "—",
+      sent: "—",
+      received: "—",
+      returned: "—",
+      lost: "—",
+      difference: "—",
       kind: transferResolutionKindLabels[resolution.kind],
       qty: resolution.qty,
       reason: resolution.reason,
       status: transferResolutionStatusLabels[resolution.status],
-    })), ...items.filter((item) => item.free_qty > 0).map((item) => ({ item: item.item.name, kind: "Belum ditindaklanjuti", qty: item.free_qty, reason: "—", status: "Terbuka" }))]
+    })), ...items.flatMap((item) => {
+      const difference = item.sent_qty - item.received_qty - item.returned_qty - item.lost_qty;
+      return difference > 0 ? [{ item: item.item.name, sent: item.sent_qty, received: item.received_qty, returned: item.returned_qty, lost: item.lost_qty, difference, kind: "Belum ditindaklanjuti", qty: difference, reason: "—", status: "Terbuka" }] : [];
+    })]
     : rows;
+  const finalRows = data.kind === "DIFFERENCE_REPORT" && printRows.length === 0
+    ? [{ item: "Tidak ada selisih terbuka", sent: "—", received: "—", returned: "—", lost: "—", difference: "—", kind: "—", qty: "—", reason: "—", status: "—" }]
+    : printRows;
   return {
     title: kindLabel, documentNumber: transfer.document_number, status: transferStatusLabels[transfer.status],
     fields: [{ label: "Gudang asal", value: transfer.source_warehouse.name }, { label: "Gudang tujuan", value: transfer.destination_warehouse.name }, { label: "Jenis", value: transferEntityLabels[transfer.entity_type] }, { label: "Dibuat oleh", value: transfer.created_by }, { label: "Tanggal dibuat", value: formatWib(transfer.created_at) }, { label: "Dikirim oleh", value: transfer.sent_by?.name ?? "—" }, { label: "Tanggal kirim", value: transfer.sent_at ? formatWib(transfer.sent_at) : "—" }, { label: "Catatan", value: transfer.notes }],
-    columns, rows: printRows,
+    columns, rows: finalRows,
     signatures: [{ title: "Disiapkan oleh", name: transfer.sent_by?.name ?? null, role: "Petugas gudang", detail: transfer.sent_by?.email ?? null }, { title: "Diterima oleh", name: null, role: "Petugas gudang tujuan", detail: null }], generatedAt: new Date(data.generated_at),
   };
 }

@@ -70,4 +70,24 @@ describe("renderTransferPrintHtml", () => {
     expect(html).toContain("Belum ditindaklanjuti");
     expect(html).not.toContain("Rusak <saat kirim>");
   });
+  it("prints accepted 30 of 35 with pending receipt 5 as open difference 5", () => {
+    const difference = ResponseStockTransferPrintDataSchema.parse({ ...base, transfer: {
+      ...transfer,
+      receipts: [
+        { id: "00000000-0000-4000-8000-000000000010", sequence: 1, status: "ACCEPTED", approval_required: false, checked_by: actor, decided_by: actor, decided_at: new Date("2026-01-03T00:00:00Z"), reject_reason: null, posting_group_id: null, created_at: new Date("2026-01-03T00:00:00Z"), items: [{ line_id: "00000000-0000-4000-8000-000000000001", qty: 30 }] },
+        { id: "00000000-0000-4000-8000-000000000011", sequence: 2, status: "PENDING_APPROVAL", approval_required: true, checked_by: actor, decided_by: null, decided_at: null, reject_reason: null, posting_group_id: null, created_at: new Date("2026-01-04T00:00:00Z"), items: [{ line_id: "00000000-0000-4000-8000-000000000001", qty: 5 }] },
+      ],
+    }, kind: "DIFFERENCE_REPORT", resolutions: [] });
+    const html = renderTransferPrintHtml(difference);
+    expect(html).toContain("Dikirim");
+    expect(html).toContain("Diterima");
+    expect(html).toContain("Dikembalikan");
+    expect(html).toContain("Hilang");
+    expect(html).toContain("Selisih terbuka");
+    expect(html).toContain('<td class="num">35</td>');
+    expect(html).toContain('<td class="num">30</td>');
+    expect(html).toContain('<td class="num">0</td>');
+    expect(html).toContain('<td class="num">5</td>');
+    expect(html).not.toContain("Belum ada data");
+  });
 });

@@ -75,7 +75,9 @@ export function TransferDetail({ slug }: TransferDetailProps) {
   };
   const canPrintPackingList = (transfer.status !== "DRAFT" && transfer.status !== "CANCELLED") || (transfer.status === "CANCELLED" && transfer.timeline?.some((event) => event.action === "SUBMIT") === true);
   const canPrintDeliveryNote = transfer.status === "IN_TRANSIT" || transfer.status === "COMPLETED";
-  const canPrintDifferenceReport = transfer.summary.total_open > 0 || (transfer.resolutions?.length ?? 0) > 0;
+  const hasAcceptedReceipt = transfer.receipts?.some((receipt) => receipt.status === "ACCEPTED") === true;
+  const hasAcceptedReceiptDifference = hasAcceptedReceipt && transfer.items?.some((item) => item.sent_qty > item.received_qty) === true;
+  const canPrintDifferenceReport = transfer.sent_at !== null && (hasAcceptedReceiptDifference || (transfer.resolutions?.length ?? 0) > 0);
   const acceptedReceipts = transfer.receipts?.filter((receipt) => receipt.status === "ACCEPTED") ?? [];
   const hasPrintOptions = canPrintPackingList || canPrintDeliveryNote || canPrintDifferenceReport || acceptedReceipts.length > 0;
   return <div className="space-y-4">
