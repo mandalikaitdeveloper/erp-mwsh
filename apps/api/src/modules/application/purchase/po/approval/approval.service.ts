@@ -2,7 +2,7 @@ import { prisma } from "../../../../../config/prisma.js";
 import { Prisma } from "@prisma/client";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderCorrectionDTO, RequestPurchaseOrderSubmitDTO } from "@erp/shared/purchase/approval/approval.schema";
-import { decisionRequestKey, findDecisionReplay, storeDecisionRequest, type DecisionRequestKey, type DecisionResult } from "./decision-request.shared.js";
+import { correctionRequestKey, decisionRequestKey, findDecisionReplay, storeDecisionRequest, type DecisionRequestKey, type DecisionResult } from "./decision-request.shared.js";
 import { ResponsePurchaseOrderApprovalPreviewSchema, type PurchaseOrderCorrectionInputDTO, type ResponsePurchaseOrderApprovalPreviewDTO } from "@erp/shared/purchase/approval/approval.schema";
 import { correctionValuesEqual, resolveCorrectionOutcome, toCorrectionDay, type CorrectionRowsSnapshot, type CorrectionTarget } from "@erp/shared/purchase/approval/correction-outcome";
 import type { RequestUser } from "../../../../../types/index.js";
@@ -291,10 +291,14 @@ export const requestPurchaseOrderCorrection = async (
     body: RequestPurchaseOrderCorrectionDTO,
     actor: RequestUser,
     actorEmail: string,
-): Promise<ResponsePurchaseOrderDTO> => {
-    const resultSlug = await prisma.$transaction(async (tx) => {
+): Promise<DecisionResult> =>
+    prisma.$transaction(async (tx) => {
         const po = await lockPurchaseOrder(tx, slug);
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "approve");
+        // S11: the replay check comes after the PO lock and the permission check, before any status rule.
+        const key = correctionRequestKey(po.id, actor, body);
+        const replay = await findDecisionReplay(tx, key);
+        if (replay) return { data: replay, replayed: true };
         if (po.status !== "PENDING_APPROVAL") throw new ValidationError("Hanya PO pending approval yang dapat dikoreksi");
         if (po.version !== body.expected_version) stalePurchaseOrder();
         const approval = await tx.purchaseApproval.findFirst({ where: { purchase_order_id: po.id, decision: "PENDING" }, orderBy: { submission_no: "desc" } });
@@ -312,10 +316,8 @@ export const requestPurchaseOrderCorrection = async (
         if (correctionRows.length > 0) await tx.purchaseApprovalCorrection.createMany({ data: correctionRows });
         await tx.purchaseOrder.update({ where: { id: po.id }, data: { status: "DRAFT", version: po.version + 1, updated_by: actorEmail } });
         await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "CORRECTION_REQUESTED", reason: body.reason, before: { status: "PENDING_APPROVAL", version: po.version }, after: { status: "DRAFT", version: po.version + 1 }, created_by: actorEmail } });
-        return po.slug;
+        return finishDecision(tx, po, key, actor);
     });
-    return resolveDetail(resultSlug, actor, false);
-};
 // Resubmit freezes what happened to each open correction; it never blocks the resubmit.
 async function freezeCorrectionOutcomes(tx: Prisma.TransactionClient, poId: string): Promise<void> {
     const open = await tx.purchaseApprovalCorrection.findMany({

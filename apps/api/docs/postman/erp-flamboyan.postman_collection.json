@@ -15063,10 +15063,10 @@
                     "request-correction"
                   ]
                 },
-                "description": "Requires purchase:po:<category>:approve. 200 PO back to DRAFT. 403 for the creator or submitter (SoD), a system account included; any other holder of the approve key of the category may request the correction (receipt flow BR11). 409 STALE_VERSION.",
+                "description": "Requires purchase:po:<category>:approve. idempotency_key (UUID) is required; a retry with the same key and body replays the first result (200, no second change row or activity log), a different body returns 409 IDEMPOTENCY_CONFLICT; the key is scoped per PO and actor. 200 PO back to DRAFT. 403 for the creator or submitter (SoD), a system account included; any other holder of the approve key of the category may request the correction (receipt flow BR11). 409 STALE_VERSION.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"expected_version\": 2,\n  \"reason\": \"Perlu revisi\",\n  \"corrections\": []\n}",
+                  "raw": "{\n  \"expected_version\": 2,\n  \"reason\": \"Perlu revisi\",\n  \"idempotency_key\": \"{{$guid}}\",\n  \"corrections\": []\n}",
                   "options": {
                     "raw": {
                       "language": "json"
