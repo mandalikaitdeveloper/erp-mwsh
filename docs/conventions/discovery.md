@@ -48,6 +48,8 @@ Answer these with evidence (`path:line`) before you ask the user anything:
 3. Which permission keys (`packages/shared/src/rbac/permissions.ts`), error codes
    (`apps/api/src/lib/errors.ts`), and `@erp/shared` schemas and DTOs
    (`packages/shared/src/<module>/`) exist that the change must follow.
+   For access, read `docs/modules/rbac/README.md`, `permission-levels.ts`, and
+   `permission-dependencies.ts`, and the latest approval rule. Propose registry keys first (L224).
 4. Which other modules call the code you will change (blast radius). For a Prisma compound key,
    check the model of each call: models share key names. Also search the table name for raw SQL (L082).
    Before a design changes a shared function, list every caller of it: `codegraph callers <symbol>` (L104).
