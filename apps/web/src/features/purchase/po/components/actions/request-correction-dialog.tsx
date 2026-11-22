@@ -6,7 +6,9 @@ import { useForm } from "react-hook-form";
 import { Form } from "@/components/ui/form/main";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { useActionPurchaseOrder } from "../../use.po";
+import { apiErrorCode } from "@/lib/api";
+import { PURCHASE_ORDER_ERROR_CODE } from "@erp/shared/purchase/po/po.schema";
+import { useActionPurchaseOrder, useDecisionIdempotencyKey } from "../../use.po";
 import { buildCorrectionRequest, getPreviousOutcomes, type SuggestionDraft, type SuggestionDrafts } from "../../po-corrections";
 import { PoConflictNotice } from "../form/po-conflict-notice";
 import { PoCorrectionOutcomes } from "../po-correction-outcomes";
@@ -27,6 +29,7 @@ export function RequestCorrectionDialog({
     // The general reason lives in the form; per-row drafts stay in state because their keys
     // (`PO_ITEM:<slug>:<field>`) are not react-hook-form paths. Validation runs through the shared
     // request schema inside buildCorrectionRequest.
+    const decisionKey = useDecisionIdempotencyKey(open);
     const form = useForm<{ reason: string }>({ defaultValues: { reason: "" } });
     const [drafts, setDrafts] = useState<SuggestionDrafts>({});
     const [errors, setErrors] = useState<Record<string, string>>({});
@@ -57,10 +60,15 @@ export function RequestCorrectionDialog({
         setRootError(result.formError ?? null);
         if (!result.body) return;
         requestCorrection.mutate(
-            { slug: po.slug, body: result.body },
+            { slug: po.slug, body: { ...result.body, idempotency_key: decisionKey.keyFor(JSON.stringify([po.slug, result.body])) } },
             {
-                onSuccess: () => onOpenChange(false),
+                onSuccess: () => {
+                    decisionKey.reset();
+                    onOpenChange(false);
+                },
                 onError: (error) => {
+                    // The server holds the key for another payload: release it so the next send is a new command.
+                    if (error.status === 409 && apiErrorCode(error) === PURCHASE_ORDER_ERROR_CODE.IDEMPOTENCY_CONFLICT) decisionKey.reset();
                     if (error.status === 409) markStale();
                     else setRootError(error.message);
                 },
