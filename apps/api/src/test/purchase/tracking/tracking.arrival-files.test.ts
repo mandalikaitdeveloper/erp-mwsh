@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
+import { redisClient } from "../../../config/redis.js";
+import { arrivalLockKey } from "../../../modules/application/qc/incoming/internal/incoming-arrival-lock.shared.js";
 import { logger } from "../../../lib/logger.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { loadSupplierCoverage } from "../../../modules/application/purchase/internal/purchase.coverage.shared.js";
@@ -371,10 +373,104 @@ describe("replay and parallel requests (AB1, T08)", () => {
         expect(results[0].arrival.qc_incoming.slug).toBe(results[1].arrival.qc_incoming.slug);
         expect(await incomingsOf(po)).toHaveLength(1);
         expect(await prisma.qCAttachment.count()).toBe(2);
-        // The loser stored its objects and a replay found inside the transaction removed them again.
-        expect(putSpy.mock.calls.length - deleteSpy.mock.calls.length).toBe(2);
+        // The lock lets one request store; the other waits and answers with the replay (RW-SF3).
+        expect(putSpy).toHaveBeenCalledTimes(2);
+        expect(deleteSpy).not.toHaveBeenCalled();
         const kept = (await prisma.qCAttachment.findMany({ select: { file_key: true } })).map((row) => row.file_key).sort();
-        const deleted = new Set(deleteSpy.mock.calls.map((call) => call[0]));
-        expect(putSpy.mock.calls.map((call) => call[0]).filter((key) => !deleted.has(key)).sort()).toEqual(kept);
+        expect(putSpy.mock.calls.map((call) => call[0]).sort()).toEqual(kept);
+    });
+});
+
+describe("parallel identical requests store one set of files (RW-SF3)", () => {
+    const files = () => ({ sj_files: [pdfFile()], packing_list_files: [pdfFile("packing.pdf", "p")] });
+    const lockKeyOf = async (po: TrackingPoFixture, payload: { idempotency_key: string }) =>
+        arrivalLockKey(po.po_id, ARRIVER.id, payload.idempotency_key);
+
+    test("five parallel identical requests call putObject for one set of files, make one arrival, and share one arrival slug", async () => {
+        const { po, shipment, warehouse } = await setup();
+        const payload = arrivalBody(warehouse);
+
+        const results = await Promise.all(
+            [1, 2, 3, 4, 5].map(() => trackingService.arriveShipment(po.po_slug, shipment.slug, payload, ARRIVER, files())),
+        );
+
+        expect(new Set(results.map((result) => result.arrival.qc_incoming.slug)).size).toBe(1);
+        expect(results.filter((result) => !result.replayed)).toHaveLength(1);
+        expect(results.filter((result) => result.replayed)).toHaveLength(4);
+        expect(putSpy).toHaveBeenCalledTimes(2);
+        expect(deleteSpy).not.toHaveBeenCalled();
+        expect(await incomingsOf(po)).toHaveLength(1);
+        expect(await prisma.qCAttachment.count()).toBe(2);
+    });
+
+    test("the lock is released after the command: a later identical request is a plain replay and the key is gone", async () => {
+        const { po, shipment, warehouse } = await setup();
+        const payload = arrivalBody(warehouse);
+        await trackingService.arriveShipment(po.po_slug, shipment.slug, payload, ARRIVER, files());
+
+        expect(await redisClient.get(await lockKeyOf(po, payload))).toBeNull();
+    });
+
+    test("the lock is released after a refused command too (finally)", async () => {
+        const { po, shipment, warehouse } = await setup();
+        const payload = arrivalBody(warehouse, { expected_revision: 1 });
+        putSpy.mockImplementationOnce(async () => {
+            await prisma.purchaseTrackingShipment.update({ where: { id: shipment.id }, data: { revision: { increment: 1 } } });
+        });
+        await expect(trackingService.arriveShipment(po.po_slug, shipment.slug, payload, ARRIVER, files())).rejects.toMatchObject({ code: "STALE_VERSION" });
+
+        expect(await redisClient.get(await lockKeyOf(po, payload))).toBeNull();
+    });
+
+    test("a request that still finds the lock held after the bounded wait answers 409 ARRIVAL_IN_PROGRESS and stores nothing", async () => {
+        const { po, shipment, warehouse } = await setup();
+        const payload = arrivalBody(warehouse);
+        const key = await lockKeyOf(po, payload);
+        await redisClient.set(key, "another-request", "PX", 60_000);
+        try {
+            await expect(trackingService.arriveShipment(po.po_slug, shipment.slug, payload, ARRIVER, files()))
+                .rejects.toMatchObject({ code: "ARRIVAL_IN_PROGRESS", statusCode: 409 });
+            expect(putSpy).not.toHaveBeenCalled();
+            expect(await incomingsOf(po)).toHaveLength(0);
+            // The lock of the other request is not touched by the loser.
+            expect(await redisClient.get(key)).toBe("another-request");
+        } finally {
+            await redisClient.del(key);
+        }
+    }, 30_000);
+
+    test("fail-open: a Redis outage does not block or corrupt the arrival; the transaction stays the authority", async () => {
+        const { po, shipment, warehouse } = await setup();
+        const payload = arrivalBody(warehouse);
+        const redisDown = spyOn(redisClient, "set").mockImplementation((async () => { throw new Error("redis down"); }) as unknown as typeof redisClient.set);
+        const warn = spyOn(logger, "warn").mockImplementation(() => logger);
+        try {
+            const results = await Promise.all([
+                trackingService.arriveShipment(po.po_slug, shipment.slug, payload, ARRIVER, files()),
+                trackingService.arriveShipment(po.po_slug, shipment.slug, payload, ARRIVER, files()),
+            ]);
+
+            expect(results[0].arrival.qc_incoming.slug).toBe(results[1].arrival.qc_incoming.slug);
+            expect(results.filter((result) => result.replayed)).toHaveLength(1);
+            expect(warn).toHaveBeenCalledWith("arrival lock unavailable, continuing without it", expect.anything());
+        } finally {
+            redisDown.mockRestore();
+            warn.mockRestore();
+        }
+        expect(await incomingsOf(po)).toHaveLength(1);
+        expect(await prisma.qCAttachment.count()).toBe(2);
+    });
+
+    test("a failed release does not change the answer", async () => {
+        const { po, shipment, warehouse } = await setup();
+        const evalSpy = spyOn(redisClient, "eval").mockImplementation((async () => { throw new Error("redis down"); }) as unknown as typeof redisClient.eval);
+        const warn = spyOn(logger, "warn").mockImplementation(() => logger);
+        try {
+            const { replayed } = await trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody(warehouse), ARRIVER, files());
+            expect(replayed).toBe(false);
+        } finally {
+            evalSpy.mockRestore();
+            warn.mockRestore();
+        }
     });
 });

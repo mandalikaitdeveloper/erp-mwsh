@@ -24,6 +24,7 @@ import {
     type ArrivalFilesInput,
     type StoredArrivalFile,
 } from "../../qc/incoming/internal/incoming-arrival-files.shared.js";
+import { arrivalLockKey, withArrivalLock } from "../../qc/incoming/internal/incoming-arrival-lock.shared.js";
 import { loadSupplierCoverage, type SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import {
@@ -322,6 +323,7 @@ export type ArrivalResult = { arrival: ResponsePurchaseTrackingArrivalDTO; repla
 
 // Local codes: the shared PURCHASE_TRACKING_ERROR_CODE has no arrival entry yet (the contract lock owns that file).
 const SHIPMENT_ALREADY_ARRIVED = "SHIPMENT_ALREADY_ARRIVED";
+const ARRIVAL_IN_PROGRESS = "ARRIVAL_IN_PROGRESS";
 
 const staleRevision = (): ConflictError =>
     new ConflictError("Data pelacakan sudah berubah. Muat ulang lalu coba lagi", PURCHASE_TRACKING_ERROR_CODE.STALE_VERSION);
@@ -781,7 +783,8 @@ const parseArrival = (stored: unknown): ResponsePurchaseTrackingArrivalDTO => ({
 
 /**
  * The arrival with its files (BR2, BR9, plan N9, review r2). Order of work: counts and sizes; permission and PO category;
- * read and hash the files; replay lookup (S11: a retry after a success answers before any state guard and stores nothing);
+ * read and hash the files; the Redis lock of the actor and key (RW-SF3: a parallel identical request waits and answers
+ * with the replay); replay lookup (S11: a retry after a success answers before any state guard and stores nothing);
  * the unlocked shipment read (arrived, revision); store the objects; the transaction, which checks replay, arrived, and
  * revision again under the locks. Every failure after the store deletes the stored objects, also a replay found inside
  * the transaction. The delete is best effort: a failed delete is logged and never changes the answer.
@@ -805,9 +808,33 @@ const runArriveShipment = async (
         arrived_on: body.arrived_on, qc_warehouse_slug: body.qc_warehouse_slug, sj_number: sjNumber, sj_date: body.sj_date, notes: notes ?? null,
         files: arrivalFilesHash(read),
     });
-    const replay = await findStoredResponse(prisma, known.id, { actor, idempotencyKey: body.idempotency_key, hash });
-    if (replay.found) return { arrival: parseArrival(replay.response), replayed: true };
+    const lookup = async (): Promise<ArrivalResult | undefined> => {
+        const replay = await findStoredResponse(prisma, known.id, { actor, idempotencyKey: body.idempotency_key, hash });
+        return replay.found ? { arrival: parseArrival(replay.response), replayed: true } : undefined;
+    };
+    // RW-SF3: identical parallel requests take turns; a loser answers with the replay of the first and stores nothing.
+    return withArrivalLock(arrivalLockKey(known.id, actor.id, body.idempotency_key), {
+        settled: lookup,
+        timeout: () => new ConflictError("Permintaan yang sama sedang diproses. Tunggu sebentar lalu coba lagi", ARRIVAL_IN_PROGRESS),
+        run: async () => {
+            const replayed = await lookup();
+            if (replayed) return replayed;
+            return storeAndArrive(known, poSlug, shipmentSlug, body, actor, { hash, sjNumber, notes, read });
+        },
+    });
+};
 
+type KnownArrivalPo = Awaited<ReturnType<typeof findArrivalPo>>;
+
+const storeAndArrive = async (
+    known: KnownArrivalPo,
+    poSlug: string,
+    shipmentSlug: string,
+    body: RequestPurchaseTrackingArrivalDTO,
+    actor: Actor,
+    input: { hash: string; sjNumber: string; notes: string | undefined; read: Awaited<ReturnType<typeof readArrivalFiles>> },
+): Promise<ArrivalResult> => {
+    const { hash, sjNumber, notes, read } = input;
     // The unlocked read keeps a closed PO, a missing, arrived, or changed shipment away from storage. The checks under the
     // shipment lock in `run` stay the authority (D12, D14).
     if (!isActiveStatus(known.status)) throw notEditable();
