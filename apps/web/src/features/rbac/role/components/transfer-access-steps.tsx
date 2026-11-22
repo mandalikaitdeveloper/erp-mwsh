@@ -4,16 +4,28 @@ import { WAREHOUSE_ACCESS_REQUIRED_KEYS, warehouseAccessChoiceOf } from "@erp/sh
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
+const TRANSFER_SCOPE_KEYS = WAREHOUSE_ACCESS_REQUIRED_KEYS.filter((key) => key.startsWith("warehouse:transfer:"));
+
 type Props = {
     selected: ReadonlySet<string>;
     catalog: readonly ResponsePermissionItemDTO[];
     onOpenWarehouseAccess: () => void;
+    /** Permission keys of this scope; defaults to the warehouse transfer keys. */
+    scopeKeys?: readonly string[];
+    /** Step-2 label shown in the heading and alerts (e.g. "Aksi transfer", "Level Stock Opname"). */
+    stepLabel?: string;
 };
 
-export function TransferAccessSteps({ selected, catalog, onOpenWarehouseAccess }: Props) {
+export function TransferAccessSteps({
+    selected,
+    catalog,
+    onOpenWarehouseAccess,
+    scopeKeys = TRANSFER_SCOPE_KEYS,
+    stepLabel = "Aksi transfer",
+}: Props) {
     const choice = warehouseAccessChoiceOf(selected);
     const catalogByKey = new Map(catalog.map((item) => [item.key, item]));
-    const transferKeys = WAREHOUSE_ACCESS_REQUIRED_KEYS.filter((key) => selected.has(key));
+    const heldScopeKeys = scopeKeys.filter((key) => selected.has(key));
     const accessLabel = choice.scope === "all"
         ? "Semua gudang"
         : choice.scope === "specific"
@@ -27,15 +39,15 @@ export function TransferAccessSteps({ selected, catalog, onOpenWarehouseAccess }
                 <span className="text-muted-foreground">{accessLabel}</span>
                 <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={onOpenWarehouseAccess}>Buka Akses Gudang</Button>
                 <ArrowRight aria-hidden="true" className="size-3.5 text-muted-foreground" />
-                <span className="font-semibold text-foreground">Langkah 2 Aksi transfer</span>
+                <span className="font-semibold text-foreground">Langkah 2 {stepLabel}</span>
             </div>
-            {choice.scope === "none" && (transferKeys.length === 0 ? (
+            {choice.scope === "none" && (heldScopeKeys.length === 0 ? (
                 <Alert variant="default" className="border-warning/25 bg-warning/10 text-warning *:data-[slot=alert-description]:text-warning">
-                    <AlertDescription>Akses Gudang belum diatur. Aksi transfer hanya berlaku di gudang yang ada di Akses Gudang. Pilih Akses Gudang lebih dulu.</AlertDescription>
+                    <AlertDescription>Akses Gudang belum diatur. {stepLabel} hanya berlaku di gudang yang ada di Akses Gudang. Pilih Akses Gudang lebih dulu.</AlertDescription>
                 </Alert>
             ) : (
                 <Alert variant="destructive">
-                    <AlertDescription>Aksi transfer berikut belum berlaku karena Jabatan ini belum punya Akses Gudang: {transferKeys.map((key) => catalogByKey.get(key)?.description ?? key).join(", ")}. Pilih Akses Gudang lebih dulu.</AlertDescription>
+                    <AlertDescription>{stepLabel} berikut belum berlaku karena Jabatan ini belum punya Akses Gudang: {heldScopeKeys.map((key) => catalogByKey.get(key)?.description ?? key).join(", ")}. Pilih Akses Gudang lebih dulu.</AlertDescription>
                 </Alert>
             ))}
         </section>

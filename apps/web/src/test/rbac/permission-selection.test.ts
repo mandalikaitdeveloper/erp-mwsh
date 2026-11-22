@@ -315,14 +315,20 @@ describe("Stock Opname RBAC selection and Gudang coexistence (BR26, N4, AC36)", 
         "warehouse:opname:tolerance",
     ];
 
-    test("selecting warehouse:opname:approve adds warehouse:opname:read and warehouse:read, or accepts a scoped warehouse key (AC36)", () => {
-        const fromEmpty = selectWithPrerequisites(new Set(), "warehouse:opname:approve");
-        expect(fromEmpty.added.sort()).toEqual(["warehouse:opname:read", "warehouse:read"]);
-        expect(fromEmpty.selected.has("warehouse:opname:approve")).toBe(true);
-
+    test("selecting warehouse:opname:approve adds warehouse:opname:read only and never adds warehouse:read (BR26 revised, AC36)", () => {
         const withScoped = selectWithPrerequisites(new Set(["warehouse:read:gfg-sby"]), "warehouse:opname:approve");
         expect(withScoped.added).toEqual(["warehouse:opname:read"]);
+        expect(withScoped.selected).toEqual(new Set(["warehouse:read:gfg-sby", "warehouse:opname:read", "warehouse:opname:approve"]));
         expect(withScoped.selected.has("warehouse:read")).toBe(false);
+
+        const fromEmpty = selectWithPrerequisites(new Set(), "warehouse:opname:approve");
+        expect(fromEmpty.added).toEqual(["warehouse:opname:read"]);
+        expect(fromEmpty.selected.has("warehouse:read")).toBe(false);
+
+        const bulk = withPrerequisites(new Set(), new Set(["warehouse:opname:approve"]));
+        const level = withPrerequisites(new Set(), applyScopeLevel(new Set(), OPNAME_KEYS, "full"));
+        expect(bulk.selected.has("warehouse:read")).toBe(false);
+        expect(level.selected.has("warehouse:read")).toBe(false);
     });
 
     test("scope level reflects Lihat, Kelola, Penuh, and custom when tolerance is unticked (AC33, AC36)", () => {

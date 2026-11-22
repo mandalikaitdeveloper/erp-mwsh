@@ -45,3 +45,53 @@ test("shows AC51 alert for saved transfer keys without Warehouse access", () => 
     expect(screen.getByRole("alert").textContent).toContain(PERMISSIONS.warehouse.transferRead);
     expect(screen.getByRole("alert").textContent).toContain(PERMISSIONS.warehouse.transferWrite);
 });
+
+test("does not list opname keys in the transfer alert", () => {
+    const selected = new Set([
+        PERMISSIONS.warehouse.transferRead,
+        PERMISSIONS.warehouse.opnameRead,
+        PERMISSIONS.warehouse.opnameApprove,
+    ]);
+    render(<TransferAccessSteps
+        selected={selected}
+        catalog={WAREHOUSE_ACCESS_REQUIRED_KEYS.map((key) => ({ key, description: key, module: "warehouse" }))}
+        onOpenWarehouseAccess={vi.fn()}
+    />);
+    const alert = screen.getByRole("alert").textContent ?? "";
+    expect(alert).toContain("Aksi transfer berikut belum berlaku karena Jabatan ini belum punya Akses Gudang:");
+    expect(alert).toContain(PERMISSIONS.warehouse.transferRead);
+    expect(alert).not.toContain(PERMISSIONS.warehouse.opnameRead);
+    expect(alert).not.toContain(PERMISSIONS.warehouse.opnameApprove);
+});
+
+test("renders Stock Opname step-2 label and lists only opname keys when saved without Warehouse access", () => {
+    const opnameKeys = [
+        PERMISSIONS.warehouse.opnameRead,
+        PERMISSIONS.warehouse.opnameWrite,
+        PERMISSIONS.warehouse.opnameApprove,
+        PERMISSIONS.warehouse.opnameTolerance,
+    ];
+    const catalog = WAREHOUSE_ACCESS_REQUIRED_KEYS.map((key) => ({ key, description: key, module: "warehouse" }));
+    const { rerender } = render(<TransferAccessSteps
+        selected={new Set([PERMISSIONS.warehouse.transferRead])}
+        catalog={catalog}
+        scopeKeys={opnameKeys}
+        stepLabel="Level Stock Opname"
+        onOpenWarehouseAccess={vi.fn()}
+    />);
+    expect(screen.getByText("Langkah 2 Level Stock Opname")).toBeDefined();
+    expect(screen.getByRole("alert").textContent).toBe("Akses Gudang belum diatur. Level Stock Opname hanya berlaku di gudang yang ada di Akses Gudang. Pilih Akses Gudang lebih dulu.");
+
+    rerender(<TransferAccessSteps
+        selected={new Set([PERMISSIONS.warehouse.transferRead, PERMISSIONS.warehouse.opnameRead, PERMISSIONS.warehouse.opnameApprove])}
+        catalog={catalog}
+        scopeKeys={opnameKeys}
+        stepLabel="Level Stock Opname"
+        onOpenWarehouseAccess={vi.fn()}
+    />);
+    const alert = screen.getByRole("alert").textContent ?? "";
+    expect(alert).toContain("Level Stock Opname berikut belum berlaku karena Jabatan ini belum punya Akses Gudang:");
+    expect(alert).toContain(PERMISSIONS.warehouse.opnameRead);
+    expect(alert).toContain(PERMISSIONS.warehouse.opnameApprove);
+    expect(alert).not.toContain(PERMISSIONS.warehouse.transferRead);
+});
