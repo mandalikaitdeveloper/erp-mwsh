@@ -103,3 +103,12 @@ None.
 | F2 names outside the scope | accepted | ACCEPTED | Decided design (transfer A22, supply A2): a destination name must be visible to choose it |
 | F4 activity line cut at 255 characters (S14, S02, medium) | fixed | CLOSED | `activity-logger.ts` keeps 252 characters plus `...`, so the removed slugs at the end of a 50 + 50 slug save were never recorded (audit-log evasion). `supplyActivityLines` in `warehouse.shared.ts` writes every removed slug before every added slug, per side, and continues in further rows (`Warehouse #<slug>: relasi pasokan (lanjutan n/m)`), each row within 175 characters (255 minus a margin for the act-as prefix). The controller writes one activity row per line. Test: 50 long slugs added and 50 removed on both sides, all recorded, no row above 255; a small save writes one row. `activity-logger.ts` unchanged |
 | F3 unbounded relation read | fixed | CLOSED | `take: 1001` in `supplyLinksOf`; 409 above 1000 rows (test with 1001 relations) |
+
+## Code review BE r1 follow-up (SB1-F1 to SB1-F5)
+
+The code review of `585228eef` (REVISE) raised five findings; all are fixed test-first in the commit that follows `9b7b5a71c`.
+SB1-F1 (medium, E04): the BR6 409 message named a Warehouse id for a partner that the save had not locked; it now reads the
+partner names. SB1-F2: `supplyActivityLines` checks a row before it changes it, so no row ends with a bare side label, no
+"tanpa perubahan" text is erased, and every row stays within the budget (boundary tests). SB1-F3: a save without a relation
+field, role change, or type change reads no relation row. SB1-F4: tests for the stale lock set retry and for BR7. SB1-F5: lock-scope
+union instead of boolean flags, and smaller helpers. The security status stays PASS.

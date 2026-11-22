@@ -35,4 +35,44 @@ describe("supplyActivityLines", () => {
         const total = lines.length;
         lines.slice(1).forEach((line, i) => expect(line).toContain(`(lanjutan ${i + 2}/${total})`));
     });
+
+    // SB1-F2: boundaries of the packing. The row limit is 175 (255 minus the margin of the act-as prefix).
+    const LIMIT = 175;
+    const bare = /; (memasok|dipasok dari)$/;
+    const fit = (len: number, count: number) => Array.from({ length: count }, (_, i) => `${String(i).padStart(2, "0")}${"y".repeat(len - 2)}`);
+
+    test("no row ends with a bare side label, and every row stays within the limit, over many token sizes", () => {
+        for (let len = 4; len <= 112; len += 3) {
+            for (const [fromCount, toCount] of [[1, 1], [3, 1], [5, 0], [0, 5], [7, 7], [2, 9]] as const) {
+                const change: SupplyChange = { from: { added: fit(len, fromCount), removed: [] }, to: { added: [], removed: fit(len, toCount) } };
+
+                const lines = supplyActivityLines("g", "Gudang", change);
+
+                for (const line of lines) {
+                    expect([len, fromCount, toCount, line.length <= LIMIT]).toEqual([len, fromCount, toCount, true]);
+                    expect(line).not.toMatch(bare);
+                }
+                expect(tokensOf(lines).length).toBe(fromCount + toCount);
+            }
+        }
+    });
+
+    test("an empty first side keeps dipasok dari tanpa perubahan when the second side overflows", () => {
+        const change: SupplyChange = { from: { added: [], removed: [] }, to: { added: fit(60, 6), removed: [] } };
+
+        const lines = supplyActivityLines("g", "Gudang", change);
+
+        expect(lines.join("\n")).toContain("dipasok dari tanpa perubahan");
+        expect(lines.join("\n")).toContain("memasok");
+        for (const line of lines) expect(line.length).toBeLessThanOrEqual(LIMIT);
+    });
+
+    test("a first side that fills the row and an empty second side keep memasok tanpa perubahan within the limit", () => {
+        const change: SupplyChange = { from: { added: fit(40, 3), removed: [] }, to: { added: [], removed: [] } };
+
+        const lines = supplyActivityLines("g", "Gudang", change);
+
+        expect(lines.join("\n")).toContain("memasok tanpa perubahan");
+        for (const line of lines) expect(line.length).toBeLessThanOrEqual(LIMIT);
+    });
 });

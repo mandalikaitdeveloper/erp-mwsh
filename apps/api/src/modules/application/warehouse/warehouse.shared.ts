@@ -33,34 +33,34 @@ const ACTIVITY_BUDGET = 255 - 80;
 
 /**
  * The activity descriptions of one Warehouse update. A save with a relation field names every slug removed (-) before
- * every slug added (+), per side. When the text passes the budget, it goes on in further rows, so no slug is cut (S14).
+ * every slug added (+), per side. When a row would pass the budget, the text goes on in a further row, so no slug is cut
+ * and no row passes the budget (S14). A row is checked before it is changed; a side label never stands alone.
  */
 export const supplyActivityLines = (slug: string, name: string, change: SupplyChange): string[] => {
-    const sides = [["dipasok dari", change.from], ["memasok", change.to]] as const;
-    const present = sides.flatMap(([label, diff]) => diff ? [{ label, tokens: [...diff.removed.map((s) => `-${s}`), ...diff.added.map((s) => `+${s}`)] }] : []);
     const header = `Warehouse #${slug}: ${name}`;
-    if (present.length === 0) return [header];
+    const sides = ([["dipasok dari", change.from], ["memasok", change.to]] as const).flatMap(([label, diff]) =>
+        diff ? [{ label, parts: diff.removed.length + diff.added.length === 0 ? ["tanpa perubahan"] : [...diff.removed.map((s) => `-${s}`), ...diff.added.map((s) => `+${s}`)] }] : []);
+    if (sides.length === 0) return [header];
 
-    // "XX/XX" stands for the counter, which is known after the packing; it is never longer than the real one for under 100 rows.
+    // "XX/XX" stands for the counter, known after the packing; it is never longer than the real one for under 100 rows.
     const continuation = `Warehouse #${slug}: relasi pasokan (lanjutan XX/XX)`;
-    const rows: string[] = [header];
-    let tokensInRow = 0;
-    const open = (): void => { rows.push(continuation); tokensInRow = 0; };
-    for (const { label, tokens } of present) {
-        const segment = `; ${label}`;
-        rows[rows.length - 1] += segment;
-        if (tokens.length === 0) rows[rows.length - 1] += " tanpa perubahan";
-        for (const token of tokens) {
-            const current = rows[rows.length - 1] ?? "";
-            // A row that holds no token yet takes one even when it is long; only the header row may stay without tokens.
-            if (current.length + 1 + token.length > ACTIVITY_BUDGET && (tokensInRow > 0 || rows.length === 1)) {
-                if (tokensInRow === 0) rows[0] = header; // the header row keeps the name only
-                open();
-                rows[rows.length - 1] += segment;
+    type Row = { text: string; base: string; labelOpen: boolean };
+    const rows: Row[] = [{ text: header, base: header, labelOpen: false }];
+    for (const { label, parts } of sides) {
+        const first = rows[rows.length - 1] as Row;
+        first.labelOpen = false;
+        for (const part of parts) {
+            let row = rows[rows.length - 1] as Row;
+            const addition = (r: Row) => `${r.labelOpen ? "" : `; ${label}`} ${part}`;
+            // A continuation row with no content takes the part even when it is long: it cannot be made shorter.
+            const canClose = row.text !== row.base || row === rows[0];
+            if (row.text.length + addition(row).length > ACTIVITY_BUDGET && canClose) {
+                row = { text: continuation, base: continuation, labelOpen: false };
+                rows.push(row);
             }
-            rows[rows.length - 1] += ` ${token}`;
-            tokensInRow += 1;
+            row.text += addition(row);
+            row.labelOpen = true;
         }
     }
-    return rows.map((row, index) => row.replace("XX/XX", `${index + 1}/${rows.length}`));
+    return rows.map((row, index) => row.text.replace("XX/XX", `${index + 1}/${rows.length}`));
 };

@@ -2,8 +2,9 @@ import { describe, test, expect, afterEach } from "bun:test";
 import type { WarehouseStockRole, WarehouseType } from "@prisma/client";
 import prisma from "../../config/prisma.js";
 import * as warehouseService from "../../modules/application/warehouse/warehouse.service.js";
+import * as outletService from "../../modules/application/outlet/outlet.service.js";
 import type { WarehouseScope } from "../../modules/application/warehouse/warehouse.shared.js";
-import { holdWarehouseLock, waitForLockWaiters } from "../fixtures/race.js";
+import { holdLock, holdWarehouseLock, waitForLockWaiters } from "../fixtures/race.js";
 
 // Supply relation of the Warehouse master (docs/modules/warehouse/supply): AC1-AC7, AC11-AC15, AB2, AB5, AB6.
 const ACTOR = "supply.test@test.local";
@@ -39,6 +40,7 @@ async function pairs(): Promise<string[]> {
 }
 
 async function cleanup() {
+    await prisma.outlet.deleteMany({ where: { name: { startsWith: "WH-SUP-OUT" } } });
     await prisma.warehouseSupply.deleteMany({ where: { warehouse: { slug: { startsWith: PREFIX } } } });
     await prisma.warehouseSupply.deleteMany({ where: { supplier_warehouse: { slug: { startsWith: PREFIX } } } });
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: PREFIX } } });
@@ -192,8 +194,12 @@ describe("warehouse supply: BR5, BR6, BR8 guards", () => {
         const c = await seed("c", RM);
         await link(a, c);
 
-        await expect(update(c.slug, { stock_role: "QC_INCOMING" })).rejects.toMatchObject(hasSupply);
+        const error = await update(c.slug, { stock_role: "QC_INCOMING" }).catch((e: Error) => e);
 
+        expect(error).toMatchObject(hasSupply);
+        // SB1-F1: the message names the partner, never an internal id.
+        expect((error as Error).message).toContain("WH-SUP-A");
+        expect((error as Error).message).not.toContain(a.id);
         expect((await prisma.warehouse.findUniqueOrThrow({ where: { id: c.id } })).stock_role).toBe("STANDARD");
     });
 
@@ -278,8 +284,8 @@ describe("warehouse supply: held-lock races", () => {
     });
 });
 
-describe("warehouse supply: bounded relation read (security F3, D10)", () => {
-    test("a Warehouse that more than 1000 relations name makes the save answer 409", async () => {
+describe("warehouse supply: bounded relation read (security F3, D10; review SB1-F3)", () => {
+    async function nameOf1001(): Promise<Seeded> {
         const a = await seed("a", RM);
         await seed("b", RM);
         const many = await prisma.warehouse.createManyAndReturn({
@@ -287,8 +293,74 @@ describe("warehouse supply: bounded relation read (security F3, D10)", () => {
             select: { id: true },
         });
         await prisma.warehouseSupply.createMany({ data: many.map((m) => ({ warehouse_id: m.id, supplier_warehouse_id: a.id })) });
+        return a;
+    }
 
-        await expect(update(a.slug, { name: "WH-SUP-A2" })).rejects.toMatchObject({ statusCode: 409 });
-        expect((await prisma.warehouse.findUniqueOrThrow({ where: { id: a.id } })).name).toBe("WH-SUP-A");
+    test("a type update of a Warehouse that more than 1000 relations name answers 409 and changes nothing", async () => {
+        const a = await nameOf1001();
+
+        await expect(update(a.slug, { type: BOTH })).rejects.toMatchObject({ statusCode: 409 });
+        expect((await prisma.warehouse.findUniqueOrThrow({ where: { id: a.id } })).type).toEqual(RM);
+    });
+
+    test("a plain name update reads no relation and succeeds above 1000 relations", async () => {
+        const a = await nameOf1001();
+
+        const saved = await update(a.slug, { name: "WH-SUP-A2" });
+
+        expect(saved.name).toBe("WH-SUP-A2");
+    });
+});
+
+describe("warehouse supply: stale lock set and independence (review SB1-F4)", () => {
+    test("a relation that appears while the save waits for the lock makes it roll back and retry with the partners locked", async () => {
+        // B (RM and FG) has no relation when the save starts; A (RM) is added before the save gets its lock.
+        // Narrowing B to RM keeps the shared type RM, so the retry succeeds. Without the retry, A is never locked or read.
+        const a = await seed("a", RM);
+        const b = await seed("b", BOTH);
+        const held = await holdLock(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM warehouses WHERE id = ${b.id} FOR UPDATE`;
+            await tx.warehouseSupply.create({ data: { warehouse_id: b.id, supplier_warehouse_id: a.id } });
+        });
+
+        const narrow = update(b.slug, { type: RM }).then((value) => ({ ok: true as const, value }), (reason: unknown) => ({ ok: false as const, reason }));
+        await waitForLockWaiters(1);
+        await held.release();
+        const outcome = await narrow;
+
+        expect(outcome.ok).toBe(true);
+        expect((await prisma.warehouse.findUniqueOrThrow({ where: { id: b.id } })).type).toEqual(RM);
+        expect(await pairs()).toEqual([`${PREFIX}a>${PREFIX}b`]);
+    });
+
+    test("a retry that finds a stranded partner answers 409", async () => {
+        const a = await seed("a", FG);
+        const b = await seed("b", BOTH);
+        const held = await holdLock(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM warehouses WHERE id = ${b.id} FOR UPDATE`;
+            await tx.warehouseSupply.create({ data: { warehouse_id: b.id, supplier_warehouse_id: a.id } });
+        });
+
+        const narrow = update(b.slug, { type: RM }).then(() => "ok", (e: { statusCode?: number; code?: string }) => `${e.statusCode}:${e.code}`);
+        await waitForLockWaiters(1);
+        await held.release();
+
+        expect(await narrow).toBe("409:WAREHOUSE_HAS_SUPPLY");
+        expect((await prisma.warehouse.findUniqueOrThrow({ where: { id: b.id } })).type).toEqual(BOTH);
+    });
+
+    test("BR7: clearing Gudang yang Dipasok of A keeps the Outlet supply of A", async () => {
+        const a = await seed("a", FG);
+        await seed("b", FG);
+        const outlet = await outletService.create({ name: "WH-SUP-OUT Alpha", supply_warehouse_slugs: [a.slug] }, ACTOR);
+        await update(a.slug, { supplies_to_warehouse_slugs: [`${PREFIX}b`] });
+        const before = (await warehouseService.detail(a.slug, ALL)).outlets;
+
+        const cleared = await update(a.slug, { supplies_to_warehouse_slugs: [] });
+
+        expect(cleared.supplies_to).toEqual([]);
+        expect(cleared.outlets).toEqual(before);
+        expect(cleared.outlets?.map((o) => o.slug)).toEqual([outlet.slug]);
+        expect((await warehouseService.detail(a.slug, ALL)).outlets).toEqual(before);
     });
 });
