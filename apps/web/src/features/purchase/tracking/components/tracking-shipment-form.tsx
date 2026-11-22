@@ -41,7 +41,6 @@ import { TRACKING_RELOAD_FAILED_MESSAGE, TrackingStaleNotice } from "./tracking-
 const DATE_FIELDS = [
     ["shipped_on", "Tanggal Kirim"],
     ["eta_date", "ETA"],
-    ["arrived_on", "Tanggal Tiba"],
 ] as const;
 
 type Loaded = { detail: ResponsePurchaseTrackingDetailDTO; shipment: ResponsePurchaseTrackingShipmentDTO | null };

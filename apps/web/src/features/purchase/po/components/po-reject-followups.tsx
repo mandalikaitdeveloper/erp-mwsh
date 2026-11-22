@@ -4,7 +4,7 @@ import type { ResponsePurchaseRejectFollowupDTO } from "@erp/shared/purchase/po/
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatQuantity } from "@/lib/utils";
+import { formatQuantity, formatWib } from "@/lib/utils";
 import { canFollowUpReject, rejectFollowupLabel } from "../po-reject-followup";
 import { PoRejectFollowupDialog } from "./po-reject-followup-dialog";
 
@@ -50,7 +50,9 @@ export function PoRejectFollowups({ po, onReload }: PoRejectFollowupsProps) {
                                         <TableCell className={CELL}>
                                             <span className="font-bold">{rejectFollowupLabel(row)}</span>
                                             {row.status === "DONE" && row.reason && <span className="block text-muted-foreground">{row.reason}</span>}
+                                            {row.status === "DONE" && row.decided_by && row.decided_at && <span className="block text-muted-foreground">Diputuskan oleh {row.decided_by} · {formatWib(row.decided_at)}</span>}
                                             {row.status === "VOIDED" && row.voided_reason && <span className="block text-muted-foreground">{row.voided_reason}</span>}
+                                            {row.status === "VOIDED" && row.voided_by && row.voided_at && <span className="block text-muted-foreground">Dibatalkan oleh {row.voided_by} · {formatWib(row.voided_at)}</span>}
                                         </TableCell>
                                         <TableCell className={CELL}>
                                             {canFollowUpReject(row) && (

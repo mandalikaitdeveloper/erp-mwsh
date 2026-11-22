@@ -88,9 +88,11 @@ export function TrackingItemsTable({ detail, writable, onEditProduction }: Track
                 ),
             },
             { id: "shipped", header: "Dikirim", meta: NUMERIC, cell: ({ row }) => optional(row.original.shipped_qty, row.original.unit) },
-            { id: "remaining", header: "Sisa Kirim", meta: NUMERIC, cell: ({ row }) => optional(row.original.remaining_to_ship_qty, row.original.unit) },
+            { id: "in_qc", header: "Dalam QC", meta: NUMERIC, cell: ({ row }) => optional(row.original.in_qc_qty ?? null, row.original.unit) },
             { id: "received", header: "Diterima", meta: NUMERIC, cell: ({ row }) => withUnit(row.original.received_qty, row.original.unit) },
-            { id: "open", header: "Sisa Penerimaan", meta: NUMERIC, cell: ({ row }) => withUnit(row.original.supplier_open_qty, row.original.unit) },
+            // An API without the additive field keeps the supplier open quantity, the same number from the same coverage source.
+            { id: "open", header: "Open", meta: NUMERIC, cell: ({ row }) => withUnit(row.original.open_qty ?? row.original.supplier_open_qty, row.original.unit) },
+            { id: "remaining", header: "Sisa Kirim", meta: NUMERIC, cell: ({ row }) => optional(row.original.remaining_to_ship_qty, row.original.unit) },
             {
                 id: "excess",
                 header: "Selisih",

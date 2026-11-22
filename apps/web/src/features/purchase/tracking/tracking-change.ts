@@ -22,6 +22,7 @@ const FIELD_LABELS: Record<string, string> = {
     eta_date: "ETA",
     arrived_on: "Tanggal tiba",
     items: "Item",
+    qc_incoming_slug: "Dokumen QC",
 };
 
 // Only these fields hold calendar days. Any other text, such as a reference or a note, is shown as written.
@@ -36,6 +37,8 @@ const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T/;
 export type TrackingChangeLabels = {
     items: Record<string, { label: string; unit: string | null }>;
     shipments?: Record<string, string>;
+    /** QC incoming codes by slug. A missing code falls back to the slug. */
+    incomings?: Record<string, string>;
 };
 
 export type TrackingChangeDescription = { title: string; subject: string | null; lines: string[] };
@@ -56,8 +59,9 @@ function subjectOf(change: ResponsePurchaseTrackingChangeDTO, labels: TrackingCh
     return slug === null ? null : `Pengiriman: ${labels?.shipments?.[slug] ?? slug}`;
 }
 
-function formatValue(field: string, value: unknown): string {
+function formatValue(field: string, value: unknown, labels?: TrackingChangeLabels): string {
     if (value === null || value === undefined) return EMPTY;
+    if (field === "qc_incoming_slug" && typeof value === "string") return labels?.incomings?.[value] ?? value;
     if (field === "stage" && typeof value === "string") return (TRACKING_STAGE_LABELS as Record<string, string>)[value] ?? value;
     if (typeof value === "string") return DATE_FIELDS.has(field) && ISO_TIMESTAMP.test(value) ? value.slice(0, 10) : value;
     return String(value);
@@ -104,12 +108,12 @@ export function describeTrackingChange(change: ResponsePurchaseTrackingChangeDTO
         }
         const label = FIELD_LABELS[field] ?? field;
         if (before === null) {
-            if (next !== null && next !== undefined) lines.push(`${label}: ${formatValue(field, next)}`);
+            if (next !== null && next !== undefined) lines.push(`${label}: ${formatValue(field, next, labels)}`);
             continue;
         }
         const previous = before[field];
         if (JSON.stringify(previous) === JSON.stringify(next)) continue;
-        lines.push(`${label}: ${formatValue(field, previous)} → ${formatValue(field, next)}`);
+        lines.push(`${label}: ${formatValue(field, previous, labels)} → ${formatValue(field, next, labels)}`);
     }
     return { title: TITLES[change.target][change.operation], subject: subjectOf(change, labels), lines };
 }

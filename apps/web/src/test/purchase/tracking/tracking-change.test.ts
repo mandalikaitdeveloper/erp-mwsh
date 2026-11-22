@@ -45,6 +45,22 @@ describe("describeTrackingChange", () => {
     });
 });
 
+describe("QC incoming link of a shipment (Q6)", () => {
+    it("names qc_incoming_slug in Indonesian and shows its code, never the raw key", () => {
+        const result = describeTrackingChange(
+            parse({ target: "SHIPMENT", operation: "UPDATE", before: { qc_incoming_slug: null }, after: { qc_incoming_slug: "qci-3" } }),
+            { ...LABELS, incomings: { "qci-3": "QCI-0003" } },
+        );
+        expect(result.lines).toEqual(["Dokumen QC: — → QCI-0003"]);
+        expect(result.lines.join(" ")).not.toContain("qc_incoming_slug");
+    });
+
+    it("falls back to the slug when the code is unknown", () => {
+        const result = describeTrackingChange(parse({ target: "SHIPMENT", operation: "UPDATE", before: null, after: { qc_incoming_slug: "qci-3" } }), LABELS);
+        expect(result.lines).toEqual(["Dokumen QC: qci-3"]);
+    });
+});
+
 describe("calendar fields and free text", () => {
     it("formats a timestamp in a calendar field as its date", () => {
         const result = describeTrackingChange(parse({ target: "SHIPMENT", operation: "UPDATE", before: { shipped_on: "2026-11-10T00:00:00.000Z" }, after: { shipped_on: "2026-11-12T00:00:00.000Z" } }));
