@@ -7,10 +7,11 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Can } from "@/components/auth/can";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { StatusPill } from "@/components/ui/status-pill";
+import { Skeleton } from "@/components/ui/skeleton";
 import { formatWib } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useTransferList } from "../use.transfer";
-import { transferEntityLabels, transferStatusLabels } from "../transfer.labels";
+import { transferEntityLabels, transferStatusClasses, transferStatusLabels } from "../transfer.labels";
 
 const TAKE = 10;
 
@@ -55,7 +56,7 @@ function TransferSection({ warehouse }: WarehouseTransferSectionProps) {
             Masuk ({incoming.data?.total ?? 0})
           </Button>
         </div>
-        {result.isPending ? <div aria-label="Memuat transfer" className="space-y-2"><div className="h-8 animate-pulse rounded bg-muted" /><div className="h-8 animate-pulse rounded bg-muted" /></div> : result.isError ? (
+        {result.isPending ? <div aria-label="Memuat transfer" className="space-y-2"><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-full" /></div> : result.isError ? (
           <div role="alert" className="space-y-2 text-xs text-destructive"><p>Gagal memuat transfer.</p><Button type="button" variant="outline" size="sm" onClick={() => void result.refetch()}>Coba lagi</Button></div>
         ) : total === 0 ? (
           <p className="text-xs text-muted-foreground">{direction === "outgoing" ? "Belum ada transfer keluar dari gudang ini." : "Belum ada transfer masuk ke gudang ini."}</p>
@@ -68,7 +69,7 @@ function TransferSection({ warehouse }: WarehouseTransferSectionProps) {
                   <TableCell><Link className="font-bold text-primary hover:underline" to="/warehouse/transfer/$slug" params={{ slug: transfer.slug }}>{transfer.document_number}</Link></TableCell>
                   <TableCell>{transferEntityLabels[transfer.entity_type]}</TableCell>
                   <TableCell>{direction === "outgoing" ? transfer.destination_warehouse.name : transfer.source_warehouse.name}</TableCell>
-                  <TableCell><StatusPill>{transferStatusLabels[transfer.status]}</StatusPill></TableCell>
+                  <TableCell><StatusPill className={transferStatusClasses[transfer.status]}>{transferStatusLabels[transfer.status]}</StatusPill></TableCell>
                   <TableCell>{formatWib(transfer.created_at)}</TableCell>
                 </TableRow>
               ))}</TableBody>

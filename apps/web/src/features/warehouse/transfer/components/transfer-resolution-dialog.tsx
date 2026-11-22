@@ -5,6 +5,7 @@ import { z } from "zod";
 import { RequestStockTransferResolutionSchema, type RequestStockTransferResolutionDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 import type { ResponseStockTransferDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
@@ -46,7 +47,7 @@ export function TransferResolutionDialog({ open, lineId, itemName, entityType, m
   return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent><DialogHeader><DialogTitle>Selesaikan Selisih: {itemName}</DialogTitle></DialogHeader>
     <p className="text-xs text-muted-foreground">Sisa selisih: {maximum}</p>
     <Form methods={form} noValidate onSubmit={submit}>
-      <div className="space-y-3"><div className="flex gap-2" aria-label="Jenis penyelesaian">{(["RETURN", "LOSS"] as const).map((kind) => <Button key={kind} type="button" variant="outline" aria-pressed={form.watch("kind") === kind} onClick={() => form.setValue("kind", kind)}>{transferResolutionKindLabels[kind]}</Button>)}</div>
+      <div className="space-y-3"><div className="flex gap-2" aria-label="Jenis penyelesaian">{(["RETURN", "LOSS"] as const).map((kind) => { const selected = form.watch("kind") === kind; return <Button key={kind} type="button" variant={selected ? "secondary" : "outline"} className={cn(selected && "border-primary bg-primary/10 text-primary")} aria-pressed={selected} onClick={() => form.setValue("kind", kind)}>{transferResolutionKindLabels[kind]}</Button>; })}</div>
         <InputForm control={form.control} name="qty" label="Jumlah" type="number" min="0.01" max={maximum} step={entityType === "FG" ? 1 : 0.01} required error={form.formState.errors.qty} />
         <TextareaForm control={form.control} name="reason" label="Alasan" maxLength={500} required error={form.formState.errors.reason} />
         {form.formState.errors.root?.server?.message && <p role="alert" className="text-destructive">{form.formState.errors.root.server.message}</p>}

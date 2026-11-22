@@ -1,7 +1,7 @@
 import type { ResponseStockTransferPrintDataDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { renderDocumentPrintHtml, type PrintDocumentOptions } from "@/lib/utils/print-report";
 import { formatWib } from "@/lib/utils";
-import { transferConditionLabels, transferEntityLabels, transferPrintLabels, transferStatusLabels } from "./transfer.labels";
+import { transferConditionLabels, transferEntityLabels, transferPrintLabels, transferResolutionKindLabels, transferResolutionStatusLabels, transferStatusLabels } from "./transfer.labels";
 
 export function buildTransferPrintDocument(data: ResponseStockTransferPrintDataDTO): PrintDocumentOptions {
   const { transfer } = data;
@@ -39,10 +39,10 @@ export function buildTransferPrintDocument(data: ResponseStockTransferPrintDataD
   const printRows = data.kind === "DIFFERENCE_REPORT"
     ? [...data.resolutions.map((resolution) => ({
       item: items.find((item) => item.id === resolution.line_id)?.item.name ?? "—",
-      kind: resolution.kind === "RETURN" ? "Retur" : "Kehilangan",
+      kind: transferResolutionKindLabels[resolution.kind],
       qty: resolution.qty,
       reason: resolution.reason,
-      status: resolution.status,
+      status: transferResolutionStatusLabels[resolution.status],
     })), ...items.filter((item) => item.free_qty > 0).map((item) => ({ item: item.item.name, kind: "Belum ditindaklanjuti", qty: item.free_qty, reason: "—", status: "Terbuka" }))]
     : rows;
   return {

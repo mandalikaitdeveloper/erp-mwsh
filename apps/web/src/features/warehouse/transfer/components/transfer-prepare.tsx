@@ -64,11 +64,12 @@ export function TransferPrepare({ slug }: Props) {
 
   if (detail.isPending) return <div aria-label="Memuat persiapan" className="space-y-3"><Skeleton className="h-10 w-1/2" /><Skeleton className="h-64 w-full" /></div>;
   if (detail.isError || !transfer) return <div role="alert" className="space-y-2"><p>Gagal memuat persiapan.</p><Button variant="outline" onClick={() => void detail.refetch()}>Coba lagi</Button></div>;
-  const rejected = transfer.timeline?.find((event) => event.action === "SEND_APPROVAL_REJECTED");
+  const latestDecision = [...(transfer.timeline ?? [])].reverse().find((event) => event.action === "REJECT_SEND" || event.action === "APPROVE_SEND");
+  const rejected = transfer.status === "PREPARED" && latestDecision?.action === "REJECT_SEND" ? latestDecision : undefined;
   return <Card><CardHeader><h1 className="text-xl font-bold">Siapkan Barang: {transfer.document_number}</h1><p>{transfer.source_warehouse.name} → {transfer.destination_warehouse.name}</p></CardHeader><CardContent>
     {rejected?.reason && <Alert><AlertDescription>Persetujuan ditolak: {rejected.reason} · {rejected.actor.name} · {formatWib(rejected.created_at)}</AlertDescription></Alert>}
-    {form.formState.errors.items?.message && <p role="alert" className="text-destructive">{form.formState.errors.items.message}</p>}
-    <Form methods={form} noValidate onSubmit={form.handleSubmit((values) => submit("save", values), (errors) => form.setError("root.server", { message: Object.values(errors)[0]?.message?.toString() ?? "Periksa kembali data persiapan" }))}>
+    {(form.formState.errors.items?.message || form.formState.errors.items?.root?.message) && <p role="alert" className="text-destructive">{form.formState.errors.items?.message || form.formState.errors.items?.root?.message}</p>}
+    <Form methods={form} noValidate onSubmit={form.handleSubmit((values) => submit("save", values))}>
       <div className="my-4 grid grid-cols-4 gap-3 text-xs font-bold"><span>Barang</span><span>Kondisi</span><span>Jumlah packing list</span><span>Jumlah disiapkan</span></div>
       {fields.fields.map((field, index) => {
         const item = transfer.items?.find((line) => line.id === field.line_id);
@@ -76,7 +77,7 @@ export function TransferPrepare({ slug }: Props) {
         return <div key={field.id} className="grid grid-cols-4 items-center gap-3 border-t border-border py-3 text-sm"><span>{item.item.name}</span><span>{transferConditionLabels[item.stock_condition]}</span><span>{item.requested_qty}</span><InputForm control={form.control} name={`items.${index}.prepared_qty`} label={`Jumlah disiapkan ${item.item.name}`} type="number" min="0" max={item.requested_qty} step={transfer.entity_type === "FG" ? 1 : 0.01} error={form.formState.errors.items?.[index]?.prepared_qty} /></div>;
       })}
       {form.formState.errors.root?.server?.message && <p role="alert" className="text-destructive">{form.formState.errors.root.server.message}</p>}
-      <div className="mt-6 flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => navigate({ to: "/warehouse/transfer/$slug", params: { slug } })}>Batal</Button><Can perm={PERMISSIONS.warehouse.transferPrepare}><Button type="submit" variant="outline" disabled={prepare.isPending || requestSend.isPending}>{prepare.isPending ? "Menyimpan..." : "Simpan Persiapan"}</Button><Button type="button" disabled={prepare.isPending || requestSend.isPending} onClick={async () => { if (await form.trigger()) await submit("request", form.getValues()); }}>{requestSend.isPending ? "Mengajukan..." : "Simpan dan Ajukan"}</Button></Can></div>
+      <div className="mt-6 flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => navigate({ to: "/warehouse/transfer/$slug", params: { slug } })}>Batal</Button><Can perm={PERMISSIONS.warehouse.transferPrepare}><Button type="submit" variant="outline" disabled={prepare.isPending || requestSend.isPending}>{prepare.isPending ? "Menyimpan..." : "Simpan Persiapan"}</Button><Button type="button" disabled={prepare.isPending || requestSend.isPending} onClick={form.handleSubmit((values) => submit("request", values))}>{requestSend.isPending ? "Mengajukan..." : "Simpan dan Ajukan"}</Button></Can></div>
     </Form>
   </CardContent></Card>;
 }

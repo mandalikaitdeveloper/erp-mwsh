@@ -88,7 +88,9 @@ export function handleApiFormError<T extends FieldValues>(
     for (const issue of error.body.details) {
         if (!isValidationIssue(issue)) continue;
         const path = Array.isArray(issue.path) ? issue.path.join(".") : issue.path;
-        const mappedPath = options?.mapPath?.(issue.path) ?? (path && path.split(".").every(Boolean) ? path as Path<T> : null);
+        const mappedPath = options?.mapPath
+            ? options.mapPath(issue.path)
+            : path && path.split(".").every(Boolean) ? path as Path<T> : null;
         if (mappedPath) {
             setError(mappedPath, { type: "server", message: issue.message });
             handled = true;

@@ -4,7 +4,7 @@ import type { ResponseStockTransferDTO } from "@erp/shared/warehouse/transfer/tr
 import { DataTable } from "@/components/ui/table/data";
 import { StatusPill } from "@/components/ui/status-pill";
 import { formatWib } from "@/lib/utils";
-import { transferEntityLabels, transferStatusLabels } from "../transfer.labels";
+import { transferEntityLabels, transferStatusClasses, transferStatusLabels } from "../transfer.labels";
 
 const columns: ColumnDef<ResponseStockTransferDTO>[] = [
   {
@@ -17,7 +17,7 @@ const columns: ColumnDef<ResponseStockTransferDTO>[] = [
   { id: "entity_type", meta: { label: "Jenis" }, header: "Jenis", cell: ({ row }) => transferEntityLabels[row.original.entity_type] },
   { id: "source_warehouse", meta: { label: "Gudang asal" }, header: "Gudang asal", cell: ({ row }) => row.original.source_warehouse.name },
   { id: "destination_warehouse", meta: { label: "Gudang tujuan" }, header: "Gudang tujuan", cell: ({ row }) => row.original.destination_warehouse.name },
-  { id: "status", meta: { label: "Status" }, header: "Status", cell: ({ row }) => <StatusPill>{transferStatusLabels[row.original.status]}</StatusPill> },
+  { id: "status", meta: { label: "Status" }, header: "Status", cell: ({ row }) => <StatusPill className={transferStatusClasses[row.original.status]}>{transferStatusLabels[row.original.status]}</StatusPill> },
   { id: "open", meta: { label: "Selisih terbuka" }, header: "Selisih terbuka", cell: ({ row }) => row.original.summary.total_open > 0 ? "Ada" : "—" },
   { id: "created_at", meta: { label: "Tanggal" }, header: "Tanggal", cell: ({ row }) => formatWib(row.original.created_at) },
 ];

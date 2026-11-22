@@ -18,6 +18,7 @@ interface ConfirmDialogProps {
     title: string;
     description: string;
     confirmLabel?: string;
+    cancelLabel?: string;
     variant?: "destructive" | "default";
     isPending?: boolean;
     onConfirm: () => void | Promise<void>;
@@ -33,6 +34,7 @@ export function ConfirmDialog({
     title,
     description,
     confirmLabel = "Konfirmasi",
+    cancelLabel = "Batal",
     variant = "default",
     isPending,
     onConfirm,
@@ -70,7 +72,7 @@ export function ConfirmDialog({
                         onClick={() => setOpen(false)}
                         disabled={loading || isPending}
                     >
-                        Batal
+                        {cancelLabel}
                     </Button>
                     <Button
                         variant={variant === "destructive" ? "destructive" : "default"}

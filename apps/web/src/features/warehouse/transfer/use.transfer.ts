@@ -18,6 +18,9 @@ import type { ResponseStockTransferDTO } from "@erp/shared/warehouse/transfer/tr
 import { errorAtom, notificationAtom } from "@/shared/store";
 import * as transferService from "./transfer.service";
 import { transferQueries, warehouseTransferKeys } from "./transfer.queries";
+import { forecastKeys } from "@/features/forecast/forecast.queries";
+import { forecastOthersKeys } from "@/features/forecast/others/others.queries";
+import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 
 export function useTransferList(query: Partial<QueryStockTransferDTO>) {
   return useQuery({ ...transferQueries.list(query), staleTime: 30_000 });
@@ -114,9 +117,9 @@ function useTransferAction<T extends IdempotentBody>(
         queryClient.invalidateQueries({ queryKey: data.entity_type === "RM" ? ["inventory.rm.stock.summary"] : ["inventory.fg.stock.summary"], type: "all" }),
         queryClient.invalidateQueries({ queryKey: data.entity_type === "RM" ? ["inventory", "rm", "stock", "summary"] : ["inventory", "fg", "stock", "summary"], type: "all" }),
         queryClient.invalidateQueries({ queryKey: data.entity_type === "RM" ? ["inventory-rm-stock"] : ["inventory-fg-stock"], type: "all" }),
-        queryClient.invalidateQueries({ queryKey: ["forecast-rm"], type: "all" }),
-        queryClient.invalidateQueries({ queryKey: ["forecast-others"], type: "all" }),
-        queryClient.invalidateQueries({ queryKey: ["forecast"], type: "all" }),
+        queryClient.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" }),
+        queryClient.invalidateQueries({ queryKey: forecastOthersKeys.all, type: "all" }),
+        queryClient.invalidateQueries({ queryKey: forecastKeys.all, type: "all" }),
       ]);
     },
     onError: (error) => { if (!inlineErrors || ![400, 409, 422].includes(error.status)) setError({ message: error.message || "Gagal menyimpan transfer" }); },

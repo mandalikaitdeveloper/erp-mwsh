@@ -13,6 +13,17 @@ export const transferStatusLabels: Record<StockTransferStatusDTO, string> = {
   CANCELLED: "Dibatalkan",
 };
 
+export const transferStatusClasses: Record<StockTransferStatusDTO, string> = {
+  DRAFT: "border-border bg-muted text-muted-foreground",
+  PACKING_LIST: "border-info/30 bg-info/10 text-info",
+  PREPARED: "border-info/30 bg-info/10 text-info",
+  PENDING_SEND_APPROVAL: "border-warning/30 bg-warning/10 text-warning-foreground",
+  READY_TO_SEND: "border-success/30 bg-success/10 text-success",
+  IN_TRANSIT: "border-primary/30 bg-primary/10 text-primary",
+  COMPLETED: "border-success/30 bg-success/10 text-success",
+  CANCELLED: "border-destructive/30 bg-destructive/10 text-destructive",
+};
+
 export const transferStatusGroupLabels: Record<StockTransferStatusGroupEnumDTO | "all", string> = {
   all: "Semua",
   draft: "Draf",
@@ -44,3 +55,17 @@ export const transferResolutionStatusLabels: Record<StockTransferResolutionStatu
   REJECTED: "Ditolak",
   CANCELLED: "Dibatalkan",
 };
+
+export const transferEventActionLabels: Record<string, string> = {
+  CREATE: "Transfer dibuat", EDIT: "Transfer diubah", SUBMIT: "Transfer diajukan",
+  PREPARE: "Persiapan disimpan", REQUEST_SEND: "Persetujuan kirim diajukan",
+  APPROVE_SEND: "Pengiriman disetujui", REJECT_SEND: "Pengiriman ditolak",
+  SEND: "Transfer dikirim", CANCEL: "Transfer dibatalkan", RECEIPT_SAVE: "Penerimaan dicatat",
+  RECEIPT_APPROVE: "Penerimaan disetujui", RECEIPT_REJECT: "Penerimaan ditolak",
+  RESOLUTION_RECORD: "Penyelesaian selisih dicatat", RETURN_CONFIRM: "Barang kembali dikonfirmasi",
+  LOSS_APPROVE: "Kehilangan disetujui", LOSS_REJECT: "Kehilangan ditolak", RESOLUTION_CANCEL: "Penyelesaian dibatalkan",
+};
+
+export function formatTransferEventAction(action: string): string {
+  return transferEventActionLabels[action] ?? "Perubahan transfer";
+}

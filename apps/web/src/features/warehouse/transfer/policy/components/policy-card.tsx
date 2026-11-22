@@ -14,6 +14,7 @@ import { useTransferPolicy, useActionUpdateTransferPolicy } from "../use.policy"
 import { RequestStockTransferPolicySchema } from "@erp/shared/warehouse/transfer/policy/policy.schema";
 import type { ResponseStockTransferPolicyDTO } from "@erp/shared/warehouse/transfer/policy/policy.schema";
 import { handleApiFormError } from "@/lib/utils/error";
+import { ApiClientError } from "@/lib/api";
 import { formatWib } from "@/lib/utils";
 
 const FormSchema = RequestStockTransferPolicySchema.omit({ idempotency_key: true, expected_revision: true });
@@ -53,17 +54,16 @@ function PolicyEditor({ policy, onReload }: PolicyEditorProps) {
       const saved = await update.mutateAsync({ ...values, expected_revision: policy.revision });
       form.reset({ send_approval_enabled: saved.send_approval_enabled, receive_approval_enabled: saved.receive_approval_enabled, reason: "" });
     } catch (error) {
-      handleApiFormError(error, form.setError, { onUnmappedIssue: (message) => form.setError("root.server", { message }) });
-      if (error instanceof Error && "status" in error && error.status === 409) {
+      const mapped = handleApiFormError(error, form.setError, { onUnmappedIssue: (message) => form.setError("root.server", { message }) });
+      if (error instanceof ApiClientError && error.status === 409) {
         setConflict(true);
-        onReload();
-      } else if (!(error instanceof Error && "status" in error && (error.status === 400 || error.status === 422))) {
+      } else if (!mapped) {
         form.setError("root.server", { message: error instanceof Error ? error.message : "Gagal memperbarui kebijakan" });
       }
     }
   };
   return <div className="space-y-4">
-    {conflict && <Alert variant="destructive"><AlertDescription>Pengaturan sudah berubah. Muat ulang halaman.</AlertDescription></Alert>}
+    {conflict && <Alert variant="destructive"><AlertDescription>Pengaturan sudah berubah. Muat ulang halaman. <Button type="button" variant="outline" size="sm" onClick={onReload}>Muat ulang</Button></AlertDescription></Alert>}
     <Form methods={form} onSubmit={form.handleSubmit(apply)} noValidate className="space-y-4">
       <label className="flex items-center justify-between gap-3 text-sm">Persetujuan sebelum kirim<Switch checked={sendEnabled} onCheckedChange={(value) => form.setValue("send_approval_enabled", value, { shouldDirty: true })} /></label>
       <label className="flex items-center justify-between gap-3 text-sm">Persetujuan saat penerimaan<Switch checked={receiveEnabled} onCheckedChange={(value) => form.setValue("receive_approval_enabled", value, { shouldDirty: true })} /></label>
