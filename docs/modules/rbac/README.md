@@ -52,7 +52,7 @@ Out of scope:
 |---|---|---|---|
 | BR1 | Every registry key has exactly one level, written as data in `packages/shared/src/rbac/permission-levels.ts` (no name heuristic at runtime). Default by the last key segment: `read` and `*-read` → "Lihat"; `create`, `update`, `write`, `*-write`, `order`, `adjust`, `import`, `upload`, `refresh`, `submit`, `receive` → "Kelola"; every other key → "Penuh". The data file lists each key with its level; a shared test checks that every registry key appears once and that each override from the default has a one-line reason. | shared map + FE | implemented |
 | BR2 | Choosing a level selects every key of that level and of the lower levels in the scope, and clears the higher ones. "Tidak ada" clears the scope. | FE | implemented |
-| BR3 | Selecting a key also selects its prerequisites, from one dependency map in `packages/shared/src/rbac/permission-dependencies.ts`. The map lists, per key, the keys it needs: the scope "Lihat" key when the scope has one (for example `system` has none, so `system:role:manage` needs nothing from it), and the PO draft bundle of `purchase-capabilities.ts` for each PO write key. The editor lists the added keys. | shared map + FE | implemented |
+| BR3 | Selecting a key also selects its prerequisites, from one dependency map in `packages/shared/src/rbac/permission-dependencies.ts`. The map lists, per key, the keys it needs: the scope "Lihat" key when the scope has one (for example `system` has none, so `system:role:manage` needs nothing from it), and the PO draft bundle of `purchase-capabilities.ts` for each PO write key (without `warehouse:read` since 2026-11-22, receipt-flow BR17). The editor lists the added keys. | shared map + FE | implemented |
 | BR4 | Clearing a key that another selected key needs also clears the dependents, after a confirm that lists them (user decision 2026-10-26). | FE | implemented |
 | BR5 | A prerequisite the actor cannot delegate is shown as blocked; the backend still refuses the save (delegation). | FE (UX) + backend (authority) | implemented |
 | BR6 | The level and dependency logic is UX only. The backend validates every key on save. | backend | implemented |
@@ -66,7 +66,7 @@ Out of scope:
 | AC2 | When the admin picks "Penuh", every key of the scope is selected; "Tidak ada" clears all. | logic test |
 | AC3 | Given a custom selection, the scope shows "Kustom". | logic test |
 | AC4 | When the admin selects `purchase:po:local:write`, the read key and the draft bundle keys are added and listed. | logic test |
-| AC5 | When the admin clears `warehouse:read` while a PO draft key needs it, the editor lists the PO keys that will be cleared, and clears them on confirm. | logic + UI test |
+| AC5 | Removed 2026-11-22: the PO draft bundle no longer holds `warehouse:read` (`docs/modules/purchase/receipt-flow/README.md` BR17), so clearing it clears no PO key. | – |
 | AC6 | Every key in the dependency map exists in the registry, and the map has no cycle. | shared test |
 | AC7 | Every registry key appears exactly once in the level map; every non-default level has a reason; a scope without a "Lihat" key adds no read prerequisite. | shared test |
 
@@ -74,7 +74,7 @@ Out of scope:
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Privilege escalation through auto-add | An admin without `warehouse:read` selects a PO draft key; the editor auto-adds `warehouse:read` | The save is refused by delegation (403); nothing changes | BR5, S14 | existing delegation route test | implemented |
+| AB1 | Privilege escalation through auto-add | An admin without a prerequisite key selects a key; the editor auto-adds the prerequisite (since 2026-11-22 the PO draft bundle no longer holds `warehouse:read`) | The save is refused by delegation (403); nothing changes | BR5, S14 | existing delegation route test | implemented |
 
 ## SOP decisions
 

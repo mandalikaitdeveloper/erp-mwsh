@@ -11,6 +11,14 @@ Compatibility (H06):
 
 ## New endpoints
 
+### `GET /api/app/purchase/tracking/qc-warehouses` — QC warehouse options of Tandai Tiba
+
+- Status: planned ([plan](../../../plans/2026-11-22-stock-opname-gudang.md)), BR17, AC22.
+- Consumer: the QC warehouse select of the Tandai Tiba dialog ([ui.md](ui.md#tandai-tiba-dialog)).
+- Permission: `purchase:tracking:write` and `qc:incoming:create` (two `requirePerm` guards). No Warehouse key.
+- Response: active `QC_INCOMING` Warehouses (`deleted_at` null), `slug` and `name` only, ordered by name; no paging (a handful of rows).
+- Errors: 401, 403.
+
 ### `POST /api/app/purchase/tracking/:poSlug/shipments/:shipmentSlug/arrival` — Tandai Tiba
 
 - Consumer: Tandai Tiba dialog ([ui.md](ui.md#tandai-tiba-dialog)).
