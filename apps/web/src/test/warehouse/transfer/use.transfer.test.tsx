@@ -21,7 +21,7 @@ vi.mock("@tanstack/react-router", () => ({ useNavigate: useNavigateMock, useSear
 
 import * as transferService from "@/features/warehouse/transfer/transfer.service";
 import * as transferHooks from "@/features/warehouse/transfer/use.transfer";
-import { useActionTransferApproveLoss, useActionTransferCancelResolution, useActionTransferRequestSend, useActionTransferRejectSend, useActionTransferSend, useActionTransferSubmit, useActionTransferSubmitCreated, useTransferTableState } from "@/features/warehouse/transfer/use.transfer";
+import { useActionTransferApproveLoss, useActionTransferApproveReceipt, useActionTransferCancelResolution, useActionTransferRequestSend, useActionTransferRejectSend, useActionTransferSend, useActionTransferSubmit, useActionTransferSubmitCreated, useTransferTableState } from "@/features/warehouse/transfer/use.transfer";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
 import { transferQueries, warehouseTransferKeys } from "@/features/warehouse/transfer/transfer.queries";
@@ -250,6 +250,15 @@ describe("transfer mutation hook wiring", () => {
     const { queryClient, wrapper } = makeWrapper();
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
     const hook = renderHook(() => useActionTransferSend("trf-a"), { wrapper });
+    await act(async () => { await expect(hook.result.current.mutateAsync({ expected_version: 4 })).rejects.toThrow("Di luar cakupan gudang"); });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: warehouseTransferKeys.detail("trf-a"), type: "all" });
+  });
+
+  it("invalidates transfer detail by slug after a compound-scope action is forbidden", async () => {
+    serviceMock.approveReceipt.mockRejectedValueOnce(new ApiClientError(403, "Di luar cakupan gudang", { code: "STOCK_TRANSFER_SCOPE_FORBIDDEN", message: "Di luar cakupan gudang" }));
+    const { queryClient, wrapper } = makeWrapper();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const hook = renderHook(() => useActionTransferApproveReceipt("trf-a", "receipt-1"), { wrapper });
     await act(async () => { await expect(hook.result.current.mutateAsync({ expected_version: 4 })).rejects.toThrow("Di luar cakupan gudang"); });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: warehouseTransferKeys.detail("trf-a"), type: "all" });
   });
