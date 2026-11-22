@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
     { slug: "item-b", code: "RM-2", name: "Barang B", good_qty: 8, reject_qty: 1 },
     { slug: "item-c", code: "RM-3", name: "Barang C", good_qty: 9, reject_qty: 0 },
   ],
+  searchedItem: { slug: "item-d", code: "RM-4", name: "Barang D", good_qty: 12, reject_qty: 2 },
   itemOptionResults: new Map<string, Array<{ slug: string; code: string; name: string; good_qty: number; reject_qty: number }>>(),
 }));
 const navigate = vi.hoisted(() => vi.fn());
@@ -32,7 +33,9 @@ vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
     if (!search) return { data: mocks.itemOptions };
     const cached = mocks.itemOptionResults.get(search);
     if (cached) return { data: cached };
-    const results = mocks.itemOptions.filter((item) => `${item.code} ${item.name}`.toLowerCase().includes(search));
+    const results = `${mocks.searchedItem.code} ${mocks.searchedItem.name}`.toLowerCase().includes(search)
+      ? [mocks.searchedItem]
+      : mocks.itemOptions.filter((item) => `${item.code} ${item.name}`.toLowerCase().includes(search));
     mocks.itemOptionResults.set(search, results);
     return { data: results };
   },
@@ -53,6 +56,12 @@ function renderForm(allowed: boolean) {
   return render(<Provider store={store}><TransferForm sourceWarehouse="wh-a" /></Provider>);
 }
 
+function renderEditForm(transfer: Parameters<typeof TransferForm>[0]["transfer"]) {
+  const store = createStore();
+  store.set(currentUserAtom, { id: "u1", email: "staff@example.test", status: "ACTIVE", role: "staff", permissions: [PERMISSIONS.warehouse.transferWrite], profile: { first_name: "Staff", last_name: null, photo: null } });
+  return render(<Provider store={store}><TransferForm transfer={transfer} /></Provider>);
+}
+
 async function fillValidTransfer(qty = "1") {
   fireEvent.click(screen.getByRole("combobox", { name: "Gudang tujuan" }));
   fireEvent.click(await screen.findByRole("option", { name: "Gudang B" }));
@@ -63,6 +72,49 @@ async function fillValidTransfer(qty = "1") {
 }
 
 describe("TransferForm", () => {
+  it("keeps searched item label and stock after selecting result outside default page", async () => {
+    renderForm(true);
+    fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Barang" }));
+    fireEvent.change(screen.getByPlaceholderText("Search..."), { target: { value: "RM-4" } });
+    fireEvent.click(await screen.findByRole("option", { name: /RM-4 Barang D/ }));
+    expect(document.querySelector<HTMLButtonElement>('[id="items.0.item_slug"]')?.textContent).toContain("RM-4 Barang D");
+    expect(screen.getByRole("spinbutton", { name: /Jumlah \(stok 12\)/ })).toBeDefined();
+  });
+
+  it("keeps another row's selected option out of this row's dropdown", async () => {
+    renderForm(true);
+    fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
+    const itemSelectors = screen.getAllByRole("combobox", { name: "Barang" });
+    fireEvent.click(itemSelectors[1]!);
+    fireEvent.change(screen.getByPlaceholderText("Search..."), { target: { value: "RM-4" } });
+    fireEvent.click(await screen.findByRole("option", { name: /RM-4 Barang D/ }));
+    await waitFor(() => expect(itemSelectors[1]?.getAttribute("aria-expanded")).toBe("false"));
+    expect(itemSelectors[1]?.textContent).toContain("RM-4 Barang D");
+    expect(itemSelectors[0]?.textContent).toContain("Pilih barang");
+    fireEvent.click(itemSelectors[0]!);
+    await waitFor(() => expect(itemSelectors[0]?.getAttribute("aria-expanded")).toBe("true"));
+    expect(screen.queryByRole("option", { name: /RM-4 Barang D/ })).toBeNull();
+  });
+
+  it("shows empty search state when server returns no items", async () => {
+    renderForm(true);
+    fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Barang" }));
+    fireEvent.change(screen.getByPlaceholderText("Search..."), { target: { value: "missing" } });
+    expect(await screen.findByText("No results found")).toBeDefined();
+  });
+
+  it("shows saved item labels and stock in edit mode", () => {
+    renderEditForm({
+      slug: "transfer-a", entity_type: "RM", source_warehouse: { slug: "wh-a" }, destination_warehouse: { slug: "wh-b" },
+      items: [{ item: { slug: "saved-item", code: "RM-S", name: "Barang Tersimpan" }, stock_condition: "GOOD", requested_qty: 1 }],
+    } as NonNullable<Parameters<typeof TransferForm>[0]["transfer"]>);
+    expect(document.querySelector<HTMLButtonElement>('[id="items.0.item_slug"]')?.textContent).toContain("RM-S Barang Tersimpan");
+    expect(screen.getByRole("spinbutton", { name: /Jumlah \(stok 0\)/ })).toBeDefined();
+  });
+
   it("filters server results and keeps selected item label during search", async () => {
     renderForm(true);
     fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));

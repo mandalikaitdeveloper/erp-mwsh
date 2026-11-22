@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "@tanstack/react-router";
@@ -35,25 +35,25 @@ export function TransferForm({ transfer, sourceWarehouse }: Props) {
   const entity = form.watch("entity_type");
   const source = form.watch("source_warehouse_slug");
   const itemOptions = useTransferItemOptions(source ? { entity_type: entity, source_warehouse: source, search: itemSearch || undefined } : undefined);
-  const [knownOptions, setKnownOptions] = useState(new Map<string, NonNullable<typeof itemOptions.data>[number]>());
   const rows = form.watch("items") ?? [];
-  const selectedSlugsKey = rows.map((row) => row.item_slug).filter(Boolean).sort().join("\u0000");
-  useEffect(() => {
-    const selectedSlugs = new Set(selectedSlugsKey.split("\u0000").filter(Boolean));
-    setKnownOptions((current) => {
-      const next = new Map([...current].filter(([slug]) => selectedSlugs.has(slug)));
-      for (const option of itemOptions.data ?? []) if (selectedSlugs.has(option.slug)) next.set(option.slug, option);
-      for (const line of transfer?.items ?? []) {
-        const slug = line.item.slug;
-        if (selectedSlugs.has(slug) && !next.has(slug)) next.set(slug, { slug, code: line.item.code, name: line.item.name, good_qty: 0, reject_qty: 0 });
-      }
-      return next;
-    });
-  }, [itemOptions.data, selectedSlugsKey, transfer?.items]);
-  const options = useMemo(() => {
-    const selected = [...knownOptions.values()];
-    return [...new Map([...selected, ...(itemOptions.data ?? [])].map((option) => [option.slug, option])).values()];
-  }, [itemOptions.data, knownOptions]);
+  const [selectedOptions, setSelectedOptions] = useState(new Map<string, NonNullable<typeof itemOptions.data>[number]>());
+  const transferMatchesSelection = Boolean(transfer && entity === transfer.entity_type && source === transfer.source_warehouse.slug);
+  const savedOptions = new Map((transferMatchesSelection ? transfer?.items ?? [] : []).map((line) => [line.item.slug, {
+    slug: line.item.slug,
+    code: line.item.code,
+    name: line.item.name,
+    good_qty: 0,
+    reject_qty: 0,
+  }]));
+  const rememberVisibleSelections = () => {
+    const selectedSlugs = new Set(rows.map((row) => row.item_slug).filter(Boolean));
+    const visibleSelections = (itemOptions.data ?? []).filter((option) => selectedSlugs.has(option.slug));
+    if (visibleSelections.length) setSelectedOptions((current) => new Map([...current, ...visibleSelections.map((option) => [option.slug, option] as const)]));
+  };
+  const handleItemSearchChange = (search: string) => {
+    rememberVisibleSelections();
+    setItemSearch(search);
+  };
 
   useEffect(() => {
     if (transfer) form.reset({ entity_type: transfer.entity_type, source_warehouse_slug: transfer.source_warehouse.slug, destination_warehouse_slug: transfer.destination_warehouse.slug, notes: transfer.notes ?? "", items: transfer.items?.map((line) => ({ item_slug: line.item.slug, stock_condition: line.stock_condition, qty: line.requested_qty })) ?? [] });
@@ -87,8 +87,8 @@ export function TransferForm({ transfer, sourceWarehouse }: Props) {
   return <Card><CardHeader><h1 className="text-xl font-bold">{transfer ? "Ubah Transfer Stok" : "Transfer Stok Baru"}</h1></CardHeader><CardContent>
     <Form methods={form} noValidate onSubmit={form.handleSubmit((data) => save(data, "draft"))}>
       <div className="grid gap-4 md:grid-cols-3">
-        <SelectForm control={form.control} name="entity_type" label="Jenis barang" error={form.formState.errors.entity_type} options={[{ value: "RM", label: transferEntityLabels.RM }, { value: "FG", label: transferEntityLabels.FG }]} onValueChange={() => { itemFields.replace([]); form.setValue("source_warehouse_slug", ""); form.setValue("destination_warehouse_slug", ""); }} />
-        <SelectForm control={form.control} name="source_warehouse_slug" label="Gudang asal" error={form.formState.errors.source_warehouse_slug} options={(warehouses.data ?? []).filter((w) => w.type.includes(entity === "FG" ? "FINISH_GOODS" : "RAW_MATERIAL")).map((w) => ({ value: w.slug, label: w.name }))} onValueChange={() => itemFields.replace([])} />
+        <SelectForm control={form.control} name="entity_type" label="Jenis barang" error={form.formState.errors.entity_type} options={[{ value: "RM", label: transferEntityLabels.RM }, { value: "FG", label: transferEntityLabels.FG }]} onValueChange={() => { itemFields.replace([]); setSelectedOptions(new Map()); setItemSearch(""); form.setValue("source_warehouse_slug", ""); form.setValue("destination_warehouse_slug", ""); }} />
+        <SelectForm control={form.control} name="source_warehouse_slug" label="Gudang asal" error={form.formState.errors.source_warehouse_slug} options={(warehouses.data ?? []).filter((w) => w.type.includes(entity === "FG" ? "FINISH_GOODS" : "RAW_MATERIAL")).map((w) => ({ value: w.slug, label: w.name }))} onValueChange={() => { itemFields.replace([]); setSelectedOptions(new Map()); setItemSearch(""); }} />
         <SelectForm control={form.control} name="destination_warehouse_slug" label="Gudang tujuan" error={form.formState.errors.destination_warehouse_slug} options={(warehouses.data ?? []).filter((w) => w.slug !== source && w.type.includes(entity === "FG" ? "FINISH_GOODS" : "RAW_MATERIAL")).map((w) => ({ value: w.slug, label: w.name }))} />
       </div>
       <TextareaForm control={form.control} name="notes" label="Catatan" error={form.formState.errors.notes} maxLength={2000} />
@@ -97,11 +97,20 @@ export function TransferForm({ transfer, sourceWarehouse }: Props) {
       <div className="space-y-3">{itemFields.fields.map((field, index) => {
         const row = rows[index];
         if (!row) return null;
-        const option = options.find((item) => item.slug === row.item_slug);
+        const currentOptions = itemOptions.data ?? [];
+        const rowOption = currentOptions.find((item) => item.slug === row.item_slug)
+          ?? selectedOptions.get(row.item_slug)
+          ?? savedOptions.get(row.item_slug);
+        const rowOptions = rowOption && !currentOptions.some((item) => item.slug === row.item_slug)
+          ? [rowOption, ...currentOptions]
+          : currentOptions;
         return <div key={field.id} className="grid gap-3 rounded-md border border-border p-3 md:grid-cols-[2fr_1fr_1fr_auto]">
-          <SelectForm control={form.control} name={`items.${index}.item_slug`} label="Barang" error={form.formState.errors.items?.[index]?.item_slug} options={options.map((item) => ({ value: item.slug, label: `${item.code ?? ""} ${item.name}`, description: `Baik ${item.good_qty} · Reject ${item.reject_qty}` }))} canSearching placeholder="Pilih barang" onSearchChange={setItemSearch} />
+          <SelectForm control={form.control} name={`items.${index}.item_slug`} label="Barang" error={form.formState.errors.items?.[index]?.item_slug} options={rowOptions.map((item) => ({ value: item.slug, label: `${item.code ?? ""} ${item.name}`, description: `Baik ${item.good_qty} · Reject ${item.reject_qty}` }))} canSearching placeholder="Pilih barang" onSearchChange={handleItemSearchChange} onValueChange={(slug) => {
+            const picked = currentOptions.find((item) => item.slug === slug);
+            if (picked) setSelectedOptions((current) => new Map(current).set(slug, picked));
+          }} />
           <SelectForm control={form.control} name={`items.${index}.stock_condition`} label="Kondisi" error={form.formState.errors.items?.[index]?.stock_condition} options={[{ value: "GOOD", label: transferConditionLabels.GOOD }, { value: "REJECT", label: transferConditionLabels.REJECT }]} />
-          <InputForm control={form.control} name={`items.${index}.qty`} label={`Jumlah (stok ${row.stock_condition === "GOOD" ? option?.good_qty ?? 0 : option?.reject_qty ?? 0})`} error={form.formState.errors.items?.[index]?.qty} type="number" min="0.01" step={entity === "FG" ? 1 : 0.01} />
+          <InputForm control={form.control} name={`items.${index}.qty`} label={`Jumlah (stok ${row.stock_condition === "GOOD" ? rowOption?.good_qty ?? 0 : rowOption?.reject_qty ?? 0})`} error={form.formState.errors.items?.[index]?.qty} type="number" min="0.01" step={entity === "FG" ? 1 : 0.01} />
           <Button type="button" variant="destructive" onClick={() => itemFields.remove(index)}>Hapus</Button>
           {form.formState.errors.items?.[index]?.message && <p role="alert" className="text-destructive text-xs md:col-span-4">{form.formState.errors.items[index]?.message}</p>}
         </div>;
