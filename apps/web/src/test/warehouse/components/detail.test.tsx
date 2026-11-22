@@ -42,6 +42,13 @@ vi.mock("@/features/auth/use.permissions", () => {
 const MASTER_KEYS = ["warehouse:create", "warehouse:update", "warehouse:delete", "warehouse:restore"];
 
 const sectionProps = vi.hoisted(() => ({ last: null as null | { slug: string; warehouseTypes: string[] } }));
+const pageTitle = vi.hoisted(() => ({ last: null as string | null }));
+vi.mock("@/components/providers/page-title", () => ({
+    usePageTitle: (title: string) => {
+        pageTitle.last = title;
+    },
+}));
+
 vi.mock("@/features/warehouse/stock/components/stock-section", () => ({
     WarehouseStockSection: (props: { slug: string; warehouseTypes: string[] }) => {
         sectionProps.last = props;
@@ -95,6 +102,12 @@ afterEach(() => {
 });
 
 describe("WarehouseDetail", () => {
+    it("sets the breadcrumb title to the Warehouse name (QA Q9)", async () => {
+        renderDetail(BASE_WAREHOUSE);
+        expect(await screen.findByText("Gudang Pusat")).toBeDefined();
+        expect(pageTitle.last).toBe("Detail Gudang — Gudang Pusat");
+    });
+
     it("renders warehouse fields and empty outlets state", async () => {
         renderDetail(BASE_WAREHOUSE);
         expect(await screen.findByText("Gudang Pusat")).toBeDefined();

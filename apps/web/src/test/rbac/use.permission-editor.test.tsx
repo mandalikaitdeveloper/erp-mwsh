@@ -58,6 +58,20 @@ describe("usePermissionEditor", () => {
         expect(mutateMock).toHaveBeenCalledWith({ id: "r1", body: { permissions: ["a", "b"] } }, expect.any(Object));
     });
 
+    test("an added key the actor cannot delegate blocks the save; a saved one does not (QA Q8)", async () => {
+        const delegable = (key: string) => key !== "a" && key !== "c";
+        const { result } = renderHook(() => usePermissionEditor({ open: true, role, delegable }), { wrapper: makeWrapper() });
+        await waitFor(() => expect(result.current.isInitialized).toBe(true));
+        act(() => result.current.toggleScope(["b"]));
+        expect(result.current.undelegableAdded).toEqual([]);
+        expect(result.current.canSave).toBe(true);
+        act(() => result.current.toggleScope(["c"]));
+        expect(result.current.undelegableAdded).toEqual(["c"]);
+        expect(result.current.canSave).toBe(false);
+        act(() => result.current.save());
+        expect(mutateMock).not.toHaveBeenCalled();
+    });
+
     test("does not call any query when closed", async () => {
         const { result } = renderHook(() => usePermissionEditor({ open: false, role }), { wrapper: makeWrapper() });
         await act(async () => { result.current.retry(); });

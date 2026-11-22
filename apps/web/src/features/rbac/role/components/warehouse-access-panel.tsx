@@ -24,7 +24,6 @@ const SEGMENT_ACTIVE = "bg-primary text-primary-foreground hover:bg-primary/90 h
 
 type Props = {
     scope: PermissionScope;
-    selected: ReadonlySet<string>;
     /** The shown Cakupan, Level, and Warehouses (BR16). */
     choice: WarehouseAccessChoice;
     /** BR18: the `warehouse:*` keys the next save removes. Empty when the saved keys match a level. */
@@ -37,7 +36,7 @@ type Props = {
 };
 
 /** Panel "Gudang" of the Role permission editor: two choices, Cakupan and Level, build the `warehouse:*` keys (BR16). */
-export function WarehouseAccessPanel({ scope, selected, choice, adjusted, incomplete, onChange, delegable }: Props) {
+export function WarehouseAccessPanel({ scope, choice, adjusted, incomplete, onChange, delegable }: Props) {
     const warehouses = scope.items.filter((item) => parseWarehouseReadKey(item.key) !== null);
     const specific = choice.scope === "specific";
     // Static keys of the choice (Semua gudang, stock, master) the actor may not grant. Warehouse keys show on their checkbox.
@@ -78,12 +77,15 @@ export function WarehouseAccessPanel({ scope, selected, choice, adjusted, incomp
                             {warehouses.map((item) => {
                                 const id = `warehouse-access-${item.key.replaceAll(":", "-")}`;
                                 const on = choice.slugs.includes(parseWarehouseReadKey(item.key) ?? "");
+                                // QA Q8: an unticked key the actor cannot grant is disabled; a ticked one stays enabled so it can be removed.
+                                const blocked = !delegable(item.key);
                                 return (
                                     <div key={item.key} className={cn("flex min-w-0 items-start gap-3 rounded-md border p-3 transition-colors", on ? "border-primary/25 bg-primary/5" : "border-border bg-card hover:bg-muted/40")}>
                                         <Checkbox
                                             id={id}
                                             className="mt-0.5 shrink-0"
                                             checked={on}
+                                            disabled={blocked && !on}
                                             onCheckedChange={() => {
                                                 const slug = parseWarehouseReadKey(item.key);
                                                 if (slug === null) return;
@@ -91,10 +93,10 @@ export function WarehouseAccessPanel({ scope, selected, choice, adjusted, incomp
                                             }}
                                         />
                                         {/* Label shadcn defaults to flex-row; stack name and key vertically. */}
-                                        <Label htmlFor={id} className="min-w-0 flex-1 cursor-pointer flex-col items-start gap-1 leading-relaxed">
+                                        <Label htmlFor={id} className={cn("min-w-0 flex-1 flex-col items-start gap-1 leading-relaxed", blocked && !on ? "cursor-not-allowed" : "cursor-pointer")}>
                                             <span className="text-xs font-semibold text-foreground">{item.description}</span>
                                             <span className="break-all text-[10px] font-normal text-muted-foreground">{item.key}</span>
-                                            {selected.has(item.key) && !delegable(item.key) && <span className="text-[10px] font-semibold text-destructive">Tidak bisa didelegasikan</span>}
+                                            {blocked && <span className="text-[10px] font-semibold text-destructive">Tidak bisa didelegasikan</span>}
                                         </Label>
                                     </div>
                                 );

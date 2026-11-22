@@ -37,6 +37,13 @@ describe("DataTablePagination", () => {
         expect(buttons.filter((b) => (b as HTMLButtonElement).disabled).length).toBeGreaterThanOrEqual(4);
     });
 
+    it("names the four icon buttons for screen readers (QA Q9)", () => {
+        render(<DataTablePagination page={2} take={25} total={120} onPageChange={vi.fn()} onPageSizeChange={vi.fn()} />);
+        for (const name of ["Halaman pertama", "Halaman sebelumnya", "Halaman berikutnya", "Halaman terakhir"]) {
+            expect(screen.getByRole("button", { name })).toBeDefined();
+        }
+    });
+
     it("invokes onPageChange when clicking next/prev buttons", () => {
         const onPageChange = vi.fn();
         render(

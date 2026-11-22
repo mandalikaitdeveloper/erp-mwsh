@@ -87,6 +87,7 @@ export function DataTablePagination({
                             variant="outline"
                             size="icon"
                             className="h-7 w-7 rounded-md shadow-none transition-all hover:bg-muted hover:text-primary"
+                            aria-label="Halaman pertama"
                             onClick={() => onPageChange(1)}
                             disabled={page <= 1 || total === 0}
                         >
@@ -96,6 +97,7 @@ export function DataTablePagination({
                             variant="outline"
                             size="icon"
                             className="h-7 w-7 rounded-md shadow-none transition-all hover:bg-muted hover:text-primary"
+                            aria-label="Halaman sebelumnya"
                             onClick={() => onPageChange(page - 1)}
                             disabled={page <= 1 || total === 0}
                         >
@@ -105,6 +107,7 @@ export function DataTablePagination({
                             variant="outline"
                             size="icon"
                             className="h-7 w-7 rounded-md shadow-none transition-all hover:bg-muted hover:text-primary"
+                            aria-label="Halaman berikutnya"
                             onClick={() => onPageChange(page + 1)}
                             disabled={page >= totalPages || total === 0}
                         >
@@ -114,6 +117,7 @@ export function DataTablePagination({
                             variant="outline"
                             size="icon"
                             className="h-7 w-7 rounded-md shadow-none transition-all hover:bg-muted hover:text-primary"
+                            aria-label="Halaman terakhir"
                             onClick={() => onPageChange(totalPages)}
                             disabled={page >= totalPages || total === 0}
                         >

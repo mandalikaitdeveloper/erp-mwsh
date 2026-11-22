@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Can } from "@/components/auth/can";
+import { usePageTitle } from "@/components/providers/page-title";
 import { PERMISSIONS } from "@/shared/permissions";
 import { ParseDate, cn } from "@/lib/utils";
 import { OUTLET_TYPE_LABELS, OUTLET_TYPE_STYLES } from "@/features/outlet/outlet.schema";
@@ -26,6 +27,8 @@ export function WarehouseDetail({ slug, query, navigate: navigateStock }: Props)
     const { warehouse, isLoading } = useWarehouse(undefined, slug);
     const { remove, restore } = useWarehouseActions();
     const [editOpen, setEditOpen] = useState(false);
+    // The topbar breadcrumb showed "ERP > ERP" on this page (QA Q9).
+    usePageTitle(warehouse ? `Detail Gudang — ${warehouse.name}` : "Detail Gudang");
 
     if (isLoading || !warehouse) {
         return (

@@ -17,6 +17,9 @@ import type { QueryWarehouseStockDTO, WarehouseStockItemType } from "@erp/shared
 import { useWarehouseStock, useWarehouseStockTableState } from "../use.stock";
 import { getWarehouseStockColumns } from "./stock-columns";
 
+// The rate limiter answers in English; UI text is Indonesian (QA Q6). The limit is 30 reads in 60 s.
+const TOO_MANY_REQUESTS_MESSAGE = "Terlalu banyak permintaan stok. Tunggu sebentar, lalu coba lagi.";
+
 const ITEM_TYPE_OF: Record<WarehouseTypeDTO, WarehouseStockItemType> = {
     FINISH_GOODS: "FG",
     RAW_MATERIAL: "RM",
@@ -73,7 +76,7 @@ export function WarehouseStockSection({ slug, warehouseTypes, query, navigate }:
     const loading = (isLoading || isFetching) && !data;
     const errorMessage = error
         ? error instanceof ApiClientError && error.status === 429
-            ? error.message
+            ? TOO_MANY_REQUESTS_MESSAGE
             : "Stok gagal dimuat. Coba lagi."
         : null;
 
@@ -97,7 +100,8 @@ export function WarehouseStockSection({ slug, warehouseTypes, query, navigate }:
                 )}
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                     <div className="w-full sm:w-44">
-                        <MonthPicker value={period} onChange={onPeriodChange} placeholder="Pilih Periode" />
+                        {/* Without a URL period the API reads the current month; a failed request leaves no period to show (QA Q7). */}
+                        <MonthPicker value={period} onChange={onPeriodChange} placeholder="Bulan ini" />
                     </div>
                     <InputGroup className="w-full sm:w-72 bg-card">
                         <InputGroupAddon>
@@ -160,7 +164,8 @@ export function WarehouseStockSection({ slug, warehouseTypes, query, navigate }:
                         total={data?.total ?? 0}
                         onPageChange={(page) => navigate({ ...query, page })}
                         onPageSizeChange={(take) => patch({ take })}
-                        getRowId={(row) => row.code}
+                        // An RM code is its barcode or else its slug, so two rows can share one code (QA Q1).
+                        getRowId={(row, index) => `${index}:${row.code}`}
                     />
                 )}
             </CardContent>

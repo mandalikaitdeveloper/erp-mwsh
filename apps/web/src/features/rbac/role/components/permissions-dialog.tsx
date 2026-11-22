@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAtomValue } from "jotai";
 import { AlertTriangle, Copy, Loader2, Search, ShieldCheck, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -28,7 +28,11 @@ export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = f
     openCopyPicker?: boolean;
 }) {
     const currentUser = useAtomValue(currentUserAtom);
-    const editor = usePermissionEditor({ open, role, onSaved: () => onOpenChange(false) });
+    // #111 BR5: a key the actor does not hold is shown as blocked; the backend delegation rule decides on save.
+    // BR15: a Warehouse key also passes for a system position, the same key, or `warehouse:read`.
+    const { has, perms, isSuperAdmin } = usePermissions();
+    const delegable = useCallback((key: string) => canDelegatePermission(key, { has, perms, isSuperAdmin }), [has, perms, isSuperAdmin]);
+    const editor = usePermissionEditor({ open, role, onSaved: () => onOpenChange(false), delegable });
     const [copyOpen, setCopyOpen] = useState(false);
     const scopes = useMemo(() => getPermissionScopes(editor.catalog), [editor.catalog]);
     const matchingScopes = useMemo(() => searchPermissionScopes(scopes, editor.search), [editor.search, scopes]);
@@ -37,10 +41,6 @@ export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = f
     const isOwnRole = !!role && currentUser?.role === role.slug;
     const manageKey = PERMISSIONS.system.roleManage;
     const isRemovingOwnManage = isOwnRole && detail?.position.is_system === false && detail.permissions.includes(manageKey) && !editor.selected.has(manageKey);
-    // #111 BR5: a key the actor does not hold is shown as blocked; the backend delegation rule decides on save.
-    // BR15: a Warehouse key also passes for a system position, the same key, or `warehouse:read`.
-    const { has, perms, isSuperAdmin } = usePermissions();
-    const delegable = (key: string) => canDelegatePermission(key, { has, perms, isSuperAdmin });
     const descriptions = useMemo(() => new Map(editor.catalog.map((item) => [item.key, item.description])), [editor.catalog]);
     const describe = (key: string) => descriptions.get(key) ?? key;
 
@@ -126,7 +126,6 @@ export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = f
                                         <WarehouseAccessPanel
                                             key={scope.id}
                                             scope={scope}
-                                            selected={editor.selected}
                                             choice={editor.warehouseChoice}
                                             adjusted={editor.warehouseAdjusted}
                                             incomplete={editor.warehouseIncomplete}
@@ -146,6 +145,11 @@ export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = f
                     {editor.autoAdded.length > 0 && (
                         <p role="status" className="mb-3 rounded-md border border-info/25 bg-info/10 px-3 py-2 text-xs text-foreground">
                             Ditambahkan otomatis: {editor.autoAdded.map(describe).join(", ")}
+                        </p>
+                    )}
+                    {editor.undelegableAdded.length > 0 && (
+                        <p role="alert" className="mb-3 rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-foreground">
+                            Tidak bisa disimpan. Hapus hak akses yang tidak bisa didelegasikan: {editor.undelegableAdded.map(describe).join(", ")}
                         </p>
                     )}
                     <PermissionChangeSummary

@@ -23,14 +23,19 @@ import {
 type WarehouseDraft = { scope: WarehouseScope; level: WarehouseLevel };
 const NO_WAREHOUSE_DRAFT: WarehouseDraft = { scope: "none", level: "view" };
 
+const ALWAYS_DELEGABLE = () => true;
+
 export function usePermissionEditor({
     open,
     role,
     onSaved,
+    delegable = ALWAYS_DELEGABLE,
 }: {
     open: boolean;
     role: ResponseRoleDTO | null;
     onSaved?: () => void;
+    /** BR15, #111 BR5: false for a key the actor cannot grant (UX only; the backend refuses it on save). */
+    delegable?: (key: string) => boolean;
 }) {
     const catalog = useQuery({
         ...permissionQueries.catalog(),
@@ -88,6 +93,8 @@ export function usePermissionEditor({
     }, [catalog.data, detail.data, open, sessionKey]);
 
     const diff = useMemo(() => permissionDiff(initial, selected), [initial, selected]);
+    // QA Q8: the delegation rule checks only added keys, so a saved key the actor cannot grant does not block.
+    const undelegableAdded = useMemo(() => diff.added.filter((key) => !delegable(key)), [diff.added, delegable]);
     const warehouseChoice = useMemo<WarehouseAccessChoice>(() => {
         const held = warehouseAccessChoiceOf(selected);
         if (held.scope !== "none") return { scope: held.scope, level: held.level, slugs: held.slugs };
@@ -154,7 +161,7 @@ export function usePermissionEditor({
         setPendingWarehouse(null);
     }, []);
     const save = useCallback(() => {
-        if (!role || !detail.data || initializedKey.current !== role.id || catalog.isError || detail.isError || updatePermissions.isPending || warehouseIncomplete || (diff.added.length === 0 && diff.removed.length === 0)) return;
+        if (!role || !detail.data || initializedKey.current !== role.id || catalog.isError || detail.isError || updatePermissions.isPending || warehouseIncomplete || undelegableAdded.length > 0 || (diff.added.length === 0 && diff.removed.length === 0)) return;
         // Each save writes the keys of the shown Gudang choice (BR18), so a bulk change cannot send a set that matches no level.
         const keys = normalizeWarehouseAccess(selected).selected;
         updatePermissions.mutate({ id: role.id, body: { permissions: [...keys] } }, {
@@ -164,7 +171,7 @@ export function usePermissionEditor({
                 onSaved?.();
             },
         });
-    }, [catalog.isError, detail.data, detail.isError, diff.added.length, diff.removed.length, onSaved, role, selected, updatePermissions, warehouseIncomplete]);
+    }, [catalog.isError, detail.data, detail.isError, diff.added.length, diff.removed.length, onSaved, role, selected, undelegableAdded.length, updatePermissions, warehouseIncomplete]);
     const retry = useCallback(() => {
         if (catalog.isError) void catalog.refetch();
         if (detail.isError) void detail.refetch();
@@ -220,7 +227,8 @@ export function usePermissionEditor({
         warehouseIncomplete,
         // The BR18 mark: keys the save removes, minus the ones the administrator selected again.
         warehouseAdjusted: warehouseAdjusted.filter((key) => !selected.has(key)),
-        canSave: initializedKey.current === sessionKey && !warehouseIncomplete && !catalog.isError && !detail.isError && !updatePermissions.isPending && (diff.added.length > 0 || diff.removed.length > 0),
+        undelegableAdded,
+        canSave: initializedKey.current === sessionKey && !warehouseIncomplete && undelegableAdded.length === 0 && !catalog.isError && !detail.isError && !updatePermissions.isPending && (diff.added.length > 0 || diff.removed.length > 0),
         save,
         updatePermissions,
         copyFrom,

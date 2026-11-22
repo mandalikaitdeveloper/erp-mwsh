@@ -13,7 +13,6 @@ const items = [
 
 type Overrides = Partial<{
     choice: WarehouseAccessChoice;
-    selected: string[];
     adjusted: string[];
     incomplete: boolean;
     catalog: typeof items;
@@ -27,7 +26,6 @@ function renderPanel(overrides: Overrides = {}) {
     render(
         <WarehouseAccessPanel
             scope={scope}
-            selected={new Set(overrides.selected ?? [])}
             choice={overrides.choice ?? { scope: "none", level: "view", slugs: [] }}
             adjusted={overrides.adjusted ?? []}
             incomplete={overrides.incomplete ?? false}
@@ -71,7 +69,7 @@ describe("WarehouseAccessPanel", () => {
     });
 
     test("lists one checkbox per Warehouse for Gudang tertentu and toggles its slug", () => {
-        const onChange = renderPanel({ choice: { scope: "specific", level: "view", slugs: ["gfg-sby"] }, selected: ["warehouse:read:gfg-sby"] });
+        const onChange = renderPanel({ choice: { scope: "specific", level: "view", slugs: ["gfg-sby"] } });
         const boxes = screen.getAllByRole("checkbox");
         expect(boxes).toHaveLength(2);
         expect(screen.getByText("warehouse:read:grm-prd")).toBeDefined();
@@ -120,14 +118,35 @@ describe("WarehouseAccessPanel", () => {
     test("marks a selected Warehouse key the actor cannot delegate (AC26)", () => {
         renderPanel({
             choice: { scope: "specific", level: "view", slugs: ["gfg-sby", "grm-prd"] },
-            selected: ["warehouse:read:gfg-sby", "warehouse:read:grm-prd"],
             delegable: (key) => key !== "warehouse:read:grm-prd",
         });
         expect(screen.getAllByText("Tidak bisa didelegasikan")).toHaveLength(1);
     });
 
+    test("marks and disables an unticked Warehouse the actor cannot delegate before the tick (QA Q8)", () => {
+        renderPanel({
+            choice: { scope: "specific", level: "view", slugs: ["gfg-sby"] },
+            delegable: (key) => key !== "warehouse:read:grm-prd",
+        });
+        const blocked = screen.getByRole("checkbox", { name: /Lihat gudang Produksi/ });
+        expect(blocked.hasAttribute("disabled")).toBe(true);
+        expect(screen.getAllByText("Tidak bisa didelegasikan")).toHaveLength(1);
+        expect(screen.getByRole("checkbox", { name: /Lihat gudang Pusat SBY/ }).hasAttribute("disabled")).toBe(false);
+    });
+
+    test("keeps a ticked Warehouse the actor cannot delegate enabled, so it can be unticked (QA Q8)", () => {
+        const onChange = renderPanel({
+            choice: { scope: "specific", level: "view", slugs: ["grm-prd"] },
+            delegable: (key) => key !== "warehouse:read:grm-prd",
+        });
+        const held = screen.getByRole("checkbox", { name: /Lihat gudang Produksi/ });
+        expect(held.hasAttribute("disabled")).toBe(false);
+        fireEvent.click(held);
+        expect(onChange).toHaveBeenLastCalledWith({ slugs: [] });
+    });
+
     test("marks a Semua gudang key the actor cannot delegate (AC26)", () => {
-        renderPanel({ choice: { scope: "all", level: "view", slugs: [] }, selected: ["warehouse:read"], delegable: () => false });
+        renderPanel({ choice: { scope: "all", level: "view", slugs: [] }, delegable: () => false });
         expect(screen.getAllByText("Tidak bisa didelegasikan")).toHaveLength(1);
     });
 });

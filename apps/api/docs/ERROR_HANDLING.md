@@ -37,7 +37,9 @@ type ApiError = { success: false; error: string; message: string; code: string; 
 | `404` | `NotFoundError` | `NOT_FOUND` | Resource tidak ditemukan |
 | `409` | `ConflictError` | `CONFLICT` | State conflict (mis. hide record yang sudah hidden) |
 | `422` | `ValidationError` | `VALIDATION_ERROR` | Zod gagal di route validator (`validate`), dengan `details` per field |
-| `429` | `TooManyRequestsError` | `TOO_MANY_REQUESTS` | Rate limit terlampaui |
+| `429` | `TooManyRequestsError` | `TOO_MANY_REQUESTS` | Batas per fitur terlampaui (login, SSO authorize) |
+| `429` | `AppError` (middleware `rateLimiter`) | `RATE_LIMIT_EXCEEDED` | Batas request per route terlampaui (`src/middleware/rate.limit.ts`); header `Retry-After`. Kode ini stabil untuk integration API |
+| `429` | `AppError` (middleware `rateLimiter`) | `RATE_LIMIT_BLOCKED` | IP diblokir sementara setelah terus melewati batas; header `Retry-After` |
 | `500` | `AppError` | `IMAGE_PROCESS_ERROR` | sharp gagal memproses buffer |
 | `502` | `StorageError` | `S3_UPLOAD_ERROR` | S3 upload gagal (network/auth/quota) |
 | `502` | `StorageError` | `S3_DELETE_ERROR` | S3 delete gagal (non-404) |

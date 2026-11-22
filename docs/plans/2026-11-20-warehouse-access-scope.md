@@ -256,6 +256,56 @@ Notes (revision):
 - Test slot `be`: `flamboyan_whscope_be2_test`, `REDIS_DB` 11 (dev `flamboyan_whscope_be2`, `REDIS_DB` 12); both indexes empty and in no `.env` on 2026-11-22
 - Environment: `flamboyan_whscope_be_test` no longer exists and this worktree has no `apps/api/.env.test` (checked 2026-11-21). Before T31, create `flamboyan_whscope_be_test`, run `bun run --cwd apps/api test:setup`, and write `.env.test` with `REDIS_DB` 11 (empty on 2026-11-21; never 2 or 13). The live QA stack (API :3000, web :3001, Redis :6380, `flamboyan_qa391`) stays up for T41
 
+## Revision 2026-11-22: QA findings
+
+Tier: Standard follow-up on the same branch and PR #391. User request: "fixed semua catatan
+temuan anda" (2026-11-22). No contract, schema, endpoint, or permission key change.
+
+### Change brief
+
+The QA report keeps low and info findings open (`docs/qa/2026-11-20-warehouse-access-scope.md` →
+Findings). This revision fixes each one that has a cause in code or docs:
+
+- Q1: the Stok table row id is `code`. An RM code is its barcode or else its slug, so two rows
+  can share it. The row id becomes the row index plus the code.
+- Q6: the Stok section shows the English rate limiter message for a 429. It shows an Indonesian
+  text instead.
+- Q7: without `period_month` in the URL, a failed request leaves the period picker at "Pilih
+  Periode". The placeholder becomes "Bulan ini", the API default (`api.md` → Query).
+- Q8: the editor marks a Warehouse key "Tidak bisa didelegasikan" only after the tick, and
+  Simpan stays enabled until the server refuses. The mark shows before the tick, an unticked
+  blocked checkbox is disabled, and Simpan is disabled while an added key cannot be delegated.
+  The server checks only added keys (`apps/api/src/lib/rbac/role-assignment.ts:118`), so a saved
+  key does not block.
+- Q9: the detail sets no page title ("ERP > ERP"); the pager icon buttons have no
+  `aria-label`; the Warehouse list toolbar row does not wrap at the `md` breakpoint, so `main`
+  scrolls sideways between 768 px and 1279 px.
+- Q13: `apps/api/docs/ERROR_HANDLING.md` lists only `TOO_MANY_REQUESTS` for 429. It gains the
+  two codes of the rate limiter middleware. The code stays: the integration OpenAPI publishes
+  `RATE_LIMIT_EXCEEDED` as stable (`apps/api/src/lib/integration-openapi.ts:289`).
+
+Not fixed here, with the reason:
+
+- Q10 (data): RM stock rows in the FG-only Warehouse `gfg-sby` come from stock data, not from
+  this module. A correction changes stock data and needs the data owner.
+- Q11: every `requirePerm` refusal uses "Permission required: <key>". A change touches every
+  module and the tests that assert the text (purchase, qc, forecast). The warehouse screens hide
+  the buttons, so a user does not see it there. It needs its own change.
+- The same toolbar row without wrap is in seven other list screens (outlet, supplier fragrance,
+  FG and RM stock). Only the Warehouse list is in this module.
+
+### Tasks (revision 2)
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T45 | fe | FE | component | `apps/web/src/features/warehouse/stock/components/stock-section.tsx`, `apps/web/src/test/warehouse/stock/stock-section.test.tsx` | `frontend-ui`, `frontend-testing` | FU01, FD08 | `bunx vitest run --config vitest.ui.config.ts src/test/warehouse/stock/stock-section.test.tsx` (fails first: Q6 text, Q7 placeholder, Q1 two rows with one code) | – |
+| T46 | fe | FE | hook + component | `apps/web/src/features/rbac/role/use.permission-editor.ts`, `apps/web/src/features/rbac/role/components/permissions-dialog.tsx`, `apps/web/src/features/rbac/role/components/warehouse-access-panel.tsx`, `apps/web/src/test/rbac/` | `frontend-auth`, `frontend-testing` | FS01, FQ03 | `bunx vitest run --config vitest.ui.config.ts src/test/rbac/` and `bunx vitest run --config vitest.logic.config.ts src/test/rbac/use.permission-editor.test.tsx` (fails first: mark before the tick, disabled checkbox, Simpan blocked for an added key only) | – |
+| T47 | fe | FE | component | `apps/web/src/features/warehouse/components/detail.tsx`, `apps/web/src/features/warehouse/components/index.tsx`, `apps/web/src/components/ui/table/data-table-pagination.tsx`, their tests | `frontend-ui`, `frontend-testing` | FU05 | Detail and pager tests fail first; the list overflow is measured in the browser: `main` `scrollWidth` equals `clientWidth` from 700 px to 1440 px | – |
+| T48 | docs | FE, BE | docs | `docs/modules/warehouse/access-scope/ui.md`, `apps/api/docs/ERROR_HANDLING.md` | `module-documentation` | – | Text matches the code of T45–T47 and `rate.limit.ts` | T45–T47 |
+| T49 | review | – | CODE review | `docs/reviews/2026-11-22-warehouse-access-scope-qa-fixes-code-r1.md` | `.agents/prompt-review.md` | – | `codex:gpt-6-luna` read-only on `git diff 872863788..HEAD`; loop to `APPROVED` | T48 |
+| T50 | verify | FE | verify | – | `frontend-verify` | – | Web gate, full `test:ui`, `check:security`, `check-parity --strict` on the final commit | T49 |
+| T51 | qa | QA | live rerun | `docs/qa/2026-11-20-warehouse-access-scope.md` | none | – | Live Orca browser rerun of BB35, BB36, BB38, the list at several widths, the detail title, and the pager; findings Q1, Q6–Q9, Q13 closed with their commit | T50 |
+
 ## Ledger
 
 Format and writer: `docs/ai-development-flow.md` §7.

@@ -102,7 +102,7 @@ export function WarehouseList() {
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader className="p-4 md:p-6 space-y-4">
                     <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between bg-muted/50 p-4 rounded-md border border-border">
-                        <div className="flex flex-1 flex-col md:flex-row items-stretch md:items-center gap-2 min-w-0">
+                        <div className="flex flex-1 flex-col md:flex-row md:flex-wrap items-stretch md:items-center gap-2 min-w-0">
                             <InputGroup className="w-full md:w-72 bg-card">
                                 <InputGroupAddon>
                                     <Search className="h-4 w-4 text-muted-foreground" />

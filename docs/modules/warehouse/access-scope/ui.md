@@ -77,7 +77,7 @@ Table @table
 |---|---|---|---|---|
 | Stok section | hidden without the key | – | `warehouse:stock:read` | AC10, AC11 |
 | Tab FG, tab RM | one tab per `type` of the Warehouse, no tab bar for one type | switch `item_type` → `GET /api/app/warehouse/:slug/stock` | `warehouse:stock:read` | AC14 |
-| Periode | `period_month` | change month → same endpoint | `warehouse:stock:read` | AC13 |
+| Periode | `period_month`; without it in the URL and before a response, the placeholder "Bulan ini" (the API default) | change month → same endpoint | `warehouse:stock:read` | AC13 |
 | Cari kode atau nama | – | `search` → same endpoint | `warehouse:stock:read` | AC13 |
 | Tampilkan stok nol | – | `include_zero` → same endpoint | `warehouse:stock:read` | AC13 |
 | Summary line | `total_good`, `total_hold` (RM tab), `total_reject` | – | `warehouse:stock:read` | AC13 |
@@ -117,9 +117,9 @@ Batal @muted | Simpan @primary
 | Kelola master, disabled | for "Gudang tertentu": not selectable, with the hint "Kelola master hanya untuk cakupan Semua gudang." | – | – | AC34 |
 | Level line per choice | one short line under each level that says what it opens: "Daftar dan detail gudang", "+ Stok FG dan RM per gudang", "+ Tambah, edit, hapus, pulihkan, kosongkan sampah" | – | – | AC32, AC33 |
 | Mark "Disesuaikan saat disimpan" | shown when the saved keys match no level (BR18): the chosen scope and level are the nearest ones, and the mark lists each `warehouse:*` key that the save removes | – | – | AC35, AC36 |
-| Blocked item | a Warehouse key that the actor may not delegate shows "Tidak bisa didelegasikan" (existing pattern) | – | – | AC26 |
+| Blocked item | a Warehouse key that the actor may not delegate shows "Tidak bisa didelegasikan" before the tick. Its checkbox is disabled while unticked; a ticked one stays enabled so it can be removed | – | – | AC26 |
 | Prerequisite | another module's key that needs `warehouse:read` (the PO write keys) with "Tidak ada akses" selects "Semua gudang", as today. With "Gudang tertentu", a Warehouse key meets that prerequisite and nothing is added (BR14) | – | – | AC23, AC24 |
-| Simpan | – | `PUT /api/app/rbac/roles/:id/permissions`; disabled while "Gudang tertentu" has no Warehouse, with the field message "Pilih minimal satu gudang."; a refusal shows the server message | `system:role:manage` | AC15, AC16, AC21, AC25–AC28, AC31 |
+| Simpan | – | `PUT /api/app/rbac/roles/:id/permissions`; disabled while "Gudang tertentu" has no Warehouse, with the field message "Pilih minimal satu gudang."; disabled while an added key cannot be delegated, with the message "Tidak bisa disimpan. Hapus hak akses yang tidak bisa didelegasikan: <keys>" (a saved key does not block: the server checks only added keys); a refusal shows the server message | `system:role:manage` | AC15, AC16, AC21, AC25–AC28, AC31 |
 
 Rules of the panel:
 
@@ -182,7 +182,8 @@ choices into keys, and the editor sends them in the same `permissions` list.
 - Stok, no match for the search: "Tidak ada item yang cocok dengan pencarian."
 - Stok, error: an `Alert` in the section with "Stok gagal dimuat. Coba lagi." and a retry
   button. The rest of the detail stays usable.
-- Stok, too many requests (429): the same `Alert` with the server message.
+- Stok, too many requests (429): the same `Alert` with "Terlalu banyak permintaan stok. Tunggu sebentar,
+  lalu coba lagi." The rate limiter message is English, so the section does not show it.
 - Detail outside the scope (404): the standard not-found state of the detail.
 - List for a Role of one Warehouse: only its cards. No hint about other Warehouses.
 - Editor, no active Warehouse: "Gudang tertentu" shows "Belum ada gudang aktif." and Simpan

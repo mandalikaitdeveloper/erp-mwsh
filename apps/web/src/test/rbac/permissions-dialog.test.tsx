@@ -147,6 +147,7 @@ describe("PermissionsDialog", () => {
                 setWarehouseAccess: vi.fn(),
                 warehouseAdjusted: [],
                 warehouseIncomplete: false,
+                undelegableAdded: [],
                 toggleKey: (key: string) => toggleScope([key]),
                 autoAdded: editorState.autoAdded,
                 pendingClear: editorState.pendingClear,
@@ -273,13 +274,34 @@ describe("PermissionsDialog", () => {
         });
 
         test("disables Simpan for Gudang tertentu without a Warehouse until one is picked", async () => {
-            await open([MANAGE, DIVISION_MANAGE, "warehouse:read"]);
+            await open([MANAGE, DIVISION_MANAGE, "warehouse:read"], ["warehouse:read"]);
             fireEvent.click(screen.getByRole("radio", { name: "Gudang tertentu" }));
             expect(screen.getByText("Pilih minimal satu gudang.")).toBeDefined();
             expect(saveButton().hasAttribute("disabled")).toBe(true);
             fireEvent.click(screen.getByRole("checkbox", { name: /Lihat gudang Pusat SBY/ }));
             await waitFor(() => expect(saveButton().hasAttribute("disabled")).toBe(false));
             expect(screen.queryByText("Pilih minimal satu gudang.")).toBeNull();
+        });
+
+        test("blocks Simpan while an added key cannot be delegated, and names the key (QA Q8)", async () => {
+            await open([MANAGE, DIVISION_MANAGE], [WH_SBY]);
+            fireEvent.click(screen.getByRole("radio", { name: "Semua gudang" }));
+            const notice = await screen.findByText(/Tidak bisa disimpan/);
+            expect(notice.textContent).toContain("Lihat data gudang");
+            expect(saveButton().hasAttribute("disabled")).toBe(true);
+            fireEvent.click(screen.getByRole("radio", { name: "Gudang tertentu" }));
+            expect(screen.getByRole("checkbox", { name: /Lihat gudang Produksi/ }).hasAttribute("disabled")).toBe(true);
+            fireEvent.click(screen.getByRole("checkbox", { name: /Lihat gudang Pusat SBY/ }));
+            await waitFor(() => expect(saveButton().hasAttribute("disabled")).toBe(false));
+            expect(screen.queryByText(/Tidak bisa disimpan/)).toBeNull();
+        });
+
+        test("a saved key the actor cannot delegate does not block Simpan: the server checks only added keys (QA Q8)", async () => {
+            await open([MANAGE, DIVISION_MANAGE, WH_PRD], [WH_SBY]);
+            await screen.findByRole("checkbox", { name: /Lihat gudang Produksi/ });
+            fireEvent.click(screen.getByRole("checkbox", { name: /Kelola divisi/ }));
+            await waitFor(() => expect(saveButton().hasAttribute("disabled")).toBe(false));
+            expect(screen.queryByText(/Tidak bisa disimpan/)).toBeNull();
         });
 
         test("a holder of warehouse:read is not blocked (AC25)", async () => {
@@ -290,8 +312,10 @@ describe("PermissionsDialog", () => {
 
         test("a holder of the same key is not blocked (AC27)", async () => {
             await open([MANAGE, DIVISION_MANAGE, WH_PRD], [MANAGE, WH_PRD]);
-            await screen.findByRole("checkbox", { name: /Lihat gudang Produksi/ });
-            expect(screen.queryByText("Tidak bisa didelegasikan")).toBeNull();
+            const own = await screen.findByRole("checkbox", { name: /Lihat gudang Produksi/ });
+            // Only the other Warehouse, which the actor does not hold, carries the mark (QA Q8: shown before the tick).
+            expect(own.parentElement?.textContent).not.toContain("Tidak bisa didelegasikan");
+            expect(screen.getByRole("checkbox", { name: /Lihat gudang Pusat SBY/ }).parentElement?.textContent).toContain("Tidak bisa didelegasikan");
         });
 
         test("a system position with no keys is not blocked (AC28)", async () => {

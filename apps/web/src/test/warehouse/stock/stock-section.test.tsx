@@ -131,9 +131,35 @@ describe("WarehouseStockSection", () => {
         expect(hooks.refetch).toHaveBeenCalledTimes(1);
     });
 
-    it("shows the server message for 429", () => {
-        state({ data: undefined, error: new ApiClientError(429, "Terlalu banyak permintaan. Coba lagi nanti.") });
+    it("shows an Indonesian message for 429, not the English server message (QA Q6)", () => {
+        state({ data: undefined, error: new ApiClientError(429, "Too many requests") });
         renderSection(["FINISH_GOODS"]);
-        expect(screen.getByText("Terlalu banyak permintaan. Coba lagi nanti.")).toBeDefined();
+        expect(screen.getByText("Terlalu banyak permintaan stok. Tunggu sebentar, lalu coba lagi.")).toBeDefined();
+        expect(screen.queryByText("Too many requests")).toBeNull();
+        expect(screen.getByRole("button", { name: "Coba lagi" })).toBeDefined();
+    });
+
+    it("names the default period when the URL has none and the request failed (QA Q7)", () => {
+        state({ data: undefined, error: new ApiClientError(429, "Too many requests") });
+        renderSection(["FINISH_GOODS"]);
+        expect(screen.getByText("Bulan ini")).toBeDefined();
+        expect(screen.queryByText("Pilih Periode")).toBeNull();
+    });
+
+    it("keeps the period of the URL when the request failed (QA Q7)", () => {
+        state({ data: undefined, error: new ApiClientError(500, "boom") });
+        renderSection(["FINISH_GOODS"], { ...query, period_month: "2026-09" });
+        expect(screen.getByText("September 2026")).toBeDefined();
+    });
+
+    it("renders two rows that share a code with distinct row ids (QA Q1)", () => {
+        const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+        const row = rmData.items[0];
+        state({ data: { ...rmData, items: [{ ...row, name: "RM barcode" }, { ...row, name: "RM slug" }], total: 2 } });
+        renderSection(["RAW_MATERIAL"]);
+        expect(screen.getByText("RM barcode")).toBeDefined();
+        expect(screen.getByText("RM slug")).toBeDefined();
+        expect(consoleError.mock.calls.some((call) => String(call[0]).includes("same key"))).toBe(false);
+        consoleError.mockRestore();
     });
 });
