@@ -110,6 +110,8 @@ CODE review (another model family): `agy:gemini-4-neon-high`.
 |---|---|---|---|---|---|
 | Q1 | high | O6 orchestrator check | `lib/utils/error.ts` changed `handleApiFormError` for about 15 callers outside the feature | FE | fixed in `a894e39b8` (reverted; local mapping) |
 | Q2 | medium | O6 orchestrator check | `transfer.service.test.ts` covered 3 of the service calls | FE | fixed in `ea5440590` |
+| Q3 | medium | branch CODE review r4 (B4-F1, B4-F2) | After the merge of PR #391, the Role permission list, the Role save, and the stock view did not hide the system Warehouse | BE | fixed in `c60145d52` |
+| Q4 | known gap | merge of PR #391 | The transfer routes do not apply the per-Warehouse read scope `warehouse:read:<slug>`; permission keys only (BR20, user decision for release 1) | SA | open; follow-up in `docs/modules/warehouse/transfer/README.md` → Open questions |
 
 ## Sign-off
 
