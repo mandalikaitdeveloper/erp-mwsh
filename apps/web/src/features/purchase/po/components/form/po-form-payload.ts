@@ -63,7 +63,6 @@ export function toPurchaseOrderRequest(
     }
     const body = {
         supplier_slug: values.supplier_slug,
-        destination_warehouse_slug: values.destination_warehouse_slug || undefined,
         po_date: values.po_date ? new Date(values.po_date) : undefined,
         expected_delivery_date: values.expected_delivery_date ? new Date(values.expected_delivery_date) : null,
         currency: values.currency,

@@ -59,12 +59,23 @@ beforeEach(() => {
     writeGrant = true;
 });
 
+describe("supplier production wording (AC19, BR14)", () => {
+    test("names the supplier's production in the title, the helper line and the stage options", () => {
+        renderDialog();
+        expect(screen.getByRole("dialog", { name: "Progres Produksi Supplier" })).toBeTruthy();
+        expect(screen.getByText("Diisi dari kabar supplier. Bukan produksi internal perusahaan.")).toBeTruthy();
+        expect(screen.getByLabelText("Tahap produksi supplier")).toBeTruthy();
+        expect(field("Rencana selesai (supplier)")).toBeTruthy();
+        expect(field("Catatan kendala supplier")).toBeTruthy();
+    });
+});
+
 describe("saving", () => {
     test("fills the saved production and sends the base revision (AC18, AC41)", async () => {
         renderDialog();
-        expect(field("Mulai (rencana)").value).toBe("2026-11-01");
-        fireEvent.change(field("Catatan kendala"), { target: { value: " Menunggu bahan " } });
-        fireEvent.change(field("Selesai (rencana)"), { target: { value: "2026-12-05" } });
+        expect(field("Rencana mulai (supplier)").value).toBe("2026-11-01");
+        fireEvent.change(field("Catatan kendala supplier"), { target: { value: " Menunggu bahan " } });
+        fireEvent.change(field("Rencana selesai (supplier)"), { target: { value: "2026-12-05" } });
         save();
         await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
         expect(mutate.mock.calls[0]?.[0]).toEqual({
@@ -91,7 +102,7 @@ describe("saving", () => {
 
     test("shows a field error for a finish date before its start and does not save", async () => {
         renderDialog();
-        fireEvent.change(field("Selesai (aktual)"), { target: { value: "2026-10-01" } });
+        fireEvent.change(field("Selesai aktual (supplier)"), { target: { value: "2026-10-01" } });
         save();
         expect(await screen.findByText("Tanggal selesai tidak boleh sebelum tanggal mulai")).toBeTruthy();
         expect(mutate).not.toHaveBeenCalled();
@@ -118,7 +129,7 @@ describe("saving", () => {
     test("retries a failed save with unchanged input as the identical command", async () => {
         mutate.mockImplementation((_variables, options) => options.onError?.(new ApiClientError(500, "Gagal")));
         renderDialog();
-        fireEvent.change(field("Catatan kendala"), { target: { value: "Kendala" } });
+        fireEvent.change(field("Catatan kendala supplier"), { target: { value: "Kendala" } });
         save();
         await screen.findByRole("alert");
         save();
@@ -157,21 +168,21 @@ describe("stale save and explicit reload", () => {
     test("keeps the draft and blocks Simpan after a stale save", async () => {
         stale();
         renderDialog();
-        fireEvent.change(field("Catatan kendala"), { target: { value: "Kendala baru" } });
+        fireEvent.change(field("Catatan kendala supplier"), { target: { value: "Kendala baru" } });
         save();
         expect(await screen.findByText(STALE_TEXT)).toBeTruthy();
-        expect(field("Catatan kendala").value).toBe("Kendala baru");
+        expect(field("Catatan kendala supplier").value).toBe("Kendala baru");
         expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
     });
 
     test("a background change of the item revision does not reset the draft or clear the conflict", async () => {
         stale();
         const view = renderDialog();
-        fireEvent.change(field("Catatan kendala"), { target: { value: "Kendala baru" } });
+        fireEvent.change(field("Catatan kendala supplier"), { target: { value: "Kendala baru" } });
         save();
         await screen.findByText(STALE_TEXT);
         view.rerender(<TrackingProductionDialog {...props({ item: item({ production: { ...trackingItem().production, revision: 9, blocker_note: "Dari server" } }) })} />);
-        expect(field("Catatan kendala").value).toBe("Kendala baru");
+        expect(field("Catatan kendala supplier").value).toBe("Kendala baru");
         expect(screen.getByText(STALE_TEXT)).toBeTruthy();
         expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
     });
@@ -180,11 +191,11 @@ describe("stale save and explicit reload", () => {
         stale();
         onReload.mockResolvedValueOnce(item({ production: { ...trackingItem().production, revision: 3, blocker_note: "Dari server" } }));
         renderDialog();
-        fireEvent.change(field("Catatan kendala"), { target: { value: "Kendala baru" } });
+        fireEvent.change(field("Catatan kendala supplier"), { target: { value: "Kendala baru" } });
         save();
         await screen.findByText(STALE_TEXT);
         fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
-        await waitFor(() => expect(field("Catatan kendala").value).toBe("Dari server"));
+        await waitFor(() => expect(field("Catatan kendala supplier").value).toBe("Dari server"));
         expect(onReload.mock.calls).toEqual([["item-a"]]);
         expect(screen.queryByText(STALE_TEXT)).toBeNull();
 
@@ -198,19 +209,19 @@ describe("stale save and explicit reload", () => {
         stale();
         onReload.mockRejectedValueOnce(new ApiClientError(500, "Gagal"));
         renderDialog();
-        fireEvent.change(field("Catatan kendala"), { target: { value: "Kendala baru" } });
+        fireEvent.change(field("Catatan kendala supplier"), { target: { value: "Kendala baru" } });
         save();
         await screen.findByText(STALE_TEXT);
         fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
         expect(await screen.findByText(/Data terbaru gagal dimuat/)).toBeTruthy();
-        expect(field("Catatan kendala").value).toBe("Kendala baru");
+        expect(field("Catatan kendala supplier").value).toBe("Kendala baru");
         expect(screen.getByText(STALE_TEXT)).toBeTruthy();
         expect((screen.getByRole("button", { name: "Muat ulang" }) as HTMLButtonElement).disabled).toBe(false);
         expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
 
         onReload.mockResolvedValueOnce(item({ production: { ...trackingItem().production, revision: 4, blocker_note: "Server 4" } }));
         fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
-        await waitFor(() => expect(field("Catatan kendala").value).toBe("Server 4"));
+        await waitFor(() => expect(field("Catatan kendala supplier").value).toBe("Server 4"));
         expect(onReload).toHaveBeenCalledTimes(2);
     });
 
@@ -229,7 +240,7 @@ describe("pending save", () => {
     test("locks the fields, Batal and every dismissal while the request runs", () => {
         pending = true;
         renderDialog();
-        expect(field("Catatan kendala").matches(":disabled")).toBe(true);
+        expect(field("Catatan kendala supplier").matches(":disabled")).toBe(true);
         expect((screen.getByRole("button", { name: "Menyimpan..." }) as HTMLButtonElement).disabled).toBe(true);
         expect((screen.getByRole("button", { name: "Batal" }) as HTMLButtonElement).disabled).toBe(true);
         fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
@@ -248,13 +259,13 @@ describe("pending save", () => {
 describe("write access while the dialog is open", () => {
     test("turns read-only when the PO becomes read-only: values as text, no form, no Simpan, no save", async () => {
         const view = renderDialog();
-        fireEvent.change(field("Catatan kendala"), { target: { value: "Kendala baru" } });
+        fireEvent.change(field("Catatan kendala supplier"), { target: { value: "Kendala baru" } });
         view.rerender(<TrackingProductionDialog {...props({ capabilities: { mode: "READ_ONLY", can_write: false } })} />);
         expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
-        expect(screen.queryByLabelText("Catatan kendala")).toBeNull();
+        expect(screen.queryByLabelText("Catatan kendala supplier")).toBeNull();
         expect(screen.getByRole("dialog").querySelector("form")).toBeNull();
         expect(screen.getByRole("note").textContent).toContain("tidak dapat diubah lagi");
-        expect(screen.getByText("Dalam Produksi")).toBeTruthy();
+        expect(screen.getByText("Diproduksi supplier")).toBeTruthy();
         expect(mutate).not.toHaveBeenCalled();
         expect(screen.getByRole("button", { name: "Tutup" })).toBeTruthy();
     });
@@ -263,8 +274,8 @@ describe("write access while the dialog is open", () => {
         writeGrant = false;
         renderDialog();
         expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
-        expect(screen.queryByLabelText("Catatan kendala")).toBeNull();
-        expect(screen.getByText("Dalam Produksi")).toBeTruthy();
+        expect(screen.queryByLabelText("Catatan kendala supplier")).toBeNull();
+        expect(screen.getByText("Diproduksi supplier")).toBeTruthy();
     });
 
     test("shows saved dates and blocker as text when read-only, and a first-record message without progress", () => {
@@ -273,7 +284,7 @@ describe("write access while the dialog is open", () => {
         expect(screen.getByText("Menunggu bahan")).toBeTruthy();
         view.unmount();
         renderDialog({ item: item({ production: null }) });
-        expect(screen.getByText("Belum ada progres produksi.")).toBeTruthy();
+        expect(screen.getByText("Belum ada progres produksi supplier.")).toBeTruthy();
     });
 });
 
@@ -282,12 +293,12 @@ describe("form layout and controls", () => {
         renderDialog({ capabilities: { mode: "CORRECTION", can_write: true } });
         expect(screen.getByRole("dialog").querySelector(".sm\\:grid-cols-2")).toBeNull();
         expect(screen.getByText("Alasan koreksi").parentElement?.textContent).toContain("*");
-        expect(screen.getByText("Catatan kendala").parentElement?.textContent).not.toContain("*");
+        expect(screen.getByText("Catatan kendala supplier").parentElement?.textContent).not.toContain("*");
     });
 
     test("a cleared date is sent as null so the saved value is removed", async () => {
         renderDialog();
-        fireEvent.click(screen.getByRole("button", { name: "Hapus Mulai (rencana)" }));
+        fireEvent.click(screen.getByRole("button", { name: "Hapus Rencana mulai (supplier)" }));
         save();
         await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
         expect(mutate.mock.calls[0]?.[0]).toMatchObject({ body: { planned_start_date: null, planned_finish_date: "2026-11-20" } });
@@ -329,7 +340,7 @@ describe("eligibility of the latest item", () => {
         view.rerender(<TrackingProductionDialog {...props({ item: first, liveItem: first, capabilities: { mode: "CORRECTION", can_write: true } })} />);
         expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
         expect(screen.getByRole("note").textContent).toContain("tidak dapat diubah lagi");
-        expect(screen.getByText("Belum ada progres produksi.")).toBeTruthy();
+        expect(screen.getByText("Belum ada progres produksi supplier.")).toBeTruthy();
         expect(mutate).not.toHaveBeenCalled();
     });
 
@@ -398,7 +409,7 @@ describe("permission keys (real store)", () => {
     test("an account with tracking read and a category read but no write grant gets no Simpan although the API says writable", () => {
         render(<TrackingProductionDialog {...props()} />, { store: signInWith(READER_PERMISSIONS) });
         expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
-        expect(screen.queryByLabelText("Catatan kendala")).toBeNull();
+        expect(screen.queryByLabelText("Catatan kendala supplier")).toBeNull();
     });
 
     test("only the tracking write grant opens the form: the same account with it gets Simpan", () => {

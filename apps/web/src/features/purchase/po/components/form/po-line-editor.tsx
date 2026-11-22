@@ -115,16 +115,26 @@ export function PoLineEditor({
     useEffect(() => {
         setValue(`items.${index}.master_unit_price`, masterPrice, { shouldDirty: false });
     }, [index, masterPrice, setValue]);
+    // React Hook Form marks every field of an appended row dirty (no default at that index), so `dirty` cannot tell a typed price from
+    // the placeholder of `defaultLine()`, and a typed value equal to the placeholder looks untouched. A "change" event comes only
+    // from user input (setValue sends none), so it marks the price as the user's (F4, BR10, CF1-F2).
+    const priceTypedByUserRef = useRef(false);
+    useEffect(() => {
+        const subscription = watch((_values, { name, type }) => {
+            if (type === "change" && name === `items.${index}.unit_price`) priceTypedByUserRef.current = true;
+        });
+        return () => subscription.unsubscribe();
+    }, [index, watch]);
     useEffect(() => {
         const preserveInitialEditSnapshot = isEditing && !rmWasChangedRef.current;
-        if (preserveInitialEditSnapshot || !supplierSlug || !selectedRm || formState.dirtyFields.items?.[index]?.unit_price) return;
+        if (preserveInitialEditSnapshot || !supplierSlug || !selectedRm || priceTypedByUserRef.current) return;
         if (masterPrice === null) return;
 
         const priceKey = `${supplierSlug}:${selectedRm.slug}:${currency}`;
         if (appliedMasterPriceRef.current === priceKey) return;
         appliedMasterPriceRef.current = priceKey;
         setValue(`items.${index}.unit_price`, masterPrice, { shouldDirty: false });
-    }, [currency, formState.dirtyFields, index, isEditing, masterPrice, selectedRm, setValue, supplierSlug]);
+    }, [currency, index, isEditing, masterPrice, selectedRm, setValue, supplierSlug]);
     useEffect(() => {
         const selected = rms.find((item) => item.slug === rm);
         if (selected && !supplierTransitioning && supplierSlug) {

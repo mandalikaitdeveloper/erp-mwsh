@@ -2,14 +2,19 @@ import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import { CircleAlert, RefreshCw } from "lucide-react";
+import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { QueryPurchaseTrackingDTO, ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { qcIncomingCreatePermissions } from "@/features/purchase/po/po-permissions";
+import { PERMISSIONS } from "@/shared/permissions";
 import { formatQuantity } from "@/lib/utils";
 import { useTrackingShipments } from "../use.tracking";
 import { isTerminalTrackingError } from "../tracking-errors";
 import { formatTrackingDate } from "../tracking-format";
 import { TRACKING_MISSING_ETA_LABEL } from "../tracking.labels";
+import { TrackingArrivalDialog } from "./tracking-arrival-dialog";
 import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingPager } from "./tracking-pager";
 import { TrackingRefreshNotice } from "./tracking-refresh-notice";
@@ -18,7 +23,7 @@ const TAKE = 10;
 const PILL = "inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest whitespace-nowrap";
 
 function statusOf(shipment: ResponsePurchaseTrackingShipmentDTO): string {
-    if (shipment.arrived_on !== null) return "Tiba";
+    if (shipment.arrived_on !== null) return shipment.qc_incoming ? `Tiba · ${shipment.qc_incoming.code}` : "Tiba";
     return shipment.is_shipped ? "Dikirim" : "Belum dikirim";
 }
 
@@ -39,12 +44,20 @@ export type TrackingShipmentsSectionProps = {
     poSlug: string;
     listSearch: QueryPurchaseTrackingDTO;
     canWrite: boolean;
+    /** The PO category: "Tandai Tiba" needs its receive key. */
+    category: PurchaseOrderCategoryDTO;
     /** False when the PO has no shipment record (`shipment_data_available`). */
     dataAvailable: boolean;
 };
 
-export function TrackingShipmentsSection({ poSlug, listSearch, canWrite, dataAvailable }: TrackingShipmentsSectionProps) {
+export function TrackingShipmentsSection({ poSlug, listSearch, canWrite, category, dataAvailable }: TrackingShipmentsSectionProps) {
     const [page, setPage] = useState(1);
+    const [arriving, setArriving] = useState<ResponsePurchaseTrackingShipmentDTO | null>(null);
+    const { hasAll, has } = usePermissions();
+    const canOpenIncoming = has(PERMISSIONS.qc.incomingRead);
+    // Tandai Tiba creates a QC incoming: it needs the tracking write grant (`canWrite`), the category receive key and the QC create key.
+    // Its dialog picks the QC warehouse from the warehouse master or the recent incomings, so one of those reads is needed too (CF1-F1).
+    const canArrive = canWrite && hasAll(qcIncomingCreatePermissions(category)) && (has(PERMISSIONS.warehouse.read) || canOpenIncoming);
     const query = useTrackingShipments(poSlug, { page, take: TAKE });
     const totalPages = Math.max(1, Math.ceil((query.data?.total ?? 0) / TAKE));
     // A terminal error hides the cached rows and their links; a temporary one keeps them.
@@ -70,16 +83,30 @@ export function TrackingShipmentsSection({ poSlug, listSearch, canWrite, dataAva
             {
                 id: "action",
                 header: "Aksi",
-                cell: ({ row }) => (
-                    <Button asChild variant="outline" size="sm">
-                        <Link to="/purchase/tracking/$poSlug/shipments/$shipmentSlug" params={{ poSlug, shipmentSlug: row.original.slug }} search={listSearch} aria-label={`${canWrite ? "Ubah" : "Lihat"} pengiriman ${row.original.reference ?? row.original.transport_method}`}>
-                            {canWrite ? "Ubah" : "Lihat"}
-                        </Link>
-                    </Button>
-                ),
+                cell: ({ row }) => {
+                    const entry = row.original;
+                    const name = entry.reference ?? entry.transport_method;
+                    const arrived = entry.arrived_on !== null;
+                    return (
+                        <div className="flex flex-wrap items-center gap-2">
+                            {!arrived && canArrive && <Button type="button" size="sm" variant="outline" aria-label={`Tandai tiba pengiriman ${name}`} onClick={() => setArriving(entry)}>Tandai Tiba</Button>}
+                            {arrived && entry.qc_incoming && canOpenIncoming && (
+                                <Button asChild variant="outline" size="sm">
+                                    <Link to="/qc/incoming/$slug" params={{ slug: entry.qc_incoming.slug }} aria-label={`Buka dokumen QC ${entry.qc_incoming.code}`}>{entry.qc_incoming.code}</Link>
+                                </Button>
+                            )}
+                            {/* After arrival the items lock: no "Ubah", only the read-only view (AC14). */}
+                            <Button asChild variant="outline" size="sm">
+                                <Link to="/purchase/tracking/$poSlug/shipments/$shipmentSlug" params={{ poSlug, shipmentSlug: entry.slug }} search={listSearch} aria-label={`${canWrite && !arrived ? "Ubah" : "Lihat"} pengiriman ${name}`}>
+                                    {canWrite && !arrived ? "Ubah" : "Lihat"}
+                                </Link>
+                            </Button>
+                        </div>
+                    );
+                },
             },
         ],
-        [poSlug, listSearch, canWrite],
+        [poSlug, listSearch, canWrite, canArrive, canOpenIncoming],
     );
 
     return (
@@ -100,7 +127,7 @@ export function TrackingShipmentsSection({ poSlug, listSearch, canWrite, dataAva
                 </div>
             ) : query.data.total === 0 ? (
                 <p className="rounded-md border border-border bg-muted/50 p-4 text-sm text-muted-foreground">
-                    {dataAvailable ? "Belum ada pengiriman" : "Data pengiriman tidak tersedia untuk PO ini"}
+                    {dataAvailable ? "Belum ada pengiriman. Catat pengiriman pertama dari supplier." : "Data pengiriman tidak tersedia untuk PO ini"}
                 </p>
             ) : (
                 <>
@@ -108,6 +135,7 @@ export function TrackingShipmentsSection({ poSlug, listSearch, canWrite, dataAva
                     <TrackingPager page={page} totalPages={totalPages} onPageChange={setPage} previousLabel="Pengiriman sebelumnya" nextLabel="Pengiriman berikutnya" />
                 </>
             )}
+            {arriving !== null && <TrackingArrivalDialog open onOpenChange={(open) => { if (!open) setArriving(null); }} poSlug={poSlug} shipment={arriving} />}
         </section>
     );
 }

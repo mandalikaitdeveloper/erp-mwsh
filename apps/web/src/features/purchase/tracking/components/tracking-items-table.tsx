@@ -62,7 +62,7 @@ export function TrackingItemsTable({ detail, writable, onEditProduction }: Track
             },
             {
                 id: "production",
-                header: "Produksi",
+                header: "Produksi Supplier",
                 cell: ({ row }) => (
                     <div className="flex items-start gap-2">
                         <ProductionCell item={row.original} />

@@ -141,7 +141,7 @@ describe("TrackingDetail items", () => {
     test("shows the production stage, dates and blocker (AC41)", () => {
         detailState = ok(parseDetail({ items: [trackingItem({ production: { ...trackingItem().production, blocker_note: "Menunggu bahan" } })] }));
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
-        expect(screen.getByText("Dalam Produksi")).toBeTruthy();
+        expect(screen.getByText("Diproduksi supplier")).toBeTruthy();
         expect(screen.getByText("Kendala: Menunggu bahan")).toBeTruthy();
     });
 
@@ -226,7 +226,7 @@ describe("TrackingDetail without shipment data (AC37, AC38)", () => {
         const items = screen.getByRole("region", { name: "Item PO" });
         expect(within(items).getAllByText("Tidak tersedia").length).toBeGreaterThanOrEqual(3);
         expect(within(items).getByText("10 KG")).toBeTruthy();
-        expect(within(items).getByText("Dalam Produksi")).toBeTruthy();
+        expect(within(items).getByText("Diproduksi supplier")).toBeTruthy();
     });
 
     test("explains the empty shipment list", () => {
@@ -247,7 +247,7 @@ describe("TrackingDetail without shipment data (AC37, AC38)", () => {
         expect(notes).toHaveLength(1);
         expect(notes[0]).toContain("Data pengiriman tidak tersedia");
         expect(screen.queryByText("Riwayat tracking belum tersedia")).toBeNull();
-        expect(within(screen.getByRole("region", { name: "Item PO" })).getByText("Dalam Produksi")).toBeTruthy();
+        expect(within(screen.getByRole("region", { name: "Item PO" })).getByText("Diproduksi supplier")).toBeTruthy();
     });
 
     test("a PO without tracking entries but with shipment data shows only the history note", () => {
@@ -368,7 +368,7 @@ describe("TrackingDetail shipments section", () => {
         unmount();
         shipmentsState = shipments([]);
         const second = render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
-        expect(screen.getByText("Belum ada pengiriman")).toBeTruthy();
+        expect(screen.getByText("Belum ada pengiriman. Catat pengiriman pertama dari supplier.")).toBeTruthy();
         second.unmount();
         shipmentsState = { isPending: false, isError: true, refetch };
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);

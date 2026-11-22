@@ -33,11 +33,12 @@ import {
 import { TRACKING_STAGE_LABELS } from "../tracking.labels";
 import { TRACKING_RELOAD_FAILED_MESSAGE, TrackingStaleNotice } from "./tracking-stale-notice";
 
+// Wording of the supplier's production (receipt flow BR14, ui.md → Produksi Supplier dialog).
 const DATE_FIELDS = [
-    ["planned_start_date", "Mulai (rencana)"],
-    ["planned_finish_date", "Selesai (rencana)"],
-    ["actual_start_date", "Mulai (aktual)"],
-    ["actual_finish_date", "Selesai (aktual)"],
+    ["planned_start_date", "Rencana mulai (supplier)"],
+    ["planned_finish_date", "Rencana selesai (supplier)"],
+    ["actual_start_date", "Mulai aktual (supplier)"],
+    ["actual_finish_date", "Selesai aktual (supplier)"],
 ] as const;
 
 export type TrackingProductionDialogProps = {
@@ -61,14 +62,14 @@ type SavedProductionProps = { item: ResponsePurchaseTrackingItemDTO };
 /** Read-only view of the saved progress: values as text, not disabled controls. */
 function SavedProduction({ item }: SavedProductionProps) {
     const production = item.production;
-    if (production === null) return <p className="text-sm text-muted-foreground">Belum ada progres produksi.</p>;
+    if (production === null) return <p className="text-sm text-muted-foreground">Belum ada progres produksi supplier.</p>;
     return (
         <dl className="grid gap-2 text-sm">
-            <div><dt className="text-[10px] font-extrabold uppercase text-muted-foreground">Tahap</dt><dd>{TRACKING_STAGE_LABELS[production.stage]}</dd></div>
+            <div><dt className="text-[10px] font-extrabold uppercase text-muted-foreground">Tahap produksi supplier</dt><dd>{TRACKING_STAGE_LABELS[production.stage]}</dd></div>
             {DATE_FIELDS.map(([name, label]) => (
                 <div key={name}><dt className="text-[10px] font-extrabold uppercase text-muted-foreground">{label}</dt><dd>{formatTrackingDate(production[name])}</dd></div>
             ))}
-            <div><dt className="text-[10px] font-extrabold uppercase text-muted-foreground">Catatan kendala</dt><dd className="whitespace-pre-wrap break-words">{production.blocker_note ?? "—"}</dd></div>
+            <div><dt className="text-[10px] font-extrabold uppercase text-muted-foreground">Catatan kendala supplier</dt><dd className="whitespace-pre-wrap break-words">{production.blocker_note ?? "—"}</dd></div>
         </dl>
     );
 }
@@ -169,8 +170,11 @@ export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, liv
                 <DialogHeader className="flex flex-row items-center gap-3">
                     <div className="rounded-md bg-primary/10 p-2.5"><Factory className="size-5 text-primary" aria-hidden /></div>
                     <div>
-                        <DialogTitle className="text-base font-bold text-foreground">Progres Produksi</DialogTitle>
-                        <DialogDescription className="text-[11px] text-muted-foreground">{base.rm.name}{base.rm.code ? ` · ${base.rm.code}` : ""}</DialogDescription>
+                        <DialogTitle className="text-base font-bold text-foreground">Progres Produksi Supplier</DialogTitle>
+                        <DialogDescription className="text-[11px] text-muted-foreground">
+                            {base.rm.name}{base.rm.code ? ` · ${base.rm.code}` : ""}
+                        </DialogDescription>
+                        <p className="text-[11px] text-muted-foreground">Diisi dari kabar supplier. Bukan produksi internal perusahaan.</p>
                     </div>
                 </DialogHeader>
 
@@ -193,9 +197,9 @@ export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, liv
                                     name="stage"
                                     render={({ field }) => (
                                         <FormItem>
-                                            <FormLabel>Tahap</FormLabel>
+                                            <FormLabel>Tahap produksi supplier</FormLabel>
                                             <Select value={field.value} onValueChange={field.onChange} disabled={locked}>
-                                                <FormControl><SelectTrigger aria-label="Tahap" className="w-full"><SelectValue /></SelectTrigger></FormControl>
+                                                <FormControl><SelectTrigger aria-label="Tahap produksi supplier" className="w-full"><SelectValue /></SelectTrigger></FormControl>
                                                 <SelectContent>
                                                     {PurchaseTrackingProductionStage.map((stage) => <SelectItem key={stage} value={stage}>{TRACKING_STAGE_LABELS[stage]}</SelectItem>)}
                                                 </SelectContent>
@@ -220,7 +224,7 @@ export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, liv
                                 <TextareaForm
                                     control={form.control}
                                     name="blocker_note"
-                                    label="Catatan kendala"
+                                    label="Catatan kendala supplier"
                                     maxLength={500}
                                     placeholder="Kosongkan bila tidak ada kendala"
                                     error={form.formState.errors.blocker_note}

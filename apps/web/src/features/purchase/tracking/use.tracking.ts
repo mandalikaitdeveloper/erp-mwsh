@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { skipToken, useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { getRouteApi, useRouter, useRouterState } from "@tanstack/react-router";
 import { useStore } from "jotai";
@@ -8,13 +8,17 @@ import {
     type QueryPurchaseTrackingChangeDTO,
     type QueryPurchaseTrackingDTO,
     type QueryPurchaseTrackingShipmentDTO,
+    type RequestPurchaseTrackingArrivalDTO,
     type RequestPurchaseTrackingProductionDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
     type RequestPurchaseTrackingShipmentUpdateDTO,
+    type ResponsePurchaseTrackingArrivalDTO,
     type ResponsePurchaseTrackingProductionDTO,
     type ResponsePurchaseTrackingShipmentDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { useDebouncedUrlInput } from "@/shared/hooks";
+import { purchasePoKeys } from "@/features/purchase/po/po.queries";
+import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
 import { heldPosOf, purchaseTrackingKeys, trackingDeniedKey, trackingListSubject, trackingPoSubject, trackingQueries } from "./tracking.queries";
 import { TRACKING_DENIED_MESSAGE } from "./tracking-errors";
 import { trackingAuthScopeFromStore, useTrackingAuthScope } from "./tracking-scope";
@@ -188,6 +192,10 @@ function useCommandKey() {
     const release = useCallback((key: string) => {
         if (active.current?.key === key) active.current = null;
     }, []);
+    /** Drops the active key, so the next command starts with a new one (a dialog that opens again). */
+    const reset = useCallback(() => {
+        active.current = null;
+    }, []);
     /** Sends one command with its key. A success or an `IDEMPOTENCY_CONFLICT` releases that key. */
     const send = useCallback(
         async <T,>(payload: unknown, run: (key: string) => Promise<T>): Promise<T> => {
@@ -203,7 +211,7 @@ function useCommandKey() {
         },
         [keyFor, release],
     );
-    return { send };
+    return { send, reset };
 }
 
 type WithoutKey<T> = Omit<T, "idempotency_key">;
@@ -212,6 +220,11 @@ export type TrackingProductionVariables = {
     poSlug: string;
     poItemSlug: string;
     body: WithoutKey<RequestPurchaseTrackingProductionDTO>;
+};
+export type TrackingArrivalVariables = {
+    poSlug: string;
+    shipmentSlug: string;
+    body: WithoutKey<RequestPurchaseTrackingArrivalDTO>;
 };
 export type TrackingShipmentCreateVariables = { poSlug: string; body: WithoutKey<RequestPurchaseTrackingShipmentCreateDTO> };
 export type TrackingShipmentUpdateVariables = {
@@ -259,4 +272,29 @@ export function useFormTrackingShipment() {
     });
 
     return { create, update };
+}
+
+/**
+ * Tandai Tiba. One command key per dialog open (FS10): opening the dialog renews it, a retry of the same payload reuses
+ * it, a changed payload or a success renews it. The arrival creates a QC incoming and moves PO quantities, so the PO and
+ * QC incoming caches refresh with the tracking caches.
+ */
+export function useFormTrackingArrival(open: boolean) {
+    const queryClient = useQueryClient();
+    const command = useCommandKey();
+    const { reset } = command;
+    useEffect(() => {
+        if (open) reset();
+    }, [open, reset]);
+    return useMutation<ResponsePurchaseTrackingArrivalDTO, ApiClientError, TrackingArrivalVariables>({
+        mutationFn: (variables) =>
+            command.send(variables, (key) =>
+                trackingService.arrival(variables.poSlug, variables.shipmentSlug, { ...variables.body, idempotency_key: key }),
+            ),
+        onSuccess: () => {
+            void queryClient.invalidateQueries({ queryKey: purchaseTrackingKeys.all, type: "all" });
+            void queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" });
+            void queryClient.invalidateQueries({ queryKey: qcIncomingKeys.all, type: "all" });
+        },
+    });
 }

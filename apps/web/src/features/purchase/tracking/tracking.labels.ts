@@ -25,8 +25,8 @@ export function trackingFollowUpLabel(flag: TrackingFollowUp, overdueDays: numbe
 
 export const TRACKING_STAGE_LABELS: Record<PurchaseTrackingProductionStageDTO, string> = {
     WAITING: "Menunggu",
-    IN_PRODUCTION: "Dalam Produksi",
-    READY_TO_SHIP: "Siap Kirim",
+    IN_PRODUCTION: "Diproduksi supplier",
+    READY_TO_SHIP: "Siap kirim",
 };
 
 export const TRACKING_MISSING_ETA_LABEL = "ETA belum diisi";

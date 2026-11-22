@@ -11,7 +11,6 @@ import { QCFilterBar } from "../../components/qc-filter-bar";
 import { IncomingListTable } from "./incoming-list-table";
 
 export { IncomingDetailPage } from "./incoming-detail";
-export { IncomingCreateDialog } from "./incoming-create-dialog";
 export { PurchaseOrderQCCoverage } from "./po-qc-coverage";
 
 const STATUS_OPTIONS = QCIncomingStatus.map((value) => ({ value, label: INCOMING_STATUS[value].label }));
@@ -29,7 +28,7 @@ export function IncomingListPage({ search, onPatch }: {
     <div className="flex w-full flex-col gap-5">
       <QCPageHeader
         title="QC Incoming"
-        subtitle="Kedatangan RM dari PO: terima fisik, hitung, dan keputusan kualitas per lot. Catat kedatangan dari detail PO."
+        subtitle="Kedatangan RM dari PO: terima fisik, hitung, dan keputusan kualitas per lot. Kedatangan dicatat dari pengiriman di Pelacakan PO."
       />
       <QCFilterBar
         search={search.search ?? ""}
@@ -55,7 +54,7 @@ export function IncomingListPage({ search, onPatch }: {
           ) : isError ? (
             <QCError message="Gagal memuat daftar Incoming." onRetry={() => void refetch()} />
           ) : rows.length === 0 ? (
-            <QCEmpty title="Belum ada Incoming" hint="Sesuaikan filter atau catat kedatangan dari PO Open." />
+            <QCEmpty title="Belum ada Incoming" hint="Sesuaikan filter atau tandai pengiriman tiba di Pelacakan PO." />
           ) : (
             <IncomingListTable
               rows={rows}

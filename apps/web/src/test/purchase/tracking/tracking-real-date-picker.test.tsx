@@ -62,7 +62,7 @@ describe("real DatePickerForm", () => {
             { store },
         );
         const dialog = screen.getByRole("dialog");
-        const start = within(dialog).getByText("Mulai (aktual)").closest("div") as HTMLElement;
+        const start = within(dialog).getByText("Mulai aktual (supplier)").closest("div") as HTMLElement;
         fireEvent.click(within(start).getByRole("button", { name: "Hapus tanggal" }));
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
         await waitFor(() => expect(productionMutate).toHaveBeenCalledTimes(1));

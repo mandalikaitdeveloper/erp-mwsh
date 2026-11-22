@@ -28,12 +28,6 @@ export const detail = async (slug: string): Promise<ResponseQCIncomingDTO> =>
   parseQCResponse(ResponseQCIncomingSchema, await apiFetch<unknown>(path(slug)), INVALID);
 
 // Request bodies follow the field picks of apps/api qc/incoming/incoming.route.ts.
-export const create = (
-  body: Pick<RequestQCIncomingDTO, "idempotency_key" | "destination_warehouse_slug" | "notes">
-    & Required<Pick<RequestQCIncomingDTO, "po_slug" | "expected_po_version" | "sj_number" | "sj_date" | "qc_warehouse_slug">>
-    & { items: Array<Required<Pick<QCIncomingItemInputDTO, "po_item_slug" | "sj_qty">>> },
-): Promise<ResponseQCIncomingDTO> => post(BASE, body);
-
 export const edit = (
   slug: string,
   body: Pick<RequestQCIncomingDTO, "idempotency_key" | "sj_number" | "sj_date" | "qc_warehouse_slug" | "notes">

@@ -18,7 +18,7 @@ describe("describeTrackingChange", () => {
 
     it("lists the new values of a first save", () => {
         const result = describeTrackingChange(parse({ before: null, after: { stage: "IN_PRODUCTION", blocker_note: null, actual_start_date: "2026-11-02" } }));
-        expect(result.lines).toEqual(["Tahap: Dalam Produksi", "Tanggal mulai aktual: 2026-11-02"]);
+        expect(result.lines).toEqual(["Tahap: Diproduksi supplier", "Tanggal mulai aktual: 2026-11-02"]);
     });
 
     it("shows both values of a correction (AC30)", () => {
@@ -108,7 +108,7 @@ describe("event subject from the snapshot", () => {
     it("names the item of a production change", () => {
         const result = describeTrackingChange(parse({ target: "PRODUCTION", before: { po_item_slug: "item-a", stage: "WAITING" }, after: { po_item_slug: "item-a", stage: "IN_PRODUCTION" }, operation: "UPDATE" }), LABELS);
         expect(result.subject).toBe("Item: Bahan A (RM-A)");
-        expect(result.lines).toEqual(["Tahap: Menunggu → Dalam Produksi"]);
+        expect(result.lines).toEqual(["Tahap: Menunggu → Diproduksi supplier"]);
     });
 
     it("names the shipment of a shipment change, falling back to its slug", () => {
@@ -132,6 +132,6 @@ describe("event subject from the snapshot", () => {
     it("keeps the older snapshot rendering without a subject", () => {
         const result = describeTrackingChange(parse({ target: "PRODUCTION", operation: "SET", before: null, after: { stage: "IN_PRODUCTION" } }), LABELS);
         expect(result.subject).toBeNull();
-        expect(result.lines).toEqual(["Tahap: Dalam Produksi"]);
+        expect(result.lines).toEqual(["Tahap: Diproduksi supplier"]);
     });
 });

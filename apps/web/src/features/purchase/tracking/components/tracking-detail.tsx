@@ -122,7 +122,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
                 <TrackingItemsTable detail={detail} writable={writable} onEditProduction={openEditor} />
             </section>
 
-            <TrackingShipmentsSection poSlug={poSlug} listSearch={listSearch} canWrite={writable} dataAvailable={detail.shipment_data_available} />
+            <TrackingShipmentsSection poSlug={poSlug} listSearch={listSearch} canWrite={writable} category={detail.category} dataAvailable={detail.shipment_data_available} />
             <TrackingChangesSection poSlug={poSlug} labels={changeLabels} />
 
             {editing && (
