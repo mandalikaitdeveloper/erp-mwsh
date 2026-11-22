@@ -26,4 +26,11 @@ describe("escapeSpreadsheetFormula", () => {
     expect(escapeSpreadsheetFormula("'=FG-CODE")).toBe("'=FG-CODE");
     expect(escapeSpreadsheetFormula("")).toBe("");
   });
+
+  test("escapes a formula after leading whitespace and keeps a spaced number (CODE r9 F1)", () => {
+    expect(escapeSpreadsheetFormula(" =1+1")).toBe("' =1+1");
+    expect(escapeSpreadsheetFormula("\u00A0@cmd")).toBe("'\u00A0@cmd");
+    expect(escapeSpreadsheetFormula("  -A")).toBe("'  -A");
+    expect(escapeSpreadsheetFormula(" -5")).toBe(" -5");
+  });
 });

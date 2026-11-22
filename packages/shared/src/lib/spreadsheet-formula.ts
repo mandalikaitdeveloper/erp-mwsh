@@ -7,11 +7,11 @@ export function startsWithSpreadsheetFormula(value: string): boolean {
 }
 
 // Escape for a cell a spreadsheet parses (Google Sheets USER_ENTERED, CSV opened in Excel): a leading
-// apostrophe makes the cell plain text. A plain number such as "-5" stays a number, and a cell that already
-// starts with an apostrophe is not escaped twice.
-const FORMULA_LEAD = /^[=+\-@\t\r]/;
+// apostrophe makes the cell plain text. The check looks past leading whitespace, because a parser may trim it.
+// A plain number such as "-5" stays a number, and a cell that already starts with an apostrophe is not escaped twice.
+const FORMULA_LEAD = /^\s*[=+\-@]|^[\t\r]/;
 const PLAIN_NUMBER = /^[+-]?\d+(?:\.\d+)?$/;
 
 export function escapeSpreadsheetFormula(text: string): string {
-  return FORMULA_LEAD.test(text) && !PLAIN_NUMBER.test(text) ? `'${text}` : text;
+  return FORMULA_LEAD.test(text) && !PLAIN_NUMBER.test(text.trim()) ? `'${text}` : text;
 }

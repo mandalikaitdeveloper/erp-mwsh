@@ -128,8 +128,8 @@ Rollout note: after the deploy, an administrator opens Hak Akses of each purchas
 
 ## Revision 2026-11-23: RM barcode formula guard (QA Q9)
 
-The black box run (BB48) found that the RM master accepts a barcode that starts with `=`, `+`, `-`, or `@`. The FG
-master refuses such a code. The user decided to fix it on this branch.
+The black box run (BB48) found a gap in the RM master. It accepts a barcode that starts with `=`, `+`, `-`, or `@`.
+The FG master refuses such a code. The user decided to fix it on this branch.
 
 Codebase findings:
 
@@ -143,8 +143,8 @@ Codebase findings:
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|---|
-| T32 | be | BE | shared contract | `packages/shared/src/lib/spreadsheet-formula.ts` and test (new), `packages/shared/src/inventory/rm/rm.schema.ts`, `packages/shared/src/inventory/rm/import/import.schema.ts` (the RM master import row), and the RM schema test | `backend-endpoint` | H01, H02, S07 | RED first: `bun test packages/shared/src/lib/spreadsheet-formula.test.ts packages/shared/src/inventory/rm/`; then `bun run --cwd packages/shared gate` | – |
-| T33 | be | BE | lib | `packages/shared/src/lib/spreadsheet-formula.ts` (escape helper) and test, `apps/api/src/lib/google-sheets.ts`, `apps/api/src/test/lib/google-sheets.test.ts` (new) | `sheet-sync`, `backend-testing` | S07, T01 | RED first: `NODE_ENV=test bun test --serial src/test/lib/google-sheets.test.ts` from `apps/api`; then the sheet service tests | T32 |
+| T32 | be | BE | shared contract | `packages/shared/src/lib/spreadsheet-formula.ts` and test (new), `packages/shared/src/inventory/rm/rm.schema.ts`, `packages/shared/src/inventory/rm/import/import.schema.ts` (the RM master import row), and the RM schema test | `backend-endpoint` | H01, H02, S18 | RED first: `bun test packages/shared/src/lib/spreadsheet-formula.test.ts packages/shared/src/inventory/rm/`; then `bun run --cwd packages/shared gate` | – |
+| T33 | be | BE | lib | `packages/shared/src/lib/spreadsheet-formula.ts` (escape helper) and test, `apps/api/src/lib/google-sheets.ts`, `apps/api/src/test/lib/google-sheets.test.ts` (new) | `sheet-sync`, `backend-testing` | S18, T01 | RED first: `NODE_ENV=test bun test --serial src/test/lib/google-sheets.test.ts` from `apps/api`; then the sheet service tests | T32 |
 | T34 | fe | FE | form | `apps/web/src/test/inventory/rm/rm-form.schema.test.ts` (or the existing RM form schema test) | `frontend-forms`, `frontend-testing` | FF01 | RED first: `test:logic` on that file; then the web gate | T32 |
 | T35 | docs | ARC | docs | this plan, the QA report (Q9) | `module-documentation` | – | links resolve | T32–T34 |
 

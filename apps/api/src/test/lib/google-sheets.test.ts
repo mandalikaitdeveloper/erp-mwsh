@@ -39,3 +39,13 @@ describe("GoogleSheetsClient formula escape (S18, QA Q9)", () => {
         expect(calls[0]?.requestBody.values).toEqual([["-5", "+3", "-1.25", "0", "", "'=FG-CODE", "TRUE"]]);
     });
 });
+
+describe("GoogleSheetsClient formula escape after leading whitespace (CODE r9 F1)", () => {
+    test("escapes a formula cell that starts with spaces", async () => {
+        const { client, calls } = clientWithFakeApi();
+
+        await client.writeRange("A2", [[" =1+1", " 12"]]);
+
+        expect(calls[0]?.requestBody.values).toEqual([["' =1+1", " 12"]]);
+    });
+});
