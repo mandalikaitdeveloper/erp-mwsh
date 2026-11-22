@@ -41,6 +41,21 @@ export function validateWarehouseStockRole(
   }
 }
 
+// Supply relation (docs/modules/warehouse/supply/api.md): a save of one side replaces every row of that
+// side. 0 to 50 trimmed, unique slugs; an empty array removes the side. Only PUT takes the fields (A7).
+export const WAREHOUSE_SUPPLY_MAX_SLUGS = 50;
+
+const WarehouseSupplySlugsSchema = z
+  .array(z.string().trim().min(1, "Slug gudang wajib diisi").max(255, "Slug gudang maksimal 255 karakter"))
+  .max(WAREHOUSE_SUPPLY_MAX_SLUGS, `Maksimal ${WAREHOUSE_SUPPLY_MAX_SLUGS} gudang`)
+  .refine((slugs) => new Set(slugs).size === slugs.length, { error: "Slug gudang tidak boleh duplikat" });
+
+// The create schema above stays as it is: Zod drops the two fields on a create, so a create makes no relation.
+export const UpdateWarehouseSchema = RequestWarehouseSchema.partial().extend({
+  supplied_from_warehouse_slugs: WarehouseSupplySlugsSchema.optional(),
+  supplies_to_warehouse_slugs: WarehouseSupplySlugsSchema.optional(),
+});
+
 // Manual DTO (not z.input — avoids unknown leaked by z.preprocess).
 export type RequestWarehouseDTO = {
   name: string;
@@ -50,6 +65,19 @@ export type RequestWarehouseDTO = {
   latitude?: number | null;
   longitude?: number | null;
 };
+
+// One related Warehouse of the supply relation.
+export type UpdateWarehouseDTO = Partial<RequestWarehouseDTO> & {
+  supplied_from_warehouse_slugs?: string[];
+  supplies_to_warehouse_slugs?: string[];
+};
+
+export const ResponseWarehouseRelatedSchema = z.object({
+  slug: z.string(),
+  name: z.string(),
+  type: z.array(z.enum(WAREHOUSE_TYPE)),
+});
+export type ResponseWarehouseRelatedDTO = z.infer<typeof ResponseWarehouseRelatedSchema>;
 
 export const ResponseWarehouseSchema = z.object({
   slug: z.string(),
@@ -64,6 +92,9 @@ export const ResponseWarehouseSchema = z.object({
   updated_at: zDate,
   deleted_at: zDate.nullable(),
   outlets: z.array(WarehouseSuppliedOutletSchema).optional(),
+  // Warehouses this one is supplied from, and Warehouses it supplies. Detail only (H06: optional).
+  supplied_from: z.array(ResponseWarehouseRelatedSchema).optional(),
+  supplies_to: z.array(ResponseWarehouseRelatedSchema).optional(),
 });
 export type ResponseWarehouseDTO = z.infer<typeof ResponseWarehouseSchema>;
 
@@ -74,10 +105,13 @@ const queryBool = z.preprocess(
   z.boolean(),
 );
 
+// The list filter never selects the IN_TRANSIT system Warehouse (plan note N1, ADR 0009).
+export const WAREHOUSE_QUERY_STOCK_ROLE = ["STANDARD", "QC_INCOMING"] as const;
+
 export const QueryWarehouseSchema = z.object({
   search: z.string().trim().optional(),
   type: z.enum(WAREHOUSE_TYPE).optional(),
-  stock_role: WarehouseStockRoleEnumSchema.optional(),
+  stock_role: z.enum(WAREHOUSE_QUERY_STOCK_ROLE, { error: "Peran gudang harus STANDARD atau QC_INCOMING" }).optional(),
   trash: queryBool.default(false).optional(),
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25).optional(),

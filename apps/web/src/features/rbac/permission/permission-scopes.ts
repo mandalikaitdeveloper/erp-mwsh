@@ -61,7 +61,8 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
     { id: "forecast-operational", module: "forecast", family: "operational", label: "Forecast — Operational", breadcrumb: ["Forecast", "Operational"], prefixes: ["forecast:"] },
     { id: "prodev", module: "prodev", label: "Prodev", breadcrumb: ["Prodev"], prefixes: ["prodev:"] },
     { id: "activity-log", module: "activityLog", family: "management", label: "Activity Log", breadcrumb: ["Activity Log", "Management"], prefixes: ["activity_log:"] },
-    // One scope for every `warehouse:` key, `warehouse:read:<slug>` included (N12). `drp:warehouse:read` stays in DRP.
+    { id: "warehouse-transfer", module: "warehouse", family: "transfer", label: "Gudang — Transfer Stok", breadcrumb: ["Gudang", "Transfer Stok"], prefixes: ["warehouse:transfer:"] },
+    // One scope for every other `warehouse:` key, `warehouse:read:<slug>` included (N12). `drp:warehouse:read` stays in DRP.
     { id: "warehouse", module: "warehouse", family: "management", label: "Gudang", breadcrumb: ["Gudang"], kind: "warehouse", prefixes: ["warehouse:"] },
     { id: "outlet", module: "outlet", family: "management", label: "Outlet", breadcrumb: ["Outlet", "Management"], prefixes: ["outlet:"] },
     { id: "user", module: "user", family: "management", label: "User", breadcrumb: ["User", "Management"], prefixes: ["user:"] },

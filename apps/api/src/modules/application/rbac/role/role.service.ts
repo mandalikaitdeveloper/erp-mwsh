@@ -174,11 +174,12 @@ export async function createRole(data: RequestRoleDTO): Promise<ResponseRoleDTO>
 }
 
 // BR10: every `warehouse:read:<slug>` key needs an existing Warehouse outside the trash. One query for all keys (D09).
+// The system Warehouse (IN_TRANSIT) counts as missing (ADR 0009, decision 4).
 // FOR SHARE keeps the row from being trashed until this save commits: the soft delete takes FOR UPDATE (BR11).
 async function assertWarehouseKeysActive(tx: Prisma.TransactionClient, slugs: string[]): Promise<void> {
     if (slugs.length === 0) return;
     const active = await tx.$queryRaw<Array<{ slug: string }>>`
-        SELECT slug FROM warehouses WHERE slug = ANY(${slugs}::text[]) AND deleted_at IS NULL ORDER BY id FOR SHARE`;
+        SELECT slug FROM warehouses WHERE slug = ANY(${slugs}::text[]) AND deleted_at IS NULL AND stock_role <> 'IN_TRANSIT' ORDER BY id FOR SHARE`;
     const found = new Set(active.map((row) => row.slug));
     const missing = slugs.filter((slug) => !found.has(slug));
     if (missing.length > 0) {

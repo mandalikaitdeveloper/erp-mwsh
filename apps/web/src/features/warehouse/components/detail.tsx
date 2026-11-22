@@ -14,6 +14,8 @@ import type { QueryWarehouseStockDTO } from "@erp/shared/warehouse/stock/stock.s
 import { WarehouseStockSection } from "../stock/components/stock-section";
 import { WarehouseFormDialog } from "./warehouse-form-dialog";
 import { WAREHOUSE_TYPE_LABELS, WAREHOUSE_STOCK_ROLE_LABELS } from "../warehouse.constants";
+import { WarehouseTransferSection } from "../transfer/components/warehouse-transfer-section";
+import { WarehouseSupplySection } from "./warehouse-supply-section";
 
 interface Props {
     slug: string;
@@ -202,6 +204,8 @@ export function WarehouseDetail({ slug, query, navigate: navigateStock }: Props)
                 </CardContent>
             </Card>
 
+            <WarehouseTransferSection warehouse={warehouse} />
+
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader className="p-4 md:p-6 border-b border-border">
                     <h2 className="text-sm font-black uppercase tracking-widest text-foreground flex items-center gap-2">
@@ -246,6 +250,8 @@ export function WarehouseDetail({ slug, query, navigate: navigateStock }: Props)
                     )}
                 </CardContent>
             </Card>
+
+            <WarehouseSupplySection warehouse={warehouse} />
 
             {!isTrashed && (
                 <Can perm={PERMISSIONS.warehouse.stockRead}>

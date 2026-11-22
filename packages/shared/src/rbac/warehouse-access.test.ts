@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import {
+    WAREHOUSE_ACCESS_REQUIRED_KEYS,
     holdsMasterKeyWithoutWarehouseRead,
     warehouseAccessChoiceOf,
     warehouseAccessKeys,
+    warehouseScopeOf,
 } from "./warehouse-access.ts";
 
 // README BR16–BR18, AC32, AC33, AC35, AC36.
@@ -170,5 +172,42 @@ describe("holdsMasterKeyWithoutWarehouseRead (BR17)", () => {
         expect(holdsMasterKeyWithoutWarehouseRead([])).toBe(false);
         expect(holdsMasterKeyWithoutWarehouseRead(["warehouse:read:gfg-sby", "warehouse:stock:read"])).toBe(false);
         expect(holdsMasterKeyWithoutWarehouseRead(["drp:warehouse:read"])).toBe(false);
+    });
+});
+
+// Transfer revision 2026-11-22 (BR28, BR32): the keys that need Warehouse access, and the scope.
+describe("WAREHOUSE_ACCESS_REQUIRED_KEYS (BR32)", () => {
+    test("lists the eight transfer keys", () => {
+        expect([...WAREHOUSE_ACCESS_REQUIRED_KEYS].sort()).toEqual([
+            "warehouse:transfer:approve-loss",
+            "warehouse:transfer:approve-receive",
+            "warehouse:transfer:approve-send",
+            "warehouse:transfer:prepare",
+            "warehouse:transfer:read",
+            "warehouse:transfer:receive",
+            "warehouse:transfer:send",
+            "warehouse:transfer:write",
+        ]);
+    });
+});
+
+describe("warehouseScopeOf (BR28)", () => {
+    test("a system position and a holder of warehouse:read get all Warehouses", () => {
+        expect(warehouseScopeOf([], true)).toEqual({ all: true });
+        expect(warehouseScopeOf(["warehouse:read"], false)).toEqual({ all: true });
+        expect(warehouseScopeOf(["warehouse:read", "warehouse:read:gfg-sby"], false)).toEqual({ all: true });
+    });
+
+    test("scoped keys give their slugs once each, in key order", () => {
+        expect(warehouseScopeOf(["warehouse:read:b", "warehouse:read:a", "warehouse:read:b"], false)).toEqual({
+            all: false,
+            slugs: ["b", "a"],
+        });
+    });
+
+    test("no Warehouse key, a wildcard, and a transfer key alone give no slug", () => {
+        expect(warehouseScopeOf([], false)).toEqual({ all: false, slugs: [] });
+        expect(warehouseScopeOf(["warehouse:read:*"], false)).toEqual({ all: false, slugs: [] });
+        expect(warehouseScopeOf(["warehouse:transfer:read", "drp:warehouse:read"], false)).toEqual({ all: false, slugs: [] });
     });
 });

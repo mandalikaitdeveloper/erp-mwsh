@@ -2,6 +2,7 @@ import prisma from '../config/prisma.js';
 import { redisClient } from '../config/redis.js';
 import { seedRbac } from '../../prisma/seed-data/rbac.js';
 import { assertCurrentTestEnvironment } from './test-environment.js';
+import { ensureSystemWarehouse, resetTransferPolicy } from './fixtures/system-warehouse.js';
 
 export const TEST_SUPERADMIN_ID = "aaaaaaaa-0000-0000-0000-000000000001";
 export const TEST_STAFF_ID      = "aaaaaaaa-0000-0000-0000-000000000002";
@@ -67,6 +68,13 @@ export async function resetDatabase(): Promise<void> {
   await prisma.purchaseChargeCategory.deleteMany({ where: { is_system: false } });
   await prisma.purchaseDocumentSequence.deleteMany();
   await prisma.stockDocumentSequence.deleteMany();
+  // Transfer rows restrict their Warehouses and RM/FG items (RESTRICT FKs): children first.
+  await prisma.stockTransferEvent.deleteMany();
+  await prisma.stockTransferResolution.deleteMany();
+  await prisma.stockTransferReceiptItem.deleteMany();
+  await prisma.stockTransferReceipt.deleteMany();
+  await prisma.stockTransferItem.deleteMany();
+  await prisma.stockTransfer.deleteMany();
   await prisma.rMWorkOrderChange.deleteMany();
   await prisma.rMRecommendationCorrection.deleteMany();
   // RM notes restrict their RM; the revision log has no other parent.
@@ -116,7 +124,12 @@ export async function resetDatabase(): Promise<void> {
   await prisma.supplier.deleteMany();
   await prisma.fGIssuance.deleteMany();
   await prisma.outletWarehouse.deleteMany();
-  await prisma.warehouse.deleteMany();
+  // Supply rows restrict both Warehouses (L144): they go before the Warehouses.
+  await prisma.warehouseSupply.deleteMany();
+  // Keep the system Warehouse "Dalam Perjalanan" (ADR 0009): the migration inserts it once.
+  await prisma.warehouse.deleteMany({ where: { stock_role: { not: "IN_TRANSIT" } } });
+  await ensureSystemWarehouse();
+  await resetTransferPolicy();
   await prisma.unit.deleteMany();
   await prisma.issuanceChannel.deleteMany();
   await prisma.fGSheetSyncFailure.deleteMany();

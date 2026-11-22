@@ -59,3 +59,25 @@ describe("no satellite key in the static level tables (AC51)", () => {
         expect(names.filter((key) => key.startsWith("sso:") || key.startsWith("drp:"))).toEqual([]);
     });
 });
+
+// Warehouse transfer: read is view; the daily staff entries are manage; every decision is full.
+describe("warehouse transfer levels", () => {
+    test("each key has the level of the transfer design", () => {
+        expect(permissionLevel("warehouse:transfer:read")).toBe("view");
+        expect(permissionLevel("warehouse:transfer:write")).toBe("manage");
+        expect(permissionLevel("warehouse:transfer:prepare")).toBe("manage");
+        expect(permissionLevel("warehouse:transfer:send")).toBe("manage");
+        expect(permissionLevel("warehouse:transfer:receive")).toBe("manage");
+        expect(permissionLevel("warehouse:transfer:approve-send")).toBe("full");
+        expect(permissionLevel("warehouse:transfer:approve-receive")).toBe("full");
+        expect(permissionLevel("warehouse:transfer:approve-loss")).toBe("full");
+    });
+
+    test("prepare and send differ from the default and each override has a reason", () => {
+        for (const key of ["warehouse:transfer:prepare", "warehouse:transfer:send"] as const) {
+            expect(defaultPermissionLevel(key)).toBe("full");
+            expect(PERMISSION_LEVEL_OVERRIDES[key]?.level).toBe("manage");
+            expect(PERMISSION_LEVEL_OVERRIDES[key]?.reason.trim().length).toBeGreaterThan(10);
+        }
+    });
+});

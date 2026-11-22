@@ -10,6 +10,7 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponseRoleDTO } from "@erp/shared/rbac/role/role.schema";
+import { warehouseAccessChoiceOf } from "@erp/shared/rbac/warehouse-access";
 import { getPermissionScopes, searchPermissionScopes } from "../../permission/permission-scopes";
 import { buildPermissionMeta, canDelegatePermission } from "../permission-selection";
 import { usePermissionEditor } from "../use.permission-editor";
@@ -18,6 +19,7 @@ import { PermissionChangeSummary } from "./permission-change-summary";
 import { PermissionNavigation } from "./permission-navigation";
 import { PermissionScopePanel } from "./permission-scope-panel";
 import { WarehouseAccessPanel } from "./warehouse-access-panel";
+import { TransferAccessSteps } from "./transfer-access-steps";
 
 /** Permission editor for a non-system Role. System Roles show "Akses penuh (otomatis)" in the sheet instead. */
 export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = false }: {
@@ -126,7 +128,12 @@ export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = f
                             <div className="min-h-0 min-w-0 flex-1 sm:overflow-y-auto sm:pr-1">
                                 <div className="flex min-w-0 flex-col gap-4">
                                     {visibleScopes.length === 0 && <PermissionScopePanel scopes={[]} selected={editor.selected} onToggle={editor.toggleKey} onToggleScope={editor.toggleScope} onScopeLevel={editor.setScopeLevel} delegable={delegable} meta={meta} />}
-                                    {visibleScopes.map((scope) => scope.kind === "warehouse" ? (
+                                    {visibleScopes.map((scope) => scope.id === "warehouse-transfer" ? (
+                                        <div key={scope.id}>
+                                            <TransferAccessSteps selected={editor.selected} catalog={editor.catalog} onOpenWarehouseAccess={() => editor.setActiveScope("warehouse")} />
+                                            <PermissionScopePanel scopes={[scope]} selected={editor.selected} onToggle={editor.toggleKey} onToggleScope={editor.toggleScope} onScopeLevel={editor.setScopeLevel} delegable={delegable} meta={meta} blockNewSelection={warehouseAccessChoiceOf(editor.selected).scope === "none"} />
+                                        </div>
+                                    ) : scope.kind === "warehouse" ? (
                                         <WarehouseAccessPanel
                                             key={scope.id}
                                             scope={scope}

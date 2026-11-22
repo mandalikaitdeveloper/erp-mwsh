@@ -67,4 +67,88 @@ describe("resetDatabase", () => {
 
         expect(await prisma.forecastGroup.count()).toBe(0);
     });
+
+    test("keeps the system Warehouse and removes every other Warehouse", async () => {
+        await prisma.warehouse.create({ data: { slug: "reset-wh", name: "Reset WH", type: ["RAW_MATERIAL"] } });
+
+        await resetDatabase();
+
+        expect(await prisma.warehouse.count({ where: { slug: "reset-wh" } })).toBe(0);
+        const system = await prisma.warehouse.findMany({ where: { stock_role: "IN_TRANSIT" } });
+        expect(system).toHaveLength(1);
+        expect(system[0]).toMatchObject({ slug: "dalam-perjalanan", name: "Dalam Perjalanan", type: [] });
+        expect(await prisma.warehouse.count()).toBe(1);
+    });
+
+    test("removes transfer rows before the Warehouses and items they restrict", async () => {
+        const source = await prisma.warehouse.create({ data: { slug: "reset-src", name: "Reset src", type: ["RAW_MATERIAL"] } });
+        const destination = await prisma.warehouse.create({ data: { slug: "reset-dst", name: "Reset dst", type: ["RAW_MATERIAL"] } });
+        const rm = await prisma.rawMaterial.create({
+            data: { barcode: "RESET-TRF-RM", slug: "reset-trf-rm", name: "Reset transfer RM", is_others: false },
+        });
+        const transfer = await prisma.stockTransfer.create({
+            data: {
+                slug: "reset-trf", document_number: "TRF-202611-99999", entity_type: "RM", status: "IN_TRANSIT",
+                source_warehouse_id: source.id, destination_warehouse_id: destination.id,
+                send_posting_group_id: crypto.randomUUID(), sent_by_id: "u1", sent_by: "u1@test.local", sent_at: new Date(),
+                created_by_id: "u1", created_by: "u1@test.local",
+                items: { create: { rm_id: rm.id, stock_condition: "GOOD", requested_qty: 5, prepared_qty: 5, sent_qty: 5 } },
+            },
+            include: { items: true },
+        });
+        const line = transfer.items[0]!;
+        const receipt = await prisma.stockTransferReceipt.create({
+            data: {
+                transfer_id: transfer.id, sequence: 1, status: "PENDING_APPROVAL", approval_required: true,
+                checked_by_id: "u2", checked_by: "u2@test.local",
+                items: { create: { transfer_item_id: line.id, qty: 1 } },
+            },
+        });
+        await prisma.stockTransferItem.update({ where: { id: line.id }, data: { pending_qty: 1 } });
+        await prisma.stockTransferResolution.create({
+            data: {
+                transfer_id: transfer.id, transfer_item_id: line.id, kind: "LOSS", qty: 1, reason: "Rusak",
+                recorded_by_id: "u2", recorded_by: "u2@test.local",
+            },
+        });
+        await prisma.stockTransferItem.update({ where: { id: line.id }, data: { pending_qty: 2 } });
+        await prisma.stockTransferEvent.create({
+            data: {
+                transfer_id: transfer.id, action: "SEND", actor_id: "u1", actor_email: "u1@test.local", actor_name: "U1",
+                idempotency_scope: "send:u1", idempotency_key: crypto.randomUUID(), request_hash: "h".repeat(64),
+            },
+        });
+        expect(receipt.id).toBeTruthy();
+
+        await resetDatabase();
+
+        expect(await prisma.stockTransferEvent.count()).toBe(0);
+        expect(await prisma.stockTransferResolution.count()).toBe(0);
+        expect(await prisma.stockTransferReceiptItem.count()).toBe(0);
+        expect(await prisma.stockTransferReceipt.count()).toBe(0);
+        expect(await prisma.stockTransferItem.count()).toBe(0);
+        expect(await prisma.stockTransfer.count()).toBe(0);
+        expect(await prisma.rawMaterial.count({ where: { barcode: "RESET-TRF-RM" } })).toBe(0);
+    });
+
+    test("puts the approval policy back to both switches on at revision 1 with no history", async () => {
+        await prisma.stockTransferApprovalPolicy.update({
+            where: { id: 1 },
+            data: { send_approval_enabled: false, receive_approval_enabled: false, revision: 3 },
+        });
+        await prisma.stockTransferApprovalPolicyChange.create({
+            data: {
+                policy_id: 1, revision: 2, before_send_enabled: true, after_send_enabled: false,
+                before_receive_enabled: true, after_receive_enabled: false,
+                actor_id: "u1", actor_email: "u1@test.local", reason: "Uji",
+                idempotency_scope: "policy:u1", idempotency_key: crypto.randomUUID(), request_hash: "h".repeat(64),
+            },
+        });
+
+        await resetDatabase();
+
+        const policy = await prisma.stockTransferApprovalPolicy.findUniqueOrThrow({ where: { id: 1 } });
+        expect(policy).toMatchObject({ send_approval_enabled: true, receive_approval_enabled: true, revision: 1 });
+        expect(await prisma.stockTransferApprovalPolicyChange.count()).toBe(0);
+    });
 });

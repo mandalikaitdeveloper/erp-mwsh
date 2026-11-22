@@ -30,6 +30,8 @@ import { createSsoCleanupWorker } from './modules/oidc/queue/sso-cleanup.worker.
 import { bootstrapSsoSessionCleanup } from './queues/sso-session.queue.js';
 import { createRefreshTokenCleanupWorker } from './modules/auth/cleanup/cleanup.worker.js';
 import { bootstrapRefreshTokenCleanup } from './modules/auth/cleanup/cleanup.queue.js';
+import { createTransferCarryWorker } from './modules/application/warehouse/transfer/carry/queue/carry.worker.js';
+import { bootstrapTransferCarry } from './modules/application/warehouse/transfer/carry/queue/carry.queue.js';
 
 const workers: Worker[] = [];
 
@@ -102,6 +104,13 @@ bootstrapStockAttachmentPurge().catch((error: unknown) =>
 attachWorkerLogging(QUEUES.REFRESH_TOKEN_CLEANUP, createRefreshTokenCleanupWorker());
 bootstrapRefreshTokenCleanup().catch((error: unknown) =>
   logger.error('Refresh token cleanup bootstrap failed', {
+    error: error instanceof Error ? error.message : String(error),
+  }),
+);
+
+attachWorkerLogging(QUEUES.WAREHOUSE_TRANSFER_CARRY, createTransferCarryWorker());
+bootstrapTransferCarry().catch((error: unknown) =>
+  logger.error('Warehouse transfer month carry bootstrap failed', {
     error: error instanceof Error ? error.message : String(error),
   }),
 );

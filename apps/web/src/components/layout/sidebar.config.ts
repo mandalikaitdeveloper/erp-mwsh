@@ -114,10 +114,12 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       },
       {
         title: "Gudang",
-        url: "/warehouse",
         icon: Warehouse,
-        perm: PERMISSIONS.warehouse.read,
-        orScoped: WAREHOUSE_READ_BASE,
+        keywords: ["warehouse", "transfer"],
+        items: [
+          { title: "Daftar Gudang", url: "/warehouse", icon: Warehouse, perm: PERMISSIONS.warehouse.read, orScoped: WAREHOUSE_READ_BASE },
+          { title: "Transfer Stok", url: "/warehouse/transfer", icon: Container, perm: PERMISSIONS.warehouse.transferRead },
+        ],
       },
       {
         title: "Daftar Outlet",
@@ -652,6 +654,8 @@ const BLOCKED_SUBMODULES = new Set([
   // or the draft history: each has its own nav item.
   "approvals",
   "deleted-drafts",
+  // "Daftar Gudang" (/warehouse) must not stay active on the transfer child.
+  "transfer",
 ]);
 
 export function isPathActive(pathname: string, target: string) {

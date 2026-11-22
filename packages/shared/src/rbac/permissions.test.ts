@@ -383,3 +383,35 @@ test("a key that moved to the DRP catalog is not a valid static key (AC51)", () 
     expect(isValidPermissionKey(key), key).toBe(false);
   }
 });
+
+// Warehouse transfer (docs/modules/warehouse/transfer, README → Actors and permissions).
+test("registers the eight warehouse transfer keys with Indonesian descriptions and a group", () => {
+  const expected = {
+    transferRead: "warehouse:transfer:read",
+    transferWrite: "warehouse:transfer:write",
+    transferPrepare: "warehouse:transfer:prepare",
+    transferApproveSend: "warehouse:transfer:approve-send",
+    transferSend: "warehouse:transfer:send",
+    transferReceive: "warehouse:transfer:receive",
+    transferApproveReceive: "warehouse:transfer:approve-receive",
+    transferApproveLoss: "warehouse:transfer:approve-loss",
+  } as const;
+  for (const [leaf, key] of Object.entries(expected)) {
+    expect(PERMISSIONS.warehouse[leaf as keyof typeof expected]).toBe(key);
+    expect(isValidPermissionKey(key)).toBe(true);
+  }
+  const transferKeys = getAllPermissions().filter((permission) => permission.key.startsWith("warehouse:transfer:"));
+  expect(transferKeys).toHaveLength(8);
+  expect(transferKeys.every((permission) => permission.module === "warehouse" && permission.group === "Gudang — Transfer Stok")).toBe(true);
+  expect(transferKeys.every((permission) => permission.description.trim().length > 5)).toBe(true);
+  expect(isValidPermissionKey("warehouse:transfer:approve")).toBe(false);
+  expect(isValidPermissionKey("warehouse:transfer:print")).toBe(false);
+});
+
+test("the warehouse keys outside transfer stay and carry no group", () => {
+  const legacy = getAllPermissions().filter((permission) => permission.module === "warehouse" && !permission.key.startsWith("warehouse:transfer:"));
+  expect(legacy.map((permission) => permission.key)).toEqual([
+    "warehouse:read", "warehouse:create", "warehouse:update", "warehouse:delete", "warehouse:restore", "warehouse:stock:read",
+  ]);
+  expect(legacy.every((permission) => permission.group === undefined)).toBe(true);
+});

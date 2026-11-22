@@ -99,7 +99,21 @@ export const PurchaseRejectFollowupOutcome = ["REPLACE", "CLOSE_SHORT"] as const
 export const PurchaseReceiptQuantityCorrectionSourceKind = ["COUNT", "REJECT_REPLACE", "REJECT_REPLACE_REVERSAL"] as const;
 // Stock condition. One database enum; the database rejects HOLD on FG rows.
 export const StockCondition = ["GOOD", "HOLD", "REJECT"] as const;
-export const WarehouseStockRole = ["STANDARD", "QC_INCOMING"] as const;
+export const WarehouseStockRole = ["STANDARD", "QC_INCOMING", "IN_TRANSIT"] as const;
+// Warehouse transfer. Each array matches the Prisma enum with the same name (enum parity).
+export const StockTransferStatus = [
+  "DRAFT",
+  "PACKING_LIST",
+  "PREPARED",
+  "PENDING_SEND_APPROVAL",
+  "READY_TO_SEND",
+  "IN_TRANSIT",
+  "COMPLETED",
+  "CANCELLED",
+] as const;
+export const StockTransferReceiptStatus = ["PENDING_APPROVAL", "ACCEPTED", "REJECTED"] as const;
+export const StockTransferResolutionKind = ["RETURN", "LOSS"] as const;
+export const StockTransferResolutionStatus = ["PENDING", "DONE", "REJECTED", "CANCELLED"] as const;
 export const ConditionDocumentStatus = ["POSTED", "REVERSED"] as const;
 export const ConditionDocumentOperation = ["RECLASSIFY", "REVERSAL"] as const;
 // Wire subsets per entity (no Prisma enum of their own): RM uses all three; FG never uses HOLD.
@@ -187,7 +201,11 @@ export const PurchaseTrackingProductionStageEnumSchema = z.enum(PurchaseTracking
 export const StockConditionEnumSchema = z.enum(StockCondition);
 export const RMStockConditionEnumSchema = z.enum(RMStockCondition, { error: "Kondisi RM harus GOOD, HOLD, atau REJECT" });
 export const FGStockConditionEnumSchema = z.enum(FGStockCondition, { error: "Kondisi FG harus GOOD atau REJECT" });
-export const WarehouseStockRoleEnumSchema = z.enum(WarehouseStockRole, { error: "Peran gudang harus STANDARD atau QC_INCOMING" });
+export const WarehouseStockRoleEnumSchema = z.enum(WarehouseStockRole, { error: "Peran gudang tidak valid" });
+export const StockTransferStatusEnumSchema = z.enum(StockTransferStatus, { error: "Status transfer stok tidak valid" });
+export const StockTransferReceiptStatusEnumSchema = z.enum(StockTransferReceiptStatus, { error: "Status pemeriksaan penerimaan tidak valid" });
+export const StockTransferResolutionKindEnumSchema = z.enum(StockTransferResolutionKind, { error: "Jenis penyelesaian selisih harus RETURN atau LOSS" });
+export const StockTransferResolutionStatusEnumSchema = z.enum(StockTransferResolutionStatus, { error: "Status penyelesaian selisih tidak valid" });
 export const ConditionDocumentStatusEnumSchema = z.enum(ConditionDocumentStatus);
 export const ConditionDocumentOperationEnumSchema = z.enum(ConditionDocumentOperation);
 export const QCIncomingStatusEnumSchema = z.enum(QCIncomingStatus, { error: "Status Incoming QC tidak valid" });
@@ -252,6 +270,10 @@ export type StockConditionDTO = z.infer<typeof StockConditionEnumSchema>;
 export type RMStockConditionDTO = z.infer<typeof RMStockConditionEnumSchema>;
 export type FGStockConditionDTO = z.infer<typeof FGStockConditionEnumSchema>;
 export type WarehouseStockRoleDTO = z.infer<typeof WarehouseStockRoleEnumSchema>;
+export type StockTransferStatusDTO = z.infer<typeof StockTransferStatusEnumSchema>;
+export type StockTransferReceiptStatusDTO = z.infer<typeof StockTransferReceiptStatusEnumSchema>;
+export type StockTransferResolutionKindDTO = z.infer<typeof StockTransferResolutionKindEnumSchema>;
+export type StockTransferResolutionStatusDTO = z.infer<typeof StockTransferResolutionStatusEnumSchema>;
 export type ConditionDocumentStatusDTO = z.infer<typeof ConditionDocumentStatusEnumSchema>;
 export type ConditionDocumentOperationDTO = z.infer<typeof ConditionDocumentOperationEnumSchema>;
 export type QCIncomingStatusDTO = z.infer<typeof QCIncomingStatusEnumSchema>;

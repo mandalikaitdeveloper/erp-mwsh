@@ -145,6 +145,36 @@ enum PurchaseDocumentType {
 enum StockDocumentSequenceType {
   RJF
   RJR
+  TRF
+}
+
+enum StockTransferStatus {
+  DRAFT
+  PACKING_LIST
+  PREPARED
+  PENDING_SEND_APPROVAL
+  READY_TO_SEND
+  IN_TRANSIT
+  COMPLETED
+  CANCELLED
+}
+
+enum StockTransferReceiptStatus {
+  PENDING_APPROVAL
+  ACCEPTED
+  REJECTED
+}
+
+enum StockTransferResolutionKind {
+  RETURN
+  LOSS
+}
+
+enum StockTransferResolutionStatus {
+  PENDING
+  DONE
+  REJECTED
+  CANCELLED
 }
 
 model Division {
@@ -417,17 +447,18 @@ model FinishGood {
   // Paired FG stock setting (FG README F1–F3): RM planning adds this FG's stock to its live paired RM. Default off; FG import never changes it.
   count_fg_stock_in_rm_planning Boolean @default(false)
 
-  category          FinishGoodCategory?      @relation(fields: [category_id], references: [id])
-  size              FinishGoodSize?          @relation(fields: [size_id], references: [id])
-  unit              Unit?                    @relation(fields: [unit_id], references: [id])
-  forecast_param    FinishGoodForecastParam?
-  recipe            FGRecipe?
-  paired_rm         RawMaterial?             @relation("FGPairedRM")
-  forecasts         Forecast[]
-  fg_safety_stocks  FGSafetyStock[]
-  fg_stocks         FGStock[]
-  fg_issuances      FGIssuance[]
-  qc_handover_items QCHandoverItem[]
+  category             FinishGoodCategory?      @relation(fields: [category_id], references: [id])
+  size                 FinishGoodSize?          @relation(fields: [size_id], references: [id])
+  unit                 Unit?                    @relation(fields: [unit_id], references: [id])
+  forecast_param       FinishGoodForecastParam?
+  recipe               FGRecipe?
+  paired_rm            RawMaterial?             @relation("FGPairedRM")
+  forecasts            Forecast[]
+  fg_safety_stocks     FGSafetyStock[]
+  fg_stocks            FGStock[]
+  fg_issuances         FGIssuance[]
+  qc_handover_items    QCHandoverItem[]
+  stock_transfer_items StockTransferItem[]
 
   prodev_member        ProdevProjectionMember?  @relation("ProdevMemberFg")
   prodev_reference_for ProdevProjectionMember[] @relation("ProdevReferenceFg")
@@ -755,6 +786,8 @@ enum WarehouseType {
 enum WarehouseStockRole {
   STANDARD
   QC_INCOMING
+  // System Warehouse "Dalam Perjalanan" that holds stock in transit (ADR 0009); one row, empty type.
+  IN_TRANSIT
 }
 
 model Warehouse {
@@ -783,6 +816,15 @@ model Warehouse {
   qc_handovers_as_source      QCHandover[] @relation("QCHandoverSourceWarehouse")
   qc_handovers_as_destination QCHandover[] @relation("QCHandoverDestinationWarehouse")
 
+  stock_transfers_as_source      StockTransfer[] @relation("StockTransferSourceWarehouse")
+  stock_transfers_as_destination StockTransfer[] @relation("StockTransferDestinationWarehouse")
+
+  // Supply relation "Dipasok dari" (docs/modules/warehouse/supply/data.md): rows where this Warehouse is supplied, and rows where it supplies.
+  supplied_from WarehouseSupply[] @relation("WarehouseSupplyReceiver")
+  supplies_to   WarehouseSupply[] @relation("WarehouseSupplySupplier")
+
+  // At most one system row with the IN_TRANSIT role (ADR 0009).
+  @@unique([stock_role], where: raw("stock_role = 'IN_TRANSIT'"), map: "warehouses_one_in_transit_key")
   @@index([deleted_at])
   @@index([deleted_at, updated_at])
   @@index([updated_at])
@@ -843,6 +885,21 @@ model OutletWarehouse {
   @@map("outlet_warehouses")
 }
 
+// One row per pair: `warehouse_id` is supplied from `supplier_warehouse_id`. The CHECK
+// `warehouse_supplies_not_self_check` (warehouse_id <> supplier_warehouse_id) is added by hand in the migration.
+model WarehouseSupply {
+  warehouse_id          String
+  supplier_warehouse_id String
+  created_at            DateTime @default(now())
+
+  warehouse          Warehouse @relation("WarehouseSupplyReceiver", fields: [warehouse_id], references: [id], onDelete: Restrict)
+  supplier_warehouse Warehouse @relation("WarehouseSupplySupplier", fields: [supplier_warehouse_id], references: [id], onDelete: Restrict)
+
+  @@id([warehouse_id, supplier_warehouse_id])
+  @@index([supplier_warehouse_id])
+  @@map("warehouse_supplies")
+}
+
 model RawMatCategories {
   id         Int           @id @default(autoincrement())
   name       String        @db.VarChar(255)
@@ -893,6 +950,7 @@ model RawMaterial {
   purchase_approval_corrections PurchaseApprovalCorrection[]
   anchor_group_item             RmAnchorGroupItem?
   discontinue_anchors           DiscontinueAnchor[]
+  stock_transfer_items          StockTransferItem[]
 
   @@index([deleted_at])
   @@index([unit_id])
@@ -1406,6 +1464,215 @@ model StockDocumentAttachment {
   @@index([document_id, deleted_at])
   @@index([deleted_at, object_purged_at])
   @@map("stock_document_attachments")
+}
+
+// Warehouse transfer document (docs/modules/warehouse/transfer/data.md). Never deleted; a draft is cancelled.
+// Quantity, status, and actor CHECKs live in the stock_transfers migration (D13).
+model StockTransfer {
+  id                       String              @id @default(uuid()) @db.Uuid
+  slug                     String              @unique @db.VarChar(255)
+  document_number          String              @unique @db.VarChar(30)
+  entity_type              MovementEntityType
+  status                   StockTransferStatus @default(DRAFT)
+  version                  Int                 @default(1)
+  source_warehouse_id      String              @db.VarChar(255)
+  destination_warehouse_id String              @db.VarChar(255)
+  notes                    String?             @db.VarChar(2000)
+  // Taken once at the request-send; null until then (BR7, BR21).
+  send_approval_required   Boolean?
+  send_posting_group_id    String?             @unique @db.Uuid
+  sent_by_id               String?             @db.VarChar(36)
+  sent_by                  String?             @db.VarChar(100)
+  sent_at                  DateTime?
+  cancel_reason            String?             @db.VarChar(500)
+  cancelled_by_id          String?             @db.VarChar(36)
+  cancelled_by             String?             @db.VarChar(100)
+  cancelled_at             DateTime?
+  created_by_id            String              @db.VarChar(36)
+  created_by               String              @db.VarChar(100)
+  created_at               DateTime            @default(now())
+  updated_at               DateTime            @updatedAt
+
+  source_warehouse      Warehouse                 @relation("StockTransferSourceWarehouse", fields: [source_warehouse_id], references: [id], onDelete: Restrict)
+  destination_warehouse Warehouse                 @relation("StockTransferDestinationWarehouse", fields: [destination_warehouse_id], references: [id], onDelete: Restrict)
+  items                 StockTransferItem[]
+  receipts              StockTransferReceipt[]
+  resolutions           StockTransferResolution[]
+  events                StockTransferEvent[]
+
+  @@index([source_warehouse_id, created_at])
+  @@index([destination_warehouse_id, created_at])
+  @@index([status, created_at])
+  @@index([document_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "stock_transfers_document_number_trgm_idx")
+  @@map("stock_transfers")
+}
+
+// One line: exactly one of rm_id and fg_id (CHECK). The counters are stored sums (data.md → Normalization).
+model StockTransferItem {
+  id              String         @id @default(uuid()) @db.Uuid
+  transfer_id     String         @db.Uuid
+  rm_id           String?
+  fg_id           String?
+  stock_condition StockCondition
+  requested_qty   Decimal        @db.Decimal(18, 2)
+  prepared_qty    Decimal        @default(0) @db.Decimal(18, 2)
+  sent_qty        Decimal        @default(0) @db.Decimal(18, 2)
+  received_qty    Decimal        @default(0) @db.Decimal(18, 2)
+  returned_qty    Decimal        @default(0) @db.Decimal(18, 2)
+  lost_qty        Decimal        @default(0) @db.Decimal(18, 2)
+  pending_qty     Decimal        @default(0) @db.Decimal(18, 2)
+  created_at      DateTime       @default(now())
+  updated_at      DateTime       @updatedAt
+
+  transfer      StockTransfer              @relation(fields: [transfer_id], references: [id], onDelete: Restrict)
+  raw_material  RawMaterial?               @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+  finish_good   FinishGood?                @relation(fields: [fg_id], references: [id], onDelete: Restrict)
+  receipt_items StockTransferReceiptItem[]
+  resolutions   StockTransferResolution[]
+
+  @@unique([transfer_id, rm_id, stock_condition])
+  @@unique([transfer_id, fg_id, stock_condition])
+  // Target of the composite key of a return or loss (transfer data.md, AB17).
+  @@unique([id, transfer_id])
+  @@index([transfer_id])
+  @@index([rm_id])
+  @@index([fg_id])
+  @@map("stock_transfer_items")
+}
+
+// One receipt check. At most one waits for its approval per transfer (A14).
+model StockTransferReceipt {
+  id                String                     @id @default(uuid()) @db.Uuid
+  transfer_id       String                     @db.Uuid
+  sequence          Int
+  status            StockTransferReceiptStatus
+  // Taken once at save (BR13, BR21).
+  approval_required Boolean
+  checked_by_id     String                     @db.VarChar(36)
+  checked_by        String                     @db.VarChar(100)
+  decided_by_id     String?                    @db.VarChar(36)
+  decided_by        String?                    @db.VarChar(100)
+  decided_at        DateTime?
+  reject_reason     String?                    @db.VarChar(500)
+  posting_group_id  String?                    @unique @db.Uuid
+  created_at        DateTime                   @default(now())
+  updated_at        DateTime                   @updatedAt
+
+  transfer StockTransfer              @relation(fields: [transfer_id], references: [id], onDelete: Restrict)
+  items    StockTransferReceiptItem[]
+
+  @@unique([transfer_id, sequence])
+  // At most one waiting receipt per transfer.
+  @@unique([transfer_id], where: raw("status = 'PENDING_APPROVAL'"), map: "stock_transfer_receipts_one_pending_key")
+  @@index([transfer_id, created_at])
+  @@map("stock_transfer_receipts")
+}
+
+model StockTransferReceiptItem {
+  id               String  @id @default(uuid()) @db.Uuid
+  receipt_id       String  @db.Uuid
+  transfer_item_id String  @db.Uuid
+  qty              Decimal @db.Decimal(18, 2)
+
+  receipt       StockTransferReceipt @relation(fields: [receipt_id], references: [id], onDelete: Restrict)
+  transfer_item StockTransferItem    @relation(fields: [transfer_item_id], references: [id], onDelete: Restrict)
+
+  @@unique([receipt_id, transfer_item_id])
+  @@index([transfer_item_id])
+  @@map("stock_transfer_receipt_items")
+}
+
+// One return or loss of one line.
+model StockTransferResolution {
+  id               String                        @id @default(uuid()) @db.Uuid
+  transfer_id      String                        @db.Uuid
+  transfer_item_id String                        @db.Uuid
+  kind             StockTransferResolutionKind
+  status           StockTransferResolutionStatus @default(PENDING)
+  qty              Decimal                       @db.Decimal(18, 2)
+  reason           String                        @db.VarChar(500)
+  recorded_by_id   String                        @db.VarChar(36)
+  recorded_by      String                        @db.VarChar(100)
+  decided_by_id    String?                       @db.VarChar(36)
+  decided_by       String?                       @db.VarChar(100)
+  decided_at       DateTime?
+  reject_reason    String?                       @db.VarChar(500)
+  posting_group_id String?                       @unique @db.Uuid
+  created_at       DateTime                      @default(now())
+  updated_at       DateTime                      @updatedAt
+
+  transfer      StockTransfer     @relation(fields: [transfer_id], references: [id], onDelete: Restrict)
+  transfer_item StockTransferItem @relation(fields: [transfer_item_id, transfer_id], references: [id, transfer_id], onDelete: Restrict)
+
+  @@index([transfer_id, status])
+  @@index([transfer_item_id])
+  @@map("stock_transfer_resolutions")
+}
+
+// Immutable history and idempotency record of every write (S11, S14, S17).
+model StockTransferEvent {
+  id                String               @id @default(uuid()) @db.Uuid
+  transfer_id       String               @db.Uuid
+  action            String               @db.VarChar(50)
+  status_before     StockTransferStatus?
+  status_after      StockTransferStatus?
+  reason            String?              @db.VarChar(500)
+  // Actor snapshot: history must not change with an account rename.
+  actor_id          String               @db.VarChar(36)
+  actor_email       String               @db.VarChar(100)
+  actor_name        String               @db.VarChar(255)
+  idempotency_scope String               @db.VarChar(64)
+  idempotency_key   String               @db.Uuid
+  request_hash      String               @db.VarChar(64)
+  // The response DTO of the write, stored in its transaction: an identical replay returns it (S11, F2 of the security review).
+  response          Json?
+  created_at        DateTime             @default(now())
+
+  transfer StockTransfer @relation(fields: [transfer_id], references: [id], onDelete: Restrict)
+
+  @@unique([idempotency_scope, idempotency_key], map: "stock_transfer_events_idempotency_key")
+  @@index([transfer_id, created_at])
+  @@map("stock_transfer_events")
+}
+
+// Singleton row (CHECK id = 1) inserted by the migration with both switches on (BR21).
+model StockTransferApprovalPolicy {
+  id                       Int      @id @default(1)
+  send_approval_enabled    Boolean
+  receive_approval_enabled Boolean
+  revision                 Int      @default(1)
+  created_at               DateTime @default(now())
+  updated_at               DateTime @updatedAt
+
+  changes StockTransferApprovalPolicyChange[]
+
+  @@map("stock_transfer_approval_policies")
+}
+
+// One row per committed revision, in the same transaction as the policy change.
+model StockTransferApprovalPolicyChange {
+  id                     String   @id @default(uuid()) @db.Uuid
+  policy_id              Int
+  revision               Int
+  before_send_enabled    Boolean
+  after_send_enabled     Boolean
+  before_receive_enabled Boolean
+  after_receive_enabled  Boolean
+  actor_id               String   @db.VarChar(36)
+  actor_email            String   @db.VarChar(100)
+  reason                 String   @db.VarChar(500)
+  idempotency_scope      String   @db.VarChar(64)
+  idempotency_key        String   @db.Uuid
+  request_hash           String   @db.VarChar(64)
+  // The response DTO of the change, stored in its transaction: an identical replay returns it (S11, F2).
+  response               Json?
+  created_at             DateTime @default(now())
+
+  policy StockTransferApprovalPolicy @relation(fields: [policy_id], references: [id], onDelete: Restrict)
+
+  @@unique([policy_id, revision], map: "stock_transfer_approval_policy_changes_policy_id_revision_key")
+  @@unique([idempotency_scope, idempotency_key], map: "stock_transfer_approval_policy_changes_idempotency_key")
+  @@map("stock_transfer_approval_policy_changes")
 }
 
 model SupplierMaterial {

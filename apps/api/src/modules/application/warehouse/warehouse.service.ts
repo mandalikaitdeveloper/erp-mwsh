@@ -1,15 +1,16 @@
-import { Prisma, type Warehouse, type WarehouseStockRole, type WarehouseType } from "@prisma/client";
+import { Prisma, type MovementEntityType, type Warehouse, type WarehouseStockRole, type WarehouseType } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { normalizeSlug } from "../../../lib/utils/normalize-slug.js";
 import { GetPagination } from "../../../lib/utils/pagination.js";
 import { NotFoundError, BadRequestError, ConflictError } from "../../../lib/errors.js";
-import { isPrismaUniqueError, isPrismaNotFoundError } from "../../../lib/prisma-errors.js";
+import { isPrismaUniqueError, isPrismaNotFoundError, isPrismaForeignKeyError } from "../../../lib/prisma-errors.js";
 import { roleDisplayName } from "../../../lib/rbac/role-name.js";
 import { buildWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
 import type { PaginatedResponse } from "../../../types/index.js";
-import { scopedSlugWhere, warehouseScopeWhere, type WarehouseScope } from "./warehouse.shared.js";
+import { NOT_SYSTEM_WAREHOUSE, scopedSlugWhere, warehouseScopeWhere, type SupplyChange, type WarehouseScope } from "./warehouse.shared.js";
 import type {
     RequestWarehouseDTO,
+    UpdateWarehouseDTO,
     ResponseWarehouseDTO,
     QueryWarehouseDTO,
 } from "./warehouse.schema.js";
@@ -28,12 +29,25 @@ const mapResponse = (w: Warehouse): Omit<ResponseWarehouseDTO, "outlets"> => ({
     deleted_at: w.deleted_at,
 });
 
+// The related Warehouses of the supply relation (supply BR4). Each side holds at most 500 rows (S22, D10).
+const RELATED_WAREHOUSE_SELECT = { slug: true, name: true, type: true } satisfies Prisma.WarehouseSelect;
+
 const outletsInclude = {
     outlet_supplies: {
         where:   { outlet: { deleted_at: null } },
         include: { outlet: true },
     },
-};
+    supplied_from: {
+        orderBy: [{ supplier_warehouse: { name: "asc" } }, { supplier_warehouse_id: "asc" }],
+        take:    500,
+        select:  { supplier_warehouse: { select: RELATED_WAREHOUSE_SELECT } },
+    },
+    supplies_to: {
+        orderBy: [{ warehouse: { name: "asc" } }, { warehouse_id: "asc" }],
+        take:    500,
+        select:  { warehouse: { select: RELATED_WAREHOUSE_SELECT } },
+    },
+} satisfies Prisma.WarehouseInclude;
 
 type WarehouseWithOutlets = Prisma.WarehouseGetPayload<{ include: typeof outletsInclude }>;
 
@@ -49,10 +63,16 @@ const mapDetail = (w: WarehouseWithOutlets): ResponseWarehouseDTO => ({
             deleted_at: s.outlet.deleted_at,
         }))
         .sort((a, b) => a.name.localeCompare(b.name)),
+    supplied_from: w.supplied_from.map((s) => s.supplier_warehouse),
+    supplies_to:   w.supplies_to.map((s) => s.warehouse),
 });
 
 // QC_INCOMING requires the RAW_MATERIAL type (contract §3); the database CHECK enforces the same rule.
+// IN_TRANSIT is refused at runtime: the request schema keeps the shared enum (plan note N1).
 const assertStockRoleMatchesType = (stockRole: WarehouseStockRole, type: readonly WarehouseType[]): void => {
+    if (stockRole === "IN_TRANSIT") {
+        throw new BadRequestError("Peran gudang IN_TRANSIT dikelola sistem dan tidak dapat dipilih", "WAREHOUSE_STOCK_ROLE_INVALID");
+    }
     if (stockRole === "QC_INCOMING" && !type.includes("RAW_MATERIAL")) {
         throw new BadRequestError("Gudang QC_INCOMING wajib bertipe RAW_MATERIAL", "WAREHOUSE_STOCK_ROLE_INVALID");
     }
@@ -112,11 +132,48 @@ const assertNoActiveQcDocuments = async (tx: Prisma.TransactionClient, warehouse
     }
 };
 
+// A transfer that is not COMPLETED or CANCELLED still needs both of its Warehouses (A9).
+const OPEN_TRANSFER_STATUS = { notIn: ["COMPLETED", "CANCELLED"] } satisfies Prisma.EnumStockTransferStatusFilter;
+const namesWarehouse = (warehouseId: string) => ({
+    OR: [{ source_warehouse_id: warehouseId }, { destination_warehouse_id: warehouseId }],
+}) satisfies Prisma.StockTransferWhereInput;
+
+const warehouseHasTransfer = (): ConflictError =>
+    new ConflictError("Gudang masih dipakai transfer stok yang belum selesai", "WAREHOUSE_HAS_TRANSFER");
+
+// Called under the Warehouse FOR UPDATE lock. A transfer create or edit holds FOR SHARE on the same
+// row while it reads the Warehouse, so the check and the write never both commit (flow.md → Lock order).
+// `entityTypes` narrows the check to transfers of those entity types (a type change).
+const assertNoOpenTransfer = async (
+    tx: Prisma.TransactionClient,
+    warehouseId: string,
+    entityTypes?: readonly MovementEntityType[],
+): Promise<void> => {
+    const open = await tx.stockTransfer.findFirst({
+        where: {
+            ...namesWarehouse(warehouseId),
+            status: OPEN_TRANSFER_STATUS,
+            ...(entityTypes && { entity_type: { in: [...entityTypes] } }),
+        },
+        select: { id: true },
+    });
+    if (open) throw warehouseHasTransfer();
+};
+
+// The entity types of transfers that stop working when `removed` types leave the Warehouse (BR3).
+const entityTypesNeedingTypes = (removed: readonly WarehouseType[]): MovementEntityType[] => [
+    ...(removed.includes("RAW_MATERIAL") ? ["RM" as const] : []),
+    ...(removed.includes("FINISH_GOODS") ? ["FG" as const] : []),
+];
+
+// Reserved: the transfer route sits beside /warehouse/:slug, and the migration owns the system slug (api.md).
+const RESERVED_WAREHOUSE_SLUGS = new Set(["transfer", "dalam-perjalanan"]);
+
 const generateWarehouseSlug = async (name: string): Promise<string> => {
     const base = normalizeSlug(name);
     let slug = base;
     let counter = 2;
-    while (await prisma.warehouse.findFirst({ where: { slug }, select: { id: true } })) {
+    while (RESERVED_WAREHOUSE_SLUGS.has(slug) || await prisma.warehouse.findFirst({ where: { slug }, select: { id: true } })) {
         if (counter > 100) throw new BadRequestError("Gagal generate slug unik — terlalu banyak duplikasi");
         slug = `${base}-${counter++}`;
     }
@@ -136,7 +193,8 @@ export const list = async (
         deleted_at: query.trash ? { not: null } : null,
         ...(query.search && { name: { contains: query.search, mode: "insensitive" } }),
         ...(query.type && { type: { has: query.type } }),
-        ...(query.stock_role && { stock_role: query.stock_role }),
+        // The role filter accepts STANDARD and QC_INCOMING only; without it the system row stays out.
+        stock_role: query.stock_role ?? NOT_SYSTEM_WAREHOUSE.stock_role,
     };
 
     const sortKey = WAREHOUSE_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "updated_at";
@@ -157,7 +215,7 @@ export const list = async (
 };
 
 export const detail = async (slug: string, scope: WarehouseScope): Promise<ResponseWarehouseDTO> => {
-    const w = await prisma.warehouse.findFirst({ where: scopedSlugWhere(slug, scope), include: outletsInclude });
+    const w = await prisma.warehouse.findFirst({ where: { ...scopedSlugWhere(slug, scope), ...NOT_SYSTEM_WAREHOUSE }, include: outletsInclude });
     if (!w) throw new NotFoundError("Gudang tidak ditemukan");
     return mapDetail(w);
 };
@@ -188,45 +246,245 @@ export const create = async (
     }
 };
 
-export const update = async (
+// Supply relation (docs/modules/warehouse/supply, BR2, BR6, BR8). Every partner row is read after the
+// sorted FOR UPDATE, so a parallel save of the relation or of a type sees this one (D14).
+const supplyInvalid = (message: string): BadRequestError => new BadRequestError(message, "WAREHOUSE_SUPPLY_INVALID");
+const supplyHeld = (message: string): ConflictError => new ConflictError(message, "WAREHOUSE_HAS_SUPPLY");
+
+type SupplyLink = { warehouse_id: string; supplier_warehouse_id: string };
+type LockedWarehouse = Pick<Warehouse, "id" | "slug" | "name" | "type" | "stock_role" | "deleted_at">;
+
+// A save finds that the locked set no longer covers the partners it needs: roll back and lock again.
+class SupplyLockSetStale extends Error {}
+const MAX_SUPPLY_ATTEMPTS = 3;
+
+const sharesType = (a: readonly WarehouseType[], b: readonly WarehouseType[]): boolean => a.some((type) => b.includes(type));
+
+// Every row must be read, because a partial read would break the lock set; above the cap the save refuses (D10, S22).
+const MAX_SUPPLY_LINKS = 1000;
+
+const supplyLinksOf = async (tx: Prisma.TransactionClient, warehouseId: string): Promise<SupplyLink[]> => {
+    const links = await tx.warehouseSupply.findMany({
+        where:  { OR: [{ warehouse_id: warehouseId }, { supplier_warehouse_id: warehouseId }] },
+        select: { warehouse_id: true, supplier_warehouse_id: true },
+        take:   MAX_SUPPLY_LINKS + 1,
+    });
+    if (links.length > MAX_SUPPLY_LINKS) throw new ConflictError("Gudang punya terlalu banyak relasi pasokan untuk diubah");
+    return links;
+};
+
+
+
+// "from" = the Warehouses this one is supplied from; "to" = the Warehouses it supplies.
+const partnersOf = (links: readonly SupplyLink[], warehouseId: string, side: "from" | "to"): string[] =>
+    side === "from"
+        ? links.filter((l) => l.warehouse_id === warehouseId).map((l) => l.supplier_warehouse_id)
+        : links.filter((l) => l.supplier_warehouse_id === warehouseId).map((l) => l.warehouse_id);
+
+// Which Warehouses one save locks: the edited one, the request, and the current partners of each replaced side
+// ("changed-sides"); or also every partner, when a type goes away or a retry found a stale lock set ("all-partners").
+type LockScope = "changed-sides" | "all-partners";
+
+type UpdateInput = { existing: Pick<Warehouse, "id" | "type">; data: UpdateWarehouseDTO; actorEmail: string };
+type RequestedRows = { rows: Array<{ id: string; slug: string }>; idOfSlug: Map<string, string> };
+
+// A save reads the relations only when it can change or depend on them: a relation field, a role change, or a type change (flow.md).
+const checksSupply = (data: UpdateWarehouseDTO): boolean =>
+    data.supplied_from_warehouse_slugs !== undefined || data.supplies_to_warehouse_slugs !== undefined
+    || data.stock_role !== undefined || data.type !== undefined;
+
+const resolveRequested = async (tx: Prisma.TransactionClient, data: UpdateWarehouseDTO): Promise<RequestedRows> => {
+    const slugs = [...new Set([...(data.supplied_from_warehouse_slugs ?? []), ...(data.supplies_to_warehouse_slugs ?? [])])];
+    const rows = slugs.length > 0 ? await tx.warehouse.findMany({ where: { slug: { in: slugs } }, select: { id: true, slug: true } }) : [];
+    const missing = slugs.filter((s) => !rows.some((r) => r.slug === s));
+    if (missing.length > 0) throw supplyInvalid(`Gudang tidak ditemukan: ${missing.join(", ")}`);
+    return { rows, idOfSlug: new Map(rows.map((r) => [r.slug, r.id])) };
+};
+
+// The ids a save must hold locked, from the relation rows read at that moment.
+const lockIdsFor = (input: UpdateInput, requested: RequestedRows, links: readonly SupplyLink[], scope: LockScope): Set<string> => {
+    const { existing, data } = input;
+    const ids = new Set<string>([existing.id, ...requested.rows.map((r) => r.id)]);
+    if (data.supplied_from_warehouse_slugs !== undefined || scope === "all-partners") partnersOf(links, existing.id, "from").forEach((id) => ids.add(id));
+    if (data.supplies_to_warehouse_slugs !== undefined || scope === "all-partners") partnersOf(links, existing.id, "to").forEach((id) => ids.add(id));
+    return ids;
+};
+
+// One sorted FOR UPDATE statement (D14), then the committed state of every locked row.
+const lockWarehouseSet = async (tx: Prisma.TransactionClient, ids: ReadonlySet<string>): Promise<Map<string, LockedWarehouse>> => {
+    await tx.$queryRaw`SELECT id FROM warehouses WHERE id IN (${Prisma.join([...ids])}) ORDER BY id FOR UPDATE`;
+    const rows: LockedWarehouse[] = await tx.warehouse.findMany({
+        where:  { id: { in: [...ids] } },
+        select: { id: true, slug: true, name: true, type: true, stock_role: true, deleted_at: true },
+    });
+    return new Map(rows.map((w) => [w.id, w]));
+};
+
+type NextState = { role: WarehouseStockRole; type: WarehouseType[]; removedTypes: WarehouseType[] };
+
+// BR2: each side in the request, checked against the next state of the edited Warehouse.
+const assertRequestedPartners = (locked: LockedWarehouse, next: NextState, input: UpdateInput, ctx: { byId: Map<string, LockedWarehouse>; requested: RequestedRows }): void => {
+    const problems: string[] = [];
+    for (const slugs of [input.data.supplied_from_warehouse_slugs, input.data.supplies_to_warehouse_slugs]) {
+        if (!slugs || slugs.length === 0) continue;
+        if (locked.deleted_at) problems.push(`Gudang ${locked.name} ada di trash`);
+        if (next.role !== "STANDARD") problems.push(`Gudang ${locked.name} bukan gudang STANDARD`);
+        for (const partnerSlug of slugs) {
+            const partner = ctx.byId.get(ctx.requested.idOfSlug.get(partnerSlug) ?? "");
+            if (!partner) continue;
+            if (partner.id === locked.id) problems.push(`Gudang ${locked.name} tidak boleh berelasi dengan dirinya sendiri`);
+            else if (partner.deleted_at) problems.push(`Gudang ${partner.name} ada di trash`);
+            else if (partner.stock_role !== "STANDARD") problems.push(`Gudang ${partner.name} bukan gudang STANDARD`);
+            else if (!sharesType(partner.type, next.type)) problems.push(`Gudang ${partner.name} dan ${locked.name} tidak punya tipe yang sama`);
+        }
+    }
+    if (problems.length > 0) throw supplyInvalid([...new Set(problems)].join("; "));
+};
+
+// A9 and the stock history lock: the existing role and type rules of the update.
+const assertRoleAndTypeRules = async (tx: Prisma.TransactionClient, locked: LockedWarehouse, next: NextState, data: UpdateWarehouseDTO): Promise<void> => {
+    const roleChanges = data.stock_role !== undefined && data.stock_role !== locked.stock_role;
+    if (roleChanges) await assertNoOpenTransfer(tx, locked.id);
+    else if (data.type !== undefined) {
+        const needed = entityTypesNeedingTypes(next.removedTypes);
+        if (needed.length > 0) await assertNoOpenTransfer(tx, locked.id, needed);
+    }
+    if (roleChanges) await assertStockRoleChangeable(tx, locked.id);
+};
+
+// BR6, BR8: the relations that remain after the request are the rows of a side not in the request plus the new rows.
+const assertRemainingSupply = async (
+    tx: Prisma.TransactionClient,
+    kept: { ids: readonly string[]; newCount: number },
+    next: NextState,
+    byId: Map<string, LockedWarehouse>,
+): Promise<void> => {
+    // Nothing can be refused for a STANDARD Warehouse that keeps its types: skip the name query (SB2-F1).
+    if (next.role === "STANDARD" && next.removedTypes.length === 0) return;
+    // A partner of an unchanged side is not locked for a role-only change: read its name (the message never shows an id).
+    const unknown = kept.ids.filter((id) => !byId.has(id));
+    const extra = unknown.length > 0 ? await tx.warehouse.findMany({ where: { id: { in: unknown } }, select: { id: true, name: true } }) : [];
+    const nameOf = (id: string): string => byId.get(id)?.name ?? extra.find((w) => w.id === id)?.name ?? "gudang lain";
+    if (next.role !== "STANDARD" && kept.ids.length + kept.newCount > 0) {
+        throw supplyHeld(`Gudang masih terhubung di jaringan pasokan: ${[...new Set(kept.ids.map(nameOf))].join(", ")}. Keluarkan hubungan itu dulu.`);
+    }
+    if (next.removedTypes.length === 0) return;
+    const stranded = kept.ids.filter((id) => !sharesType(byId.get(id)?.type ?? [], next.type));
+    if (stranded.length > 0) {
+        throw supplyHeld(`Tipe tidak dapat dihapus: gudang ${[...new Set(stranded.map(nameOf))].join(", ")} tidak lagi punya tipe yang sama. Keluarkan hubungan itu dulu.`);
+    }
+};
+
+const sideChange = (before: readonly string[], next: readonly string[]) => ({
+    added: next.filter((slug) => !before.includes(slug)),
+    removed: before.filter((slug) => !next.includes(slug)),
+});
+
+// Replaces each side in the request (D03: two writes, one transaction), then writes the Warehouse fields.
+const writeSupplySides = async (
+    tx: Prisma.TransactionClient,
+    input: UpdateInput,
+    idOfSlug: Map<string, string>,
+): Promise<void> => {
+    const { existing, data } = input;
+    if (data.supplied_from_warehouse_slugs !== undefined) {
+        await tx.warehouseSupply.deleteMany({ where: { warehouse_id: existing.id } });
+        await tx.warehouseSupply.createMany({
+            data: data.supplied_from_warehouse_slugs.map((s) => ({ warehouse_id: existing.id, supplier_warehouse_id: idOfSlug.get(s) as string })),
+        });
+    }
+    if (data.supplies_to_warehouse_slugs !== undefined) {
+        await tx.warehouseSupply.deleteMany({ where: { supplier_warehouse_id: existing.id } });
+        await tx.warehouseSupply.createMany({
+            data: data.supplies_to_warehouse_slugs.map((s) => ({ warehouse_id: idOfSlug.get(s) as string, supplier_warehouse_id: existing.id })),
+        });
+    }
+    await tx.warehouse.update({
+        where: { id: existing.id },
+        data: {
+            ...(data.name       !== undefined && { name:       data.name }),
+            ...(data.type       !== undefined && { type:       data.type }),
+            ...(data.stock_role !== undefined && { stock_role: data.stock_role }),
+            ...(data.address    !== undefined && { address:    data.address   != null ? String(data.address)   : null }),
+            ...(data.latitude   !== undefined && { latitude:   data.latitude  != null ? Number(data.latitude)  : null }),
+            ...(data.longitude  !== undefined && { longitude:  data.longitude != null ? Number(data.longitude) : null }),
+            updated_by: input.actorEmail,
+        },
+    });
+};
+
+const applyWarehouseUpdate = async (tx: Prisma.TransactionClient, input: UpdateInput, lockScope: LockScope): Promise<SupplyChange> => {
+    const { existing, data } = input;
+    const requested = await resolveRequested(tx, data);
+    // A plain update locks one row and reads no relation.
+    const reads = checksSupply(data);
+    const unlockedLinks = reads ? await supplyLinksOf(tx, existing.id) : [];
+    const hintRemovesType = data.type !== undefined && existing.type.some((type) => !data.type?.includes(type));
+    const lockIds = lockIdsFor(input, requested, unlockedLinks, hintRemovesType ? "all-partners" : lockScope);
+    const byId = await lockWarehouseSet(tx, lockIds);
+    const locked = byId.get(existing.id);
+    if (!locked) throw new NotFoundError("Gudang tidak ditemukan");
+    const gone = requested.rows.filter((r) => !byId.has(r.id));
+    if (gone.length > 0) throw supplyInvalid(`Gudang tidak ditemukan: ${gone.map((g) => g.slug).join(", ")}`);
+
+    // Rows read before the lock may be stale; the locked set must still cover what the checks read.
+    const links = reads ? await supplyLinksOf(tx, existing.id) : [];
+    const type = data.type ?? locked.type;
+    const next: NextState = { role: data.stock_role ?? locked.stock_role, type, removedTypes: locked.type.filter((t) => !type.includes(t)) };
+    const stale = next.removedTypes.length > 0 ? lockIdsFor(input, requested, links, "all-partners") : lockIdsFor(input, requested, links, "changed-sides");
+    if ([...stale].some((id) => !lockIds.has(id))) throw new SupplyLockSetStale();
+
+    assertStockRoleMatchesType(next.role, next.type);
+    assertRequestedPartners(locked, next, input, { byId, requested });
+    await assertRoleAndTypeRules(tx, locked, next, data);
+    const { supplied_from_warehouse_slugs: fromSlugs, supplies_to_warehouse_slugs: toSlugs } = data;
+    const keptIds = [
+        ...(fromSlugs === undefined ? partnersOf(links, existing.id, "from") : []),
+        ...(toSlugs === undefined ? partnersOf(links, existing.id, "to") : []),
+    ];
+    await assertRemainingSupply(tx, { ids: keptIds, newCount: (fromSlugs?.length ?? 0) + (toSlugs?.length ?? 0) }, next, byId);
+
+    const slugOf = (id: string): string => byId.get(id)?.slug ?? id;
+    const change: SupplyChange = {
+        ...(fromSlugs !== undefined && { from: sideChange(partnersOf(links, existing.id, "from").map(slugOf), fromSlugs) }),
+        ...(toSlugs !== undefined && { to: sideChange(partnersOf(links, existing.id, "to").map(slugOf), toSlugs) }),
+    };
+    await writeSupplySides(tx, input, requested.idOfSlug);
+    return change;
+};
+
+export const update = async (slug: string, data: UpdateWarehouseDTO, actorEmail: string, scope: WarehouseScope): Promise<ResponseWarehouseDTO> =>
+    (await updateWithSupplyChange(slug, data, actorEmail, scope)).data;
+
+export const updateWithSupplyChange = async (
     slug: string,
-    data: Partial<RequestWarehouseDTO>,
+    data: UpdateWarehouseDTO,
     actorEmail: string,
     scope: WarehouseScope,
-): Promise<ResponseWarehouseDTO> => {
-    const existing = await prisma.warehouse.findFirst({ where: scopedSlugWhere(slug, scope) });
+): Promise<{ data: ResponseWarehouseDTO; change: SupplyChange }> => {
+    const existing = await prisma.warehouse.findFirst({ where: { ...scopedSlugWhere(slug, scope), ...NOT_SYSTEM_WAREHOUSE } });
     if (!existing) throw new NotFoundError("Gudang tidak ditemukan");
     try {
-        await prisma.$transaction(async (tx) => {
-            // Row lock first (FOR UPDATE; lock order in lib/stock-ledger.ts): stock writers hold FOR SHARE on this row,
-            // so a PO destination or stock posting cannot attach between the history check and the role write.
-            await tx.$queryRaw`SELECT id FROM warehouses WHERE id = ${existing.id} FOR UPDATE`;
-            const locked = await tx.warehouse.findUniqueOrThrow({
-                where: { id: existing.id },
-                select: { stock_role: true, type: true },
-            });
-            assertStockRoleMatchesType(data.stock_role ?? locked.stock_role, data.type ?? locked.type);
-            if (data.stock_role !== undefined && data.stock_role !== locked.stock_role) {
-                await assertStockRoleChangeable(tx, existing.id);
+        let change: SupplyChange = {};
+        for (let attempt = 1; ; attempt += 1) {
+            try {
+                // Lock order in lib/stock-ledger.ts: stock writers hold FOR SHARE on the row, so a PO destination or
+                // stock posting cannot attach between the history check and the role write.
+                change = await prisma.$transaction(
+                    (tx) => applyWarehouseUpdate(tx, { existing, data, actorEmail }, attempt > 1 ? "all-partners" : "changed-sides"),
+                    { maxWait: 10_000, timeout: 30_000 },
+                );
+                break;
+            } catch (err) {
+                if (!(err instanceof SupplyLockSetStale)) throw err;
+                if (attempt >= MAX_SUPPLY_ATTEMPTS) throw new ConflictError("Relasi gudang sedang berubah, coba lagi");
             }
-            await tx.warehouse.update({
-                where: { id: existing.id },
-                data: {
-                    ...(data.name       !== undefined && { name:       data.name }),
-                    ...(data.type       !== undefined && { type:       data.type }),
-                    ...(data.stock_role !== undefined && { stock_role: data.stock_role }),
-                    ...(data.address    !== undefined && { address:    data.address   != null ? String(data.address)   : null }),
-                    ...(data.latitude   !== undefined && { latitude:   data.latitude  != null ? Number(data.latitude)  : null }),
-                    ...(data.longitude  !== undefined && { longitude:  data.longitude != null ? Number(data.longitude) : null }),
-                    updated_by: actorEmail,
-                },
-            });
-        });
+        }
         const withOutlets = await prisma.warehouse.findUniqueOrThrow({
             where: { id: existing.id },
             include: outletsInclude,
         });
-        return mapDetail(withOutlets);
+        return { data: mapDetail(withOutlets), change };
     } catch (err) {
         if (isPrismaNotFoundError(err)) throw new NotFoundError("Gudang tidak ditemukan");
         throw err;
@@ -249,8 +507,21 @@ const assertNoRoleHoldsWarehouseKey = async (tx: Prisma.TransactionClient, slug:
     }
 };
 
+// Supply BR5: a Warehouse with a relation on either side cannot go to the trash. Called under the Warehouse lock.
+const assertNoSupplyRelation = async (tx: Prisma.TransactionClient, warehouseId: string): Promise<void> => {
+    const links = await tx.warehouseSupply.findMany({
+        where:  { OR: [{ warehouse_id: warehouseId }, { supplier_warehouse_id: warehouseId }] },
+        select: { warehouse: { select: { id: true, name: true } }, supplier_warehouse: { select: { id: true, name: true } } },
+        orderBy: [{ warehouse_id: "asc" }, { supplier_warehouse_id: "asc" }],
+        take:   20,
+    });
+    if (links.length === 0) return;
+    const names = [...new Set(links.map((l) => (l.warehouse.id === warehouseId ? l.supplier_warehouse.name : l.warehouse.name)))];
+    throw supplyHeld(`Gudang masih terhubung di jaringan pasokan: ${names.join(", ")}. Keluarkan hubungan itu dulu.`);
+};
+
 export const softDelete = async (slug: string, actorEmail: string, scope: WarehouseScope): Promise<{ deleted: boolean }> => {
-    const w = await prisma.warehouse.findFirst({ where: scopedSlugWhere(slug, scope) });
+    const w = await prisma.warehouse.findFirst({ where: { ...scopedSlugWhere(slug, scope), ...NOT_SYSTEM_WAREHOUSE } });
     if (!w)            throw new NotFoundError("Gudang tidak ditemukan");
     if (w.deleted_at)  throw new BadRequestError("Gudang sudah berada di trash");
 
@@ -274,6 +545,8 @@ export const softDelete = async (slug: string, actorEmail: string, scope: Wareho
             if (locked.deleted_at) throw new BadRequestError("Gudang sudah berada di trash");
             await assertNoRoleHoldsWarehouseKey(tx, w.slug);
             await assertNoActiveQcDocuments(tx, w.id);
+            await assertNoOpenTransfer(tx, w.id);
+            await assertNoSupplyRelation(tx, w.id);
             await tx.warehouse.update({
                 where: { id: w.id },
                 data:  { deleted_at: new Date(), updated_by: actorEmail },
@@ -287,7 +560,7 @@ export const softDelete = async (slug: string, actorEmail: string, scope: Wareho
 };
 
 export const restore = async (slug: string, actorEmail: string, scope: WarehouseScope): Promise<{ restored: boolean }> => {
-    const w = await prisma.warehouse.findFirst({ where: scopedSlugWhere(slug, scope) });
+    const w = await prisma.warehouse.findFirst({ where: { ...scopedSlugWhere(slug, scope), ...NOT_SYSTEM_WAREHOUSE } });
     if (!w)             throw new NotFoundError("Gudang tidak ditemukan");
     if (!w.deleted_at)  throw new BadRequestError("Gudang tidak di trash");
     try {
@@ -303,40 +576,64 @@ export const restore = async (slug: string, actorEmail: string, scope: Warehouse
 };
 
 export const clean = async (_actorEmail: string): Promise<{ deleted: number }> => {
-    const count = await prisma.warehouse.count({ where: { deleted_at: { not: null } } });
-    if (count === 0) throw new BadRequestError("Tidak ada gudang di trash");
+    try {
+        return await prisma.$transaction(async (tx) => {
+            // The trashed rows are locked FOR UPDATE in sorted id order before any reference is read (flow.md → Lock order, D14):
+            // a reference writer holds a share lock on the row, so a reference cannot appear between the check and the delete.
+            const locked = await tx.$queryRaw<Array<{ id: string }>>`
+                SELECT id FROM warehouses WHERE deleted_at IS NOT NULL AND stock_role <> 'IN_TRANSIT' ORDER BY id FOR UPDATE
+            `;
+            if (locked.length === 0) throw new BadRequestError("Tidak ada gudang di trash");
+            const scope = { id: { in: locked.map((row) => row.id) } } satisfies Prisma.WarehouseWhereInput;
 
-    const referenced = await prisma.warehouse.findMany({
-        where: { deleted_at: { not: null }, outlet_supplies: { some: {} } },
-        select: { slug: true },
-    });
-    if (referenced.length > 0) {
-        throw new ConflictError(
-            `Gudang masih direferensikan outlet: ${referenced.map((r) => r.slug).join(", ")}`,
-        );
+            const referenced = await tx.warehouse.findMany({ where: { ...scope, outlet_supplies: { some: {} } }, select: { slug: true } });
+            if (referenced.length > 0) {
+                throw new ConflictError(`Gudang masih direferensikan outlet: ${referenced.map((r) => r.slug).join(", ")}`);
+            }
+
+            // Supply BR5: a relation names the Warehouse on either side (the foreign keys are the backstop).
+            const supplyReferenced = await tx.warehouse.findMany({
+                where: { ...scope, OR: [{ supplied_from: { some: {} } }, { supplies_to: { some: {} } }] },
+                select: { slug: true },
+            });
+            if (supplyReferenced.length > 0) {
+                throw supplyHeld(`Gudang masih terhubung di jaringan pasokan: ${supplyReferenced.map((r) => r.slug).join(", ")}. Keluarkan hubungan itu dulu.`);
+            }
+
+            // QC documents keep their warehouses (ON DELETE RESTRICT); QC writes refuse trashed warehouses.
+            const qcReferenced = await tx.warehouse.findMany({
+                where: {
+                    ...scope,
+                    OR: [
+                        { qc_incomings_as_qc: { some: {} } },
+                        { qc_incomings_as_destination: { some: {} } },
+                        { qc_issues: { some: {} } },
+                        { qc_handovers_as_source: { some: {} } },
+                        { qc_handovers_as_destination: { some: {} } },
+                    ],
+                },
+                select: { slug: true },
+            });
+            if (qcReferenced.length > 0) {
+                throw new ConflictError(`Gudang masih direferensikan dokumen QC: ${qcReferenced.map((r) => r.slug).join(", ")}`);
+            }
+
+            // Transfers keep their Warehouses, finished ones included (ON DELETE RESTRICT; A9).
+            const transferReferenced = await tx.warehouse.findMany({
+                where: { ...scope, OR: [{ stock_transfers_as_source: { some: {} } }, { stock_transfers_as_destination: { some: {} } }] },
+                select: { slug: true },
+            });
+            if (transferReferenced.length > 0) {
+                throw new ConflictError(`Gudang masih direferensikan transfer stok: ${transferReferenced.map((r) => r.slug).join(", ")}`, "WAREHOUSE_HAS_TRANSFER");
+            }
+
+            const result = await tx.warehouse.deleteMany({ where: scope });
+            return { deleted: result.count };
+        }, { maxWait: 10_000, timeout: 30_000 });
+    } catch (err) {
+        // Defense in depth: a foreign key still stops the delete as a 409, never as a 500 (E03).
+        if (isPrismaForeignKeyError(err)) throw new ConflictError("Gudang masih direferensikan dokumen lain", "WAREHOUSE_REFERENCED");
+        throw err;
     }
-
-    // QC documents keep their warehouses (ON DELETE RESTRICT); QC writes refuse trashed warehouses.
-    const qcReferenced = await prisma.warehouse.findMany({
-        where: {
-            deleted_at: { not: null },
-            OR: [
-                { qc_incomings_as_qc: { some: {} } },
-                { qc_incomings_as_destination: { some: {} } },
-                { qc_issues: { some: {} } },
-                { qc_handovers_as_source: { some: {} } },
-                { qc_handovers_as_destination: { some: {} } },
-            ],
-        },
-        select: { slug: true },
-    });
-    if (qcReferenced.length > 0) {
-        throw new ConflictError(
-            `Gudang masih direferensikan dokumen QC: ${qcReferenced.map((r) => r.slug).join(", ")}`,
-        );
-    }
-
-    const result = await prisma.warehouse.deleteMany({ where: { deleted_at: { not: null } } });
-    return { deleted: result.count };
 };
 

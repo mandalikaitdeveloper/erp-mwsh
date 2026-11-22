@@ -13,11 +13,12 @@ type Props = {
     scopeLabel: string;
     level: ScopeLevelState;
     disabled?: boolean;
+    disabledExceptNone?: boolean;
     onChange: (level: ScopeLevel) => void;
 };
 
 /** #111 BR2: one access level per scope. "Kustom" shows when the selection matches no level. */
-export function PermissionLevelControl({ scopeLabel, level, disabled = false, onChange }: Props) {
+export function PermissionLevelControl({ scopeLabel, level, disabled = false, disabledExceptNone = false, onChange }: Props) {
     return (
         <div className="flex flex-wrap items-center gap-2">
             <div role="radiogroup" aria-label={`Level akses ${scopeLabel}`} className="inline-flex rounded-md border border-border bg-card p-0.5">
@@ -29,7 +30,7 @@ export function PermissionLevelControl({ scopeLabel, level, disabled = false, on
                         aria-checked={level === option.value}
                         variant="ghost"
                         size="sm"
-                        disabled={disabled}
+                        disabled={disabled || (disabledExceptNone && option.value !== "none")}
                         onClick={() => onChange(option.value)}
                         className={cn("h-7 px-2 text-xs", level === option.value && "bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground")}
                     >

@@ -193,6 +193,7 @@ describe("Migration 20261016043000_inventory_stock_condition: public schema", ()
       "stock_condition_documents_version_positive_check",
       "stock_document_attachments_size_check",
       "stock_movements_fg_condition_check",
+      "warehouses_in_transit_type_check",
       "warehouses_qc_incoming_type_check",
     ]);
   });

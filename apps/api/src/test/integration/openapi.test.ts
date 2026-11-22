@@ -374,3 +374,9 @@ test("forecast group read documents the scope, the query bounds, strict sections
         expect(JSON.stringify(schemas[name])).not.toMatch(/"(qty|issuance|version|deleted_at|updated_by|distribution_percentage|safety_percentage)"/);
     }
 });
+
+test("the Warehouse stock_role enum keeps its two published values, without IN_TRANSIT (ADR 0009, H06)", () => {
+    const schemas = buildIntegrationOpenApi().components.schemas as Record<string, { properties?: Record<string, { enum?: string[] }> }>;
+    expect(schemas.IntegrationWarehouse?.properties?.stock_role?.enum).toEqual(["STANDARD", "QC_INCOMING"]);
+    expect(JSON.stringify(buildIntegrationOpenApi())).not.toContain("IN_TRANSIT");
+});

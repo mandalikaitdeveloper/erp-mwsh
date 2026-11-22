@@ -1,3 +1,6 @@
-// This file intentionally left empty — see `@erp/shared/warehouse/warehouse.schema`.
-// FE imports schemas directly from `@erp/shared` per SOP — no local mirror.
-export {};
+import { UpdateWarehouseSchema } from "@erp/shared/warehouse/warehouse.schema";
+
+export const WarehouseSupplyFormSchema = UpdateWarehouseSchema.pick({
+    supplied_from_warehouse_slugs: true,
+    supplies_to_warehouse_slugs: true,
+});

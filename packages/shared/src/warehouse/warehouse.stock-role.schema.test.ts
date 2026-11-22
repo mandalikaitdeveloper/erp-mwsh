@@ -5,6 +5,7 @@ import {
     ResponseWarehouseSchema,
     validateWarehouseStockRole,
 } from "./warehouse.schema.js";
+import { WarehouseStockRole } from "../enums.js";
 
 const ok = (schema: { safeParse: (value: unknown) => { success: boolean } }, value: unknown): boolean =>
     schema.safeParse(value).success;
@@ -59,5 +60,32 @@ describe("warehouse stock_role response and query", () => {
     test("query filters by stock_role", () => {
         expect(QueryWarehouseSchema.parse({ stock_role: "STANDARD" }).stock_role).toBe("STANDARD");
         expect(ok(QueryWarehouseSchema, { stock_role: "QC" })).toBe(false);
+    });
+});
+
+// Plan note N1: IN_TRANSIT is a system role. The query filter cannot select it; the request and
+// response schemas keep the shared enum, and the service refuses IN_TRANSIT at runtime (T8).
+describe("warehouse IN_TRANSIT role", () => {
+    test("the query filter accepts STANDARD and QC_INCOMING only", () => {
+        expect(QueryWarehouseSchema.parse({ stock_role: "QC_INCOMING" }).stock_role).toBe("QC_INCOMING");
+        expect(ok(QueryWarehouseSchema, { stock_role: "IN_TRANSIT" })).toBe(false);
+    });
+
+    test("the shared enum holds IN_TRANSIT, so request and response schemas parse it", () => {
+        expect([...WarehouseStockRole]).toEqual(["STANDARD", "QC_INCOMING", "IN_TRANSIT"]);
+        expect(RequestWarehouseSchema.safeParse({ name: "Dalam Perjalanan", type: ["RAW_MATERIAL"], stock_role: "IN_TRANSIT" }).success).toBe(true);
+        expect(ResponseWarehouseSchema.parse({
+            slug: "dalam-perjalanan",
+            name: "Dalam Perjalanan",
+            type: [],
+            stock_role: "IN_TRANSIT",
+            address: null,
+            latitude: null,
+            longitude: null,
+            updated_by: null,
+            created_at: "2026-11-21T04:00:00.000Z",
+            updated_at: "2026-11-21T04:00:00.000Z",
+            deleted_at: null,
+        }).stock_role).toBe("IN_TRANSIT");
     });
 });

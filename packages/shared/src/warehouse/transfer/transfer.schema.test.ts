@@ -1,0 +1,386 @@
+import { describe, expect, test } from "bun:test";
+import { z } from "zod";
+import {
+  ParamStockTransferReceiptSchema,
+  ParamStockTransferResolutionSchema,
+  ParamStockTransferSchema,
+  QueryStockTransferItemOptionSchema,
+  QueryStockTransferPrintSchema,
+  QueryStockTransferWarehouseOptionSchema,
+  QueryStockTransferSchema,
+  RequestStockTransferActionSchema,
+  RequestStockTransferPrepareSchema,
+  RequestStockTransferReceiptSchema,
+  RequestStockTransferResolutionSchema,
+  RequestStockTransferSchema,
+  ResponseStockTransferItemOptionSchema,
+  ResponseStockTransferListSchema,
+  ResponseStockTransferPrintDataSchema,
+  ResponseStockTransferSchema,
+  ResponseStockTransferWarehouseOptionSchema,
+  STOCK_TRANSFER_PRINT_KINDS,
+  STOCK_TRANSFER_STATUS_GROUPS,
+  validateStockTransferLines,
+} from "./transfer.schema.js";
+import {
+  StockTransferReceiptStatus,
+  StockTransferResolutionKind,
+  StockTransferResolutionStatus,
+  StockTransferStatus,
+} from "../../enums.js";
+
+const KEY = "0b0c7f8e-2f1a-4e44-9e3b-6a1f2c3d4e5f";
+const LINE = "aaaaaaaa-0000-4000-8000-000000000001";
+const LINE_2 = "aaaaaaaa-0000-4000-8000-000000000002";
+const NOW = "2026-11-21T04:00:00.000Z";
+
+const issuePaths = (result: z.ZodSafeParseResult<unknown>): string[] =>
+  result.success ? [] : result.error.issues.map((issue) => issue.path.join("."));
+const ok = (schema: { safeParse: (value: unknown) => { success: boolean } }, value: unknown): boolean =>
+  schema.safeParse(value).success;
+
+const createRequest = RequestStockTransferSchema.pick({
+  entity_type: true, source_warehouse_slug: true, destination_warehouse_slug: true, notes: true, items: true, idempotency_key: true,
+}).required({ entity_type: true, source_warehouse_slug: true, destination_warehouse_slug: true, items: true })
+  .superRefine(validateStockTransferLines);
+const updateRequest = RequestStockTransferSchema.required({
+  entity_type: true, source_warehouse_slug: true, destination_warehouse_slug: true, items: true, expected_version: true,
+}).superRefine(validateStockTransferLines);
+
+const line = { item_slug: "botol-30ml", stock_condition: "GOOD", qty: 40 };
+const validCreate = {
+  entity_type: "RM", source_warehouse_slug: "gudang-a", destination_warehouse_slug: "gudang-b", items: [line], idempotency_key: KEY,
+};
+
+describe("enums of the transfer contract", () => {
+  test("hold the values of data.md", () => {
+    expect([...StockTransferStatus]).toEqual([
+      "DRAFT", "PACKING_LIST", "PREPARED", "PENDING_SEND_APPROVAL", "READY_TO_SEND", "IN_TRANSIT", "COMPLETED", "CANCELLED",
+    ]);
+    expect([...StockTransferReceiptStatus]).toEqual(["PENDING_APPROVAL", "ACCEPTED", "REJECTED"]);
+    expect([...StockTransferResolutionKind]).toEqual(["RETURN", "LOSS"]);
+    expect([...StockTransferResolutionStatus]).toEqual(["PENDING", "DONE", "REJECTED", "CANCELLED"]);
+  });
+});
+
+describe("create and edit request (AC1, AC5, AB7)", () => {
+  test("accepts a draft with one RM line and an optional note", () => {
+    expect(createRequest.parse({ ...validCreate, notes: "  kirim pagi " }).notes).toBe("kirim pagi");
+    expect(ok(createRequest, validCreate)).toBe(true);
+  });
+
+  test("refuses HOLD with a validation issue on the line condition (AC5)", () => {
+    const result = createRequest.safeParse({ ...validCreate, items: [{ ...line, stock_condition: "HOLD" }] });
+    expect(result.success).toBe(false);
+    expect(issuePaths(result)).toContain("items.0.stock_condition");
+  });
+
+  test("refuses an unknown body key such as sent_qty, status, or version (AB7)", () => {
+    for (const extra of [{ sent_qty: 40 }, { status: "READY_TO_SEND" }, { version: 9 }, { document_number: "TRF-1" }]) {
+      expect(ok(createRequest, { ...validCreate, ...extra })).toBe(false);
+    }
+    expect(ok(createRequest, { ...validCreate, items: [{ ...line, sent_qty: 40 }] })).toBe(false);
+  });
+
+  test("create takes no expected_version; edit requires it", () => {
+    expect(ok(createRequest, { ...validCreate, expected_version: 1 })).toBe(false);
+    expect(ok(updateRequest, { ...validCreate, expected_version: 2 })).toBe(true);
+    expect(ok(updateRequest, validCreate)).toBe(false);
+  });
+
+  test("requires an idempotency_key that is a UUID", () => {
+    const { idempotency_key: _key, ...withoutKey } = validCreate;
+    expect(ok(createRequest, withoutKey)).toBe(false);
+    expect(ok(createRequest, { ...validCreate, idempotency_key: "abc" })).toBe(false);
+  });
+
+  test("holds 1 to 100 lines (A1)", () => {
+    expect(ok(createRequest, { ...validCreate, items: [] })).toBe(false);
+    const many = (count: number) => Array.from({ length: count }, (_, index) => ({ ...line, item_slug: `rm-${index}` }));
+    expect(ok(createRequest, { ...validCreate, items: many(100) })).toBe(true);
+    expect(ok(createRequest, { ...validCreate, items: many(101) })).toBe(false);
+  });
+
+  test("quantity is positive with at most 2 decimals (A2)", () => {
+    for (const qty of [0, -1, 1.234, Number.NaN]) {
+      expect(ok(createRequest, { ...validCreate, items: [{ ...line, qty }] })).toBe(false);
+    }
+    expect(ok(createRequest, { ...validCreate, items: [{ ...line, qty: 0.25 }] })).toBe(true);
+  });
+
+  test("an item and condition pair appears once; the same item may appear with another condition", () => {
+    const duplicate = createRequest.safeParse({ ...validCreate, items: [line, { ...line, qty: 5 }] });
+    expect(duplicate.success).toBe(false);
+    expect(issuePaths(duplicate)).toContain("items.1");
+    expect(ok(createRequest, { ...validCreate, items: [line, { ...line, stock_condition: "REJECT" }] })).toBe(true);
+  });
+
+  test("entity_type is RM or FG", () => {
+    expect(ok(createRequest, { ...validCreate, entity_type: "FG" })).toBe(true);
+    expect(ok(createRequest, { ...validCreate, entity_type: "XX" })).toBe(false);
+  });
+});
+
+describe("prepare, request-send, receipt, and resolution requests", () => {
+  const prepare = RequestStockTransferPrepareSchema.required({ items: true, expected_version: true }).superRefine(validateStockTransferLines);
+  const requestSend = RequestStockTransferPrepareSchema.required({ expected_version: true });
+  const receipt = RequestStockTransferReceiptSchema.superRefine(validateStockTransferLines);
+
+  test("prepare accepts a prepared quantity of 0 and refuses a negative or a duplicate line", () => {
+    expect(ok(prepare, { items: [{ line_id: LINE, prepared_qty: 0 }], expected_version: 2, idempotency_key: KEY })).toBe(true);
+    expect(ok(prepare, { items: [{ line_id: LINE, prepared_qty: -1 }], expected_version: 2, idempotency_key: KEY })).toBe(false);
+    expect(ok(prepare, {
+      items: [{ line_id: LINE, prepared_qty: 1 }, { line_id: LINE, prepared_qty: 2 }], expected_version: 2, idempotency_key: KEY,
+    })).toBe(false);
+  });
+
+  test("request-send accepts a body with or without items (AC10)", () => {
+    expect(ok(requestSend, { expected_version: 3, idempotency_key: KEY })).toBe(true);
+    expect(ok(requestSend, { items: [{ line_id: LINE, prepared_qty: 35 }], expected_version: 3, idempotency_key: KEY })).toBe(true);
+    expect(ok(requestSend, { items: [{ line_id: LINE, prepared_qty: 35 }], idempotency_key: KEY })).toBe(false);
+  });
+
+  test("prepare and receipt bodies refuse sent_qty, received_qty, and status (AB7)", () => {
+    const base = { items: [{ line_id: LINE, prepared_qty: 1 }], expected_version: 2, idempotency_key: KEY };
+    expect(ok(prepare, { ...base, sent_qty: 1 })).toBe(false);
+    expect(ok(prepare, { ...base, items: [{ line_id: LINE, prepared_qty: 1, sent_qty: 1 }] })).toBe(false);
+    const receiptBase = { items: [{ line_id: LINE, qty: 30 }], expected_version: 4, idempotency_key: KEY };
+    expect(ok(receipt, receiptBase)).toBe(true);
+    expect(ok(receipt, { ...receiptBase, status: "ACCEPTED" })).toBe(false);
+    expect(ok(receipt, { ...receiptBase, items: [{ line_id: LINE, qty: 30, received_qty: 30 }] })).toBe(false);
+  });
+
+  test("receipt lines are unique and the quantity has at most 2 decimals", () => {
+    const body = { expected_version: 4, idempotency_key: KEY };
+    expect(ok(receipt, { ...body, items: [{ line_id: LINE, qty: 1 }, { line_id: LINE_2, qty: 1 }] })).toBe(true);
+    expect(ok(receipt, { ...body, items: [{ line_id: LINE, qty: 1 }, { line_id: LINE, qty: 1 }] })).toBe(false);
+    expect(ok(receipt, { ...body, items: [{ line_id: LINE, qty: 1.005 }] })).toBe(false);
+    expect(ok(receipt, { ...body, items: [] })).toBe(false);
+  });
+
+  test("a resolution has a kind, a positive quantity, and a reason", () => {
+    const resolution = { line_id: LINE, kind: "LOSS", qty: 1, reason: "Rusak di jalan", expected_version: 5, idempotency_key: KEY };
+    expect(ok(RequestStockTransferResolutionSchema, resolution)).toBe(true);
+    expect(ok(RequestStockTransferResolutionSchema, { ...resolution, kind: "SWAP" })).toBe(false);
+    expect(ok(RequestStockTransferResolutionSchema, { ...resolution, qty: 0 })).toBe(false);
+    expect(ok(RequestStockTransferResolutionSchema, { ...resolution, reason: "   " })).toBe(false);
+    expect(ok(RequestStockTransferResolutionSchema, { ...resolution, status: "DONE" })).toBe(false);
+  });
+});
+
+describe("action requests (submit, approve, reject, cancel, send, decisions)", () => {
+  const plain = RequestStockTransferActionSchema.pick({ expected_version: true, idempotency_key: true }).required({ expected_version: true });
+  const withReason = RequestStockTransferActionSchema.required({ expected_version: true, reason: true });
+
+  test("a plain action needs expected_version and idempotency_key and refuses other keys", () => {
+    expect(ok(plain, { expected_version: 1, idempotency_key: KEY })).toBe(true);
+    expect(ok(plain, { idempotency_key: KEY })).toBe(false);
+    expect(ok(plain, { expected_version: 1 })).toBe(false);
+    expect(ok(plain, { expected_version: 1, idempotency_key: KEY, status: "IN_TRANSIT" })).toBe(false);
+    expect(ok(plain, { expected_version: 1, idempotency_key: KEY, reason: "x" })).toBe(false);
+  });
+
+  test("reject and cancel need a non-empty reason of at most 500 characters", () => {
+    const base = { expected_version: 1, idempotency_key: KEY };
+    expect(ok(withReason, { ...base, reason: "Qty tidak cocok" })).toBe(true);
+    expect(ok(withReason, { ...base, reason: "  " })).toBe(false);
+    expect(ok(withReason, base)).toBe(false);
+    expect(ok(withReason, { ...base, reason: "x".repeat(501) })).toBe(false);
+  });
+});
+
+describe("query (list, item options, print)", () => {
+  test("list defaults: page 1, take 20, created_at desc", () => {
+    const query = QueryStockTransferSchema.parse({});
+    expect(query).toMatchObject({ page: 1, take: 20, sortBy: "created_at", sortOrder: "desc" });
+  });
+
+  test("take is 1 to 500 and accepts a string from the URL", () => {
+    expect(QueryStockTransferSchema.parse({ take: "500" }).take).toBe(500);
+    expect(ok(QueryStockTransferSchema, { take: 501 })).toBe(false);
+    expect(ok(QueryStockTransferSchema, { take: 0 })).toBe(false);
+    expect(ok(QueryStockTransferSchema, { page: 0 })).toBe(false);
+  });
+
+  test("status_group takes the seven values of api.md", () => {
+    expect([...STOCK_TRANSFER_STATUS_GROUPS]).toEqual([
+      "draft", "preparing", "pending_approval", "ready_to_send", "in_transit", "completed", "cancelled",
+    ]);
+    for (const group of STOCK_TRANSFER_STATUS_GROUPS) expect(QueryStockTransferSchema.parse({ status_group: group }).status_group).toBe(group);
+    expect(ok(QueryStockTransferSchema, { status_group: "PACKING_LIST" })).toBe(false);
+  });
+
+  test("filters: entity_type, the two Warehouse slugs, search, and the sort keys", () => {
+    const query = QueryStockTransferSchema.parse({
+      entity_type: "FG", source_warehouse: "gudang-a", destination_warehouse: "gudang-b", search: "  TRF-2026 ", sortBy: "document_number", sortOrder: "asc",
+    });
+    expect(query).toMatchObject({ entity_type: "FG", source_warehouse: "gudang-a", destination_warehouse: "gudang-b", search: "TRF-2026" });
+    expect(ok(QueryStockTransferSchema, { sortBy: "status" })).toBe(false);
+    expect(ok(QueryStockTransferSchema, { entity_type: "XX" })).toBe(false);
+  });
+
+  test("item options need the source Warehouse and the entity type", () => {
+    expect(ok(QueryStockTransferItemOptionSchema, { source_warehouse: "gudang-a", entity_type: "RM" })).toBe(true);
+    expect(ok(QueryStockTransferItemOptionSchema, { entity_type: "RM" })).toBe(false);
+    expect(ok(QueryStockTransferItemOptionSchema, { source_warehouse: "gudang-a" })).toBe(false);
+  });
+
+  test("print takes one of four kinds, and a receipt id for the bukti penerimaan", () => {
+    expect([...STOCK_TRANSFER_PRINT_KINDS]).toEqual(["PACKING_LIST", "DELIVERY_NOTE", "RECEIPT_PROOF", "DIFFERENCE_REPORT"]);
+    expect(ok(QueryStockTransferPrintSchema, { kind: "PACKING_LIST" })).toBe(true);
+    expect(ok(QueryStockTransferPrintSchema, { kind: "RECEIPT_PROOF", receipt: LINE })).toBe(true);
+    expect(ok(QueryStockTransferPrintSchema, { kind: "RECEIPT_PROOF" })).toBe(false);
+    expect(ok(QueryStockTransferPrintSchema, { kind: "PACKING_LIST", receipt: LINE })).toBe(false);
+    expect(ok(QueryStockTransferPrintSchema, { kind: "INVOICE" })).toBe(false);
+    expect(ok(QueryStockTransferPrintSchema, {})).toBe(false);
+  });
+});
+
+describe("params", () => {
+  test("slug is required; receipt and resolution ids are UUIDs", () => {
+    expect(ok(ParamStockTransferSchema, { slug: "trf-202611-00001" })).toBe(true);
+    expect(ok(ParamStockTransferSchema, { slug: "  " })).toBe(false);
+    expect(ok(ParamStockTransferReceiptSchema, { slug: "t", receipt: LINE })).toBe(true);
+    expect(ok(ParamStockTransferReceiptSchema, { slug: "t", receipt: "1" })).toBe(false);
+    expect(ok(ParamStockTransferResolutionSchema, { slug: "t", id: LINE })).toBe(true);
+    expect(ok(ParamStockTransferResolutionSchema, { slug: "t", id: "1" })).toBe(false);
+  });
+});
+
+const person = { id: "u1", email: "u1@example.com", name: "U Satu" };
+const itemResponse = {
+  id: LINE,
+  item: { slug: "botol-30ml", code: "RM-001", name: "Botol 30ml" },
+  stock_condition: "GOOD",
+  requested_qty: 40,
+  prepared_qty: 35,
+  sent_qty: 35,
+  received_qty: 30,
+  returned_qty: 0,
+  lost_qty: 0,
+  pending_qty: 0,
+  free_qty: 5,
+};
+const transferResponse = {
+  slug: "trf-202611-00001",
+  document_number: "TRF-202611-00001",
+  entity_type: "RM",
+  status: "IN_TRANSIT",
+  version: 6,
+  source_warehouse: { slug: "gudang-a", name: "Gudang A" },
+  destination_warehouse: { slug: "gudang-b", name: "Gudang B" },
+  notes: null,
+  send_approval_required: true,
+  sent_by: person,
+  sent_at: NOW,
+  send_posting_group_id: "bbbbbbbb-0000-4000-8000-000000000001",
+  cancel_reason: null,
+  cancelled_by: null,
+  cancelled_at: null,
+  created_by: "maker@example.com",
+  created_at: NOW,
+  updated_at: NOW,
+  summary: { line_count: 1, total_requested: 40, total_prepared: 35, total_sent: 35, total_open: 5 },
+};
+
+describe("responses", () => {
+  test("a transfer with lines, receipts, resolutions, and a timeline parses", () => {
+    const parsed = ResponseStockTransferSchema.parse({
+      ...transferResponse,
+      items: [itemResponse],
+      receipts: [{
+        id: LINE_2, sequence: 1, status: "ACCEPTED", approval_required: true, checked_by: person, decided_by: { ...person, id: "u2" },
+        decided_at: NOW, reject_reason: null, posting_group_id: "bbbbbbbb-0000-4000-8000-000000000002", created_at: NOW,
+        items: [{ line_id: LINE, qty: 30 }],
+      }],
+      resolutions: [{
+        id: LINE_2, line_id: LINE, kind: "LOSS", status: "PENDING", qty: 1, reason: "Rusak", recorded_by: person, decided_by: null,
+        decided_at: null, reject_reason: null, posting_group_id: null, created_at: NOW,
+      }],
+      timeline: [{ action: "send", status_before: "READY_TO_SEND", status_after: "IN_TRANSIT", reason: null, actor: person, created_at: NOW }],
+      replayed: false,
+    });
+    expect(parsed.sent_at).toBeInstanceOf(Date);
+    expect(parsed.items?.[0]?.free_qty).toBe(5);
+  });
+
+  test("a draft has no send, cancel, or approval-flag data", () => {
+    expect(ok(ResponseStockTransferSchema, {
+      ...transferResponse, status: "DRAFT", send_approval_required: null, sent_by: null, sent_at: null, send_posting_group_id: null,
+    })).toBe(true);
+  });
+
+  test("refuses an unknown status and a quantity with more than 2 decimals", () => {
+    expect(ok(ResponseStockTransferSchema, { ...transferResponse, status: "SHIPPED" })).toBe(false);
+    expect(ok(ResponseStockTransferSchema, { ...transferResponse, items: [{ ...itemResponse, sent_qty: 1.234 }] })).toBe(false);
+  });
+
+  test("the list carries the paging, the query, and one count per status group", () => {
+    const counts = Object.fromEntries(STOCK_TRANSFER_STATUS_GROUPS.map((group) => [group, 0]));
+    const list = {
+      items: [transferResponse], total: 1, page: 1, take: 20, query: QueryStockTransferSchema.parse({}), group_counts: { ...counts, in_transit: 1 },
+    };
+    expect(ok(ResponseStockTransferListSchema, list)).toBe(true);
+    const { draft: _draft, ...missing } = counts;
+    expect(ok(ResponseStockTransferListSchema, { ...list, group_counts: missing })).toBe(false);
+  });
+
+  test("warehouse and item options", () => {
+    expect(ok(ResponseStockTransferWarehouseOptionSchema, { slug: "gudang-a", name: "Gudang A", type: ["RAW_MATERIAL"] })).toBe(true);
+    expect(ok(ResponseStockTransferItemOptionSchema, {
+      slug: "botol-30ml", code: "RM-001", name: "Botol 30ml", good_qty: 100, reject_qty: 0,
+    })).toBe(true);
+    expect(ok(ResponseStockTransferItemOptionSchema, { slug: "botol-30ml", code: null, name: "Botol", good_qty: -1, reject_qty: 0 })).toBe(false);
+  });
+});
+
+// GET /warehouse-options (revision 2026-11-22, BR35): the options depend on the purpose.
+describe("QueryStockTransferWarehouseOptionSchema", () => {
+  test("an empty query is the filter purpose", () => {
+    expect(QueryStockTransferWarehouseOptionSchema.parse({})).toEqual({ purpose: "filter" });
+  });
+
+  test("source and filter take no source_warehouse", () => {
+    expect(ok(QueryStockTransferWarehouseOptionSchema, { purpose: "source" })).toBe(true);
+    expect(ok(QueryStockTransferWarehouseOptionSchema, { purpose: "filter", source_warehouse: "gudang-a" })).toBe(false);
+    expect(ok(QueryStockTransferWarehouseOptionSchema, { purpose: "source", source_warehouse: "gudang-a" })).toBe(false);
+    expect(ok(QueryStockTransferWarehouseOptionSchema, { source_warehouse: "gudang-a" })).toBe(false);
+  });
+
+  test("destination needs a source_warehouse", () => {
+    const parsed = QueryStockTransferWarehouseOptionSchema.safeParse({ purpose: "destination" });
+    expect(parsed.success).toBe(false);
+    expect(issuePaths(parsed)).toEqual(["source_warehouse"]);
+    expect(ok(QueryStockTransferWarehouseOptionSchema, { purpose: "destination", source_warehouse: "" })).toBe(false);
+    expect(QueryStockTransferWarehouseOptionSchema.parse({ purpose: "destination", source_warehouse: " gudang-a " }))
+      .toEqual({ purpose: "destination", source_warehouse: "gudang-a" });
+  });
+
+  test("refuses an unknown purpose", () => {
+    expect(ok(QueryStockTransferWarehouseOptionSchema, { purpose: "other" })).toBe(false);
+  });
+});
+
+describe("print data per kind", () => {
+  const base = { transfer: { ...transferResponse, items: [itemResponse] }, generated_at: NOW };
+
+  test("each kind has its own shape", () => {
+    expect(ok(ResponseStockTransferPrintDataSchema, { kind: "PACKING_LIST", ...base })).toBe(true);
+    expect(ok(ResponseStockTransferPrintDataSchema, { kind: "DELIVERY_NOTE", ...base })).toBe(true);
+    expect(ok(ResponseStockTransferPrintDataSchema, { kind: "DIFFERENCE_REPORT", ...base, resolutions: [] })).toBe(true);
+    expect(ok(ResponseStockTransferPrintDataSchema, { kind: "INVOICE", ...base })).toBe(false);
+  });
+
+  test("the bukti penerimaan holds its receipt; the other kinds hold none", () => {
+    const receipt = {
+      id: LINE_2, sequence: 1, status: "ACCEPTED", approval_required: false, checked_by: person, decided_by: null, decided_at: null,
+      reject_reason: null, posting_group_id: "bbbbbbbb-0000-4000-8000-000000000002", created_at: NOW, items: [{ line_id: LINE, qty: 30 }],
+    };
+    expect(ok(ResponseStockTransferPrintDataSchema, { kind: "RECEIPT_PROOF", ...base, receipt })).toBe(true);
+    expect(ok(ResponseStockTransferPrintDataSchema, { kind: "RECEIPT_PROOF", ...base })).toBe(false);
+  });
+
+  test("the lines are required in every print data", () => {
+    expect(ok(ResponseStockTransferPrintDataSchema, { kind: "PACKING_LIST", ...base, transfer: transferResponse })).toBe(false);
+  });
+});

@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
-import { scopedSlugWhere, type WarehouseScope } from "../warehouse.shared.js";
+import { NOT_SYSTEM_WAREHOUSE, scopedSlugWhere, type WarehouseScope } from "../warehouse.shared.js";
 import type { QueryWarehouseStockDTO, ResponseWarehouseStockDTO, WarehouseStockItemType } from "./stock.schema.js";
 import { formatPeriodMonth, likePattern, resolvePeriodMonth } from "./stock.utils.js";
 
@@ -67,7 +67,7 @@ export const read = async (
 ): Promise<ResponseWarehouseStockDTO> => {
     // BR4: a Warehouse outside the scope answers like a missing one. A trashed Warehouse has no stock view.
     const warehouse = await prisma.warehouse.findFirst({
-        where: { AND: [scopedSlugWhere(slug, scope), { deleted_at: null }] },
+        where: { AND: [scopedSlugWhere(slug, scope), { deleted_at: null }, NOT_SYSTEM_WAREHOUSE] },
         select: { id: true, slug: true, name: true, type: true },
     });
     if (!warehouse) throw new NotFoundError("Gudang tidak ditemukan");
