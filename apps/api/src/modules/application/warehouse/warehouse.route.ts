@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { requirePerm } from "../../../middleware/permission.js";
 import { validate } from "../../../lib/validator.js";
-import { RequestWarehouseSchema, QueryWarehouseSchema, ParamWarehouseSchema } from "./warehouse.schema.js";
+import { RequestWarehouseSchema, UpdateWarehouseSchema, QueryWarehouseSchema, ParamWarehouseSchema } from "./warehouse.schema.js";
 import {
     listHandler, detailHandler, createHandler, updateHandler,
     softDeleteHandler, restoreHandler, cleanHandler,
@@ -53,7 +53,7 @@ warehouseRoute.put("/:slug",
     requirePerm("warehouse:read"),
     requirePerm("warehouse:update"),
     validate("param", ParamWarehouseSchema),
-    validate("json", RequestWarehouseSchema.partial()),
+    validate("json", UpdateWarehouseSchema),
     updateHandler,
 );
 
