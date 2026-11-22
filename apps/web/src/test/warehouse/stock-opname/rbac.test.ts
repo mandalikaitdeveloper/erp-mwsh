@@ -11,11 +11,12 @@ function makeUser(permissions: string[]): AuthUser {
     return {
         id: "acc-1",
         email: "staff@erp.local",
-        name: "Staff",
+        status: "ACTIVE",
         role: "STAFF",
         is_system: false,
         permissions,
-    } as AuthUser;
+        profile: { first_name: "Staff", last_name: null, photo: null },
+    };
 }
 
 describe("stock opname RBAC gating (FQ04)", () => {

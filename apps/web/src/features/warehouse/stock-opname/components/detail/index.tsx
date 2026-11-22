@@ -16,7 +16,6 @@ import type {
     RequestCancelStockOpnameDTO,
     RequestReturnStockOpnameDTO,
     ResponseStockOpnameItemDTO,
-    StockOpnameCountRowDTO,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import {
     useActionStockOpname,
@@ -24,32 +23,21 @@ import {
     useStockOpnameItems,
     useStockOpnameItemTableState,
 } from "../../use.stock-opname";
-import { formatYearMonthLabel, parseCountInput } from "../../stock-opname.schema";
+import { formatYearMonthLabel } from "../../stock-opname.schema";
+import {
+    buildValidatedCountRows,
+    extractUncountedMessages,
+    mapCountRowServerErrors,
+} from "./count-helpers";
 import { StockOpnameDetailHeader } from "./header";
 import { StockOpnameDetailSummary } from "./summary-cards";
 import { StockOpnameItemTable } from "./item-table";
 import type { CountDraftMap } from "./item-columns";
-import { StockOpnameDetailDialogs } from "./dialogs";
+import { StockOpnameDetailDialogs, type StockOpnameDetailModal } from "./dialogs";
 import { StockOpnameDecisions } from "./decisions";
 
 interface Props {
     slug: string;
-}
-
-function extractUncountedMessages(error: ApiClientError): string[] {
-    const body = error.body;
-    if (typeof body !== "object" || body === null || !("details" in body) || !Array.isArray(body.details)) {
-        return [];
-    }
-    return body.details
-        .map((entry: unknown) => {
-            if (typeof entry === "string") return entry;
-            if (typeof entry === "object" && entry !== null && "message" in entry && typeof entry.message === "string") {
-                return entry.message;
-            }
-            return null;
-        })
-        .filter((item): item is string => item !== null);
 }
 
 export function StockOpnameDetail({ slug }: Props) {
@@ -60,20 +48,15 @@ export function StockOpnameDetail({ slug }: Props) {
     const { opname, isLoading, isError, refetch } = useStockOpname(undefined, slug);
     usePageTitle(opname ? `Stock Opname — ${opname.document_number}` : "Detail Stock Opname");
 
-    const [editOpen, setEditOpen] = useState(false);
-    const [startOpen, setStartOpen] = useState(false);
-    const [finishOpen, setFinishOpen] = useState(false);
-    const [postOpen, setPostOpen] = useState(false);
-    const [approveOpen, setApproveOpen] = useState(false);
-    const [returnOpen, setReturnOpen] = useState(false);
-    const [cancelOpen, setCancelOpen] = useState(false);
-    const [uploadOpen, setUploadOpen] = useState(false);
-
+    const [activeModal, setActiveModal] = useState<StockOpnameDetailModal>(null);
     const [drafts, setDrafts] = useState<CountDraftMap>({});
     const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
     const [uncountedAlert, setUncountedAlert] = useState<{ message: string; items: string[] } | null>(null);
 
-    const actions = useActionStockOpname({ postOpen, approveOpen });
+    const actions = useActionStockOpname({
+        postOpen: activeModal === "post",
+        approveOpen: activeModal === "approve",
+    });
     const itemState = useStockOpnameItemTableState(slug);
 
     const isStarted = opname !== undefined && opname.started_at !== null && opname.status !== "PLANNED";
@@ -143,23 +126,11 @@ export function StockOpnameDetail({ slug }: Props) {
     }, []);
 
     const handleSaveCounts = useCallback(async () => {
-        const entries = Object.entries(drafts);
-        if (entries.length === 0) return;
+        if (Object.keys(drafts).length === 0) return;
 
-        const nextErrors: Record<string, string> = {};
-        const validRows: StockOpnameCountRowDTO[] = [];
-
-        for (const [itemId, draft] of entries) {
-            const parsed = parseCountInput(draft.raw, draft.entity_type);
-            if (!parsed.ok) {
-                nextErrors[itemId] = parsed.message;
-                continue;
-            }
-            validRows.push({ item_id: itemId, entity_type: draft.entity_type, counted_qty: parsed.value });
-        }
-
-        if (Object.keys(nextErrors).length > 0) {
-            setRowErrors(nextErrors);
+        const { validRows, errors } = buildValidatedCountRows(drafts);
+        if (Object.keys(errors).length > 0) {
+            setRowErrors(errors);
             return;
         }
 
@@ -170,17 +141,8 @@ export function StockOpnameDetail({ slug }: Props) {
             setUncountedAlert(null);
             await itemsQuery.refetch();
         } catch (err: unknown) {
-            if (err instanceof ApiClientError && err.status === 422 && typeof err.body === "object" && err.body !== null && "details" in err.body && Array.isArray(err.body.details)) {
-                const mapped: Record<string, string> = {};
-                for (const issue of err.body.details) {
-                    if (typeof issue !== "object" || issue === null || !("path" in issue) || !("message" in issue) || typeof issue.message !== "string") continue;
-                    const path = Array.isArray(issue.path) ? issue.path.join(".") : String(issue.path);
-                    const idxMatch = /^items\.(\d+)/.exec(path);
-                    if (idxMatch) {
-                        const row = validRows[Number(idxMatch[1])];
-                        if (row) mapped[row.item_id] = issue.message;
-                    }
-                }
+            if (err instanceof ApiClientError) {
+                const mapped = mapCountRowServerErrors(err, validRows);
                 if (Object.keys(mapped).length > 0) {
                     setRowErrors(mapped);
                     return;
@@ -189,6 +151,18 @@ export function StockOpnameDetail({ slug }: Props) {
             handleActionError(err, "Gagal menyimpan hitungan");
         }
     }, [actions.saveCounts, drafts, handleActionError, itemsQuery, slug]);
+
+    const runAction = useCallback(
+        async (fn: () => Promise<unknown>, fallback: string) => {
+            try {
+                await fn();
+            } catch (err: unknown) {
+                handleActionError(err, fallback);
+                throw err;
+            }
+        },
+        [handleActionError],
+    );
 
     const handleDownloadTemplate = useCallback(async () => {
         if (!opname) return;
@@ -200,14 +174,10 @@ export function StockOpnameDetail({ slug }: Props) {
         }
     }, [actions.downloadTemplate, handleActionError, opname, slug]);
 
-    const handleStart = useCallback(async () => {
-        try {
-            await actions.start.mutateAsync(slug);
-        } catch (err: unknown) {
-            handleActionError(err, "Gagal memulai hitung");
-            throw err;
-        }
-    }, [actions.start, handleActionError, slug]);
+    const handleStart = useCallback(
+        () => runAction(() => actions.start.mutateAsync(slug), "Gagal memulai hitung"),
+        [actions.start, runAction, slug],
+    );
 
     const handleFinish = useCallback(async () => {
         setUncountedAlert(null);
@@ -224,53 +194,28 @@ export function StockOpnameDetail({ slug }: Props) {
         }
     }, [actions.finish, handleActionError, itemsQuery, slug]);
 
-    const handlePost = useCallback(async () => {
-        try {
-            await actions.post.mutateAsync({ slug });
-        } catch (err: unknown) {
-            handleActionError(err, "Gagal memposting stock opname");
-            throw err;
-        }
-    }, [actions.post, handleActionError, slug]);
+    const handlePost = useCallback(
+        () => runAction(() => actions.post.mutateAsync({ slug }), "Gagal memposting stock opname"),
+        [actions.post, runAction, slug],
+    );
 
-    const handleApprove = useCallback(async () => {
-        try {
-            await actions.approve.mutateAsync({ slug });
-        } catch (err: unknown) {
-            handleActionError(err, "Gagal menyetujui stock opname");
-            throw err;
-        }
-    }, [actions.approve, handleActionError, slug]);
+    const handleApprove = useCallback(
+        () => runAction(() => actions.approve.mutateAsync({ slug }), "Gagal menyetujui stock opname"),
+        [actions.approve, runAction, slug],
+    );
 
     const handleReturn = useCallback(
-        async (body: RequestReturnStockOpnameDTO) => {
-            try {
-                await actions.returnOpname.mutateAsync({ slug, body });
-            } catch (err: unknown) {
-                if (err instanceof ApiClientError && err.status === 409 && apiErrorCode(err) === "STOCK_OPNAME_STATUS_CONFLICT") {
-                    setError({ message: err.message });
-                    void refetch();
-                }
-                throw err;
-            }
-        },
-        [actions.returnOpname, refetch, setError, slug],
+        (body: RequestReturnStockOpnameDTO) =>
+            runAction(() => actions.returnOpname.mutateAsync({ slug, body }), "Gagal mengembalikan stock opname"),
+        [actions.returnOpname, runAction, slug],
     );
 
     const handleCancel = useCallback(
         async (body: RequestCancelStockOpnameDTO) => {
-            try {
-                await actions.cancel.mutateAsync({ slug, body });
-                setDrafts({});
-            } catch (err: unknown) {
-                if (err instanceof ApiClientError && err.status === 409 && apiErrorCode(err) === "STOCK_OPNAME_STATUS_CONFLICT") {
-                    setError({ message: err.message });
-                    void refetch();
-                }
-                throw err;
-            }
+            await runAction(() => actions.cancel.mutateAsync({ slug, body }), "Gagal membatalkan stock opname");
+            setDrafts({});
         },
-        [actions.cancel, refetch, setError, slug],
+        [actions.cancel, runAction, slug],
     );
 
     if (isLoading) {
@@ -357,13 +302,13 @@ export function StockOpnameDetail({ slug }: Props) {
                 canApproveOrReturn={canApproveOrReturn}
                 unsavedCount={unsavedCount}
                 pendingAction={pendingAction}
-                onEditPlan={() => setEditOpen(true)}
-                onStartClick={() => setStartOpen(true)}
-                onFinishClick={() => setFinishOpen(true)}
-                onPostClick={() => setPostOpen(true)}
-                onApproveClick={() => setApproveOpen(true)}
-                onReturnClick={() => setReturnOpen(true)}
-                onCancelClick={() => setCancelOpen(true)}
+                onEditPlan={() => setActiveModal("edit")}
+                onStartClick={() => setActiveModal("start")}
+                onFinishClick={() => setActiveModal("finish")}
+                onPostClick={() => setActiveModal("post")}
+                onApproveClick={() => setActiveModal("approve")}
+                onReturnClick={() => setActiveModal("return")}
+                onCancelClick={() => setActiveModal("cancel")}
             />
 
             <StockOpnameDetailSummary
@@ -407,7 +352,7 @@ export function StockOpnameDetail({ slug }: Props) {
                     isSavingCounts={actions.saveCounts.isPending}
                     onDownloadTemplate={() => void handleDownloadTemplate()}
                     isDownloadingTemplate={actions.downloadTemplate.isPending}
-                    onOpenUpload={() => setUploadOpen(true)}
+                    onOpenUpload={() => setActiveModal("upload")}
                 />
             )}
 
@@ -418,22 +363,8 @@ export function StockOpnameDetail({ slug }: Props) {
                 opname={opname}
                 diffItemCount={diffItemCount}
                 countMonthLabel={countMonthLabel}
-                editOpen={editOpen}
-                onEditOpenChange={setEditOpen}
-                startOpen={startOpen}
-                onStartOpenChange={setStartOpen}
-                finishOpen={finishOpen}
-                onFinishOpenChange={setFinishOpen}
-                postOpen={postOpen}
-                onPostOpenChange={setPostOpen}
-                approveOpen={approveOpen}
-                onApproveOpenChange={setApproveOpen}
-                returnOpen={returnOpen}
-                onReturnOpenChange={setReturnOpen}
-                cancelOpen={cancelOpen}
-                onCancelOpenChange={setCancelOpen}
-                uploadOpen={uploadOpen}
-                onUploadOpenChange={setUploadOpen}
+                activeModal={activeModal}
+                onActiveModalChange={setActiveModal}
                 isStartPending={actions.start.isPending}
                 isFinishPending={actions.finish.isPending}
                 isPostPending={actions.post.isPending}

@@ -190,14 +190,16 @@ const BLIND_ITEM: ResponseStockOpnameItemDTO = {
 
 function renderDetail(userId: string) {
     const store = createStore();
-    store.set(currentUserAtom, {
+    const authUser: AuthUser = {
         id: userId,
         email: `${userId}@erp.local`,
-        name: userId,
+        status: "ACTIVE",
         role: "STAFF",
         is_system: false,
         permissions: [...perms.held],
-    } as AuthUser);
+        profile: { first_name: userId, last_name: null, photo: null },
+    };
+    store.set(currentUserAtom, authUser);
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return render(
         <JotaiProvider store={store}>

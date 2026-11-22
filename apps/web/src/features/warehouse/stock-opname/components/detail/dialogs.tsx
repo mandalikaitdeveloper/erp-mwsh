@@ -17,27 +17,24 @@ import { StockOpnamePlanDialog } from "../plan-dialog";
 import { StockOpnameUploadDialog } from "./upload-dialog";
 import { StockOpnameCancelDialog, StockOpnameReturnDialog } from "./note-dialog";
 
+export type StockOpnameDetailModal =
+    | "edit"
+    | "start"
+    | "finish"
+    | "post"
+    | "approve"
+    | "return"
+    | "cancel"
+    | "upload"
+    | null;
+
 interface Props {
     slug: string;
     opname: ResponseStockOpnameDTO;
     diffItemCount: number;
     countMonthLabel: string;
-    editOpen: boolean;
-    onEditOpenChange: (open: boolean) => void;
-    startOpen: boolean;
-    onStartOpenChange: (open: boolean) => void;
-    finishOpen: boolean;
-    onFinishOpenChange: (open: boolean) => void;
-    postOpen: boolean;
-    onPostOpenChange: (open: boolean) => void;
-    approveOpen: boolean;
-    onApproveOpenChange: (open: boolean) => void;
-    returnOpen: boolean;
-    onReturnOpenChange: (open: boolean) => void;
-    cancelOpen: boolean;
-    onCancelOpenChange: (open: boolean) => void;
-    uploadOpen: boolean;
-    onUploadOpenChange: (open: boolean) => void;
+    activeModal: StockOpnameDetailModal;
+    onActiveModalChange: (modal: StockOpnameDetailModal) => void;
     isStartPending: boolean;
     isFinishPending: boolean;
     isPostPending: boolean;
@@ -61,22 +58,8 @@ export function StockOpnameDetailDialogs({
     opname,
     diffItemCount,
     countMonthLabel,
-    editOpen,
-    onEditOpenChange,
-    startOpen,
-    onStartOpenChange,
-    finishOpen,
-    onFinishOpenChange,
-    postOpen,
-    onPostOpenChange,
-    approveOpen,
-    onApproveOpenChange,
-    returnOpen,
-    onReturnOpenChange,
-    cancelOpen,
-    onCancelOpenChange,
-    uploadOpen,
-    onUploadOpenChange,
+    activeModal,
+    onActiveModalChange,
     isStartPending,
     isFinishPending,
     isPostPending,
@@ -94,13 +77,16 @@ export function StockOpnameDetailDialogs({
     onBlockerReset,
     onBlockerProceed,
 }: Props) {
+    const toggle = (name: Exclude<StockOpnameDetailModal, null>) => (open: boolean) =>
+        onActiveModalChange(open ? name : null);
+
     return (
         <>
-            <StockOpnamePlanDialog open={editOpen} onOpenChange={onEditOpenChange} opname={opname} />
+            <StockOpnamePlanDialog open={activeModal === "edit"} onOpenChange={toggle("edit")} opname={opname} />
 
             <ConfirmDialog
-                open={startOpen}
-                onOpenChange={onStartOpenChange}
+                open={activeModal === "start"}
+                onOpenChange={toggle("start")}
                 title={`Mulai hitung ${opname.document_number}?`}
                 description={`Mulai hitung ${opname.document_number}? Stok Gudang ${opname.warehouse.name} dibekukan sampai SO diposting atau dibatalkan.`}
                 confirmLabel="Mulai hitung"
@@ -109,8 +95,8 @@ export function StockOpnameDetailDialogs({
             />
 
             <ConfirmDialog
-                open={finishOpen}
-                onOpenChange={onFinishOpenChange}
+                open={activeModal === "finish"}
+                onOpenChange={toggle("finish")}
                 title={`Selesai hitung ${opname.document_number}?`}
                 description={`Selesai hitung ${opname.document_number}? Saldo sistem dan selisih akan tampil.`}
                 confirmLabel="Selesai hitung"
@@ -119,8 +105,8 @@ export function StockOpnameDetailDialogs({
             />
 
             <ConfirmDialog
-                open={postOpen}
-                onOpenChange={onPostOpenChange}
+                open={activeModal === "post"}
+                onOpenChange={toggle("post")}
                 title={`Posting ${opname.document_number}?`}
                 description={`Posting ${opname.document_number}? Selisih ${diffItemCount} item masuk ke stok ${countMonthLabel}.`}
                 confirmLabel="Posting"
@@ -129,8 +115,8 @@ export function StockOpnameDetailDialogs({
             />
 
             <ConfirmDialog
-                open={approveOpen}
-                onOpenChange={onApproveOpenChange}
+                open={activeModal === "approve"}
+                onOpenChange={toggle("approve")}
                 title={`Approve dan posting ${opname.document_number}?`}
                 description={`Approve dan posting ${opname.document_number}? ${opname.summary.outside_count ?? 0} item di luar toleransi.`}
                 confirmLabel="Approve"
@@ -139,16 +125,16 @@ export function StockOpnameDetailDialogs({
             />
 
             <StockOpnameReturnDialog
-                open={returnOpen}
-                onOpenChange={onReturnOpenChange}
+                open={activeModal === "return"}
+                onOpenChange={toggle("return")}
                 documentNumber={opname.document_number}
                 isPending={isReturnPending}
                 onSubmitNote={onReturn}
             />
 
             <StockOpnameCancelDialog
-                open={cancelOpen}
-                onOpenChange={onCancelOpenChange}
+                open={activeModal === "cancel"}
+                onOpenChange={toggle("cancel")}
                 documentNumber={opname.document_number}
                 isPending={isCancelPending}
                 onSubmitReason={onCancel}
@@ -156,8 +142,8 @@ export function StockOpnameDetailDialogs({
 
             <StockOpnameUploadDialog
                 slug={slug}
-                open={uploadOpen}
-                onOpenChange={onUploadOpenChange}
+                open={activeModal === "upload"}
+                onOpenChange={toggle("upload")}
                 onApplied={onUploadApplied}
             />
 
