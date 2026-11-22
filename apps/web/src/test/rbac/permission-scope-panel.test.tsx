@@ -67,6 +67,43 @@ test("a custom selection shows Kustom and a key the actor cannot delegate shows 
     expect(screen.getByText("Tidak bisa didelegasikan")).toBeDefined();
 });
 
+test("transfer actions stay clearable while new selection controls wait for Warehouse access", () => {
+    const items = [
+        { key: "warehouse:transfer:read", description: "Lihat transfer", module: "warehouse" },
+        { key: "warehouse:transfer:write", description: "Buat dan ubah draft", module: "warehouse" },
+    ];
+    const onToggle = vi.fn();
+    const onToggleScope = vi.fn();
+    const { rerender } = render(<PermissionScopePanel
+        scopes={getPermissionScopes(items)}
+        selected={new Set(["warehouse:transfer:read"])}
+        onToggle={onToggle}
+        onToggleScope={onToggleScope}
+        onScopeLevel={vi.fn()}
+        delegable={() => true}
+        blockNewSelection
+    />);
+
+    expect(screen.getByRole("checkbox", { name: /Lihat transfer/ }).hasAttribute("disabled")).toBe(false);
+    expect(screen.getByRole("checkbox", { name: /Buat dan ubah draft/ }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "Pilih sisanya" }).hasAttribute("disabled")).toBe(true);
+    const level = screen.getByRole("radiogroup", { name: "Level akses Gudang — Transfer Stok" });
+    expect(within(level).getByRole("radio", { name: "Tidak ada" }).hasAttribute("disabled")).toBe(false);
+    expect(within(level).getByRole("radio", { name: "Lihat" }).hasAttribute("disabled")).toBe(true);
+    rerender(<PermissionScopePanel
+        scopes={getPermissionScopes(items)}
+        selected={new Set(items.map((item) => item.key))}
+        onToggle={onToggle}
+        onToggleScope={onToggleScope}
+        onScopeLevel={vi.fn()}
+        delegable={() => true}
+        blockNewSelection
+    />);
+    expect(screen.getByRole("button", { name: "Batalkan pilihan" }).hasAttribute("disabled")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Batalkan pilihan" }));
+    expect(onToggleScope).toHaveBeenCalledWith(["warehouse:transfer:read", "warehouse:transfer:write"]);
+});
+
 // API-shaped fixtures of a satellite app (GET /rbac/permissions, docs/modules/rbac/api.md); none reads sso: or drp: from the static registry.
 const app = { code: "ecommerce", name: "E-commerce" };
 const appItems = [

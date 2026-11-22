@@ -169,6 +169,19 @@ describe("PermissionsDialog", () => {
         expect(divisionCheckbox.hasAttribute("disabled")).toBe(false);
     });
 
+    test("Buka Akses Gudang switches from transfer actions to the Gudang panel", async () => {
+        catalog = [
+            ...baseCatalog,
+            { key: "warehouse:read", description: "Lihat data gudang", module: "warehouse" },
+            { key: "warehouse:transfer:read", description: "Lihat transfer", module: "warehouse" },
+        ];
+        renderDialog();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Buka Akses Gudang" }));
+
+        expect(await screen.findByRole("region", { name: "Gudang" })).toBeDefined();
+    });
+
     test("requires explicit confirmation only when removing own role-manage permission", async () => {
         renderDialog();
         const manageCheckbox = await screen.findByRole("checkbox", { name: /Kelola jabatan/i });
