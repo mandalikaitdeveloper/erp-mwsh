@@ -11,15 +11,15 @@ import { ApiClientError } from "@/lib/api";
 const requestSend = vi.fn();
 const prepare = vi.fn();
 const navigate = vi.fn();
-const state = vi.hoisted(() => ({ preparePending: false, requestPending: false, rejected: false }));
+const state = vi.hoisted(() => ({ preparePending: false, requestPending: false, rejected: false, approvedAfterReject: false, status: "PACKING_LIST" }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
 vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
-  useTransferDetail: () => ({ data: { slug: "trf-a", document_number: "TRF-001", version: 4, entity_type: "FG", status: "PACKING_LIST", source_warehouse: { name: "Gudang A" }, destination_warehouse: { name: "Gudang B" }, items: [{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang A" }, stock_condition: "GOOD", requested_qty: 5, prepared_qty: 3 }], timeline: state.rejected ? [{ action: "SEND_APPROVAL_REJECTED", reason: "Jumlah perlu diperbaiki", actor: { name: "Supervisor" }, created_at: "2026-01-01T00:00:00Z" }] : [] } }),
+  useTransferDetail: () => ({ data: { slug: "trf-a", document_number: "TRF-001", version: 4, entity_type: "FG", status: state.status, source_warehouse: { name: "Gudang A" }, destination_warehouse: { name: "Gudang B" }, items: [{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang A" }, stock_condition: "GOOD", requested_qty: 5, prepared_qty: 3 }], timeline: state.rejected ? [{ action: "REJECT_SEND", reason: "Jumlah perlu diperbaiki", actor: { name: "Supervisor" }, created_at: "2026-01-01T00:00:00Z" }, ...(state.approvedAfterReject ? [{ action: "APPROVE_SEND", reason: null, actor: { name: "Manager" }, created_at: "2026-01-02T00:00:00Z" }] : [])] : [] } }),
   useActionTransferPrepare: () => ({ mutateAsync: prepare, isPending: state.preparePending }),
   useActionTransferRequestSend: () => ({ mutateAsync: requestSend, isPending: state.requestPending }),
 }));
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); state.preparePending = false; state.requestPending = false; state.rejected = false; });
+afterEach(() => { cleanup(); vi.clearAllMocks(); state.preparePending = false; state.requestPending = false; state.rejected = false; state.approvedAfterReject = false; state.status = "PACKING_LIST"; });
 
 function renderPrepare(allowed: boolean) {
   const store = createStore();
@@ -47,11 +47,27 @@ describe("TransferPrepare", () => {
   it("saves preparation quantities and shows rejected reason alert", async () => {
     prepare.mockResolvedValue({ slug: "trf-a" });
     state.rejected = true;
+    state.status = "PREPARED";
     renderPrepare(true);
     expect(screen.getByText(/Persetujuan ditolak: Jumlah perlu diperbaiki/)).toBeDefined();
+    expect(screen.getByText(/Supervisor/)).toBeDefined();
     fireEvent.change(screen.getByRole("spinbutton", { name: "Jumlah disiapkan Barang A" }), { target: { value: "4" } });
     fireEvent.click(screen.getByRole("button", { name: "Simpan Persiapan" }));
     await waitFor(() => expect(prepare).toHaveBeenCalledWith({ expected_version: 4, items: [{ line_id: "00000000-0000-4000-8000-000000000001", prepared_qty: 4 }] }));
+  });
+
+  it("hides stale rejection when a later approval exists", () => {
+    state.rejected = true;
+    state.approvedAfterReject = true;
+    state.status = "PREPARED";
+    renderPrepare(true);
+    expect(screen.queryByText(/Persetujuan ditolak/)).toBeNull();
+  });
+
+  it("hides rejection alert when no rejection exists", () => {
+    state.status = "PREPARED";
+    renderPrepare(true);
+    expect(screen.queryByText(/Persetujuan ditolak/)).toBeNull();
   });
 
   it("maps server field errors and prevents zero and over-request quantities", async () => {

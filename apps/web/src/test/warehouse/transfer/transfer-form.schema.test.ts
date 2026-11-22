@@ -25,11 +25,18 @@ describe("TransferFormSchema", () => {
   });
 
   it("rejects more than 100 lines, invalid stock condition, and out-of-range quantities", () => {
-    expect(TransferFormSchema.safeParse({ ...valid, items: Array.from({ length: 101 }, (_, index) => ({ ...valid.items[0], item_slug: `item-${index}` })) }).success).toBe(false);
+    const emptyItems = TransferFormSchema.safeParse({ ...valid, items: [] });
+    expect(emptyItems.success).toBe(false);
+    if (!emptyItems.success) expect(emptyItems.error.issues).toContainEqual(expect.objectContaining({ path: ["items"], message: "Minimal 1 baris" }));
+    const tooMany = TransferFormSchema.safeParse({ ...valid, items: Array.from({ length: 101 }, (_, index) => ({ ...valid.items[0], item_slug: `item-${index}` })) });
+    expect(tooMany.success).toBe(false);
+    if (!tooMany.success) expect(tooMany.error.issues).toContainEqual(expect.objectContaining({ path: ["items"], message: "Maksimal 100 baris" }));
     const invalidCondition = TransferFormSchema.safeParse({ ...valid, items: [{ ...valid.items[0], stock_condition: "HOLD" }] });
     expect(invalidCondition.success).toBe(false);
     if (!invalidCondition.success) expect(invalidCondition.error.issues).toContainEqual(expect.objectContaining({ path: ["items", 0, "stock_condition"], message: "Kondisi stok transfer harus GOOD atau REJECT" }));
-    expect(TransferFormSchema.safeParse({ ...valid, items: [{ ...valid.items[0], qty: 0 }] }).success).toBe(false);
+    const zero = TransferFormSchema.safeParse({ ...valid, items: [{ ...valid.items[0], qty: 0 }] });
+    expect(zero.success).toBe(false);
+    if (!zero.success) expect(zero.error.issues).toContainEqual(expect.objectContaining({ path: ["items", 0, "qty"], message: "Too small: expected number to be >=0.01" }));
   });
 
   it("accepts fractional reject RM quantities and rejects empty required slugs", () => {
@@ -44,6 +51,6 @@ describe("TransferFormSchema", () => {
     expect(maximum.success).toBe(true);
     const tooLong = TransferFormSchema.safeParse({ ...valid, notes: "n".repeat(2001) });
     expect(tooLong.success).toBe(false);
-    if (!tooLong.success) expect(tooLong.error.issues).toContainEqual(expect.objectContaining({ path: ["notes"], message: expect.any(String) }));
+    if (!tooLong.success) expect(tooLong.error.issues).toContainEqual(expect.objectContaining({ path: ["notes"], message: "Catatan maksimal 2.000 karakter" }));
   });
 });

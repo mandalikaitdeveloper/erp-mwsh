@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider } from "jotai";
 import { createStore } from "jotai";
@@ -8,12 +8,13 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import { PERMISSIONS } from "@/shared/permissions";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TransferDetail } from "@/features/warehouse/transfer/components/transfer-detail";
+import { ApiClientError } from "@/lib/api";
 
-const state = vi.hoisted(() => ({ status: "DRAFT" as string, receiptStatus: "ACCEPTED" as string, hasDifference: false, permissions: new Set<string>() }));
+const state = vi.hoisted(() => ({ status: "DRAFT" as string, receiptStatus: "ACCEPTED" as string, resolutionKind: "LOSS" as "LOSS" | "RETURN", hasDifference: false, coveredDifference: false, submitted: false, permissions: new Set<string>() }));
 const mutation = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-router", async (importOriginal) => ({ ...(await importOriginal<typeof import("@tanstack/react-router")>()), useNavigate: () => vi.fn(), Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a> }));
 vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
-  useTransferDetail: () => ({ data: { slug: "trf-001", document_number: "TRF-001", entity_type: "FG", status: state.status, version: 1, source_warehouse: { slug: "gudang-a", name: "Gudang A" }, destination_warehouse: { slug: "gudang-b", name: "Gudang B" }, notes: null, send_approval_required: null, sent_by: null, sent_at: null, send_posting_group_id: null, cancel_reason: null, cancelled_by: null, cancelled_at: null, created_by: "admin", created_at: new Date("2026-01-01"), updated_at: new Date("2026-01-01"), summary: { line_count: 0, total_requested: 0, total_prepared: 0, total_sent: 0, total_open: 0 }, items: state.hasDifference ? [{ id: "line-001", item: { slug: "item-a", code: "A-1", name: "Barang A" }, stock_condition: "GOOD", requested_qty: 5, prepared_qty: 5, pending_qty: 0, sent_qty: 5, received_qty: 3, returned_qty: 0, lost_qty: 0, free_qty: 2 }] : [], receipts: [{ id: "receipt-001", sequence: 1, status: state.receiptStatus, approval_required: true, checked_by: { id: "user-1", email: "a@example.test", name: "Petugas" }, decided_by: null, decided_at: null, reject_reason: null, posting_group_id: null, created_at: new Date("2026-01-02"), items: [] }], resolutions: state.hasDifference ? [{ id: "resolution-001", line_id: "line-001", kind: "LOSS", qty: 2, reason: "Rusak", status: "PENDING", created_at: new Date("2026-01-03") }] : [], timeline: [] } }),
+  useTransferDetail: () => ({ data: { slug: "trf-001", document_number: "TRF-001", entity_type: "FG", status: state.status, version: 1, source_warehouse: { slug: "gudang-a", name: "Gudang A" }, destination_warehouse: { slug: "gudang-b", name: "Gudang B" }, notes: null, send_approval_required: null, sent_by: null, sent_at: null, send_posting_group_id: null, cancel_reason: null, cancelled_by: null, cancelled_at: null, created_by: "admin", created_at: new Date("2026-01-01"), updated_at: new Date("2026-01-01"), summary: { line_count: 1, total_requested: 5, total_prepared: 5, total_sent: 5, total_open: state.hasDifference || state.coveredDifference ? 2 : 0 }, items: state.hasDifference || state.coveredDifference ? [{ id: "line-001", item: { slug: "item-a", code: "A-1", name: "Barang A" }, stock_condition: "GOOD", requested_qty: 5, prepared_qty: 5, pending_qty: state.coveredDifference ? 2 : 0, sent_qty: 5, received_qty: 3, returned_qty: 0, lost_qty: 0, free_qty: state.coveredDifference ? 0 : 2 }] : [], receipts: [{ id: "receipt-001", sequence: 1, status: state.receiptStatus, approval_required: true, checked_by: { id: "user-1", email: "a@example.test", name: "Petugas" }, decided_by: null, decided_at: null, reject_reason: null, posting_group_id: null, created_at: new Date("2026-01-02"), items: [] }], resolutions: state.hasDifference ? [{ id: "resolution-001", line_id: "line-001", kind: state.resolutionKind, qty: 2, reason: "Rusak", status: "PENDING", created_at: new Date("2026-01-03") }] : [], timeline: state.submitted ? [{ action: "SUBMIT", actor: { name: "Staff" }, created_at: new Date("2026-01-02") }] : [] } }),
   useActionTransferSubmit: () => ({ mutateAsync: mutation, isPending: false }), useActionTransferRequestSend: () => ({ mutateAsync: mutation, isPending: false }), useActionTransferApproveSend: () => ({ mutateAsync: mutation, isPending: false }), useActionTransferRejectSend: () => ({ mutateAsync: mutation, isPending: false }), useActionTransferSend: () => ({ mutateAsync: mutation, isPending: false }), useActionTransferCancel: () => ({ mutateAsync: mutation, isPending: false }),
   useActionTransferResolveDifference: () => ({ mutateAsync: mutation, isPending: false }), useActionTransferApproveReceipt: () => ({ mutateAsync: mutation, isPending: false }), useActionTransferRejectReceipt: () => ({ mutateAsync: mutation, isPending: false }), useActionTransferApproveLoss: () => ({ mutateAsync: mutation, isPending: false }), useActionTransferRejectLoss: () => ({ mutateAsync: mutation, isPending: false }), useActionTransferConfirmReturn: () => ({ mutateAsync: mutation, isPending: false }), useActionTransferCancelResolution: () => ({ mutateAsync: mutation, isPending: false }),
 }));
@@ -26,7 +27,7 @@ function renderPage() {
   return render(<TransferDetail slug="trf-001" />, { wrapper: Wrapper });
 }
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
-beforeEach(() => { state.status = "DRAFT"; state.receiptStatus = "ACCEPTED"; state.hasDifference = false; state.permissions.clear(); });
+beforeEach(() => { state.status = "DRAFT"; state.receiptStatus = "ACCEPTED"; state.resolutionKind = "LOSS"; state.hasDifference = false; state.coveredDifference = false; state.submitted = false; state.permissions.clear(); });
 
 describe("TransferDetail", () => {
   it.each([
@@ -79,6 +80,43 @@ describe("TransferDetail", () => {
     expect(screen.queryByRole("button", { name: "Kirim" })).toBeNull();
   });
 
+  it("confirms send and cancellation with document and quantity in the question", () => {
+    state.status = "READY_TO_SEND";
+    state.permissions.add(PERMISSIONS.warehouse.transferSend);
+    const { unmount } = renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Kirim" }));
+    expect(screen.getByRole("heading", { name: "Kirim TRF-001 (5 barang)?" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Kirim" })).toBeDefined();
+    unmount();
+
+    state.status = "DRAFT";
+    state.permissions.clear();
+    state.permissions.add(PERMISSIONS.warehouse.transferWrite);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Batalkan" }));
+    expect(screen.getByRole("heading", { name: "Batalkan Transfer Stok TRF-001?" })).toBeDefined();
+    expect(screen.getByText("TRF-001 · 5 barang")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Batalkan Transfer Stok" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Kembali" })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Batalkan Transfer Stok" }));
+    expect(screen.getByRole("textbox", { name: "Alasan*" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Kembali" })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
+  });
+
+  it("closes send confirmation and lists insufficient stock lines on detail page", async () => {
+    state.status = "READY_TO_SEND";
+    state.permissions.add(PERMISSIONS.warehouse.transferSend);
+    mutation.mockRejectedValueOnce(new ApiClientError(400, "Stok tidak mencukupi", { code: "STOCK_INSUFFICIENT", details: [{ item_name: "Barang A", available_qty: 30, required_qty: 35 }] }));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Kirim" }));
+    const confirmButtons = screen.getAllByRole("button", { name: "Kirim" });
+    fireEvent.click(confirmButtons[confirmButtons.length - 1]!);
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Stok tidak mencukupi"));
+    expect(screen.getByRole("alert").textContent).toContain("Barang A: tersedia 30, perlu 35");
+    expect(screen.queryByRole("heading", { name: "Kirim TRF-001 (5 barang)?" })).toBeNull();
+  });
+
   it("hides status action when user lacks its permission", () => {
     state.status = "READY_TO_SEND";
     renderPage();
@@ -110,13 +148,12 @@ describe("TransferDetail", () => {
   it("shows print menu items only after their transfer step", async () => {
     state.permissions.add(PERMISSIONS.warehouse.transferRead);
     state.status = "DRAFT";
+    state.receiptStatus = "PENDING_APPROVAL";
     const draft = renderPage();
-    fireEvent.pointerDown(screen.getByRole("button", { name: "Cetak" }), { button: 0, pointerType: "mouse" });
-    expect(screen.queryByRole("menuitem", { name: "Packing List" })).toBeNull();
-    expect(screen.queryByRole("menuitem", { name: "Surat Jalan Transfer" })).toBeNull();
-    expect(screen.queryByRole("menuitem", { name: "Berita Acara Selisih" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cetak" })).toBeNull();
     draft.unmount();
 
+    state.receiptStatus = "ACCEPTED";
     state.status = "PACKING_LIST";
     renderPage();
     fireEvent.pointerDown(screen.getByRole("button", { name: "Cetak" }), { button: 0, pointerType: "mouse" });
@@ -129,13 +166,29 @@ describe("TransferDetail", () => {
     expect(await screen.findByRole("menuitem", { name: "Surat Jalan Transfer" })).toBeDefined();
     expect(screen.queryByRole("menuitem", { name: "Berita Acara Selisih" })).toBeNull();
     cleanup();
+    state.coveredDifference = true;
+    state.receiptStatus = "PENDING_APPROVAL";
+    renderPage();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Cetak" }), { button: 0, pointerType: "mouse" });
+    expect(await screen.findByRole("menuitem", { name: "Berita Acara Selisih" })).toBeDefined();
+    cleanup();
+    state.coveredDifference = false;
+    state.receiptStatus = "ACCEPTED";
     state.hasDifference = true;
     renderPage();
     fireEvent.pointerDown(screen.getByRole("button", { name: "Cetak" }), { button: 0, pointerType: "mouse" });
     expect(await screen.findByRole("menuitem", { name: "Berita Acara Selisih" })).toBeDefined();
+    cleanup();
+    state.hasDifference = false; state.status = "CANCELLED"; state.submitted = true;
+    renderPage();
+    expect(screen.getByText("Transfer diajukan")).toBeDefined();
+    expect(screen.queryByText("SUBMIT")).toBeNull();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Cetak" }), { button: 0, pointerType: "mouse" });
+    expect(await screen.findByRole("menuitem", { name: "Packing List" })).toBeDefined();
   });
 
-  it("gates receipt and difference row actions by their permission keys", () => {
+  it("tests row-action permission keys one at a time and hides terminal actions", () => {
+    state.status = "IN_TRANSIT";
     state.receiptStatus = "PENDING_APPROVAL";
     state.hasDifference = true;
     renderPage();
@@ -143,20 +196,57 @@ describe("TransferDetail", () => {
     expect(screen.queryByRole("button", { name: "Selesaikan Selisih" })).toBeNull();
     cleanup();
     state.permissions.add(PERMISSIONS.warehouse.transferApproveReceive);
-    state.permissions.add(PERMISSIONS.warehouse.transferApproveLoss);
-    state.permissions.add(PERMISSIONS.warehouse.transferReceive);
-    state.permissions.add(PERMISSIONS.warehouse.transferSend);
     renderPage();
-    expect(screen.getAllByRole("button", { name: "Setujui" })).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Setujui" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Tolak" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Selesaikan Selisih" })).toBeNull();
+    cleanup();
+    state.permissions.clear(); state.permissions.add(PERMISSIONS.warehouse.transferReceive);
+    renderPage();
     expect(screen.getByRole("button", { name: "Selesaikan Selisih" })).toBeDefined();
-    expect(screen.getAllByRole("button", { name: "Tolak" })).toHaveLength(2);
-    expect(screen.queryByRole("button", { name: "Konfirmasi Kembali" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Batalkan" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Setujui" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Batalkan" }));
+    expect(screen.getByRole("heading", { name: "Batalkan Penyelesaian TRF-001 (2 unit)?" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Batalkan Penyelesaian" })).toBeDefined();
+    cleanup();
+    state.permissions.clear(); state.permissions.add(PERMISSIONS.warehouse.transferApproveLoss);
+    renderPage();
+    expect(screen.getByRole("button", { name: "Setujui" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Tolak" })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Setujui" }));
+    expect(screen.getByRole("heading", { name: "Setujui Kehilangan TRF-001 (2 unit)?" })).toBeDefined();
+    cleanup();
+    state.resolutionKind = "RETURN"; state.permissions.clear(); state.permissions.add(PERMISSIONS.warehouse.transferSend);
+    renderPage();
+    expect(screen.getByRole("button", { name: "Konfirmasi Kembali" })).toBeDefined();
+    cleanup();
+    state.permissions = new Set(Object.values(PERMISSIONS.warehouse));
+    for (const status of ["COMPLETED", "CANCELLED"] as const) {
+      state.status = status;
+      renderPage();
+      expect(screen.queryByRole("button", { name: "Setujui" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Tolak" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Batalkan" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Konfirmasi Kembali" })).toBeNull();
+      cleanup();
+    }
   });
 
   it("hides print menu without transfer read permission", () => {
     state.status = "COMPLETED";
     renderPage();
     expect(screen.queryByRole("button", { name: "Cetak" })).toBeNull();
+  });
+
+  it("shows full open difference including quantity pending approval", () => {
+    state.status = "IN_TRANSIT";
+    state.coveredDifference = true;
+    renderPage();
+    const row = screen.getByRole("row", { name: /Barang A/ });
+    const cells = within(row).getAllByRole("cell");
+    expect(cells.at(-1)?.textContent).toBe("2");
+    expect(within(row).queryByRole("button", { name: "Selesaikan Selisih" })).toBeNull();
   });
 
   it("gates Ajukan Persetujuan by prepare permission", () => {

@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
@@ -144,5 +144,19 @@ describe("WarehouseDetail", () => {
         expect(transferList).toHaveBeenCalledTimes(2);
         expect(transferList).toHaveBeenCalledWith({ source_warehouse: BASE_WAREHOUSE.slug, page: 1, take: 10, sortBy: "created_at", sortOrder: "desc" });
         expect(transferList).toHaveBeenCalledWith({ destination_warehouse: BASE_WAREHOUSE.slug, page: 1, take: 10, sortBy: "created_at", sortOrder: "desc" });
+    });
+
+    it("renders outgoing transfer row and empty incoming tab", async () => {
+        transferList.mockImplementation(async (query: { source_warehouse?: string }) => ({
+            items: query.source_warehouse ? [{ slug: "trf-001", document_number: "TRF-2026-001", entity_type: "FG", status: "IN_TRANSIT", created_at: new Date("2026-01-02"), destination_warehouse: { name: "Gudang Tujuan" } }] : [],
+            total: query.source_warehouse ? 1 : 0,
+            page: 1, take: 10, query: {}, group_counts: { draft: 0, preparing: 0, pending_approval: 0, ready_to_send: 0, in_transit: 0, completed: 0, cancelled: 0 },
+        }));
+        renderDetail(BASE_WAREHOUSE);
+        expect(await screen.findByRole("link", { name: "TRF-2026-001" })).toBeDefined();
+        expect(screen.getByText("Gudang Tujuan")).toBeDefined();
+        expect(screen.getByText("Dalam Perjalanan")).toBeDefined();
+        fireEvent.click(screen.getByRole("tab", { name: /Masuk/ }));
+        expect(await screen.findByText("Belum ada transfer masuk ke gudang ini.")).toBeDefined();
     });
 });

@@ -15,24 +15,17 @@ import { warehouseTransferKeys } from "@/features/warehouse/transfer/transfer.qu
 type RouteTestOptions = {
   beforeLoad?: (input: never) => unknown;
   validateSearch?: (search: Record<string, unknown>) => unknown;
+  loaderDeps?: (input: { search: unknown }) => unknown;
   loader?: (input: never) => Promise<unknown> | unknown;
   component?: unknown;
 };
 
 describe("warehouse transfer routes", () => {
-  it("denies a user without a route permission and admits a permitted user", () => {
-    const store = createStore();
-    store.set(currentUserAtom, { id: "u1", email: "staff@example.test", status: "ACTIVE", role: "staff", permissions: [], profile: { first_name: "Staff", last_name: null, photo: null } });
-    const context = { store };
-    const listOptions = listRoute.options as unknown as RouteTestOptions;
-    expect(() => listOptions.beforeLoad?.({ context } as never)).toThrow();
-    store.set(currentUserAtom, { id: "u1", email: "staff@example.test", status: "ACTIVE", role: "staff", permissions: [PERMISSIONS.warehouse.transferRead], profile: { first_name: "Staff", last_name: null, photo: null } });
-    expect(() => listOptions.beforeLoad?.({ context } as never)).not.toThrow();
-
+  it("tests unloaded, denied, and individually permitted users on all routes", () => {
     const routes = [
       [listRoute, PERMISSIONS.warehouse.transferRead],
       [newRoute, PERMISSIONS.warehouse.transferWrite],
-      [detailRoute, [PERMISSIONS.warehouse.transferRead, PERMISSIONS.warehouse.transferWrite, PERMISSIONS.warehouse.transferPrepare, PERMISSIONS.warehouse.transferApproveSend, PERMISSIONS.warehouse.transferSend, PERMISSIONS.warehouse.transferReceive, PERMISSIONS.warehouse.transferApproveReceive, PERMISSIONS.warehouse.transferApproveLoss]],
+      [detailRoute, PERMISSIONS.warehouse.transferRead],
       [editRoute, PERMISSIONS.warehouse.transferWrite],
       [prepareRoute, PERMISSIONS.warehouse.transferPrepare],
       [receiveRoute, PERMISSIONS.warehouse.transferReceive],
@@ -40,9 +33,17 @@ describe("warehouse transfer routes", () => {
 
     for (const [route, permission] of routes) {
       const options = route.options as unknown as RouteTestOptions;
-      const permissions: string[] = Array.isArray(permission) ? [...permission] : [permission];
-      store.set(currentUserAtom, { id: "u1", email: "staff@example.test", status: "ACTIVE", role: "staff", permissions, profile: { first_name: "Staff", last_name: null, photo: null } });
+      const store = createStore();
+      const context = { store };
       expect(() => options.beforeLoad?.({ context } as never)).not.toThrow();
+      store.set(currentUserAtom, { id: "u1", email: "staff@example.test", status: "ACTIVE", role: "staff", permissions: [], profile: { first_name: "Staff", last_name: null, photo: null } });
+      expect(() => options.beforeLoad?.({ context } as never)).toThrow();
+      store.set(currentUserAtom, { id: "u1", email: "staff@example.test", status: "ACTIVE", role: "staff", permissions: [permission], profile: { first_name: "Staff", last_name: null, photo: null } });
+      expect(() => options.beforeLoad?.({ context } as never)).not.toThrow();
+      if (route === detailRoute) {
+        store.set(currentUserAtom, { id: "u1", email: "staff@example.test", status: "ACTIVE", role: "staff", permissions: [PERMISSIONS.warehouse.transferSend], profile: { first_name: "Staff", last_name: null, photo: null } });
+        expect(() => options.beforeLoad?.({ context } as never)).not.toThrow();
+      }
     }
   });
 
@@ -52,10 +53,12 @@ describe("warehouse transfer routes", () => {
     const listOptions = listRoute.options as unknown as RouteTestOptions;
     const parsed = listOptions.validateSearch?.({ status_group: "in_transit", page: 2 });
     expect(parsed).toMatchObject({ status_group: "in_transit", page: 2 });
+    expect(listOptions.loaderDeps?.({ search: parsed })).toEqual({ search: parsed });
     expect(() => listOptions.validateSearch?.({ status_group: "unknown" })).toThrow();
+    expect(() => listOptions.validateSearch?.({ page: 0 })).toThrow();
 
     const routes = [listRoute, newRoute, detailRoute, editRoute, prepareRoute, receiveRoute];
-    expect((newRoute.options as unknown as RouteTestOptions).validateSearch).toBeTypeOf("function");
+    expect((newRoute.options as unknown as RouteTestOptions).validateSearch?.({ source: "gudang-a" })).toEqual({ source: "gudang-a" });
     for (const route of [detailRoute, editRoute, prepareRoute, receiveRoute]) expect((route.options as unknown as RouteTestOptions).validateSearch).toBeUndefined();
     for (const route of routes) {
       const options = route.options as unknown as RouteTestOptions;

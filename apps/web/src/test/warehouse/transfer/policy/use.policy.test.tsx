@@ -29,7 +29,7 @@ describe("useActionUpdateTransferPolicy", () => {
     const { qc, store, Wrapper } = makeWrapper();
     const invalidate = vi.spyOn(qc, "invalidateQueries");
     const { result } = renderHook(() => useActionUpdateTransferPolicy(), { wrapper: Wrapper });
-    await result.current.mutateAsync({ send_approval_enabled: false, receive_approval_enabled: true, reason: "SOP baru", expected_revision: 1 });
+    await act(async () => { await result.current.mutateAsync({ send_approval_enabled: false, receive_approval_enabled: true, reason: "SOP baru", expected_revision: 1 }); });
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: transferPolicyKey, type: "all" }));
     const key = updatePolicy.mock.calls[0]?.[0].idempotency_key as string;
     expect(key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
@@ -55,12 +55,12 @@ describe("useActionUpdateTransferPolicy", () => {
     const retryKey = updatePolicy.mock.calls[0]?.[0].idempotency_key;
     expect(store.get(errorAtom)).toMatchObject({ message: "Server down" });
     expect(invalidate).not.toHaveBeenCalled();
-    await act(async () => { await mutation.result.current.mutateAsync(body); });
-    expect(updatePolicy.mock.calls[1]?.[0].idempotency_key).toBe(retryKey);
+    expect(invalidate).not.toHaveBeenCalled();
+    await act(async () => { await mutation.result.current.mutateAsync({ ...body, reason: "SOP revisi" }); });
+    expect(updatePolicy.mock.calls[1]?.[0]).toMatchObject({ reason: "SOP revisi" });
+    expect(updatePolicy.mock.calls[1]?.[0].idempotency_key).not.toBe(retryKey);
+    expect(updatePolicy.mock.calls[1]?.[0].idempotency_key).toMatch(/^[0-9a-f-]{36}$/i);
     expect(store.get(errorAtom)).toMatchObject({ message: "Server down" });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: transferPolicyKey, type: "all" });
-    const successKey = updatePolicy.mock.calls[1]?.[0].idempotency_key;
-    await act(async () => { await mutation.result.current.mutateAsync({ ...body, reason: "SOP revisi" }); });
-    expect(updatePolicy.mock.calls[2]?.[0].idempotency_key).not.toBe(successKey);
   });
 });

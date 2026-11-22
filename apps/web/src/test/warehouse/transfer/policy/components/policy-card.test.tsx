@@ -9,8 +9,9 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { ApiClientError } from "@/lib/api";
 
 const update = vi.hoisted(() => vi.fn());
+const reload = vi.hoisted(() => vi.fn());
 const policy = vi.hoisted(() => ({ send_approval_enabled: true, receive_approval_enabled: true, revision: 2, updated_at: new Date("2026-01-02"), history: [{ revision: 2, before_send_enabled: false, after_send_enabled: true, before_receive_enabled: true, after_receive_enabled: true, reason: "SOP audit", actor: { id: "user-1", email: "admin@example.test" }, created_at: new Date("2026-01-02") }] }));
-vi.mock("@/features/warehouse/transfer/policy/use.policy", () => ({ useTransferPolicy: () => ({ data: policy, isPending: false, isError: false, refetch: vi.fn() }), useActionUpdateTransferPolicy: () => ({ mutateAsync: update, isPending: false }) }));
+vi.mock("@/features/warehouse/transfer/policy/use.policy", () => ({ useTransferPolicy: () => ({ data: policy, isPending: false, isError: false, refetch: reload }), useActionUpdateTransferPolicy: () => ({ mutateAsync: update, isPending: false }) }));
 
 function renderPolicy(allowed: boolean) {
   const store = createStore();
@@ -35,7 +36,19 @@ describe("TransferPolicyCard", () => {
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Perubahan SOP" } });
     fireEvent.click(screen.getByRole("button", { name: "Terapkan" }));
     await waitFor(() => expect(screen.getByText("Pengaturan sudah berubah. Muat ulang halaman.")).toBeDefined());
+    expect(reload).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
+    expect(reload).toHaveBeenCalledOnce();
     expect(update).toHaveBeenCalledWith({ send_approval_enabled: false, receive_approval_enabled: true, reason: "Perubahan SOP", expected_revision: 2 });
+  });
+
+  it("shows unmapped 422 API errors in a root alert", async () => {
+    update.mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal"));
+    renderPolicy(true);
+    fireEvent.click(screen.getByRole("switch", { name: "Persetujuan sebelum kirim" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /Alasan perubahan/ }), { target: { value: "Perubahan SOP" } });
+    fireEvent.click(screen.getByRole("button", { name: "Terapkan" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Validasi gagal"));
   });
 
   it("maps 422 policy errors to reason and checks exact settings permission", async () => {

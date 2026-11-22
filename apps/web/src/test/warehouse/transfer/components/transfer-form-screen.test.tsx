@@ -86,6 +86,17 @@ describe("TransferForm", () => {
     await waitFor(() => expect(screen.getByText("Jumlah tidak valid dari server")).toBeDefined());
   });
 
+  it("shows duplicate line validation beside affected item row", async () => {
+    renderForm(true);
+    await fillValidTransfer();
+    fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
+    fireEvent.click(screen.getAllByRole("combobox", { name: "Barang" })[1]!);
+    fireEvent.click(await screen.findByRole("option", { name: /RM-1 Barang A/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+    await waitFor(() => expect(screen.getByText("Baris tidak boleh duplikat")).toBeDefined());
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
   it("disables both submit actions while create is pending", () => {
     mocks.pending = true;
     renderForm(true);

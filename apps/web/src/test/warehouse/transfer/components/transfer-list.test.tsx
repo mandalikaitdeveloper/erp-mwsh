@@ -59,6 +59,16 @@ describe("TransferList", () => {
     expect(screen.getByRole("tab", { name: "Draf (3)" })).toBeTruthy();
   });
 
+  it("marks active status tab with primary underline and text", () => {
+    tableStateMock.mockReturnValue({ ...state, statusGroup: "draft" });
+    renderList([PERMISSIONS.warehouse.transferRead]);
+    const activeTab = screen.getByRole("tab", { name: "Draf (0)" });
+    expect(activeTab.getAttribute("aria-selected")).toBe("true");
+    expect(activeTab.className).toContain("aria-selected:border-primary");
+    expect(activeTab.className).toContain("aria-selected:text-primary");
+    expect(screen.getByRole("tab", { name: "Semua (0)" }).getAttribute("aria-selected")).toBe("false");
+  });
+
   it.each([
     ["first use", "Belum ada transfer stok. Buat transfer dari halaman Detail Gudang atau tombol Buat Transfer Stok."],
     ["search", "Tidak ada transfer yang sesuai dengan pencarian."],

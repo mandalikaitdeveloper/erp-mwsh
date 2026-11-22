@@ -122,7 +122,7 @@ describe("useActionTransferRequestSend", () => {
   it("reuses one idempotency key for retry and invalidates transfer queries after success", async () => {
     const action = vi.spyOn(transferService, "requestSend")
       .mockRejectedValueOnce(new Error("temporary failure"))
-      .mockResolvedValueOnce({ slug: "transfer-1" } as never);
+      .mockResolvedValue({ slug: "transfer-1" } as never);
     const { queryClient, store, wrapper } = makeWrapper();
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
     const { result } = renderHook(() => useActionTransferRequestSend("transfer-1"), { wrapper });
@@ -143,6 +143,17 @@ describe("useActionTransferRequestSend", () => {
     expect(store.get(notificationAtom)).toMatchObject({ title: "Transfer Stok" });
     expect(store.get(errorAtom)).toMatchObject({ message: "temporary failure" });
   });
+});
+
+it("replaces failed request-send key when payload changes before success", async () => {
+  const action = vi.spyOn(transferService, "requestSend").mockRejectedValueOnce(new Error("temporary failure")).mockResolvedValueOnce({ slug: "transfer-1" } as never);
+  const { queryClient, wrapper } = makeWrapper();
+  const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+  const { result } = renderHook(() => useActionTransferRequestSend("transfer-1"), { wrapper });
+  await act(async () => { await expect(result.current.mutateAsync({ items: [{ line_id: "line-1", prepared_qty: 4 }], expected_version: 2 })).rejects.toThrow("temporary failure"); });
+  expect(invalidate).not.toHaveBeenCalled();
+  await act(async () => { await result.current.mutateAsync({ items: [{ line_id: "line-1", prepared_qty: 5 }], expected_version: 2 }); });
+  expect(action.mock.calls[1]?.[1].idempotency_key).not.toBe(action.mock.calls[0]?.[1].idempotency_key);
 });
 
 describe("dialog idempotency scope", () => {
@@ -211,15 +222,22 @@ describe("useActionTransferSubmitCreated", () => {
     const variables = { slug: "transfer-1", expected_version: 2 };
 
     await act(async () => { await expect(result.current.mutateAsync(variables)).rejects.toThrow("temporary failure"); });
-    await act(async () => { await result.current.mutateAsync(variables); });
+    await act(async () => { await result.current.mutateAsync({ ...variables, expected_version: 3 }); });
     const firstKey = action.mock.calls[0]?.[1].idempotency_key;
     expect(firstKey).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
-    expect(action.mock.calls[1]?.[1].idempotency_key).toBe(firstKey);
+    expect(action.mock.calls[1]?.[1].idempotency_key).not.toBe(firstKey);
 
     await act(async () => { await result.current.mutateAsync({ ...variables, expected_version: 3 }); });
-    expect(action.mock.calls[2]?.[1].idempotency_key).not.toBe(firstKey);
-    await act(async () => { await result.current.mutateAsync({ ...variables, expected_version: 3 }); });
-    expect(action.mock.calls[3]?.[1].idempotency_key).not.toBe(action.mock.calls[2]?.[1].idempotency_key);
+    expect(action.mock.calls[2]?.[1].idempotency_key).not.toBe(action.mock.calls[1]?.[1].idempotency_key);
+  });
+
+  it("replaces failed created-submit key when payload changes before success", async () => {
+    const action = vi.spyOn(transferService, "submit").mockRejectedValueOnce(new Error("temporary failure")).mockResolvedValueOnce({ slug: "transfer-1" } as never);
+    const { wrapper } = makeWrapper();
+    const { result } = renderHook(() => useActionTransferSubmitCreated(), { wrapper });
+    await act(async () => { await expect(result.current.mutateAsync({ slug: "transfer-1", expected_version: 2 })).rejects.toThrow("temporary failure"); });
+    await act(async () => { await result.current.mutateAsync({ slug: "transfer-1", expected_version: 3 }); });
+    expect(action.mock.calls[1]?.[1].idempotency_key).not.toBe(action.mock.calls[0]?.[1].idempotency_key);
   });
 });
 
