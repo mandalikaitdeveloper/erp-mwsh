@@ -4,7 +4,7 @@ Skill: backend-security-review
 Scope: apps/api (lib/stock-ledger.ts, lib/stock-document-number.ts, modules/application/warehouse/stock-opname/{plan,count,decision,tolerance}, warehouse.service.ts slug, warehouse.route.ts mounts, removal of the FG and RM stock import in inventory/{fg,rm}/stock, config/queue.ts, worker.ts), commits 41af51b6b..be16b78d5 on contract SHA a8445ff8f
 Findings: no high finding. Three medium (M1–M3) and seven low (L1–L7); all have a disposition: fixed (M1–M3, L1–L6, L7b) or rejected (L7a).
 Remediation: M1–M3, L1–L6, and L7(b) are fixed test-first, one commit per finding or small group (SHAs under each finding). L7(a) is rejected by the orchestrator. Dispositions of the orchestrator: 2026-11-22.
-Re-review: on head `2140cda60` (the last code fix commit of CODE review r1), run from the repo root. `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` → 0 error, 1 existing warn (R007 in forecast settings), arch 33 pass, tsc clean. `bun run --cwd apps/api test src/test/warehouse/ src/test/lib/ src/test/inventory/ src/test/purchase/receipt/ src/test/qc/handover/` → 1775 pass, 0 fail. `bun run check:parity` → 0 error, 0 warn. The r1 fixes: tolerance update under a Warehouse row lock (S2 F1), approver check before the approve replay (S2 F2, S14), count CSV `item_id` identity (S2 F3), in-memory item sort (S2 F4). Not run by the worker: `check:security`, `check-parity --strict`, the full test suite. Integrated scan on feature/stock-opname-gudang `d2ae0b4b8` (after merging origin/main `339a1e2ed`): `bun run check:security -- --base 339a1e2edfdd5e344bf890c84bc8a5fbfb054b9d --head HEAD` → `security-quality: PASS (145 changed files, 2 security scope(s))`; backend-verify 11/11 (API 6936 pass), web check, test:logic 3534 pass, test:ui 2467 pass, build ok. Revision 2026-11-23 on HEAD `9765cd139` (scope in the section "Revision 2026-11-23"): `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` → `security-quality: PASS (193 changed files, 2 security scope(s))`.
+Re-review: on head `2140cda60` (the last code fix commit of CODE review r1), run from the repo root. `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` → 0 error, 1 existing warn (R007 in forecast settings), arch 33 pass, tsc clean. `bun run --cwd apps/api test src/test/warehouse/ src/test/lib/ src/test/inventory/ src/test/purchase/receipt/ src/test/qc/handover/` → 1775 pass, 0 fail. `bun run check:parity` → 0 error, 0 warn. The r1 fixes: tolerance update under a Warehouse row lock (S2 F1), approver check before the approve replay (S2 F2, S14), count CSV `item_id` identity (S2 F3), in-memory item sort (S2 F4). Not run by the worker: `check:security`, `check-parity --strict`, the full test suite. Integrated scan on feature/stock-opname-gudang `d2ae0b4b8` (after merging origin/main `339a1e2ed`): `bun run check:security -- --base 339a1e2edfdd5e344bf890c84bc8a5fbfb054b9d --head HEAD` → `security-quality: PASS (145 changed files, 2 security scope(s))`; backend-verify 11/11 (API 6936 pass), web check, test:logic 3534 pass, test:ui 2467 pass, build ok. Revision 2026-11-23 on HEAD `9765cd139` (scope in the section "Revision 2026-11-23"): `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` → `security-quality: PASS (193 changed files, 2 security scope(s))`. Revision 2026-11-23 (QA Q9) on HEAD `6bea95cec`: shared gate 1847 pass; conventions, arch, typecheck pass; `test src/test/lib/google-sheets.test.ts src/test/inventory/rm src/test/inventory/fg/sheet src/test/suppliers` pass; scan in the next line of the ledger.
 Status: PASS
 
 Routes reviewed: 16 new routes under `/api/app/warehouse`: GET `/stock-opname`, GET `/stock-opname/pj-options`, POST `/stock-opname`, PUT `/stock-opname/:slug`, GET `/stock-opname/:slug`, GET `/stock-opname/:slug/items`, POST `/stock-opname/:slug/start`, PUT `/stock-opname/:slug/counts`, GET `/stock-opname/:slug/count-template`, POST `/stock-opname/:slug/counts/preview`, POST `/stock-opname/:slug/finish`, POST `/stock-opname/:slug/post`, POST `/stock-opname/:slug/approve`, POST `/stock-opname/:slug/return`, POST `/stock-opname/:slug/cancel`, PUT `/:slug/opname-tolerance`; plus the changed `GET /:slug` (additive field) and the removed `/api/app/inventory/{fg,rm}/stock/import/*` (10 routes now 404). Every new route has `requirePerm` or `requireAnyPerm` as its first middleware (BSEC001 pattern), `validate` before the handler, and a 401 and a 403 test with an `is_system: false` token.
@@ -171,3 +171,29 @@ Note without a fix. The server does not enforce the `warehouse:read` prerequisit
 | GET `/purchase/tracking/qc-warehouses` | n/a (no body, no query) | n/a (read) | ok (403 with one key only) | 🟡 R1 by design (names only) | n/a | n/a | n/a |
 
 Remediation: none in this launch. Dispositions of R1–R3: for the coordinator.
+
+## Revision 2026-11-23 (QA Q9: formula text in RM barcodes and Google Sheets)
+
+Skill: backend-security-review (solo run: the be owner). Fixes: the change itself.
+
+### Scope
+
+`19fc6845a`, `ce87d6149`, `c56272d07`: `packages/shared/src/lib/spreadsheet-formula.ts` (new), `RequestRMSchema.barcode`, `RMImportRowSchema` barcode, and `apps/api/src/lib/google-sheets.ts`. No route, permission, or table changes.
+
+### Findings
+
+No high or medium finding. One low point, accepted:
+
+**R4 — Existing RM rows may hold a formula-prefixed barcode (S07, A08).** Low. The guard refuses new input only. An existing row keeps its barcode and is escaped in the sheet. Its edit form now refuses the save until the barcode changes. Rollout note in the plan: a read-only count before the deploy.
+
+### What the review checked
+
+1. **Injection (S18, A03).** Every Sheets write goes through `toSheetValues`, so the RM, supplier, and fragrance rows are escaped as well as FG (`google-sheets.test.ts`). The RM CSV export already escaped string cells (`rm.service.ts:541`). The stock opname template escapes code and name (BB48 live).
+2. **No double escape.** A cell that starts with `'` is not escaped again, so the FG row builder output stays `'=…` (test `keeps plain numbers, empty cells, and a cell the row builder already escaped`).
+3. **Input validation (H02, S07).** Both RM barcode input paths (create/update route and the master import) refuse `'`, `=`, `+`, `-`, `@`, tab, and CR, the same set as the FG code. A plain number such as `-5` stays a number in the sheet.
+4. **Data integrity.** The sheet resync matches rows by the slug and code columns. Google returns the shown value without the apostrophe, so the match is unchanged.
+
+### Coverage lines that changed (owasp.md)
+
+- A03 Injection: formula injection closed for the four sheet writers and both RM barcode inputs.
+- All other lines: unchanged.
