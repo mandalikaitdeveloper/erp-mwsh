@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/api", () => ({
-    apiFetch: vi.fn(),
-    apiFetchBlob: vi.fn(),
-}));
+vi.mock("@/lib/api", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/lib/api")>();
+    return {
+        ...actual,
+        apiFetch: vi.fn(),
+        apiFetchBlob: vi.fn(),
+    };
+});
 
-import { apiFetch, apiFetchBlob } from "@/lib/api";
+import { ApiClientError, apiFetch, apiFetchBlob } from "@/lib/api";
 import * as stockOpnameService from "@/features/warehouse/stock-opname/stock-opname.service";
 import { STOCK_OPNAME_KEY, stockOpnameQueries } from "@/features/warehouse/stock-opname/stock-opname.queries";
 import {
@@ -118,6 +122,27 @@ describe("stock-opname service transport (FQ07)", () => {
             ["/warehouse/stock-opname/so-202611-00001/cancel", { method: "POST", json: { reason: "Salah jadwal" } }],
             ["/warehouse/gfg-sby/opname-tolerance", { method: "PUT", json: { opname_tolerance_pct: 2.5 } }],
         ]);
+    });
+
+    it("propagates ApiClientError unchanged when previewCounts receives 413 (FD03)", async () => {
+        const csvFile = new File(["code,name,entity_type,counted_qty,item_id\nF1,Prod 1,FG,10,id-1\n"], "large.csv", {
+            type: "text/csv",
+        });
+        const error413 = new ApiClientError(413, "Payload too large", { code: "PAYLOAD_TOO_LARGE" });
+        apiFetchMock.mockRejectedValueOnce(error413);
+
+        let caught: unknown;
+        try {
+            await stockOpnameService.previewCounts("so-202611-00001", csvFile);
+        } catch (err: unknown) {
+            caught = err;
+        }
+
+        expect(caught).toBe(error413);
+        expect(caught).toBeInstanceOf(ApiClientError);
+        expect((caught as ApiClientError).status).toBe(413);
+        expect(apiFetchMock.mock.calls).toHaveLength(1);
+        expect(apiFetchMock.mock.calls[0]?.[0]).toBe("/warehouse/stock-opname/so-202611-00001/counts/preview");
     });
 });
 

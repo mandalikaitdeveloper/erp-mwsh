@@ -35,6 +35,7 @@ import {
     useStockOpnamePjOptions,
 } from "@/features/warehouse/stock-opname/use.stock-opname";
 import { notificationAtom } from "@/shared/store";
+import { ApiClientError } from "@/lib/api";
 import type { ResponseStockOpnameDTO, ResponseStockOpnameListItemDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -268,6 +269,48 @@ describe("useFormStockOpname FS10 idempotency lifecycle and invalidation", () =>
             await tolResult.current.update.mutateAsync({ warehouseSlug: "gfg-sby", body: { opname_tolerance_pct: 5 } });
         });
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["warehouses"], type: "all" });
+    });
+
+    it("propagates ApiClientError on tolerance and plan update failure without invalidating cache or notifying", async () => {
+        const { wrapper, invalidateSpy, store } = setup();
+        const tolError = new ApiClientError(422, "Validasi gagal", {
+            details: [{ path: "opname_tolerance_pct", message: "Toleransi maksimal 100" }],
+        });
+        const planError = new ApiClientError(422, "Validasi gagal", {
+            details: [{ path: "pj_account_id", message: "PJ tidak valid" }],
+        });
+        vi.mocked(stockOpnameService.updateTolerance).mockRejectedValueOnce(tolError);
+        vi.mocked(stockOpnameService.update).mockRejectedValueOnce(planError);
+
+        const { result: tolResult } = renderHook(() => useFormStockOpnameTolerance(), { wrapper });
+        let caughtTol: unknown;
+        await act(async () => {
+            try {
+                await tolResult.current.update.mutateAsync({
+                    warehouseSlug: "gfg-sby",
+                    body: { opname_tolerance_pct: 5 },
+                });
+            } catch (err: unknown) {
+                caughtTol = err;
+            }
+        });
+        expect(caughtTol).toBe(tolError);
+
+        const { result: formResult } = renderHook(() => useFormStockOpname(), { wrapper });
+        let caughtPlan: unknown;
+        await act(async () => {
+            try {
+                await formResult.current.update.mutateAsync({
+                    slug: "so-202611-00001",
+                    body: { pj_account_id: "acc-2" },
+                });
+            } catch (err: unknown) {
+                caughtPlan = err;
+            }
+        });
+        expect(caughtPlan).toBe(planError);
+        expect(invalidateSpy).not.toHaveBeenCalled();
+        expect(store.get(notificationAtom).message).toBe("");
     });
 });
 

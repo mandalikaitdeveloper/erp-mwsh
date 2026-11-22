@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider as JotaiProvider } from "jotai";
+import { ApiClientError } from "@/lib/api";
 
 const { previewMock, saveCountsMock } = vi.hoisted(() => ({
     previewMock: vi.fn(),
@@ -55,9 +56,11 @@ describe("StockOpnameUploadDialog", () => {
             </JotaiProvider>,
         );
 
-        const file = new File(["code,name,entity_type,counted_qty\nF1,Prod 1,FG,12\nF9,Unknown,FG,5\n"], "so.csv", {
-            type: "text/csv",
-        });
+        const file = new File(
+            [`code,name,entity_type,counted_qty,item_id\nF1,Prod 1,FG,12,${itemId}\nF9,Unknown,FG,5,\n`],
+            "so.csv",
+            { type: "text/csv" },
+        );
         const input = screen.getByLabelText("Pilih file CSV");
         fireEvent.change(input, { target: { files: [file] } });
 
@@ -78,5 +81,137 @@ describe("StockOpnameUploadDialog", () => {
             expect(onApplied).toHaveBeenCalledTimes(1);
             expect(onOpenChange).toHaveBeenCalledWith(false);
         });
+    });
+
+    it("shows 413 size limit message and keeps dialog open on preview 413 (FQ02)", async () => {
+        previewMock.mockRejectedValueOnce(new ApiClientError(413, "Payload too large", { code: "PAYLOAD_TOO_LARGE" }));
+
+        const onOpenChange = vi.fn();
+        const onApplied = vi.fn();
+        const store = createStore();
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+        render(
+            <JotaiProvider store={store}>
+                <QueryClientProvider client={qc}>
+                    <StockOpnameUploadDialog
+                        slug="so-202611-00001"
+                        open
+                        onOpenChange={onOpenChange}
+                        onApplied={onApplied}
+                    />
+                </QueryClientProvider>
+            </JotaiProvider>,
+        );
+
+        const file = new File(["code,name,entity_type,counted_qty,item_id\nF1,Prod 1,FG,12,id-1\n"], "big.csv", {
+            type: "text/csv",
+        });
+        fireEvent.change(screen.getByLabelText("Pilih file CSV"), { target: { files: [file] } });
+
+        await waitFor(() => {
+            expect(screen.getByText("Ukuran file melebihi batas maksimum 1 MB.")).toBeDefined();
+        });
+        expect(screen.getByText("Upload hitungan CSV")).toBeDefined();
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
+        expect(onApplied).not.toHaveBeenCalled();
+    });
+
+    it("shows server and fallback messages on preview errors and keeps dialog open (FQ02)", async () => {
+        previewMock
+            .mockRejectedValueOnce(new ApiClientError(422, "Header CSV tidak sesuai template"))
+            .mockRejectedValueOnce(new Error("Network error"));
+
+        const onOpenChange = vi.fn();
+        const onApplied = vi.fn();
+        const store = createStore();
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+        render(
+            <JotaiProvider store={store}>
+                <QueryClientProvider client={qc}>
+                    <StockOpnameUploadDialog
+                        slug="so-202611-00001"
+                        open
+                        onOpenChange={onOpenChange}
+                        onApplied={onApplied}
+                    />
+                </QueryClientProvider>
+            </JotaiProvider>,
+        );
+
+        const input = screen.getByLabelText("Pilih file CSV");
+        const badHeaderFile = new File(["wrong,header\n"], "bad.csv", { type: "text/csv" });
+        fireEvent.change(input, { target: { files: [badHeaderFile] } });
+
+        await waitFor(() => {
+            expect(screen.getByText("Header CSV tidak sesuai template")).toBeDefined();
+        });
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
+
+        const retryFile = new File(["code,name,entity_type,counted_qty,item_id\nF1,Prod 1,FG,10,id-1\n"], "retry.csv", {
+            type: "text/csv",
+        });
+        fireEvent.change(input, { target: { files: [retryFile] } });
+
+        await waitFor(() => {
+            expect(screen.getByText("Gagal memproses file CSV. Periksa format file lalu coba lagi.")).toBeDefined();
+        });
+        expect(screen.getByText("Upload hitungan CSV")).toBeDefined();
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    });
+
+    it("shows error message and keeps dialog open when Terapkan fails (FQ02)", async () => {
+        const itemId = "11111111-1111-4111-8111-111111111111";
+        previewMock.mockResolvedValueOnce({
+            valid: [{ item_id: itemId, entity_type: "FG", code: "F1", counted_qty: 12 }],
+            valid_count: 1,
+            rejected: [],
+        });
+        saveCountsMock
+            .mockRejectedValueOnce(new ApiClientError(409, "Status stock opname sudah berubah"))
+            .mockRejectedValueOnce(new Error("Unexpected failure"));
+
+        const onOpenChange = vi.fn();
+        const onApplied = vi.fn();
+        const store = createStore();
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+        render(
+            <JotaiProvider store={store}>
+                <QueryClientProvider client={qc}>
+                    <StockOpnameUploadDialog
+                        slug="so-202611-00001"
+                        open
+                        onOpenChange={onOpenChange}
+                        onApplied={onApplied}
+                    />
+                </QueryClientProvider>
+            </JotaiProvider>,
+        );
+
+        const file = new File([`code,name,entity_type,counted_qty,item_id\nF1,Prod 1,FG,12,${itemId}\n`], "so.csv", {
+            type: "text/csv",
+        });
+        fireEvent.change(screen.getByLabelText("Pilih file CSV"), { target: { files: [file] } });
+
+        await waitFor(() => {
+            expect(screen.getByText(/1 baris valid/i)).toBeDefined();
+        });
+
+        fireEvent.click(screen.getByRole("button", { name: "Terapkan" }));
+        await waitFor(() => {
+            expect(screen.getByText("Status stock opname sudah berubah")).toBeDefined();
+        });
+        expect(screen.getByText("Upload hitungan CSV")).toBeDefined();
+        expect(onApplied).not.toHaveBeenCalled();
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
+
+        fireEvent.click(screen.getByRole("button", { name: "Terapkan" }));
+        await waitFor(() => {
+            expect(screen.getByText("Gagal menerapkan hitungan CSV.")).toBeDefined();
+        });
+        expect(onApplied).not.toHaveBeenCalled();
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
     });
 });

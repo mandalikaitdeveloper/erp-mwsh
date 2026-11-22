@@ -254,4 +254,36 @@ describe("StockOpnamePlanDialog", () => {
         expect(screen.getByRole("combobox", { name: /gudang/i }).textContent).toContain("Gudang FG SBY");
         expect(screen.getByRole("combobox", { name: /pj so/i }).textContent).toContain("Budi Santoso");
     });
+
+    it("maps 422 STOCK_OPNAME_PJ_INVALID onto pj_account_id on plan create submit (FF06)", async () => {
+        createMock.mockRejectedValueOnce(
+            new ApiClientError(422, "PJ harus akun aktif dengan izin kelola Stock Opname", {
+                code: "STOCK_OPNAME_PJ_INVALID",
+            }),
+        );
+
+        const { onOpenChange } = renderDialog(null, true);
+        fireEvent.click(screen.getByRole("combobox", { name: /gudang/i }));
+        fireEvent.click(await screen.findByText("Gudang FG SBY"));
+        fireEvent.click(screen.getByRole("combobox", { name: /pj so/i }));
+        fireEvent.click(await screen.findByText("Budi Santoso"));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => {
+            expect(screen.getByText("PJ harus akun aktif dengan izin kelola Stock Opname")).toBeDefined();
+        });
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    });
+
+    it("shows server error message in alert when plan edit fails with non-409/422 ApiClientError (FF06)", async () => {
+        updateMock.mockRejectedValueOnce(new ApiClientError(500, "Server sedang sibuk"));
+
+        const { onOpenChange } = renderDialog(EXISTING_OPNAME);
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => {
+            expect(screen.getByRole("alert").textContent).toBe("Server sedang sibuk");
+        });
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    });
 });

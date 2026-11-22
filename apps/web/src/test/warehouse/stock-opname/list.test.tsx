@@ -188,4 +188,16 @@ describe("StockOpnameList", () => {
         renderList();
         expect(screen.getByText(/tidak ada stock opname yang cocok/i)).toBeDefined();
     });
+
+    it("renders destructive Alert on list error and calls refetch on Coba lagi (FQ02)", () => {
+        hookMocks.queryResult.isError = true;
+        hookMocks.queryResult.refetch.mockReset();
+
+        renderList();
+        expect(screen.getByRole("alert")).toBeDefined();
+        expect(screen.getByText("Gagal memuat daftar stock opname")).toBeDefined();
+
+        fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+        expect(hookMocks.queryResult.refetch).toHaveBeenCalledTimes(1);
+    });
 });
