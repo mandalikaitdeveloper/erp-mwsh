@@ -26,13 +26,40 @@ vi.mock("@/features/warehouse/warehouse.service", () => ({
     clean: vi.fn(),
 }));
 
-vi.mock("@/features/auth/use.permissions", () => ({
-    usePermissions: () => ({ has: () => true }),
+// `held` null = every key; a Set = exactly those keys (no wildcard, no system bypass).
+const perms = vi.hoisted(() => ({ held: null as Set<string> | null }));
+vi.mock("@/features/auth/use.permissions", () => {
+    const has = (key: string) => perms.held === null || perms.held.has(key);
+    return {
+        usePermissions: () => ({
+            has,
+            hasAny: (keys: string[]) => keys.some(has),
+            hasAll: (keys: string[]) => keys.every(has),
+        }),
+    };
+});
+
+const MASTER_KEYS = ["warehouse:create", "warehouse:update", "warehouse:delete", "warehouse:restore"];
+
+const sectionProps = vi.hoisted(() => ({ last: null as null | { slug: string; warehouseTypes: string[] } }));
+const pageTitle = vi.hoisted(() => ({ last: null as string | null }));
+vi.mock("@/components/providers/page-title", () => ({
+    usePageTitle: (title: string) => {
+        pageTitle.last = title;
+    },
+}));
+
+vi.mock("@/features/warehouse/stock/components/stock-section", () => ({
+    WarehouseStockSection: (props: { slug: string; warehouseTypes: string[] }) => {
+        sectionProps.last = props;
+        return <div data-testid="stock-section">Stok</div>;
+    },
 }));
 
 import * as warehouseService from "@/features/warehouse/warehouse.service";
 import { WarehouseDetail } from "@/features/warehouse/components/detail";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
+import type { QueryWarehouseStockDTO } from "@erp/shared/warehouse/stock/stock.schema";
 
 const BASE_WAREHOUSE: ResponseWarehouseDTO = {
     slug: "gudang-pusat",
@@ -49,6 +76,8 @@ const BASE_WAREHOUSE: ResponseWarehouseDTO = {
     outlets: [],
 };
 
+const STOCK_QUERY: QueryWarehouseStockDTO = { include_zero: false, page: 1, take: 25, sortBy: "code", sortOrder: "asc" };
+
 function renderDetail(warehouse: ResponseWarehouseDTO) {
     vi.mocked(warehouseService.detail).mockResolvedValue(warehouse);
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -57,13 +86,15 @@ function renderDetail(warehouse: ResponseWarehouseDTO) {
     );
     return render(
         <Wrapper>
-            <WarehouseDetail slug={warehouse.slug} />
+            <WarehouseDetail slug={warehouse.slug} query={STOCK_QUERY} navigate={vi.fn()} />
         </Wrapper>,
     );
 }
 
 beforeEach(() => {
     vi.mocked(warehouseService.detail).mockReset();
+    perms.held = null;
+    sectionProps.last = null;
 });
 
 afterEach(() => {
@@ -71,6 +102,12 @@ afterEach(() => {
 });
 
 describe("WarehouseDetail", () => {
+    it("sets the breadcrumb title to the Warehouse name (QA Q9)", async () => {
+        renderDetail(BASE_WAREHOUSE);
+        expect(await screen.findByText("Gudang Pusat")).toBeDefined();
+        expect(pageTitle.last).toBe("Detail Gudang — Gudang Pusat");
+    });
+
     it("renders warehouse fields and empty outlets state", async () => {
         renderDetail(BASE_WAREHOUSE);
         expect(await screen.findByText("Gudang Pusat")).toBeDefined();
@@ -96,9 +133,63 @@ describe("WarehouseDetail", () => {
         expect(screen.getByText("Prioritas 1")).toBeDefined();
     });
 
+    it("shows the Stok section with the Warehouse types when the user holds warehouse:stock:read (AC10)", async () => {
+        renderDetail({ ...BASE_WAREHOUSE, type: ["FINISH_GOODS", "RAW_MATERIAL"] });
+        expect(await screen.findByTestId("stock-section")).toBeDefined();
+        expect(sectionProps.last).toMatchObject({ slug: "gudang-pusat", warehouseTypes: ["FINISH_GOODS", "RAW_MATERIAL"] });
+    });
+
+    it("hides the Stok section without warehouse:stock:read (AC11)", async () => {
+        perms.held = new Set(["warehouse:read"]);
+        renderDetail(BASE_WAREHOUSE);
+        expect(await screen.findByText("Gudang Pusat")).toBeDefined();
+        expect(screen.queryByTestId("stock-section")).toBeNull();
+    });
+
+    it("hides the Stok section for a trashed Warehouse", async () => {
+        renderDetail({ ...BASE_WAREHOUSE, deleted_at: new Date("2026-01-03") });
+        expect(await screen.findByRole("button", { name: /pulihkan/i })).toBeDefined();
+        expect(screen.queryByTestId("stock-section")).toBeNull();
+    });
+
     it("shows Restore instead of Edit/Hapus when trashed", async () => {
         renderDetail({ ...BASE_WAREHOUSE, deleted_at: new Date("2026-01-03") });
         expect(await screen.findByRole("button", { name: /pulihkan/i })).toBeDefined();
+        expect(screen.queryByRole("button", { name: /^edit$/i })).toBeNull();
+    });
+
+    it("hides Edit and Hapus with only Warehouse keys and every master key (AC7, AC9)", async () => {
+        perms.held = new Set(["warehouse:read:gudang-pusat", "warehouse:stock:read", ...MASTER_KEYS]);
+        renderDetail(BASE_WAREHOUSE);
+        expect(await screen.findByText("Gudang Pusat")).toBeDefined();
+        expect(screen.queryByRole("button", { name: /^edit$/i })).toBeNull();
+        expect(screen.queryByRole("button", { name: /hapus/i })).toBeNull();
+    });
+
+    it("hides Pulihkan of a trashed Warehouse with only Warehouse keys and every master key (AC8)", async () => {
+        perms.held = new Set(["warehouse:read:gudang-pusat", ...MASTER_KEYS]);
+        renderDetail({ ...BASE_WAREHOUSE, deleted_at: new Date("2026-01-03") });
+        expect(await screen.findByText("Gudang Pusat")).toBeDefined();
+        expect(screen.queryByRole("button", { name: /pulihkan/i })).toBeNull();
+    });
+
+    it("shows Edit and Hapus with warehouse:read and the keys (AC6)", async () => {
+        perms.held = new Set(["warehouse:read", ...MASTER_KEYS]);
+        renderDetail(BASE_WAREHOUSE);
+        expect(await screen.findByRole("button", { name: /^edit$/i })).toBeDefined();
+        expect(screen.getByRole("button", { name: /hapus/i })).toBeDefined();
+    });
+
+    it("shows Pulihkan of a trashed Warehouse with warehouse:read and the key (AC8)", async () => {
+        perms.held = new Set(["warehouse:read", "warehouse:restore"]);
+        renderDetail({ ...BASE_WAREHOUSE, deleted_at: new Date("2026-01-03") });
+        expect(await screen.findByRole("button", { name: /pulihkan/i })).toBeDefined();
+    });
+
+    it("hides Edit without warehouse:read even with warehouse:update", async () => {
+        perms.held = new Set(["warehouse:update", "warehouse:delete"]);
+        renderDetail(BASE_WAREHOUSE);
+        expect(await screen.findByText("Gudang Pusat")).toBeDefined();
         expect(screen.queryByRole("button", { name: /^edit$/i })).toBeNull();
     });
 });

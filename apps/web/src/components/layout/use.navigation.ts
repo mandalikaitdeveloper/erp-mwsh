@@ -11,7 +11,7 @@ import { applyApprovalInbox, filterSidebarGroups, filterSidebarItems, SIDEBAR_GR
 
 /** Keep shell navigation on the same permission and settings snapshot. */
 export function useNavigation() {
-    const { hasAny } = usePermissions();
+    const { hasAny, hasScoped } = usePermissions();
     const { data: settings } = useGlobalSettings(hasAny([PERMISSIONS.forecastRm.read]));
     const fgForecastActive = settings?.fg_forecast_active ?? true;
     const { poApprovalEnabled, isReady: approvalReady } = usePurchaseSettings(hasAny(PURCHASE_ORDER_READ_PERMISSIONS));
@@ -23,10 +23,10 @@ export function useNavigation() {
         const can = (perm: PermissionKey | PermissionKey[]) =>
             hasAny(Array.isArray(perm) ? perm : [perm]);
         return {
-            sidebarGroups: applyApprovalInbox(filterSidebarGroups(SIDEBAR_GROUPS, can, fgForecastActive, { canStartActAs }), {
+            sidebarGroups: applyApprovalInbox(filterSidebarGroups(SIDEBAR_GROUPS, can, fgForecastActive, { canStartActAs, holdsScoped: hasScoped }), {
                 approvalActive, pendingCount,
             }),
             accountItems: filterSidebarItems(ACCOUNT_MENU_ITEMS, can),
         };
-    }, [hasAny, fgForecastActive, approvalActive, pendingCount, canStartActAs]);
+    }, [hasAny, hasScoped,fgForecastActive, approvalActive, pendingCount, canStartActAs]);
 }

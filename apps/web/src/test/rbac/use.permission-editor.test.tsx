@@ -58,6 +58,20 @@ describe("usePermissionEditor", () => {
         expect(mutateMock).toHaveBeenCalledWith({ id: "r1", body: { permissions: ["a", "b"] } }, expect.any(Object));
     });
 
+    test("an added key the actor cannot delegate blocks the save; a saved one does not (QA Q8)", async () => {
+        const delegable = (key: string) => key !== "a" && key !== "c";
+        const { result } = renderHook(() => usePermissionEditor({ open: true, role, delegable }), { wrapper: makeWrapper() });
+        await waitFor(() => expect(result.current.isInitialized).toBe(true));
+        act(() => result.current.toggleScope(["b"]));
+        expect(result.current.undelegableAdded).toEqual([]);
+        expect(result.current.canSave).toBe(true);
+        act(() => result.current.toggleScope(["c"]));
+        expect(result.current.undelegableAdded).toEqual(["c"]);
+        expect(result.current.canSave).toBe(false);
+        act(() => result.current.save());
+        expect(mutateMock).not.toHaveBeenCalled();
+    });
+
     test("does not call any query when closed", async () => {
         const { result } = renderHook(() => usePermissionEditor({ open: false, role }), { wrapper: makeWrapper() });
         await act(async () => { result.current.retry(); });
@@ -167,6 +181,198 @@ describe("usePermissionEditor levels and prerequisites (#111)", () => {
         act(() => result.current.toggleKey("warehouse:read"));
         expect(result.current.pendingClear).toBeNull();
         expect(result.current.selected.has("warehouse:read")).toBe(false);
+    });
+});
+
+describe("usePermissionEditor with Warehouse keys (BR14)", () => {
+    const SCOPED = "warehouse:read:gfg-sby";
+    const open = async (held: string[]) => {
+        detailMock.mockReset().mockResolvedValue(makeRole("r1", held));
+        const hook = renderHook(() => usePermissionEditor({ open: true, role: makeRole("r1", held) }), { wrapper: makeWrapper() });
+        await waitFor(() => expect(hook.result.current.isInitialized).toBe(true));
+        return hook.result;
+    };
+    beforeEach(() => {
+        catalogMock.mockReset().mockResolvedValue([
+            { key: "warehouse:read", description: "Lihat gudang", module: "warehouse" },
+            { key: "warehouse:update", description: "Edit gudang", module: "warehouse" },
+            { key: "warehouse:stock:read", description: "Lihat stok", module: "warehouse" },
+            { key: SCOPED, description: "Lihat gudang GFG", module: "warehouse" },
+        ]);
+        mutateMock.mockReset();
+    });
+
+    test("selecting warehouse:stock:read adds no warehouse:read and lists nothing (AC23)", async () => {
+        const result = await open([SCOPED]);
+        act(() => result.current.toggleKey("warehouse:stock:read"));
+        expect(result.current.selected).toEqual(new Set([SCOPED, "warehouse:stock:read"]));
+        expect(result.current.autoAdded).toEqual([]);
+    });
+
+    test("selecting warehouse:update with only a Warehouse key adds and lists warehouse:read (BR14 revised)", async () => {
+        const result = await open([SCOPED]);
+        act(() => result.current.toggleKey("warehouse:update"));
+        expect(result.current.autoAdded).toEqual(["warehouse:read"]);
+    });
+
+    test("selecting warehouse:update with no warehouse read key adds and lists warehouse:read (AC24)", async () => {
+        const result = await open([]);
+        act(() => result.current.toggleKey("warehouse:update"));
+        expect(result.current.selected).toEqual(new Set(["warehouse:update", "warehouse:read"]));
+        expect(result.current.autoAdded).toEqual(["warehouse:read"]);
+    });
+
+    test("clearing the last Warehouse key asks to confirm and clears the keys that need warehouse:read", async () => {
+        const result = await open([SCOPED, "warehouse:stock:read"]);
+        act(() => result.current.toggleKey(SCOPED));
+        expect(result.current.pendingClear).toEqual({ key: SCOPED, dependents: ["warehouse:stock:read"] });
+        act(() => result.current.confirmClear());
+        expect(result.current.selected.size).toBe(0);
+    });
+});
+
+describe("usePermissionEditor warehouse access (BR16-BR18, AC32-AC36)", () => {
+    const WH = ["warehouse:read", "warehouse:stock:read", "warehouse:create", "warehouse:update", "warehouse:delete", "warehouse:restore", "warehouse:read:gfg-sby", "warehouse:read:grm-prd"];
+    const catalog = ["a", "drp:warehouse:read", ...WH];
+    const ready = async (permissions: string[]) => {
+        const held = makeRole("r1", permissions);
+        catalogMock.mockReset().mockResolvedValue(catalog.map((key) => ({ key, description: key, module: key.split(":")[0] })));
+        detailMock.mockReset().mockResolvedValue(held);
+        mutateMock.mockReset();
+        const hook = renderHook(() => usePermissionEditor({ open: true, role: held }), { wrapper: makeWrapper() });
+        await waitFor(() => expect(hook.result.current.isInitialized).toBe(true));
+        return hook.result;
+    };
+
+    test("Semua gudang with each level sets the exact keys (AC32)", async () => {
+        const result = await ready(["a"]);
+        act(() => result.current.setWarehouseAccess({ scope: "all" }));
+        expect(result.current.selected).toEqual(new Set(["a", "warehouse:read"]));
+        act(() => result.current.setWarehouseAccess({ level: "stock" }));
+        expect(result.current.selected).toEqual(new Set(["a", "warehouse:read", "warehouse:stock:read"]));
+        act(() => result.current.setWarehouseAccess({ level: "master" }));
+        expect(result.current.selected).toEqual(new Set(["a", "warehouse:read", "warehouse:stock:read", "warehouse:create", "warehouse:update", "warehouse:delete", "warehouse:restore"]));
+        expect(result.current.warehouseChoice).toEqual({ scope: "all", level: "master", slugs: [] });
+    });
+
+    test("Gudang tertentu sets one read key per Warehouse and drops the keys of the old choice (AC33)", async () => {
+        const result = await ready(["a", "warehouse:read", "warehouse:stock:read"]);
+        act(() => result.current.setWarehouseAccess({ scope: "specific", slugs: ["gfg-sby", "grm-prd"] }));
+        expect(result.current.selected).toEqual(new Set(["a", "warehouse:read:gfg-sby", "warehouse:read:grm-prd", "warehouse:stock:read"]));
+        expect(result.current.warehouseChoice).toEqual({ scope: "specific", level: "stock", slugs: ["gfg-sby", "grm-prd"] });
+    });
+
+    test("a change from Semua gudang with Kelola master to Gudang tertentu sets the level to Lihat data + stok", async () => {
+        const result = await ready(["warehouse:read", "warehouse:stock:read", "warehouse:create", "warehouse:update", "warehouse:delete", "warehouse:restore"]);
+        expect(result.current.warehouseChoice.level).toBe("master");
+        act(() => result.current.setWarehouseAccess({ scope: "specific", slugs: ["gfg-sby"] }));
+        expect(result.current.warehouseChoice).toEqual({ scope: "specific", level: "stock", slugs: ["gfg-sby"] });
+        expect(result.current.selected).toEqual(new Set(["warehouse:read:gfg-sby", "warehouse:stock:read"]));
+    });
+
+    test("Tidak ada akses removes every warehouse key, keeps drp:warehouse:read, and remembers the level", async () => {
+        const result = await ready(["a", "drp:warehouse:read", "warehouse:read", "warehouse:stock:read"]);
+        act(() => result.current.setWarehouseAccess({ scope: "none" }));
+        expect(result.current.selected).toEqual(new Set(["a", "drp:warehouse:read"]));
+        expect(result.current.warehouseChoice).toEqual({ scope: "none", level: "stock", slugs: [] });
+        act(() => result.current.setWarehouseAccess({ scope: "all" }));
+        expect(result.current.selected).toEqual(new Set(["a", "drp:warehouse:read", "warehouse:read", "warehouse:stock:read"]));
+    });
+
+    test("Gudang tertentu without a Warehouse is incomplete and cannot be saved", async () => {
+        const result = await ready(["warehouse:read"]);
+        act(() => result.current.setWarehouseAccess({ scope: "specific", slugs: [] }));
+        expect(result.current.warehouseChoice).toEqual({ scope: "specific", level: "view", slugs: [] });
+        expect(result.current.warehouseIncomplete).toBe(true);
+        expect(result.current.diff.removed).toEqual(["warehouse:read"]);
+        expect(result.current.canSave).toBe(false);
+        act(() => result.current.save());
+        expect(mutateMock).not.toHaveBeenCalled();
+        act(() => result.current.setWarehouseAccess({ slugs: ["gfg-sby"] }));
+        expect(result.current.warehouseIncomplete).toBe(false);
+        expect(result.current.canSave).toBe(true);
+    });
+
+    test("a saved set that matches no level shows the nearest choice, the keys to remove, and saves the nearest keys (AC35)", async () => {
+        const result = await ready(["warehouse:read", "warehouse:create", "warehouse:update", "warehouse:delete", "warehouse:restore"]);
+        expect(result.current.warehouseChoice).toEqual({ scope: "all", level: "view", slugs: [] });
+        expect([...result.current.warehouseAdjusted].sort()).toEqual(["warehouse:create", "warehouse:delete", "warehouse:restore", "warehouse:update"]);
+        expect(result.current.selected).toEqual(new Set(["warehouse:read"]));
+        expect(result.current.canSave).toBe(true);
+        act(() => result.current.save());
+        expect(mutateMock).toHaveBeenCalledWith({ id: "r1", body: { permissions: ["warehouse:read"] } }, expect.any(Object));
+    });
+
+    test("a saved set that matches a level has no mark (AC36)", async () => {
+        const result = await ready(["warehouse:read"]);
+        expect(result.current.warehouseAdjusted).toEqual([]);
+        expect(result.current.canSave).toBe(false);
+    });
+
+    test("selecting a PO write key with Tidak ada akses selects Semua gudang and lists warehouse:read (AC24)", async () => {
+        catalog.push("purchase:po:local:write", "purchase:po:local:read", "supplier:read", "inventory:rm:read", "master:charge_category:read");
+        const result = await ready(["a"]);
+        act(() => result.current.toggleKey("purchase:po:local:write"));
+        expect(result.current.warehouseChoice.scope).toBe("all");
+        expect(result.current.autoAdded).toContain("warehouse:read");
+    });
+
+    describe("a change that removes warehouse:read while another key needs it (BR4, T37 finding 1)", () => {
+        const PO = ["purchase:po:local:read", "purchase:po:local:write", "supplier:read", "inventory:rm:read", "master:charge_category:read"];
+        const openWithPo = async () => {
+            catalog.push(...PO.filter((key) => !catalog.includes(key)));
+            return ready(["a", "warehouse:read", ...PO]);
+        };
+
+        test("Tidak ada akses asks to confirm; cancel keeps the choice and the keys", async () => {
+            const result = await openWithPo();
+            const before = new Set(result.current.selected);
+            act(() => result.current.setWarehouseAccess({ scope: "none" }));
+            expect(result.current.pendingClear).toEqual({ key: "warehouse:read", dependents: ["purchase:po:local:write"] });
+            expect(result.current.selected).toEqual(before);
+            expect(result.current.warehouseChoice.scope).toBe("all");
+            act(() => result.current.cancelClear());
+            expect(result.current.pendingClear).toBeNull();
+            expect(result.current.selected).toEqual(before);
+            expect(result.current.warehouseChoice.scope).toBe("all");
+        });
+
+        test("Tidak ada akses: confirm applies the choice and clears the dependents", async () => {
+            const result = await openWithPo();
+            act(() => result.current.setWarehouseAccess({ scope: "none" }));
+            act(() => result.current.confirmClear());
+            expect(result.current.pendingClear).toBeNull();
+            expect(result.current.selected.has("warehouse:read")).toBe(false);
+            expect(result.current.selected.has("purchase:po:local:write")).toBe(false);
+            expect(result.current.selected.has("purchase:po:local:read")).toBe(true);
+            expect(result.current.warehouseChoice.scope).toBe("none");
+        });
+
+        test("Gudang tertentu without a Warehouse asks to confirm too, and confirm leaves the choice incomplete", async () => {
+            const result = await openWithPo();
+            act(() => result.current.setWarehouseAccess({ scope: "specific", slugs: [] }));
+            expect(result.current.pendingClear).toEqual({ key: "warehouse:read", dependents: ["purchase:po:local:write"] });
+            expect(result.current.warehouseChoice.scope).toBe("all");
+            act(() => result.current.confirmClear());
+            expect(result.current.warehouseChoice).toEqual({ scope: "specific", level: "view", slugs: [] });
+            expect(result.current.selected.has("purchase:po:local:write")).toBe(false);
+            expect(result.current.warehouseIncomplete).toBe(true);
+        });
+
+        test("Gudang tertentu with a Warehouse needs no confirm: a Warehouse key meets the prerequisite (BR14)", async () => {
+            const result = await openWithPo();
+            act(() => result.current.setWarehouseAccess({ scope: "specific", slugs: ["gfg-sby"] }));
+            expect(result.current.pendingClear).toBeNull();
+            expect(result.current.selected.has("purchase:po:local:write")).toBe(true);
+            expect(result.current.selected.has("warehouse:read:gfg-sby")).toBe(true);
+        });
+
+        test("a Level change that removes no prerequisite needs no confirm", async () => {
+            const result = await openWithPo();
+            act(() => result.current.setWarehouseAccess({ level: "stock" }));
+            expect(result.current.pendingClear).toBeNull();
+            expect(result.current.selected.has("warehouse:stock:read")).toBe(true);
+        });
     });
 });
 

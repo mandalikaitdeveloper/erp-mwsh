@@ -3162,6 +3162,70 @@
           "response": []
         },
         {
+          "name": "Stock of one Warehouse",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/app/warehouse/gudang-jakarta-pusat/stock?item_type=FG&period_month=2026-11&include_zero=false&page=1&take=25&sortBy=code&sortOrder=asc",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "app",
+                "warehouse",
+                "gudang-jakarta-pusat",
+                "stock"
+              ],
+              "query": [
+                {
+                  "key": "item_type",
+                  "value": "FG",
+                  "description": "FG or RM; must be a type of the Warehouse. Default: the first type."
+                },
+                {
+                  "key": "period_month",
+                  "value": "2026-11",
+                  "description": "YYYY-MM. Default: the current month."
+                },
+                {
+                  "key": "search",
+                  "value": "parfum",
+                  "description": "Item code or name, at most 100 characters.",
+                  "disabled": true
+                },
+                {
+                  "key": "include_zero",
+                  "value": "false"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "take",
+                  "value": "25"
+                },
+                {
+                  "key": "sortBy",
+                  "value": "code"
+                },
+                {
+                  "key": "sortOrder",
+                  "value": "asc"
+                }
+              ]
+            },
+            "description": "Read-only stock of one Warehouse for one period month. Needs warehouse:stock:read, and read access to the Warehouse (warehouse:read or warehouse:read:<slug>). Out of scope answers 404. Rate limited (429)."
+          }
+        },
+        {
           "name": "Update Warehouse",
           "request": {
             "method": "PUT",

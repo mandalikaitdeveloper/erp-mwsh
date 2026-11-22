@@ -245,7 +245,7 @@ describe("Goods Issue reversals (Q07 Langkah 3)", () => {
         const lot = await seedCountedLot({ qty: 10 });
         const consumed = (await issueService.create(issueInput(lot, { type: "CONSUMPTION", qty: 10 }), SYSTEM_ACTOR)).issue;
         // The archive guard allows it: the lot has no balance and no open loan.
-        await warehouseService.softDelete(lot.ctx.qcWarehouse.slug, "admin@test.local");
+        await warehouseService.softDelete(lot.ctx.qcWarehouse.slug, "admin@test.local", { all: true });
         const before = { lot: await lotState(lot.lotSlug), hold: await holdOf(lot), status: (await issueService.detail(consumed.slug, SYSTEM_ACTOR)).status };
         await expect(issueService.reverse(consumed.slug, { expected_version: consumed.version, idempotency_key: crypto.randomUUID(), reason: "Salah catat" }, SYSTEM_ACTOR))
             .rejects.toMatchObject({ code: "WAREHOUSE_ARCHIVED", statusCode: 409 });

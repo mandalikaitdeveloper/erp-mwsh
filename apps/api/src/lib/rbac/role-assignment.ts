@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { WAREHOUSE_READ_BASE, parseWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors.js";
 
 export type RoleAssignmentVia = "rbac" | "user";
@@ -27,10 +28,16 @@ export function isProtectedRole(role: ProtectableRole): boolean {
     return role.slug === "developer" || role.position.is_system;
 }
 
-/** Keys in `required` that `held` does not contain, each once. */
+/**
+ * Keys in `required` that `held` does not contain, each once. A holder of the static key `warehouse:read`
+ * holds every `warehouse:read:<slug>` key too (README BR15, BR1); any other key needs an exact match.
+ */
 export function missingPermissions(held: readonly string[], required: readonly string[]): string[] {
     const set = new Set(held);
-    return [...new Set(required)].filter((key) => !set.has(key));
+    const readsEveryWarehouse = set.has(WAREHOUSE_READ_BASE);
+    return [...new Set(required)].filter(
+        (key) => !set.has(key) && !(readsEveryWarehouse && parseWarehouseReadKey(key) !== null),
+    );
 }
 
 // Spec §8: the actor's access comes from the DB in the same transaction, never from token claims.

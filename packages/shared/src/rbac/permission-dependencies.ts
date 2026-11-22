@@ -2,6 +2,8 @@
 // of its own scope when that scope has one; each PO write key needs its draft bundle
 // (purchase-capabilities.ts). Generated once from the registry; edit by hand.
 import type { PermissionKey } from "./permissions.js";
+import { parseScopedKey } from "./scoped-keys.js";
+import { WAREHOUSE_MASTER_KEYS } from "./warehouse-access.js";
 
 export const PERMISSION_PREREQUISITES = {
   "system:settings:manage": [],
@@ -90,6 +92,7 @@ export const PERMISSION_PREREQUISITES = {
   "warehouse:update": ["warehouse:read"],
   "warehouse:delete": ["warehouse:read"],
   "warehouse:restore": ["warehouse:read"],
+  "warehouse:stock:read": ["warehouse:read"],
   "outlet:read": [],
   "outlet:create": ["outlet:read"],
   "outlet:update": ["outlet:read"],
@@ -173,6 +176,38 @@ const PREREQUISITES: Record<string, readonly string[]> = PERMISSION_PREREQUISITE
 /** Direct prerequisites of a key (empty for an unknown key). */
 export function permissionPrerequisites(key: string): readonly string[] {
   return PREREQUISITES[key] ?? [];
+}
+
+/**
+ * True when `held` meets `prerequisite`: the key itself, or (README BR14) a valid scoped key of
+ * that static key, such as `warehouse:read:<slug>` for `warehouse:read`. An invalid scoped key
+ * (wildcard, empty slug) meets nothing.
+ */
+export function isPrerequisiteMet(prerequisite: string, held: Iterable<string>): boolean {
+  for (const key of held) {
+    if (key === prerequisite) return true;
+    const scoped = parseScopedKey(key);
+    if (scoped !== null && scoped.base === prerequisite) return true;
+  }
+  return false;
+}
+
+/**
+ * Direct prerequisites of `key` that `held` does not meet. README BR14 (revised 2026-11-21): for the
+ * four Warehouse master keys only `warehouse:read` itself meets `warehouse:read` (BR17); a scoped
+ * Warehouse key still meets it for `warehouse:stock:read` and the keys of other modules.
+ * `prerequisitesOf` lets the editor pass the prerequisites of the API list (SSO BR29); the default is the static map.
+ */
+export function missingPrerequisites(
+  key: string,
+  held: Iterable<string>,
+  prerequisitesOf: (key: string) => readonly string[] = permissionPrerequisites,
+): string[] {
+  const heldKeys = [...held];
+  const exactOnly = WAREHOUSE_MASTER_KEYS.includes(key);
+  return prerequisitesOf(key).filter((needed) =>
+    exactOnly ? !heldKeys.includes(needed) : !isPrerequisiteMet(needed, heldKeys),
+  );
 }
 
 /** Keys that list this key as a direct prerequisite. */

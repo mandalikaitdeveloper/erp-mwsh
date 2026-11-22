@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { SCOPED_KEY_MAX_LENGTH } from "../scoped-keys.js";
 import { ResponsePermissionItemSchema } from "./permission.schema.js";
 
 // docs/modules/sso/api.md → "RBAC permission list (extended)": additive level and depends_on, optional app and retired.
@@ -39,8 +40,15 @@ describe("ResponsePermissionItemSchema", () => {
     expect(ResponsePermissionItemSchema.safeParse({ ...catalogItem, retired: "yes" }).success).toBe(false);
   });
 
-  test("H06: the fields of the old response keep their limits", () => {
-    expect(ResponsePermissionItemSchema.safeParse({ ...staticItem, key: "k".repeat(101) }).success).toBe(false);
+  test("H06: the key keeps the scoped key limit and the other fields keep their limits", () => {
+    expect(ResponsePermissionItemSchema.safeParse({ ...staticItem, key: "k".repeat(SCOPED_KEY_MAX_LENGTH + 1) }).success).toBe(false);
     expect(ResponsePermissionItemSchema.safeParse({ ...staticItem, description: "d".repeat(256) }).success).toBe(false);
+  });
+});
+
+describe("ResponsePermissionItemSchema key length", () => {
+  test("accepts a key at the scoped key limit", () => {
+    expect(ResponsePermissionItemSchema.safeParse({ ...staticItem, key: "k".repeat(SCOPED_KEY_MAX_LENGTH) }).success).toBe(true);
+    expect(ResponsePermissionItemSchema.safeParse({ ...staticItem, key: `warehouse:read:${"a".repeat(255)}` }).success).toBe(true);
   });
 });

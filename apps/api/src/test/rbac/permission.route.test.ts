@@ -1,12 +1,12 @@
 import { afterEach, describe, test, expect, beforeAll, spyOn } from "bun:test";
 import app from "../../app.js";
+import prisma from "../../config/prisma.js";
+import { ResponsePermissionItemSchema } from "../../modules/application/rbac/permission/permission.schema.js";
 import { encryptAccess } from "../../lib/paseto.js";
 import { getAllPermissions } from "../../lib/permissions.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../setup.js";
-import prisma from "../../config/prisma.js";
 import { logger } from "../../lib/logger.js";
 import { listPermissionItems } from "../../modules/application/rbac/permission/permission.service.js";
-import { ResponsePermissionItemSchema } from "@erp/shared/rbac/permission/permission.schema";
 import { OIDC_CLIENT_PREFIX, createOidcClient } from "../oidc/oidc.fixture.js";
 
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
@@ -28,6 +28,47 @@ describe("GET /api/app/rbac/permissions", () => {
         expect(body.data.length).toBeGreaterThan(0);
         expect(body.data[0]).toHaveProperty("key");
         expect(body.data[0]).toHaveProperty("module");
+    });
+
+    test("adds one warehouse:read:<slug> item per active Warehouse, none for a trashed one (AC16)", async () => {
+        const slugs = { active: "prt-wh-active", other: "prt-wh-other", trashed: "prt-wh-trashed" };
+        await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "prt-wh-" } } });
+        await prisma.warehouse.create({ data: { slug: slugs.active, name: "PRT Gudang Aktif", type: ["FINISH_GOODS"], updated_by: "t@test.local" } });
+        await prisma.warehouse.create({ data: { slug: slugs.other, name: "PRT Gudang Lain", type: ["RAW_MATERIAL"], updated_by: "t@test.local" } });
+        await prisma.warehouse.create({ data: { slug: slugs.trashed, name: "PRT Gudang Sampah", type: ["RAW_MATERIAL"], deleted_at: new Date(), updated_by: "t@test.local" } });
+        try {
+            const res = await app.request("/api/app/rbac/permissions", { headers: auth(superToken) });
+            expect(res.status).toBe(200);
+            const body = (await res.json()) as { data: Array<{ key: string; description: string; module: string }> };
+            const keys = body.data.map((item) => item.key);
+            expect(keys).toContain(`warehouse:read:${slugs.active}`);
+            expect(keys).toContain(`warehouse:read:${slugs.other}`);
+            expect(keys).not.toContain(`warehouse:read:${slugs.trashed}`);
+            // A scoped key takes the level and prerequisites of warehouse:read, not the default rule of its slug.
+            expect(body.data.find((item) => item.key === `warehouse:read:${slugs.active}`)).toMatchObject({
+                description: "Lihat gudang PRT Gudang Aktif",
+                module: "warehouse",
+                level: "view",
+                depends_on: [],
+            });
+            expect(new Set(keys).size).toBe(keys.length);
+            expect(body.data.every((item) => ResponsePermissionItemSchema.safeParse(item).success)).toBe(true);
+            // The static catalog is unchanged and still comes first.
+            expect(keys.slice(0, ALL_PERMS.length)).toEqual(ALL_PERMS);
+        } finally {
+            await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "prt-wh-" } } });
+        }
+    });
+
+    test("a Warehouse key is listed for a reader without warehouse:read (RBAC_READ_KEYS only)", async () => {
+        await prisma.warehouse.create({ data: { slug: "prt-wh-reader", name: "PRT Reader", type: ["FINISH_GOODS"], updated_by: "t@test.local" } });
+        try {
+            const token = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["system:role:manage"], is_system: false, email: "staff@test.local" });
+            const body = (await (await app.request("/api/app/rbac/permissions", { headers: auth(token) })).json()) as { data: Array<{ key: string }> };
+            expect(body.data.some((item) => item.key === "warehouse:read:prt-wh-reader")).toBe(true);
+        } finally {
+            await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "prt-wh-" } } });
+        }
     });
 
     test("401 without token", async () => {
@@ -136,6 +177,27 @@ describe("listPermissionItems: hard take caps", () => {
         warn.mockRestore();
         expect(lines).toHaveLength(1);
         expect(lines[0]).toContain("catalog");
+    });
+
+    test("at most `warehouses` Warehouse items, and one warn line that names the cap and no key", async () => {
+        await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "prt-wh-cap" } } });
+        for (const suffix of ["a", "b", "c"]) {
+            await prisma.warehouse.create({ data: { slug: `prt-wh-cap${suffix}`, name: `PRT Cap ${suffix}`, type: ["FINISH_GOODS"], updated_by: "t@test.local" } });
+        }
+        const warn = spyOn(logger, "warn");
+        warn.mockClear();
+        try {
+            const items = await listPermissionItems({ clients: 100, catalogRows: 100, warehouses: 1 });
+
+            expect(items.filter((item) => item.key.startsWith("warehouse:read:"))).toHaveLength(1);
+            const lines = warn.mock.calls.map((call) => String(call[0]));
+            expect(lines).toHaveLength(1);
+            expect(lines[0]).toContain("warehouse");
+            expect(lines[0]).not.toContain("prt-wh-cap");
+        } finally {
+            warn.mockRestore();
+            await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "prt-wh-cap" } } });
+        }
     });
 
     test("under the caps: no warn line, every client and key", async () => {
