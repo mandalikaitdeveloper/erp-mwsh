@@ -13,7 +13,7 @@ The design gave an unlocked read the wording of a guarantee. A change after the 
 
 ## Rule
 
-When a design names a check before a side effect, state its lock. Without a lock, write the cleanup and its test.
+State the lock of each check before a side effect. Without a lock, write the cleanup and its test.
 
 ## Guard
 
