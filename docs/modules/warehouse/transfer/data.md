@@ -3,7 +3,7 @@
 Source of truth after migration: `apps/api/prisma/schema.prisma` and
 `apps/api/prisma/migrations/`. This file shows the model and the decisions, not every column
 type. Global ERD: `apps/api/docs/DATABASE.md`. Every item below has the status `implemented` (plan `docs/plans/2026-11-21-warehouse-transfer.md`),
-except the section "Revision 2026-11-22", which is planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md).
+and the section "Revision 2026-11-22" is `implemented` (plan `docs/plans/2026-11-22-warehouse-transfer-scope-supply.md`).
 
 ## Model
 
@@ -151,7 +151,7 @@ Changed models:
 
 ## Revision 2026-11-22
 
-Status of every item: planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md). The
+Status of every item: implemented. The
 supply relation is a model of the `warehouse` module: [supply/data.md](../supply/data.md).
 
 ### Composite foreign key of a return or loss (README SOP D13, AB17)

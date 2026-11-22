@@ -1,6 +1,6 @@
 # Warehouse transfer
 
-Status: implemented ([plan](../../../plans/2026-11-21-warehouse-transfer.md), branch `feature/warehouse-transfer`). Revision 2026-11-22 (Warehouse scope and supply route, BR28–BR35): planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md)
+Status: implemented ([plan](../../../plans/2026-11-21-warehouse-transfer.md), branch `feature/warehouse-transfer`). Revision 2026-11-22 (Warehouse scope and supply route, BR28–BR35): implemented ([plan](../../../plans/2026-11-22-warehouse-transfer-scope-supply.md))
 Owner modules: backend `apps/api/src/modules/application/warehouse/transfer/`, contract `packages/shared/src/warehouse/transfer/`, frontend `apps/web/src/features/warehouse/transfer/`
 Base path: `/api/app/warehouse/transfer`
 Design: [ui](ui.md), [api](api.md), [data](data.md), [flow](flow.md), [ADR 0009](../../../architecture/0009-in-transit-warehouse.md)
@@ -134,7 +134,7 @@ Weak points of the request:
 3. The Warehouse access scope is not merged. A rule "only the staff of Warehouse X act for
    Warehouse X" has no enforcement primitive on this branch.
 
-Revision 2026-11-22 findings:
+Revision 2026-11-22 findings (code at `0901b6aa0`, before the revision; the revision changed the scope, submit, options, and carry code they cite):
 
 - Exists: `resolveWarehouseScope(user)` returns all Warehouses for a system position or a holder of
   `warehouse:read`, else the slugs of the actor's `warehouse:read:<slug>` keys
@@ -212,16 +212,16 @@ destination; "either" means one of the two.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Warehouse staff | Read the list, the detail, and the printouts | `warehouse:transfer:read` | either (BR31) | implemented; scope planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| Warehouse staff (maker) | Create, edit, submit, and cancel a draft | `warehouse:transfer:write` | source (BR29) | implemented; scope planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| Head of the source Warehouse | Approve or reject the prepared quantities before send | `warehouse:transfer:approve-send` | source (BR29) | implemented; scope planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| Warehouse staff of the source ("anak gudang") | Enter the prepared quantity; submit it for the send approval | `warehouse:transfer:prepare` | source (BR29) | implemented; scope planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| Warehouse staff of the source | Send the prepared goods; confirm returned goods | `warehouse:transfer:send` | source (BR29) | implemented; scope planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| Warehouse staff of the destination | Enter the receipt check; record or cancel the outcome of a difference | `warehouse:transfer:receive` | destination (BR30) | implemented; scope planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| Head of the destination Warehouse | Approve or reject a receipt check | `warehouse:transfer:approve-receive` | destination (BR30) | implemented; scope planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| Loss approver | Approve or reject a recorded loss | `warehouse:transfer:approve-loss` | destination (BR30) | implemented; scope planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+| Warehouse staff | Read the list, the detail, and the printouts | `warehouse:transfer:read` | either (BR31) | implemented; scope implemented (revision 2026-11-22) |
+| Warehouse staff (maker) | Create, edit, submit, and cancel a draft | `warehouse:transfer:write` | source (BR29) | implemented; scope implemented (revision 2026-11-22) |
+| Head of the source Warehouse | Approve or reject the prepared quantities before send | `warehouse:transfer:approve-send` | source (BR29) | implemented; scope implemented (revision 2026-11-22) |
+| Warehouse staff of the source ("anak gudang") | Enter the prepared quantity; submit it for the send approval | `warehouse:transfer:prepare` | source (BR29) | implemented; scope implemented (revision 2026-11-22) |
+| Warehouse staff of the source | Send the prepared goods; confirm returned goods | `warehouse:transfer:send` | source (BR29) | implemented; scope implemented (revision 2026-11-22) |
+| Warehouse staff of the destination | Enter the receipt check; record or cancel the outcome of a difference | `warehouse:transfer:receive` | destination (BR30) | implemented; scope implemented (revision 2026-11-22) |
+| Head of the destination Warehouse | Approve or reject a receipt check | `warehouse:transfer:approve-receive` | destination (BR30) | implemented; scope implemented (revision 2026-11-22) |
+| Loss approver | Approve or reject a recorded loss | `warehouse:transfer:approve-loss` | destination (BR30) | implemented; scope implemented (revision 2026-11-22) |
 | System administrator | Change the two approval switches | `system:settings:manage` (exists) | all | implemented |
-| RBAC administrator | Give the Warehouse access (step 1) and the transfer actions (step 2) to a Role | `system:role:manage` (exists) | Roles it may edit | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+| RBAC administrator | Give the Warehouse access (step 1) and the transfer actions (step 2) to a Role | `system:role:manage` (exists) | Roles it may edit | implemented |
 
 Every transfer key needs Warehouse access: `warehouse:read` (all Warehouses) or one
 `warehouse:read:<slug>` (BR32). The keys give no new permission; the Warehouse keys of
@@ -299,14 +299,14 @@ difference only.
 | BR25 | The Stok RM and Stok FG screens show stock in transit as the location "Dalam Perjalanan". | user DQ4 | system Warehouse | implemented |
 | BR26 | A user opens a transfer from Detail Gudang or from the list of all transfers. | user DQ3, DQ5 | web | implemented |
 | BR27 | At the start of each month, the system writes the open in-transit balance of each item as the balance of the new month, with no stock movement. | user, review r1 F3; `docs/modules/inventory/rm-stock/README.md` BR1, BR6 | job | implemented |
-| BR28 | Permission keys gate each action at the route. The service then applies the Warehouse scope of the actor: every Warehouse for a system position or a holder of `warehouse:read`, else the Warehouses of the actor's `warehouse:read:<slug>` keys. | user 2026-11-22 (A); access-scope BR1, BR3, BR13 | route, service | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| BR29 | The source Warehouse must be in the actor's scope to create, edit, submit, or cancel a transfer, to prepare, to request the send, to approve or reject the send, to send, and to confirm a return. The same holds for the source of the item options. | user 2026-11-22 (A) | service | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| BR30 | The destination Warehouse must be in the actor's scope to save a receipt check, to approve or reject it, to record a return or a loss, to cancel a waiting return or loss, and to approve or reject a loss. | user 2026-11-22 (A) | service | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| BR31 | An actor reads a transfer (list, counts, detail, print) only when its source or its destination is in the actor's scope. A transfer outside both answers 404, as a missing transfer. | user 2026-11-22 (A); access-scope BR4; OWASP API1:2023 | service | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| BR32 | Every transfer key has the prerequisite `warehouse:read`; one `warehouse:read:<slug>` meets it. The Role editor never adds `warehouse:read` for a transfer key by itself. An actor with transfer keys and no Warehouse key reads no transfer and acts on none. | user 2026-11-22 (A); access-scope BR14 | shared dependency map, FE editor, service | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| BR33 | The Role editor shows the transfer grant in two steps: step 1 Warehouse access in the panel "Gudang", step 2 the transfer actions. While a Role has no Warehouse access, no transfer action can be newly selected, and a warning links to the panel "Gudang". A transfer action that is already selected can still be cleared. | user 2026-11-22 (A, "langkahnya jelas") | FE editor (UX) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| BR34 | The destination must be supplied from the source ([supply](../supply/README.md) BR1). Create, edit, and submit of a draft check it. A transfer after submit continues when the relation is removed. | user 2026-11-22 (B) | service | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| BR35 | The form offers as Gudang asal the Warehouses of the actor's scope, and as Gudang tujuan only the Warehouses supplied from the chosen source. With no such Warehouse, it offers none and tells the user to set the supplied Warehouses in Detail Gudang. | user 2026-11-22 (B) | service (options), web | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+| BR28 | Permission keys gate each action at the route. The service then applies the Warehouse scope of the actor: every Warehouse for a system position or a holder of `warehouse:read`, else the Warehouses of the actor's `warehouse:read:<slug>` keys. | user 2026-11-22 (A); access-scope BR1, BR3, BR13 | route, service | implemented |
+| BR29 | The source Warehouse must be in the actor's scope to create, edit, submit, or cancel a transfer, to prepare, to request the send, to approve or reject the send, to send, and to confirm a return. The same holds for the source of the item options. | user 2026-11-22 (A) | service | implemented |
+| BR30 | The destination Warehouse must be in the actor's scope to save a receipt check, to approve or reject it, to record a return or a loss, to cancel a waiting return or loss, and to approve or reject a loss. | user 2026-11-22 (A) | service | implemented |
+| BR31 | An actor reads a transfer (list, counts, detail, print) only when its source or its destination is in the actor's scope. A transfer outside both answers 404, as a missing transfer. | user 2026-11-22 (A); access-scope BR4; OWASP API1:2023 | service | implemented |
+| BR32 | Every transfer key has the prerequisite `warehouse:read`; one `warehouse:read:<slug>` meets it. The Role editor never adds `warehouse:read` for a transfer key by itself. An actor with transfer keys and no Warehouse key reads no transfer and acts on none. | user 2026-11-22 (A); access-scope BR14 | shared dependency map, FE editor, service | implemented |
+| BR33 | The Role editor shows the transfer grant in two steps: step 1 Warehouse access in the panel "Gudang", step 2 the transfer actions. While a Role has no Warehouse access, no transfer action can be newly selected, and a warning links to the panel "Gudang". A transfer action that is already selected can still be cleared. | user 2026-11-22 (A, "langkahnya jelas") | FE editor (UX) | implemented |
+| BR34 | The destination must be supplied from the source ([supply](../supply/README.md) BR1). Create, edit, and submit of a draft check it. A transfer after submit continues when the relation is removed. | user 2026-11-22 (B) | service | implemented |
+| BR35 | The form offers as Gudang asal the Warehouses of the actor's scope, and as Gudang tujuan only the Warehouses supplied from the chosen source. With no such Warehouse, it offers none and tells the user to set the supplied Warehouses in Detail Gudang. | user 2026-11-22 (B) | service (options), web | implemented |
 
 ## Acceptance criteria
 
@@ -398,13 +398,13 @@ the removal).
 | AB7 | Tampered quantity | The client sends a sent quantity, a status, or a stock balance in the body | Ignored or 422; the server computes them | S10 | `transfer.draft.service.test.ts`, `transfer.routes.test.ts` → strict bodies (AB7) | implemented |
 | AB8 | Wrong order | Receive before send; prepare before the packing list; send before the send approval; return confirm before the return is recorded | 409; no stock change | D12 | `transfer.posting.service.test.ts`, `transfer.draft.service.test.ts` → wrong order (AB8) | implemented |
 | AB9 | Switch bypass | An actor turns the approval switch off to skip a waiting approval | The waiting document still needs its approval (BR21); the change is in the history | BR21, S02 | `transfer.posting.service.test.ts` → policy lock (AB9) | implemented |
-| AB11 | Cross-scope read | An actor with only `warehouse:read:b` requests the detail or a printout of T2 (A to C) by slug, or replays a known slug in a write | 404 `NOT_FOUND`, the same reply as a missing slug; T2 is not in the list and not in the counts | BR31, S05, AB4 of the template | `transfer.scope.routes.test.ts` → cross-scope read (AB11) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| AB12 | Cross-side write | The destination staff (RB) sends, approves the send, or confirms a return of T1; the source staff (RA) saves a receipt, records a loss, or approves a loss | 403 `STOCK_TRANSFER_SCOPE_FORBIDDEN`; no status, counter, event, or stock change | BR29, BR30 | `transfer.scope.service.test.ts` → side matrix (AB12) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| AB13 | Scope by filter | RB lists with `source_warehouse=a`, `destination_warehouse=c`, a search, or a status group that matches T2 | Only transfers with B as the source or the destination come back; the total and the group counts count only those | BR31 | `transfer.scope.service.test.ts` → list filters (AB13) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| AB14 | Route bypass | The client sends a destination that the source does not supply, in the create or edit body, or submits a draft after the relation is removed | 400 `STOCK_TRANSFER_ROUTE_INVALID`; no document, no status change | BR34 | `transfer.route-check.service.test.ts` → route bypass (AB14) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| AB15 | Silent all-Warehouse grant | An administrator selects a transfer key for a Role with no Warehouse access, by a checkbox, "Pilih semua", a level, or a copied Role | The editor adds no `warehouse:read`; the transfer controls stay disabled until step 1 | BR32, BR33 | `permission-selection.test.ts`, `transfer-access-steps.test.tsx` (AB15) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| AB16 | Replay after scope loss | An actor replays the idempotency key of a send after its Role lost `warehouse:read:a` | The scope check runs before the replay check: 404 or 403; the stored response is not returned | BR28, S11 | `transfer.scope.service.test.ts` → replay after scope loss (AB16) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| AB17 | Line of another transfer | A return or loss row names a line of another transfer (a bug or a direct write) | The composite foreign key refuses the row | D13 | `warehouse-transfer-scope-supply.migration.test.ts` → composite FK (AB17) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+| AB11 | Cross-scope read | An actor with only `warehouse:read:b` requests the detail or a printout of T2 (A to C) by slug, or replays a known slug in a write | 404 `NOT_FOUND`, the same reply as a missing slug; T2 is not in the list and not in the counts | BR31, S05, AB4 of the template | `transfer.scope.routes.test.ts` → cross-scope read (AB11) | implemented |
+| AB12 | Cross-side write | The destination staff (RB) sends, approves the send, or confirms a return of T1; the source staff (RA) saves a receipt, records a loss, or approves a loss | 403 `STOCK_TRANSFER_SCOPE_FORBIDDEN`; no status, counter, event, or stock change | BR29, BR30 | `transfer.scope.service.test.ts` → side matrix (AB12) | implemented |
+| AB13 | Scope by filter | RB lists with `source_warehouse=a`, `destination_warehouse=c`, a search, or a status group that matches T2 | Only transfers with B as the source or the destination come back; the total and the group counts count only those | BR31 | `transfer.scope.service.test.ts` → list filters (AB13) | implemented |
+| AB14 | Route bypass | The client sends a destination that the source does not supply, in the create or edit body, or submits a draft after the relation is removed | 400 `STOCK_TRANSFER_ROUTE_INVALID`; no document, no status change | BR34 | `transfer.route-check.service.test.ts` → route bypass (AB14) | implemented |
+| AB15 | Silent all-Warehouse grant | An administrator selects a transfer key for a Role with no Warehouse access, by a checkbox, "Pilih semua", a level, or a copied Role | The editor adds no `warehouse:read`; the transfer controls stay disabled until step 1 | BR32, BR33 | `permission-selection.test.ts`, `transfer-access-steps.test.tsx` (AB15) | implemented |
+| AB16 | Replay after scope loss | An actor replays the idempotency key of a send after its Role lost `warehouse:read:a` | The scope check runs before the replay check: 404 or 403; the stored response is not returned | BR28, S11 | `transfer.scope.service.test.ts` → replay after scope loss (AB16) | implemented |
+| AB17 | Line of another transfer | A return or loss row names a line of another transfer (a bug or a direct write) | The composite foreign key refuses the row | D13 | `warehouse-transfer-scope-supply.migration.test.ts` → composite FK (AB17) | implemented |
 | AB10 | Act-as self-approval | A preparer, checker, or loss recorder starts an act-as session as a holder of the decision key and decides the own entry | 403 `ACT_AS_BLOCKED` on every transfer write route (act-as BR7) | S14, S20 | `transfer.routes.test.ts`, `forbid-act-as.routes.test.ts` | implemented |
 
 ## SOP decisions
@@ -602,7 +602,7 @@ Revision 2026-11-22:
 - ASSUMPTION A8: success signal → every stock move between two Warehouses has one transfer
   document, and for each document sent = received + returned + lost + open difference.
 - ASSUMPTION A9: Warehouse archive → refused while the Warehouse has a transfer that is not
-  complete or cancelled (pattern of `apps/api/src/modules/application/warehouse/warehouse.service.ts:79-112`).
+  complete or cancelled (pattern of `apps/api/src/modules/application/warehouse/warehouse.service.ts:102-133`).
 - ASSUMPTION A10: release 1 has no attachment, no CSV export, and no import.
 - ASSUMPTION A11: UI terms → "Transfer Stok" (DQ3), "Dalam Perjalanan", "Packing List", "Surat Jalan
   Transfer", "Bukti Penerimaan", "Berita Acara Selisih".
@@ -689,5 +689,5 @@ DESIGN review closed `APPROVED` at `b81105d39` (round 4). No open question for `
   start bundle confirms them.
 - Known gap after PR #391 (2026-11-22): a Role with `warehouse:read:<slug>` and transfer keys acts
   on the transfers of every Warehouse (BR20). Closed by the revision 2026-11-22 (BR28–BR31,
-  planned).
+  implemented).
 - None open for the revision. Open items are the ASSUMPTION rows A16–A23.

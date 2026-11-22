@@ -1,8 +1,8 @@
 # Warehouse supply — Data
 
 Source of truth after migration: `apps/api/prisma/schema.prisma` and
-`apps/api/prisma/migrations/`. Every item below is planned
-(docs/plans/2026-11-22-warehouse-transfer-scope-supply.md).
+`apps/api/prisma/migrations/`. Every item below is implemented
+(plan `docs/plans/2026-11-22-warehouse-transfer-scope-supply.md`).
 
 ## Model
 
@@ -20,13 +20,13 @@ erDiagram
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `WarehouseSupply` (`warehouse_supplies`) | One row per pair: `warehouse_id` (the receiving Warehouse, B) is supplied from `supplier_warehouse_id` (A) | Primary key `(warehouse_id, supplier_warehouse_id)`; CHECK `warehouse_id <> supplier_warehouse_id`; both foreign keys to `warehouses(id)` `ON DELETE RESTRICT` | `(supplier_warehouse_id)` for "Gudang yang Dipasok" and the destination options | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+| `WarehouseSupply` (`warehouse_supplies`) | One row per pair: `warehouse_id` (the receiving Warehouse, B) is supplied from `supplier_warehouse_id` (A) | Primary key `(warehouse_id, supplier_warehouse_id)`; CHECK `warehouse_id <> supplier_warehouse_id`; both foreign keys to `warehouses(id)` `ON DELETE RESTRICT` | `(supplier_warehouse_id)` for "Gudang yang Dipasok" and the destination options | implemented |
 
 Changed models:
 
 | Model | Change | Reason | Status |
 |---|---|---|---|
-| `Warehouse` | Two back relations: the rows where it is supplied, and the rows where it supplies | Detail Gudang reads both sides | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+| `Warehouse` | Two back relations: the rows where it is supplied, and the rows where it supplies | Detail Gudang reads both sides | implemented |
 
 `OutletWarehouse` does not change (README BR7).
 
@@ -40,7 +40,7 @@ Changed models:
 
 | Reference element | Decision | Reason |
 |---|---|---|
-| `OutletWarehouse` composite primary key (`schema.prisma:870-881`) | kept | Same shape: one row per pair, the receiving side first |
+| `OutletWarehouse` composite primary key (`schema.prisma:874-886`) | kept | Same shape: one row per pair, the receiving side first |
 | `OutletWarehouse.priority` | not taken | No order is needed (README A3) |
 | `OutletWarehouse` `ON DELETE CASCADE` on the Outlet side | not taken | Both sides are Warehouses with a trash; a relation must be removed before the trash (BR5), so `RESTRICT` on both sides |
 | Odoo "Resupply From" on the receiving warehouse | kept | The row is keyed by the receiving Warehouse |

@@ -3,7 +3,7 @@
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/warehouse/`. Route:
 `apps/web/src/app/(application)/warehouse/$slug/index.tsx` (unchanged). QA report (black box per
 AC): [`docs/qa/2026-11-22-warehouse-transfer.md`](../../../qa/2026-11-22-warehouse-transfer.md).
-Every item below is planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md).
+Every item below is implemented (plan `docs/plans/2026-11-22-warehouse-transfer-scope-supply.md`).
 
 The transfer form side of the relation (Gudang tujuan options and the empty text) is in
 [transfer/ui.md](../transfer/ui.md) → Revision 2026-11-22.
@@ -37,7 +37,7 @@ the "Ubah" buttons. A maker enters from the transfer form when the source suppli
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/warehouse/$slug` (existing; new card "Jaringan Pasokan Gudang") | Show and change the relation of one Warehouse | warehouse read access of the Warehouse (access-scope) | change either side (`warehouse:update` and `warehouse:read`) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+| `/warehouse/$slug` (existing; new card "Jaringan Pasokan Gudang") | Show and change the relation of one Warehouse | warehouse read access of the Warehouse (access-scope) | change either side (`warehouse:update` and `warehouse:read`) | implemented |
 
 ## Elements
 
@@ -100,8 +100,8 @@ everywhere.
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Ubah Gudang Pemasok | `supplied_from_warehouse_slugs` | 400 `WAREHOUSE_SUPPLY_INVALID` and 422 → the field; 403 → error toast; 404 → error toast and the detail reloads | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| Ubah Gudang yang Dipasok | `supplies_to_warehouse_slugs` | same | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+| Ubah Gudang Pemasok | `supplied_from_warehouse_slugs` | 400 `WAREHOUSE_SUPPLY_INVALID` and 422 → the field; 403 → error toast; 404 → error toast and the detail reloads | implemented |
+| Ubah Gudang yang Dipasok | `supplies_to_warehouse_slugs` | same | implemented |
 
 ## States
 

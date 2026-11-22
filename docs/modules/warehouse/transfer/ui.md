@@ -277,7 +277,7 @@ Standard states of `docs/DESIGN.md`. Differences:
 
 ## Revision 2026-11-22 (scope and supply)
 
-Status of every item in this section: planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md).
+Status of every item in this section: implemented (plan `docs/plans/2026-11-22-warehouse-transfer-scope-supply.md`).
 Rules: README BR28–BR35. The sections "Dipasok dari" and "Gudang yang Dipasok" of Detail Gudang
 belong to the `warehouse` master: [supply/ui.md](../supply/ui.md). This file owns the transfer
 screens and the scope "Gudang — Transfer Stok" of the Role editor, because the rule is a rule of
@@ -413,7 +413,7 @@ the key of the action.
 
 ### Titles, placeholders, and load errors (QA findings Q5–Q9, task T26)
 
-Status: planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md).
+Status: implemented.
 
 | Screen or element | Text | Finding |
 |---|---|---|

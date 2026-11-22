@@ -16,7 +16,7 @@ screen that an action key opens can then read what it shows.
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
 | GET | `/` | List, page and take (D10) | `warehouse:transfer:read` | 200 | 401, 403 | implemented |
-| GET | `/warehouse-options` | Warehouses with the `STANDARD` role for the pickers and filters; the query `purpose` and `source_warehouse` (revision 2026-11-22, planned) | any transfer key | 200 | 401, 403, 422 (`purpose`, planned) | implemented |
+| GET | `/warehouse-options` | Warehouses with the `STANDARD` role for the pickers and filters; the query `purpose` and `source_warehouse` (revision 2026-11-22) | any transfer key | 200 | 401, 403, 422 (`purpose`) | implemented |
 | GET | `/item-options` | Items with their GOOD and REJECT stock at the source Warehouse | `warehouse:transfer:write` | 200 | 400, 401, 403, 422 | implemented |
 | GET | `/settings/approval-policy` | The two switches, the revision, and the history | `system:settings:manage` | 200 | 401, 403 | implemented |
 | PUT | `/settings/approval-policy` | Change a switch, with a reason and `expected_revision`; refuses an act-as session (`forbidActAs`) | `system:settings:manage` | 200 | 401, 403, 409, 422 | implemented |
@@ -24,7 +24,7 @@ screen that an action key opens can then read what it shows.
 | GET | `/:slug/print` | Data of one printout: `kind`, and `receipt` for a bukti penerimaan | `warehouse:transfer:read` | 200 | 401, 403, 404, 409 | implemented |
 | POST | `/` | Create a draft | `warehouse:transfer:write` | 201 | 400, 401, 403, 409, 422 | implemented |
 | PUT | `/:slug` | Edit a draft | `warehouse:transfer:write` | 200 | 400, 401, 403, 404, 409, 422 | implemented |
-| POST | `/:slug/submit` | Submit a draft; it becomes a packing list | `warehouse:transfer:write` | 200 | 400 (BR3, BR34, planned), 401, 403, 404, 409 | implemented |
+| POST | `/:slug/submit` | Submit a draft; it becomes a packing list | `warehouse:transfer:write` | 200 | 400 (BR3, BR34), 401, 403, 404, 409 | implemented |
 | POST | `/:slug/request-send` | Submit the prepared quantities for the send approval. Optional `items` with the prepared quantities: the save and the submit run in one transaction ("Simpan dan Ajukan") | `warehouse:transfer:prepare` | 200 | 400, 401, 403, 404, 409, 422 | implemented |
 | POST | `/:slug/approve` | Approve the prepared quantities | `warehouse:transfer:approve-send` | 200 | 401, 403, 404, 409 | implemented |
 | POST | `/:slug/reject` | Reject the prepared quantities with a reason | `warehouse:transfer:approve-send` | 200 | 401, 403, 404, 409, 422 | implemented |
@@ -42,7 +42,7 @@ screen that an action key opens can then read what it shows.
 
 ## Warehouse scope per endpoint (revision 2026-11-22)
 
-Status of every row: planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md). The route
+Status of every row: implemented (plan `docs/plans/2026-11-22-warehouse-transfer-scope-supply.md`). The route
 guards above do not change (S01). The service applies the Warehouse scope of the actor
 (`resolveWarehouseScope`, README BR28) under the transfer row lock, before the replay check (A23).
 "Not readable" means neither the source nor the destination is in the scope: 404 `NOT_FOUND`, the
@@ -75,7 +75,7 @@ BR6, BR13, and BR17 still apply after the scope check.
 
 ### Warehouse options (`GET /warehouse-options`)
 
-Status: planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md). The response item keeps
+Status: implemented. The response item keeps
 its shape (`slug`, `name`, `type`). Every row is a `STANDARD` Warehouse that is not trashed (A22).
 
 | Param | Values | Result |
@@ -88,9 +88,9 @@ its shape (`slug`, `name`, `type`). Every row is a `STANDARD` Warehouse that is 
 The static paths (`/warehouse-options`, `/item-options`, `/settings/…`) are registered before
 `/:slug`. The transfer route is mounted in `warehouse.route.ts` before `GET /warehouse/:slug`.
 The Warehouse slug generator never issues the slugs `transfer` and `dalam-perjalanan`
-(`apps/api/src/modules/application/warehouse/warehouse.service.ts:154-166`); the migration
+(`apps/api/src/modules/application/warehouse/warehouse.service.ts:169-181`); the migration
 renames an existing Warehouse with one of them (to `<slug>-<left(md5(id), 8)>` from the revision
-2026-11-22, planned; `data.md` → Revision 2026-11-22).
+2026-11-22; `data.md` → Revision 2026-11-22).
 
 ## List query
 
@@ -115,9 +115,9 @@ that needs a database read answers 400 or 409 from the service.
 | Status | `code` | When | Status |
 |---|---|---|---|
 | 400 | `STOCK_TRANSFER_INVALID` | BR1–BR3: an item of the other entity type, equal Warehouses, a Warehouse with the wrong type or role, or a trashed Warehouse | implemented |
-| 400 | `STOCK_TRANSFER_ROUTE_INVALID` | BR34: on create, edit, or submit, the destination is not supplied from the source. Message "Gudang tujuan tidak dipasok dari gudang asal" | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| 403 | `STOCK_TRANSFER_SCOPE_FORBIDDEN` | BR29, BR30: the transfer is readable, but the side of the action is outside the actor's scope. Message "Gudang asal transfer ini di luar akses gudang Anda" or "Gudang tujuan transfer ini di luar akses gudang Anda" | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| 404 | `NOT_FOUND` (exists) | BR31: neither side of the transfer is in the actor's scope (same reply as a missing slug) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+| 400 | `STOCK_TRANSFER_ROUTE_INVALID` | BR34: on create, edit, or submit, the destination is not supplied from the source. Message "Gudang tujuan tidak dipasok dari gudang asal" | implemented |
+| 403 | `STOCK_TRANSFER_SCOPE_FORBIDDEN` | BR29, BR30: the transfer is readable, but the side of the action is outside the actor's scope. Message "Gudang asal transfer ini di luar akses gudang Anda" or "Gudang tujuan transfer ini di luar akses gudang Anda" | implemented |
+| 404 | `NOT_FOUND` (exists) | BR31: neither side of the transfer is in the actor's scope (same reply as a missing slug) | implemented |
 | 400 | `STOCK_TRANSFER_QUANTITY_INVALID` | BR9, BR12, BR16, BR17: a quantity above its limit, or nothing to send | implemented |
 | 400 | `STOCK_INSUFFICIENT` (exists) | BR11: the source stock is below the prepared quantity at send | implemented |
 | 409 | `STOCK_TRANSFER_STATE_INVALID` | An action that the status does not allow (BR5, BR18, AB8) | implemented |

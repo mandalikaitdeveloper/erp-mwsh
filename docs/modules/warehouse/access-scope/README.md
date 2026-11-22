@@ -156,7 +156,7 @@ Out of scope:
   (user, Q4). This is a known gap until a later change.
 - Transactions between Warehouses and their approval: later sessions (user request). See
   [warehouse/transfer](../transfer/README.md) BR28–BR33 (the Warehouse scope per side of a transfer,
-  planned) and [warehouse/supply](../supply/README.md) (the relation "Dipasok dari", planned).
+  implemented) and [warehouse/supply](../supply/README.md) (the relation "Dipasok dari", implemented).
 - Stock writes from the Warehouse detail, and stock movement history.
 - A Division-to-Warehouse assignment: replaced by the key per Warehouse (user, Q15).
 - The integration API and the DRP key `drp:warehouse:read`.

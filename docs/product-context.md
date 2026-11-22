@@ -32,6 +32,7 @@ middleware, dan test yang relevan tersedia.
 | Transfer Stok | Dokumen pemindahan stok RM atau FG dari satu Warehouse ke Warehouse lain: draft, packing list, siapkan, persetujuan, kirim, terima, selisih (`docs/modules/warehouse/transfer/`). |
 | Dalam Perjalanan | Gudang sistem (`stock_role` `IN_TRANSIT`) yang menampung stok antara Kirim dan Terima; tidak bisa dipilih atau diubah user (ADR 0009). |
 | Selisih | Jumlah terkirim yang belum diterima, dikembalikan, atau dicatat hilang pada satu baris Transfer Stok. |
+| Dipasok dari | Relasi master antar Warehouse: Warehouse B "dipasok dari" Warehouse A. Sisi A menyebutnya "Gudang yang Dipasok". Tujuan Transfer Stok wajib dipasok dari gudang asal. Relasi ini terpisah dari pasokan Outlet (`docs/modules/warehouse/supply/`). |
 | Outlet | Unit/lokasi operasional yang memiliki domain tersendiri. |
 | Supplier | Pihak pemasok yang digunakan oleh proses purchase. |
 | Purchase order (PO) | Dokumen/proses pembelian dengan aturan bisnis kanonis di dokumentasi purchase. |
@@ -142,8 +143,10 @@ lengkap; baca feature spec dan kontrak aktual sebelum mengandalkannya.
   `docs/modules/warehouse/transfer/`): RM ke Warehouse RM, FG ke Warehouse FG, kondisi
   GOOD dan REJECT, gudang sistem "Dalam Perjalanan", approval sebelum kirim dan saat
   terima (saklar di Pengaturan System), terima sebagian dan penyelesaian selisih.
-  Capability ini tidak mencakup permintaan dari gudang tujuan, produksi, Outlet,
-  gudang QC, stok HOLD, dan scope per Warehouse.
+  Revisi 2026-11-22: scope per Warehouse per sisi aksi (asal atau tujuan), prasyarat Akses
+  Gudang untuk key transfer, dan rute lewat relasi "Dipasok dari" (`docs/modules/warehouse/supply/`).
+  Capability ini tidak mencakup permintaan dari gudang tujuan, produksi, kiriman ke Outlet,
+  gudang QC, stok HOLD, dan perencanaan DRP antar Warehouse.
 - Prodev (implemented di branch `feature/prodev-new-launching`, belum di-deploy;
   `docs/modules/prodev/`): Proyeksi untuk satu FG Grouping `NEW_LAUNCHING` dengan
   grup referensi, salinan penjualan referensi, forecast Prodev sendiri, BOM

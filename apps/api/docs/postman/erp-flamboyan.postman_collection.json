@@ -3261,9 +3261,278 @@
                 "warehouse",
                 "gudang-jakarta-pusat"
               ]
-            }
+            },
+            "description": "Partial update (`UpdateWarehouseSchema`). The optional `supplied_from_warehouse_slugs` and `supplies_to_warehouse_slugs` replace one side of the supply relation each (see the two \"Update Warehouse Supply\" items). The detail response holds `supplied_from` and `supplies_to`."
           },
           "response": []
+        },
+        {
+          "name": "Update Warehouse Supply (Dipasok dari)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"supplied_from_warehouse_slugs\": [\n    \"gudang-rm-pusat\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/app/warehouse/gudang-jakarta-pusat",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "app",
+                "warehouse",
+                "gudang-jakarta-pusat"
+              ]
+            },
+            "description": "Replaces every Warehouse that this one is supplied from (supply BR1, BR3). Needs `warehouse:update` and `warehouse:read`. 0-50 unique slugs; an empty array removes the side. The create endpoint takes no relation field (supply A7). Contract example of the revision 2026-11-22 (docs/modules/warehouse/supply/api.md, docs/modules/warehouse/transfer/api.md). Responses are expected contract fixtures, not captured live evidence."
+          },
+          "response": [
+            {
+              "name": "400 WAREHOUSE_SUPPLY_INVALID",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"supplied_from_warehouse_slugs\": [\n    \"gudang-rm-pusat\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/gudang-jakarta-pusat",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "gudang-jakarta-pusat"
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"error\": \"BadRequestError\",\n  \"message\": \"Gudang Gudang RM Pusat dan Gudang Jakarta Pusat tidak punya tipe yang sama\",\n  \"code\": \"WAREHOUSE_SUPPLY_INVALID\"\n}"
+            },
+            {
+              "name": "409 WAREHOUSE_HAS_SUPPLY (role change)",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"stock_role\": \"QC_INCOMING\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/gudang-jakarta-pusat",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "gudang-jakarta-pusat"
+                  ]
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Gudang masih punya relasi pasokan: Gudang RM Pusat. Hapus relasi itu dulu.\",\n  \"code\": \"WAREHOUSE_HAS_SUPPLY\"\n}"
+            },
+            {
+              "name": "422 duplicate slug",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"supplied_from_warehouse_slugs\": [\n    \"gudang-rm-pusat\",\n    \"gudang-rm-pusat\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/gudang-jakarta-pusat",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "gudang-jakarta-pusat"
+                  ]
+                }
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"error\": \"ValidationError\",\n  \"message\": \"Validasi gagal\",\n  \"code\": \"VALIDATION_ERROR\",\n  \"details\": [\n    {\n      \"code\": \"custom\",\n      \"message\": \"Slug gudang tidak boleh duplikat\",\n      \"path\": [\n        \"supplied_from_warehouse_slugs\"\n      ]\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update Warehouse Supply (Gudang yang Dipasok)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"supplies_to_warehouse_slugs\": [\n    \"gudang-cabang-sby\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/app/warehouse/gudang-jakarta-pusat",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "app",
+                "warehouse",
+                "gudang-jakarta-pusat"
+              ]
+            },
+            "description": "Replaces every Warehouse that this one supplies (supply BR3). Same rules as the other side. Contract example of the revision 2026-11-22 (docs/modules/warehouse/supply/api.md, docs/modules/warehouse/transfer/api.md). Responses are expected contract fixtures, not captured live evidence."
+          },
+          "response": [
+            {
+              "name": "409 WAREHOUSE_HAS_SUPPLY (type removed)",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"type\": [\n    \"FINISH_GOODS\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/gudang-jakarta-pusat",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "gudang-jakarta-pusat"
+                  ]
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Tipe tidak dapat dihapus: gudang Gudang Cabang SBY tidak lagi punya tipe yang sama. Hapus relasi itu dulu.\",\n  \"code\": \"WAREHOUSE_HAS_SUPPLY\"\n}"
+            }
+          ]
         },
         {
           "name": "Soft Delete Warehouse",
@@ -3289,7 +3558,41 @@
               ]
             }
           },
-          "response": []
+          "response": [
+            {
+              "name": "409 WAREHOUSE_HAS_SUPPLY",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/gudang-jakarta-pusat",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "gudang-jakarta-pusat"
+                  ]
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Gudang masih punya relasi pasokan: Gudang RM Pusat. Hapus relasi itu dulu.\",\n  \"code\": \"WAREHOUSE_HAS_SUPPLY\"\n}"
+            }
+          ]
         },
         {
           "name": "Restore Warehouse",
@@ -3429,7 +3732,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/warehouse/transfer/warehouse-options",
+                  "raw": "{{base_url}}/api/app/warehouse/transfer/warehouse-options?purpose=filter",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -3439,10 +3742,135 @@
                     "warehouse",
                     "transfer",
                     "warehouse-options"
+                  ],
+                  "query": [
+                    {
+                      "key": "purpose",
+                      "value": "filter",
+                      "description": "filter (default): the Warehouses of the actor's scope, for the list filters"
+                    }
                   ]
-                }
+                },
+                "description": "STANDARD Warehouses that are not trashed (transfer BR35, A22). `purpose=filter` (default) and `purpose=source`: the Warehouses of the actor's Warehouse scope. `purpose=destination` with `source_warehouse`: the Warehouses supplied from that source; empty when the source is outside the scope."
               },
               "response": []
+            },
+            {
+              "name": "Warehouse Options (source)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/transfer/warehouse-options?purpose=source",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "transfer",
+                    "warehouse-options"
+                  ],
+                  "query": [
+                    {
+                      "key": "purpose",
+                      "value": "source"
+                    }
+                  ]
+                },
+                "description": "Gudang asal of the form: the Warehouses of the actor's scope (BR35). Contract example of the revision 2026-11-22 (docs/modules/warehouse/supply/api.md, docs/modules/warehouse/transfer/api.md). Responses are expected contract fixtures, not captured live evidence."
+              },
+              "response": []
+            },
+            {
+              "name": "Warehouse Options (destination)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/warehouse/transfer/warehouse-options?purpose=destination&source_warehouse=gudang-rm",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "warehouse",
+                    "transfer",
+                    "warehouse-options"
+                  ],
+                  "query": [
+                    {
+                      "key": "purpose",
+                      "value": "destination"
+                    },
+                    {
+                      "key": "source_warehouse",
+                      "value": "gudang-rm"
+                    }
+                  ]
+                },
+                "description": "Gudang tujuan of the form: the Warehouses supplied from `source_warehouse` (BR35, supply BR1). Contract example of the revision 2026-11-22 (docs/modules/warehouse/supply/api.md, docs/modules/warehouse/transfer/api.md). Responses are expected contract fixtures, not captured live evidence."
+              },
+              "response": [
+                {
+                  "name": "422 source_warehouse without destination",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/transfer/warehouse-options?purpose=source&source_warehouse=gudang-rm",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "transfer",
+                        "warehouse-options"
+                      ],
+                      "query": [
+                        {
+                          "key": "purpose",
+                          "value": "source"
+                        },
+                        {
+                          "key": "source_warehouse",
+                          "value": "gudang-rm"
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Unprocessable Entity",
+                  "code": 422,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ValidationError\",\n  \"message\": \"Validasi gagal\",\n  \"code\": \"VALIDATION_ERROR\",\n  \"details\": [\n    {\n      \"code\": \"custom\",\n      \"message\": \"Gudang asal hanya untuk opsi gudang tujuan\",\n      \"path\": [\n        \"source_warehouse\"\n      ]\n    }\n  ]\n}"
+                }
+              ]
             },
             {
               "name": "Item Options",
@@ -3519,7 +3947,49 @@
                   "raw": "{\n  \"entity_type\": \"RM\",\n  \"source_warehouse_slug\": \"gudang-rm\",\n  \"destination_warehouse_slug\": \"gudang-rm-2\",\n  \"notes\": \"Pindah stok botol\",\n  \"items\": [\n    {\n      \"item_slug\": \"botol-30ml\",\n      \"stock_condition\": \"GOOD\",\n      \"qty\": 40\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
                 }
               },
-              "response": []
+              "response": [
+                {
+                  "name": "400 STOCK_TRANSFER_ROUTE_INVALID",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/transfer",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "transfer"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"entity_type\": \"RM\",\n  \"source_warehouse_slug\": \"gudang-rm\",\n  \"destination_warehouse_slug\": \"gudang-rm-2\",\n  \"notes\": \"Pindah stok botol\",\n  \"items\": [\n    {\n      \"item_slug\": \"botol-30ml\",\n      \"stock_condition\": \"GOOD\",\n      \"qty\": 40\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"BadRequestError\",\n  \"message\": \"Gudang tujuan tidak dipasok dari gudang asal\",\n  \"code\": \"STOCK_TRANSFER_ROUTE_INVALID\"\n}"
+                }
+              ]
             },
             {
               "name": "Detail Transfer",
@@ -3546,7 +4016,42 @@
                   ]
                 }
               },
-              "response": []
+              "response": [
+                {
+                  "name": "404 outside the Warehouse scope",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/transfer/{{transfer_slug}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "transfer",
+                        "{{transfer_slug}}"
+                      ]
+                    }
+                  },
+                  "status": "Not Found",
+                  "code": 404,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"NotFoundError\",\n  \"message\": \"Transfer stok tidak ditemukan\",\n  \"code\": \"NOT_FOUND\"\n}"
+                }
+              ]
             },
             {
               "name": "Print Data",
@@ -3658,7 +4163,51 @@
                   "raw": "{\n  \"expected_version\": 1,\n  \"idempotency_key\": \"{{$guid}}\"\n}"
                 }
               },
-              "response": []
+              "response": [
+                {
+                  "name": "400 STOCK_TRANSFER_ROUTE_INVALID",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/transfer/{{transfer_slug}}/submit",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "transfer",
+                        "{{transfer_slug}}",
+                        "submit"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": 1,\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"BadRequestError\",\n  \"message\": \"Gudang tujuan tidak dipasok dari gudang asal\",\n  \"code\": \"STOCK_TRANSFER_ROUTE_INVALID\"\n}"
+                }
+              ]
             },
             {
               "name": "Cancel Transfer",
@@ -3880,7 +4429,51 @@
                   "raw": "{\n  \"expected_version\": 1,\n  \"idempotency_key\": \"{{$guid}}\"\n}"
                 }
               },
-              "response": []
+              "response": [
+                {
+                  "name": "403 STOCK_TRANSFER_SCOPE_FORBIDDEN",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/transfer/{{transfer_slug}}/send",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "transfer",
+                        "{{transfer_slug}}",
+                        "send"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": 1,\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                    }
+                  },
+                  "status": "Forbidden",
+                  "code": 403,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ForbiddenError\",\n  \"message\": \"Gudang asal transfer ini di luar akses gudang Anda\",\n  \"code\": \"STOCK_TRANSFER_SCOPE_FORBIDDEN\"\n}"
+                }
+              ]
             },
             {
               "name": "Save Receipt Check",
@@ -3917,7 +4510,51 @@
                   "raw": "{\n  \"items\": [\n    {\n      \"line_id\": \"{{line_id}}\",\n      \"qty\": 30\n    }\n  ],\n  \"expected_version\": 1,\n  \"idempotency_key\": \"{{$guid}}\"\n}"
                 }
               },
-              "response": []
+              "response": [
+                {
+                  "name": "403 STOCK_TRANSFER_SCOPE_FORBIDDEN",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/warehouse/transfer/{{transfer_slug}}/receipts",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "warehouse",
+                        "transfer",
+                        "{{transfer_slug}}",
+                        "receipts"
+                      ]
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"items\": [\n    {\n      \"line_id\": \"{{line_id}}\",\n      \"qty\": 30\n    }\n  ],\n  \"expected_version\": 1,\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                    }
+                  },
+                  "status": "Forbidden",
+                  "code": 403,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ForbiddenError\",\n  \"message\": \"Gudang tujuan transfer ini di luar akses gudang Anda\",\n  \"code\": \"STOCK_TRANSFER_SCOPE_FORBIDDEN\"\n}"
+                }
+              ]
             },
             {
               "name": "Approve Receipt",

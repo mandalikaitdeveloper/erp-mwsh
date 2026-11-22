@@ -1,6 +1,6 @@
 # Warehouse supply
 
-Status: planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md)
+Status: implemented ([plan](../../../plans/2026-11-22-warehouse-transfer-scope-supply.md), branch `feature/warehouse-transfer`)
 Owner modules: backend `apps/api/src/modules/application/warehouse/` (master service), contract `packages/shared/src/warehouse/`, frontend `apps/web/src/features/warehouse/`
 Base path: `/api/app/warehouse`
 Plans: [2026-11-22-warehouse-transfer-scope-supply](../../../plans/2026-11-22-warehouse-transfer-scope-supply.md)
@@ -30,21 +30,21 @@ independent of the Outlet supply (`outlet_warehouses`).
 
 - Exists: the Outlet supply relation `OutletWarehouse` (`outlet_warehouses`): primary key
   `(outlet_id, warehouse_id)`, a `priority`, `ON DELETE CASCADE` on the Outlet side and
-  `ON DELETE RESTRICT` on the Warehouse side (`apps/api/prisma/schema.prisma:870-881`).
+  `ON DELETE RESTRICT` on the Warehouse side (`apps/api/prisma/schema.prisma:874-886`).
 - Exists: the Outlet request carries `supply_warehouse_slugs` (1–20, no duplicates); the service
   resolves the slugs in one query, refuses a missing, trashed, or non-FG Warehouse with 400, and
   replaces every row on update (`packages/shared/src/outlet/outlet.schema.ts:21`;
   `apps/api/src/modules/application/outlet/outlet.service.ts:69-90`, `:194-204`).
 - Exists: Detail Gudang reads the Outlets it supplies through `outlet_supplies` and shows them in
-  "Outlet Yang Disuplai" (`apps/api/src/modules/application/warehouse/warehouse.service.ts:31-52`;
-  `apps/web/src/features/warehouse/components/detail.tsx:212`).
+  "Outlet Yang Disuplai" (`apps/api/src/modules/application/warehouse/warehouse.service.ts:35-38`, `:54-64`;
+  `apps/web/src/features/warehouse/components/detail.tsx:213`).
 - Exists: a Warehouse soft delete is refused while it supplies an active Outlet, and the trash clean
-  is refused while an Outlet row names it (`warehouse.service.ts:308-317`, `:368-371`).
+  is refused while an Outlet row names it (`warehouse.service.ts:528-537`, `:589-592`).
 - Exists: `PUT /api/app/warehouse/:slug` takes `RequestWarehouseSchema.partial()` and needs
   `warehouse:read` and `warehouse:update` (`apps/api/src/modules/application/warehouse/warehouse.route.ts:52-58`;
-  access-scope BR6). The update locks the Warehouse row `FOR UPDATE` first (`warehouse.service.ts:246`).
+  access-scope BR6). The update locks its Warehouse rows `FOR UPDATE` before any check (`warehouse.service.ts:313-315`).
 - Exists: the system Warehouse "Dalam Perjalanan" is hidden by `NOT_SYSTEM_WAREHOUSE`
-  (`apps/api/src/modules/application/warehouse/warehouse.shared.ts:32`).
+  (`apps/api/src/modules/application/warehouse/warehouse.shared.ts:26`).
 - Not found: a relation between two Warehouses.
 - Practice: Odoo sets "Resupply From" on the receiving warehouse; one warehouse can be resupplied
   from several (Odoo 18, "Inter-warehouse replenishment",
@@ -60,9 +60,9 @@ independent of the Outlet supply (`outlet_warehouses`).
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Reader of a Warehouse | See "Dipasok dari" and "Gudang yang Dipasok" in Detail Gudang | `warehouse:read` or `warehouse:read:<slug>` (exists) | the Warehouses it can read | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| Master data owner ("Kelola master") | Change "Dipasok dari" or "Gudang yang Dipasok" | `warehouse:update` with `warehouse:read` (exists) | all only (access-scope BR6) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| Transfer maker | Use the relation as the allowed route | `warehouse:transfer:write` (exists) | transfer BR29 | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+| Reader of a Warehouse | See "Dipasok dari" and "Gudang yang Dipasok" in Detail Gudang | `warehouse:read` or `warehouse:read:<slug>` (exists) | the Warehouses it can read | implemented |
+| Master data owner ("Kelola master") | Change "Dipasok dari" or "Gudang yang Dipasok" | `warehouse:update` with `warehouse:read` (exists) | all only (access-scope BR6) | implemented |
+| Transfer maker | Use the relation as the allowed route | `warehouse:transfer:write` (exists) | transfer BR29 | implemented |
 
 A system position passes every permission check. Do not use it to show a 403 or a hidden
 control.
@@ -84,14 +84,14 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | A Warehouse records the Warehouses it is supplied from ("Dipasok dari"). One Warehouse may be supplied from several, and may supply several. | user 2026-11-22 (B); Odoo "Resupply From" | service, DB | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| BR2 | Both Warehouses of a relation differ, have the `STANDARD` stock role, are not in the trash, and share at least one type (`RAW_MATERIAL` or `FINISH_GOODS`). The system Warehouse never appears. | user 2026-11-22 (B); ASSUMPTION A1 (shared type) | service, DB CHECK (differ) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| BR3 | A holder of `warehouse:update` with the scope "Semua gudang" sets the relation from either Warehouse: "Dipasok dari" on the receiving one, "Gudang yang Dipasok" on the supplying one. A save replaces every relation of that side. A create makes no relation (A7). | user 2026-11-22 (B); access-scope BR6; Outlet `supply_warehouse_slugs` | route, service | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| BR4 | Detail Gudang shows both lists to every reader of the Warehouse. A related Warehouse outside the reader's scope shows its name and type as text, without a link. | user 2026-11-22 (B); ASSUMPTION A2 | service, web | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| BR5 | A Warehouse with a relation cannot be moved to the trash; the message names the related Warehouses. The trash clean refuses a Warehouse that a relation names. A restore brings back no relation. | user 2026-11-22 (B: "consistent with the outlet supply rows"); `warehouse.service.ts:308-317` | service, DB (`ON DELETE RESTRICT`) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| BR6 | A Warehouse with a relation cannot change its stock role away from `STANDARD`. | BR2 | service | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| BR7 | The Warehouse relation and the Outlet supply are independent. A Warehouse may supply Warehouses and Outlets at once; a change of one never changes the other. | user clarification 2026-11-22 | service, web | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| BR8 | A Warehouse cannot remove a type while a remaining relation partner would then share no type with it. The refusal names those partners. | BR2; DESIGN review r2 S2-F1 | service | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+| BR1 | A Warehouse records the Warehouses it is supplied from ("Dipasok dari"). One Warehouse may be supplied from several, and may supply several. | user 2026-11-22 (B); Odoo "Resupply From" | service, DB | implemented |
+| BR2 | Both Warehouses of a relation differ, have the `STANDARD` stock role, are not in the trash, and share at least one type (`RAW_MATERIAL` or `FINISH_GOODS`). The system Warehouse never appears. | user 2026-11-22 (B); ASSUMPTION A1 (shared type) | service, DB CHECK (differ) | implemented |
+| BR3 | A holder of `warehouse:update` with the scope "Semua gudang" sets the relation from either Warehouse: "Dipasok dari" on the receiving one, "Gudang yang Dipasok" on the supplying one. A save replaces every relation of that side. A create makes no relation (A7). | user 2026-11-22 (B); access-scope BR6; Outlet `supply_warehouse_slugs` | route, service | implemented |
+| BR4 | Detail Gudang shows both lists to every reader of the Warehouse. A related Warehouse outside the reader's scope shows its name and type as text, without a link. | user 2026-11-22 (B); ASSUMPTION A2 | service, web | implemented |
+| BR5 | A Warehouse with a relation cannot be moved to the trash; the message names the related Warehouses. The trash clean refuses a Warehouse that a relation names. A restore brings back no relation. | user 2026-11-22 (B: "consistent with the outlet supply rows"); `warehouse.service.ts:308-317` | service, DB (`ON DELETE RESTRICT`) | implemented |
+| BR6 | A Warehouse with a relation cannot change its stock role away from `STANDARD`. | BR2 | service | implemented |
+| BR7 | The Warehouse relation and the Outlet supply are independent. A Warehouse may supply Warehouses and Outlets at once; a change of one never changes the other. | user clarification 2026-11-22 | service, web | implemented |
+| BR8 | A Warehouse cannot remove a type while a remaining relation partner would then share no type with it. The refusal names those partners. | BR2; DESIGN review r2 S2-F1 | service | implemented |
 
 ## Acceptance criteria
 
@@ -124,12 +124,12 @@ QA scope: report needed: black box AC1–AC15, white box BR1–BR8 (in the trans
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Scoped master write | A Role with `warehouse:read:b` and `warehouse:update` sends `supplied_from_warehouse_slugs` for B | 403 at the route; no row changes | BR3, access-scope BR6 | `warehouse.supply.routes.test.ts` (AB1) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| AB2 | System Warehouse in a route | The body names `dalam-perjalanan` or a `QC_INCOMING` Warehouse | 400 `WAREHOUSE_SUPPLY_INVALID` | BR2 | `warehouse.supply.service.test.ts` (AB2) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| AB3 | Removal race | A relation removal and a transfer create on the same pair run in parallel | The transfer either sees the relation and commits first, or waits and gets 400 `STOCK_TRANSFER_ROUTE_INVALID`; never a transfer on a removed route | BR1, transfer BR34, D14 | `transfer.route-check.service.test.ts` → held-lock race (AB3) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| AB4 | Cross-scope read | A reader with only `warehouse:read:b` requests Detail Gudang A to read its relations | 404 `NOT_FOUND`; A is not listed as a link | BR4, access-scope BR4 | `warehouse.supply.routes.test.ts` (AB4) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| AB5 | Parallel side edits | Two administrators save "Gudang yang Dipasok" of A and "Dipasok dari" of B at once | Both saves lock A and B in sorted id order; the second runs after the first; no unique error reaches the user | BR3, D14 | `warehouse.supply.service.test.ts` → parallel edits (AB5) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| AB6 | Parallel type narrowing | Two administrators narrow the types of A and B, which supply each other, at the same time | The partner rows are locked with the edited row in sorted id order; the second update sees the first and gets 409 | BR8, D14 | `warehouse.supply.service.test.ts` → type race (AB6) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+| AB1 | Scoped master write | A Role with `warehouse:read:b` and `warehouse:update` sends `supplied_from_warehouse_slugs` for B | 403 at the route; no row changes | BR3, access-scope BR6 | `warehouse.supply.routes.test.ts` (AB1) | implemented |
+| AB2 | System Warehouse in a route | The body names `dalam-perjalanan` or a `QC_INCOMING` Warehouse | 400 `WAREHOUSE_SUPPLY_INVALID` | BR2 | `warehouse.supply.service.test.ts` (AB2) | implemented |
+| AB3 | Removal race | A relation removal and a transfer create on the same pair run in parallel | The transfer either sees the relation and commits first, or waits and gets 400 `STOCK_TRANSFER_ROUTE_INVALID`; never a transfer on a removed route | BR1, transfer BR34, D14 | `transfer.route-check.service.test.ts` → held-lock race (AB3) | implemented |
+| AB4 | Cross-scope read | A reader with only `warehouse:read:b` requests Detail Gudang A to read its relations | 404 `NOT_FOUND`; A is not listed as a link | BR4, access-scope BR4 | `warehouse.supply.routes.test.ts` (AB4) | implemented |
+| AB5 | Parallel side edits | Two administrators save "Gudang yang Dipasok" of A and "Dipasok dari" of B at once | Both saves lock A and B in sorted id order; the second runs after the first; no unique error reaches the user | BR3, D14 | `warehouse.supply.service.test.ts` → parallel edits (AB5) | implemented |
+| AB6 | Parallel type narrowing | Two administrators narrow the types of A and B, which supply each other, at the same time | The partner rows are locked with the edited row in sorted id order; the second update sees the first and gets 409 | BR8, D14 | `warehouse.supply.service.test.ts` → type race (AB6) | implemented |
 
 ## SOP decisions
 
