@@ -278,3 +278,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L248 | 2026-11-22 | backend | Match an imported CSV row by a unique, non-null column, such as the record id. | csv, import, identity, barcode, nullable, match, template, preview | active |
 | L249 | 2026-11-22 | docs | After a lesson renumber, check that each title id equals the id in its file name. | lessons, renumber, merge, title, id, collision | active |
 | L250 | 2026-11-22 | frontend | Retry a failed route loader with router.invalidate(); the errorComponent reset only clears the boundary. | route, error, errorComponent, reset, invalidate, loader, retry, Coba-Lagi | active |
+| L251 | 2026-11-22 | security | Escape formula text in the shared Sheets client, and guard every input path of an exported text column. | formula, csv, injection, sheet, USER_ENTERED, barcode, S18, export | active |
