@@ -145,3 +145,6 @@ Notes (only decisions a skill template cannot show):
 | review-DESIGN | r1 | codex:gpt-6-luna high | `1d88ac9eb` | `codex exec -s read-only` | REVISE, 2 medium | [r1](../reviews/2026-11-22-stock-opname-design-r1.md) |
 | review-DESIGN | r2 | codex:gpt-6-luna high | `fa5e6f0c1` | `codex exec -s read-only` | APPROVED, 0 open | [r2](../reviews/2026-11-22-stock-opname-design-r2.md) |
 | self-review ARC | – | claude:opus | `8b8972b3d` → plan commit | feature-plan checklist | pass | every task has Owner, REQUIRED SKILL, Rules, Verification; groups in hand-off order; no path in two tracks; §6.3 wiring files owned once (fe: routeTree, sidebar, permission-scopes); BR1–BR27 and AC1–AC39, AB1–AB9 mapped to T4, T7–T12, T15–T19 Verifications (L007); Consumer rule holds |
+| review-PLAN | r1 | codex:gpt-6-luna high | `5b82651d8` | `codex exec -s read-only` | REVISE, 4 medium | [r1](../reviews/2026-11-22-stock-opname-plan-r1.md); fixes `92b1375b5`, lessons L226–L228 |
+| review-PLAN | r2 | codex:gpt-6-luna high | `92b1375b5` | `codex exec -s read-only` | REVISE, 1 medium | [r2](../reviews/2026-11-22-stock-opname-plan-r2.md); fix `2dffe5bdb` |
+| review-PLAN | r3 | codex:gpt-6-luna high | `2dffe5bdb` | `codex exec -s read-only` | APPROVED, 0 open | [r3](../reviews/2026-11-22-stock-opname-plan-r3.md) |
