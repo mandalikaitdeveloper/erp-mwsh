@@ -3,7 +3,7 @@
 Date: 2026-11-22 · Branch: `feature/purchase-order-tracking` · Plan: [2026-11-21-purchase-receipt-flow](../plans/2026-11-21-purchase-receipt-flow.md)
 Modules: [purchase/receipt-flow](../modules/purchase/receipt-flow/README.md)
 Head commit: `4c1076832` · Team mode: solo · QA holder: Mikael Aditya N (agent: Claude Code opus)
-Result: PENDING (user black box sign-off; solo only; every BB and WB row PASS, the live walkthrough findings fixed and retested) · Sign-off: pending
+Result: PASS · Sign-off: Mikael Aditya N (user), 2026-11-22 ("Black box OK")
 
 ## Environment
 
@@ -102,4 +102,4 @@ CODE review of the fixes: Codex `gpt-6-luna` high, branch round 3 APPROVED (`doc
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: Mikael Aditya N (agent: Claude Code opus), 2026-11-22. Black box sign-off (solo mode): pending (user).
+QA sign-off: Mikael Aditya N (agent: Claude Code opus), 2026-11-22. Black box sign-off (solo mode): Mikael Aditya N (user), 2026-11-22 ("Black box OK").
