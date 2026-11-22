@@ -31,10 +31,13 @@ async function assertPjEligible(client: OpnameClient, accountId: string, warehou
 }
 
 // The same key and payload answers the first plan; the same key with another payload or actor is a conflict (S11).
-async function findReplay(client: OpnameClient, key: string, requestHash: string): Promise<ResponseStockOpnameDTO | null> {
+// The Warehouse scope applies before the answer: an actor that lost it gets 404, not the plan (S05).
+async function findReplay(client: OpnameClient, key: string, requestHash: string, scope: WarehouseScope): Promise<ResponseStockOpnameDTO | null> {
     const row = await client.stockOpname.findUnique({ where: { create_idempotency_key: key }, select: { id: true, create_request_hash: true } });
     if (!row) return null;
     if (row.create_request_hash !== requestHash) throw idempotencyConflict();
+    const visible = await client.stockOpname.count({ where: { id: row.id, warehouse: warehouseScopeWhere(scope) } });
+    if (visible === 0) throw opnameNotFound();
     return loadDetail(client, row.id);
 }
 
@@ -44,7 +47,7 @@ export const create = async (data: RequestCreateStockOpnameDTO, actor: OpnameAct
         actor_id: actor.id, warehouse_slug: data.warehouse_slug, scheduled_on: data.scheduled_on,
         stock_period: data.stock_period, pj_account_id: data.pj_account_id,
     });
-    const replay = await findReplay(prisma, data.idempotency_key, requestHash);
+    const replay = await findReplay(prisma, data.idempotency_key, requestHash, scope);
     if (replay) return { opname: replay, replayed: true };
 
     try {
@@ -81,7 +84,7 @@ export const create = async (data: RequestCreateStockOpnameDTO, actor: OpnameAct
     } catch (err) {
         // A parallel identical request committed first and won the unique key: answer its plan.
         if (isPrismaUniqueErrorOn(err, "create_idempotency_key")) {
-            const concurrent = await findReplay(prisma, data.idempotency_key, requestHash);
+            const concurrent = await findReplay(prisma, data.idempotency_key, requestHash, scope);
             if (concurrent) return { opname: concurrent, replayed: true };
         }
         throw err;
@@ -153,7 +156,7 @@ export const listItems = async (
 ): Promise<PaginatedResponse<ResponseStockOpnameItemDTO, QueryStockOpnameItemDTO>> => {
     const opname = await prisma.stockOpname.findFirst({
         where: scopedOpnameWhere(slug, scope),
-        select: { id: true, status: true, count_round: true, tolerance_pct: true },
+        select: { id: true, status: true, count_round: true, finished_at: true, tolerance_pct: true },
     });
     if (!opname) throw opnameNotFound();
     const rows = await prisma.stockOpnameItem.findMany({
