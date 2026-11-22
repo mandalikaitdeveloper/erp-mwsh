@@ -42,7 +42,7 @@ export function TransferDecisionDialog({ open, title, requiresReason = false, pe
     } catch (error) {
       const unmappedMessages: string[] = [];
       const mapped = handleApiFormError(error, form.setError, {
-        mapPath: (path) => requiresReason && (path === "reason" || (Array.isArray(path) && path.length === 1 && path[0] === "reason")) ? "reason" : null,
+        mapPath: (path) => requiresReason && (path === "reason" || (Array.isArray(path) && path.length === 1 && path[0] === "reason")) ? "reason" : "root.server" as never,
         onUnmappedIssue: (message) => unmappedMessages.push(message),
       });
       if (unmappedMessages.length > 0) form.setError("root.server", { message: unmappedMessages.join(" · ") });
