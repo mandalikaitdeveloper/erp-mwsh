@@ -121,3 +121,4 @@ The records task adds the key to the Postman body and api docs; the CODE branch 
 | task | T18 | Claude Code sonnet (Orca, `ctx_77763893672b`) | `54d561ed4` → `481894f1c` | web gate (3412), test:ui purchase (802), verify-greps, parity | 0 | `8513b97be` dialog key via `useDecisionIdempotencyKey` (5 fail → 7 pass), `481894f1c` evidence, no finding |
 | integration | merge | Claude Code opus | `78fecde24` → `f5ac59408` | `git merge --no-ff` be, fe | 0 | `34e276bca`, `f5ac59408`; no conflict; api.md notes the request correction key |
 | verify | baseline (pre-T17) | Claude Code opus | `1c113e5dc` | 11 steps | api test 1, rest 0 | 6730 pass / 2 fail: `forecast-group.service.test.ts` statement timeouts under host load while a worker ran (L201; file not touched) |
+| review-CODE branch | r2 | Codex CLI gpt-6-luna high | `9c640ad19` | delta T17, T18 | APPROVED, 0 open | [code branch r2](../reviews/2026-11-22-po-approval-general-code-branch-r2.md) |
