@@ -243,16 +243,26 @@ describe("useActionTransferSubmitCreated", () => {
 });
 
 describe("transfer mutation hook wiring", () => {
-  it.each([
-    ["send confirmation", useActionTransferSend, serviceMock.send, 409],
-    ["loss approval confirmation", useActionTransferApproveLoss, serviceMock.approveLoss, 409],
-    ["outcome cancellation confirmation", useActionTransferCancelResolution, serviceMock.cancelResolution, 400],
-  ] as const)("surfaces %s failure in global error state", async (_name, createAction, service, status) => {
-    service.mockRejectedValueOnce(new ApiClientError(status, "Transfer action rejected"));
+  it("surfaces send confirmation failures in global error state", async () => {
+    serviceMock.send.mockRejectedValueOnce(new ApiClientError(409, "Transfer action rejected"));
     const { store, wrapper } = makeWrapper();
-    const hook = createAction === useActionTransferSend
-      ? renderHook(() => createAction("trf-a"), { wrapper })
-      : renderHook(() => createAction("trf-a", "outcome-a"), { wrapper });
+    const hook = renderHook(() => useActionTransferSend("trf-a"), { wrapper });
+    await act(async () => { await expect(hook.result.current.mutateAsync({ expected_version: 4 })).rejects.toThrow("Transfer action rejected"); });
+    expect(store.get(errorAtom)).toMatchObject({ message: "Transfer action rejected" });
+  });
+
+  it("surfaces loss approval failures in global error state", async () => {
+    serviceMock.approveLoss.mockRejectedValueOnce(new ApiClientError(409, "Transfer action rejected"));
+    const { store, wrapper } = makeWrapper();
+    const hook = renderHook(() => useActionTransferApproveLoss("trf-a", "outcome-a"), { wrapper });
+    await act(async () => { await expect(hook.result.current.mutateAsync({ expected_version: 4 })).rejects.toThrow("Transfer action rejected"); });
+    expect(store.get(errorAtom)).toMatchObject({ message: "Transfer action rejected" });
+  });
+
+  it("surfaces outcome cancellation failures in global error state", async () => {
+    serviceMock.cancelResolution.mockRejectedValueOnce(new ApiClientError(400, "Transfer action rejected"));
+    const { store, wrapper } = makeWrapper();
+    const hook = renderHook(() => useActionTransferCancelResolution("trf-a", "outcome-a"), { wrapper });
     await act(async () => { await expect(hook.result.current.mutateAsync({ expected_version: 4 })).rejects.toThrow("Transfer action rejected"); });
     expect(store.get(errorAtom)).toMatchObject({ message: "Transfer action rejected" });
   });
