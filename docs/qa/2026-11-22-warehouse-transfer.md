@@ -2,8 +2,8 @@
 
 Date: 2026-11-22 · Branch: `feature/warehouse-transfer` · Plans: [2026-11-21-warehouse-transfer](../plans/2026-11-21-warehouse-transfer.md), [2026-11-22-warehouse-transfer-scope-supply](../plans/2026-11-22-warehouse-transfer-scope-supply.md)
 Modules: [warehouse/transfer](../modules/warehouse/transfer/README.md), [warehouse/supply](../modules/warehouse/supply/README.md)
-Head commit: `946166610` (code), records after it · Team mode: solo · QA holder: QA agent session (`claude:claude-opus-5-5`)
-Result: PASS · Sign-off: black box run by QA agents on the user's request of 2026-11-22 17:15 WIB ("1 jalankan blackbox lalu fix semuanya 1-4 hingga semua bersih"); the user confirms at merge.
+Head commit: `2cadb5443` (code: `946166610` plus the web test merge of `feb193aaa`), records after it · Team mode: solo · QA holder: QA agent session (`claude:claude-opus-5-5`)
+Result: PENDING (every BB and WB row is PASS; solo mode waits for the user's black box sign-off, `docs/qa/README.md`) · Sign-off: black box run by QA agents on the user's request of 2026-11-22 17:15 WIB ("1 jalankan blackbox lalu fix semuanya 1-4 hingga semua bersih"); the user signs at the end stop.
 
 ## Environment
 
@@ -139,14 +139,14 @@ IDs keep the run-2 IDs: `BB-AC<n>` for transfer, `S-AC<n>` for supply, `BB-Q<n>`
 | S-AC4 | AC4 | negative | "Dipasok dari" of B (RM) names F (FG) | 400 naming F and B | 400 "Gudang BB2-Sup F dan BB2-Sup B tidak punya tipe yang sama" | PASS | run 2: `PUT /warehouse/bb2-sup-b` |
 | S-AC5 | AC5 | permission | RSBUPD and RREAD set "Dipasok dari" of B | 403; no change | 403 "Permission required: warehouse:read"; 403 "…warehouse:update"; no change | PASS | run 2: `PUT /warehouse/bb2-sup-b` (RSBUPD, RREAD) |
 | S-AC6 | AC6 | negative | Trash A and B with a relation; remove it; trash and restore A | 409 `WAREHOUSE_HAS_SUPPLY` naming the other; then 200; restore shows no relation | As expected (run-2 text was the old wording; see Q11) | PASS | run 2: `DELETE /warehouse/bb2-sup6-a`, `/bb2-sup6-b`; `PATCH /warehouse/restore/bb2-sup6-a` |
-| S-AC7 | AC7 | negative | C supplied from A: set C to QC_INCOMING | 409; C keeps STANDARD | As expected | PASS | run 2: `PUT /warehouse/bb2-sup-c` |
+| S-AC7 | AC7 | negative | C supplied from A: set C to QC_INCOMING | 409; C keeps STANDARD | As expected (old run-2 wording; see Q11) | PASS | run 2: `PUT /warehouse/bb2-sup-c` |
 | S-AC8 | AC8 | main | Detail Gudang A with Outlet O1 and B; clear "Gudang yang Dipasok" | Both lists; O1 stays | Card order Outlet, Jaringan, Stok; after clear O1 stays; API outlets `[o1]`, supplies `[]` | PASS | run 2: `s-ac8-sup8-a-before.png`, `s-ac8-dialog-cleared.png`, `s-ac8-sup8-a-after.png` |
 | S-AC9 | AC9 | permission | RSB opens Detail Gudang B | A as text, no link, no "Ubah" | 0 links, 0 "Ubah" buttons; MASTER sees 1 link, 2 buttons | PASS | run 2: `s-ac9-rsb-detail-sup-b.png` |
 | S-AC10 | AC10 | permission | RSB reads detail B and detail A | B 200; A 404 | As expected | PASS | run 2: `GET /warehouse/bb2-sup-b`, `/bb2-sup-a` (RSB) |
 | S-AC11 | AC11 | negative | One request sets B to QC_INCOMING with a relation; one sets B to FG only with an RM supplier | 400 twice; B unchanged | As expected | PASS | run 2: `PUT /warehouse/bb2-sup11-b` |
-| S-AC12 | AC12 | main | Clear "Dipasok dari" of C and set QC_INCOMING; set D to QC_INCOMING and keep the relation | 200; 409 | 200, C QC_INCOMING with no relation; D → 409, stays STANDARD | PASS | run 2: `PUT /warehouse/bb2-sup12-c`, `/bb2-sup12-d` |
+| S-AC12 | AC12 | main | Clear "Dipasok dari" of C and set QC_INCOMING; set D to QC_INCOMING and keep the relation | 200; 409 | 200, C QC_INCOMING with no relation; D → 409, stays STANDARD (old run-2 wording; see Q11) | PASS | run 2: `PUT /warehouse/bb2-sup12-c`, `/bb2-sup12-d` |
 | S-AC13 | AC13 | main | Create a Warehouse with `supplied_from_warehouse_slugs` | Created with no relation | 201; from `[]` | PASS | run 2: `POST /warehouse` |
-| S-AC14 | AC14 | negative | B (RM+FG) from A (RM): set B to FG only, with and without a new "Gudang yang Dipasok" | 409 naming A twice; B keeps both types | As expected | PASS | run 2: `PUT /warehouse/bb2-sup14-b` |
+| S-AC14 | AC14 | negative | B (RM+FG) from A (RM): set B to FG only, with and without a new "Gudang yang Dipasok" | 409 naming A twice; B keeps both types | As expected (old run-2 wording; see Q11) | PASS | run 2: `PUT /warehouse/bb2-sup14-b` |
 | S-AC15 | AC15 | boundary | Parallel: A to RM only, B to FG only | One 200, one 409; still a shared type | A 200; B 409; shared type kept | PASS | run 2: parallel `PUT` on `bb2-sup15-a`, `bb2-sup15-b` (deviation: no held lock) |
 
 ### Screens of findings Q5–Q9 (run 2)
@@ -202,7 +202,7 @@ Rows from the BR rows and the changed functions (`docs/qa/README.md` → White b
 | WB13 | BR13 | `transfer.service.ts:579` (decideReceiptStep) | Switch on needs an approval; the checker cannot decide. | `transfer/transfer.posting.service.test.ts → receipt check and approval (the checker cannot decide)` | PASS | |
 | WB14 | BR14 | `transfer.service.ts:579` → `transfer.shared.ts:539` | An accepted receipt moves in-transit stock to the destination in one posting. | `transfer/transfer.posting.service.test.ts → receipt check and approval (BR12–BR14)` | PASS | |
 | WB15 | BR15 | `transfer.service.ts:614` (recordResolution) | An open difference closes by a later receipt, a return, or a loss. | `transfer/transfer.posting.service.test.ts → returns, losses, and completion (BR15–BR18)` | PASS | |
-| WB16 | BR16 | `transfer.service.ts:641` (decideResolutionStep, RETURN_CONFIRM) | A return moves stock only when the source confirms. | `transfer/transfer.posting.service.test.ts → the decider rule covers a LOSS only` | PASS | |
+| WB16 | BR16 | `transfer.service.ts:641` (decideResolutionStep, RETURN_CONFIRM) | A return moves stock only when the source confirms. | `transfer/transfer.posting.service.test.ts → the decider rule covers a LOSS only`; `transfer/transfer.posting.service.test.ts → returns, losses, and completion → AC21` | PASS | |
 | WB17 | BR17 | `transfer.service.ts:641`, `transfer.shared.ts:566` (receiptCheckerIds) | A loss needs a reason and a decider who did not record it or check a receipt. | `transfer/transfer.posting.service.test.ts → returns, losses, and completion; the decider rule covers a LOSS only` | PASS | |
 | WB18 | BR18 | `transfer.service.ts:514` (statusAfterCounters), `transfer.shared.ts:521` (isClosed) | Complete when every line has open 0; complete or cancelled accepts read and print only. | `transfer/transfer.posting.service.test.ts → returns, losses, and completion (AC24)` | PASS | |
 | WB19 | BR19 | `transfer.shared.ts:531` (systemWarehouseId), `transfer.shared.ts:539` | In-transit stock is not available at either side; it counts at "Dalam Perjalanan". | `transfer/transfer.cross-module.test.ts → readers that count the stock in transit` | PASS | |
@@ -251,6 +251,7 @@ CODE review (another model family): `agy:gemini-4-neon-high`.
 Automated verify:
 - At `d1739a37a` (full): API 7355 pass, migration 329 pass, parity strict, web gate 3604, web UI 2557, web build, `check:security` PASS (220 files).
 - At `16c273d04` and `946166610` (targeted): API build and `tsc`, warehouse, rbac, and middleware suites 877 pass, web gate 3605, web UI 253 (warehouse, rbac, layout), web build, parity strict, `check:security` PASS, Postman validate.
+- At `feb193aaa` (SX1-F2, web test only): `transfer.routes.test.ts` 4/4, web typecheck 0; merged in `2cadb5443`.
 
 ## Findings
 
@@ -277,8 +278,9 @@ Observations (not findings):
 ## Sign-off
 
 - [x] Every BB and WB row is PASS (BB41 after run 3; WB20 removed by design).
+- [ ] The user signs the black box part (solo mode).
 - [x] Every new AC (transfer AC41–AC55, supply AC1–AC15) has a BB row; every new BR (transfer BR28–BR35, supply BR1–BR8) has a WB row with a test.
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: QA agent session (`claude:claude-opus-5-5`), 2026-11-22. Black box sign-off (solo mode): run by QA agents on the user's request of 2026-11-22 17:15 WIB; the user confirms at merge.
+QA sign-off: QA agent session (`claude:claude-opus-5-5`), 2026-11-22. Black box sign-off (solo mode): run by QA agents on the user's request of 2026-11-22 17:15 WIB; pending, the user.
