@@ -90,6 +90,12 @@ describe("Gudang menu with scoped warehouse keys (AC5, AC19)", () => {
     it("hides without any warehouse read key", () => {
         expect(visible([PERMISSIONS.warehouse.create])).toBe(false);
     });
+    it("hides Daftar Gudang for a Role with the Tandai Tiba keys and no Warehouse key (access-scope AC24 revised, BR17)", () => {
+        const tandaiTiba = [PERMISSIONS.purchase.trackingWrite, PERMISSIONS.purchase.importReceive, PERMISSIONS.qc.incomingCreate];
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom(tandaiTiba), false, { holdsScoped: holdsScoped(tandaiTiba) });
+        expect(titlesOf(groups).has("Gudang")).toBe(false);
+        expect(itemsOf(groups, "Daftar Gudang")).toEqual([]);
+    });
     it("hides when the caller gives no scoped predicate", () => {
         const perms = [buildWarehouseReadKey("pusat-sby")];
         expect(titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom(perms))).has("Gudang")).toBe(false);

@@ -45,6 +45,7 @@ describe("tracking.service reads", () => {
             () => trackingService.shipments("po-a", { page: 1, take: 10 }),
             () => trackingService.shipment("po-a", "ship-a"),
             () => trackingService.changes("po-a", { page: 1, take: 25 }),
+            () => trackingService.qcWarehouses(),
         ]) {
             apiFetchMock.mockResolvedValueOnce({ unexpected: true });
             await expect(read()).rejects.toMatchObject({ status: 500, message: expect.stringContaining("Respons server tidak dapat dibaca") });
@@ -82,6 +83,19 @@ describe("tracking.service reads", () => {
         const result = await trackingService.changes("po-a", { page: 1, take: 25 });
         expect(calls()).toEqual([["/purchase/tracking/po-a/changes", { searchParams: { page: 1, take: 25 } }]]);
         expect(result.items[0]?.operation).toBe("SET");
+    });
+
+    test("qcWarehouses calls GET /purchase/tracking/qc-warehouses and parses active QC warehouse options (BR17, AC22)", async () => {
+        apiFetchMock.mockResolvedValueOnce([
+            { slug: "qc-pusat", name: "QC Incoming Pusat" },
+            { slug: "qc-utara", name: "QC Incoming Utara" },
+        ]);
+        const result = await trackingService.qcWarehouses();
+        expect(calls()).toEqual([["/purchase/tracking/qc-warehouses"]]);
+        expect(result).toEqual([
+            { slug: "qc-pusat", name: "QC Incoming Pusat" },
+            { slug: "qc-utara", name: "QC Incoming Utara" },
+        ]);
     });
 });
 

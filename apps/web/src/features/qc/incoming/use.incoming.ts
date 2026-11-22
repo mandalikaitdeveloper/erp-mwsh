@@ -4,7 +4,7 @@ import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { invalidateAllRMStockCaches } from "@/features/inventory/rm/stock/use.stock";
-import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
+import { trackingQueries } from "@/features/purchase/tracking/tracking.queries";
 import * as incomingService from "./incoming.service";
 import { incomingQueries, qcIncomingKeys } from "./incoming.queries";
 import { useQCMutation } from "./qc-mutation";
@@ -21,36 +21,22 @@ export function useIncomingList(query: Partial<QueryQCIncomingDTO>, enabled = tr
   return useQuery({ ...incomingQueries.list(query), queryFn: enabled ? incomingQueries.list(query).queryFn : skipToken });
 }
 
-// QC warehouse choices for a new arrival. The warehouse master needs warehouse:read; without it the
-// choices are the distinct QC warehouses of recent Incoming documents. No request while disabled.
-const QC_WAREHOUSE_QUERY = { stock_role: "QC_INCOMING", take: 100, sortBy: "name", sortOrder: "asc" } as const;
-const RECENT_QUERY = { take: 100 };
-export function useQCWarehouseOptions({ enabled, canReadWarehouse }: { enabled: boolean; canReadWarehouse: boolean }) {
-  const master = useQuery({
-    ...warehouseQueries.list(QC_WAREHOUSE_QUERY),
-    queryFn: enabled && canReadWarehouse ? warehouseQueries.list(QC_WAREHOUSE_QUERY).queryFn : skipToken,
+// QC warehouse choices for a new arrival (Tandai Tiba, receipt-flow BR17). The lookup needs the Tandai
+// Tiba keys only, never a Warehouse key. No request while disabled.
+export function useQCWarehouseOptions({ enabled }: { enabled: boolean }) {
+  const lookup = useQuery({
+    ...trackingQueries.qcWarehouses(),
+    queryFn: enabled ? trackingQueries.qcWarehouses().queryFn : skipToken,
   });
-  const recent = useQuery({
-    ...incomingQueries.list(RECENT_QUERY),
-    queryFn: enabled && !canReadWarehouse ? incomingQueries.list(RECENT_QUERY).queryFn : skipToken,
-  });
-  const source = canReadWarehouse
-    ? (master.data?.items ?? [])
-    : (recent.data?.items ?? []).map((incoming) => incoming.qc_warehouse);
-  const options = [...new Map(source.map(({ slug, name }) => [slug, { value: slug, label: name }])).values()];
-  // Only a loaded empty list gets a message. Without warehouse:read the role sees only the QC
-  // warehouses of recent Incoming documents, so the message names that access.
-  const loaded = canReadWarehouse ? master.isSuccess : recent.isSuccess;
-  const emptyMessage = !enabled || !loaded || options.length > 0
+  const options = (lookup.data ?? []).map(({ slug, name }) => ({ value: slug, label: name }));
+  // Only a loaded empty list gets a message.
+  const emptyMessage = !enabled || !lookup.isSuccess || options.length > 0
     ? null
-    : canReadWarehouse
-      ? "Belum ada gudang dengan peran QC Incoming. Minta admin gudang menambahkannya."
-      : "Belum ada gudang QC yang dapat dipilih. Role Anda perlu akses baca gudang (warehouse:read); hubungi admin.";
-  // A failed read (no access or a network error) leaves the picker empty: the caller shows the error and retry.
-  const active = canReadWarehouse ? master : recent;
-  const isError = enabled && active.isError;
-  const retry = () => void active.refetch();
-  return { options, isLoading: master.isLoading || recent.isLoading, emptyMessage, isError, retry };
+    : "Belum ada gudang dengan peran QC Incoming. Minta admin gudang menambahkannya.";
+  // A failed read leaves the picker empty: the caller shows the error and retry.
+  const isError = enabled && lookup.isError;
+  const retry = () => void lookup.refetch();
+  return { options, isLoading: lookup.isLoading, emptyMessage, isError, retry };
 }
 
 // skipToken (not enabled) also blocks a manual refetch without a slug.

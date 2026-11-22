@@ -149,11 +149,11 @@ describe("usePermissionEditor levels and prerequisites (#111)", () => {
     test("toggleKey on a needed key asks to confirm, then clears the dependents", async () => {
         const result = await ready();
         act(() => result.current.toggleKey("purchase:po:local:write"));
-        act(() => result.current.toggleKey("warehouse:read"));
-        expect(result.current.pendingClear).toEqual({ key: "warehouse:read", dependents: ["purchase:po:local:write"] });
-        expect(result.current.selected.has("warehouse:read")).toBe(true);
+        act(() => result.current.toggleKey("supplier:read"));
+        expect(result.current.pendingClear).toEqual({ key: "supplier:read", dependents: ["purchase:po:local:write"] });
+        expect(result.current.selected.has("supplier:read")).toBe(true);
         act(() => result.current.confirmClear());
-        expect(result.current.selected.has("warehouse:read")).toBe(false);
+        expect(result.current.selected.has("supplier:read")).toBe(false);
         expect(result.current.selected.has("purchase:po:local:write")).toBe(false);
         expect(result.current.pendingClear).toBeNull();
     });
@@ -161,9 +161,9 @@ describe("usePermissionEditor levels and prerequisites (#111)", () => {
     test("cancelClear keeps the selection", async () => {
         const result = await ready();
         act(() => result.current.toggleKey("purchase:po:local:write"));
-        act(() => result.current.toggleKey("warehouse:read"));
+        act(() => result.current.toggleKey("supplier:read"));
         act(() => result.current.cancelClear());
-        expect(result.current.selected.has("warehouse:read")).toBe(true);
+        expect(result.current.selected.has("supplier:read")).toBe(true);
         expect(result.current.pendingClear).toBeNull();
     });
 
@@ -365,54 +365,38 @@ describe("usePermissionEditor warehouse access (BR16-BR18, AC32-AC36)", () => {
         expect(result.current.canSave).toBe(false);
     });
 
-    test("selecting a PO write key with Tidak ada akses selects Semua gudang and lists warehouse:read (AC24)", async () => {
+    test("selecting a PO write key keeps Tidak ada akses and adds no Warehouse key (AC24 revised, BR17)", async () => {
         catalog.push("purchase:po:local:write", "purchase:po:local:read", "supplier:read", "inventory:rm:read", "master:charge_category:read");
         const result = await ready(["a"]);
         act(() => result.current.toggleKey("purchase:po:local:write"));
-        expect(result.current.warehouseChoice.scope).toBe("all");
-        expect(result.current.autoAdded).toContain("warehouse:read");
+        expect(result.current.warehouseChoice.scope).toBe("none");
+        expect(result.current.autoAdded).not.toContain("warehouse:read");
+        expect(result.current.selected.has("warehouse:read")).toBe(false);
     });
 
-    describe("a change that removes warehouse:read while another key needs it (BR4, T37 finding 1)", () => {
+    describe("a change that removes warehouse:read while a PO write key is selected (AC24 revised, rbac AC5 removed)", () => {
         const PO = ["purchase:po:local:read", "purchase:po:local:write", "supplier:read", "inventory:rm:read", "master:charge_category:read"];
         const openWithPo = async () => {
             catalog.push(...PO.filter((key) => !catalog.includes(key)));
             return ready(["a", "warehouse:read", ...PO]);
         };
 
-        test("Tidak ada akses asks to confirm; cancel keeps the choice and the keys", async () => {
-            const result = await openWithPo();
-            const before = new Set(result.current.selected);
-            act(() => result.current.setWarehouseAccess({ scope: "none" }));
-            expect(result.current.pendingClear).toEqual({ key: "warehouse:read", dependents: ["purchase:po:local:write"] });
-            expect(result.current.selected).toEqual(before);
-            expect(result.current.warehouseChoice.scope).toBe("all");
-            act(() => result.current.cancelClear());
-            expect(result.current.pendingClear).toBeNull();
-            expect(result.current.selected).toEqual(before);
-            expect(result.current.warehouseChoice.scope).toBe("all");
-        });
-
-        test("Tidak ada akses: confirm applies the choice and clears the dependents", async () => {
+        test("Tidak ada akses needs no confirm and keeps the PO write key", async () => {
             const result = await openWithPo();
             act(() => result.current.setWarehouseAccess({ scope: "none" }));
-            act(() => result.current.confirmClear());
             expect(result.current.pendingClear).toBeNull();
             expect(result.current.selected.has("warehouse:read")).toBe(false);
-            expect(result.current.selected.has("purchase:po:local:write")).toBe(false);
+            expect(result.current.selected.has("purchase:po:local:write")).toBe(true);
             expect(result.current.selected.has("purchase:po:local:read")).toBe(true);
             expect(result.current.warehouseChoice.scope).toBe("none");
         });
 
-        test("Gudang tertentu without a Warehouse asks to confirm too, and confirm leaves the choice incomplete", async () => {
+        test("Gudang tertentu without a Warehouse needs no confirm and keeps the PO write key", async () => {
             const result = await openWithPo();
             act(() => result.current.setWarehouseAccess({ scope: "specific", slugs: [] }));
-            expect(result.current.pendingClear).toEqual({ key: "warehouse:read", dependents: ["purchase:po:local:write"] });
-            expect(result.current.warehouseChoice.scope).toBe("all");
-            act(() => result.current.confirmClear());
+            expect(result.current.pendingClear).toBeNull();
+            expect(result.current.selected.has("purchase:po:local:write")).toBe(true);
             expect(result.current.warehouseChoice).toEqual({ scope: "specific", level: "view", slugs: [] });
-            expect(result.current.selected.has("purchase:po:local:write")).toBe(false);
-            expect(result.current.warehouseIncomplete).toBe(true);
         });
 
         test("Gudang tertentu with a Warehouse needs no confirm: a Warehouse key meets the prerequisite (BR14)", async () => {

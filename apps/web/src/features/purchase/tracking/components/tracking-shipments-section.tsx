@@ -56,8 +56,8 @@ export function TrackingShipmentsSection({ poSlug, listSearch, canWrite, categor
     const { hasAll, has } = usePermissions();
     const canOpenIncoming = has(PERMISSIONS.qc.incomingRead);
     // Tandai Tiba creates a QC incoming: it needs the tracking write grant (`canWrite`), the category receive key and the QC create key.
-    // Its dialog picks the QC warehouse from the warehouse master or the recent incomings, so one of those reads is needed too (CF1-F1).
-    const canArrive = canWrite && hasAll(qcIncomingCreatePermissions(category)) && (has(PERMISSIONS.warehouse.read) || canOpenIncoming);
+    // Its dialog reads the QC warehouse lookup, which needs no Warehouse key (receipt-flow BR17).
+    const canArrive = canWrite && hasAll(qcIncomingCreatePermissions(category));
     const query = useTrackingShipments(poSlug, { page, take: TAKE });
     const totalPages = Math.max(1, Math.ceil((query.data?.total ?? 0) / TAKE));
     // A terminal error hides the cached rows and their links; a temporary one keeps them.

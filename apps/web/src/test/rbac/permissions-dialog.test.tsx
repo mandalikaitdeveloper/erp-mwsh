@@ -268,12 +268,13 @@ describe("PermissionsDialog", () => {
             expect(within(panel).queryByRole("button", { name: /pilih semua|pilih sisanya|batalkan pilihan/i })).toBeNull();
         });
 
-        test("selecting a PO write key with Tidak ada akses selects Semua gudang and lists warehouse:read (AC24)", async () => {
+        test("selecting a PO write key keeps Tidak ada akses and adds no Warehouse key (AC24 revised)", async () => {
             await open([MANAGE, DIVISION_MANAGE], [MANAGE, "warehouse:read", "purchase:po:local:write"]);
             expect(checked("Tidak ada akses")).toBe(true);
             fireEvent.click(screen.getByRole("checkbox", { name: /Buat PO lokal/ }));
-            await waitFor(() => expect(checked("Semua gudang")).toBe(true));
-            expect((await screen.findByText(/Ditambahkan otomatis:/)).textContent).toContain("Lihat data gudang");
+            expect((await screen.findByText(/Ditambahkan otomatis:/)).textContent).not.toContain("Lihat data gudang");
+            expect(checked("Tidak ada akses")).toBe(true);
+            expect(checked("Semua gudang")).toBe(false);
         });
 
         test("Kelola master is disabled for Gudang tertentu with its hint, and the level drops to Lihat data + stok (AC34)", async () => {
