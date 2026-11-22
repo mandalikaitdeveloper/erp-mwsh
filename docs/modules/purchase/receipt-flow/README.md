@@ -184,7 +184,7 @@ Example PO: one item, 1.000 PCS ordered, Purchasing records shipments in Trackin
 | C1 | Problem and outcome | Clear | user 2026-11-21; success signal Q10 |
 | C2 | Actors, permissions, scope | Clear | Purchasing marks arrival (Q3) and picks the REJECT outcome (Q6); QC receives, counts, decides, and picks the destination (Q4); permission keys in design |
 | C3 | Scope and non-goals | Clear | Q8, Q11, Scope section |
-| C4 | Rules and examples | Clear | BR1–BR15, AC1–AC20 |
+| C4 | Rules and examples | Clear | BR1–BR17, AC1–AC24 |
 | C5 | Data, lifecycle, delete strategy | Clear | cutover, additive migration (Q9); posted receipts and counts stay immutable (S13) |
 | C6 | States and transitions | Clear | shipment → arrived → QC incoming → received → counted → decided → REJECT follow-up (BR1–BR6, BR9) |
 | C7 | UX flow and list mode | Clear (A3) | screens named in AC rows; layout and wording in feature-design (ui.md); existing lists keep their mode |
@@ -193,7 +193,7 @@ Example PO: one item, 1.000 PCS ordered, Purchasing records shipments in Trackin
 | C10 | Non-functional, privacy, compliance | Clear | stock and quantity invariants (S10, S12); audit on every mutation (S02) |
 | C11 | Impact on modules and the contract | Clear | purchase po, tracking, coverage; qc incoming, handover; integration API; `@erp/shared` purchase and qc contracts (findings) |
 | C12 | Terminology | Clear | Dikirim, Dalam QC, Diterima, Open defined under Business rules (A1) |
-| C13 | Completion signal | Clear | AC1–AC20 (QA black box or automated test) |
+| C13 | Completion signal | Clear | AC1–AC24 (QA black box or automated test) |
 
 ## Clarifications
 

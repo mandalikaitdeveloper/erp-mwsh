@@ -1,6 +1,6 @@
 # Purchase — Receipt Flow — UI
 
-Status: implemented ([plan](../../../plans/2026-11-21-purchase-receipt-flow.md), design 2026-11-21). Requirements: [README](README.md) BR1–BR15, AC1–AC20.
+Status: implemented ([plan](../../../plans/2026-11-21-purchase-receipt-flow.md), design 2026-11-21). Requirements: [README](README.md) BR1–BR17, AC1–AC24.
 This change edits existing screens; it adds no route and no list screen.
 
 ## Screen flow
