@@ -249,3 +249,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L219 | 2026-11-21 | process | Tell every worker to stop only processes it started; a busy host is a report, not a kill. | worker, kill, pkill, process, host load, other worktree, check-conventions, orca | active |
 | L220 | 2026-11-21 | tooling | After an Orca follow-up send, read the receipt state; on failed, release and retry the same task. | orca, send, follow-up, agent_not_in_foreground, reopened, retry-of, worker-release, fresh session | active |
 | L221 | 2026-11-22 | tooling | Measure page widths in one same-origin iframe and resize it; parallel iframes race the refresh token. | iframe, viewport, responsive, width, overflow, orca, browser, refresh | active |
+| L222 | 2026-11-22 | backend | When a change edits a service, check every mutating endpoint in it for an idempotency key (S11). | S11, idempotency_key, request correction, touched file, review finding, T08 | active |

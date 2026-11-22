@@ -210,7 +210,7 @@ export function buildCorrectionRequest(
     drafts: SuggestionDrafts,
     reason: string,
     expectedVersion: number,
-): { body?: RequestPurchaseOrderCorrectionDTO; errors: Record<string, string>; reasonError?: string; formError?: string } {
+): { body?: Omit<RequestPurchaseOrderCorrectionDTO, "idempotency_key">; errors: Record<string, string>; reasonError?: string; formError?: string } {
     const errors: Record<string, string> = {};
     const candidates: Candidate[] = [];
     const note = (noteKey: string): string | null => drafts[noteKey]?.reason.trim() || null;
@@ -252,12 +252,12 @@ export function buildCorrectionRequest(
         }
     }
     const trimmedReason = reason.trim();
-    const body: RequestPurchaseOrderCorrectionDTO = {
+    const body: Omit<RequestPurchaseOrderCorrectionDTO, "idempotency_key"> = {
         expected_version: expectedVersion,
         reason: trimmedReason,
         ...(candidates.length > 0 ? { corrections: candidates.map((candidate) => candidate.correction) } : {}),
     };
-    const parsed = RequestPurchaseOrderCorrectionSchema.safeParse(body);
+    const parsed = RequestPurchaseOrderCorrectionSchema.safeParse({ ...body, idempotency_key: crypto.randomUUID() }); // the dialog adds the real key
     let reasonError: string | undefined;
     let formError: string | undefined;
     if (!parsed.success) {

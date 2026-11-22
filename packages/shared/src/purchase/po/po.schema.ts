@@ -584,7 +584,7 @@ export const ResponsePurchaseOrderSchema = z.object({
     submission_no: z.number().int().positive(),
   }).nullable().optional(),
   // Detail-only (#110): true when the caller may approve or request a correction now
-  // (PENDING_APPROVAL, approve key, Position hierarchy, SoD). The decision endpoints still decide.
+  // (PENDING_APPROVAL, approve key of the category, not the creator or the submitter). The decision endpoints still decide.
   viewer_can_decide: z.boolean().optional(),
   // wo-single-approval (N3). PO level only: the item, approval, and amend-audit schemas are strict,
   // and a deployed web build parses them. Required since T18 (plan N7); detail-only fields are null on list rows.

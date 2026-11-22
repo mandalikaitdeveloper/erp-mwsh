@@ -50,16 +50,16 @@ export function assertReceivablePo(po: LockedPo): void {
 
 export const invalidQcWarehouse = () => new BadRequestError("Gudang penerimaan wajib gudang QC_INCOMING bertipe RAW_MATERIAL", "WAREHOUSE_STOCK_ROLE_INVALID");
 
-export type ResolvedPoItem = { id: string; slug: string; rm_id: string; rm_uom_snapshot: string | null };
+export type ResolvedPoItem = { id: string; slug: string; rm_id: string; rm_uom_snapshot: string | null; rm_code_snapshot: string | null; rm_name_snapshot: string };
 
 export async function resolvePoItems(tx: QCClient, poId: string, slugs: readonly string[]): Promise<ResolvedPoItem[]> {
     const items = await tx.purchaseOrderItem.findMany({
         where: { po_id: poId, slug: { in: [...slugs] } },
-        select: { id: true, slug: true, rm_id: true, rm_uom_snapshot: true, rm: { select: { deleted_at: true } } },
+        select: { id: true, slug: true, rm_id: true, rm_uom_snapshot: true, rm_code_snapshot: true, rm_name_snapshot: true, rm: { select: { deleted_at: true } } },
     });
     if (items.length !== new Set(slugs).size) throw qcNotFound("Item PO tidak ditemukan pada PO ini");
     if (items.some((item) => item.rm.deleted_at !== null)) throw stateInvalid("Raw Material PO sudah tidak aktif");
-    return items.map(({ id, slug, rm_id, rm_uom_snapshot }) => ({ id, slug, rm_id, rm_uom_snapshot }));
+    return items.map(({ id, slug, rm_id, rm_uom_snapshot, rm_code_snapshot, rm_name_snapshot }) => ({ id, slug, rm_id, rm_uom_snapshot, rm_code_snapshot, rm_name_snapshot }));
 }
 
 // ─── Shipment lock ───────────────────────────────────────────────────────────
@@ -126,7 +126,7 @@ async function assertArrivalRoom(tx: QCClient, items: readonly ResolvedPoItem[],
         const room = arrivalRoomQty(coverage.get(item.id));
         if (requested.get(item.slug)!.greaterThan(room)) {
             throw new ValidationError(
-                `Kuantitas item PO ${item.slug} melebihi sisa yang dapat tiba (${toQty(room)})`,
+                `Kuantitas ${item.rm_name_snapshot}${item.rm_code_snapshot ? ` (${item.rm_code_snapshot})` : ""} melebihi sisa yang dapat tiba (${toQty(room)})`,
                 { po_item_slug: item.slug, room_qty: toQty(room) },
                 422,
                 ARRIVAL_ERROR_CODE.ROOM_EXCEEDED,

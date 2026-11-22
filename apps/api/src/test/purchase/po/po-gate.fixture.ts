@@ -75,6 +75,10 @@ export const submitPurchaseOrderData: Decision<typeof approvalService.submitPurc
 export const approvePurchaseOrderData: Decision<typeof approvalService.approvePurchaseOrder> = async (slug, body, actor, actorEmail) =>
     (await approvalService.approvePurchaseOrder(slug, withDecisionKey(body), actor, actorEmail)).data;
 
+/** Request a correction and return the PO detail, not the replay envelope (S11: a fresh key per call). */
+export const requestCorrectionData: Decision<typeof approvalService.requestPurchaseOrderCorrection> = async (slug, body, actor, actorEmail) =>
+    (await approvalService.requestPurchaseOrderCorrection(slug, withDecisionKey(body), actor, actorEmail)).data;
+
 /** Submit after completeDraftForGate; for suites that test other rules than the gate. */
 export const submitCompleteDraft: Decision<typeof approvalService.submitPurchaseOrder> = async (slug, body, actor, actorEmail) => {
     await completeDraftForGate(slug);

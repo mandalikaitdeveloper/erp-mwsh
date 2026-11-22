@@ -95,6 +95,14 @@ describe("SubmitDialog flag and publish gating (AC22)", () => {
         expect(screen.queryByText("Anda tidak punya akses menerbitkan PO")).toBeNull();
     });
 
+    test("AC16: the Ajukan text names no role", () => {
+        hookState.settings = settings({ poApprovalEnabled: true });
+        held.keys = new Set(["purchase:po:local:order"]);
+        renderDialog();
+        expect(screen.getByText("Ajukan draft PO ini untuk persetujuan. Nomor PO terbit setelah PO disetujui.")).toBeDefined();
+        expect(screen.queryByText(/Kepala Purchasing/)).toBeNull();
+    });
+
     test("flag off with the publish key: 'Terbitkan PO' and the note about 'Ubah PO'", () => {
         renderDialog();
         expect(screen.getByRole("button", { name: "Terbitkan PO" })).toBeDefined();
