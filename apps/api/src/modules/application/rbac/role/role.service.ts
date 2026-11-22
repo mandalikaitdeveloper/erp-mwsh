@@ -6,6 +6,8 @@ import {
     isPrismaUniqueError,
 } from "../../../../lib/prisma-errors.js";
 import { appPrefixOf } from "@erp/shared/rbac/satellite";
+import { holdsMasterKeyWithoutWarehouseRead } from "@erp/shared/rbac/warehouse-access";
+import { buildWarehouseReadKey, hasScopedKeyPrefix, isScopedKey, parseWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
 import { logger } from "../../../../lib/logger.js";
 import { isValidPermissionKey } from "../../../../lib/permissions.js";
 import { DIVISION_TREE, POSITION_ORDER, RBAC_GRANT, takeLock } from "../../../../lib/rbac/locks.js";
@@ -50,9 +52,10 @@ async function endSatelliteSessionsOfRole(roleId: string, changedKeys: string[])
 
 // BR29, N3: inside the save transaction, after RBAC_GRANT. A static key passes by the registry. Any other key must be an
 // access key of a client or a catalog key of one: active, or retired and already held by this Jabatan (BR26, AC45).
+// A scoped key passed its form check before the transaction; assertWarehouseKeysActive checks its Warehouse (BR10).
 // Two queries for all keys, never one per key (D09).
 async function assertKeysValid(tx: Prisma.TransactionClient, keys: string[], held: ReadonlySet<string>): Promise<void> {
-    const dynamic = keys.filter((key) => !isValidPermissionKey(key));
+    const dynamic = keys.filter((key) => !isValidPermissionKey(key) && !isScopedKey(key));
     if (dynamic.length === 0) return;
     const [accessKeys, catalogRows] = await Promise.all([
         tx.integrationClient.findMany({ where: { sso_access_permission: { in: dynamic } }, select: { sso_access_permission: true } }),
@@ -170,8 +173,28 @@ export async function createRole(data: RequestRoleDTO): Promise<ResponseRoleDTO>
     }
 }
 
+// BR10: every `warehouse:read:<slug>` key needs an existing Warehouse outside the trash. One query for all keys (D09).
+// FOR SHARE keeps the row from being trashed until this save commits: the soft delete takes FOR UPDATE (BR11).
+async function assertWarehouseKeysActive(tx: Prisma.TransactionClient, slugs: string[]): Promise<void> {
+    if (slugs.length === 0) return;
+    const active = await tx.$queryRaw<Array<{ slug: string }>>`
+        SELECT slug FROM warehouses WHERE slug = ANY(${slugs}::text[]) AND deleted_at IS NULL ORDER BY id FOR SHARE`;
+    const found = new Set(active.map((row) => row.slug));
+    const missing = slugs.filter((slug) => !found.has(slug));
+    if (missing.length > 0) {
+        throw new ValidationError(`Gudang tidak ditemukan atau sudah di trash: ${missing.map((slug) => buildWarehouseReadKey(slug)).join(", ")}`);
+    }
+}
+
 export async function updateRolePermissions(id: string, permissions: string[], actorId: string): Promise<ResponseRoleDTO> {
     const next = [...new Set(permissions)];
+    // A scoped key (`warehouse:read:<slug>`, ADR 0008) is valid by form here; the transaction checks its Warehouse.
+    // A wildcard or an empty slug fails the form check (AC21). The other keys are checked in the transaction (BR29).
+    const invalid = next.filter((key) => hasScopedKeyPrefix(key) && !isScopedKey(key));
+    if (invalid.length > 0) throw new ValidationError(`Permission key tidak valid: ${invalid.join(", ")}`);
+    // BR17: a master key needs the scope "Semua gudang". The check reads only the request, so it runs before the transaction.
+    if (holdsMasterKeyWithoutWarehouseRead(next)) throw new ValidationError("Kelola master gudang butuh cakupan Semua gudang.");
+    const warehouseSlugs = next.flatMap((key) => parseWarehouseReadKey(key) ?? []);
 
     let saved: { dto: ResponseRoleDTO; changedKeys: string[] };
     try {
@@ -187,6 +210,9 @@ export async function updateRolePermissions(id: string, permissions: string[], a
             if (isProtectedRole(current)) {
                 throw new ValidationError("Jabatan system memiliki akses penuh otomatis. Daftar hak akses tidak dipakai.");
             }
+            // Lock order (plan N2): RBAC_GRANT, the Role row, then each Warehouse row. The soft delete of a Warehouse
+            // takes only the Warehouse row, so the two paths cannot deadlock.
+            await assertWarehouseKeysActive(tx, warehouseSlugs);
             const previous = new Set(current.permissions);
             await assertKeysValid(tx, next, previous);
             await assertPermissionsDelegable(tx, actorId, next.filter((key) => !previous.has(key)));

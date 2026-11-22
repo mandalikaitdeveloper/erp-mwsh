@@ -176,7 +176,7 @@ describe("Handover reverse (Q11 Langkah 4)", () => {
         const approved = await approvedHandover(lot, 10);
         const received = (await handoverService.receive(approved.slug, receiveInput(approved), rmClerk)).handover;
         // The archive guard allows it: the QC lot has no balance and the handover is RECEIVED.
-        await warehouseService.softDelete(lot.ctx.qcWarehouse.slug, "admin@test.local");
+        await warehouseService.softDelete(lot.ctx.qcWarehouse.slug, "admin@test.local", { all: true });
         const before = await snapshot(lot, received.slug);
         await expect(handoverService.reverse(received.slug, {
             expected_version: received.version, idempotency_key: crypto.randomUUID(), reason: "Retur", physical_return_confirmed: true,

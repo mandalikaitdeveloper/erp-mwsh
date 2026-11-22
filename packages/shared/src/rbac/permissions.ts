@@ -113,6 +113,7 @@ const CATALOG = {
     update: { key: "warehouse:update", description: "Edit gudang" },
     delete: { key: "warehouse:delete", description: "Soft-delete / clean gudang" },
     restore: { key: "warehouse:restore", description: "Restore gudang dari trash" },
+    stockRead: { key: "warehouse:stock:read", description: "Lihat stok FG dan RM per gudang" },
     transferRead: { key: "warehouse:transfer:read", description: "Lihat dan cetak transfer stok antar gudang", group: "Gudang — Transfer Stok" },
     transferWrite: { key: "warehouse:transfer:write", description: "Buat, ubah, ajukan, dan batalkan draft transfer stok", group: "Gudang — Transfer Stok" },
     transferPrepare: { key: "warehouse:transfer:prepare", description: "Isi jumlah barang yang disiapkan dan ajukan untuk persetujuan kirim", group: "Gudang — Transfer Stok" },

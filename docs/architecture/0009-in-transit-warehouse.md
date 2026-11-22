@@ -1,8 +1,9 @@
 # 0009 In-transit stock in a system Warehouse
 
 Status: Accepted (2026-11-22, built on branch `feature/warehouse-transfer`). Module docs:
-`docs/modules/warehouse/transfer/`. Number 0008 is taken by the unmerged branch
-`feature/warehouse-access-scope` (scoped permission keys).
+`docs/modules/warehouse/transfer/`. ADR 0008 (scoped permission keys) is on `main`. The
+transfer routes do not apply its per-Warehouse read scope in release 1 (known gap,
+`docs/modules/warehouse/transfer/README.md` → Clarifications).
 
 ## Context
 

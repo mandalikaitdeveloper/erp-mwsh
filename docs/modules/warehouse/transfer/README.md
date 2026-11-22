@@ -269,7 +269,7 @@ QA scope: report needed: black box AC1–AC40, white box BR1–BR27.
 | D12 | `version` with `expected_version` on every write; one conditional status write | Several actors act on one document |
 | D13 | Line quantity CHECKs; one waiting receipt per transfer; one `IN_TRANSIT` Warehouse | AB3, AB6 hold in the database |
 | D14 | Lock order: approval policy advisory lock, transfer row, Warehouses in sorted id order, then the ledger order | `apps/api/src/lib/stock-ledger.ts:53-65`, L061; pattern of `purchase/internal/purchase-approval-policy.shared.ts:15-22` |
-| S05 | No row scope per Warehouse in release 1 | user Q5; PR #391 is not merged |
+| S05 | No row scope per Warehouse in release 1 | user Q5; PR #391 is merged, its scope covers the Warehouse master and stock only |
 | S11 | `idempotency_key` on every write; the key, scope, and request hash live on the event row of the action | BR23, review r1 F2 |
 | S14 | One key per decision; BR6 (the preparer), BR13, and BR17 name who cannot decide; a system position does not pass them; an event row per decision; a switch change needs a reason and refuses act-as | review r1 F5, F6 |
 | A02 | The `inventory` module does not change; the transfer keeps its own number issuer | user decision 2026-11-21 |
@@ -451,3 +451,7 @@ DESIGN review closed `APPROVED` at `b81105d39` (round 4). No open question for `
 - None. Open items are the ASSUMPTION rows A1–A12, A14, and A15 in Clarifications. BR24–BR27
   and the changes of BR5–BR8, BR13, BR17, BR21, and BR22 came from user answers after Ready; the
   start bundle confirms them.
+- Known gap after PR #391 (2026-11-22): a Role with `warehouse:read:<slug>` and transfer keys acts
+  on the transfers of every Warehouse (BR20). Proposed follow-up: the source scope for prepare,
+  approve-send, send, and cancel; the destination scope for receive and approve-receive; either
+  scope for read. It needs a discovery round.

@@ -1,7 +1,8 @@
 import { describe, test, expect, afterEach } from "bun:test";
 import prisma from "../../config/prisma.js";
 import { BadRequestError, ConflictError } from "../../lib/errors.js";
-import * as warehouseService from "../../modules/application/warehouse/warehouse.service.js";
+import * as scopedWarehouseService from "../../modules/application/warehouse/warehouse.service.js";
+import type { WarehouseScope } from "../../modules/application/warehouse/warehouse.shared.js";
 import * as outletService from "../../modules/application/outlet/outlet.service.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import * as handoverService from "../../modules/application/qc/handover/handover.service.js";
@@ -12,6 +13,17 @@ import { seedCountedLot, type CountedLot } from "../qc/qc-flow.fixture.js";
 import { holdLock, holdWarehouseLock, waitForLockWaiters } from "../fixtures/race.js";
 
 const ACTOR = "wh.test@test.local";
+
+// The older tests below act with access to every Warehouse; the scope tests call scopedWarehouseService directly.
+const ALL: WarehouseScope = { all: true };
+const warehouseService = {
+    ...scopedWarehouseService,
+    list: (query: Parameters<typeof scopedWarehouseService.list>[0]) => scopedWarehouseService.list(query, ALL),
+    detail: (slug: string) => scopedWarehouseService.detail(slug, ALL),
+    update: (slug: string, data: Parameters<typeof scopedWarehouseService.update>[1], actor: string) => scopedWarehouseService.update(slug, data, actor, ALL),
+    softDelete: (slug: string, actor: string) => scopedWarehouseService.softDelete(slug, actor, ALL),
+    restore: (slug: string, actor: string) => scopedWarehouseService.restore(slug, actor, ALL),
+};
 
 async function cleanup() {
     await prisma.stockTransfer.deleteMany({ where: { slug: { startsWith: "wh-t8-" } } });
@@ -509,5 +521,94 @@ describe("trash clean under the Warehouse lock (B3-F1, D14, E03)", () => {
         expect(!outcome?.ok && outcome?.reason).toMatchObject({ statusCode: 409 });
         expect(await prisma.warehouse.count({ where: { id: row.id } })).toBe(1);
         await prisma.outletWarehouse.deleteMany({ where: { outlet_id: outletRow.id } });
+    });
+});
+
+describe("warehouse parallel soft delete (D12, D14, T07)", () => {
+    test("two deletes that wait on the row lock: exactly one succeeds, the other answers already in trash", async () => {
+        const wh = await warehouseService.create({ name: "WH-TEST-ParDel", type: ["RAW_MATERIAL"] }, ACTOR);
+        const row = await prisma.warehouse.findUniqueOrThrow({ where: { slug: wh.slug } });
+        let calls: Promise<PromiseSettledResult<{ deleted: boolean }>[]> | undefined;
+        await prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM warehouses WHERE id = ${row.id} FOR UPDATE`;
+            // Both calls read deleted_at = null before they reach the row lock.
+            calls = Promise.allSettled([
+                warehouseService.softDelete(wh.slug, ACTOR),
+                warehouseService.softDelete(wh.slug, "wh.test2@test.local"),
+            ]);
+            await Bun.sleep(300);
+        });
+        const results = await calls!;
+        expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+        const rejected = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+        expect(rejected).toHaveLength(1);
+        expect(rejected[0]!.reason).toBeInstanceOf(BadRequestError);
+        expect((rejected[0]!.reason as Error).message).toBe("Gudang sudah berada di trash");
+    });
+});
+
+describe("warehouse scope (S05)", () => {
+    const SLUG_A = "wh-test-scope-a";
+    const SLUG_B = "wh-test-scope-b";
+    const onlyA: WarehouseScope = { all: false, slugs: [SLUG_A] };
+    const noSlugs: WarehouseScope = { all: false, slugs: [] };
+
+    async function seedPair() {
+        await prisma.warehouse.create({ data: { slug: SLUG_A, name: "WH-TEST-Scope A", type: ["FINISH_GOODS"], updated_by: ACTOR } });
+        await prisma.warehouse.create({ data: { slug: SLUG_B, name: "WH-TEST-Scope B", type: ["RAW_MATERIAL"], updated_by: ACTOR } });
+    }
+
+    test("resolveWarehouseScope: system and warehouse:read grant all; scoped keys give their slugs; a wildcard gives none", async () => {
+        const { resolveWarehouseScope } = await import("../../modules/application/warehouse/warehouse.shared.js");
+        const user = { id: "u", role: "r", email: "e@test.local" };
+        expect(resolveWarehouseScope({ ...user, is_system: true, perms: [] })).toEqual({ all: true });
+        expect(resolveWarehouseScope({ ...user, is_system: false, perms: ["warehouse:read"] })).toEqual({ all: true });
+        expect(resolveWarehouseScope({ ...user, is_system: false, perms: ["warehouse:read:a", "warehouse:read:b", "warehouse:read:a"] }))
+            .toEqual({ all: false, slugs: ["a", "b"] });
+        expect(resolveWarehouseScope({ ...user, is_system: false, perms: ["warehouse:read:*", "warehouse:read:", "warehouse:update"] }))
+            .toEqual({ all: false, slugs: [] });
+    });
+
+    test("list returns only the Warehouses in scope; an empty scope returns none", async () => {
+        await seedPair();
+        const scoped = await scopedWarehouseService.list({ search: "WH-TEST-Scope" }, onlyA);
+        expect(scoped.items.map((i) => i.slug)).toEqual([SLUG_A]);
+        expect(scoped.total).toBe(1);
+        const none = await scopedWarehouseService.list({ search: "WH-TEST-Scope" }, noSlugs);
+        expect(none).toMatchObject({ items: [], total: 0 });
+    });
+
+    test("detail, update, softDelete, and restore answer NotFound outside the scope and change nothing", async () => {
+        await seedPair();
+        await expect(scopedWarehouseService.detail(SLUG_B, onlyA)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(scopedWarehouseService.update(SLUG_B, { name: "WH-TEST-Scope Hacked" }, ACTOR, onlyA)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(scopedWarehouseService.softDelete(SLUG_B, ACTOR, onlyA)).rejects.toMatchObject({ statusCode: 404 });
+        await prisma.warehouse.update({ where: { slug: SLUG_B }, data: { deleted_at: new Date() } });
+        await expect(scopedWarehouseService.restore(SLUG_B, ACTOR, onlyA)).rejects.toMatchObject({ statusCode: 404 });
+        const row = await prisma.warehouse.findUniqueOrThrow({ where: { slug: SLUG_B } });
+        expect(row.name).toBe("WH-TEST-Scope B");
+        expect(row.deleted_at).not.toBeNull();
+        expect((await scopedWarehouseService.detail(SLUG_A, onlyA)).slug).toBe(SLUG_A);
+    });
+
+    test("softDelete is refused with 409 naming every Role that holds the key; other keys do not block", async () => {
+        await seedPair();
+        const prefix = "whtestscope";
+        const { createRoleFixture, cleanupRbacFixtures } = await import("../fixtures/rbac.js");
+        try {
+            await createRoleFixture(prefix, "one", { permissions: [`warehouse:read:${SLUG_A}`] });
+            await createRoleFixture(prefix, "two", { permissions: ["supplier:read", `warehouse:read:${SLUG_A}`] });
+            await createRoleFixture(prefix, "other", { permissions: [`warehouse:read:${SLUG_B}x`, "warehouse:read"] });
+            const error = await scopedWarehouseService.softDelete(SLUG_A, ACTOR, ALL).catch((err: unknown) => err);
+            expect(error).toBeInstanceOf(ConflictError);
+            const message = (error as Error).message;
+            expect(message).toContain(`${prefix} one Divisi · ${prefix} one Posisi`);
+            expect(message).toContain(`${prefix} two Divisi · ${prefix} two Posisi`);
+            expect(message).not.toContain("other");
+            expect((await prisma.warehouse.findUniqueOrThrow({ where: { slug: SLUG_A } })).deleted_at).toBeNull();
+            expect(await scopedWarehouseService.softDelete(SLUG_B, ACTOR, ALL)).toEqual({ deleted: true });
+        } finally {
+            await cleanupRbacFixtures(prefix);
+        }
     });
 });

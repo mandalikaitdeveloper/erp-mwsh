@@ -6,9 +6,12 @@ import {
     listHandler, detailHandler, createHandler, updateHandler,
     softDeleteHandler, restoreHandler, cleanHandler,
 } from "./warehouse.controller.js";
+import createStockRoute from "./stock/stock.route.js";
 import transferRoute from "./transfer/transfer.route.js";
 import type { RequestUser } from "../../../types/index.js";
 
+// Master actions (BR6, BR7): the action key plus the static `warehouse:read`, never a scoped read key.
+// A Warehouse key never opens them, so the clean action needs no scope filter (AB8).
 const warehouseRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 // Specific paths — MUST come before /:slug
@@ -16,24 +19,30 @@ const warehouseRoute = new Hono<{ Variables: { user: RequestUser } }>();
 warehouseRoute.route("/transfer", transferRoute);
 
 warehouseRoute.delete("/clean",
+    requirePerm("warehouse:read"),
     requirePerm("warehouse:delete"),
     cleanHandler,
 );
 
 warehouseRoute.patch("/restore/:slug",
+    requirePerm("warehouse:read"),
     requirePerm("warehouse:restore"),
     validate("param", ParamWarehouseSchema),
     restoreHandler,
 );
 
+// Stock of one Warehouse: GET /:slug/stock (own key and rate limit; static segment, so no clash with /:slug)
+warehouseRoute.route("/", createStockRoute());
+
 // Collection routes
 warehouseRoute.get("/",
-    requirePerm("warehouse:read"),
+    requirePerm("warehouse:read", { scoped: true }),
     validate("query", QueryWarehouseSchema),
     listHandler,
 );
 
 warehouseRoute.post("/",
+    requirePerm("warehouse:read"),
     requirePerm("warehouse:create"),
     validate("json", RequestWarehouseSchema),
     createHandler,
@@ -41,6 +50,7 @@ warehouseRoute.post("/",
 
 // Resource routes — /:slug last
 warehouseRoute.put("/:slug",
+    requirePerm("warehouse:read"),
     requirePerm("warehouse:update"),
     validate("param", ParamWarehouseSchema),
     validate("json", RequestWarehouseSchema.partial()),
@@ -48,12 +58,13 @@ warehouseRoute.put("/:slug",
 );
 
 warehouseRoute.get("/:slug",
-    requirePerm("warehouse:read"),
+    requirePerm("warehouse:read", { scoped: true }),
     validate("param", ParamWarehouseSchema),
     detailHandler,
 );
 
 warehouseRoute.delete("/:slug",
+    requirePerm("warehouse:read"),
     requirePerm("warehouse:delete"),
     validate("param", ParamWarehouseSchema),
     softDeleteHandler,

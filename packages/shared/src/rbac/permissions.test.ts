@@ -314,6 +314,19 @@ test("outlet stock read permission key is registered", () => {
   expect(getAllPermissionKeys()).toEqual(expect.arrayContaining(["outlet:stock:read"]));
 });
 
+test("warehouse stock read key is registered as a view key that needs warehouse:read (BR8)", () => {
+  expect(PERMISSIONS.warehouse.stockRead).toBe("warehouse:stock:read");
+  expect(isValidPermissionKey("warehouse:stock:read")).toBe(true);
+  expect(getAllPermissions().filter((permission) => permission.key === "warehouse:stock:read")).toHaveLength(1);
+  expect(permissionLevel("warehouse:stock:read")).toBe("view");
+  expect(permissionPrerequisites("warehouse:stock:read")).toEqual(["warehouse:read"]);
+});
+
+test("a scoped Warehouse key is not a registry key (ADR 0008 decision 1)", () => {
+  expect(isValidPermissionKey("warehouse:read:gfg-sby")).toBe(false);
+  expect(getAllPermissionKeys().some((key) => key.startsWith("warehouse:read:"))).toBe(false);
+});
+
 test("system role management key is registered", () => {
   expect(PERMISSIONS.system.roleManage).toBe("system:role:manage");
   expect(isValidPermissionKey("system:role:manage")).toBe(true);

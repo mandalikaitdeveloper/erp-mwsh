@@ -5,23 +5,31 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Can } from "@/components/auth/can";
+import { usePageTitle } from "@/components/providers/page-title";
 import { PERMISSIONS } from "@/shared/permissions";
 import { ParseDate, cn } from "@/lib/utils";
 import { OUTLET_TYPE_LABELS, OUTLET_TYPE_STYLES } from "@/features/outlet/outlet.schema";
 import { useWarehouse, useWarehouseActions } from "../use.warehouse";
+import type { QueryWarehouseStockDTO } from "@erp/shared/warehouse/stock/stock.schema";
+import { WarehouseStockSection } from "../stock/components/stock-section";
 import { WarehouseFormDialog } from "./warehouse-form-dialog";
 import { WAREHOUSE_TYPE_LABELS, WAREHOUSE_STOCK_ROLE_LABELS } from "../warehouse.constants";
 import { WarehouseTransferSection } from "../transfer/components/warehouse-transfer-section";
 
 interface Props {
     slug: string;
+    /** Stok section list state, from the URL search of the route (FD04). */
+    query: QueryWarehouseStockDTO;
+    navigate: (next: QueryWarehouseStockDTO, replace?: boolean) => void;
 }
 
-export function WarehouseDetail({ slug }: Props) {
+export function WarehouseDetail({ slug, query, navigate: navigateStock }: Props) {
     const navigate = useNavigate();
     const { warehouse, isLoading } = useWarehouse(undefined, slug);
     const { remove, restore } = useWarehouseActions();
     const [editOpen, setEditOpen] = useState(false);
+    // The topbar breadcrumb showed "ERP > ERP" on this page (QA Q9).
+    usePageTitle(warehouse ? `Detail Gudang — ${warehouse.name}` : "Detail Gudang");
 
     if (isLoading || !warehouse) {
         return (
@@ -98,7 +106,7 @@ export function WarehouseDetail({ slug }: Props) {
 
                         <div className="flex items-center gap-2 shrink-0">
                             {isTrashed ? (
-                                <Can perm={PERMISSIONS.warehouse.restore}>
+                                <Can allOf={[PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.restore]}>
                                     <ConfirmDialog
                                         trigger={
                                             <Button
@@ -122,7 +130,7 @@ export function WarehouseDetail({ slug }: Props) {
                                 </Can>
                             ) : (
                                 <>
-                                    <Can perm={PERMISSIONS.warehouse.update}>
+                                    <Can allOf={[PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.update]}>
                                         <Button
                                             variant="outline"
                                             size="sm"
@@ -132,7 +140,7 @@ export function WarehouseDetail({ slug }: Props) {
                                             <Pencil className="h-4 w-4 mr-2" /> Edit
                                         </Button>
                                     </Can>
-                                    <Can perm={PERMISSIONS.warehouse.delete}>
+                                    <Can allOf={[PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.delete]}>
                                         <ConfirmDialog
                                             trigger={
                                                 <Button
@@ -241,6 +249,12 @@ export function WarehouseDetail({ slug }: Props) {
                     )}
                 </CardContent>
             </Card>
+
+            {!isTrashed && (
+                <Can perm={PERMISSIONS.warehouse.stockRead}>
+                    <WarehouseStockSection slug={slug} warehouseTypes={warehouse.type} query={query} navigate={navigateStock} />
+                </Can>
+            )}
 
             <WarehouseFormDialog open={editOpen} warehouse={warehouse} onOpenChange={setEditOpen} />
         </div>

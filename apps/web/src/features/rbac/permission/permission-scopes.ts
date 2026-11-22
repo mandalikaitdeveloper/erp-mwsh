@@ -9,6 +9,8 @@ export type PermissionScope = {
     breadcrumb: readonly string[];
     description?: string;
     writeDescription?: string;
+    /** "warehouse": the panel "Gudang" builds the keys from Cakupan and Level (BR16), not from a key list. */
+    kind?: "warehouse";
     items: ResponsePermissionItemDTO[];
     /** Set on the scope of a satellite app: its items are grouped by the manifest group. */
     app?: { code: string; name: string };
@@ -60,7 +62,8 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
     { id: "prodev", module: "prodev", label: "Prodev", breadcrumb: ["Prodev"], prefixes: ["prodev:"] },
     { id: "activity-log", module: "activityLog", family: "management", label: "Activity Log", breadcrumb: ["Activity Log", "Management"], prefixes: ["activity_log:"] },
     { id: "warehouse-transfer", module: "warehouse", family: "transfer", label: "Gudang — Transfer Stok", breadcrumb: ["Gudang", "Transfer Stok"], prefixes: ["warehouse:transfer:"] },
-    { id: "warehouse", module: "warehouse", family: "management", label: "Warehouse", breadcrumb: ["Warehouse", "Management"], prefixes: ["warehouse:"] },
+    // One scope for every other `warehouse:` key, `warehouse:read:<slug>` included (N12). `drp:warehouse:read` stays in DRP.
+    { id: "warehouse", module: "warehouse", family: "management", label: "Gudang", breadcrumb: ["Gudang"], kind: "warehouse", prefixes: ["warehouse:"] },
     { id: "outlet", module: "outlet", family: "management", label: "Outlet", breadcrumb: ["Outlet", "Management"], prefixes: ["outlet:"] },
     { id: "user", module: "user", family: "management", label: "User", breadcrumb: ["User", "Management"], prefixes: ["user:"] },
     {

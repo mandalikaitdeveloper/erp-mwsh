@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { SCOPED_KEY_MAX_LENGTH } from "../scoped-keys.ts";
 import { RequestRolePermissionSchema, RequestRoleSchema, ResponseRoleSchema } from "./role.schema.ts";
 
 const ID = "11111111-1111-4111-8111-111111111111";
@@ -15,6 +16,13 @@ describe("RequestRolePermissionSchema", () => {
   test("accepts an empty list and rejects non-strings", () => {
     expect(RequestRolePermissionSchema.parse({ permissions: [] })).toEqual({ permissions: [] });
     expect(RequestRolePermissionSchema.safeParse({ permissions: [1] }).success).toBe(false);
+  });
+
+  test("accepts a key at the new length limit and refuses one character over", () => {
+    const atLimit = "k".repeat(SCOPED_KEY_MAX_LENGTH);
+    expect(RequestRolePermissionSchema.safeParse({ permissions: [atLimit] }).success).toBe(true);
+    expect(RequestRolePermissionSchema.safeParse({ permissions: [`warehouse:read:${"a".repeat(255)}`] }).success).toBe(true);
+    expect(RequestRolePermissionSchema.safeParse({ permissions: [`${atLimit}k`] }).success).toBe(false);
   });
 });
 

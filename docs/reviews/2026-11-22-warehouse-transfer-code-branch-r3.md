@@ -6,7 +6,7 @@
 ## Reply
 
 Verdict: APPROVED
-Summary: [Certain] Round 2 findings B2-F1, B2-F2, and B2-F3 are fixed at commit `a51004ad2`: `transfer-print.ts` rounds derived quantities and splits pending receipts from free differences without double-counting `PENDING` resolutions, the QA report cites exact `path:line` locations and print tests, and the module docs refresh `warehouse.service.ts` lines, replace future-tense planning notes, and cover missing-lookup 404s. The `origin/main` merge resolutions (`forbid-act-as.routes.test.ts`, `routeTree.gen.ts`, `docs/lessons/README.md` with `L218`–`L221`) and the five renamed transfer migrations (`20261122150000`–`20261122150400`) are consistent, with one low test-assertion weakness noted below.
+Summary: [Certain] Round 2 findings B2-F1, B2-F2, and B2-F3 are fixed at commit `a51004ad2`: `transfer-print.ts` rounds derived quantities and splits pending receipts from free differences without double-counting `PENDING` resolutions, the QA report cites exact `path:line` locations and print tests, and the module docs refresh `warehouse.service.ts` lines, replace future-tense planning notes, and cover missing-lookup 404s. The `origin/main` merge resolutions (`forbid-act-as.routes.test.ts`, `routeTree.gen.ts`, `docs/lessons/README.md` with `L222`–`L225`) and the five renamed transfer migrations (`20261122150000`–`20261122150400`) are consistent, with one low test-assertion weakness noted below.
 
 Findings:
 - id: B3-F1

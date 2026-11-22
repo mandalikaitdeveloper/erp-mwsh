@@ -15,3 +15,6 @@
   ...
   ! Ditambahkan otomatis: Lihat Supplier, Lihat Warehouse, Lihat RM, Lihat Jenis Biaya PO
 ```
+
+Implemented (revision 2026-11-21): the editor has the panel "Gudang" with a Cakupan and a cumulative Level;
+it replaces the panels "Warehouse" and "Warehouse — Akses per Gudang". Its elements are in [`warehouse/access-scope/ui.md`](../warehouse/access-scope/ui.md) → Role permission editor.

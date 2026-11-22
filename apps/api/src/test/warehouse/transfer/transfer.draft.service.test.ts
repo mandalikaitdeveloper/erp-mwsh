@@ -274,7 +274,7 @@ describe("races with a Warehouse archive or role change (T07, flow.md → Lock o
 
     test("an archive that waits for a held FOR SHARE lock of a create sees the new transfer", async () => {
         const holder = await holdWarehouseLock(fx.source.id, "SHARE");
-        const archive = settle(import("../../../modules/application/warehouse/warehouse.service.js").then((m) => m.softDelete(fx.source.slug, "t@test.local")));
+        const archive = settle(import("../../../modules/application/warehouse/warehouse.service.js").then((m) => m.softDelete(fx.source.slug, "t@test.local", { all: true })));
         await waitForLockWaiters(1);
         const created = await transferService.create(rmDraft(), MAKER);
         await holder.release();

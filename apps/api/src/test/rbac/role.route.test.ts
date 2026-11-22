@@ -143,6 +143,112 @@ describe("Role routes — behaviour", () => {
     });
 });
 
+// Warehouse access scope: AC15, AC16, AC21, AC25-AC28, AB4, AB5 (docs/modules/warehouse/access-scope).
+describe("Role routes: scoped Warehouse keys", () => {
+    const WH_A = `${PREFIX}-wh-a`;
+    const WH_B = `${PREFIX}-wh-b`;
+    const WH_TRASH = `${PREFIX}-wh-trash`;
+    const keyOf = (slug: string) => `warehouse:read:${slug}`;
+    let readAllToken: string;
+    let onlyAToken: string;
+
+    const tokenOfActor = async (key: string, permissions: string[]) => {
+        const role = await createRoleFixture(PREFIX, key, { permissions });
+        const id = await createAccountFixture(PREFIX, key, role.roleId);
+        return encryptAccess({ sub: id, role: `${PREFIX}-${key}`, perms: permissions, is_system: false, email: `${PREFIX}-${key}@test.local` });
+    };
+    const saved = async (roleId: string) => (await prisma.role.findUniqueOrThrow({ where: { id: roleId } })).permissions;
+
+    beforeAll(async () => {
+        await prisma.warehouse.create({ data: { slug: WH_A, name: `${PREFIX} Gudang A`, type: ["FINISH_GOODS"], updated_by: "t@test.local" } });
+        await prisma.warehouse.create({ data: { slug: WH_B, name: `${PREFIX} Gudang B`, type: ["RAW_MATERIAL"], updated_by: "t@test.local" } });
+        await prisma.warehouse.create({ data: { slug: WH_TRASH, name: `${PREFIX} Gudang T`, type: ["RAW_MATERIAL"], deleted_at: new Date(), updated_by: "t@test.local" } });
+        readAllToken = await tokenOfActor("wh-all", ["system:role:manage", "warehouse:read"]);
+        onlyAToken = await tokenOfActor("wh-onlya", ["system:role:manage", keyOf(WH_A)]);
+    });
+    afterAll(async () => {
+        await prisma.warehouse.deleteMany({ where: { slug: { startsWith: PREFIX } } });
+    });
+
+    const put = (roleId: string, token: string, permissions: string[]) => send("PUT", `/${roleId}/permissions`, token, { permissions });
+
+    test("AC16/AC28: a system position saves the key of an active Warehouse", async () => {
+        const target = await createRoleFixture(PREFIX, "wh-save");
+        const res = await put(target.roleId, superToken, [keyOf(WH_A), keyOf(WH_B)]);
+        expect(res.status).toBe(200);
+        expect(await saved(target.roleId)).toEqual([keyOf(WH_A), keyOf(WH_B)]);
+    });
+
+    test("AC15/AB4: a key of a missing or trashed Warehouse answers 422 and nothing is saved", async () => {
+        const target = await createRoleFixture(PREFIX, "wh-missing", { permissions: ["supplier:read"] });
+        const missing = await put(target.roleId, superToken, ["supplier:read", keyOf(`${PREFIX}-wh-none`)]);
+        expect(missing.status).toBe(422);
+        expect(((await missing.json()) as { code: string }).code).toBe("VALIDATION_ERROR");
+        expect((await put(target.roleId, superToken, [keyOf(WH_TRASH)])).status).toBe(422);
+        expect(await saved(target.roleId)).toEqual(["supplier:read"]);
+    });
+
+    test("AC21/AB4: a wildcard, an empty slug, or a malformed slug answers 422", async () => {
+        const target = await createRoleFixture(PREFIX, "wh-wild");
+        for (const key of ["warehouse:read:*", "warehouse:read:", "warehouse:read:A B", "warehouse:read:a:b"]) {
+            expect((await put(target.roleId, superToken, [key])).status).toBe(422);
+        }
+        expect(await saved(target.roleId)).toEqual([]);
+    });
+
+    test("AC25: an actor with warehouse:read adds the key of any Warehouse", async () => {
+        const target = await createRoleFixture(PREFIX, "wh-deleg-all");
+        expect((await put(target.roleId, readAllToken, [keyOf(WH_B)])).status).toBe(200);
+        expect(await saved(target.roleId)).toEqual([keyOf(WH_B)]);
+    });
+
+    test("AC26/AB5: an actor with only another Warehouse key is refused 403 and the Role is unchanged", async () => {
+        const target = await createRoleFixture(PREFIX, "wh-deleg-no");
+        const res = await put(target.roleId, onlyAToken, [keyOf(WH_B)]);
+        expect(res.status).toBe(403);
+        expect(((await res.json()) as { message: string }).message).toContain(keyOf(WH_B));
+        expect(await saved(target.roleId)).toEqual([]);
+    });
+
+    test("AC27: the same actor adds the key it holds", async () => {
+        const target = await createRoleFixture(PREFIX, "wh-deleg-own");
+        expect((await put(target.roleId, onlyAToken, [keyOf(WH_A)])).status).toBe(200);
+        expect(await saved(target.roleId)).toEqual([keyOf(WH_A)]);
+    });
+
+    test("AC31/BR17: a master key with only a Warehouse key answers 422 and the Role keys stay", async () => {
+        const target = await createRoleFixture(PREFIX, "wh-br17", { permissions: ["supplier:read"] });
+        const res = await put(target.roleId, superToken, [keyOf(WH_A), "warehouse:update"]);
+        expect(res.status).toBe(422);
+        const body = (await res.json()) as { code: string; message: string };
+        expect(body.code).toBe("VALIDATION_ERROR");
+        expect(body.message).toBe("Kelola master gudang butuh cakupan Semua gudang.");
+        expect(await saved(target.roleId)).toEqual(["supplier:read"]);
+    });
+
+    test("BR17: a master key with warehouse:read saves, and a scoped read key with warehouse:stock:read saves", async () => {
+        const master = await createRoleFixture(PREFIX, "wh-br17-all");
+        expect((await put(master.roleId, superToken, ["warehouse:read", "warehouse:update"])).status).toBe(200);
+        expect(await saved(master.roleId)).toEqual(["warehouse:read", "warehouse:update"]);
+
+        const stock = await createRoleFixture(PREFIX, "wh-br17-stock");
+        expect((await put(stock.roleId, superToken, [keyOf(WH_A), "warehouse:stock:read"])).status).toBe(200);
+        expect(await saved(stock.roleId)).toEqual([keyOf(WH_A), "warehouse:stock:read"]);
+    });
+
+    test("an actor with no Warehouse key cannot add one, and keeps removing free", async () => {
+        const target = await createRoleFixture(PREFIX, "wh-deleg-plain", { permissions: [keyOf(WH_A)] });
+        expect((await put(target.roleId, managerToken, [keyOf(WH_A), keyOf(WH_B)])).status).toBe(403);
+        expect((await put(target.roleId, managerToken, [])).status).toBe(200);
+    });
+
+    test("a Role keeps its Warehouse key after a save that does not touch it", async () => {
+        const target = await createRoleFixture(PREFIX, "wh-keep", { permissions: [keyOf(WH_A)] });
+        expect((await put(target.roleId, managerToken, [keyOf(WH_A), "supplier:read"])).status).toBe(200);
+        expect(await saved(target.roleId)).toEqual([keyOf(WH_A), "supplier:read"]);
+    });
+});
+
 // BR29, AC26, AC45 (N3): a key is valid when it is a static key, a client access key, an active catalog key,
 // or a retired catalog key that the Jabatan already holds. The delegation rule covers every added key (review r1 F3).
 describe("Role routes: catalog keys in a Jabatan save (BR29)", () => {

@@ -106,7 +106,8 @@ describe("N6: requirePerm and requireAnyPerm take only PermissionKey values", ()
             .getInitializerIfKindOrThrow(SyntaxKind.ArrowFunction).getParameters().map((parameter) => parameter.getTypeNode()?.getText() ?? "");
 
     test("the key parameters are typed PermissionKey, never string", () => {
-        expect(parameterTypes("requirePerm")).toEqual(["PermissionKey"]);
+        // The second parameter is the scoped-key option of ADR 0008 (a boolean flag), not a key.
+        expect(parameterTypes("requirePerm")).toEqual(["PermissionKey", "RequirePermOptions"]);
         expect(parameterTypes("requireAnyPerm")).toEqual(["PermissionKey[]"]);
     });
 });

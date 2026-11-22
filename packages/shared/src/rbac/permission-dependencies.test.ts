@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { getAllPermissionKeys, isValidPermissionKey, PERMISSIONS } from "./permissions.ts";
 import { purchaseCapabilityPermissions } from "./purchase-capabilities.ts";
-import { PERMISSION_PREREQUISITES, permissionDependents, permissionPrerequisites } from "./permission-dependencies.ts";
+import { PERMISSION_PREREQUISITES, isPrerequisiteMet, missingPrerequisites, permissionDependents, permissionPrerequisites } from "./permission-dependencies.ts";
 
 // #111 BR3: one explicit map of the keys each key needs.
 describe("permission dependencies", () => {
@@ -60,6 +60,72 @@ describe("permission dependencies", () => {
         expect(permissionDependents(PERMISSIONS.warehouse.read)).toContain(PERMISSIONS.purchase.localWrite);
         expect(permissionDependents(PERMISSIONS.warehouse.read)).toContain(PERMISSIONS.warehouse.delete);
         expect(permissionDependents(PERMISSIONS.purchase.localApprove)).toEqual([]);
+    });
+});
+
+describe("warehouse:stock:read dependencies", () => {
+    test("needs warehouse:read, and the existing warehouse entries do not change", () => {
+        expect(permissionPrerequisites("warehouse:stock:read")).toEqual(["warehouse:read"]);
+        expect(permissionDependents("warehouse:read")).toContain("warehouse:stock:read");
+        expect(permissionPrerequisites("warehouse:read")).toEqual([]);
+        expect(permissionPrerequisites("warehouse:update")).toEqual(["warehouse:read"]);
+        expect(permissionDependents("warehouse:stock:read")).toEqual([]);
+    });
+});
+
+// README BR14, AC23, AC24: a scoped Warehouse key meets the warehouse:read prerequisite.
+describe("prerequisite resolver", () => {
+    test("a static key meets its own prerequisite (AC24: warehouse:update alone does not)", () => {
+        expect(isPrerequisiteMet("warehouse:read", ["warehouse:read"])).toBe(true);
+        expect(isPrerequisiteMet("warehouse:read", [])).toBe(false);
+        expect(isPrerequisiteMet("warehouse:read", ["warehouse:update"])).toBe(false);
+    });
+
+    test("a scoped Warehouse key meets the warehouse:read prerequisite (AC23)", () => {
+        expect(isPrerequisiteMet("warehouse:read", ["warehouse:read:gfg-sby"])).toBe(true);
+        expect(isPrerequisiteMet("warehouse:read", new Set(["warehouse:read:grm-prd", "x"]))).toBe(true);
+    });
+
+    test("an invalid scoped key meets nothing (AC21, AC22)", () => {
+        expect(isPrerequisiteMet("warehouse:read", ["warehouse:read:*"])).toBe(false);
+        expect(isPrerequisiteMet("warehouse:read", ["warehouse:read:"])).toBe(false);
+    });
+
+    test("a scoped key does not meet an unrelated prerequisite", () => {
+        expect(isPrerequisiteMet("outlet:read", ["warehouse:read:gfg-sby"])).toBe(false);
+        expect(isPrerequisiteMet("warehouse:update", ["warehouse:read:gfg-sby"])).toBe(false);
+    });
+
+    // README BR14 revised (2026-11-21), AC23, AC24: a Warehouse key never meets the prerequisite of a master key.
+    test("a Warehouse key does not meet warehouse:read for the four master keys", () => {
+        for (const key of ["warehouse:create", "warehouse:update", "warehouse:delete", "warehouse:restore"]) {
+            expect(missingPrerequisites(key, ["warehouse:read:gfg-sby"])).toEqual(["warehouse:read"]);
+            expect(missingPrerequisites(key, ["warehouse:read"])).toEqual([]);
+        }
+    });
+
+    test("a Warehouse key still meets warehouse:read for warehouse:stock:read and other modules (AC23)", () => {
+        expect(missingPrerequisites("warehouse:stock:read", ["warehouse:read:gfg-sby"])).toEqual([]);
+        const missing = missingPrerequisites("purchase:po:local:write", ["warehouse:read:gfg-sby"]);
+        expect(missing).not.toContain("warehouse:read");
+    });
+
+    test("a PO write key lists warehouse:read when no warehouse key is held (AC24)", () => {
+        expect(missingPrerequisites("purchase:po:local:write", [])).toContain("warehouse:read");
+    });
+
+    test("missingPrerequisites lists the unmet direct prerequisites of a key", () => {
+        expect(missingPrerequisites("warehouse:update", [])).toEqual(["warehouse:read"]);
+        expect(missingPrerequisites("warehouse:update", ["warehouse:read"])).toEqual([]);
+        expect(missingPrerequisites("warehouse:stock:read", ["warehouse:read:gfg-sby"])).toEqual([]);
+        expect(missingPrerequisites("warehouse:stock:read", ["warehouse:update"])).toEqual(["warehouse:read"]);
+        expect(missingPrerequisites("warehouse:read", [])).toEqual([]);
+    });
+
+    test("a PO write key still needs its other prerequisites when a scoped key meets warehouse:read", () => {
+        const missing = missingPrerequisites("purchase:po:local:write", ["warehouse:read:gfg-sby"]);
+        expect(missing).not.toContain("warehouse:read");
+        expect(missing).toContain("purchase:po:local:read");
     });
 });
 

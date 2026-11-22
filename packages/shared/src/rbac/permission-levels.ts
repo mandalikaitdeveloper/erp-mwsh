@@ -115,6 +115,7 @@ export const PERMISSION_LEVELS = {
   "warehouse:update": "manage",
   "warehouse:delete": "full",
   "warehouse:restore": "full",
+  "warehouse:stock:read": "view",
   "warehouse:transfer:read": "view",
   "warehouse:transfer:write": "manage",
   "warehouse:transfer:prepare": "manage",
