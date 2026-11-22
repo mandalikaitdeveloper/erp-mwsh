@@ -58,7 +58,7 @@ function TransferSection({ warehouse }: WarehouseTransferSectionProps) {
           </Button>
         </div>
         {result.isPending ? <div aria-label="Memuat transfer" className="space-y-2"><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-full" /></div> : result.isError ? (
-          <Alert variant="destructive"><AlertDescription>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" size="sm" onClick={() => void result.refetch()}>Coba Lagi</Button></Alert>
+          <Alert variant="destructive" className="flex flex-col items-start gap-3"><AlertDescription>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" size="sm" onClick={() => void result.refetch()}>Coba Lagi</Button></Alert>
         ) : total === 0 ? (
           <p className="text-xs text-muted-foreground">{direction === "outgoing" ? "Belum ada transfer keluar dari gudang ini." : "Belum ada transfer masuk ke gudang ini."}</p>
         ) : (

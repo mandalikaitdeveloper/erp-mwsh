@@ -68,7 +68,7 @@ export function TransferList() {
           </div>
         </CardHeader>
         <CardContent className="border-t border-border p-4">
-          {list.isLoading || list.isFetching ? <TableSkeleton /> : list.isError ? <Alert variant="destructive"><AlertDescription>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" onClick={() => void list.refetch()}>Coba Lagi</Button></Alert> : data?.items.length ? (
+          {list.isLoading || list.isFetching ? <TableSkeleton /> : list.isError ? <Alert variant="destructive" className="flex flex-col items-start gap-3"><AlertDescription>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" onClick={() => void list.refetch()}>Coba Lagi</Button></Alert> : data?.items.length ? (
             <TransferListTable rows={data.items} page={table.queryParams.page ?? 1} take={table.queryParams.take ?? 20} total={data.total} onPageChange={table.setPage} onPageSizeChange={table.setPageSize} />
           ) : <p className="rounded-md border border-dashed border-border p-8 text-center text-sm text-muted-foreground">{emptyMessage({ total: data?.total ?? 0, hasFilters: filtered, hasSearch: Boolean(table.queryParams.search?.trim()), statusGroup: table.statusGroup, hasWarehouseAccess })}</p>}
         </CardContent>
