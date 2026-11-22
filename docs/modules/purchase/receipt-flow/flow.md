@@ -55,6 +55,6 @@ Every writer that changes the arrival room or coverage takes the PO row lock fir
 
 A `LEGACY` incoming keeps today's postings to the end of its life; a `COUNT` incoming follows this flow. `POST /api/app/qc/incoming` refuses new creates after the release. Old POs keep their destination as a default that QC may change at the handover.
 
-## F1 (planned: [plan 2026-11-22-po-approval-general](../../../plans/2026-11-22-po-approval-general.md))
+## F1 (implemented: [plan 2026-11-22-po-approval-general](../../../plans/2026-11-22-po-approval-general.md))
 
 PO approve and request correction check the category approve key and SoD only (README BR11); the rank and division hierarchy (`apps/api/src/lib/rbac/approval-hierarchy.ts` `canDecide`) is no longer applied to POs.
