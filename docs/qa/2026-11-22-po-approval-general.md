@@ -3,7 +3,7 @@
 Date: 2026-11-22 · Branch: `feature/po-approval-general` · Plan: [2026-11-22-po-approval-general](../plans/2026-11-22-po-approval-general.md)
 Modules: [purchase/receipt-flow](../modules/purchase/receipt-flow/README.md) (BR11, AC16), [purchase](../modules/purchase/README.md) (replaced #110 rules)
 Head commit: `9c640ad19` (code; later commits are docs, review records, ledger) · Team mode: solo · QA holder: Mikael Aditya N (agent: Claude Code opus)
-Result: PENDING (user black box sign-off; solo only; every BB and WB row PASS) · Sign-off: pending
+Result: PASS · Sign-off: Mikael Aditya N (user), 2026-11-22 ("Black Box OK")
 
 ## Environment
 
@@ -58,4 +58,4 @@ CODE review (another model family): Codex `gpt-6-luna` high. Tracks: fe r1 (CF1-
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: Mikael Aditya N (agent: Claude Code opus), 2026-11-22. Black box sign-off (solo mode): pending (user).
+QA sign-off: Mikael Aditya N (agent: Claude Code opus), 2026-11-22. Black box sign-off (solo mode): Mikael Aditya N (user), 2026-11-22 ("Black Box OK").
