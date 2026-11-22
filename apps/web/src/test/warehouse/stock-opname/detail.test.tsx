@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider as JotaiProvider } from "jotai";
 import type { ReactNode } from "react";
@@ -529,5 +529,74 @@ describe("StockOpnameDetail", () => {
         expect(rmInput.placeholder).toBe("—");
         expect(screen.queryByText("Belum disimpan")).toBeNull();
         expect(screen.getByLabelText("Belum dihitung")).toBeDefined();
+    });
+
+    it("keeps the question only in the title and avoids repeating it in the body of all confirm dialogs (QA3)", () => {
+        const cases: Array<{
+            status: ResponseStockOpnameDTO["status"];
+            actor: string;
+            permsHeld: string[];
+            triggerLabel: string;
+            expectedTitle: string;
+            expectedBody: string;
+        }> = [
+            {
+                status: "PLANNED",
+                actor: "acc-pj",
+                permsHeld: ["warehouse:opname:read", "warehouse:opname:write"],
+                triggerLabel: "Mulai hitung",
+                expectedTitle: "Mulai hitung SO-202611-00001?",
+                expectedBody: "Stok Gudang Gudang FG SBY dibekukan sampai SO diposting atau dibatalkan.",
+            },
+            {
+                status: "COUNTING",
+                actor: "acc-pj",
+                permsHeld: ["warehouse:opname:read", "warehouse:opname:write"],
+                triggerLabel: "Selesai hitung",
+                expectedTitle: "Selesai hitung SO-202611-00001?",
+                expectedBody: "Saldo sistem dan selisih akan tampil.",
+            },
+            {
+                status: "COUNTED",
+                actor: "acc-pj",
+                permsHeld: ["warehouse:opname:read", "warehouse:opname:write"],
+                triggerLabel: "Posting",
+                expectedTitle: "Posting SO-202611-00001?",
+                expectedBody: "Selisih 1 item masuk ke stok November 2026.",
+            },
+            {
+                status: "WAITING_APPROVAL",
+                actor: "acc-approver",
+                permsHeld: ["warehouse:opname:read", "warehouse:opname:approve"],
+                triggerLabel: "Approve",
+                expectedTitle: "Approve dan posting SO-202611-00001?",
+                expectedBody: "2 item di luar toleransi.",
+            },
+        ];
+
+        for (const testCase of cases) {
+            perms.held = new Set(testCase.permsHeld);
+            hookMocks.opname = {
+                ...BASE_OPNAME,
+                status: testCase.status,
+                started_at: testCase.status === "PLANNED" ? null : BASE_OPNAME.started_at,
+                count_month: testCase.status === "PLANNED" ? null : "2026-11",
+                summary:
+                    testCase.status === "COUNTED"
+                        ? { item_count: 10, counted_count: 10, outside_count: 0, accuracy_pct: 90 }
+                        : testCase.status === "WAITING_APPROVAL"
+                          ? { item_count: 10, counted_count: 10, outside_count: 2, accuracy_pct: 80 }
+                          : BASE_OPNAME.summary,
+            };
+
+            const { unmount } = renderDetail(testCase.actor);
+            fireEvent.click(screen.getByRole("button", { name: testCase.triggerLabel }));
+
+            const dialog = screen.getByRole("dialog");
+            expect(within(dialog).getByRole("heading", { name: testCase.expectedTitle })).toBeDefined();
+            expect(within(dialog).getByText(testCase.expectedBody)).toBeDefined();
+            expect(within(dialog).getAllByText(new RegExp(testCase.expectedTitle.replace(/[?]/g, "\\?")))).toHaveLength(1);
+            unmount();
+        }
     });
 });

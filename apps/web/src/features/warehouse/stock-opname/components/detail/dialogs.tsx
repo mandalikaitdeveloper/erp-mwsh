@@ -94,7 +94,7 @@ export function StockOpnameDetailDialogs({
                 open={activeModal === "start"}
                 onOpenChange={toggle("start")}
                 title={`Mulai hitung ${opname.document_number}?`}
-                description={`Mulai hitung ${opname.document_number}? Stok Gudang ${opname.warehouse.name} dibekukan sampai SO diposting atau dibatalkan.`}
+                description={`Stok Gudang ${opname.warehouse.name} dibekukan sampai SO diposting atau dibatalkan.`}
                 confirmLabel="Mulai hitung"
                 isPending={isStartPending}
                 onConfirm={onStart}
@@ -104,7 +104,7 @@ export function StockOpnameDetailDialogs({
                 open={activeModal === "finish"}
                 onOpenChange={toggle("finish")}
                 title={`Selesai hitung ${opname.document_number}?`}
-                description={`Selesai hitung ${opname.document_number}? Saldo sistem dan selisih akan tampil.`}
+                description="Saldo sistem dan selisih akan tampil."
                 confirmLabel="Selesai hitung"
                 isPending={isFinishPending}
                 onConfirm={onFinish}
@@ -114,7 +114,7 @@ export function StockOpnameDetailDialogs({
                 open={activeModal === "post"}
                 onOpenChange={toggle("post")}
                 title={`Posting ${opname.document_number}?`}
-                description={`Posting ${opname.document_number}? Selisih ${diffItemCount} item masuk ke stok ${countMonthLabel}.`}
+                description={`Selisih ${diffItemCount} item masuk ke stok ${countMonthLabel}.`}
                 confirmLabel="Posting"
                 isPending={isPostPending}
                 onConfirm={onPost}
@@ -124,7 +124,7 @@ export function StockOpnameDetailDialogs({
                 open={activeModal === "approve"}
                 onOpenChange={toggle("approve")}
                 title={`Approve dan posting ${opname.document_number}?`}
-                description={`Approve dan posting ${opname.document_number}? ${opname.summary.outside_count ?? 0} item di luar toleransi.`}
+                description={`${opname.summary.outside_count ?? 0} item di luar toleransi.`}
                 confirmLabel="Approve"
                 isPending={isApprovePending}
                 onConfirm={onApprove}
