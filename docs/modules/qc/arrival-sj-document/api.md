@@ -7,7 +7,7 @@ that this change touches. Error envelope and codes: `apps/api/docs/ERROR_HANDLIN
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| POST | `/api/app/purchase/tracking/:poSlug/shipments/:shipmentSlug/arrival` | Mark a shipment arrived with its files in one multipart request. Consumer: `Tandai Tiba` dialog | `purchase:tracking:read` + `purchase:tracking:write` (route); `qc:incoming:create` + PO category receive key (service) | 201, 200 on a replay | 400, 401, 403, 404, 409, 413, 422 | planned (changed: JSON → multipart) |
+| POST | `/api/app/purchase/tracking/:poSlug/shipments/:shipmentSlug/arrival` | Mark a shipment arrived with its files in one multipart request. Consumer: `Tandai Tiba` dialog | `purchase:tracking:read` + `purchase:tracking:write` (route); `qc:incoming:create` + PO category receive key (service) | 201, 200 on a replay | 400, 401, 403, 404, 409, 413, 422 | implemented (changed: JSON → multipart) |
 | POST | `/api/app/qc/incoming` | Refuses every create with 409 `ARRIVAL_VIA_TRACKING` (receipt flow BR12). The multipart create of this module is withdrawn | `qc:incoming:create` | – | 409 | implemented (receipt flow) |
 | POST | `/api/app/qc/attachment/:owner_type/:owner_slug` | Upload one file. New field `document_type`. Consumer: `Tambah Lampiran` dialog | owner write key | 201 | 400, 401, 403, 404, 409, 413 | implemented (changed) |
 | DELETE | `/api/app/qc/attachment/:owner_type/:owner_slug/:attachment_slug` | Delete one file with a reason. New guards for owner `INCOMING`. Consumer: `Hapus Lampiran` dialog | owner write key | 200 | 400, 401, 403, 404, 409 | implemented (changed) |
@@ -26,6 +26,8 @@ This module changes only the request encoding and adds the files.
 - `sj_files` and `packing_list_files` together hold at most 5 files.
 - Each file is at most 50 MB. The files of one request are at most 100 MB in total.
 - A part with another name answers 422. A JSON body answers 400 (AC17).
+- The `payload` part is at most 16 KiB; a longer one answers 422 before it is parsed (security
+  finding RW-SF1).
 - The route sets `bodyLimit` to 100 MiB plus 1 MiB of multipart overhead, before the body is
   parsed (S06, S22). It replaces the JSON `limitBody()` of the route. The service checks the exact
   file sizes again. A request over the limit gets 413 and stores nothing.
@@ -65,14 +67,16 @@ This module changes only the request encoding and adds the files.
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 400 | `QC_SJ_DOCUMENT_REQUIRED` | The arrival request has no `sj_files` part. `details` path: `["sj_files"]` | planned |
+| 400 | `QC_SJ_DOCUMENT_REQUIRED` | The arrival request has no `sj_files` part. `details` path: `["sj_files"]` | implemented |
 | 400 | `QC_SJ_DOCUMENT_REQUIRED` | A delete would leave an `AWAITING_RECEIPT` arrival that has a Surat Jalan file without one | implemented |
-| 400 | `DOCUMENT_LIMIT_REACHED` | More than 5 files in one arrival request | planned |
+| 400 | `DOCUMENT_LIMIT_REACHED` | More than 5 files in one arrival request | implemented |
 | 400 | `VALIDATION_ERROR` | `document_type` is missing for `INCOMING`, outside the enum, or not `OTHER` for another owner | implemented |
-| 400 | existing file codes | The content is not PDF, JPEG, PNG, or WebP (`assertDocumentFile`). On the arrival, `details` path names the part and the index of the file, for example `["sj_files", 0]` | implemented (upload); planned (arrival) |
+| 400 | existing file codes | The content is not PDF, JPEG, PNG, or WebP (`assertDocumentFile`). On the arrival, `details` path names the part and the index of the file, for example `["sj_files", 0]` | implemented |
+| 400 | `VALIDATION_ERROR` | The arrival request is not `multipart/form-data`, its multipart body is broken, or the `payload` part is missing or not JSON | implemented |
+| 422 | `VALIDATION_ERROR` | The arrival request has an unknown part, an invalid `payload` field, or a `payload` part over 16 KiB (`details` path `["payload"]`) | implemented |
 | 409 | `QC_ATTACHMENT_LOCKED` | A delete on an arrival in any status other than `AWAITING_RECEIPT`; an upload on a `CANCELLED` arrival | implemented |
-| 409 | `IDEMPOTENCY_CONFLICT` (upload), the idempotency conflict code of the Tracking command (arrival) | The same key with another payload or another file content | implemented (upload); planned (arrival) |
-| 413 | `DOCUMENT_FILE_TOO_LARGE` | One file over 50 MB, or the files of one arrival request over 100 MB in total | implemented (upload); planned (arrival) |
+| 409 | `IDEMPOTENCY_CONFLICT` (upload), the idempotency conflict code of the Tracking command (arrival) | The same key with another payload or another file content | implemented |
+| 413 | `DOCUMENT_FILE_TOO_LARGE` | One file over 50 MB, or the files of one arrival request over 100 MB in total | implemented |
 
 The present errors of the arrival command (revision, already arrived, arrival room, QC warehouse) do
 not change.

@@ -14,6 +14,7 @@ Compatibility (H06):
 ### `POST /api/app/purchase/tracking/:poSlug/shipments/:shipmentSlug/arrival` — Tandai Tiba
 
 - Consumer: Tandai Tiba dialog ([ui.md](ui.md#tandai-tiba-dialog)).
+- Since 2026-11-22 the request is multipart: the fields below travel in the part `payload`, with the Surat Jalan files (required) and the Packing List files ([qc/arrival-sj-document](../../qc/arrival-sj-document/api.md#arrival-request-multipart)).
 - Permission: `purchase:tracking:read` + `purchase:tracking:write` (route), then in the service the PO category `receive` key and `qc:incoming:create`, plus the PO category read scope (BR6 of tracking).
 - Request: `idempotency_key` (uuid), `expected_revision` (shipment revision), `arrived_on` (date, required), `qc_warehouse_slug` (QC_INCOMING warehouse), `sj_number` (≤100), `sj_date` (date), `notes` (≤2000, optional).
 - Effect (one transaction, PO row lock first): sets `arrived_on`, and `shipped_on` when empty (BR13); creates one QC incoming from the shipment items with `sj_qty` = shipment quantity, linked to the shipment (BR2, BR9); allocates arrival room under the new cap (BR5); writes the tracking change row and the QC audit event.

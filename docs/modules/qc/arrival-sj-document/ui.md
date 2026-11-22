@@ -30,7 +30,7 @@ After the save the user stays on the Tracking detail; the row shows the QC link 
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/tracking/$poSlug` → `Tandai Tiba` dialog | Mark a shipment arrived with its files | `purchase:tracking:read` + PO category read | arrival (`purchase:tracking:write`, `qc:incoming:create`, and the PO category receive key) | planned (changed) |
+| `/purchase/tracking/$poSlug` → `Tandai Tiba` dialog | Mark a shipment arrived with its files | `purchase:tracking:read` + PO category read | arrival (`purchase:tracking:write`, `qc:incoming:create`, and the PO category receive key) | implemented (changed) |
 | `/qc/incoming/$slug` → section `Lampiran` | Files of the arrival, with type | `qc:incoming:read` | add, delete (`qc:incoming:create`) | implemented (changed) |
 
 ## Elements
@@ -139,7 +139,7 @@ No new list screen. The `Lampiran` table shows every active file (at most 30), w
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| `Tandai Tiba` | present fields, plus the files of the two areas | `QC_SJ_DOCUMENT_REQUIRED` → area `Surat Jalan`; file type or size → the area of that file; 422 → fields and 409 → `Alert`, as today | planned |
+| `Tandai Tiba` | present fields, plus the files of the two areas | `QC_SJ_DOCUMENT_REQUIRED` → area `Surat Jalan`; file type or size → the area of that file; 422 → fields and 409 → `Alert`, as today | implemented |
 | `Tambah Lampiran` (`INCOMING`) | `document_type`, `title`, file | validation → field; other → form error | implemented |
 | `Hapus Lampiran` | `reason` (unchanged) | `QC_SJ_DOCUMENT_REQUIRED`, `QC_ATTACHMENT_LOCKED` → form error | implemented |
 

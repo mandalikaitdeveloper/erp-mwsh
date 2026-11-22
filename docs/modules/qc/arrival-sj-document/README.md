@@ -1,6 +1,6 @@
 # QC Incoming — arrival with Surat Jalan document
 
-Status: attachment layer implemented; arrival entry planned ([2026-11-20-arrival-sj-document](../../../plans/2026-11-20-arrival-sj-document.md), rework 2026-11-22 after the [receipt flow](../../purchase/receipt-flow/README.md))
+Status: implemented ([2026-11-20-arrival-sj-document](../../../plans/2026-11-20-arrival-sj-document.md), rework 2026-11-22 after the [receipt flow](../../purchase/receipt-flow/README.md))
 Owner modules: backend `apps/api/src/modules/application/qc/` (`incoming/`, `attachment/`) and `apps/api/src/modules/application/purchase/tracking/` (arrival command); contract `packages/shared/src/qc/`, `packages/shared/src/purchase/tracking/`; frontend `apps/web/src/features/qc/` and `apps/web/src/features/purchase/tracking/` (entry: `Tandai Tiba`)
 Base path: `/api/app/qc`, `/api/app/purchase/tracking`
 Plans: [2026-11-20-arrival-sj-document](../../../plans/2026-11-20-arrival-sj-document.md)
@@ -128,15 +128,15 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | A shipment is marked arrived only with at least one file of type Surat Jalan. | User, Q2, Q7 | service, DB | planned |
-| BR2 | The arrival and its files are saved together; a failed file leaves no arrival, and the shipment stays not arrived. | User, Q2 ("tidak tersimpan tanpa file") | service | planned |
+| BR1 | A shipment is marked arrived only with at least one file of type Surat Jalan. | User, Q2, Q7 | service, DB | implemented |
+| BR2 | The arrival and its files are saved together; a failed file leaves no arrival, and the shipment stays not arrived. | User, Q2 ("tidak tersimpan tanpa file") | service | implemented |
 | BR3 | Each attachment of an arrival has one document type: Surat Jalan, Packing List, or Lainnya. | User, Q3 | contract, DB | implemented |
-| BR4 | A Packing List file is optional. | User, Q3; SAP Help (Practice) | form | planned |
+| BR4 | A Packing List file is optional. | User, Q3; SAP Help (Practice) | form | implemented |
 | BR5 | The arrival quantity of each item equals the shipment quantity. `Tandai Tiba` shows the items and quantities; the user cannot change them there. | User, Q8; receipt flow BR1, D1 | service (receipt flow) | implemented |
 | BR6 | Before the receive, a file can be added, or deleted with a reason. A delete that leaves no active Surat Jalan file is refused. | User, Q6 | service | implemented |
 | BR7 | After the receive, a file can be added only. A delete is refused. | User, Q6; rule S13 | service | implemented |
 | BR8 | An arrival does not change the PO open quantity. The QC count changes it. | User, Q1; receipt flow BR3, BR4 | service (receipt flow) | implemented |
-| BR9 | A file follows the existing limits: PDF, JPEG, PNG, or WebP; 50 MB; 30 active files per arrival. One arrival request holds at most 5 files and 100 MB in total. | `term-document.schema.ts:7-8`; user, D2; A5 | service | planned |
+| BR9 | A file follows the existing limits: PDF, JPEG, PNG, or WebP; 50 MB; 30 active files per arrival. One arrival request holds at most 5 files and 100 MB in total. | `term-document.schema.ts:7-8`; user, D2; A5 | service | implemented |
 
 ## Acceptance criteria
 
@@ -240,6 +240,9 @@ form and an endpoint change).
 - Accepted risk (2026-11-22, rework review r2 F2): a failed delete of stored objects, after a
   refused arrival, leaves an object in storage without a row. The server logs its key. The present
   upload has the same behavior. Low: it needs a storage failure right after a storage success.
+- Accepted risks (2026-11-22, be security RW-SF2, RW-SF3): a caller without the PO category key
+  still makes the server buffer one body before the 403; parallel identical requests each store
+  their files before one wins. Both are cost only; the data stays correct. Same decision as SF3.
 - ASSUMPTION A7: "replace" a file means add the new file, then delete the old one with a reason.
 - ASSUMPTION A8: the document type of a saved file cannot be edited; delete and upload again.
 
