@@ -7,7 +7,10 @@ through ERP. ERP is an OpenID Connect provider. Design and rules: `docs/modules/
 ## What ERP gives you, and what it does not
 
 - ERP proves who the user is, and that the user may open your app.
-- Your app keeps its own session and its own RBAC.
+- Your app keeps its own session. Your app checks every permission on its own server.
+- Your app chooses where its permission list lives: in your app only, or in ERP as a permission
+  catalog (see "Permission catalog" below). With a catalog, the ERP admin gives your keys to a
+  Jabatan, and ERP sends them in `app_permissions`.
 - ERP gives you no access token for the ERP API. Read ERP data server to server through the
   Integration API with your API key (`docs/integration/README.md`).
 
@@ -15,8 +18,9 @@ through ERP. ERP is an OpenID Connect provider. Design and rules: `docs/modules/
 
 Ask the ERP integration admin to do these steps on your integration client:
 
-1. Turn on SSO, choose the access key (for DRP: `sso:drp:access`), and register your redirect
-   URIs (1 to 5, exact strings, `https`).
+1. Turn on SSO and register your redirect URIs (1 to 5, exact strings, `https`). ERP sets the
+   access key `sso:<client code>:access` (for DRP: `sso:drp:access`). A client code that equals an
+   ERP permission module (for example `purchase`, `system`, `sso`) cannot get SSO.
 2. Register your back-channel logout URI and your launch URL.
 3. Create an SSO secret. The admin sees it once. Store it on your server only.
 4. Give the access key to each Jabatan that may use your app.
@@ -58,10 +62,44 @@ ERP route accepts it; do not send it anywhere.
 ## ID token claims
 
 `iss`, `sub` (ERP account id), `aud`, `exp` (5 minutes), `iat`, `nonce`, `sid`, `email`, `name`,
-`erp_is_system`, `erp_division` (slug), `erp_position` (Jabatan slug). Map `sub` to your user. Use
+`erp_is_system`, `erp_division` (slug), `erp_position` (Jabatan slug), and `app_permissions` (the
+ active keys of your catalog that the user's Jabatan holds; `[]` without a catalog). Map `sub` to your user. Use
 the division and Jabatan slugs only as a hint for your own roles. `erp_is_system: true` means an
 ERP system Jabatan (DEV); your app decides whether it skips its own RBAC. ERP logs every login of
 such an account.
+
+## Permission catalog
+
+Skip this section when your app keeps its permission list itself.
+
+1. Define each permission key in your own code, with the prefix `<client code>:`, for example
+   `ecommerce:order:read`. Your server checks it on every request.
+2. Write a manifest file (JSON) from that list at build time. Shape:
+
+   ```json
+   {
+     "format": 1,
+     "app": "ecommerce",
+     "permissions": [
+       { "key": "ecommerce:order:read", "description": "Lihat order", "group": "Order", "level": "view", "depends_on": [] },
+       { "key": "ecommerce:order:refund", "description": "Refund order", "group": "Order", "level": "full", "depends_on": ["ecommerce:order:read"] }
+     ]
+   }
+   ```
+
+   Limits: at most 200 keys; a key at most 100 characters (`<app>(:[a-z0-9_-]+)+`); a description
+   1–100 and a group 1–50 characters, without control characters; `level` is `view`, `manage`, or
+   `full`; `depends_on` holds at most 20 keys of the same file, without a cycle. The file is at
+   most 512 KiB. One failed check refuses the whole file.
+3. After each deploy that changes the list, give the file to the ERP integration admin. The admin
+   uploads it in the SSO part of your integration client, checks the preview, and applies it.
+   "Unduh katalog" downloads the stored list in the same shape.
+4. A new key belongs to no Jabatan until the admin gives it. A key that the new file does not list
+   leaves `app_permissions`. ERP keeps it as retired while a Jabatan still holds it, and removes it
+   when none does. A later file that lists it makes it active again.
+
+Until the admin uploads the file, a new key in your code is held by nobody: the feature stays
+closed. No session ends when the catalog changes; the next login carries the new list.
 
 ## Back-channel logout
 

@@ -12,7 +12,7 @@ import * as MeService from "../../modules/application/me/me.service.js";
 import { getSsoEndQueue, getSsoLogoutQueue } from "../../queues/sso-session.queue.js";
 import { cleanupRbacFixtures, createAccountFixture, createRoleFixture, type RoleFixture } from "../fixtures/rbac.js";
 import { flushRedis } from "../setup.js";
-import { basicAuth, cleanupOidc, createOidcClient, issueCode, VERIFIER, REDIRECT_URI, type OidcClientFixture } from "./oidc.fixture.js";
+import { basicAuth, cleanupOidc, createOidcClient, issueCode, oidcAccessKey, VERIFIER, REDIRECT_URI, type OidcClientFixture } from "./oidc.fixture.js";
 
 // Code review be r1, b6-F1 and b5-F1/b7-F1 (D14): every writer of the refresh tokens of an account and the token
 // exchange take the same transaction-scoped account lock. A test transaction holds that lock, so the order of the
@@ -67,7 +67,7 @@ const runEndJobs = async () => {
 };
 
 beforeAll(async () => {
-    regular = await createRoleFixture(PREFIX, "regular", { permissions: ["supplier:read", "sso:drp:access"] });
+    regular = await createRoleFixture(PREFIX, "regular", { permissions: ["supplier:read", oidcAccessKey("lockdrp")] });
     other = await createRoleFixture(PREFIX, "other", { permissions: ["supplier:read"] });
     actorId = await createAccountFixture(PREFIX, "actor", regular.roleId);
 });

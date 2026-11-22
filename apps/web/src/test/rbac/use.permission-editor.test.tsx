@@ -169,3 +169,65 @@ describe("usePermissionEditor levels and prerequisites (#111)", () => {
         expect(result.current.selected.has("warehouse:read")).toBe(false);
     });
 });
+
+describe("usePermissionEditor with satellite app items (sso-multi-app T14)", () => {
+    const app = { code: "ecommerce", name: "E-commerce" };
+    const appRole = makeRole("r9", ["ecommerce:old:read"]);
+
+    beforeEach(() => {
+        catalogMock.mockReset().mockResolvedValue([
+            { key: "sso:ecommerce:access", description: "Masuk", module: "ecommerce", app, level: "view", depends_on: [] },
+            { key: "ecommerce:order:read", description: "Lihat order", module: "ecommerce", app, level: "view", depends_on: [] },
+            { key: "ecommerce:order:refund", description: "Refund order", module: "ecommerce", app, level: "full", depends_on: ["ecommerce:order:read"] },
+            { key: "ecommerce:old:read", description: "Lama", module: "ecommerce", app, level: "view", depends_on: [], retired: true },
+            { key: "ecommerce:legacy:read", description: "Warisan", module: "ecommerce", app, level: "view", depends_on: [], retired: true },
+        ]);
+        detailMock.mockReset().mockResolvedValue(appRole);
+        mutateMock.mockReset();
+    });
+
+    async function ready() {
+        const hook = renderHook(() => usePermissionEditor({ open: true, role: appRole }), { wrapper: makeWrapper() });
+        await waitFor(() => expect(hook.result.current.isInitialized).toBe(true));
+        return hook.result;
+    }
+
+    test("ticking a catalog key adds its prerequisite from the item metadata (AC52)", async () => {
+        const result = await ready();
+        act(() => result.current.toggleKey("ecommerce:order:refund"));
+        expect(result.current.selected).toEqual(new Set(["ecommerce:old:read", "ecommerce:order:refund", "ecommerce:order:read"]));
+        expect(result.current.autoAdded).toEqual(["ecommerce:order:read"]);
+    });
+
+    test("unticking the read key asks to confirm and lists the refund key (AC52)", async () => {
+        const result = await ready();
+        act(() => result.current.toggleKey("ecommerce:order:refund"));
+        act(() => result.current.toggleKey("ecommerce:order:read"));
+        expect(result.current.pendingClear).toEqual({ key: "ecommerce:order:read", dependents: ["ecommerce:order:refund"] });
+    });
+
+    test("select-all and a scope level never tick the retired key, and the held retired key can be unticked (AC45)", async () => {
+        const result = await ready();
+        const keys = ["sso:ecommerce:access", "ecommerce:order:read", "ecommerce:order:refund", "ecommerce:old:read"];
+        // The held retired key is cleared by "Batalkan pilihan" only when the scope is fully on; here it stays held and nothing new retired appears.
+        act(() => result.current.setScopeLevel(keys, "full"));
+        expect(result.current.selected.has("ecommerce:old:read")).toBe(true);
+        act(() => result.current.toggleKey("ecommerce:old:read"));
+        expect(result.current.selected.has("ecommerce:old:read")).toBe(false);
+        act(() => result.current.toggleScope(keys));
+        expect(result.current.selected.has("ecommerce:old:read")).toBe(false);
+        act(() => result.current.toggleKey("ecommerce:old:read"));
+        expect(result.current.selected.has("ecommerce:old:read")).toBe(false);
+    });
+
+    test("copyFrom leaves a retired key the target lacks unselected and keeps one the target holds (BR29)", async () => {
+        detailMock.mockImplementation(async (id: string) => (id === "r9" ? appRole : makeRole(id, ["ecommerce:order:read", "ecommerce:old:read", "ecommerce:legacy:read"])));
+        const result = await ready();
+
+        await act(async () => { await result.current.copyFrom("r2"); });
+
+        expect(result.current.selected).toEqual(new Set(["ecommerce:order:read", "ecommerce:old:read"]));
+        expect(result.current.selected.has("ecommerce:legacy:read")).toBe(false);
+        expect(result.current.copiedFrom?.id).toBe("r2");
+    });
+});

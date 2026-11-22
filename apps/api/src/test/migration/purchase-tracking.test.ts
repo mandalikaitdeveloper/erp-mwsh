@@ -6,7 +6,7 @@ import { env } from "../../config/env.js";
 // bun test --serial src/test/migration/purchase-tracking.test.ts
 // Part 1 reads the catalog of the migrated public schema.
 // Part 2 writes fixtures into the migrated public schema inside one transaction, then rolls back.
-const MIGRATION_NAME = "20261120090000_purchase_order_tracking";
+const MIGRATION_NAME = "20261120130000_purchase_order_tracking";
 const MIGRATIONS_DIR = new URL("../../../prisma/migrations/", import.meta.url);
 const client = new Client({ connectionString: env.DATABASE_URL });
 

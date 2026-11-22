@@ -52,6 +52,31 @@ Consequence: a new DRP key needs an ERP release first. A change of an account's 
 satellite sessions (BR13), and an edit of a Jabatan's satellite or app-access keys ends the satellite
 sessions of its accounts (BR21), so a permission change reaches DRP at once.
 
+## Addendum 2026-11-20 (per-app permission catalog, `feature/sso-multi-app`, implemented)
+
+Supersedes item 6 and the registry part of item 8. Module docs: `docs/modules/sso/` BR6, BR18,
+BR21–BR30.
+
+10. The app access key and the satellite permission keys are data, not code. When SSO turns on,
+    ERP sets the access key `sso:<code>:access` once from the client code. A code equal to the
+    first segment of a static ERP key is refused, so a satellite key never equals an ERP key.
+11. Each SSO client has an app permission catalog (`IntegrationSsoPermission`): key,
+    description, group, level, dependencies, `retired_at`. An admin replaces it by uploading a
+    manifest file in the SSO dialog, with a preview and a version check. A key left out of a new
+    manifest is retired while a Jabatan holds it: it stays in the Jabatan and leaves `app_permissions`.
+    A key that no Jabatan holds is removed (user decision Q35). The apply and the Jabatan save
+    share the `RBAC_GRANT` lock.
+12. The satellite app stays the source of its keys: it defines and checks them in its own code
+    and produces the manifest file. ERP holds the assignment to a Jabatan. An app without a
+    catalog keeps its own RBAC. This is the pattern of Entra app roles, Keycloak client roles,
+    and ZITADEL project roles (sources in `docs/modules/sso/README.md` → Findings 2026-11-20).
+13. A push of the manifest by API at deploy was considered and not taken (user decision Q34):
+    the upload needs no new machine-write path. Cost: a deploy that adds a key needs an upload
+    before any Jabatan can hold the key (fails closed).
+
+Consequence: a new satellite app or a new satellite key needs no ERP release. The DRP keys move
+into data with the same strings, so DRP needs no change on the release day.
+
 ## Consequences
 
 - ERP owns a security-critical protocol surface. The abuse cases AB1–AB10 in

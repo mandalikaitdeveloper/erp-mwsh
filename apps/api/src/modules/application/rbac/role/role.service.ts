@@ -5,7 +5,6 @@ import {
     isPrismaNotFoundError,
     isPrismaUniqueError,
 } from "../../../../lib/prisma-errors.js";
-import { getAllPermissionKeys } from "@erp/shared/rbac/permissions";
 import { appPrefixOf } from "@erp/shared/rbac/satellite";
 import { logger } from "../../../../lib/logger.js";
 import { isValidPermissionKey } from "../../../../lib/permissions.js";
@@ -23,19 +22,22 @@ const ROLE_SLUG_MAX = 200;
 // C05: at most this many Redis calls at the same time when the end jobs are queued.
 const ENQUEUE_CHUNK = 100;
 
-// BR21: a satellite key is a registry key with the prefix `<app>:` of an `sso:<app>:access` key; the access key counts too.
-const isSatelliteSessionKey = (key: string): boolean => {
-    if (appPrefixOf(key) !== null) return true;
-    const prefixes = getAllPermissionKeys().map((registryKey) => appPrefixOf(registryKey)).filter((prefix): prefix is string => prefix !== null);
-    return prefixes.some((prefix) => key.startsWith(prefix));
-};
+// BR21: a satellite key is any key with the prefix `<app>:` of a client access key `sso:<app>:access`; an access key counts too.
+// The prefixes come from the clients' access keys in the database: one query, and a retired catalog key still counts.
+async function satelliteKeyMatcher(): Promise<(key: string) => boolean> {
+    const clients = await prisma.integrationClient.findMany({ where: { sso_access_permission: { not: null } }, select: { sso_access_permission: true } });
+    const prefixes = clients.map((client) => appPrefixOf(client.sso_access_permission)).filter((prefix): prefix is string => prefix !== null);
+    return (key) => appPrefixOf(key) !== null || prefixes.some((prefix) => key.startsWith(prefix));
+}
 
 // BR21, AC27: after the commit of an edit that adds or removes such a key, end the satellite sessions of every account
 // of the Jabatan. The ERP sessions stay, so no refresh token is revoked here. One account query, no query in a loop (D09).
 async function endSatelliteSessionsOfRole(roleId: string, changedKeys: string[]): Promise<void> {
-    if (!changedKeys.some(isSatelliteSessionKey)) return;
+    if (changedKeys.length === 0) return;
     // The edit is committed: a failed read here must not turn it into an error (BR14, like the enqueue itself).
     try {
+        const isSatelliteKey = await satelliteKeyMatcher();
+        if (!changedKeys.some(isSatelliteKey)) return;
         const accounts = await prisma.account.findMany({ where: { role_id: roleId }, select: { id: true } });
         const revokedAt = new Date();
         for (let start = 0; start < accounts.length; start += ENQUEUE_CHUNK) {
@@ -44,6 +46,22 @@ async function endSatelliteSessionsOfRole(roleId: string, changedKeys: string[])
     } catch (error) {
         logger.error("SSO end-session jobs of a Jabatan edit could not be queued", { error, roleId });
     }
+}
+
+// BR29, N3: inside the save transaction, after RBAC_GRANT. A static key passes by the registry. Any other key must be an
+// access key of a client or a catalog key of one: active, or retired and already held by this Jabatan (BR26, AC45).
+// Two queries for all keys, never one per key (D09).
+async function assertKeysValid(tx: Prisma.TransactionClient, keys: string[], held: ReadonlySet<string>): Promise<void> {
+    const dynamic = keys.filter((key) => !isValidPermissionKey(key));
+    if (dynamic.length === 0) return;
+    const [accessKeys, catalogRows] = await Promise.all([
+        tx.integrationClient.findMany({ where: { sso_access_permission: { in: dynamic } }, select: { sso_access_permission: true } }),
+        tx.integrationSsoPermission.findMany({ where: { key: { in: dynamic } }, select: { key: true, retired_at: true } }),
+    ]);
+    const valid = new Set<string>(accessKeys.map((client) => client.sso_access_permission as string));
+    for (const row of catalogRows) if (row.retired_at === null || held.has(row.key)) valid.add(row.key);
+    const invalid = dynamic.filter((key) => !valid.has(key));
+    if (invalid.length > 0) throw new ValidationError(`Permission key tidak valid: ${invalid.join(", ")}`);
 }
 
 // No Account fields: RBAC_READ_KEYS holders may read Roles (spec §7).
@@ -154,8 +172,6 @@ export async function createRole(data: RequestRoleDTO): Promise<ResponseRoleDTO>
 
 export async function updateRolePermissions(id: string, permissions: string[], actorId: string): Promise<ResponseRoleDTO> {
     const next = [...new Set(permissions)];
-    const invalid = next.filter((key) => !isValidPermissionKey(key));
-    if (invalid.length > 0) throw new ValidationError(`Permission key tidak valid: ${invalid.join(", ")}`);
 
     let saved: { dto: ResponseRoleDTO; changedKeys: string[] };
     try {
@@ -172,6 +188,7 @@ export async function updateRolePermissions(id: string, permissions: string[], a
                 throw new ValidationError("Jabatan system memiliki akses penuh otomatis. Daftar hak akses tidak dipakai.");
             }
             const previous = new Set(current.permissions);
+            await assertKeysValid(tx, next, previous);
             await assertPermissionsDelegable(tx, actorId, next.filter((key) => !previous.has(key)));
             const row = await tx.role.update({ where: { id }, data: { permissions: next }, select: ROLE_SELECT });
             const nextSet = new Set(next);

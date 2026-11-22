@@ -1,4 +1,4 @@
-# L204 — Revocation entry TTL covers the longest token
+# L209 — Revocation entry TTL covers the longest token
 
 Date: 2026-11-20 · Area: security · Source: review · Status: active
 Keywords: revocation, ttl, redis, act-as, access-token, logout, S25

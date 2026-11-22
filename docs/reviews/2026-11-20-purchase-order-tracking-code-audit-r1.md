@@ -486,8 +486,8 @@ Findings:
   severity: low
   rule: -
   path: .agents/skills/orchestrator/references/review-loop.md:50
-  evidence: Baris baru merujuk `L193`, tetapi indeks lesson mencatat `L193` sebagai aturan tes frontend yang sudah dilipat. Aturan verifikasi klaim teknis tercatat sebagai `L202` di `docs/lessons/L202-verify-technical-review-requirements.md:18`.
-  fix: Ganti rujukan `(L193)` menjadi `(L202)`.
+  evidence: Baris baru merujuk `L193`, tetapi indeks lesson mencatat `L193` sebagai aturan tes frontend yang sudah dilipat. Aturan verifikasi klaim teknis tercatat sebagai `L207` di `docs/lessons/L207-verify-technical-review-requirements.md:18`.
+  fix: Ganti rujukan `(L193)` menjadi `(L207)`.
 
 Coverage: [Certain] Dibaca: seluruh enam berkas slice yang disebut; route files terkait untuk mencocokkan `routeTree.gen.ts`; modul README lengkap dan bagian API, data, flow; bagian Execution Context, tugas terkait, dan ledger plan; `.agents/prompt-review.md`; `docs/ai-development-flow.md` §2.0 dan §7; `.agents/skills/orchestrator/SKILL.md`; katalog aturan frontend/backend yang relevan, testing policy, dan checklist review/auth yang diminta. Tabel SOP cocok dengan katalog: D11/S17 untuk retensi riwayat, D12–D14/S11 untuk lock, revision, dan replay, H06 untuk kontrak terpisah, serta D03 untuk transaksi. Test sidebar memeriksa urutan menu; test scope memeriksa dua permission tracking; perubahan mock kandidat mempertahankan ekspor `@/lib/api`. Empat route tracking di route tree cocok dengan route files yang dibaca. Postman memuat delapan endpoint, memakai variabel token dan slug, dan contoh data; tidak ditemukan token, password, atau secret nyata. Tidak ada tes atau gate yang dijalankan sesuai instruksi.
 
@@ -513,7 +513,7 @@ Coverage: [Certain] Dibaca: seluruh enam berkas slice yang disebut; route files 
 Limitations: Review dibatasi pada slice s12; implementasi backend di slice lain tidak diaudit ulang. Bagian koleksi Postman yang tidak berubah tidak diperiksa. Tes, gate, dan validasi Postman tidak dijalankan sesuai instruksi.
 ```
 
-Disposition s12-F1: Accepted (low). Replace `(L193)` with `(L202)`; L193 is an unrelated folded lesson.
+Disposition s12-F1: Accepted (low). Replace `(L193)` with `(L207)`; L193 is an unrelated folded lesson.
 
 ## Candidate lessons
 

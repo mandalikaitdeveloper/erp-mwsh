@@ -1,4 +1,4 @@
-# L207 — Contract lock stays additive
+# L212 — Contract lock stays additive
 
 Date: 2026-11-22 · Area: process · Source: execution · Status: active
 Keywords: contract lock, nullable, prisma types, typecheck, N6, apps/api/src

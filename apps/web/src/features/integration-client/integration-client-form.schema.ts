@@ -60,7 +60,6 @@ export function toIntegrationClientRequest(values: z.output<typeof IntegrationCl
 // (ui.md → Forms, AC9b) and maps each issue back to the row it came from.
 export const IntegrationSsoFormSchema = z.object({
     sso_enabled: z.boolean(),
-    sso_access_permission: z.string(),
     sso_redirect_uris: z.array(z.string()),
     sso_backchannel_logout_uri: z.string(),
     sso_launch_url: z.string(),
@@ -81,7 +80,6 @@ const textOrNull = (value: string): string | null => (value.trim() === "" ? null
 export function toIntegrationSsoRequest(values: IntegrationSsoFormValues): RequestIntegrationSsoSettingsDTO {
     return {
         sso_enabled: values.sso_enabled,
-        sso_access_permission: textOrNull(values.sso_access_permission),
         sso_redirect_uris: values.sso_redirect_uris.map((uri) => uri.trim()).filter((uri) => uri !== ""),
         sso_backchannel_logout_uri: textOrNull(values.sso_backchannel_logout_uri),
         sso_launch_url: textOrNull(values.sso_launch_url),
@@ -92,7 +90,6 @@ export function toIntegrationSsoRequest(values: IntegrationSsoFormValues): Reque
 export function toIntegrationSsoFormValues(client: ResponseIntegrationClientDetailDTO): IntegrationSsoFormValues {
     return {
         sso_enabled: client.sso_enabled,
-        sso_access_permission: client.sso_access_permission ?? "",
         sso_redirect_uris: client.sso_redirect_uris.length > 0 ? client.sso_redirect_uris : [""],
         sso_backchannel_logout_uri: client.sso_backchannel_logout_uri ?? "",
         sso_launch_url: client.sso_launch_url ?? "",

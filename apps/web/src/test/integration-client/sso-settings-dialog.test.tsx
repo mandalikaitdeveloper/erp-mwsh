@@ -6,7 +6,7 @@ import { Provider, createStore } from "jotai";
 import { ApiClientError } from "@/lib/api";
 import type { ResponseIntegrationClientDetailDTO } from "@erp/shared/integration/client/client.schema";
 
-// The access key select (Popover + Command) reads element sizes; jsdom has no ResizeObserver.
+// Radix primitives in the dialog read element sizes; jsdom has no ResizeObserver.
 class ResizeObserverMock {
     observe() {}
     unobserve() {}
@@ -30,11 +30,11 @@ const client: ResponseIntegrationClientDetailDTO = {
     sso_launch_url: "https://drp.example/", sso_secrets: [],
 };
 
-function setup(onOpenChange = vi.fn()) {
+function setup(onOpenChange = vi.fn(), detail: ResponseIntegrationClientDetailDTO = client) {
     const qc = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
     render(
         <Provider store={createStore()}>
-            <QueryClientProvider client={qc}><SsoSettingsDialog client={client} open onOpenChange={onOpenChange} /></QueryClientProvider>
+            <QueryClientProvider client={qc}><SsoSettingsDialog client={detail} open onOpenChange={onOpenChange} /></QueryClientProvider>
         </Provider>,
     );
     return { onOpenChange };
@@ -52,9 +52,15 @@ describe("SsoSettingsDialog", () => {
 
         await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
         expect(updateSsoMock.mock.calls).toEqual([["drp", {
-            sso_enabled: true, sso_access_permission: "sso:drp:access", sso_redirect_uris: ["https://drp.example/callback"],
+            sso_enabled: true, sso_redirect_uris: ["https://drp.example/callback"],
             sso_backchannel_logout_uri: "https://drp.example/logout", sso_launch_url: "https://drp.example/",
         }]]);
+    });
+
+    test("shows no access key field: the server sets the key (BR6)", () => {
+        setup();
+        expect(screen.queryByText(/Hak akses aplikasi/i)).toBeNull();
+        expect(screen.queryByRole("combobox")).toBeNull();
     });
 
     test("a client-side rule failure shows at the field and sends nothing", async () => {
@@ -99,5 +105,40 @@ describe("SsoSettingsDialog", () => {
 
         fireEvent.click(screen.getAllByRole("button", { name: /Keluarkan URI/ })[0]!);
         expect(screen.getAllByLabelText(/Redirect URI/i)).toHaveLength(4);
+    });
+
+    test("shows the access key as read-only text (AC9b)", () => {
+        setup();
+        expect(screen.getByText("sso:drp:access")).toBeTruthy();
+        expect(screen.queryByRole("textbox", { name: /Kunci akses/i })).toBeNull();
+    });
+
+    test("before the first save it says the key is generated from the code (BR6)", () => {
+        setup(vi.fn(), { ...client, sso_enabled: false, sso_access_permission: null });
+        expect(screen.getByText("Dibuat otomatis: sso:drp:access")).toBeTruthy();
+    });
+
+    test("a reserved code without a key shows the reserved note, not the generated key (QA Q2, BR23)", () => {
+        setup(vi.fn(), { ...client, code: "purchase", sso_enabled: false, sso_access_permission: null });
+        expect(screen.getByText("Kode client purchase dipakai modul ERP. Buat client dengan kode lain untuk SSO.")).toBeTruthy();
+        expect(screen.queryByText(/Dibuat otomatis/)).toBeNull();
+    });
+
+    test("a free code without a key still shows the generated key (QA Q2)", () => {
+        setup(vi.fn(), { ...client, code: "ecommerce", sso_enabled: false, sso_access_permission: null });
+        expect(screen.getByText("Dibuat otomatis: sso:ecommerce:access")).toBeTruthy();
+        expect(screen.queryByText(/dipakai modul ERP/)).toBeNull();
+    });
+
+    test("a code that a static ERP key uses shows the BR23 message at the SSO checkbox (AC37)", async () => {
+        const message = "Kode client purchase dipakai modul ERP. Buat client dengan kode lain untuk SSO.";
+        updateSsoMock.mockRejectedValue(new ApiClientError(422, "Validation error", {
+            code: "VALIDATION_ERROR", details: [{ path: ["sso_enabled"], message }],
+        }));
+        const { onOpenChange } = setup();
+        await save();
+
+        expect(await screen.findByText(message)).toBeTruthy();
+        expect(onOpenChange).not.toHaveBeenCalled();
     });
 });

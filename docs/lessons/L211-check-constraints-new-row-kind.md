@@ -1,4 +1,4 @@
-# L206 — Relax old CHECKs for a new row kind
+# L211 — Relax old CHECKs for a new row kind
 
 Date: 2026-11-22 · Area: database · Source: execution · Status: active
 Keywords: CHECK, pg_constraint, source_kind, prqc_source_check, migration, new row kind
