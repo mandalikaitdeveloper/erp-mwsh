@@ -237,6 +237,9 @@ form and an endpoint change).
 - Accepted risk (2026-11-20, be security finding SF3): one create holds about twice its body in
   memory, and the route has no concurrency cap. Low for the expected use (a few Purchase staff).
   A cap with 429 is a follow-up change when the use grows.
+- Accepted risk (2026-11-22, rework review r2 F2): a failed delete of stored objects, after a
+  refused arrival, leaves an object in storage without a row. The server logs its key. The present
+  upload has the same behavior. Low: it needs a storage failure right after a storage success.
 - ASSUMPTION A7: "replace" a file means add the new file, then delete the old one with a reason.
 - ASSUMPTION A8: the document type of a saved file cannot be edited; delete and upload again.
 

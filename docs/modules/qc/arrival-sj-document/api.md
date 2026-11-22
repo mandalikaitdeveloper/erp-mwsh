@@ -33,15 +33,25 @@ This module changes only the request encoding and adds the files.
 - The request hash of the command covers the payload and the SHA-256 of each file (S11).
 - The response does not change: the shipment with `qc_incoming`. The files show on
   `GET /api/app/qc/incoming/:slug`.
-- Order of work (security findings SF1, SF2): the permission and PO category checks, and a cheap
-  read of the shipment (`arrived_on`, `revision`), run before the files are hashed or stored. A
-  forbidden request stores nothing. A request that is stale or already arrived at that read stores
-  nothing.
-- The cheap read takes no lock. The transaction stays the authority: it locks the PO and the
-  shipment and checks `arrived_on` and `revision` again (D12, D14). When the shipment changes
-  between the cheap read and the transaction, the files are in storage for a short time. The
-  transaction then refuses the request, and the command deletes those objects before it answers.
-  No attachment row and no arrival exist for them.
+- Order of work (security findings SF1, SF2; S11):
+  1. Check the file counts and sizes from the request.
+  2. Check the permission and the PO category. A forbidden request reads no file.
+  3. Read and hash the files.
+  4. Look for a replay of the key. An identical replay returns the first response here, also when
+     the shipment has arrived since. It stores nothing.
+  5. Read the shipment without a lock (`arrived_on`, `revision`). A request that is stale or
+     already arrived at this read stores nothing.
+  6. Store the files.
+  7. Run the transaction.
+- The transaction stays the authority: it locks the PO and the shipment, looks for the replay
+  again, and checks `arrived_on` and `revision` again (D12, D14). When the shipment changes between
+  step 5 and the transaction, the files are in storage for a short time. The transaction refuses
+  the request, and the command then deletes those objects. No attachment row and no arrival exist
+  for them.
+- The delete of stored objects is best effort, as in the present upload (`attachment.service.ts`,
+  `upload`). A failed delete does not change the answer. The server logs a warning with the object
+  key (`orphan QC attachment object`). The object then stays in storage without a row; no job
+  removes it (accepted low risk, README → Clarifications).
 - The new `QCIncoming` gets `sj_document_required` = `true`. The deferred constraint trigger of
   [data.md](data.md) then holds for it.
 
