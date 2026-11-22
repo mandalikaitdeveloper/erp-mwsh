@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
+import type { PurchaseOrderCategoryDTO, QCIncomingStatusDTO } from "@erp/shared/enums";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import type { RequestUser } from "../../../../types/index.js";
 import { MS_PER_DAY, derivePurchaseOrderCategory, jakartaDay } from "../internal/purchase-order.shared.js";
@@ -303,6 +303,7 @@ export type TrackingShipmentRow = {
     updated_by: string;
     created_at: Date;
     updated_at: Date;
+    qc_incoming?: { slug: string; incoming_number: string; status: QCIncomingStatusDTO } | null;
     items: Array<{
         quantity: Prisma.Decimal;
         po_item: { slug: string; rm_code_snapshot: string | null; rm_name_snapshot: string; rm_uom_snapshot: string | null };
@@ -339,6 +340,7 @@ export const toShipment = (
     is_shipped: row.shipped_on !== null,
     ...shipmentFlags(row, poStatus, now),
     revision: row.revision,
+    qc_incoming: row.qc_incoming ? { slug: row.qc_incoming.slug, code: row.qc_incoming.incoming_number, status: row.qc_incoming.status } : null,
     items: row.items.map((item) => ({
         po_item_slug: item.po_item.slug,
         rm_code: item.po_item.rm_code_snapshot,

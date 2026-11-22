@@ -144,6 +144,28 @@ describe("AC1 and AC2: the arrival creates one QC incoming from the shipment", (
         expect(ResponsePurchaseTrackingArrivalSchema.safeParse(data).success).toBe(true);
         expect(await activityCount(shipment.slug)).toBe(1);
     });
+
+    test("Q5: the shipment list and detail carry qc_incoming for an arrived shipment and null for one that has not arrived", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const arrivedShipment = await shippedOnly(po, 40);
+        const openShipment = await shippedOnly(po, 10);
+        const warehouse = await seedQcWarehouse();
+        const arrived = await postArrival(tokens.arriver, po, arrivedShipment.slug, arrivalBody(warehouse));
+        expect(arrived.status).toBe(201);
+        const incoming = (await body<{ qc_incoming: { slug: string; code: string; status: string } }>(arrived)).qc_incoming;
+        const get = (path: string) => app.request(`${BASE}/${po.po_slug}${path}`, { headers: { Authorization: `Bearer ${tokens.arriver}` } });
+
+        const list = await get("/shipments");
+        const detail = await get(`/shipments/${arrivedShipment.slug}`);
+        const openDetail = await get(`/shipments/${openShipment.slug}`);
+
+        expect(list.status).toBe(200);
+        const rows = (await body<{ items: Array<{ slug: string; qc_incoming?: unknown }> }>(list)).items;
+        expect(rows.find((row) => row.slug === arrivedShipment.slug)?.qc_incoming).toEqual({ slug: incoming.slug, code: incoming.code, status: incoming.status });
+        expect(rows.find((row) => row.slug === openShipment.slug)?.qc_incoming ?? null).toBeNull();
+        expect((await body<{ qc_incoming?: unknown }>(detail)).qc_incoming).toEqual({ slug: incoming.slug, code: incoming.code, status: incoming.status });
+        expect((await body<{ qc_incoming?: unknown }>(openDetail)).qc_incoming ?? null).toBeNull();
+    });
 });
 
 describe("AC3: a QC warehouse is required and must be QC_INCOMING", () => {

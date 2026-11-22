@@ -101,6 +101,8 @@ const shipmentSelect = {
     updated_by: true,
     created_at: true,
     updated_at: true,
+    // The arrival incoming (at most one per shipment) comes in the same query (D09).
+    qc_incoming: { select: { slug: true, incoming_number: true, status: true } },
     items: {
         orderBy: [{ po_item: { created_at: "asc" } }, { po_item: { slug: "asc" } }],
         select: {
