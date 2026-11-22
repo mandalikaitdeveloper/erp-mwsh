@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { requirePerm } from "../../../../../middleware/permission.js";
+import { rateLimiter } from "../../../../../middleware/rate.limit.js";
 import { validate } from "../../../../../lib/validator.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import {
@@ -10,6 +11,9 @@ import { createHandler, detailHandler, itemsHandler, listHandler, pjOptionsHandl
 
 // The key opens the endpoint. The service adds the Warehouse read scope and answers 404 outside it (S05).
 const planRoute = new Hono<{ Variables: { user: RequestUser } }>();
+
+// S15, S22: the item list reads the whole item set of an opname per page.
+const limitItems = rateLimiter({ namespace: "stock-opname-items", maxRequests: 120, interval: 60, temporaryBlockDuration: 0, enableBlocking: false });
 
 // Static paths before /:slug.
 planRoute.get("/",
@@ -45,6 +49,7 @@ planRoute.get("/:slug",
 
 planRoute.get("/:slug/items",
     requirePerm("warehouse:opname:read"),
+    limitItems,
     validate("param", ParamStockOpnameSchema),
     validate("query", QueryStockOpnameItemSchema),
     itemsHandler,

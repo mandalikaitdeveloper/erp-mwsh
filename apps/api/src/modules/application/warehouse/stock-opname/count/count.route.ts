@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { requirePerm } from "../../../../../middleware/permission.js";
+import { rateLimiter } from "../../../../../middleware/rate.limit.js";
 import { validate } from "../../../../../lib/validator.js";
 import { PayloadTooLargeError } from "../../../../../lib/errors.js";
 import type { RequestUser } from "../../../../../types/index.js";
@@ -10,6 +11,9 @@ import { finishHandler, previewHandler, saveCountsHandler, startHandler, templat
 
 // 1 MB of CSV plus the multipart framing. The service refuses a file over 1 MB with the same 413.
 const UPLOAD_BODY_LIMIT_BYTES = COUNT_CSV_MAX_BYTES + 64 * 1024;
+
+// S15, S22: the template renders every item and the preview parses a file, so both have a request budget.
+const limitCostly = rateLimiter({ namespace: "stock-opname-count", maxRequests: 30, interval: 60, temporaryBlockDuration: 0, enableBlocking: false });
 
 // The key opens the endpoint. The service checks the PJ, adds the Warehouse scope, and answers 404 outside it (S05).
 const countRoute = new Hono<{ Variables: { user: RequestUser } }>();
@@ -30,6 +34,7 @@ countRoute.put("/:slug/counts",
 
 countRoute.get("/:slug/count-template",
     requirePerm("warehouse:opname:write"),
+    limitCostly,
     validate("param", ParamStockOpnameSchema),
     templateHandler,
 );
@@ -37,6 +42,7 @@ countRoute.get("/:slug/count-template",
 // S06: the body limit answers 413 before the multipart parser reads the file.
 countRoute.post("/:slug/counts/preview",
     requirePerm("warehouse:opname:write"),
+    limitCostly,
     bodyLimit({ maxSize: UPLOAD_BODY_LIMIT_BYTES, onError: () => { throw new PayloadTooLargeError("Ukuran file melebihi 1 MB"); } }),
     validate("param", ParamStockOpnameSchema),
     previewHandler,
