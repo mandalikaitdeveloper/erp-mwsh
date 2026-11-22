@@ -285,7 +285,50 @@ describe("selection from the item metadata (AC52, AC45)", () => {
         expect([...withoutNewRetired(before, ticked, meta)].sort()).toEqual(["ecommerce:order:cancel", "ecommerce:order:read"]);
         // A held retired key stays selected until the admin unticks it.
         const held = new Set(["ecommerce:old:read"]);
-        expect([...withoutNewRetired(held, new Set(["ecommerce:old:read", "ecommerce:order:read"]), meta)].sort()).toEqual(["ecommerce:old:read", "ecommerce:order:read"]);
+        expect([...withoutNewRetired(held, new Set(["ecommerce:old:read", "ecommerce:order:read"]), meta)].sort()).toEqual(["ecommerce:order:read", "ecommerce:old:read"].sort());
         expect([...withoutNewRetired(held, new Set(), meta)]).toEqual([]);
+    });
+});
+
+describe("Stock Opname RBAC selection and Gudang coexistence (BR26, N4, AC36)", () => {
+    const OPNAME_KEYS = [
+        "warehouse:opname:read",
+        "warehouse:opname:write",
+        "warehouse:opname:approve",
+        "warehouse:opname:tolerance",
+    ];
+
+    test("selecting warehouse:opname:approve adds warehouse:opname:read and warehouse:read, or accepts a scoped warehouse key (AC36)", () => {
+        const fromEmpty = selectWithPrerequisites(new Set(), "warehouse:opname:approve");
+        expect(fromEmpty.added.sort()).toEqual(["warehouse:opname:read", "warehouse:read"]);
+        expect(fromEmpty.selected.has("warehouse:opname:approve")).toBe(true);
+
+        const withScoped = selectWithPrerequisites(new Set(["warehouse:read:gfg-sby"]), "warehouse:opname:approve");
+        expect(withScoped.added).toEqual(["warehouse:opname:read"]);
+        expect(withScoped.selected.has("warehouse:read")).toBe(false);
+    });
+
+    test("scope level reflects Lihat, Kelola, Penuh, and custom when tolerance is unticked (AC33, AC36)", () => {
+        expect(scopeLevelOf(new Set(["warehouse:opname:read"]), OPNAME_KEYS)).toBe("view");
+        expect(scopeLevelOf(new Set(["warehouse:opname:read", "warehouse:opname:write"]), OPNAME_KEYS)).toBe("manage");
+        expect(scopeLevelOf(new Set(OPNAME_KEYS), OPNAME_KEYS)).toBe("full");
+        expect(scopeLevelOf(new Set(["warehouse:opname:read", "warehouse:opname:write", "warehouse:opname:approve"]), OPNAME_KEYS)).toBe("custom");
+    });
+
+    test("saving the Gudang panel keeps held warehouse:opname:* keys intact (N4)", () => {
+        const before = new Set(["warehouse:read:gfg-sby", "warehouse:opname:read", "warehouse:opname:write"]);
+        const next = applyWarehouseAccess(before, { scope: "specific", level: "stock", slugs: ["gfg-sby"] });
+        expect(next.has("warehouse:opname:read")).toBe(true);
+        expect(next.has("warehouse:opname:write")).toBe(true);
+        expect(next.has("warehouse:stock:read")).toBe(true);
+    });
+
+    test("clearing warehouse:read lists warehouse:opname:* keys as dependents when no scoped key remains (N4)", () => {
+        const result = clearWithDependents(
+            new Set(["warehouse:read", "warehouse:opname:read", "warehouse:opname:write"]),
+            "warehouse:read",
+        );
+        expect(result.dependents.sort()).toEqual(["warehouse:opname:read", "warehouse:opname:write"]);
+        expect(result.selected.size).toBe(0);
     });
 });
