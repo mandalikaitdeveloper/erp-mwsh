@@ -94,7 +94,7 @@ Lock order (L061, D14):
 4. The ledger order of `apps/api/src/lib/stock-ledger.ts:53-65`.
 
 The Warehouse writes (`softDelete`, `update`, `clean`) lock the Warehouse row `FOR UPDATE`
-(`warehouse.service.ts:197`, `:249`) and then read `stock_transfers`. A transfer create or edit
+(`warehouse.service.ts:244`, `:304`) and then read `stock_transfers`. A transfer create or edit
 holds the `FOR SHARE` lock when it reads the Warehouse, so the two never both commit.
 
 ## Idempotency
@@ -139,7 +139,7 @@ sequenceDiagram
 | `postStockEntries` (`apps/api/src/lib/stock-ledger.ts:240`) | send, accepted receipt, confirmed return, approved loss | New caller; the function does not change | implemented |
 | Document number issuer | create | `StockDocumentSequence` with the type `TRF` and the Jakarta month (A3). The transfer has its own issuer in its service. The FG reject service keeps its private issuer (`inventory/fg/stock/reject/reject.service.ts:124-137`), because the `inventory` module stays as it is (user, 2026-11-21). Follow-up: one shared issuer in `apps/api/src/lib/` when `inventory` is next changed | implemented |
 | Warehouse guards | Warehouse soft delete, update, clean | `warehouse.service.ts` refuses an archive, a role change, and a type change that an open transfer needs, and a trash clean while any transfer names the Warehouse (A9). Both are in the `warehouse` module | implemented |
-| Reserved slugs | Warehouse create | The slug generator skips `transfer` and `dalam-perjalanan` (`warehouse.service.ts:114-120`) | implemented |
+| Reserved slugs | Warehouse create | The slug generator skips `transfer` and `dalam-perjalanan` (`warehouse.service.ts:155-166`) | implemented |
 
 ## Affected readers and writers of the system Warehouse
 

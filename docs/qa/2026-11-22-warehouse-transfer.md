@@ -1,0 +1,121 @@
+# QA: warehouse-transfer
+
+Date: 2026-11-22 · Branch: `feature/warehouse-transfer` · Plan: [2026-11-21-warehouse-transfer](../plans/2026-11-21-warehouse-transfer.md)
+Modules: [warehouse/transfer](../modules/warehouse/transfer/README.md)
+Head commit: see the PR head · Team mode: solo · QA holder: orchestrator session (`claude:claude-opus-5-5`)
+Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
+
+## Environment
+
+- API and web: local checkout of the branch; the black box cases run in the web app (`bun run dev`, web on port 3001) or with the Postman folder "Warehouse → Transfer Stok".
+- Database: a local development database migrated to the branch (never the production database).
+- Accounts per role: one account per key of `README.md` → Actors and permissions (staff with write, anak gudang with prepare and send, head of the source with approve-send, destination staff with receive, head of the destination with approve-receive, loss approver with approve-loss, administrator with `system:settings:manage`); one account without any transfer key.
+- Tools: browser, Postman collection `apps/api/docs/postman/erp-flamboyan.postman_collection.json`.
+
+## Black box
+
+Solo mode: the user runs and signs these cases (`docs/qa/README.md` → Result PENDING). Each row names the automated test that already proves the same behavior; the black box run confirms it on the screen. Steps and expected results follow the AC row of the module README.
+
+| ID | AC | Type | Steps | Expected | Actual | Result | Evidence |
+|---|---|---|---|---|---|---|---|
+| BB1 | AC1 | negative | Given a draft with one RM line, when the maker adds an FG line, then 400 and the draft is unchanged | As the AC states | pending | PENDING | automated: test |
+| BB2 | AC2 | negative | Given source A, when the maker chooses destination A, then 400 "Gudang asal dan tujuan harus berbeda" | As the AC states | pending | PENDING | automated: test |
+| BB3 | AC3 | negative | Given an RM line, when the destination is an FG-only Warehouse or a `QC_INCOMING` Warehouse, then 400 and no document | As the AC states | pending | PENDING | automated: test |
+| BB4 | AC4 | main | Given a line with condition REJECT qty 5 and A REJECT stock 5, when T is sent and fully received, then A REJECT is 0 and B REJECT is 5; B GOOD is unchanged | As the AC states | pending | PENDING | automated: test |
+| BB5 | AC5 | negative | Given an RM line, when the maker chooses condition HOLD, then 422 `VALIDATION_ERROR` | As the AC states | pending | PENDING | automated: test |
+| BB6 | AC6 | main | Given T1 as packing list (not sent), when the maker cancels with a reason, then T1 is cancelled and A stays 100 | As the AC states | pending | PENDING | automated: test |
+| BB7 | AC7 | negative | Given T1 sent, when any actor cancels, then 409 and T1 is unchanged | As the AC states | pending | PENDING | automated: test |
+| BB8 | AC8 | main | Given the send switch on and T1 prepared 35 by U4, who submits it, when U2 with the approve-send key approves, then T1 is ready to send; A stays 100 | As the AC states | pending | PENDING | automated: test |
+| BB9 | AC9 | negative | Given the send switch on and T1 prepared and submitted by U4, when U4 (who also has the approve-send key) approves, then 409 `STOCK_TRANSFER_ACTOR_INVALID` with "Penyiap barang tidak dapat menyetujui persiapannya sendiri" | As the AC states | pending | PENDING | automated: test |
+| BB10 | AC10 | main | Given T1 as draft, when U1 submits it, then T1 is a packing list at once. Given the send switch off and T1 prepared 35, when U4 submits the prepared quantities, then T1 is ready to send at once | As the AC states | pending | PENDING | automated: test |
+| BB11 | AC11 | main | Given T1 prepared 35 and submitted, when the approver rejects with a reason, then T1 returns to the prepare step with the reason; the staff changes the quantity to 30 and submits again; the lines and the requested quantity 40 are unchanged | As the AC states | pending | PENDING | automated: test |
+| BB12 | AC12 | negative | Given T1 packing list qty 40, when the staff enters prepared 35, then it is saved; when the staff enters 41, then 400 | As the AC states | pending | PENDING | automated: test |
+| BB13 | AC13 | main | Given T1 prepared 35 and ready to send, when the staff sends, then A is 65, in transit is 35, and B is 0 | As the AC states | pending | PENDING | automated: test |
+| BB14 | AC14 | negative | Given every line prepared 0, when the staff uses "Simpan dan Ajukan" (or submits saved quantities of 0), then 400 and no status, quantity, version, event, or stock changes | As the AC states | pending | PENDING | automated: test |
+| BB15 | AC15 | negative | Given T1 prepared 35 and ready to send, and A fell to 30 through another document, when the staff sends, then 400 `STOCK_INSUFFICIENT`; A stays 30 | As the AC states | pending | PENDING | automated: test |
+| BB16 | AC16 | negative | Given T1 sent 35, when the receiver enters 30, then the check is saved with difference 5; when the receiver enters 36, then 400 | As the AC states | pending | PENDING | automated: test |
+| BB17 | AC17 | main | Given the receive switch on and a check of 30 by U3, when U4 with the approve-receive key approves, then B is 30 and in transit is 5 | As the AC states | pending | PENDING | automated: test |
+| BB18 | AC18 | negative | Given the same check by U3, when U3 approves it or rejects it, then 409 `STOCK_TRANSFER_ACTOR_INVALID` and B stays 0 | As the AC states | pending | PENDING | automated: test |
+| BB19 | AC19 | main | Given the receive switch off, when U3 saves the check of 30, then B is 30 and in transit is 5 at once | As the AC states | pending | PENDING | automated: test |
+| BB20 | AC20 | main | Given T1 with open difference 5, when a later receipt of 2 is accepted, then B is 32 and the open difference is 3 | As the AC states | pending | PENDING | automated: test |
+| BB21 | AC21 | main | Given open difference 3, when the receiver records a return of 2, then A stays 65 and in transit stays 3; when the source confirms 2, then A is 67, in transit is 1, and the open difference is 1 | As the AC states | pending | PENDING | automated: test |
+| BB22 | AC22 | main | Given open difference 1, when the receiver records a loss of 1 with a reason and a loss approver approves, then in transit is 0 and the open difference is 0 | As the AC states | pending | PENDING | automated: test |
+| BB23 | AC23 | negative | Given a loss of 1 recorded by U5 on a transfer whose receipt check U3 entered, when U5 or U3 approves or rejects it, or when the reason is empty, then it is refused and in transit is unchanged | As the AC states | pending | PENDING | automated: test |
+| BB24 | AC24 | negative | Given AC22 done, then T1 is complete, and 35 = 32 received + 2 returned + 1 lost; a new receipt on T1 is refused with 409 | As the AC states | pending | PENDING | automated: test |
+| BB25 | AC25 | negative | Given T1 sent 35 and nothing received, when a user opens the stock of A and of B, then A shows 65 and B shows 0; a manual adjust or a new transfer cannot take the 35 from A or from B | As the AC states | pending | PENDING | automated: test, QA black box |
+| BB26 | AC26 | negative | Given a token without `warehouse:transfer:write`, when it creates a draft, then 403; without a token, then 401 | As the AC states | pending | PENDING | automated: test |
+| BB27 | AC27 | main | Given the send switch on and T2 waiting for the send approval, when the administrator turns the switch off, then T2 still needs its approval; a transfer whose prepared quantities are submitted after the change needs none, also when its draft was submitted before; the history shows the actor and the time | As the AC states | pending | PENDING | automated: test |
+| BB28 | AC28 | negative | Given a token without `system:settings:manage`, when it changes a switch, then 403 | As the AC states | pending | PENDING | automated: test |
+| BB29 | AC29 | main | Given T1 as packing list, when the user prints, then the packing list shows qty 40; the surat jalan is not offered before send | As the AC states | pending | PENDING | automated: QA black box |
+| BB30 | AC30 | main | Given the receipt of 30 from 35, when the user prints, then the bukti penerimaan shows sent 35, received 30, difference 5, and the berita acara selisih is offered | As the AC states | pending | PENDING | automated: QA black box |
+| BB31 | AC31 | main | Given a send request with one idempotency key, when it is sent twice, then A is 65 (not 30) and both replies show the same document | As the AC states | pending | PENDING | automated: test |
+| BB32 | AC32 | main | Given T1 sent 35 and nothing received, when the RM Recommendation reads the stock of "Botol 30ml", then the stock is 100 (65 at A + 35 in transit), the same as before the send | As the AC states | pending | PENDING | automated: test |
+| BB33 | AC33 | main | Given T1 sent 35 and nothing received, when a user opens Stok RM for "Botol 30ml", then the locations show A 65 and "Dalam Perjalanan" 35 | As the AC states | pending | PENDING | automated: test, QA black box |
+| BB34 | AC34 | main | Given Warehouse A with T1 as source, when a user opens Detail Gudang A, then the tab Keluar lists T1 and "Buat Transfer Stok" opens the form with Gudang asal A; a `QC_INCOMING` Warehouse shows no such section | As the AC states | pending | PENDING | automated: test, QA black box |
+| BB35 | AC35 | main | Given T1 (A to B) and T3 (C to A), when a user opens the menu Transfer Stok and filters Gudang asal A, then the list shows T1 only | As the AC states | pending | PENDING | automated: test |
+| BB36 | AC36 | negative | Given open difference 3 and a waiting return of 2 on T1 (free difference 1), when the receiver records a loss of 2, then 400. When the receiver cancels the return, then the free difference is 3 again and no stock changes | As the AC states | pending | PENDING | automated: test |
+| BB37 | AC37 | main | Given T1 sent 35 on 30 November and nothing received, when the month carry runs on 1 December, then "Dalam Perjalanan" shows 35 in December on Stok RM, the RM Recommendation of December counts the 35, and no stock movement is added. A second run changes nothing | As the AC states | pending | PENDING | automated: test |
+| BB38 | AC38 | negative | Given the send switch on, U4 prepares 35 on T1, U5 changes it to 40, and U4 submits, when U5 approves, then 409 `STOCK_TRANSFER_ACTOR_INVALID`; when U2, the maker of the draft, approves, then T1 is ready to send | As the AC states | pending | PENDING | automated: test |
+| BB39 | AC39 | negative | Given a new deployment, when the administrator opens Pengaturan System, then both switches are on. When the administrator saves a change with an empty reason, then 422 | As the AC states | pending | PENDING | automated: test |
+| BB40 | AC40 | main | Given T1 sent 35 and nothing received, when a user opens Stok RM for "Botol 30ml", then location A shows available 65, location "Dalam Perjalanan" shows 35, and the item total shows available 100 and physical 100 | As the AC states | pending | PENDING | automated: test |
+| BB41 | ui.md States | states | Open the list, the Detail Gudang section, the detail, prepare, and receive screens with no data, while loading, and with the API stopped | The empty texts of ui.md, a skeleton, an error with a retry action | pending | PENDING | automated: `transfer-list.test.tsx`, `detail.test.tsx`, `transfer-detail.test.tsx` |
+
+## White box
+
+| ID | BR | Code location | Path or branch | Test that proves it | Result | Note |
+|---|---|---|---|---|---|---|
+| WB1 | BR1 | `apps/api/src/modules/application/warehouse/transfer/transfer.service.ts:178` (resolveLines) | A transfer holds one entity type: RM lines only, or FG lines only. | `apps/api/src/test/warehouse/transfer/transfer.draft.service.test.ts → AC1` | PASS | |
+| WB2 | BR2 | `apps/api/src/modules/application/warehouse/transfer/internal/transfer.shared.ts:222` | The source Warehouse and the destination Warehouse differ. | `apps/api/src/test/warehouse/transfer/transfer.draft.service.test.ts → AC2` | PASS | |
+| WB3 | BR3 | `apps/api/src/modules/application/warehouse/transfer/internal/transfer.shared.ts:211-224` | Both Warehouses have the `STANDARD` stock role and the type of the entity: `RAW_MATERIAL` for RM, `FINISH_GOODS` for FG. | `apps/api/src/test/warehouse/transfer/transfer.draft.service.test.ts → AC3` | PASS | |
+| WB4 | BR4 | `apps/api/src/modules/application/warehouse/transfer/transfer.service.ts:178` + `packages/shared/src/warehouse/transfer/transfer.schema.ts:27` | A line moves GOOD or REJECT stock. HOLD is refused. The stock keeps its condition at the destination. | `apps/api/src/test/warehouse/transfer/transfer.posting.service.test.ts → AC4; transfer.draft.service.test.ts → AC5` | PASS | |
+| WB5 | BR5 | `apps/api/src/modules/application/warehouse/transfer/transfer.service.ts:316` (edit), `apps/api/src/modules/application/warehouse/transfer/transfer.service.ts:363` (cancel) | A holder of the write key can edit a transfer only while it is a draft, and can cancel it with a reason at any step before send. | `apps/api/src/test/warehouse/transfer/transfer.draft.service.test.ts → edit (AC6 draft part, BR5); cancel (AC7)` | PASS | |
+| WB6 | BR6 | `apps/api/src/modules/application/warehouse/transfer/transfer.service.ts:429` (assertNotPreparer), `apps/api/src/modules/application/warehouse/transfer/internal/transfer.shared.ts:510` | With the send approval switch on, the prepared quantities need an approval before send. An actor who saved prepared quantities of the transfer, or who submitted them for the approval, cannot approve or reject them. | `apps/api/src/test/warehouse/transfer/transfer.posting.service.test.ts → request-send and the send approval (BR6–BR8)` | PASS | |
+| WB7 | BR7 | `apps/api/src/modules/application/warehouse/transfer/transfer.service.ts:349` (submit), `apps/api/src/modules/application/warehouse/transfer/transfer.service.ts:412` (requestSend) | A submitted draft becomes a packing list at once. With the send approval switch off, submitted prepared quantities are ready to send at once. | `apps/api/src/test/warehouse/transfer/transfer.draft.service.test.ts → submit turns the draft into a packing list at once (BR7)` | PASS | |
+| WB8 | BR8 | `apps/api/src/modules/application/warehouse/transfer/transfer.service.ts:433` (decideSend, reject → PREPARED) | Rejected prepared quantities return to the prepare step with a reason. The staff can change them and submit them again; the lines and the requested quantities do not change. | `apps/api/src/test/warehouse/transfer/transfer.posting.service.test.ts → request-send and the send approval (BR6–BR8)` | PASS | |
+| WB9 | BR9 | `apps/api/src/modules/application/warehouse/transfer/transfer.service.ts:382` (applyPrepared) | At prepare, the staff enters a prepared quantity per line, from 0 to the packing list quantity. | `apps/api/src/test/warehouse/transfer/transfer.posting.service.test.ts → prepare (BR9, AC12)` | PASS | |
+| WB10 | BR10 | `apps/api/src/modules/application/warehouse/transfer/transfer.service.ts:477` (send), `apps/api/src/modules/application/warehouse/transfer/internal/transfer.shared.ts:439` | Send posts the prepared quantity: the source stock falls and the in-transit stock rises by the same quantity, in one posting. A line with prepared quantity 0 is not sent. A transfer with no prepared quantity cannot be sent. | `apps/api/src/test/warehouse/transfer/transfer.posting.service.test.ts → send (BR10, BR11, AC4, AC13, AC15, AB1, AB2)` | PASS | |
+| WB11 | BR11 | `apps/api/src/modules/application/warehouse/transfer/transfer.service.ts:477` → `apps/api/src/modules/application/warehouse/transfer/internal/transfer.shared.ts:492` → `apps/api/src/lib/stock-ledger.ts:131` | Send is refused when the source stock is below the prepared quantity. No stock is reserved before send. | `apps/api/src/test/warehouse/transfer/transfer.posting.service.test.ts → send (STOCK_INSUFFICIENT, oversend race)` | PASS | |
+| WB12 | BR12 | `apps/api/src/modules/application/warehouse/transfer/transfer.service.ts:496` (saveReceipt) | At receive, the staff enters a received quantity per line, from 0 to the free difference of the line. | `apps/api/src/test/warehouse/transfer/transfer.posting.service.test.ts → receipt check and approval (BR12–BR14)` | PASS | |
+| WB13 | BR13 | `apps/api/src/modules/application/warehouse/transfer/transfer.service.ts:537` (decideReceiptStep) | With the receive approval switch on, a receipt check needs an approval before the destination stock rises. The person who entered the check cannot approve or reject it. | `apps/api/src/test/warehouse/transfer/transfer.posting.service.test.ts → receipt check and approval (the checker cannot decide)` | PASS | |
+| WB14 | BR14 | `apps/api/src/modules/application/warehouse/transfer/transfer.service.ts:537` → `apps/api/src/modules/application/warehouse/transfer/internal/transfer.shared.ts:492` | An accepted receipt posts the received quantity: the in-transit stock falls and the destination stock rises, in one posting. | `apps/api/src/test/warehouse/transfer/transfer.posting.service.test.ts → receipt check and approval (BR12–BR14)` | PASS | |
+| WB15 | BR15 | `apps/api/src/modules/application/warehouse/transfer/transfer.service.ts:572` (recordResolution) | An open difference is closed by one or more of: a later receipt (BR12–BR14), a return, or a loss. | `apps/api/src/test/warehouse/transfer/transfer.posting.service.test.ts → returns, losses, and completion (BR15–BR18)` | PASS | |
+| WB16 | BR16 | `apps/api/src/modules/application/warehouse/transfer/transfer.service.ts:599` (decideResolutionStep, RETURN_CONFIRM) | A return raises the source stock and lowers the in-transit stock only when the source Warehouse confirms the returned quantity. | `apps/api/src/test/warehouse/transfer/transfer.posting.service.test.ts → the decider rule covers a LOSS only` | PASS | |
+| WB17 | BR17 | `apps/api/src/modules/application/warehouse/transfer/transfer.service.ts:599`, `apps/api/src/modules/application/warehouse/transfer/internal/transfer.shared.ts:519` | A loss needs a reason and a decision by a holder of the loss key. An actor who recorded the loss, or who entered a receipt check of the transfer, cannot approve or reject it. The approved loss lowers the in-transit stock. | `apps/api/src/test/warehouse/transfer/transfer.posting.service.test.ts → returns, losses, and completion; the decider rule covers a LOSS only` | PASS | |
+| WB18 | BR18 | `apps/api/src/modules/application/warehouse/transfer/transfer.service.ts:472`, `apps/api/src/modules/application/warehouse/transfer/internal/transfer.shared.ts:474` | A transfer is complete when every line has an open difference of 0. A complete or cancelled transfer accepts no action except read and print. | `apps/api/src/test/warehouse/transfer/transfer.posting.service.test.ts → returns, losses, and completion (AC24)` | PASS | |
+| WB19 | BR19 | `apps/api/src/modules/application/warehouse/transfer/internal/transfer.shared.ts:484` (systemWarehouseId), `apps/api/src/modules/application/warehouse/transfer/internal/transfer.shared.ts:492` | In-transit stock is not available stock of the source or the destination Warehouse. It counts in the item total of the stock screens, at the location "Dalam Perjalanan". | `apps/api/src/test/warehouse/transfer/transfer.cross-module.test.ts → readers that count the stock in transit` | PASS | |
+| WB20 | BR20 | `apps/api/src/modules/application/warehouse/transfer/transfer.route.ts:45-71` | Permission keys gate each action. No row scope per Warehouse applies. | `apps/api/src/test/warehouse/transfer/transfer.routes.test.ts → 401 and 403 per endpoint; AB4` | PASS | |
+| WB21 | BR21 | `apps/api/src/modules/application/warehouse/transfer/internal/transfer.shared.ts:403`, `apps/api/src/modules/application/warehouse/transfer/policy/policy.service.ts:51` | Both approval switches are on at the first deploy. A change of a switch needs `system:settings:manage` and a reason, records who and when, and applies to prepared quantities submitted for the send approval (request-send) and to receipt checks saved after the change. | `apps/api/src/test/warehouse/transfer/transfer.policy.service.test.ts (AC39); transfer.posting.service.test.ts → policy lock against request-send and a saved receipt check (AC27)` | PASS | |
+| WB22 | BR22 | `apps/api/src/modules/application/warehouse/transfer/transfer.service.ts:652` (printData) | Each printout exists from its step: packing list after the draft is submitted, surat jalan after send, bukti penerimaan per accepted receipt, berita acara selisih when a line has a difference or a return or loss outcome. | `apps/api/src/test/warehouse/transfer/transfer.print.service.test.ts → print data per kind; apps/web/src/test/warehouse/transfer/transfer-print.test.ts` | PASS | |
+| WB23 | BR23 | `apps/api/src/modules/application/warehouse/transfer/internal/transfer.shared.ts:140` (findReplay), `apps/api/src/modules/application/warehouse/transfer/internal/transfer.shared.ts:155` (storeResponse), `apps/api/src/modules/application/warehouse/transfer/internal/transfer.shared.ts:163` | The same request sent twice has one effect. | `apps/api/src/test/warehouse/transfer/transfer.posting.service.test.ts, transfer.draft.service.test.ts → idempotency matrix (T08)` | PASS | |
+| WB24 | BR24 | `apps/api/src/modules/application/warehouse/transfer/internal/transfer.shared.ts:484` | Stock in transit counts as stock in the Forecast and the RM Recommendation. | `apps/api/src/test/warehouse/transfer/transfer.cross-module.test.ts → AC32` | PASS | |
+| WB25 | BR25 | `apps/api/src/modules/application/warehouse/transfer/internal/transfer.shared.ts:484` | The Stok RM and Stok FG screens show stock in transit as the location "Dalam Perjalanan". | `apps/api/src/test/warehouse/transfer/transfer.cross-module.test.ts → AC33, AC40` | PASS | |
+| WB26 | BR26 | `apps/web/src/app/(application)/warehouse/transfer/`, `apps/web/src/features/warehouse/transfer/components/warehouse-transfer-section.tsx` | A user opens a transfer from Detail Gudang or from the list of all transfers. | `apps/web/src/test/warehouse/components/detail.test.tsx (AC34); transfer-list.test.tsx and warehouse-sidebar.test.ts (AC35)` | PASS | |
+| WB27 | BR27 | `apps/api/src/modules/application/warehouse/transfer/carry/carry.service.ts:89` | At the start of each month, the system writes the open in-transit balance of each item as the balance of the new month, with no stock movement. | `apps/api/src/test/warehouse/transfer/transfer.carry.service.test.ts, transfer.carry.worker.test.ts → AC37` | PASS | |
+
+## Security review
+
+| Track | Evidence file | High/medium open | Result |
+|---|---|---|---|
+| be | `docs/reviews/2026-11-21-warehouse-transfer-be-security.md` | 0 (F1 act-as fixed; F2 first-response replay fixed; F5, F7 low accepted) | PASS |
+| fe | `docs/reviews/2026-11-21-warehouse-transfer-fe-security.md` | 0 (F1–F3 fixed; F4 checked at integration: every route guard and service path matches `requirePerm` and `api.md`) | PASS |
+
+CODE review (another model family): `agy:gemini-4-neon-high`.
+- be: round 2 APPROVED, `docs/reviews/2026-11-22-warehouse-transfer-code-be-r2.md`.
+- fe: round 5 APPROVED, `docs/reviews/2026-11-22-warehouse-transfer-code-fe-r5.md`.
+- whole branch: `docs/reviews/2026-11-22-warehouse-transfer-code-branch-r1.md` and later rounds.
+
+## Findings
+
+| ID | Severity | Found in | Description | Owner position | Status |
+|---|---|---|---|---|---|
+| Q1 | high | O6 orchestrator check | `lib/utils/error.ts` changed `handleApiFormError` for about 15 callers outside the feature | FE | fixed in `a894e39b8` (reverted; local mapping) |
+| Q2 | medium | O6 orchestrator check | `transfer.service.test.ts` covered 3 of the service calls | FE | fixed in `ea5440590` |
+
+## Sign-off
+
+- [x] Every WB row is PASS.
+- [ ] Every BB row is PASS (user run, solo mode).
+- [x] No high or medium finding is open.
+- [x] No password, token, cookie, or reset link appears in the evidence.
+
+QA sign-off (white box): orchestrator session, 2026-11-22. Black box sign-off (solo mode): pending, the user.

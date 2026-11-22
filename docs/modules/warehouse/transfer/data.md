@@ -64,7 +64,7 @@ erDiagram
 | `StockTransferResolution` (`stock_transfer_resolutions`) | One return or loss of one line: quantity, reason, status, recorder, decider, posting group | CHECK quantity > 0; CHECK reason not empty; the status and actor CHECKs of Data rules | `(transfer_id, status)`, `(transfer_item_id)` | implemented |
 | `StockTransferEvent` (`stock_transfer_events`) | Immutable history and idempotency record of every write: action, actor, time, reason, status before and after, `idempotency_scope`, `idempotency_key`, `request_hash`, and `response` (the first response DTO, returned on a replay) (S11, S14, S17) | `(idempotency_scope, idempotency_key)` unique; no update or delete path | `(transfer_id, created_at)` | implemented |
 | `StockTransferApprovalPolicy` (`stock_transfer_approval_policies`) | One row with the two switches and a revision. The migration inserts it with both switches on (BR21) | CHECK `id = 1` | – | implemented |
-| `StockTransferApprovalPolicyChange` (`stock_transfer_approval_policy_changes`) | History of switch changes: actor, time, old and new values, reason, and the idempotency fields | `(policy_id, revision)` unique; idempotency scope and key unique; CHECK reason not empty | – | implemented |
+| `StockTransferApprovalPolicyChange` (`stock_transfer_approval_policy_changes`) | History of switch changes: actor, time, old and new values, reason, the idempotency fields, and `response` (the first response DTO) | `(policy_id, revision)` unique; idempotency scope and key unique; CHECK reason not empty | – | implemented |
 
 Changed models:
 
@@ -143,6 +143,7 @@ Changed models:
   needs, while it is the source or the destination of a transfer that is not `COMPLETED` or
   `CANCELLED` (A9). The trash clean refuses a Warehouse that any transfer names; the foreign keys
   are `ON DELETE RESTRICT`.
+- Decider CHECKs (whole-branch review r1): a receipt without an approval is `ACCEPTED`; an approved or rejected receipt names its decider; only a `LOSS` can be rejected, and it names its decider; `sequence` > 0; a cancel reason is not blank (`20261122040000_stock_transfer_decider_checks`).
 - The month carry (BR27) inserts balance rows of the system Warehouse only, under the item
   parent lock of the ledger (`flow.md` → Jobs). It writes no `stock_movements` row.
 - Before the migration adds a CHECK or the system row, the plan greps `stock_role`, `warehouses`

@@ -17,7 +17,7 @@ screen that an action key opens can then read what it shows.
 |---|---|---|---|---|---|---|
 | GET | `/` | List, page and take (D10) | `warehouse:transfer:read` | 200 | 401, 403 | implemented |
 | GET | `/warehouse-options` | Warehouses with the `STANDARD` role for the pickers and filters | any transfer key | 200 | 401, 403 | implemented |
-| GET | `/item-options` | Items with their GOOD and REJECT stock at the source Warehouse | `warehouse:transfer:write` | 200 | 401, 403 | implemented |
+| GET | `/item-options` | Items with their GOOD and REJECT stock at the source Warehouse | `warehouse:transfer:write` | 200 | 400, 401, 403, 422 | implemented |
 | GET | `/settings/approval-policy` | The two switches, the revision, and the history | `system:settings:manage` | 200 | 401, 403 | implemented |
 | PUT | `/settings/approval-policy` | Change a switch, with a reason and `expected_revision`; refuses an act-as session (`forbidActAs`) | `system:settings:manage` | 200 | 401, 403, 409, 422 | implemented |
 | GET | `/:slug` | Detail: lines, receipts, difference outcomes, history | any transfer key | 200 | 401, 403, 404 | implemented |
@@ -43,7 +43,7 @@ screen that an action key opens can then read what it shows.
 The static paths (`/warehouse-options`, `/item-options`, `/settings/…`) are registered before
 `/:slug`. The transfer route is mounted in `warehouse.route.ts` before `GET /warehouse/:slug`.
 The Warehouse slug generator never issues the slugs `transfer` and `dalam-perjalanan`
-(`apps/api/src/modules/application/warehouse/warehouse.service.ts:114-120`); the migration
+(`apps/api/src/modules/application/warehouse/warehouse.service.ts:155-166`); the migration
 renames an existing Warehouse with one of them.
 
 ## List query

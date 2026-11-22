@@ -250,15 +250,15 @@ QA scope: report needed: black box AC1–AC40, white box BR1–BR27.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Double send | The send request is sent twice, or in parallel | One posting; A falls once | S11, BR23 | PENDING | implemented |
-| AB2 | Oversend race | Two transfers of 60 from A (stock 100) are sent in parallel | One succeeds; the other gets `STOCK_INSUFFICIENT`; A is never negative | D12–D14, BR11 | PENDING | implemented |
-| AB3 | Over-receive | The receiver enters more than the open difference, or two receipts run in parallel for the same line | Total received never exceeds sent; the second is refused | BR12, D14 | PENDING | implemented |
-| AB4 | Read without a key | Not a cross-scope case in release 1: BR20 sets no row scope. An actor with no `warehouse:transfer:*` key requests a transfer id. An actor without `warehouse:transfer:read` requests the list | 403 for both; an actor with an action key reads the detail (200) and not the list | S01, BR20 | PENDING | implemented |
-| AB5 | Self-approval | The staff approves the own prepared quantities; the checker approves the own receipt or loss | Refused; no state change | BR6, BR13, BR17 | PENDING | implemented |
-| AB6 | Hidden loss | The receiver closes a difference as a loss without an approval, or edits the sent quantity after send | Refused; a sent document is not edited | BR17, S13 | PENDING | implemented |
-| AB7 | Tampered quantity | The client sends a sent quantity, a status, or a stock balance in the body | Ignored or 422; the server computes them | S10 | PENDING | implemented |
-| AB8 | Wrong order | Receive before send; prepare before the packing list; send before the send approval; return confirm before the return is recorded | 409; no stock change | D12 | PENDING | implemented |
-| AB9 | Switch bypass | An actor turns the approval switch off to skip a waiting approval | The waiting document still needs its approval (BR21); the change is in the history | BR21, S02 | PENDING | implemented |
+| AB1 | Double send | The send request is sent twice, or in parallel | One posting; A falls once | S11, BR23 | `transfer.posting.service.test.ts` → send (AB1) | implemented |
+| AB2 | Oversend race | Two transfers of 60 from A (stock 100) are sent in parallel | One succeeds; the other gets `STOCK_INSUFFICIENT`; A is never negative | D12–D14, BR11 | `transfer.posting.service.test.ts` → oversend race (AB2) | implemented |
+| AB3 | Over-receive | The receiver enters more than the open difference, or two receipts run in parallel for the same line | Total received never exceeds sent; the second is refused | BR12, D14 | `transfer.posting.service.test.ts` → receipt check and approval (AB3) | implemented |
+| AB4 | Read without a key | Not a cross-scope case in release 1: BR20 sets no row scope. An actor with no `warehouse:transfer:*` key requests a transfer id. An actor without `warehouse:transfer:read` requests the list | 403 for both; an actor with an action key reads the detail (200) and not the list | S01, BR20 | `transfer.routes.test.ts` → AB4 | implemented |
+| AB5 | Self-approval | The staff approves the own prepared quantities; the checker approves the own receipt or loss | Refused; no state change | BR6, BR13, BR17 | `transfer.posting.service.test.ts` → preparer, checker, and loss rules (AB5) | implemented |
+| AB6 | Hidden loss | The receiver closes a difference as a loss without an approval, or edits the sent quantity after send | Refused; a sent document is not edited | BR17, S13 | `transfer.posting.service.test.ts` → returns, losses, and completion (AB6) | implemented |
+| AB7 | Tampered quantity | The client sends a sent quantity, a status, or a stock balance in the body | Ignored or 422; the server computes them | S10 | `transfer.draft.service.test.ts`, `transfer.routes.test.ts` → strict bodies (AB7) | implemented |
+| AB8 | Wrong order | Receive before send; prepare before the packing list; send before the send approval; return confirm before the return is recorded | 409; no stock change | D12 | `transfer.posting.service.test.ts`, `transfer.draft.service.test.ts` → wrong order (AB8) | implemented |
+| AB9 | Switch bypass | An actor turns the approval switch off to skip a waiting approval | The waiting document still needs its approval (BR21); the change is in the history | BR21, S02 | `transfer.posting.service.test.ts` → policy lock (AB9) | implemented |
 | AB10 | Act-as self-approval | A preparer, checker, or loss recorder starts an act-as session as a holder of the decision key and decides the own entry | 403 `ACT_AS_BLOCKED` on every transfer write route (act-as BR7) | S14, S20 | `transfer.routes.test.ts`, `forbid-act-as.routes.test.ts` | implemented |
 
 ## SOP decisions
@@ -290,7 +290,7 @@ QA scope: report needed: black box AC1–AC40, white box BR1–BR27.
 | C5 | Data, lifecycle, delete strategy | Clear | BR5, BR18: no delete; a draft is cancelled, a posted document is never edited (S13); ASSUMPTION A9 |
 | C6 | States and transitions | Clear | BR5–BR18; user Q1, R2-Q1 |
 | C7 | UX flow and list mode | Clear | user Q1 (steps), R4-Q4 (paged), DQ3, DQ5; `ui.md` |
-| C8 | Edge, failure, and abuse cases | Clear | AB1–AB9 |
+| C8 | Edge, failure, and abuse cases | Clear | AB1–AB10 |
 | C9 | Integrations and background work | Clear | One repeatable job (BR27, `flow.md`). The integration Warehouse reply hides the system Warehouse. No sheet or storage |
 | C10 | Non-functional, privacy, compliance | Clear | `stock-ledger.ts:131`; ASSUMPTION A1, A2; no personal data beyond actor names |
 | C11 | Impact on modules and the contract | Clear | Codebase findings; `flow.md` → Affected readers and writers; the `inventory` code does not change |

@@ -1,8 +1,7 @@
 # Warehouse transfer — UI
 
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/warehouse/transfer/`. Routes:
-`apps/web/src/app/(application)/warehouse/transfer/`. QA report (black box per AC): PENDING
-(`feature-plan`).
+`apps/web/src/app/(application)/warehouse/transfer/`. QA report (black box per AC): [`docs/qa/2026-11-22-warehouse-transfer.md`](../../../qa/2026-11-22-warehouse-transfer.md).
 
 The UI name of the document is "Transfer Stok" (user, DQ3: "gunakan kalimat yang baik").
 Every item below has the status `implemented` (plan `docs/plans/2026-11-21-warehouse-transfer.md`).
@@ -106,8 +105,8 @@ Batal @muted | Simpan Draft @muted | Simpan dan Ajukan @primary
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Gudang asal, Gudang tujuan | Warehouse `slug`, `name`, `type` | options → `GET /api/app/warehouse/transfer/warehouse-options?entity_type` | `warehouse:transfer:write` | AC2, AC3 |
-| Barang picker | item `code`, `name`, `unit`, available quantity per condition at the source | search → `GET /api/app/warehouse/transfer/item-options?entity_type&source_warehouse&search` | `warehouse:transfer:write` | AC1, AC5 |
+| Gudang asal, Gudang tujuan | Warehouse `slug`, `name`, `type` | options → `GET /api/app/warehouse/transfer/warehouse-options` (the form filters by `type`) | `warehouse:transfer:write` | AC2, AC3 |
+| Barang picker | item `code`, `name`, GOOD and REJECT quantity at the source | search → `GET /api/app/warehouse/transfer/item-options?entity_type&source_warehouse&search` | `warehouse:transfer:write` | AC1, AC5 |
 | Line table | item, `stock_condition`, available quantity, `requested_qty` | – | `warehouse:transfer:write` | AC1, AC4, AC5 |
 | Simpan Draft | – | `POST /api/app/warehouse/transfer` or `PUT /api/app/warehouse/transfer/:slug` | `warehouse:transfer:write` | AC26 |
 | Simpan dan Ajukan | – | save, then `POST /api/app/warehouse/transfer/:slug/submit` (the draft becomes a packing list) | `warehouse:transfer:write` | AC10 |
@@ -139,7 +138,7 @@ Selisih: barang | Jenis | Jumlah | Alasan | Status | Aksi @table
 | Kirim (ready to send) | prepared quantity total | `POST …/:slug/send` | `warehouse:transfer:send` | AC13, AC15, AC31 |
 | Catat Penerimaan (in transit) | – | → `/warehouse/transfer/$slug/receive` | `warehouse:transfer:receive` | AC16 |
 | Penerimaan rows: Setujui, Tolak | receipt number, checker, quantities, `status`, reject reason | `POST …/:slug/receipts/:receipt/approve`, `…/reject` | `warehouse:transfer:approve-receive` | AC17, AC18 |
-| Penerimaan rows: Cetak Bukti Penerimaan (accepted) | – | `GET …/:slug/print?kind=bukti-penerimaan&receipt` | `warehouse:transfer:read` | AC30 |
+| Penerimaan rows: Cetak Bukti Penerimaan (accepted) | – | `GET …/:slug/print?kind=RECEIPT_PROOF&receipt` | `warehouse:transfer:read` | AC30 |
 | Selesaikan Selisih (free difference above 0) | – | → Selisih dialog | `warehouse:transfer:receive` | AC21, AC22 |
 | Selisih rows: Konfirmasi Kembali | kind, quantity, reason, `status` | `POST …/:slug/resolutions/:id/confirm` | `warehouse:transfer:send` | AC21 |
 | Selisih rows: Setujui, Tolak (loss) | kind, quantity, reason, `status` | `POST …/:slug/resolutions/:id/approve`, `…/reject` | `warehouse:transfer:approve-loss` | AC22, AC23 |
@@ -174,7 +173,6 @@ Floorplan: object page in edit mode. Footer: Simpan Penerimaan (primary), Batal.
 Catat Penerimaan: TRF-202611-00001 @primary
 Gudang asal | Gudang tujuan | Tanggal kirim
 Barang | Kondisi | Dikirim | Sudah diterima | Sisa | Jumlah diterima @table
-Catatan pemeriksaan
 Batal @muted | Simpan Penerimaan @primary
 ```
 
@@ -259,7 +257,7 @@ Roles in the RBAC editor.
 |---|---|---|---|
 | transfer draft | `entity_type`, `source_warehouse_slug`, `destination_warehouse_slug`, `notes`, `items` | 400 → field, 409 `STALE_VERSION` → page message, 422 → fields | implemented |
 | prepare | `items` with `prepared_qty` | 400 → line field, 409 → page message | implemented |
-| receipt check | `items` with the received quantity, `notes` | 400 → line field, 409 → page message | implemented |
+| receipt check | `items` with the received quantity | 400 → line field, 409 → page message | implemented |
 | difference outcome | line, `kind`, `qty`, `reason` | 400 → field, 409 → dialog message | implemented |
 | decision dialogs (reject, cancel) | `reason` | 409 → dialog message | implemented |
 | approval policy | the two switches, `reason`, `expected_revision` | 409 `STOCK_TRANSFER_POLICY_STALE` → card message "Pengaturan sudah berubah. Muat ulang halaman.", 422 → field | implemented |
@@ -274,5 +272,5 @@ Standard states of `docs/DESIGN.md`. Differences:
   atau tombol Buat Transfer Stok."
 - Kirim, Batalkan, and a loss decision confirm with a dialog that names the document and the
   quantity. Other actions show a toast.
-- `STOCK_INSUFFICIENT` at Kirim shows an `Alert` on the detail page with the short lines.
+- `STOCK_INSUFFICIENT` at Kirim shows an `Alert` on the detail page with the error message; it lists short lines only when the API sends `details` (the stock ledger sends none today, and `inventory` does not change).
 - An action that the status does not allow is hidden, not disabled.
