@@ -142,6 +142,25 @@ describe("WarehouseDetail", () => {
         expect(screen.getByText("Prioritas 1")).toBeDefined();
     });
 
+    it("shows the Warehouse supply card after Outlet Yang Disuplai and before Stok", async () => {
+        renderDetail({
+            ...BASE_WAREHOUSE,
+            supplied_from: [{ slug: "warehouse-source", name: "Gudang Sumber", type: ["FINISH_GOODS"] }],
+            supplies_to: [{ slug: "warehouse-destination", name: "Gudang Tujuan", type: ["FINISH_GOODS"] }],
+        });
+
+        expect(await screen.findByRole("heading", { name: /Jaringan Pasokan Gudang/ })).toBeDefined();
+        expect(screen.getByRole("heading", { name: "Dipasok dari (1)" })).toBeDefined();
+        expect(screen.getByText("Gudang Sumber")).toBeDefined();
+        expect(screen.getByRole("heading", { name: "Gudang yang Dipasok (1)" })).toBeDefined();
+        expect(screen.getByText("Gudang Tujuan")).toBeDefined();
+        const outlet = screen.getByRole("heading", { name: /Outlet Yang Disuplai/ });
+        const supply = screen.getByRole("heading", { name: /Jaringan Pasokan Gudang/ });
+        const stock = screen.getByTestId("stock-section");
+        expect(outlet.compareDocumentPosition(supply) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(supply.compareDocumentPosition(stock) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
     it("shows the Stok section with the Warehouse types when the user holds warehouse:stock:read (AC10)", async () => {
         renderDetail({ ...BASE_WAREHOUSE, type: ["FINISH_GOODS", "RAW_MATERIAL"] });
         expect(await screen.findByTestId("stock-section")).toBeDefined();
