@@ -10,6 +10,7 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponseRoleDTO } from "@erp/shared/rbac/role/role.schema";
+import { warehouseAccessChoiceOf } from "@erp/shared/rbac/warehouse-access";
 import { getPermissionScopes, searchPermissionScopes } from "../../permission/permission-scopes";
 import { buildPermissionMeta, canDelegatePermission } from "../permission-selection";
 import { usePermissionEditor } from "../use.permission-editor";
@@ -130,7 +131,7 @@ export function PermissionsDialog({ open, onOpenChange, role, openCopyPicker = f
                                     {visibleScopes.map((scope) => scope.id === "warehouse-transfer" ? (
                                         <div key={scope.id}>
                                             <TransferAccessSteps selected={editor.selected} catalog={editor.catalog} onOpenWarehouseAccess={() => editor.setActiveScope("warehouse")} />
-                                            <PermissionScopePanel scopes={[scope]} selected={editor.selected} onToggle={editor.toggleKey} onToggleScope={editor.toggleScope} onScopeLevel={editor.setScopeLevel} delegable={delegable} meta={meta} blockNewSelection={editor.warehouseChoice.scope === "none"} />
+                                            <PermissionScopePanel scopes={[scope]} selected={editor.selected} onToggle={editor.toggleKey} onToggleScope={editor.toggleScope} onScopeLevel={editor.setScopeLevel} delegable={delegable} meta={meta} blockNewSelection={warehouseAccessChoiceOf(editor.selected).scope === "none"} />
                                         </div>
                                     ) : scope.kind === "warehouse" ? (
                                         <WarehouseAccessPanel
