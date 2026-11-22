@@ -161,7 +161,7 @@ developer holds `ARC`.
    template cannot show, for example a query shape or a lock order. Link it from the task:
    `see N3`.
 5. **Docs last.** The records task (`ARC`) updates `docs/modules/<module>/` (status
-   `implemented`), the PRD row (team mode: `qa` with `Next: QA`; solo: `implemented`), and, when endpoints change, the Postman collection
+   `implemented`), the PRD row (`qa` with `Next: QA`; `branch-finish` sets `implemented` after the merge, `docs/prd/README.md` → Status values), and, when endpoints change, the Postman collection
    (`module-documentation` → ERP records). It runs after the tracks merge and before the CODE
    branch review. UI scope gets black box cases in the QA report (`QA` group), not a new UIT
    document; a running scope whose plan already names a UIT document keeps it.
@@ -174,7 +174,8 @@ developer holds `ARC`.
 
 ## Ownership rules
 
-Before extending a shared constant object or adding a named DB constraint, find exact-list assertions and list each affected test file (L148).
+Before extending a shared constant object, find exact-object assertions and list each affected test file (L148).
+Before adding a named DB constraint, find exact-list assertions of constraint names and list each test file (L148).
 
 One row per track. A worker writes only its `May write` paths.
 
@@ -208,7 +209,7 @@ One row per track. A worker writes only its `May write` paths.
 - Before you list a component file, check that the component has a caller: `codegraph callers <symbol>` (L103).
 - Before the plan adds a member to an `@erp/shared` union or enum, grep `apps/web` for its narrowings (L115). Solo mode: put each web fix in the contract-lock task. Team mode: `ARC` cannot write the BE- or FE-owned paths of `apps/api` and `apps/web`. `ARC` keeps its own paths there, such as `apps/api/prisma/**` and `apps/api/src/rpc.ts` (`docs/team.md` → Path ownership). List each caller fix in the hand-off with its type error. Make it the first task of the owning track (`fe` or `be`). The lock's Verification is the `packages/shared` gate plus the app type checks, with errors only in the listed callers (flow §6.2 step 4). The first track task's Verification is the type check of its app, green.
 - Before a task makes a field required or not null, grep every caller and literal fixture; list each file (L121).
-- Remove a shared schema that both tracks consume only after both tracks merge, in its own `be` task (L241).
+- Remove a shared schema that both tracks consume only after both tracks merge (L241). Give the removal its own contract-owner task: `ARC` in team mode, the `be` owner in solo mode.
 - Name a new FE feature folder by the BE module path; put `check-parity --strict` in the last `fe` task (L135).
 - Before a plan hooks a side effect onto a write, grep that write repo-wide; list every call site (L167).
 

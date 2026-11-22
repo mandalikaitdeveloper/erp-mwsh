@@ -61,8 +61,8 @@ entry location that is a Warehouse, it reads the active opname of that Warehouse
 and it is not `context.stock_opname_id`, the whole posting fails with 409
 `STOCK_WAREHOUSE_FROZEN`. The message names the Warehouse and the opname number.
 
-The guard is correct because every Warehouse writer takes the Warehouse share lock before it
-posts (verified 2026-11-22: FG and RM adjust, FG reject, QC handover, QC issue, QC incoming,
+Every Warehouse writer takes the Warehouse share lock before it posts, so the guard is correct
+(verified 2026-11-22: FG and RM adjust, FG reject, QC handover, QC issue, QC incoming,
 `incoming-arrival.shared.ts`). "Mulai hitung" holds the stronger lock while it inserts the
 active row, so a writer either commits before the snapshot (and is in it) or sees the active row
 (AB3). Outlet postings of the integration API have no Warehouse location and pass.

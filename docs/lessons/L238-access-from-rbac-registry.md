@@ -21,7 +21,7 @@ coverage row C2 names actors and keys but no RBAC source. So the agent built acc
 
 ## Rule
 
-Before an access question, read docs/modules/rbac/README.md and propose registry keys with levels; never invent a level ladder.
+Before an access question, propose registry keys with their RBAC levels from docs/modules/rbac/README.md.
 
 ## Guard
 

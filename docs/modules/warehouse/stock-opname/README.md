@@ -9,7 +9,7 @@ Plans: [plan](../../../plans/2026-11-22-stock-opname-gudang.md)
 
 ## Purpose
 
-A Warehouse team counts the physical stock of one Warehouse, records the count in ERP, and
+A Warehouse team counts the physical stock of one Warehouse and records the count in ERP. ERP
 posts the difference against the system balance as one auditable stock opname document. This
 replaces the monthly stock count ("SO") that now enters ERP only as a CSV import.
 

@@ -15,7 +15,7 @@ is unique but nullable (`apps/api/prisma/schema.prisma:887`).
 
 ## Rule
 
-Match an imported CSV row by a unique, non-null column; add the record id when the code can be null.
+Match an imported CSV row by a unique, non-null column, such as the record id.
 
 ## Guard
 

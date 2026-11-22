@@ -129,7 +129,7 @@ disabled (DS-O):
 | Cari, Hanya di luar toleransi, Belum dihitung | the toleransi filter shows only after the first "Selesai hitung" | `search`, `outside_only`, `uncounted_only` → same endpoint | `warehouse:opname:read` | AC18 |
 | Counted cell (status "Sedang dihitung") | number input per row: FG whole number, RM two decimals; a changed row shows the mark "Belum disimpan" | – | `warehouse:opname:write`, PJ | AC17 |
 | Simpan hitungan | count of changed rows | `PUT .../:slug/counts` with the changed rows; 422 → the row field | `warehouse:opname:write`, PJ | AC15, AC17 |
-| Unduh template | – | `GET .../:slug/count-template` (CSV: `code`, `name`, `entity_type`, empty `counted_qty`) | `warehouse:opname:write` | AC14, AB8 |
+| Unduh template | – | `GET .../:slug/count-template` (CSV: `code`, `name`, `entity_type`, empty `counted_qty`, `item_id`) | `warehouse:opname:write` | AC14, AB8 |
 | Upload CSV | – | → Upload CSV dialog | `warehouse:opname:write`, PJ | AC15, AC16 |
 | Selesai hitung | blocked while rows are unsaved: "Simpan hitungan dulu." Confirm: "Selesai hitung SO-…? Saldo sistem dan selisih akan tampil." | `POST .../:slug/finish`; 422 → Alert with the uncounted items | `warehouse:opname:write`, PJ | AC18, AC24, AC25 |
 | Posting | confirm: "Posting SO-…? Selisih <n> item masuk ke stok <bulan hitung>." One `idempotency_key` per dialog open, reset after success (FS10) | `POST .../:slug/post` | `warehouse:opname:write`, PJ | AC24, AC29, AC30 |
@@ -181,8 +181,8 @@ not-found page. Adjust and reject stay.
 
 ### Role permission editor (changed)
 
-The four keys show as one group "Stock Opname" with the generic level control of the RBAC
-editor: Lihat = `warehouse:opname:read`, Kelola = `+ warehouse:opname:write`, Penuh =
+The four keys show as one group "Stock Opname". The group uses the generic level control of the
+RBAC editor: Lihat = `warehouse:opname:read`, Kelola = `+ warehouse:opname:write`, Penuh =
 `+ warehouse:opname:approve`, `warehouse:opname:tolerance` (BR26, `docs/modules/rbac/README.md`
 BR1–BR3). The Warehouse panel "Gudang" does not change. A Warehouse key meets the prerequisite
 `warehouse:read` (RBAC BR7, AC36).
@@ -230,7 +230,7 @@ lets the administrator untick one key of a level (AC33).
 |---|---|---|
 | plan create, edit | `warehouse_slug`, `scheduled_on`, `stock_period`, `pj_account_id`, `idempotency_key` (create) | 422 → field, 409 → toast |
 | post, approve (confirm dialogs) | `idempotency_key` | 409 → toast and reload |
-| counts | `items[]`: `item_id`, `counted_qty` | 422 → row field |
+| counts | `items[]`: `item_id`, `entity_type`, `counted_qty` | 422 → row field |
 | return, cancel | `note` / `reason` | 422 → field |
 | tolerance | `opname_tolerance_pct` | 422 → field |
 

@@ -58,6 +58,8 @@ Answer these with evidence (`path:line`) before you ask the user anything:
 5. What is missing: write "not found" for each item you searched for and did not find.
 6. What the development data shows, read only, with `psql` (counts, statuses, volumes). Remove
    the Prisma `schema` query parameter from `DATABASE_URL` first; `psql` refuses it (L237).
+   `psql` is on no allow list: the session that talks to the user runs it and the user approves the
+   prompt. A worker or a denied prompt skips this item and writes "development data: not read".
 
 Tools, in this order:
 
