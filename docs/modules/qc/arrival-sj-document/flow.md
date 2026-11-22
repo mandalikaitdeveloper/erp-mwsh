@@ -52,6 +52,8 @@ Notes:
   stops before any database write. So no arrival exists without its files (BR2).
 - A replay of the same key and the same content returns the first response and stores no file.
 - A replay that loses the race inside the transaction also deletes its stored files.
+- The shipment check before the storage takes no lock. A shipment that changes after it is caught
+  by the check under the shipment lock in the transaction; the stored files are then deleted.
 - A QC cancel before the receive reopens the shipment (receipt flow D1). The cancelled arrival
   keeps its files. The next `Tandai Tiba` of that shipment is a new request with new files (AC16).
 

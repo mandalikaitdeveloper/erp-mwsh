@@ -35,7 +35,13 @@ This module changes only the request encoding and adds the files.
   `GET /api/app/qc/incoming/:slug`.
 - Order of work (security findings SF1, SF2): the permission and PO category checks, and a cheap
   read of the shipment (`arrived_on`, `revision`), run before the files are hashed or stored. A
-  forbidden, stale, or already arrived request stores nothing.
+  forbidden request stores nothing. A request that is stale or already arrived at that read stores
+  nothing.
+- The cheap read takes no lock. The transaction stays the authority: it locks the PO and the
+  shipment and checks `arrived_on` and `revision` again (D12, D14). When the shipment changes
+  between the cheap read and the transaction, the files are in storage for a short time. The
+  transaction then refuses the request, and the command deletes those objects before it answers.
+  No attachment row and no arrival exist for them.
 - The new `QCIncoming` gets `sj_document_required` = `true`. The deferred constraint trigger of
   [data.md](data.md) then holds for it.
 
