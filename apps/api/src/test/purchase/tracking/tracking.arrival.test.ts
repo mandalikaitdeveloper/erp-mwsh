@@ -548,6 +548,50 @@ describe("T27: the arrival route takes multipart (AC17, S06, S22)", () => {
         await expectNothingSaved(po, shipment.id);
     });
 
+    test("422 on a payload part over 16 KiB, before JSON.parse, and the service is not called (RW-SF1)", async () => {
+        const { po, shipment, payload } = await setup();
+        const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
+        putSpy.mockClear();
+        const arriveSpy = spyOn(trackingService, "arriveShipment");
+        arriveSpy.mockClear();
+        const parseSpy = spyOn(JSON, "parse");
+        parseSpy.mockClear();
+        const form = new FormData();
+        // Valid JSON of 1 MiB: only the size cap can refuse it before the schema does.
+        form.append(PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD, JSON.stringify({ ...payload, padding: "x".repeat(1024 * 1024) }));
+        form.append(PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD, pdfFile());
+
+        const response = await postForm(tokens.arriver, po, shipment.slug, form);
+        const parsedHuge = parseSpy.mock.calls.some(([text]) => typeof text === "string" && text.length > 16 * 1024);
+        parseSpy.mockRestore();
+        arriveSpy.mockRestore();
+
+        expect(response.status).toBe(422);
+        const error = await response.json() as { details: Array<{ path: unknown[] }> };
+        expect(error.details.map((detail) => detail.path)).toEqual([[PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD]]);
+        expect(parsedHuge).toBe(false);
+        expect(arriveSpy).not.toHaveBeenCalled();
+        expect(putSpy).not.toHaveBeenCalled();
+        await expectNothingSaved(po, shipment.id);
+    });
+
+    test("a multipart request without a boundary answers 4xx, not 500, and stores nothing (RW-N2)", async () => {
+        const { po, shipment } = await setup();
+        const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
+        putSpy.mockClear();
+
+        const response = await app.request(arrivalPath(po, shipment.slug), {
+            method: "POST",
+            headers: { Authorization: `Bearer ${tokens.arriver}`, "content-type": "multipart/form-data" },
+            body: "--broken\r\nnot a part",
+        });
+
+        expect(response.status).toBeGreaterThanOrEqual(400);
+        expect(response.status).toBeLessThan(500);
+        expect(putSpy).not.toHaveBeenCalled();
+        await expectNothingSaved(po, shipment.id);
+    });
+
     test("201 with Surat Jalan and Packing List parts stores typed attachments; an identical replay answers 200 with one activity log row", async () => {
         const { po, shipment, payload } = await setup();
         const files = (): ArrivalFilesInput => ({ sj_files: [pdfFile("sj.pdf", "a")], packing_list_files: [pdfFile("packing.pdf", "b")] });

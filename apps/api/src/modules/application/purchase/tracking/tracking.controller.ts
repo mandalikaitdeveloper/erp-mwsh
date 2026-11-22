@@ -89,15 +89,24 @@ const KNOWN_ARRIVAL_PARTS: ReadonlySet<string> = new Set([
     PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD,
 ]);
 
+// A valid payload has 7 short fields (under 1 KB); the cap stops a huge text part before JSON.parse builds an object graph (S22).
+const ARRIVAL_PAYLOAD_MAX_CHARS = 16 * 1024;
+
 async function parseArrivalParts(c: TrackingContext): Promise<{ payload: RequestPurchaseTrackingArrivalDTO; files: ArrivalFilesInput }> {
     if (!c.req.header("content-type")?.toLowerCase().startsWith("multipart/form-data")) {
         throw refuse("Permintaan harus multipart/form-data dengan bagian payload dan file Surat Jalan", [PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD]);
     }
-    const parts = await c.req.parseBody({ all: true });
+    // A broken multipart body (for example a missing boundary) makes parseBody throw; that is a client error, not a 500.
+    const parts = await c.req.parseBody({ all: true }).catch(() => {
+        throw refuse("Badan multipart tidak valid", [PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD]);
+    });
     const unknownPart = Object.keys(parts).find((key) => !KNOWN_ARRIVAL_PARTS.has(key));
     if (unknownPart !== undefined) throw refuse("Bagian tidak dikenal", [unknownPart], 422);
     const payloadText = parts[PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD];
     if (typeof payloadText !== "string") throw refuse("Bagian payload wajib berisi teks JSON", [PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD]);
+    if (payloadText.length > ARRIVAL_PAYLOAD_MAX_CHARS) {
+        throw refuse("Bagian payload terlalu besar (maksimal 16 KiB)", [PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD], 422);
+    }
     let raw: unknown;
     try {
         raw = JSON.parse(payloadText);
