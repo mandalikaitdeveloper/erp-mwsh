@@ -10,7 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { buildWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
+import { warehouseScopeOf } from "@erp/shared/rbac/warehouse-access";
 import { usePageTitle } from "@/components/providers/page-title";
 import { useSetAtom } from "jotai";
 import { errorAtom } from "@/shared/store";
@@ -79,8 +79,9 @@ export function TransferDetail({ slug }: TransferDetailProps) {
     setDialog(null);
   };
   const canPrintPackingList = (transfer.status !== "DRAFT" && transfer.status !== "CANCELLED") || (transfer.status === "CANCELLED" && transfer.timeline?.some((event) => event.action === "SUBMIT") === true);
-  const sourceInScope = permissions.has(PERMISSIONS.warehouse.read) || permissions.perms.includes(buildWarehouseReadKey(transfer.source_warehouse.slug));
-  const destinationInScope = permissions.has(PERMISSIONS.warehouse.read) || permissions.perms.includes(buildWarehouseReadKey(transfer.destination_warehouse.slug));
+  const warehouseScope = warehouseScopeOf(permissions.perms, permissions.isSuperAdmin);
+  const sourceInScope = warehouseScope.all || warehouseScope.slugs.includes(transfer.source_warehouse.slug);
+  const destinationInScope = warehouseScope.all || warehouseScope.slugs.includes(transfer.destination_warehouse.slug);
   const canPrintDeliveryNote = transfer.status === "IN_TRANSIT" || transfer.status === "COMPLETED";
   const hasAcceptedReceipt = transfer.receipts?.some((receipt) => receipt.status === "ACCEPTED") === true;
   const hasAcceptedReceiptDifference = hasAcceptedReceipt && transfer.items?.some((item) => item.sent_qty > item.received_qty) === true;

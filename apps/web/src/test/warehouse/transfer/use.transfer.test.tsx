@@ -245,6 +245,15 @@ describe("useActionTransferSubmitCreated", () => {
 });
 
 describe("transfer mutation hook wiring", () => {
+  it("invalidates transfer detail after a scope-forbidden action", async () => {
+    serviceMock.send.mockRejectedValueOnce(new ApiClientError(403, "Di luar cakupan gudang", { code: "STOCK_TRANSFER_SCOPE_FORBIDDEN", message: "Di luar cakupan gudang" }));
+    const { queryClient, wrapper } = makeWrapper();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const hook = renderHook(() => useActionTransferSend("trf-a"), { wrapper });
+    await act(async () => { await expect(hook.result.current.mutateAsync({ expected_version: 4 })).rejects.toThrow("Di luar cakupan gudang"); });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: warehouseTransferKeys.detail("trf-a"), type: "all" });
+  });
+
   it("surfaces send confirmation failures in global error state", async () => {
     serviceMock.send.mockRejectedValueOnce(new ApiClientError(409, "Transfer action rejected"));
     const { store, wrapper } = makeWrapper();

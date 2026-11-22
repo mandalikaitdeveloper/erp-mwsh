@@ -13,7 +13,7 @@ import type {
   RequestStockTransferResolutionDTO,
 } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { useDebouncedUrlInput } from "@/shared/hooks";
-import type { ApiClientError } from "@/lib/api";
+import { apiErrorCode, type ApiClientError } from "@/lib/api";
 import type { QueryStockTransferWarehouseOptionDTO, ResponseStockTransferDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import * as transferService from "./transfer.service";
@@ -123,7 +123,12 @@ function useTransferAction<T extends IdempotentBody>(
         queryClient.invalidateQueries({ queryKey: forecastKeys.all, type: "all" }),
       ]);
     },
-    onError: (error) => { if (!inlineErrors || ![400, 409, 422].includes(error.status)) setError({ message: error.message || "Gagal menyimpan transfer" }); },
+    onError: async (error) => {
+      if (error.status === 403 && apiErrorCode(error) === "STOCK_TRANSFER_SCOPE_FORBIDDEN") {
+        await queryClient.invalidateQueries({ queryKey: warehouseTransferKeys.detail(scope), type: "all" });
+      }
+      if (!inlineErrors || ![400, 409, 422].includes(error.status)) setError({ message: error.message || "Gagal menyimpan transfer" });
+    },
   });
 }
 
