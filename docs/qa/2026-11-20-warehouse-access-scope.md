@@ -3,7 +3,7 @@
 Date: 2026-11-21 · Branch: `feature/warehouse-access-scope` · Plan: [2026-11-20-warehouse-access-scope](../plans/2026-11-20-warehouse-access-scope.md)
 Modules: [warehouse/access-scope](../modules/warehouse/access-scope/README.md), [rbac](../modules/rbac/README.md)
 Head commit: `cd1ae2f56` (code: `c213d6723`, fixes of the QA findings; full live run of every case at `f0e59a7fb`, 2026-11-22) · Team mode: solo · QA holder: Mikael Aditya N
-Result: PASS at `cd1ae2f56` (Q1, Q6–Q9, Q13 closed; Q4 closed earlier); the first live run at `e8290f2ab` was FAIL (Q4) · Sign-off: pending (user)
+Result: PASS at `cd1ae2f56` (Q1, Q6–Q9, Q13 closed; Q4 closed earlier); the first live run at `e8290f2ab` was FAIL (Q4) · Sign-off: Mikael Aditya N, 2026-11-22
 
 ## Environment
 
@@ -213,4 +213,6 @@ QA findings fixes 2026-11-22: CODE r1 `REVISE` (one low doc finding, fixed in `c
 - [x] No high or medium finding is open. (Q4 closed; Q1, Q6–Q9, Q13 closed 2026-11-22; Q2, Q3 accepted; Q10, Q11 follow-up; Q12 fixed.)
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending. Black box sign-off (solo mode): pending (user).
+- [x] The user watched a live walk-through before the sign-off (2026-11-22, `2e8d19415`, Orca browser in a split pane, `flamboyan_qa391`). Eight steps PASS: `qa.sby` list, detail, out-of-scope URL, and 429 text; `qa.all` list with 9 Warehouses; `qa.none` without the menu; `qa.rbac` delegation marks; `qa.admin` "Kelola master" rule. Both Roles opened in the editor stayed unchanged.
+
+QA sign-off: Mikael Aditya N, 2026-11-22. Black box sign-off (solo mode): Mikael Aditya N (user), 2026-11-22.
