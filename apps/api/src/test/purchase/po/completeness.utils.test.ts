@@ -8,7 +8,6 @@ const d = (value: number | string) => new Prisma.Decimal(value);
 
 const complete = (patch: Partial<CompletenessInput> = {}): CompletenessInput => ({
     supplierActive: true,
-    destinationWarehouse: "OK",
     expectedDeliveryDate: new Date("2026-11-30T00:00:00.000Z"),
     exchangeRate: d(1),
     supplierPayable: d(1000),
@@ -51,14 +50,14 @@ describe("findMissingFields temporarily optional keys", () => {
 });
 
 // Hotfix 2026-11-04 (user decision, round 2): line reasons and a missing warehouse are temporarily optional.
-describe("findMissingFields temporarily optional reasons and warehouse", () => {
+describe("findMissingFields temporarily optional reasons", () => {
     test("a WO quantity difference and a price override without reasons are not listed", () => {
         const item = { slug: "poi-a", rmActive: true, orderedQty: d(120), unitPrice: d(150), masterPrice: d(100), overrideReason: null, manualReason: null, woOpenQty: d(100) };
         expect(findMissingFields(complete({ items: [item] }))).toEqual([]);
     });
 
-    test("a missing warehouse is not listed; a warehouse in trash still is", () => {
-        expect(findMissingFields(complete({ destinationWarehouse: "MISSING" }))).toEqual([]);
-        expect(findMissingFields(complete({ destinationWarehouse: "INVALID" }))).toEqual(["destination_warehouse"]);
+    test("the gate has no destination warehouse input (BR7): a complete input lists no destination key", () => {
+        expect(findMissingFields(complete())).not.toContain("destination_warehouse");
+        expect("destinationWarehouse" in complete()).toBe(false);
     });
 });

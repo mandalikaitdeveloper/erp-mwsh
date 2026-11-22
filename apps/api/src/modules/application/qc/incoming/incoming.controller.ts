@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { sendSuccess } from "../../../../lib/api.response.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
+import { ConflictError } from "../../../../lib/errors.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
 import type { ParamQCIncomingDTO, QueryQCIncomingDTO } from "./incoming.schema.js";
@@ -18,13 +19,13 @@ export const detailHandler = async (c: QCContext) => {
     return sendSuccess(c, await incomingService.detail(slug, c.get("user")), 200);
 };
 
-export const createHandler = async (c: QCContext) => {
+// Receipt flow BR12, AB5: an arrival starts from a Tracking shipment ("Tandai Tiba"). This route stays only to refuse
+// a stale browser tab or an old bundle. `incomingService.create` stays for the LEGACY fixtures of the QC suites.
+// The refused attempt is logged, so a stale client shows in the activity log (R002).
+export const createHandler = async (c: QCContext): Promise<never> => {
     const body = getValidated<incomingService.CreateIncomingInput>(c, "json");
-    const { incoming, replayed } = await incomingService.create(body, c.get("user"));
-    // An identical retry returns the first result without a second activity log.
-    if (replayed) return sendSuccess(c, { ...incoming, replayed }, 200);
-    await logActivity(c, "CREATE", `Created QC Incoming ${incoming.incoming_number} (${incoming.slug}) for PO ${incoming.po.slug}, SJ ${incoming.sj_number}`);
-    return sendSuccess(c, { ...incoming, replayed }, 201);
+    await logActivity(c, "CREATE", `Refused QC Incoming create for PO ${body.po_slug}, SJ ${body.sj_number}: arrival starts from Tracking`);
+    throw new ConflictError("Kedatangan dicatat dari pengiriman di Pelacakan PO (Tandai Tiba)", "ARRIVAL_VIA_TRACKING");
 };
 
 export const updateHandler = async (c: QCContext) => {

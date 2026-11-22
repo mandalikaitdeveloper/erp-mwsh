@@ -1,6 +1,7 @@
 import prisma from "../../../config/prisma.js";
 import { enqueueEndSsoSessions } from "../../../queues/sso-session.queue.js";
 import { lockAccountSessions } from "../../../lib/account-session-lock.js";
+import { revokeAccountAccess } from "../../../lib/auth-revocation.js";
 import {
     NotFoundError,
     ForbiddenError,
@@ -216,6 +217,8 @@ export async function changeRole(
     try {
         const result = await prisma.$transaction(async (tx) => {
             await lockAccountSessions(tx, id);
+            // Taken under the account lock, so a login or refresh that read the old Role has an `iat` not later than this (L168).
+            const revokedAtMs = Date.now();
             await takeLock(tx, RBAC_GRANT);
             await assertRoleAssignable(tx, { actorId, targetAccountId: id, roleId: data.role_id, via: "user" });
             const account = await tx.account.update({
@@ -224,10 +227,11 @@ export async function changeRole(
                 include: ACCOUNT_INCLUDE,
             });
             await revokeAllTokens(tx, id);
-            return toUserDTO(account);
+            return { dto: toUserDTO(account), revokedAtMs };
         });
+        await revokeAccountAccess(id, result.revokedAtMs);
         await enqueueEndSsoSessions({ kind: "account", subject: id, revokedAt: new Date() });
-        return result;
+        return result.dto;
     } catch (err) {
         if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
         throw err;
@@ -244,6 +248,8 @@ export async function changeStatus(
     try {
         const result = await prisma.$transaction(async (tx) => {
             await lockAccountSessions(tx, id);
+            // Taken under the account lock (L168).
+            const revokedAtMs = Date.now();
             await recheckManageableLocked(tx, id);
 
             const acc = await tx.account.update({
@@ -254,11 +260,12 @@ export async function changeStatus(
             if (data.status === "SUSPENDED") {
                 await revokeAllTokens(tx, id);
             }
-            return acc;
+            return { acc, revokedAtMs };
         });
         // After the commit; suspend ends every SSO session of the account (BR13).
+        if (data.status === "SUSPENDED") await revokeAccountAccess(id, result.revokedAtMs);
         if (data.status === "SUSPENDED") await enqueueEndSsoSessions({ kind: "account", subject: id, revokedAt: new Date() });
-        return toUserDTO(result);
+        return toUserDTO(result.acc);
     } catch (err) {
         if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
         throw err;
@@ -270,17 +277,22 @@ export async function resetPassword(id: string, newPassword: string, actorId?: s
 
     const hashedPw = await hashPassword(newPassword);
 
+    let revokedAtMs: number;
     try {
-        await prisma.$transaction(async (tx) => {
+        revokedAtMs = await prisma.$transaction(async (tx) => {
             await lockAccountSessions(tx, id);
+            // Taken under the account lock (L168).
+            const takenAtMs = Date.now();
             await recheckManageableLocked(tx, id);
             await tx.account.update({ where: { id }, data: { password: hashedPw } });
             await revokeAllTokens(tx, id);
+            return takenAtMs;
         });
     } catch (err) {
         if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
         throw err;
     }
+    await revokeAccountAccess(id, revokedAtMs);
     await enqueueEndSsoSessions({ kind: "account", subject: id, revokedAt: new Date() });
 
     return { success: true };

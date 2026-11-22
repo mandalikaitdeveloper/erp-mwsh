@@ -29,7 +29,7 @@ describe("QC Incoming to an FG warehouse (Kertas Tester)", () => {
     test("AC2: create keeps the FG destination, stores kind FG, and receive posts RM HOLD in QC", async () => {
         const ctx = await seedKtContext({ ordered: [100] });
         const { incoming } = await incomingService.create(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }] }), SYSTEM_ACTOR);
-        expect(incoming.destination_warehouse.slug).toBe(ctx.destination.slug);
+        expect(incoming.destination_warehouse?.slug).toBe(ctx.destination.slug);
         expect(incoming.destination_kind).toBe("FG");
         expect((await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incoming.slug } })).destination_kind).toBe("FG");
 

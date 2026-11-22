@@ -49,8 +49,6 @@ export const PurchaseOrderFormPaymentTermSchema = PurchaseOrderPaymentTermInputS
 });
 
 export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
-    // Hotfix 2026-11-04 (user decision): the destination warehouse is temporarily optional.
-    destination_warehouse_slug: z.string().trim().optional(),
     po_date: z.string().min(1, "Tanggal PO wajib diisi"),
     expected_delivery_date: z.string().nullable().optional(),
     exchange_rate: optionalNumericText,

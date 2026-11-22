@@ -1,6 +1,7 @@
 import { Prisma, type QCDestinationKind, type QCHandoverStatus } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
-import { BadRequestError, ConflictError } from "../../../../lib/errors.js";
+import { BadRequestError, ValidationError } from "../../../../lib/errors.js";
+import { assertFgDestinationLots, resolvePairedFgs } from "./internal/fg-pair.shared.js";
 import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
 import { lockStockWarehouse, postStockEntries } from "../../../../lib/stock-ledger.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
@@ -16,7 +17,6 @@ import {
     assertWarehouseNotArchived,
     resolveActorName,
     dateOnly,
-    destinationMismatch,
     findQcReplay,
     insufficientBalance,
     isConcurrentUniqueViolation,
@@ -253,8 +253,13 @@ async function assertHandoverCategories(tx: QCClient, lotIds: readonly string[],
     assertLotCategories(actor, lots);
 }
 
-/** QC source (QC_INCOMING, RAW_MATERIAL) and RM destination (STANDARD, RAW_MATERIAL), both under the share lock. */
-async function resolveHandoverWarehouses(tx: QCClient, sourceSlug: string, destinationSlug: string): Promise<{ sourceId: string; destinationId: string }> {
+type HandoverWarehouses = { sourceId: string; destinationId: string; destinationKind: QCDestinationKind };
+
+/**
+ * QC source (QC_INCOMING, RAW_MATERIAL) and the destination QC picked (STANDARD, RM or FG), both under the
+ * share lock. The kind comes from the destination warehouse (BR7); the lots no longer pin it.
+ */
+async function resolveHandoverWarehouses(tx: QCClient, sourceSlug: string, destinationSlug: string): Promise<HandoverWarehouses> {
     const rows = await tx.warehouse.findMany({ where: { slug: { in: [sourceSlug, destinationSlug] } }, select: { id: true, slug: true } });
     const source = rows.find((row) => row.slug === sourceSlug);
     const destination = rows.find((row) => row.slug === destinationSlug);
@@ -269,34 +274,33 @@ async function resolveHandoverWarehouses(tx: QCClient, sourceSlug: string, desti
     if (!sourceRow || sourceRow.deleted_at !== null || sourceRow.stock_role !== "QC_INCOMING" || !sourceRow.type.includes("RAW_MATERIAL")) {
         throw new BadRequestError("Gudang asal wajib gudang QC_INCOMING bertipe RAW_MATERIAL", "WAREHOUSE_STOCK_ROLE_INVALID");
     }
-    // README handover-to-fg BR4: an RM warehouse, or an FG-only warehouse for Kertas Tester lots.
-    if (!destinationRow || warehouseDestinationKind(destinationRow) === null) {
-        throw destinationMismatch("Gudang tujuan wajib gudang STANDARD bertipe RAW_MATERIAL atau FG");
+    // BR7: an RM warehouse, or an FG-only warehouse (BR8 checks the lots in assertDestinationAcceptsLots).
+    const destinationKind = destinationRow ? warehouseDestinationKind(destinationRow) : null;
+    if (destinationKind === null) {
+        throw new ValidationError(
+            "Gudang tujuan wajib gudang STANDARD bertipe RAW_MATERIAL atau FG",
+            [{ path: ["destination_warehouse_slug"], message: "Gudang tujuan tidak diizinkan" }],
+            422,
+            "HANDOVER_DESTINATION_INVALID",
+        );
     }
-    return { sourceId: source.id, destinationId: destination.id };
+    return { sourceId: source.id, destinationId: destination.id, destinationKind };
 }
 
 type PlannedItem = { lot: LockedLot; qty: Prisma.Decimal };
 
-/** README BR4: every lot of one handover shares one destination, so one kind; a mix is refused. */
-function handoverKind(planned: readonly PlannedItem[]): QCDestinationKind {
-    const kinds = new Set(planned.map(({ lot }) => lot.incoming.destination_kind));
-    if (kinds.size !== 1) throw destinationMismatch("Satu penyerahan hanya memuat lot dengan jenis tujuan yang sama");
-    return [...kinds][0]!;
-}
-
-/** README BR7: the paired, not deleted FG of each RM, in one query; a missing pair answers 409. */
-async function resolvePairedFgs(tx: QCClient, rmIds: readonly string[]): Promise<Map<string, string>> {
-    const unique = [...new Set(rmIds)];
-    const rms = await tx.rawMaterial.findMany({
-        where: { id: { in: unique } },
-        select: { id: true, paired_fg_id: true, paired_fg: { select: { deleted_at: true } } },
-    });
-    const byRm = new Map(rms.flatMap((rm) => rm.paired_fg_id && rm.paired_fg?.deleted_at === null ? [[rm.id, rm.paired_fg_id] as const] : []));
-    if (byRm.size !== unique.length) {
-        throw new ConflictError("RM Kertas Tester tidak lagi punya FG pasangan yang aktif; perbaiki pasangannya dulu", "HANDOVER_FG_PAIR_INVALID");
-    }
-    return byRm;
+/** BR8: an FG destination accepts only lots of a Kertas Tester RM with an active paired FG. */
+async function assertDestinationAcceptsLots(
+    tx: QCClient,
+    kind: QCDestinationKind,
+    lotsBySlug: ReadonlyMap<string, LockedLot>,
+    items: readonly HandoverItemInput[],
+): Promise<void> {
+    if (kind !== "FG") return;
+    await assertFgDestinationLots(tx, items.flatMap((item) => {
+        const lot = lotsBySlug.get(item.lot_slug);
+        return lot ? [lot.rm_id] : [];
+    }));
 }
 
 /**
@@ -306,7 +310,7 @@ async function resolvePairedFgs(tx: QCClient, rmIds: readonly string[]): Promise
 function planItems(
     items: readonly HandoverItemInput[],
     lotsBySlug: Map<string, LockedLot>,
-    warehouses: { sourceId: string; destinationId: string },
+    warehouses: HandoverWarehouses,
     ownAllocation: Map<string, Prisma.Decimal>,
     checkVersion: (lot: LockedLot, item: HandoverItemInput) => boolean,
 ): PlannedItem[] {
@@ -315,10 +319,9 @@ function planItems(
         if (!lot) throw qcNotFound("Lot tidak ditemukan");
         if (lot.receive_corrections.length > 0) throw stateInvalid(`Lot ${lot.lot_code} sudah dikoreksi penerimaannya`);
         if (lot.qc_warehouse_id !== warehouses.sourceId) throw stateInvalid(`Lot ${lot.lot_code} tidak berada di gudang QC asal`);
-        if (lot.destination_warehouse_id !== warehouses.destinationId) throw destinationMismatch(`Tujuan lot ${lot.lot_code} tidak sesuai gudang tujuan PO`);
         if (checkVersion(lot, item) && lot.version !== item.expected_lot_version) throw staleVersion();
         const qty = new Prisma.Decimal(item.qty);
-        assertFgWholeQuantities(lot.incoming.destination_kind, [qty]);
+        assertFgWholeQuantities(warehouses.destinationKind, [qty]);
         const free = lot.good_qty.minus(lot.allocated_good_qty).plus(ownAllocation.get(lot.id) ?? 0);
         if (qty.gt(free)) throw insufficientBalance(`GOOD bebas lot ${lot.lot_code} tidak mencukupi`);
         return { lot, qty };
@@ -400,7 +403,9 @@ export const create = async (data: CreateHandoverInput, actor: QCActor): Promise
         if (concurrent?.handover_id) return null;
         const [handoverNumber] = await nextQcNumbers(tx, "QCH");
         const warehouses = await resolveHandoverWarehouses(tx, data.source_warehouse_slug, data.destination_warehouse_slug);
-        const planned = planItems(data.items, new Map(lots.map((lot) => [lot.slug, lot])), warehouses, new Map(), () => true);
+        const lotsBySlug = new Map(lots.map((lot) => [lot.slug, lot]));
+        await assertDestinationAcceptsLots(tx, warehouses.destinationKind, lotsBySlug, data.items);
+        const planned = planItems(data.items, lotsBySlug, warehouses, new Map(), () => true);
 
         const handover = await tx.qCHandover.create({
             data: {
@@ -408,8 +413,8 @@ export const create = async (data: CreateHandoverInput, actor: QCActor): Promise
                 handover_number: handoverNumber!,
                 source_warehouse_id: warehouses.sourceId,
                 destination_warehouse_id: warehouses.destinationId,
-                // README BR4: the kind of the lots' incoming, stored once; receive and reverse use it.
-                destination_kind: handoverKind(planned),
+                // README BR4: the kind of the destination warehouse, stored once; receive and reverse use it.
+                destination_kind: warehouses.destinationKind,
                 occurred_on: documentDate.date,
                 notes: data.notes?.trim() || null,
                 created_by: actor.email,
@@ -477,7 +482,9 @@ export const revise = async (slug: string, data: ReviseHandoverInput, actor: QCA
             );
             const items: HandoverItemInput[] = data.items
                 ?? current.map((item) => ({ lot_slug: item.lot.slug, expected_lot_version: 0, qty: item.qty.toNumber() }));
-            const planned = planItems(items, new Map([...lots.values()].map((lot) => [lot.slug, lot])), warehouses, ownAllocation, () => data.items !== undefined);
+            const lotsBySlug = new Map([...lots.values()].map((lot) => [lot.slug, lot]));
+            await assertDestinationAcceptsLots(tx, warehouses.destinationKind, lotsBySlug, items);
+            const planned = planItems(items, lotsBySlug, warehouses, ownAllocation, () => data.items !== undefined);
 
             // Net allocation change per lot: release the own allocation, then reserve the new plan.
             const changes = new Map<string, Prisma.Decimal>();
@@ -492,7 +499,7 @@ export const revise = async (slug: string, data: ReviseHandoverInput, actor: QCA
                     version: { increment: 1 },
                     source_warehouse_id: warehouses.sourceId,
                     destination_warehouse_id: warehouses.destinationId,
-                    destination_kind: handoverKind(planned),
+                    destination_kind: warehouses.destinationKind,
                     ...(documentDate && { occurred_on: documentDate.date }),
                     ...(data.notes !== undefined && { notes: data.notes.trim() || null }),
                 },

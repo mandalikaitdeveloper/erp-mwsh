@@ -1,0 +1,164 @@
+import { useEffect, useState } from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
+import { useSetAtom } from "jotai";
+import { CircleAlert, PackageCheck, RefreshCw } from "lucide-react";
+import type { ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DatePickerForm } from "@/components/ui/form/date-picker";
+import { InputForm } from "@/components/ui/form/input";
+import { Form } from "@/components/ui/form/main";
+import { SelectForm } from "@/components/ui/form/select";
+import { TextareaForm } from "@/components/ui/form/text.area";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { useQCWarehouseOptions } from "@/features/qc/incoming/use.incoming";
+import { todayInJakarta } from "@/features/qc/qc-form";
+import { ApiClientError } from "@/lib/api";
+import { formatQuantity } from "@/lib/utils";
+import { PERMISSIONS } from "@/shared/permissions";
+import { setNotificationAtom } from "@/shared/store";
+import { applyTrackingApiError } from "../tracking-form-errors";
+import {
+    arrivalFieldForApiPath,
+    arrivalFormDefaults,
+    arrivalFormSchema,
+    arrivalFormToRequest,
+    type ArrivalFormValues,
+} from "../tracking-arrival-form.schema";
+import { useFormTrackingArrival, useRefreshTracking } from "../use.tracking";
+
+const WAREHOUSE_OPTIONS_ERROR = "Pilihan gudang QC gagal dimuat.";
+
+export type TrackingArrivalDialogProps = {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    poSlug: string;
+    /** The shipment as the row showed it when the dialog opened. Its revision is the base of the save. */
+    shipment: ResponsePurchaseTrackingShipmentDTO;
+};
+
+/** Tandai Tiba: one arrival per shipment. It creates the QC incoming of the shipment (ui.md → Tandai Tiba dialog). */
+export function TrackingArrivalDialog({ open, onOpenChange, poSlug, shipment }: TrackingArrivalDialogProps) {
+    const arrive = useFormTrackingArrival(open);
+    const refresh = useRefreshTracking();
+    const notify = useSetAtom(setNotificationAtom);
+    const { has } = usePermissions();
+    const warehouses = useQCWarehouseOptions({ enabled: open, canReadWarehouse: has(PERMISSIONS.warehouse.read) });
+    const [conflict, setConflict] = useState<string | null>(null);
+    const [reloading, setReloading] = useState(false);
+    const locked = arrive.isPending;
+    const label = shipment.reference ?? shipment.transport_method;
+
+    const form = useForm<ArrivalFormValues>({
+        resolver: zodResolver(arrivalFormSchema),
+        defaultValues: arrivalFormDefaults(shipment, todayInJakarta()),
+    });
+
+    // The form starts fresh each time the dialog opens (allowed effect, FT05).
+    useEffect(() => {
+        if (!open) return;
+        form.reset(arrivalFormDefaults(shipment, todayInJakarta()));
+        setConflict(null);
+    }, [open, shipment, form]);
+
+    const submit = form.handleSubmit(async (values) => {
+        setConflict(null);
+        try {
+            const result = await arrive.mutateAsync({ poSlug, shipmentSlug: shipment.slug, body: arrivalFormToRequest(values, shipment.revision) });
+            notify({ title: "Pelacakan PO", message: `${label} ditandai tiba. Dokumen QC ${result.qc_incoming.code} dibuat.` });
+            onOpenChange(false);
+        } catch (error) {
+            if (!(error instanceof ApiClientError)) {
+                form.setError("root", { message: "Pengiriman gagal ditandai tiba. Coba lagi." });
+                return;
+            }
+            if (error.status === 409) setConflict(error.message);
+            else applyTrackingApiError(error, form.setError, arrivalFieldForApiPath);
+        }
+    });
+
+    // Reload the shipment data, then close: the row shows the new state and the next open reads the new revision.
+    const reload = async () => {
+        setReloading(true);
+        try {
+            await refresh();
+            onOpenChange(false);
+        } catch {
+            setConflict("Data gagal dimuat ulang. Coba lagi.");
+        } finally {
+            setReloading(false);
+        }
+    };
+
+    const requestOpenChange = (next: boolean) => {
+        // A save in flight cannot be dismissed: its result would close the form under the user.
+        if (!next && locked) return;
+        onOpenChange(next);
+    };
+
+    return (
+        <Dialog open={open} onOpenChange={requestOpenChange}>
+            <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+                <DialogHeader className="flex flex-row items-center gap-3">
+                    <div className="rounded-md bg-primary/10 p-2.5"><PackageCheck className="size-5 text-primary" aria-hidden /></div>
+                    <div>
+                        <DialogTitle className="text-base font-bold text-foreground">Tandai Tiba — {label}</DialogTitle>
+                        <DialogDescription className="text-[11px] text-muted-foreground">Menandai tiba membuat dokumen QC dari pengiriman ini.</DialogDescription>
+                    </div>
+                </DialogHeader>
+
+                {conflict !== null && (
+                    <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-3 text-destructive">
+                        <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
+                        <div className="flex flex-col items-start gap-2">
+                            <p className="text-sm font-bold">{conflict}</p>
+                            <Button type="button" variant="outline" size="sm" disabled={reloading} onClick={() => void reload()}>Muat ulang</Button>
+                        </div>
+                    </div>
+                )}
+
+                <Form methods={form} onSubmit={submit} noValidate className="space-y-4">
+                    <fieldset disabled={locked} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+                        <DatePickerForm control={form.control} name="arrived_on" label="Tanggal Tiba" required error={form.formState.errors.arrived_on} />
+                        <SelectForm
+                            control={form.control}
+                            name="qc_warehouse_slug"
+                            label="Gudang QC"
+                            required
+                            options={warehouses.options}
+                            placeholder="Pilih gudang QC"
+                            isLoading={warehouses.isLoading}
+                            error={warehouses.isError ? { message: WAREHOUSE_OPTIONS_ERROR } : form.formState.errors.qc_warehouse_slug}
+                            description={warehouses.emptyMessage ?? undefined}
+                        />
+                        {warehouses.isError && (
+                            <Button type="button" variant="outline" size="sm" className="-mt-2 self-start" onClick={warehouses.retry}>
+                                <RefreshCw className="size-4" aria-hidden />Coba lagi
+                            </Button>
+                        )}
+                        <InputForm control={form.control} name="sj_number" label="Nomor SJ" required maxLength={100} error={form.formState.errors.sj_number} />
+                        <DatePickerForm control={form.control} name="sj_date" label="Tanggal SJ" required error={form.formState.errors.sj_date} />
+                        <TextareaForm control={form.control} name="notes" label="Catatan" maxLength={2000} error={form.formState.errors.notes} />
+                    </fieldset>
+
+                    <ul aria-label="Item pengiriman" className="flex flex-col gap-1 rounded-md border border-border bg-muted/40 p-3 text-xs">
+                        {shipment.items.map((item) => (
+                            <li key={item.po_item_slug}>
+                                {item.rm_name} · {formatQuantity(item.quantity)}{item.unit ? ` ${item.unit}` : ""}
+                                {item.arrival_room_qty !== undefined && ` · Dapat tiba ${formatQuantity(item.arrival_room_qty)}${item.unit ? ` ${item.unit}` : ""}`}
+                            </li>
+                        ))}
+                    </ul>
+
+                    {form.formState.errors.root && <p role="alert" className="text-sm text-destructive">{form.formState.errors.root.message}</p>}
+
+                    <div className="flex items-center justify-end gap-2">
+                        <Button type="button" variant="outline" disabled={locked} onClick={() => requestOpenChange(false)}>Batal</Button>
+                        <Button type="submit" variant="success" disabled={locked || reloading}>{locked ? "Menyimpan..." : "Tandai Tiba"}</Button>
+                    </div>
+                </Form>
+            </DialogContent>
+        </Dialog>
+    );
+}

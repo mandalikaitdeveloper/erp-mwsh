@@ -23,7 +23,7 @@ export const previousWizardStep = (step: PurchaseOrderWizardStep): PurchaseOrder
 
 /** Form fields that the "Lanjut" check covers per step. The summary step owns none. */
 export const WIZARD_STEP_FIELDS = {
-    supplier: ["supplier_slug", "currency", "po_date", "expected_delivery_date", "destination_warehouse_slug", "exchange_rate", "exchange_rate_date"],
+    supplier: ["supplier_slug", "currency", "po_date", "expected_delivery_date", "exchange_rate", "exchange_rate_date"],
     material: ["items"],
     charges: ["charges", "payment_terms", "notes"],
 } as const;
@@ -38,7 +38,7 @@ export function wizardStepForPath(path: string): PurchaseOrderWizardStep {
     return "supplier";
 }
 
-const HEADER_KEYS = new Set(["supplier", "destination_warehouse", "expected_delivery_date", "exchange_rate"]);
+const HEADER_KEYS = new Set(["supplier", "expected_delivery_date", "exchange_rate"]);
 const CHARGE_KEYS = new Set(["payment_terms", "charges", "vat"]);
 
 /** The step that owns a server completeness key (AC27). A key the web does not know opens the summary, which lists all issues. */
@@ -56,7 +56,6 @@ export function wizardStepForIncompleteKey(key: string): PurchaseOrderWizardStep
 export function serverGapsStillOpen(keys: readonly string[], values: FormValues): string[] {
     const answered: Record<string, boolean> = {
         supplier: Boolean(values.supplier_slug),
-        destination_warehouse: Boolean(values.destination_warehouse_slug),
         expected_delivery_date: Boolean(values.expected_delivery_date),
         items: (values.items ?? []).length > 0 && (values.items ?? []).every((line) => line.rm_slug !== ""),
         exchange_rate: (values.currency ?? "IDR") === "IDR" || Boolean(values.exchange_rate),

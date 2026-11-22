@@ -1,0 +1,254 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import app from "../../../app.js";
+import prisma from "../../../config/prisma.js";
+import { logger } from "../../../lib/logger.js";
+import { encryptAccess } from "../../../lib/paseto.js";
+import { TEST_STAFF_ID } from "../../setup.js";
+import { cleanupTracking, day, seedShipment, seedTrackingPo, type TrackingPoFixture } from "./tracking.fixture.js";
+
+// bun test --serial src/test/purchase/tracking/tracking.routes.limits.test.ts
+// Request-boundary evidence of the tracking writes: byte bound before JSON parsing, guard order before validation,
+// request-log omission, and the per-route guard structure (code review R1: routing 1–3, tests L1).
+const BASE = "/api/app/purchase/tracking";
+const P = PERMISSIONS.purchase;
+const CATEGORY_READ = [P.importRead, P.localRead, P.fragranceRead];
+const MAX_BODY_BYTES = 256 * 1024;
+
+const tokens = { writer: "", reader: "", writeNoRead: "" };
+const token = (perms: string[]) => encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms, is_system: false, email: "staff@test.local" });
+
+beforeAll(async () => {
+    tokens.writer = await token([P.trackingRead, P.trackingWrite, ...CATEGORY_READ]);
+    tokens.reader = await token([P.trackingRead, ...CATEGORY_READ]);
+    // Category read and the write key, but no tracking read key.
+    tokens.writeNoRead = await token([P.trackingWrite, ...CATEGORY_READ]);
+});
+
+beforeEach(cleanupTracking);
+afterEach(cleanupTracking);
+
+const headers = (t: string) => ({ Authorization: `Bearer ${t}`, "content-type": "application/json" });
+const key = (): string => crypto.randomUUID();
+const bytes = (value: unknown): number => Buffer.byteLength(JSON.stringify(value));
+
+type Write = { method: string; path: (po: TrackingPoFixture, shipmentSlug: string) => string; body: (po: TrackingPoFixture, filler: string) => Record<string, unknown> };
+const WRITES: Write[] = [
+    {
+        method: "PUT",
+        path: (po) => `/${po.po_slug}/items/${po.po_item_slugs[0]}/production`,
+        body: (_po, filler) => ({ idempotency_key: key(), expected_revision: 0, stage: "WAITING", blocker_note: filler.slice(0, 500) }),
+    },
+    {
+        method: "POST",
+        path: (po) => `/${po.po_slug}/shipments`,
+        body: (po, filler) => ({ idempotency_key: key(), transport_method: "SEA", reference: filler.slice(0, 100), items: [{ po_item_slug: po.po_item_slugs[0], quantity: 1 }] }),
+    },
+    {
+        method: "PATCH",
+        path: (po, shipmentSlug) => `/${po.po_slug}/shipments/${shipmentSlug}`,
+        body: (_po, filler) => ({ idempotency_key: key(), expected_revision: 1, reference: filler.slice(0, 100) }),
+    },
+];
+
+describe("byte bound before JSON parsing", () => {
+    test("the largest valid body (100 allocations of escaped control-character slugs) fits the limit and reaches the service", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        // 255 control characters per slug: each is escaped to six bytes in JSON, the worst case of a valid string.
+        const worstSlug = "\u0001".repeat(255);
+        const body = {
+            idempotency_key: key(),
+            transport_method: "\u0001".repeat(30),
+            reference: "\u0001".repeat(100),
+            reason: "\u0001".repeat(500),
+            items: Array.from({ length: 100 }, (_, index) => ({ po_item_slug: `${index}`.padStart(3, "0") + worstSlug.slice(3), quantity: 1_000_000_000 })),
+        };
+
+        expect(bytes(body)).toBeGreaterThan(100 * 1024);
+        expect(bytes(body)).toBeLessThan(MAX_BODY_BYTES);
+        const response = await app.request(`${BASE}/${po.po_slug}/shipments`, { method: "POST", headers: headers(tokens.writer), body: JSON.stringify(body) });
+
+        // Past the byte limit and the shared schema: the unknown items are a service 404, not a 413 or 422.
+        expect(response.status).toBe(404);
+    });
+
+    test("an oversized body is refused with 413 on all three writes, with and without a declared length", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const shipment = await seedShipment(po, { items: [{ index: 0, qty: 1 }] });
+        const huge = JSON.stringify({ filler: "x".repeat(MAX_BODY_BYTES + 1024) });
+
+        const hugeBytes = Buffer.byteLength(huge);
+        expect(hugeBytes).toBeGreaterThan(MAX_BODY_BYTES);
+
+        for (const write of WRITES) {
+            const url = `http://localhost${BASE}${write.path(po, shipment.slug)}`;
+            // One request carries the declared byte count: the header is present and equals the body size.
+            const declaredRequest = new Request(url, { method: write.method, headers: { ...headers(tokens.writer), "content-length": String(hugeBytes) }, body: huge });
+            // The other is streamed and declares nothing: the header is absent, so only the byte counter can stop it.
+            const stream = new ReadableStream<Uint8Array>({
+                start(controller) {
+                    const data = new TextEncoder().encode(huge);
+                    for (let offset = 0; offset < data.length; offset += 16 * 1024) controller.enqueue(data.slice(offset, offset + 16 * 1024));
+                    controller.close();
+                },
+            });
+            const streamedRequest = new Request(url, { method: write.method, headers: headers(tokens.writer), body: stream, duplex: "half" } as RequestInit);
+            expect([write.method, "declared header", Number(declaredRequest.headers.get("content-length"))]).toEqual([write.method, "declared header", hugeBytes]);
+            expect([write.method, "streamed header", streamedRequest.headers.get("content-length")]).toEqual([write.method, "streamed header", null]);
+
+            const declared = await app.request(declaredRequest);
+            const chunked = await app.request(streamedRequest);
+
+            expect([write.method, "declared", declared.status]).toEqual([write.method, "declared", 413]);
+            expect([write.method, "chunked", chunked.status]).toEqual([write.method, "chunked", 413]);
+        }
+        expect(await prisma.purchaseTrackingChange.count({ where: { po_id: po.po_id } })).toBe(0);
+    });
+
+    test("the limit applies after both permission checks: an oversized body from a reader or a stranger is 403 or 401", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const shipment = await seedShipment(po, { items: [{ index: 0, qty: 1 }] });
+        const huge = JSON.stringify({ filler: "x".repeat(MAX_BODY_BYTES + 1024) });
+
+        for (const write of WRITES) {
+            const path = `${BASE}${write.path(po, shipment.slug)}`;
+            expect((await app.request(path, { method: write.method, headers: headers(tokens.reader), body: huge })).status).toBe(403);
+            expect((await app.request(path, { method: write.method, headers: { "content-type": "application/json" }, body: huge })).status).toBe(401);
+        }
+    });
+});
+
+describe("guards run before validation (L1)", () => {
+    test("an invalid body gets 403 from a reader and from a writer without the read key, never 422", async () => {
+        const po = await seedTrackingPo({ quantities: [100] });
+        const shipment = await seedShipment(po, { items: [{ index: 0, qty: 1 }] });
+
+        for (const write of WRITES) {
+            for (const t of [tokens.reader, tokens.writeNoRead]) {
+                const response = await app.request(`${BASE}${write.path(po, shipment.slug)}`, { method: write.method, headers: headers(t), body: JSON.stringify({ unknown_field: true }) });
+                expect([write.method, response.status]).toEqual([write.method, 403]);
+            }
+            const writer = await app.request(`${BASE}${write.path(po, shipment.slug)}`, { method: write.method, headers: headers(tokens.writer), body: JSON.stringify({ unknown_field: true }) });
+            expect([write.method, writer.status]).toEqual([write.method, 422]);
+        }
+    });
+});
+
+describe("request log omits tracking mutation bodies (S03)", () => {
+    const warn = spyOn(logger, "warn");
+    const http = spyOn(logger, "http");
+    afterEach(() => {
+        warn.mockClear();
+        http.mockClear();
+    });
+    const logged = () => JSON.stringify([...warn.mock.calls, ...http.mock.calls]);
+
+    test("accepted, refused and unauthenticated writes leave their notes, references and reasons out of the log", async () => {
+        const po = await seedTrackingPo({ quantities: [100], status: "RECEIVED" });
+        const active = await seedTrackingPo({ quantities: [100] });
+        const shipment = await seedShipment(po, { items: [{ index: 0, qty: 1 }] });
+        const secret = "RAHASIA-LOG-9X";
+        const accepted = await app.request(`${BASE}/${active.po_slug}/shipments`, {
+            method: "POST", headers: headers(tokens.writer),
+            body: JSON.stringify({ idempotency_key: key(), transport_method: "SEA", reference: secret, items: [{ po_item_slug: active.po_item_slugs[0], quantity: 1 }] }),
+        });
+        // Refused by validation (422), refused by the lifecycle (409 with a reason) and unauthenticated (401). Each
+        // request declares its Content-Length, the condition under which the shared logger would re-read a small
+        // refused body, so the omission (not a missing header) is what keeps the secret out of the log.
+        const declared = (head: Record<string, string>, payload: unknown) => {
+            const text = JSON.stringify(payload);
+            return { headers: { ...head, "content-length": String(Buffer.byteLength(text)) }, body: text };
+        };
+        const invalid = await app.request(`${BASE}/${po.po_slug}/shipments`, { method: "POST", ...declared(headers(tokens.writer), { reference: secret }) });
+        const lifecycle = await app.request(`${BASE}/${po.po_slug}/items/${po.po_item_slugs[0]}/production`, {
+            method: "PUT", ...declared(headers(tokens.writer), { idempotency_key: key(), expected_revision: 0, stage: "WAITING", blocker_note: secret, reason: secret }),
+        });
+        const anonymous = await app.request(`${BASE}/${po.po_slug}/shipments/${shipment.slug}`, {
+            method: "PATCH", ...declared({ "content-type": "application/json" }, { reference: secret }),
+        });
+
+        expect([accepted.status, invalid.status, lifecycle.status, anonymous.status]).toEqual([201, 422, 409, 401]);
+        expect(logged()).not.toContain(secret);
+        // The request metadata stays for EACH rejection (method, path and status all match one logged entry), and each
+        // of those entries omits the body.
+        const entries = ([...warn.mock.calls] as unknown[][]).map((call) => call[1] as Record<string, unknown>);
+        const expected = [
+            { method: "POST", path: `${BASE}/${po.po_slug}/shipments`, status: 422 },
+            { method: "PUT", path: `${BASE}/${po.po_slug}/items/${po.po_item_slugs[0]}/production`, status: 409 },
+            { method: "PATCH", path: `${BASE}/${po.po_slug}/shipments/${shipment.slug}`, status: 401 },
+        ];
+        for (const want of expected) {
+            const found = entries.filter((meta) => meta.method === want.method && meta.path === want.path && meta.status === want.status);
+            expect([want.method, want.path, want.status, found.length]).toEqual([want.method, want.path, want.status, 1]);
+            expect(found[0]).toMatchObject(want);
+            expect(found[0]).not.toHaveProperty("body");
+        }
+    });
+
+    test("other Purchase routes keep their default request logging", async () => {
+        const body = JSON.stringify({ visible_marker: "terlihat" });
+        await app.request("/api/app/purchase/po", {
+            method: "POST", headers: { ...headers(tokens.writer), "content-length": String(Buffer.byteLength(body)) }, body,
+        });
+
+        expect(logged()).toContain("terlihat");
+    });
+});
+
+describe("mounted route inventory (BR24, AC35 backend boundary)", () => {
+    test("the application exposes exactly the nine documented tracking routes and no export or report route on any method", () => {
+        // Hono lists one entry per handler of a route (guards, validators, handler); the set is the distinct routes.
+        const entries = app.routes
+            .filter((route) => route.path.startsWith("/api/app/purchase/tracking"))
+            .map((route) => `${route.method} ${route.path.replace("/api/app/purchase/tracking", "") || "/"}`);
+        // Only the expected middleware entries are excluded: none are registered under the tracking path itself (the
+        // authentication guards sit on the parent mount), so every `ALL` entry under it would be a surprise and fails.
+        const EXPECTED_MIDDLEWARE: string[] = [];
+        expect(entries.filter((entry) => entry.startsWith("ALL "))).toEqual(EXPECTED_MIDDLEWARE);
+        const tracking = [...new Set(entries.filter((entry) => !EXPECTED_MIDDLEWARE.includes(entry)))].sort();
+
+        expect(tracking).toEqual([
+            "GET /",
+            "GET /:poSlug",
+            "GET /:poSlug/changes",
+            "GET /:poSlug/shipments",
+            "GET /:poSlug/shipments/:shipmentSlug",
+            "PATCH /:poSlug/shipments/:shipmentSlug",
+            "POST /:poSlug/shipments",
+            "POST /:poSlug/shipments/:shipmentSlug/arrival",
+            "PUT /:poSlug/items/:poItemSlug/production",
+        ]);
+        // The menu and the absence of an export action are frontend behavior and stay with the FE track.
+    });
+
+    test("a POST, PUT or DELETE to an export or report path is not found on any tracking path", async () => {
+        for (const method of ["POST", "PUT", "DELETE"]) {
+            for (const path of ["/export", "/report", "/csv"]) {
+                const response = await app.request(`${BASE}${path}`, { method, headers: headers(tokens.writer), body: method === "DELETE" ? undefined : "{}" });
+                expect([method, path, [404, 405].includes(response.status)]).toEqual([method, path, true]);
+            }
+        }
+    });
+});
+
+describe("route registration structure (BSEC001)", () => {
+    test("each of the nine registrations names its own guards; writes order read, write, limit, then validation", async () => {
+        const source = await Bun.file(new URL("../../../modules/application/purchase/tracking/tracking.route.ts", import.meta.url)).text();
+        const chain = source.slice(source.indexOf("new Hono<"));
+        const registrations = chain.split(/\n\s*\.(?=(?:get|put|post|patch)\()/).slice(1);
+
+        expect(registrations).toHaveLength(9);
+        for (const registration of registrations) {
+            const method = registration.slice(0, registration.indexOf("("));
+            expect(registration).toContain("requirePerm(PERMISSIONS.purchase.trackingRead)");
+            if (method === "get") continue;
+            const at = (needle: string) => registration.indexOf(needle);
+            expect(at("requirePerm(PERMISSIONS.purchase.trackingRead)")).toBeLessThan(at("requirePerm(PERMISSIONS.purchase.trackingWrite)"));
+            expect(at("requirePerm(PERMISSIONS.purchase.trackingWrite)")).toBeLessThan(at("limitBody()"));
+            expect(at("limitBody()")).toBeLessThan(at('validate("json"'));
+        }
+        expect(registrations.filter((registration) => registration.startsWith("get"))).toHaveLength(5);
+        // The day helper keeps the import used by the shared fixtures of this folder.
+        expect(day("2026-01-01").toISOString()).toStartWith("2026-01-01");
+    });
+});

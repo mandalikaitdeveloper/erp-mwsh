@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import { createDraft } from "../../../modules/application/purchase/po/po.service.js";
-import { softDelete as softDeleteFinishGood } from "../../../modules/application/inventory/fg/fg.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { approvePurchaseOrderData as approvePurchaseOrder, completeDraftForGate, submitPurchaseOrderData as submitPurchaseOrder } from "./po-gate.fixture.js";
 import { givePairUnit } from "../../fixtures/pair-unit.js";
@@ -194,76 +193,41 @@ describe("AC38: the closed month at submit and approve", () => {
     });
 });
 
-describe("AC42: approve checks the FG destination", () => {
-    test("a pending PO to an FG warehouse whose RM lost its FG pair stays pending with 422 PO_FG_DESTINATION_ITEM", async () => {
+// BR7, BR8: the PO has no destination, so the FG destination check moved to the QC handover.
+describe("AC42 (BR7): approve no longer checks an FG destination", () => {
+    test("a pending PO whose RM lost its FG pair is approved", async () => {
         const slug = await gateReadyDraft(100, "fg");
         await prisma.purchaseOrderItem.updateMany({ where: { po: { slug } }, data: { manual_reason: "FG" } });
         const submitted = await submit(slug, 1);
         await prisma.rawMaterial.update({ where: { id: RM_ID }, data: { paired_fg_id: null } });
 
-        await expect(approve(slug, submitted.version)).rejects.toMatchObject({ statusCode: 422, code: "PO_FG_DESTINATION_ITEM" });
+        const approved = await approve(slug, submitted.version);
 
-        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug }, include: { approvals: true } });
-        expect(po.status).toBe("PENDING_APPROVAL");
-        expect(po.po_number).toBeNull();
-        expect(po.approvals.map((row) => row.decision)).toEqual(["PENDING"]);
+        expect(approved.status).toBe("ORDERED");
+        expect(approved.destination_warehouse).toBeNull();
     });
 });
 
-describe("AC44: FG soft delete against submit and approve of a PO to an FG warehouse", () => {
+describe("AC44 (BR7): FG soft delete against submit and approve", () => {
     const fgDeleted = async (): Promise<boolean> => (await prisma.finishGood.findUniqueOrThrow({ where: { id: fgId } })).deleted_at !== null;
     const completeFgDraft = async (): Promise<string> => {
         const slug = await gateReadyDraft(100, "fg");
         await prisma.purchaseOrderItem.updateMany({ where: { po: { slug } }, data: { manual_reason: "FG" } });
         return slug;
     };
-    const deleteFirst = (holder: Client) => holder.query("UPDATE finish_goods SET deleted_at = NOW() WHERE id = $1", [fgId]).then(() => undefined);
 
-    test("delete commits first: submit waits, then 422 PO_FG_DESTINATION_ITEM", async () => {
+    // Submit and approve no longer lock the paired FG row (BR7), so an FG soft delete never waits for them
+    // and they never answer PO_FG_DESTINATION_ITEM.
+    test("an FG soft delete before submit does not block submit or approve", async () => {
         const slug = await completeFgDraft();
+        // Only the FG row: the service delete also trashes the paired RM, which the gate lists as items[].rm.
+        await prisma.finishGood.update({ where: { id: fgId }, data: { deleted_at: new Date() } });
 
-        const [outcome] = await raceAgainstHeldTransaction(deleteFirst, [{ start: () => submit(slug, 1), waitersAfter: 1 }]);
-
-        expect(outcome).toMatchObject({ ok: false, error: { statusCode: 422, code: "PO_FG_DESTINATION_ITEM" } });
-        expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug } })).status).toBe("DRAFT");
-    });
-
-    test("submit holds the FG row first: the delete waits and succeeds after the PO is pending", async () => {
-        const slug = await completeFgDraft();
-
-        // The held WO lock parks submit after its FG FOR SHARE lock; the delete then waits on submit.
-        const [submitted, deleted] = await raceAgainstHeldTransaction(lockWorkOrder, [
-            { start: () => submit(slug, 1), waitersAfter: 1 },
-            { start: () => softDeleteFinishGood(FG_SLUG, ACTOR), waitersAfter: 2 },
-        ]);
-
-        expect(submitted).toMatchObject({ ok: true, value: { status: "PENDING_APPROVAL" } });
-        expect(deleted?.ok).toBe(true);
-        expect(await fgDeleted()).toBe(true);
-    });
-
-    test("delete commits first: approve waits, then 422 and the PO stays pending", async () => {
-        const slug = await completeFgDraft();
         const pending = await submit(slug, 1);
+        const ordered = await approve(slug, pending.version);
 
-        const [outcome] = await raceAgainstHeldTransaction(deleteFirst, [{ start: () => approve(slug, pending.version), waitersAfter: 1 }]);
-
-        expect(outcome).toMatchObject({ ok: false, error: { statusCode: 422, code: "PO_FG_DESTINATION_ITEM" } });
-        expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug } })).status).toBe("PENDING_APPROVAL");
-    });
-
-    test("approve holds the FG row first: the PO is ORDERED and the delete succeeds after", async () => {
-        const slug = await completeFgDraft();
-        const pending = await submit(slug, 1);
-
-        const [ordered, deleted] = await raceAgainstHeldTransaction(lockWorkOrder, [
-            { start: () => approve(slug, pending.version), waitersAfter: 1 },
-            { start: () => softDeleteFinishGood(FG_SLUG, ACTOR), waitersAfter: 2 },
-        ]);
-
-        expect(ordered).toMatchObject({ ok: true, value: { status: "ORDERED" } });
-        expect(deleted?.ok).toBe(true);
         expect(await fgDeleted()).toBe(true);
-        expect(await versionOf(slug)).toBe(pending.version + 1);
+        expect(pending.status).toBe("PENDING_APPROVAL");
+        expect(ordered.status).toBe("ORDERED");
     });
 });

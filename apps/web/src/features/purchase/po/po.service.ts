@@ -1,4 +1,9 @@
 import { ApiClientError, apiFetch } from "@/lib/api";
+import {
+    ResponsePurchaseRejectFollowupDecisionSchema,
+    type RequestPurchaseRejectFollowupDTO,
+    type ResponsePurchaseRejectFollowupDecisionDTO,
+} from "@erp/shared/purchase/po/reject-followup/reject-followup.schema";
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
 import {
     ResponsePurchaseOrderTermDocumentDownloadSchema,
@@ -257,3 +262,14 @@ export const deleteTermDocument = (
 export const getTermDocumentDownload = (slug: string, termSlug: string, documentSlug: string): Promise<ResponsePurchaseOrderTermDocumentDownloadDTO> =>
     apiFetch<ResponsePurchaseOrderTermDocumentDownloadDTO>(`${termDocumentsPath(slug, termSlug)}/${encodeURIComponent(documentSlug)}/download`, { method: "GET" })
         .then((response) => ResponsePurchaseOrderTermDocumentDownloadSchema.parse(response));
+
+/** Tindak Lanjut REJECT: Purchasing records "minta pengganti" or "tutup kurang" for one REJECT follow-up (receipt flow BR6). */
+export const decideRejectFollowup = (
+    slug: string,
+    followupSlug: string,
+    body: RequestPurchaseRejectFollowupDTO,
+): Promise<ResponsePurchaseRejectFollowupDecisionDTO> =>
+    apiFetch<ResponsePurchaseRejectFollowupDecisionDTO>(`${BASE}/${encodeURIComponent(slug)}/reject-followups/${encodeURIComponent(followupSlug)}`, {
+        method: "POST",
+        json: body,
+    }).then((response) => ResponsePurchaseRejectFollowupDecisionSchema.parse(response));

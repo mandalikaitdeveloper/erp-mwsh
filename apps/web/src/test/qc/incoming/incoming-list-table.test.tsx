@@ -1,0 +1,35 @@
+/** @vitest-environment jsdom */
+import { describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
+
+vi.mock("@tanstack/react-router", () => ({
+    Link: ({ children, to }: { children: ReactNode; to?: string }) => <a data-to={to}>{children}</a>,
+}));
+
+import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
+import { IncomingListTable } from "@/features/qc/incoming/components/incoming-list-table";
+import { wireIncoming } from "../qc.fixtures";
+
+// ResizeObserver: the table measures its container.
+class ResizeObserverMock {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
+vi.stubGlobal("ResizeObserver", ResizeObserverMock);
+
+const row = (overrides: Record<string, unknown> = {}) => ResponseQCIncomingSchema.parse({ ...wireIncoming, ...overrides });
+const view = (rows: ReturnType<typeof row>[]) => render(<IncomingListTable rows={rows} total={rows.length} page={1} take={25} onPage={vi.fn()} onTake={vi.fn()} />);
+
+describe("IncomingListTable destination (AC12)", () => {
+    it("shows the QC warehouse and the destination when the incoming holds one", () => {
+        view([row()]);
+        expect(screen.getByText(/Gudang QC → Gudang RM/)).toBeTruthy();
+    });
+
+    it("reads a null destination of an incoming created by an arrival without failing", () => {
+        view([row({ destination_warehouse: null })]);
+        expect(screen.getByText(/Gudang QC → —/)).toBeTruthy();
+    });
+});

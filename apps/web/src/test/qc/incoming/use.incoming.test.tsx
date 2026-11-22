@@ -20,7 +20,6 @@ import {
     useIncomingCancel,
     useIncomingCorrect,
     useIncomingCount,
-    useIncomingCreate,
     useIncomingDecide,
     useIncomingDetail,
     useIncomingEdit,
@@ -81,21 +80,6 @@ const cancelVars = { expected_version: 3, reason: "SJ batal" };
 
 describe("incoming mutation hooks", () => {
     const cases = [
-        {
-            name: "useIncomingCreate",
-            hook: () => useIncomingCreate(),
-            vars: {
-                po_slug: "po-1",
-                expected_po_version: 5,
-                sj_number: "SJ-001",
-                sj_date: "2026-10-16",
-                qc_warehouse_slug: "wh-qc",
-                items: [{ po_item_slug: "poi-1", sj_qty: 100 }],
-            },
-            service: incomingService.create,
-            args: (vars: object, key: string) => [{ ...vars, idempotency_key: key }],
-            keys: [LISTS, ...PURCHASE_KEYS],
-        },
         {
             name: "useIncomingEdit",
             hook: () => useIncomingEdit("inc-1"),

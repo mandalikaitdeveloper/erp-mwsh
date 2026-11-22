@@ -10,7 +10,7 @@ import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, Validati
 import { canDecide, lockDecisionParties } from "../../../../../lib/rbac/approval-hierarchy.js";
 import { DIVISION_TREE, takeSharedLock } from "../../../../../lib/rbac/locks.js";
 import { stalePurchaseOrder, assertPurchaseOrderPermission, supplierFromLockedPo, derivePurchaseOrderSource, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, lockPurchaseOrder, lockPurchaseOrderItems, lockPurchaseDocumentSequence, formatPurchaseDocumentNumber, toNumber, toMoneyNumber, toUnitPriceNumber, createChargesAndPaymentTerms } from "../../internal/purchase-order.shared.js";
-import { resolveDetail, lockPublishResources, readCompletenessInput, woOpenQtyByItem, assertWorkOrderCommitment, assertFgDestinationItems, type PublishLockState } from "../po.service.js";
+import { resolveDetail, lockPublishResources, readCompletenessInput, woOpenQtyByItem, assertWorkOrderCommitment, type PublishLockState } from "../po.service.js";
 import { findMissingFields } from "./completeness.utils.js";
 import { PURCHASE_ORDER_ERROR_CODE } from "@erp/shared/purchase/po/po.schema";
 import type { LockedPurchaseOrderRow, LockedPurchaseOrderItemRow } from "../../internal/purchase-order.shared.js";
@@ -23,7 +23,7 @@ const invalidStatus = (message: string): ConflictError => new ConflictError(mess
 
 /**
  * Submit and approve, after the status and version checks (flow.md → Completeness gate):
- * lock step → gate (422 PO_INCOMPLETE) → FG destination → commitment check. One function, so the
+ * lock step → gate (422 PO_INCOMPLETE) → commitment check. One function, so the
  * flag-on submit, the flag-off submit, and approve cannot drift.
  */
 async function runPublishChecks(
@@ -33,11 +33,10 @@ async function runPublishChecks(
 ): Promise<PublishLockState> {
     const state = await lockPublishResources(tx, po, items);
     const woOpenQty = woOpenQtyByItem(state.allocations, state.lockedWorkOrders, state.reserved);
-    const missing = findMissingFields(await readCompletenessInput(tx, po, items, { activeRmIds: state.activeRmIds, destination: state.destination, woOpenQty }));
+    const missing = findMissingFields(await readCompletenessInput(tx, po, items, { activeRmIds: state.activeRmIds, woOpenQty }));
     if (missing.length > 0) {
         throw new ValidationError("Purchase Order belum lengkap", { missing }, 422, PURCHASE_ORDER_ERROR_CODE.PO_INCOMPLETE);
     }
-    await assertFgDestinationItems(tx, po.destination_warehouse_id, items.map((item) => item.rm_id));
     assertWorkOrderCommitment(state);
     return state;
 }
@@ -293,7 +292,7 @@ export const approvePurchaseOrder = async (
         }
         await assertDecisionHierarchy(tx, actorEmail, approval.submitted_by);
         const items = await lockPurchaseOrderItems(tx, po.id);
-        // The gate runs again at approve (BR6); approve now also checks the FG destination (api.md).
+        // The gate runs again at approve (BR6).
         await runPublishChecks(tx, po, items);
         await tx.purchaseApproval.update({ where: { id: approval.id }, data: { decision: "APPROVED", decided_by: actorEmail, decided_at: new Date() } });
         await publishLockedPurchaseOrder(tx, po, po.version, actorEmail);

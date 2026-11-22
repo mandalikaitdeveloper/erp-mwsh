@@ -145,12 +145,13 @@ describe("completeness gate at submit", () => {
         expect(await missingOf(submit(draft.slug))).toEqual([`items[${slug}].rm`]);
     });
 
-    test("AC40: a destination warehouse in trash is listed", async () => {
+    test("AC40 (BR7): a destination warehouse in trash on an old PO is not listed; the gate has no destination key", async () => {
         const draft = await draftOf([woLine(100)]);
+        const warehouse = await prisma.warehouse.update({ where: { slug: `gt-${RUN}` }, data: { deleted_at: new Date() }, select: { id: true } });
+        await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouse.id } });
         await completeDraftForGate(draft.slug);
-        await prisma.warehouse.update({ where: { slug: `gt-${RUN}` }, data: { deleted_at: new Date() } });
 
-        expect(await missingOf(submit(draft.slug))).toEqual(["destination_warehouse"]);
+        await expect(submit(draft.slug)).resolves.toBeDefined();
     });
 
     test("D12: a wrong status is 409 PURCHASE_ORDER_INVALID_STATUS", async () => {
