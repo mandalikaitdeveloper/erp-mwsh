@@ -2,14 +2,14 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import prisma from "../../../config/prisma.js";
 import * as planService from "../../../modules/application/warehouse/stock-opname/plan/plan.service.js";
 import type { WarehouseScope } from "../../../modules/application/warehouse/warehouse.shared.js";
-import { ResponseStockOpnameSchema, type RequestCreateStockOpnameDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
+import { ResponseStockOpnameListItemSchema, ResponseStockOpnameSchema, type RequestCreateStockOpnameDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import { PERM, actorOf, cleanupOpnames, cleanupRbacFixtures, createPerson, month, systemActor, type Person } from "./fixtures.js";
 
 const PREFIX = "sopl";
 const WH = "sopl-wh-";
 const all: WarehouseScope = { all: true };
 const people = {} as Record<"planner" | "pj" | "otherPj" | "noWrite" | "wrongScope", Person>;
-const ids = { gfg: "", gfg2: "", qc: "", fg1: "", fg2: "" };
+const ids = { gfg: "", gfg2: "", qc: "", fg1: "", fg2: "", fg3: "" };
 
 async function clean() {
     await cleanupOpnames(WH);
@@ -23,9 +23,11 @@ beforeAll(async () => {
     await prisma.warehouse.deleteMany({ where: { slug: { startsWith: WH } } });
     ids.gfg = (await prisma.warehouse.create({ data: { slug: `${WH}gfg`, name: "SOPL GFG", type: ["FINISH_GOODS"] } })).id;
     ids.gfg2 = (await prisma.warehouse.create({ data: { slug: `${WH}gfg2`, name: "SOPL GFG2", type: ["FINISH_GOODS"] } })).id;
+    await prisma.warehouse.create({ data: { slug: `${WH}gfg3`, name: "SOPL GFG3", type: ["FINISH_GOODS"] } });
     ids.qc = (await prisma.warehouse.create({ data: { slug: `${WH}qc`, name: "SOPL QC", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } })).id;
     ids.fg1 = (await prisma.finishGood.create({ data: { code: "SOPL-A", slug: "sopl-a", name: "Alpha" } })).id;
     ids.fg2 = (await prisma.finishGood.create({ data: { code: "SOPL-B", slug: "sopl-b", name: "Beta" } })).id;
+    ids.fg3 = (await prisma.finishGood.create({ data: { code: "SOPL-C", slug: "sopl-c", name: "Gamma" } })).id;
     people.planner = await createPerson(PREFIX, "planner", ["warehouse:read", PERM.read, PERM.write]);
     people.pj = await createPerson(PREFIX, "pj", ["warehouse:read", PERM.read, PERM.write]);
     people.otherPj = await createPerson(PREFIX, "other", [`warehouse:read:${WH}gfg`, PERM.write]);
@@ -228,6 +230,37 @@ describe("plan list and detail", () => {
         expect(byWarehouse.items).toEqual([]);
         expect(paged).toMatchObject({ total: 2, page: 2, take: 1 });
         expect(paged.items).toHaveLength(1);
+    });
+
+    test("lists the accuracy per row: null while planned or blind, a value once finished (BR16, BR10, AC23, AC40)", async () => {
+        // One active opname per Warehouse (BR6): each COUNTING or COUNTED row gets its own.
+        const seed = async (status: "COUNTING" | "COUNTED" | "CANCELLED", warehouse: string, data: { count_round?: number; finished_at?: Date } = {}) => {
+            const { opname } = await create(input({ warehouse_slug: `${WH}${warehouse}` }));
+            const row = await prisma.stockOpname.update({
+                where: { slug: opname.slug },
+                data: { status, count_month: month("2026-11"), count_round: 1, tolerance_pct: 2, ...data },
+            });
+            await prisma.stockOpnameItem.createMany({
+                data: [
+                    { stock_opname_id: row.id, entity_type: "FG", entity_id: ids.fg1, system_qty: 200, counted_qty: 196 },
+                    { stock_opname_id: row.id, entity_type: "FG", entity_id: ids.fg2, system_qty: 50, counted_qty: 50 },
+                    { stock_opname_id: row.id, entity_type: "FG", entity_id: ids.fg3, system_qty: 10, counted_qty: 10 },
+                ],
+            });
+            return opname.slug;
+        };
+        const planned = (await create()).opname.slug;
+        const blind = await seed("COUNTING", "gfg");
+        const cancelledBlind = await seed("CANCELLED", "gfg");
+        const finished = await seed("COUNTED", "gfg2");
+        const returned = await seed("COUNTING", "gfg3", { count_round: 2, finished_at: new Date() });
+
+        const page = await planService.list({ page: 1, take: 25, sortBy: "updated_at", sortOrder: "desc" }, all);
+        expect(page.total).toBe(5);
+        const accuracy = Object.fromEntries(page.items.map((item) => [item.slug, item.accuracy_pct]));
+
+        expect(accuracy).toEqual({ [planned]: null, [blind]: null, [cancelledBlind]: null, [finished]: 66.67, [returned]: 66.67 });
+        expect(ResponseStockOpnameListItemSchema.safeParse(page.items[0]).success).toBe(true);
     });
 
     test("detail answers 404 outside the scope and carries decisions", async () => {

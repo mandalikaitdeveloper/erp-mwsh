@@ -8,7 +8,7 @@ import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../../types/index.js";
 import { warehouseScopeWhere, type WarehouseScope } from "../../warehouse.shared.js";
 import {
-    accountName, identityKey, idempotencyConflict, isResultHidden, itemResult, loadDetail, loadItemIdentities, lockOpname, monthText,
+    accountName, identityKey, idempotencyConflict, isResultHidden, itemResult, loadDetail, loadItemIdentities, loadListAccuracies, lockOpname, monthText,
     opnameInclude, opnameNotFound, periodFits, pjEligibleWhere, pjInvalid, scopedOpnameWhere, statusConflict, toDay, toItemResponse,
     toListItem, toMonth, warehouseInvalid, warehouseNotFound, type OpnameActor, type OpnameClient,
 } from "../stock-opname.shared.js";
@@ -138,7 +138,8 @@ export const list = async (
         }),
         prisma.stockOpname.count({ where }),
     ]);
-    return { items: rows.map(toListItem), total, page: query.page, take, query };
+    const accuracies = await loadListAccuracies(prisma, rows);
+    return { items: rows.map((row) => toListItem(row, accuracies.get(row.id) ?? null)), total, page: query.page, take, query };
 };
 
 export const detail = async (slug: string, scope: WarehouseScope): Promise<ResponseStockOpnameDTO> => {

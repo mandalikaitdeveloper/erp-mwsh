@@ -183,7 +183,10 @@ const stockOpnameFields = {
   updated_at: zDate,
 };
 
-export const ResponseStockOpnameListItemSchema = z.object(stockOpnameFields);
+// Share of items without a difference, two decimals (BR16). Null while the result is hidden or the plan is PLANNED (BR10).
+const accuracyPctField = z.number().min(0).max(100).nullable();
+
+export const ResponseStockOpnameListItemSchema = z.object({ ...stockOpnameFields, accuracy_pct: accuracyPctField });
 export type ResponseStockOpnameListItemDTO = z.infer<typeof ResponseStockOpnameListItemSchema>;
 
 export const StockOpnameDecisionSchema = z.object({
@@ -200,7 +203,7 @@ export const StockOpnameSummarySchema = z.object({
   item_count: z.number().int().min(0),
   counted_count: z.number().int().min(0),
   outside_count: z.number().int().min(0).nullable(),
-  accuracy_pct: z.number().min(0).max(100).nullable(),
+  accuracy_pct: accuracyPctField,
 });
 export type StockOpnameSummaryDTO = z.infer<typeof StockOpnameSummarySchema>;
 

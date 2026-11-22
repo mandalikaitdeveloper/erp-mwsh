@@ -177,6 +177,7 @@ describe("plan routes", () => {
         const scopedList = await json(await call("GET", base, tokens.scoped));
 
         expect(list.data.items.every((item: unknown) => ResponseStockOpnameListItemSchema.safeParse(item).success)).toBe(true);
+        expect(list.data.items.find((item: { slug: string }) => item.slug === slug)).toMatchObject({ status: "PLANNED", accuracy_pct: null });
         expect(list.data.items.map((item: { slug: string }) => item.slug)).toContain(slug);
         expect(detail.status).toBe(200);
         expect(options.data.every((option: unknown) => ResponseStockOpnamePjOptionSchema.safeParse(option).success)).toBe(true);

@@ -129,9 +129,12 @@ export function summarizeItems(items: CountedItem[], tolerancePct: Prisma.Decima
         if (!result.within_tolerance) outside += 1;
         if (result.difference === 0) exact += 1;
     }
-    const accuracy = items.length === 0 ? 100 : new Prisma.Decimal(exact).dividedBy(items.length).times(100).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP).toNumber();
-    return { item_count: items.length, counted_count: counted, outside_count: outside, accuracy_pct: accuracy };
+    return { item_count: items.length, counted_count: counted, outside_count: outside, accuracy_pct: accuracyPct(exact, items.length) };
 }
+
+/** BR16: items without a difference over all items, two decimals. No item at all is 100. */
+export const accuracyPct = (exactCount: number, itemCount: number): number =>
+    itemCount === 0 ? 100 : new Prisma.Decimal(exactCount).dividedBy(itemCount).times(100).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP).toNumber();
 
 /**
  * BR10, A2: the result is hidden while the first count runs, and for an opname cancelled before its first
@@ -139,6 +142,10 @@ export function summarizeItems(items: CountedItem[], tolerancePct: Prisma.Decima
  */
 export const isResultHidden = (opname: { status: StockOpnameStatus; count_round: number; finished_at: Date | null }): boolean =>
     (opname.status === "COUNTING" && opname.count_round === 1) || (opname.status === "CANCELLED" && opname.finished_at === null);
+
+/** A plan has no result yet; the first count hides it (BR10). The summary and the list accuracy follow this one rule. */
+const isSummaryHidden = (opname: { status: StockOpnameStatus; count_round: number; finished_at: Date | null }): boolean =>
+    opname.status === "PLANNED" || isResultHidden(opname);
 
 // ─── Response mappers ───────────────────────────────────────────────────
 export const opnameInclude = {
@@ -148,7 +155,9 @@ export const opnameInclude = {
 } satisfies Prisma.StockOpnameInclude;
 type OpnameRow = Prisma.StockOpnameGetPayload<{ include: typeof opnameInclude }>;
 
-export const toListItem = (row: OpnameRow): ResponseStockOpnameListItemDTO => ({
+type OpnameHeader = Omit<ResponseStockOpnameListItemDTO, "accuracy_pct">;
+
+const toHeader = (row: OpnameRow): OpnameHeader => ({
     slug: row.slug,
     document_number: row.document_number,
     status: row.status,
@@ -168,6 +177,29 @@ export const toListItem = (row: OpnameRow): ResponseStockOpnameListItemDTO => ({
     updated_at: row.updated_at,
 });
 
+export const toListItem = (row: OpnameRow, accuracyPctValue: number | null): ResponseStockOpnameListItemDTO =>
+    ({ ...toHeader(row), accuracy_pct: accuracyPctValue });
+
+/**
+ * Accuracy of each visible row of a list page (BR16), by opname id. One grouped query for the whole page (D09).
+ * A hidden or PLANNED row has no entry; a visible row without items is 100, like the detail summary.
+ */
+export async function loadListAccuracies(client: OpnameClient, rows: OpnameRow[]): Promise<Map<string, number>> {
+    const ids = rows.filter((row) => !isSummaryHidden(row)).map((row) => row.id);
+    if (ids.length === 0) return new Map();
+    const groups = await client.$queryRaw<Array<{ stock_opname_id: string; item_count: number; exact_count: number }>>`
+        SELECT stock_opname_id, COUNT(*)::int AS item_count,
+               (COUNT(*) FILTER (WHERE counted_qty IS NOT NULL AND counted_qty = system_qty))::int AS exact_count
+        FROM stock_opname_items
+        WHERE stock_opname_id = ANY(${ids}::uuid[])
+        GROUP BY stock_opname_id`;
+    const byOpname = new Map(groups.map((group) => [group.stock_opname_id, group]));
+    return new Map(ids.map((id) => {
+        const group = byOpname.get(id);
+        return [id, accuracyPct(group?.exact_count ?? 0, group?.item_count ?? 0)];
+    }));
+}
+
 /** The detail: header, summary, and decisions. Blind summary fields are null during the first count (BR10). */
 export async function loadDetail(client: OpnameClient, id: string): Promise<ResponseStockOpnameDTO> {
     const row = await client.stockOpname.findUnique({ where: { id }, include: opnameInclude });
@@ -181,10 +213,9 @@ export async function loadDetail(client: OpnameClient, id: string): Promise<Resp
         }),
     ]);
     const summary = summarizeItems(items, row.tolerance_pct);
-    // A plan has no result yet; the first count hides it (BR10).
-    const hidden = row.status === "PLANNED" || isResultHidden(row);
+    const hidden = isSummaryHidden(row);
     return {
-        ...toListItem(row),
+        ...toHeader(row),
         summary: { ...summary, outside_count: hidden ? null : summary.outside_count, accuracy_pct: hidden ? null : summary.accuracy_pct },
         decisions: decisions.map((decision) => ({
             type: decision.type, note: decision.note, round: decision.round,
