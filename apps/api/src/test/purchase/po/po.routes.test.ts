@@ -68,7 +68,7 @@ const endpointAuthCases = [
     { name: "submit", path: () => `/api/app/purchase/po/po-route-detail-a/submit`, method: "POST" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => createToken },
     { name: "approval-preview", path: () => `/api/app/purchase/po/po-route-detail-a/approval-preview`, method: "GET" as const, denied: () => readToken },
     { name: "approve", path: () => `/api/app/purchase/po/po-route-detail-a/approve`, method: "POST" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => readToken },
-    { name: "request-correction", path: () => `/api/app/purchase/po/po-route-detail-a/request-correction`, method: "POST" as const, body: () => JSON.stringify({ expected_version: 1, note: "Koreksi" }), denied: () => readToken },
+    { name: "request-correction", path: () => `/api/app/purchase/po/po-route-detail-a/request-correction`, method: "POST" as const, body: () => JSON.stringify({ expected_version: 1, reason: "Koreksi", idempotency_key: crypto.randomUUID() }), denied: () => readToken },
     { name: "pay", path: () => `/api/app/purchase/po/po-route-detail-a/payment-terms/term-a/pay`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => readToken },
     { name: "unpay", path: () => `/api/app/purchase/po/po-route-detail-a/payment-terms/term-a/unpay`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 1, reason: "Batal bayar" }), denied: () => readToken },
     { name: "deleted-drafts", path: "/api/app/purchase/po/deleted-drafts", method: "GET" as const, denied: () => noPermToken },
@@ -601,7 +601,7 @@ describe("purchase PO HTTP lifecycle", () => {
         const response = await app.request(`/api/app/purchase/po/${draft.slug}/request-correction`, {
             method: "POST",
             headers: json(selfApprovalToken),
-            body: JSON.stringify({ expected_version: pending.version, reason: "Perlu revisi" }),
+            body: JSON.stringify({ expected_version: pending.version, reason: "Perlu revisi", idempotency_key: crypto.randomUUID() }),
         });
 
         expect(response.status).toBe(403);

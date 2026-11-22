@@ -6,14 +6,14 @@ import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import { cancelPurchaseOrder as cancelPurchaseOrderService, createDraft as createDraftService, detail as detailService, list as listService, replaceDraft as replaceDraftService, updateDraftFinancials as updateDraftFinancialsService } from "../../../modules/application/purchase/po/po.service.js";
 import { deleteDraft as deleteDraftService } from "../../../modules/application/purchase/po/deleted-draft/deleted-draft.service.js";
-import { submitPurchaseOrder as submitPurchaseOrderService, approvePurchaseOrder as approvePurchaseOrderService, requestPurchaseOrderCorrection as requestPurchaseOrderCorrectionService } from "../../../modules/application/purchase/po/approval/approval.service.js";
+import { submitPurchaseOrder as submitPurchaseOrderService, approvePurchaseOrder as approvePurchaseOrderService } from "../../../modules/application/purchase/po/approval/approval.service.js";
 import { payPurchaseOrderPaymentTerm as payPurchaseOrderPaymentTermService, unpayPurchaseOrderPaymentTerm as unpayPurchaseOrderPaymentTermService } from "../../../modules/application/purchase/po/payment-term/payment-term.service.js";
 import { assertPurchaseOrderPermission, assertCancellationDistribution, derivePurchaseOrderSource, derivePurchaseOrderCategory, derivePurchaseOrderStatus, recalculatePaymentStatus } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
 import { mapPurchaseOrderTimeline, hasSkippedPurchaseOrderTimeline } from "../../../modules/application/purchase/internal/purchase-order.mapper.shared.js";
 import { amendPurchaseOrder as amendPurchaseOrderService } from "../../../modules/application/purchase/po/amend/amend.service.js";
 import * as receiptServiceModule from "../../../modules/application/purchase/po/receipt/receipt.service.js";
 import { seedLegacyReceipt } from "../receipt/receipt.fixtures.js";
-import { clearChargeChoices, completeDraftForGate, withDecisionKey } from "./po-gate.fixture.js";
+import { clearChargeChoices, completeDraftForGate, requestCorrectionData, withDecisionKey } from "./po-gate.fixture.js";
 import {
     bulkUpsertRawMaterials,
     bulkUpsertSupplierMaterials,
@@ -276,7 +276,7 @@ const submitPurchaseOrder = async (slug: string, data: DecisionBody<typeof submi
     return (await submitPurchaseOrderService(slug, withDecisionKey(data), actor, email)).data;
 };
 const approvePurchaseOrder = async (slug: string, data: DecisionBody<typeof approvePurchaseOrderService>, email: string, actor: RequestUser = systemActor) => (await approvePurchaseOrderService(slug, withDecisionKey(data), actor, email)).data;
-const requestPurchaseOrderCorrection = (slug: string, data: Parameters<typeof requestPurchaseOrderCorrectionService>[1], email: string, actor: RequestUser = systemActor) => requestPurchaseOrderCorrectionService(slug, data, actor, email);
+const requestPurchaseOrderCorrection = (slug: string, data: Parameters<typeof requestCorrectionData>[1], email: string, actor: RequestUser = systemActor) => requestCorrectionData(slug, data, actor, email);
 const amendPurchaseOrder = async (slug: string, data: Parameters<typeof amendPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => (await amendPurchaseOrderService(slug, data, actor, email)).data;
 const cancelPurchaseOrder = (slug: string, data: Parameters<typeof cancelPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => cancelPurchaseOrderService(slug, data, actor, email);
 const replaceDraft = (slug: string, data: Parameters<typeof replaceDraftService>[1], email: string, actor: RequestUser = systemActor) => replaceDraftService(slug, data, actor, undefined, email);

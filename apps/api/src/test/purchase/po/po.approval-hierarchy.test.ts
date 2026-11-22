@@ -2,8 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import prisma from "../../../config/prisma.js";
 import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
-import { requestPurchaseOrderCorrection } from "../../../modules/application/purchase/po/approval/approval.service.js";
-import { approvePurchaseOrderData as approvePurchaseOrder, submitCompleteDraft as submitPurchaseOrder } from "./po-gate.fixture.js";
+import { approvePurchaseOrderData as approvePurchaseOrder, requestCorrectionData as requestPurchaseOrderCorrection, submitCompleteDraft as submitPurchaseOrder } from "./po-gate.fixture.js";
 import { createDraft, detail, listApprovals } from "../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { cleanupRbacFixtures } from "../../fixtures/rbac.js";
@@ -184,7 +183,7 @@ describe("routes (AC16)", () => {
         const mine = await pendingPo("mgr-finance");
         const approveRes = await send("mgr-finance", "/approve", { expected_version: 2, expected_exchange_rate_history_id: null, idempotency_key: crypto.randomUUID() }, mine);
         expect(approveRes.status).toBe(403);
-        const correctRes = await send("mgr-finance", "/request-correction", { expected_version: 2, reason: "Perlu revisi" }, mine);
+        const correctRes = await send("mgr-finance", "/request-correction", { expected_version: 2, reason: "Perlu revisi", idempotency_key: crypto.randomUUID() }, mine);
         expect(correctRes.status).toBe(403);
         await unchanged(mine);
         const ok = await send("mgr-finance", "/approve", { expected_version: 2, expected_exchange_rate_history_id: null, idempotency_key: crypto.randomUUID() });

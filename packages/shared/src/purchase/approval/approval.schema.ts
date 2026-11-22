@@ -74,6 +74,7 @@ export const correctionAnchorKey = (correction: { scope: string; field: string; 
 export const RequestPurchaseOrderCorrectionSchema = z.object({
   expected_version: z.number().int().positive(),
   reason: z.string().trim().min(1).max(500),
+  idempotency_key: DecisionIdempotencyKeySchema,
   corrections: z.array(PurchaseOrderCorrectionInputSchema).max(100).optional(),
 }).strict().superRefine((value, ctx) => {
   const seen = new Set<string>();

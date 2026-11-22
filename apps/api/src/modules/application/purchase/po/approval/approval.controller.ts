@@ -40,7 +40,8 @@ export const requestCorrectionHandler = async (c: PurchaseContext) => {
     const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
     const body = getValidated<RequestPurchaseOrderCorrectionDTO>(c, "json");
     const actor = c.get("user");
-    const data = await approvalService.requestPurchaseOrderCorrection(slug, body, actor, actor.email);
-    await logActivity(c, "UPDATE", `Purchase Order diminta koreksi ${slug}`);
+    const { data, replayed } = await approvalService.requestPurchaseOrderCorrection(slug, body, actor, actor.email);
+    // A replay returns the stored first response and writes no second log (S11).
+    if (!replayed) await logActivity(c, "UPDATE", `Purchase Order diminta koreksi ${slug}`);
     return sendSuccess(c, data, 200);
 };
