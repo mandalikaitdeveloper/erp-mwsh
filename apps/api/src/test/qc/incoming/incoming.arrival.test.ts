@@ -7,7 +7,7 @@ import * as incomingService from "../../../modules/application/qc/incoming/incom
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
 import { cleanupTracking, day, seedShipment, seedTrackingPo, trackingActor, type TrackingPoFixture } from "../../purchase/tracking/tracking.fixture.js";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { jakartaDate, SYSTEM_ACTOR } from "./incoming.fixture.js";
+import { arrivalFiles, jakartaDate, SYSTEM_ACTOR } from "./incoming.fixture.js";
 
 // bun test --serial src/test/qc/incoming/incoming.arrival.test.ts
 // Receipt flow T4: AB5 (the old create path is refused), a QC cancel of an arrival incoming reopens the shipment,
@@ -51,7 +51,7 @@ const arrive = (po: TrackingPoFixture, shipmentSlug: string, warehouse: string, 
         qc_warehouse_slug: warehouse,
         sj_number: "SJ-QC-001",
         sj_date: jakartaDate(),
-    }, ARRIVER);
+    }, ARRIVER, arrivalFiles());
 
 const cancelArrival = (slug: string, version = 1) =>
     incomingService.cancel(slug, { expected_version: version, idempotency_key: crypto.randomUUID(), reason: "Barang belum datang" }, SYSTEM_ACTOR);
@@ -229,10 +229,13 @@ describe("T07: a QC cancel racing a second arrival (held PO lock)", () => {
 
         const cancel = cancelArrival(incomingSlug).then((value) => ({ ok: true as const, value }), (error: unknown) => ({ ok: false as const, error }));
         await waitUntil(async () => (await lockWaiters()) >= 1);
-        const arrival = arrive(po, first.slug, warehouse, 2).then((value) => ({ ok: true as const, value }), (error: unknown) => ({ ok: false as const, error }));
-        await waitUntil(async () => (await lockWaiters()) >= 2);
+        // The cancel waits for the PO lock, so the shipment still shows as arrived. The unlocked read of the arrival command
+        // (plan N9) refuses it before any object is stored or lock is asked for; the checks under the locks stay the authority.
+        const arrived = await arrive(po, first.slug, warehouse, 2).then((value) => ({ ok: true as const, value }), (error: unknown) => ({ ok: false as const, error }));
+        expect(arrived.ok).toBe(false);
+        if (!arrived.ok) expect(arrived.error).toMatchObject({ statusCode: 409, code: "SHIPMENT_ALREADY_ARRIVED" });
         await hold.release();
-        await Promise.all([cancel, arrival]);
+        await cancel;
 
         const active = await prisma.qCIncoming.count({ where: { tracking_shipment_id: first.id, status: { not: "CANCELLED" } } });
         expect(active).toBeLessThanOrEqual(1);

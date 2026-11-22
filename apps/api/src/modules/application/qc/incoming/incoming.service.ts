@@ -43,6 +43,7 @@ import {
     sumDecimal,
     supplierCategoryWhere,
     toQcAttachment,
+    toQcResultJson,
     toQty,
     writeAuditEvents,
     destinationMismatch,
@@ -62,7 +63,11 @@ import {
     type LockedPo,
     type ResolvedPoItem,
 } from "./internal/incoming-arrival.shared.js";
-import { ResponseQCIncomingSchema, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "./incoming.schema.js";
+import {
+    ResponseQCIncomingSchema,
+    type QueryQCIncomingDTO,
+    type ResponseQCIncomingDTO,
+} from "./incoming.schema.js";
 
 // QC Incoming aggregate: arrival, allocation of PO remaining quantity, receipt into QC HOLD,
 // counts, quality decisions, and corrections. Lock order on every path: PO, Incoming, lots,

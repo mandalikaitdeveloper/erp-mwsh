@@ -1,4 +1,4 @@
-# L226 — Design a stored idempotency key for every stock post
+# L240 — Design a stored idempotency key for every stock post
 
 Date: 2026-11-22 · Area: process · Source: review · Status: active
 Keywords: idempotency, S11, status-guard, design, stock, post, review

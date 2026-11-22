@@ -15,6 +15,16 @@ import {
     supplierFromLockedPo,
 } from "../internal/purchase-order.shared.js";
 import { createArrivalIncoming, lockArrivalShipment } from "../../qc/incoming/internal/incoming-arrival.shared.js";
+import {
+    arrivalFilesHash,
+    checkArrivalFiles,
+    discardArrivalObjects,
+    readArrivalFiles,
+    storeArrivalFiles,
+    type ArrivalFilesInput,
+    type StoredArrivalFile,
+} from "../../qc/incoming/internal/incoming-arrival-files.shared.js";
+import { arrivalLockKey, withArrivalLock } from "../../qc/incoming/internal/incoming-arrival-lock.shared.js";
 import { loadSupplierCoverage, type SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import {
@@ -313,6 +323,7 @@ export type ArrivalResult = { arrival: ResponsePurchaseTrackingArrivalDTO; repla
 
 // Local codes: the shared PURCHASE_TRACKING_ERROR_CODE has no arrival entry yet (the contract lock owns that file).
 const SHIPMENT_ALREADY_ARRIVED = "SHIPMENT_ALREADY_ARRIVED";
+const ARRIVAL_IN_PROGRESS = "ARRIVAL_IN_PROGRESS";
 
 const staleRevision = (): ConflictError =>
     new ConflictError("Data pelacakan sudah berubah. Muat ulang lalu coba lagi", PURCHASE_TRACKING_ERROR_CODE.STALE_VERSION);
@@ -350,6 +361,21 @@ type Command<T> = {
     run: (tx: Prisma.TransactionClient, po: Awaited<ReturnType<typeof lockPurchaseOrder>>, identity: AuditIdentity) => Promise<{ result: T; change: ChangeDraft | null }>;
 };
 
+/** The first response of this actor and key (S11), or `found: false`. The same key with another hash is a conflict. */
+async function findStoredResponse(
+    db: Prisma.TransactionClient | typeof prisma,
+    poId: string,
+    command: Pick<Command<unknown>, "actor" | "idempotencyKey" | "hash">,
+): Promise<{ found: true; response: Prisma.JsonValue } | { found: false }> {
+    const stored = await db.purchaseTrackingChange.findUnique({
+        where: { po_id_actor_id_idempotency_key: { po_id: poId, actor_id: command.actor.id, idempotency_key: command.idempotencyKey } },
+        select: { request_hash: true, response: true },
+    });
+    if (!stored) return { found: false };
+    if (stored.request_hash !== command.hash) throw new ConflictError(IDEMPOTENCY_CONFLICT_MESSAGE, PURCHASE_TRACKING_ERROR_CODE.IDEMPOTENCY_CONFLICT);
+    return { found: true, response: stored.response };
+}
+
 const sameDay = (a: Date | null, b: Date | null): boolean => (a === null || b === null ? a === b : a.getTime() === b.getTime());
 
 /**
@@ -370,14 +396,8 @@ async function executeCommand<T>(command: Command<T>): Promise<{ result: T; repl
         const category = derivePurchaseOrderCategory(supplierFromLockedPo(po));
         if (!categories.includes(category)) throw poNotFound();
         command.authorize?.(category);
-        const stored = await tx.purchaseTrackingChange.findUnique({
-            where: { po_id_actor_id_idempotency_key: { po_id: po.id, actor_id: command.actor.id, idempotency_key: command.idempotencyKey } },
-            select: { request_hash: true, response: true },
-        });
-        if (stored) {
-            if (stored.request_hash !== command.hash) throw new ConflictError(IDEMPOTENCY_CONFLICT_MESSAGE, PURCHASE_TRACKING_ERROR_CODE.IDEMPOTENCY_CONFLICT);
-            return { result: command.parse(stored.response), replayed: true };
-        }
+        const stored = await findStoredResponse(tx, po.id, command);
+        if (stored.found) return { result: command.parse(stored.response), replayed: true };
         const { result, change } = await command.run(tx, po, identity);
         // A save that changes nothing writes no journal row and no revision (BR21, Q8). A replay re-runs the checks.
         if (change === null) return { result, replayed: false };
@@ -734,29 +754,119 @@ const assertArrivalAccess = (actor: Actor, category: PurchaseOrderCategoryDTO): 
     }
 };
 
+/** The access checks the arrival runs first: tracking write grant, the scoped PO lookup (404), the arrival grants (403). */
+const findArrivalPo = async (poSlug: string, actor: Actor) => {
+    assertWriteAccess(actor);
+    const known = await prisma.purchaseOrder.findFirst({
+        where: { slug: poSlug, supplier: supplierCategoryWhere(readableCategories(actor)) },
+        select: { id: true, status: true, supplier: { select: { source: true, is_fragrance: true } } },
+    });
+    if (!known) throw poNotFound();
+    assertArrivalAccess(actor, derivePurchaseOrderCategory(known.supplier));
+    return known;
+};
+
+/**
+ * Early access answer for the arrival route (RW-SF2): the controller calls it before the multipart body is parsed, so a
+ * caller without access never makes the server buffer the body. The command repeats the checks and stays the authority.
+ */
+export const assertArrivalAllowed = async (poSlug: string, actor: Actor): Promise<void> => {
+    await findArrivalPo(poSlug, actor);
+};
+
 /**
  * One transaction (PO lock, then the shipment lock, then the new incoming; N2): sets `arrived_on`, sets `shipped_on`
  * when empty (BR13), creates the QC incoming from the shipment items through the QC primitive (BR2, BR9), and writes
  * the change row. The quantities come from the shipment; a quantity above the arrival room answers 422 (BR5, AC6).
+ */
+const parseArrival = (stored: unknown): ResponsePurchaseTrackingArrivalDTO => ({ ...ResponsePurchaseTrackingArrivalSchema.parse(stored), replayed: true });
+
+/**
+ * The arrival with its files (BR2, BR9, plan N9, review r2). Order of work: counts and sizes; permission and PO category;
+ * read and hash the files; the Redis lock of the actor and key (RW-SF3: a parallel identical request waits and answers
+ * with the replay); replay lookup (S11: a retry after a success answers before any state guard and stores nothing);
+ * the unlocked shipment read (arrived, revision); store the objects; the transaction, which checks replay, arrived, and
+ * revision again under the locks. Every failure after the store deletes the stored objects, also a replay found inside
+ * the transaction. The delete is best effort: a failed delete is logged and never changes the answer.
  */
 const runArriveShipment = async (
     poSlug: string,
     shipmentSlug: string,
     body: RequestPurchaseTrackingArrivalDTO,
     actor: Actor,
+    files: ArrivalFilesInput,
 ): Promise<ArrivalResult> => {
     const sjNumber = body.sj_number.trim();
     const notes = body.notes?.trim() || undefined;
-    const outcome = await executeCommand<ResponsePurchaseTrackingArrivalDTO>({
+    const entries = checkArrivalFiles(files);
+
+    const known = await findArrivalPo(poSlug, actor);
+
+    const read = await readArrivalFiles(entries);
+    const hash = hashRequest({
+        action: "SHIPMENT_ARRIVE", po_slug: poSlug, shipment_slug: shipmentSlug, expected_revision: body.expected_revision,
+        arrived_on: body.arrived_on, qc_warehouse_slug: body.qc_warehouse_slug, sj_number: sjNumber, sj_date: body.sj_date, notes: notes ?? null,
+        files: arrivalFilesHash(read),
+    });
+    const lookup = async (): Promise<ArrivalResult | undefined> => {
+        const replay = await findStoredResponse(prisma, known.id, { actor, idempotencyKey: body.idempotency_key, hash });
+        return replay.found ? { arrival: parseArrival(replay.response), replayed: true } : undefined;
+    };
+    // RW-SF3: identical parallel requests take turns; a loser answers with the replay of the first and stores nothing.
+    return withArrivalLock(arrivalLockKey(known.id, actor.id, body.idempotency_key), {
+        settled: lookup,
+        timeout: () => new ConflictError("Permintaan yang sama sedang diproses. Tunggu sebentar lalu coba lagi", ARRIVAL_IN_PROGRESS),
+        run: async () => {
+            const replayed = await lookup();
+            if (replayed) return replayed;
+            return storeAndArrive(known, poSlug, shipmentSlug, body, actor, { hash, sjNumber, notes, read });
+        },
+    });
+};
+
+type KnownArrivalPo = Awaited<ReturnType<typeof findArrivalPo>>;
+
+const storeAndArrive = async (
+    known: KnownArrivalPo,
+    poSlug: string,
+    shipmentSlug: string,
+    body: RequestPurchaseTrackingArrivalDTO,
+    actor: Actor,
+    input: { hash: string; sjNumber: string; notes: string | undefined; read: Awaited<ReturnType<typeof readArrivalFiles>> },
+): Promise<ArrivalResult> => {
+    const { hash, sjNumber, notes, read } = input;
+    // The unlocked read keeps a closed PO, a missing, arrived, or changed shipment away from storage. The checks under the
+    // shipment lock in `run` stay the authority (D12, D14).
+    if (!isActiveStatus(known.status)) throw notEditable();
+    const current = await prisma.purchaseTrackingShipment.findFirst({ where: { slug: shipmentSlug, po_id: known.id }, select: { arrived_on: true, revision: true } });
+    if (!current) throw new NotFoundError("Pengiriman tidak ditemukan");
+    if (current.arrived_on !== null) throw new ConflictError("Pengiriman ini sudah ditandai tiba", SHIPMENT_ALREADY_ARRIVED);
+    if (body.expected_revision !== current.revision) throw staleRevision();
+
+    const incomingId = crypto.randomUUID();
+    const storedFiles = await storeArrivalFiles(incomingId, read);
+    let outcome: Awaited<ReturnType<typeof executeCommand<ResponsePurchaseTrackingArrivalDTO>>>;
+    try {
+        outcome = await executeArrival(poSlug, shipmentSlug, body, actor, { hash, sjNumber, notes, incomingId, storedFiles });
+    } catch (error) {
+        await discardArrivalObjects(storedFiles.map((item) => item.key));
+        throw error;
+    }
+    if (outcome.replayed) await discardArrivalObjects(storedFiles.map((item) => item.key));
+    return { arrival: outcome.result, replayed: outcome.replayed };
+};
+
+type ArrivalRun = { hash: string; sjNumber: string; notes: string | undefined; incomingId: string; storedFiles: readonly StoredArrivalFile[] };
+
+const executeArrival = (poSlug: string, shipmentSlug: string, body: RequestPurchaseTrackingArrivalDTO, actor: Actor, input: ArrivalRun) => {
+    const { sjNumber, notes } = input;
+    return executeCommand<ResponsePurchaseTrackingArrivalDTO>({
         poSlug,
         actor,
         idempotencyKey: body.idempotency_key,
-        hash: hashRequest({
-            action: "SHIPMENT_ARRIVE", po_slug: poSlug, shipment_slug: shipmentSlug, expected_revision: body.expected_revision,
-            arrived_on: body.arrived_on, qc_warehouse_slug: body.qc_warehouse_slug, sj_number: sjNumber, sj_date: body.sj_date, notes: notes ?? null,
-        }),
+        hash: input.hash,
         authorize: (category) => assertArrivalAccess(actor, category),
-        parse: (stored) => ({ ...ResponsePurchaseTrackingArrivalSchema.parse(stored), replayed: true }),
+        parse: parseArrival,
         run: async (tx, po, identity) => {
             if (!isActiveStatus(po.status)) throw notEditable();
             const found = await tx.purchaseTrackingShipment.findFirst({ where: { slug: shipmentSlug, po_id: po.id }, select: { id: true } });
@@ -785,6 +895,8 @@ const runArriveShipment = async (
                 notes,
                 shipped_on_set: shippedOnSet,
                 actor: { id: actor.id, email: identity.email },
+                incomingId: input.incomingId,
+                files: input.storedFiles,
             });
             const saved = await tx.purchaseTrackingShipment.update({
                 where: { id: shipment.id },
@@ -810,15 +922,16 @@ const runArriveShipment = async (
             };
         },
     });
-    return { arrival: outcome.result, replayed: outcome.replayed };
 };
 
+/** The files come last: T27 wires the multipart parts of the route to them. */
 export const arriveShipment = (
     poSlug: string,
     shipmentSlug: string,
     body: RequestPurchaseTrackingArrivalDTO,
     actor: Actor,
-): Promise<ArrivalResult> => runArriveShipment(poSlug, shipmentSlug, body, actor);
+    files: ArrivalFilesInput,
+): Promise<ArrivalResult> => runArriveShipment(poSlug, shipmentSlug, body, actor, files);
 
 export const setProduction = (
     poSlug: string,

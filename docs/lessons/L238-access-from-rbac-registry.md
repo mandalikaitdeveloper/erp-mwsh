@@ -1,4 +1,4 @@
-# L224 — Design access from the RBAC registry
+# L238 — Design access from the RBAC registry
 
 Date: 2026-11-22 · Area: process · Source: user · Status: active
 Keywords: rbac, permission, level, access, approve, discovery, permission-levels, permission-dependencies, Cakupan

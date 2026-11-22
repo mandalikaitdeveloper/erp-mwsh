@@ -19,6 +19,9 @@ import {
 } from "../../enums.js";
 import {
   ParamQCIncomingSchema,
+  QC_ARRIVAL_MAX_FILES,
+  QC_ARRIVAL_MAX_PACKING_LIST_FILES,
+  QC_ARRIVAL_MAX_TOTAL_BYTES,
   QCIncomingItemInputSchema,
   QCLotReferenceSchema,
   QueryQCIncomingSchema,
@@ -297,6 +300,14 @@ describe("QueryQCIncomingSchema and ParamQCIncomingSchema", () => {
   test("requires a slug param", () => {
     expect(ParamQCIncomingSchema.safeParse({ slug: "incoming-a" }).success).toBe(true);
     expect(ParamQCIncomingSchema.safeParse({ slug: "" }).success).toBe(false);
+  });
+});
+
+describe("arrival document limits (used by the arrival command)", () => {
+  test("keeps the file count and size limits of api.md", () => {
+    expect(QC_ARRIVAL_MAX_FILES).toBe(5);
+    expect(QC_ARRIVAL_MAX_PACKING_LIST_FILES).toBe(4);
+    expect(QC_ARRIVAL_MAX_TOTAL_BYTES).toBe(104_857_600);
   });
 });
 

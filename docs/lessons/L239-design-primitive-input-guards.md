@@ -1,4 +1,4 @@
-# L225 — Design against the input guards of a reused primitive
+# L239 — Design against the input guards of a reused primitive
 
 Date: 2026-11-22 · Area: process · Source: review · Status: active
 Keywords: design, primitive, guard, empty, postStockEntries, edge-case, review

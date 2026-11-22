@@ -1,20 +1,22 @@
 import { createHash, randomUUID } from "node:crypto";
-import { Prisma, type QCAttachmentOwnerType } from "@prisma/client";
+import { Prisma, type QCAttachmentOwnerType, type QCIncomingStatus } from "@prisma/client";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
 import prisma from "../../../../config/prisma.js";
 import { env } from "../../../../config/env.js";
 import { assertDocumentFile } from "../../../../lib/document-file.js";
-import { AppError, BadRequestError } from "../../../../lib/errors.js";
+import { AppError, BadRequestError, ValidationError } from "../../../../lib/errors.js";
 import { logger } from "../../../../lib/logger.js";
 import { isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
 import { deleteObject, presignUrl, putObject } from "../../../../lib/s3.js";
 import {
     assertPermission,
     assertPurchaseCategory,
+    attachmentLocked,
     idempotencyConflict,
     qcNotFound,
     qcRequestHash,
     qcResultOf,
+    sjDocumentRequired,
     staleVersion,
     toQcAttachment,
     toQcResultJson,
@@ -34,7 +36,9 @@ import {
 // never carries an owner id. The object upload runs outside the owner lock; metadata is written under it.
 
 export type AttachmentResult = { attachment: ResponseQCAttachmentDTO; replayed: boolean };
-export type UploadAttachmentInput = { title: string; expected_version: number; idempotency_key: string };
+export type AttachmentDocumentType = ResponseQCAttachmentDTO["document_type"];
+// document_type: required for owner INCOMING; ISSUE and HANDOVER accept only OTHER (api.md → Upload request).
+export type UploadAttachmentInput = { document_type?: AttachmentDocumentType | undefined; title: string; expected_version: number; idempotency_key: string };
 export type RemoveAttachmentInput = { expected_version: number; idempotency_key: string; reason: string };
 
 // An attachment inherits the read and write permission of its owner document.
@@ -51,14 +55,15 @@ const OWNER_TABLES: Record<QCAttachmentOwnerType, Prisma.Sql> = {
 };
 
 type SupplierCategory = { is_fragrance: boolean; source: "LOCAL" | "IMPORT" };
-type Owner = { id: string; suppliers: SupplierCategory[] };
+// status is set for owner INCOMING only: it feeds the file guards (BR6, BR7).
+type Owner = { id: string; suppliers: SupplierCategory[]; status?: QCIncomingStatus };
 const supplierSelect = { select: { is_fragrance: true, source: true } } as const;
 const lotSupplierSelect = { select: { lot: { select: { incoming: { select: { po: { select: { supplier: supplierSelect } } } } } } } } as const;
 
 async function resolveOwner(type: QCAttachmentOwnerType, slug: string): Promise<Owner> {
     if (type === "INCOMING") {
-        const row = await prisma.qCIncoming.findUnique({ where: { slug }, select: { id: true, po: { select: { supplier: supplierSelect } } } });
-        if (row) return { id: row.id, suppliers: [row.po.supplier] };
+        const row = await prisma.qCIncoming.findUnique({ where: { slug }, select: { id: true, status: true, po: { select: { supplier: supplierSelect } } } });
+        if (row) return { id: row.id, status: row.status, suppliers: [row.po.supplier] };
     } else if (type === "ISSUE") {
         const row = await prisma.qCIssue.findUnique({ where: { slug }, select: { id: true, items: lotSupplierSelect } });
         if (row) return { id: row.id, suppliers: row.items.map((item) => item.lot.incoming.po.supplier) };
@@ -101,6 +106,24 @@ const activeCount = (client: QCClient, type: QCAttachmentOwnerType, ownerId: str
 
 const limitReached = () => new BadRequestError(`Maksimal ${QC_ATTACHMENT_MAX_ACTIVE} lampiran aktif per dokumen`, "DOCUMENT_LIMIT_REACHED");
 
+const uploadLocked = () => attachmentLocked("Incoming yang dibatalkan tidak dapat menerima lampiran baru");
+const deleteLocked = () => attachmentLocked("Lampiran hanya dapat dihapus sebelum Terima Fisik");
+
+/** BR3: an Incoming file has one of the three types; the other owners keep OTHER. The status is 400, as the request is malformed. */
+function resolveDocumentType(type: QCAttachmentOwnerType, requested: AttachmentDocumentType | undefined): AttachmentDocumentType {
+    const refuse = (message: string) => new ValidationError(message, [{ path: ["document_type"], message }], 400);
+    if (type === "INCOMING") {
+        if (requested === undefined) throw refuse("Jenis dokumen wajib diisi");
+        return requested;
+    }
+    if (requested !== undefined && requested !== "OTHER") throw refuse("Jenis dokumen selain Lainnya hanya untuk kedatangan");
+    return "OTHER";
+}
+
+/** The status of an Incoming, read after its row lock is held, so a receive that committed first is visible (D14). */
+const lockedIncomingStatus = async (tx: QCClient, id: string): Promise<QCIncomingStatus> =>
+    (await tx.qCIncoming.findUniqueOrThrow({ where: { id }, select: { status: true } })).status;
+
 /** The first response of an upload or a delete, stored on its audit event (contract §4: a retry returns the first result). */
 async function storedResult(client: QCClient, eventType: "ATTACHMENT_ADDED" | "ATTACHMENT_DELETED", attachmentId: string): Promise<ResponseQCAttachmentDTO> {
     const event = await client.qCAuditEvent.findFirst({
@@ -130,15 +153,19 @@ export const upload = async (
     actor: QCActor,
 ): Promise<AttachmentResult> => {
     const owner = await authorizeOwner(type, ownerSlug, actor, "write");
+    const documentType = resolveDocumentType(type, input.document_type);
     const buffer = Buffer.from(await file.arrayBuffer());
     const title = input.title.trim();
     const originalName = file.name.slice(0, 255);
     const hash = qcRequestHash({
-        owner_type: type, owner_slug: ownerSlug, title, expected_version: input.expected_version, original_name: originalName,
+        owner_type: type, owner_slug: ownerSlug, document_type: documentType, title, expected_version: input.expected_version, original_name: originalName,
         mime_type: file.type, size_bytes: file.size, content_sha256: createHash("sha256").update(buffer).digest("hex"),
     });
     const replay = await findUploadReplay(prisma, type, input.idempotency_key, hash);
     if (replay) return { attachment: replay, replayed: true };
+    // A retry of a stored upload replays above even after the cancel (S11). A new upload is refused here, before S3;
+    // the owner lock repeats the check after its own replay check (BR7).
+    if (owner.status === "CANCELLED") throw uploadLocked();
     // Checks outside the lock keep obvious rejections away from S3; the lock repeats the limit check.
     const detected = assertDocumentFile(buffer, file.type, file.size);
     if (await activeCount(prisma, type, owner.id) >= QC_ATTACHMENT_MAX_ACTIVE) throw limitReached();
@@ -151,11 +178,12 @@ export const upload = async (
             // A concurrent identical upload committed while this one waited: replay before the version check.
             const concurrent = await findUploadReplay(tx, type, input.idempotency_key, hash);
             if (concurrent) return { replay: concurrent };
+            if (type === "INCOMING" && await lockedIncomingStatus(tx, owner.id) === "CANCELLED") throw uploadLocked();
             if (version !== input.expected_version) throw staleVersion();
             if (await activeCount(tx, type, owner.id) >= QC_ATTACHMENT_MAX_ACTIVE) throw limitReached();
             const created = await tx.qCAttachment.create({
                 data: {
-                    slug: `qcat-${randomUUID()}`, owner_type: type, ...ownerFk(type, owner.id), title, file_key: key,
+                    slug: `qcat-${randomUUID()}`, owner_type: type, document_type: documentType, ...ownerFk(type, owner.id), title, file_key: key,
                     original_name: originalName, mime_type: detected.mime, size_bytes: file.size, uploaded_by: actor.email,
                     idempotency_key: input.idempotency_key, request_hash: hash,
                 },
@@ -216,8 +244,17 @@ export const remove = async (
                 if (attachment.delete_request_hash !== hash) throw idempotencyConflict();
                 return { attachment: await storedResult(tx, "ATTACHMENT_DELETED", attachment.id), replayed: true };
             }
+            // BR7: only an arrival that waits for the receive lets a file go. The status is read under the lock the receive also takes (AB4).
+            if (type === "INCOMING" && await lockedIncomingStatus(tx, owner.id) !== "AWAITING_RECEIPT") throw deleteLocked();
             if (version !== input.expected_version) throw staleVersion();
             if (attachment.deleted_at) throw qcNotFound("Lampiran tidak ditemukan");
+            // BR6: the last active Surat Jalan file stays. One count under the lock; no per-row query (T09).
+            if (type === "INCOMING" && attachment.document_type === "SURAT_JALAN") {
+                const others = await tx.qCAttachment.count({
+                    where: { incoming_id: owner.id, document_type: "SURAT_JALAN", deleted_at: null, id: { not: attachment.id } },
+                });
+                if (others === 0) throw sjDocumentRequired("Minimal satu file Surat Jalan harus tetap ada");
+            }
             // Tombstone only: the metadata stays for audit; the object follows the retention policy.
             const updated = await tx.qCAttachment.update({
                 where: { id: attachment.id },

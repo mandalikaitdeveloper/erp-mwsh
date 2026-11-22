@@ -22,7 +22,7 @@ export const COUNTED_RM_WHERE = {
     OR: [{ barcode: null }, { barcode: { notIn: [...EXCLUDED_FORECAST_RM_BARCODES] } }],
 } satisfies Prisma.RawMaterialWhereInput;
 
-const COUNTED_RM_SQL = Prisma.sql`rm.deleted_at IS NULL AND rm.is_others = false
+export const COUNTED_RM_SQL =Prisma.sql`rm.deleted_at IS NULL AND rm.is_others = false
     AND (rm.barcode IS NULL OR rm.barcode NOT IN (${Prisma.join(EXCLUDED_FORECAST_RM_BARCODES)}))`;
 
 /** BR1: a Discontinue FG is DISCONTINUE, not deleted, and has one counted recipe line or more. */

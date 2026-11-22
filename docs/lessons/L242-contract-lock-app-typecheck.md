@@ -1,4 +1,4 @@
-# L228 — Run both app type checks in the contract lock Verification
+# L242 — Run both app type checks in the contract lock Verification
 
 Date: 2026-11-22 · Area: process · Source: review · Status: active
 Keywords: contract-lock, typecheck, turbo, template, plan, flow-6.2

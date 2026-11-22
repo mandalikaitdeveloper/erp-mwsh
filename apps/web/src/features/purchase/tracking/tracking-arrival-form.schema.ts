@@ -4,14 +4,23 @@ import {
     type RequestPurchaseTrackingArrivalDTO,
     type ResponsePurchaseTrackingShipmentDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
+import type { QCFileSelection } from "@/features/qc/qc-file-selection";
+import { SJ_FILE_REQUIRED_MESSAGE } from "@/features/qc/incoming/incoming-forms";
 import { dateInputValue } from "./tracking-form.schema";
 
-// Tandai Tiba form (receipt flow BR2, BR13). The wire schema stays the authority for bounds; the form holds strings
-// ("" for an empty date or note) and the converter builds the wire body. The key and the revision come from the hook
-// and the shipment.
+// Tandai Tiba form (receipt flow BR2, BR13; arrival-sj-document BR1, BR9). The wire schema stays the authority for
+// bounds; the form holds strings ("" for an empty date or note) and the converter builds the wire body. The key and the
+// revision come from the hook and the shipment. The chosen files live in the form and travel as multipart parts, not in
+// the wire body; count, size, and type are checked when a file is chosen (`validateArrivalFile`), the server checks again.
 
 const wire = RequestPurchaseTrackingArrivalSchema.shape;
 const ARRIVAL_FIELDS = ["arrived_on", "qc_warehouse_slug", "sj_number", "sj_date", "notes"];
+const FILE_FIELDS = ["sj_files", "packing_list_files"];
+
+const selection = z.custom<QCFileSelection>(
+    (value) => typeof value === "object" && value !== null && "id" in value && typeof value.id === "string" && "file" in value && value.file instanceof File,
+    "File tidak valid",
+);
 
 /** `""` fails with the wire message of the required field; any other text must pass the wire field. */
 const required = (field: z.ZodType, message: string) =>
@@ -32,6 +41,8 @@ export const arrivalFormSchema = z
             const parsed = wire.notes.safeParse(value.trim() === "" ? undefined : value.trim());
             if (!parsed.success) ctx.addIssue({ code: "custom", message: parsed.error.issues[0]?.message ?? "Catatan tidak valid" });
         }),
+        sj_files: z.array(selection).min(1, SJ_FILE_REQUIRED_MESSAGE),
+        packing_list_files: z.array(selection),
     });
 export type ArrivalFormValues = z.input<typeof arrivalFormSchema>;
 
@@ -43,6 +54,8 @@ export function arrivalFormDefaults(shipment: ResponsePurchaseTrackingShipmentDT
         sj_number: shipment.reference ?? "",
         sj_date: dateInputValue(shipment.shipped_on) || today,
         notes: "",
+        sj_files: [],
+        packing_list_files: [],
     };
 }
 
@@ -58,9 +71,14 @@ export function arrivalFormToRequest(values: ArrivalFormValues, expectedRevision
     };
 }
 
-/** Form field for an API error path of an arrival, or null when the path has no control. */
+/**
+ * Form field for an API error path of an arrival, or null when the path has no control. A path inside a file part
+ * (`sj_files.0`) belongs to the area of that part.
+ */
 export function arrivalFieldForApiPath(path: string | ReadonlyArray<string | number>): string | null {
     const parts = typeof path === "string" ? path.split(".") : path;
     const [head] = parts;
-    return parts.length === 1 && typeof head === "string" && ARRIVAL_FIELDS.includes(head) ? head : null;
+    if (typeof head !== "string") return null;
+    if (FILE_FIELDS.includes(head)) return head;
+    return parts.length === 1 && ARRIVAL_FIELDS.includes(head) ? head : null;
 }

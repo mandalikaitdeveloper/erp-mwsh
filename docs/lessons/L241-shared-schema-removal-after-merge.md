@@ -1,4 +1,4 @@
-# L227 — Remove a shared schema only after its consumer tracks merge
+# L241 — Remove a shared schema only after its consumer tracks merge
 
 Date: 2026-11-22 · Area: process · Source: review · Status: active
 Keywords: contract, remove, shared-schema, track, pause, flow-6.2, plan

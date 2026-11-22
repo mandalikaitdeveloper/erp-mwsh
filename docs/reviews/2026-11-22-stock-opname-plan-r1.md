@@ -47,13 +47,13 @@ Limitations: Saya tidak menjalankan test atau gate sesuai instruksi. Implementas
   stock post. Fix: post and approve carry `idempotency_key` (`api.md` → Idempotency, `data.md`
   `post_idempotency_key`, `flow.md`, README SOP, `ui.md` confirm dialogs); plan T4, T10, T11, T15
   test the replay, the conflict, and the FS10 key lifecycle. AB2 still holds ("same result or 409").
-  Lesson L226.
+  Lesson L240.
 - F2 (medium): accepted. Flow §6.2 pauses `fe` after a contract change. Fix: T12 and T19 remove only
   their own consumers; the new T22 (`be`) removes the shared import schemas on the feature branch
-  after both tracks merge (N3). Tasks T22–T27 renumbered to T23–T28. Lesson L227.
+  after both tracks merge (N3). Tasks T22–T27 renumbered to T23–T28. Lesson L241.
 - F3 (medium): accepted. Fix: T4 runs `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web`.
-  The plan template had the same gap and now names it. Lesson L228.
+  The plan template had the same gap and now names it. Lesson L242.
 - F4 (medium): accepted. Fix: `api.md` → Count CSV names `bodyLimit` and 413 before parsing; T9 and T11
   cite S06; T11 tests the 413. No lesson: one missing rule citation, fixed at once.
 
-Candidate lessons: L226, L227, L228.
+Candidate lessons: L240, L241, L242.

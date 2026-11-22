@@ -31,9 +31,9 @@ Limitations: Saya tidak menjalankan tes atau gate sesuai instruksi. Saya menilai
 
 - F1 (medium): accepted. `postStockEntries` refuses an empty list (`apps/api/src/lib/stock-ledger.ts:240`).
   Fix: `flow.md` → Posting step 2 skips the call when no item has a difference; steps 3 and 4 still
-  open the month rows and set `POSTED`. Commit `fa5e6f0c1`. Lesson L225.
+  open the month rows and set `POSTED`. Commit `fa5e6f0c1`. Lesson L239.
 - F2 (medium): accepted. `data.md` stated the reserved slug as present behavior. Fix: `data.md` → Data
   rules names it as a change of this plan; only create sets a slug (`warehouse.service.ts:171`).
   Commit `fa5e6f0c1`. No lesson: a wording slip, fixed at once.
 
-Candidate lessons: L225 (F1).
+Candidate lessons: L239 (F1).

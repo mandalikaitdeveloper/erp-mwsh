@@ -376,7 +376,7 @@ QA scope: report needed: black box AC1–AC40, white box BR1–BR27.
   (Kelola: plan, start, count, post within the tolerance, cancel), `warehouse:opname:approve`
   (Penuh), `warehouse:opname:tolerance` (Penuh). Prerequisites from `permission-dependencies.ts`;
   rows limited by the Warehouse scope; the approver is any approve-key holder except the PJ (PO
-  BR11 pattern). Replaces the level answers of Q8 and Q17. (user, recommended default; L224)
+  BR11 pattern). Replaces the level answers of Q8 and Q17. (user, recommended default; L238)
 - ASSUMPTION A1: the PJ or an approver of that Warehouse cancels a started opname, with a
   reason; the planner or the PJ cancels a plan before the start (BR23).
 - ASSUMPTION A2: after a return (BR19) the counting screen shows the system quantity: the PJ

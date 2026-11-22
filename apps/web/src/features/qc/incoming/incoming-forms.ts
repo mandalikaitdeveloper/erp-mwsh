@@ -3,6 +3,8 @@ import type {
   QCIncomingDecisionItemInputDTO,
   QCIncomingItemInputDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
+import { QC_ATTACHMENT_MAX_BYTES, QC_ATTACHMENT_MIME_TYPES } from "@erp/shared/qc/attachment/attachment.schema";
+import { QC_ARRIVAL_MAX_FILES, QC_ARRIVAL_MAX_PACKING_LIST_FILES, QC_ARRIVAL_MAX_TOTAL_BYTES } from "@erp/shared/qc/incoming/incoming.schema";
 import { keepRows, optionalText } from "../qc-form";
 
 // Form rows of the Incoming dialogs (an arrival is created from Tracking, not here). Number inputs give null when blank.
@@ -27,6 +29,31 @@ export type DecisionRow = {
 
 const filled = (value: number | null): value is number => value !== null && value !== 0;
 const round2 = (value: number): number => Math.round(value * 100) / 100;
+
+export const SJ_FILE_REQUIRED_MESSAGE = "File Surat Jalan wajib diunggah";
+const MAX_FILES_MESSAGE = "Maksimal 5 file per simpan. Tambah file lain di halaman dokumen QC.";
+const TOTAL_TOO_LARGE_MESSAGE = "Total ukuran file maksimal 100 MB per simpan. Tambah file lain di halaman dokumen QC.";
+const SUPPORTED_MIME: readonly string[] = QC_ATTACHMENT_MIME_TYPES;
+
+export type ArrivalFileArea = "sj" | "packing_list";
+
+// UX check when a file is chosen, before the request (FF05). The server checks the same limits again.
+// The two areas hold 5 files together; Packing List holds 4 at most, so one place stays for the Surat Jalan.
+export function validateArrivalFile(
+  file: File,
+  chosen: { sj: readonly File[]; packing_list: readonly File[] },
+  area: ArrivalFileArea,
+): string | null {
+  if (!SUPPORTED_MIME.includes(file.type)) return "Tipe file harus PDF, JPG, PNG, atau WebP";
+  if (file.size > QC_ATTACHMENT_MAX_BYTES) return "Ukuran file maksimal 50 MB";
+  if (file.size === 0) return "File kosong";
+  const count = chosen.sj.length + chosen.packing_list.length;
+  if (count >= QC_ARRIVAL_MAX_FILES) return MAX_FILES_MESSAGE;
+  if (area === "packing_list" && chosen.packing_list.length >= QC_ARRIVAL_MAX_PACKING_LIST_FILES) return MAX_FILES_MESSAGE;
+  const bytes = [...chosen.sj, ...chosen.packing_list].reduce((sum, item) => sum + item.size, 0);
+  if (bytes + file.size > QC_ARRIVAL_MAX_TOTAL_BYTES) return TOTAL_TOO_LARGE_MESSAGE;
+  return null;
+}
 
 // Receive: an item that did not arrive is not posted as an empty receipt (contract §7). The over-receipt
 // reason field shows only when the item total is above its allocation; a hidden value is not sent.

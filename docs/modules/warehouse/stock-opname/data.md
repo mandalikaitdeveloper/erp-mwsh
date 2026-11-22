@@ -53,7 +53,7 @@ erDiagram
 
 ## Models
 
-All models: implemented ([plan](../../../plans/2026-11-22-stock-opname-gudang.md)); migration `20261122134118_stock_opname`.
+All models: implemented ([plan](../../../plans/2026-11-22-stock-opname-gudang.md)); migration `20261122150000_stock_opname`.
 
 | Prisma model (table) | Purpose | Key constraints | Indexes |
 |---|---|---|---|

@@ -6,7 +6,7 @@ import {
   type ResponseQCAttachmentDTO,
   type ResponseQCAttachmentDownloadDTO,
 } from "@erp/shared/qc/attachment/attachment.schema";
-import type { QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
+import type { QCAttachmentDocumentTypeDTO, QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
 import { parseQCResponse } from "../incoming/qc-response";
 
 const BASE = "/qc/attachment";
@@ -17,15 +17,23 @@ const TITLE_MAX = 120;
 const path = (ownerType: QCAttachmentOwnerTypeDTO, ownerSlug: string, ...rest: string[]): string =>
   [BASE, ownerType, ownerSlug, ...rest].map((part, index) => (index === 0 ? part : encodeURIComponent(part))).join("/");
 
-// The owner goes in the path; the strict multipart fields are file, title, expected_version, idempotency_key.
+// The owner goes in the path; the strict multipart fields are file, title, document_type (owner INCOMING
+// requires it; ISSUE and HANDOVER send none), expected_version, idempotency_key.
 export const upload = async (
   ownerType: QCAttachmentOwnerTypeDTO,
   ownerSlug: string,
-  data: { file: File; title: string; expected_version: number; idempotency_key: RequestQCAttachmentDTO["idempotency_key"] },
+  data: {
+    file: File;
+    title: string;
+    document_type?: QCAttachmentDocumentTypeDTO;
+    expected_version: number;
+    idempotency_key: RequestQCAttachmentDTO["idempotency_key"];
+  },
 ): Promise<ResponseQCAttachmentDTO> => {
   const formData = new FormData();
   formData.append("file", data.file);
   formData.append("title", data.title.trim().slice(0, TITLE_MAX));
+  if (data.document_type) formData.append("document_type", data.document_type);
   formData.append("expected_version", String(data.expected_version));
   formData.append("idempotency_key", data.idempotency_key);
   const res = await apiFetch<unknown>(path(ownerType, ownerSlug), { method: "POST", formData });
