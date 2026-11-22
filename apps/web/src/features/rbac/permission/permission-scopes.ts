@@ -61,6 +61,8 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
     { id: "forecast-operational", module: "forecast", family: "operational", label: "Forecast — Operational", breadcrumb: ["Forecast", "Operational"], prefixes: ["forecast:"] },
     { id: "prodev", module: "prodev", label: "Prodev", breadcrumb: ["Prodev"], prefixes: ["prodev:"] },
     { id: "activity-log", module: "activityLog", family: "management", label: "Activity Log", breadcrumb: ["Activity Log", "Management"], prefixes: ["activity_log:"] },
+    // Stock Opname keys live in their own scope with the generic level control, placed before Gudang (N4, BR26).
+    { id: "warehouse-stock-opname", module: "warehouse", family: "stock-opname", label: "Stock Opname", breadcrumb: ["Gudang", "Stock Opname"], prefixes: ["warehouse:opname:"] },
     // One scope for every `warehouse:` key, `warehouse:read:<slug>` included (N12). `drp:warehouse:read` stays in DRP.
     { id: "warehouse", module: "warehouse", family: "management", label: "Gudang", breadcrumb: ["Gudang"], kind: "warehouse", prefixes: ["warehouse:"] },
     { id: "outlet", module: "outlet", family: "management", label: "Outlet", breadcrumb: ["Outlet", "Management"], prefixes: ["outlet:"] },

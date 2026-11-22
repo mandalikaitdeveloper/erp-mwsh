@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
@@ -192,5 +192,30 @@ describe("WarehouseDetail", () => {
         renderDetail(BASE_WAREHOUSE);
         expect(await screen.findByText("Gudang Pusat")).toBeDefined();
         expect(screen.queryByRole("button", { name: /^edit$/i })).toBeNull();
+    });
+
+    it("shows Toleransi SO line for STANDARD Warehouse with default 0 % and hides it for QC_INCOMING (AC34)", async () => {
+        renderDetail({ ...BASE_WAREHOUSE, opname_tolerance_pct: 0 });
+        expect(await screen.findByText(/Toleransi SO:\s*0\s*%/i)).toBeDefined();
+
+        cleanup();
+        renderDetail({ ...BASE_WAREHOUSE, stock_role: "QC_INCOMING", type: ["RAW_MATERIAL"], opname_tolerance_pct: 0 });
+        expect(await screen.findByText("Gudang Pusat")).toBeDefined();
+        expect(screen.queryByText(/Toleransi SO:/i)).toBeNull();
+    });
+
+    it("hides Ubah toleransi without warehouse:opname:tolerance even with warehouse:opname:approve (AC33)", async () => {
+        perms.held = new Set(["warehouse:read", "warehouse:opname:read", "warehouse:opname:approve"]);
+        renderDetail({ ...BASE_WAREHOUSE, opname_tolerance_pct: 2 });
+        expect(await screen.findByText(/Toleransi SO:\s*2\s*%/i)).toBeDefined();
+        expect(screen.queryByRole("button", { name: /ubah toleransi/i })).toBeNull();
+    });
+
+    it("shows Ubah toleransi with warehouse:opname:tolerance and opens dialog with plan-copy hint (AC5)", async () => {
+        perms.held = new Set(["warehouse:read", "warehouse:opname:tolerance"]);
+        renderDetail({ ...BASE_WAREHOUSE, opname_tolerance_pct: 2.5 });
+        const btn = await screen.findByRole("button", { name: /ubah toleransi/i });
+        fireEvent.click(btn);
+        expect(await screen.findByText("Plan yang sudah dibuat tetap memakai toleransi lamanya.")).toBeDefined();
     });
 });
