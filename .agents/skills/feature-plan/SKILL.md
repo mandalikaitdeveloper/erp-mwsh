@@ -160,9 +160,10 @@ developer holds `ARC`.
 4. **No code** in the plan. Add a short note under the table only for a decision the skill
    template cannot show, for example a query shape or a lock order. Link it from the task:
    `see N3`.
-5. **Docs last.** The records task (`ARC`) updates `docs/modules/<module>/` (status
-   `implemented`), the PRD row (`qa` with `Next: QA`; `branch-finish` sets `implemented` after the merge, `docs/prd/README.md` → Status values), and, when endpoints change, the Postman collection
-   (`module-documentation` → ERP records). It runs after the tracks merge and before the CODE
+5. **Docs last.** The records task (`ARC`) sets the module docs in `docs/modules/<module>/` to
+   `implemented`. It sets the PRD row to `qa` with `Next: QA`. In solo mode, `branch-finish` step 3
+   later sets `implemented` (`docs/prd/README.md` → Status values). When endpoints change, it also
+   updates the Postman collection (`module-documentation` → ERP records). It runs after the tracks merge and before the CODE
    branch review. UI scope gets black box cases in the QA report (`QA` group), not a new UIT
    document; a running scope whose plan already names a UIT document keeps it.
 6. **Gates are not tasks.** The security gate runs per track after its last task. The code review

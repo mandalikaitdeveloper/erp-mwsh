@@ -41,8 +41,8 @@ Every write body is a strict object: an unknown field such as `system_qty`, `sta
 | PUT | `/api/app/warehouse/:slug/opname-tolerance` | Change the tolerance % of a `STANDARD` Warehouse (BR24). Lives in the stock-opname feature folder, mounted like the Warehouse stock route | `warehouse:opname:tolerance` | 200 | 400, 401, 403, 404, 422 | implemented |
 | GET | `/api/app/warehouse/:slug` (existing) | Adds `opname_tolerance_pct` to the response (additive) | unchanged | 200 | unchanged | implemented |
 | POST, GET | `/api/app/inventory/fg/stock/import/*`, `/api/app/inventory/rm/stock/import/*` | FG and RM stock CSV import | – | – | 404 after removal (BR25) | removed |
-Every POST, PUT, and DELETE writes the activity log (BR27), except `POST /:slug/counts/preview`: it is a
-dry run and writes nothing; the count save writes the log. Each state change returns the new
+Every POST, PUT, and DELETE writes the activity log (BR27). The exception is `POST /:slug/counts/preview`.
+It is a dry run and writes nothing; the count save writes the log. Each state change returns the new
 detail, as `GET /:slug` does.
 
 Idempotency (S11): plan create, post, and approve carry an `idempotency_key` (UUID). The server
