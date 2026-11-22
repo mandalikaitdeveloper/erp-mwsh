@@ -3,7 +3,7 @@
 Date: 2026-11-22 · Branch: `feature/purchase-order-tracking` · Plan: [2026-11-21-purchase-receipt-flow](../plans/2026-11-21-purchase-receipt-flow.md)
 Modules: [purchase/receipt-flow](../modules/purchase/receipt-flow/README.md)
 Head commit: `976d5a693` · Team mode: solo · QA holder: Mikael Aditya N (agent: Claude Code opus)
-Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
+Result: FAIL (live walkthrough Q3 high, Q4 medium open; fixes dispatched) · Sign-off: pending
 
 ## Environment
 
@@ -83,7 +83,13 @@ CODE review (another model family): Codex CLI `gpt-6-luna` high. Tracks: fe r2 A
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
 | Q1 | low | baseline 1 | `forecast-group.service.test.ts` "25 groups of 500" hit a statement timeout under host load during the full gate | – | not a defect of this change (lesson L201); green alone and in baseline 2 |
-| Q2 | low | QA environment | the browser walkthrough could not run (ports held by another session) | QA | open: the user walks BB1–BB22 in the browser at the end stop |
+| Q2 | low | QA environment | the first browser walkthrough could not run (ports held by another session) | QA | closed: the live walkthrough ran on 2026-11-22 in the Orca browser (screenshots in `.design-board/qa/receipt-flow/shots/`) |
+| Q3 | high | live walkthrough | Shipment create and update still accept `arrived_on` (`tracking.service.ts:588`, `:700`; form field "Tanggal Tiba"): SJ-QA-02 (500) became "Tiba" with no QC incoming, past the arrival room (Open 450) and without a ship date; the row then offers no Tandai Tiba (BR1, BR2, BR5, BR9, BR13) | BE, FE | open: fix dispatch |
+| Q4 | medium | live walkthrough | AC20 on screen: the Tracking items table has no "Dalam QC" column and labels Open "Sisa Penerimaan"; the QC Incoming detail does not render `po_coverage` (the four quantities) | FE | open: fix dispatch |
+| Q5 | low | live walkthrough | The shipment row shows "Tiba" and "Lihat" but not the QC incoming code and link that ui.md names | FE | open: fix dispatch |
+| Q6 | low | live walkthrough | The tracking change history prints the raw key `qc_incoming_slug` | FE | open: fix dispatch |
+| Q7 | low | live walkthrough | The REJECT follow-up row does not show `decided_by` and `decided_at` (ui.md row data) | FE | open: fix dispatch |
+| Q8 | low | live walkthrough | ui.md names the route `/qc/handover/new`; the editor is the "Draft Penyerahan" dialog on `/qc/handover` | ARC | open: docs fix |
 
 ## Sign-off
 
