@@ -8,7 +8,7 @@ export const Route = createFileRoute("/(application)/warehouse/transfer/$slug/ed
   beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.warehouse.transferWrite),
   loader: ({ context, params }) => Promise.all([
     context.queryClient.query({ ...transferQueries.detail(params.slug), staleTime: "static" }),
-    context.queryClient.query({ ...transferQueries.warehouses(), staleTime: "static" }),
+    context.queryClient.query({ ...transferQueries.warehouses({ purpose: "source" }), staleTime: "static" }),
   ]),
   component: EditTransferPage,
 });

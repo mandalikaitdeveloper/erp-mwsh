@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import type { ResponseStockTransferDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { Button } from "@/components/ui/button";
 import { Can } from "@/components/auth/can";
@@ -23,7 +23,7 @@ interface Props {
 
 export function TransferForm({ transfer, sourceWarehouse }: Props) {
   const navigate = useNavigate();
-  const warehouses = useTransferWarehouses();
+  const sourceWarehouses = useTransferWarehouses({ purpose: "source" });
   const [createdTransfer, setCreatedTransfer] = useState<{ transfer: ResponseStockTransferDTO; fingerprint: string }>();
   const [itemSearch, setItemSearch] = useState("");
   const create = useFormTransferCreate();
@@ -34,6 +34,7 @@ export function TransferForm({ transfer, sourceWarehouse }: Props) {
   const itemFields = useFieldArray({ control: form.control, name: "items" });
   const entity = form.watch("entity_type");
   const source = form.watch("source_warehouse_slug");
+  const destinationWarehouses = useTransferWarehouses(source ? { purpose: "destination", source_warehouse: source } : undefined);
   const itemOptions = useTransferItemOptions(source ? { entity_type: entity, source_warehouse: source, search: itemSearch || undefined } : undefined);
   const rows = form.watch("items") ?? [];
   const [selectedOptions, setSelectedOptions] = useState(new Map<string, NonNullable<typeof itemOptions.data>[number]>());
@@ -88,8 +89,12 @@ export function TransferForm({ transfer, sourceWarehouse }: Props) {
     <Form methods={form} noValidate onSubmit={form.handleSubmit((data) => save(data, "draft"))}>
       <div className="grid gap-4 md:grid-cols-3">
         <SelectForm control={form.control} name="entity_type" label="Jenis barang" error={form.formState.errors.entity_type} options={[{ value: "RM", label: transferEntityLabels.RM }, { value: "FG", label: transferEntityLabels.FG }]} onValueChange={() => { itemFields.replace([]); setSelectedOptions(new Map()); setItemSearch(""); form.setValue("source_warehouse_slug", ""); form.setValue("destination_warehouse_slug", ""); }} />
-        <SelectForm control={form.control} name="source_warehouse_slug" label="Gudang asal" error={form.formState.errors.source_warehouse_slug} options={(warehouses.data ?? []).filter((w) => w.type.includes(entity === "FG" ? "FINISH_GOODS" : "RAW_MATERIAL")).map((w) => ({ value: w.slug, label: w.name }))} onValueChange={() => { itemFields.replace([]); setSelectedOptions(new Map()); setItemSearch(""); }} />
-        <SelectForm control={form.control} name="destination_warehouse_slug" label="Gudang tujuan" error={form.formState.errors.destination_warehouse_slug} options={(warehouses.data ?? []).filter((w) => w.slug !== source && w.type.includes(entity === "FG" ? "FINISH_GOODS" : "RAW_MATERIAL")).map((w) => ({ value: w.slug, label: w.name }))} />
+        <SelectForm control={form.control} name="source_warehouse_slug" label="Gudang asal" placeholder="Pilih gudang asal" error={form.formState.errors.source_warehouse_slug} options={(sourceWarehouses.data ?? []).filter((w) => w.type.includes(entity === "FG" ? "FINISH_GOODS" : "RAW_MATERIAL")).map((w) => ({ value: w.slug, label: w.name }))} onValueChange={() => { itemFields.replace([]); setSelectedOptions(new Map()); setItemSearch(""); form.setValue("destination_warehouse_slug", ""); }} />
+        <div className="space-y-1.5">
+          <SelectForm control={form.control} name="destination_warehouse_slug" label="Gudang tujuan" placeholder="Pilih gudang tujuan" disabled={!source || destinationWarehouses.isPending || destinationWarehouses.isError} isLoading={destinationWarehouses.isPending} error={form.formState.errors.destination_warehouse_slug} options={(destinationWarehouses.data ?? []).filter((w) => w.type.includes(entity === "FG" ? "FINISH_GOODS" : "RAW_MATERIAL")).map((w) => ({ value: w.slug, label: w.name }))} />
+          {source && !destinationWarehouses.isPending && !destinationWarehouses.isError && (destinationWarehouses.data ?? []).filter((w) => w.type.includes(entity === "FG" ? "FINISH_GOODS" : "RAW_MATERIAL")).length === 0 && <div className="space-y-1 text-xs text-muted-foreground"><p>Belum ada gudang yang dipasok dari gudang ini. Atur gudang yang dipasok di Detail Gudang.</p><Button asChild type="button" variant="link" size="sm" className="h-auto p-0"><Link to="/warehouse/$slug" params={{ slug: source }}>Buka Detail Gudang</Link></Button></div>}
+          {source && destinationWarehouses.isError && <div role="alert" className="text-xs text-destructive"><p>Gudang tujuan gagal dimuat. Coba lagi.</p><Button type="button" variant="link" size="sm" className="h-auto p-0 text-destructive" onClick={() => void destinationWarehouses.refetch()}>Coba Lagi</Button></div>}
+        </div>
       </div>
       <TextareaForm control={form.control} name="notes" label="Catatan" error={form.formState.errors.notes} maxLength={2000} />
       {(form.formState.errors.items?.message || form.formState.errors.items?.root?.message) && <p role="alert" className="text-destructive text-xs">{form.formState.errors.items?.message || form.formState.errors.items?.root?.message}</p>}

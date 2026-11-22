@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 import { Provider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { currentUserAtom } from "@/features/auth/auth.store";
@@ -11,9 +12,12 @@ import { TransferForm } from "@/features/warehouse/transfer/components/transfer-
 const mocks = vi.hoisted(() => ({
   create: vi.fn(), edit: vi.fn(), submit: vi.fn(), submitCreated: vi.fn(),
   pending: false,
+  destinationOptions: [{ slug: "wh-b", name: "Gudang B", type: ["RAW_MATERIAL"] }],
+  warehouseQueries: [] as Array<{ purpose: string; source_warehouse?: string }>,
   warehouses: [
     { slug: "wh-a", name: "Gudang A", type: ["RAW_MATERIAL"] },
     { slug: "wh-b", name: "Gudang B", type: ["RAW_MATERIAL"] },
+    { slug: "wh-c", name: "Gudang C", type: ["RAW_MATERIAL"] },
   ],
   itemOptions: [
     { slug: "item-a", code: "RM-1", name: "Barang A", good_qty: 5, reject_qty: 0 },
@@ -24,7 +28,7 @@ const mocks = vi.hoisted(() => ({
   itemOptionResults: new Map<string, Array<{ slug: string; code: string; name: string; good_qty: number; reject_qty: number }>>(),
 }));
 const navigate = vi.hoisted(() => vi.fn());
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate, Link: ({ to, params, children }: { to: string; params?: { slug: string }; children: ReactNode }) => <a href={to === "/warehouse/$slug" ? `/warehouse/${params?.slug}` : to}>{children}</a> }));
 vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
   useFormTransferCreate: () => ({ mutateAsync: mocks.create, isPending: mocks.pending }),
   useFormTransferEdit: () => ({ mutateAsync: mocks.edit, isPending: mocks.pending }),
@@ -39,7 +43,10 @@ vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
     mocks.itemOptionResults.set(search, results);
     return { data: results };
   },
-  useTransferWarehouses: () => ({ data: mocks.warehouses }),
+  useTransferWarehouses: (query: { purpose: string; source_warehouse?: string } = { purpose: "source" }) => {
+    mocks.warehouseQueries.push(query);
+    return { data: query.purpose === "destination" ? mocks.destinationOptions : mocks.warehouses };
+  },
   useActionTransferSubmit: () => ({ mutateAsync: mocks.submit, isPending: mocks.pending }),
   useActionTransferSubmitCreated: () => ({ mutateAsync: mocks.submitCreated, isPending: mocks.pending }),
 }));
@@ -48,7 +55,7 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
 });
-afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); mocks.pending = false; });
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); mocks.pending = false; mocks.destinationOptions = [{ slug: "wh-b", name: "Gudang B", type: ["RAW_MATERIAL"] }]; mocks.warehouseQueries = []; });
 
 function renderForm(allowed: boolean) {
   const store = createStore();
@@ -72,6 +79,35 @@ async function fillValidTransfer(qty = "1") {
 }
 
 describe("TransferForm", () => {
+  it("loads source in actor scope and destination from selected source", async () => {
+    renderForm(true);
+    await waitFor(() => expect(mocks.warehouseQueries).toContainEqual({ purpose: "source" }));
+    await waitFor(() => expect(mocks.warehouseQueries).toContainEqual({ purpose: "destination", source_warehouse: "wh-a" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Gudang tujuan" }));
+    expect(await screen.findByRole("option", { name: "Gudang B" })).toBeDefined();
+  });
+
+  it("shows supply setup helper and source detail link when destination list is empty", () => {
+    mocks.destinationOptions = [];
+    renderForm(true);
+    expect(screen.getByText("Belum ada gudang yang dipasok dari gudang ini. Atur gudang yang dipasok di Detail Gudang.")).toBeDefined();
+    expect(screen.getByRole("link", { name: "Buka Detail Gudang" }).getAttribute("href")).toBe("/warehouse/wh-a");
+  });
+
+  it("clears destination when source changes and maps route validation onto Gudang tujuan", async () => {
+    renderEditForm({ slug: "transfer-a", entity_type: "RM", source_warehouse: { slug: "wh-a" }, destination_warehouse: { slug: "wh-b" }, items: [] } as unknown as NonNullable<Parameters<typeof TransferForm>[0]["transfer"]>);
+    fireEvent.click(screen.getByRole("combobox", { name: "Gudang asal" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Gudang C" }));
+    await waitFor(() => expect(mocks.warehouseQueries).toContainEqual({ purpose: "destination", source_warehouse: "wh-c" }));
+    expect(screen.getByRole("combobox", { name: "Gudang tujuan" }).textContent).not.toContain("Gudang B");
+
+    cleanup();
+    renderForm(true);
+    mocks.create.mockRejectedValueOnce(new ApiClientError(400, "Gudang tujuan tidak dipasok dari gudang asal", { details: [{ path: ["destination_warehouse_slug"], message: "Gudang tujuan tidak valid" }] }));
+    await fillValidTransfer();
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+    await waitFor(() => expect(screen.getByText("Gudang tujuan tidak valid")).toBeDefined());
+  });
   it("keeps searched item label and stock after selecting result outside default page", async () => {
     renderForm(true);
     fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));

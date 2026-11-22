@@ -24,7 +24,7 @@ export function TransferList() {
   usePageTitle("Transfer Stok");
   const table = useTransferTableState();
   const list = useTransferList(table.queryParams);
-  const warehouses = useTransferWarehouses();
+  const warehouses = useTransferWarehouses({ purpose: "filter" });
   const data = list.data;
   const filtered = Boolean(table.queryParams.entity_type || table.queryParams.source_warehouse || table.queryParams.destination_warehouse);
 

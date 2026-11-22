@@ -11,11 +11,12 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 const tableStateMock = vi.fn();
 const listMock = vi.fn();
 const warehousesMock = vi.fn();
+const warehouseQueries: unknown[] = [];
 
 vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
   useTransferTableState: () => tableStateMock(),
   useTransferList: (...args: unknown[]) => listMock(...args),
-  useTransferWarehouses: () => warehousesMock(),
+  useTransferWarehouses: (query: unknown) => { warehouseQueries.push(query); return warehousesMock(); },
 }));
 vi.mock("@tanstack/react-router", async () => {
   const actual = await vi.importActual<typeof import("@tanstack/react-router")>("@tanstack/react-router");
@@ -45,6 +46,7 @@ const state = {
 };
 
 beforeEach(() => {
+  warehouseQueries.length = 0;
   tableStateMock.mockReturnValue(state);
   listMock.mockReturnValue({ data: emptyData, isLoading: false, isFetching: false, isError: false });
   warehousesMock.mockReturnValue({ data: [] });
@@ -57,6 +59,7 @@ describe("TransferList", () => {
     renderList([PERMISSIONS.warehouse.transferRead]);
     expect(screen.getByRole("tab", { name: "Semua (8)" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Draf (3)" })).toBeTruthy();
+    expect(warehouseQueries).toContainEqual({ purpose: "filter" });
   });
 
   it("marks active status tab with primary underline and text", () => {

@@ -31,8 +31,9 @@ export function useTransferDetail(slug: string | undefined) {
   return useQuery({ ...options, queryFn: slug ? options.queryFn : skipToken });
 }
 
-export function useTransferWarehouses(query: QueryStockTransferWarehouseOptionDTO) {
-  return useQuery(transferQueries.warehouses(query));
+export function useTransferWarehouses(query: QueryStockTransferWarehouseOptionDTO | undefined) {
+  const options = transferQueries.warehouses(query ?? { purpose: "source" });
+  return useQuery({ ...options, queryFn: query ? options.queryFn : skipToken });
 }
 
 export function useTransferItemOptions(query: QueryStockTransferItemOptionDTO | undefined) {

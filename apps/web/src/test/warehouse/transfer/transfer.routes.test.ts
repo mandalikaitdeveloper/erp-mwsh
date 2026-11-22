@@ -70,9 +70,9 @@ describe("warehouse transfer routes", () => {
       expect(query.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ staleTime: "static" }));
       const queryKeys = query.mock.calls.map((call) => (call[0] as { queryKey: unknown }).queryKey);
       if (route === listRoute) expect(queryKeys).toEqual([warehouseTransferKeys.list({})]);
-      if (route === newRoute) expect(queryKeys).toEqual([warehouseTransferKeys.warehouses()]);
+      if (route === newRoute) expect(queryKeys).toEqual([warehouseTransferKeys.warehouses({ purpose: "source" })]);
       if (route === detailRoute || route === prepareRoute || route === receiveRoute) expect(queryKeys).toEqual([warehouseTransferKeys.detail("trf-1")]);
-      if (route === editRoute) expect(queryKeys).toEqual([warehouseTransferKeys.detail("trf-1"), warehouseTransferKeys.warehouses()]);
+      if (route === editRoute) expect(queryKeys).toEqual([warehouseTransferKeys.detail("trf-1"), warehouseTransferKeys.warehouses({ purpose: "source" })]);
     }
   });
 });

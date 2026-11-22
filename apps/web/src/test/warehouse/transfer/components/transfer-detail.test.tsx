@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TransferDetail } from "@/features/warehouse/transfer/components/transfer-detail";
 import { ApiClientError } from "@/lib/api";
 
-const state = vi.hoisted(() => ({ status: "DRAFT" as string, receiptStatus: "ACCEPTED" as string, sentAt: false, resolutionKind: "LOSS" as "LOSS" | "RETURN", hasDifference: false, coveredDifference: false, fractionalDifference: false, submitted: false, permissions: new Set<string>() }));
+const state = vi.hoisted(() => ({ status: "DRAFT" as string, receiptStatus: "ACCEPTED" as string, sentAt: false, resolutionKind: "LOSS" as "LOSS" | "RETURN", hasDifference: false, coveredDifference: false, fractionalDifference: false, submitted: false, permissions: new Set<string>(), scoped: [] as string[] }));
 const mutation = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-router", async (importOriginal) => ({ ...(await importOriginal<typeof import("@tanstack/react-router")>()), useNavigate: () => vi.fn(), Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a> }));
 vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
@@ -22,14 +22,39 @@ vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const store = createStore();
-  store.set(currentUserAtom, { id: "u1", email: "staff@example.test", status: "ACTIVE", role: "staff", permissions: [...state.permissions], profile: { first_name: "Staff", last_name: null, photo: null } });
+  store.set(currentUserAtom, { id: "u1", email: "staff@example.test", status: "ACTIVE", role: "staff", permissions: [...state.permissions, ...state.scoped], profile: { first_name: "Staff", last_name: null, photo: null } });
   const Wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}><Provider store={store}>{children}</Provider></QueryClientProvider>;
   return render(<TransferDetail slug="trf-001" />, { wrapper: Wrapper });
 }
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
-beforeEach(() => { state.status = "DRAFT"; state.receiptStatus = "ACCEPTED"; state.sentAt = false; state.resolutionKind = "LOSS"; state.hasDifference = false; state.coveredDifference = false; state.fractionalDifference = false; state.submitted = false; state.permissions.clear(); });
+beforeEach(() => { state.status = "DRAFT"; state.receiptStatus = "ACCEPTED"; state.sentAt = false; state.resolutionKind = "LOSS"; state.hasDifference = false; state.coveredDifference = false; state.fractionalDifference = false; state.submitted = false; state.permissions.clear(); state.scoped = ["warehouse:read:gudang-a", "warehouse:read:gudang-b"]; });
 
 describe("TransferDetail", () => {
+  it("shows source action only for source scope and destination action only for destination scope", () => {
+    state.status = "IN_TRANSIT";
+    state.permissions.add(PERMISSIONS.warehouse.transferReceive);
+    state.hasDifference = true;
+    state.scoped = [];
+    renderPage();
+    expect(screen.queryByRole("link", { name: "Catat Penerimaan" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Selesaikan Selisih" })).toBeNull();
+    cleanup();
+    state.scoped = ["warehouse:read:gudang-b"];
+    renderPage();
+    expect(screen.getByRole("link", { name: "Catat Penerimaan" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Selesaikan Selisih" })).toBeDefined();
+    cleanup();
+    state.status = "DRAFT";
+    state.hasDifference = false;
+    state.permissions.clear();
+    state.permissions.add(PERMISSIONS.warehouse.transferWrite);
+    renderPage();
+    expect(screen.queryByRole("button", { name: "Ajukan" })).toBeNull();
+    cleanup();
+    state.scoped = ["warehouse:read:gudang-a"];
+    renderPage();
+    expect(screen.getByRole("button", { name: "Ajukan" })).toBeDefined();
+  });
   it.each([
     ["DRAFT", PERMISSIONS.warehouse.transferWrite, "Ajukan", "Kirim"],
     ["PACKING_LIST", PERMISSIONS.warehouse.transferPrepare, "Siapkan", "Kirim"],
