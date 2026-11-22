@@ -69,7 +69,9 @@ No new model. `document_type` depends only on the attachment row (`id`); the tab
   (ASSUMPTION A2).
 - Names in the migration `20261122140000_qc_arrival_sj_document`: CHECK
   `qc_attachments_document_type_owner_check`, function `qc_arrival_sj_document_check`, triggers
-  `qc_arrival_sj_document_incoming` and `qc_arrival_sj_document_attachment`.
+  `qc_arrival_sj_document_incoming_insert`, `qc_arrival_sj_document_incoming_update`, and
+  `qc_arrival_sj_document_attachment`. Each has a `WHEN` clause, so only a row that can break the
+  invariant queues a deferred event (an arrival with the flag `false` queues none).
 - The test reset (`apps/api/src/test/setup.ts`) deletes the QC rows in one transaction, so the
   deferred trigger checks after the arrivals are gone.
 - The arrival command writes the arrival, its items, its attachments, the audit events, and the

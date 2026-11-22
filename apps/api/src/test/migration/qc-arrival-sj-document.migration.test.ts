@@ -182,3 +182,114 @@ describe(`constraint trigger ${SJ_CONSTRAINT}`, () => {
       .toEqual({ code: CHECK_VIOLATION, constraint: SJ_CONSTRAINT });
   });
 });
+
+// N14 (T38): a row that cannot break the invariant must queue no deferred event. A pending event makes
+// ALTER TABLE fail with "cannot ALTER TABLE because it has pending trigger events" (main's receipt-flow
+// migration test hit this). These cases run no SET CONSTRAINTS, so a queued event stays pending.
+describe(`constraint trigger ${SJ_CONSTRAINT} queues events only for rows that can break it`, () => {
+  // The trigger on each table queues events on that table, so every case alters both tables.
+  const ALTER_TABLE = `ALTER TABLE "qc_incomings" ADD COLUMN "sjdoc_probe" TEXT;
+    ALTER TABLE "qc_attachments" ADD COLUMN "sjdoc_probe" TEXT`;
+  const DROP_COLUMN = `ALTER TABLE "qc_incomings" DROP COLUMN "sjdoc_probe";
+    ALTER TABLE "qc_attachments" DROP COLUMN "sjdoc_probe"`;
+
+  // Returns the error message of the first failing statement, or null when every statement succeeds.
+  async function runInSavepoint(...statements: string[]): Promise<string | null> {
+    const name = `sp_${++savepoint}`;
+    await client.query(`SAVEPOINT ${name}`);
+    try {
+      for (const statement of statements) await client.query(statement);
+      return null;
+    } catch (error) {
+      return (error as Error).message;
+    } finally {
+      await client.query(`ROLLBACK TO SAVEPOINT ${name}`);
+      await client.query("SET CONSTRAINTS ALL DEFERRED");
+    }
+  }
+
+  test("an arrival with sj_document_required = false allows ALTER TABLE in the same transaction", async () => {
+    expect(await runInSavepoint(incomingSql("a1000000-0000-4000-8000-000000000011", "alter-false", false), ALTER_TABLE, DROP_COLUMN))
+      .toBeNull();
+  });
+
+  // The insert is flushed first: Postgres drops the pending event of a row that is inserted and then
+  // changed in one transaction, which would hide the event under test.
+  const FLUSH = ["SET CONSTRAINTS ALL IMMEDIATE", "SET CONSTRAINTS ALL DEFERRED"];
+
+  // A WHEN clause cannot read another table, so a change of an ACTIVE Surat Jalan file queues an event
+  // whatever the arrival flag is (the function then accepts a flag-false arrival). The next three cases
+  // cover the files the clause does exclude.
+  test("a change of an already soft deleted Surat Jalan file allows ALTER TABLE", async () => {
+    expect(await runInSavepoint(
+      attachmentSql("sjdoc-alter-soft", "INCOMING", { incoming: INC_LEGACY }, "SURAT_JALAN"),
+      `UPDATE "qc_attachments" SET deleted_at = now(), deleted_by = 'a@test.local', delete_reason = 'Uji' WHERE slug = 'sjdoc-alter-soft'`,
+      ...FLUSH,
+      `UPDATE "qc_attachments" SET document_type = 'OTHER' WHERE slug = 'sjdoc-alter-soft'`,
+      `DELETE FROM "qc_attachments" WHERE slug = 'sjdoc-alter-soft'`,
+      ALTER_TABLE,
+      DROP_COLUMN,
+    )).toBeNull();
+  });
+
+  test("a delete of an OTHER file allows ALTER TABLE", async () => {
+    expect(await runInSavepoint(
+      attachmentSql("sjdoc-alter-other", "INCOMING", { incoming: INC_LEGACY }, "OTHER"),
+      ...FLUSH,
+      `DELETE FROM "qc_attachments" WHERE slug = 'sjdoc-alter-other'`,
+      ALTER_TABLE,
+      DROP_COLUMN,
+    )).toBeNull();
+  });
+
+  test("a change of a file owned by an ISSUE allows ALTER TABLE", async () => {
+    expect(await runInSavepoint(
+      attachmentSql("sjdoc-alter-issue", "ISSUE", { issue: ISSUE_1 }, "OTHER"),
+      ...FLUSH,
+      `UPDATE "qc_attachments" SET deleted_at = now(), deleted_by = 'a@test.local', delete_reason = 'Uji' WHERE slug = 'sjdoc-alter-issue'`,
+      `DELETE FROM "qc_attachments" WHERE slug = 'sjdoc-alter-issue'`,
+      ALTER_TABLE,
+      DROP_COLUMN,
+    )).toBeNull();
+  });
+
+  test("a delete of an active Surat Jalan file still queues the event (ALTER TABLE is refused)", async () => {
+    const message = await runInSavepoint(
+      attachmentSql("sjdoc-alter-active", "INCOMING", { incoming: INC_LEGACY }, "SURAT_JALAN"),
+      ...FLUSH,
+      `DELETE FROM "qc_attachments" WHERE slug = 'sjdoc-alter-active'`,
+      `ALTER TABLE "qc_attachments" ADD COLUMN "sjdoc_probe" TEXT`,
+    );
+    expect(message).toContain("pending trigger events");
+  });
+
+  test("a delete of a Packing List file allows ALTER TABLE even on an arrival that requires a Surat Jalan file", async () => {
+    const required = "a1000000-0000-4000-8000-000000000013";
+    expect(await runInSavepoint(
+      incomingSql(required, "alter-pl-req", true),
+      attachmentSql("sjdoc-alter-pl-sj", "INCOMING", { incoming: required }, "SURAT_JALAN"),
+      attachmentSql("sjdoc-alter-pl-pl", "INCOMING", { incoming: required }, "PACKING_LIST"),
+      ...FLUSH,
+      `DELETE FROM "qc_attachments" WHERE slug = 'sjdoc-alter-pl-pl'`,
+      ALTER_TABLE,
+      DROP_COLUMN,
+    )).toBeNull();
+  });
+
+  test("an unrelated attachment or arrival update queues no event", async () => {
+    expect(await runInSavepoint(
+      attachmentSql("sjdoc-alter-pl", "INCOMING", { incoming: INC_LEGACY }, "PACKING_LIST"),
+      ...FLUSH,
+      `UPDATE "qc_attachments" SET document_type = 'OTHER' WHERE slug = 'sjdoc-alter-pl'`,
+      `DELETE FROM "qc_attachments" WHERE slug = 'sjdoc-alter-pl'`,
+      `UPDATE "qc_incomings" SET sj_document_required = false WHERE id = '${INC_LEGACY}'`,
+      ALTER_TABLE,
+      DROP_COLUMN,
+    )).toBeNull();
+  });
+
+  test("an arrival with sj_document_required = true still queues the event (ALTER TABLE is refused)", async () => {
+    const message = await runInSavepoint(incomingSql("a1000000-0000-4000-8000-000000000012", "alter-true", true), ALTER_TABLE);
+    expect(message).toContain("pending trigger events");
+  });
+});
