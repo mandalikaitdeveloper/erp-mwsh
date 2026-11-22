@@ -150,10 +150,10 @@ describe("TransferForm", () => {
 
     cleanup();
     renderForm(true);
-    mocks.create.mockRejectedValueOnce(new ApiClientError(400, "Gudang tujuan tidak dipasok dari gudang asal", { details: [{ path: ["destination_warehouse_slug"], message: "Gudang tujuan tidak valid" }] }));
+    mocks.create.mockRejectedValueOnce(new ApiClientError(400, "Gudang tujuan tidak dipasok dari gudang asal", { code: "STOCK_TRANSFER_ROUTE_INVALID", message: "Gudang tujuan tidak dipasok dari gudang asal" }));
     await fillValidTransfer();
     fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
-    await waitFor(() => expect(screen.getByText("Gudang tujuan tidak valid")).toBeDefined());
+    await waitFor(() => expect(screen.getByText("Gudang tujuan tidak dipasok dari gudang asal")).toBeDefined());
   });
   it("keeps searched item label and stock after selecting result outside default page", async () => {
     renderForm(true);

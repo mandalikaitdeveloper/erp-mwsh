@@ -13,6 +13,7 @@ import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { Form } from "@/components/ui/form/main";
+import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
 import { useFormTransferCreate, useFormTransferEdit, useTransferItemOptions, useTransferWarehouses, useActionTransferSubmit, useActionTransferSubmitCreated } from "../use.transfer";
 import { transferConditionLabels, transferEntityLabels } from "../transfer.labels";
@@ -91,6 +92,10 @@ export function TransferForm({ transfer, sourceWarehouse }: Props) {
       }
       await navigate({ to: "/warehouse/transfer/$slug", params: { slug: saved.slug } });
     } catch (error) {
+      if (error instanceof ApiClientError && apiErrorCode(error) === "STOCK_TRANSFER_ROUTE_INVALID") {
+        form.setError("destination_warehouse_slug", { type: "server", message: error.message });
+        return;
+      }
       const mapped = handleApiFormError(error, form.setError, { onUnmappedIssue: (message) => form.setError("root.server", { message }) });
       if (!mapped) form.setError("root.server", { message: error instanceof Error ? error.message : "Gagal menyimpan transfer" });
     }
