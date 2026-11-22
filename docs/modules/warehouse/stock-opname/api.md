@@ -124,6 +124,6 @@ The types live in `@erp/shared`.
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-22 | New stock-opname endpoints, schemas, and the four `warehouse:opname:*` keys | no (new) | not written yet |
-| 2026-11-22 | `GET /api/app/warehouse/:slug` adds `opname_tolerance_pct` | no (additive) | not written yet |
-| 2026-11-22 | FG and RM stock import endpoints, schemas, and the queues `FG_STOCK_IMPORT`, `RM_STOCK_IMPORT` removed | yes: the web import pages (`apps/web/src/features/inventory/{fg,rm}/stock/import/`) and the Postman items go in the same change; no other caller found (grep 2026-11-22) | not written yet |
+| 2026-11-22 | New stock-opname endpoints, schemas, and the four `warehouse:opname:*` keys | no (new) | [plan](../../../plans/2026-11-22-stock-opname-gudang.md) |
+| 2026-11-22 | `GET /api/app/warehouse/:slug` adds `opname_tolerance_pct` | no (additive) | [plan](../../../plans/2026-11-22-stock-opname-gudang.md) |
+| 2026-11-22 | FG and RM stock import endpoints, schemas, and the queues `FG_STOCK_IMPORT`, `RM_STOCK_IMPORT` removed | yes: the web import pages (`apps/web/src/features/inventory/{fg,rm}/stock/import/`) and the Postman items go in the same change; no other caller found (grep 2026-11-22) | [plan](../../../plans/2026-11-22-stock-opname-gudang.md) |

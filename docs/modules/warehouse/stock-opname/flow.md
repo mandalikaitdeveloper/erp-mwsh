@@ -1,6 +1,6 @@
 # Warehouse stock opname — Flows
 
-Status of every item in this file: planned (plan not written yet).
+Status of every item in this file: planned ([plan](../../../plans/2026-11-22-stock-opname-gudang.md)).
 
 ## Status lifecycle
 

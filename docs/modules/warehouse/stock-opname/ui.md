@@ -5,7 +5,7 @@ Routes: `apps/web/src/app/(application)/warehouse/stock-opname/`. QA report (bla
 `docs/qa/<YYYY-MM-DD>-warehouse-stock-opname.md`. Endpoints: [api.md](api.md). States and
 guards: [flow.md](flow.md).
 
-Status of every item in this file: planned (plan not written yet).
+Status of every item in this file: planned ([plan](../../../plans/2026-11-22-stock-opname-gudang.md)).
 
 ## Screen flow
 

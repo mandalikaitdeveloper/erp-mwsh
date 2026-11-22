@@ -1,11 +1,11 @@
 # Warehouse stock opname
 
-Status: planned (design; plan not written yet)
+Status: planned ([plan](../../../plans/2026-11-22-stock-opname-gudang.md))
 Owner modules: backend `apps/api/src/modules/application/warehouse/stock-opname/`, contract
 `packages/shared/src/warehouse/stock-opname/`, frontend `apps/web/src/features/warehouse/stock-opname/`
 Base path: `/api/app/warehouse/stock-opname` ([api.md](api.md))
 Files: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md)
-Plans: not written yet
+Plans: [plan](../../../plans/2026-11-22-stock-opname-gudang.md)
 
 ## Purpose
 

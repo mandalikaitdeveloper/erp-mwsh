@@ -53,7 +53,7 @@ erDiagram
 
 ## Models
 
-All models: planned (plan not written yet).
+All models: planned ([plan](../../../plans/2026-11-22-stock-opname-gudang.md)).
 
 | Prisma model (table) | Purpose | Key constraints | Indexes |
 |---|---|---|---|

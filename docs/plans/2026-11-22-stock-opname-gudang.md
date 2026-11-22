@@ -112,13 +112,13 @@ Notes (only decisions a skill template cannot show):
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, start bundle 2026-11-22)
 - Transport: `orca`
 - Orchestrator: `claude:opus` (this session, `claude-opus-5-5`)
 - Doc author: `claude:opus`
 - Doc reviewer: `codex:gpt-6-luna`, effort `high`
 - Main executor (contract; solo: also `be`): `claude:sonnet`
-- Parallel executors: `be = claude:sonnet (main executor); fe = agy:gemini-4-neon-high` (Orca agent `antigravity`; O3 smoke test `PENDING`; permission flag approval `PENDING`)
+- Parallel executors: `be = claude:sonnet (main executor); fe = agy:gemini-4-neon-high` (Orca agent `antigravity`; flag `--dangerously-skip-permissions` approved by the user for the `fe` track worktree only, start bundle 2026-11-22; O3 smoke test `PENDING`)
 - Code reviewer: `codex:gpt-6-luna`, effort `high`
 - Review cap: `5`
 - Finish: `push + draft PR + CI check`
@@ -148,3 +148,4 @@ Notes (only decisions a skill template cannot show):
 | review-PLAN | r1 | codex:gpt-6-luna high | `5b82651d8` | `codex exec -s read-only` | REVISE, 4 medium | [r1](../reviews/2026-11-22-stock-opname-plan-r1.md); fixes `92b1375b5`, lessons L226–L228 |
 | review-PLAN | r2 | codex:gpt-6-luna high | `92b1375b5` | `codex exec -s read-only` | REVISE, 1 medium | [r2](../reviews/2026-11-22-stock-opname-plan-r2.md); fix `2dffe5bdb` |
 | review-PLAN | r3 | codex:gpt-6-luna high | `2dffe5bdb` | `codex exec -s read-only` | APPROVED, 0 open | [r3](../reviews/2026-11-22-stock-opname-plan-r3.md) |
+| start bundle | – | user | `34b5a5cf9` | AskUserQuestion | approved | docs + plan approved, BR3/BR8/AC38/AC39 and A1–A9 shown; mode 1; AGY flag approved for `fe` |
