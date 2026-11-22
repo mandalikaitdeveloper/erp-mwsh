@@ -168,6 +168,6 @@ describe("20261122160000_stock_opname", () => {
 
     it("adds SO to the document sequence type", async () => {
         const { rows } = await client.query<{ value: string }>(`SELECT unnest(enum_range(NULL::"StockDocumentSequenceType"))::text AS value`);
-        expect(rows.map((row) => row.value)).toEqual(["RJF", "RJR", "SO"]);
+        expect(rows.map((row) => row.value)).toEqual(["RJF", "RJR", "TRF", "SO"]);
     });
 });
