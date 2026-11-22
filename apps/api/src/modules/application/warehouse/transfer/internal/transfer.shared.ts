@@ -33,6 +33,7 @@ export const pendingExists = () => new ConflictError("Pemeriksaan penerimaan seb
 export const staleVersion = () => new ConflictError("Versi dokumen sudah berubah, muat ulang data", "STALE_VERSION");
 export const idempotencyConflict = () => new ConflictError("Idempotency key sudah dipakai untuk payload lain", "IDEMPOTENCY_CONFLICT");
 export const reasonRequired = () => new ValidationError("Alasan wajib diisi");
+export const routeInvalid = () => new BadRequestError("Gudang tujuan tidak dipasok dari gudang asal", "STOCK_TRANSFER_ROUTE_INVALID");
 export const scopeForbidden = (side: TransferSide) =>
     new ForbiddenError(`Gudang ${side === "source" ? "asal" : "tujuan"} transfer ini di luar akses gudang Anda`, "STOCK_TRANSFER_SCOPE_FORBIDDEN");
 
@@ -249,6 +250,18 @@ export function assertWarehouseUsable(entity: MovementEntityType, warehouse: War
     if (!warehouse.type.includes(REQUIRED_TYPE[entity])) {
         throw transferInvalid(`Gudang ${warehouse.name} tidak bertipe ${REQUIRED_TYPE[entity]}`);
     }
+}
+
+/**
+ * BR34: the destination is supplied from the source. One query on `warehouse_supplies`, read after the Warehouse locks,
+ * so a relation save (FOR UPDATE on both Warehouses) and this write never both commit (D14, supply AB3).
+ */
+export async function assertSupplyRoute(tx: TransferClient, sourceId: string, destinationId: string): Promise<void> {
+    const route = await tx.warehouseSupply.findUnique({
+        where: { warehouse_id_supplier_warehouse_id: { warehouse_id: destinationId, supplier_warehouse_id: sourceId } },
+        select: { warehouse_id: true },
+    });
+    if (!route) throw routeInvalid();
 }
 
 /** BR2, BR3: the Warehouses differ and both are usable. */

@@ -11,6 +11,7 @@ import type {
     QueryStockTransferDTO,
     QueryStockTransferItemOptionDTO,
     QueryStockTransferPrintDTO,
+    QueryStockTransferWarehouseOptionDTO,
     RequestStockTransferActionDTO,
     RequestStockTransferDTO,
     RequestStockTransferPrepareDTO,
@@ -23,7 +24,7 @@ type TransferContext = Context<{ Variables: { user: RequestUser } }>;
 
 // Reads ───────────────────────────────────────────────────────────────────────
 export const listHandler = async (c: TransferContext) => sendSuccess(c, await transferService.list(getValidated<QueryStockTransferDTO>(c, "query"), c.get("user")), 200);
-export const warehouseOptionsHandler = async (c: TransferContext) => sendSuccess(c, await transferService.warehouseOptions(c.get("user")), 200);
+export const warehouseOptionsHandler = async (c: TransferContext) => sendSuccess(c, await transferService.warehouseOptions(getValidated<QueryStockTransferWarehouseOptionDTO>(c, "query"), c.get("user")), 200);
 export const itemOptionsHandler = async (c: TransferContext) =>
     sendSuccess(c, await transferService.itemOptions(getValidated<QueryStockTransferItemOptionDTO>(c, "query"), c.get("user")), 200);
 export const detailHandler = async (c: TransferContext) => sendSuccess(c, await transferService.detail(getValidated<ParamStockTransferDTO>(c, "param").slug, c.get("user")), 200);

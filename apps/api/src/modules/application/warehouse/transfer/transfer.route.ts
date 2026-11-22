@@ -6,7 +6,7 @@ import { requireAnyPerm, requirePerm } from "../../../../middleware/permission.j
 import type { RequestUser } from "../../../../types/index.js";
 import {
     ParamStockTransferReceiptSchema, ParamStockTransferResolutionSchema, ParamStockTransferSchema,
-    QueryStockTransferItemOptionSchema, QueryStockTransferPrintSchema, QueryStockTransferSchema,
+    QueryStockTransferItemOptionSchema, QueryStockTransferPrintSchema, QueryStockTransferSchema, QueryStockTransferWarehouseOptionSchema,
     RequestStockTransferActionSchema, RequestStockTransferPrepareSchema, RequestStockTransferReceiptSchema,
     RequestStockTransferResolutionSchema, RequestStockTransferSchema, validateStockTransferLines,
 } from "./transfer.schema.js";
@@ -42,7 +42,7 @@ const transferRoute = new Hono<{ Variables: { user: RequestUser } }>();
 // Every write route refuses an act-as session (act-as BR7, F1 of the security review): the actor rules read the account id.
 // Static paths first: they must match before /:slug.
 transferRoute.route("/settings", policyRoute);
-transferRoute.get("/warehouse-options", requireAnyPerm(...ANY_TRANSFER_KEY), warehouseOptionsHandler);
+transferRoute.get("/warehouse-options", requireAnyPerm(...ANY_TRANSFER_KEY), validate("query", QueryStockTransferWarehouseOptionSchema), warehouseOptionsHandler);
 transferRoute.get("/item-options", requirePerm(P.transferWrite), validate("query", QueryStockTransferItemOptionSchema), itemOptionsHandler);
 
 transferRoute.get("/", requirePerm(P.transferRead), validate("query", QueryStockTransferSchema), listHandler);

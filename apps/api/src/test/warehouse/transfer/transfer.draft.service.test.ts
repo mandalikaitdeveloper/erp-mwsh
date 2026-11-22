@@ -288,6 +288,7 @@ describe("list, detail, and option reads (AC35, D10)", () => {
     test("list filters by source Warehouse and gives the counts per group from the other filters", async () => {
         const a = await transferService.create(rmDraft(), MAKER);
         await transferService.submit(a.slug, { idempotency_key: key() }, MAKER);
+        await prisma.warehouseSupply.create({ data: { warehouse_id: fx.source.id, supplier_warehouse_id: fx.destination.id } });
         const b = await transferService.create(rmDraft({ source_warehouse_slug: fx.destination.slug, destination_warehouse_slug: fx.source.slug }), MAKER);
         await transferService.create(rmDraft(), MAKER);
 
@@ -326,7 +327,7 @@ describe("list, detail, and option reads (AC35, D10)", () => {
 
     test("warehouse-options lists STANDARD, live Warehouses only", async () => {
         await prisma.warehouse.create({ data: { slug: "trf-t-qc2", name: "TRF-T QC2", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } });
-        const options = await transferService.warehouseOptions(MAKER);
+        const options = await transferService.warehouseOptions({ purpose: "filter" }, MAKER);
         const slugs = options.map((option) => option.slug);
         expect(slugs).toContain(fx.source.slug);
         expect(slugs).not.toContain("trf-t-qc2");
@@ -404,6 +405,7 @@ describe("be review r1: trashed items, item-option warehouse type, and the event
     test("B1-F4: one key used for two transfers at once answers 409 IDEMPOTENCY_CONFLICT for the loser, never 500", async () => {
         const second = await prisma.warehouse.create({ data: { slug: `trf-t-src2-${Date.now()}`, name: "TRF-T src2", type: ["RAW_MATERIAL"] } });
         const third = await prisma.warehouse.create({ data: { slug: `trf-t-dst2-${Date.now()}`, name: "TRF-T dst2", type: ["RAW_MATERIAL"] } });
+        await prisma.warehouseSupply.create({ data: { warehouse_id: third.id, supplier_warehouse_id: second.id } });
         const a = await transferService.create(rmDraft(), MAKER);
         const b = await transferService.create(rmDraft({ source_warehouse_slug: second.slug, destination_warehouse_slug: third.slug }), MAKER);
         const shared = key();

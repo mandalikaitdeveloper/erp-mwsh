@@ -9,6 +9,7 @@ import type {
     RequestStockTransferResolutionDTO,
     QueryStockTransferDTO,
     QueryStockTransferItemOptionDTO,
+    QueryStockTransferWarehouseOptionDTO,
     RequestStockTransferActionDTO,
     RequestStockTransferDTO,
     ResponseStockTransferDTO,
@@ -23,7 +24,7 @@ import {
     DETAIL_INCLUDE, STATUS_GROUPS, assertVersion, assertWarehousesUsable, detailActorIds, dec, groupOfStatus,
     loadActorNames, lockIdempotencyKey, lockTransfer, lockWarehouses, mapDetail, mapHeader, quantityInvalid,
     reasonRequired, pendingExists, resolveActor, serverPeriod, stateInvalid, toQty, transferNotFound, transferIdempotency, transferInvalid,
-    assertTransferSide, scopeOfActor, slugInScope, transferScopeWhere, type TransferSide,
+    assertSupplyRoute, assertTransferSide, scopeOfActor, slugInScope, transferScopeWhere, type TransferSide,
     findReplay, storeResponse, writeEvent, assertLineInputs, assertWarehouseUsable, bumpCounters, decideReceipt, decideResolution, insertReceipt,
     insertResolution, isClosed, lineOf, loadLines, markSent, postMoves, preparedTotal, preparerIds, readPolicySwitches,
     receiptCheckerIds, savePrepared, actorInvalid, systemWarehouseId, takeSharedPolicyLock, freeQty,
@@ -111,9 +112,26 @@ export const list = async (query: QueryStockTransferDTO, actor: TransferActor): 
     };
 };
 
-/** Warehouses with the STANDARD role in the scope of the actor, for the pickers and filters. */
-export const warehouseOptions = async (actor: TransferActor): Promise<ResponseStockTransferWarehouseOptionDTO[]> => {
+/**
+ * Warehouses with the STANDARD role for the pickers and filters (BR35, A22). `filter` and `source`: the scope of the
+ * actor. `destination`: the Warehouses supplied from the source; an unknown, trashed, or out-of-scope source gives
+ * an empty list, and the destinations are not limited by the scope (the maker sees where it may send).
+ */
+export const warehouseOptions = async (query: QueryStockTransferWarehouseOptionDTO, actor: TransferActor): Promise<ResponseStockTransferWarehouseOptionDTO[]> => {
     const scope = scopeOfActor(actor);
+    if (query.purpose === "destination") {
+        if (query.source_warehouse === undefined || !slugInScope(scope, query.source_warehouse)) return [];
+        const supplied = await prisma.warehouseSupply.findMany({
+            where: {
+                supplier_warehouse: { slug: query.source_warehouse, stock_role: "STANDARD", deleted_at: null },
+                warehouse: { stock_role: "STANDARD", deleted_at: null },
+            },
+            select: { warehouse: { select: { slug: true, name: true, type: true } } },
+            orderBy: [{ warehouse: { name: "asc" } }, { warehouse: { slug: "asc" } }],
+            take: 500,
+        });
+        return supplied.map((row) => row.warehouse);
+    }
     const rows = await prisma.warehouse.findMany({
         where: { stock_role: "STANDARD", deleted_at: null, ...(scope.all ? {} : { slug: { in: scope.slugs } }) },
         select: { slug: true, name: true, type: true },
@@ -221,7 +239,7 @@ type DraftFields = {
     entity_type: MovementEntityType; source_slug: string; destination_slug: string; notes: string | null; items: StockTransferLineInputDTO[];
 };
 
-/** Locks both Warehouses (level 3), then checks BR2 and BR3 on their committed state. Returns their ids. */
+/** Locks both Warehouses (level 3), then checks BR2, BR3, and the supply route (BR34) on their committed state. Returns their ids. */
 async function lockAndCheckWarehouses(tx: TransferClient, fields: Pick<DraftFields, "entity_type" | "source_slug" | "destination_slug">): Promise<{ source_id: string; destination_id: string }> {
     const found = await tx.warehouse.findMany({ where: { slug: { in: [fields.source_slug, fields.destination_slug] } }, select: { id: true, slug: true } });
     const source = found.find((row) => row.slug === fields.source_slug);
@@ -232,6 +250,7 @@ async function lockAndCheckWarehouses(tx: TransferClient, fields: Pick<DraftFiel
     const destinationRow = locked.get(destination.id);
     if (!sourceRow || !destinationRow) throw transferInvalid("Gudang tidak ditemukan");
     assertWarehousesUsable(fields.entity_type, sourceRow, destinationRow);
+    await assertSupplyRoute(tx, source.id, destination.id);
     return { source_id: source.id, destination_id: destination.id };
 }
 
@@ -368,6 +387,13 @@ export const submit = async (slug: string, input: RequestStockTransferActionDTO,
         assertStatus(locked, ["DRAFT"], "Hanya draft yang dapat diajukan");
         assertVersion(locked, input.expected_version);
         if ((await tx.stockTransferItem.count({ where: { transfer_id: locked.id } })) === 0) throw transferInvalid("Dokumen belum punya baris");
+        // BR2, BR3, BR34: the Warehouses are locked FOR SHARE (level 3), then the pair is checked again on its committed state.
+        const warehouses = await lockWarehouses(tx, [locked.source_warehouse_id, locked.destination_warehouse_id]);
+        const source = warehouses.get(locked.source_warehouse_id);
+        const destination = warehouses.get(locked.destination_warehouse_id);
+        if (!source || !destination) throw transferInvalid("Gudang tidak ditemukan");
+        assertWarehousesUsable(locked.entity_type, source, destination);
+        await assertSupplyRoute(tx, source.id, destination.id);
         await transition(tx, locked, ["DRAFT"], "PACKING_LIST");
         await writeEvent(tx, { transfer_id: locked.id, action: "SUBMIT", status_before: "DRAFT", status_after: "PACKING_LIST", actor: who, idempotency });
     });

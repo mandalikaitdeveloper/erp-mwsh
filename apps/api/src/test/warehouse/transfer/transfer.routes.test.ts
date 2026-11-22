@@ -5,7 +5,7 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import { getAllPermissions } from "../../../lib/permissions.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { forbidActAs } from "../../../middleware/act-as.js";
-import { ResponseStockTransferListSchema, ResponseStockTransferPrintDataSchema, ResponseStockTransferSchema } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
+import { ResponseStockTransferListSchema, ResponseStockTransferPrintDataSchema, ResponseStockTransferSchema, ResponseStockTransferWarehouseOptionSchema } from "../../../modules/application/warehouse/transfer/transfer.schema.js";
 import { ensureSystemWarehouse, resetTransferPolicy } from "../../fixtures/system-warehouse.js";
 import { cleanupTransferFixtures, seedRmStock, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
@@ -435,5 +435,43 @@ describe("the remaining write routes reach their handler and log once (B5-F2)", 
         expect(cancelled.status).toBe(200);
         expect((await json(cancelled)).data.resolutions.find((row: { id: string }) => row.id === cancelId)).toMatchObject({ status: "CANCELLED" });
         expect(await logCount(STAFF)).toBe(staffLogs + 1);
+    });
+});
+
+// Supply route check and the options by purpose (transfer BR34, BR35; AC52, AC54, AC55).
+describe("supply route and warehouse options by purpose", () => {
+    const optionRows = async (res: Response) => ((await res.json()) as { data: Array<{ slug: string; name: string; type: string[] }> }).data;
+
+    test("AC52: a create from a source to a Warehouse it does not supply answers 400 STOCK_TRANSFER_ROUTE_INVALID", async () => {
+        const stranger = await prisma.warehouse.create({ data: { slug: `trf-t-stranger-${fx.source.slug.slice(-8)}`, name: "TRF-T Stranger", type: ["RAW_MATERIAL"] } });
+
+        const refused = await call("POST", "/", system, draftBody({ destination_warehouse_slug: stranger.slug }));
+        expect(refused.status).toBe(400);
+        expect((await json(refused)).code).toBe("STOCK_TRANSFER_ROUTE_INVALID");
+        expect((await call("POST", "/", system, draftBody())).status).toBe(201);
+    });
+
+    test("AC54: the destination options of the source hold the supplied Warehouse, parsed with the shared schema", async () => {
+        const res = await call("GET", `/warehouse-options?purpose=destination&source_warehouse=${fx.source.slug}`, system);
+
+        expect(res.status).toBe(200);
+        const rows = await optionRows(res);
+        expect(rows.map((row) => row.slug)).toEqual([fx.destination.slug]);
+        expect(rows.every((row) => ResponseStockTransferWarehouseOptionSchema.safeParse(row).success)).toBe(true);
+        const none = await call("GET", `/warehouse-options?purpose=destination&source_warehouse=${fx.destination.slug}`, system);
+        expect(await optionRows(none)).toEqual([]);
+    });
+
+    test("AC55: purpose=source lists the scope only, and the destination options of a source outside the scope are empty", async () => {
+        const scoped = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [P.transferWrite, `warehouse:read:${fx.destination.slug}`], is_system: false, email: "staff@test.local" });
+
+        expect((await optionRows(await call("GET", "/warehouse-options?purpose=source", scoped))).map((row) => row.slug)).toEqual([fx.destination.slug]);
+        expect(await optionRows(await call("GET", `/warehouse-options?purpose=destination&source_warehouse=${fx.source.slug}`, scoped))).toEqual([]);
+    });
+
+    test("purpose=destination without source_warehouse, a source with another purpose, and an unknown purpose answer 422", async () => {
+        for (const query of ["?purpose=destination", `?purpose=source&source_warehouse=${fx.source.slug}`, `?source_warehouse=${fx.source.slug}`, "?purpose=other"]) {
+            expect((await call("GET", `/warehouse-options${query}`, system)).status).toBe(422);
+        }
     });
 });
