@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider as JotaiProvider } from "jotai";
 import type { ReactNode } from "react";
@@ -113,6 +113,7 @@ const ROW: ResponseStockOpnameListItemDTO = {
     count_month: null,
     count_round: 1,
     tolerance_pct: 2,
+    accuracy_pct: null,
     pj: { id: "acc-1", name: "Budi" },
     created_by: "admin@erp.local",
     started_at: null,
@@ -199,5 +200,27 @@ describe("StockOpnameList", () => {
 
         fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
         expect(hookMocks.queryResult.refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows Akurasi from accuracy_pct (en dash when null, formatted percent otherwise) and no Toleransi header", () => {
+        const countedRow: ResponseStockOpnameListItemDTO = {
+            ...ROW,
+            slug: "so-202611-00002",
+            document_number: "SO-202611-00002",
+            status: "COUNTED",
+            accuracy_pct: 66.67,
+        };
+        hookMocks.queryResult.data = [ROW, countedRow];
+        hookMocks.queryResult.meta = { items: [ROW, countedRow], total: 2, page: 1, take: 25 };
+
+        renderList();
+
+        expect(screen.getByRole("columnheader", { name: "Akurasi" })).toBeDefined();
+        expect(screen.queryByRole("columnheader", { name: "Toleransi" })).toBeNull();
+
+        const rows = screen.getAllByRole("row");
+        expect(rows.length).toBeGreaterThanOrEqual(3);
+        expect(within(rows[1]).getByText("–")).toBeDefined();
+        expect(within(rows[2]).getByText("66,67 %")).toBeDefined();
     });
 });

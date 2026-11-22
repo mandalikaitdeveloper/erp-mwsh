@@ -40,11 +40,11 @@ import type { ResponseStockOpnameDTO, ResponseStockOpnameListItemDTO } from "@er
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const SAMPLE_LIST_ITEM: ResponseStockOpnameListItemDTO = {
+const SAMPLE_BASE = {
     slug: "so-202611-00001",
     document_number: "SO-202611-00001",
-    status: "PLANNED",
-    warehouse: { slug: "gfg-sby", name: "Gudang FG SBY", type: ["FINISH_GOODS"] },
+    status: "PLANNED" as const,
+    warehouse: { slug: "gfg-sby", name: "Gudang FG SBY", type: ["FINISH_GOODS" as const] },
     scheduled_on: "2026-11-28",
     stock_period: "2026-11",
     count_month: null,
@@ -60,8 +60,13 @@ const SAMPLE_LIST_ITEM: ResponseStockOpnameListItemDTO = {
     updated_at: new Date("2026-11-22T10:00:00Z"),
 };
 
+const SAMPLE_LIST_ITEM: ResponseStockOpnameListItemDTO = {
+    ...SAMPLE_BASE,
+    accuracy_pct: null,
+};
+
 const SAMPLE_DETAIL: ResponseStockOpnameDTO = {
-    ...SAMPLE_LIST_ITEM,
+    ...SAMPLE_BASE,
     summary: { item_count: 3, counted_count: 0, outside_count: null, accuracy_pct: null },
     decisions: [],
 };

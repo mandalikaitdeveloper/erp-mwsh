@@ -127,14 +127,22 @@ export function getStockOpnameListColumns({
             ),
         },
         {
-            accessorKey: "tolerance_pct",
-            meta: { label: "Toleransi" },
-            header: () => <div className="text-right">Toleransi</div>,
-            cell: ({ row }) => (
-                <div className="text-right font-mono text-xs tabular-nums text-foreground">
-                    {formatQuantity(row.original.tolerance_pct, 2)} %
-                </div>
-            ),
+            accessorKey: "accuracy_pct",
+            meta: { label: "Akurasi" },
+            header: () => <div className="text-right">Akurasi</div>,
+            cell: ({ row }) => {
+                const accuracy = row.original.accuracy_pct;
+                return (
+                    <div
+                        className={cn(
+                            "text-right font-mono text-xs tabular-nums",
+                            accuracy === null ? "text-muted-foreground" : "text-foreground",
+                        )}
+                    >
+                        {accuracy === null ? "–" : `${formatQuantity(accuracy, 2)} %`}
+                    </div>
+                );
+            },
         },
         {
             accessorKey: "updated_at",
