@@ -49,6 +49,13 @@ describe("permission dependencies", () => {
         }
     });
 
+    // receipt-flow BR17, rbac BR3: a PO has no destination Warehouse, so no PO write key needs warehouse:read.
+    test("no PO write key needs warehouse:read (BR17)", () => {
+        for (const key of [PERMISSIONS.purchase.fragranceWrite, PERMISSIONS.purchase.importWrite, PERMISSIONS.purchase.localWrite]) {
+            expect(permissionPrerequisites(key)).not.toContain(PERMISSIONS.warehouse.read);
+        }
+    });
+
     test("prodev:manage and prodev:finish need prodev:read; prodev:read needs nothing", () => {
         expect(permissionPrerequisites("prodev:read")).toEqual([]);
         expect(permissionPrerequisites("prodev:manage")).toEqual(["prodev:read"]);
@@ -57,7 +64,7 @@ describe("permission dependencies", () => {
     });
 
     test("dependents are the reverse of prerequisites", () => {
-        expect(permissionDependents(PERMISSIONS.warehouse.read)).toContain(PERMISSIONS.purchase.localWrite);
+        expect(permissionDependents(PERMISSIONS.warehouse.read)).not.toContain(PERMISSIONS.purchase.localWrite);
         expect(permissionDependents(PERMISSIONS.warehouse.read)).toContain(PERMISSIONS.warehouse.delete);
         expect(permissionDependents(PERMISSIONS.purchase.localApprove)).toEqual([]);
     });
@@ -104,14 +111,13 @@ describe("prerequisite resolver", () => {
         }
     });
 
-    test("a Warehouse key still meets warehouse:read for warehouse:stock:read and other modules (AC23)", () => {
+    test("a Warehouse key still meets warehouse:read for warehouse:stock:read (AC23)", () => {
         expect(missingPrerequisites("warehouse:stock:read", ["warehouse:read:gfg-sby"])).toEqual([]);
-        const missing = missingPrerequisites("purchase:po:local:write", ["warehouse:read:gfg-sby"]);
-        expect(missing).not.toContain("warehouse:read");
     });
 
-    test("a PO write key lists warehouse:read when no warehouse key is held (AC24)", () => {
-        expect(missingPrerequisites("purchase:po:local:write", [])).toContain("warehouse:read");
+    test("a PO write key never lists warehouse:read, with or without a warehouse key (BR17)", () => {
+        expect(missingPrerequisites("purchase:po:local:write", [])).not.toContain("warehouse:read");
+        expect(missingPrerequisites("purchase:po:local:write", ["warehouse:read:gfg-sby"])).not.toContain("warehouse:read");
     });
 
     test("missingPrerequisites lists the unmet direct prerequisites of a key", () => {
@@ -122,9 +128,8 @@ describe("prerequisite resolver", () => {
         expect(missingPrerequisites("warehouse:read", [])).toEqual([]);
     });
 
-    test("a PO write key still needs its other prerequisites when a scoped key meets warehouse:read", () => {
-        const missing = missingPrerequisites("purchase:po:local:write", ["warehouse:read:gfg-sby"]);
-        expect(missing).not.toContain("warehouse:read");
+    test("a PO write key still needs its other prerequisites", () => {
+        const missing = missingPrerequisites("purchase:po:local:write", []);
         expect(missing).toContain("purchase:po:local:read");
     });
 });

@@ -25,7 +25,7 @@ export function purchaseSupplierReadPermission(category: PurchaseOrderCategoryDT
 /**
  * `read` mirrors the backend page boundary: only the PO category key. Supplier
  * lookups inside those pages gate themselves on `purchaseSupplierReadPermission`.
- * `draft` is the full bundle the draft editor needs (supplier, warehouse, RM, charge category).
+ * `draft` is the full bundle the draft editor needs (supplier, RM, charge category; no Warehouse key, BR17).
  */
 export function purchaseCapabilityPermissions(
   category: PurchaseOrderCategoryDTO,
@@ -39,7 +39,6 @@ export function purchaseCapabilityPermissions(
     purchaseReadPermissions[category],
     purchaseWritePermissions[category],
     purchaseSupplierReadPermission(category),
-    PERMISSIONS.warehouse.read,
     PERMISSIONS.inventory.rmRead,
     // Charge category picker (draft editor + amend drawer).
     PERMISSIONS.master.chargeCategoryRead,
