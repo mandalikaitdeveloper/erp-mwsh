@@ -1,10 +1,10 @@
 # Warehouse stock opname
 
-Status: planned (discovery; plan not written yet)
-Owner modules: to be set in design (`feature-design`). Proposal: backend
-`apps/api/src/modules/application/warehouse/stock-opname/`, contract
+Status: planned (design; plan not written yet)
+Owner modules: backend `apps/api/src/modules/application/warehouse/stock-opname/`, contract
 `packages/shared/src/warehouse/stock-opname/`, frontend `apps/web/src/features/warehouse/stock-opname/`
-Base path: to be set in design
+Base path: `/api/app/warehouse/stock-opname` ([api.md](api.md))
+Files: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md)
 Plans: not written yet
 
 ## Purpose
@@ -124,7 +124,7 @@ replaces the monthly stock count ("SO") that now enters ERP only as a CSV import
 
 ## Actors and permissions
 
-Key names are set in design. Every key below follows the Role's Warehouse scope
+Every key below follows the Role's Warehouse scope
 (`warehouse:read` = all Warehouses, `warehouse:read:<slug>` = the named ones; access-scope BR2,
 BR16). A Warehouse outside the scope answers 404.
 
@@ -133,7 +133,7 @@ BR16). A Warehouse outside the scope answers 404.
 | Opname user | Read opname plans and documents | `warehouse:opname:read` (Lihat) | its Warehouses | planned |
 | Opname planner and PJ SO | Create, edit, cancel a plan; as the PJ named in the plan: start, count (screen or CSV), finish, post within the tolerance, cancel | `warehouse:opname:write` (Kelola) | its Warehouses | planned |
 | Opname approver | Approve (post) or return an opname with an item outside the tolerance; never as the PJ of that opname | `warehouse:opname:approve` (Penuh) | its Warehouses | planned |
-| Tolerance administrator | Change the tolerance % of a Warehouse | new key, given in the RBAC editor | its Warehouses | planned |
+| Tolerance administrator | Change the tolerance % of a Warehouse | `warehouse:opname:tolerance` (Penuh) | its Warehouses | planned |
 | RBAC administrator | Give the new keys to a Role in the existing RBAC editor | `system:role:manage` | Roles it may edit | implemented |
 
 A system position passes every permission check. Do not use it to show a 403 or a hidden
@@ -166,12 +166,12 @@ Out of scope:
 |---|---|---|---|---|
 | BR1 | An opname runs only for a `STANDARD` Warehouse that the actor can read. An outlet or a `QC_INCOMING` Warehouse is refused. | User 2026-11-22; FG stock README | service | planned |
 | BR2 | Every opname starts as a plan with one Warehouse, a scheduled date, a stock period, and one PJ: an Account whose Role holds `warehouse:opname:write` and can read that Warehouse. | User Q7, Q12, Q13, Q8 (revised) | service + form | planned |
-| BR3 | The stock period of a plan is the count month or the month after it. The count month is the Asia/Jakarta month of "Mulai hitung". | User Q13 | service | planned |
+| BR3 | The stock period of a plan is the count month or the month after it. The count month is the Asia/Jakarta month of "Mulai hitung". The plan stores the period month: create and edit check it against the month of the scheduled date; "Mulai hitung" checks it again against the count month and refuses a period that no longer fits. | User Q13; design 2026-11-22 | shared schema + service | planned |
 | BR4 | A plan copies the tolerance % of its Warehouse when it is created. The plan never changes it; a later change of the Warehouse setting does not reach an existing plan. | User Q23 | service | planned |
 | BR5 | A plan can be edited (date, period, PJ) or cancelled only before "Mulai hitung". | User Q18 | service | planned |
 | BR6 | A Warehouse has at most one active opname: counting, counted, or waiting for approval. | User Q18 | service + DB constraint | planned |
 | BR7 | Only the PJ of the plan, or a system position, starts the count, enters counts, finishes the count, and posts. "Mulai hitung" opens on or after the scheduled date (Asia/Jakarta). | User Q7, Q18 | service | planned |
-| BR8 | "Mulai hitung" takes the snapshot: every active item of the Warehouse type (FG for `FINISH_GOODS`, RM for `RAW_MATERIAL`), each with its GOOD balance of the count month as the system quantity. | User Q1, Q2, Q14 | service | planned |
+| BR8 | "Mulai hitung" takes the snapshot: every active item of the Warehouse type (FG for `FINISH_GOODS`, RM for `RAW_MATERIAL`), each with its GOOD ledger balance of the count month as the system quantity: the count month row, else the latest earlier row, else 0. | User Q1, Q2, Q14; design answer 2026-11-22; `stock-ledger.ts:263-265` | service | planned |
 | BR9 | From "Mulai hitung" until the posting or the cancel, every other stock posting into that Warehouse is refused with 409; the message names the opname. Other Warehouses are not affected. | User Q2, Q6 | stock ledger guard | planned |
 | BR10 | While the opname is counting for the first time, no screen, API response, or CSV template shows the system quantity, the difference, or the difference %. | User Q11; GAO-02-447G | service + FE | planned |
 | BR11 | The PJ enters a counted quantity per item on the screen or by a CSV upload. The CSV template lists every item of the opname with its code and name and an empty count column. A later value of the same item replaces the earlier one. | User Q5, Q12 | service + FE | planned |
@@ -199,7 +199,7 @@ Out of scope:
 | AC1 | BR1 | Given the `QC_INCOMING` Warehouse `gudang-qc`, when a planner creates a plan for it, then 400 and no plan | opname plan form | service test |
 | AC2 | BR1 | Given a Role with only `warehouse:read:gfg-sby` and `warehouse:opname:write`, when it creates a plan for `gfg-bdg`, then 404 | - | route test |
 | AC3 | BR2 | Given an Account whose Role lacks `warehouse:opname:write`, or cannot read `gfg-sby`, when a planner names it as PJ of a `gfg-sby` plan, then 422 on the PJ field | plan form | service test |
-| AC4 | BR3 | Given a plan whose count starts in November 2026, when the planner sets the period to January 2027, then 422 | plan form | shared schema + service test |
+| AC4 | BR3 | Given a plan scheduled on 2026-11-28, when the planner sets the period to January 2027, then 422 | plan form | shared schema + service test |
 | AC5 | BR4 | Given `gfg-sby` tolerance 2 % and a plan created, when the administrator sets `gfg-sby` to 5 %, then the plan still shows 2 % | plan detail | service test |
 | AC6 | BR5 | Given a started opname, when the planner edits its PJ, then 409 | plan detail | service test |
 | AC7 | BR6 | Given `gfg-sby` has an opname waiting for approval, when its other plan starts, then 409 and nothing changes | plan detail | service test |
@@ -230,11 +230,13 @@ Out of scope:
 | AC32 | BR23 | Given a started opname, when the PJ cancels with a reason, then no balance changes and a QC handover into the Warehouse posts | document detail | service test |
 | AC33 | BR24 | Given a Role with `warehouse:opname:approve` but without `warehouse:opname:tolerance`, when it changes the tolerance of `gfg-sby`, then 403 | Warehouse detail | route test |
 | AC34 | BR24 | Given a new Warehouse, then its tolerance is 0 % | Warehouse detail | service test |
-| AC35 | BR25 | When a client calls the old FG or RM stock import endpoints, then 404, and the Inventory stock screens show no import action | Inventory stock | route test + visual |
+| AC35 | BR25 | When a client calls the old FG or RM stock import endpoints, then 404, and the sidebar and the Inventory stock screens show no import link | Inventory stock | route test + visual |
 | AC36 | BR26 | Given the RBAC editor, when the administrator selects `warehouse:opname:approve`, then `warehouse:opname:read` and `warehouse:read` are added (or a `warehouse:read:<slug>` key meets it), and the scope level shows Penuh | RBAC editor | shared test + FE logic test |
 | AC37 | BR27 | Given any write of BR27, then one activity log row names the actor, the opname number, and the action; an idempotent replay writes none | - | route test |
+| AC38 | BR8 | Given RM `R1` at `grm-kdn` with GOOD October 100 and no November row, when the PJ starts in November, then `R1` has system quantity 100; counted 90 and posted → November 90, one movement −10 | count screen | service test |
+| AC39 | BR3 | Given a plan scheduled 2026-11-28 with period November, when its PJ starts it on 2026-12-01, then 409 `STOCK_OPNAME_PERIOD_INVALID` and the plan stays planned | plan detail | service test |
 
-QA scope: report needed: black box AC1–AC37, white box BR1–BR27.
+QA scope: report needed: black box AC1–AC39, white box BR1–BR27.
 
 ## Abuse cases
 
@@ -252,7 +254,18 @@ QA scope: report needed: black box AC1–AC37, white box BR1–BR27.
 
 ## SOP decisions
 
-Set in design.
+| Choice | Decision | Rule ID |
+|---|---|---|
+| Delete strategy | Never deleted: a plan ends `CANCELLED` or `POSTED`; items and decisions stay ([data.md](data.md#delete-strategy-d11)) | D11, S13 |
+| Ownership scope | Rows follow the Warehouse scope; outside it 404 and absent from the list. PJ actions check the PJ account | S05, S09 |
+| Queue job or direct call | In the request: start, counts, CSV preview, posting (at most about 450 items, batch statements) | J01, J02 |
+| List pagination | Opname list paged, 25; item table infinite and virtual, take 100 | D10, FD04 |
+| Concurrency | Opname row `FOR UPDATE`, Warehouse `FOR NO KEY UPDATE` at start, share lock for posting; partial unique index for one active opname | D12–D14 |
+| Freeze | Guard inside `postStockEntries`, exempt only for the opname's own posting ([flow.md](flow.md#freeze-guard-br9)) | D13, BR9 |
+| Server-computed fields | System quantity, difference, %, accuracy, tolerance copy, status: never from the client; strict bodies | S10 |
+| Idempotency | Plan create has an idempotency key; post and approve are guarded by status (a replay gets 409) | S11 |
+| Contract compatibility | New endpoints; additive field on the Warehouse detail; the stock import endpoints are removed with their only client | H06 |
+| CSV safety | Template escapes formula cells; upload strips one leading `'`; 1 MB, 2,000 lines | S18 |
 
 ## Coverage
 
@@ -261,7 +274,7 @@ Set in design.
 | C1 | Problem and outcome | Clear | user 2026-11-22, Q19 |
 | C2 | Actors, permissions, scope | Clear | user Q7, Q8, Q17, Q22, Q23; access-scope BR2, BR16 |
 | C3 | Scope and non-goals | Clear | user 2026-11-22, Q1, Q4, Q5, Q14, Q15, Q20 |
-| C4 | Rules and examples | Clear | BR1–BR27, AC1–AC37 |
+| C4 | Rules and examples | Clear | BR1–BR27, AC1–AC39 |
 | C5 | Data, lifecycle, delete strategy | Clear | Q15 (posted is final, S13), Q18 (edit or cancel before start); a plan is cancelled, never deleted (ASSUMPTION A6) |
 | C6 | States and transitions | Clear | Q9, Q18, Q21: planned → counting → (counted ready to post \| waiting approval → counting) → posted; planned or started → cancelled |
 | C7 | UX flow and list mode | Clear | Q16 (paged list, infinite virtual items); screens in `ui.md` (design) |
@@ -270,7 +283,7 @@ Set in design.
 | C10 | Non-functional, privacy, compliance | Clear | up to 451 items per opname (dev data); no personal data beyond Account names; activity log (BR27) |
 | C11 | Impact on modules and the contract | Clear | findings: `stock-ledger.ts` freeze guard, FG and RM stock import removal, QC handover/issue and FG reject callers, warehouse registry and editor |
 | C12 | Terminology | Clear | user: "stock opname (SO)", "PJ SO", "plan", "toleransi"; `docs/product-context.md` gets them in design |
-| C13 | Completion signal | Clear | AC1–AC37 and Q19 |
+| C13 | Completion signal | Clear | AC1–AC39 and Q19 |
 
 ## Clarifications
 
@@ -386,11 +399,29 @@ Set in design.
   removal of the Inventory import (BR25) also ends the outlet columns of the FG import (0 outlet
   stock rows since October 2026 in the development data).
 
+### Session 2026-11-22 (design)
+
+- Q: Where does the snapshot take the system quantity? → A: the ledger balance of the count
+  month: its row, else the latest earlier row, else 0. With the exact-month display value (0
+  "Belum SO"), the posting would add the full count on top of the carried balance. Refines BR8;
+  adds AC38. (user, recommended default)
+- Q: How does the count CSV apply? → A: the server parses the file without a write and shows
+  valid and rejected rows; "Terapkan" sends the valid rows to the same count save as the screen.
+  (user, recommended default)
+- Q: How does the screen save counts? → A: "Simpan hitungan" sends the changed rows in one
+  request; the page warns before it loses unsaved rows. (user, recommended default)
+- Q: Where are the screens? → A: a sidebar item "Stock Opname" under "Gudang", a list, and one
+  detail page per opname; the tolerance sits on the Warehouse detail. (user, recommended default)
+- Design decision (no question): start and posting run in the request, not in a BullMQ job
+  (SOP decisions, J02). The plan stores the period month and "Mulai hitung" checks it again
+  (BR3, AC39).
+
 ## Ready
 
 Ready: 2026-11-22, user
 
-The screens exist. `SA` writes the `ui.md` requirements next (`feature-design` step 6 part A).
+Design 2026-11-22: [ui.md](ui.md) first, then [api.md](api.md), [data.md](data.md), and [flow.md](flow.md). The design
+answers refine BR3 and BR8 and add AC38 and AC39; the start bundle repeats them for the user.
 
 ## Open questions
 

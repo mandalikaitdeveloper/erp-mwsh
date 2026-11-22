@@ -1,0 +1,244 @@
+# Warehouse stock opname — UI
+
+Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/warehouse/stock-opname/`.
+Routes: `apps/web/src/app/(application)/warehouse/stock-opname/`. QA report (black box per AC):
+`docs/qa/<YYYY-MM-DD>-warehouse-stock-opname.md`. Endpoints: [api.md](api.md). States and
+guards: [flow.md](flow.md).
+
+Status of every item in this file: planned (plan not written yet).
+
+## Screen flow
+
+```mermaid
+flowchart LR
+  menu["Sidebar: Stock Opname"] -->|"warehouse:opname:read"| list["/warehouse/stock-opname list"]
+  list -->|"+ Buat plan"| plan{{"Plan dialog"}}
+  plan -->|"Simpan"| detail["/warehouse/stock-opname/$slug"]
+  list -->|"row"| detail
+  detail -->|"Mulai hitung, Posting, Approve"| confirm{{"Confirm dialog"}}
+  confirm -->|"Konfirmasi"| detail
+  detail -->|"Upload CSV"| upload{{"Upload CSV dialog: preview"}}
+  upload -->|"Terapkan"| detail
+  detail -->|"Kembalikan, Batalkan"| note{{"Note dialog"}}
+  note -->|"Kirim"| detail
+  wh["/warehouse/$slug detail"] -->|"Ubah toleransi"| tol{{"Toleransi dialog"}}
+  tol -->|"Simpan"| wh
+```
+
+Entry per actor: the planner, the PJ, and the approver enter at the sidebar item "Stock Opname"
+(under "Gudang"). The tolerance administrator enters at the Warehouse detail. The RBAC
+administrator gives the keys in the Role permission editor (`docs/modules/rbac/ui.md`).
+
+## Screens
+
+| Route | Purpose | Read permission | Actions (permission) |
+|---|---|---|---|
+| `/warehouse/stock-opname` (`app/(application)/warehouse/stock-opname/index.tsx`) | Opname list, limited to the actor's Warehouses | `warehouse:opname:read` | create plan (`warehouse:opname:write`) |
+| `/warehouse/stock-opname/$slug` (`.../stock-opname/$slug/index.tsx`) | One opname: plan, count, review, approval, result | `warehouse:opname:read` | by status, see the detail section |
+| `/warehouse/$slug` (existing) | Warehouse detail: new tolerance line | existing | change tolerance (`warehouse:opname:tolerance`) |
+| `/inventory/fg/stock/import`, `/inventory/rm/stock/import` (existing) | Stock CSV import | existing | removed (BR25) |
+| Role permission editor (existing dialog) | New group "Stock Opname" with the four keys | `system:role:manage` | save (`system:role:manage`) |
+
+The static route `/warehouse/stock-opname` ranks above `/warehouse/$slug` in TanStack Router.
+The Warehouse slug `stock-opname` is reserved (data.md → Data rules), so no Warehouse is hidden.
+
+## Elements
+
+### List `/warehouse/stock-opname`
+
+Task: a planner, PJ, or approver finds the opnames of its Warehouses and opens one; daily to
+monthly. Floorplan: list report. Loading mode: paged, 25 per page (user, Q16).
+
+```wireframe
+Sidebar @sidebar | Stock Opname @primary
+Cari nomor | Gudang | Status | Periode stok | + Buat plan @primary
+Table @table
+< 1 2 3 > @muted
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Sidebar item "Stock Opname" | – | open → `/warehouse/stock-opname` | `warehouse:opname:read` | AC2 |
+| Table row | `document_number` (first, bold), `warehouse.name`, `status` (pill), `scheduled_on`, `stock_period`, `pj.name`, `accuracy_pct` (after "Selesai hitung", else "–"), `updated_at` | open → `/warehouse/stock-opname/$slug`; list → `GET /api/app/warehouse/stock-opname` | `warehouse:opname:read` | AB4 |
+| Cari nomor, Gudang, Status, Periode stok | Gudang lists only the actor's `STANDARD` Warehouses | filter → same endpoint | `warehouse:opname:read` | AB4 |
+| + Buat plan | – | → Plan dialog | `warehouse:opname:write` (hidden otherwise) | AC1 |
+| Pager | `page`, `take`, `total` | change page → same endpoint | `warehouse:opname:read` | – |
+
+Status pill text: "Direncanakan", "Sedang dihitung", "Selesai dihitung", "Menunggu approval",
+"Diposting", "Dibatalkan".
+
+### Plan dialog (create and edit)
+
+Dialog test: 5 fields, one group, no line items → dialog (DS-F04). Edit opens the same dialog
+from the detail header while the status is "Direncanakan".
+
+```wireframe
+Buat plan stock opname @primary
+Gudang
+Tanggal jadwal
+Periode stok: Bulan hitung | Bulan berikutnya
+PJ SO
+Toleransi: 2,00 % (dari pengaturan gudang) @muted
+Batal @muted | Simpan @primary
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Gudang | select of the actor's `STANDARD` Warehouses (`GET /api/app/warehouse` with the scope); disabled on edit | – | `warehouse:opname:write` | AC1, AC2 |
+| Tanggal jadwal | `scheduled_on` (date) | – | – | AC9 |
+| Periode stok | `stock_period`: radio "Bulan hitung" (the month of `scheduled_on`) or "Bulan berikutnya"; the label shows the month name | – | – | AC4, AC39 |
+| PJ SO | combobox of `pj_options` (`name`, `email`) | search → `GET /api/app/warehouse/stock-opname/pj-options?warehouse=<slug>` | `warehouse:opname:write` | AC3 |
+| Toleransi | `opname_tolerance_pct` of the Warehouse, read only; on edit the copied `tolerance_pct` | – | – | AC5 |
+| Simpan | – | create `POST /api/app/warehouse/stock-opname` with `idempotency_key` per dialog open; edit `PUT /api/app/warehouse/stock-opname/:slug`; 422 → field, 409 → error toast | `warehouse:opname:write` | AC3, AC4, AC6 |
+
+### Detail `/warehouse/stock-opname/$slug`
+
+Task: the PJ runs one opname from start to posting; the approver decides it. Floorplan: object
+page. One layout for every status; the status selects the header actions and the item columns.
+
+```wireframe
+Kembali ke Daftar @muted
+SO-202611-00001 | Menunggu approval @primary | Approve @primary | Kembalikan @muted | Batalkan @danger
+Gudang | Tanggal jadwal | Periode stok | Bulan hitung | PJ SO | Toleransi
+Alert: catatan pengembalian @muted
+Ringkasan: Item | Sudah dihitung | Di luar toleransi | Akurasi
+Cari kode atau nama | Hanya di luar toleransi | Belum dihitung | Unduh template | Upload CSV | Simpan hitungan
+Table @table
+Riwayat keputusan
+```
+
+Header actions per status (at most one primary, DS-B01). A hidden action is absent, not
+disabled (DS-O):
+
+| Status | Primary | Other actions | Shown to |
+|---|---|---|---|
+| Direncanakan | Mulai hitung (from `scheduled_on`; before it, disabled with "Bisa dimulai mulai <tanggal>") | Edit plan, Batalkan | Mulai hitung: the PJ. Edit, Batalkan: a write holder (the PJ or a planner) |
+| Sedang dihitung | Selesai hitung | Batalkan | the PJ; Batalkan also an approver |
+| Selesai dihitung | Posting | Batalkan | the PJ; Batalkan also an approver |
+| Menunggu approval | Approve | Kembalikan, Batalkan | an approver who is not the PJ; Batalkan also the PJ |
+| Diposting, Dibatalkan | – | – | – |
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Header | `document_number`, `status`, `warehouse.name`, `scheduled_on`, `stock_period`, `count_month`, `pj.name`, `tolerance_pct`, `started_at`, `posted_at`, `cancel_reason` | load → `GET /api/app/warehouse/stock-opname/:slug` | `warehouse:opname:read` | AC5, AB4 |
+| Mulai hitung | confirm: "Mulai hitung SO-…? Stok Gudang <nama> dibekukan sampai SO diposting atau dibatalkan." Button "Mulai hitung" | `POST .../:slug/start`; 409 → error toast with the server message | `warehouse:opname:write`, PJ | AC7, AC8, AC9, AC11 |
+| Edit plan | – | → Plan dialog (edit) | `warehouse:opname:write` | AC6 |
+| Alert "Dikembalikan" | last `decisions` row of type return: `note`, `decided_by.name`, `decided_at` | – | `warehouse:opname:read` | AC28 |
+| Ringkasan | `item_count`, `counted_count`; after the first "Selesai hitung": `outside_count`, `accuracy_pct` | – | `warehouse:opname:read` | AC18, AC23 |
+| Item table | `code` (first, bold), `name`, `entity_type` (only when the opname has FG and RM), `counted_qty`; after the first "Selesai hitung": `system_qty`, `difference`, `difference_pct`, `within_tolerance` (badge "Dalam toleransi" / "Di luar toleransi") | load → `GET .../:slug/items` (infinite, virtual) | `warehouse:opname:read` | AC11, AC14, AC19–AC22 |
+| Cari, Hanya di luar toleransi, Belum dihitung | the toleransi filter shows only after the first "Selesai hitung" | `search`, `outside_only`, `uncounted_only` → same endpoint | `warehouse:opname:read` | AC18 |
+| Counted cell (status "Sedang dihitung") | number input per row: FG whole number, RM two decimals; a changed row shows the mark "Belum disimpan" | – | `warehouse:opname:write`, PJ | AC17 |
+| Simpan hitungan | count of changed rows | `PUT .../:slug/counts` with the changed rows; 422 → the row field | `warehouse:opname:write`, PJ | AC15, AC17 |
+| Unduh template | – | `GET .../:slug/count-template` (CSV: `code`, `name`, `entity_type`, empty `counted_qty`) | `warehouse:opname:write` | AC14, AB8 |
+| Upload CSV | – | → Upload CSV dialog | `warehouse:opname:write`, PJ | AC15, AC16 |
+| Selesai hitung | blocked while rows are unsaved: "Simpan hitungan dulu." Confirm: "Selesai hitung SO-…? Saldo sistem dan selisih akan tampil." | `POST .../:slug/finish`; 422 → Alert with the uncounted items | `warehouse:opname:write`, PJ | AC18, AC24, AC25 |
+| Posting | confirm: "Posting SO-…? Selisih <n> item masuk ke stok <bulan hitung>." | `POST .../:slug/post` | `warehouse:opname:write`, PJ | AC24, AC29, AC30 |
+| Approve | confirm: "Approve dan posting SO-…? <n> item di luar toleransi." | `POST .../:slug/approve` | `warehouse:opname:approve`, not the PJ | AC26, AC27 |
+| Kembalikan | Note dialog, "Catatan" required | `POST .../:slug/return` | `warehouse:opname:approve`, not the PJ | AC28 |
+| Batalkan | Note dialog, "Alasan" required, destructive button "Batalkan SO" | `POST .../:slug/cancel` | write or approve, by status (table above) | AC31, AC32 |
+| Riwayat keputusan | `decisions`: `type` ("Approve" / "Dikembalikan"), `note`, `decided_by.name`, `decided_at` | – | `warehouse:opname:read` | AC27, AC28 |
+
+Rules of the page:
+
+1. Before the first "Selesai hitung" (round 1, blind count), the page shows no system quantity,
+   no difference, no %, no accuracy, and no toleransi filter (BR10). After a return the PJ sees
+   them (ASSUMPTION A2).
+2. The page warns before it loses unsaved counts (DS-O, long page form).
+3. Numbers align right (DS-T02). A negative difference shows with a minus sign.
+4. A 409 `STOCK_OPNAME_STATUS_CONFLICT` reloads the header: another user changed the status.
+
+### Upload CSV dialog
+
+```wireframe
+Upload hitungan CSV @primary
+Pilih file
+Preview: 448 baris valid | 3 baris ditolak @muted
+Table baris ditolak: Baris | Kode | Alasan @table
+Batal @muted | Terapkan @primary
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Pilih file | – | `POST .../:slug/counts/preview` (multipart, no write) | `warehouse:opname:write`, PJ | AC16, AB8 |
+| Preview | `valid_count`, `rejected` rows (`line`, `code`, `reason`) | – | – | AC16 |
+| Terapkan | – | `PUT .../:slug/counts` with the `valid` rows of the preview; then the table reloads | `warehouse:opname:write`, PJ | AC15, AC16 |
+
+### Warehouse detail `/warehouse/$slug` (changed)
+
+The header gets one line "Toleransi SO: <n> %" for a `STANDARD` Warehouse. The action "Ubah
+toleransi" sits next to it.
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Toleransi SO | `opname_tolerance_pct` | load → `GET /api/app/warehouse/:slug` (existing, additive field) | warehouse read access | AC34 |
+| Ubah toleransi | dialog: "Toleransi (%)", 0–100, two decimals; hint "Plan yang sudah dibuat tetap memakai toleransi lamanya." | `PUT /api/app/warehouse/:slug/opname-tolerance` | `warehouse:opname:tolerance` (hidden otherwise) | AC5, AC33, AB9 |
+
+### Inventory stock screens (changed)
+
+The import pages `/inventory/fg/stock/import` and `/inventory/rm/stock/import`, their sidebar
+links, and every link to them leave the app (BR25, AC35). A bookmarked URL shows the standard
+not-found page. Adjust and reject stay.
+
+### Role permission editor (changed)
+
+The four keys show as one group "Stock Opname" with the generic level control of the RBAC
+editor: Lihat = `warehouse:opname:read`, Kelola = `+ warehouse:opname:write`, Penuh =
+`+ warehouse:opname:approve`, `warehouse:opname:tolerance` (BR26, `docs/modules/rbac/README.md`
+BR1–BR3). The Warehouse panel "Gudang" does not change. A Warehouse key meets the prerequisite
+`warehouse:read` (RBAC BR7, AC36).
+
+## Permission matrix
+
+Columns are RBAC levels of the group "Stock Opname". Every column also has a Warehouse scope;
+a Warehouse outside it answers not found. A system position is allowed everywhere.
+
+| Action (permission) | Penuh | Kelola | Lihat | No key |
+|---|---|---|---|---|
+| open the list and a detail (`warehouse:opname:read`) | allow | allow | allow | deny |
+| create, edit plan (`warehouse:opname:write`) | allow | allow | deny | deny |
+| start, count, upload CSV, finish, post (`warehouse:opname:write`, PJ only) | allow as PJ | allow as PJ | deny | deny |
+| download template (`warehouse:opname:write`) | allow | allow | deny | deny |
+| cancel a plan (`warehouse:opname:write`) | allow | allow | deny | deny |
+| cancel a started opname (PJ with write, or `warehouse:opname:approve`) | allow | allow as PJ | deny | deny |
+| approve, return (`warehouse:opname:approve`, not the PJ) | allow, not as PJ | deny | deny | deny |
+| change tolerance (`warehouse:opname:tolerance`) | allow | deny | deny | deny |
+
+A Role may hold `warehouse:opname:approve` without `warehouse:opname:tolerance`: the editor
+lets the administrator untick one key of a level (AC33).
+
+## List loading mode (user decision, FD04)
+
+| Screen | Mode | Page size | `maxPages` | `staleTime` | Decided |
+|---|---|---|---|---|---|
+| Opname list | paged | 25 | – | 30 s | 2026-11-22, user (Q16) |
+| Item table of the detail | infinite + virtual | 100 | 10 | 0 s while "Sedang dihitung", else 30 s | 2026-11-22, user (Q16) |
+
+## List state in the URL (FD04)
+
+| Screen | URL param | Control | Default |
+|---|---|---|---|
+| list | `search` | Cari nomor | empty |
+| list | `warehouse` | Gudang | all of the scope |
+| list | `status` | Status | all |
+| list | `stock_period` | Periode stok | all |
+| list | `page` | pager | 1 |
+| detail | `search`, `outside_only`, `uncounted_only` | item filters | empty, false, false |
+
+## Forms
+
+| Form | Fields (from `@erp/shared`) | Server errors mapped |
+|---|---|---|
+| plan create, edit | `warehouse_slug`, `scheduled_on`, `stock_period`, `pj_account_id`, `idempotency_key` (create) | 422 → field, 409 → toast |
+| counts | `items[]`: `item_id`, `counted_qty` | 422 → row field |
+| return, cancel | `note` / `reason` | 422 → field |
+| tolerance | `opname_tolerance_pct` | 422 → field |
+
+## States
+
+- List: the four empty cases (DS-G06): no opname yet "Belum ada stock opname. Buat plan
+  pertama."; no result for the filter; no Warehouse in the scope; no permission (route guard).
+- Detail: not found for an opname outside the scope; loading skeleton for the header and the
+  table separately.
+- Busy: each header action shows its spinner on its own button; the table stays readable.
+- A frozen Warehouse on another screen (adjust, reject, QC handover) shows the 409 message of
+  the server in an error toast: "Gudang <nama> sedang stock opname <nomor>. …" (BR9).
