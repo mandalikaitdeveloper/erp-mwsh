@@ -28,7 +28,7 @@ const option = (slug: string, stockRole: "STANDARD" | "QC_INCOMING", type: Respo
 
 function renderDialog(
     mutateAsync: ReturnType<typeof vi.fn>,
-    result: { data: WarehouseListResult | undefined; isPending: boolean; isError: boolean; refetch: ReturnType<typeof vi.fn> } = { data: { items: [option("fg-b", "STANDARD", ["FINISH_GOODS"]), option("rm-b", "STANDARD", ["RAW_MATERIAL"]), option("qc-b", "QC_INCOMING", ["FINISH_GOODS"]), option("trash-b", "STANDARD", ["FINISH_GOODS"], new Date())], total: 4, page: 1, take: 500 }, isPending: false, isError: false, refetch: vi.fn() },
+    result: { data: WarehouseListResult | undefined; isPending: boolean; isError: boolean; refetch: () => void } = { data: { items: [option("fg-b", "STANDARD", ["FINISH_GOODS"]), option("rm-b", "STANDARD", ["RAW_MATERIAL"]), option("qc-b", "QC_INCOMING", ["FINISH_GOODS"]), option("trash-b", "STANDARD", ["FINISH_GOODS"], new Date())], total: 4, page: 1, take: 500 }, isPending: false, isError: false, refetch: vi.fn() },
 ) {
     supplyOptions.result = result;
     vi.mocked(useWarehouseForm).mockReturnValue({ update: { mutateAsync, isPending: false }, create: { isPending: false } } as never);
