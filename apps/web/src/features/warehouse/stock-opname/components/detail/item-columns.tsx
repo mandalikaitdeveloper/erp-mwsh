@@ -45,9 +45,14 @@ function formatSignedDiff(value: number | null, entityType: "FG" | "RM"): string
     return formatItemQty(value, entityType);
 }
 
+const DIFF_PCT_FORMATTER = new Intl.NumberFormat("id-ID", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+});
+
 function formatDiffPct(value: number | null): string {
     if (value === null) return "—";
-    const formatted = formatQuantity(Math.abs(value), 2);
+    const formatted = DIFF_PCT_FORMATTER.format(Math.abs(value));
     return value < 0 ? `−${formatted} %` : `${formatted} %`;
 }
 

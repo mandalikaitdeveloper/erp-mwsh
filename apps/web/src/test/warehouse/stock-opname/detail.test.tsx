@@ -599,4 +599,64 @@ describe("StockOpnameDetail", () => {
             unmount();
         }
     });
+
+    it("formats Selisih % with two decimals in id-ID format (BR14, QA4)", () => {
+        hookMocks.opname = {
+            ...BASE_OPNAME,
+            status: "COUNTED",
+            summary: { item_count: 4, counted_count: 4, outside_count: 1, accuracy_pct: 75 },
+        };
+        hookMocks.items = [
+            {
+                ...BLIND_ITEM,
+                id: "11111111-1111-4111-8111-111111111111",
+                code: "FG-001",
+                counted_qty: 8,
+                system_qty: 10,
+                difference: -2,
+                difference_pct: -20,
+                within_tolerance: false,
+            },
+            {
+                ...BLIND_ITEM,
+                id: "22222222-2222-4222-8222-222222222222",
+                code: "FG-002",
+                name: "Parfum B",
+                counted_qty: 41,
+                system_qty: 40,
+                difference: 1,
+                difference_pct: 2.5,
+                within_tolerance: false,
+            },
+            {
+                ...BLIND_ITEM,
+                id: "33333333-3333-4333-8333-333333333333",
+                code: "FG-003",
+                name: "Parfum C",
+                counted_qty: 10,
+                system_qty: 10,
+                difference: 0,
+                difference_pct: 0,
+                within_tolerance: true,
+            },
+            {
+                ...BLIND_ITEM,
+                id: "44444444-4444-4444-8444-444444444444",
+                code: "FG-004",
+                name: "Parfum D",
+                counted_qty: 5,
+                system_qty: 0,
+                difference: 5,
+                difference_pct: null,
+                within_tolerance: false,
+            },
+        ];
+
+        renderDetail("acc-pj");
+
+        expect(screen.getByText("−20,00 %")).toBeDefined();
+        expect(screen.getByText("2,50 %")).toBeDefined();
+        expect(screen.getByText("0,00 %")).toBeDefined();
+        expect(screen.getByText("—")).toBeDefined();
+    });
 });
