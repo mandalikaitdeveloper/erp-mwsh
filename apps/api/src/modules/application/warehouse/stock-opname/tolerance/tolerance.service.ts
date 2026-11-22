@@ -1,5 +1,4 @@
 import prisma from "../../../../../config/prisma.js";
-import { isPrismaNotFoundError } from "../../../../../lib/prisma-errors.js";
 import * as warehouseService from "../../warehouse.service.js";
 import { scopedSlugWhere, type WarehouseScope } from "../../warehouse.shared.js";
 import { warehouseInvalid, warehouseNotFound } from "../stock-opname.shared.js";
@@ -12,17 +11,18 @@ export const update = async (
     actorEmail: string,
     scope: WarehouseScope,
 ): Promise<ResponseWarehouseDTO> => {
-    const warehouse = await prisma.warehouse.findFirst({ where: scopedSlugWhere(slug, scope), select: { id: true, stock_role: true, deleted_at: true } });
-    if (!warehouse) throw warehouseNotFound();
-    if (warehouse.deleted_at || warehouse.stock_role !== "STANDARD") throw warehouseInvalid();
-    try {
-        await prisma.warehouse.update({
-            where: { id: warehouse.id },
+    const found = await prisma.warehouse.findFirst({ where: scopedSlugWhere(slug, scope), select: { id: true } });
+    if (!found) throw warehouseNotFound();
+    // D14: lock the row, then read the role again. A role change that held the lock has committed.
+    await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM warehouses WHERE id = ${found.id} FOR UPDATE`;
+        const warehouse = await tx.warehouse.findUnique({ where: { id: found.id }, select: { stock_role: true, deleted_at: true } });
+        if (!warehouse) throw warehouseNotFound();
+        if (warehouse.deleted_at || warehouse.stock_role !== "STANDARD") throw warehouseInvalid();
+        await tx.warehouse.update({
+            where: { id: found.id },
             data: { opname_tolerance_pct: data.opname_tolerance_pct, updated_by: actorEmail },
         });
-    } catch (err) {
-        if (isPrismaNotFoundError(err)) throw warehouseNotFound();
-        throw err;
-    }
+    });
     return warehouseService.detail(slug, scope);
 };
