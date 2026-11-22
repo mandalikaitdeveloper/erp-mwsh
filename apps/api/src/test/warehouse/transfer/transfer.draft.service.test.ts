@@ -291,14 +291,14 @@ describe("list, detail, and option reads (AC35, D10)", () => {
         const b = await transferService.create(rmDraft({ source_warehouse_slug: fx.destination.slug, destination_warehouse_slug: fx.source.slug }), MAKER);
         await transferService.create(rmDraft(), MAKER);
 
-        const bySource = await transferService.list({ source_warehouse: fx.source.slug, page: 1, take: 20, sortBy: "created_at", sortOrder: "desc" });
+        const bySource = await transferService.list({ source_warehouse: fx.source.slug, page: 1, take: 20, sortBy: "created_at", sortOrder: "desc" }, MAKER);
         expect(ResponseStockTransferListSchema.safeParse(bySource).success).toBe(true);
         expect(bySource.items.map((item) => item.slug).sort()).toEqual([a.slug, (await prisma.stockTransfer.findFirstOrThrow({ where: { source_warehouse_id: fx.source.id, status: "DRAFT" } })).slug].sort());
         expect(bySource.items.find((item) => item.slug === b.slug)).toBeUndefined();
         expect(bySource.group_counts).toMatchObject({ draft: 1, preparing: 1, completed: 0 });
         expect(bySource.total).toBe(2);
 
-        const drafts = await transferService.list({ source_warehouse: fx.source.slug, status_group: "draft", page: 1, take: 20, sortBy: "created_at", sortOrder: "desc" });
+        const drafts = await transferService.list({ source_warehouse: fx.source.slug, status_group: "draft", page: 1, take: 20, sortBy: "created_at", sortOrder: "desc" }, MAKER);
         expect(drafts.total).toBe(1);
         expect(drafts.group_counts).toMatchObject({ draft: 1, preparing: 1 });
         expect(drafts.items[0]?.summary).toMatchObject({ line_count: 1, total_requested: 40, total_prepared: 0 });
@@ -307,26 +307,26 @@ describe("list, detail, and option reads (AC35, D10)", () => {
     test("list searches the number, sorts, pages, and takes up to 500", async () => {
         const rows = await Promise.all(Array.from({ length: 3 }, () => transferService.create(rmDraft(), MAKER)));
         const numbers = rows.map((row) => row.document_number).sort();
-        const found = await transferService.list({ search: (numbers[1] ?? "").slice(4, 14), page: 1, take: 500, sortBy: "document_number", sortOrder: "asc", source_warehouse: fx.source.slug });
+        const found = await transferService.list({ search: (numbers[1] ?? "").slice(4, 14), page: 1, take: 500, sortBy: "document_number", sortOrder: "asc", source_warehouse: fx.source.slug }, MAKER);
         expect(found.items.map((item) => item.document_number)).toContain(String(numbers[1]));
-        const paged = await transferService.list({ page: 2, take: 2, sortBy: "document_number", sortOrder: "asc", source_warehouse: fx.source.slug });
+        const paged = await transferService.list({ page: 2, take: 2, sortBy: "document_number", sortOrder: "asc", source_warehouse: fx.source.slug }, MAKER);
         expect(paged.items.map((item) => item.document_number)).toEqual([String(numbers[2])]);
         expect(paged.total).toBe(3);
     });
 
     test("detail returns lines, receipts, outcomes, and the timeline; unknown slug is 404", async () => {
         const draft = await transferService.create(rmDraft(), MAKER);
-        const detail = await transferService.detail(draft.slug);
+        const detail = await transferService.detail(draft.slug, MAKER);
         expect(ResponseStockTransferSchema.safeParse(detail).success).toBe(true);
         expect(detail.receipts).toEqual([]);
         expect(detail.resolutions).toEqual([]);
         expect(detail.timeline?.[0]).toMatchObject({ action: "CREATE", status_after: "DRAFT", actor: { email: MAKER.email } });
-        await expect(transferService.detail("tidak-ada")).rejects.toMatchObject({ statusCode: 404, code: "NOT_FOUND" });
+        await expect(transferService.detail("tidak-ada", MAKER)).rejects.toMatchObject({ statusCode: 404, code: "NOT_FOUND" });
     });
 
     test("warehouse-options lists STANDARD, live Warehouses only", async () => {
         await prisma.warehouse.create({ data: { slug: "trf-t-qc2", name: "TRF-T QC2", type: ["RAW_MATERIAL"], stock_role: "QC_INCOMING" } });
-        const options = await transferService.warehouseOptions();
+        const options = await transferService.warehouseOptions(MAKER);
         const slugs = options.map((option) => option.slug);
         expect(slugs).toContain(fx.source.slug);
         expect(slugs).not.toContain("trf-t-qc2");
@@ -337,15 +337,15 @@ describe("list, detail, and option reads (AC35, D10)", () => {
         await seedRmStock(fx.rm.id, fx.source.id, 60);
         await seedRmStock(fx.rm.id, fx.source.id, 5, "REJECT");
         await seedRmStock(fx.rm2.id, fx.destination.id, 9);
-        const options = await transferService.itemOptions({ source_warehouse: fx.source.slug, entity_type: "RM" });
+        const options = await transferService.itemOptions({ source_warehouse: fx.source.slug, entity_type: "RM" }, MAKER);
         expect(options).toEqual([{ slug: fx.rm.slug, code: expect.any(String), name: expect.any(String), good_qty: 60, reject_qty: 5 }]);
-        const searched = await transferService.itemOptions({ source_warehouse: fx.source.slug, entity_type: "RM", search: "zzz-none" });
+        const searched = await transferService.itemOptions({ source_warehouse: fx.source.slug, entity_type: "RM", search: "zzz-none" }, MAKER);
         expect(searched).toEqual([]);
 
         await seedFgStock(fx.fg.id, fx.fgWarehouses.source.id, 12);
-        const fg = await transferService.itemOptions({ source_warehouse: fx.fgWarehouses.source.slug, entity_type: "FG" });
+        const fg = await transferService.itemOptions({ source_warehouse: fx.fgWarehouses.source.slug, entity_type: "FG" }, MAKER);
         expect(fg).toEqual([{ slug: fx.fg.slug, code: expect.any(String), name: expect.any(String), good_qty: 12, reject_qty: 0 }]);
-        await expect(transferService.itemOptions({ source_warehouse: "tidak-ada", entity_type: "RM" })).rejects.toMatchObject({ statusCode: 400 });
+        await expect(transferService.itemOptions({ source_warehouse: "tidak-ada", entity_type: "RM" }, MAKER)).rejects.toMatchObject({ statusCode: 400 });
     });
 });
 
@@ -371,7 +371,7 @@ describe("a replay returns the first result, not the current state (F2, S11)", (
         expect(await transferService.create(createInput, MAKER)).toMatchObject({ replayed: true, status: "DRAFT", version: 1, notes: null });
         expect(await transferService.edit(created.slug, editInput, MAKER)).toMatchObject({ replayed: true, status: "DRAFT", version: edited.version, notes: "Baru" });
         expect(await transferService.submit(created.slug, submitInput, MAKER)).toMatchObject({ replayed: true, status: "PACKING_LIST", version: submitted.version });
-        expect((await transferService.detail(created.slug)).status).toBe("CANCELLED");
+        expect((await transferService.detail(created.slug, MAKER)).status).toBe("CANCELLED");
     });
 });
 
@@ -384,21 +384,21 @@ describe("be review r1: trashed items, item-option warehouse type, and the event
     test("B1-F3: a trashed FG is refused by create and edit and hidden from the item options", async () => {
         await seedFgStock(fx.fg.id, fx.fgWarehouses.source.id, 20);
         const ok = await transferService.create(fgDraft(), MAKER);
-        expect((await transferService.itemOptions({ source_warehouse: fx.fgWarehouses.source.slug, entity_type: "FG" })).map((item) => item.slug)).toEqual([fx.fg.slug]);
+        expect((await transferService.itemOptions({ source_warehouse: fx.fgWarehouses.source.slug, entity_type: "FG" }, MAKER)).map((item) => item.slug)).toEqual([fx.fg.slug]);
 
         await prisma.finishGood.update({ where: { id: fx.fg.id }, data: { deleted_at: new Date() } });
 
         await expect(transferService.create(fgDraft(), MAKER)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID" });
         await expect(transferService.edit(ok.slug, { expected_version: ok.version, items: [{ item_slug: fx.fg.slug, stock_condition: "GOOD", qty: 1 }], idempotency_key: key() }, MAKER))
             .rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID" });
-        expect(await transferService.itemOptions({ source_warehouse: fx.fgWarehouses.source.slug, entity_type: "FG" })).toEqual([]);
+        expect(await transferService.itemOptions({ source_warehouse: fx.fgWarehouses.source.slug, entity_type: "FG" }, MAKER)).toEqual([]);
         await prisma.finishGood.update({ where: { id: fx.fg.id }, data: { deleted_at: null } });
     });
 
     test("B1-F6: the item options refuse a source Warehouse that does not hold the entity type", async () => {
-        await expect(transferService.itemOptions({ source_warehouse: fx.fgWarehouses.source.slug, entity_type: "RM" })).rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID" });
-        await expect(transferService.itemOptions({ source_warehouse: fx.source.slug, entity_type: "FG" })).rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID" });
-        expect(await transferService.itemOptions({ source_warehouse: fx.source.slug, entity_type: "RM" })).toEqual([]);
+        await expect(transferService.itemOptions({ source_warehouse: fx.fgWarehouses.source.slug, entity_type: "RM" }, MAKER)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID" });
+        await expect(transferService.itemOptions({ source_warehouse: fx.source.slug, entity_type: "FG" }, MAKER)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_TRANSFER_INVALID" });
+        expect(await transferService.itemOptions({ source_warehouse: fx.source.slug, entity_type: "RM" }, MAKER)).toEqual([]);
     });
 
     test("B1-F4: one key used for two transfers at once answers 409 IDEMPOTENCY_CONFLICT for the loser, never 500", async () => {

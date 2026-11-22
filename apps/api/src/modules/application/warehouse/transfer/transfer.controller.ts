@@ -22,14 +22,14 @@ import type {
 type TransferContext = Context<{ Variables: { user: RequestUser } }>;
 
 // Reads ───────────────────────────────────────────────────────────────────────
-export const listHandler = async (c: TransferContext) => sendSuccess(c, await transferService.list(getValidated<QueryStockTransferDTO>(c, "query")), 200);
-export const warehouseOptionsHandler = async (c: TransferContext) => sendSuccess(c, await transferService.warehouseOptions(), 200);
+export const listHandler = async (c: TransferContext) => sendSuccess(c, await transferService.list(getValidated<QueryStockTransferDTO>(c, "query"), c.get("user")), 200);
+export const warehouseOptionsHandler = async (c: TransferContext) => sendSuccess(c, await transferService.warehouseOptions(c.get("user")), 200);
 export const itemOptionsHandler = async (c: TransferContext) =>
-    sendSuccess(c, await transferService.itemOptions(getValidated<QueryStockTransferItemOptionDTO>(c, "query")), 200);
-export const detailHandler = async (c: TransferContext) => sendSuccess(c, await transferService.detail(getValidated<ParamStockTransferDTO>(c, "param").slug), 200);
+    sendSuccess(c, await transferService.itemOptions(getValidated<QueryStockTransferItemOptionDTO>(c, "query"), c.get("user")), 200);
+export const detailHandler = async (c: TransferContext) => sendSuccess(c, await transferService.detail(getValidated<ParamStockTransferDTO>(c, "param").slug, c.get("user")), 200);
 export const printHandler = async (c: TransferContext) => {
     const { slug } = getValidated<ParamStockTransferDTO>(c, "param");
-    return sendSuccess(c, await transferService.printData(slug, getValidated<QueryStockTransferPrintDTO>(c, "query")), 200);
+    return sendSuccess(c, await transferService.printData(slug, getValidated<QueryStockTransferPrintDTO>(c, "query"), c.get("user")), 200);
 };
 
 // Writes ──────────────────────────────────────────────────────────────────────

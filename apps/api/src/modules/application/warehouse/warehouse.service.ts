@@ -477,10 +477,10 @@ export const softDelete = async (slug: string, actorEmail: string, scope: Wareho
             // Recheck under the lock (D12, D14): a parallel delete may have trashed the row after the read above.
             const locked = await tx.warehouse.findUniqueOrThrow({ where: { id: w.id }, select: { deleted_at: true } });
             if (locked.deleted_at) throw new BadRequestError("Gudang sudah berada di trash");
-            await assertNoSupplyRelation(tx, w.id);
             await assertNoRoleHoldsWarehouseKey(tx, w.slug);
             await assertNoActiveQcDocuments(tx, w.id);
             await assertNoOpenTransfer(tx, w.id);
+            await assertNoSupplyRelation(tx, w.id);
             await tx.warehouse.update({
                 where: { id: w.id },
                 data:  { deleted_at: new Date(), updated_by: actorEmail },

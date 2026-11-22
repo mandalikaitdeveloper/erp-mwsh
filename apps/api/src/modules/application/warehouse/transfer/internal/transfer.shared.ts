@@ -8,7 +8,8 @@ import type {
     StockTransferActorDTO,
     StockTransferStatusGroupEnumDTO,
 } from "../transfer.schema.js";
-import { BadRequestError, ConflictError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
+import { warehouseScopeOf, type WarehouseScopeOfKeys } from "@erp/shared/rbac/warehouse-access";
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import { jakartaToday } from "../../../../../lib/outlet-safety-stock.js";
 import { hashRequest } from "../../../../../lib/idempotency.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
@@ -32,6 +33,35 @@ export const pendingExists = () => new ConflictError("Pemeriksaan penerimaan seb
 export const staleVersion = () => new ConflictError("Versi dokumen sudah berubah, muat ulang data", "STALE_VERSION");
 export const idempotencyConflict = () => new ConflictError("Idempotency key sudah dipakai untuk payload lain", "IDEMPOTENCY_CONFLICT");
 export const reasonRequired = () => new ValidationError("Alasan wajib diisi");
+export const scopeForbidden = (side: TransferSide) =>
+    new ForbiddenError(`Gudang ${side === "source" ? "asal" : "tujuan"} transfer ini di luar akses gudang Anda`, "STOCK_TRANSFER_SCOPE_FORBIDDEN");
+
+// ─── Warehouse scope (README BR28–BR31) ──────────────────────────────────────
+/** The side of a transfer that an action works on: the source Warehouse (BR29) or the destination (BR30). */
+export type TransferSide = "source" | "destination";
+
+/** The Warehouse scope of the actor, read from its token only (no query). */
+export const scopeOfActor = (actor: Pick<TransferActor, "perms" | "is_system">): WarehouseScopeOfKeys =>
+    warehouseScopeOf(actor.perms, actor.is_system);
+
+export const slugInScope = (scope: WarehouseScopeOfKeys, slug: string): boolean => scope.all || scope.slugs.includes(slug);
+
+/** BR31: the `where` part that keeps a transfer with a side in scope. Combine it with `AND`. */
+export const transferScopeWhere = (scope: WarehouseScopeOfKeys): Prisma.StockTransferWhereInput =>
+    scope.all ? {} : { OR: [{ source_warehouse: { slug: { in: scope.slugs } } }, { destination_warehouse: { slug: { in: scope.slugs } } }] };
+
+/**
+ * BR29, BR30, BR31: neither side in scope is a 404 (the reply of a missing slug); the side of the action
+ * outside the scope is a 403 (A16). Runs on the locked row, before the replay check (A23).
+ */
+export function assertTransferSide(locked: Pick<LockedTransfer, "source_slug" | "destination_slug">, actor: TransferActor, side: TransferSide): void {
+    const scope = scopeOfActor(actor);
+    if (scope.all) return;
+    const sourceIn = slugInScope(scope, locked.source_slug);
+    const destinationIn = slugInScope(scope, locked.destination_slug);
+    if (!sourceIn && !destinationIn) throw transferNotFound();
+    if (!(side === "source" ? sourceIn : destinationIn)) throw scopeForbidden(side);
+}
 
 // ─── Dates ───────────────────────────────────────────────────────────────────
 /** The server business date (A12): the posting period is the first day of the Jakarta month. */
@@ -167,14 +197,18 @@ export async function lockIdempotencyKey(tx: TransferClient, idempotency: Transf
 // ─── Locks and guards ────────────────────────────────────────────────────────
 export type LockedTransfer = {
     id: string; slug: string; status: StockTransferStatus; version: number; entity_type: MovementEntityType;
-    source_warehouse_id: string; destination_warehouse_id: string;
+    source_warehouse_id: string; destination_warehouse_id: string; source_slug: string; destination_slug: string;
 };
 
-/** Locks the transfer row FOR UPDATE (level 2). A missing slug is a 404. */
+/** Locks the transfer row FOR UPDATE (level 2), and reads the slugs of its two Warehouses. A missing slug is a 404. */
 export async function lockTransfer(tx: TransferClient, slug: string): Promise<LockedTransfer> {
     const [row] = await tx.$queryRaw<LockedTransfer[]>`
-        SELECT id, slug, status, version, entity_type, source_warehouse_id, destination_warehouse_id
-        FROM stock_transfers WHERE slug = ${slug} FOR UPDATE
+        SELECT t.id, t.slug, t.status, t.version, t.entity_type, t.source_warehouse_id, t.destination_warehouse_id,
+               sw.slug AS source_slug, dw.slug AS destination_slug
+        FROM stock_transfers t
+        JOIN warehouses sw ON sw.id = t.source_warehouse_id
+        JOIN warehouses dw ON dw.id = t.destination_warehouse_id
+        WHERE t.slug = ${slug} FOR UPDATE OF t
     `;
     if (!row) throw transferNotFound();
     return row;

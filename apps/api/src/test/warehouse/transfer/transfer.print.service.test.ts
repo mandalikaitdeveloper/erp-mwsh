@@ -26,17 +26,17 @@ async function draft(): Promise<ResponseStockTransferDTO> {
 describe("print data per kind (BR22, AC29, AC30)", () => {
     test("AC29: the packing list exists from the submit and shows qty 40; the surat jalan is not offered before send", async () => {
         const d = await draft();
-        await expect(transfers.printData(d.slug, { kind: "PACKING_LIST" })).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_STATE_INVALID" });
+        await expect(transfers.printData(d.slug, { kind: "PACKING_LIST" }, maker)).rejects.toMatchObject({ statusCode: 409, code: "STOCK_TRANSFER_STATE_INVALID" });
 
         const t = await transfers.submit(d.slug, act(d.version), maker);
-        const packing = await transfers.printData(t.slug, { kind: "PACKING_LIST" });
+        const packing = await transfers.printData(t.slug, { kind: "PACKING_LIST" }, maker);
         expect(ResponseStockTransferPrintDataSchema.safeParse(packing).success).toBe(true);
         expect(packing.transfer.items[0]).toMatchObject({ requested_qty: 40 });
         expect(packing.kind).toBe("PACKING_LIST");
-        await expect(transfers.printData(t.slug, { kind: "DELIVERY_NOTE" })).rejects.toMatchObject({ statusCode: 409 });
-        await expect(transfers.printData(t.slug, { kind: "DIFFERENCE_REPORT" })).rejects.toMatchObject({ statusCode: 409 });
-        await expect(transfers.printData(t.slug, { kind: "RECEIPT_PROOF", receipt: crypto.randomUUID() })).rejects.toMatchObject({ statusCode: 404 });
-        await expect(transfers.printData("tidak-ada", { kind: "PACKING_LIST" })).rejects.toMatchObject({ statusCode: 404 });
+        await expect(transfers.printData(t.slug, { kind: "DELIVERY_NOTE" }, maker)).rejects.toMatchObject({ statusCode: 409 });
+        await expect(transfers.printData(t.slug, { kind: "DIFFERENCE_REPORT" }, maker)).rejects.toMatchObject({ statusCode: 409 });
+        await expect(transfers.printData(t.slug, { kind: "RECEIPT_PROOF", receipt: crypto.randomUUID() }, maker)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(transfers.printData("tidak-ada", { kind: "PACKING_LIST" }, maker)).rejects.toMatchObject({ statusCode: 404 });
     });
 
     test("AC30: after a receipt of 30 from 35 the bukti penerimaan shows the check and the berita acara selisih is offered", async () => {
@@ -48,22 +48,22 @@ describe("print data per kind (BR22, AC29, AC30)", () => {
         const ready = await transfers.approveSend(t.slug, act(pending.version), approver);
         const sent = await transfers.send(t.slug, act(ready.version), approver);
 
-        const note = await transfers.printData(t.slug, { kind: "DELIVERY_NOTE" });
+        const note = await transfers.printData(t.slug, { kind: "DELIVERY_NOTE" }, maker);
         expect(ResponseStockTransferPrintDataSchema.safeParse(note).success).toBe(true);
         expect(note.transfer.items[0]).toMatchObject({ sent_qty: 35 });
-        await expect(transfers.printData(t.slug, { kind: "DIFFERENCE_REPORT" })).rejects.toMatchObject({ statusCode: 409 });
+        await expect(transfers.printData(t.slug, { kind: "DIFFERENCE_REPORT" }, maker)).rejects.toMatchObject({ statusCode: 409 });
 
         const saved = await transfers.saveReceipt(t.slug, { items: [{ line_id: line, qty: 30 }], expected_version: sent.version, idempotency_key: key() }, receiver);
         const receiptId = saved.receipts![0]!.id;
-        await expect(transfers.printData(t.slug, { kind: "RECEIPT_PROOF", receipt: receiptId })).rejects.toMatchObject({ statusCode: 409 });
+        await expect(transfers.printData(t.slug, { kind: "RECEIPT_PROOF", receipt: receiptId }, maker)).rejects.toMatchObject({ statusCode: 409 });
         await transfers.approveReceipt(t.slug, receiptId, act(saved.version), approver);
 
-        const proof = await transfers.printData(t.slug, { kind: "RECEIPT_PROOF", receipt: receiptId });
+        const proof = await transfers.printData(t.slug, { kind: "RECEIPT_PROOF", receipt: receiptId }, maker);
         expect(ResponseStockTransferPrintDataSchema.safeParse(proof).success).toBe(true);
         expect(proof.kind === "RECEIPT_PROOF" && proof.receipt).toMatchObject({ status: "ACCEPTED", items: [{ line_id: line, qty: 30 }] });
         expect(proof.transfer.items[0]).toMatchObject({ sent_qty: 35, received_qty: 30 });
 
-        const report = await transfers.printData(t.slug, { kind: "DIFFERENCE_REPORT" });
+        const report = await transfers.printData(t.slug, { kind: "DIFFERENCE_REPORT" }, maker);
         expect(ResponseStockTransferPrintDataSchema.safeParse(report).success).toBe(true);
         expect(report.kind === "DIFFERENCE_REPORT" && report.resolutions).toEqual([]);
     });
@@ -76,11 +76,11 @@ describe("print data per kind (BR22, AC29, AC30)", () => {
         const pending = await transfers.requestSend(t.slug, act(prep.version), preparer);
         const ready = await transfers.approveSend(t.slug, act(pending.version), approver);
         const sent = await transfers.send(t.slug, act(ready.version), approver);
-        await expect(transfers.printData(t.slug, { kind: "DIFFERENCE_REPORT" })).rejects.toMatchObject({ statusCode: 409 });
+        await expect(transfers.printData(t.slug, { kind: "DIFFERENCE_REPORT" }, maker)).rejects.toMatchObject({ statusCode: 409 });
 
         await transfers.recordResolution(t.slug, { line_id: line, kind: "RETURN", qty: 5, reason: "Salah kirim", expected_version: sent.version, idempotency_key: key() }, receiver);
 
-        const report = await transfers.printData(t.slug, { kind: "DIFFERENCE_REPORT" });
+        const report = await transfers.printData(t.slug, { kind: "DIFFERENCE_REPORT" }, maker);
         expect(ResponseStockTransferPrintDataSchema.safeParse(report).success).toBe(true);
         expect(report.kind === "DIFFERENCE_REPORT" && report.resolutions).toHaveLength(1);
         expect(report.kind === "DIFFERENCE_REPORT" && report.resolutions[0]).toMatchObject({ kind: "RETURN", qty: 5, status: "PENDING" });
@@ -96,12 +96,12 @@ describe("print data per kind (BR22, AC29, AC30)", () => {
         const sent = await transfers.send(t.slug, act(ready.version), approver);
         const saved = await transfers.saveReceipt(t.slug, { items: [{ line_id: line, qty: 10 }], expected_version: sent.version, idempotency_key: key() }, receiver);
         await transfers.approveReceipt(t.slug, saved.receipts![0]!.id, act(saved.version), approver);
-        await expect(transfers.printData(t.slug, { kind: "DIFFERENCE_REPORT" })).rejects.toMatchObject({ statusCode: 409 });
+        await expect(transfers.printData(t.slug, { kind: "DIFFERENCE_REPORT" }, maker)).rejects.toMatchObject({ statusCode: 409 });
     });
 
     test("a cancelled draft never offers a packing list", async () => {
         const d = await draft();
         await transfers.cancel(d.slug, { reason: "Batal", idempotency_key: key() }, maker);
-        await expect(transfers.printData(d.slug, { kind: "PACKING_LIST" })).rejects.toMatchObject({ statusCode: 409 });
+        await expect(transfers.printData(d.slug, { kind: "PACKING_LIST" }, maker)).rejects.toMatchObject({ statusCode: 409 });
     });
 });

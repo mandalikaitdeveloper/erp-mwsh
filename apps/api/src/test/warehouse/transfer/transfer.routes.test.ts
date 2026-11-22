@@ -17,7 +17,9 @@ const TRANSFER_KEYS = [P.transferRead, P.transferWrite, P.transferPrepare, P.tra
 
 let system: string;
 let fx: TransferFixture;
-const tokenWith = (perms: string[]) => encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms, is_system: false, email: "staff@test.local" });
+// Every token holds `warehouse:read` (scope: all Warehouses, BR32) so these suites keep testing the permission and business rules;
+// the scope itself is tested in transfer.scope.routes.test.ts.
+const tokenWith = (perms: string[]) => encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [...new Set([...perms, P.read])], is_system: false, email: "staff@test.local" });
 
 beforeAll(async () => { system = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: ALL_KEYS, is_system: true, email: "superadmin@test.local" }); });
 beforeEach(async () => { await cleanupTransferFixtures(); await resetTransferPolicy(); await ensureSystemWarehouse(); fx = await seedTransferFixture(); await seedRmStock(fx.rm.id, fx.source.id, 100); });

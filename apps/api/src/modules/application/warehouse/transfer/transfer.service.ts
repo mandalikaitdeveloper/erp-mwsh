@@ -23,6 +23,7 @@ import {
     DETAIL_INCLUDE, STATUS_GROUPS, assertVersion, assertWarehousesUsable, detailActorIds, dec, groupOfStatus,
     loadActorNames, lockIdempotencyKey, lockTransfer, lockWarehouses, mapDetail, mapHeader, quantityInvalid,
     reasonRequired, pendingExists, resolveActor, serverPeriod, stateInvalid, toQty, transferNotFound, transferIdempotency, transferInvalid,
+    assertTransferSide, scopeOfActor, slugInScope, transferScopeWhere, type TransferSide,
     findReplay, storeResponse, writeEvent, assertLineInputs, assertWarehouseUsable, bumpCounters, decideReceipt, decideResolution, insertReceipt,
     insertResolution, isClosed, lineOf, loadLines, markSent, postMoves, preparedTotal, preparerIds, readPolicySwitches,
     receiptCheckerIds, savePrepared, actorInvalid, systemWarehouseId, takeSharedPolicyLock, freeQty,
@@ -43,18 +44,24 @@ async function loadDetail(client: TransferClient | typeof prisma, where: Prisma.
     return mapDetail(row, names);
 }
 
-/** Detail of a transfer by slug: lines, receipts, outcomes, and history. Two queries. */
-export const detail = async (slug: string): Promise<ResponseStockTransferDTO> => {
-    const row = await prisma.stockTransfer.findUnique({ where: { slug }, include: DETAIL_INCLUDE });
+/** Detail of a transfer by slug: lines, receipts, outcomes, and history. Two queries. A transfer outside the scope is a 404 (BR31). */
+export const detail = async (slug: string, actor: TransferActor): Promise<ResponseStockTransferDTO> => {
+    const row = await prisma.stockTransfer.findFirst({ where: { AND: [{ slug }, transferScopeWhere(scopeOfActor(actor))] }, include: DETAIL_INCLUDE });
     if (!row) throw transferNotFound();
     return mapDetail(row, await loadActorNames(prisma, detailActorIds(row)));
 };
 
-const listWhere = (query: QueryStockTransferDTO): Prisma.StockTransferWhereInput => ({
-    ...(query.search && { document_number: { contains: query.search, mode: "insensitive" } }),
-    ...(query.entity_type && { entity_type: query.entity_type }),
-    ...(query.source_warehouse && { source_warehouse: { slug: query.source_warehouse } }),
-    ...(query.destination_warehouse && { destination_warehouse: { slug: query.destination_warehouse } }),
+// The scope condition is its own `AND` member, so no filter of the query can widen it (BR31, AB13).
+const listWhere = (query: QueryStockTransferDTO, actor: TransferActor): Prisma.StockTransferWhereInput => ({
+    AND: [
+        transferScopeWhere(scopeOfActor(actor)),
+        {
+            ...(query.search && { document_number: { contains: query.search, mode: "insensitive" } }),
+            ...(query.entity_type && { entity_type: query.entity_type }),
+            ...(query.source_warehouse && { source_warehouse: { slug: query.source_warehouse } }),
+            ...(query.destination_warehouse && { destination_warehouse: { slug: query.destination_warehouse } }),
+        },
+    ],
 });
 
 const emptyCounts = (): ResponseStockTransferListDTO["group_counts"] =>
@@ -64,10 +71,10 @@ const emptyCounts = (): ResponseStockTransferListDTO["group_counts"] =>
  * List with the count per status group for the other filters. Queries (constant, no loop): the page, its
  * total, the grouped status counts, the grouped line sums of the page, and the actor names (D09, N10).
  */
-export const list = async (query: QueryStockTransferDTO): Promise<ResponseStockTransferListDTO> => {
+export const list = async (query: QueryStockTransferDTO, actor: TransferActor): Promise<ResponseStockTransferListDTO> => {
     const { skip, take } = GetPagination(query.page, query.take);
-    const base = listWhere(query);
-    const where: Prisma.StockTransferWhereInput = query.status_group ? { ...base, status: { in: [...STATUS_GROUPS[query.status_group]] } } : base;
+    const base = listWhere(query, actor);
+    const where: Prisma.StockTransferWhereInput = query.status_group ? { AND: [base, { status: { in: [...STATUS_GROUPS[query.status_group]] } }] } : base;
 
     const [rows, total, grouped] = await Promise.all([
         prisma.stockTransfer.findMany({
@@ -104,10 +111,11 @@ export const list = async (query: QueryStockTransferDTO): Promise<ResponseStockT
     };
 };
 
-/** Warehouses with the STANDARD role for the pickers and filters. */
-export const warehouseOptions = async (): Promise<ResponseStockTransferWarehouseOptionDTO[]> => {
+/** Warehouses with the STANDARD role in the scope of the actor, for the pickers and filters. */
+export const warehouseOptions = async (actor: TransferActor): Promise<ResponseStockTransferWarehouseOptionDTO[]> => {
+    const scope = scopeOfActor(actor);
     const rows = await prisma.warehouse.findMany({
-        where: { stock_role: "STANDARD", deleted_at: null },
+        where: { stock_role: "STANDARD", deleted_at: null, ...(scope.all ? {} : { slug: { in: scope.slugs } }) },
         select: { slug: true, name: true, type: true },
         orderBy: [{ name: "asc" }, { slug: "asc" }],
         take: 500,
@@ -122,7 +130,9 @@ const likePattern = (search: string): string => `%${search.replace(/[\\%_]/g, (c
  * Items with their GOOD and REJECT stock of the current month at the source Warehouse, in one batched read.
  * Items without stock are left out. The Warehouse lookup is the only other query.
  */
-export const itemOptions = async (query: QueryStockTransferItemOptionDTO): Promise<ResponseStockTransferItemOptionDTO[]> => {
+export const itemOptions = async (query: QueryStockTransferItemOptionDTO, actor: TransferActor): Promise<ResponseStockTransferItemOptionDTO[]> => {
+    // BR29, A17: a source outside the scope answers like a missing one.
+    if (!slugInScope(scopeOfActor(actor), query.source_warehouse)) throw transferInvalid("Gudang asal tidak ditemukan");
     const warehouse = await prisma.warehouse.findFirst({
         where: { slug: query.source_warehouse, deleted_at: null, stock_role: "STANDARD", type: { has: query.entity_type === "RM" ? "RAW_MATERIAL" : "FINISH_GOODS" } },
         select: { id: true },
@@ -249,6 +259,8 @@ const requiredOnCreate = (): ValidationError => new ValidationError("Data transf
 export const create = async (input: RequestStockTransferDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => {
     const { entity_type, source_warehouse_slug, destination_warehouse_slug, items, expected_version, idempotency_key, ...rest } = input;
     if (!entity_type || !source_warehouse_slug || !destination_warehouse_slug || !items || expected_version !== undefined) throw requiredOnCreate();
+    // BR29, A17: the scope reads only the token, so a request outside it takes no lock and writes nothing.
+    if (!slugInScope(scopeOfActor(actor), source_warehouse_slug)) throw transferInvalid("Gudang tidak ditemukan");
     const idempotency = transferIdempotency("CREATE", actor, idempotency_key, {
         entity_type, source_warehouse_slug, destination_warehouse_slug, notes: rest.notes ?? null,
         items: items.map((line) => ({ ...line })),
@@ -278,7 +290,7 @@ export const create = async (input: RequestStockTransferDTO, actor: TransferActo
 
 // Runs one action on an existing transfer under the lock order: transfer row, replay check, then `run`.
 async function withTransfer(
-    slug: string, actor: TransferActor, idempotency: TransferIdempotency,
+    slug: string, actor: TransferActor, idempotency: TransferIdempotency, side: TransferSide,
     run: (tx: TransferClient, locked: LockedTransfer, who: ResolvedActor) => Promise<void>,
     options: { policy?: "shared" } = {},
 ): Promise<ResponseStockTransferDTO> {
@@ -286,6 +298,8 @@ async function withTransfer(
         // Level 1: the policy lock, shared by a request-send and a saved receipt check (N4).
         if (options.policy === "shared") await takeSharedPolicyLock(tx);
         const locked = await lockTransfer(tx, slug);
+        // Scope before replay (A23, AB16): a lost scope never returns a stored response.
+        assertTransferSide(locked, actor, side);
         const replay = await findReplay(tx, idempotency);
         if (replay) return replayOf(tx, replay);
         await run(tx, locked, await resolveActor(tx, actor));
@@ -321,7 +335,7 @@ export const edit = async (slug: string, input: RequestStockTransferDTO, actor: 
         destination_warehouse_slug: fields.destination_warehouse_slug ?? null, notes: fields.notes ?? null,
         items: fields.items?.map((line) => ({ ...line })) ?? null,
     });
-    return withTransfer(slug, actor, idempotency, async (tx, locked, who) => {
+    return withTransfer(slug, actor, idempotency, "source", async (tx, locked, who) => {
         assertStatus(locked, ["DRAFT"], "Hanya draft yang dapat diubah");
         assertVersion(locked, expected_version);
         const current = await tx.stockTransfer.findUniqueOrThrow({
@@ -331,6 +345,8 @@ export const edit = async (slug: string, input: RequestStockTransferDTO, actor: 
         const entity_type = fields.entity_type ?? locked.entity_type;
         if (entity_type !== locked.entity_type && !fields.items) throw transferInvalid("Ubah jenis transfer harus disertai baris baru");
         const source_slug = fields.source_warehouse_slug ?? current.source_warehouse.slug;
+        // BR29, A17: a new source outside the scope answers like a missing Warehouse, before the Warehouse locks.
+        if (!slugInScope(scopeOfActor(actor), source_slug)) throw transferInvalid("Gudang tidak ditemukan");
         const destination_slug = fields.destination_warehouse_slug ?? current.destination_warehouse.slug;
         const warehouses = await lockAndCheckWarehouses(tx, { entity_type, source_slug, destination_slug });
         const lines = fields.items ? await resolveLines(tx, entity_type, fields.items) : null;
@@ -348,7 +364,7 @@ export const edit = async (slug: string, input: RequestStockTransferDTO, actor: 
 /** DRAFT → PACKING_LIST at once (BR7). At least one line (the create already holds one). */
 export const submit = async (slug: string, input: RequestStockTransferActionDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => {
     const idempotency = transferIdempotency("SUBMIT", actor, input.idempotency_key, { slug, expected_version: input.expected_version ?? null });
-    return withTransfer(slug, actor, idempotency, async (tx, locked, who) => {
+    return withTransfer(slug, actor, idempotency, "source", async (tx, locked, who) => {
         assertStatus(locked, ["DRAFT"], "Hanya draft yang dapat diajukan");
         assertVersion(locked, input.expected_version);
         if ((await tx.stockTransferItem.count({ where: { transfer_id: locked.id } })) === 0) throw transferInvalid("Dokumen belum punya baris");
@@ -364,7 +380,7 @@ export const cancel = async (slug: string, input: RequestStockTransferActionDTO,
     const reason = input.reason?.trim();
     if (!reason) throw reasonRequired();
     const idempotency = transferIdempotency("CANCEL", actor, input.idempotency_key, { slug, expected_version: input.expected_version ?? null, reason });
-    return withTransfer(slug, actor, idempotency, async (tx, locked, who) => {
+    return withTransfer(slug, actor, idempotency, "source", async (tx, locked, who) => {
         assertStatus(locked, BEFORE_SEND, "Transfer yang sudah dikirim atau selesai tidak dapat dibatalkan");
         assertVersion(locked, input.expected_version);
         await transition(tx, locked, BEFORE_SEND, "CANCELLED", {
@@ -396,7 +412,7 @@ export const prepare = async (slug: string, input: RequestStockTransferPrepareDT
     const { items } = input;
     if (!items) throw new ValidationError("Baris wajib diisi");
     const idempotency = transferIdempotency("PREPARE", actor, input.idempotency_key, { slug, expected_version: input.expected_version ?? null, items: items.map((item) => ({ ...item })) });
-    return withTransfer(slug, actor, idempotency, async (tx, locked, who) => {
+    return withTransfer(slug, actor, idempotency, "source", async (tx, locked, who) => {
         assertStatus(locked, PREPARABLE, "Qty hanya dapat disiapkan pada packing list");
         assertVersion(locked, input.expected_version);
         await applyPrepared(tx, locked, items);
@@ -413,7 +429,7 @@ export const requestSend = async (slug: string, input: RequestStockTransferPrepa
     const idempotency = transferIdempotency("REQUEST_SEND", actor, input.idempotency_key, {
         slug, expected_version: input.expected_version ?? null, items: input.items?.map((item) => ({ ...item })) ?? null,
     });
-    return withTransfer(slug, actor, idempotency, async (tx, locked, who) => {
+    return withTransfer(slug, actor, idempotency, "source", async (tx, locked, who) => {
         assertStatus(locked, PREPARABLE, "Pengajuan kirim hanya dari packing list yang sudah disiapkan");
         assertVersion(locked, input.expected_version);
         if (input.items) await applyPrepared(tx, locked, input.items);
@@ -435,7 +451,7 @@ async function decideSend(slug: string, input: RequestStockTransferActionDTO, ac
     if (decision === "REJECT" && !reason) throw reasonRequired();
     const action = decision === "APPROVE" ? "APPROVE_SEND" : "REJECT_SEND";
     const idempotency = transferIdempotency(action, actor, input.idempotency_key, { slug, expected_version: input.expected_version ?? null, reason: decision === "REJECT" ? reason ?? null : null });
-    return withTransfer(slug, actor, idempotency, async (tx, locked, who) => {
+    return withTransfer(slug, actor, idempotency, "source", async (tx, locked, who) => {
         assertStatus(locked, ["PENDING_SEND_APPROVAL"], "Persiapan tidak sedang menunggu persetujuan kirim");
         assertVersion(locked, input.expected_version);
         await assertNotPreparer(tx, locked.id, actor);
@@ -476,7 +492,7 @@ async function statusAfterCounters(tx: TransferClient, transferId: string): Prom
 /** Posts the prepared quantity: source falls, Dalam Perjalanan rises, in one posting (BR10, BR11). */
 export const send = async (slug: string, input: RequestStockTransferActionDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => {
     const idempotency = transferIdempotency("SEND", actor, input.idempotency_key, { slug, expected_version: input.expected_version ?? null });
-    return withTransfer(slug, actor, idempotency, async (tx, locked, who) => {
+    return withTransfer(slug, actor, idempotency, "source", async (tx, locked, who) => {
         assertStatus(locked, ["READY_TO_SEND"], "Transfer belum siap dikirim");
         assertVersion(locked, input.expected_version);
         const { route, warehouses } = await lockRoute(tx, locked);
@@ -495,7 +511,7 @@ export const send = async (slug: string, input: RequestStockTransferActionDTO, a
 /** Saves a receipt check. Switch on: the quantity waits. Switch off: it posts at once (AC19). */
 export const saveReceipt = async (slug: string, input: RequestStockTransferReceiptDTO, actor: TransferActor): Promise<ResponseStockTransferDTO> => {
     const idempotency = transferIdempotency("RECEIPT_SAVE", actor, input.idempotency_key, { slug, expected_version: input.expected_version, items: input.items.map((item) => ({ ...item })) });
-    return withTransfer(slug, actor, idempotency, async (tx, locked, who) => {
+    return withTransfer(slug, actor, idempotency, "destination", async (tx, locked, who) => {
         assertStatus(locked, ["IN_TRANSIT"], "Penerimaan hanya untuk transfer yang sedang dalam perjalanan");
         assertVersion(locked, input.expected_version);
         if (await tx.stockTransferReceipt.findFirst({ where: { transfer_id: locked.id, status: "PENDING_APPROVAL" }, select: { id: true } })) throw pendingExists();
@@ -539,7 +555,7 @@ async function decideReceiptStep(slug: string, receiptId: string, input: Request
     if (decision === "REJECT" && !reason) throw reasonRequired();
     const action = decision === "APPROVE" ? "RECEIPT_APPROVE" : "RECEIPT_REJECT";
     const idempotency = transferIdempotency(action, actor, input.idempotency_key, { slug, receipt: receiptId, expected_version: input.expected_version ?? null, reason: decision === "REJECT" ? reason ?? null : null });
-    return withTransfer(slug, actor, idempotency, async (tx, locked, who) => {
+    return withTransfer(slug, actor, idempotency, "destination", async (tx, locked, who) => {
         assertStatus(locked, ["IN_TRANSIT"], "Transfer tidak sedang dalam perjalanan");
         assertVersion(locked, input.expected_version);
         const receipt = await waitingReceipt(tx, locked.id, receiptId);
@@ -573,7 +589,7 @@ export const recordResolution = async (slug: string, input: RequestStockTransfer
     const reason = input.reason.trim();
     if (!reason) throw reasonRequired();
     const idempotency = transferIdempotency("RESOLUTION_RECORD", actor, input.idempotency_key, { slug, line_id: input.line_id, kind: input.kind, qty: input.qty, reason, expected_version: input.expected_version });
-    return withTransfer(slug, actor, idempotency, async (tx, locked, who) => {
+    return withTransfer(slug, actor, idempotency, "destination", async (tx, locked, who) => {
         assertStatus(locked, ["IN_TRANSIT"], "Selisih hanya dapat diselesaikan saat transfer dalam perjalanan");
         assertVersion(locked, input.expected_version);
         assertLineInputs(locked.entity_type, [{ line_id: input.line_id, qty: input.qty }]);
@@ -600,7 +616,7 @@ async function decideResolutionStep(slug: string, resolutionId: string, input: R
     const reason = input.reason?.trim();
     if (step === "LOSS_REJECT" && !reason) throw reasonRequired();
     const idempotency = transferIdempotency(step, actor, input.idempotency_key, { slug, resolution: resolutionId, expected_version: input.expected_version ?? null, reason: step === "LOSS_REJECT" ? reason ?? null : null });
-    return withTransfer(slug, actor, idempotency, async (tx, locked, who) => {
+    return withTransfer(slug, actor, idempotency, step === "RETURN_CONFIRM" ? "source" : "destination", async (tx, locked, who) => {
         assertStatus(locked, ["IN_TRANSIT"], "Transfer tidak sedang dalam perjalanan");
         assertVersion(locked, input.expected_version);
         const resolution = await waitingResolution(tx, locked.id, resolutionId, step === "RETURN_CONFIRM" ? "RETURN" : step === "RESOLUTION_CANCEL" ? null : "LOSS");
@@ -649,8 +665,8 @@ const notYet = (message: string) => stateInvalid(message);
  * packing list after the submit, surat jalan after the send, bukti penerimaan per accepted receipt,
  * berita acara selisih when a line differs or an outcome exists.
  */
-export const printData = async (slug: string, query: QueryStockTransferPrintDTO): Promise<ResponseStockTransferPrintDataDTO> => {
-    const row = await prisma.stockTransfer.findUnique({ where: { slug }, include: DETAIL_INCLUDE });
+export const printData = async (slug: string, query: QueryStockTransferPrintDTO, actor: TransferActor): Promise<ResponseStockTransferPrintDataDTO> => {
+    const row = await prisma.stockTransfer.findFirst({ where: { AND: [{ slug }, transferScopeWhere(scopeOfActor(actor))] }, include: DETAIL_INCLUDE });
     if (!row) throw transferNotFound();
     const names = await loadActorNames(prisma, detailActorIds(row));
     const transfer = mapDetail(row, names);
