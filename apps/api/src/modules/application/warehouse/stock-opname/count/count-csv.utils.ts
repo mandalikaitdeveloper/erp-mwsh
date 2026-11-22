@@ -4,7 +4,9 @@ import { ValidationError } from "../../../../../lib/errors.js";
 
 // Count CSV of a stock opname (api.md → Count CSV): the template and the upload parser.
 
-export const COUNT_CSV_HEADERS = ["code", "name", "entity_type", "counted_qty"] as const;
+// item_id is the stock_opname_items id. The first four columns are the old template, still accepted without item_id.
+export const COUNT_CSV_HEADERS = ["code", "name", "entity_type", "counted_qty", "item_id"] as const;
+const COUNT_CSV_LEGACY_COLUMNS = 4;
 export const COUNT_CSV_MAX_BYTES = 1024 * 1024;
 export const COUNT_CSV_MAX_LINES = 2000;
 const BOM = String.fromCharCode(0xfeff);
@@ -19,17 +21,17 @@ const csvCell = (value: string): string => {
 // The parser strips one apostrophe that the template put before a formula prefix.
 const stripFormulaEscape = (value: string): string => (/^'[=+\-@\t\r]/.test(value) ? value.slice(1) : value);
 
-export type CountTemplateRow = { code: string; name: string; entity_type: "FG" | "RM" };
+export type CountTemplateRow = { item_id: string; code: string; name: string; entity_type: "FG" | "RM" };
 
 export function buildCountTemplate(rows: CountTemplateRow[]): Buffer {
     const lines = [
         COUNT_CSV_HEADERS.join(","),
-        ...rows.map((row) => [csvCell(row.code), csvCell(row.name), row.entity_type, ""].join(",")),
+        ...rows.map((row) => [csvCell(row.code), csvCell(row.name), row.entity_type, "", csvCell(row.item_id)].join(",")),
     ];
     return Buffer.from(`${BOM}${lines.join("\r\n")}\r\n`, "utf8");
 }
 
-export type ParsedCountRow = { line: number; code: string; entity_type: string; counted_qty: string };
+export type ParsedCountRow = { line: number; code: string; entity_type: string; counted_qty: string; item_id: string };
 
 const badFile = (message: string) => new ValidationError(message, [{ path: ["file"], message }]);
 
@@ -44,15 +46,16 @@ export function parseCountCsv(buffer: Buffer): ParsedCountRow[] {
     const [header, ...rows] = lines;
     if (!header) throw badFile("File CSV kosong");
     const names = header.cells.map((cell) => cell.replace(BOM, "").trim().toLowerCase());
-    if (names.length !== COUNT_CSV_HEADERS.length || COUNT_CSV_HEADERS.some((expected, index) => names[index] !== expected)) {
-        throw badFile(`Header harus ${COUNT_CSV_HEADERS.join(", ")}`);
-    }
+    const headerFits = (names.length === COUNT_CSV_LEGACY_COLUMNS || names.length === COUNT_CSV_HEADERS.length)
+        && names.every((name, index) => name === COUNT_CSV_HEADERS[index]);
+    if (!headerFits) throw badFile(`Header harus ${COUNT_CSV_HEADERS.join(", ")}`);
     if (rows.length > COUNT_CSV_MAX_LINES) throw badFile(`Maksimal ${COUNT_CSV_MAX_LINES} baris`);
     return rows.map(({ cells, line }) => ({
         line,
         code: stripFormulaEscape((cells[0] ?? "").trim()),
         entity_type: (cells[2] ?? "").trim().toUpperCase(),
         counted_qty: (cells[3] ?? "").trim(),
+        item_id: stripFormulaEscape((cells[4] ?? "").trim()),
     }));
 }
 

@@ -16,6 +16,7 @@ const ids = { fgWh: "", rmWh: "", qcWh: "", f1: "", f2: "", f3: "", gone: "", r1
 const itemQuery = { page: 1, take: 100, sortBy: "code", sortOrder: "asc", uncounted_only: false, outside_only: false } as const;
 const csv = (...lines: string[]) => Buffer.from(lines.join("\r\n"), "utf8");
 const HEADER = "code,name,entity_type,counted_qty";
+const HEADER_ID = `${HEADER},item_id`;
 
 async function clean() {
     await cleanupOpnames(WH);
@@ -202,7 +203,7 @@ describe("count template (BR10, AB8)", () => {
     expect(text).toContain("code,name,entity_type,counted_qty");
     expect(text).toContain("SOCN-F1,Fiksi Satu,FG,");
     expect(text).not.toContain("123");
-    expect(text.split("\r\n").filter((line) => line.startsWith("SOCN-")).every((line) => line.endsWith(",FG,"))).toBe(true);
+    expect(text.split("\r\n").filter((line) => line.startsWith("SOCN-")).every((line) => /,FG,,[0-9a-f-]{36}$/.test(line))).toBe(true);
   });
 
   test("writes a formula cell with a leading apostrophe and quotes a comma", async () => {
@@ -282,6 +283,65 @@ describe("count preview (AC15, AC16, AB8)", () => {
     } finally {
       await prisma.finishGood.update({ where: { id: ids.f1 }, data: { code: "SOCN-F1" } });
     }
+  });
+
+  test("the template adds the item_id column and the preview matches a row by it (S2 F3)", async () => {
+    const slug = await started();
+    const f1 = await itemId(slug, "SOCN-F1");
+
+    const template = (await countService.countTemplate(slug, all)).csv.toString("utf8");
+    const preview = await countService.previewCounts(slug, csv(HEADER_ID, `SOCN-F1,x,FG,6,${f1}`), pj(), all);
+
+    expect(template).toContain(HEADER_ID);
+    expect(template).toContain(`SOCN-F1,Fiksi Satu,FG,,${f1}`);
+    expect(preview.valid).toEqual([{ item_id: f1, entity_type: "FG", code: "SOCN-F1", counted_qty: 6 }]);
+  });
+
+  test("counts two RM without a barcode separately through item_id, and rejects a row with an empty code and no item_id (S2 F3)", async () => {
+    const [first, second] = await Promise.all([
+      prisma.rawMaterial.create({ data: { slug: "socn-nobarcode-a", name: "SOCN Tanpa Barcode A" } }),
+      prisma.rawMaterial.create({ data: { slug: "socn-nobarcode-b", name: "SOCN Tanpa Barcode B" } }),
+    ]);
+    try {
+      const row = await plan({ warehouseId: ids.rmWh });
+      await countService.start(row.slug, pj(), all, NOV20);
+      const items = await prisma.stockOpnameItem.findMany({ where: { stock_opname_id: row.id, entity_id: { in: [first.id, second.id] } }, select: { id: true, entity_id: true } });
+      const idOf = (rmId: string) => items.find((item) => item.entity_id === rmId)!.id;
+
+      const template = (await countService.countTemplate(row.slug, all)).csv.toString("utf8");
+      const preview = await countService.previewCounts(row.slug, csv(
+        HEADER_ID,
+        `,SOCN Tanpa Barcode A,RM,3,${idOf(first.id)}`,
+        `,SOCN Tanpa Barcode B,RM,4,${idOf(second.id)}`,
+        ",SOCN Tanpa Barcode A,RM,5,",
+      ), pj(), all);
+
+      expect(template).toContain(`,SOCN Tanpa Barcode A,RM,,${idOf(first.id)}`);
+      expect(template).toContain(`,SOCN Tanpa Barcode B,RM,,${idOf(second.id)}`);
+      expect(preview.valid.map((valid) => [valid.item_id, valid.counted_qty])).toEqual([[idOf(first.id), 3], [idOf(second.id), 4]]);
+      expect(preview.rejected).toMatchObject([{ line: 4, code: "" }]);
+    } finally {
+      await clean();
+      await prisma.rawMaterial.deleteMany({ where: { id: { in: [first.id, second.id] } } });
+    }
+  });
+
+  test("rejects an item_id of another opname and a type that differs from the item (S2 F3)", async () => {
+    const slug = await started();
+    const f1 = await itemId(slug, "SOCN-F1");
+
+    const preview = await countService.previewCounts(slug, csv(HEADER_ID, `SOCN-F1,x,FG,4,${crypto.randomUUID()}`, `SOCN-F1,x,RM,4,${f1}`, "SOCN-F1,x,FG,4,not-a-uuid"), pj(), all);
+
+    expect(preview.valid).toEqual([]);
+    expect(preview.rejected.map((row) => row.line)).toEqual([2, 3, 4]);
+  });
+
+  test("a row of the old template without item_id still matches by code", async () => {
+    const slug = await started();
+
+    const preview = await countService.previewCounts(slug, csv(HEADER, "SOCN-F2,x,FG,8"), pj(), all);
+
+    expect(preview.valid.map((row) => [row.code, row.counted_qty])).toEqual([["SOCN-F2", 8]]);
   });
 
   test("refuses a wrong header, an empty file, and more than 2,000 lines with 422", async () => {

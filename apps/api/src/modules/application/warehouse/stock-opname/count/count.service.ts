@@ -112,16 +112,18 @@ export const saveCounts = async (slug: string, data: RequestSaveStockOpnameCount
     return loadDetail(prisma, id);
 };
 
-// The template shows no system quantity (BR10, AB6): code, name, type, and an empty count column.
+// The template shows no system quantity (BR10, AB6): code, name, type, an empty count column, and the item_id.
+// An RM without a barcode has an empty code; its item_id is the identity of the row (BR11).
 export const countTemplate = async (slug: string, scope: WarehouseScope): Promise<CountTemplateFile> => {
     const opname = await prisma.stockOpname.findFirst({ where: scopedOpnameWhere(slug, scope), select: { id: true, status: true, document_number: true } });
     if (!opname) throw opnameNotFound();
     if (opname.status !== "COUNTING") throw statusConflict("Template hitungan hanya tersedia saat status Sedang dihitung");
-    const items = await prisma.stockOpnameItem.findMany({ where: { stock_opname_id: opname.id }, select: { entity_type: true, entity_id: true } });
+    const items = await prisma.stockOpnameItem.findMany({ where: { stock_opname_id: opname.id }, select: { id: true, entity_type: true, entity_id: true } });
     const identities = await loadItemIdentities(prisma, items);
     const rows = items
-        .map((item) => ({ code: identities.get(identityKey(item))?.code ?? "", name: identities.get(identityKey(item))?.name ?? "", entity_type: item.entity_type }))
-        .sort((left, right) => left.entity_type.localeCompare(right.entity_type) || left.code.localeCompare(right.code));
+        .map((item) => ({ item_id: item.id, code: identities.get(identityKey(item))?.code ?? "", name: identities.get(identityKey(item))?.name ?? "", entity_type: item.entity_type }))
+        .sort((left, right) =>
+            left.entity_type.localeCompare(right.entity_type) || left.code.localeCompare(right.code) || left.name.localeCompare(right.name) || left.item_id.localeCompare(right.item_id));
     return { csv: buildCountTemplate(rows), filename: `${opname.document_number}-template-hitungan.csv` };
 };
 
@@ -135,7 +137,15 @@ export const previewCounts = async (slug: string, file: Buffer, actor: OpnameAct
     const parsed = parseCountCsv(file);
     const items = await prisma.stockOpnameItem.findMany({ where: { stock_opname_id: opname.id }, select: { id: true, entity_type: true, entity_id: true } });
     const identities = await loadItemIdentities(prisma, items);
-    const byCode = new Map(items.map((item) => [`${item.entity_type}|${identities.get(identityKey(item))?.code ?? ""}`, item]));
+    const byId = new Map(items.map((item) => [item.id, item]));
+    // A code names an item only when it is not empty and no other item of the type has it.
+    const byCode = new Map<string, (typeof items)[number] | null>();
+    for (const item of items) {
+        const code = identities.get(identityKey(item))?.code ?? "";
+        if (code === "") continue;
+        const key = `${item.entity_type}|${code}`;
+        byCode.set(key, byCode.has(key) ? null : item);
+    }
 
     const rejected: ResponseStockOpnameCountsPreviewDTO["rejected"] = [];
     const lastByItem = new Map<string, { line: number; code: string; item: (typeof items)[number]; qty: number }>();
@@ -146,17 +156,33 @@ export const previewCounts = async (slug: string, file: Buffer, actor: OpnameAct
             rejected.push({ line: row.line, code: row.code, reason: "entity_type harus FG atau RM" });
             continue;
         }
-        const item = byCode.get(`${row.entity_type}|${row.code}`);
-        if (!item) {
-            rejected.push({ line: row.line, code: row.code, reason: "Kode tidak ada di stock opname ini" });
+        let item: (typeof items)[number] | null | undefined;
+        if (row.item_id !== "") {
+            item = byId.get(row.item_id);
+            if (!item || item.entity_type !== row.entity_type) {
+                rejected.push({ line: row.line, code: row.code, reason: "item_id tidak ada di stock opname ini" });
+                continue;
+            }
+        } else if (row.code === "") {
+            rejected.push({ line: row.line, code: row.code, reason: "Kode kosong. Isi kolom item_id" });
             continue;
+        } else {
+            item = byCode.get(`${row.entity_type}|${row.code}`);
+            if (item === null) {
+                rejected.push({ line: row.line, code: row.code, reason: "Kode tidak unik. Isi kolom item_id" });
+                continue;
+            }
+            if (!item) {
+                rejected.push({ line: row.line, code: row.code, reason: "Kode tidak ada di stock opname ini" });
+                continue;
+            }
         }
         const qty = parseCountedQty(row.entity_type, row.counted_qty);
         if ("reason" in qty) {
             rejected.push({ line: row.line, code: row.code, reason: qty.reason });
             continue;
         }
-        // The last row of a repeated code wins; the earlier line is named as rejected.
+        // The last row of a repeated item wins; the earlier line is named as rejected.
         const earlier = lastByItem.get(item.id);
         if (earlier) rejected.push({ line: earlier.line, code: earlier.code, reason: "duplikat" });
         lastByItem.set(item.id, { line: row.line, code: row.code, item, qty: qty.qty });
