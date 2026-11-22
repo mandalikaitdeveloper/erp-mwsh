@@ -97,7 +97,7 @@ sequenceDiagram
     W->>A: POST /api/app/warehouse/stock-opname/:slug/post or /approve
     A->>A: lock opname FOR UPDATE, check status and actor
     A->>L: lockStockWarehouse (FOR SHARE)
-    A->>L: postStockEntries(GOOD deltas into count_month, stock_opname_id)
+    A->>L: postStockEntries(GOOD deltas into count_month, stock_opname_id), only when one delta exists
     A->>L: openStockPeriods(count_month and stock_period rows of every item)
     A->>A: status POSTED, posting_group_id, decision APPROVE when approved
     A->>A: logActivity in the same transaction
@@ -107,7 +107,10 @@ sequenceDiagram
 1. Entries: one GOOD entry per item with a difference ≠ 0, delta = `counted_qty − system_qty`,
    `period_month` = `count_month`, reason `Stock Opname <document_number>`, one
    `posting_group_id`. The ledger moves every later row by the same delta (BR21, AC30).
-2. Items without a difference write no movement (BR20).
+2. Items without a difference write no movement (BR20). When no item has a difference, the
+   service skips `postStockEntries`: it refuses an empty entry list (`stock-ledger.ts:240`). The
+   posting still runs steps 3 and 4, so an opname without any difference ends `POSTED` with
+   every month row open. It keeps its `posting_group_id`, which then has no movement.
 3. New ledger helper `openStockPeriods`: for each item and each month in {`count_month`,
    `stock_period`} without a GOOD row, it inserts the row at the ledger balance of that month,
    with no movement. It takes the item parent locks like `postStockEntries`. After it, the count

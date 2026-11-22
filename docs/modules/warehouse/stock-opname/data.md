@@ -109,9 +109,11 @@ The service reads code and name through the type.
   `SO`, as `RJF` and `RJR` do (`apps/api/src/modules/application/inventory/fg/stock/reject/reject.service.ts:121-136`).
   The number is taken at plan create. The allocator moves to `apps/api/src/lib/` on its second
   use (AGENTS.md coding guideline 3).
-- The Warehouse slug `stock-opname` is reserved: the slug generator skips it as it skips a taken
-  slug (`apps/api/src/modules/application/warehouse/warehouse.service.ts:115-124`). No Warehouse
-  has it in the development data.
+- The Warehouse slug `stock-opname` is reserved. Change in this plan: the slug generator
+  (`apps/api/src/modules/application/warehouse/warehouse.service.ts:115-124`) treats it as taken
+  and goes on to `stock-opname-2`. Today it checks only the slugs in the table. Only create sets a
+  slug (`warehouse.service.ts:171`); an update keeps it. No Warehouse has the slug in the
+  development data.
 - The freeze has no column of its own: an active opname row is the freeze (flow.md → Freeze
   guard). The posting guard reads it after the Warehouse share lock.
 - `counted_qty` of an FG item has no decimals; an RM item has at most two (BR12). The shared
