@@ -5,10 +5,6 @@ import { ConflictError } from "../../../../lib/errors.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {
-    QC_INCOMING_CREATE_PACKING_LIST_FILES_FIELD,
-    QC_INCOMING_CREATE_PAYLOAD_FIELD,
-    QC_INCOMING_CREATE_SJ_FILES_FIELD,
-    RequestQCIncomingCreatePayloadSchema,
     type ParamQCIncomingDTO,
     type QueryQCIncomingDTO,
 } from "./incoming.schema.js";

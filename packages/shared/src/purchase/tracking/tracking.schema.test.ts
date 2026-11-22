@@ -5,6 +5,9 @@ import {
   ParamPurchaseTrackingPoSchema,
   ParamPurchaseTrackingProductionSchema,
   ParamPurchaseTrackingShipmentSchema,
+  PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD,
+  PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD,
+  PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD,
   PURCHASE_TRACKING_ERROR_CODE,
   QueryPurchaseTrackingChangeSchema,
   QueryPurchaseTrackingSchema,
@@ -473,6 +476,21 @@ describe("arrival command contract (receipt flow)", () => {
     idempotency_key: KEY, expected_revision: 2, arrived_on: "2026-11-21", qc_warehouse_slug: "gudang-qc",
     sj_number: "SJ-001", sj_date: "2026-11-20", notes: "Pintu 2",
   };
+
+  test("names the three multipart parts of api.md → Arrival request (multipart)", () => {
+    expect(PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD).toBe("payload");
+    expect(PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD).toBe("sj_files");
+    expect(PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD).toBe("packing_list_files");
+    expect(new Set([
+      PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD,
+      PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD,
+      PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD,
+    ]).size).toBe(3);
+  });
+
+  test("the payload part is validated by the arrival request schema", () => {
+    expect(RequestPurchaseTrackingArrivalSchema.safeParse(body).success).toBe(true);
+  });
 
   test("request accepts the api.md fields and trims the SJ number", () => {
     expect(RequestPurchaseTrackingArrivalSchema.parse({ ...body, sj_number: " SJ-001 " }).sj_number).toBe("SJ-001");
