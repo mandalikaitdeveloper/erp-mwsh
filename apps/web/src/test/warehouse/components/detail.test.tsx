@@ -195,6 +195,17 @@ describe("WarehouseDetail", () => {
         expect(transferList).not.toHaveBeenCalled();
     });
 
+    it("hides supply network for QC_INCOMING and trashed Warehouses", async () => {
+        const { unmount } = renderDetail({ ...BASE_WAREHOUSE, stock_role: "QC_INCOMING" });
+        expect(await screen.findByText("Gudang Pusat")).toBeDefined();
+        expect(screen.queryByText("Jaringan Pasokan Gudang")).toBeNull();
+        unmount();
+
+        renderDetail({ ...BASE_WAREHOUSE, deleted_at: new Date("2026-01-03") });
+        expect(await screen.findByText("Gudang Pusat")).toBeDefined();
+        expect(screen.queryByText("Jaringan Pasokan Gudang")).toBeNull();
+    });
+
     it("does not show or fetch transfers for warehouse readers without transfer permission", async () => {
         perms.held = new Set([PERMISSIONS.warehouse.read, PERMISSIONS.warehouse.restore]);
         renderDetail(BASE_WAREHOUSE);

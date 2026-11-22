@@ -16,6 +16,7 @@ export function WarehouseSupplySection({ warehouse }: Props) {
     const permissions = usePermissions();
     const canEdit = permissions.has(PERMISSIONS.warehouse.read) && permissions.has(PERMISSIONS.warehouse.update);
     const [direction, setDirection] = useState<"supplied-from" | "supplies-to" | null>(null);
+    if (warehouse.stock_role !== "STANDARD" || warehouse.deleted_at != null) return null;
     const sections = [
         { key: "supplied-from" as const, title: "Dipasok dari", items: warehouse.supplied_from ?? [], empty: "Gudang ini belum punya gudang pemasok." },
         { key: "supplies-to" as const, title: "Gudang yang Dipasok", items: warehouse.supplies_to ?? [], empty: "Gudang ini belum memasok gudang lain." },

@@ -32,3 +32,11 @@ test("shows both supply relations and edits only with global read and update", (
     fireEvent.click(screen.getByRole("button", { name: "Ubah Gudang yang Dipasok" }));
     expect(screen.getByRole("dialog", { name: "Ubah Gudang yang Dipasok" })).toBeDefined();
 });
+
+test.each([
+    ["QC_INCOMING", null],
+    ["STANDARD", new Date("2026-01-03")],
+] as const)("hides supply network for %s Warehouses", (stock_role, deleted_at) => {
+    render(<WarehouseSupplySection warehouse={{ ...warehouse, stock_role, deleted_at }} />);
+    expect(screen.queryByText("Jaringan Pasokan Gudang")).toBeNull();
+});
