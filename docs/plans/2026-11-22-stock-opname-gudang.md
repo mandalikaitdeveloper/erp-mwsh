@@ -133,9 +133,9 @@ Notes (only decisions a skill template cannot show):
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #28
+- Issues: contract #400, be #401, fe #402, docs #403, qa #404
+- Branch cleanup: ask after merge (repo setting `delete_branch_on_merge` is off, `POLICY.md`); a `keep` choice is a ledger `cleanup` row
 
 ## Ledger
 
