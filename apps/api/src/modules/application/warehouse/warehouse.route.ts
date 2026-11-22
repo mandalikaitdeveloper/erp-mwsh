@@ -7,6 +7,8 @@ import {
     softDeleteHandler, restoreHandler, cleanHandler,
 } from "./warehouse.controller.js";
 import createStockRoute from "./stock/stock.route.js";
+import stockOpnameRoute from "./stock-opname/stock-opname.route.js";
+import createToleranceRoute from "./stock-opname/tolerance/tolerance.route.js";
 import type { RequestUser } from "../../../types/index.js";
 
 // Master actions (BR6, BR7): the action key plus the static `warehouse:read`, never a scoped read key.
@@ -27,8 +29,14 @@ warehouseRoute.patch("/restore/:slug",
     restoreHandler,
 );
 
+// Stock opname documents: /stock-opname/* (own keys; the slug `stock-opname` is reserved, so no Warehouse shadows it)
+warehouseRoute.route("/stock-opname", stockOpnameRoute);
+
 // Stock of one Warehouse: GET /:slug/stock (own key and rate limit; static segment, so no clash with /:slug)
 warehouseRoute.route("/", createStockRoute());
+
+// Opname tolerance of one Warehouse: PUT /:slug/opname-tolerance (own key)
+warehouseRoute.route("/", createToleranceRoute());
 
 // Collection routes
 warehouseRoute.get("/",

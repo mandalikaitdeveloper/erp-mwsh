@@ -1,8 +1,9 @@
+import type { Context } from "hono";
 import { Prisma, type MovementEntityType, type StockOpnameStatus } from "@prisma/client";
 import { buildWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
 import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../../../lib/errors.js";
 import type { RequestUser } from "../../../../types/index.js";
-import { warehouseScopeWhere, type WarehouseScope } from "../warehouse.shared.js";
+import { resolveWarehouseScope, warehouseScopeWhere, type WarehouseScope } from "../warehouse.shared.js";
 import type {
     ResponseStockOpnameDTO, ResponseStockOpnameItemDTO, ResponseStockOpnameListItemDTO,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
@@ -52,6 +53,12 @@ export const periodFits = (month: string, period: string): boolean => {
 };
 
 // ─── Scope and actor ────────────────────────────────────────────────────
+/** The actor of the request and its Warehouse scope (access-scope BR2, BR16). */
+export const requestContext = (c: Context): { actor: OpnameActor; scope: WarehouseScope } => {
+    const user = c.get("user") as RequestUser;
+    return { actor: user, scope: resolveWarehouseScope(user) };
+};
+
 export const scopedOpnameWhere = (slug: string, scope: WarehouseScope): Prisma.StockOpnameWhereInput =>
     ({ AND: [{ slug }, { warehouse: warehouseScopeWhere(scope) }] });
 

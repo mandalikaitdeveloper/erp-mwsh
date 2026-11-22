@@ -48,9 +48,10 @@ describe("warehouse routes", () => {
         expect(ResponseWarehouseSchema.safeParse(body.data).success).toBe(true);
     });
 
-    test("GET /:slug → 200; unknown → 404", async () => {
+    test("GET /:slug → 200 with the opname tolerance (default 0); unknown → 404", async () => {
         const ok = await app.request("/api/app/warehouse/rt-wh-jakarta", { headers: auth(superToken) });
         expect(ok.status).toBe(200);
+        expect((await ok.json()).data.opname_tolerance_pct).toBe(0);
         const miss = await app.request("/api/app/warehouse/does-not-exist", { headers: auth(superToken) });
         expect(miss.status).toBe(404);
     });
