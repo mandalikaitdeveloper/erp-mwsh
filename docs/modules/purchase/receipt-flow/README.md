@@ -109,7 +109,7 @@ Draft rules from question round 1 (sources in Clarifications). Examples follow a
 | BR6 | A REJECT decision leaves the rejected quantity "menunggu tindak lanjut Purchasing"; Purchasing then picks "minta pengganti", which reopens it in the PO Open, or "tutup kurang", which keeps it closed. | Q2, Q6 | service | implemented |
 | BR9 | One shipment has exactly one arrival and one QC incoming; a split delivery is two shipments. | Q7 | service + DB constraint | implemented |
 | BR10 | A manual PO line gets the supplier master price when its RM is chosen, also for a line added after the first one. | Q8, REPORT F4 | form | implemented |
-| BR11 | (F1, separate delivery) Any user with the PO approve permission of the PO category may decide it, except its creator and its submitter. | Q5 | service | planned |
+| BR11 | (F1, delivered by [plan 2026-11-22-po-approval-general](../../../plans/2026-11-22-po-approval-general.md)) Any user with the PO approve permission of the PO category may decide it, except its creator and its submitter. | Q5 | service | planned |
 | BR12 | A QC incoming created before the release keeps the old rules until it is closed; every arrival after the release starts from a Tracking shipment. | Q9 | service + data migration | implemented |
 | BR13 | Marking a shipment arrived requires the arrival date; an empty ship date takes the arrival date. | Q12 | service | implemented |
 | BR14 | The Tracking production progress is the supplier's production, and the screen says so. | Q11, tracking BR14, BR29 | UI | implemented |

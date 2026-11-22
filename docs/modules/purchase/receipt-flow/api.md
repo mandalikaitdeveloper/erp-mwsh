@@ -69,6 +69,6 @@ Compatibility (H06):
 
 - PO detail "Catat Kedatangan" button and dialog (`apps/web/src/features/qc/incoming/components/incoming-create-dialog.tsx`, `po-detail-actions.tsx:146-151`).
 
-## F1 (separate delivery, recorded here for the contract)
+## F1 (planned: [plan 2026-11-22-po-approval-general](../../../plans/2026-11-22-po-approval-general.md))
 
 - `POST /api/app/purchase/po/:slug/approve` and request correction: the decision check becomes "holds the approve key of the category and is neither the creator nor the submitter" (README BR11); `canDecide` rank and division checks are removed from these callers.

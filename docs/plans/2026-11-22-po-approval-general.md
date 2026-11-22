@@ -1,0 +1,88 @@
+# Plan: PO approval without hierarchy (F1) and the arrival room message (#397)
+
+Date: 2026-11-22 · Branch: `feature/po-approval-general` (flow §2.0) · Tier: Full
+Modules: [purchase/receipt-flow](../modules/purchase/receipt-flow/README.md), [purchase](../modules/purchase/README.md)
+
+## Change brief
+
+F1 makes PO approval "general": any user with the approve key of the PO category may approve a PO or request its correction, except its creator and its submitter ([receipt flow BR11, AC16](../modules/purchase/receipt-flow/README.md#business-rules); [api.md → F1](../modules/purchase/receipt-flow/api.md); [flow.md → F1](../modules/purchase/receipt-flow/flow.md)). The rank and division hierarchy of #110 ([purchase README BR1, BR3–BR7](../modules/purchase/README.md#business-rules)) no longer applies; SoD ([purchase README BR2](../modules/purchase/README.md#business-rules)) stays. It fixes E2E finding F1: a PO submitted by a system account could be decided by no one, and the submit dialog promised "Kepala Purchasing".
+
+#397 makes the 422 `ARRIVAL_ROOM_EXCEEDED` message of Tandai Tiba name the RM instead of the PO item slug.
+
+The user decided both on 2026-11-22 ("buat branch baru dari main untuk F1 dan #397"), after PR #378 merged. Discovery and design of F1 were done and reviewed with the receipt flow (DESIGN r1–r3, Ready 2026-11-21); this plan reuses them. Non-goals: Work Order candidate approval (permission only, unchanged), approval preview, a new permission key, a schema or contract change.
+
+Codebase findings:
+- Hierarchy callers: `apps/api/src/modules/application/purchase/po/approval/approval.service.ts:261-266` (`assertDecisionHierarchy`, approve at `:293`, request correction at `:322`; the `DIVISION_TREE` shared lock at `:276`, `:308` serves only this check), `apps/api/src/modules/application/purchase/po/po.service.ts:353` (`viewerCanDecide`), `:763` (approval inbox, `eligibleSubmitterEmails`).
+- `apps/api/src/lib/rbac/approval-hierarchy.ts` has no other production caller; `DIVISION_TREE` in `lib/rbac/locks.ts` stays (role and division services use it).
+- Tests on the hierarchy: `apps/api/src/test/rbac/approval-hierarchy.test.ts`, `apps/api/src/test/purchase/po/po.approval-hierarchy.test.ts`, `po.decision.routes.test.ts`; the `rbac-helpers`, `lock-wait`, `role.service`, `account.route` tests touch `DIVISION_TREE` or helpers and must keep passing.
+- No `@erp/shared` or web reference to `PURCHASE_APPROVAL_HIERARCHY`; the web shows "Kepala Purchasing" only in `apps/web/src/features/purchase/po/components/actions/submit-dialog.tsx:123`.
+- #397: `apps/api/src/modules/application/qc/incoming/internal/incoming-arrival.shared.ts:129`.
+
+## Per position
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| ARC | Mikael Aditya N | T1, T2, T9, T10 | Start bundle approved; records: module docs `implemented`, PRD row | BE, FE (Mikael Aditya N); after T9: QA |
+| BE | Mikael Aditya N | T3–T5 | `be` tasks in the ledger, affected tests and API type check green, security checklist, track merged | ARC |
+| FE | Mikael Aditya N | T6–T8 | `fe` tasks in the ledger, affected tests and web type check green, security checklist, track merged | ARC |
+| QA | Mikael Aditya N | T11–T14 | CODE branch `APPROVED`, live walkthrough in the Orca browser before the PR, QA report PASS, sign-off | User (end stop) |
+
+SA: n/a (discovery reused, Ready 2026-11-21 in the receipt flow README). No contract task: no schema or `@erp/shared` change.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | ARC | self-review | – | `feature-plan` | – | ledger row `self-review ARC` | – |
+| T2 | docs | ARC | hand-off | – | none (hand-off) | – | approved plan commit; hand-off to BE and FE | T1 |
+| T3 | be | BE | service (F1) | `apps/api/src/modules/application/purchase/po/approval/approval.service.ts`, `apps/api/src/modules/application/purchase/po/po.service.ts`, `apps/api/src/lib/rbac/approval-hierarchy.ts` (remove when no caller remains), `apps/api/src/test/rbac/approval-hierarchy.test.ts`, `apps/api/src/test/purchase/po/po.approval-hierarchy.test.ts`, `po.decision.routes.test.ts`, `apps/api/src/test/setup.ts` (only if it references the removed module) | `backend-auth`, `backend-testing` | S01, S05, S14, A08, T01 | failing tests first: AC16 (a PO submitted by a system account is approved by the approve-key holder with a lower rank and is issued; creator and submitter get 403); request correction under the same rule; `viewer_can_decide` true for any approve-key holder who is not creator or submitter, regardless of rank or division; the inbox lists such a PO; older hierarchy tests changed to the new rule or removed with the reason; `NODE_ENV=test bun test --serial --timeout 60000 src/test/purchase src/test/rbac` | T2 |
+| T4 | be | BE | service (#397) | `apps/api/src/modules/application/qc/incoming/internal/incoming-arrival.shared.ts`, `apps/api/src/test/purchase/tracking/tracking.arrival.test.ts` | `backend-endpoint`, `backend-testing` | E01, T01 | failing test first: the 422 message names the RM (code and name), never the PO item slug; code and details path unchanged; `NODE_ENV=test bun test --serial --timeout 60000 src/test/purchase/tracking src/test/qc/incoming` | T2 |
+| T5 | be | BE | self-review + hand-off | – | `backend-code-review` | all task rules | ledger rows `self-review BE`, hand-off | T3, T4 |
+| T6 | fe | FE | ui (F1) | `apps/web/src/features/purchase/po/components/actions/submit-dialog.tsx`, `apps/web/src/test/purchase/po/components/submit-dialog.test.tsx` (and other tests asserting the old text) | `frontend-ui`, `frontend-testing` | FU08, DS-W01 | UI test: the submit text names no role ("Ajukan draft PO ini untuk persetujuan …"); `bunx vitest run --config vitest.ui.config.ts src/test/purchase/po` from `apps/web` | T2 |
+| T7 | fe | FE | ui (#397) | `apps/web/src/features/purchase/tracking/components/tracking-arrival-dialog.tsx` (only if it reshapes the message), `apps/web/src/test/purchase/tracking/tracking-arrival-dialog.test.tsx` | `frontend-forms`, `frontend-testing` | FF05 | UI test: a 422 `ARRIVAL_ROOM_EXCEEDED` message shows as the server sent it; `bunx vitest run --config vitest.ui.config.ts src/test/purchase/tracking` | T2 |
+| T8 | fe | FE | self-review + hand-off | – | `frontend-code-review` | all task rules | ledger rows `self-review FE`, hand-off | T6, T7 |
+| T9 | docs | ARC | docs (records) | `docs/modules/purchase/receipt-flow/README.md` (BR11, AC16 implemented; "separate delivery" notes point to this plan), `api.md`, `flow.md` (F1 sections), `docs/modules/purchase/README.md` (BR1, BR3–BR7 replaced by receipt flow BR11), `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (approve and request-correction descriptions drop the hierarchy 403) | `module-documentation` | L062 | links resolve; `git diff --check`; `bun run --cwd apps/api postman:validate` | T5, T8 |
+| T10 | docs | ARC | hand-off | – | none (hand-off) | – | records commit before the CODE branch review; hand-off to QA | T9 |
+| T11 | qa | QA | live walkthrough | `docs/qa/2026-11-22-po-approval-general.md` | `frontend-testing`, `backend-testing` | AC16, #397 | in the Orca browser BEFORE the PR (user lesson 2026-11-22, L217): approval mode on; the Developer (system) account creates and submits a PO; the Purchasing manager approves it and it is issued; the creator gets no approval action and a 403 on the API; the submit dialog text; a Tandai Tiba quantity above the room shows the RM name | T10 |
+| T12 | qa | QA | white box | `docs/qa/2026-11-22-po-approval-general.md` | `backend-security-review`, `backend-code-review` | BR11, BR2 (SoD) | one row per rule with code location and named test | T10 |
+| T13 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | ledger row `self-review QA` | T11, T12 |
+| T14 | qa | QA | hand-off | `docs/qa/2026-11-22-po-approval-general.md` | none (hand-off) | – | QA sign-off; final verify through `branch-finish`; push + PR closing #397 | T13 |
+
+- N1 — Lock order after F1: the approve and request-correction transactions take the PO row lock first and no longer take `DIVISION_TREE` or the party rows (they served only the hierarchy). SoD reads the creator and the latest submitter from the locked PO and approval rows, as today.
+- N2 — Security: removing the hierarchy widens who may decide to every approve-key holder of the category. That is the approved rule (BR11, user Q5); the key stays the authority, the creator and submitter stay refused, and act-as sessions stay refused (`forbidActAs` on the decision routes).
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| be | BE | `../ERP-FLAMBOYAN-prf-be`, `feature/po-approval-general-be` | `apps/api/src/modules/application/purchase/po/`, `apps/api/src/modules/application/qc/incoming/internal/`, `apps/api/src/lib/rbac/approval-hierarchy.ts` (removal), `apps/api/src/test/purchase/`, `apps/api/src/test/qc/`, `apps/api/src/test/rbac/approval-hierarchy.test.ts`, `apps/api/src/test/setup.ts` | `apps/web/`, `packages/shared/`, `docs/` |
+| fe | FE | `../ERP-FLAMBOYAN-prf-fe`, `feature/po-approval-general-fe` | `apps/web/src/features/purchase/`, `apps/web/src/test/purchase/` | `apps/api/`, `packages/shared/`, `docs/` |
+| docs | ARC | feature worktree | `docs/modules/purchase/`, `docs/prd/README.md`, `apps/api/docs/postman/` | code |
+| qa | QA | feature worktree | `docs/qa/2026-11-22-po-approval-general.md`, its review records, ledger rows | code |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca` (the user chose Inline, but named `claude:sonnet` executors for be and fe, so the run is a pipeline; `start-feature` step 4)
+- Orchestrator: Claude Code `opus` (this session)
+- Doc author: Claude Code `opus` (this session)
+- Doc reviewer: Codex CLI `gpt-6-luna`, effort `high` (one combined DESIGN+PLAN review: the F1 design was reviewed in the receipt flow DESIGN r1–r3)
+- Main executor: n/a (no contract track)
+- Parallel executors: `be = Claude Code sonnet; fe = Claude Code sonnet`
+- Code reviewer: Codex CLI `gpt-6-luna`, effort `high`
+- Review cap: 5 per stage (Full)
+- Finish: push + PR without a confirmation stop after the live walkthrough passes; the PR closes #397
+- GitHub tracking: `no milestone`; the PR closes #397
+- Team mode: `solo`
+- Positions: `SA=n/a; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
+- QA report: `docs/qa/2026-11-22-po-approval-general.md`; black box AC16 and #397 live; white box BR11 and BR2
+- Contract SHA: n/a (no contract change)
+- Fork SHA: `PENDING`
+- Base commit: `77dc551f0` (main after PR #378)
+- Environment per track: be reuses `flamboyan_prf_be` (REDIS_DB 8) and `flamboyan_prf_be_test` (REDIS_DB 9); fe needs no database; live walkthrough on `flamboyan_prf_rehearsal` with web `VITE_API_URL=http://localhost:3000` (L053)
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review ARC | T1 | Claude Code opus | `77dc551f0` | feature-plan checklist | 0 | every task has Owner, REQUIRED SKILL, Rules, Verification; AC16 and BR11 map to T3, T6, T11, T12; #397 to T4, T7, T11; one owner per path; no contract task (no shared change) |
