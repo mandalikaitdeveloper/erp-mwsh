@@ -1,6 +1,6 @@
 # Purchase — Receipt Flow — API
 
-Status: planned ([plan](../../../plans/2026-11-21-purchase-receipt-flow.md), design 2026-11-21). Contract source: `@erp/shared` (`packages/shared/src/purchase/tracking/`, `packages/shared/src/purchase/po/`, `packages/shared/src/qc/incoming/`, `packages/shared/src/qc/handover/`). Responses use `sendSuccess`; writes carry `idempotency_key` (S11) and an optimistic version.
+Status: implemented ([plan](../../../plans/2026-11-21-purchase-receipt-flow.md), design 2026-11-21). Contract source: `@erp/shared` (`packages/shared/src/purchase/tracking/`, `packages/shared/src/purchase/po/`, `packages/shared/src/qc/incoming/`, `packages/shared/src/qc/handover/`). Responses use `sendSuccess`; writes carry `idempotency_key` (S11) and an optimistic version.
 
 Compatibility (H06):
 - New routes: the arrival command and the reject follow-up command.

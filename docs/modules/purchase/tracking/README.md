@@ -76,11 +76,11 @@ Q1–Q14 record the user decisions. Source references accompany rules derived fr
 | BR7 | Show payment status from the PO. | `purchase-order.mapper.shared.ts:211`; workbook column I |
 | BR8 | Show aggregate quantities by unit of measure. | Workbook `IMPORT26` and `LOCAL26`, column H |
 | BR9 | Each shipment contains items from one PO. | User Q2 |
-| BR10 | Record actual arrival as a shipment milestone. | User Q3 |
+| BR10 | Record actual arrival as a shipment milestone. Replaced 2026-11-22 by [receipt flow BR2, BR13](../receipt-flow/README.md#business-rules): "Tandai Tiba" sets the arrival date and creates the QC incoming. | User Q3 |
 | BR11 | Purchasing staff need an explicit tracking write grant and read access to the affected PO. | User Q4 |
 | BR12 | Hide tracking navigation and data from users without tracking access. | User Q4; OWASP Authorization Cheat Sheet |
 | BR13 | Enter active PO progress manually in ERP at rollout. | User Q5 |
-| BR14 | Use Waiting, In Production and Ready to Ship for supplier production in all PO categories. | User Q7 |
+| BR14 | Use Waiting, In Production and Ready to Ship for supplier production in all PO categories. The screen names it the supplier's production ([receipt flow BR14](../receipt-flow/README.md#business-rules)). | User Q7 |
 | BR15 | Allow shipment confirmation for ready stock without a production update. | User Q7 |
 | BR16 | Record the actual shipped quantity above net ordered quantity when Purchasing supplies a reason. | User Q8 |
 | BR17 | Show the excess shipped quantity as a discrepancy. A cancelled PO shows no excess shipped quantity. | User Q8; user QA Q7 (2026-11-20) |
@@ -118,7 +118,7 @@ Q1–Q14 record the user decisions. Source references accompany rules derived fr
 | AC14 | BR4 | Given shipment arrival and no posted receipt, when tracking opens, then the PO Item still shows zero received. | [PO detail](ui.md#po-tracking-detail) |
 | AC15 | BR6 | Given a user has PO read only, when they request tracker data directly, then ERP denies access. | [List](ui.md#pelacakan-po) |
 | AC16 | BR12 | Given a user has PO read only, when they open Purchase, then tracking navigation and tracking data stay hidden. | [List](ui.md#pelacakan-po) |
-| AC17 | BR12 | Given a user lacks tracking access, when they request PO data, lists, totals or exports, then the responses omit tracking data. | [List](ui.md#pelacakan-po) |
+| AC17 | BR12 | Given a user lacks tracking access, when they request PO data, lists, totals or exports, then the responses omit tracking data. Exception since 2026-11-22: the PO detail shows `item_quantities.shipped_qty` (Dikirim) to a PO reader ([receipt flow BR15](../receipt-flow/README.md#business-rules)). | [List](ui.md#pelacakan-po) |
 | AC18 | BR13 | Given an active ERP PO, when authorized Purchasing staff enter progress, then the tracker shows it for that PO. | [PO detail](ui.md#po-tracking-detail) |
 | AC19 | BR11 | Given authorized Purchasing staff with the required tracking grants, when they record a valid ETA, then tracking shows the new date. | [Shipment](ui.md#shipment-page) |
 | AC20 | BR6 | Given a user has both tracking read and matching PO category grants, when they open the tracker, then ERP shows authorized rows. | [List](ui.md#pelacakan-po) |

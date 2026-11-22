@@ -1,6 +1,6 @@
 # Purchase — Receipt Flow — UI
 
-Status: planned ([plan](../../../plans/2026-11-21-purchase-receipt-flow.md), design 2026-11-21). Requirements: [README](README.md) BR1–BR15, AC1–AC20.
+Status: implemented ([plan](../../../plans/2026-11-21-purchase-receipt-flow.md), design 2026-11-21). Requirements: [README](README.md) BR1–BR15, AC1–AC20.
 This change edits existing screens; it adds no route and no list screen.
 
 ## Screen flow
@@ -25,11 +25,11 @@ Entry per role: Purchasing starts at the Tracking detail (shipments, arrival) an
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/tracking/$poSlug` | Tracking detail: items, supplier production, shipments | `purchase:tracking:read` + PO category read | Tandai Tiba (`purchase:tracking:write` + `purchase:po:<category>:receive` + `qc:incoming:create`) | planned |
-| `/purchase/po/$slug` | PO detail: quantities, QC coverage, REJECT follow-up | `purchase:po:<category>:read` | Tindak lanjut REJECT (`purchase:po:<category>:order`); "Catat Kedatangan" removed | planned |
-| `/qc/incoming/$slug` | QC incoming detail | `qc:incoming:read` | existing receive, count, decide; cancel reopens the shipment | planned |
-| `/qc/handover/new`, `/qc/handover/$slug` | Penyerahan RM editor | `qc:handover:read` | destination picker (`qc:handover:write`) | planned |
-| `/purchase/po/new`, PO edit | PO wizard | `purchase:po:<category>:write` | no destination field; master price on every line | planned |
+| `/purchase/tracking/$poSlug` | Tracking detail: items, supplier production, shipments | `purchase:tracking:read` + PO category read | Tandai Tiba (`purchase:tracking:write` + `purchase:po:<category>:receive` + `qc:incoming:create`) | implemented |
+| `/purchase/po/$slug` | PO detail: quantities, QC coverage, REJECT follow-up | `purchase:po:<category>:read` | Tindak lanjut REJECT (`purchase:po:<category>:order`); "Catat Kedatangan" removed | implemented |
+| `/qc/incoming/$slug` | QC incoming detail | `qc:incoming:read` | existing receive, count, decide; cancel reopens the shipment | implemented |
+| `/qc/handover/new`, `/qc/handover/$slug` | Penyerahan RM editor | `qc:handover:read` | destination picker (`qc:handover:write`) | implemented |
+| `/purchase/po/new`, PO edit | PO wizard | `purchase:po:<category>:write` | no destination field; master price on every line | implemented |
 
 ## Elements
 
@@ -163,9 +163,9 @@ page and show every row of one PO (bounded by the PO lines).
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Tandai Tiba | `idempotency_key`, `expected_revision`, `arrived_on`, `qc_warehouse_slug`, `sj_number`, `sj_date`, `notes` | 422 → fields; 409 → Alert | planned |
-| Tindak lanjut REJECT | `idempotency_key`, `expected_version`, `outcome`, `reason` | 422 → fields; 409 → Alert | planned |
-| Penyerahan RM | existing fields; `destination_warehouse_slug` picked, not copied from the lot | 422 `HANDOVER_DESTINATION_*` → field | planned |
+| Tandai Tiba | `idempotency_key`, `expected_revision`, `arrived_on`, `qc_warehouse_slug`, `sj_number`, `sj_date`, `notes` | 422 → fields; 409 → Alert | implemented |
+| Tindak lanjut REJECT | `idempotency_key`, `expected_version`, `outcome`, `reason` | 422 → fields; 409 → Alert | implemented |
+| Penyerahan RM | existing fields; `destination_warehouse_slug` picked, not copied from the lot | 422 `HANDOVER_DESTINATION_*` → field | implemented |
 
 ## States
 

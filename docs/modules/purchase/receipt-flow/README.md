@@ -1,6 +1,6 @@
 # Purchase — Receipt Flow
 
-Status: planned ([plan](../../../plans/2026-11-21-purchase-receipt-flow.md), discovery ready 2026-11-21)
+Status: implemented ([plan](../../../plans/2026-11-21-purchase-receipt-flow.md), discovery ready 2026-11-21)
 Owner modules: backend `apps/api/src/modules/application/purchase/` (tracking, po), `apps/api/src/modules/application/qc/` (incoming, handover); contract `packages/shared/src/purchase/`, `packages/shared/src/qc/`; frontend `apps/web/src/features/purchase/`, `apps/web/src/features/qc/`
 Base path: `/api/app/purchase`, `/api/app/qc`
 Plans: not written yet (design 2026-11-21: [ui](ui.md), [api](api.md), [data](data.md), [flow](flow.md))
@@ -73,10 +73,10 @@ warehouse from the PO to QC.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Purchasing | Record shipments, mark a shipment arrived | `purchase:tracking:write` + `purchase:po:<category>:receive` + `qc:incoming:create` | PO category read grant | planned |
-| Purchasing | Follow up a REJECT | `purchase:po:<category>:order` | PO category | planned |
+| Purchasing | Record shipments, mark a shipment arrived | `purchase:tracking:write` + `purchase:po:<category>:receive` + `qc:incoming:create` | PO category read grant | implemented |
+| Purchasing | Follow up a REJECT | `purchase:po:<category>:order` | PO category | implemented |
 | QC Incoming | Receive, count, decide | `qc:incoming:receive`, `qc:incoming:count`, `qc:incoming:decide` | all QC warehouses (as today) | implemented |
-| QC Incoming | Pick the destination at Penyerahan RM | `qc:handover:write` | as today | planned |
+| QC Incoming | Pick the destination at Penyerahan RM | `qc:handover:write` | as today | implemented |
 | RM warehouse | Approve and receive the handover | `qc:handover:approve-rm`, `qc:handover:receive` | as today | implemented |
 
 A system position passes every permission check. Do not use it to show a 403 or a hidden control.
@@ -101,20 +101,20 @@ Draft rules from question round 1 (sources in Clarifications). Examples follow a
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | One supplier delivery has one record: the Tracking shipment, which carries the SJ reference, items, and quantities. | Q3 | service | planned |
-| BR2 | Marking a shipment arrived requires a QC warehouse and creates its QC incoming. | Q3 | service | planned |
-| BR3 | Physical receipt posts the goods to QC HOLD and does not change the PO Open quantity. | Q1 | service | planned |
-| BR4 | The QC count sets the received quantity and lowers the PO Open quantity by the counted quantity. | Q1 | service | planned |
-| BR5 | A new arrival is capped by the PO Open quantity minus active arrivals minus the quantity received but not yet counted. | Q1, weak point 1 | service | planned |
-| BR6 | A REJECT decision leaves the rejected quantity "menunggu tindak lanjut Purchasing"; Purchasing then picks "minta pengganti", which reopens it in the PO Open, or "tutup kurang", which keeps it closed. | Q2, Q6 | service | planned |
-| BR9 | One shipment has exactly one arrival and one QC incoming; a split delivery is two shipments. | Q7 | service + DB constraint | planned |
-| BR10 | A manual PO line gets the supplier master price when its RM is chosen, also for a line added after the first one. | Q8, REPORT F4 | form | planned |
+| BR1 | One supplier delivery has one record: the Tracking shipment, which carries the SJ reference, items, and quantities. | Q3 | service | implemented |
+| BR2 | Marking a shipment arrived requires a QC warehouse and creates its QC incoming. | Q3 | service | implemented |
+| BR3 | Physical receipt posts the goods to QC HOLD and does not change the PO Open quantity. | Q1 | service | implemented |
+| BR4 | The QC count sets the received quantity and lowers the PO Open quantity by the counted quantity. | Q1 | service | implemented |
+| BR5 | A new arrival is capped by the PO Open quantity minus active arrivals minus the quantity received but not yet counted. | Q1, weak point 1 | service | implemented |
+| BR6 | A REJECT decision leaves the rejected quantity "menunggu tindak lanjut Purchasing"; Purchasing then picks "minta pengganti", which reopens it in the PO Open, or "tutup kurang", which keeps it closed. | Q2, Q6 | service | implemented |
+| BR9 | One shipment has exactly one arrival and one QC incoming; a split delivery is two shipments. | Q7 | service + DB constraint | implemented |
+| BR10 | A manual PO line gets the supplier master price when its RM is chosen, also for a line added after the first one. | Q8, REPORT F4 | form | implemented |
 | BR11 | (F1, separate delivery) Any user with the PO approve permission of the PO category may decide it, except its creator and its submitter. | Q5 | service | planned |
-| BR12 | A QC incoming created before the release keeps the old rules until it is closed; every arrival after the release starts from a Tracking shipment. | Q9 | service + data migration | planned |
-| BR13 | Marking a shipment arrived requires the arrival date; an empty ship date takes the arrival date. | Q12 | service | planned |
-| BR14 | The Tracking production progress is the supplier's production, and the screen says so. | Q11, tracking BR14, BR29 | UI | planned |
-| BR15 | Per PO item, Dikirim, Dalam QC, Diterima, and Open show the same values on the PO detail, the Tracking detail, and QC Incoming. | Q10 | service (one coverage source) | planned |
-| BR16 | The user who made a QC decision cannot pick the follow-up of its REJECT. | S14 (design review r1 D1-F3) | service | planned |
+| BR12 | A QC incoming created before the release keeps the old rules until it is closed; every arrival after the release starts from a Tracking shipment. | Q9 | service + data migration | implemented |
+| BR13 | Marking a shipment arrived requires the arrival date; an empty ship date takes the arrival date. | Q12 | service | implemented |
+| BR14 | The Tracking production progress is the supplier's production, and the screen says so. | Q11, tracking BR14, BR29 | UI | implemented |
+| BR15 | Per PO item, Dikirim, Dalam QC, Diterima, and Open show the same values on the PO detail, the Tracking detail, and QC Incoming. | Q10 | service (one coverage source) | implemented |
+| BR16 | The user who made a QC decision cannot pick the follow-up of its REJECT. | S14 (design review r1 D1-F3) | service | implemented |
 
 Definitions used by the rules (ASSUMPTION A1, A2 in Clarifications): Dikirim = sum of the item quantity of shipments with a ship date; Dalam QC = quantity physically received and not yet decided (HOLD); Diterima = counted quantity minus the REJECT quantity marked "minta pengganti"; Open = ordered − cancelled − Diterima.
 
@@ -147,18 +147,18 @@ Example PO: one item, 1.000 PCS ordered, Purchasing records shipments in Trackin
 | AC19 | BR14 | Given the production dialog, when Purchasing opens it, then its title and labels name the supplier's production. | Tracking detail | visual |
 | AC21 | BR16 | Given the 30 waiting and a user who holds the order key and made the QC decision, when that user picks an outcome, then the request is refused with 403. | PO detail | QA black box |
 | AC20 | BR15 | Given AC5, when the user opens the PO detail, the Tracking detail, and QC Incoming, then each shows Dikirim 600, Dalam QC 580, Diterima 580, Open 420. | PO detail, Tracking, QC Incoming | QA black box |
-| BR7 | A PO has no destination warehouse; QC picks the RM or FG warehouse per lot at Penyerahan RM. | Q4 | service | planned |
-| BR8 | An FG destination at Penyerahan RM accepts only "Kertas Tester" RM that has an active paired FG. | Q4, `docs/modules/qc/handover-to-fg/README.md` BR2 | service | planned |
+| BR7 | A PO has no destination warehouse; QC picks the RM or FG warehouse per lot at Penyerahan RM. | Q4 | service | implemented |
+| BR8 | An FG destination at Penyerahan RM accepts only "Kertas Tester" RM that has an active paired FG. | Q4, `docs/modules/qc/handover-to-fg/README.md` BR2 | service | implemented |
 
 ## Abuse cases
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Double arrival | The same shipment is marked arrived twice, or twice in parallel | One QC incoming; the second request gets 409 | BR9, S11, D12 | planned | planned |
-| AB2 | Over-arrival race | Two shipments of 400 each marked arrived in parallel while only 400 can arrive | One succeeds, the other is refused; the cap is never passed | BR5, D14 | planned | planned |
-| AB3 | Double REJECT follow-up | Purchasing sends "minta pengganti" twice, or both outcomes in parallel | One outcome is stored; Open changes once | BR6, S11 | planned | planned |
-| AB4 | Tampered destination | The handover request names an FG warehouse for a non-tester RM, or a QC_INCOMING warehouse | 422; stock does not move | BR7, BR8, S10 | planned | planned |
-| AB5 | Old-rule bypass | A pre-release QC incoming is replayed through the new arrival path | Refused; the old document keeps its rules | BR12 | planned | planned |
+| AB1 | Double arrival | The same shipment is marked arrived twice, or twice in parallel | One QC incoming; the second request gets 409 | BR9, S11, D12 | `tracking.arrival.test.ts` (AB1 parallel arrivals) | implemented |
+| AB2 | Over-arrival race | Two shipments of 400 each marked arrived in parallel while only 400 can arrive | One succeeds, the other is refused; the cap is never passed | BR5, D14 | `tracking.arrival.test.ts` (two shipments against one room), `incoming.coverage.test.ts` (receive racing an arrival) | implemented |
+| AB3 | Double REJECT follow-up | Purchasing sends "minta pengganti" twice, or both outcomes in parallel | One outcome is stored; Open changes once | BR6, S11 | `po.reject-followup.test.ts` (parallel outcomes) | implemented |
+| AB4 | Tampered destination | The handover request names an FG warehouse for a non-tester RM, or a QC_INCOMING warehouse | 422; stock does not move | BR7, BR8, S10 | `handover.destination.test.ts` (AC13, AB4) | implemented |
+| AB5 | Old-rule bypass | A pre-release QC incoming is replayed through the new arrival path | Refused; the old document keeps its rules | BR12 | `incoming.routes.test.ts` (409 `ARRIVAL_VIA_TRACKING`) | implemented |
 
 ## SOP decisions
 

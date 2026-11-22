@@ -1,6 +1,6 @@
 # Purchase — Receipt Flow — Data
 
-Status: planned ([plan](../../../plans/2026-11-21-purchase-receipt-flow.md), design 2026-11-21). Source of truth for columns: `apps/api/prisma/schema.prisma`; this file names fields and invariants only.
+Status: implemented ([plan](../../../plans/2026-11-21-purchase-receipt-flow.md), design 2026-11-21). Source of truth for columns: `apps/api/prisma/schema.prisma`; this file names fields and invariants only.
 
 ## Changes
 
