@@ -2,8 +2,8 @@
 
 Date: 2026-11-21 · Branch: `feature/warehouse-access-scope` · Plan: [2026-11-20-warehouse-access-scope](../plans/2026-11-20-warehouse-access-scope.md)
 Modules: [warehouse/access-scope](../modules/warehouse/access-scope/README.md), [rbac](../modules/rbac/README.md)
-Head commit: `f0e59a7fb` (code of the revision: `6b5d89622`; full live run of every case 2026-11-22) · Team mode: solo · QA holder: Mikael Aditya N
-Result: PASS at `f0e59a7fb` for the revision of 2026-11-21 (Q4 closed); the first live run at `e8290f2ab` was FAIL (Q4) · Sign-off: pending (user)
+Head commit: `cd1ae2f56` (code: `c213d6723`, fixes of the QA findings; full live run of every case at `f0e59a7fb`, 2026-11-22) · Team mode: solo · QA holder: Mikael Aditya N
+Result: PASS at `cd1ae2f56` (Q1, Q6–Q9, Q13 closed; Q4 closed earlier); the first live run at `e8290f2ab` was FAIL (Q4) · Sign-off: pending (user)
 
 ## Environment
 
@@ -64,12 +64,27 @@ Full live run of every case, 2026-11-22 (the user asked for all cases in the liv
 | BB24, BB26 | live API | PASS | A system position sees every Warehouse and its stock; the literal `warehouse:read:*` token gets an empty list and 404 |
 | BB31–BB33, BB45 | browser | PASS | `qa.sby`: Gudang menu, one card; `grm-prd` by URL redirects to the dashboard without data; Stok section with 161 items; no Tambah, Edit, Hapus, Pulihkan, or Kosongkan Sampah; `qa.view`: two cards, detail without Stok |
 | BB34, BB35 | browser | PASS | FG columns without HOLD; RM columns with HOLD; search, zero toggle, sort, page, and period change update the URL and survive a reload; empty period and no-match texts; tabs FG and RM only for a two-type Warehouse |
-| BB36 | AC13 | boundary | API: more than 30 stock reads in 60 s with one account | 429 `RATE_LIMIT_EXCEEDED` (the code of the rate limiter middleware); the section shows the server message | Requests 1–30 answered 200, request 31 answered 429 `RATE_LIMIT_EXCEEDED`; the section shows "Too many requests" with a retry button | PASS | Live run 2026-11-21 and 2026-11-22; notes Q6, Q13 |
+| BB36 | API and browser | PASS | Requests 1–30 answer 200, request 31 answers 429 `RATE_LIMIT_EXCEEDED`; the section showed an Alert with "Too many requests" and a retry button; the detail stays usable (Q6, closed in the findings rerun below; note Q13) |
 | BB37, BB47–BB52 | browser | PASS | One checkbox per active Warehouse (10 of 10); level and scope controls; the marks and hints of BR17 and BR18; the BR4 confirm; the saved keys of AC32 |
 | BB38 | browser | PASS | The key of Bali shows "Tidak bisa didelegasikan"; the save answers 403 and the Role stays empty |
 | BB39, BB40 | browser | PASS | Delete of `grm-prd` shows the toast that names "QA Gudang · QA Staff 2 Gudang"; create, edit, delete, and restore each show their toast and match the database |
 | BB41 | browser | PASS | `qa.none`: no Gudang menu; both URLs redirect and show no Warehouse name |
 | AB7 | live API | PASS | After the Role loses its keys, the old token still lists until it expires (at most 900 s); the refreshed token gets 403 on list and detail |
+
+Findings rerun, 2026-11-22 (the user asked to fix every open finding: plan → "Revision 2026-11-22"):
+
+- Same stack (API :3000, web :3001, Redis :6380, `flamboyan_qa391`) at `c213d6723`. Orca
+  browser in a split pane of 494 px. Widths from 700 px to 1440 px were measured in one
+  same-origin iframe that the agent resized (L205).
+- No fixture was added. Two editor sessions ended with Batal; both Roles stayed unchanged in the
+  database.
+
+| Finding | Method | Result | What the run showed |
+|---|---|---|---|
+| Q6, Q7 (BB35, BB36) | API and browser | PASS | `qa.admin` used the 30 stock reads (29 × 200, then 429); the detail without `period_month` shows the Alert "Terlalu banyak permintaan stok. Tunggu sebentar, lalu coba lagi." with "Coba lagi", no English text, and the picker "Bulan ini" |
+| Q8 (BB38) | browser | PASS | `qa.rbac` on "QA Tanpa Gudang", Gudang tertentu: 8 of 9 Warehouses carry "Tidak bisa didelegasikan" before the tick and are disabled; Pusat SBY is enabled. Semua gudang: "Tidak bisa disimpan. Hapus hak akses yang tidak bisa didelegasikan: Lihat data gudang" and Simpan disabled. Pusat SBY only: Simpan enabled. On "QA Staff 2 Gudang" the saved key of Produksi stays ticked and enabled; Lihat data + stok blocks Simpan (the actor does not hold `warehouse:stock:read`) |
+| Q9 | browser | PASS | List: `main` `scrollWidth` equals `clientWidth` at 700, 780, 800, 850, 900, 1000, 1100, 1200, 1279, 1300, and 1440 px (before the fix: 929 against 789 at 800 px). Detail breadcrumb "Detail Gudang — Pusat SBY". Pager buttons "Halaman pertama", "Halaman sebelumnya", "Halaman berikutnya", "Halaman terakhir" |
+| Q1 | component test | PASS | Two RM rows with one code render as two rows without a duplicate key (`stock-section.test.tsx`); no live data has two RM rows with one code |
 
 ## Black box
 
@@ -116,9 +131,9 @@ AC6, AC7, AC9, AC23, and AC24: rows BB7, BB8, BB10, BB42, and BB43 ran again on 
 | BB33 | AC10, AC11 | permission | Web: open a Warehouse detail as `qa.sby` (stock key) and as `qa.view` (no stock key) | The Stok section shows only with the key | `qa.sby`: section shows; `qa.view`: detail of Produksi without the section, no Edit or Hapus; API stock 403 | PASS | Live run 2026-11-21 |
 | BB34 | AC13, AC14 | main | Web as `qa.all`: Stok of `gfg-sby` (FG) and `grm-kdn` (RM); change Periode, search, the zero toggle, the page, and a sort column; reload | FG rows without HOLD; RM rows with HOLD; the URL keeps the state; numbers align right | FG: GOOD and REJECT, Good 314.180 and 161 items (2026-11), equal to the database; zero toggle 189 rows; search "HOLY" 11 rows; sort GOOD asc and desc; page 2 of 4 for 2026-10 (76 rows, Good 77.768); the reload keeps every parameter. RM: HOLD column, Good 2.858.092 and 212 items, equal to the database. Tabs FG and RM on `gudang-qc` (`item_type=RM`) | PASS | Live run 2026-11-21; SQL sums on the clone |
 | BB35 | AC13 | state | Web: Stok section empty period, search without a match, a failed request | "Belum ada stok pada periode ini."; "Tidak ada item yang cocok dengan pencarian."; the error `Alert` with retry | Maret 2026: "Belum ada stok pada periode ini."; search "ZZZTIDAKADA": "Tidak ada item yang cocok dengan pencarian."; 429: Alert "Terjadi kesalahan" with "Coba lagi", which reloads the rows after the window. Loading skeleton not captured (fast local server) | PASS | Live run 2026-11-21; notes Q6, Q7 |
-| BB36 | AC13 | boundary | API: more than 30 stock reads in 60 s with one account | 429 `TOO_MANY_REQUESTS`; the section shows the server message | Request 29 onward (after the earlier browser reads) answered 429 `RATE_LIMIT_EXCEEDED`; the section shows "Too many requests" | PASS | Live run 2026-11-21; note Q6 |
+| BB36 | AC13 | boundary | API: more than 30 stock reads in 60 s with one account | 429 `RATE_LIMIT_EXCEEDED` (the code of the rate limiter middleware); the section shows "Terlalu banyak permintaan stok. Tunggu sebentar, lalu coba lagi." | Requests 1–30 answered 200, request 31 answered 429 `RATE_LIMIT_EXCEEDED`; at `c213d6723` the section shows the Indonesian text with a retry button | PASS | Live run 2026-11-21 and 2026-11-22; Q6 closed, note Q13 |
 | BB37 | AC16, AC23, AC24 | main | Web as `qa.admin`: the panel "Gudang" of a Role; choose "Gudang tertentu" | One checkbox per active Warehouse; "Kelola master" disabled; a Role with the legacy set of two scoped keys opens with both checked | 10 checkboxes for 10 active Warehouses in the database; "Kelola master" disabled; QA Staff 2 Gudang opened with Produksi and Pusat SBY checked | PASS | Live run 2026-11-22; the panel "Warehouse — Akses per Gudang" of the first run was replaced by the panel "Gudang" |
-| BB38 | AC26 | permission | Web: `qa.rbac` (only the key of `gfg-sby`) adds the key of Bali to a Role | The key shows "Tidak bisa didelegasikan"; the save is refused by the server | The label shows after the tick; the save answers 403 "Tidak dapat menambahkan hak akses yang tidak Anda miliki: warehouse:read:gfg-bali"; the Role is unchanged | PASS | Live run 2026-11-21; note Q8 |
+| BB38 | AC26 | permission | Web: `qa.rbac` (only the key of `gfg-sby`) adds the key of Bali to a Role | The key shows "Tidak bisa didelegasikan" before the tick and cannot be ticked; Simpan is disabled while an added key cannot be delegated; the server refuses it (403) | First run: the label showed after the tick and the save answered 403. At `c213d6723`: the key is marked and disabled before the tick; Semua gudang shows "Tidak bisa disimpan…" with Simpan disabled; the Role is unchanged | PASS | Live run 2026-11-21 and 2026-11-22; Q8 closed |
 | BB39 | AC17 | negative | Web as `qa.all`: "Hapus" on `grm-prd`, whose key the Role "QA Staff 2 Gudang" holds | Error toast with the server message that names the Role; the Warehouse stays | Toast "Gudang masih menjadi akses Jabatan: QA Gudang · QA Staff 2 Gudang. Pindahkan hak akses gudang itu dulu."; `grm-prd` stays active | PASS | Live run 2026-11-21 |
 | BB40 | AC9, AC18 | main | Web as `qa.all`: create "QA Gudang Uji", edit its address, delete it, restore it from Trash | Each action succeeds and shows its toast | Create 201 (`qa-gudang-uji`), update saved, "Gudang dipindah ke trash", "Gudang dipulihkan"; database rows match | PASS | Live run 2026-11-21 |
 | BB41 | AC5 | permission | Web: login `qa.none`; sidebar; open `/warehouse` and `/warehouse/gfg-sby` | No Gudang menu; both URLs redirect | No Gudang menu; both redirect to `/`; API list and detail 403 | PASS | Live run 2026-11-21 |
@@ -172,28 +187,30 @@ CODE review (another model family): `codex:gpt-6-luna`, effort `medium`. Track b
 
 Revision 2026-11-21: CODE be r1 `APPROVED` (`docs/reviews/2026-11-21-warehouse-access-scope-revision-code-be-r1.md`), CODE fe r1 `APPROVED` (`…-revision-code-fe-r1.md`), whole branch r1 `APPROVED` at `6e5ea5974`, r2 on the fe test fix `REVISE` with one high finding outside the delta, rejected with evidence (`…-revision-code-branch-r2.md`), r3 `APPROVED` (rejection of r2 F1 holds; `…-revision-code-branch-r3.md`). Baseline at `9680ccab8`: API suite 6511 pass, 0 fail; `security-quality: PASS`; `test:ui` 1 fail fixed in `148bf6e4e` (2135 pass).
 
+QA findings fixes 2026-11-22: CODE r1 `REVISE` (one low doc finding, fixed in `cd1ae2f56`), r2 `APPROVED` (`docs/reviews/2026-11-22-warehouse-access-scope-qa-fixes-code-r1.md`, `…-r2.md`). The fixes change only `apps/web` and docs, so the security evidence files keep their result; `check:security` PASS on `c213d6723`.
+
 ## Findings
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
-| Q1 | low | CODE branch r1, slice 2 F1 | Two RM rows share a table row id when the barcode of one RM equals the slug of another | FE | open, accepted risk; waits for the user's answer |
+| Q1 | low | CODE branch r1, slice 2 F1 | Two RM rows share a table row id when the barcode of one RM equals the slug of another | FE | closed 2026-11-22: the row id is the row index plus the code (`c213d6723`) |
 | Q2 | low | be security F3 | A Role with a warehouse write key and no read key now gets 404 on that action | BE | accepted as a release note (module README → Release notes) |
 | Q3 | low | be security F4 | The permission catalog shows active Warehouse names to every RBAC reader | BE | accepted by design |
 | Q4 | medium | Live run BB43 | `DELETE /api/app/warehouse/clean` hard-deleted every trashed Warehouse with no scope check. A Role with only `warehouse:read:gfg-sby` and `warehouse:delete` removed `manukan`, which it cannot see | BE, FE | closed 2026-11-22: master routes need `warehouse:read` (`c6970f118`); the button hides (`c3ee52c42`); rerun BB43 PASS |
 | Q5 | low | Live run | A scoped Role cannot use delete or restore: BR11 refuses the delete of its own Warehouse, and a trashed Warehouse is not in its scope | SA | closed: the revision limits master actions to the scope Semua gudang (BR6, BR7, BR17) |
-| Q6 | low | Live run BB36 | The 429 message shows in English ("Too many requests") in the Stok `Alert`; UI text is Indonesian | BE | open |
-| Q7 | low | Live run BB35 | After a failed stock request the period picker shows "Pilih Periode" instead of the period of the URL | FE | open |
-| Q8 | low | Live run BB38 | The editor marks a Warehouse key "Tidak bisa didelegasikan" only after the tick, and "Simpan Hak Akses" stays enabled until the server refuses | FE | open; the panel Gudang keeps the same pattern for its Warehouse list (not rechecked in the rerun) |
-| Q9 | info | Live run | Not from this PR: the Warehouse list scrolls sideways at about 800 px (`main` `scrollWidth` 929 > `clientWidth` 797, `scrollLeft` 132); the detail breadcrumb shows "ERP > ERP"; the pager icon buttons have no `aria-label` | FE | follow-up |
-| Q10 | info | Live run | Not from this PR: `gfg-sby` (type FG only) holds 39 RM stock rows (2026-08, 2026-09) that no tab shows | SA | follow-up (data) |
-| Q11 | info | Rerun 2026-11-22 | The 403 of a master action reads "Permission required: warehouse:read" in English. Every `requirePerm` refusal uses this text; the UI hides the buttons, so a user sees it only through the API | BE | follow-up (not from this revision) |
+| Q6 | low | Live run BB36 | The 429 message shows in English ("Too many requests") in the Stok `Alert`; UI text is Indonesian | BE | closed 2026-11-22: the section shows an Indonesian text for 429 (`c213d6723`); live rerun PASS |
+| Q7 | low | Live run BB35 | After a failed stock request the period picker shows "Pilih Periode" instead of the period of the URL | FE | closed 2026-11-22: without a URL period the picker shows "Bulan ini", the API default (`c213d6723`); live rerun PASS |
+| Q8 | low | Live run BB38 | The editor marks a Warehouse key "Tidak bisa didelegasikan" only after the tick, and "Simpan Hak Akses" stays enabled until the server refuses | FE | closed 2026-11-22: mark before the tick, disabled unticked checkbox, Simpan blocked for an added key only (`c213d6723`); live rerun PASS |
+| Q9 | info | Live run | Not from this PR: the Warehouse list scrolls sideways at about 800 px (`main` `scrollWidth` 929 > `clientWidth` 797, `scrollLeft` 132); the detail breadcrumb shows "ERP > ERP"; the pager icon buttons have no `aria-label` | FE | closed 2026-11-22 for the Warehouse screens (`c213d6723`); the same toolbar row without wrap stays in seven other list screens (follow-up) |
+| Q10 | info | Live run | Not from this PR: `gfg-sby` (type FG only) holds 39 RM stock rows (2026-08, 2026-09) that no tab shows | SA | follow-up (data): a correction changes stock data and needs the data owner |
+| Q11 | info | Rerun 2026-11-22 | The 403 of a master action reads "Permission required: warehouse:read" in English. Every `requirePerm` refusal uses this text; the UI hides the buttons, so a user sees it only through the API | BE | follow-up (not from this revision): a change touches every module and its tests; the warehouse screens hide the buttons |
 | Q12 | info | Baseline 2026-11-22 | The fe track ran `test:ui` only for its module folders and missed `src/test/reports/master-trash-tools.test.tsx`, which mocks `usePermissions` without `hasAll` | FE | fixed in `148bf6e4e`; lesson candidate |
-| Q13 | info | Full live run 2026-11-22 | The rate limiter middleware answers 429 with the code `RATE_LIMIT_EXCEEDED` (`apps/api/src/middleware/rate.limit.ts:163`); `TooManyRequestsError` and `apps/api/docs/ERROR_HANDLING.md` use `TOO_MANY_REQUESTS`. Not from this PR. `api.md` of this module now names the code the route returns | BE | follow-up (not from this revision) |
+| Q13 | info | Full live run 2026-11-22 | The rate limiter middleware answers 429 with the code `RATE_LIMIT_EXCEEDED` (`apps/api/src/middleware/rate.limit.ts:163`); `TooManyRequestsError` and `apps/api/docs/ERROR_HANDLING.md` use `TOO_MANY_REQUESTS`. Not from this PR. `api.md` of this module now names the code the route returns | BE | closed 2026-11-22: `ERROR_HANDLING.md` names `RATE_LIMIT_EXCEEDED` and `RATE_LIMIT_BLOCKED` (`c213d6723`, `cd1ae2f56`); the code stays, the integration OpenAPI publishes it |
 
 ## Sign-off
 
 - [x] Every BB and WB row is PASS. (Rerun 2026-11-22: BB7, BB8, BB10, BB42, BB43 PASS; BB44–BB52 PASS; WB6, WB7, WB14 revised, WB17–WB19 added.)
-- [x] No high or medium finding is open. (Q4 closed; Q1, Q6–Q8 low and Q9–Q12 info stay as listed.)
+- [x] No high or medium finding is open. (Q4 closed; Q1, Q6–Q9, Q13 closed 2026-11-22; Q2, Q3 accepted; Q10, Q11 follow-up; Q12 fixed.)
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
 QA sign-off: pending. Black box sign-off (solo mode): pending (user).
