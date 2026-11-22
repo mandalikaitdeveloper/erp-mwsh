@@ -22,9 +22,11 @@ describe("Purchase approval shared contract", () => {
   });
 
   test("requires a correction reason", () => {
-    expect(RequestPurchaseOrderCorrectionSchema.safeParse({ expected_version: 2, reason: "" }).success).toBe(false);
+    const idempotency_key = "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f";
+    expect(RequestPurchaseOrderCorrectionSchema.safeParse({ expected_version: 2, reason: "", idempotency_key }).success).toBe(false);
     expect(RequestPurchaseOrderCorrectionSchema.safeParse({
       expected_version: 2,
+      idempotency_key,
       reason: "Perbaiki kuantitas item",
       corrections: [{ scope: "PO_ITEM", rm_slug: "rm-1", field: "ordered_qty", suggested_value: 12, reason: "Sesuaikan forecast" }],
     }).success).toBe(true);
@@ -72,9 +74,16 @@ describe("Purchase approval shared contract", () => {
   });
 });
 
-const base = { expected_version: 3, reason: "Nego ulang harga" };
+const base = { expected_version: 3, reason: "Nego ulang harga", idempotency_key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f" };
 
 describe("RequestPurchaseOrderCorrectionSchema", () => {
+  test("requires a UUID idempotency key (BR13, S11)", () => {
+    const { idempotency_key: _omitted, ...withoutKey } = base;
+    expect(RequestPurchaseOrderCorrectionSchema.safeParse(base).success).toBe(true);
+    expect(RequestPurchaseOrderCorrectionSchema.safeParse(withoutKey).success).toBe(false);
+    expect(RequestPurchaseOrderCorrectionSchema.safeParse({ ...base, idempotency_key: "not-a-uuid" }).success).toBe(false);
+  });
+
   test("accepts reason-only and anchored suggestions", () => {
     expect(RequestPurchaseOrderCorrectionSchema.safeParse(base).success).toBe(true);
     const parsed = RequestPurchaseOrderCorrectionSchema.safeParse({
@@ -140,7 +149,7 @@ describe("RequestPurchaseOrderCorrectionSchema", () => {
   });
 
   test("still requires a non-empty general reason", () => {
-    expect(RequestPurchaseOrderCorrectionSchema.safeParse({ expected_version: 1, reason: "  " }).success).toBe(false);
+    expect(RequestPurchaseOrderCorrectionSchema.safeParse({ ...base, expected_version: 1, reason: "  " }).success).toBe(false);
   });
 });
 
