@@ -37,8 +37,9 @@ stateDiagram-v2
 | `PLANNED` → `CANCELLED` | `warehouse:opname:write`, scope (the planner or the PJ, ASSUMPTION A1) | reason not empty | activity log |
 | active → `CANCELLED` | the PJ with write, or `warehouse:opname:approve` with scope (BR23) | reason not empty | the freeze ends; no balance changes; activity log |
 
-A wrong status answers 409 `STOCK_OPNAME_STATUS_CONFLICT`. A replayed post or approve finds
-`POSTED` and gets the same 409: the balances move once (AB2).
+A wrong status answers 409 `STOCK_OPNAME_STATUS_CONFLICT`. Post and approve carry an
+`idempotency_key` (S11, [api.md](api.md)): a replay with the same key and payload returns the
+first result, and a new key on a posted opname gets the 409. The balances move once (AB2).
 
 ## Lock order
 

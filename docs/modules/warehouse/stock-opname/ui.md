@@ -132,8 +132,8 @@ disabled (DS-O):
 | Unduh template | – | `GET .../:slug/count-template` (CSV: `code`, `name`, `entity_type`, empty `counted_qty`) | `warehouse:opname:write` | AC14, AB8 |
 | Upload CSV | – | → Upload CSV dialog | `warehouse:opname:write`, PJ | AC15, AC16 |
 | Selesai hitung | blocked while rows are unsaved: "Simpan hitungan dulu." Confirm: "Selesai hitung SO-…? Saldo sistem dan selisih akan tampil." | `POST .../:slug/finish`; 422 → Alert with the uncounted items | `warehouse:opname:write`, PJ | AC18, AC24, AC25 |
-| Posting | confirm: "Posting SO-…? Selisih <n> item masuk ke stok <bulan hitung>." | `POST .../:slug/post` | `warehouse:opname:write`, PJ | AC24, AC29, AC30 |
-| Approve | confirm: "Approve dan posting SO-…? <n> item di luar toleransi." | `POST .../:slug/approve` | `warehouse:opname:approve`, not the PJ | AC26, AC27 |
+| Posting | confirm: "Posting SO-…? Selisih <n> item masuk ke stok <bulan hitung>." One `idempotency_key` per dialog open, reset after success (FS10) | `POST .../:slug/post` | `warehouse:opname:write`, PJ | AC24, AC29, AC30 |
+| Approve | confirm: "Approve dan posting SO-…? <n> item di luar toleransi." One `idempotency_key` per dialog open, reset after success (FS10) | `POST .../:slug/approve` | `warehouse:opname:approve`, not the PJ | AC26, AC27 |
 | Kembalikan | Note dialog, "Catatan" required | `POST .../:slug/return` | `warehouse:opname:approve`, not the PJ | AC28 |
 | Batalkan | Note dialog, "Alasan" required, destructive button "Batalkan SO" | `POST .../:slug/cancel` | write or approve, by status (table above) | AC31, AC32 |
 | Riwayat keputusan | `decisions`: `type` ("Approve" / "Dikembalikan"), `note`, `decided_by.name`, `decided_at` | – | `warehouse:opname:read` | AC27, AC28 |
@@ -229,6 +229,7 @@ lets the administrator untick one key of a level (AC33).
 | Form | Fields (from `@erp/shared`) | Server errors mapped |
 |---|---|---|
 | plan create, edit | `warehouse_slug`, `scheduled_on`, `stock_period`, `pj_account_id`, `idempotency_key` (create) | 422 → field, 409 → toast |
+| post, approve (confirm dialogs) | `idempotency_key` | 409 → toast and reload |
 | counts | `items[]`: `item_id`, `counted_qty` | 422 → row field |
 | return, cancel | `note` / `reason` | 422 → field |
 | tolerance | `opname_tolerance_pct` | 422 → field |

@@ -34,8 +34,8 @@ Every write body is a strict object: an unknown field such as `system_qty`, `sta
 | GET | `/:slug/count-template` | CSV template: every item, empty count column, formula-safe cells (BR11, AB8) | `warehouse:opname:write` | 200 (`text/csv`) | 401, 403, 404, 409 | planned |
 | POST | `/:slug/counts/preview` | Parse an uploaded CSV, write nothing; answers valid and rejected rows (AC16) | `warehouse:opname:write`, PJ | 200 | 401, 403, 404, 409, 413, 422 | planned |
 | POST | `/:slug/finish` | "Selesai hitung": every item counted; compute the result; move to counted or waiting for approval (BR13–BR17) | `warehouse:opname:write`, PJ | 200 | 401, 403, 404, 409, 422 | planned |
-| POST | `/:slug/post` | Post an opname with every item within the tolerance (BR17, BR20–BR22) | `warehouse:opname:write`, PJ | 200 | 400, 401, 403, 404, 409 | planned |
-| POST | `/:slug/approve` | Approve and post an opname waiting for approval (BR18, BR20–BR22) | `warehouse:opname:approve`, not PJ | 200 | 400, 401, 403, 404, 409 | planned |
+| POST | `/:slug/post` | Post an opname with every item within the tolerance (BR17, BR20–BR22). Body: `idempotency_key` (S11) | `warehouse:opname:write`, PJ | 200 | 400, 401, 403, 404, 409, 422 | planned |
+| POST | `/:slug/approve` | Approve and post an opname waiting for approval (BR18, BR20–BR22). Body: `idempotency_key` (S11) | `warehouse:opname:approve`, not PJ | 200 | 400, 401, 403, 404, 409, 422 | planned |
 | POST | `/:slug/return` | Return to counting with a note (BR18, BR19) | `warehouse:opname:approve`, not PJ | 200 | 401, 403, 404, 409, 422 | planned |
 | POST | `/:slug/cancel` | Cancel with a reason; a started opname ends its freeze (BR5, BR23) | `warehouse:opname:write` or `warehouse:opname:approve` (`requireAnyPerm`); the service checks the actor per status (flow.md) | 200 | 401, 403, 404, 409, 422 | planned |
 | PUT | `/api/app/warehouse/:slug/opname-tolerance` | Change the tolerance % of a `STANDARD` Warehouse (BR24). Lives in the stock-opname feature folder, mounted like the Warehouse stock route | `warehouse:opname:tolerance` | 200 | 400, 401, 403, 404, 422 | planned |
@@ -44,6 +44,13 @@ Every write body is a strict object: an unknown field such as `system_qty`, `sta
 
 Every POST, PUT, and DELETE writes the activity log (BR27). Each state change returns the new
 detail, as `GET /:slug` does.
+
+Idempotency (S11): plan create, post, and approve carry an `idempotency_key` (UUID). The server
+stores scope, key, and `request_hash` with a unique constraint in the transaction of the effect.
+A replay of the same key and payload by the same actor returns the first result with
+`replayed: true` and writes no second activity log. The same key with another payload answers
+409 `IDEMPOTENCY_CONFLICT`. A new key on a posted opname answers 409
+`STOCK_OPNAME_STATUS_CONFLICT`.
 
 ## List query (`GET /`)
 
@@ -88,7 +95,7 @@ The types live in `@erp/shared`.
 | Item | Rule |
 |---|---|
 | Template columns | `code`, `name`, `entity_type`, `counted_qty` (empty); one row per item, ordered by type and code |
-| Upload | one file, `text/csv`, at most 1 MB and 2,000 lines; header must match the template |
+| Upload | one file, `text/csv`, at most 1 MB and 2,000 lines; header must match the template. The route sets `bodyLimit` and refuses a larger body with 413 before it parses (S06) |
 | Row match | `entity_type` + `code` of an item of this opname; another code is a rejected row (AC16) |
 | Cell safety | the template writes a cell that starts with `=`, `+`, `-`, or `@` with a leading `'`; the parser strips one leading `'` (AB8, S18) |
 | Repeated code | the last row of the file wins; the preview names the earlier lines as rejected "duplikat" |
@@ -101,7 +108,8 @@ The types live in `@erp/shared`.
 | 400 | `STOCK_INSUFFICIENT`, `STOCK_QTY_OUT_OF_RANGE` | The posting would make a later month negative or out of range (ledger rule) | planned |
 | 403 | `FORBIDDEN` | Missing key; not the PJ for a PJ action; the PJ approves or returns its own opname (BR7, BR18, AB5, AB7) | planned |
 | 404 | `NOT_FOUND` | Opname or Warehouse outside the scope (AB4) | planned |
-| 409 | `STOCK_OPNAME_STATUS_CONFLICT` | The action does not fit the current status: edit after start, count after finish, post while waiting for approval, a replayed post (BR5, BR17, BR22, AB2) | planned |
+| 409 | `STOCK_OPNAME_STATUS_CONFLICT` | The action does not fit the current status: edit after start, count after finish, post while waiting for approval, a post or approve with a new key after the posting (BR5, BR17, BR22, AB2) | planned |
+| 409 | `IDEMPOTENCY_CONFLICT` | A known `idempotency_key` with another payload (S11) | planned |
 | 409 | `STOCK_OPNAME_ACTIVE_EXISTS` | The Warehouse already has an active opname (BR6) | planned |
 | 409 | `STOCK_OPNAME_NOT_SCHEDULED` | "Mulai hitung" before `scheduled_on`, Asia/Jakarta (BR7) | planned |
 | 409 | `STOCK_OPNAME_PERIOD_INVALID` | At "Mulai hitung", `stock_period` is not the count month or the month after it; edit the plan first (BR3) | planned |

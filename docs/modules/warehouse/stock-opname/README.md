@@ -263,7 +263,7 @@ QA scope: report needed: black box AC1–AC39, white box BR1–BR27.
 | Concurrency | Opname row `FOR UPDATE`, Warehouse `FOR NO KEY UPDATE` at start, share lock for posting; partial unique index for one active opname | D12–D14 |
 | Freeze | Guard inside `postStockEntries`, exempt only for the opname's own posting ([flow.md](flow.md#freeze-guard-br9)) | D13, BR9 |
 | Server-computed fields | System quantity, difference, %, accuracy, tolerance copy, status: never from the client; strict bodies | S10 |
-| Idempotency | Plan create has an idempotency key; post and approve are guarded by status (a replay gets 409) | S11 |
+| Idempotency | Plan create, post, and approve carry an `idempotency_key` with a stored request hash; a replay returns the first result; another payload gets 409 | S11 |
 | Contract compatibility | New endpoints; additive field on the Warehouse detail; the stock import endpoints are removed with their only client | H06 |
 | CSV safety | Template escapes formula cells; upload strips one leading `'`; 1 MB, 2,000 lines | S18 |
 

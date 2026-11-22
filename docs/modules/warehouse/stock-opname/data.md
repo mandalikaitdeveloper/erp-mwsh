@@ -57,14 +57,16 @@ All models: planned (plan not written yet).
 
 | Prisma model (table) | Purpose | Key constraints | Indexes |
 |---|---|---|---|
-| `StockOpname` (`stock_opnames`) | One plan and its count document per Warehouse (BR2) | `slug` unique; `document_number` unique; `posting_group_id` unique (null until posted); `create_idempotency_key` unique; FK `warehouse_id`, `pj_account_id`, actor ids → `Account` (Restrict); partial unique index: one row per `warehouse_id` with status `COUNTING`, `COUNTED`, or `WAITING_APPROVAL` (migration SQL, BR6) | `(warehouse_id, status)`, `(status, updated_at)`, `(stock_period)`, `(pj_account_id)` |
+| `StockOpname` (`stock_opnames`) | One plan and its count document per Warehouse (BR2) | `slug` unique; `document_number` unique; `posting_group_id` unique (null until posted); `create_idempotency_key` unique; `post_idempotency_key` unique (null until posted); FK `warehouse_id`, `pj_account_id`, actor ids → `Account` (Restrict); partial unique index: one row per `warehouse_id` with status `COUNTING`, `COUNTED`, or `WAITING_APPROVAL` (migration SQL, BR6) | `(warehouse_id, status)`, `(status, updated_at)`, `(stock_period)`, `(pj_account_id)` |
 | `StockOpnameItem` (`stock_opname_items`) | One item of the snapshot and its count (BR8, BR11) | `@@unique([stock_opname_id, entity_type, entity_id])`; FK `stock_opname_id` (Restrict); CHECK `system_qty >= 0`, `counted_qty IS NULL OR counted_qty >= 0`, FG rows without decimals (migration SQL) | `(stock_opname_id, counted_qty)` |
 | `StockOpnameDecision` (`stock_opname_decisions`) | One approve or return of an opname, with its note and round (BR18, BR19) | FK `stock_opname_id`, `decided_by_id` (Restrict); CHECK `note` not empty for `RETURN` | `(stock_opname_id, decided_at)` |
 | `Warehouse` (`warehouses`), changed | New column `opname_tolerance_pct` `Decimal(5,2)`, default 0 (BR24, AC34) | CHECK `opname_tolerance_pct BETWEEN 0 AND 100` | – |
 
 Main columns of `StockOpname` beyond the diagram: `created_by_id`, `started_by_id`,
 `started_at`, `finished_at`, `posted_by_id`, `posted_at`, `cancelled_by_id`, `cancelled_at`,
-`cancel_reason`, `create_idempotency_key`, `create_request_hash`, `created_at`, `updated_at`.
+`cancel_reason`, `create_idempotency_key`, `create_request_hash`, `post_idempotency_key`,
+`post_request_hash`, `created_at`, `updated_at`. The post key holds the key of the post or the
+approve that posted the opname: one opname posts once, so one column pair serves both (S11).
 `StockOpnameItem` also has `counted_by_id` and `counted_at`.
 
 `entity_id` of an item has no FK: it points to `finish_goods` or `raw_materials` by
