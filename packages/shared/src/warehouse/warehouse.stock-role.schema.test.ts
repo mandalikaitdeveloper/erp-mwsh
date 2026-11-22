@@ -91,6 +91,7 @@ describe("warehouse IN_TRANSIT role", () => {
             name: "Dalam Perjalanan",
             type: [],
             stock_role: "IN_TRANSIT",
+            opname_tolerance_pct: 0,
             address: null,
             latitude: null,
             longitude: null,
