@@ -164,7 +164,7 @@ page and show every row of one PO (bounded by the PO lines).
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
 | Tandai Tiba | `idempotency_key`, `expected_revision`, `arrived_on`, `qc_warehouse_slug`, `sj_number`, `sj_date`, `notes` | 422 → fields; 409 → Alert | implemented |
-| Tindak lanjut REJECT | `idempotency_key`, `expected_version`, `outcome`, `reason` | 422 → fields; 409 → Alert | implemented |
+| Tindak lanjut REJECT | `idempotency_key`, `expected_version`, `outcome`, `reason` | 400 or 422 details → fields; 409 → Alert | implemented |
 | Penyerahan RM | existing fields; `destination_warehouse_slug` picked, not copied from the lot | 422 `HANDOVER_DESTINATION_*` → field | implemented |
 
 ## States

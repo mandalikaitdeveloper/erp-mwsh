@@ -3,7 +3,7 @@
 Status: implemented ([plan](../../../plans/2026-11-21-purchase-receipt-flow.md), discovery ready 2026-11-21)
 Owner modules: backend `apps/api/src/modules/application/purchase/` (tracking, po), `apps/api/src/modules/application/qc/` (incoming, handover); contract `packages/shared/src/purchase/`, `packages/shared/src/qc/`; frontend `apps/web/src/features/purchase/`, `apps/web/src/features/qc/`
 Base path: `/api/app/purchase`, `/api/app/qc`
-Plans: not written yet (design 2026-11-21: [ui](ui.md), [api](api.md), [data](data.md), [flow](flow.md))
+Plans: [2026-11-21-purchase-receipt-flow](../../../plans/2026-11-21-purchase-receipt-flow.md) (design: [ui](ui.md), [api](api.md), [data](data.md), [flow](flow.md))
 
 ## Purpose
 
