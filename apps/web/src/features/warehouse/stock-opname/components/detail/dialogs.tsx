@@ -31,6 +31,7 @@ export type StockOpnameDetailModal =
 interface Props {
     slug: string;
     opname: ResponseStockOpnameDTO;
+    canEditPlan: boolean;
     diffItemCount: number;
     countMonthLabel: string;
     activeModal: StockOpnameDetailModal;
@@ -56,6 +57,7 @@ interface Props {
 export function StockOpnameDetailDialogs({
     slug,
     opname,
+    canEditPlan,
     diffItemCount,
     countMonthLabel,
     activeModal,
@@ -82,7 +84,9 @@ export function StockOpnameDetailDialogs({
 
     return (
         <>
-            <StockOpnamePlanDialog open={activeModal === "edit"} onOpenChange={toggle("edit")} opname={opname} />
+            {canEditPlan && activeModal === "edit" && (
+                <StockOpnamePlanDialog open onOpenChange={toggle("edit")} opname={opname} />
+            )}
 
             <ConfirmDialog
                 open={activeModal === "start"}

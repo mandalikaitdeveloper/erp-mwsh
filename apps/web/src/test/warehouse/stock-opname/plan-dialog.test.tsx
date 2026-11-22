@@ -16,9 +16,11 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
     };
 });
 
-const { createMock, updateMock } = vi.hoisted(() => ({
+const { createMock, updateMock, pjOptionsSpy, warehouseSpy } = vi.hoisted(() => ({
     createMock: vi.fn(),
     updateMock: vi.fn(),
+    pjOptionsSpy: vi.fn(),
+    warehouseSpy: vi.fn(),
 }));
 
 vi.mock("@/features/warehouse/stock-opname/use.stock-opname", () => ({
@@ -28,33 +30,39 @@ vi.mock("@/features/warehouse/stock-opname/use.stock-opname", () => ({
         idempotencyKey: "11111111-1111-4111-8111-111111111111",
         resetIdempotencyKey: vi.fn(),
     }),
-    useStockOpnamePjOptions: () => ({
-        data: [
-            { id: "acc-1", name: "Budi Santoso", email: "budi@erp.local" },
-            { id: "acc-2", name: "Siti Aminah", email: "siti@erp.local" },
-        ],
-        isLoading: false,
-    }),
+    useStockOpnamePjOptions: (warehouseSlug: string, search?: string) => {
+        pjOptionsSpy(warehouseSlug, search);
+        return {
+            data: [
+                { id: "acc-1", name: "Budi Santoso", email: "budi@erp.local" },
+                { id: "acc-2", name: "Siti Aminah", email: "siti@erp.local" },
+            ],
+            isLoading: false,
+        };
+    },
 }));
 
 vi.mock("@/features/warehouse/use.warehouse", () => ({
-    useWarehouse: () => ({
-        warehouses: {
-            items: [
-                {
-                    slug: "gfg-sby",
-                    name: "Gudang FG SBY",
-                    type: ["FINISH_GOODS"],
-                    stock_role: "STANDARD",
-                    opname_tolerance_pct: 2,
-                },
-            ],
-            total: 1,
-            page: 1,
-            take: 100,
-        },
-        isLoading: false,
-    }),
+    useWarehouse: (params?: unknown) => {
+        warehouseSpy(params);
+        return {
+            warehouses: {
+                items: [
+                    {
+                        slug: "gfg-sby",
+                        name: "Gudang FG SBY",
+                        type: ["FINISH_GOODS"],
+                        stock_role: "STANDARD",
+                        opname_tolerance_pct: 2,
+                    },
+                ],
+                total: 1,
+                page: 1,
+                take: 100,
+            },
+            isLoading: false,
+        };
+    },
 }));
 
 import { StockOpnamePlanDialog } from "@/features/warehouse/stock-opname/components/plan-dialog";
@@ -81,14 +89,14 @@ const EXISTING_OPNAME: ResponseStockOpnameDTO = {
     decisions: [],
 };
 
-function renderDialog(opname?: ResponseStockOpnameDTO | null) {
+function renderDialog(opname?: ResponseStockOpnameDTO | null, open = true) {
     const store = createStore();
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const onOpenChange = vi.fn();
     const result = render(
         <JotaiProvider store={store}>
             <QueryClientProvider client={qc}>
-                <StockOpnamePlanDialog open onOpenChange={onOpenChange} opname={opname ?? null} />
+                <StockOpnamePlanDialog open={open} onOpenChange={onOpenChange} opname={opname ?? null} />
             </QueryClientProvider>
         </JotaiProvider>,
     );
@@ -101,6 +109,8 @@ beforeEach(() => {
     createMock.mockReset();
     updateMock.mockReset();
     navigateMock.mockReset();
+    pjOptionsSpy.mockReset();
+    warehouseSpy.mockReset();
 });
 
 afterEach(() => {
@@ -144,5 +154,11 @@ describe("StockOpnamePlanDialog", () => {
         const warehouseTrigger = screen.getByRole("combobox", { name: /gudang/i });
         expect((warehouseTrigger as HTMLButtonElement).disabled).toBe(true);
         expect(screen.getByText(/3,5\s*%/)).toBeDefined();
+    });
+
+    it("gates pj-options and warehouse queries when dialog is closed (FS01, FD10)", () => {
+        renderDialog(EXISTING_OPNAME, false);
+        expect(pjOptionsSpy).toHaveBeenCalledWith("", undefined);
+        expect(warehouseSpy).toHaveBeenCalledWith(undefined);
     });
 });

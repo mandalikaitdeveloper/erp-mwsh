@@ -74,6 +74,8 @@ const hookMocks = vi.hoisted(() => ({
     cancel: vi.fn(),
     refetchDetail: vi.fn(),
     refetchItems: vi.fn(),
+    pjOptionsSpy: vi.fn(),
+    warehouseSpy: vi.fn(),
     itemState: {
         search: "",
         setSearch: vi.fn(),
@@ -141,14 +143,20 @@ vi.mock("@/features/warehouse/stock-opname/use.stock-opname", () => ({
         idempotencyKey: "33333333-3333-4333-8333-333333333333",
         resetIdempotencyKey: vi.fn(),
     }),
-    useStockOpnamePjOptions: () => ({ data: [], isLoading: false }),
+    useStockOpnamePjOptions: (warehouseSlug: string, search?: string) => {
+        hookMocks.pjOptionsSpy(warehouseSlug, search);
+        return { data: [], isLoading: false };
+    },
 }));
 
 vi.mock("@/features/warehouse/use.warehouse", () => ({
-    useWarehouse: () => ({
-        warehouses: { items: [], total: 0, page: 1, take: 100 },
-        isLoading: false,
-    }),
+    useWarehouse: (params?: unknown) => {
+        hookMocks.warehouseSpy(params);
+        return {
+            warehouses: { items: [], total: 0, page: 1, take: 100 },
+            isLoading: false,
+        };
+    },
 }));
 
 import { StockOpnameDetail } from "@/features/warehouse/stock-opname/components/detail";
@@ -222,6 +230,8 @@ beforeEach(() => {
     hookMocks.finish.mockReset();
     hookMocks.saveCounts.mockReset();
     hookMocks.approve.mockReset();
+    hookMocks.pjOptionsSpy.mockReset();
+    hookMocks.warehouseSpy.mockReset();
 });
 
 afterEach(() => {
@@ -309,5 +319,18 @@ describe("StockOpnameDetail", () => {
         expect(screen.queryByText("Akurasi")).toBeNull();
         expect(screen.queryByText("Di luar toleransi")).toBeNull();
         expect(screen.queryByLabelText("Hanya di luar toleransi")).toBeNull();
+    });
+
+    it("does not request pj-options or warehouses when a read-only user views the detail page (FS01, FD10)", () => {
+        perms.held = new Set(["warehouse:opname:read"]);
+        hookMocks.opname = {
+            ...BASE_OPNAME,
+            status: "PLANNED",
+            started_at: null,
+            count_month: null,
+        };
+        renderDetail("acc-reader");
+        expect(hookMocks.pjOptionsSpy).not.toHaveBeenCalled();
+        expect(hookMocks.warehouseSpy).not.toHaveBeenCalled();
     });
 });

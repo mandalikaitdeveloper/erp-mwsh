@@ -48,12 +48,16 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null }: Pro
     const [serverError, setServerError] = useState<string | null>(null);
 
     const { create, update, idempotencyKey } = useFormStockOpname(open);
-    const { warehouses, isLoading: warehousesLoading } = useWarehouse({
-        stock_role: "STANDARD",
-        take: 100,
-        sortBy: "name",
-        sortOrder: "asc",
-    });
+    const { warehouses, isLoading: warehousesLoading } = useWarehouse(
+        open
+            ? {
+                  stock_role: "STANDARD",
+                  take: 100,
+                  sortBy: "name",
+                  sortOrder: "asc",
+              }
+            : undefined,
+    );
 
     const initialDate = opname?.scheduled_on ?? todayYmd();
     const initialPeriod = opname?.stock_period ?? initialDate.slice(0, 7);
@@ -87,7 +91,10 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null }: Pro
     const selectedScheduledOn = useWatch({ control: form.control, name: "scheduled_on" });
     const selectedStockPeriod = useWatch({ control: form.control, name: "stock_period" });
 
-    const pjOptionsQuery = useStockOpnamePjOptions(selectedWarehouseSlug, pjSearch.trim() || undefined);
+    const pjOptionsQuery = useStockOpnamePjOptions(
+        open ? selectedWarehouseSlug : "",
+        pjSearch.trim() || undefined,
+    );
 
     const standardWarehouses = warehouses?.items ?? [];
     const warehouseOptions = useMemo<Option[]>(() => {

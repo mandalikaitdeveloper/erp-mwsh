@@ -361,6 +361,7 @@ export function StockOpnameDetail({ slug }: Props) {
             <StockOpnameDetailDialogs
                 slug={slug}
                 opname={opname}
+                canEditPlan={hasWrite && opname.status === "PLANNED"}
                 diffItemCount={diffItemCount}
                 countMonthLabel={countMonthLabel}
                 activeModal={activeModal}
