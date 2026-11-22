@@ -118,7 +118,7 @@ Notes (only decisions a skill template cannot show):
 - Doc author: `claude:opus`
 - Doc reviewer: `codex:gpt-6-luna`, effort `high`
 - Main executor (contract; solo: also `be`): `claude:sonnet`
-- Parallel executors: `be = claude:sonnet (main executor); fe = agy:gemini-4-neon-high` (Orca agent `antigravity`; flag `--dangerously-skip-permissions` approved by the user for the `fe` track worktree only, start bundle 2026-11-22; O3 smoke test `PENDING`)
+- Parallel executors: `be = claude:sonnet (main executor); fe = agy:gemini-4-neon-high` (Orca agent `antigravity`; flag `--dangerously-skip-permissions` approved by the user for the `fe` track worktree only, start bundle 2026-11-22; O3 smoke test pass on `orca` 2026-11-22, no flag needed there)
 - Code reviewer: `codex:gpt-6-luna`, effort `high`
 - Review cap: `5`
 - Finish: `push + draft PR + CI check`
@@ -128,8 +128,15 @@ Notes (only decisions a skill template cannot show):
 - QA report: `docs/qa/2026-11-22-warehouse-stock-opname.md` (black box AC1–AC39, AB1–AB9; white box BR1–BR27)
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+- Base commit: `88e79861f` (origin/main, fetched 2026-11-22; no newer merge)
+- Environment per track (O3, 2026-11-22; every index had `dbsize` 0):
+
+  | Owner | Worktree | Development DB / `REDIS_DB` | Test DB / `REDIS_DB` | Command scope |
+  |---|---|---|---|---|
+  | contract (main executor) | `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/Stock-Opname-Gudang` | `flamboyan_stock_opname_contract` / 9 | `flamboyan_stock_opname_contract_test` / 7 | migrate, `test:migration`, shared gate |
+  | be (main executor) | track worktree `feature/stock-opname-gudang-be` | `flamboyan_stock_opname_be` / 10 | `flamboyan_stock_opname_be_test` / 8 | `bun run --cwd apps/api test` |
+  | fe (AGY) | track worktree `feature/stock-opname-gudang-fe` | none | none | Vitest only |
+  | orchestrator O7 | feature worktree, after the `be` track settles | reuses the `be` slot | reuses the `be` slot | baseline verify |
 
 ## GitHub
 
@@ -149,3 +156,5 @@ Notes (only decisions a skill template cannot show):
 | review-PLAN | r2 | codex:gpt-6-luna high | `92b1375b5` | `codex exec -s read-only` | REVISE, 1 medium | [r2](../reviews/2026-11-22-stock-opname-plan-r2.md); fix `2dffe5bdb` |
 | review-PLAN | r3 | codex:gpt-6-luna high | `2dffe5bdb` | `codex exec -s read-only` | APPROVED, 0 open | [r3](../reviews/2026-11-22-stock-opname-plan-r3.md) |
 | start bundle | – | user | `34b5a5cf9` | AskUserQuestion | approved | docs + plan approved, BR3/BR8/AC38/AC39 and A1–A9 shown; mode 1; AGY flag approved for `fe` |
+| smoke O3 | – | claude:sonnet (Orca 1.4.268, Claude 2.1.311) | throwaway `so-probe-sonnet` | worker probe (`transports.md` §4) | pass | file, `bun --version` 1.3.14, `git status`, `pg_isready`, `redis-cli ping`, commits `2e53440ae`, `aac3c1514`, `worker_done`, no file left |
+| smoke O3 | – | antigravity:gemini-4-neon-high (Orca 1.4.268, AGY 1.5.14) | throwaway `so-probe-agy` | worker probe (`transports.md` §4) | pass | same commands exit 0, commits `944487cd1`, `f8c2f034d`, `worker_done`, no file left, no permission prompt |
