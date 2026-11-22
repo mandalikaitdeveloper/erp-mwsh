@@ -216,3 +216,5 @@ QA findings fixes 2026-11-22: CODE r1 `REVISE` (one low doc finding, fixed in `c
 - [x] The user watched a live walk-through before the sign-off (2026-11-22, `2e8d19415`, Orca browser in a split pane, `flamboyan_qa391`). Eight steps PASS: `qa.sby` list, detail, out-of-scope URL, and 429 text; `qa.all` list with 9 Warehouses; `qa.none` without the menu; `qa.rbac` delegation marks; `qa.admin` "Kelola master" rule. Both Roles opened in the editor stayed unchanged.
 
 QA sign-off: Mikael Aditya N, 2026-11-22. Black box sign-off (solo mode): Mikael Aditya N (user), 2026-11-22.
+
+After the sign-off, `origin/main` (PR #390, SSO multi-app) was merged at `0566fed4d`. The merge changed the Role editor and the permission list (plan ledger, row `merge`). CODE review merge r1 `APPROVED`; the gates and the API suite pass. The live editor cases (BB38, AC31–AC36) did not run again on the merge commit.
