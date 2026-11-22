@@ -542,8 +542,8 @@ describe("QC warehouse options response", () => {
   });
 
   test("an option carries slug and name only: other fields are dropped", () => {
-    const parsed = ResponsePurchaseTrackingQcWarehouseListSchema.parse([{ ...options[0], stock_role: "QC_INCOMING", address: "Jl. A" }]);
-    expect(parsed).toEqual([options[0]]);
+    const parsed = ResponsePurchaseTrackingQcWarehouseListSchema.parse([{ slug: "gudang-qc-a", name: "Gudang QC A", stock_role: "QC_INCOMING", address: "Jl. A" }]);
+    expect(parsed).toEqual([{ slug: "gudang-qc-a", name: "Gudang QC A" }]);
   });
 
   test("refuses a missing slug or name and a non-array body", () => {
