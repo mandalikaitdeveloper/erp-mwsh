@@ -53,6 +53,7 @@ Answer these with evidence (`path:line`) before you ask the user anything:
 4. Which other modules call the code you will change (blast radius). For a Prisma compound key,
    check the model of each call: models share key names. Also search the table name for raw SQL (L082).
    Before a design changes a shared function, list every caller of it: `codegraph callers <symbol>` (L104).
+   Before a design reuses a shared function, read its input guards and design each refused case (L225).
 5. What is missing: write "not found" for each item you searched for and did not find.
 6. What the development data shows, read only, with `psql` (counts, statuses, volumes). Remove
    the Prisma `schema` query parameter from `DATABASE_URL` first; `psql` refuses it (L223).
