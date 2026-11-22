@@ -124,6 +124,71 @@ No task touches a §6.3 wiring file: no new route file, no `app.routes.ts` chang
 permission key, and no `routeTree.gen.ts` change. `apps/web/src/features/purchase/po/components/po-detail.tsx`
 keeps its present props to `IncomingCreateDialog`, so `fe` does not edit it.
 
+## Rework 2026-11-22 (after the receipt flow)
+
+`main` merged the receipt flow (PR #378) while this branch waited. It removed `Catat Kedatangan`,
+closed `POST /api/app/qc/incoming` (409 `ARRIVAL_VIA_TRACKING`), and made `Tandai Tiba` the one
+arrival command. The user moved the file rules to `Tandai Tiba` (README → Session 2026-11-22, Q7–Q9).
+
+- Merge commit `3cf64b4b0`: `main` wins on the create path (route, controller, `create`, web dialog,
+  web service and hook). This branch keeps the attachment layer: migration (renamed to
+  `20261122140000_qc_arrival_sj_document`, L138), `document_type`, upload and delete guards, the
+  `Lampiran` section, `qc-file-selection.ts`, `incoming-create-files.tsx`, `validateArrivalFile`.
+- Tasks T8, T9, T13, T14 are superseded by T26, T27, T30, T31. Their ledger rows stay as history.
+- Lessons of this branch moved from L202–L211 to L218–L227 (L118).
+- Red after the merge, owned by T26: 21 tests in `apps/api/src/test/qc/attachment/` and
+  `apps/api/src/test/qc/reset-database.test.ts`. Their fixtures took the Surat Jalan file from the
+  old create.
+- Removed in the merge with the old create path: the create-with-files tests of
+  `incoming.routes.test.ts`, `incoming.service.test.ts`, and the web tests of `incomingService.create`,
+  `useIncomingCreate`, and `incoming-create-dialog`. T26, T27, T30, and T31 write their arrival forms.
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T25 | contract | ARC | shared contract | `packages/shared/src/purchase/tracking/tracking.schema.ts`, `tracking.schema.test.ts` (part names `payload`, `sj_files`, `packing_list_files` as constants); `packages/shared/src/qc/incoming/incoming.schema.ts`, `incoming.schema.test.ts` (remove `RequestQCIncomingCreatePayloadSchema` and the three `QC_INCOMING_CREATE_*_FIELD` constants; keep the three limits) | `backend-endpoint` | H01, H02, H06 | RED first: `tracking.schema.test.ts` names the three parts. `bun run --cwd packages/shared gate`; API and web type checks green | – |
+| T26 | be | BE | service | `apps/api/src/modules/application/qc/incoming/internal/incoming-arrival-files.shared.ts` (new: the file helpers moved out of `incoming.service.ts`), `incoming-arrival.shared.ts` (`createArrivalIncoming` takes the stored files), `apps/api/src/modules/application/qc/incoming/incoming.service.ts` (helpers removed), `apps/api/src/modules/application/purchase/tracking/tracking.service.ts` (`runArriveShipment`), `tracking.shared.ts` when the command runner needs it; tests `apps/api/src/test/purchase/tracking/tracking.arrival-files.test.ts` (new), the arrival callers in `apps/api/src/test/purchase/` and `apps/api/src/test/qc/` (grep `arriveShipment`), fixtures `apps/api/src/test/qc/incoming/incoming.fixture.ts`, `apps/api/src/test/qc/qc.fixture.ts`, `apps/api/src/test/qc/qc-flow.fixture.ts`, the 21 red tests | `file-upload`, `backend-endpoint`, `backend-database`, `backend-testing` | A02, A05, D03, D12, D14, S05, S11, S13, T07, T08, T09 | RED first: `tracking.arrival-files.test.ts` (AC1–AC5, AC14–AC16, AB1 replay and parallel, storage failure, failed transaction, forbidden and stale before storage). `bun run --cwd apps/api test src/test/purchase/tracking src/test/qc`; API type check; manual N+1 check of the attachment insert | T25 |
+| T27 | be | BE | endpoint | `apps/api/src/modules/application/purchase/tracking/tracking.route.ts`, `tracking.controller.ts`, `tracking.schema.ts`; tests `apps/api/src/test/purchase/tracking/` route test of the arrival | `file-upload`, `backend-endpoint`, `backend-auth`, `backend-testing` | A01, H02, H05, S01, S02, S06, S22, T02 | RED first: route test 401, 403 per missing key, 400 on a JSON body (AC17), 400 without `sj_files`, 422 on an unknown part, 413 over the body limit, 201 then 200 replay with one activity log. `bun run --cwd apps/api test src/test/purchase/tracking`; `bun run --cwd apps/api check:conventions` | T26 |
+| T28 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and API type check green; `docs/reviews/2026-11-20-arrival-sj-document-be-security.md` updated for the arrival command; ledger row `self-review BE (rework)` | T27 |
+| T29 | be | BE | hand-off | – | none (hand-off) | – | Track settled; CODE track review `APPROVED`; next ARC (Mikael) | T28 |
+| T30 | fe | FE | api-client | `apps/web/src/features/purchase/tracking/tracking.service.ts` (the arrival as `FormData`), `use.tracking.ts` (key counts the selection ids), tests in `apps/web/src/test/purchase/tracking/` for the service and the hook | `file-upload`, `frontend-api-client`, `frontend-testing` | FA02, FD10, FT09, FS10 | RED first: the service test (one multipart request, part names, no selection id on the wire) and the hook test (new key when a file changes, same key on a retry). `bun run --cwd apps/web test:logic src/test/purchase/tracking` | T25 |
+| T31 | fe | FE | form | `apps/web/src/features/purchase/tracking/components/tracking-arrival-dialog.tsx`, `tracking-arrival-form.schema.ts`, `tracking-form-errors.ts`; reuse `apps/web/src/features/qc/incoming/components/incoming-create-files.tsx`, `incoming-forms.ts` (`validateArrivalFile`, wording), `apps/web/src/features/qc/qc-file-selection.ts`; UI tests of the dialog in `apps/web/src/test/purchase/tracking/` | `file-upload`, `frontend-design`, `frontend-forms`, `frontend-ui`, `frontend-testing` | FA03, FA05, FF05, FS01, FS10, FU01, DS-F04 | RED first: the dialog UI test (AC1–AC3, AC5, AC7, AC15, AC16; L217). `bun run --cwd apps/web test:ui src/test/purchase/tracking`; `bun run --cwd apps/web check` | T30 |
+| T32 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and web type check green; `docs/reviews/2026-11-20-arrival-sj-document-fe-security.md` updated; ledger row `self-review FE (rework)` | T31 |
+| T33 | fe | FE | hand-off | – | none (hand-off) | – | Track settled; CODE track review `APPROVED`; next ARC (Mikael) | T32 |
+| T34 | docs | ARC | docs | `docs/modules/qc/arrival-sj-document/`, `docs/modules/purchase/receipt-flow/api.md` and `ui.md` (one link line each to this module: the arrival request is multipart), `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (the arrival request as multipart; `POST /qc/incoming` body as on `main`) | `module-documentation` | – | Links resolve; status `implemented`; `bun run --cwd apps/api postman:validate`; committed before the CODE branch review | T29, T33 |
+| T35 | qa | QA | black box, white box | `docs/qa/2026-11-20-arrival-sj-document.md` (rewritten for AC1–AC7, AC10–AC17 and BR1–BR9) | `backend-testing`, `frontend-testing` | – | Per `docs/qa/README.md`; every AC has a BB row, every BR a WB row | T34 |
+| T36 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA (rework)` | T35 |
+| T37 | qa | QA | hand-off | `docs/qa/2026-11-20-arrival-sj-document.md` → Sign-off | none (hand-off) | – | Result PASS or PENDING (user black box sign-off), then `branch-finish`, end stop to the user | T36 |
+
+Notes of the rework:
+- N9 (T26): present code: `runArriveShipment` hashes the JSON fields and calls `createArrivalIncoming`
+  inside `executeCommand` (`tracking.service.ts:742-812`); the file helpers sit unused in
+  `incoming.service.ts:545-615`. Change: the helpers move to `internal/incoming-arrival-files.shared.ts`.
+  The command checks counts and sizes first, then the permission and a cheap shipment read, then
+  reads and hashes the files, then stores them, then runs the transaction. Every failure after the
+  store deletes the stored objects, also a replay found inside the transaction.
+- N10 (T26): `createArrivalIncoming` creates the attachment rows with `tx.qCAttachment.createMany`,
+  sets `sj_document_required: true`, and writes one `ATTACHMENT_ADDED` audit event per file. The
+  object keys need the arrival id before the transaction, so the caller passes a generated id.
+- N11 (T26): the test fixtures get one helper that makes an arrival with a Surat Jalan file. Tests
+  that need a LEGACY arrival keep `incomingService.create`.
+- N12 (T27): the route replaces `limitBody()` and `validate("json", …)` with `bodyLimit` (100 MiB plus
+  1 MiB) and controller parsing, as the attachment upload does. The removed multipart controller of
+  `POST /qc/incoming` is in `git show c95a0b261:apps/api/src/modules/application/qc/incoming/incoming.controller.ts`.
+- N13 (T31): `purchase/tracking` already imports from the `qc` feature
+  (`tracking-arrival-dialog.tsx`, the QC warehouse options). The file areas follow that precedent;
+  FA03 forbids only a cross-feature service import.
+
+AC and BR coverage of the rework: AC1–AC5, AC14–AC16, AB1 → T26; AC17 and the route errors → T27;
+AC1–AC3, AC5, AC7, AC15, AC16 on the screen → T31; FS10 key → T30. AC6, AC10–AC13, AB2–AB6, BR3, BR6,
+BR7 keep their tests from T7, T24, T12, T15 (green again after T26, N11).
+
+Ownership of the rework: `contract` writes only the T25 files. `be` writes
+`apps/api/src/modules/application/qc/`, `apps/api/src/modules/application/purchase/tracking/`,
+`apps/api/src/test/qc/`, and `apps/api/src/test/purchase/`. `fe` writes
+`apps/web/src/features/purchase/tracking/`, `apps/web/src/features/qc/`,
+`apps/web/src/test/purchase/tracking/`, and `apps/web/src/test/qc/`. `docs` and `qa` as before.
+No path has two tracks.
+
 ## Execution Context
 
 - Execution mode: `1` (Full execution; user, start bundle 2026-11-20)
@@ -139,10 +204,11 @@ keeps its present props to `IncomingCreateDialog`, so `fe` does not edit it.
 - GitHub tracking: `no`
 - Team mode: `solo`
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
-- QA report: `docs/qa/2026-11-20-arrival-sj-document.md` (black box AC1–AC15, white box BR1–BR9)
+- QA report: `docs/qa/2026-11-20-arrival-sj-document.md` (black box AC1–AC7, AC10–AC17, white box BR1–BR9; rewritten in T35)
 - Contract SHA: `9fb78626f2e716ad295e83de4092a14813146f74`
 - Fork SHA (track worktrees start here): `9fb78626f2e716ad295e83de4092a14813146f74`
 - Base commit: `ee56c6dbd` (merge base with `main`); approval commit `82f050c2b`
+- Rework: `main` `77dc551f0` merged in `3cf64b4b0`; rework scope approved by the user 2026-11-22 (Q7–Q9); execution mode `1` stays. Rework contract SHA and fork SHA: PENDING (T25)
 - Environment per track (all local, host `127.0.0.1:5432`; the main checkout `.env` points at a remote database and is never used here):
 
   | Owner | Worktree | Development database | Test database | `REDIS_DB` (dev / test) | Command scope |
@@ -195,5 +261,7 @@ keeps its present props to `IncomingCreateDialog`, so `fe` does not edit it.
 | qa | T20–T22 | claude:fable (QA row, solo) | a6dee621c → this commit | `docs/qa/README.md` checklist | PENDING (user black box sign-off) | `docs/qa/2026-11-20-arrival-sj-document.md`: 19 BB rows (automated evidence, user run pending), 14 WB rows PASS, findings Q1–Q4 low |
 | self-review QA | – | claude:fable | – | `docs/qa/README.md` → Findings and result | pass | Every AC1–AC15 has a BB row; every BR1–BR9 has a WB row with a named test; every finding has a status |
 | verify | branch-finish §1–§2 | claude:fable (orchestrator) | 23658c7b4 | `check-protected-branch.ts`; `check-commit-msg.ts --range origin/main..HEAD`; `check:bun`; `check-parity.ts --strict`; `lessons.ts check`; `postman:validate`; `bun run --cwd apps/api typecheck:heap`; `check:security` | 0 | Branch name ok; 48 subjects ok (one warning: T14 subject 77 chars); Bun 1.3.14; parity 0 error; lessons ok (14 active); Postman valid; tsc 0; security PASS (84 changed files, 2 scopes). Reused O7 baseline (rows above) for the full suites. Not rerun after the code fix `de4511f09`: the full API suite (rerun: `src/test/qc/attachment/` 30 pass, `incoming.routes.test.ts` 16 pass, tsc, conventions). Readiness: Implementation complete — the full API suite has one load-dependent timeout (QA finding Q1) and the user black box sign-off is pending |
+| merge | main → branch | claude:fable (orchestrator); claude:sonnet (test cleanup of the removed create path) | c95a0b261 → 3cf64b4b0 | `git merge --no-ff origin/main`; 19 conflicted files | committed | `main` side on the create path; attachment layer kept; migration renamed (L138); lessons renumbered (L118). API and web type checks 0 errors; `packages/shared` gate 1669 pass; `src/test/qc/incoming` + `src/test/purchase/tracking` 264 pass; 21 fail in `src/test/qc/attachment` and `reset-database.test.ts` (fixtures of the old create; T26). Contract databases recreated and migrated |
+| docs | rework delta | claude:fable | 3cf64b4b0 → this commit | module docs and plan delta | – | README Session 2026-11-22; BR1, BR2, BR5, BR8; AC1–AC5, AC7, AC14–AC17; T25–T37 |
 
 Lessons: L218, L219, L220, L221 (DESIGN review); L222, L223 (PLAN review); L224, L225, L226 (CODE fe); L227 (CODE branch). Rows without a lesson: CODE be r1 F1 (`no lesson`: T02 states the rule); CODE fe r3, be r2, branch r2 (no finding); the launch failures `agent_not_in_foreground` and `agent_readiness: timeout` (`no lesson`: machine state, a stale pyenv lock and host load, not a repo rule); the worker spec breaches (`git checkout`, a pipe, `sed -i`) are covered by L110. `lessons.ts check` ✅. Active lessons: 14 (below the fold threshold of 15).

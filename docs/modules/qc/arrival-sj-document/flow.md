@@ -6,7 +6,7 @@
 
 ```mermaid
 stateDiagram-v2
-    [*] --> AWAITING_RECEIPT: Catat Kedatangan with SJ file
+    [*] --> AWAITING_RECEIPT: Tandai Tiba with SJ file
     AWAITING_RECEIPT --> QUANTITY_CHECK: Terima Fisik
     AWAITING_RECEIPT --> CANCELLED: Batalkan
     QUANTITY_CHECK --> QUALITY_CHECK: Hitung
@@ -19,27 +19,30 @@ stateDiagram-v2
 | `QUANTITY_CHECK`, `QUALITY_CHECK`, `INSPECTION_COMPLETED` | yes | no | BR7 | implemented |
 | `CANCELLED` | no | no | BR7; ASSUMPTION A6 in `README.md` | implemented |
 
-## Main flow — create with files
+## Main flow — arrival with files
 
 ```mermaid
 sequenceDiagram
     actor U as Purchase staff
     participant W as apps/web
-    participant A as apps/api
+    participant A as apps/api (purchase/tracking)
+    participant Q as qc/incoming/internal
     participant S as S3 storage
     participant D as Postgres
-    U->>W: fill the form, choose the SJ file, save
+    U->>W: open Tandai Tiba, choose the SJ file, save
     W->>W: check the count, type, and size of the files
-    W->>A: POST /api/app/qc/incoming (multipart)
-    A->>A: validate payload, require sj_files, check file content, compute request hash
-    A->>D: look for an idempotency replay
+    W->>A: POST .../shipments/:shipmentSlug/arrival (multipart)
+    A->>A: validate payload, require sj_files, check counts and sizes
+    A->>D: check permission, PO category, shipment not arrived, revision
+    A->>Q: read files, check content, compute SHA-256
+    A->>D: look for an idempotency replay (hash with the files)
     A->>S: put each file
-    A->>D: one transaction, lock PO, check remainder, create arrival, items, attachments, audit events
+    A->>D: one transaction, lock PO and shipment, check room, create arrival, items, attachments, audit events, set arrived_on
     alt transaction fails
         A->>S: delete the stored files
-        A-->>W: error, no arrival
+        A-->>W: error, no arrival, shipment not arrived
     else success
-        A-->>W: 201 arrival with attachments
+        A-->>W: 201 shipment with qc_incoming
     end
 ```
 
@@ -47,7 +50,10 @@ Notes:
 - The files go to storage before the transaction, as the present upload does
   (`attachment.service.ts`, `upload`). A failed transaction deletes them. A failed storage call
   stops before any database write. So no arrival exists without its files (BR2).
-- A replay of the same key and the same content returns the first arrival and stores no file.
+- A replay of the same key and the same content returns the first response and stores no file.
+- A replay that loses the race inside the transaction also deletes its stored files.
+- A QC cancel before the receive reopens the shipment (receipt flow D1). The cancelled arrival
+  keeps its files. The next `Tandai Tiba` of that shipment is a new request with new files (AC16).
 
 ## Delete flow
 
@@ -67,5 +73,8 @@ The receive takes the same arrival lock. So a delete and a receive run one after
 
 ## Jobs and cross-module calls
 
-None. The create stays a direct call: at most 5 files in one request (J02 does not apply).
-The Purchase module only opens the dialog; it calls no new QC service.
+No job: at most 5 files in one request (J02 does not apply).
+
+Cross-module call (A02): `purchase/tracking/tracking.service.ts` calls primitives of
+`qc/incoming/internal/` for the file checks, the storage, and the attachment rows, as it already
+calls `createArrivalIncoming`. It imports no QC service file.

@@ -1,18 +1,21 @@
 # QC Incoming — arrival with Surat Jalan document — UI
 
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/qc/` (`incoming/`,
-`attachment/`). Entry: `apps/web/src/features/purchase/po/components/po-detail.tsx`. QA report:
+`attachment/`) and `apps/web/src/features/purchase/tracking/`. Entry:
+`apps/web/src/features/purchase/tracking/components/tracking-arrival-dialog.tsx` (rework 2026-11-22). QA report:
 `docs/qa/<YYYY-MM-DD>-<topic>.md`.
 
-This change adds no screen and no route. It changes one dialog and one section of one page.
+This change adds no screen and no route. It changes one dialog (`Tandai Tiba`) and one section of
+one page.
 
 ## Screen flow
 
 ```mermaid
 flowchart LR
-  po["/purchase/po/$slug (Purchase entry)"] -->|"Catat Kedatangan"| create{{"Catat Kedatangan dialog"}}
-  create -->|"Catat Kedatangan (simpan)"| detail["/qc/incoming/$slug"]
+  po["/purchase/tracking/$poSlug (Purchase entry)"] -->|"Tandai Tiba (row)"| create{{"Tandai Tiba dialog"}}
+  create -->|"Tandai Tiba (simpan)"| po
   create -->|"Batal"| po
+  po -->|"link QCI pada baris"| detail["/qc/incoming/$slug"]
   detail -->|"Tambah Lampiran"| upload{{"Tambah Lampiran dialog"}}
   upload -->|"Unggah"| detail
   detail -->|"Hapus (baris lampiran)"| remove{{"Hapus Lampiran dialog"}}
@@ -20,60 +23,61 @@ flowchart LR
   list["/qc/incoming (QC entry)"] -->|"row"| detail
 ```
 
-A user without `qc:incoming:read` stays on the PO detail after the save, as today.
+After the save the user stays on the Tracking detail; the row shows the QC link (receipt flow
+`ui.md`). The link needs `qc:incoming:read`.
 
 ## Screens
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/po/$slug` → `Catat Kedatangan` dialog | Record an arrival with its files | PO read key of the category | create (`qc:incoming:create` and the PO category receive key) | implemented (changed) |
+| `/purchase/tracking/$poSlug` → `Tandai Tiba` dialog | Mark a shipment arrived with its files | `purchase:tracking:read` + PO category read | arrival (`purchase:tracking:write`, `qc:incoming:create`, and the PO category receive key) | planned (changed) |
 | `/qc/incoming/$slug` → section `Lampiran` | Files of the arrival, with type | `qc:incoming:read` | add, delete (`qc:incoming:create`) | implemented (changed) |
 
 ## Elements
 
-### `Catat Kedatangan` dialog
+### `Tandai Tiba` dialog
 
-Floorplan: dialog form (`frontend-design`: create inside a dialog, one primary action). The
-dialog keeps its present fields and order. Two file areas come after `Gudang QC`.
+Floorplan: dialog form (`frontend-design`: one primary action). The dialog is the one of the
+receipt flow ([ui.md](../../purchase/receipt-flow/ui.md#tandai-tiba-dialog)). It keeps its fields,
+their order, and its item summary. Two file areas come after `Tanggal SJ`.
 
 ```wireframe
-Catat Kedatangan @primary
+Tandai Tiba — SJ-OASE-0001 @primary
+Tanggal Tiba | Gudang QC
 Nomor SJ | Tanggal SJ
-Gudang QC
 Surat Jalan (wajib) — area unggah + daftar file
 Packing List (opsional) — area unggah + daftar file
-Jumlah per item pada SJ @table
 Catatan
-Batal @muted | Catat Kedatangan @primary
+Item: nama RM · qty pengiriman · Dapat tiba (hanya baca)
+Batal @muted | Tandai Tiba @primary
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| `Nomor SJ`, `Tanggal SJ`, `Gudang QC`, `Catatan` | unchanged | part of the create request | `qc:incoming:create` | AC1 |
-| Area `Surat Jalan` | chosen files: `original_name`, size; a remove control per file | files of type `SURAT_JALAN` in the create request | `qc:incoming:create` | AC1, AC2, AC3 |
-| Area `Packing List` | chosen files: `original_name`, size; a remove control per file | files of type `PACKING_LIST` in the create request | `qc:incoming:create` | AC5 |
-| Item row | `rm.name`, `Sisa supplier` (`supplier_open_qty`), `Kedatangan aktif` (`active_incoming_qty`), `Dapat dicatat` | – | – | AC7 |
-| `Qty SJ` per item | starts at `Dapat dicatat`; editable; can be empty | `sj_qty` in the create request | `qc:incoming:create` | AC7, AC8, AC9 |
-| `Catat Kedatangan` (primary) | – | `POST /api/app/qc/incoming` (multipart) | `qc:incoming:create` | AC1–AC5, AC15 |
+| `Tanggal Tiba`, `Gudang QC`, `Nomor SJ`, `Tanggal SJ`, `Catatan` | unchanged | part `payload` of the arrival request | arrival keys | AC1 |
+| Area `Surat Jalan` | chosen files: `original_name`, size; a remove control per file | parts `sj_files` of the arrival request | arrival keys | AC1, AC2, AC3 |
+| Area `Packing List` | chosen files: `original_name`, size; a remove control per file | parts `packing_list_files` of the arrival request | arrival keys | AC5 |
+| Item summary | `items[].quantity`, `items[].arrival_room_qty`; no input | – | – | AC7 |
+| `Tandai Tiba` (primary) | – | `POST /api/app/purchase/tracking/:poSlug/shipments/:shipmentSlug/arrival` (multipart) | arrival keys | AC1–AC5, AC15, AC16 |
 | `Batal` | – | close; the chosen files are dropped | – | – |
+
+Arrival keys: `purchase:tracking:write`, `qc:incoming:create`, and the PO category receive key.
 
 Rules of the dialog:
 - The two areas together hold at most 5 files. The sixth file is refused in the area with the
   message of `Forms`.
 - A file over 50 MB or of another type is refused when it is chosen, before the request. A
   file that brings the total over 100 MB is refused the same way.
-- The `idempotency_key` follows FS10 through the present `useQCMutation`
-  (`apps/web/src/features/qc/incoming/qc-mutation.ts`): one key per dialog open, the same key
-  for a retry of the same payload, a new key when the payload changes, and a reset after
-  success. The chosen files are part of the payload. `useQCMutation` tells files apart by name,
-  size, type, and last change only (`qc-mutation.ts:28`), not by content. So the dialog gives
-  each chosen file a random selection id when the user chooses it, and sends that id in the
-  mutation variables beside the file. A file added, removed, or chosen again then always makes
-  a new key, also when its name, size, and dates are equal. The id is not sent to the API.
-- The item row labels become `Sisa supplier`, `Kedatangan aktif`, and `Dapat dicatat`. A help
-  line states: `Sisa PO baru berkurang saat QC Terima Fisik.`
-- A reload after a 409 keeps each typed `Qty SJ` on its item, as today. A new row starts at its
-  `Dapat dicatat`.
+- The primary action without a Surat Jalan file shows the message of `Forms` at the area and sends
+  no request.
+- The `idempotency_key` follows FS10 with the key handling the dialog has today. The chosen files
+  are part of the payload for the key. The dialog gives each chosen file a random selection id
+  (`selectQCFile`, `apps/web/src/features/qc/qc-file-selection.ts`) and counts those ids in the
+  key. A file added, removed, or chosen again then always makes a new key, also when its name,
+  size, and dates are equal. The id is not sent to the API.
+- The two areas reuse the component of this branch
+  (`apps/web/src/features/qc/incoming/components/incoming-create-files.tsx`).
+- A 409 keeps the present `Alert` with `Muat ulang`; the chosen files stay.
 
 ### Section `Lampiran` on `/qc/incoming/$slug`
 
@@ -115,13 +119,13 @@ For owner `ISSUE` and `HANDOVER`, the dialog shows no `Tipe dokumen`; the server
 ## Permission matrix
 
 Every attachment action also needs the Purchase category read key of the PO behind the arrival
-(`attachment.service.ts:72-76`). The create needs the category **receive** key instead
-(`incoming.service.ts:651`, `po-permissions.ts:76-80`). An actor without the key of a row gets
+(`attachment.service.ts:72-76`). The arrival needs `purchase:tracking:write`, `qc:incoming:create`, and the category **receive**
+key (receipt flow D2). An actor without the key of a row gets
 403 on that row. The columns below assume the role holds the category key of the row.
 
 | Action (permission) | Purchase staff | QC staff | QC staff with the create key |
 |---|---|---|---|
-| open `Catat Kedatangan` and save (`qc:incoming:create` + category receive key) | allow | deny | allow, only with the category receive key |
+| open `Tandai Tiba` and save (`purchase:tracking:write` + `qc:incoming:create` + category receive key) | allow | deny | deny (no `purchase:tracking:write`) |
 | read and download files (`qc:incoming:read`) | allow | allow | allow |
 | add a file, before and after the receive (`qc:incoming:create`) | allow | deny | allow |
 | delete a file before the receive (`qc:incoming:create`) | allow | deny | allow |
@@ -135,7 +139,7 @@ No new list screen. The `Lampiran` table shows every active file (at most 30), w
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| `Catat Kedatangan` | present fields, plus the files of the two areas | `QC_SJ_DOCUMENT_REQUIRED` → area `Surat Jalan`; file type or size → the area of that file; 409 version → reload, as today | implemented |
+| `Tandai Tiba` | present fields, plus the files of the two areas | `QC_SJ_DOCUMENT_REQUIRED` → area `Surat Jalan`; file type or size → the area of that file; 422 → fields and 409 → `Alert`, as today | planned |
 | `Tambah Lampiran` (`INCOMING`) | `document_type`, `title`, file | validation → field; other → form error | implemented |
 | `Hapus Lampiran` | `reason` (unchanged) | `QC_SJ_DOCUMENT_REQUIRED`, `QC_ATTACHMENT_LOCKED` → form error | implemented |
 
@@ -144,10 +148,10 @@ UI wording:
 | Situation | Text |
 |---|---|
 | No SJ file at save | `File Surat Jalan wajib diunggah` |
-| More than 5 files | `Maksimal 5 file per simpan. Tambah file lain di halaman kedatangan.` |
+| More than 5 files | `Maksimal 5 file per simpan. Tambah file lain di halaman dokumen QC.` |
 | Wrong type | `Tipe file harus PDF, JPG, PNG, atau WebP` |
 | Too large | `Ukuran file maksimal 50 MB` |
-| Total too large | `Total ukuran file maksimal 100 MB per simpan. Tambah file lain di halaman kedatangan.` |
+| Total too large | `Total ukuran file maksimal 100 MB per simpan. Tambah file lain di halaman dokumen QC.` |
 | Delete the last SJ file | `Minimal satu file Surat Jalan harus ada` |
 | Delete after the receive | `Lampiran tidak dapat dihapus setelah kedatangan diterima` |
 

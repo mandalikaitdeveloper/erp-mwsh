@@ -32,7 +32,7 @@ erDiagram
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
 | `QCAttachment` (`qc_attachments`) | New column `document_type`, not null, default `OTHER` | CHECK: `document_type = 'OTHER'` unless `owner_type = 'INCOMING'` | none new; the count of Surat Jalan files uses `@@index([incoming_id, deleted_at])` (at most 90 rows per arrival) | implemented |
-| `QCIncoming` (`qc_incomings`) | New column `sj_document_required`, not null, default `false`. The create sets `true`. Rows saved before this change keep `false` | Deferred constraint trigger, see Data rules | none new | implemented |
+| `QCIncoming` (`qc_incomings`) | New column `sj_document_required`, not null, default `false`. The arrival command sets `true` through `createArrivalIncoming`. The LEGACY fixture create keeps `false`. Rows saved before this change keep `false` | Deferred constraint trigger, see Data rules | none new | implemented |
 
 ## Enums
 
@@ -72,5 +72,5 @@ No new model. `document_type` depends only on the attachment row (`id`); the tab
   `qc_arrival_sj_document_incoming` and `qc_arrival_sj_document_attachment`.
 - The test reset (`apps/api/src/test/setup.ts`) deletes the QC rows in one transaction, so the
   deferred trigger checks after the arrivals are gone.
-- The create writes the arrival, its items, its attachments, and the audit events in one
-  transaction (BR2).
+- The arrival command writes the arrival, its items, its attachments, the audit events, and the
+  shipment `arrived_on` in one transaction (BR2).
