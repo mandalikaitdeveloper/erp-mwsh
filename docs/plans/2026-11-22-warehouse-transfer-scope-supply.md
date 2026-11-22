@@ -210,9 +210,9 @@ docs track (orchestrator or doc author).
 - Team mode: solo
 - Positions: `SA=solo; ARC=solo; BE=solo; FE=solo; QA=solo`
 - QA report: `docs/qa/2026-11-22-warehouse-transfer.md` (black box transfer AC1–AC55 and supply AC1–AC15; white box transfer BR1–BR35 with BR20 removed, supply BR1–BR8)
-- Contract SHA: `PENDING`
+- Contract SHA: `9c195b666`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING` (the approval commit)
+- Base commit: `42b435542` (the approval commit)
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
   - contract: `flamboyan_whtransfer_contract`, `flamboyan_whtransfer_contract_test`, REDIS_DB dev 6 / test 4 (from the previous plan; create them when missing)
   - be: `flamboyan_whtransfer_be`, `flamboyan_whtransfer_be_test`, REDIS_DB dev 8 / test 5; API port 3000 only for a browser check, and only when no QA server runs on it
@@ -232,3 +232,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-DESIGN+PLAN | r3 | agy:gemini-4-neon-high | `571861706` | same, delta `dbe997b1d..571861706` | APPROVED, 1 low | `docs/reviews/2026-11-22-warehouse-transfer-scope-supply-docplan-r3.md`; S3-F1 (N3) fixed in the approval commit |
 | self-review ARC | – | claude:claude-opus-5-5 | `571861706` | `feature-plan` checklist | PASS | Contract task first (T4); every task has Owner, REQUIRED SKILL, Rules, Verification; ownership per track without overlap; QA rerun T22 covers transfer AC26, AC41–AC55, supply AC1–AC15 and the touched BB rows |
 | approval | start bundle | user | approval commit | User message 2026-11-22 17:15 WIB: "1 jalankan blackbox lalu fix semuanya 1-4 hingga semua bersih", with the standing instruction "kerjakan sampai selesai dan pr tanpa konfirmasi apapun ke saya"; mode 1 | ya | Design answers in Clarifications (Session 2026-11-22, scope and supply) |
+| task | T4 | claude:sonnet | `42b435542` → `9c195b666` | RED then GREEN: `bun test src/warehouse src/rbac` in `packages/shared` (RED: 7 fail, 3 load errors; GREEN: 211 pass); `bun run --cwd packages/shared gate` (1794 pass); `migrate deploy` and `migrate status` on `flamboyan_whtransfer_contract` and `flamboyan_whtransfer_contract_test`; `bunx prisma generate`; `bun run test:migration` (RED: 8 fail, 2 pass on the old rename block; GREEN: 311 pass, 3 skip); `bunx tsc --noEmit` in `apps/api`; `bun run check:conventions` (0 error, 1 warn R007 from before); `NODE_ENV=test bun test --serial src/test/warehouse src/test/rbac` (570 pass); `bun run --cwd apps/api build`; `bun scripts/check-parity.ts` | 0 | Migration `20261122150500_warehouse_supplies_resolution_fk`; rename block of `20261122150100_stock_transfers` edited (N8); web typecheck not run in T4 |
