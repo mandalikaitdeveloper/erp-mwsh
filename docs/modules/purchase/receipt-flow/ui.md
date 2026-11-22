@@ -11,7 +11,7 @@ flowchart LR
   T -->|"Tandai Tiba (row)"| A["Tandai Tiba dialog"]
   A -->|"Simpan"| Q["QC Incoming detail /qc/incoming/$slug"]
   Q -->|"Terima Fisik, Hitung, Keputusan"| Q
-  Q -->|"lot GOOD"| H["Penyerahan RM editor /qc/handover/new"]
+  Q -->|"lot GOOD"| H["Penyerahan RM editor (dialog on /qc/handover)"]
   P["PO detail /purchase/po/$slug"] -->|"Tindak lanjut (row)"| R["Tindak Lanjut REJECT dialog"]
   P -->|"Pelacakan"| T
   T -->|"Ubah progres (row)"| D["Produksi Supplier dialog"]
@@ -28,7 +28,7 @@ Entry per role: Purchasing starts at the Tracking detail (shipments, arrival) an
 | `/purchase/tracking/$poSlug` | Tracking detail: items, supplier production, shipments | `purchase:tracking:read` + PO category read | Tandai Tiba (`purchase:tracking:write` + `purchase:po:<category>:receive` + `qc:incoming:create`) | implemented |
 | `/purchase/po/$slug` | PO detail: quantities, QC coverage, REJECT follow-up | `purchase:po:<category>:read` | Tindak lanjut REJECT (`purchase:po:<category>:order`); "Catat Kedatangan" removed | implemented |
 | `/qc/incoming/$slug` | QC incoming detail | `qc:incoming:read` | existing receive, count, decide; cancel reopens the shipment | implemented |
-| `/qc/handover/new`, `/qc/handover/$slug` | Penyerahan RM editor | `qc:handover:read` | destination picker (`qc:handover:write`) | implemented |
+| `/qc/handover` ("Draft Penyerahan" dialog), `/qc/handover/$slug` | Penyerahan RM editor | `qc:handover:read` | destination picker (`qc:handover:write`) | implemented |
 | `/purchase/po/new`, PO edit | PO wizard | `purchase:po:<category>:write` | no destination field; master price on every line | implemented |
 
 ## Elements
@@ -123,7 +123,7 @@ Alasan*   [                                  ]
 Messages: toast "Tindak lanjut disimpan."; 409 (already followed up, or the PO changed) → `Alert`
 with "Muat ulang". No confirm dialog: the action loses no data and is recorded with a reason.
 
-### Penyerahan RM editor `/qc/handover/new`
+### Penyerahan RM editor ("Draft Penyerahan" dialog on `/qc/handover`)
 
 Floorplan: object page form (existing). Change: a "Gudang Tujuan" combobox at the top, required.
 Options: STANDARD RM warehouses; FG warehouses appear only when every chosen lot is a
