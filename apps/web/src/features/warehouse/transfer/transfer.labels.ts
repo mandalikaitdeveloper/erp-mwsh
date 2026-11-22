@@ -17,7 +17,7 @@ export const transferStatusClasses: Record<StockTransferStatusDTO, string> = {
   DRAFT: "border-border bg-muted text-muted-foreground",
   PACKING_LIST: "border-info/30 bg-info/10 text-info",
   PREPARED: "border-info/30 bg-info/10 text-info",
-  PENDING_SEND_APPROVAL: "border-warning/30 bg-warning/10 text-warning-foreground",
+  PENDING_SEND_APPROVAL: "border-warning/30 bg-warning/10 text-warning",
   READY_TO_SEND: "border-success/30 bg-success/10 text-success",
   IN_TRANSIT: "border-primary/30 bg-primary/10 text-primary",
   COMPLETED: "border-success/30 bg-success/10 text-success",
