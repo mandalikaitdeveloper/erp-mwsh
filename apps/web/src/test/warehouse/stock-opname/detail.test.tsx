@@ -471,4 +471,41 @@ describe("StockOpnameDetail", () => {
         fireEvent.click(screen.getByRole("button", { name: "Batalkan" }));
         expect(screen.getByText("Hitungan yang belum disimpan akan hilang.")).toBeDefined();
     });
+
+    it("keeps focus across multiple keystrokes in a count cell and preserves drafts across rows (QA1)", () => {
+        const typeIntoFocused = (text: string) => {
+            for (const ch of text) {
+                const active = document.activeElement;
+                if (!(active instanceof HTMLInputElement)) {
+                    break;
+                }
+                fireEvent.change(active, { target: { value: `${active.value}${ch}` } });
+            }
+        };
+
+        hookMocks.items = [
+            { ...BLIND_ITEM, id: "11111111-1111-4111-8111-111111111111", code: "FG-001", counted_qty: null },
+            { ...BLIND_ITEM, id: "22222222-2222-4222-8222-222222222222", code: "FG-002", name: "Parfum B", counted_qty: null },
+        ];
+        renderDetail("acc-pj");
+
+        const firstInput = screen.getByLabelText("Hitungan FG-001") as HTMLInputElement;
+        firstInput.focus();
+        expect(document.activeElement).toBe(firstInput);
+
+        typeIntoFocused("12");
+        typeIntoFocused("45");
+
+        const currentFirst = screen.getByLabelText("Hitungan FG-001") as HTMLInputElement;
+        expect(currentFirst.value).toBe("1245");
+        expect(document.activeElement).toBe(firstInput);
+
+        const secondInput = screen.getByLabelText("Hitungan FG-002") as HTMLInputElement;
+        secondInput.focus();
+        typeIntoFocused("78");
+
+        expect(secondInput.value).toBe("78");
+        expect(document.activeElement).toBe(secondInput);
+        expect((screen.getByLabelText("Hitungan FG-001") as HTMLInputElement).value).toBe("1245");
+    });
 });
