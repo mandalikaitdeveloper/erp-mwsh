@@ -38,7 +38,7 @@ describe("validateArrivalFile", () => {
 
   test("refuses the sixth file across both areas", () => {
     const current = { sj: [pdf("1.pdf"), pdf("2.pdf"), pdf("3.pdf")], packing_list: [pdf("4.pdf"), pdf("5.pdf")] };
-    const message = "Maksimal 5 file per simpan. Tambah file lain di halaman kedatangan.";
+    const message = "Maksimal 5 file per simpan. Tambah file lain di halaman dokumen QC.";
     expect(validateArrivalFile(pdf("6.pdf"), current, "sj")).toBe(message);
     expect(validateArrivalFile(pdf("6.pdf"), current, "packing_list")).toBe(message);
   });
@@ -51,7 +51,7 @@ describe("validateArrivalFile", () => {
   test("keeps one place for the Surat Jalan: Packing List holds at most 4 files", () => {
     const current = { sj: [] as File[], packing_list: [pdf("1.pdf"), pdf("2.pdf"), pdf("3.pdf"), pdf("4.pdf")] };
     expect(validateArrivalFile(pdf("5.pdf"), current, "packing_list")).toBe(
-      "Maksimal 5 file per simpan. Tambah file lain di halaman kedatangan.",
+      "Maksimal 5 file per simpan. Tambah file lain di halaman dokumen QC.",
     );
     expect(validateArrivalFile(pdf("5.pdf"), current, "sj")).toBeNull();
   });
@@ -59,7 +59,7 @@ describe("validateArrivalFile", () => {
   test("refuses a file that brings the total over 100 MB, and accepts one that reaches exactly 100 MB", () => {
     const current = { sj: [pdf("1.pdf", 50 * MB)], packing_list: [pdf("2.pdf", 40 * MB)] };
     expect(validateArrivalFile(pdf("3.pdf", 10 * MB + 1), current, "sj")).toBe(
-      "Total ukuran file maksimal 100 MB per simpan. Tambah file lain di halaman kedatangan.",
+      "Total ukuran file maksimal 100 MB per simpan. Tambah file lain di halaman dokumen QC.",
     );
     expect(validateArrivalFile(pdf("3.pdf", 10 * MB), current, "sj")).toBeNull();
   });

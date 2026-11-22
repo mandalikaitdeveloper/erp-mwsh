@@ -31,8 +31,8 @@ const filled = (value: number | null): value is number => value !== null && valu
 const round2 = (value: number): number => Math.round(value * 100) / 100;
 
 export const SJ_FILE_REQUIRED_MESSAGE = "File Surat Jalan wajib diunggah";
-const MAX_FILES_MESSAGE = "Maksimal 5 file per simpan. Tambah file lain di halaman kedatangan.";
-const TOTAL_TOO_LARGE_MESSAGE = "Total ukuran file maksimal 100 MB per simpan. Tambah file lain di halaman kedatangan.";
+const MAX_FILES_MESSAGE = "Maksimal 5 file per simpan. Tambah file lain di halaman dokumen QC.";
+const TOTAL_TOO_LARGE_MESSAGE = "Total ukuran file maksimal 100 MB per simpan. Tambah file lain di halaman dokumen QC.";
 const SUPPORTED_MIME: readonly string[] = QC_ATTACHMENT_MIME_TYPES;
 
 export type ArrivalFileArea = "sj" | "packing_list";

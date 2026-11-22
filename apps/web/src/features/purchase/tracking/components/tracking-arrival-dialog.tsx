@@ -12,9 +12,12 @@ import { Form } from "@/components/ui/form/main";
 import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { usePermissions } from "@/features/auth/use.permissions";
+import { IncomingCreateFiles } from "@/features/qc/incoming/components/incoming-create-files";
+import { SJ_FILE_REQUIRED_MESSAGE } from "@/features/qc/incoming/incoming-forms";
 import { useQCWarehouseOptions } from "@/features/qc/incoming/use.incoming";
+import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import { todayInJakarta } from "@/features/qc/qc-form";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { formatQuantity } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
 import { setNotificationAtom } from "@/shared/store";
@@ -29,6 +32,7 @@ import {
 import { useFormTrackingArrival, useRefreshTracking } from "../use.tracking";
 
 const WAREHOUSE_OPTIONS_ERROR = "Pilihan gudang QC gagal dimuat.";
+const QC_SJ_DOCUMENT_REQUIRED_CODE = "QC_SJ_DOCUMENT_REQUIRED";
 
 export type TrackingArrivalDialogProps = {
     open: boolean;
@@ -65,7 +69,13 @@ export function TrackingArrivalDialog({ open, onOpenChange, poSlug, shipment }: 
     const submit = form.handleSubmit(async (values) => {
         setConflict(null);
         try {
-            const result = await arrive.mutateAsync({ poSlug, shipmentSlug: shipment.slug, body: arrivalFormToRequest(values, shipment.revision) });
+            const result = await arrive.mutateAsync({
+                poSlug,
+                shipmentSlug: shipment.slug,
+                body: arrivalFormToRequest(values, shipment.revision),
+                sj_files: values.sj_files,
+                packing_list_files: values.packing_list_files,
+            });
             notify({ title: "Pelacakan PO", message: `${label} ditandai tiba. Dokumen QC ${result.qc_incoming.code} dibuat.` });
             onOpenChange(false);
         } catch (error) {
@@ -73,10 +83,19 @@ export function TrackingArrivalDialog({ open, onOpenChange, poSlug, shipment }: 
                 form.setError("root", { message: "Pengiriman gagal ditandai tiba. Coba lagi." });
                 return;
             }
-            if (error.status === 409) setConflict(error.message);
+            // The server code belongs to the Surat Jalan area, not to the dialog.
+            if (apiErrorCode(error) === QC_SJ_DOCUMENT_REQUIRED_CODE) form.setError("sj_files", { type: "server", message: SJ_FILE_REQUIRED_MESSAGE });
+            else if (error.status === 409) setConflict(error.message);
             else applyTrackingApiError(error, form.setError, arrivalFieldForApiPath);
         }
     });
+
+    const setFiles = (field: "sj_files" | "packing_list_files") => (files: QCFileSelection[]) => {
+        form.setValue(field, files);
+        form.clearErrors(field);
+        form.clearErrors("root");
+    };
+    const { errors } = form.formState;
 
     // Reload the shipment data, then close: the row shows the new state and the next open reads the new revision.
     const reload = async () => {
@@ -139,6 +158,15 @@ export function TrackingArrivalDialog({ open, onOpenChange, poSlug, shipment }: 
                         )}
                         <InputForm control={form.control} name="sj_number" label="Nomor SJ" required maxLength={100} error={form.formState.errors.sj_number} />
                         <DatePickerForm control={form.control} name="sj_date" label="Tanggal SJ" required error={form.formState.errors.sj_date} />
+                        <IncomingCreateFiles
+                            sjFiles={form.watch("sj_files")}
+                            packingFiles={form.watch("packing_list_files")}
+                            onSjChange={setFiles("sj_files")}
+                            onPackingChange={setFiles("packing_list_files")}
+                            sjError={errors.sj_files?.message}
+                            packingError={errors.packing_list_files?.message}
+                            disabled={locked}
+                        />
                         <TextareaForm control={form.control} name="notes" label="Catatan" maxLength={2000} error={form.formState.errors.notes} />
                     </fieldset>
 
