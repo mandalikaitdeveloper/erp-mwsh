@@ -114,10 +114,11 @@ Notes (only decisions a skill template cannot show):
   "not found" 400 of A17. `resolveWarehouseScope` delegates to `warehouseScopeOf` of `@erp/shared`
   (A02). The controller passes the user to `list`, `detail`, `printData`, `warehouseOptions`, and
   `itemOptions`.
-- N3 (T7, T9, lock order). A relation save locks three sets of Warehouses `FOR UPDATE` in sorted
-  id order before any check: the edited Warehouse, the Warehouses of the request, and the
-  Warehouses of the current rows of that side. For a request with a relation field, this replaces
-  the single row lock of `update`. The transfer route check of create, edit, and submit runs after
+- N3 (T7, T9, lock order). An update locks up to four sets of Warehouses `FOR UPDATE` in sorted
+  id order before any check: the edited Warehouse, the Warehouses of the request, the Warehouses of
+  the current rows of each side in the request, and, when the request removes a type, every partner
+  of the remaining rows of both sides (`docs/modules/warehouse/supply/flow.md`). For a request with
+  a relation field, a role change, or a removed type, this replaces the single row lock of `update`. The transfer route check of create, edit, and submit runs after
   `lockWarehouses` (`FOR SHARE`, sorted). Submit gains the Warehouse lock and the BR3 check it does
   not have today. Race test: hold the `FOR UPDATE` of a relation save, start the create with
   `.then()` before the wait, then commit the removal; the create gets 400 (L036, L042, L153).
@@ -195,7 +196,7 @@ docs track (orchestrator or doc author).
 
 ## Execution Context
 
-- Execution mode: `PENDING` (the start bundle records it after the DESIGN+PLAN review is `APPROVED`)
+- Execution mode: `1` (Full execution), recorded at the start bundle after DESIGN+PLAN review r3 `APPROVED`
 - Transport: `cli` (Claude Agent tool for the `claude:sonnet` workers; `codex exec` for the `fe` worker, as the previous plan's last rounds)
 - Orchestrator: `claude:claude-opus-5-5` (this session)
 - Doc author: `claude:claude-opus-5-5`
@@ -224,3 +225,10 @@ Format and writer: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| launch | doc author | claude:claude-opus-5-5 (agent) | `0901b6aa0` → `b3862c5ff` | Design delta and plan from the user answers of 2026-11-22 (AskUserQuestion rounds 1–2, outlet clarification, black box Q5–Q9) | 0 | `check-workflow` 0 error; `lessons check` ok |
+| self-review SA | – | claude:claude-opus-5-5 (agent) | `b3862c5ff` | `feature-discovery` Definition of Ready; `feature-design` step 6 part A | PASS | Every user answer recorded in Clarifications; own decisions as ASSUMPTION rows (transfer A16–A23, supply A1–A6) |
+| review-DESIGN+PLAN | r1 | agy:gemini-4-neon-high | `b3862c5ff` | `agy --mode plan --sandbox --model gemini-4-neon-high --print <spec>` | REVISE, 4 medium 5 low | `docs/reviews/2026-11-22-warehouse-transfer-scope-supply-docplan-r1.md`; all accepted, fixed in `dbe997b1d` |
+| review-DESIGN+PLAN | r2 | agy:gemini-4-neon-high | `dbe997b1d` | same, delta `b3862c5ff..dbe997b1d` | REVISE, 2 medium 2 low | `docs/reviews/2026-11-22-warehouse-transfer-scope-supply-docplan-r2.md`; all accepted, fixed in `571861706` |
+| review-DESIGN+PLAN | r3 | agy:gemini-4-neon-high | `571861706` | same, delta `dbe997b1d..571861706` | APPROVED, 1 low | `docs/reviews/2026-11-22-warehouse-transfer-scope-supply-docplan-r3.md`; S3-F1 (N3) fixed in the approval commit |
+| self-review ARC | – | claude:claude-opus-5-5 | `571861706` | `feature-plan` checklist | PASS | Contract task first (T4); every task has Owner, REQUIRED SKILL, Rules, Verification; ownership per track without overlap; QA rerun T22 covers transfer AC26, AC41–AC55, supply AC1–AC15 and the touched BB rows |
+| approval | start bundle | user | approval commit | User message 2026-11-22 17:15 WIB: "1 jalankan blackbox lalu fix semuanya 1-4 hingga semua bersih", with the standing instruction "kerjakan sampai selesai dan pr tanpa konfirmasi apapun ke saya"; mode 1 | ya | Design answers in Clarifications (Session 2026-11-22, scope and supply) |
