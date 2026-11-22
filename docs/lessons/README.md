@@ -256,4 +256,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L226 | 2026-11-22 | process | For a write that posts stock, money, or a document, design the S11 stored key, not a status guard. | idempotency, S11, status-guard, design, stock, post, review | active |
 | L227 | 2026-11-22 | process | Remove a shared schema that both tracks consume only after both tracks merge, never inside a track. | contract, remove, shared-schema, track, pause, flow-6.2, plan | active |
 | L228 | 2026-11-22 | process | Put the turbo typecheck of @erp/api and @erp/web in every contract lock Verification. | contract-lock, typecheck, turbo, template, plan, flow-6.2 | active |
-| L229 | 2026-11-22 | backend | Match an imported CSV row by a unique, non-null column; add the record id when the business code can be null. | csv, import, identity, barcode, nullable, match, template, preview | active |
+| L229 | 2026-11-22 | backend | Match an imported CSV row by a unique, non-null column; add the record id when the code can be null. | csv, import, identity, barcode, nullable, match, template, preview | active |
