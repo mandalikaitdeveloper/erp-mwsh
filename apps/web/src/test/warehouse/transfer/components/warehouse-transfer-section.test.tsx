@@ -19,7 +19,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 import { WarehouseTransferSection } from "@/features/warehouse/transfer/components/warehouse-transfer-section";
 
 const warehouse: ResponseWarehouseDTO = {
-    slug: "warehouse-a", name: "Gudang A", type: ["RAW_MATERIAL"], stock_role: "STANDARD", address: null,
+    slug: "warehouse-a", name: "Gudang A", type: ["RAW_MATERIAL"], stock_role: "STANDARD", opname_tolerance_pct: 0, address: null,
     latitude: null, longitude: null, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null,
 };
 

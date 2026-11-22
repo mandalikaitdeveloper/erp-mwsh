@@ -13,7 +13,7 @@ vi.mock("@/features/auth/use.permissions", () => ({
 }));
 
 const warehouse: ResponseWarehouseDTO = {
-    slug: "warehouse-a", name: "Gudang A", type: ["FINISH_GOODS"], stock_role: "STANDARD", address: null,
+    slug: "warehouse-a", name: "Gudang A", type: ["FINISH_GOODS"], stock_role: "STANDARD", opname_tolerance_pct: 0, address: null,
     latitude: null, longitude: null, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null,
     supplied_from: [{ slug: "warehouse-b", name: "Gudang B", type: ["FINISH_GOODS"] }],
     supplies_to: [],
