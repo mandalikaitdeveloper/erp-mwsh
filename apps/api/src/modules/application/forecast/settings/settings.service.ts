@@ -168,11 +168,20 @@ export async function updateForecastHorizon(
     actorEmail: string,
 ): Promise<ResponseForecastSettingDTO> {
     const values = { fg_horizon_months: data.fg_horizon_months, updated_by: actorEmail };
-    return settingResponse(await prisma.forecastSetting.upsert({
-        where: { id: 1 },
-        create: { id: 1, ...values },
-        update: values,
-    }));
+    // Two first writes race on the single row: the loser hits P2002; the second attempt updates it.
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return settingResponse(
+                await prisma.forecastSetting.upsert({
+                    where: { id: 1 },
+                    create: { id: 1, ...values },
+                    update: values,
+                }),
+            );
+        } catch (error) {
+            if (attempt >= 2 || !isPrismaUniqueError(error)) throw error;
+        }
+    }
 }
 
 export async function updateGlobalSettings(
