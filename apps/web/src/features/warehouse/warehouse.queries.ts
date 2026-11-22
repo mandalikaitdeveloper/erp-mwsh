@@ -23,4 +23,9 @@ export const warehouseQueries = {
                 warehouseService.list({ type: "FINISH_GOODS", take: 100, sortBy: "name", sortOrder: "asc" }),
             staleTime: 5 * 60 * 1000,
         }),
+    supplyOptions: () =>
+        queryOptions({
+            queryKey: ["warehouses", "supply-options"],
+            queryFn: () => warehouseService.list({ stock_role: "STANDARD", take: 500 }),
+        }),
 };

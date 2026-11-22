@@ -44,6 +44,12 @@ export function useWarehouse(params?: QueryWarehouseDTO, slug?: string) {
     };
 }
 
+export function useWarehouseSupplyOptions(enabled: boolean) {
+    const options = warehouseQueries.supplyOptions();
+    const query = useQuery({ queryKey: options.queryKey, queryFn: enabled ? options.queryFn : skipToken });
+    return { ...query, isLoading: enabled && query.isPending };
+}
+
 export function useWarehouseForm() {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
@@ -67,13 +73,18 @@ export function useWarehouseForm() {
     const update = useMutation<
         ResponseWarehouseDTO,
         ApiClientError,
-        { slug: string; body: UpdateWarehouseDTO }
+        { slug: string; body: UpdateWarehouseDTO; successMessage?: string }
     >({
         mutationKey: ["warehouses", "update"],
         mutationFn: ({ slug, body }) => warehouseService.update(slug, body),
         onSuccess: async (_data, variables) => {
-            setNotif({ title: "Ubah Gudang", message: "Gudang berhasil diperbarui" });
+            setNotif({ title: variables.successMessage ? "Jaringan Pasokan Gudang" : "Ubah Gudang", message: variables.successMessage ?? "Gudang berhasil diperbarui" });
             await invalidate(variables.slug);
+        },
+        onError: async (error, variables) => {
+            if (error.status === 404) {
+                await qc.invalidateQueries({ queryKey: warehouseQueries.detail(variables.slug).queryKey, type: "all" });
+            }
         },
     });
 
