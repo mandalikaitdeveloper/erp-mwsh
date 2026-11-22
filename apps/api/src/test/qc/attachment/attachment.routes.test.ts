@@ -7,9 +7,8 @@ import { DOCUMENT_FILE_MAX_BYTES } from "../../../lib/document-file.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { TEST_STAFF_ID } from "../../setup.js";
-import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
-import { cleanupQcIncoming, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, seedQcContext, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
+import { cleanupQcIncoming, createArrivalWithFile, jakartaDate, LOCAL_PURCHASE_KEYS, seedQcContext, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
 import { seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
 
 // Q12: every attachment route has a validator and a permission; the owner permission is checked in the service.
@@ -34,7 +33,7 @@ beforeAll(async () => {
 let lot: CountedLot;
 beforeEach(async () => {
     await cleanupQcIncoming();
-    lot = await seedCountedLot({ qty: 10 });
+    lot = await seedCountedLot({ qty: 10, viaArrival: true });
 });
 afterEach(cleanupQcIncoming);
 
@@ -53,7 +52,7 @@ type ErrorBody = { code: string };
 /** An arrival that still waits for the receive (the only status that lets a file go, BR7), with the Surat Jalan file of its create. */
 const seedAwaiting = async () => {
     const ctx = await seedQcContext({ ordered: [100] });
-    const { incoming } = await incomingService.create(createInput(ctx), SYSTEM_ACTOR);
+    const { incoming } = await createArrivalWithFile(ctx);
     return { slug: incoming.slug, initialSj: incoming.attachments![0]!.slug };
 };
 const versionOf = async (slug: string) => (await prisma.qCIncoming.findUniqueOrThrow({ where: { slug } })).version;

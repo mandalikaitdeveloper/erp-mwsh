@@ -1,12 +1,31 @@
 # Security Review — arrival with Surat Jalan document (BE track)
 
-Scope: apps/api (modules/application/qc/incoming, modules/application/qc/attachment, modules/application/qc/internal, test/qc, test/setup.ts)
+Scope: apps/api (modules/application/purchase/tracking, modules/application/qc/incoming, modules/application/qc/attachment, modules/application/qc/internal, test/purchase/tracking, test/qc, test/setup.ts)
 Skill: backend-security-review
-Findings: no must-fix (high) finding. Four should-fix findings (SF1–SF4, medium or low) and two notes (N1–N2). Details below.
-Remediation: SF1, SF2, SF3 (part a) fixed in `5a60fb633` (`fix(qc): SF1 SF2 SF3 create checks before file work`). SF4 fixed in
+Findings: no must-fix (high) finding. Original review: four should-fix findings (SF1–SF4) and two notes (N1–N2), all closed below. Rework review of `git diff 226114141..HEAD` (T26, T27): three should-fix findings (RW-SF1 to RW-SF3, low or medium) and three notes (RW-N1 to RW-N3), all dispositioned on 2026-11-22: RW-SF1 and RW-N2 fixed, RW-SF2 and RW-SF3 accepted as low risks, RW-N1 and RW-N3 no action. No open high or medium finding. Details in "Rework 2026-11-22".
+Remediation: Original review: SF1, SF2, SF3 (part a) fixed in `5a60fb633` (`fix(qc): SF1 SF2 SF3 create checks before file work`). SF4 fixed in
 `bdb33423e` (`test(api): SF4 reset QC rows in one transaction`). `e3488c43f` fixes the SF1 route test so it clears the storage spy
 that another test file installs. SF3 parts (b) and (c) are rejected or accepted as a low risk (see SF3). N1 and N2: no action.
-Re-review: O7 baseline on the merged branch (2026-11-21, after the records commit `36a5c90c2`): `bun run check:security -- --base ee56c6dbd98c3d25e00cd5b3ff54f5cfe17a93c7 --head HEAD` → `security-quality: PASS (80 changed files, 2 security scope(s))`. After the CODE branch r1 fix `de4511f09` (upload replay before the cancelled guard; `src/test/qc/attachment/` 30 pass) the same command on `a6dee621c` → `security-quality: PASS (82 changed files, 2 security scope(s))`; on the finish commit: `security-quality: PASS (84 changed files, 2 security scope(s))` (two more record files, no source change). Earlier re-review lines follow.
+Rework (dispositions of 2026-11-22, orchestrator decision):
+RW-SF1 ACCEPTED and fixed in `3b2d181c4` (`fix(api): RW-SF1 cap the arrival payload part`): `tracking.controller.ts` refuses a `payload` text part over 16 KiB (`ARRIVAL_PAYLOAD_MAX_CHARS`) with 422 and path `["payload"]` before `JSON.parse`.
+RW-N2 ACCEPTED and fixed in the same commit: the present answer was 500, so the controller maps a `parseBody` failure to 400 (the parse failure only).
+RW-SF2 ACCEPTED AS A LOW RISK, no code change: same exposure and decision as SF3 of the first review (README → Clarifications, accepted risk of 2026-11-20). An authenticated insider with three of the four keys can make the server buffer one body of 101 MiB.
+RW-SF3 ACCEPTED AS A LOW RISK, no code change: data stays correct (AB1, T08); a Redis lock would add a dependency to the command for a cost-only case.
+RW-N1: no backend action; the branch review checks the web mapping. RW-N3: no action.
+Re-review: Rework fix launch, 2026-11-22, after `3b2d181c4`, all green, run in this order:
+`bun run --cwd apps/api test src/test/purchase/tracking/tracking.arrival.test.ts` RED first (2 fail: the 1 MiB `payload` part answered 422 with path `[]` from the strict schema, not `["payload"]`; the no-boundary request answered 500), then GREEN (36 pass, 0 fail) after the fix;
+`bun run --cwd apps/api typecheck:heap` (exit 0, 0 errors);
+`bun run --cwd apps/api check:conventions` (0 error, 1 warn R007 in `forecast/settings/settings.service.ts`, not in this change);
+`bun run --cwd apps/api test src/test/purchase/tracking` (199 pass, 0 fail);
+`bun run --cwd apps/api test src/test/qc` (206 pass, 0 fail).
+`bun run check:security` and the full gates run in the verify step of the branch, not in this launch.
+Re-review: Rework checkpoint on HEAD after T27 (`57d327022`), 2026-11-22, all green, run in this order:
+`bun run --cwd apps/api typecheck:heap` (exit 0, 0 errors);
+`NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` (check:conventions 0 error, 1 warn R007 in `forecast/settings/settings.service.ts`, not in this change; check:arch 33 pass, 0 fail; tsc exit 0);
+`bun run --cwd apps/api test src/test/purchase/tracking` (197 pass, 0 fail);
+`bun run --cwd apps/api test src/test/qc` (206 pass, 0 fail).
+`bun run check:security` and the full gates run in the verify step of the branch, not in this launch.
+Earlier re-review: O7 baseline on the merged branch (2026-11-21, after the records commit `36a5c90c2`): `bun run check:security -- --base ee56c6dbd98c3d25e00cd5b3ff54f5cfe17a93c7 --head HEAD` → `security-quality: PASS (80 changed files, 2 security scope(s))`. After the CODE branch r1 fix `de4511f09` (upload replay before the cancelled guard; `src/test/qc/attachment/` 30 pass) the same command on `a6dee621c` → `security-quality: PASS (82 changed files, 2 security scope(s))`; on the finish commit: `security-quality: PASS (84 changed files, 2 security scope(s))` (two more record files, no source change). Earlier re-review lines follow.
 Earlier re-review: after CODE r1 F1 (401 tests for download and delete, commit `142665404`): `bun run --cwd apps/api test src/test/qc/attachment/` (27 pass, 0 fail);
 `bun run --cwd apps/api typecheck:heap` (exit 0); `bun run --cwd apps/api check:conventions` did not finish in the worker (the system stopped it for low memory); the orchestrator reran it on `5f0f801f4`: 0 error, 1 warn (R007 in `forecast/settings/settings.service.ts`, outside this change).
 Earlier re-review: on HEAD `e3488c43f`, all green, run in this order:
@@ -19,6 +38,118 @@ Earlier re-review: on HEAD `e3488c43f`, all green, run in this order:
 `bun run check:parity` (0 error, 0 warn).
 `bun run check:security` and the full API gate run in the verify step of the branch, not in this launch.
 Status: PASS
+
+## Rework 2026-11-22 (T26, T27)
+
+Diff reviewed: `git diff 226114141..HEAD` (T26 arrival command takes the files, T27 arrival route takes multipart; test files
+and fixtures). Routes reviewed: 9 tracking routes (`tracking.route.ts`); the changed one is
+`POST /purchase/tracking/:poSlug/shipments/:shipmentSlug/arrival` (multipart); the 8 siblings were re-read and keep
+`requirePerm(trackingRead)` first (the `route registration structure (BSEC001)` test passes). `POST /qc/incoming` is closed
+with 409 since the receipt flow and is not part of this diff.
+
+### Should fix
+
+#### RW-SF1 — The `payload` text part has no size cap before `JSON.parse` (S22, H03)
+
+Where: `tracking.controller.ts` `parseArrivalParts`: `JSON.parse(payloadText)` runs on the whole text part.
+Risk: the route key passes for any tracking writer, and `bodyLimit` allows 101 MiB. A caller can send a `payload` part of about
+100 MiB of text. The server buffers it in `parseBody`, then `JSON.parse` builds a large object graph before the shared schema
+refuses it. The valid payload has 7 short fields (under 1 KB), so the headroom is about 100,000 times.
+Proposed fix: before `JSON.parse`, refuse a `payload` text longer than 16 KiB with 422 and a path of `["payload"]`. Put the cap
+as a named constant next to the other part constants in the controller. Add a route test: a 1 MiB `payload` part answers 422
+and the service is not called (no storage call, no arrival).
+
+#### RW-SF2 — A caller who lacks the PO category receive key still makes the server buffer the whole body (S01, S22)
+
+Where: `tracking.controller.ts` `arriveShipmentHandler` calls `parseArrivalParts` (`parseBody`) first. The category check is in
+`tracking.service.ts` `runArriveShipment`, after the parse.
+Risk: an actor with the two tracking keys and `qc:incoming:create` but without the category receive key sends a 100 MiB body
+and gets 403 only after the body sits in memory. The SF1 test proves no file is read, hashed, or stored; it does not prove
+that the body was not buffered. The same exposure as SF3 of the original review; the attacker is an authenticated insider.
+Proposed fix, smallest first: (a) accept and record it as low, as SF3 did; (b) before `parseBody`, call a small service function
+(`assertArrivalAllowed(poSlug, actor)`) that runs `assertWriteAccess`, the PO lookup, and `assertArrivalAccess`; the command
+repeats the check, so the cost is one indexed PO read. Decide with the owner. The route test "403 with a large valid body makes
+no storage call (SF1)" stays.
+
+#### RW-SF3 — Parallel identical requests each store the full files before one wins (S11, S22)
+
+Where: `tracking.service.ts` `runArriveShipment`: the replay lookup is not locked, so N identical requests all pass it, all call
+`storeArrivalFiles`, and N-1 of them delete their objects after the transaction finds the replay.
+Risk: a client that sends 10 identical 100 MiB requests at once makes about 1 GiB of storage writes and deletes for one effect.
+The data stays correct (one arrival, AB1 and T08 tests pass); the cost is storage traffic and memory.
+Proposed fix: accept as low, as api.md already says for the stale case (README → Clarifications); or take a short Redis `SET NX`
+lock on actor + `idempotency_key` around the store and the transaction, released in `finally` (J-rules), and answer the loser
+with the replay lookup after the lock frees. Decide with the owner; the second option adds a Redis dependency to the command.
+
+### Dispositions (2026-11-22)
+
+- RW-SF1: ACCEPTED, fixed in `3b2d181c4`. Tests: "422 on a payload part over 16 KiB, before JSON.parse, and the service is not called (RW-SF1)" (no `JSON.parse` of the large text, no service call, no storage call, no arrival).
+- RW-SF2: ACCEPTED AS A LOW RISK, no code change (as SF3 of the first review).
+- RW-SF3: ACCEPTED AS A LOW RISK, no code change (data stays correct; a Redis lock adds a dependency for a cost-only case).
+- RW-N2: ACCEPTED, fixed in `3b2d181c4` (present answer was 500, now 400). Test: "a multipart request without a boundary answers 4xx, not 500, and stores nothing (RW-N2)".
+- RW-N1: no backend action (the branch review checks the web mapping). RW-N3: no action.
+
+### Notes (no action required for the gate)
+
+- RW-N1 — The 422 of an invalid `payload` field keeps the field paths as the JSON route answered (`["idempotency_key"]`, no
+  `payload` prefix), as api.md says ("as today"). The withdrawn `POST /qc/incoming` controller prefixed them with `payload`.
+  The code review must check that the FE track (T30, T31) maps the unprefixed paths onto the form fields.
+- RW-N2 — A multipart request with a broken boundary makes `parseBody` throw. The route test set does not cover it. The
+  `errorHandler` answer for that case is not verified in this review ([Guessing]: Hono raises an `HTTPException` 400).
+  Proposed fix: one route test with a `multipart/form-data` header, no boundary, and a short body; expect a 4xx and nothing stored.
+- RW-N3 — A process crash between `putObject` and the commit leaves an orphan object. Accepted in api.md; the warning log names
+  the key only when a delete fails.
+
+### Coverage (owasp.md), rework
+
+Idempotency: found, passes. The hash covers the payload and the SHA-256, name, size, and type of each file; the replay answers
+before the stale and arrived guards and stores nothing; another payload or file is 409; parallel identical requests make one
+arrival (RW-SF3 is a cost note). Tests: `tracking.arrival.test.ts`, `tracking.arrival-files.test.ts`.
+Race conditions: found, passes. The transaction locks the PO and the shipment and checks the replay, `arrived_on`, and
+`revision` again (AB1, AB2). The unlocked read before the store is only a cost guard.
+N+1: not found. The attachments are one `createManyAndReturn`; the audit events are one `writeAuditEvents` call; the file reads
+and puts run in parallel with a maximum of 5.
+
+Rows that this change touches:
+- Broken access control / BOLA (API1): not found. `requirePerm(trackingRead)` and `requirePerm(trackingWrite)` come first; the
+  service checks `qc:incoming:create` and the PO category receive and read keys; the PO lookup is scoped by `readableCategories`
+  (404 for another category). 401 test, and 403 tests per missing key (tracking write, category receive, `qc:incoming:create`,
+  category read, every key).
+- Broken authentication (API2), cryptographic failures (A04), identification failures (A07): n/a. No token or session code.
+- Broken object property level authorization (API3): not found. The strict payload schema and the unknown-part check (422)
+  refuse extra fields; the server sets title, actor, `sj_document_required`, and keys.
+- Unrestricted resource consumption (API4): found: RW-SF1, RW-SF2, RW-SF3. `bodyLimit` (100 MiB + 1 MiB) runs before the parse
+  (413 `DOCUMENT_FILE_TOO_LARGE`, test); counts and sizes are checked before any byte is read; the 60 s Hono timeout stays.
+- Broken function level authorization (API5): not found. No new route.
+- Unrestricted access to sensitive business flows (API6): not found. A Surat Jalan file is required (400
+  `QC_SJ_DOCUMENT_REQUIRED`); one arrival per shipment (409).
+- SSRF (API7), unsafe consumption of APIs (API10), vulnerable components (A03): n/a. No outbound URL, no dependency change.
+- Security misconfiguration (API8, A02): not found. No env, CORS, or header change.
+- Improper inventory management (API9): not found. The route inventory test lists the same nine routes.
+- Injection (A05): not found. No raw SQL. The activity log text holds only server-owned values (slugs, the incoming code); the
+  `sj_number` is not in it (L139 holds).
+- Insecure design (A06): not found. BR1, BR2, BR9 hold in the command and by the deferred trigger.
+- Software and data integrity failures (A08): not found. The file type is decided by its bytes (`assertDocumentFile`); keys are
+  random UUIDs, not file names.
+- Logging and alerting failures (A09): not found. One activity log row per first arrival, none on a replay (route test); one
+  `ATTACHMENT_ADDED` audit event per file.
+- Mishandling of exceptional conditions (A10): not found. Every failure after the store deletes the objects, also a replay found
+  inside the transaction; a failed delete logs a warning with the key and keeps the first error (test in
+  `tracking.arrival-files.test.ts`).
+
+### Abuse-case walk, rework
+
+| Endpoint | 1 tamper | 2 repeat | 3 low-priv | 4 other scope | 5 amount | 6 posted | 7 file |
+|---|---|---|---|---|---|---|---|
+| POST /purchase/tracking/:poSlug/shipments/:shipmentSlug/arrival | ok: strict payload, unknown part 422, server owns title, actor, flag | ok: S11 replay 200, one log, one arrival (RW-SF3 cost note) | ok: 403 per key, no storage call (SF1 test) | ok: PO scoped by category, 404 | ok: count, 50 MB, 100 MB, body limit 413 | ok: arrived shipment 409, stale revision 409 | ok: magic bytes, named part and index (RW-SF1 covers the text part) |
+
+### Checked, no issue, rework
+
+- Authorization: 1 changed route gated (`requirePerm` first); BSEC001 structure test updated for the multipart limit and still
+  checks the order read key, write key, limit, validation.
+- Test hygiene: no `.skip`, no weakened assertion. The 8 JSON route tests moved to multipart with the same assertions; the
+  BSEC001 structure test now expects `limitArrivalBody()` before `validate("param"` and no `validate("json"` on the arrival.
+- Controller stays thin: parsing only; the service owns every check.
 
 Diff reviewed: `git diff 9fb78626f..HEAD` (tasks T7, T24, T8, T9). Routes reviewed: 6 of the QC attachment and
 incoming route files that the diff touches: `POST /qc/incoming` (changed), `POST /qc/attachment/:owner_type/:owner_slug`

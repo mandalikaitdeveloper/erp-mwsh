@@ -5,7 +5,7 @@ import * as s3Lib from "../../../lib/s3.js";
 import * as attachmentService from "../../../modules/application/qc/attachment/attachment.service.js";
 import * as handoverService from "../../../modules/application/qc/handover/handover.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import { cleanupQcIncoming, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, seedQcContext, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
+import { cleanupQcIncoming, createArrivalWithFile, jakartaDate, LOCAL_PURCHASE_KEYS, seedQcContext, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
 import { seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
 
 const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
@@ -36,7 +36,7 @@ const incomingVersion = async (lot: CountedLot) =>
 
 /** The create stores its Surat Jalan file through S3; the S3 call counts of a test start after the seed. */
 const seedLot = async (input: Parameters<typeof seedCountedLot>[0]) => {
-    const lot = await seedCountedLot(input);
+    const lot = await seedCountedLot({ ...input, viaArrival: true });
     putSpy.mockClear();
     deleteSpy.mockClear();
     return lot;
@@ -44,7 +44,7 @@ const seedLot = async (input: Parameters<typeof seedCountedLot>[0]) => {
 /** An arrival that still waits for the receive (status AWAITING_RECEIPT) with the one Surat Jalan file of its create. */
 const seedAwaiting = async () => {
     const ctx = await seedQcContext({ ordered: [100] });
-    const { incoming } = await incomingService.create(createInput(ctx), SYSTEM_ACTOR);
+    const { incoming } = await createArrivalWithFile(ctx);
     putSpy.mockClear();
     deleteSpy.mockClear();
     return { ctx, slug: incoming.slug, version: incoming.version, initialSj: incoming.attachments![0]!.slug };
