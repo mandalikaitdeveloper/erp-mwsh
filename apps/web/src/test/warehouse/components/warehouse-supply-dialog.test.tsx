@@ -21,7 +21,7 @@ const current: ResponseWarehouseDTO = {
     slug: "warehouse-a", name: "Gudang A", type: ["FINISH_GOODS"], stock_role: "STANDARD", address: null,
     latitude: null, longitude: null, updated_by: null, created_at: new Date(), updated_at: new Date(), deleted_at: null,
 };
-const supplyOptions = vi.hoisted(() => ({ result: { data: undefined as WarehouseListResult | undefined, isPending: false, isError: false, refetch: vi.fn() } }));
+const supplyOptions = vi.hoisted(() => ({ result: { data: undefined as WarehouseListResult | undefined, isPending: false, isError: false, refetch: () => {} } }));
 const option = (slug: string, stockRole: "STANDARD" | "QC_INCOMING", type: ResponseWarehouseDTO["type"], deletedAt: Date | null = null): ResponseWarehouseDTO => ({
     ...current, slug, name: `Gudang ${slug}`, stock_role: stockRole, type, deleted_at: deletedAt,
 });
