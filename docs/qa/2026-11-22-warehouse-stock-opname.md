@@ -3,7 +3,7 @@
 Date: 2026-11-23 · Branch: `feature/stock-opname-gudang` · Plan: [2026-11-22-stock-opname-gudang](../plans/2026-11-22-stock-opname-gudang.md)
 Modules: [warehouse/stock-opname](../modules/warehouse/stock-opname/README.md), [purchase/receipt-flow](../modules/purchase/receipt-flow/README.md) (BR17)
 Head commit: `5e7307d90` (code; later commits add only the QA report, review records, and ledger rows) · Team mode: solo · QA holder: Mikael Aditya N (orchestrator session `claude:opus` as QA)
-Result: PENDING (user black box sign-off; solo only). Every BB and WB row is PASS. · Sign-off: pending
+Result: PASS · Sign-off: QA Mikael Aditya N (orchestrator as QA), black box signed by the user, 2026-11-23
 
 ## Environment
 
@@ -195,9 +195,9 @@ Automated verify on the head `5e7307d90` (orchestrator, this session):
 ## Sign-off
 
 - [x] Every BB and WB row is PASS.
-- [ ] The user signs the black box part (solo mode).
+- [x] The user signs the black box part (solo mode): "ya", 2026-11-23.
 - [x] Every AC (AC1–AC40), every abuse case (AB1–AB9), and receipt-flow AC22–AC24 has a BB row; every BR (BR1–BR27, receipt-flow BR17) has a WB row with a test.
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: Mikael Aditya N (orchestrator as QA), 2026-11-23. Black box sign-off (solo mode): pending — user
+QA sign-off: Mikael Aditya N (orchestrator as QA), 2026-11-23. Black box sign-off (solo mode): Mikael Aditya N (user), 2026-11-23

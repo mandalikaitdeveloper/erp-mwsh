@@ -283,3 +283,4 @@ Rollout note: before the deploy, run a read-only count of `raw_materials.barcode
 | verify | final | claude:opus (orchestrator) | `5e7307d90` | backend-verify 11/11 (API 7423, shared 1848); web gate (3627), test:ui (2591), build, verify-greps 0 hits; parity strict | 0 | `security-quality: PASS (211 changed files, 2 security scope(s))`; migration test 337 on `06480f1f6` reused (no migration change since) |
 | review-QA final | r2 | codex:gpt-6-luna high | `de47e9a0f` | QA report, ledger, review records, live evidence | APPROVED; F1, F2 low (sentence length) fixed | [qa-final-r2](../reviews/2026-11-23-stock-opname-qa-final-r2.md) |
 | review-QA final | r3 (fix-only) | codex:gpt-6-luna high | PRD finish commit | r2 lows, PRD row `implemented` | APPROVED; F3 low (wording) fixed | [qa-final-r3](../reviews/2026-11-23-stock-opname-qa-final-r3.md) |
+| qa | sign-off | user (solo black box) | `33ee34fe1` | end stop: "Black box OK?" → "ya" | PASS | QA report `Result: PASS` |
