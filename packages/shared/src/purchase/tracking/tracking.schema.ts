@@ -173,36 +173,26 @@ const ShipmentItemsSchema = z
     });
   });
 
-const addArrivalBeforeShippingIssue = (
-  shippedOn: string | null | undefined,
-  arrivedOn: string | null | undefined,
-  ctx: z.RefinementCtx,
-): void => {
-  if (shippedOn && arrivedOn && arrivedOn < shippedOn) {
-    ctx.addIssue({ code: "custom", path: ["arrived_on"], message: "Tanggal tiba tidak boleh sebelum tanggal konfirmasi pengiriman" });
-  }
-};
-
 // POST /:poSlug/shipments. A shipped_on date marks the shipment as shipped.
-// The base schema has no refinement (see the production base schema).
+// There is no arrived_on: only the arrival command (Tandai Tiba) sets it, and the strict object refuses it.
+// The request schema equals the base schema; both names stay because the web form extends the base.
 export const RequestPurchaseTrackingShipmentCreateBaseSchema = z.strictObject({
   idempotency_key: PurchaseTrackingCommandKeySchema,
   transport_method: PurchaseTrackingTransportMethodSchema,
   reference: ReferenceSchema.nullable().optional(),
   shipped_on: StockBusinessDateSchema.nullable().optional(),
   eta_date: StockBusinessDateSchema.nullable().optional(),
-  arrived_on: StockBusinessDateSchema.nullable().optional(),
   items: ShipmentItemsSchema,
   // Required by the service for a quantity above net ordered.
   reason: StockReasonSchema.optional(),
 });
 export type RequestPurchaseTrackingShipmentCreateBaseDTO = z.input<typeof RequestPurchaseTrackingShipmentCreateBaseSchema>;
-export const RequestPurchaseTrackingShipmentCreateSchema = RequestPurchaseTrackingShipmentCreateBaseSchema
-  .superRefine((value, ctx) => addArrivalBeforeShippingIssue(value.shipped_on, value.arrived_on, ctx));
+export const RequestPurchaseTrackingShipmentCreateSchema = RequestPurchaseTrackingShipmentCreateBaseSchema;
 export type RequestPurchaseTrackingShipmentCreateDTO = z.input<typeof RequestPurchaseTrackingShipmentCreateSchema>;
 
 // PATCH /:poSlug/shipments/:shipmentSlug. Send only changed fields. A null clears an optional field.
 // An items array replaces the whole allocation set; the service records the previous set in the change.
+// There is no arrived_on: only the arrival command (Tandai Tiba) sets it, and the strict object refuses it.
 export const RequestPurchaseTrackingShipmentUpdateSchema = z
   .strictObject({
     idempotency_key: PurchaseTrackingCommandKeySchema,
@@ -211,16 +201,14 @@ export const RequestPurchaseTrackingShipmentUpdateSchema = z
     reference: ReferenceSchema.nullable().optional(),
     shipped_on: StockBusinessDateSchema.nullable().optional(),
     eta_date: StockBusinessDateSchema.nullable().optional(),
-    arrived_on: StockBusinessDateSchema.nullable().optional(),
     items: ShipmentItemsSchema.optional(),
     // Required by the service on a completed PO or a quantity above net ordered.
     reason: StockReasonSchema.optional(),
   })
   .superRefine((value, ctx) => {
-    const changed = [value.transport_method, value.reference, value.shipped_on, value.eta_date, value.arrived_on, value.items]
+    const changed = [value.transport_method, value.reference, value.shipped_on, value.eta_date, value.items]
       .some((field) => field !== undefined);
     if (!changed) ctx.addIssue({ code: "custom", message: "Minimal satu data pengiriman harus diubah" });
-    addArrivalBeforeShippingIssue(value.shipped_on, value.arrived_on, ctx);
   });
 export type RequestPurchaseTrackingShipmentUpdateDTO = z.input<typeof RequestPurchaseTrackingShipmentUpdateSchema>;
 

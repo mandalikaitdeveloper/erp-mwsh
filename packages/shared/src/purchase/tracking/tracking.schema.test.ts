@@ -177,9 +177,15 @@ describe("shipment create command", () => {
       reference: " BL-001 ",
       shipped_on: "2026-11-05",
       eta_date: "2026-11-20",
-      arrived_on: "2026-11-21",
       reason: "Kelebihan kirim",
     }).success).toBe(true);
+  });
+
+  test("refuses arrived_on: only the arrival command sets it", () => {
+    for (const arrived_on of ["2026-11-21", null]) {
+      expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...base, arrived_on }).success).toBe(false);
+      expect(RequestPurchaseTrackingShipmentCreateBaseSchema.safeParse({ ...base, arrived_on }).success).toBe(false);
+    }
   });
 
   test("keeps transport descriptive: any trimmed non-empty text up to 30 characters", () => {
@@ -222,11 +228,7 @@ describe("shipment create command", () => {
     expect(messages(duplicate)).toContain("Item PO tidak boleh duplikat dalam satu pengiriman");
   });
 
-  test("rejects arrival before shipping and impossible dates", () => {
-    const early = RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...base, shipped_on: "2026-11-10", arrived_on: "2026-11-09" });
-    expect(early.success).toBe(false);
-    expect(messages(early)).toContain("Tanggal tiba tidak boleh sebelum tanggal konfirmasi pengiriman");
-    expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...base, shipped_on: "2026-11-10", arrived_on: "2026-11-10" }).success).toBe(true);
+  test("rejects impossible dates", () => {
     expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...base, eta_date: "2026-13-01" }).success).toBe(false);
     expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse({ ...base, shipped_on: "10/11/2026" }).success).toBe(false);
   });
@@ -254,14 +256,20 @@ describe("shipment update command", () => {
   });
 
   test("clears optional dates and reference with null", () => {
-    const parsed = RequestPurchaseTrackingShipmentUpdateSchema.parse({ ...base, eta_date: null, reference: null, arrived_on: null });
+    const parsed = RequestPurchaseTrackingShipmentUpdateSchema.parse({ ...base, eta_date: null, reference: null });
     expect(parsed.eta_date).toBeNull();
     expect(parsed.reference).toBeNull();
     expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...base, transport_method: null }).success).toBe(false);
   });
 
-  test("checks date order when both dates are sent and bounds allocations", () => {
-    expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...base, shipped_on: "2026-11-10", arrived_on: "2026-11-09" }).success).toBe(false);
+  test("refuses arrived_on: only the arrival command sets it", () => {
+    for (const arrived_on of ["2026-11-21", null]) {
+      expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...base, eta_date: "2026-11-30", arrived_on }).success).toBe(false);
+      expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...base, arrived_on }).success).toBe(false);
+    }
+  });
+
+  test("bounds allocations", () => {
     expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({ ...base, items: [] }).success).toBe(false);
     expect(RequestPurchaseTrackingShipmentUpdateSchema.safeParse({
       ...base,
@@ -448,12 +456,10 @@ describe("base request schemas (no refinement)", () => {
     expect(RequestPurchaseTrackingShipmentCreateBaseSchema.safeParse({ ...shipment, items: [] }).success).toBe(false);
   });
 
-  test("shipment create: only the request schema rejects an arrival before the shipping date", () => {
-    const reversed = { ...shipment, shipped_on: "2026-11-10", arrived_on: "2026-11-09" };
-    expect(RequestPurchaseTrackingShipmentCreateBaseSchema.safeParse(reversed).success).toBe(true);
-    const result = RequestPurchaseTrackingShipmentCreateSchema.safeParse(reversed);
-    expect(result.success).toBe(false);
-    expect(messages(result)).toEqual(["Tanggal tiba tidak boleh sebelum tanggal konfirmasi pengiriman"]);
+  test("shipment create: the base and the request schema both refuse an arrival date", () => {
+    const withArrival = { ...shipment, shipped_on: "2026-11-10", arrived_on: "2026-11-11" };
+    expect(RequestPurchaseTrackingShipmentCreateBaseSchema.safeParse(withArrival).success).toBe(false);
+    expect(RequestPurchaseTrackingShipmentCreateSchema.safeParse(withArrival).success).toBe(false);
   });
 
   test("the base schemas can be omitted and extended", () => {

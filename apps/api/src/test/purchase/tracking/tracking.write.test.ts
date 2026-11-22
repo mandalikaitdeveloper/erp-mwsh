@@ -403,12 +403,16 @@ describe("shipment create: POST /:poSlug/shipments", () => {
         expect(await prisma.purchaseTrackingProduction.count({ where: { po_id: po.po_id } })).toBe(0);
     });
 
-    test("AC13: an arrival date is recorded at creation", async () => {
+    test("AC13: a created shipment has no arrival date and no QC incoming; only Tandai Tiba sets it (Q3)", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
+        // A caller that bypasses the contract and still sends arrived_on must not write it.
+        const smuggled = { ...createBody(po, [{ index: 0, qty: 100 }], { shipped_on: "2026-01-02" }), arrived_on: "2026-01-09" } as RequestPurchaseTrackingShipmentCreateDTO;
 
-        const created = await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 100 }], { shipped_on: "2026-01-02", arrived_on: "2026-01-09" }), WRITER);
+        const created = await trackingService.createShipment(po.po_slug, smuggled, WRITER);
 
-        expect(created.shipment).toMatchObject({ arrived_on: day("2026-01-09"), overdue_days: null, missing_eta: false });
+        expect(created.shipment).toMatchObject({ arrived_on: null });
+        expect((await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { slug: created.shipment.slug } })).arrived_on).toBeNull();
+        expect(await prisma.qCIncoming.count({ where: { po_id: po.po_id } })).toBe(0);
     });
 
     test("AC23 and AC24: shipped above the net ordered quantity needs a reason; a planned quantity does not", async () => {
@@ -612,7 +616,7 @@ describe("shipment create: POST /:poSlug/shipments", () => {
     test("AC14: an arrival never posts a receipt: received stays zero and the supplier obligation stays open", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
 
-        await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 100 }], { shipped_on: "2026-01-02", arrived_on: "2026-01-09" }), WRITER);
+        await seedShipment(po, { shipped_on: day("2026-01-02"), arrived_on: day("2026-01-09"), items: [{ index: 0, qty: 100 }] });
 
         expect((await trackingService.detail(po.po_slug, WRITER, NOW)).items[0]).toMatchObject({ received_qty: 0, supplier_open_qty: 100 });
     });
@@ -625,14 +629,16 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         return { po, shipment };
     };
 
-    test("AC13 and AC19: arrival and ETA changes are saved with a new revision", async () => {
+    test("AC19: ETA and reference changes are saved with a new revision; an update never sets the arrival date (Q3)", async () => {
         const { po, shipment } = await seeded();
 
         const eta = await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { eta_date: "2026-01-25" }), WRITER);
-        const arrived = await trackingService.updateShipment(po.po_slug, shipment.slug, update(2, { arrived_on: "2026-01-24", reference: "BL-9" }), WRITER);
+        // A caller that bypasses the contract and still sends arrived_on must not write it.
+        const smuggled = { ...update(2, { reference: "BL-9" }), arrived_on: "2026-01-24" } as RequestPurchaseTrackingShipmentUpdateDTO;
+        const arrived = await trackingService.updateShipment(po.po_slug, shipment.slug, smuggled, WRITER);
 
         expect(eta.shipment).toMatchObject({ revision: 2, eta_date: day("2026-01-25"), updated_by: WRITER.email });
-        expect(arrived.shipment).toMatchObject({ revision: 3, arrived_on: day("2026-01-24"), reference: "BL-9", eta_date: day("2026-01-25") });
+        expect(arrived.shipment).toMatchObject({ revision: 3, arrived_on: null, reference: "BL-9", eta_date: day("2026-01-25") });
         expect(arrived.replayed).toBe(false);
         expect((await changes(po.po_id)).map((row) => [row.operation, row.target_id])).toEqual([["UPDATE", shipment.id], ["UPDATE", shipment.id]]);
     });
@@ -664,17 +670,17 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
     test("AC28 and AC30: correcting a completed PO needs a reason, and the journal keeps both values, the actor and the reason", async () => {
         const { po, shipment } = await seeded({ arrived_on: day("2026-01-09") }, { status: "RECEIVED" });
 
-        await expect(trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { arrived_on: "2026-01-10" }), WRITER))
+        await expect(trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { eta_date: "2026-01-25" }), WRITER))
             .rejects.toMatchObject(status(422, "REASON_REQUIRED"));
-        const corrected = await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { arrived_on: "2026-01-10", reason: "Salah input tanggal" }), WRITER);
+        const corrected = await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { eta_date: "2026-01-25", reason: "Salah input tanggal" }), WRITER);
 
-        expect(corrected.shipment).toMatchObject({ arrived_on: day("2026-01-10"), revision: 2 });
+        expect(corrected.shipment).toMatchObject({ eta_date: day("2026-01-25"), arrived_on: day("2026-01-09"), revision: 2 });
         const page = await trackingService.listChanges(po.po_slug, { page: 1, take: 10 }, WRITER);
         expect(page.items).toHaveLength(1);
         expect(page.items[0]).toMatchObject({
             operation: "UPDATE", target: "SHIPMENT", actor_email: WRITER.email, reason: "Salah input tanggal",
-            before: expect.objectContaining({ arrived_on: "2026-01-09", revision: 1 }),
-            after: expect.objectContaining({ arrived_on: "2026-01-10", revision: 2 }),
+            before: expect.objectContaining({ eta_date: "2026-01-20", revision: 1 }),
+            after: expect.objectContaining({ eta_date: "2026-01-25", revision: 2 }),
         });
     });
 
@@ -683,7 +689,7 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { eta_date: "2026-01-22" }), WRITER);
         await prisma.purchaseOrder.update({ where: { id: po.po_id }, data: { status: "CANCELLED" } });
 
-        await expect(trackingService.updateShipment(po.po_slug, shipment.slug, update(2, { arrived_on: "2026-01-23", reason: "x" }), WRITER))
+        await expect(trackingService.updateShipment(po.po_slug, shipment.slug, update(2, { eta_date: "2026-01-23", reason: "x" }), WRITER))
             .rejects.toMatchObject(status(409, "PO_NOT_EDITABLE"));
 
         expect((await trackingService.getShipment(po.po_slug, shipment.slug, WRITER, NOW))).toMatchObject({ revision: 2, eta_date: day("2026-01-22"), arrived_on: null });
@@ -851,11 +857,29 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         expect((await trackingService.updateShipment(completed.po_slug, own.slug, update(1, { eta_date: "2026-02-01", reason: "Koreksi" }), WRITER)).shipment.revision).toBe(2);
     });
 
-    test("an arrival before the shipping confirmation date answers 422 and keeps the shipment", async () => {
+    test("D1 (Q3): after arrival the items and the shipping date lock; a refused update keeps the shipment", async () => {
+        const { po, shipment } = await seeded({ arrived_on: day("2026-01-09") });
+        const before = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id }, include: { items: true } });
+
+        await expect(trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 500 }] }), WRITER))
+            .rejects.toMatchObject(status(409, "SHIPMENT_ALREADY_ARRIVED"));
+        await expect(trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { shipped_on: "2026-01-30" }), WRITER))
+            .rejects.toMatchObject(status(409, "SHIPMENT_ALREADY_ARRIVED"));
+        await expect(trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { shipped_on: null }), WRITER))
+            .rejects.toMatchObject(status(409, "SHIPMENT_ALREADY_ARRIVED"));
+
+        const after = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id }, include: { items: true } });
+        expect(after).toEqual(before);
+        expect(await changes(po.po_id)).toHaveLength(0);
+        // The reference and the ETA stay editable.
+        expect((await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { reference: "BL-2" }), WRITER)).shipment.revision).toBe(2);
+    });
+
+    test("a shipment that has not arrived keeps its shipping date and items editable", async () => {
         const { po, shipment } = await seeded();
 
-        await expect(trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { arrived_on: "2026-01-01" }), WRITER)).rejects.toMatchObject(status(422));
-        await expect(trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { shipped_on: "2026-01-30", arrived_on: null }), WRITER)).resolves.toBeDefined();
+        await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { shipped_on: "2026-01-30" }), WRITER);
+
         expect((await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } })).revision).toBe(2);
     });
 
@@ -899,7 +923,7 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const { po, shipment } = await seeded();
         const version = await poVersion(po.po_id);
 
-        await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { arrived_on: "2026-01-25" }), WRITER);
+        await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { eta_date: "2026-01-25" }), WRITER);
 
         expect(await poVersion(po.po_id)).toBe(version);
     });
@@ -908,7 +932,7 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         const { po, shipment } = await seeded();
         await seedProduction(po, 0, { stage: "READY_TO_SHIP", blocker_note: "Cek mutu" });
 
-        await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { arrived_on: "2026-01-25" }), WRITER);
+        await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { eta_date: "2026-01-25" }), WRITER);
 
         expect(await prisma.purchaseTrackingProduction.findFirstOrThrow({ where: { po_id: po.po_id } })).toMatchObject({ stage: "READY_TO_SHIP", blocker_note: "Cek mutu", revision: 1 });
     });
