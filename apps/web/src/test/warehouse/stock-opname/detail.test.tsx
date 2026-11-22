@@ -1,0 +1,292 @@
+/** @vitest-environment jsdom */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createStore, Provider as JotaiProvider } from "jotai";
+import type { ReactNode } from "react";
+import { currentUserAtom, type AuthUser } from "@/features/auth/auth.store";
+import type {
+    ResponseStockOpnameDTO,
+    ResponseStockOpnameItemDTO,
+} from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
+
+const blockerMock = vi.hoisted(() => ({
+    lastConfig: null as { disabled?: boolean } | null,
+    status: "idle" as "idle" | "blocked",
+    proceed: vi.fn(),
+    reset: vi.fn(),
+}));
+
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@tanstack/react-router")>();
+    return {
+        ...actual,
+        useNavigate: () => vi.fn(),
+        useBlocker: (config: { disabled?: boolean }) => {
+            blockerMock.lastConfig = config;
+            return {
+                status: blockerMock.status,
+                proceed: blockerMock.proceed,
+                reset: blockerMock.reset,
+            };
+        },
+        Link: ({ to, children, ...props }: { to: string; children: ReactNode }) => (
+            <a href={to} {...props}>
+                {children}
+            </a>
+        ),
+    };
+});
+
+const perms = vi.hoisted(() => ({
+    held: new Set<string>(["warehouse:opname:read", "warehouse:opname:write"]),
+    isSuperAdmin: false,
+}));
+
+vi.mock("@/features/auth/use.permissions", () => {
+    const has = (key: string) => perms.isSuperAdmin || perms.held.has(key);
+    return {
+        usePermissions: () => ({
+            has,
+            hasAny: (keys: string[]) => keys.some(has),
+            hasAll: (keys: string[]) => keys.every(has),
+            isSuperAdmin: perms.isSuperAdmin,
+        }),
+    };
+});
+
+vi.mock("@/components/providers/page-title", () => ({
+    usePageTitle: vi.fn(),
+}));
+
+const hookMocks = vi.hoisted(() => ({
+    opname: null as ResponseStockOpnameDTO | null,
+    items: [] as ResponseStockOpnameItemDTO[],
+    start: vi.fn(),
+    saveCounts: vi.fn(),
+    downloadTemplate: vi.fn(),
+    previewCounts: vi.fn(),
+    finish: vi.fn(),
+    post: vi.fn(),
+    approve: vi.fn(),
+    returnOpname: vi.fn(),
+    cancel: vi.fn(),
+    refetchDetail: vi.fn(),
+    refetchItems: vi.fn(),
+    itemState: {
+        search: "",
+        setSearch: vi.fn(),
+        outsideOnly: false,
+        setOutsideOnly: vi.fn(),
+        uncountedOnly: false,
+        setUncountedOnly: vi.fn(),
+        sortBy: "code" as const,
+        sortOrder: "asc" as const,
+        onSort: vi.fn(),
+        resetFilters: vi.fn(),
+        hasActiveFilters: false,
+        queryParams: {
+            search: undefined,
+            outside_only: false,
+            uncounted_only: false,
+            sortBy: "code" as const,
+            sortOrder: "asc" as const,
+        },
+    },
+}));
+
+vi.mock("@/features/warehouse/stock-opname/use.stock-opname", () => ({
+    useStockOpname: () => ({
+        opname: hookMocks.opname,
+        opnames: undefined,
+        isLoading: false,
+        isFetching: false,
+        isError: false,
+        error: null,
+        refetch: hookMocks.refetchDetail,
+    }),
+    useStockOpnameItems: () => ({
+        items: hookMocks.items,
+        total: hookMocks.items.length,
+        loadedPages: 1,
+        hasNextPage: false,
+        isFetchingNextPage: false,
+        fetchNextPage: vi.fn(),
+        isLoading: false,
+        isFetching: false,
+        isError: false,
+        error: null,
+        refetch: hookMocks.refetchItems,
+    }),
+    useStockOpnameItemTableState: () => hookMocks.itemState,
+    useActionStockOpname: () => ({
+        start: { mutateAsync: hookMocks.start, isPending: false },
+        saveCounts: { mutateAsync: hookMocks.saveCounts, isPending: false },
+        downloadTemplate: { mutateAsync: hookMocks.downloadTemplate, isPending: false },
+        previewCounts: { mutateAsync: hookMocks.previewCounts, isPending: false },
+        finish: { mutateAsync: hookMocks.finish, isPending: false },
+        post: { mutateAsync: hookMocks.post, isPending: false },
+        approve: { mutateAsync: hookMocks.approve, isPending: false },
+        returnOpname: { mutateAsync: hookMocks.returnOpname, isPending: false },
+        cancel: { mutateAsync: hookMocks.cancel, isPending: false },
+        postIdempotencyKey: "11111111-1111-4111-8111-111111111111",
+        resetPostIdempotencyKey: vi.fn(),
+        approveIdempotencyKey: "22222222-2222-4222-8222-222222222222",
+        resetApproveIdempotencyKey: vi.fn(),
+    }),
+    useFormStockOpname: () => ({
+        create: { mutateAsync: vi.fn(), isPending: false },
+        update: { mutateAsync: vi.fn(), isPending: false },
+        idempotencyKey: "33333333-3333-4333-8333-333333333333",
+        resetIdempotencyKey: vi.fn(),
+    }),
+    useStockOpnamePjOptions: () => ({ data: [], isLoading: false }),
+}));
+
+vi.mock("@/features/warehouse/use.warehouse", () => ({
+    useWarehouse: () => ({
+        warehouses: { items: [], total: 0, page: 1, take: 100 },
+        isLoading: false,
+    }),
+}));
+
+import { StockOpnameDetail } from "@/features/warehouse/stock-opname/components/detail";
+
+const BASE_OPNAME: ResponseStockOpnameDTO = {
+    slug: "so-202611-00001",
+    document_number: "SO-202611-00001",
+    status: "COUNTING",
+    warehouse: { slug: "gfg-sby", name: "Gudang FG SBY", type: ["FINISH_GOODS"] },
+    scheduled_on: "2026-11-22",
+    stock_period: "2026-11",
+    count_month: "2026-11",
+    count_round: 1,
+    tolerance_pct: 2,
+    pj: { id: "acc-pj", name: "Budi PJ" },
+    created_by: "planner@erp.local",
+    started_at: new Date("2026-11-22T08:00:00Z"),
+    finished_at: null,
+    posted_at: null,
+    cancelled_at: null,
+    cancel_reason: null,
+    updated_at: new Date("2026-11-22T09:00:00Z"),
+    summary: { item_count: 1, counted_count: 1, outside_count: null, accuracy_pct: null },
+    decisions: [],
+};
+
+const BLIND_ITEM: ResponseStockOpnameItemDTO = {
+    id: "11111111-1111-4111-8111-111111111111",
+    entity_type: "FG",
+    code: "FG-001",
+    name: "Parfum A",
+    counted_qty: 10,
+    counted_at: new Date("2026-11-22T08:30:00Z"),
+    system_qty: null,
+    difference: null,
+    difference_pct: null,
+    within_tolerance: null,
+};
+
+function renderDetail(userId: string) {
+    const store = createStore();
+    store.set(currentUserAtom, {
+        id: userId,
+        email: `${userId}@erp.local`,
+        name: userId,
+        role: "STAFF",
+        is_system: false,
+        permissions: [...perms.held],
+    } as AuthUser);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+        <JotaiProvider store={store}>
+            <QueryClientProvider client={qc}>
+                <StockOpnameDetail slug="so-202611-00001" />
+            </QueryClientProvider>
+        </JotaiProvider>,
+    );
+}
+
+beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-11-22T10:00:00+07:00"));
+    perms.held = new Set(["warehouse:opname:read", "warehouse:opname:write"]);
+    perms.isSuperAdmin = false;
+    blockerMock.lastConfig = null;
+    blockerMock.status = "idle";
+    hookMocks.opname = BASE_OPNAME;
+    hookMocks.items = [BLIND_ITEM];
+    hookMocks.finish.mockReset();
+    hookMocks.saveCounts.mockReset();
+    hookMocks.approve.mockReset();
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+    cleanup();
+});
+
+describe("StockOpnameDetail", () => {
+    it("hides system_qty, difference, accuracy, and tolerance filter in round 1 blind count (BR10)", () => {
+        renderDetail("acc-pj");
+        expect(screen.queryByText("Saldo sistem")).toBeNull();
+        expect(screen.queryByText("Selisih")).toBeNull();
+        expect(screen.queryByText("Akurasi")).toBeNull();
+        expect(screen.queryByLabelText("Hanya di luar toleransi")).toBeNull();
+    });
+
+    it("activates unsaved guard and blocks Selesai hitung while rows are unsaved", async () => {
+        renderDetail("acc-pj");
+        expect(blockerMock.lastConfig?.disabled).toBe(true);
+
+        const countInput = screen.getByLabelText("Hitungan FG-001");
+        fireEvent.change(countInput, { target: { value: "15" } });
+
+        await waitFor(() => {
+            expect(screen.getByText("Belum disimpan")).toBeDefined();
+            expect(blockerMock.lastConfig?.disabled).toBe(false);
+        });
+
+        expect(screen.getByText("Simpan hitungan dulu.")).toBeDefined();
+        const finishBtn = screen.getByRole("button", { name: "Selesai hitung" });
+        expect((finishBtn as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("hides Approve and Kembalikan when the actor is the PJ (BR18, AC26) and shows them to another approver", () => {
+        perms.held = new Set(["warehouse:opname:read", "warehouse:opname:write", "warehouse:opname:approve"]);
+        hookMocks.opname = {
+            ...BASE_OPNAME,
+            status: "WAITING_APPROVAL",
+            summary: { item_count: 1, counted_count: 1, outside_count: 1, accuracy_pct: 0 },
+        };
+        hookMocks.items = [
+            { ...BLIND_ITEM, system_qty: 20, difference: -10, difference_pct: -50, within_tolerance: false },
+        ];
+
+        const { unmount } = renderDetail("acc-pj");
+        expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Kembalikan" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Batalkan" })).toBeDefined();
+        unmount();
+
+        renderDetail("acc-approver");
+        expect(screen.getByRole("button", { name: "Approve" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Kembalikan" })).toBeDefined();
+        expect(screen.getByText("Saldo sistem")).toBeDefined();
+        expect(screen.getAllByText("Di luar toleransi").length).toBeGreaterThanOrEqual(2);
+    });
+
+    it("disables Mulai hitung before scheduled_on with Indonesian date hint (BR7, AC9)", () => {
+        hookMocks.opname = {
+            ...BASE_OPNAME,
+            status: "PLANNED",
+            scheduled_on: "2026-11-30",
+            started_at: null,
+            count_month: null,
+        };
+        renderDetail("acc-pj");
+        const startBtn = screen.getByRole("button", { name: "Mulai hitung" });
+        expect((startBtn as HTMLButtonElement).disabled).toBe(true);
+        expect(screen.getByText(/Bisa dimulai mulai/i)).toBeDefined();
+    });
+});

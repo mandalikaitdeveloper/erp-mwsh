@@ -8,6 +8,7 @@ import type { ApiClientError } from "@/lib/api";
 import type { StockOpnameStatusDTO } from "@erp/shared";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 import {
+    QueryStockOpnameItemSchema,
     QueryStockOpnameSchema,
     type QueryStockOpnameDTO,
     type QueryStockOpnameItemDTO,
@@ -26,6 +27,8 @@ import * as stockOpnameService from "./stock-opname.service";
 
 const LIST_ROUTE_ID = "/(application)/warehouse/stock-opname/";
 const LIST_ROUTE_PATH = "/warehouse/stock-opname/";
+const DETAIL_ROUTE_ID = "/(application)/warehouse/stock-opname/$slug/";
+const DETAIL_ROUTE_PATH = "/warehouse/stock-opname/$slug/";
 
 // Shared FS10 idempotency lifecycle: one UUID per dialog open, reused on identical retry,
 // rotated when the payload changes, and reset after success.
@@ -444,6 +447,89 @@ export function useStockOpnameTableState() {
         onSort,
         setPage: (page: number) => void patch({ page }),
         setPageSize: (take: number) => void patch({ take, page: 1 }),
+        resetFilters,
+        hasActiveFilters,
+        queryParams,
+    };
+}
+
+// 5. TABLE STATE — detail item table, URL-based filters and sort (Mode 3 infinite + virtual: no page in URL, FD04)
+export function useStockOpnameItemTableState(slug: string) {
+    const navigate = useNavigate({ from: DETAIL_ROUTE_PATH });
+    const search = QueryStockOpnameItemSchema.parse(useSearch({ from: DETAIL_ROUTE_ID }));
+
+    const patch = useCallback(
+        (next: Partial<Omit<QueryStockOpnameItemDTO, "page" | "take">>) =>
+            navigate({
+                from: DETAIL_ROUTE_PATH,
+                params: { slug },
+                search: (prev: QueryStockOpnameItemDTO) => ({
+                    ...prev,
+                    ...next,
+                    page: 1,
+                }),
+            }),
+        [navigate, slug],
+    );
+
+    const commitSearch = useCallback(
+        (value: string) => {
+            void patch({ search: value.trim() || undefined });
+        },
+        [patch],
+    );
+    const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(
+        search.search ?? "",
+        commitSearch,
+    );
+
+    const sortBy = search.sortBy ?? "code";
+    const sortOrder = search.sortOrder ?? "asc";
+
+    const onSort = useCallback(
+        (key: QueryStockOpnameItemDTO["sortBy"]) => {
+            void patch({
+                sortBy: key,
+                sortOrder: sortBy === key && sortOrder === "asc" ? "desc" : "asc",
+            });
+        },
+        [sortBy, sortOrder, patch],
+    );
+
+    const resetFilters = useCallback(() => {
+        setSearchInput("");
+        void patch({
+            search: undefined,
+            outside_only: false,
+            uncounted_only: false,
+            sortBy: "code",
+            sortOrder: "asc",
+        });
+    }, [patch, setSearchInput]);
+
+    const queryParams = useMemo<Omit<QueryStockOpnameItemDTO, "page" | "take">>(
+        () => ({
+            search: search.search ?? undefined,
+            outside_only: search.outside_only ?? false,
+            uncounted_only: search.uncounted_only ?? false,
+            sortBy,
+            sortOrder,
+        }),
+        [search.search, search.outside_only, search.uncounted_only, sortBy, sortOrder],
+    );
+
+    const hasActiveFilters = Boolean(searchInput.trim() || search.outside_only || search.uncounted_only);
+
+    return {
+        search: searchInput,
+        setSearch: setSearchInput,
+        outsideOnly: search.outside_only ?? false,
+        setOutsideOnly: (outside_only: boolean) => void patch({ outside_only }),
+        uncountedOnly: search.uncounted_only ?? false,
+        setUncountedOnly: (uncounted_only: boolean) => void patch({ uncounted_only }),
+        sortBy,
+        sortOrder,
+        onSort,
         resetFilters,
         hasActiveFilters,
         queryParams,
