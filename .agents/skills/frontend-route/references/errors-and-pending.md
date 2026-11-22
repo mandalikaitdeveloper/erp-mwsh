@@ -15,14 +15,15 @@ const router = createTanStackRouter({
     defaultPreload: "intent",
     defaultPreloadStaleTime: 0,
     defaultNotFoundComponent: NotFound,                       // inline in router.tsx: "Halaman tidak ditemukan"
-    defaultErrorComponent: ({ error, reset }) => <RouteError error={error} reset={reset} />,
+    defaultErrorComponent: DefaultRouteError,                 // RouteError with retry = router.invalidate()
 });
 ```
 
 `RouteError` (`@/components/route-error`) is the default error UI:
 - `ApiClientError` with status 403 → "Akses Ditolak" with a link to the dashboard.
 - Any other error → "Gagal Memuat Halaman", the message with ANSI codes removed, a
-  "Coba Lagi" button (`reset`), and a link to the dashboard.
+  "Coba Lagi" button, and a link to the dashboard.
+- A route error retry calls `router.invalidate()`; the errorComponent `reset` leaves the failed loader (L250).
 - It never renders a stack trace (FS06).
 
 ### No `notFound()` from the API layer

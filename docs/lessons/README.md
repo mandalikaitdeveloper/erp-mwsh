@@ -277,3 +277,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L247 | 2026-11-22 | process | Put the turbo typecheck of @erp/api and @erp/web in every contract lock Verification. | contract-lock, typecheck, turbo, template, plan, flow-6.2 | active |
 | L248 | 2026-11-22 | backend | Match an imported CSV row by a unique, non-null column, such as the record id. | csv, import, identity, barcode, nullable, match, template, preview | active |
 | L249 | 2026-11-22 | docs | After a lesson renumber, check that each title id equals the id in its file name. | lessons, renumber, merge, title, id, collision | active |
+| L250 | 2026-11-22 | frontend | Retry a failed route loader with router.invalidate(); the errorComponent reset only clears the boundary. | route, error, errorComponent, reset, invalidate, loader, retry, Coba-Lagi | active |

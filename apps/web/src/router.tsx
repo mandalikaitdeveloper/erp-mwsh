@@ -6,7 +6,7 @@ import { jotaiStore } from './lib/store'
 import { registerAuthBridge } from './features/auth/auth.bridge'
 import { registerAuthCrossTab } from './features/auth/auth.cross-tab'
 import { watchTrackingScope } from './features/purchase/tracking/tracking-scope'
-import { RouteError } from './components/route-error'
+import { DefaultRouteError } from './components/route-error'
 import { RoutePending } from './components/route-pending'
 
 function NotFound() {
@@ -38,7 +38,7 @@ export function getRouter() {
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 0,
     defaultNotFoundComponent: NotFound,
-    defaultErrorComponent: ({ error, reset }) => <RouteError error={error} reset={reset} />,
+    defaultErrorComponent: DefaultRouteError,
     // #141: show a pending view after 300 ms and keep it at least 300 ms, so a slow loader never looks ignored.
     defaultPendingComponent: RoutePending,
     defaultPendingMs: 300,
