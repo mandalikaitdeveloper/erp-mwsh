@@ -162,7 +162,9 @@ describe("Warehouse relation visibility and lifecycle", () => {
         const res = await app.request(`${BASE}/clean`, { method: "DELETE", headers: auth(superToken) });
 
         expect(res.status).toBe(409);
-        expect((await res.json() as { code: string }).code).toBe("WAREHOUSE_HAS_SUPPLY");
+        const body = await res.json() as { code: string; message: string };
+        expect(body.code).toBe("WAREHOUSE_HAS_SUPPLY");
+        expect(body.message).toBe(`Gudang masih terhubung di jaringan pasokan: ${a.slug}. Keluarkan hubungan itu dulu.`);
         expect(await prisma.warehouse.count({ where: { id: a.id } })).toBe(1);
     });
 

@@ -190,7 +190,10 @@ describe("warehouse supply: BR5, BR6, BR8 guards", () => {
         await link(a, b);
         await prisma.warehouse.update({ where: { id: a.id }, data: { deleted_at: new Date() } });
 
-        await expect(warehouseService.clean(ACTOR)).rejects.toMatchObject(hasSupply);
+        const error = await warehouseService.clean(ACTOR).catch((e: Error) => e);
+
+        expect(error).toMatchObject(hasSupply);
+        expect((error as Error).message).toBe(`${REFUSAL_HEAD}${a.slug}${REFUSAL_TAIL}`);
         expect(await prisma.warehouse.count({ where: { id: a.id } })).toBe(1);
     });
 
