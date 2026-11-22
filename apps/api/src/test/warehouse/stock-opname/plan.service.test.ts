@@ -301,6 +301,21 @@ describe("plan items (blind count, BR10)", () => {
         expect((await planService.listItems(slug, { ...itemQuery, sortBy: "difference_pct", sortOrder: "desc" }, all)).items.map((i) => i.code)).toEqual(["SOPL-B", "SOPL-A"]);
     });
 
+    test("sorts the outside-only list by the requested key with a stable tie-breaker (S2 F4)", async () => {
+        const slug = await seedItems("COUNTED");
+        // Both items are outside the tolerance; the percent order (B -50, A +50) is the reverse of the code order.
+        await prisma.stockOpnameItem.updateMany({ where: { entity_id: ids.fg1 }, data: { system_qty: 200, counted_qty: 300 } });
+        await prisma.stockOpnameItem.updateMany({ where: { entity_id: ids.fg2 }, data: { system_qty: 10, counted_qty: 5 } });
+        const codes = async (sortBy: "code" | "name" | "difference_pct", sortOrder: "asc" | "desc") =>
+            (await planService.listItems(slug, { ...itemQuery, outside_only: true, sortBy, sortOrder }, all)).items.map((item) => item.code);
+
+        expect(await codes("code", "asc")).toEqual(["SOPL-A", "SOPL-B"]);
+        expect(await codes("code", "desc")).toEqual(["SOPL-B", "SOPL-A"]);
+        expect(await codes("name", "desc")).toEqual(["SOPL-B", "SOPL-A"]);
+        expect(await codes("difference_pct", "asc")).toEqual(["SOPL-B", "SOPL-A"]);
+        expect(await codes("difference_pct", "desc")).toEqual(["SOPL-A", "SOPL-B"]);
+    });
+
     test("keeps the result hidden for an opname cancelled before its first finish, and shows it once it was finished (BR10, L6)", async () => {
     const slug = await seedItems("COUNTING");
     await prisma.stockOpname.update({ where: { slug }, data: { status: "CANCELLED", cancelled_at: new Date(), cancel_reason: "x" } });

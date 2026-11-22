@@ -209,9 +209,17 @@ async function listItemsInMemory(opnameId: string, query: QueryStockOpnameItemDT
     const direction = query.sortOrder === "desc" ? -1 : 1;
     // An undefined percent (system 0) counts as the largest.
     const pct = (value: number | null) => value ?? Number.POSITIVE_INFINITY;
+    const byKey = (left: (typeof selected)[number], right: (typeof selected)[number]): number => {
+        if (query.sortBy === "name") return left.response.name.localeCompare(right.response.name);
+        if (query.sortBy === "code") return left.response.code.localeCompare(right.response.code);
+        return pct(left.response.difference_pct) - pct(right.response.difference_pct);
+    };
+    // The unique id ends the order, so a page boundary never repeats or skips an item.
     selected.sort((left, right) =>
-        (pct(left.response.difference_pct) - pct(right.response.difference_pct)) * direction
-        || left.response.code.localeCompare(right.response.code) * direction);
+        byKey(left, right) * direction
+        || left.response.code.localeCompare(right.response.code)
+        || left.response.entity_type.localeCompare(right.response.entity_type)
+        || left.row.id.localeCompare(right.row.id));
     const { skip, take } = GetPagination(query.page, query.take);
     return { items: selected.slice(skip, skip + take).map(({ response }) => response), total: selected.length, page: query.page, take, query };
 }

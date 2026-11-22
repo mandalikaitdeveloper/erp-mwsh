@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
 import * as warehouseService from "../../modules/application/warehouse/warehouse.service.js";
 
@@ -8,7 +8,7 @@ async function clean() {
     await prisma.warehouse.deleteMany({ where: { slug: { in: ["stock-opname", "stock-opname-2", "stock-opname-3"] } } });
 }
 
-beforeAll(clean);
+beforeEach(clean);
 afterAll(clean);
 
 describe("Warehouse slug generator", () => {
@@ -20,6 +20,8 @@ describe("Warehouse slug generator", () => {
     });
 
     test("goes on past a taken numbered slug", async () => {
+        await prisma.warehouse.create({ data: { slug: "stock-opname-2", name: "Stock Opname 2", type: ["FINISH_GOODS"] } });
+
         const created = await warehouseService.create({ name: "Stock Opname", type: ["FINISH_GOODS"], stock_role: "STANDARD" }, ACTOR);
 
         expect(created.slug).toBe("stock-opname-3");
