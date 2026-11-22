@@ -58,20 +58,28 @@ describe("automatic prerequisites", () => {
     test("selecting a PO write key adds its read key and the draft bundle and reports them (AC4)", () => {
         const result = selectWithPrerequisites(new Set(), "purchase:po:local:write");
         expect(result.selected.has("purchase:po:local:write")).toBe(true);
-        expect(result.added.sort()).toEqual(["inventory:rm:read", "master:charge_category:read", "purchase:po:local:read", "supplier:read", "warehouse:read"]);
+        expect(result.added.sort()).toEqual(["inventory:rm:read", "master:charge_category:read", "purchase:po:local:read", "supplier:read"]);
+        expect(result.added).not.toContain("warehouse:read");
     });
 
     test("already selected prerequisites are not reported again", () => {
-        const result = selectWithPrerequisites(new Set(["warehouse:read", "supplier:read"]), "purchase:po:local:write");
-        expect(result.added).not.toContain("warehouse:read");
+        const result = selectWithPrerequisites(new Set(["inventory:rm:read", "supplier:read"]), "purchase:po:local:write");
+        expect(result.added).not.toContain("inventory:rm:read");
         expect(result.added).not.toContain("supplier:read");
     });
 
-    test("clearing a needed key lists and clears its selected dependents, transitively (AC5)", () => {
-        const selected = new Set(["warehouse:read", "warehouse:delete", "purchase:po:local:read", "purchase:po:local:write", "outside"]);
-        const result = clearWithDependents(selected, "warehouse:read");
-        expect(result.dependents.sort()).toEqual(["purchase:po:local:write", "warehouse:delete"]);
+    test("clearing a needed key lists and clears its selected dependents, transitively", () => {
+        const selected = new Set(["supplier:read", "supplier:delete", "purchase:po:local:read", "purchase:po:local:write", "outside"]);
+        const result = clearWithDependents(selected, "supplier:read");
+        expect(result.dependents.sort()).toEqual(["purchase:po:local:write", "supplier:delete"]);
         expect([...result.selected].sort()).toEqual(["outside", "purchase:po:local:read"]);
+    });
+
+    test("clearing warehouse:read leaves a PO write key selected: Purchasing needs no Warehouse key (rbac AC5 removed)", () => {
+        const selected = new Set(["warehouse:read", "purchase:po:local:read", "purchase:po:local:write"]);
+        const result = clearWithDependents(selected, "warehouse:read");
+        expect(result.dependents).toEqual([]);
+        expect([...result.selected].sort()).toEqual(["purchase:po:local:read", "purchase:po:local:write"]);
     });
 
     test("clearing a key nobody needs reports no dependents", () => {
