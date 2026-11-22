@@ -22,19 +22,19 @@ export function buildTransferPrintDocument(data: ResponseStockTransferPrintDataD
   }));
   const kindLabel = transferPrintLabels[data.kind];
   const columns = data.kind === "DIFFERENCE_REPORT"
-    ? [{ key: "item", label: "Barang" }, { key: "sent", label: "Dikirim", align: "right" as const }, { key: "received", label: "Diterima", align: "right" as const }, { key: "returned", label: "Dikembalikan", align: "right" as const }, { key: "lost", label: "Hilang", align: "right" as const }, { key: "difference", label: "Selisih terbuka", align: "right" as const }, { key: "kind", label: "Penyelesaian" }, { key: "qty", label: "Jumlah", align: "right" as const }, { key: "reason", label: "Alasan" }, { key: "status", label: "Status" }]
+    ? [{ key: "item", label: "Barang" }, { key: "sent", label: "Dikirim", align: "right" as const }, { key: "received", label: "Diterima", align: "right" as const }, { key: "returned", label: "Kembali", align: "right" as const }, { key: "lost", label: "Hilang", align: "right" as const }, { key: "difference", label: "Selisih", align: "right" as const }, { key: "kind", label: "Jenis" }, { key: "qty", label: "Jumlah", align: "right" as const }, { key: "reason", label: "Alasan" }, { key: "status", label: "Status" }]
     : data.kind === "PACKING_LIST"
-      ? [{ key: "no", label: "No", align: "right" as const }, { key: "item", label: "Barang" }, { key: "condition", label: "Kondisi" }, { key: "requested", label: "Diminta", align: "right" as const }, { key: "prepared", label: "Disiapkan", align: "right" as const }]
-      : [{ key: "no", label: "No", align: "right" as const }, { key: "item", label: "Barang" }, { key: "condition", label: "Kondisi" }, { key: "sent", label: "Dikirim", align: "right" as const }];
+      ? [{ key: "item", label: "Barang" }, { key: "condition", label: "Kondisi" }, { key: "requested", label: "Diminta", align: "right" as const }, { key: "prepared", label: "Disiapkan", align: "right" as const }]
+      : [{ key: "item", label: "Barang" }, { key: "condition", label: "Kondisi" }, { key: "sent", label: "Dikirim", align: "right" as const }];
   if (data.kind === "RECEIPT_PROOF") {
     const receiptRows = data.receipt.items.map((receiptItem) => {
       const transferItem = items.find((item) => item.id === receiptItem.line_id);
-      return { no: transferItem?.item.code ?? "—", item: transferItem?.item.name ?? "—", condition: transferItem ? transferConditionLabels[transferItem.stock_condition] : "—", sent: transferItem?.sent_qty ?? 0, qty: receiptItem.qty, difference: transferItem?.free_qty ?? 0 };
+      return { item: transferItem?.item.name ?? "—", condition: transferItem ? transferConditionLabels[transferItem.stock_condition] : "—", sent: transferItem?.sent_qty ?? 0, qty: receiptItem.qty, difference: transferItem?.free_qty ?? 0 };
     });
     return {
       title: kindLabel, documentNumber: transfer.document_number, status: transferStatusLabels[transfer.status],
       fields: [{ label: "Gudang asal", value: transfer.source_warehouse.name }, { label: "Gudang tujuan", value: transfer.destination_warehouse.name }, { label: "Diperiksa oleh", value: data.receipt.checked_by.name }, { label: "Tanggal", value: formatWib(data.receipt.created_at) }, { label: "Jenis", value: transferEntityLabels[transfer.entity_type] }],
-      columns: [{ key: "no", label: "Kode" }, { key: "item", label: "Barang" }, { key: "condition", label: "Kondisi" }, { key: "sent", label: "Dikirim", align: "right" }, { key: "qty", label: "Jumlah diterima", align: "right" }, { key: "difference", label: "Sisa", align: "right" }], rows: receiptRows,
+      columns: [{ key: "item", label: "Barang" }, { key: "condition", label: "Kondisi" }, { key: "sent", label: "Dikirim", align: "right" }, { key: "qty", label: "Diterima", align: "right" }, { key: "difference", label: "Selisih", align: "right" }], rows: receiptRows,
       signatures: [{ title: "Diperiksa oleh", name: data.receipt.checked_by.name, role: "Petugas gudang tujuan", detail: data.receipt.checked_by.email }], generatedAt: new Date(data.generated_at),
     };
   }

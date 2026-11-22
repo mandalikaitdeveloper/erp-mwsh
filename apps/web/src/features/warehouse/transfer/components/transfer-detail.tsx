@@ -11,6 +11,7 @@ import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { buildWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
+import { usePageTitle } from "@/components/providers/page-title";
 import { useSetAtom } from "jotai";
 import { errorAtom } from "@/shared/store";
 import { printFailureMessage, printHtmlInHost } from "@/lib/utils/print-host";
@@ -48,6 +49,7 @@ export function TransferDetail({ slug }: TransferDetailProps) {
   const [insufficientStockLines, setInsufficientStockLines] = useState<string[]>([]);
   const transferQuery = useTransferDetail(slug);
   const transfer = transferQuery.data;
+  usePageTitle(transfer ? `Transfer Stok: ${transfer.document_number}` : "Transfer Stok");
   const permissions = usePermissions();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -60,7 +62,7 @@ export function TransferDetail({ slug }: TransferDetailProps) {
   const cancel = useActionTransferCancel(slug, dialog === "cancel");
   const resolveDifference = useActionTransferResolveDifference(slug, resolution !== null);
   if (transferQuery.isPending) return <div aria-label="Memuat transfer" className="space-y-3"><Skeleton className="h-10 w-1/2" /><Skeleton className="h-64 w-full" /></div>;
-  if (transferQuery.isError || !transfer) return <Alert variant="destructive"><AlertDescription>Gagal memuat transfer. <Button variant="outline" onClick={() => void transferQuery.refetch()}>Coba lagi</Button></AlertDescription></Alert>;
+  if (transferQuery.isError || !transfer) return <Alert variant="destructive"><AlertDescription>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" onClick={() => void transferQuery.refetch()}>Coba Lagi</Button></Alert>;
   const runPrint = async (kind: StockTransferPrintKindEnumDTO, receipt?: string) => {
     try {
       if (kind === "RECEIPT_PROOF" && !receipt) return;

@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { usePageTitle } from "@/components/providers/page-title";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import type { ResponseStockTransferDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 import { Button } from "@/components/ui/button";
 import { Can } from "@/components/auth/can";
@@ -23,6 +25,7 @@ interface Props {
 
 export function TransferForm({ transfer, sourceWarehouse }: Props) {
   const navigate = useNavigate();
+  usePageTitle(transfer ? `Ubah Transfer Stok: ${transfer.document_number}` : "Transfer Stok Baru");
   const sourceWarehouses = useTransferWarehouses({ purpose: "source" });
   const [createdTransfer, setCreatedTransfer] = useState<{ transfer: ResponseStockTransferDTO; fingerprint: string }>();
   const [itemSearch, setItemSearch] = useState("");
@@ -89,7 +92,10 @@ export function TransferForm({ transfer, sourceWarehouse }: Props) {
     <Form methods={form} noValidate onSubmit={form.handleSubmit((data) => save(data, "draft"))}>
       <div className="grid gap-4 md:grid-cols-3">
         <SelectForm control={form.control} name="entity_type" label="Jenis barang" error={form.formState.errors.entity_type} options={[{ value: "RM", label: transferEntityLabels.RM }, { value: "FG", label: transferEntityLabels.FG }]} onValueChange={() => { itemFields.replace([]); setSelectedOptions(new Map()); setItemSearch(""); form.setValue("source_warehouse_slug", ""); form.setValue("destination_warehouse_slug", ""); }} />
-        <SelectForm control={form.control} name="source_warehouse_slug" label="Gudang asal" placeholder="Pilih gudang asal" error={form.formState.errors.source_warehouse_slug} options={(sourceWarehouses.data ?? []).filter((w) => w.type.includes(entity === "FG" ? "FINISH_GOODS" : "RAW_MATERIAL")).map((w) => ({ value: w.slug, label: w.name }))} onValueChange={() => { itemFields.replace([]); setSelectedOptions(new Map()); setItemSearch(""); form.setValue("destination_warehouse_slug", ""); }} />
+        <div className="space-y-1.5">
+          <SelectForm control={form.control} name="source_warehouse_slug" label="Gudang asal" placeholder="Pilih gudang asal" disabled={sourceWarehouses.isError} error={form.formState.errors.source_warehouse_slug} options={(sourceWarehouses.data ?? []).filter((w) => w.type.includes(entity === "FG" ? "FINISH_GOODS" : "RAW_MATERIAL")).map((w) => ({ value: w.slug, label: w.name }))} onValueChange={() => { itemFields.replace([]); setSelectedOptions(new Map()); setItemSearch(""); form.setValue("destination_warehouse_slug", ""); }} />
+          {sourceWarehouses.isError && <Alert variant="destructive"><AlertDescription>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" size="sm" onClick={() => void sourceWarehouses.refetch()}>Coba Lagi</Button></Alert>}
+        </div>
         <div className="space-y-1.5">
           <SelectForm control={form.control} name="destination_warehouse_slug" label="Gudang tujuan" placeholder="Pilih gudang tujuan" disabled={!source || destinationWarehouses.isPending || destinationWarehouses.isError} isLoading={destinationWarehouses.isPending} error={form.formState.errors.destination_warehouse_slug} options={(destinationWarehouses.data ?? []).filter((w) => w.type.includes(entity === "FG" ? "FINISH_GOODS" : "RAW_MATERIAL")).map((w) => ({ value: w.slug, label: w.name }))} />
           {source && !destinationWarehouses.isPending && !destinationWarehouses.isError && (destinationWarehouses.data ?? []).filter((w) => w.type.includes(entity === "FG" ? "FINISH_GOODS" : "RAW_MATERIAL")).length === 0 && <div className="space-y-1 text-xs text-muted-foreground"><p>Belum ada gudang yang dipasok dari gudang ini. Atur gudang yang dipasok di Detail Gudang.</p><Button asChild type="button" variant="link" size="sm" className="h-auto p-0"><Link to="/warehouse/$slug" params={{ slug: source }}>Buka Detail Gudang</Link></Button></div>}
@@ -121,7 +127,7 @@ export function TransferForm({ transfer, sourceWarehouse }: Props) {
         </div>;
       })}</div>
       {form.formState.errors.root?.server?.message && <p role="alert" className="text-destructive">{form.formState.errors.root.server.message}</p>}
-      <div className="mt-6 flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => navigate({ to: "/warehouse/transfer" })}>Batal</Button><Can perm={PERMISSIONS.warehouse.transferWrite}><Button type="submit" variant="outline" disabled={busy}>{busy ? "Menyimpan..." : "Simpan Draft"}</Button><Button type="button" disabled={busy} onClick={form.handleSubmit((data) => save(data, "submit"))}>Simpan dan Ajukan</Button></Can></div>
+      <div className="mt-6 flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => navigate({ to: "/warehouse/transfer" })}>Batal</Button><Can perm={PERMISSIONS.warehouse.transferWrite}><Button type="submit" variant="outline" disabled={busy}>{busy ? "Menyimpan..." : "Simpan Draf"}</Button><Button type="button" disabled={busy} onClick={form.handleSubmit((data) => save(data, "submit"))}>Simpan dan Ajukan</Button></Can></div>
     </Form>
   </CardContent></Card>;
 }

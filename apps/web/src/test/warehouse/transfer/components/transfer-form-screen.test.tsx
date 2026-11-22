@@ -12,6 +12,8 @@ import { TransferForm } from "@/features/warehouse/transfer/components/transfer-
 const mocks = vi.hoisted(() => ({
   create: vi.fn(), edit: vi.fn(), submit: vi.fn(), submitCreated: vi.fn(),
   pending: false,
+  sourceError: false,
+  detailError: false,
   destinationOptions: [{ slug: "wh-b", name: "Gudang B", type: ["RAW_MATERIAL"] }],
   warehouseQueries: [] as Array<{ purpose: string; source_warehouse?: string }>,
   warehouses: [
@@ -29,7 +31,9 @@ const mocks = vi.hoisted(() => ({
 }));
 const navigate = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate, Link: ({ to, params, children }: { to: string; params?: { slug: string }; children: ReactNode }) => <a href={to === "/warehouse/$slug" ? `/warehouse/${params?.slug}` : to}>{children}</a> }));
+vi.mock("@/components/providers/page-title", () => ({ usePageTitle: (title: string) => { document.title = title; } }));
 vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
+  useTransferDetail: () => mocks.detailError ? ({ isPending: false, isError: true, refetch: vi.fn() }) : ({ data: undefined, isPending: false, isError: false, refetch: vi.fn() }),
   useFormTransferCreate: () => ({ mutateAsync: mocks.create, isPending: mocks.pending }),
   useFormTransferEdit: () => ({ mutateAsync: mocks.edit, isPending: mocks.pending }),
   useTransferItemOptions: (query?: { search?: string }) => {
@@ -45,7 +49,7 @@ vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
   },
   useTransferWarehouses: (query: { purpose: string; source_warehouse?: string } = { purpose: "source" }) => {
     mocks.warehouseQueries.push(query);
-    return { data: query.purpose === "destination" ? mocks.destinationOptions : mocks.warehouses };
+    return { data: query.purpose === "destination" ? mocks.destinationOptions : mocks.warehouses, isError: query.purpose === "source" && mocks.sourceError, isPending: false, refetch: vi.fn() };
   },
   useActionTransferSubmit: () => ({ mutateAsync: mocks.submit, isPending: mocks.pending }),
   useActionTransferSubmitCreated: () => ({ mutateAsync: mocks.submitCreated, isPending: mocks.pending }),
@@ -55,7 +59,7 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
 });
-afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); mocks.pending = false; mocks.destinationOptions = [{ slug: "wh-b", name: "Gudang B", type: ["RAW_MATERIAL"] }]; mocks.warehouseQueries = []; });
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); mocks.pending = false; mocks.sourceError = false; mocks.detailError = false; mocks.destinationOptions = [{ slug: "wh-b", name: "Gudang B", type: ["RAW_MATERIAL"] }]; mocks.warehouseQueries = []; });
 
 function renderForm(allowed: boolean) {
   const store = createStore();
@@ -79,6 +83,24 @@ async function fillValidTransfer(qty = "1") {
 }
 
 describe("TransferForm", () => {
+  it("sets create title and shows a retryable Indonesian source load error", () => {
+    mocks.sourceError = true;
+    renderForm(true);
+    expect(document.title).toBe("Transfer Stok Baru");
+    expect(screen.getByRole("alert").textContent).toContain("Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.");
+    expect(screen.getByRole("button", { name: "Coba Lagi" })).toBeDefined();
+    expect(screen.queryByText("Failed to fetch")).toBeNull();
+  });
+
+  it("shows standard retry error when edit detail fails to load", async () => {
+    mocks.detailError = true;
+    const { TransferEditPage } = await import("@/features/warehouse/transfer/components/transfer-edit-page");
+    render(<TransferEditPage slug="trf-a" />);
+    expect(document.title).toBe("Ubah Transfer Stok");
+    expect(screen.getByRole("alert").textContent).toContain("Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.");
+    expect(screen.getByRole("button", { name: "Coba Lagi" })).toBeDefined();
+    expect(screen.queryByText("Failed to fetch")).toBeNull();
+  });
   it("loads source in actor scope and destination from selected source", async () => {
     renderForm(true);
     await waitFor(() => expect(mocks.warehouseQueries).toContainEqual({ purpose: "source" }));
@@ -99,13 +121,13 @@ describe("TransferForm", () => {
     fireEvent.click(screen.getByRole("combobox", { name: "Gudang asal" }));
     fireEvent.click(await screen.findByRole("option", { name: "Gudang C" }));
     await waitFor(() => expect(mocks.warehouseQueries).toContainEqual({ purpose: "destination", source_warehouse: "wh-c" }));
-    expect(screen.getByRole("combobox", { name: "Gudang tujuan" }).textContent).not.toContain("Gudang B");
+    expect(screen.getByRole("combobox", { name: "Gudang tujuan" }).textContent).toContain("Pilih gudang tujuan");
 
     cleanup();
     renderForm(true);
     mocks.create.mockRejectedValueOnce(new ApiClientError(400, "Gudang tujuan tidak dipasok dari gudang asal", { details: [{ path: ["destination_warehouse_slug"], message: "Gudang tujuan tidak valid" }] }));
     await fillValidTransfer();
-    fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
     await waitFor(() => expect(screen.getByText("Gudang tujuan tidak valid")).toBeDefined());
   });
   it("keeps searched item label and stock after selecting result outside default page", async () => {
@@ -144,9 +166,10 @@ describe("TransferForm", () => {
 
   it("shows saved item labels and stock in edit mode", () => {
     renderEditForm({
-      slug: "transfer-a", entity_type: "RM", source_warehouse: { slug: "wh-a" }, destination_warehouse: { slug: "wh-b" },
+      slug: "transfer-a", document_number: "TRF-EDIT-001", entity_type: "RM", source_warehouse: { slug: "wh-a" }, destination_warehouse: { slug: "wh-b" },
       items: [{ item: { slug: "saved-item", code: "RM-S", name: "Barang Tersimpan" }, stock_condition: "GOOD", requested_qty: 1 }],
     } as NonNullable<Parameters<typeof TransferForm>[0]["transfer"]>);
+    expect(document.title).toBe("Ubah Transfer Stok: TRF-EDIT-001");
     expect(document.querySelector<HTMLButtonElement>('[id="items.0.item_slug"]')?.textContent).toContain("RM-S Barang Tersimpan");
     expect(screen.getByRole("spinbutton", { name: /Jumlah \(stok 0\)/ })).toBeDefined();
   });
@@ -165,7 +188,7 @@ describe("TransferForm", () => {
 
   it("hides write actions without transfer permission", () => {
     renderForm(false);
-    expect(screen.queryByRole("button", { name: "Simpan Draft" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Simpan Draf" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Simpan dan Ajukan" })).toBeNull();
   });
 
@@ -173,7 +196,7 @@ describe("TransferForm", () => {
     mocks.create.mockResolvedValue({ slug: "trf-a", version: 1 });
     renderForm(true);
     await fillValidTransfer("6");
-    fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
     await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ source_warehouse_slug: "wh-a", destination_warehouse_slug: "wh-b", items: [{ item_slug: "item-a", stock_condition: "GOOD", qty: 6 }] })));
   });
 
@@ -195,7 +218,7 @@ describe("TransferForm", () => {
     mocks.create.mockRejectedValueOnce(new ApiClientError(422, "Invalid", { details: [{ path: ["items", 0, "qty"], message: "Jumlah tidak valid dari server" }] }));
     renderForm(true);
     await fillValidTransfer();
-    fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
     await waitFor(() => expect(screen.getByText("Jumlah tidak valid dari server")).toBeDefined());
   });
 
@@ -205,7 +228,7 @@ describe("TransferForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tambah Barang" }));
     fireEvent.click(screen.getAllByRole("combobox", { name: "Barang" })[1]!);
     fireEvent.click(await screen.findByRole("option", { name: /RM-1 Barang A/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
     await waitFor(() => expect(screen.getByText("Baris tidak boleh duplikat")).toBeDefined());
     expect(mocks.create).not.toHaveBeenCalled();
   });

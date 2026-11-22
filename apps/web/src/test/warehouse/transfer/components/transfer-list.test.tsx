@@ -22,6 +22,7 @@ vi.mock("@tanstack/react-router", async () => {
   const actual = await vi.importActual<typeof import("@tanstack/react-router")>("@tanstack/react-router");
   return { ...actual, Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a> };
 });
+vi.mock("@/components/providers/page-title", () => ({ usePageTitle: (title: string) => { document.title = title; } }));
 
 import { TransferList } from "@/features/warehouse/transfer/components/transfer-list";
 
@@ -60,6 +61,15 @@ describe("TransferList", () => {
     expect(screen.getByRole("tab", { name: "Semua (8)" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Draf (3)" })).toBeTruthy();
     expect(warehouseQueries).toContainEqual({ purpose: "filter" });
+  });
+
+  it("sets list title and shows standard retry error without raw fetch text", () => {
+    listMock.mockReturnValue({ data: undefined, isLoading: false, isFetching: false, isError: true, refetch: vi.fn() });
+    renderList([PERMISSIONS.warehouse.transferRead]);
+    expect(document.title).toBe("Transfer Stok");
+    expect(screen.getByRole("alert").textContent).toContain("Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.");
+    expect(screen.getByRole("button", { name: "Coba Lagi" })).toBeDefined();
+    expect(screen.queryByText("Failed to fetch")).toBeNull();
   });
 
   it("marks active status tab with primary underline and text", () => {
