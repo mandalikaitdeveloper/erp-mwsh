@@ -4,8 +4,8 @@ Skill: frontend-security-review
 Scope: `git diff cb8344277..HEAD -- apps/web` (fork SHA to `91291f5b2`): `apps/web/src/features/purchase/tracking`, `apps/web/src/features/purchase/po`, `apps/web/src/features/qc/handover`, `apps/web/src/features/qc/incoming/components/po-qc-coverage.tsx`
 Findings: 3 (0 high, 1 medium, 2 low); all fixed: F-REJ-2 and F-HOV-1 in `9a12415d1`, F-REJ-1 in `ac70a5a63`
 Remediation: F-REJ-2 and F-HOV-1 applied in `9a12415d1`; F-REJ-1 applied in `ac70a5a63` (`canFollowUpReject` reads the server flag `viewer_can_follow_up` of contract `4fe441b74`; AC21 test first); every fix test-first
-Re-review: continuation 2 at `ac70a5a63`: gate exit 0 (3388 logic tests), `test:ui src/test/purchase src/test/qc` exit 0 (822 tests), verify-greps exit 0, `check:parity` exit 0, no new finding. Fix dispatch at `9a12415d1`: gate exit 0, `test:ui src/test/purchase src/test/qc` exit 0 (821 tests), verify-greps exit 0, `check:parity` exit 0, no new finding. After the `be` merge run `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` and the whole-branch CODE review against the real routes
-Status: PASS (fe scope; the route-side items stay "verify after merge": `requirePerm` of the two routes, the BR16 check in the server, and the real 422 `HANDOVER_DESTINATION_*` code)
+Re-review: after merge, the orchestrator verified the three route-side items (`requirePerm` of the two routes, BR16 in the server, the 422 `HANDOVER_DESTINATION_*` codes) at `c3ad40768`. Continuation 2 at `ac70a5a63`: gate exit 0 (3388 logic tests), `test:ui src/test/purchase src/test/qc` exit 0 (822 tests), verify-greps exit 0, `check:parity` exit 0, no new finding. Fix dispatch at `9a12415d1`: gate exit 0, `test:ui src/test/purchase src/test/qc` exit 0 (821 tests), verify-greps exit 0, `check:parity` exit 0, no new finding. After the `be` merge the orchestrator verified the three route-side items on the merged branch (`feature/purchase-order-tracking` at `c3ad40768`); see "Re-review after merge". The whole-branch CODE review against the real routes is a separate gate
+Status: PASS
 
 ## Frontend Security Review — purchase receipt flow (fe)
 
@@ -18,6 +18,19 @@ Entry points reviewed: 5
 - Penyerahan RM editor → `useHandoverDestinationOptions` → warehouse list reads, then the existing `POST` and `PATCH /qc/handover`. The destination is a user pick; the options follow the lots.
 - PO wizard → `toPurchaseOrderRequest`: the payload no longer carries `destination_warehouse_slug`. A line price fill changed (F4).
 - QC incoming list and detail, PO coverage: read-only rendering of nullable destinations and the four quantities.
+
+### Re-review after merge
+
+The orchestrator verified the three "verify after merge" items on the merged branch (`feature/purchase-order-tracking` at `c3ad40768`). No new finding.
+
+1. **`requirePerm` of the two routes: verified.**
+   - `POST /purchase/tracking/:poSlug/shipments/:shipmentSlug/arrival` has `requirePerm(purchase.trackingRead)` and `requirePerm(purchase.trackingWrite)` (`apps/api/src/modules/application/purchase/tracking/tracking.route.ts:92-99`).
+   - `POST /purchase/po/:slug/reject-followups/:followupSlug` has `requireAnyPerm` (order keys) and `forbidActAs` (`apps/api/src/modules/application/purchase/po/reject-followup/reject-followup.route.ts:14-21`).
+2. **BR16 in the server: verified.** `reject-followup.service.ts` throws `ForbiddenError` for the QC decider. The tests "AC10 and AC21: who may follow up" in `apps/api/src/test/purchase/po/po.reject-followup.test.ts` cover it.
+3. **The 422 codes: verified.**
+   - `HANDOVER_DESTINATION_INVALID` comes from `handover.service.ts`; `HANDOVER_DESTINATION_FG_ITEM` comes from `qc/handover/internal/fg-pair.shared.ts`.
+   - The test `apps/api/src/test/qc/handover/handover.destination.test.ts:154` asserts status 422.
+   - The editor maps the prefix `HANDOVER_DESTINATION_` to the field (`handover-editor.tsx:178-179`).
 
 ### Findings
 
