@@ -38,8 +38,10 @@ export function TransferDetailSections({ transfer, sourceInScope, destinationInS
               <TableCell className={numberClass}>{item.returned_qty}</TableCell>
               <TableCell className={numberClass}>{item.lost_qty}</TableCell>
               <TableCell className={numberClass}>
-                {formatQuantity(Number((item.sent_qty - item.received_qty - item.returned_qty - item.lost_qty).toFixed(2)) || 0)}
-                {destinationInScope && transfer.status === "IN_TRANSIT" && item.free_qty > 0 && <Can perm={PERMISSIONS.warehouse.transferReceive}><Button size="sm" variant="outline" onClick={() => onResolve(item.id, item.free_qty)}>Selesaikan Selisih</Button></Can>}
+                <div className="flex items-center justify-end gap-2">
+                  {formatQuantity(Number((item.sent_qty - item.received_qty - item.returned_qty - item.lost_qty).toFixed(2)) || 0)}
+                  {destinationInScope && transfer.status === "IN_TRANSIT" && item.free_qty > 0 && <Can perm={PERMISSIONS.warehouse.transferReceive}><Button size="sm" variant="outline" onClick={() => onResolve(item.id, item.free_qty)}>Selesaikan Selisih</Button></Can>}
+                </div>
               </TableCell>
             </TableRow>)}
           </TableBody>

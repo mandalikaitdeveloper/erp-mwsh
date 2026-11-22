@@ -2,11 +2,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import type { ReactNode } from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { ApiClientError } from "@/lib/api";
+const routerMock = vi.hoisted(() => ({ invalidate: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-router")>();
-  return { ...actual, Link: ({ to, children }: { to: string; children: ReactNode }) => createElement("a", { href: to }, children) };
+  return { ...actual, Link: ({ to, children }: { to: string; children: ReactNode }) => createElement("a", { href: to }, children), useRouter: () => routerMock };
 });
 import { createStore } from "jotai/vanilla";
 import { currentUserAtom } from "@/features/auth/auth.store";
@@ -92,13 +94,46 @@ describe("warehouse transfer routes", () => {
     const errorComponent = (listRoute.options as unknown as RouteTestOptions).errorComponent;
     if (!errorComponent) throw new Error("Transfer route error component missing");
     const reset = vi.fn();
-    const { rerender } = render(createElement(errorComponent, { error: new TypeError("Failed to fetch"), reset }));
+    const queryClient = new QueryClient();
+    const renderError = (error: unknown) => render(createElement(QueryClientProvider, { client: queryClient }, createElement(errorComponent, { error, reset })));
+    const { rerender } = renderError(new TypeError("Failed to fetch"));
     expect(screen.getByRole("alert").textContent).toContain("Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.");
     expect(screen.getByRole("button", { name: "Coba Lagi" })).toBeDefined();
 
-    rerender(createElement(errorComponent, { error: new ApiClientError(403, "Forbidden"), reset }));
+    rerender(createElement(QueryClientProvider, { client: queryClient }, createElement(errorComponent, { error: new ApiClientError(403, "Forbidden"), reset })));
     expect(screen.getByText("Akses Ditolak")).toBeDefined();
-    rerender(createElement(errorComponent, { error: new ApiClientError(404, "Not found"), reset }));
+    rerender(createElement(QueryClientProvider, { client: queryClient }, createElement(errorComponent, { error: new ApiClientError(404, "Not found"), reset })));
     expect(screen.getByText("Gagal Memuat Halaman")).toBeDefined();
+  });
+
+  it("retries failed transfer data and invalidates the route when retry is clicked", async () => {
+    routerMock.invalidate.mockClear();
+    const queryFn = vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue({ items: [{ document_number: "TRF-202611-00019" }] });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(warehouseTransferKeys.detail("trf-cached"), { document_number: "TRF-CACHED" });
+    const errorComponent = (listRoute.options as unknown as RouteTestOptions).errorComponent;
+    if (!errorComponent) throw new Error("Transfer route error component missing");
+    const reset = vi.fn();
+
+    function QueryResult() {
+      const query = useQuery({ queryKey: warehouseTransferKeys.list({}), queryFn });
+      return query.data ? createElement("p", null, query.data.items[0]?.document_number) : null;
+    }
+
+    render(
+      createElement(QueryClientProvider, { client: queryClient },
+        createElement(QueryResult),
+        createElement(errorComponent, { error: new TypeError("Failed to fetch"), reset }),
+      ),
+    );
+    await waitFor(() => expect(queryFn).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+
+    expect(await screen.findByText("TRF-202611-00019")).toBeDefined();
+    expect(queryFn).toHaveBeenCalledTimes(2);
+    expect(routerMock.invalidate).toHaveBeenCalledOnce();
+    expect(reset).toHaveBeenCalledOnce();
+    expect(queryClient.getQueryData(warehouseTransferKeys.detail("trf-cached"))).toEqual({ document_number: "TRF-CACHED" });
   });
 });
