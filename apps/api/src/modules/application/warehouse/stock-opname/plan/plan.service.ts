@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type MovementEntityType } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
 import { ValidationError } from "../../../../../lib/errors.js";
 import { isPrismaUniqueErrorOn } from "../../../../../lib/prisma-errors.js";
@@ -147,8 +147,75 @@ export const detail = async (slug: string, scope: WarehouseScope): Promise<Respo
     return loadDetail(prisma, found.id);
 };
 
-// A set holds at most a few hundred items (one Warehouse), so filter, sort, and page run in memory over one
-// read of the items and one read of their names per type (D09). The names live in other tables.
+type ItemPageRow = {
+    id: string; entity_type: MovementEntityType; entity_id: string; system_qty: Prisma.Decimal; counted_qty: Prisma.Decimal | null;
+    counted_at: Date | null; code: string; name: string; total: number;
+};
+
+// Sort columns come from this map, never from the request (D05).
+const ITEM_SORT_SQL = { code: Prisma.raw("code"), name: Prisma.raw("name") } as const;
+
+const likeEscape = (value: string): string => value.replace(/[\\%_]/g, (char) => `\\${char}`);
+
+// Code and name live in finish_goods and raw_materials, so one statement joins both by entity_type, filters, sorts,
+// pages, and counts (window). A page beyond the end has no row to carry the total: it reads the count once (D09).
+async function listItemsPage(opnameId: string, query: QueryStockOpnameItemDTO, tolerancePct: Prisma.Decimal, hidden: boolean) {
+    const { skip, take } = GetPagination(query.page, query.take);
+    const needle = query.search ? `%${likeEscape(query.search)}%` : null;
+    const sort = ITEM_SORT_SQL[query.sortBy === "name" ? "name" : "code"];
+    const direction = query.sortOrder === "desc" ? Prisma.sql`DESC` : Prisma.sql`ASC`;
+    const filtered = Prisma.sql`
+        FROM stock_opname_items AS item
+        LEFT JOIN finish_goods AS fg ON item.entity_type = 'FG'::"MovementEntityType" AND fg.id = item.entity_id
+        LEFT JOIN raw_materials AS rm ON item.entity_type = 'RM'::"MovementEntityType" AND rm.id = item.entity_id
+        CROSS JOIN LATERAL (SELECT COALESCE(fg.code, rm.barcode, '') AS code, COALESCE(fg.name, rm.name, '') AS name) AS identity
+        WHERE item.stock_opname_id = ${opnameId}::uuid
+          ${needle === null ? Prisma.empty : Prisma.sql`AND (identity.code ILIKE ${needle} OR identity.name ILIKE ${needle})`}
+          ${query.uncounted_only ? Prisma.sql`AND item.counted_qty IS NULL` : Prisma.empty}
+    `;
+    const rows = await prisma.$queryRaw<ItemPageRow[]>`
+        SELECT item.id, item.entity_type, item.entity_id, item.system_qty, item.counted_qty, item.counted_at,
+               identity.code, identity.name, (COUNT(*) OVER ())::int AS total
+        ${filtered}
+        ORDER BY ${sort} ${direction}, identity.code ASC, item.entity_type ASC
+        LIMIT ${take} OFFSET ${skip}
+    `;
+    let total = rows[0]?.total ?? 0;
+    if (rows.length === 0 && skip > 0) {
+        const [counted] = await prisma.$queryRaw<Array<{ total: number }>>`SELECT COUNT(*)::int AS total ${filtered}`;
+        total = counted?.total ?? 0;
+    }
+    return {
+        items: rows.map((row) => toItemResponse(row, { code: row.code, name: row.name }, tolerancePct, hidden)),
+        total, page: query.page, take, query,
+    };
+}
+
+// difference_pct and outside_only need the computed result, which SQL does not hold. They read the items of one
+// opname (one Warehouse, a few hundred rows) and the names once per type, then filter, sort, and page in memory.
+async function listItemsInMemory(opnameId: string, query: QueryStockOpnameItemDTO, tolerancePct: Prisma.Decimal) {
+    const rows = await prisma.stockOpnameItem.findMany({
+        where: { stock_opname_id: opnameId },
+        select: { id: true, entity_type: true, entity_id: true, system_qty: true, counted_qty: true, counted_at: true },
+    });
+    const identities = await loadItemIdentities(prisma, rows);
+    const needle = query.search?.toLowerCase();
+    const selected = rows
+        .map((row) => ({ row, response: toItemResponse(row, identities.get(identityKey(row)), tolerancePct, false) }))
+        .filter(({ row, response }) =>
+            (!needle || response.code.toLowerCase().includes(needle) || response.name.toLowerCase().includes(needle))
+            && (!query.uncounted_only || row.counted_qty === null)
+            && (!query.outside_only || (row.counted_qty !== null && !itemResult(row.system_qty, row.counted_qty, tolerancePct).within_tolerance)));
+    const direction = query.sortOrder === "desc" ? -1 : 1;
+    // An undefined percent (system 0) counts as the largest.
+    const pct = (value: number | null) => value ?? Number.POSITIVE_INFINITY;
+    selected.sort((left, right) =>
+        (pct(left.response.difference_pct) - pct(right.response.difference_pct)) * direction
+        || left.response.code.localeCompare(right.response.code) * direction);
+    const { skip, take } = GetPagination(query.page, query.take);
+    return { items: selected.slice(skip, skip + take).map(({ response }) => response), total: selected.length, page: query.page, take, query };
+}
+
 export const listItems = async (
     slug: string,
     query: QueryStockOpnameItemDTO,
@@ -159,31 +226,12 @@ export const listItems = async (
         select: { id: true, status: true, count_round: true, finished_at: true, tolerance_pct: true },
     });
     if (!opname) throw opnameNotFound();
-    const rows = await prisma.stockOpnameItem.findMany({
-        where: { stock_opname_id: opname.id },
-        select: { id: true, entity_type: true, entity_id: true, system_qty: true, counted_qty: true, counted_at: true },
-    });
-    const identities = await loadItemIdentities(prisma, rows);
     const hidden = isResultHidden(opname);
-    const needle = query.search?.toLowerCase();
-    const selected = rows
-        .map((row) => ({ row, response: toItemResponse(row, identities.get(identityKey(row)), opname.tolerance_pct, hidden) }))
-        .filter(({ row, response }) =>
-            (!needle || response.code.toLowerCase().includes(needle) || response.name.toLowerCase().includes(needle))
-            && (!query.uncounted_only || row.counted_qty === null)
-            // outside_only is ignored while the result is hidden (BR10).
-            && (hidden || !query.outside_only || (row.counted_qty !== null && !itemResult(row.system_qty, row.counted_qty, opname.tolerance_pct).within_tolerance)));
-    const direction = query.sortOrder === "desc" ? -1 : 1;
-    const compareText = (left: string, right: string) => left.localeCompare(right) * direction;
-    // difference_pct sorts only after the first finish; an undefined percent (system 0) counts as the largest.
-    const pct = (value: number | null) => value ?? Number.POSITIVE_INFINITY;
-    selected.sort((left, right) => {
-        if (query.sortBy === "difference_pct" && !hidden) return (pct(left.response.difference_pct) - pct(right.response.difference_pct)) * direction || compareText(left.response.code, right.response.code);
-        if (query.sortBy === "name") return compareText(left.response.name, right.response.name) || compareText(left.response.code, right.response.code);
-        return compareText(left.response.code, right.response.code) || compareText(left.response.entity_type, right.response.entity_type);
-    });
-    const { skip, take } = GetPagination(query.page, query.take);
-    return { items: selected.slice(skip, skip + take).map(({ response }) => response), total: selected.length, page: query.page, take, query };
+    // outside_only and the percent sort are ignored while the result is hidden (BR10).
+    const needsResult = !hidden && (query.outside_only || query.sortBy === "difference_pct");
+    return needsResult
+        ? listItemsInMemory(opname.id, query, opname.tolerance_pct)
+        : listItemsPage(opname.id, query, opname.tolerance_pct, hidden);
 };
 
 export const pjOptions = async (query: QueryStockOpnamePjOptionDTO, scope: WarehouseScope): Promise<ResponseStockOpnamePjOptionDTO[]> => {

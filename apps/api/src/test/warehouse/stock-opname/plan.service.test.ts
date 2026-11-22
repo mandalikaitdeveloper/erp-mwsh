@@ -315,6 +315,27 @@ describe("plan items (blind count, BR10)", () => {
     expect((await planService.detail(slug, all)).summary.outside_count).toBe(1);
   });
 
+  test("pages and sorts by code and name: a page beyond the end still has the total (L1)", async () => {
+    const slug = await seedItems("COUNTED");
+
+    const page = await planService.listItems(slug, { ...itemQuery, take: 1, page: 2, sortBy: "name", sortOrder: "desc" }, all);
+    const beyond = await planService.listItems(slug, { ...itemQuery, take: 1, page: 5 }, all);
+    const percent = await planService.listItems(slug, { ...itemQuery, sortBy: "difference_pct", sortOrder: "desc" }, all);
+
+    expect(page.items.map((i) => i.code)).toEqual(["SOPL-A"]);
+    expect(page.total).toBe(2);
+    expect(beyond).toMatchObject({ items: [], total: 2, page: 5 });
+    expect(percent.items.map((i) => i.code)).toEqual(["SOPL-B", "SOPL-A"]);
+  });
+
+  test("escapes LIKE characters of the search text", async () => {
+    const slug = await seedItems("COUNTED");
+
+    expect((await planService.listItems(slug, { ...itemQuery, search: "%" }, all)).total).toBe(0);
+    expect((await planService.listItems(slug, { ...itemQuery, search: "_" }, all)).total).toBe(0);
+    expect((await planService.listItems(slug, { ...itemQuery, search: "sopl-" }, all)).total).toBe(2);
+  });
+
   test("ignores outside_only while the result is hidden and answers 404 outside the scope", async () => {
         const slug = await seedItems("COUNTING");
 
