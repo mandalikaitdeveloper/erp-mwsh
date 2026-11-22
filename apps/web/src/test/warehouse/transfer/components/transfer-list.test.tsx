@@ -63,6 +63,11 @@ describe("TransferList", () => {
     expect(warehouseQueries).toContainEqual({ purpose: "filter" });
   });
 
+  it("shows access-scoped empty copy when actor has no Warehouse read scope", () => {
+    renderList([PERMISSIONS.warehouse.transferRead]);
+    expect(screen.getByText("Belum ada transfer stok di gudang yang dapat Anda akses.")).toBeDefined();
+  });
+
   it("sets list title and shows standard retry error without raw fetch text", () => {
     listMock.mockReturnValue({ data: undefined, isLoading: false, isFetching: false, isError: true, refetch: vi.fn() });
     renderList([PERMISSIONS.warehouse.transferRead]);
@@ -94,7 +99,7 @@ describe("TransferList", () => {
       ...(caseName === "filters" ? { queryParams: { ...state.queryParams, entity_type: "RM" } } : {}),
       ...(caseName === "status" ? { statusGroup: "draft" } : {}),
     });
-    renderList([PERMISSIONS.warehouse.transferRead]);
+    renderList(caseName === "first use" ? [PERMISSIONS.warehouse.transferRead, PERMISSIONS.warehouse.read] : [PERMISSIONS.warehouse.transferRead]);
     expect(screen.getByText(message)).toBeTruthy();
   });
 
