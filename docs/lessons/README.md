@@ -257,4 +257,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L227 | 2026-11-21 | backend | In an S11 endpoint, check the identical replay before each state guard, outside and inside the lock. | idempotency, replay, state guard, CANCELLED, S11, T08, attachment upload, retry | active |
 | L228 | 2026-11-22 | docs | State the lock of each check before a side effect. Without a lock, write the cleanup and its test. | precheck, lock, storage, race, revision, D12, D14, api.md, guarantee | active |
 | L229 | 2026-11-22 | process | When a rework removes tests, list each rule they proved. Name its new test in a task Verification. | rework, removed test, Verification, limits, BR9, L007, plan | active |
-| L230 | 2026-11-22 | backend | Quote each new AC text in the worker spec. Before the review, match each AC label to its Given and Then. | AC label, test name, Given When Then, T01, coverage, worker report, AC16 | active |
+| L230 | 2026-11-22 | backend | Quote each new AC text in the worker spec. Before review, match each AC label to its Given and Then. | AC label, test name, Given When Then, T01, coverage, worker report, AC16 | active |

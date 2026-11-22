@@ -13,7 +13,7 @@ The worker spec listed AC ids without their text. The worker put the id on the n
 
 ## Rule
 
-Quote each new AC text in the worker spec. Before the review, match each AC label to its Given and Then.
+Quote each new AC text in the worker spec. Before review, match each AC label to its Given and Then.
 
 ## Guard
 
