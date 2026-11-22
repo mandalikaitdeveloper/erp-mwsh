@@ -189,9 +189,10 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
     });
 
     test("Lanjut checks the fields of its own step before it moves on", async () => {
-        render(<Harness start="supplier" />, { wrapper });
+        // The first step has no required field now that the PO holds no destination warehouse (BR7): the material step does.
+        render(<Harness start="material" />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
-        await waitFor(() => expect(screen.getAllByText(/wajib/i).length).toBeGreaterThan(0));
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).getAttribute("aria-invalid")).toBe("true"));
         expect(stepChange).not.toHaveBeenCalled();
     });
 
@@ -235,11 +236,11 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
     });
 
     test("a server completeness gap opens the step that owns the field and shows its message (AC27)", async () => {
-        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(422, "PO belum lengkap", { success: false, code: "PO_INCOMPLETE", details: { missing: ["destination_warehouse"] } }));
+        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(422, "PO belum lengkap", { success: false, code: "PO_INCOMPLETE", details: { missing: ["expected_delivery_date"] } }));
         render(<Harness initial={draft()} start="summary" />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
         await waitFor(() => expect(stepChange).toHaveBeenCalledWith("supplier"));
-        expect((await screen.findAllByText("Gudang tujuan wajib dipilih")).length).toBeGreaterThan(0);
+        expect((await screen.findAllByText("Tanggal kirim wajib diisi")).length).toBeGreaterThan(0);
     });
 
     test("a stale version keeps the unsaved edits in view and applies them on request", async () => {
@@ -274,12 +275,6 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
         const review = await screen.findByRole("region", { name: "Perubahan Anda yang belum tersimpan" });
         expect(review.textContent).toContain("Non-PPN");
         expect(review.textContent).toContain("Anda: Ya");
-    });
-
-    test("the summary shows the saved warehouse name while that warehouse stays chosen", () => {
-        render(<Harness initial={draft({ destination_warehouse: { slug: "wh-saved", name: "Gudang Lama" } })} start="summary" />, { wrapper });
-        const region = screen.getByRole("region", { name: "Ringkasan Supplier dan Tujuan" });
-        expect(region.textContent).toContain("Gudang Lama");
     });
 
     test("a client validation error found at Ringkasan opens the step that owns the field and shows the message", async () => {

@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import type { PurchaseItemQuantitiesDTO } from "@erp/shared/purchase/po/item-quantities.schema";
 import { ConflictError } from "../../../../lib/errors.js";
 import {
     derivePurchaseOrderStatusFromCoverage,
@@ -9,6 +10,9 @@ import {
 // One supplier coverage reader for Purchase, QC, and forecast open-PO (contract §11).
 // Receipts and count corrections are aggregated separately per PO item before any join,
 // so two receipt items and two corrections never multiply each other.
+// Receipt flow (BR3, BR4, BR12): the receipt item of a lot of a COUNT incoming is the physical receipt only. It carries
+// the HOLD posting and adds no supplier coverage; its REVERSAL adds none either. A COUNT incoming earns coverage at the
+// QC count through a COUNT correction. A LEGACY incoming keeps its receipt item as coverage.
 
 /** Minimal client: a PrismaClient, a transaction client, or a forecast read client all fit without a cast. */
 export type SupplierCoverageDb = Pick<Prisma.TransactionClient, "$queryRaw">;
@@ -26,10 +30,23 @@ export const supplierCoverageCtes = (items: Prisma.Sql): Prisma.Sql => Prisma.sq
             SUM(CASE WHEN pri.type = 'RECEIPT' THEN pri.missing_qty WHEN pri.type = 'REVERSAL' THEN -pri.missing_qty ELSE 0 END) AS net_missing_qty
         FROM purchase_receipt_items pri
         WHERE pri.po_item_id IN (SELECT id FROM ${items})
+          AND NOT EXISTS (
+              SELECT 1
+              FROM qc_lots physical_lot
+              JOIN qc_incomings physical_incoming ON physical_incoming.id = physical_lot.incoming_id
+              WHERE physical_lot.receipt_item_id = COALESCE(pri.reversal_of_item_id, pri.id)
+                AND physical_incoming.coverage_rule = 'COUNT'
+          )
         GROUP BY pri.po_item_id
     ),
     coverage_corrections AS (
-        SELECT prqc.po_item_id, SUM(prqc.delta_qty) AS net_correction_qty
+        -- A replacement lowers Diterima by its quantity and its reversal adds it back; the sign of the stored delta does not matter.
+        SELECT prqc.po_item_id,
+            SUM(CASE prqc.source_kind
+                WHEN 'REJECT_REPLACE' THEN -ABS(prqc.delta_qty)
+                WHEN 'REJECT_REPLACE_REVERSAL' THEN ABS(prqc.delta_qty)
+                ELSE prqc.delta_qty
+            END) AS net_correction_qty
         FROM purchase_receipt_quantity_corrections prqc
         WHERE prqc.po_item_id IN (SELECT id FROM ${items})
         GROUP BY prqc.po_item_id
@@ -63,6 +80,9 @@ type CoverageSqlRow = {
     active_incoming_qty: Prisma.Decimal;
     received_qc_qty: Prisma.Decimal;
     in_qc_qty: Prisma.Decimal;
+    hold_qty: Prisma.Decimal;
+    uncounted_received_qty: Prisma.Decimal;
+    shipped_qty: Prisma.Decimal;
 };
 
 export type SupplierCoverageRow = {
@@ -82,6 +102,12 @@ export type SupplierCoverageRow = {
     received_qc_qty: Prisma.Decimal;
     // Physical quantity in QC custody (GOOD + HOLD + REJECT); never operational stock.
     in_qc_qty: Prisma.Decimal;
+    // Dalam QC (receipt flow A1): quantity physically received and still in HOLD, counted or not.
+    hold_qty: Prisma.Decimal;
+    // Received but not yet counted quantity of COUNT lots (BR5); LEGACY lots are already in the coverage.
+    uncounted_received_qty: Prisma.Decimal;
+    // Dikirim: shipment item quantity where the shipment has a ship date.
+    shipped_qty: Prisma.Decimal;
 };
 
 const SCOPED_ITEMS = Prisma.raw("coverage_scope");
@@ -98,8 +124,12 @@ async function loadCoverage(db: SupplierCoverageDb, scope: Prisma.Sql): Promise<
             SELECT
                 lot.po_item_id,
                 SUM(lot.good_qty + lot.hold_qty + lot.reject_qty) AS in_qc_qty,
-                SUM(CASE WHEN receive_correction.id IS NULL THEN lot.received_qty ELSE 0 END) AS received_qc_qty
+                SUM(lot.hold_qty) AS hold_qty,
+                SUM(CASE WHEN receive_correction.id IS NULL THEN lot.received_qty ELSE 0 END) AS received_qc_qty,
+                SUM(CASE WHEN receive_correction.id IS NULL AND lot_incoming.coverage_rule = 'COUNT' AND lot.counted_at IS NULL
+                    THEN lot.received_qty ELSE 0 END) AS uncounted_received_qty
             FROM qc_lots lot
+            JOIN qc_incomings lot_incoming ON lot_incoming.id = lot.incoming_id
             LEFT JOIN qc_incoming_corrections receive_correction
                 ON receive_correction.lot_id = lot.id AND receive_correction.kind = 'RECEIVE'
             WHERE lot.po_item_id IN (SELECT id FROM coverage_scope)
@@ -112,6 +142,14 @@ async function loadCoverage(db: SupplierCoverageDb, scope: Prisma.Sql): Promise<
             WHERE incoming.status = 'AWAITING_RECEIPT'
               AND incoming_item.po_item_id IN (SELECT id FROM coverage_scope)
             GROUP BY incoming_item.po_item_id
+        ),
+        shipped_totals AS (
+            SELECT shipment_item.po_item_id, SUM(shipment_item.quantity) AS shipped_qty
+            FROM purchase_tracking_shipment_items shipment_item
+            JOIN purchase_tracking_shipments shipment ON shipment.id = shipment_item.shipment_id
+            WHERE shipment.shipped_on IS NOT NULL
+              AND shipment_item.po_item_id IN (SELECT id FROM coverage_scope)
+            GROUP BY shipment_item.po_item_id
         )
         SELECT
             scope.po_id,
@@ -123,11 +161,15 @@ async function loadCoverage(db: SupplierCoverageDb, scope: Prisma.Sql): Promise<
             sc.net_correction_qty,
             COALESCE(qa.active_incoming_qty, 0)::numeric AS active_incoming_qty,
             COALESCE(lt.received_qc_qty, 0)::numeric AS received_qc_qty,
-            COALESCE(lt.in_qc_qty, 0)::numeric AS in_qc_qty
+            COALESCE(lt.in_qc_qty, 0)::numeric AS in_qc_qty,
+            COALESCE(lt.hold_qty, 0)::numeric AS hold_qty,
+            COALESCE(lt.uncounted_received_qty, 0)::numeric AS uncounted_received_qty,
+            COALESCE(st.shipped_qty, 0)::numeric AS shipped_qty
         FROM coverage_scope scope
         JOIN supplier_coverage sc ON sc.po_item_id = scope.id
         LEFT JOIN qc_lot_totals lt ON lt.po_item_id = scope.id
         LEFT JOIN qc_allocations qa ON qa.po_item_id = scope.id
+        LEFT JOIN shipped_totals st ON st.po_item_id = scope.id
         ORDER BY scope.po_id, scope.id
     `);
     return rows.map((row) => {
@@ -152,9 +194,31 @@ async function loadCoverage(db: SupplierCoverageDb, scope: Prisma.Sql): Promise<
             active_incoming_qty: new Prisma.Decimal(row.active_incoming_qty),
             received_qc_qty: new Prisma.Decimal(row.received_qc_qty),
             in_qc_qty: new Prisma.Decimal(row.in_qc_qty),
+            hold_qty: new Prisma.Decimal(row.hold_qty),
+            uncounted_received_qty: new Prisma.Decimal(row.uncounted_received_qty),
+            shipped_qty: new Prisma.Decimal(row.shipped_qty),
         };
     });
 }
+
+const ZERO = new Prisma.Decimal(0);
+
+/**
+ * Arrival room of one PO item (BR5): Open minus the active arrivals minus the received but not counted quantity of
+ * COUNT lots, never below zero. Arrival, receive, count, remainder cancel, and amend all read this one value.
+ */
+export const arrivalRoomQty = (row: Pick<SupplierCoverageRow, "open_qty" | "active_incoming_qty" | "uncounted_received_qty"> | undefined): Prisma.Decimal =>
+    row ? Prisma.Decimal.max(row.open_qty.minus(row.active_incoming_qty).minus(row.uncounted_received_qty), ZERO) : ZERO;
+
+const wireQty = (value: Prisma.Decimal): number => Number(Prisma.Decimal.max(value, ZERO).toFixed(2)) + 0;
+
+/** The four item quantities of the receipt flow (BR15, AC20) from one coverage row. */
+export const toItemQuantities = (row: SupplierCoverageRow | undefined): PurchaseItemQuantitiesDTO => ({
+    shipped_qty: wireQty(row?.shipped_qty ?? ZERO),
+    in_qc_qty: wireQty(row?.hold_qty ?? ZERO),
+    received_qty: wireQty(row?.supplier_received_qty ?? ZERO),
+    open_qty: wireQty(row?.open_qty ?? ZERO),
+});
 
 /** Per-item supplier coverage of the given POs, ordered by PO id and item id. */
 export async function loadSupplierCoverage(db: SupplierCoverageDb, poIds: readonly string[]): Promise<SupplierCoverageRow[]> {

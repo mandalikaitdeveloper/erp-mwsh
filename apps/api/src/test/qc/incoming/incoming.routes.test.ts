@@ -5,8 +5,9 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { getAllPermissions } from "../../../lib/permissions.js";
+import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
-import { cleanupQcIncoming, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, QC_INCOMING_KEYS, seedQcContext, type QcContext } from "./incoming.fixture.js";
+import { cleanupQcIncoming, createInput, jakartaDate, LOCAL_PURCHASE_KEYS, QC_INCOMING_KEYS, SYSTEM_ACTOR, seedQcContext, type QcContext } from "./incoming.fixture.js";
 
 // Q04 Langkah 5: every Incoming route has a validator and a permission (QC-24).
 const BASE = "/api/app/qc/incoming";
@@ -35,44 +36,40 @@ const send = (t: string, method: string, path: string, payload: Record<string, u
     app.request(path, { method, headers: json(t), body: JSON.stringify(payload) });
 type IncomingBody = { data: { slug: string; version: number; status: string; items?: Array<{ allocated_qty: number }> } };
 
-describe("POST /qc/incoming", () => {
-    test("401 without a token and 403 without qc:incoming:create or the PO category key", async () => {
+/**
+ * A LEGACY-style incoming for the suites below. The route refuses creates after the receipt flow release (AB5), so the
+ * fixture goes through the service, which stays for these documents (README BR12).
+ */
+const legacyIncoming = async (input: ReturnType<typeof createInput>): Promise<IncomingBody> => {
+    const { incoming } = await incomingService.create(input, SYSTEM_ACTOR);
+    return { data: incoming };
+};
+
+describe("POST /qc/incoming (refused since the receipt flow, AB5)", () => {
+    test("401 without a token and 403 without qc:incoming:create", async () => {
         expect((await app.request(BASE, { method: "POST", body: JSON.stringify(createInput(ctx)) })).status).toBe(401);
         expect((await app.request(BASE)).status).toBe(401);
         expect((await send(tokens.none, "POST", BASE, createInput(ctx))).status).toBe(403);
         expect((await send(tokens.readOnly, "POST", BASE, createInput(ctx))).status).toBe(403);
-        expect((await send(tokens.createNoCategory, "POST", BASE, createInput(ctx))).status).toBe(403);
         expect(await prisma.qCIncoming.count()).toBe(0);
     });
 
-    test("201 once, 200 on an identical retry with one activity log, 409 on another payload, 422 on server-owned fields", async () => {
+    test("409 ARRIVAL_VIA_TRACKING for a valid create body, with one activity log row and no incoming; 422 stays for a bad body", async () => {
         const payload = createInput(ctx);
-        const first = await send(tokens.local, "POST", BASE, payload);
-        expect(first.status).toBe(201);
-        const created = await first.json() as IncomingBody;
-        expect(ResponseQCIncomingSchema.safeParse(created.data).success).toBe(true);
-        const retry = await send(tokens.local, "POST", BASE, payload);
-        expect(retry.status).toBe(200);
-        expect(((await retry.json()) as IncomingBody).data.slug).toBe(created.data.slug);
-        expect(await prisma.loggingActivity.count({ where: { description: { contains: created.data.slug } } })).toBe(1);
-        expect((await send(tokens.local, "POST", BASE, { ...payload, sj_number: "SJ-CHANGED" })).status).toBe(409);
+        const refused = await send(tokens.local, "POST", BASE, payload);
+
+        expect(refused.status).toBe(409);
+        expect(((await refused.json()) as { code?: string }).code).toBe("ARRIVAL_VIA_TRACKING");
+        expect((await send(tokens.local, "POST", BASE, payload)).status).toBe(409);
+        expect(await prisma.qCIncoming.count()).toBe(0);
+        expect(await prisma.loggingActivity.count({ where: { description: { contains: ctx.po.po_slug } } })).toBe(2);
         expect((await send(tokens.local, "POST", BASE, { ...payload, idempotency_key: undefined })).status).toBe(422);
-        expect((await send(tokens.local, "POST", BASE, { ...payload, idempotency_key: crypto.randomUUID(), status: "QUANTITY_CHECK" })).status).toBe(422);
-        // Create does not accept received_qty (route picks po_item_slug and sj_qty).
-        expect((await send(tokens.local, "POST", BASE, {
-            ...payload, idempotency_key: crypto.randomUUID(), items: [{ po_item_slug: ctx.po.po_item_slugs[0], sj_qty: 5, received_qty: 5 }],
-        })).status).toBe(422);
-        expect((await send(tokens.local, "POST", BASE, {
-            ...payload, idempotency_key: crypto.randomUUID(),
-            items: [{ po_item_slug: ctx.po.po_item_slugs[0], sj_qty: 5 }, { po_item_slug: ctx.po.po_item_slugs[0], sj_qty: 5 }],
-        })).status).toBe(422);
-        expect((await send(tokens.local, "POST", BASE, { ...payload, idempotency_key: crypto.randomUUID(), expected_po_version: 9 })).status).toBe(409);
     });
 });
 
 describe("GET, PATCH, and cancel /qc/incoming", () => {
     test("list and detail need qc:incoming:read; unknown slug is 404", async () => {
-        const created = await (await send(tokens.local, "POST", BASE, createInput(ctx))).json() as IncomingBody;
+        const created = await legacyIncoming(createInput(ctx));
         const list = await app.request(`${BASE}?po_slug=${ctx.po.po_slug}`, { headers: auth(tokens.readOnly) });
         expect(list.status).toBe(200);
         const listBody = await list.json() as { data: { items: Array<{ slug: string }>; total: number } };
@@ -86,7 +83,7 @@ describe("GET, PATCH, and cancel /qc/incoming", () => {
     });
 
     test("PATCH edits before receive and cancel releases the allocation", async () => {
-        const created = await (await send(tokens.local, "POST", BASE, createInput(ctx))).json() as IncomingBody;
+        const created = await legacyIncoming(createInput(ctx));
         const slug = created.data.slug;
         expect((await send(tokens.readOnly, "PATCH", `${BASE}/${slug}`, { expected_version: 1, idempotency_key: crypto.randomUUID(), notes: "x" })).status).toBe(403);
         const edited = await send(tokens.local, "PATCH", `${BASE}/${slug}`, {
@@ -109,7 +106,7 @@ describe("GET, PATCH, and cancel /qc/incoming", () => {
 
 describe("POST /qc/incoming/:slug/receive", () => {
     test("needs qc:incoming:receive; 201 once, 200 on retry, 422 on create-only fields or a missing received_on", async () => {
-        const created = await (await send(tokens.local, "POST", BASE, createInput(ctx))).json() as IncomingBody;
+        const created = await legacyIncoming(createInput(ctx));
         const path = `${BASE}/${created.data.slug}/receive`;
         const payload = {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
@@ -136,7 +133,7 @@ describe("POST /qc/incoming/:slug/receive", () => {
 
 describe("POST /qc/incoming/:slug/counts and /corrections", () => {
     const receiveOne = async () => {
-        const created = await (await send(tokens.local, "POST", BASE, createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }] }))).json() as IncomingBody;
+        const created = await legacyIncoming(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }] }));
         const received = await send(tokens.local, "POST", `${BASE}/${created.data.slug}/receive`, {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
             items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 100 }],
@@ -200,7 +197,7 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
 
 describe("POST /qc/incoming/:slug/decisions", () => {
     test("needs qc:incoming:decide; 422 for a zero total or a reject without reason; 201 then 200 on retry", async () => {
-        const created = await (await send(tokens.local, "POST", BASE, createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }] }))).json() as IncomingBody;
+        const created = await legacyIncoming(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }] }));
         const received = await (await send(tokens.local, "POST", `${BASE}/${created.data.slug}/receive`, {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
             items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 100 }],
@@ -232,15 +229,9 @@ describe("Purchase category read on Incoming mutations (code-be r1 F3)", () => {
     // Every QC operation key plus the category receive and reverse keys, but not the category read key.
     const noCategoryRead = () => token([...QC_INCOMING_KEYS, PERMISSIONS.purchase.localReceive, PERMISSIONS.purchase.localReverse]);
 
-    test("create, its replay, edit, cancel, and receive return 403 without the category read key", async () => {
+    test("edit, cancel, and receive return 403 without the category read key", async () => {
         const actor = await noCategoryRead();
-        expect((await send(actor, "POST", BASE, createInput(ctx))).status).toBe(403);
-        expect(await prisma.qCIncoming.count()).toBe(0);
-
-        // The same account (TEST_STAFF_ID) created the Incoming while it held the read key; the replay needs it again.
-        const payload = createInput(ctx);
-        const created = await (await send(tokens.local, "POST", BASE, payload)).json() as IncomingBody;
-        expect((await send(actor, "POST", BASE, payload)).status).toBe(403);
+        const created = await legacyIncoming(createInput(ctx));
 
         const slug = created.data.slug;
         expect((await send(actor, "PATCH", `${BASE}/${slug}`, { expected_version: 1, idempotency_key: crypto.randomUUID(), notes: "x" })).status).toBe(403);
@@ -255,7 +246,7 @@ describe("Purchase category read on Incoming mutations (code-be r1 F3)", () => {
 
     test("counts and RECEIVE corrections return 403 without the category read key", async () => {
         const actor = await noCategoryRead();
-        const created = await (await send(tokens.local, "POST", BASE, createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }] }))).json() as IncomingBody;
+        const created = await legacyIncoming(createInput(ctx, { items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }] }));
         const received = await (await send(tokens.local, "POST", `${BASE}/${created.data.slug}/receive`, {
             expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
             items: [{ po_item_slug: ctx.po.po_item_slugs[0], received_qty: 100 }],

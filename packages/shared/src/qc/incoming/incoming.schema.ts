@@ -6,8 +6,10 @@ import {
   QCAuditEventTypeEnumSchema,
   QCDestinationKindEnumSchema,
   QCIncomingCorrectionKindEnumSchema,
+  QCIncomingCoverageRuleEnumSchema,
   QCIncomingStatusEnumSchema,
 } from "../../enums.js";
+import { PurchaseItemQuantitiesSchema } from "../../purchase/po/item-quantities.schema.js";
 import {
   RMStockBalanceQuantitySchema,
   RMStockNonnegativeQuantitySchema,
@@ -64,7 +66,8 @@ export const QCLotReferenceSchema = z.object({
   sj_number: z.string(),
   rm: QCRawMaterialReferenceSchema,
   qc_warehouse: QCWarehouseReferenceSchema,
-  destination_warehouse: QCWarehouseReferenceSchema,
+  // Null for a lot of a new arrival: QC picks the destination at the handover (receipt flow BR7, plan N6).
+  destination_warehouse: QCWarehouseReferenceSchema.nullable(),
   // Additive: the stock kind the lot becomes at the handover receive, and the paired FG of an FG lot.
   destination_kind: QCDestinationKindEnumSchema.optional(),
   fg: QCFinishedGoodReferenceSchema.nullable().optional(),
@@ -270,6 +273,8 @@ const QCIncomingItemResponseSchema = z.object({
   // accepted − SJ; negative is a shortage that stays open on the PO.
   difference_qty: QCSignedQuantitySchema,
   lots: z.array(QCIncomingLotResponseSchema),
+  // Additive: the PO item quantities of the one coverage source (receipt flow BR15).
+  po_coverage: PurchaseItemQuantitiesSchema.optional(),
 });
 
 // Condition balances, Goods Issue, handover, and supplier coverage stay separate (contract §7).
@@ -308,7 +313,12 @@ export const ResponseQCIncomingSchema = z.object({
   sj_date: StockBusinessDateSchema,
   received_on: StockBusinessDateSchema.nullable(),
   qc_warehouse: QCWarehouseReferenceSchema,
-  destination_warehouse: QCWarehouseReferenceSchema,
+  // Null for an incoming created by an arrival: QC picks the destination at the handover (receipt flow BR7, plan N6).
+  destination_warehouse: QCWarehouseReferenceSchema.nullable(),
+  // Additive: the arrival shipment; null for an incoming created before the release.
+  shipment: z.object({ slug: z.string(), reference: z.string().nullable(), po_slug: z.string() }).nullable().optional(),
+  // Additive: LEGACY posts the receipt at physical receipt, COUNT at the count (receipt flow BR12).
+  coverage_rule: QCIncomingCoverageRuleEnumSchema.optional(),
   // Additive: RM or FG (Kertas Tester to an FG warehouse); stored at create, never changes.
   destination_kind: QCDestinationKindEnumSchema.optional(),
   receipt: z.object({ slug: z.string(), receipt_number: z.string() }).nullable(),

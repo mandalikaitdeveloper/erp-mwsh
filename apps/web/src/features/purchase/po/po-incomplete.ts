@@ -26,7 +26,6 @@ type ChecklistSpec = { label: string; matches: (key: string) => boolean; always:
 // are hidden (`always: false`) and show only if the server lists the key again. Set `always: true` to restore them.
 const CHECKLIST: readonly ChecklistSpec[] = [
     { label: "Supplier dan item", always: true, matches: (key) => key === "supplier" || key === "items" || itemKey(key)?.field === "rm" },
-    { label: "Gudang tujuan", always: false, matches: (key) => key === "destination_warehouse" },
     { label: "Tanggal kirim", always: false, matches: (key) => key === "expected_delivery_date" },
     { label: "Termin pembayaran", always: false, matches: (key) => key === "payment_terms" },
     { label: "Biaya tambahan", always: false, matches: (key) => key === "charges" },
@@ -51,7 +50,6 @@ export function buildSubmitChecklist(missing: readonly string[]): ChecklistRow[]
 
 const HEADER_FIELDS: Readonly<Record<string, string>> = {
     supplier: "supplier_slug",
-    destination_warehouse: "destination_warehouse_slug",
     expected_delivery_date: "expected_delivery_date",
     exchange_rate: "exchange_rate",
     items: "items",
@@ -75,7 +73,6 @@ export function incompleteKeyToFormPath(key: string, formItems: readonly { item_
 
 const MESSAGES: Readonly<Record<string, string>> = {
     supplier: "Supplier tidak aktif atau belum dipilih",
-    destination_warehouse: "Gudang tujuan wajib dipilih",
     expected_delivery_date: "Tanggal kirim wajib diisi",
     exchange_rate: "Kurs di luar batas yang valid",
     items: "Item PO belum lengkap",
@@ -89,11 +86,7 @@ const ITEM_MESSAGES: Readonly<Record<string, string>> = {
     override_reason: "Alasan override harga wajib diisi",
 };
 
-/** A saved warehouse that the server still lists as missing is not available (AC27); an empty field stays "wajib dipilih". */
-export const UNAVAILABLE_WAREHOUSE_MESSAGE = "Gudang tujuan tidak tersedia untuk PO ini. Pilih gudang lain.";
-
-export function incompleteKeyMessage(key: string, context?: { destinationWarehouseChosen?: boolean }): string {
-    if (key === "destination_warehouse" && context?.destinationWarehouseChosen === true) return UNAVAILABLE_WAREHOUSE_MESSAGE;
+export function incompleteKeyMessage(key: string): string {
     const item = itemKey(key);
     return (item ? ITEM_MESSAGES[item.field] : MESSAGES[key]) ?? "Data PO belum lengkap";
 }

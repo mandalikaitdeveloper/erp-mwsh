@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 
 const warehouse = (slug: string, name: string) => ({ slug, name });
 
@@ -67,6 +67,35 @@ describe("useQCWarehouseOptions", () => {
         expect(incomingService.list).not.toHaveBeenCalled();
         expect(result.current.options).toEqual([]);
         expect(result.current.isLoading).toBe(false);
+    });
+
+    describe("error state (CF1-F1)", () => {
+        it.each([
+            ["the warehouse master", true],
+            ["the recent Incoming documents", false],
+        ])("reports a failed read of %s and retry reads it again", async (_name, canReadWarehouse) => {
+            const failing = canReadWarehouse ? warehouseService.list : incomingService.list;
+            vi.mocked(failing).mockRejectedValueOnce(new Error("boom"));
+            const { wrapper } = setupQueryClient();
+            const { result } = renderHook(() => useQCWarehouseOptions({ enabled: true, canReadWarehouse }), { wrapper });
+
+            await waitFor(() => expect(result.current.isError).toBe(true));
+            expect(result.current.options).toEqual([]);
+            expect(result.current.emptyMessage).toBeNull();
+            expect(failing).toHaveBeenCalledTimes(1);
+
+            act(() => result.current.retry());
+            await waitFor(() => expect(result.current.isError).toBe(false));
+            expect(failing).toHaveBeenCalledTimes(2);
+            await waitFor(() => expect(result.current.options).toHaveLength(2));
+        });
+
+        it("is not an error while the dialog is closed", () => {
+            const { wrapper } = setupQueryClient();
+            const { result } = renderHook(() => useQCWarehouseOptions({ enabled: false, canReadWarehouse: true }), { wrapper });
+
+            expect(result.current.isError).toBe(false);
+        });
     });
 
     describe("emptyMessage", () => {

@@ -3,7 +3,7 @@ import { PurchaseOrderFormSchema } from "@/features/purchase/po/components/form/
 import { toPurchaseOrderRequest } from "@/features/purchase/po/components/form/po-form-payload";
 
 const base = {
-    supplier_slug: "sup", destination_warehouse_slug: "wh", po_date: "2026-10-13",
+    supplier_slug: "sup", po_date: "2026-10-13",
     currency: "USD" as const, supplier_currency: "IDR" as const, exchange_rate: "16000", exchange_rate_date: "2026-10-13",
     items: [{ rm_slug: "rm-1", ordered_qty: "1", manual_qty: "1", unit_price: "0.07", master_unit_price: "1000", allocations: [], sync_master_price: false, override_reason: "" }],
 };

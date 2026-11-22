@@ -32,6 +32,11 @@ export const actAsCanStartAtom = atom<boolean | null>(null);
 /** Rises on every end and on logout. A start or resume that began under an older value is stale. */
 export const actAsGenerationAtom = atom(0);
 
+/** Id of the account this tab is signed in as: the own user during act-as, else the current user. Null before sign-in. */
+export const ownAccountIdAtom = atom((get) =>
+  get(actAsTokenAtom) ? (get(actAsOwnUserAtom)?.id ?? null) : (get(currentUserAtom)?.id ?? null),
+);
+
 export const isActAsAtom = atom((get) => !!get(actAsTokenAtom));
 
 /** The token that `apiFetch` sends: the act-as token while a session is active, else the own token. */
@@ -54,7 +59,16 @@ export const isSuperAdminAtom = atom((get) => {
 /** Set full session after /api/auth/login. */
 export const setSessionAtom = atom(
   null,
-  (_get, set, payload: { user: AuthUser; tokens: AuthTokens }) => {
+  (get, set, payload: { user: AuthUser; tokens: AuthTokens }) => {
+    // A new login starts a new session: the generation moves, so a request or refresh of the previous session is stale.
+    set(actAsGenerationAtom, get(actAsGenerationAtom) + 1);
+    // The act-as state of the previous session ends with it, in the same update that installs the new session: otherwise
+    // the effective token (`actAsToken ?? accessToken`) would stay the act-as token of the old session after the login.
+    set(actAsTokenAtom, null);
+    set(actAsSessionAtom, null);
+    set(actAsOwnUserAtom, null);
+    set(actAsResumeDoneAtom, false);
+    set(actAsCanStartAtom, null);
     set(currentUserAtom, payload.user);
     set(accessTokenAtom, payload.tokens.accessToken);
     set(accessTokenExpiresAtAtom, Date.now() + payload.tokens.accessTokenExpiresIn * 1000);
@@ -71,6 +85,9 @@ export const setTokensAtom = atom(null, (_get, set, tokens: AuthTokens) => {
 export const beginActAsAtom = atom(
   null,
   (get, set, payload: { user: AuthUser; token: string; session: ActAsSessionState }) => {
+    // Starting an act-as session is a change of session identity (login, logout and act-as end move it too): the generation
+    // moves, so a request, a refresh or a decision of the previous session is stale.
+    set(actAsGenerationAtom, get(actAsGenerationAtom) + 1);
     set(actAsOwnUserAtom, get(actAsOwnUserAtom) ?? get(currentUserAtom));
     set(actAsTokenAtom, payload.token);
     set(actAsSessionAtom, payload.session);

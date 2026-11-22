@@ -111,7 +111,7 @@ describe("opening step", () => {
     });
 
     test("without a step, opens the step that owns the first completeness gap (AC27)", () => {
-        detailState = { data: draft({ completeness_missing: ["destination_warehouse"] }), isLoading: false, isError: false };
+        detailState = { data: draft({ completeness_missing: ["expected_delivery_date"] }), isLoading: false, isError: false };
         render(<PurchaseOrderWizardPage slug="po-a" />);
         expect(screen.getByLabelText("step").textContent).toBe("supplier");
         cleanup();

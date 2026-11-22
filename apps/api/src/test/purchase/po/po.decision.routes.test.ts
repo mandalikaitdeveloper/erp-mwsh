@@ -220,15 +220,14 @@ describe("POST /:slug/submit (AC20)", () => {
         expect(res.status).toBe(200);
     });
 
-    test("422 PO_FG_DESTINATION_ITEM for an RM without an FG pair to an FG warehouse", async () => {
+    test("200 for an RM without an FG pair when an FG warehouse exists: the PO has no destination check (BR7)", async () => {
         const slug = await draft();
         const fgWarehouse = await prisma.warehouse.update({ where: { slug: `pdr-${RUN}` }, data: { type: ["FINISH_GOODS"] } });
 
         const res = await post(orderToken, slug, "submit", keyed(1));
 
         expect(fgWarehouse.type).toEqual(["FINISH_GOODS"]);
-        expect(res.status).toBe(422);
-        expect(await res.json()).toMatchObject({ code: "PO_FG_DESTINATION_ITEM" });
+        expect(res.status).toBe(200);
     });
 
     test("409 CONFLICT when the monthly PO number passes 9999 (flag off)", async () => {
@@ -362,15 +361,14 @@ describe("POST /:slug/approve (AC20)", () => {
         expect(await res.json()).toMatchObject({ code: "VALIDATION_ERROR" });
     });
 
-    test("422 PO_FG_DESTINATION_ITEM for an RM without an FG pair to an FG warehouse", async () => {
+    test("200 for an RM without an FG pair when an FG warehouse exists: the PO has no destination check (BR7)", async () => {
         const slug = await draft();
         const version = await pendingVersion(slug);
         await prisma.warehouse.update({ where: { slug: `pdr-${RUN}` }, data: { type: ["FINISH_GOODS"] } });
 
         const res = await post(approveToken, slug, "approve", keyed(version));
 
-        expect(res.status).toBe(422);
-        expect(await res.json()).toMatchObject({ code: "PO_FG_DESTINATION_ITEM" });
+        expect(res.status).toBe(200);
     });
 
     test("403 PURCHASE_APPROVAL_HIERARCHY when the Position may not decide", async () => {

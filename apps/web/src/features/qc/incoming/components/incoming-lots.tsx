@@ -88,6 +88,16 @@ export function IncomingLots({ items, correctable, onCorrect }: {
               <QCQty value={item.difference_qty} uom={item.rm.uom} className={item.difference_qty < 0 ? "font-bold text-destructive" : ""} />
             </p>
           </div>
+          {item.po_coverage && (
+            <dl role="group" aria-label={`Kuantitas PO ${item.rm.name}`} className="grid grid-cols-2 gap-2 rounded-md border border-border bg-muted/40 p-3 text-xs sm:grid-cols-4">
+              {([["Dikirim", item.po_coverage.shipped_qty], ["Dalam QC", item.po_coverage.in_qc_qty], ["Diterima", item.po_coverage.received_qty], ["Open", item.po_coverage.open_qty]] as const).map(([label, value]) => (
+                <div key={label} className="flex flex-col gap-0.5">
+                  <dt className="font-bold text-muted-foreground">{label}</dt>
+                  <dd className="font-mono tabular-nums">{qty(value, item.rm.uom)}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
           {item.lots.length === 0 ? (
             <p className="text-xs text-muted-foreground">Belum diterima fisik.</p>
           ) : (

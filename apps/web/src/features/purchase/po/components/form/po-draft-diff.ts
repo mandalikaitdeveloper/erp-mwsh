@@ -5,7 +5,6 @@ export type DraftDifference = { label: string; mine: string; saved: string };
 /** Readable names for slugs. A slug without a name is shown as it is. */
 export type DraftDiffLabels = {
     supplier?: Readonly<Record<string, string>>;
-    warehouse?: Readonly<Record<string, string>>;
     rm?: Readonly<Record<string, string>>;
 };
 
@@ -77,7 +76,6 @@ export function diffDraftValues(mine: PurchaseOrderFormValues, saved: PurchaseOr
     const named = (map: Readonly<Record<string, string>> | undefined, slug: unknown) => (typeof slug === "string" && slug !== "" ? map?.[slug] ?? slug : "-");
 
     push("Supplier", named(labels.supplier, mine.supplier_slug), named(labels.supplier, saved.supplier_slug));
-    push("Gudang Tujuan", named(labels.warehouse, mine.destination_warehouse_slug), named(labels.warehouse, saved.destination_warehouse_slug));
     for (const [field, label] of HEADER_FIELDS) push(label, text(mine[field]), text(saved[field]));
     push("Tanpa biaya tambahan", yesNo(mine.no_additional_charges), yesNo(saved.no_additional_charges));
     push("Non-PPN", yesNo(mine.vat_exempt), yesNo(saved.vat_exempt));

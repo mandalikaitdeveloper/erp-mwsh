@@ -16,12 +16,10 @@ import { formatCurrencyAmount } from "@/lib/utils";
 import { ApiClientError } from "@/lib/api";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { useFormPurchaseOrder } from "../../use.po";
-import { useWarehouseQuery } from "@/features/warehouse/use.warehouse";
 import { PurchaseOrderFormSchema, type PurchaseOrderFormValues } from "./po.form.schema";
-import { destinationWarehouseOptions, linesAllPaired, withInactiveDestination } from "./po-destination";
 import { toPurchaseOrderRequest } from "./po-form-payload";
 import { purchaseOrderFormPath } from "./po-form-path";
-import { incompleteKeyMessage, parseIncompleteKeys } from "@/features/purchase/po/po-incomplete";
+import { parseIncompleteKeys } from "@/features/purchase/po/po-incomplete";
 import { buildDefaultValues, defaultLine } from "./po-editor-defaults";
 import { useSupplierCurrencySync } from "./use-supplier-currency-sync";
 import { PoLineEditor } from "./po-line-editor";
@@ -43,7 +41,6 @@ import { PoUnsavedReview } from "./po-unsaved-review";
 import { useStaleDraftReload } from "./use-stale-draft-reload";
 import { formSubtotal } from "./po-form-subtotal";
 import { WIZARD_STEP_FIELDS, nextWizardStep, previousWizardStep, wizardStepForIncompleteKey, wizardStepForPath, type PurchaseOrderWizardStep } from "./po-wizard-steps";
-import { useClearWarehouseError } from "./use-clear-warehouse-error";
 import { useIncompleteKeys } from "./use-incomplete-keys";
 import { useSupplierRmSubmitGuard } from "./use-supplier-rm-submit-guard";
 import { type PurchaseOrderCategory } from "../../po-permissions";
@@ -104,23 +101,6 @@ export function PurchaseOrderEditor({
     const openStepOfPath = (path: string | undefined) => {
         if (path !== undefined) wizard?.onStepChange(wizardStepForPath(path));
     };
-    const warehouseQuery = useWarehouseQuery({ type: "RAW_MATERIAL", take: 100, sortBy: "name", sortOrder: "asc" });
-    const fgWarehouseQuery = useWarehouseQuery({ type: "FINISH_GOODS", stock_role: "STANDARD", take: 100, sortBy: "name", sortOrder: "asc" });
-    // README handover-to-fg BR1: FG warehouses only when every line is a paired RM. A primitive flag keeps the
-    // options stable while a user types in a line (the items array changes on every keystroke).
-    const allPaired = linesAllPaired((form.watch("items") ?? []).map((line) => ({ rm_slug: line.rm_slug, paired_fg: line.paired_fg ?? null })));
-    const activeWarehouseOptions = useMemo(() => destinationWarehouseOptions(
-        warehouseQuery.data.filter((warehouse) => warehouse.stock_role !== "QC_INCOMING"),
-        fgWarehouseQuery.data.filter((warehouse) => !warehouse.type.includes("RAW_MATERIAL")),
-        allPaired,
-    ), [warehouseQuery.data, fgWarehouseQuery.data, allPaired]);
-    const warehouseOptions = withInactiveDestination(
-        activeWarehouseOptions,
-        // The saved warehouse stays listed after another one is picked, so the buyer can go back to it.
-        initial?.destination_warehouse?.slug ?? form.watch("destination_warehouse_slug") ?? "",
-        initial?.destination_warehouse,
-        !warehouseQuery.isLoading && !warehouseQuery.isError && !fgWarehouseQuery.isLoading && !fgWarehouseQuery.isError,
-    );
     const supplierMasterOptions = suppliers.map((supplier) => ({
         value: supplier.slug,
         label: [supplier.code, supplier.name].filter(Boolean).join(" - "),
@@ -131,7 +111,7 @@ export function PurchaseOrderEditor({
         : supplierMasterOptions;
     const { reloading, failed: reloadFailed, unsaved, setUnsaved, reload: reloadAfterConflict } = useStaleDraftReload({
         form, slug: initial?.slug, rmLabels,
-        labels: () => ({ supplier: toLabelMap(supplierOptions), warehouse: toLabelMap(warehouseOptions) }),
+        labels: () => ({ supplier: toLabelMap(supplierOptions) }),
         onReloaded: (fresh) => { setKnownVersion(fresh.version); setConflict(false); },
     });
     const items = form.watch("items");
@@ -233,9 +213,6 @@ export function PurchaseOrderEditor({
         }
     };
 
-    const rejectedWarehouse = initial?.destination_warehouse && (initial.completeness_missing ?? []).includes("destination_warehouse")
-        ? { slug: initial.destination_warehouse.slug, message: incompleteKeyMessage("destination_warehouse", { destinationWarehouseChosen: true }) } : null;
-    useClearWarehouseError(form, rejectedWarehouse);
     const { incompleteNotes, markIncomplete } = useIncompleteKeys(form, initial?.completeness_missing, watchedCharges);
 
     useEffect(() => {
@@ -289,10 +266,6 @@ export function PurchaseOrderEditor({
                             <PoCurrencySelect control={form.control} supplierCurrency={supplierCurrency} currency={currency} onUserChange={clearRateForNewCurrency} />
                             <div><DatePickerForm name="po_date" control={form.control} label="Tanggal PO" error={form.formState.errors.po_date} required /></div>
                             <div><DatePickerForm name="expected_delivery_date" control={form.control} label="Perkiraan Pengiriman" placeholder="Pilih tanggal (opsional)" clearable error={form.formState.errors.expected_delivery_date} /></div>
-                            <div>
-                                <EnhancedCreatableCombobox name="destination_warehouse_slug" label="Gudang Tujuan" placeholder="Pilih gudang tujuan" options={warehouseOptions} isLoading={warehouseQuery.isLoading} isError={warehouseQuery.isError} refetch={warehouseQuery.refetch} allowCreate={false} />
-                                <p className="mt-1 text-[10px] text-muted-foreground">Wajib diisi untuk menyimpan Draf PO. Gudang FG hanya tersedia bila semua item Kertas Tester (punya FG pasangan).</p>
-                            </div>
                         </div>
 
                         {isForeignCurrency && currency && <PoExchangeRatePanel currency={currency} rates={rates} ratesLoading={ratesLoading} masterRate={masterRate} unavailable={foreignRateUnavailable} negotiatedRate={negotiatedRate} onUseMaster={applyMasterRate} onRateTyped={markRateTyped} dateError={form.formState.errors.exchange_rate_date?.message} />}
@@ -324,7 +297,6 @@ export function PurchaseOrderEditor({
                                 values={summaryValues}
                                 initial={initial}
                                 supplierLabel={selectedSupplier ? [selectedSupplier.code, selectedSupplier.name].filter(Boolean).join(" - ") : (initial?.supplier.name ?? "")}
-                                warehouseOptions={warehouseOptions}
                                 rmLabels={Object.fromEntries(rmLabels)}
                                 totals={{ total: grandTotalDisplay, supplierPayable: formatCurrencyAmount(chargePreview.supplierPayable, displayCurrency), totalIdr: grandTotalIdrDisplay }}
                                 onEditStep={wizard.onStepChange}

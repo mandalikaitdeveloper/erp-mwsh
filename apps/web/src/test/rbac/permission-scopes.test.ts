@@ -128,6 +128,21 @@ describe("permission scope hierarchy", () => {
         });
     });
 
+    test("groups the two tracking keys in their own Purchase scope, apart from the PO categories (AC8)", () => {
+        const items = getAllPermissions().filter((item) => item.key.startsWith("purchase:tracking:"));
+        expect(items.map((item) => item.key).sort()).toEqual(["purchase:tracking:read", "purchase:tracking:write"]);
+        const scopes = getPermissionScopes(items);
+        expect(scopes).toHaveLength(1);
+        expect(scopes[0]).toMatchObject({
+            id: "purchase-tracking",
+            module: "purchase",
+            label: "Purchase Order — Pelacakan",
+            breadcrumb: ["Purchase", "Pelacakan PO"],
+        });
+        expect(scopes[0]?.items).toHaveLength(2);
+        expect(classifyPermission(permission("purchase:po:local:read")).id).toBe("purchase-po-local");
+    });
+
     test("covers the static registry without falling back to unknown", () => {
         // sso: and drp: keys come from data with an app (BR19, BR30); until T9 removes them from the registry, leave them out here.
         const registry = getAllPermissions().filter((item) => !item.key.startsWith("sso:") && !item.key.startsWith("drp:"));

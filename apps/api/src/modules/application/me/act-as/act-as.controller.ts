@@ -15,6 +15,8 @@ const actorOf = (c: ActAsContext) => {
     return act ? { id: act.id, email: act.email } : { id, email };
 };
 
+const authIssuedAt = (c: ActAsContext) => (c.var.user.iat ? new Date(c.var.user.iat) : undefined);
+
 export async function statusHandler(c: ActAsContext) {
     return sendSuccess(c, await ActAsService.getStatus(c.var.user));
 }
@@ -27,7 +29,7 @@ export async function listTargetsHandler(c: ActAsContext) {
 export async function startSessionHandler(c: ActAsContext) {
     const { target_account_id } = getValidated<RequestActAsSessionStartDTO>(c, "json");
     const actor = actorOf(c);
-    const { response, replacedTargetEmail, until } = await ActAsService.startSession(actor, target_account_id);
+    const { response, replacedTargetEmail, until } = await ActAsService.startSession(actor, target_account_id, authIssuedAt(c));
     if (replacedTargetEmail) {
         await logActivityFor(actor.email, "LOGOUT", `Selesai act-as sebagai ${replacedTargetEmail} (diganti)`);
     }
@@ -37,7 +39,7 @@ export async function startSessionHandler(c: ActAsContext) {
 
 export async function resumeSessionHandler(c: ActAsContext) {
     const actor = actorOf(c);
-    const { response, until } = await ActAsService.resumeSession(actor);
+    const { response, until } = await ActAsService.resumeSession(actor, authIssuedAt(c));
     // R002 needs an entry on every write. A resume issues a new act-as token, so it is logged (flow.md says none: finding).
     await logActivityFor(actor.email, "LOGIN", `Lanjut act-as sebagai ${response.target.email} sampai ${until}`);
     return sendSuccess(c, response);

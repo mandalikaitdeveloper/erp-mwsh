@@ -112,7 +112,7 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
               {incoming.sj_number} · {formatBusinessDate(incoming.sj_date)}
             </QCField>
             <QCField label="Gudang QC → Tujuan RM">
-              {incoming.qc_warehouse.name} → {incoming.destination_warehouse.name}
+              {incoming.qc_warehouse.name} → {incoming.destination_warehouse?.name ?? "—"}
             </QCField>
             <QCField label="Terima fisik">
               {incoming.received_on ? formatBusinessDate(incoming.received_on) : "Belum diterima"}

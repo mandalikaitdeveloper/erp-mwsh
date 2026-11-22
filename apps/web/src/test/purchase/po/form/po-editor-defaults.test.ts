@@ -43,7 +43,7 @@ describe("buildDefaultValues reads the reason from item_extras (AC36)", () => {
     test("a notes-only edit still sends the stored reason (AC36 logic)", () => {
         const values = buildDefaultValues(withExtras(extras));
         values.items[0]!.notes = "catatan baris baru";
-        const payload = toPurchaseOrderRequest({ ...values, destination_warehouse_slug: "wh-a" }, 1);
+        const payload = toPurchaseOrderRequest(values, 1);
         expect(payload.items?.[0]).toMatchObject({ item_slug: "poi-rm-a", notes: "catatan baris baru", manual_reason: "Sisa stok gudang kurang" });
     });
 });
@@ -65,8 +65,14 @@ describe("charge flags in the form", () => {
         expect(buildDefaultValues(initial).charges?.[0]).toMatchObject({ label: "PPN", treatment: "INPUT_VAT" });
     });
 
+    test("AC11, BR7: the payload never carries a destination warehouse", () => {
+        const payload = toPurchaseOrderRequest(buildDefaultValues(withExtras({})), 1);
+        expect(payload).not.toHaveProperty("destination_warehouse_slug");
+        expect(buildDefaultValues(withExtras({}))).not.toHaveProperty("destination_warehouse_slug");
+    });
+
     test("the payload sends only the flags that changed against the stored ones", () => {
-        const values = { ...buildDefaultValues(withExtras({})), destination_warehouse_slug: "wh-a" };
+        const values = buildDefaultValues(withExtras({}));
         expect(toPurchaseOrderRequest(values, 1, { noAdditionalCharges: false, vatExempt: false })).not.toHaveProperty("no_additional_charges");
         const changed = toPurchaseOrderRequest({ ...values, no_additional_charges: true }, 1, { noAdditionalCharges: false, vatExempt: false });
         expect(changed).toMatchObject({ no_additional_charges: true });
@@ -76,7 +82,7 @@ describe("charge flags in the form", () => {
     });
 
     test("a draft create (no stored value) sends a flag only when it is on", () => {
-        const values = { ...buildDefaultValues(withExtras({})), destination_warehouse_slug: "wh-a" };
+        const values = buildDefaultValues(withExtras({}));
         expect(toPurchaseOrderRequest({ ...values, vat_exempt: true })).toMatchObject({ vat_exempt: true });
         expect(toPurchaseOrderRequest(values)).not.toHaveProperty("vat_exempt");
     });

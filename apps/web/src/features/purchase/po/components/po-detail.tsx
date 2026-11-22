@@ -24,16 +24,15 @@ import type { PurchaseOrderEditorSection } from "./form/po-editor-section";
 import { PoDraftRequirements } from "./po-draft-requirements";
 import { PoDetailHeader, PoDetailSection, type PoDetailSectionLink } from "./po-detail-header";
 import { PurchaseOrderDetailActions } from "./po-detail-actions";
-import { IncomingCreateDialog, PurchaseOrderQCCoverage } from "@/features/qc/incoming/components";
-import { arrivalRoom } from "@/features/qc/incoming/incoming-forms";
+import { PurchaseOrderQCCoverage } from "@/features/qc/incoming/components";
+import { PoRejectFollowups } from "./po-reject-followups";
 import { ReversalDialog } from "../receipt/components/reversal-dialog";
 import { printPurchaseOrder } from "./po-print";
 import { printFailureMessage } from "@/lib/utils/print-host";
 import { formatPoNumberLabel } from "../po-number-label";
-import { useArrivalSavedNotice } from "../use.po-arrival-notice";
-import { useActionPurchaseOrderPayTerm, useFormPurchaseOrder, usePurchaseSettings } from "../use.po";
+import { useActionPurchaseOrder, useActionPurchaseOrderPayTerm, useFormPurchaseOrder, usePurchaseSettings } from "../use.po";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { poPermission, purchaseOrderDraftRoute, purchaseOrderLifecycleRoute, qcIncomingCreatePermissions } from "../po-permissions";
+import { poPermission, purchaseOrderDraftRoute, purchaseOrderLifecycleRoute } from "../po-permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderPaymentTermResponseDTO } from "@erp/shared/purchase/po/po.schema";
@@ -102,7 +101,6 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const [unpayTarget, setUnpayTarget] = useState<PurchaseOrderPaymentTermResponseDTO | null>(null);
   const [payTarget, setPayTarget] = useState<PurchaseOrderPaymentTermResponseDTO | null>(null);
   const [documentTarget, setDocumentTarget] = useState<PurchaseOrderPaymentTermResponseDTO | null>(null);
-  const [arrivalOpen, setArrivalOpen] = useState(false);
   const [printError, setPrintError] = useState<string | null>(null);
   const [reversalTarget, setReversalTarget] = useState<{
     receipt: PurchaseOrderReceiptDTO;
@@ -112,7 +110,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const { remove } = useFormPurchaseOrder();
   const settings = usePurchaseSettings(po.status === "DRAFT");
   const { payTerm, unpayTerm } = useActionPurchaseOrderPayTerm();
-  const notifyArrivalSaved = useArrivalSavedNotice();
+  const { refreshAfterConflict } = useActionPurchaseOrder();
 
   // The server-derived category is a UX hint only; the backend rechecks the
   // Supplier's current classification when each mutation arrives.
@@ -122,7 +120,6 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   // "Ubah PO" needs the amend key, no longer `order` (BR7).
   const canAmend = has(poPermission(po.category, "amend"));
   const canApprove = has(poPermission(po.category, "approve"));
-  const canRecordArrival = hasAll(qcIncomingCreatePermissions(po.category));
   const canReverse = has(poPermission(po.category, "reverse"));
   const paymentActionsEnabled = ["ORDERED", "PARTIALLY_RECEIVED", "RECEIVED"].includes(po.status);
   const pendingApproval = po.status === "PENDING_APPROVAL";
@@ -133,10 +130,6 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const showApprovalControls = pendingApproval && canApprove && po.viewer_can_decide === true;
 
   const listRoute = (po.status === "DRAFT" || po.status === "PENDING_APPROVAL") ? purchaseOrderDraftRoute[po.category] : purchaseOrderLifecycleRoute[po.category];
-  // New receipts go through QC Incoming; an arrival can take the supplier remainder not yet allocated.
-  const receivable =
-    (po.status === "ORDERED" || po.status === "PARTIALLY_RECEIVED") &&
-    (po.items ?? []).some((item) => arrivalRoom(item) > 0);
   const deleteDraft = () => {
     remove.mutate(
       { slug: po.slug, expected_version: po.version },
@@ -176,15 +169,12 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
             canAmend={canAmend}
             canApprove={canApprove}
             showApprovalControls={showApprovalControls}
-            canRecordArrival={canRecordArrival}
-            receivable={receivable}
             onPrint={() => printDocument(po, setPrintError)}
             onOpenEditor={openEditorWithSection}
             onOrder={() => setOrderOpen(true)}
             onApprove={() => setApproveOpen(true)}
             onRequestCorrection={() => setRequestCorrectionOpen(true)}
             onAmend={() => setAmendOpen(true)}
-            onArrival={() => setArrivalOpen(true)}
             onCancel={() => setCancelOpen(true)}
             onDeleteDraft={deleteDraft}
             isDeletePending={remove.isPending}
@@ -251,6 +241,7 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
 
       <PoDetailSection id="po-receiving" label="Penerimaan">
       <PurchaseOrderQCCoverage po={po} />
+      <PoRejectFollowups po={po} onReload={() => refreshAfterConflict(po.slug)} />
       <PurchaseOrderReceiptHistory
         receipts={po.receipts ?? []}
         canReverse={canReverse}
@@ -316,7 +307,6 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
         unpayTarget={unpayTarget}
         onUnpayTargetChange={setUnpayTarget}
       />
-      <IncomingCreateDialog open={arrivalOpen} onOpenChange={setArrivalOpen} po={po} onCreated={notifyArrivalSaved} />
       {reversalTarget && (
         <ReversalDialog
           open

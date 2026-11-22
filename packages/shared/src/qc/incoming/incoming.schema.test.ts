@@ -8,6 +8,8 @@ import {
   QCAuditEventType,
   QCHandoverStatus,
   QCIncomingCorrectionKind,
+  QCIncomingCoverageRule,
+  QCIncomingCoverageRuleEnumSchema,
   QCIncomingStatus,
   QCIncomingStatusEnumSchema,
   QCIssueCorrectionKind,
@@ -295,5 +297,54 @@ describe("QueryQCIncomingSchema and ParamQCIncomingSchema", () => {
   test("requires a slug param", () => {
     expect(ParamQCIncomingSchema.safeParse({ slug: "incoming-a" }).success).toBe(true);
     expect(ParamQCIncomingSchema.safeParse({ slug: "" }).success).toBe(false);
+  });
+});
+
+describe("receipt flow additive and nullable fields", () => {
+  test("coverage rule enum matches the Prisma enum", () => {
+    expect([...QCIncomingCoverageRule]).toEqual(["LEGACY", "COUNT"]);
+    expect(QCIncomingCoverageRuleEnumSchema.safeParse("COUNT").success).toBe(true);
+    expect(QCIncomingCoverageRuleEnumSchema.safeParse("NEW").success).toBe(false);
+  });
+
+  test("an old incoming payload still parses; shipment, coverage_rule, and item quantities are absent", () => {
+    const parsed = ResponseQCIncomingSchema.parse(incoming);
+    expect(parsed.shipment).toBeUndefined();
+    expect(parsed.coverage_rule).toBeUndefined();
+  });
+
+  test("an arrival incoming carries its shipment, coverage rule, and a null destination", () => {
+    const parsed = ResponseQCIncomingSchema.parse({
+      ...incoming,
+      destination_warehouse: null,
+      shipment: { slug: "ship-1", reference: null, po_slug: "po-a" },
+      coverage_rule: "COUNT",
+      items: [{
+        slug: "incoming-item-a", po_item_slug: "poi-a", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+        sj_qty: 100, allocated_qty: 0, received_qty: 100, accepted_qty: 98, difference_qty: -2, lots: [lot],
+        po_coverage: { shipped_qty: 100, in_qc_qty: 3, received_qty: 98, open_qty: 2 },
+      }],
+    });
+    expect(parsed.destination_warehouse).toBeNull();
+    expect(parsed.shipment?.po_slug).toBe("po-a");
+    expect(parsed.coverage_rule).toBe("COUNT");
+    expect(parsed.items?.[0]?.po_coverage?.in_qc_qty).toBe(3);
+  });
+
+  test("shipment may be null for a pre-release incoming; coverage_rule and quantities reject bad values", () => {
+    expect(ResponseQCIncomingSchema.parse({ ...incoming, shipment: null }).shipment).toBeNull();
+    expect(ResponseQCIncomingSchema.safeParse({ ...incoming, coverage_rule: "OTHER" }).success).toBe(false);
+    expect(ResponseQCIncomingSchema.safeParse({ ...incoming, shipment: { slug: "ship-1", reference: null } }).success).toBe(false);
+  });
+
+  test("the lot reference accepts a null destination warehouse; the destination kind stays optional", () => {
+    const reference = {
+      slug: "lot-a", lot_code: "LOT-202611-0001", supplier_batch: null, version: 1,
+      incoming_slug: "incoming-a", incoming_number: "QCI-202611-0001", po_slug: "po-a", po_number: "PO-202611-0001",
+      sj_number: "SJ-001", rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+      qc_warehouse: { slug: "gudang-qc", name: "Gudang QC" },
+    };
+    expect(QCLotReferenceSchema.safeParse({ ...reference, destination_warehouse: null }).success).toBe(true);
+    expect(QCLotReferenceSchema.safeParse(reference).success).toBe(false);
   });
 });

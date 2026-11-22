@@ -6,6 +6,22 @@
   },
   "variable": [
     {
+      "key": "tracking_po_item_slug",
+      "value": ""
+    },
+    {
+      "key": "tracking_shipment_slug",
+      "value": ""
+    },
+    {
+      "key": "tracking_production_revision",
+      "value": "0"
+    },
+    {
+      "key": "tracking_shipment_revision",
+      "value": "1"
+    },
+    {
       "key": "base_url",
       "value": "http://localhost:3000",
       "type": "string"
@@ -242,6 +258,14 @@
     {
       "key": "adopt_group_id",
       "value": ""
+    },
+    {
+      "key": "purchase_reject_followup_slug",
+      "value": ""
+    },
+    {
+      "key": "purchase_po_version",
+      "value": "1"
     }
   ],
   "item": [
@@ -12600,6 +12624,769 @@
       "name": "Purchase",
       "item": [
         {
+          "name": "Tracking",
+          "description": "Track supplier production, shipments and receipt quantities by PO. Set the tracking slugs and revisions from an accessible test PO. Mutation bodies are limited to 256 KiB. Use application/json. For a replay, replace the dynamic UUID with the key sent in the first request and keep the request body unchanged.",
+          "item": [
+            {
+              "name": "List tracking POs",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/tracking?tab=active&page=1&take=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "tracking"
+                  ],
+                  "query": [
+                    {
+                      "key": "tab",
+                      "value": "active"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    }
+                  ]
+                },
+                "description": "Requires purchase:tracking:read and at least one PO category read grant. Use active or history, with an optional category, compatible status and PO-number search. Returns scoped paging and the normalized query. Errors: 400, 401, 403."
+              },
+              "response": [
+                {
+                  "name": "Empty scoped worklist",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/tracking?tab=active&page=1&take=25",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "tracking"
+                      ],
+                      "query": [
+                        {
+                          "key": "tab",
+                          "value": "active"
+                        },
+                        {
+                          "key": "page",
+                          "value": "1"
+                        },
+                        {
+                          "key": "take",
+                          "value": "25"
+                        }
+                      ]
+                    },
+                    "description": "Requires purchase:tracking:read and at least one PO category read grant. Use active or history, with an optional category, compatible status and PO-number search. Returns scoped paging and the normalized query. Errors: 400, 401, 403."
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"items\": [],\n    \"total\": 0,\n    \"page\": 1,\n    \"take\": 25,\n    \"query\": {\n      \"tab\": \"active\",\n      \"page\": 1,\n      \"take\": 25\n    }\n  }\n}"
+                }
+              ]
+            },
+            {
+              "name": "Get tracking PO",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/tracking/:poSlug",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "tracking",
+                    ":poSlug"
+                  ],
+                  "variable": [
+                    {
+                      "key": "poSlug",
+                      "value": "{{purchase_po_slug}}"
+                    }
+                  ]
+                },
+                "description": "Requires purchase:tracking:read and the matching PO category read grant. Returns PO facts, quantities, item production, shipment availability and write capabilities. Errors: 400, 401, 403, 404."
+              },
+              "response": []
+            },
+            {
+              "name": "List shipments",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/tracking/:poSlug/shipments?page=1&take=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "tracking",
+                    ":poSlug",
+                    "shipments"
+                  ],
+                  "variable": [
+                    {
+                      "key": "poSlug",
+                      "value": "{{purchase_po_slug}}"
+                    }
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    }
+                  ]
+                },
+                "description": "Requires purchase:tracking:read and the matching PO category read grant. Returns paged shipment records and each shipment's item allocations. Errors: 400, 401, 403, 404."
+              },
+              "response": []
+            },
+            {
+              "name": "Get shipment",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/tracking/:poSlug/shipments/:shipmentSlug",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "tracking",
+                    ":poSlug",
+                    "shipments",
+                    ":shipmentSlug"
+                  ],
+                  "variable": [
+                    {
+                      "key": "poSlug",
+                      "value": "{{purchase_po_slug}}"
+                    },
+                    {
+                      "key": "shipmentSlug",
+                      "value": "{{tracking_shipment_slug}}"
+                    }
+                  ]
+                },
+                "description": "Requires purchase:tracking:read and the matching PO category read grant. Returns the shipment and its current revision. Errors: 400, 401, 403, 404."
+              },
+              "response": [
+                {
+                  "name": "Planned shipment",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/tracking/:poSlug/shipments/:shipmentSlug",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "tracking",
+                        ":poSlug",
+                        "shipments",
+                        ":shipmentSlug"
+                      ],
+                      "variable": [
+                        {
+                          "key": "poSlug",
+                          "value": "{{purchase_po_slug}}"
+                        },
+                        {
+                          "key": "shipmentSlug",
+                          "value": "{{tracking_shipment_slug}}"
+                        }
+                      ]
+                    },
+                    "description": "Requires purchase:tracking:read and the matching PO category read grant. Returns the shipment and its current revision. Errors: 400, 401, 403, 404."
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"slug\": \"trk-9575325a-8193-4537-a206-eea82aeb3114\",\n    \"po_slug\": \"po-2026-001\",\n    \"transport_method\": \"SEA\",\n    \"reference\": \"SHIP-001\",\n    \"shipped_on\": null,\n    \"eta_date\": \"2026-11-30T00:00:00.000Z\",\n    \"arrived_on\": null,\n    \"is_shipped\": false,\n    \"overdue_days\": null,\n    \"missing_eta\": false,\n    \"revision\": 1,\n    \"items\": [\n      {\n        \"po_item_slug\": \"po-item-1\",\n        \"rm_code\": \"RM-01\",\n        \"rm_name\": \"Materials\",\n        \"unit\": \"KG\",\n        \"quantity\": 1.25\n      }\n    ],\n    \"created_by\": \"buyer@example.com\",\n    \"updated_by\": \"buyer@example.com\",\n    \"created_at\": \"2026-11-18T08:00:00.000Z\",\n    \"updated_at\": \"2026-11-18T08:00:00.000Z\"\n  }\n}"
+                }
+              ]
+            },
+            {
+              "name": "List tracking changes",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/tracking/:poSlug/changes?page=1&take=25",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "tracking",
+                    ":poSlug",
+                    "changes"
+                  ],
+                  "variable": [
+                    {
+                      "key": "poSlug",
+                      "value": "{{purchase_po_slug}}"
+                    }
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "25"
+                    }
+                  ]
+                },
+                "description": "Requires purchase:tracking:read and the matching PO category read grant. Returns recent changes first with actor, action, reason and before/after values. Errors: 400, 401, 403, 404."
+              },
+              "response": []
+            },
+            {
+              "name": "Set production progress",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/tracking/:poSlug/items/:poItemSlug/production",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "tracking",
+                    ":poSlug",
+                    "items",
+                    ":poItemSlug",
+                    "production"
+                  ],
+                  "variable": [
+                    {
+                      "key": "poSlug",
+                      "value": "{{purchase_po_slug}}"
+                    },
+                    {
+                      "key": "poItemSlug",
+                      "value": "{{tracking_po_item_slug}}"
+                    }
+                  ]
+                },
+                "description": "Requires purchase:tracking:read and the matching PO category read grant. Also requires purchase:tracking:write. Replaces production progress. Use revision 0 on the first save for an active PO. A completed PO allows correction with a reason. Returns the production record and revision. Errors: 400, 401, 403, 404, 409, 413, 415, 422.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": {{tracking_production_revision}},\n  \"stage\": \"IN_PRODUCTION\",\n  \"planned_finish_date\": \"2026-11-29\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [
+                {
+                  "name": "Stale revision",
+                  "originalRequest": {
+                    "method": "PUT",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/tracking/:poSlug/items/:poItemSlug/production",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "tracking",
+                        ":poSlug",
+                        "items",
+                        ":poItemSlug",
+                        "production"
+                      ],
+                      "variable": [
+                        {
+                          "key": "poSlug",
+                          "value": "{{purchase_po_slug}}"
+                        },
+                        {
+                          "key": "poItemSlug",
+                          "value": "{{tracking_po_item_slug}}"
+                        }
+                      ]
+                    },
+                    "description": "Requires purchase:tracking:read and the matching PO category read grant. Also requires purchase:tracking:write. Replaces production progress. Use revision 0 on the first save for an active PO. A completed PO allows correction with a reason. Returns the production record and revision. Errors: 400, 401, 403, 404, 409, 413, 415, 422.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": {{tracking_production_revision}},\n  \"stage\": \"IN_PRODUCTION\",\n  \"planned_finish_date\": \"2026-11-29\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Conflict",
+                  "code": 409,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Data pelacakan sudah berubah. Muat ulang lalu coba lagi\",\n  \"code\": \"STALE_VERSION\"\n}"
+                }
+              ]
+            },
+            {
+              "name": "Create shipment",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/tracking/:poSlug/shipments",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "tracking",
+                    ":poSlug",
+                    "shipments"
+                  ],
+                  "variable": [
+                    {
+                      "key": "poSlug",
+                      "value": "{{purchase_po_slug}}"
+                    }
+                  ]
+                },
+                "description": "Requires purchase:tracking:read and the matching PO category read grant. Also requires purchase:tracking:write. Creates a shipment for an active PO. A confirmation date counts the shipment toward shipped quantities. The body has no arrived_on: the arrival date comes only from Mark shipment arrived (Tandai Tiba), and a body that sends it answers 422 VALIDATION_ERROR. Returns 201 for the first save and 200 for a replay. Errors: 400, 401, 403, 404, 409, 413, 415, 422.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"transport_method\": \"SEA\",\n  \"reference\": \"SHIP-001\",\n  \"eta_date\": \"2026-11-30\",\n  \"items\": [{ \"po_item_slug\": \"{{tracking_po_item_slug}}\", \"quantity\": 1.25 }]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [
+                {
+                  "name": "Created",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/tracking/:poSlug/shipments",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "tracking",
+                        ":poSlug",
+                        "shipments"
+                      ],
+                      "variable": [
+                        {
+                          "key": "poSlug",
+                          "value": "{{purchase_po_slug}}"
+                        }
+                      ]
+                    },
+                    "description": "Requires purchase:tracking:read and the matching PO category read grant. Also requires purchase:tracking:write. Creates a shipment for an active PO. A confirmation date counts the shipment toward shipped quantities. Returns 201 for the first save and 200 for a replay. Errors: 400, 401, 403, 404, 409, 413, 415, 422.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"transport_method\": \"SEA\",\n  \"reference\": \"SHIP-001\",\n  \"eta_date\": \"2026-11-30\",\n  \"items\": [{ \"po_item_slug\": \"{{tracking_po_item_slug}}\", \"quantity\": 1.25 }]\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Created",
+                  "code": 201,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"slug\": \"trk-9575325a-8193-4537-a206-eea82aeb3114\",\n    \"po_slug\": \"po-2026-001\",\n    \"transport_method\": \"SEA\",\n    \"reference\": \"SHIP-001\",\n    \"shipped_on\": null,\n    \"eta_date\": \"2026-11-30T00:00:00.000Z\",\n    \"arrived_on\": null,\n    \"is_shipped\": false,\n    \"overdue_days\": null,\n    \"missing_eta\": false,\n    \"revision\": 1,\n    \"items\": [\n      {\n        \"po_item_slug\": \"po-item-1\",\n        \"rm_code\": \"RM-01\",\n        \"rm_name\": \"Materials\",\n        \"unit\": \"KG\",\n        \"quantity\": 1.25\n      }\n    ],\n    \"created_by\": \"buyer@example.com\",\n    \"updated_by\": \"buyer@example.com\",\n    \"created_at\": \"2026-11-18T08:00:00.000Z\",\n    \"updated_at\": \"2026-11-18T08:00:00.000Z\"\n  }\n}"
+                },
+                {
+                  "name": "Replay",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/tracking/:poSlug/shipments",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "tracking",
+                        ":poSlug",
+                        "shipments"
+                      ],
+                      "variable": [
+                        {
+                          "key": "poSlug",
+                          "value": "{{purchase_po_slug}}"
+                        }
+                      ]
+                    },
+                    "description": "Requires purchase:tracking:read and the matching PO category read grant. Also requires purchase:tracking:write. Creates a shipment for an active PO. A confirmation date counts the shipment toward shipped quantities. Returns 201 for the first save and 200 for a replay. Errors: 400, 401, 403, 404, 409, 413, 415, 422.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"transport_method\": \"SEA\",\n  \"reference\": \"SHIP-001\",\n  \"eta_date\": \"2026-11-30\",\n  \"items\": [{ \"po_item_slug\": \"{{tracking_po_item_slug}}\", \"quantity\": 1.25 }]\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"slug\": \"trk-9575325a-8193-4537-a206-eea82aeb3114\",\n    \"po_slug\": \"po-2026-001\",\n    \"transport_method\": \"SEA\",\n    \"reference\": \"SHIP-001\",\n    \"shipped_on\": null,\n    \"eta_date\": \"2026-11-30T00:00:00.000Z\",\n    \"arrived_on\": null,\n    \"is_shipped\": false,\n    \"overdue_days\": null,\n    \"missing_eta\": false,\n    \"revision\": 1,\n    \"items\": [\n      {\n        \"po_item_slug\": \"po-item-1\",\n        \"rm_code\": \"RM-01\",\n        \"rm_name\": \"Materials\",\n        \"unit\": \"KG\",\n        \"quantity\": 1.25\n      }\n    ],\n    \"created_by\": \"buyer@example.com\",\n    \"updated_by\": \"buyer@example.com\",\n    \"created_at\": \"2026-11-18T08:00:00.000Z\",\n    \"updated_at\": \"2026-11-18T08:00:00.000Z\"\n  }\n}"
+                }
+              ]
+            },
+            {
+              "name": "Update shipment",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/tracking/:poSlug/shipments/:shipmentSlug",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "tracking",
+                    ":poSlug",
+                    "shipments",
+                    ":shipmentSlug"
+                  ],
+                  "variable": [
+                    {
+                      "key": "poSlug",
+                      "value": "{{purchase_po_slug}}"
+                    },
+                    {
+                      "key": "shipmentSlug",
+                      "value": "{{tracking_shipment_slug}}"
+                    }
+                  ]
+                },
+                "description": "Requires purchase:tracking:read and the matching PO category read grant. Also requires purchase:tracking:write. Sends changed fields and the current revision. An items array replaces the allocation set. A completed PO correction requires a reason. The body has no arrived_on: the arrival date comes only from Mark shipment arrived (Tandai Tiba), and a body that sends it answers 422 VALIDATION_ERROR. After arrival, items and shipped_on answer 409 SHIPMENT_ALREADY_ARRIVED. Returns the updated shipment and revision. Errors: 400, 401, 403, 404, 409, 413, 415, 422.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": {{tracking_shipment_revision}},\n  \"eta_date\": \"2026-12-01\",\n  \"reason\": \"Updated supplier estimate\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [
+                {
+                  "name": "Stale revision",
+                  "originalRequest": {
+                    "method": "PATCH",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/tracking/:poSlug/shipments/:shipmentSlug",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "tracking",
+                        ":poSlug",
+                        "shipments",
+                        ":shipmentSlug"
+                      ],
+                      "variable": [
+                        {
+                          "key": "poSlug",
+                          "value": "{{purchase_po_slug}}"
+                        },
+                        {
+                          "key": "shipmentSlug",
+                          "value": "{{tracking_shipment_slug}}"
+                        }
+                      ]
+                    },
+                    "description": "Requires purchase:tracking:read and the matching PO category read grant. Also requires purchase:tracking:write. Sends changed fields and the current revision. An items array replaces the allocation set. A completed PO correction requires a reason. Returns the updated shipment and revision. Errors: 400, 401, 403, 404, 409, 413, 415, 422.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": {{tracking_shipment_revision}},\n  \"eta_date\": \"2026-12-01\",\n  \"reason\": \"Updated supplier estimate\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "status": "Conflict",
+                  "code": 409,
+                  "_postman_previewlanguage": "json",
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Data pelacakan sudah berubah. Muat ulang lalu coba lagi\",\n  \"code\": \"STALE_VERSION\"\n}"
+                }
+              ]
+            },
+            {
+              "name": "Mark shipment arrived (Tandai Tiba)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/tracking/:poSlug/shipments/:shipmentSlug/arrival",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "tracking",
+                    ":poSlug",
+                    "shipments",
+                    ":shipmentSlug",
+                    "arrival"
+                  ],
+                  "variable": [
+                    {
+                      "key": "poSlug",
+                      "value": "{{purchase_po_slug}}"
+                    },
+                    {
+                      "key": "shipmentSlug",
+                      "value": "{{tracking_shipment_slug}}"
+                    }
+                  ]
+                },
+                "description": "Requires purchase:tracking:read and purchase:tracking:write, plus the PO category receive key and qc:incoming:create (checked in the service). One transaction: sets arrived_on (and shipped_on when empty), creates one QC incoming (coverage_rule COUNT, no destination) from the shipment items, and allocates arrival room. 201 first save; 200 replay with replayed=true. Errors: 401, 403, 404, 409 SHIPMENT_ALREADY_ARRIVED, STALE_VERSION, IDEMPOTENCY_CONFLICT; 422 ARRIVAL_ROOM_EXCEEDED, QC warehouse not QC_INCOMING, VALIDATION_ERROR.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": 1,\n  \"arrived_on\": \"{{qc_today}}\",\n  \"qc_warehouse_slug\": \"{{qc_warehouse_slug}}\",\n  \"sj_number\": \"SJ-POSTMAN-001\",\n  \"sj_date\": \"{{qc_today}}\",\n  \"notes\": \"Opsional\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
           "name": "PO",
           "item": [
             {
@@ -14322,6 +15109,49 @@
                 "description": "PO read permissions. Up to 100 comma-separated PO line slugs; returns the Projection names of each line's Prodev allocations (BR11)."
               },
               "response": []
+            },
+            {
+              "name": "Decide REJECT follow-up",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/reject-followups/{{purchase_reject_followup_slug}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "{{purchase_po_slug}}",
+                    "reject-followups",
+                    "{{purchase_reject_followup_slug}}"
+                  ]
+                },
+                "description": "Requires a purchase:po:<category>:order key (route requireAnyPerm, then the PO category check). Act-as sessions are refused. REPLACE lowers the received quantity by the rejected quantity (PO Open rises); CLOSE_SHORT keeps it. Bumps the PO version and recomputes the PO status; writes one activity row per effect. 200; a replay of the same key and payload returns the stored outcome with replayed=true. Errors: 401, 403 (no order key, act-as, or the user who made the QC decision: BR16), 404, 409 REJECT_FOLLOWUP_NOT_PENDING, STALE_PURCHASE_ORDER_VERSION, IDEMPOTENCY_CONFLICT; 422 VALIDATION_ERROR.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_version\": {{purchase_po_version}},\n  \"outcome\": \"REPLACE\",\n  \"reason\": \"Supplier kirim pengganti\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
             }
           ]
         }
@@ -15287,7 +16117,7 @@
               "response": []
             },
             {
-              "name": "Create QC Incoming (arrival)",
+              "name": "Create QC Incoming (discontinued: 409 ARRIVAL_VIA_TRACKING)",
               "request": {
                 "method": "POST",
                 "header": [
@@ -15314,7 +16144,7 @@
                     "incoming"
                   ]
                 },
-                "description": "Allocate PO remaining quantity to one arrival. Requires qc:incoming:create and the PO category receive key. Send expected_po_version as a number. 201 new, 200 replay; 400 QC_STATE_INVALID, QC_QUANTITY_MISMATCH (no remaining), WAREHOUSE_STOCK_ROLE_INVALID, QC_DESTINATION_MISMATCH; 403; 404 QC_DOCUMENT_NOT_FOUND; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "description": "Discontinued create path (receipt flow BR12, AB5): the route refuses every create with 409 ARRIVAL_VIA_TRACKING. Mark a Tracking shipment arrived instead (Purchase / Tracking / Mark shipment arrived). Kept only to show the refusal to stale clients.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"po_slug\": \"{{qc_po_slug}}\",\n  \"expected_po_version\": {{qc_po_version}},\n  \"sj_number\": \"SJ-POSTMAN-001\",\n  \"sj_date\": \"{{qc_today}}\",\n  \"qc_warehouse_slug\": \"{{qc_warehouse_slug}}\",\n  \"notes\": \"Opsional\",\n  \"items\": [\n    {\n      \"po_item_slug\": \"{{qc_po_item_slug}}\",\n      \"sj_qty\": 10\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
