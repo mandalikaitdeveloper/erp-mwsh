@@ -1,3 +1,4 @@
+import type { Prisma, StockOpnameStatus } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
 import { cleanupRbacFixtures, createAccountFixture, createRoleFixture } from "../../fixtures/rbac.js";
@@ -36,3 +37,55 @@ export async function cleanupOpnames(slugPrefix: string): Promise<void> {
 }
 
 export { cleanupRbacFixtures };
+
+// Held-lock race helpers (L042): a PrismaPromise is lazy, so start it with .then() before you wait for its lock.
+export async function lockWaiters(): Promise<number> {
+    const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
+        SELECT COUNT(*)::int AS waiting FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+    return row?.waiting ?? 0;
+}
+
+export async function waitUntil(done: () => Promise<boolean>): Promise<void> {
+    for (let attempt = 0; attempt < 250; attempt += 1) {
+        if (await done()) return;
+        await Bun.sleep(20);
+    }
+    throw new Error("race setup timed out");
+}
+
+let planSeq = 0;
+export type PlanRowOptions = {
+    warehouseId: string;
+    pjId: string;
+    scheduledOn?: string;
+    period?: string;
+    status?: StockOpnameStatus;
+    tolerance?: Prisma.Decimal.Value;
+    countRound?: number;
+    countMonth?: string | null;
+};
+
+/** Inserts an opname row directly, so a test starts from any status without the service under test. */
+export async function createPlanRow(options: PlanRowOptions) {
+    planSeq += 1;
+    const status = options.status ?? "PLANNED";
+    const number = `SO-999901-${String(planSeq).padStart(5, "0")}`;
+    return prisma.stockOpname.create({
+        data: {
+            slug: `${number.toLowerCase()}-${crypto.randomUUID().slice(0, 6)}`,
+            document_number: `${number}-${crypto.randomUUID().slice(0, 4)}`,
+            warehouse_id: options.warehouseId,
+            status,
+            scheduled_on: day(options.scheduledOn ?? "2026-11-20"),
+            stock_period: month(options.period ?? "2026-11"),
+            count_month: options.countMonth === undefined ? (status === "PLANNED" ? null : month("2026-11")) : options.countMonth === null ? null : month(options.countMonth),
+            count_round: options.countRound ?? 1,
+            tolerance_pct: options.tolerance ?? 0,
+            pj_account_id: options.pjId,
+            created_by_id: TEST_SUPERADMIN_ID,
+            create_idempotency_key: crypto.randomUUID(),
+            create_request_hash: "0".repeat(64),
+        },
+    });
+}

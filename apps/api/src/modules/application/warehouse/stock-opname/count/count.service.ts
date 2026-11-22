@@ -1,0 +1,197 @@
+import { Prisma } from "@prisma/client";
+import prisma from "../../../../../config/prisma.js";
+import { AppError, ConflictError, PayloadTooLargeError, ValidationError } from "../../../../../lib/errors.js";
+import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
+import type { WarehouseScope } from "../../warehouse.shared.js";
+import {
+    ACTIVE_STATUSES, assertPj, identityKey, jakartaToday, loadDetail, loadItemIdentities, lockOpname, monthText, scopedOpnameWhere,
+    opnameNotFound, periodFits, statusConflict, summarizeItems, warehouseInvalid, type OpnameActor,
+} from "../stock-opname.shared.js";
+import { COUNT_CSV_MAX_BYTES, buildCountTemplate, parseCountCsv, parseCountedQty } from "./count-csv.utils.js";
+import type { RequestSaveStockOpnameCountsDTO, ResponseStockOpnameCountsPreviewDTO, ResponseStockOpnameDTO } from "./count.schema.js";
+
+export type CountTemplateFile = { csv: Buffer; filename: string };
+
+const UNCOUNTED_DETAIL_MAX = 50;
+
+const activeExists = () => new ConflictError("Gudang ini sudah punya Stock Opname aktif", "STOCK_OPNAME_ACTIVE_EXISTS");
+
+// "Mulai hitung" (BR6-BR9). Lock order (flow.md): opname row FOR UPDATE, Warehouse FOR NO KEY UPDATE, then the items.
+// The Warehouse lock waits for every posting that holds the share lock and blocks new ones until it commits:
+// a writer either committed before the snapshot (and is in it) or sees the active row at its freeze guard (AB3).
+export const start = async (slug: string, actor: OpnameActor, scope: WarehouseScope, now: Date = new Date()): Promise<ResponseStockOpnameDTO> => {
+    const calendar = jakartaToday(now);
+    try {
+        const id = await prisma.$transaction(async (tx) => {
+            const opname = await lockOpname(tx, slug, scope);
+            assertPj(actor, opname);
+            if (opname.status !== "PLANNED") throw statusConflict("Mulai hitung hanya untuk rencana yang belum dimulai");
+            if (calendar.today < opname.scheduled_on.toISOString().slice(0, 10)) {
+                throw new ConflictError("Mulai hitung belum boleh sebelum tanggal jadwal", "STOCK_OPNAME_NOT_SCHEDULED");
+            }
+            if (!periodFits(monthText(calendar.month), monthText(opname.stock_period))) {
+                throw new ConflictError("Periode stok tidak lagi sesuai bulan hitung. Ubah rencana dulu.", "STOCK_OPNAME_PERIOD_INVALID");
+            }
+            await tx.$queryRaw`SELECT id FROM warehouses WHERE id = ${opname.warehouse_id} FOR NO KEY UPDATE`;
+            // Read after the lock: a Warehouse change that held it has committed.
+            const warehouse = await tx.warehouse.findUniqueOrThrow({ where: { id: opname.warehouse_id }, select: { type: true, stock_role: true, deleted_at: true } });
+            if (warehouse.deleted_at || warehouse.stock_role !== "STANDARD") throw warehouseInvalid();
+            const active = await tx.stockOpname.findFirst({
+                where: { warehouse_id: opname.warehouse_id, status: { in: [...ACTIVE_STATUSES] }, id: { not: opname.id } },
+                select: { id: true },
+            });
+            if (active) throw activeExists();
+
+            // BR8: the GOOD balance the ledger uses for the count month: its row, else the latest earlier row, else 0.
+            // One statement per item type, no loop (D09).
+            if (warehouse.type.includes("FINISH_GOODS")) {
+                await tx.$executeRaw`
+                    INSERT INTO stock_opname_items (id, stock_opname_id, entity_type, entity_id, system_qty, created_at, updated_at)
+                    SELECT gen_random_uuid(), ${opname.id}::uuid, 'FG'::"MovementEntityType", fg.id,
+                        COALESCE((
+                            SELECT s.qty FROM fg_stocks s
+                            WHERE s.fg_id = fg.id AND s.location_id = ${opname.warehouse_id} AND s.stock_condition = 'GOOD'::"StockCondition"
+                              AND s.period_month <= ${calendar.month}::date
+                            ORDER BY s.period_month DESC LIMIT 1
+                        ), 0),
+                        NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
+                    FROM finish_goods fg WHERE fg.deleted_at IS NULL
+                `;
+            }
+            if (warehouse.type.includes("RAW_MATERIAL")) {
+                await tx.$executeRaw`
+                    INSERT INTO stock_opname_items (id, stock_opname_id, entity_type, entity_id, system_qty, created_at, updated_at)
+                    SELECT gen_random_uuid(), ${opname.id}::uuid, 'RM'::"MovementEntityType", rm.id,
+                        COALESCE((
+                            SELECT s.qty FROM rm_stocks s
+                            WHERE s.rm_id = rm.id AND s.location_id = ${opname.warehouse_id} AND s.stock_condition = 'GOOD'::"StockCondition"
+                              AND s.period_month <= ${calendar.month}::date
+                            ORDER BY s.period_month DESC LIMIT 1
+                        ), 0),
+                        NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
+                    FROM raw_materials rm WHERE rm.deleted_at IS NULL
+                `;
+            }
+            // The partial unique index (BR6) is the backstop of the check above.
+            await tx.stockOpname.update({
+                where: { id: opname.id },
+                data: { status: "COUNTING", count_month: calendar.month, count_round: 1, started_by_id: actor.id, started_at: now },
+            });
+            return opname.id;
+        }, { maxWait: 10_000, timeout: 30_000 });
+        return await loadDetail(prisma, id);
+    } catch (err) {
+        if (!(err instanceof AppError) && isPrismaUniqueError(err)) throw activeExists();
+        throw err;
+    }
+};
+
+// Save counted quantities (BR11, BR12). The last value of an item wins; the screen and the CSV use this one write.
+export const saveCounts = async (slug: string, data: RequestSaveStockOpnameCountsDTO, actor: OpnameActor, scope: WarehouseScope): Promise<ResponseStockOpnameDTO> => {
+    const id = await prisma.$transaction(async (tx) => {
+        const opname = await lockOpname(tx, slug, scope);
+        assertPj(actor, opname);
+        if (opname.status !== "COUNTING") throw statusConflict("Hitungan hanya dapat disimpan saat status Sedang dihitung");
+        const known = await tx.stockOpnameItem.findMany({
+            where: { stock_opname_id: opname.id, id: { in: data.items.map((row) => row.item_id) } },
+            select: { id: true, entity_type: true },
+        });
+        const typeById = new Map(known.map((item) => [item.id, item.entity_type]));
+        const unknown = data.items.filter((row) => typeById.get(row.item_id) !== row.entity_type);
+        if (unknown.length > 0) {
+            throw new ValidationError("Ada item yang bukan bagian dari stock opname ini", unknown.map((row) => ({ path: ["items", row.item_id], message: "Item tidak dikenal" })), 422, "STOCK_OPNAME_ITEM_UNKNOWN");
+        }
+        await tx.$executeRaw`
+            UPDATE stock_opname_items AS item
+            SET counted_qty = counted.qty, counted_by_id = ${actor.id}, counted_at = NOW() AT TIME ZONE 'UTC', updated_at = NOW() AT TIME ZONE 'UTC'
+            FROM (VALUES ${Prisma.join(data.items.map((row) => Prisma.sql`(${row.item_id}::uuid, ${row.counted_qty.toFixed(2)}::numeric)`))}) AS counted(id, qty)
+            WHERE item.id = counted.id AND item.stock_opname_id = ${opname.id}::uuid
+        `;
+        return opname.id;
+    });
+    return loadDetail(prisma, id);
+};
+
+// The template shows no system quantity (BR10, AB6): code, name, type, and an empty count column.
+export const countTemplate = async (slug: string, scope: WarehouseScope): Promise<CountTemplateFile> => {
+    const opname = await prisma.stockOpname.findFirst({ where: scopedOpnameWhere(slug, scope), select: { id: true, status: true, document_number: true } });
+    if (!opname) throw opnameNotFound();
+    if (opname.status !== "COUNTING") throw statusConflict("Template hitungan hanya tersedia saat status Sedang dihitung");
+    const items = await prisma.stockOpnameItem.findMany({ where: { stock_opname_id: opname.id }, select: { entity_type: true, entity_id: true } });
+    const identities = await loadItemIdentities(prisma, items);
+    const rows = items
+        .map((item) => ({ code: identities.get(identityKey(item))?.code ?? "", name: identities.get(identityKey(item))?.name ?? "", entity_type: item.entity_type }))
+        .sort((left, right) => left.entity_type.localeCompare(right.entity_type) || left.code.localeCompare(right.code));
+    return { csv: buildCountTemplate(rows), filename: `${opname.document_number}-template-hitungan.csv` };
+};
+
+// CSV preview: parses in memory and writes nothing (AC16). "Terapkan" sends the valid rows to saveCounts.
+export const previewCounts = async (slug: string, file: Buffer, actor: OpnameActor, scope: WarehouseScope): Promise<ResponseStockOpnameCountsPreviewDTO> => {
+    if (file.length > COUNT_CSV_MAX_BYTES) throw new PayloadTooLargeError("Ukuran file melebihi 1 MB");
+    const opname = await prisma.stockOpname.findFirst({ where: scopedOpnameWhere(slug, scope), select: { id: true, status: true, pj_account_id: true } });
+    if (!opname) throw opnameNotFound();
+    assertPj(actor, opname);
+    if (opname.status !== "COUNTING") throw statusConflict("Unggah hitungan hanya saat status Sedang dihitung");
+    const parsed = parseCountCsv(file);
+    const items = await prisma.stockOpnameItem.findMany({ where: { stock_opname_id: opname.id }, select: { id: true, entity_type: true, entity_id: true } });
+    const identities = await loadItemIdentities(prisma, items);
+    const byCode = new Map(items.map((item) => [`${item.entity_type}|${identities.get(identityKey(item))?.code ?? ""}`, item]));
+
+    const rejected: ResponseStockOpnameCountsPreviewDTO["rejected"] = [];
+    const lastByItem = new Map<string, { line: number; code: string; item: (typeof items)[number]; qty: number }>();
+    for (const row of parsed) {
+        // An empty count cell means "not counted yet": neither valid nor rejected.
+        if (row.counted_qty === "") continue;
+        if (row.entity_type !== "FG" && row.entity_type !== "RM") {
+            rejected.push({ line: row.line, code: row.code, reason: "entity_type harus FG atau RM" });
+            continue;
+        }
+        const item = byCode.get(`${row.entity_type}|${row.code}`);
+        if (!item) {
+            rejected.push({ line: row.line, code: row.code, reason: "Kode tidak ada di stock opname ini" });
+            continue;
+        }
+        const qty = parseCountedQty(row.entity_type, row.counted_qty);
+        if ("reason" in qty) {
+            rejected.push({ line: row.line, code: row.code, reason: qty.reason });
+            continue;
+        }
+        // The last row of a repeated code wins; the earlier line is named as rejected.
+        const earlier = lastByItem.get(item.id);
+        if (earlier) rejected.push({ line: earlier.line, code: earlier.code, reason: "duplikat" });
+        lastByItem.set(item.id, { line: row.line, code: row.code, item, qty: qty.qty });
+    }
+    const valid = [...lastByItem.values()]
+        .sort((left, right) => left.line - right.line)
+        .map(({ item, code, qty }) => ({ item_id: item.id, entity_type: item.entity_type, code, counted_qty: qty }));
+    rejected.sort((left, right) => left.line - right.line);
+    return { valid, valid_count: valid.length, rejected };
+};
+
+// "Selesai hitung" (BR13-BR17): every item counted; the result decides COUNTED or WAITING_APPROVAL.
+export const finish = async (slug: string, actor: OpnameActor, scope: WarehouseScope, now: Date = new Date()): Promise<ResponseStockOpnameDTO> => {
+    const id = await prisma.$transaction(async (tx) => {
+        const opname = await lockOpname(tx, slug, scope);
+        assertPj(actor, opname);
+        if (opname.status !== "COUNTING") throw statusConflict("Selesai hitung hanya saat status Sedang dihitung");
+        const items = await tx.stockOpnameItem.findMany({ where: { stock_opname_id: opname.id }, select: { entity_type: true, entity_id: true, system_qty: true, counted_qty: true } });
+        const uncounted = items.filter((item) => item.counted_qty === null);
+        if (uncounted.length > 0) {
+            const identities = await loadItemIdentities(tx, uncounted);
+            const names = uncounted.map((item) => ({ code: identities.get(identityKey(item))?.code ?? "", name: identities.get(identityKey(item))?.name ?? "" }));
+            throw new ValidationError(
+                `${uncounted.length} item belum dihitung`,
+                names.slice(0, UNCOUNTED_DETAIL_MAX).map((item) => ({ path: ["items", item.code], message: `${item.code} ${item.name} belum dihitung` })),
+                422,
+                "STOCK_OPNAME_UNCOUNTED",
+            );
+        }
+        const summary = summarizeItems(items, opname.tolerance_pct);
+        await tx.stockOpname.update({
+            where: { id: opname.id },
+            data: { status: summary.outside_count > 0 ? "WAITING_APPROVAL" : "COUNTED", finished_at: now },
+        });
+        return opname.id;
+    });
+    return loadDetail(prisma, id);
+};
