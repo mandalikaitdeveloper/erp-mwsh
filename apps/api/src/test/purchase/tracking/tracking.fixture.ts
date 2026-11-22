@@ -65,6 +65,8 @@ export const cleanupTracking = async (): Promise<void> => {
     // An arrival links its incoming to a shipment (qc_incomings.tracking_shipment_id), so the incomings go before the shipments.
     const incomings = await prisma.qCIncoming.findMany({ where: { po_id: inPos }, select: { id: true, qc_warehouse_id: true } });
     const incomingIds = incomings.map((row) => row.id);
+    // An arrival holds its Surat Jalan files. The deferred trigger of the migration checks at commit, when the incomings are gone.
+    await prisma.qCAttachment.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.qCAuditEvent.deleteMany({ where: { incoming_id: { in: incomingIds } } });
     await prisma.purchaseReceiptQuantityCorrection.deleteMany({ where: { po_id: inPos, reversal_of_id: { not: null } } });
     await prisma.purchaseReceiptQuantityCorrection.deleteMany({ where: { po_id: inPos } });

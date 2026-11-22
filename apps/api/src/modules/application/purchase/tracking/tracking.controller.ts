@@ -69,7 +69,9 @@ export const createShipmentHandler = async (c: TrackingContext) => {
 export const arriveShipmentHandler = async (c: TrackingContext) => {
     const { poSlug, shipmentSlug } = getValidated<ParamPurchaseTrackingShipmentDTO>(c, "param");
     const body = getValidated<RequestPurchaseTrackingArrivalDTO>(c, "json");
-    const { arrival, replayed } = await trackingService.arriveShipment(poSlug, shipmentSlug, body, c.get("user"));
+    // T26 placeholder: the route still takes a JSON body, so no file arrives and the service answers 400 QC_SJ_DOCUMENT_REQUIRED.
+    // T27 replaces the JSON body with the multipart parts and passes the files here.
+    const { arrival, replayed } = await trackingService.arriveShipment(poSlug, shipmentSlug, body, c.get("user"), { sj_files: [] });
     if (replayed) return sendSuccess(c, arrival, 200);
     await logActivity(c, "CREATE", `Marked tracking shipment ${arrival.slug} of PO ${poSlug} arrived, QC Incoming ${arrival.qc_incoming.code}`);
     return sendSuccess(c, arrival, 201);

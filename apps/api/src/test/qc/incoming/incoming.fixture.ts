@@ -4,6 +4,10 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import type { RequestUser } from "../../../types/index.js";
+import { arriveShipment } from "../../../modules/application/purchase/tracking/tracking.service.js";
+import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
+import type { ArrivalFilesInput } from "../../../modules/application/qc/incoming/internal/incoming-arrival-files.shared.js";
+import { seedShipment } from "../../purchase/tracking/tracking.fixture.js";
 import { cleanupReceiptFixtures, RECEIPT_PREFIX, seedOrderedPo, type OrderedPoFixture } from "../../purchase/receipt/receipt.fixtures.js";
 import { cleanupQcRows } from "../qc.fixture.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
@@ -94,6 +98,11 @@ export const seedKtContext = async (input: { ordered?: number[] } = {}): Promise
 /** Removes QC rows, the stock rows of the fixture RMs, the receipt fixtures, and the QC warehouses. */
 export const cleanupQcIncoming = async (): Promise<void> => {
     await cleanupQcRows();
+    // An arrival made by `createArrivalWithFile` leaves tracking rows on the PO; they go before the receipt fixtures delete the PO.
+    const poFilter = { po: { slug: { startsWith: RECEIPT_PREFIX.toLowerCase() } } };
+    await prisma.purchaseTrackingChange.deleteMany({ where: poFilter });
+    await prisma.purchaseTrackingShipmentItem.deleteMany({ where: poFilter });
+    await prisma.purchaseTrackingShipment.deleteMany({ where: poFilter });
     const ktFgs = await prisma.finishGood.findMany({ where: { code: { startsWith: KT_FG_PREFIX } }, select: { id: true } });
     const ktFgIds = ktFgs.map(({ id }) => id);
     await prisma.stockMovement.deleteMany({ where: { entity_type: "FG", entity_id: { in: ktFgIds } } });
@@ -128,6 +137,42 @@ fakeS3Storage();
 /** A small valid PDF; `variant` changes the bytes (and so the SHA-256) without changing the type. */
 export const pdfFile = (name = "sj.pdf", variant = ""): File =>
     new File([new Uint8Array(Buffer.from(`%PDF-1.7\n1 0 obj\n<<>>\nendobj\n${variant}`))], name, { type: "application/pdf" });
+
+/** The files of an arrival request: one small Surat Jalan PDF. The same `variant` gives the same SHA-256, so a replay test can repeat it. */
+export const arrivalFiles = (variant = ""): ArrivalFilesInput => {
+    // A test file that restored its own spies still arrives without S3.
+    fakeS3Storage();
+    return { sj_files: [pdfFile("sj.pdf", variant)] };
+};
+
+const ARRIVAL_ACTOR: RequestUser = { id: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], email: "qc-system@test.local", is_system: true };
+
+/**
+ * An arrival WITH a Surat Jalan file, made through the arrival command (plan N11): one shipment of `qty` per PO item, then
+ * `arriveShipment` with S3 faked. The LEGACY fixture path without files stays `incomingService.create` (BR12).
+ */
+export const createArrivalWithFile = async (
+    ctx: QcContext,
+    over: { sj_number?: string; qty?: number; files?: ArrivalFilesInput; actor?: RequestUser } = {},
+) => {
+    fakeS3Storage();
+    const poFixture = { ...ctx.po, category: "LOCAL" as const, supplier_slug: "", supplier_name: "" };
+    const shipment = await seedShipment(poFixture, {
+        reference: `SJ-SUP-${crypto.randomUUID().slice(0, 6)}`,
+        shipped_on: new Date("2026-11-10T00:00:00.000Z"),
+        items: ctx.po.po_item_ids.map((_id, index) => ({ index, qty: over.qty ?? 60 })),
+    });
+    const { arrival } = await arriveShipment(ctx.po.po_slug, shipment.slug, {
+        idempotency_key: crypto.randomUUID(),
+        expected_revision: 1,
+        arrived_on: jakartaDate(),
+        qc_warehouse_slug: ctx.qcWarehouse.slug,
+        sj_number: over.sj_number ?? `SJ-${crypto.randomUUID().slice(0, 6)}`,
+        sj_date: jakartaDate(),
+    }, over.actor ?? ARRIVAL_ACTOR, over.files ?? arrivalFiles());
+    const incoming = await incomingService.detail(arrival.qc_incoming.slug, SYSTEM_ACTOR);
+    return { incoming, shipment, arrival };
+};
 
 export const createInput = (ctx: QcContext, overrides: Partial<{
     sj_number: string;

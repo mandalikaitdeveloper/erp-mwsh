@@ -6,7 +6,7 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import { ResponsePurchaseTrackingArrivalSchema } from "../../../modules/application/purchase/tracking/tracking.schema.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { jakartaDate } from "../../qc/incoming/incoming.fixture.js";
+import { arrivalFiles, jakartaDate } from "../../qc/incoming/incoming.fixture.js";
 import { cleanupTracking, day, seedShipment, seedTrackingPo, trackingActor, type TrackingPoFixture } from "./tracking.fixture.js";
 
 // bun test --serial src/test/purchase/tracking/tracking.arrival.test.ts
@@ -38,6 +38,10 @@ beforeEach(cleanup);
 afterEach(cleanup);
 
 const key = (): string => crypto.randomUUID();
+
+// The command takes the Surat Jalan file of the request; the same bytes in every call keep the replay hash stable.
+const arrive = (poSlug: string, shipmentSlug: string, payload: Parameters<typeof trackingService.arriveShipment>[2], actor: Parameters<typeof trackingService.arriveShipment>[3]) =>
+    trackingService.arriveShipment(poSlug, shipmentSlug, payload, actor, arrivalFiles());
 
 const seedQcWarehouse = async (over: { stock_role?: "QC_INCOMING" | "STANDARD" } = {}): Promise<string> => {
     const tag = crypto.randomUUID().slice(0, 8);
@@ -85,7 +89,7 @@ describe("AC1 and AC2: the arrival creates one QC incoming from the shipment", (
         const shipment = await shippedOnly(po, 600);
         const warehouse = await seedQcWarehouse();
 
-        const { arrival, replayed } = await trackingService.arriveShipment(
+        const { arrival, replayed } = await arrive(
             po.po_slug, shipment.slug, arrivalBody(warehouse, { arrived_on: "2026-11-12", sj_number: " SJ-01 ", notes: "Pintu 3" }), ARRIVER,
         );
 
@@ -121,14 +125,15 @@ describe("AC1 and AC2: the arrival creates one QC incoming from the shipment", (
         const shipment = await shippedOnly(po, 40);
         const warehouse = await seedQcWarehouse();
 
-        const { arrival } = await trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody(warehouse), ARRIVER);
+        const { arrival } = await arrive(po.po_slug, shipment.slug, arrivalBody(warehouse), ARRIVER);
 
         const change = await prisma.purchaseTrackingChange.findFirstOrThrow({ where: { po_id: po.po_id, target_id: shipment.id } });
         expect(change).toMatchObject({ target: "SHIPMENT", operation: "UPDATE", actor_id: ARRIVER.id });
         expect(change.before).toMatchObject({ arrived_on: null, revision: 1 });
         expect(change.after).toMatchObject({ shipment_slug: shipment.slug, revision: 2, qc_incoming_slug: arrival.qc_incoming.slug });
         const events = await prisma.qCAuditEvent.findMany({ where: { incoming: { slug: arrival.qc_incoming.slug } } });
-        expect(events.map((event) => event.event_type)).toEqual(["INCOMING_CREATED"]);
+        // The arrival carries its Surat Jalan file (T26): one event for the arrival and one for the file; their order is not defined.
+        expect(events.map((event) => event.event_type).sort()).toEqual(["ATTACHMENT_ADDED", "INCOMING_CREATED"]);
         expect(events[0]!.payload).toMatchObject({ shipment_slug: shipment.slug });
     });
 
@@ -185,7 +190,7 @@ describe("AC3: a QC warehouse is required and must be QC_INCOMING", () => {
         const shipment = await shippedOnly(po, 40);
         const standard = await seedQcWarehouse({ stock_role: "STANDARD" });
 
-        await expect(trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody(standard), ARRIVER)).rejects.toMatchObject({ statusCode: 422 });
+        await expect(arrive(po.po_slug, shipment.slug, arrivalBody(standard), ARRIVER)).rejects.toMatchObject({ statusCode: 422 });
 
         expect(await incomingsOf(po)).toHaveLength(0);
         const stored = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } });
@@ -197,7 +202,7 @@ describe("AC3: a QC warehouse is required and must be QC_INCOMING", () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const shipment = await shippedOnly(po, 40);
 
-        await expect(trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody("no-such-warehouse"), ARRIVER)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(arrive(po.po_slug, shipment.slug, arrivalBody("no-such-warehouse"), ARRIVER)).rejects.toMatchObject({ statusCode: 404 });
     });
 });
 
@@ -208,14 +213,14 @@ describe("AC6: the arrival room caps the quantity (no clamping)", () => {
         const tooMuch = await shippedOnly(po, 500);
         const fits = await shippedOnly(po, 400);
         const warehouse = await seedQcWarehouse();
-        await trackingService.arriveShipment(po.po_slug, first.slug, arrivalBody(warehouse), ARRIVER);
+        await arrive(po.po_slug, first.slug, arrivalBody(warehouse), ARRIVER);
 
-        await expect(trackingService.arriveShipment(po.po_slug, tooMuch.slug, arrivalBody(warehouse), ARRIVER)).rejects.toMatchObject({ statusCode: 422 });
+        await expect(arrive(po.po_slug, tooMuch.slug, arrivalBody(warehouse), ARRIVER)).rejects.toMatchObject({ statusCode: 422 });
         const stored = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: tooMuch.id } });
         expect(stored.arrived_on).toBeNull();
         expect(await prisma.qCIncoming.count({ where: { tracking_shipment_id: tooMuch.id } })).toBe(0);
 
-        const { arrival } = await trackingService.arriveShipment(po.po_slug, fits.slug, arrivalBody(warehouse), ARRIVER);
+        const { arrival } = await arrive(po.po_slug, fits.slug, arrivalBody(warehouse), ARRIVER);
         expect(arrival.qc_incoming.status).toBe("AWAITING_RECEIPT");
         const incoming = await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: arrival.qc_incoming.slug }, include: { items: true } });
         expect(Number(incoming.items[0]!.allocated_qty)).toBe(400);
@@ -227,7 +232,7 @@ describe("AC14 and AB1: one arrival per shipment", () => {
         const po = await seedTrackingPo({ quantities: [1000] });
         const shipment = await shippedOnly(po, 100);
         const warehouse = await seedQcWarehouse();
-        await trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody(warehouse), ARRIVER);
+        await arrive(po.po_slug, shipment.slug, arrivalBody(warehouse), ARRIVER);
 
         const second = await postArrival(tokens.arriver, po, shipment.slug, arrivalBody(warehouse, { expected_revision: 2 }));
 
@@ -240,7 +245,7 @@ describe("AC14 and AB1: one arrival per shipment", () => {
         const shipment = await shippedOnly(po, 100);
         const warehouse = await seedQcWarehouse();
 
-        await expect(trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody(warehouse, { expected_revision: 7 }), ARRIVER))
+        await expect(arrive(po.po_slug, shipment.slug, arrivalBody(warehouse, { expected_revision: 7 }), ARRIVER))
             .rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
 
         expect(await incomingsOf(po)).toHaveLength(0);
@@ -252,7 +257,7 @@ describe("AC14 and AB1: one arrival per shipment", () => {
         const warehouse = await seedQcWarehouse();
 
         const results = await Promise.allSettled(Array.from({ length: 10 }, () =>
-            trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody(warehouse), ARRIVER)));
+            arrive(po.po_slug, shipment.slug, arrivalBody(warehouse), ARRIVER)));
 
         expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
         for (const result of results) if (result.status === "rejected") expect(result.reason).toMatchObject({ statusCode: 409 });
@@ -266,7 +271,7 @@ describe("AC18: an arrival without a ship date sets it (BR13)", () => {
         const shipment = await seedShipment(po, { reference: "SJ-03", items: [{ index: 0, qty: 250 }] });
         const warehouse = await seedQcWarehouse();
 
-        const { arrival } = await trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody(warehouse, { arrived_on: "2026-11-21" }), ARRIVER);
+        const { arrival } = await arrive(po.po_slug, shipment.slug, arrivalBody(warehouse, { arrived_on: "2026-11-21" }), ARRIVER);
 
         expect(arrival.shipped_on.toISOString().slice(0, 10)).toBe("2026-11-21");
         const stored = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { id: shipment.id } });
@@ -280,7 +285,7 @@ describe("AC18: an arrival without a ship date sets it (BR13)", () => {
         const shipment = await shippedOnly(po, 100);
         const warehouse = await seedQcWarehouse();
 
-        await expect(trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody(warehouse, { arrived_on: "2026-11-01" }), ARRIVER))
+        await expect(arrive(po.po_slug, shipment.slug, arrivalBody(warehouse, { arrived_on: "2026-11-01" }), ARRIVER))
             .rejects.toMatchObject({ statusCode: 422 });
 
         expect(await incomingsOf(po)).toHaveLength(0);
@@ -295,7 +300,7 @@ describe("AB2: parallel arrivals never pass the cap", () => {
         const warehouse = await seedQcWarehouse();
 
         const results = await Promise.allSettled([a, b].map((shipment) =>
-            trackingService.arriveShipment(po.po_slug, shipment.slug, arrivalBody(warehouse), ARRIVER)));
+            arrive(po.po_slug, shipment.slug, arrivalBody(warehouse), ARRIVER)));
 
         expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
         for (const result of results) if (result.status === "rejected") expect(result.reason).toMatchObject({ statusCode: 422 });
@@ -312,8 +317,8 @@ describe("T08: idempotency of the arrival", () => {
         const warehouse = await seedQcWarehouse();
         const payload = arrivalBody(warehouse);
 
-        const first = await trackingService.arriveShipment(po.po_slug, shipment.slug, payload, ARRIVER);
-        const replay = await trackingService.arriveShipment(po.po_slug, shipment.slug, payload, ARRIVER);
+        const first = await arrive(po.po_slug, shipment.slug, payload, ARRIVER);
+        const replay = await arrive(po.po_slug, shipment.slug, payload, ARRIVER);
 
         expect(first.replayed).toBe(false);
         expect(replay.replayed).toBe(true);
@@ -342,9 +347,9 @@ describe("T08: idempotency of the arrival", () => {
         const shipment = await shippedOnly(po, 100);
         const warehouse = await seedQcWarehouse();
         const payload = arrivalBody(warehouse);
-        await trackingService.arriveShipment(po.po_slug, shipment.slug, payload, ARRIVER);
+        await arrive(po.po_slug, shipment.slug, payload, ARRIVER);
 
-        await expect(trackingService.arriveShipment(po.po_slug, shipment.slug, { ...payload, sj_number: "SJ-OTHER" }, ARRIVER))
+        await expect(arrive(po.po_slug, shipment.slug, { ...payload, sj_number: "SJ-OTHER" }, ARRIVER))
             .rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
     });
 
@@ -354,7 +359,7 @@ describe("T08: idempotency of the arrival", () => {
         const warehouse = await seedQcWarehouse();
         const payload = arrivalBody(warehouse);
 
-        const results = await Promise.all(Array.from({ length: 5 }, () => trackingService.arriveShipment(po.po_slug, shipment.slug, payload, ARRIVER)));
+        const results = await Promise.all(Array.from({ length: 5 }, () => arrive(po.po_slug, shipment.slug, payload, ARRIVER)));
 
         expect(results.filter((result) => !result.replayed)).toHaveLength(1);
         expect(new Set(results.map((result) => result.arrival.qc_incoming.slug)).size).toBe(1);
@@ -367,10 +372,10 @@ describe("T08: idempotency of the arrival", () => {
         const two = await shippedOnly(po, 100);
         const warehouse = await seedQcWarehouse();
         const payload = arrivalBody(warehouse);
-        await trackingService.arriveShipment(po.po_slug, one.slug, payload, ARRIVER);
+        await arrive(po.po_slug, one.slug, payload, ARRIVER);
 
         // The other actor uses the first key on a second shipment: a new arrival, not the first response.
-        const other = await trackingService.arriveShipment(po.po_slug, two.slug, payload, OTHER_ARRIVER);
+        const other = await arrive(po.po_slug, two.slug, payload, OTHER_ARRIVER);
 
         expect(other.replayed).toBe(false);
         expect(other.arrival.slug).toBe(two.slug);
