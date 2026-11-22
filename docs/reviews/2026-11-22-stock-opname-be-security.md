@@ -1,0 +1,91 @@
+# Security evidence — warehouse stock opname, backend track (feature/stock-opname-gudang-be)
+
+Skill: backend-security-review
+Scope: apps/api (lib/stock-ledger.ts, lib/stock-document-number.ts, modules/application/warehouse/stock-opname/{plan,count,decision,tolerance}, warehouse.service.ts slug, warehouse.route.ts mounts, removal of the FG and RM stock import in inventory/{fg,rm}/stock, config/queue.ts, worker.ts), commits 41af51b6b..be16b78d5 on contract SHA a8445ff8f
+Findings: no high finding. Three medium (M1–M3) and seven low (L1–L7). Each has a proposed fix below. Nothing is fixed in this launch (worker checkpoint).
+Remediation: none yet. The continuation launch applies the accepted fixes test-first and records each disposition under its finding.
+Re-review: not yet run (nothing was fixed). Worker checks on head `be16b78d5`: `bun run --cwd apps/api gate` → 0 error, 1 existing warn (R007 in forecast settings), arch 33 pass, tsc clean; `bun run --cwd apps/api test src/test/warehouse/ src/test/lib/ src/test/inventory/` → 1660 pass, 0 fail; `bun run check:parity` → 0 error, 0 warn; `bun run --cwd apps/api build` → no error. Not run by the worker: `check:security`, `check-parity --strict`, the full test suite.
+Status: OPEN (checkpoint). Findings M1–M3 and L1–L7 wait for their disposition; no finding is rejected or accepted yet.
+
+Routes reviewed: 16 new routes under `/api/app/warehouse`: GET `/stock-opname`, GET `/stock-opname/pj-options`, POST `/stock-opname`, PUT `/stock-opname/:slug`, GET `/stock-opname/:slug`, GET `/stock-opname/:slug/items`, POST `/stock-opname/:slug/start`, PUT `/stock-opname/:slug/counts`, GET `/stock-opname/:slug/count-template`, POST `/stock-opname/:slug/counts/preview`, POST `/stock-opname/:slug/finish`, POST `/stock-opname/:slug/post`, POST `/stock-opname/:slug/approve`, POST `/stock-opname/:slug/return`, POST `/stock-opname/:slug/cancel`, PUT `/:slug/opname-tolerance`; plus the changed `GET /:slug` (additive field) and the removed `/api/app/inventory/{fg,rm}/stock/import/*` (10 routes now 404). Every new route has `requirePerm` or `requireAnyPerm` as its first middleware (BSEC001 pattern), `validate` before the handler, and a 401 and a 403 test with an `is_system: false` token.
+
+## Findings
+
+### Medium
+
+**M1 — A direct stock writer bypasses the freeze guard (BR9, AB3, S13, D14).**
+`apps/api/src/modules/application/purchase/po/receipt/receipt.service.ts:408-446` (legacy receipt reversal) writes `rm_stocks` with `tx.rMStock.upsert` and a raw `UPDATE` and inserts its own `stock_movements` row. It never calls `postStockEntries`, so `assertNotFrozen` never runs. Risk: while a Warehouse is `COUNTING`, `COUNTED`, or `WAITING_APPROVAL`, a receipt reversal still moves its RM balance. The posting then adds `counted − system_qty` on top of a changed balance, and the posted balance no longer equals the count (BR20, AC29). Fix: extract the guard of `assertNotFrozen` into an exported `assertWarehouseNotFrozen(tx, locationIds, ownOpnameId?)` in `lib/stock-ledger.ts`; call it in the reversal after its Warehouse lock; add a test (reversal into a frozen Warehouse answers 409 `STOCK_WAREHOUSE_FROZEN`). The file belongs to the purchase module, outside the `be` track ownership list: the fix needs an ownership extension. I found no other direct writer of `fg_stocks` or `rm_stocks` (grep of `modules`, `lib`, `queues`); the removed FG and RM import was the other one (BR25).
+
+**M2 — No rate limit on the costly opname endpoints (S15, S22, API4).**
+`count-template` renders a CSV of every item, `counts/preview` parses a file up to 1 MB, `items` reads the whole item set per page (see L1). None carries `rateLimiter`, unlike `GET /:slug/stock` (`warehouse/stock/stock.route.ts`). Risk: an actor with the write key can repeat them to load the API and the database. Fix: add `rateLimiter({ namespace: "stock-opname-count", maxRequests: 30, interval: 60, enableBlocking: false })` to `count-template`, `counts/preview`, and `items`; add a 429 route test.
+
+**M3 — `src/test/setup.ts` does not delete opname rows (L144).**
+`resetDatabase` deletes accounts and warehouses, which `stock_opnames`, `stock_opname_items`, and `stock_opname_decisions` restrict (`onDelete: Restrict`). A test file that crashes between its fixture and its cleanup leaves opname rows, and every later `resetDatabase` and run fails. Each new test file here cleans its own rows (`cleanupOpnames`), so the suite is green now. Fix (outside the `be` ownership list): add `await prisma.stockOpnameDecision.deleteMany(); await prisma.stockOpnameItem.deleteMany(); await prisma.stockOpname.deleteMany();` before the account and warehouse deletes. Same for the migration test cleanup if any.
+
+### Low
+
+**L1 — The item list reads every item per page (S22, D09).** `plan.service.ts` `listItems` loads all items of the opname and all their names, then filters, sorts, and pages in memory. Bounded by the item count of one Warehouse (about 450 today), but it grows with the catalog and each scroll page repeats the read. Fix: page in SQL for `code` and `name` (join `finish_goods` and `raw_materials` by `entity_type` in one query) and keep the in-memory path only for `difference_pct` and `outside_only`; or cache the summary per request. Accepted trade-off is possible while the catalog stays small.
+
+**L2 — Approval authority comes from the token, not the database (S14).** `decision.service.ts` `assertApprover` and the cancel check use `actor.perms` of the PASETO token. An Account whose Role lost `warehouse:opname:approve` keeps it until the token expires. The route guards (`requirePerm`) have the same limit across the repo. Separation of the PJ is read from the database (`pj_account_id`). Fix: re-read `role.permissions` and `position.is_system` of the actor inside the transaction for approve, return, and cancel, or accept the repo-wide token limit and record it.
+
+**L3 — A plan replay skips the Warehouse scope check (S05).** `plan.service.ts` `findReplay` answers the first plan for the same key and the same actor before it checks the scope. An actor that lost the Warehouse scope between the two calls still reads the plan detail once. The request hash covers the actor, so no other actor can use it. Fix: run the scope lookup (`scopedOpnameWhere`) before the replay answer, or accept.
+
+**L4 — The post transaction timeout equals the request timeout (S22).** `decision.service.ts` `postOpname` sets `timeout: 60_000`; `src/app.ts` times a request out at 60 s. Fix: 30 s (`start` already uses 30 s). A posting of 450 items takes well under 1 s in the tests.
+
+**L5 — A Warehouse with an active opname can be soft-deleted or change its role (BR9, D14).** `warehouse.service.ts` `softDelete` and `assertStockRoleChangeable` do not look at `stock_opnames`. A Warehouse with no stock history can change to `QC_INCOMING` during a count and then post into a QC Warehouse; a soft-deleted Warehouse keeps its freeze until the opname ends. Both run under the Warehouse row `FOR UPDATE`, so adding the check after that lock is race-free. Fix: refuse both with 409 while an opname is `COUNTING`, `COUNTED`, or `WAITING_APPROVAL`; add two tests.
+
+**L6 — Blind result opens after a cancel (BR10, A2).** The result is hidden only for `COUNTING` round 1. A PJ can cancel a started opname and then read `system_qty` and differences of its own count. The system balance is readable on the stock screens anyway, so the leak is small. Fix if BR10 must hold after the cancel: hide the result for a `CANCELLED` opname that has `count_round` 1 and no `finished_at`. Decision for the orchestrator.
+
+**L7 — BR27 and a test gap.** (a) BR27 lists "count upload" in the activity log. The preview writes none (dry run, same exemption as `previewHandler` in R002); the save ("Terapkan") writes one row per request. Confirm this reading, or add a log row to the preview. (b) AC12 and AC13 name the QC handover; the tests use the FG adjust (real caller) and `postStockEntries` (every caller). A QC handover test into a frozen Warehouse is not written.
+
+### Notes without a fix (design decisions, recorded for QA)
+
+- `pj-options` lists name and email of Accounts that can be PJ to every holder of the write key in the Warehouse scope. This is the picker of BR2; the list is capped at 50.
+- One person can hold `write` and `tolerance`, set the tolerance to 100, create a plan, and post it without a second person. BR24 separates the key, not the person. Segregation of duties is a role-design matter for RBAC, not code.
+- Any holder of the write key in scope edits or cancels a `PLANNED` plan of another planner (BR5 has no owner rule).
+- The freeze message names the opname number to every writer of the Warehouse, also a writer without the opname read key. It carries no other data.
+
+## Coverage (owasp.md)
+
+- Idempotency: found and tested. Plan create, post, and approve store the key and the request hash with a unique constraint in the transaction (`create_idempotency_key`, `post_idempotency_key`); replay answers the first result with `replayed: true` and writes no second log; another payload, another actor, another action, or a key of another opname answers 409 `IDEMPOTENCY_CONFLICT`; a new key on a posted opname answers 409 `STOCK_OPNAME_STATUS_CONFLICT` (`plan.service.test.ts`, `decision.service.test.ts`, `decision.races.test.ts`, route tests). Start, counts, finish, return, and cancel are status-guarded under the opname row lock and need no key (flow.md).
+- Race conditions: found and tested. Opname row `FOR UPDATE`, Warehouse `FOR NO KEY UPDATE` at start, `FOR SHARE` plus the ledger locks at posting, partial unique index for one active opname. Tests: parallel start of two plans, held-lock start versus a posting (both orders), 5 parallel identical posts, 4 parallel different keys, post versus cancel, 4 parallel approves, and a held opname lock. Open: M1 (a writer that skips the ledger), L5.
+- N+1: not found. Start inserts the snapshot in one statement per item type; counts update in one statement; posting reads items once and posts through batch statements; item names load with one query per type; no `await` in a loop over rows. L1 is a read-volume point, not an N+1.
+- A01 Access control / API1 / API5 / API7: found none open. `requirePerm` first on all 16 new routes; the service answers 404 outside the Warehouse scope (S05) for every read and write; PJ checks and the PJ-never-approves rule read `pj_account_id` from the database; the actor comes from `c.get("user")`. L2 (token perms), L3 (replay scope).
+- A02 Misconfiguration / API8: not found. No new env variable, no CORS or header change. Two queue names and their workers are removed.
+- A03 Supply chain: n/a. No dependency changed (`bun audit` not needed).
+- A04 Cryptography: n/a. No secret or token handling; request hashes use SHA-256 through `stockRequestHash`.
+- A05 Injection: not found. Raw SQL uses tagged templates and `Prisma.join`/`Prisma.sql` only; sort keys come from `z.enum` and a code-side map; CSV cells are written with a leading apostrophe for a formula prefix and the parser strips one (AB8 tests).
+- A06 Insecure design / API6: found M1 (freeze bypass by a direct writer), L5, L6, and the design notes above. Business flows are guarded by status, PJ, approver, and idempotency.
+- A07 Authentication / API2: not found. No auth change; `/api/app/*` keeps `authenticate` and `requireActive`.
+- A08 Data integrity: found M1 only. Server-computed fields (system quantity, difference, tolerance copy, status, actor, document number) never come from the client; every write body is a strict object (AB1, AB9 tests); posted opnames, items, and decisions have no update or delete path (S13, S17); a posting runs in one transaction with the ledger.
+- A09 Logging and alerting: found L7(a). Every write controller calls `logActivity` after the service; a replay writes none (AC37 test); descriptions carry the server-made document number and the Warehouse slug, no reason or note text and no secret.
+- A10 Exceptional conditions: not found. A posting that would go negative answers 400 `STOCK_INSUFFICIENT` and rolls back (test); lock and unique-violation errors map to 409; no Prisma text reaches a response.
+- API3 Object properties: not found. Responses are mapped DTOs parsed with the shared schemas in the route tests; blind fields are null while the first count runs (AC14, AB6 tests on detail, items, and template). L6.
+- API4 Resource consumption: found M2, L1, L4. Body limit 1 MB plus framing with 413 before the parser (S06 test), file over 1 MB 413, at most 2,000 lines, at most 1,000 counts per save, `take` at most 100, PJ options at most 50.
+- API9 Inventory: not found. The new routes are in `docs/modules/warehouse/stock-opname/api.md`; the removed import routes answer 404 (AC35 tests); no integration route changes.
+- API10 Third-party APIs: n/a. No outbound call.
+
+## Checked, no issue
+
+- Authorization: 16 new routes gated with 401 and 403 tests (table-driven in `stock-opname.routes.test.ts`), the preview route with its own 401 and 403 test; the cancel route accepts `write` or `approve` and refuses a read key; the Warehouse scope gives 404 on every read and write (AB4 tests); the PJ and the approver rules have service and route tests (AC10, AC26, AB5, AB7).
+- SQL: tagged templates only; no `$queryRawUnsafe`; the guard query binds the opname id and the location ids; no dynamic identifier.
+- Input: strict shared schemas; `idempotency_key` is a UUID; the count save is capped at 1,000 distinct items; a note and a reason have a length cap.
+- Fraud and integrity: the freeze guard reads after the caller's Warehouse share lock and the start holds the stronger lock (AB3 held-lock tests in both orders); the ledger refuses a negative later month; an empty posting still opens the month rows (`openStockPeriods`).
+- Removal (BR25): no route, controller, service, bulk upsert, queue, or worker of the FG and RM stock import remains in `apps/api/src`; `rg -n -e "stock/import" -e "STOCK_IMPORT" -e "applyFGStockImport" apps/api/src` finds nothing. The shared import schemas stay until T22 (N3). Rollout note: the `fg-stock-import` and `rm-stock-import` queues must be empty before the deploy.
+
+## Abuse-case walk
+
+| Endpoint | 1 tamper | 2 repeat | 3 low-priv | 4 other scope | 5 amount | 6 posted | 7 file/CSV |
+|---|---|---|---|---|---|---|---|
+| POST `/stock-opname` | ok (strict body, 422) | ok (S11 key, parallel test) | ok (403) | ok (404) | n/a | n/a | n/a |
+| PUT `/:slug` | ok (strict body) | ok (idempotent edit) | ok (403) | ok (404) | n/a | ok (409 after start) | n/a |
+| POST `/:slug/start` | ok (strict empty body) | ok (parallel start test) | ok (403, not PJ) | ok (404) | n/a | ok (409) | n/a |
+| PUT `/:slug/counts` | ok (strict body, item must belong) | ok (last value wins) | ok (403, not PJ) | ok (404) | ok (422 scale, range, 1,000 cap) | ok (409) | n/a |
+| GET `/:slug/count-template` | n/a | n/a | ok (403) | ok (404) | n/a | ok (409) | ok (formula cells escaped); 🟡 M2 no rate limit |
+| POST `/:slug/counts/preview` | n/a | n/a | ok (403, not PJ) | ok (404) | ok (rejected rows) | ok (409) | ok (1 MB 413, 2,000 lines, header, formula strip); 🟡 M2 |
+| POST `/:slug/finish` | ok (strict empty body) | ok (409 on a repeat) | ok (403, not PJ) | ok (404) | n/a | ok (409) | n/a |
+| POST `/:slug/post` | ok (strict body) | ok (S11, 5 parallel) | ok (403, not PJ) | ok (404) | ok (ledger guard) | ok (409) | n/a |
+| POST `/:slug/approve` | ok (strict body) | ok (S11, 4 parallel) | ok (403; PJ never approves) | ok (404) | ok (ledger guard) | ok (409) | n/a |
+| POST `/:slug/return` | ok (strict body, note required) | ok (409 on a repeat) | ok (403; PJ never returns) | ok (404) | n/a | ok (409) | n/a |
+| POST `/:slug/cancel` | ok (strict body, reason required) | ok (409 on a repeat) | ok (403 by status rule) | ok (404) | n/a | ok (409) | n/a |
+| PUT `/:slug/opname-tolerance` | ok (strict body, 0–100, two decimals) | ok (same value) | ok (403 without the key) | ok (404) | ok (422 outside range) | n/a | n/a |
