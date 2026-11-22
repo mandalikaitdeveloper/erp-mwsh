@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { startsWithSpreadsheetFormula } from "./spreadsheet-formula.js";
+import { escapeSpreadsheetFormula, startsWithSpreadsheetFormula } from "./spreadsheet-formula.js";
 
 describe("startsWithSpreadsheetFormula", () => {
   test("flags text that a spreadsheet reads as a formula", () => {
@@ -12,5 +12,18 @@ describe("startsWithSpreadsheetFormula", () => {
     for (const value of ["RM-001", "A=B", "kain-katun", "", " =1"]) {
       expect(startsWithSpreadsheetFormula(value)).toBe(false);
     }
+  });
+});
+
+describe("escapeSpreadsheetFormula", () => {
+  test("prefixes formula text and keeps numbers, plain text, and an escaped cell", () => {
+    expect(escapeSpreadsheetFormula("=1+1")).toBe("'=1+1");
+    expect(escapeSpreadsheetFormula("-A")).toBe("'-A");
+    expect(escapeSpreadsheetFormula("\t=1")).toBe("'\t=1");
+    expect(escapeSpreadsheetFormula("-5")).toBe("-5");
+    expect(escapeSpreadsheetFormula("+1.25")).toBe("+1.25");
+    expect(escapeSpreadsheetFormula("Kain Katun")).toBe("Kain Katun");
+    expect(escapeSpreadsheetFormula("'=FG-CODE")).toBe("'=FG-CODE");
+    expect(escapeSpreadsheetFormula("")).toBe("");
   });
 });

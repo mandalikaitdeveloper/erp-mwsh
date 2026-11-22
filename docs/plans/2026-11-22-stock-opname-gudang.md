@@ -137,12 +137,13 @@ Codebase findings:
 - Affected: `RequestRMSchema.barcode` has no guard (`packages/shared/src/inventory/rm/rm.schema.ts:53`); the RM create and update routes validate with it (`apps/api/src/modules/application/inventory/rm/rm.route.ts:89`, `:99`); the web form extends it (`apps/web/src/features/inventory/rm/rm.schema.ts:56`).
 - Affected: `GoogleSheetsClient.writeRange` and `appendRange` write with `valueInputOption: "USER_ENTERED"` (`apps/api/src/lib/google-sheets.ts:33`, `:42`), so a text cell that starts with `=` becomes a formula. Callers: the FG, RM, supplier, and fragrance supplier sheet services. No caller writes an intended formula.
 - Not found: an RM row with such a barcode in seeds or test fixtures; in the track database only the QA test RM `=QA-SO-FORMULA`.
-- Recommendation: one shared prefix constant; guard the RM barcode; escape formula text cells in the Sheets client (a leading `'`), and keep plain numbers such as `-5` as numbers.
+- Exists: the FG row builder escapes its code for the sheet (`apps/api/src/modules/application/inventory/fg/sheet/sheet.utils.ts:11`, S18). The RM row builder (`inventory/rm/sheet/sheet.utils.ts:21`), the supplier row builder (`suppliers/sheet/sheet.utils.ts:13`), and the fragrance supplier sheet service escape nothing; RM names and category names are free text.
+- Recommendation: one shared prefix helper; guard the RM barcode; escape formula text cells once, in the Sheets client (a leading `'`). The client skips a cell that already starts with `'`, so FG cells are not escaped twice, and keeps plain numbers such as `-5` as numbers.
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|---|
 | T32 | be | BE | shared contract | `packages/shared/src/lib/spreadsheet-formula.ts` and test (new), `packages/shared/src/inventory/rm/rm.schema.ts` and its test | `backend-endpoint` | H01, H02, S07 | RED first: `bun test packages/shared/src/lib/spreadsheet-formula.test.ts packages/shared/src/inventory/rm/`; then `bun run --cwd packages/shared gate` | – |
-| T33 | be | BE | lib | `apps/api/src/lib/google-sheets.ts`, `apps/api/src/test/lib/google-sheets.test.ts` (new) | `sheet-sync`, `backend-testing` | S07, T01 | RED first: `NODE_ENV=test bun test --serial src/test/lib/google-sheets.test.ts` from `apps/api`; then the sheet service tests | T32 |
+| T33 | be | BE | lib | `packages/shared/src/lib/spreadsheet-formula.ts` (escape helper) and test, `apps/api/src/lib/google-sheets.ts`, `apps/api/src/test/lib/google-sheets.test.ts` (new) | `sheet-sync`, `backend-testing` | S07, T01 | RED first: `NODE_ENV=test bun test --serial src/test/lib/google-sheets.test.ts` from `apps/api`; then the sheet service tests | T32 |
 | T34 | fe | FE | form | `apps/web/src/test/inventory/rm/rm-form.schema.test.ts` (or the existing RM form schema test) | `frontend-forms`, `frontend-testing` | FF01 | RED first: `test:logic` on that file; then the web gate | T32 |
 | T35 | docs | ARC | docs | this plan, the QA report (Q9) | `module-documentation` | – | links resolve | T32–T34 |
 
