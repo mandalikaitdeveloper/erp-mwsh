@@ -40,11 +40,57 @@ screen that an action key opens can then read what it shows.
 | POST | `/:slug/resolutions/:id/reject` | Reject a loss with a reason | `warehouse:transfer:approve-loss` | 200 | 401, 403, 404, 409, 422 | implemented |
 | POST | `/:slug/resolutions/:id/cancel` | Cancel a waiting return or loss | `warehouse:transfer:receive` | 200 | 401, 403, 404, 409 | implemented |
 
+## Warehouse scope per endpoint (revision 2026-11-22)
+
+Status of every row: planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md). The route
+guards above do not change (S01). The service applies the Warehouse scope of the actor
+(`resolveWarehouseScope`, README BR28) under the transfer row lock, before the replay check (A23).
+"Not readable" means neither the source nor the destination is in the scope: 404 `NOT_FOUND`, the
+reply for a missing slug (BR31). "Other side" means the transfer is readable but the side of the
+action is not in the scope: 403 `STOCK_TRANSFER_SCOPE_FORBIDDEN` (A16).
+
+| Method | Path | Side (README) | Out of scope |
+|---|---|---|---|
+| GET | `/` | either (BR31): the rows, the total, and the group counts hold only transfers with a side in scope | left out |
+| GET | `/warehouse-options` | see Warehouse options below (BR35) | left out |
+| GET | `/item-options` | source (BR29) | 400 `STOCK_TRANSFER_INVALID` "Gudang asal tidak ditemukan" (A17) |
+| GET | `/:slug`, `/:slug/print` | either (BR31) | 404 |
+| POST | `/` | source (BR29); then the route check (BR34) | 400 `STOCK_TRANSFER_INVALID` "Gudang tidak ditemukan" (A17) |
+| PUT | `/:slug` | source, the current one and the new one (BR29); then the route check (BR34) | not readable 404; other side 403; new source out of scope 400 (A17) |
+| POST | `/:slug/submit` | source (BR29); then the route check (BR34) | not readable 404; other side 403 |
+| POST | `/:slug/cancel` | source (BR29) | not readable 404; other side 403 |
+| POST | `/:slug/prepare`, `/:slug/request-send` | source (BR29) | not readable 404; other side 403 |
+| POST | `/:slug/approve`, `/:slug/reject` | source (BR29) | not readable 404; other side 403 |
+| POST | `/:slug/send` | source (BR29) | not readable 404; other side 403 |
+| POST | `/:slug/resolutions/:id/confirm` | source (BR29) | not readable 404; other side 403 |
+| POST | `/:slug/receipts` | destination (BR30) | not readable 404; other side 403 |
+| POST | `/:slug/receipts/:receipt/approve`, `/:slug/receipts/:receipt/reject` | destination (BR30) | not readable 404; other side 403 |
+| POST | `/:slug/resolutions` | destination (BR30) | not readable 404; other side 403 |
+| POST | `/:slug/resolutions/:id/approve`, `/:slug/resolutions/:id/reject` | destination (BR30) | not readable 404; other side 403 |
+| POST | `/:slug/resolutions/:id/cancel` | destination (BR30) | not readable 404; other side 403 |
+| GET, PUT | `/settings/approval-policy` | none: a system setting | – |
+
+A system position and a holder of `warehouse:read` have every Warehouse in scope. The actor rules of
+BR6, BR13, and BR17 still apply after the scope check.
+
+### Warehouse options (`GET /warehouse-options`)
+
+Status: planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md). The response item keeps
+its shape (`slug`, `name`, `type`). Every row is a `STANDARD` Warehouse that is not trashed (A22).
+
+| Param | Values | Result |
+|---|---|---|
+| `purpose` | `filter` (default) | The Warehouses of the actor's scope. Consumer: the list filters and the Detail Gudang section |
+| `purpose` | `source` | The Warehouses of the actor's scope. Consumer: Gudang asal of the form |
+| `purpose` | `destination`, with `source_warehouse` (required) | The Warehouses supplied from `source_warehouse` ([supply](../supply/README.md)). Empty when the source is missing, trashed, or outside the actor's scope. Consumer: Gudang tujuan of the form |
+| `source_warehouse` | Warehouse slug | Only with `purpose=destination`; otherwise 422 |
+
 The static paths (`/warehouse-options`, `/item-options`, `/settings/…`) are registered before
 `/:slug`. The transfer route is mounted in `warehouse.route.ts` before `GET /warehouse/:slug`.
 The Warehouse slug generator never issues the slugs `transfer` and `dalam-perjalanan`
 (`apps/api/src/modules/application/warehouse/warehouse.service.ts:154-166`); the migration
-renames an existing Warehouse with one of them.
+renames an existing Warehouse with one of them (to `<slug>-<8 hex of the row id>` from the revision
+2026-11-22, planned; `data.md` → Revision 2026-11-22).
 
 ## List query
 
@@ -69,6 +115,9 @@ that needs a database read answers 400 or 409 from the service.
 | Status | `code` | When | Status |
 |---|---|---|---|
 | 400 | `STOCK_TRANSFER_INVALID` | BR1–BR3: an item of the other entity type, equal Warehouses, a Warehouse with the wrong type or role, or a trashed Warehouse | implemented |
+| 400 | `STOCK_TRANSFER_ROUTE_INVALID` | BR34: on create, edit, or submit, the destination is not supplied from the source. Message "Gudang tujuan tidak dipasok dari gudang asal" | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+| 403 | `STOCK_TRANSFER_SCOPE_FORBIDDEN` | BR29, BR30: the transfer is readable, but the side of the action is outside the actor's scope. Message "Gudang asal transfer ini di luar akses gudang Anda" or "Gudang tujuan transfer ini di luar akses gudang Anda" | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+| 404 | `NOT_FOUND` (exists) | BR31: neither side of the transfer is in the actor's scope (same reply as a missing slug) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
 | 400 | `STOCK_TRANSFER_QUANTITY_INVALID` | BR9, BR12, BR16, BR17: a quantity above its limit, or nothing to send | implemented |
 | 400 | `STOCK_INSUFFICIENT` (exists) | BR11: the source stock is below the prepared quantity at send | implemented |
 | 409 | `STOCK_TRANSFER_STATE_INVALID` | An action that the status does not allow (BR5, BR18, AB8) | implemented |
@@ -89,4 +138,7 @@ that needs a database read answers 400 or 409 from the service.
 | 2026-11-21 | `WarehouseStockRole` gains `IN_TRANSIT` (see `data.md`). The application Warehouse list and detail never return the system row | additive enum value | [plan](../../../plans/2026-11-21-warehouse-transfer.md) |
 | 2026-11-21 | The integration Warehouse schemas (`packages/shared/src/integration/warehouse/warehouse.schema.ts`) get their own two-value role enum (`STANDARD`, `QC_INCOMING`), so `docs/integration/openapi.v1.json` does not change. The integration list and detail never return the system row | no | [plan](../../../plans/2026-11-21-warehouse-transfer.md) |
 | 2026-11-21 | `StockDocumentSequenceType` gains `TRF` | no | [plan](../../../plans/2026-11-21-warehouse-transfer.md) |
+| 2026-11-22 | `GET /warehouse-options` gains the optional query `purpose` (`filter`, `source`, `destination`) and `source_warehouse`; new shared query schema in `packages/shared/src/warehouse/transfer/transfer.schema.ts`. Every read and write applies the Warehouse scope; the response shapes do not change | no (additive query; stricter access) | [plan](../../../plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+| 2026-11-22 | New error codes `STOCK_TRANSFER_ROUTE_INVALID` (400) and `STOCK_TRANSFER_SCOPE_FORBIDDEN` (403) | no | [plan](../../../plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+| 2026-11-22 | `packages/shared/src/rbac/permission-dependencies.ts`: every `warehouse:transfer:*` key also needs `warehouse:read`; `packages/shared/src/rbac/warehouse-access.ts` gains the list of keys that need Warehouse access and the scope helper (README SOP A02). `GET /api/app/rbac/permissions` returns the new `depends_on` | no (additive) | [plan](../../../plans/2026-11-22-warehouse-transfer-scope-supply.md) |
 | 2026-11-21 | Stok RM and Stok FG replies, with no code change in `inventory`: the location breakdown gains the row "Dalam Perjalanan", and its GOOD stock counts in `available_qty` | no (same shape) | [plan](../../../plans/2026-11-21-warehouse-transfer.md) |

@@ -112,6 +112,11 @@ CODE review (another model family): `agy:gemini-4-neon-high`.
 | Q2 | medium | O6 orchestrator check | `transfer.service.test.ts` covered 3 of the service calls | FE | fixed in `ea5440590` |
 | Q3 | medium | branch CODE review r4 (B4-F1, B4-F2) | After the merge of PR #391, the Role permission list, the Role save, and the stock view did not hide the system Warehouse | BE | fixed in `c60145d52` |
 | Q4 | known gap | merge of PR #391 | The transfer routes do not apply the per-Warehouse read scope `warehouse:read:<slug>`; permission keys only (BR20, user decision for release 1) | SA | open; follow-up in `docs/modules/warehouse/transfer/README.md` → Open questions |
+| Q5 | low | black box 2026-11-22 (outside the ACs) | The Gudang tujuan picker of the transfer form shows the English placeholder "Select an option" | FE | planned (T26, docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+| Q6 | low | black box 2026-11-22 (outside the ACs) | The breadcrumb and page title of the new transfer form opened from Detail Gudang still read "Detail Gudang — <name>"; each transfer screen must set its own title | FE | planned (T26, docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+| Q7 | low | black box 2026-11-22 (outside the ACs) | The transfer error state shows the raw text "Failed to fetch" instead of the standard Indonesian error message with "Coba Lagi" (`docs/DESIGN.md`) | FE | planned (T26, docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+| Q8 | low | black box 2026-11-22 (outside the ACs) | The list tab reads "Draf" while `ui.md` said "Draft". "Draf" is the KBBI spelling: `ui.md` now says "Draf" (tab) and "Simpan Draf" (button); the button label in code still reads "Simpan Draft" | FE | planned (T26, docs/plans/2026-11-22-warehouse-transfer-scope-supply.md); `ui.md` fixed in the design commit |
+| Q9 | low | black box 2026-11-22 (outside the ACs) | The bukti penerimaan printout labels the difference column "Sisa" (`apps/web/src/features/warehouse/transfer/transfer-print.ts:37`); README and `ui.md` say "Selisih". Every printout column label is checked against `ui.md` | FE | planned (T26, docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
 
 ## Sign-off
 

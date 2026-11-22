@@ -1,0 +1,67 @@
+# Warehouse supply — Data
+
+Source of truth after migration: `apps/api/prisma/schema.prisma` and
+`apps/api/prisma/migrations/`. Every item below is planned
+(docs/plans/2026-11-22-warehouse-transfer-scope-supply.md).
+
+## Model
+
+```mermaid
+erDiagram
+    WAREHOUSE ||--o{ WAREHOUSE_SUPPLY : "is supplied (warehouse_id)"
+    WAREHOUSE ||--o{ WAREHOUSE_SUPPLY : "supplies (supplier_warehouse_id)"
+    WAREHOUSE ||--o{ OUTLET_WAREHOUSE : "supplies outlets (exists)"
+    WAREHOUSE_SUPPLY {
+        string warehouse_id PK
+        string supplier_warehouse_id PK
+        datetime created_at
+    }
+```
+
+| Prisma model (table) | Purpose | Key constraints | Indexes | Status |
+|---|---|---|---|---|
+| `WarehouseSupply` (`warehouse_supplies`) | One row per pair: `warehouse_id` (the receiving Warehouse, B) is supplied from `supplier_warehouse_id` (A) | Primary key `(warehouse_id, supplier_warehouse_id)`; CHECK `warehouse_id <> supplier_warehouse_id`; both foreign keys to `warehouses(id)` `ON DELETE RESTRICT` | `(supplier_warehouse_id)` for "Gudang yang Dipasok" and the destination options | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+
+Changed models:
+
+| Model | Change | Reason | Status |
+|---|---|---|---|
+| `Warehouse` | Two back relations: the rows where it is supplied, and the rows where it supplies | Detail Gudang reads both sides | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+
+`OutletWarehouse` does not change (README BR7).
+
+## Normalization
+
+| Model (table) | Determinants | Check | Form |
+|---|---|---|---|
+| `WarehouseSupply` | `(warehouse_id, supplier_warehouse_id)` | The row holds the pair and its creation time only; the names come from `warehouses` | BCNF |
+
+## Reference check
+
+| Reference element | Decision | Reason |
+|---|---|---|
+| `OutletWarehouse` composite primary key (`schema.prisma:870-881`) | kept | Same shape: one row per pair, the receiving side first |
+| `OutletWarehouse.priority` | not taken | No order is needed (README A3) |
+| `OutletWarehouse` `ON DELETE CASCADE` on the Outlet side | not taken | Both sides are Warehouses with a trash; a relation must be removed before the trash (BR5), so `RESTRICT` on both sides |
+| Odoo "Resupply From" on the receiving warehouse | kept | The row is keyed by the receiving Warehouse |
+
+## Delete strategy (D11)
+
+| Model | Strategy | Archive / retention | Reason |
+|---|---|---|---|
+| `WarehouseSupply` | hard delete, by a save that replaces one side | the activity log of the Warehouse update keeps the request | A link, not a document; same as `outlet_warehouses` |
+| `Warehouse` with a relation | soft delete refused (409 `WAREHOUSE_HAS_SUPPLY`) | – | BR5 |
+| `Warehouse` restore | brings back no relation | – | The relations were removed before the trash |
+| `Warehouse` trash clean | refused while a row names the Warehouse (409); the foreign key is the backstop | – | BR5; same as the Outlet check of `clean` |
+
+## Data rules
+
+- A row never names the same Warehouse twice (CHECK) and never names the system Warehouse, a
+  `QC_INCOMING` Warehouse, or a trashed Warehouse (service, BR2). The CHECK cannot read another
+  row, so the role and trash rules stay in the service.
+- Because a Warehouse with a relation cannot go to the trash or leave `STANDARD`, every row links
+  two live `STANDARD` Warehouses (BR5, BR6).
+- The two Warehouses of a row share a type when the row is saved (BR2, A1). A later type change is
+  allowed; a transfer of the missing type then fails BR3 of the transfer.
+- `resetDatabase()` deletes `warehouse_supplies` before `warehouses` (`apps/api/src/test/setup.ts`,
+  L144).

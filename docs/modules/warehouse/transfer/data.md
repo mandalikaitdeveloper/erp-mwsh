@@ -2,7 +2,8 @@
 
 Source of truth after migration: `apps/api/prisma/schema.prisma` and
 `apps/api/prisma/migrations/`. This file shows the model and the decisions, not every column
-type. Global ERD: `apps/api/docs/DATABASE.md`. Every item below has the status `implemented` (plan `docs/plans/2026-11-21-warehouse-transfer.md`).
+type. Global ERD: `apps/api/docs/DATABASE.md`. Every item below has the status `implemented` (plan `docs/plans/2026-11-21-warehouse-transfer.md`),
+except the section "Revision 2026-11-22", which is planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md).
 
 ## Model
 
@@ -147,3 +148,58 @@ Changed models:
 - The month carry (BR27) inserts balance rows of the system Warehouse only, under the item
   parent lock of the ledger (`flow.md` → Jobs). It writes no `stock_movements` row.
 - `resetDatabase()` keeps the system Warehouse and resets the policy row (`apps/api/src/test/setup.ts`, task T7).
+
+## Revision 2026-11-22
+
+Status of every item: planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md). The
+supply relation is a model of the `warehouse` module: [supply/data.md](../supply/data.md).
+
+### Composite foreign key of a return or loss (README SOP D13, AB17)
+
+```mermaid
+erDiagram
+    STOCK_TRANSFER ||--|{ STOCK_TRANSFER_ITEM : contains
+    STOCK_TRANSFER_ITEM ||--o{ STOCK_TRANSFER_RESOLUTION : "is closed by (id, transfer_id)"
+    STOCK_TRANSFER_ITEM {
+        uuid id PK
+        uuid transfer_id
+    }
+    STOCK_TRANSFER_RESOLUTION {
+        uuid id PK
+        uuid transfer_id
+        uuid transfer_item_id
+    }
+```
+
+| Model (table) | Change | Reason |
+|---|---|---|
+| `StockTransferItem` (`stock_transfer_items`) | New unique `(id, transfer_id)`. `id` is already unique, so the index adds no new rule; it is the target of the key below | A composite foreign key needs a unique target |
+| `StockTransferResolution` (`stock_transfer_resolutions`) | The foreign key `transfer_item_id → stock_transfer_items(id)` becomes `(transfer_item_id, transfer_id) → stock_transfer_items(id, transfer_id)`, `ON DELETE RESTRICT`. The key `transfer_id → stock_transfers(id)` stays | A return or loss can name only a line of its own transfer |
+| `StockTransferReceiptItem` | No change (ASSUMPTION A19): the row has no `transfer_id`; the service builds it from the lines of the locked transfer | A composite key needs a new column |
+
+The migration fails when an existing row breaks the new key. The transfer migrations ran only on
+local databases; the plan checks the rows before it adds the key.
+
+### Slug rename in `20261122150100_stock_transfers` (ASSUMPTION A20)
+
+The transfer migrations are not on `main`. They ran only on local databases (user, 2026-11-22), so
+the plan edits the applied migration once, before the merge:
+
+- Today: a Warehouse with the slug `transfer` or `dalam-perjalanan` becomes `<slug>-1`. The unique
+  slug index stops the migration when `<slug>-1` already exists.
+- New: it becomes `<slug>-<the first 8 hex characters of its id>`, for example
+  `transfer-3f2a9c1b`. The same statement set rewrites each Role key `warehouse:read:<old slug>` to
+  `warehouse:read:<new slug>`, so a Role keeps its Warehouse (access-scope BR2, BR11).
+- A collision with an existing slug needs a Warehouse named exactly like the new slug. The unique
+  index then stops the migration with an error; no row changes silently.
+- Local databases keep their applied row in `_prisma_migrations`. `migrate deploy` applies only the
+  new migrations. A local database that reports the changed checksum is rebuilt with
+  `test:setup` (test databases) or kept as it is (the shared development database); nobody edits
+  `_prisma_migrations` by hand (L214).
+
+### Item option search indexes (be security F5)
+
+No change. `raw_materials.name`, `raw_materials.barcode`, `finish_goods.name`, and
+`finish_goods.code` each have a trigram GIN index (README → Revision 2026-11-22 findings). The
+plan adds a migration test that the four indexes exist, so a later migration cannot drop one
+silently (L014).

@@ -154,7 +154,9 @@ Out of scope:
   Divisions (user, Q9).
 - PO, receipt, QC, outlet, stock import, and stock condition: they still read every Warehouse
   (user, Q4). This is a known gap until a later change.
-- Transactions between Warehouses and their approval: later sessions (user request).
+- Transactions between Warehouses and their approval: later sessions (user request). See
+  [warehouse/transfer](../transfer/README.md) BR28–BR33 (the Warehouse scope per side of a transfer,
+  planned) and [warehouse/supply](../supply/README.md) (the relation "Dipasok dari", planned).
 - Stock writes from the Warehouse detail, and stock movement history.
 - A Division-to-Warehouse assignment: replaced by the key per Warehouse (user, Q15).
 - The integration API and the DRP key `drp:warehouse:read`.

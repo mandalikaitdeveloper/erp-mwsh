@@ -19,7 +19,7 @@ flowchart LR
   wh -->|"row"| detail["/warehouse/transfer/$slug"]
   list["/warehouse/transfer list"] -->|"Buat Transfer Stok"| form
   list -->|"row"| detail
-  form -->|"Simpan Draft, Simpan dan Ajukan"| detail
+  form -->|"Simpan Draf, Simpan dan Ajukan"| detail
   detail -->|"Ubah"| form
   detail -->|"Setujui, Tolak, Batalkan, Kirim"| decide{{"Decision dialogs"}}
   decide --> detail
@@ -69,14 +69,14 @@ Nomor | Jenis | Gudang lawan | Status | Tanggal @table
 
 ### List `/warehouse/transfer`
 
-Floorplan: list report. Status tabs and their statuses: Semua (all), Draft (`DRAFT`), Disiapkan
+Floorplan: list report. Status tabs and their statuses: Semua (all), Draf (`DRAFT`), Disiapkan
 (`PACKING_LIST`, `PREPARED`), Menunggu Persetujuan (`PENDING_SEND_APPROVAL`), Siap Kirim
 (`READY_TO_SEND`), Dalam Perjalanan (`IN_TRANSIT`), Selesai (`COMPLETED`), Dibatalkan (`CANCELLED`). `api.md` → List query names the
 wire values.
 
 ```wireframe
 Sidebar @sidebar | Transfer Stok @primary | Buat Transfer Stok @primary
-Semua | Draft | Disiapkan | Menunggu Persetujuan | Siap Kirim | Dalam Perjalanan | Selesai | Dibatalkan
+Semua | Draf | Disiapkan | Menunggu Persetujuan | Siap Kirim | Dalam Perjalanan | Selesai | Dibatalkan
 Cari nomor | Jenis | Gudang asal | Gudang tujuan | Reset @muted
 Nomor | Jenis | Gudang asal | Gudang tujuan | Status | Selisih terbuka | Tanggal @table
 < 1 2 3 > @muted
@@ -92,7 +92,7 @@ Nomor | Jenis | Gudang asal | Gudang tujuan | Status | Selisih terbuka | Tanggal
 ### Form `/warehouse/transfer/new` and `/warehouse/transfer/$slug/edit`
 
 Floorplan: object page in create or edit mode. A page, not a dialog: the form has line items
-(DS-F04). Footer: Simpan Draft, Simpan dan Ajukan (primary), Batal.
+(DS-F04). Footer: Simpan Draf, Simpan dan Ajukan (primary), Batal.
 
 ```wireframe
 Transfer Stok Baru @primary
@@ -100,7 +100,7 @@ Jenis barang (RM / FG) | Gudang asal | Gudang tujuan
 Catatan
 Barang | Tambah Barang @muted
 Barang | Kondisi | Stok tersedia | Jumlah | Hapus @table
-Batal @muted | Simpan Draft @muted | Simpan dan Ajukan @primary
+Batal @muted | Simpan Draf @muted | Simpan dan Ajukan @primary
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
@@ -108,7 +108,7 @@ Batal @muted | Simpan Draft @muted | Simpan dan Ajukan @primary
 | Gudang asal, Gudang tujuan | Warehouse `slug`, `name`, `type` | options → `GET /api/app/warehouse/transfer/warehouse-options` (the form filters by `type`) | `warehouse:transfer:write` | AC2, AC3 |
 | Barang picker | item `code`, `name`, GOOD and REJECT quantity at the source | search → `GET /api/app/warehouse/transfer/item-options?entity_type&source_warehouse&search` | `warehouse:transfer:write` | AC1, AC5 |
 | Line table | item, `stock_condition`, available quantity, `requested_qty` | – | `warehouse:transfer:write` | AC1, AC4, AC5 |
-| Simpan Draft | – | `POST /api/app/warehouse/transfer` or `PUT /api/app/warehouse/transfer/:slug` | `warehouse:transfer:write` | AC26 |
+| Simpan Draf | – | `POST /api/app/warehouse/transfer` or `PUT /api/app/warehouse/transfer/:slug` | `warehouse:transfer:write` | AC26 |
 | Simpan dan Ajukan | – | save, then `POST /api/app/warehouse/transfer/:slug/submit` (the draft becomes a packing list) | `warehouse:transfer:write` | AC10 |
 
 ### Detail `/warehouse/transfer/$slug`
@@ -274,3 +274,154 @@ Standard states of `docs/DESIGN.md`. Differences:
   quantity. Other actions show a toast.
 - `STOCK_INSUFFICIENT` at Kirim shows an `Alert` on the detail page with the error message; it lists short lines only when the API sends `details` (the stock ledger sends none today, and `inventory` does not change).
 - An action that the status does not allow is hidden, not disabled.
+
+## Revision 2026-11-22 (scope and supply)
+
+Status of every item in this section: planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md).
+Rules: README BR28–BR35. The sections "Dipasok dari" and "Gudang yang Dipasok" of Detail Gudang
+belong to the `warehouse` master: [supply/ui.md](../supply/ui.md). This file owns the transfer
+screens and the scope "Gudang — Transfer Stok" of the Role editor, because the rule is a rule of
+the transfer keys (BR32, BR33).
+
+Design decisions (`frontend-design` steps 1–8):
+
+- Task: the RBAC administrator gives a Role the Warehouses (step 1) and then the transfer actions
+  (step 2), a few times per month. The maker picks the source and a supplied destination per
+  transfer, several times per day.
+- Floorplans do not change: the editor stays a dialog of the Role sheet; the form stays an object
+  page in create or edit mode (DS-F01, DS-F04).
+- Messages: a missing step 1 is a status of the section, so it is an `Alert` with one action
+  (DS-M01). A route error from the server goes to the field Gudang tujuan (DS-M01).
+- Disabled, not hidden: the transfer action controls stay visible and disabled while step 1 is
+  missing, because the `Alert` names the way to enable them (DS-O rule "disable only when the way
+  to enable is obvious").
+
+### Screen flow (delta)
+
+```mermaid
+flowchart LR
+  editor{{"Role editor: Gudang — Transfer Stok"}} -->|"Buka Akses Gudang"| panel{{"Role editor: panel Gudang"}}
+  panel -->|"Cakupan Semua gudang or Gudang tertentu"| editor
+  form["/warehouse/transfer/new"] -->|"Gudang asal"| dest["Gudang tujuan options"]
+  dest -->|"none: Buka Detail Gudang"| wh["/warehouse/$slug Detail Gudang"]
+  wh -->|"Ubah Gudang yang Dipasok"| supply{{"Supply dialog (supply/ui.md)"}}
+```
+
+### Role permission editor — scope "Gudang — Transfer Stok"
+
+Floorplan: section of the editor dialog (existing). A header block "Langkah pemberian akses"
+comes above the existing action list of the scope. It changes no other panel.
+
+```wireframe
+Gudang — Transfer Stok @primary
+Langkah 1 Akses Gudang: Belum diatur | Buka Akses Gudang @muted
+Langkah 2 Aksi transfer
+Akses Gudang belum diatur. Aksi transfer hanya berlaku di gudang yang ada di Akses Gudang. Pilih Akses Gudang lebih dulu. @danger
+[ ] Lihat transfer | [ ] Buat dan ubah draft | [ ] Siapkan barang | [ ] Setujui kirim @muted
+[ ] Kirim | [ ] Terima | [ ] Setujui penerimaan | [ ] Setujui kehilangan @muted
+Batal @muted | Simpan @primary
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Langkah 1 Akses Gudang | the Cakupan of the panel "Gudang" from the selected keys: "Belum diatur" (no `warehouse:read` and no `warehouse:read:<slug>`), "Semua gudang" (`warehouse:read`), "Gudang tertentu: <names>" (the Warehouse keys, names from `GET /api/app/rbac/permissions`) | – | `system:role:manage` | AC49, AC50 |
+| Buka Akses Gudang | – | switch the editor to the panel "Gudang" (`setActiveScope("warehouse")`); no key changes | `system:role:manage` | AC50 |
+| Alert (step 1 missing, nothing selected) | "Akses Gudang belum diatur. Aksi transfer hanya berlaku di gudang yang ada di Akses Gudang. Pilih Akses Gudang lebih dulu." | – | – | AC50 |
+| Alert (saved Role with transfer keys and no Warehouse key) | "Aksi transfer berikut belum berlaku karena Jabatan ini belum punya Akses Gudang: <labels>. Pilih Akses Gudang lebih dulu." The keys stay selected; the administrator can clear them | – | – | AC51 |
+| Langkah 2 action controls, "Pilih semua", level control | the eight transfer keys with their labels (existing) | toggle; disabled while step 1 is "Belum diatur". A selection adds `warehouse:transfer:read` when it is missing and never adds `warehouse:read` (BR32) | `system:role:manage` | AC49 |
+| Simpan | – | `PUT /api/app/rbac/roles/:id/permissions` (existing); a Role with transfer keys and no Warehouse key saves (A21) | `system:role:manage` | AC51 |
+
+Rules of the scope:
+
+1. Step 1 is read only here. Only the panel "Gudang" changes the Warehouse keys (access-scope
+   BR16).
+2. A change of the panel "Gudang" to "Tidak ada akses" removes `warehouse:read` or the last
+   Warehouse key. The existing confirm of rbac BR4 then lists the transfer keys that go with it.
+3. A copied Role, a level change, or "Pilih semua" follows the same rule as a checkbox: no
+   `warehouse:read` is added for a transfer key (AB15).
+
+### Form `/warehouse/transfer/new` and `/warehouse/transfer/$slug/edit` (changed elements)
+
+```wireframe
+Transfer Stok Baru @primary
+Jenis barang (RM / FG) | Gudang asal | Gudang tujuan
+Belum ada gudang yang dipasok dari gudang ini. Atur gudang yang dipasok di Detail Gudang. | Buka Detail Gudang @muted
+Catatan
+Barang | Tambah Barang @muted
+Batal @muted | Simpan Draf @muted | Simpan dan Ajukan @primary
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Gudang asal | Warehouse `slug`, `name`, `type`; only the Warehouses of the actor's scope; the form keeps the ones with the type of Jenis barang | options → `GET /api/app/warehouse/transfer/warehouse-options?purpose=source` | `warehouse:transfer:write` | AC41, AC54, AC55 |
+| Gudang tujuan | Warehouse `slug`, `name`, `type`; only the Warehouses supplied from Gudang asal, with the type of Jenis barang. Disabled until Gudang asal has a value; a change of Gudang asal clears it | options → `GET /api/app/warehouse/transfer/warehouse-options?purpose=destination&source_warehouse=<slug>` | `warehouse:transfer:write` | AC52, AC54 |
+| Helper text under Gudang tujuan (no option) | "Belum ada gudang yang dipasok dari gudang ini. Atur gudang yang dipasok di Detail Gudang." | – | – | AC54 |
+| Buka Detail Gudang (no option) | – | → `/warehouse/<source slug>` | the read access of that Warehouse (the source is in scope) | AC54 |
+| Server error 400 `STOCK_TRANSFER_ROUTE_INVALID` | the server message | on the field Gudang tujuan | – | AC52, AC53 |
+
+The edit page of a draft whose destination is no longer supplied shows the saved destination as
+its value and the server error at "Simpan" or "Simpan dan Ajukan" (AC53).
+
+### Detail `/warehouse/transfer/$slug` (changed elements)
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Source actions: Ubah, Ajukan, Batalkan, Siapkan, Ubah Persiapan, Ajukan Persetujuan, Setujui and Tolak (send), Kirim, Konfirmasi Kembali | – | existing endpoints | the key of the action and the source in the actor's scope; hidden otherwise | AC42, AC43, AC46 |
+| Destination actions: Catat Penerimaan, Setujui and Tolak (receipt), Selesaikan Selisih, Setujui and Tolak (loss), Batalkan (waiting outcome) | – | existing endpoints | the key of the action and the destination in the actor's scope; hidden otherwise | AC44, AC45, AC46 |
+| Error 403 `STOCK_TRANSFER_SCOPE_FORBIDDEN` (a Role change in another session) | the server message | error toast; the detail reloads | – | AC42 |
+| Detail of a transfer outside the scope (404) | – | the standard not-found state of the detail | – | AC47 |
+
+The page computes the scope with the shared helper of README SOP A02 from the permissions of the
+session. It is UX only; the service decides (BR28).
+
+### List `/warehouse/transfer` and the Detail Gudang section (changed elements)
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Table rows, tabs with counts | only transfers with a side in the actor's scope | `GET /api/app/warehouse/transfer` (scoped by the service) | `warehouse:transfer:read` | AC47, AC48 |
+| Gudang asal, Gudang tujuan filters | the Warehouses of the actor's scope | options → `GET /api/app/warehouse/transfer/warehouse-options` (`purpose=filter`) | `warehouse:transfer:read` | AC47 |
+| Empty list of an actor with no Warehouse key | "Belum ada transfer stok di gudang yang dapat Anda akses." | – | – | AC48 |
+
+### Permission matrix (revision 2026-11-22)
+
+Example Roles of the README revision example. "Own side" means the action is allowed for a
+transfer whose side of the action is a Warehouse of the Role. Every cell assumes the Role also holds
+the key of the action.
+
+| Action (permission) | RA (`warehouse:read:a`) | RB (`warehouse:read:b`) | RALL (`warehouse:read`) | RN (no Warehouse key) |
+|---|---|---|---|---|
+| read T1 (A to B) list, detail, print (`warehouse:transfer:read`) | allow | allow | allow | deny (empty list, 404) |
+| read T2 (A to C) | allow | deny (404) | allow | deny (404) |
+| create, edit, submit, cancel T1 (`warehouse:transfer:write`) | allow | deny (400 on create, 403 on the others) | allow | deny |
+| prepare, request send T1 (`warehouse:transfer:prepare`) | allow | deny (403) | allow | deny |
+| approve or reject the send of T1 (`warehouse:transfer:approve-send`) | allow | deny (403) | allow | deny |
+| send T1, confirm a return (`warehouse:transfer:send`) | allow | deny (403) | allow | deny |
+| receipt check, record or cancel an outcome of T1 (`warehouse:transfer:receive`) | deny (403) | allow | allow | deny |
+| approve or reject a receipt of T1 (`warehouse:transfer:approve-receive`) | deny (403) | allow | allow | deny |
+| approve or reject a loss of T1 (`warehouse:transfer:approve-loss`) | deny (403) | allow | allow | deny |
+
+### States (revision)
+
+- Gudang tujuan, no supplied Warehouse: the helper text and "Buka Detail Gudang" above; the
+  options list is empty, not an error.
+- Gudang tujuan, options loading: the select shows "Memuat..." and stays disabled.
+- Gudang tujuan, options error: field message "Gudang tujuan gagal dimuat. Coba lagi." with the
+  select disabled; "Simpan Draf" still validates on press (DS-O).
+- Role editor, step 1 missing: the `Alert` above; the action controls are disabled.
+
+### Titles, placeholders, and load errors (QA findings Q5–Q9, task T26)
+
+Status: planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md).
+
+| Screen or element | Text | Finding |
+|---|---|---|
+| Page title and last breadcrumb, `/warehouse/transfer` | "Transfer Stok" (breadcrumb Gudang, Transfer Stok) | Q6 |
+| `/warehouse/transfer/new` | "Transfer Stok Baru", also when opened from Detail Gudang | Q6 |
+| `/warehouse/transfer/$slug/edit` | "Ubah Transfer Stok: <nomor>" | Q6 |
+| `/warehouse/transfer/$slug` | "Transfer Stok: <nomor>" | Q6 |
+| `/warehouse/transfer/$slug/prepare` | "Siapkan Barang: <nomor>" | Q6 |
+| `/warehouse/transfer/$slug/receive` | "Catat Penerimaan: <nomor>" | Q6 |
+| Placeholder Gudang asal, Gudang tujuan | "Pilih gudang asal", "Pilih gudang tujuan" | Q5 |
+| Load error of the list, the detail, and the three form pages | `Alert`: "Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi." with the button "Coba Lagi"; never the raw error text (DS-W03) | Q7 |
+| Status tab and badge of `DRAFT`, footer button | "Draf", "Simpan Draf" (KBBI spelling) | Q8 |
+| Column of the free difference in the bukti penerimaan and the berita acara selisih | "Selisih" (README term); every printout column uses the names of the Detail Barang table above | Q9 |
