@@ -78,7 +78,7 @@ that needs a database read answers 400 or 409 from the service.
 | 409 | `STALE_VERSION` (exists) | `expected_version` is not the current version | implemented |
 | 409 | `IDEMPOTENCY_CONFLICT` (exists) | The same key with another payload | implemented |
 | 409 | `WAREHOUSE_HAS_TRANSFER` | A Warehouse archive, role change, or type change while an open transfer names it; a trash clean while any transfer names it | implemented |
-| 404 | `NOT_FOUND` (exists) | The Warehouse detail, update, delete, or restore of the system Warehouse | implemented |
+| 404 | `NOT_FOUND` (exists) | A missing transfer slug, receipt id, or resolution id; the Warehouse detail, update, delete, or restore of the system Warehouse | implemented |
 | 422 | `VALIDATION_ERROR` (exists) | A field fails the schema; a required reason is empty | implemented |
 
 ## Contract changes

@@ -146,5 +146,4 @@ Changed models:
 - Decider CHECKs (whole-branch review r1): a receipt without an approval is `ACCEPTED`; an approved or rejected receipt names its decider; only a `LOSS` can be rejected, and it names its decider; `sequence` > 0; a cancel reason is not blank (`20261122150400_stock_transfer_decider_checks`).
 - The month carry (BR27) inserts balance rows of the system Warehouse only, under the item
   parent lock of the ledger (`flow.md` → Jobs). It writes no `stock_movements` row.
-- Before the migration adds a CHECK or the system row, the plan greps `stock_role`, `warehouses`
-  inserts, and `resetDatabase()` in scripts, seeds, and test fixtures (L137).
+- `resetDatabase()` keeps the system Warehouse and resets the policy row (`apps/api/src/test/setup.ts`, task T7).
