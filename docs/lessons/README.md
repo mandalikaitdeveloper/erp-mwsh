@@ -245,3 +245,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L215 | 2026-11-22 | process | Dispatch one large backend task per worker launch; a multi-task launch ran out of context before any code. | worker, dispatch, context, launch, orchestrator, T4-T7 | active |
 | L216 | 2026-11-22 | backend | When a command becomes a field's only writer, remove that field from every other request schema and service. | arrived_on, single writer, request schema, shipment, Tandai Tiba, bypass | active |
 | L217 | 2026-11-22 | process | Prove each screen AC with a UI test of the rendered value; an API test alone missed the screen. | AC20, UI test, rendered value, po_coverage, Dalam QC, black box | active |
+| L218 | 2026-11-22 | backend | When a change edits a service, check every mutating endpoint in it for an idempotency key (S11). | S11, idempotency_key, request correction, touched file, review finding, T08 | active |
