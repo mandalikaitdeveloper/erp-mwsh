@@ -178,3 +178,30 @@ describe("Warehouse relation visibility and lifecycle", () => {
         expect(await prisma.warehouseSupply.count({ where: { OR: [{ warehouse_id: a.id }, { supplier_warehouse_id: a.id }] } })).toBe(0);
     });
 });
+
+describe("activity log of a relation save (security F1, S14)", () => {
+    const lastLog = async () => (await prisma.loggingActivity.findFirstOrThrow({
+        where: { email: "superadmin@test.local", activity: "UPDATE", description: { contains: "RT-SUP-B" } },
+        orderBy: { created_at: "desc" },
+    })).description;
+
+    test("names the slugs added and removed on each side", async () => {
+        const a = await seed("a");
+        const c = await seed("c");
+        await seed("b");
+        await prisma.warehouseSupply.create({ data: { warehouse_id: (await prisma.warehouse.findFirstOrThrow({ where: { slug: `${PREFIX}b` } })).id, supplier_warehouse_id: c.id } });
+
+        const res = await put(superToken, `${PREFIX}b`, { supplied_from_warehouse_slugs: [a.slug], supplies_to_warehouse_slugs: [c.slug] });
+        expect(res.status).toBe(200);
+
+        const description = await lastLog();
+        expect(description).toContain(`dipasok dari +${a.slug} -${c.slug}`);
+        expect(description).toContain(`memasok +${c.slug}`);
+    });
+
+    test("a save without a relation field adds no relation text", async () => {
+        await seed("b");
+        await put(superToken, `${PREFIX}b`, { name: "RT-SUP-B" });
+        expect(await lastLog()).not.toContain("dipasok dari");
+    });
+});

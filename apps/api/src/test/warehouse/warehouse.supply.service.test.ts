@@ -277,3 +277,18 @@ describe("warehouse supply: held-lock races", () => {
         expect(typeA.type.some((t) => typeB.type.includes(t))).toBe(true);
     });
 });
+
+describe("warehouse supply: bounded relation read (security F3, D10)", () => {
+    test("a Warehouse that more than 1000 relations name makes the save answer 409", async () => {
+        const a = await seed("a", RM);
+        await seed("b", RM);
+        const many = await prisma.warehouse.createManyAndReturn({
+            data: Array.from({ length: 1001 }, (_, i) => ({ slug: `${PREFIX}x${i}`, name: `WH-SUP-X${i}`, type: RM })),
+            select: { id: true },
+        });
+        await prisma.warehouseSupply.createMany({ data: many.map((m) => ({ warehouse_id: m.id, supplier_warehouse_id: a.id })) });
+
+        await expect(update(a.slug, { name: "WH-SUP-A2" })).rejects.toMatchObject({ statusCode: 409 });
+        expect((await prisma.warehouse.findUniqueOrThrow({ where: { id: a.id } })).name).toBe("WH-SUP-A");
+    });
+});

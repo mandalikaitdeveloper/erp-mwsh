@@ -260,11 +260,21 @@ const MAX_SUPPLY_ATTEMPTS = 3;
 
 const sharesType = (a: readonly WarehouseType[], b: readonly WarehouseType[]): boolean => a.some((type) => b.includes(type));
 
-const supplyLinksOf = (tx: Prisma.TransactionClient, warehouseId: string): Promise<SupplyLink[]> =>
-    tx.warehouseSupply.findMany({
+// Every row must be read, because a partial read would break the lock set; above the cap the save refuses (D10, S22).
+const MAX_SUPPLY_LINKS = 1000;
+
+const supplyLinksOf = async (tx: Prisma.TransactionClient, warehouseId: string): Promise<SupplyLink[]> => {
+    const links = await tx.warehouseSupply.findMany({
         where:  { OR: [{ warehouse_id: warehouseId }, { supplier_warehouse_id: warehouseId }] },
         select: { warehouse_id: true, supplier_warehouse_id: true },
+        take:   MAX_SUPPLY_LINKS + 1,
     });
+    if (links.length > MAX_SUPPLY_LINKS) throw new ConflictError("Gudang punya terlalu banyak relasi pasokan untuk diubah");
+    return links;
+};
+
+/** Slugs added and removed per side by one save (audit, S14). A side not in the request is absent. */
+export type SupplyChange = { from?: { added: string[]; removed: string[] }; to?: { added: string[]; removed: string[] } };
 
 // "from" = the Warehouses this one is supplied from; "to" = the Warehouses it supplies.
 const partnersOf = (links: readonly SupplyLink[], warehouseId: string, side: "from" | "to"): string[] =>
@@ -278,7 +288,7 @@ const applyWarehouseUpdate = async (
     data: UpdateWarehouseDTO,
     actorEmail: string,
     lockAllPartners: boolean,
-): Promise<void> => {
+): Promise<SupplyChange> => {
     const { supplied_from_warehouse_slugs: fromSlugs, supplies_to_warehouse_slugs: toSlugs } = data;
     const requestedSlugs = [...new Set([...(fromSlugs ?? []), ...(toSlugs ?? [])])];
     const requestedRows = requestedSlugs.length > 0
@@ -365,6 +375,15 @@ const applyWarehouseUpdate = async (
         }
     }
 
+    const slugOf = (id: string): string => byId.get(id)?.slug ?? id;
+    const sideChange = (before: readonly string[], next: readonly string[]) => ({
+        added: next.filter((slug) => !before.includes(slug)),
+        removed: before.filter((slug) => !next.includes(slug)),
+    });
+    const change: SupplyChange = {
+        ...(fromSlugs !== undefined && { from: sideChange(partnersOf(links, existing.id, "from").map(slugOf), fromSlugs) }),
+        ...(toSlugs !== undefined && { to: sideChange(partnersOf(links, existing.id, "to").map(slugOf), toSlugs) }),
+    };
     if (fromSlugs !== undefined) {
         await tx.warehouseSupply.deleteMany({ where: { warehouse_id: existing.id } });
         await tx.warehouseSupply.createMany({
@@ -389,22 +408,27 @@ const applyWarehouseUpdate = async (
             updated_by: actorEmail,
         },
     });
+    return change;
 };
 
-export const update = async (
+export const update = async (slug: string, data: UpdateWarehouseDTO, actorEmail: string, scope: WarehouseScope): Promise<ResponseWarehouseDTO> =>
+    (await updateWithSupplyChange(slug, data, actorEmail, scope)).data;
+
+export const updateWithSupplyChange = async (
     slug: string,
     data: UpdateWarehouseDTO,
     actorEmail: string,
     scope: WarehouseScope,
-): Promise<ResponseWarehouseDTO> => {
+): Promise<{ data: ResponseWarehouseDTO; change: SupplyChange }> => {
     const existing = await prisma.warehouse.findFirst({ where: { ...scopedSlugWhere(slug, scope), ...NOT_SYSTEM_WAREHOUSE } });
     if (!existing) throw new NotFoundError("Gudang tidak ditemukan");
     try {
+        let change: SupplyChange = {};
         for (let attempt = 1; ; attempt += 1) {
             try {
                 // Lock order in lib/stock-ledger.ts: stock writers hold FOR SHARE on the row, so a PO destination or
                 // stock posting cannot attach between the history check and the role write.
-                await prisma.$transaction(
+                change = await prisma.$transaction(
                     (tx) => applyWarehouseUpdate(tx, existing, data, actorEmail, attempt > 1),
                     { maxWait: 10_000, timeout: 30_000 },
                 );
@@ -418,7 +442,7 @@ export const update = async (
             where: { id: existing.id },
             include: outletsInclude,
         });
-        return mapDetail(withOutlets);
+        return { data: mapDetail(withOutlets), change };
     } catch (err) {
         if (isPrismaNotFoundError(err)) throw new NotFoundError("Gudang tidak ditemukan");
         throw err;

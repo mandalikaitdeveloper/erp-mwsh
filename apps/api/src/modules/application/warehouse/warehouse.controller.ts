@@ -31,8 +31,11 @@ export const updateHandler = async (c: Context) => {
     const { slug }   = getValidated<ParamWarehouseDTO>(c, "param");
     const body       = getValidated<UpdateWarehouseDTO>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data       = await warehouseService.update(slug, body, actorEmail, scopeOf(c));
-    await logActivity(c, "UPDATE", `Warehouse #${slug}: ${data.name}`);
+    const { data, change } = await warehouseService.updateWithSupplyChange(slug, body, actorEmail, scopeOf(c));
+    // S14: a relation save names the slugs added (+) and removed (-) per side. The logger truncates at 255 characters.
+    const side = (label: string, diff?: { added: string[]; removed: string[] }): string =>
+        diff ? `; ${label} ${[...diff.added.map((s) => `+${s}`), ...diff.removed.map((s) => `-${s}`)].join(" ") || "tanpa perubahan"}` : "";
+    await logActivity(c, "UPDATE", `Warehouse #${slug}: ${data.name}${side("dipasok dari", change.from)}${side("memasok", change.to)}`);
     return sendSuccess(c, data, 200);
 };
 

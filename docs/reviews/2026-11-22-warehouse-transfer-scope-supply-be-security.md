@@ -5,9 +5,9 @@ Plan: `docs/plans/2026-11-22-warehouse-transfer-scope-supply.md` (task T11) · M
 
 Scope: apps/api (modules/application/warehouse incl. transfer/ and transfer/carry/, test/warehouse, test/fixtures/transfer.ts), migration edit of 20261122150100_stock_transfers and 20261122150500_warehouse_supplies_resolution_fk
 Skill: backend-security-review
-Findings: none high or medium; 3 low (F1 S14 audit detail of a relation save, F2 S05 names of Warehouses outside the scope in options and messages, F3 D10 unbounded read of the relation rows of one Warehouse); each with its disposition in "Dispositions" below
-Remediation: none needed for PASS. F1 and F3 are proposed for the code review round; F2 is a documented design decision (transfer A22, supply A2)
-Re-review: not rerun (no fix in this launch). Checks of this launch on the final commit: `src/test/warehouse src/test/rbac src/test/middleware` 862 pass 0 fail; API `tsc --noEmit` exit 0; `check:conventions` 0 error 1 warn (R007 `forecast/settings/settings.service.ts:171`, not in this diff); `check:arch` 32 pass and 1 timeout (AC28, 60 s limit under load), rerun alone: 10 pass 0 fail; `bun run --cwd apps/api build` exit 0; `bun scripts/check-parity.ts` 0 error 0 warn
+Findings: none high or medium; 3 low (F1 S14 audit detail of a relation save, F2 S05 names of Warehouses outside the scope in options and messages, F3 D10 unbounded read of the relation rows of one Warehouse); each with its disposition in "Dispositions" below. All three are closed
+Remediation: F1 fixed test-first (the activity line of a relation save names the slugs added and removed per side); F3 fixed test-first (`supplyLinksOf` reads at most 1001 rows and the save answers 409 above 1000; the supply docs name no cap for stored rows, only 50 per request side); F2 accepted as the decided design (transfer A22, supply A2): a destination name must be visible to choose it
+Re-review: F1 and F3 retested: `warehouse.supply.routes.test.ts` and `warehouse.supply.service.test.ts` RED 2 fail, GREEN 30 pass; the rest of the checks are listed in the continuation commit message and the report (warehouse, rbac, middleware suites, `tsc --noEmit`, `check:conventions`). Earlier checks of the first launch: 862 pass, build exit 0, parity 0 error, `check:arch` AC28 timeout at 60 s and 10 pass alone
 Status: PASS
 
 Routes reviewed: 22 transfer registrations (`transfer.route.ts`) and 2 policy routes (unchanged), the 7 Warehouse routes
@@ -99,6 +99,6 @@ None.
 
 | Finding | Disposition | Status | Note |
 |---|---|---|---|
-| F1 audit detail of a relation save | fix proposed | OPEN (low) | Add the slug lists to the activity description; a change row is the heavier option |
-| F2 names outside the scope | accept | OPEN (low, accepted by design) | Transfer A22 and supply A2 decide it; QA can confirm |
-| F3 unbounded relation read | fix proposed | OPEN (low) | `take: 1001`, 409 above 1000 |
+| F1 audit detail of a relation save | fixed | CLOSED | `updateWithSupplyChange` returns the slugs added and removed per side; the controller writes `dipasok dari +a -b; memasok +c` after the Warehouse name |
+| F2 names outside the scope | accepted | ACCEPTED | Decided design (transfer A22, supply A2): a destination name must be visible to choose it |
+| F3 unbounded relation read | fixed | CLOSED | `take: 1001` in `supplyLinksOf`; 409 above 1000 rows (test with 1001 relations) |
