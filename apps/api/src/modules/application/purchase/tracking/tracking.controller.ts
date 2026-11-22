@@ -30,7 +30,10 @@ export const listHandler = async (c: TrackingContext) => {
     return sendSuccess(c, await trackingService.list(query, c.get("user")), 200);
 };
 
-export const detailHandler = async (c: TrackingContext) => {
+export const listQcWarehousesHandler = async (c: TrackingContext) =>
+    sendSuccess(c, await trackingService.listQcWarehouses(), 200);
+
+export const detailHandler =async (c: TrackingContext) => {
     const { poSlug } = getValidated<ParamPurchaseTrackingPoDTO>(c, "param");
     return sendSuccess(c, await trackingService.detail(poSlug, c.get("user")), 200);
 };
