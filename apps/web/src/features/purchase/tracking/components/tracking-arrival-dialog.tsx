@@ -12,7 +12,7 @@ import { Form } from "@/components/ui/form/main";
 import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { IncomingCreateFiles } from "@/features/qc/incoming/components/incoming-create-files";
+import { ArrivalFiles } from "@/features/qc/incoming/components/arrival-files";
 import { SJ_FILE_REQUIRED_MESSAGE } from "@/features/qc/incoming/incoming-forms";
 import { useQCWarehouseOptions } from "@/features/qc/incoming/use.incoming";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
@@ -158,7 +158,7 @@ export function TrackingArrivalDialog({ open, onOpenChange, poSlug, shipment }: 
                         )}
                         <InputForm control={form.control} name="sj_number" label="Nomor SJ" required maxLength={100} error={form.formState.errors.sj_number} />
                         <DatePickerForm control={form.control} name="sj_date" label="Tanggal SJ" required error={form.formState.errors.sj_date} />
-                        <IncomingCreateFiles
+                        <ArrivalFiles
                             sjFiles={form.watch("sj_files")}
                             packingFiles={form.watch("packing_list_files")}
                             onSjChange={setFiles("sj_files")}

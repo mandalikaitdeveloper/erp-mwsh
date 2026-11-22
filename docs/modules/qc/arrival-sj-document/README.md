@@ -90,7 +90,7 @@ before that merge:
   The shipment can then arrive again as a new `QCIncoming`.
 - Exists (this branch): the file helpers of the old create (`checkArrivalFiles`, `readArrivalFiles`,
   `storeArrivalFiles` in `qc/incoming/incoming.service.ts`) and the two file areas
-  (`apps/web/src/features/qc/incoming/components/incoming-create-files.tsx`). No caller is left.
+  (`apps/web/src/features/qc/incoming/components/arrival-files.tsx`). No caller is left.
 - Not found: a file part in the arrival command; a file area in the `Tandai Tiba` dialog.
 
 ## Actors and permissions

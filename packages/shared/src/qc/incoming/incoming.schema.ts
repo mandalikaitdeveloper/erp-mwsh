@@ -203,11 +203,11 @@ export function validateQCIncomingRequest(value: QCIncomingRequestRules, ctx: z.
 // ─── Arrival document limits ─────────────────────────────────────────────────
 // The multipart create of POST /qc/incoming is withdrawn. The arrival command (Tandai Tiba) of Purchase Tracking
 // carries the Surat Jalan files and uses these limits: `sj_files` (1–5 files) and `packing_list_files` (0–4 files)
-// together hold at most QC_INCOMING_CREATE_MAX_FILES files and QC_INCOMING_CREATE_MAX_TOTAL_BYTES bytes.
+// together hold at most QC_ARRIVAL_MAX_FILES files and QC_ARRIVAL_MAX_TOTAL_BYTES bytes.
 // Each file keeps the QC_ATTACHMENT_MAX_BYTES limit. The route and the service enforce the counts and sizes.
-export const QC_INCOMING_CREATE_MAX_FILES = 5;
-export const QC_INCOMING_CREATE_MAX_PACKING_LIST_FILES = QC_INCOMING_CREATE_MAX_FILES - 1;
-export const QC_INCOMING_CREATE_MAX_TOTAL_BYTES = 100 * 1024 * 1024;
+export const QC_ARRIVAL_MAX_FILES = 5;
+export const QC_ARRIVAL_MAX_PACKING_LIST_FILES = QC_ARRIVAL_MAX_FILES - 1;
+export const QC_ARRIVAL_MAX_TOTAL_BYTES = 100 * 1024 * 1024;
 
 // ─── Response ────────────────────────────────────────────────────────────────
 const QCIncomingCountResponseSchema = z.object({

@@ -5,7 +5,7 @@ import {
     PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD,
     PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD,
 } from "@erp/shared/purchase/tracking/tracking.schema";
-import { QC_INCOMING_CREATE_MAX_TOTAL_BYTES } from "@erp/shared/qc/incoming/incoming.schema";
+import { QC_ARRIVAL_MAX_TOTAL_BYTES } from "@erp/shared/qc/incoming/incoming.schema";
 import app from "../../../app.js";
 import * as s3Lib from "../../../lib/s3.js";
 import type { ArrivalFilesInput } from "../../../modules/application/qc/incoming/internal/incoming-arrival-files.shared.js";
@@ -558,7 +558,7 @@ describe("T27: the arrival route takes multipart (AC17, S06, S22)", () => {
         const { po, shipment, payload } = await setup();
         const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
         putSpy.mockClear();
-        const huge = new File([new Uint8Array(QC_INCOMING_CREATE_MAX_TOTAL_BYTES + 2 * 1024 * 1024)], "besar.pdf", { type: "application/pdf" });
+        const huge = new File([new Uint8Array(QC_ARRIVAL_MAX_TOTAL_BYTES +2 * 1024 * 1024)], "besar.pdf", { type: "application/pdf" });
 
         const response = await postArrival(tokens.arriver, po, shipment.slug, payload, { sj_files: [huge] });
 

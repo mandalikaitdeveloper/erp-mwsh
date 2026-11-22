@@ -215,7 +215,7 @@ export type RequestPurchaseTrackingShipmentUpdateDTO = z.input<typeof RequestPur
 // Multipart part names of the arrival command (api.md → "Arrival request (multipart)").
 // Part `payload` holds one JSON text that RequestPurchaseTrackingArrivalSchema validates;
 // `sj_files` (1–5 files) and `packing_list_files` (0–4 files) hold the files. The route and the service enforce
-// the counts and sizes with QC_INCOMING_CREATE_MAX_* from the QC incoming contract.
+// the counts and sizes with QC_ARRIVAL_MAX_* from the QC incoming contract.
 export const PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD = "payload";
 export const PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD = "sj_files";
 export const PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD = "packing_list_files";

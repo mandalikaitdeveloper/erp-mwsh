@@ -5,9 +5,9 @@ import { logger } from "../../../../../lib/logger.js";
 import { deleteObject, putObject } from "../../../../../lib/s3.js";
 import { sjDocumentRequired } from "../../internal/qc.shared.js";
 import {
-    QC_INCOMING_CREATE_MAX_FILES,
-    QC_INCOMING_CREATE_MAX_PACKING_LIST_FILES,
-    QC_INCOMING_CREATE_MAX_TOTAL_BYTES,
+    QC_ARRIVAL_MAX_FILES,
+    QC_ARRIVAL_MAX_PACKING_LIST_FILES,
+    QC_ARRIVAL_MAX_TOTAL_BYTES,
 } from "../incoming.schema.js";
 
 // Internal primitives of the QC Incoming aggregate for the files of the Tracking arrival (README BR1, BR2, BR9; plan N9).
@@ -42,8 +42,8 @@ export function checkArrivalFiles(data: ArrivalFilesInput): CheckedArrivalFiles 
         const missing = sjDocumentRequired("File Surat Jalan wajib dilampirkan");
         throw new ValidationError(missing.message, [{ path: ["sj_files"], message: missing.message }], missing.statusCode, missing.code);
     }
-    if (data.sj_files.length + packing.length > QC_INCOMING_CREATE_MAX_FILES || packing.length > QC_INCOMING_CREATE_MAX_PACKING_LIST_FILES) {
-        throw new BadRequestError(`Maksimal ${QC_INCOMING_CREATE_MAX_FILES} file per kedatangan`, "DOCUMENT_LIMIT_REACHED");
+    if (data.sj_files.length + packing.length > QC_ARRIVAL_MAX_FILES || packing.length > QC_ARRIVAL_MAX_PACKING_LIST_FILES) {
+        throw new BadRequestError(`Maksimal ${QC_ARRIVAL_MAX_FILES} file per kedatangan`, "DOCUMENT_LIMIT_REACHED");
     }
     const entries = [
         ...data.sj_files.map((file, index) => ({ kind: "SURAT_JALAN" as const, field: "sj_files", index, file })),
@@ -52,7 +52,7 @@ export function checkArrivalFiles(data: ArrivalFilesInput): CheckedArrivalFiles 
     for (const { field, index, file } of entries) {
         if (file.size > DOCUMENT_FILE_MAX_BYTES) throw atFile(arrivalFilesTooLarge("Ukuran file maksimal 50 MB"), field, index);
     }
-    if (entries.reduce((total, { file }) => total + file.size, 0) > QC_INCOMING_CREATE_MAX_TOTAL_BYTES) {
+    if (entries.reduce((total, { file }) => total + file.size, 0) > QC_ARRIVAL_MAX_TOTAL_BYTES) {
         throw arrivalFilesTooLarge("Total ukuran file per kedatangan maksimal 100 MB");
     }
     return entries;

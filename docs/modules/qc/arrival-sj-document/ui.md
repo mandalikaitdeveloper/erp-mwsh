@@ -76,7 +76,7 @@ Rules of the dialog:
   key. A file added, removed, or chosen again then always makes a new key, also when its name,
   size, and dates are equal. The id is not sent to the API.
 - The two areas reuse the component of this branch
-  (`apps/web/src/features/qc/incoming/components/incoming-create-files.tsx`).
+  (`apps/web/src/features/qc/incoming/components/arrival-files.tsx`).
 - A 409 keeps the present `Alert` with `Muat ulang`; the chosen files stay.
 
 ### Section `Lampiran` on `/qc/incoming/$slug`

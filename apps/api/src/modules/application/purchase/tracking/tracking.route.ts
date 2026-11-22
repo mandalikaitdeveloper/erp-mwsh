@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
-import { QC_INCOMING_CREATE_MAX_TOTAL_BYTES } from "@erp/shared/qc/incoming/incoming.schema";
+import { QC_ARRIVAL_MAX_TOTAL_BYTES } from "@erp/shared/qc/incoming/incoming.schema";
 import { PayloadTooLargeError } from "../../../../lib/errors.js";
 import { validate } from "../../../../lib/validator.js";
 import { requirePerm } from "../../../../middleware/permission.js";
@@ -47,7 +47,7 @@ const limitBody = () => bodyLimit({
 // The body is bounded before it is parsed (S06, S22). The controller parses the parts; the service checks the exact sizes.
 const ARRIVAL_MULTIPART_OVERHEAD_BYTES = 1024 * 1024;
 const limitArrivalBody = () => bodyLimit({
-    maxSize: QC_INCOMING_CREATE_MAX_TOTAL_BYTES + ARRIVAL_MULTIPART_OVERHEAD_BYTES,
+    maxSize: QC_ARRIVAL_MAX_TOTAL_BYTES +ARRIVAL_MULTIPART_OVERHEAD_BYTES,
     onError: () => { throw new PayloadTooLargeError("Total ukuran file maksimal 100 MB", "DOCUMENT_FILE_TOO_LARGE"); },
 });
 

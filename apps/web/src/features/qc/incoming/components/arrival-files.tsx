@@ -118,7 +118,7 @@ function ArrivalFileAreaField({ area, title, hint, files, otherFiles, onChange, 
 }
 
 // The two areas of the arrival: Surat Jalan (required) and Packing List (optional).
-export function IncomingCreateFiles({ sjFiles, packingFiles, onSjChange, onPackingChange, sjError, packingError, disabled }: {
+export function ArrivalFiles({ sjFiles, packingFiles, onSjChange, onPackingChange, sjError, packingError, disabled }: {
   sjFiles: readonly QCFileSelection[];
   packingFiles: readonly QCFileSelection[];
   onSjChange: (files: QCFileSelection[]) => void;
