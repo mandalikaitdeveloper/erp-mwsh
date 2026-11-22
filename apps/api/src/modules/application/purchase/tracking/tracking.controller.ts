@@ -130,6 +130,7 @@ async function parseArrivalParts(c: TrackingContext): Promise<{ payload: Request
 // Tandai Tiba: multipart (AC17). 201 on the first arrival, 200 with replayed: true on a replay of the same key (no second activity event).
 export const arriveShipmentHandler = async (c: TrackingContext) => {
     const { poSlug, shipmentSlug } = getValidated<ParamPurchaseTrackingShipmentDTO>(c, "param");
+    await trackingService.assertArrivalAllowed(poSlug, c.get("user"));
     const { payload, files } = await parseArrivalParts(c);
     const { arrival, replayed } = await trackingService.arriveShipment(poSlug, shipmentSlug, payload, c.get("user"), files);
     if (replayed) return sendSuccess(c, arrival, 200);

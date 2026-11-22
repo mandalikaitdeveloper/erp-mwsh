@@ -752,6 +752,26 @@ const assertArrivalAccess = (actor: Actor, category: PurchaseOrderCategoryDTO): 
     }
 };
 
+/** The access checks the arrival runs first: tracking write grant, the scoped PO lookup (404), the arrival grants (403). */
+const findArrivalPo = async (poSlug: string, actor: Actor) => {
+    assertWriteAccess(actor);
+    const known = await prisma.purchaseOrder.findFirst({
+        where: { slug: poSlug, supplier: supplierCategoryWhere(readableCategories(actor)) },
+        select: { id: true, status: true, supplier: { select: { source: true, is_fragrance: true } } },
+    });
+    if (!known) throw poNotFound();
+    assertArrivalAccess(actor, derivePurchaseOrderCategory(known.supplier));
+    return known;
+};
+
+/**
+ * Early access answer for the arrival route (RW-SF2): the controller calls it before the multipart body is parsed, so a
+ * caller without access never makes the server buffer the body. The command repeats the checks and stays the authority.
+ */
+export const assertArrivalAllowed = async (poSlug: string, actor: Actor): Promise<void> => {
+    await findArrivalPo(poSlug, actor);
+};
+
 /**
  * One transaction (PO lock, then the shipment lock, then the new incoming; N2): sets `arrived_on`, sets `shipped_on`
  * when empty (BR13), creates the QC incoming from the shipment items through the QC primitive (BR2, BR9), and writes
@@ -777,13 +797,7 @@ const runArriveShipment = async (
     const notes = body.notes?.trim() || undefined;
     const entries = checkArrivalFiles(files);
 
-    assertWriteAccess(actor);
-    const known = await prisma.purchaseOrder.findFirst({
-        where: { slug: poSlug, supplier: supplierCategoryWhere(readableCategories(actor)) },
-        select: { id: true, status: true, supplier: { select: { source: true, is_fragrance: true } } },
-    });
-    if (!known) throw poNotFound();
-    assertArrivalAccess(actor, derivePurchaseOrderCategory(known.supplier));
+    const known = await findArrivalPo(poSlug, actor);
 
     const read = await readArrivalFiles(entries);
     const hash = hashRequest({

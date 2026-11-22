@@ -474,6 +474,36 @@ describe("401 and 403", () => {
         expect(putSpy).not.toHaveBeenCalled();
         expect(await incomingsOf(po)).toHaveLength(0);
     });
+
+    // Proof that parseBody never ran: the body is broken multipart, which a parse answers with 400 (RW-N2 test).
+    // The access answer comes first, so a caller without the key never makes the server buffer the body (RW-SF2).
+    test.each([
+        ["PO category receive key", "noReceive", 403],
+        ["qc:incoming:create", "noQcCreate", 403],
+    ] as const)("403 before the body is parsed for a caller without the %s: a broken multipart body answers 403, not 400 (RW-SF2, broken-body proof)", async (_label, who, status) => {
+        const { po, shipment } = await setup();
+
+        const response = await app.request(arrivalPath(po, shipment.slug), {
+            method: "POST",
+            headers: { Authorization: `Bearer ${tokens[who]}`, "content-type": "multipart/form-data" },
+            body: "--broken\r\nnot a part",
+        });
+
+        expect(response.status).toBe(status);
+        expect(await incomingsOf(po)).toHaveLength(0);
+    });
+
+    test("404 before the body is parsed for an unknown PO: a broken multipart body answers 404, not 400 (RW-SF2, broken-body proof)", async () => {
+        const { shipment } = await setup();
+
+        const response = await app.request(`${BASE}/po-no-such/shipments/${shipment.slug}/arrival`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${tokens.arriver}`, "content-type": "multipart/form-data" },
+            body: "--broken\r\nnot a part",
+        });
+
+        expect(response.status).toBe(404);
+    });
 });
 
 describe("T27: the arrival route takes multipart (AC17, S06, S22)", () => {
