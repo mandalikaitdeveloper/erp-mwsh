@@ -58,14 +58,14 @@ SA: n/a (discovery reused, Ready 2026-11-21 in the receipt flow README). No cont
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| be | BE | `../ERP-FLAMBOYAN-prf-be`, `feature/po-approval-general-be` | `apps/api/src/modules/application/purchase/po/`, `apps/api/src/modules/application/qc/incoming/internal/`, `apps/api/src/lib/rbac/approval-hierarchy.ts` (removal), `apps/api/src/test/purchase/`, `apps/api/src/test/qc/`, `apps/api/src/test/rbac/approval-hierarchy.test.ts`, `apps/api/src/test/setup.ts` | `apps/web/`, `packages/shared/`, `docs/` |
-| fe | FE | `../ERP-FLAMBOYAN-prf-fe`, `feature/po-approval-general-fe` | `apps/web/src/features/purchase/`, `apps/web/src/test/purchase/` | `apps/api/`, `packages/shared/`, `docs/` |
+| be | BE | `../ERP-FLAMBOYAN-pag-be`, `feature/po-approval-general-be` | `apps/api/src/modules/application/purchase/po/`, `apps/api/src/modules/application/qc/incoming/internal/`, `apps/api/src/lib/rbac/approval-hierarchy.ts` (removal), `apps/api/src/test/purchase/`, `apps/api/src/test/qc/`, `apps/api/src/test/rbac/approval-hierarchy.test.ts`, `apps/api/src/test/setup.ts` | `apps/web/`, `packages/shared/`, `docs/` |
+| fe | FE | `../ERP-FLAMBOYAN-pag-fe`, `feature/po-approval-general-fe` | `apps/web/src/features/purchase/`, `apps/web/src/test/purchase/` | `apps/api/`, `packages/shared/`, `docs/` |
 | docs | ARC | feature worktree | `docs/modules/purchase/`, `docs/prd/README.md`, `apps/api/docs/postman/` | code |
 | qa | QA | feature worktree | `docs/qa/2026-11-22-po-approval-general.md`, its review records, ledger rows | code |
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; start bundle approved by the user 2026-11-22)
 - Transport: `orca` (the user chose Inline, but named `claude:sonnet` executors for be and fe, so the run is a pipeline; `start-feature` step 4)
 - Orchestrator: Claude Code `opus` (this session)
 - Doc author: Claude Code `opus` (this session)
@@ -82,7 +82,7 @@ SA: n/a (discovery reused, Ready 2026-11-21 in the receipt flow README). No cont
 - Contract SHA: n/a (no contract change)
 - Fork SHA: `PENDING`
 - Base commit: `77dc551f0` (main after PR #378)
-- Environment per track: be reuses `flamboyan_prf_be` (REDIS_DB 8) and `flamboyan_prf_be_test` (REDIS_DB 9); fe needs no database; live walkthrough on `flamboyan_prf_rehearsal` with web `VITE_API_URL=http://localhost:3000` (L053)
+- Environment per track: be (new worktree `../ERP-FLAMBOYAN-pag-be`; the old `prf-*` worktrees keep the stopped T24 changes untouched) reuses `flamboyan_prf_be` (REDIS_DB 8) and `flamboyan_prf_be_test` (REDIS_DB 9); fe needs no database; live walkthrough on `flamboyan_prf_rehearsal` with web `VITE_API_URL=http://localhost:3000` (L053)
 
 ## Ledger
 
@@ -92,3 +92,4 @@ SA: n/a (discovery reused, Ready 2026-11-21 in the receipt flow README). No cont
 | review-PLAN | r1 | Codex CLI gpt-6-luna high | `0d2c3d920` | full plan (combined DESIGN+PLAN) | REVISE, 1 medium | [plan r1](../reviews/2026-11-22-po-approval-general-plan-r1.md); accepted |
 | review-PLAN | r2 | Codex CLI gpt-6-luna high | `db0b18e23` | delta | REVISE, 1 medium | [plan r2](../reviews/2026-11-22-po-approval-general-plan-r2.md); T5 and T9 skills set to the security review checklists (template rows) |
 | review-PLAN | r3 | Codex CLI gpt-6-luna high | `54c614513` | delta | APPROVED, 0 open | [plan r3](../reviews/2026-11-22-po-approval-general-plan-r3.md) |
+| approval | start bundle | user | `2c6b76406` | AskUserQuestion | 0 | plan approved; Execution mode 1 |
