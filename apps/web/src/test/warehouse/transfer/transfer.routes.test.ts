@@ -109,6 +109,7 @@ describe("warehouse transfer routes", () => {
   it("retries failed transfer data and invalidates the route when retry is clicked", async () => {
     routerMock.invalidate.mockClear();
     const queryFn = vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue({ items: [{ document_number: "TRF-202611-00019" }] });
+    const unrelatedQueryFn = vi.fn().mockRejectedValue(new TypeError("Unrelated query failed"));
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     queryClient.setQueryData(warehouseTransferKeys.detail("trf-cached"), { document_number: "TRF-CACHED" });
     const errorComponent = (listRoute.options as unknown as RouteTestOptions).errorComponent;
@@ -120,18 +121,28 @@ describe("warehouse transfer routes", () => {
       return query.data ? createElement("p", null, query.data.items[0]?.document_number) : null;
     }
 
+    function UnrelatedQueryResult() {
+      useQuery({ queryKey: ["unrelated", "failure"], queryFn: unrelatedQueryFn });
+      return null;
+    }
+
     render(
       createElement(QueryClientProvider, { client: queryClient },
         createElement(QueryResult),
+        createElement(UnrelatedQueryResult),
         createElement(errorComponent, { error: new TypeError("Failed to fetch"), reset }),
       ),
     );
     await waitFor(() => expect(queryFn).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(queryClient.getQueryState(warehouseTransferKeys.list({}))?.status).toBe("error"));
+    await waitFor(() => expect(queryClient.getQueryState(["unrelated", "failure"])?.status).toBe("error"));
 
     fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
 
     expect(await screen.findByText("TRF-202611-00019")).toBeDefined();
     expect(queryFn).toHaveBeenCalledTimes(2);
+    expect(unrelatedQueryFn).toHaveBeenCalledOnce();
+    expect(queryClient.getQueryState(["unrelated", "failure"])?.status).toBe("error");
     expect(routerMock.invalidate).toHaveBeenCalledOnce();
     expect(reset).toHaveBeenCalledOnce();
     expect(queryClient.getQueryData(warehouseTransferKeys.detail("trf-cached"))).toEqual({ document_number: "TRF-CACHED" });
