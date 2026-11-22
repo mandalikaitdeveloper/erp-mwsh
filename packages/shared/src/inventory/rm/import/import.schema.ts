@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { sanitizeNumber } from "../../../lib/sanitize-number.js";
 import { UnitPriceSchema } from "../../../lib/unit-price.js";
+import { startsWithSpreadsheetFormula } from "../../../lib/spreadsheet-formula.js";
 
 export const RM_IMPORT_HEADERS = {
   slug: "SLUG",
@@ -32,7 +33,8 @@ export const RMImportRowSchema = z.object({
     .string()
     .trim()
     .min(1, "Barcode wajib diisi")
-    .max(50),
+    .max(50)
+    .refine((value) => !startsWithSpreadsheetFormula(value), "Barcode tidak boleh diawali ', =, +, -, @, tab, atau CR"),
   [RM_IMPORT_HEADERS.name]: z
     .string()
     .trim()

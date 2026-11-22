@@ -204,3 +204,22 @@ describe("RM barcode formula guard (QA Q9)", () => {
     }
   });
 });
+
+describe("RM import barcode formula guard (QA Q9)", () => {
+  const row = (barcode: string) => ({
+    [RM_IMPORT_HEADERS.barcode]: barcode,
+    [RM_IMPORT_HEADERS.name]: "Kain Katun",
+    [RM_IMPORT_HEADERS.category]: "Kain",
+  });
+
+  test("RMImportRowSchema refuses a barcode that starts with a formula character", () => {
+    const parsed = RMImportRowSchema.safeParse(row("=QA-SO-FORMULA"));
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues.map((issue) => issue.path[0])).toContain(RM_IMPORT_HEADERS.barcode);
+  });
+
+  test("RMImportRowSchema has no barcode issue for a plain barcode", () => {
+    const parsed = RMImportRowSchema.safeParse(row("RM-001"));
+    expect(parsed.error?.issues.map((issue) => issue.path[0]) ?? []).not.toContain(RM_IMPORT_HEADERS.barcode);
+  });
+});
