@@ -80,7 +80,7 @@ SA: n/a (discovery reused, Ready 2026-11-21 in the receipt flow README). No cont
 - Positions: `SA=n/a; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-11-22-po-approval-general.md`; black box AC16 and #397 live; white box BR11 and BR2
 - Contract SHA: n/a (no contract change)
-- Fork SHA: `PENDING`
+- Fork SHA: `d4486040a`
 - Base commit: `77dc551f0` (main after PR #378)
 - Environment per track: be (new worktree `../ERP-FLAMBOYAN-pag-be`; the old `prf-*` worktrees keep the stopped T24 changes untouched) reuses `flamboyan_prf_be` (REDIS_DB 8) and `flamboyan_prf_be_test` (REDIS_DB 9); fe needs no database; live walkthrough on `flamboyan_prf_rehearsal` with web `VITE_API_URL=http://localhost:3000` (L053)
 
@@ -93,3 +93,5 @@ SA: n/a (discovery reused, Ready 2026-11-21 in the receipt flow README). No cont
 | review-PLAN | r2 | Codex CLI gpt-6-luna high | `db0b18e23` | delta | REVISE, 1 medium | [plan r2](../reviews/2026-11-22-po-approval-general-plan-r2.md); T5 and T9 skills set to the security review checklists (template rows) |
 | review-PLAN | r3 | Codex CLI gpt-6-luna high | `54c614513` | delta | APPROVED, 0 open | [plan r3](../reviews/2026-11-22-po-approval-general-plan-r3.md) |
 | approval | start bundle | user | `2c6b76406` | AskUserQuestion | 0 | plan approved; Execution mode 1 |
+| launch | T3, T4 + security | Claude Code sonnet (Orca, `ctx_84cc5104ee2d`) | `d4486040a` | – | – | worktree `../ERP-FLAMBOYAN-pag-be`, run `run_f716002db6d3` |
+| launch | T7, T8 + security | Claude Code sonnet (Orca, `ctx_b5c8a3366374`) | `d4486040a` | – | – | worktree `../ERP-FLAMBOYAN-pag-fe` |
