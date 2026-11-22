@@ -116,6 +116,21 @@ describe("renderTransferPrintHtml", () => {
       ...transfer,
       items: [{ ...transfer.items[0], sent_qty: 0.3, received_qty: 0.1, returned_qty: 0, lost_qty: 0, pending_qty: 0, free_qty: 0.2 }],
     }, kind: "DIFFERENCE_REPORT", resolutions: [] });
-    expect(renderTransferPrintHtml(open)).toContain('<td class="num">0.2</td>');
+    const openHtml = renderTransferPrintHtml(open);
+    expect(openHtml).toContain('<td class="num">0.2</td>');
+    expect(openHtml).not.toContain("0.199999999");
+  });
+
+  it("rounds pending receipt difference after pending resolutions", () => {
+    const pending = ResponseStockTransferPrintDataSchema.parse({ ...base, transfer: {
+      ...transfer,
+      items: [{ ...transfer.items[0], sent_qty: 0.3, received_qty: 0, returned_qty: 0, lost_qty: 0, pending_qty: 0.3, free_qty: 0 }],
+    }, kind: "DIFFERENCE_REPORT", resolutions: [
+      { id: "00000000-0000-4000-8000-000000000003", line_id: "00000000-0000-4000-8000-000000000001", kind: "LOSS", qty: 0.1, reason: "Rusak", status: "PENDING", recorded_by: actor, decided_by: null, decided_at: null, reject_reason: null, posting_group_id: null, created_at: new Date("2026-01-03T00:00:00Z") },
+    ] });
+    const html = renderTransferPrintHtml(pending);
+    expect(html).toContain("Menunggu persetujuan penerimaan");
+    expect(html).toContain('<td class="num">0.2</td>');
+    expect(html).not.toContain("0.199999999");
   });
 });
