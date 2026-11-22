@@ -146,7 +146,7 @@ describe("sidebar permission filtering", () => {
 
     it("keeps every operation link once, inside its workflow group", () => {
         const inventory = groupNamed(SIDEBAR_GROUPS, "Inventory");
-        for (const title of ["Stok FG", "Summary Stok FG", "Import Stok FG", "Stok RM", "Summary Stok RM", "Import Stok RM", "Finished Good", "Raw Material", "Channel"]) {
+        for (const title of ["Stok FG", "Summary Stok FG", "Stok RM", "Summary Stok RM", "Finished Good", "Raw Material", "Channel"]) {
             const links = itemsOf(SIDEBAR_GROUPS, title);
             expect(links, title).toHaveLength(1);
             expect(itemsOf(inventory ? [inventory] : [], title)).toEqual(links);

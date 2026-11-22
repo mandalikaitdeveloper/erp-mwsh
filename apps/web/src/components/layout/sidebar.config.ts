@@ -385,12 +385,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             icon: TrendingUp,
             perm: PERMISSIONS.inventory.fgStockRead,
           },
-          {
-            title: "Import Stok FG",
-            url: "/inventory/fg/stock/import",
-            icon: Upload,
-            perm: PERMISSIONS.inventory.fgStockWrite,
-          },
         ],
       },
       {
@@ -414,12 +408,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             icon: TrendingUp,
             perm: PERMISSIONS.inventory.rmStockRead,
           },
-          {
-            title: "Import Stok RM",
-            url: "/inventory/rm/stock/import",
-            icon: Upload,
-            perm: PERMISSIONS.inventory.rmStockWrite,
-          },
         ],
       },
       // { label: "Monitoring" },
@@ -441,12 +429,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       //       icon: TrendingUp,
       //       perm: PERMISSIONS.inventory.fgRead,
       //     },
-      //     {
-      //       title: "Import Stok FG",
-      //       url: "/inventory/fg/stock/import",
-      //       icon: Upload,
-      //       perm: PERMISSIONS.inventory.fgWrite,
-      //     },
       //   ],
       // },
       // {
@@ -466,12 +448,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       //       url: "/inventory/rm/stock/summary",
       //       icon: TrendingUp,
       //       perm: PERMISSIONS.inventory.rmRead,
-      //     },
-      //     {
-      //       title: "Import Stok RM",
-      //       url: "/inventory/rm/stock/import",
-      //       icon: Upload,
-      //       perm: PERMISSIONS.inventory.rmWrite,
       //     },
       //   ],
       // },
