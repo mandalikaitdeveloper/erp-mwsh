@@ -180,7 +180,7 @@ Automated verify on the head (orchestrator, this session):
 | Q3 | low | live run (BB11) | The confirm dialogs repeated the question of the title in the body | FE | fixed in `359d98635`; `web/warehouse/stock-opname/detail.test.tsx` → `keeps the question only in the title and avoids repeating it in the body of all confirm dialogs (QA3)` |
 | Q4 | low | live run (BB19) | The difference % did not show two decimals | FE | fixed in `c116ac298`; `web/warehouse/stock-opname/detail.test.tsx` → `formats Selisih % with two decimals in id-ID format (BR14, QA4)` |
 | Q5 | low | live run (BB12) | The freeze message did not name the Warehouse | BE | fixed in `6af33e4a2`; WB9 tests assert the Warehouse name |
-| Q6 | process (user finding) | live run (BB27) | The approver test used a purchasing Role, which also exposed the PO dependency on `warehouse:read` | SA, BE, FE | Test Role reverted. Receipt-flow BR17 removed the dependency: fixed in `a255b0c3b`..`a6e3afaa0`; BB61–BB65 PASS |
+| Q6 | medium | live run (BB27), user finding | The approver test used a purchasing Role, which also exposed the PO dependency on `warehouse:read` | SA, BE, FE | Test Role reverted. Receipt-flow BR17 removed the dependency: fixed in `a255b0c3b`..`a6e3afaa0`; BB61–BB65 PASS |
 | Q7 | low | live run (BB60) | `ui.md` promised an error toast with the text "Gudang <nama> …". The adjust and reject dialogs show the server message in their error Alert (DS-M01), and the message starts with the Warehouse name | SA | `ui.md` → States corrected in the QA report commit; BB60 PASS |
 
 ## Sign-off

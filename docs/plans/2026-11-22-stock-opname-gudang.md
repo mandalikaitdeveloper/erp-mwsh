@@ -151,7 +151,7 @@ Rollout note: after the deploy, an administrator opens Hak Akses of each purchas
 - GitHub tracking: `yes`
 - Team mode: `solo`
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
-- QA report: `docs/qa/2026-11-22-warehouse-stock-opname.md` (black box AC1–AC39, AB1–AB9; white box BR1–BR27)
+- QA report: `docs/qa/2026-11-22-warehouse-stock-opname.md` (black box AC1–AC40, AB1–AB9, receipt-flow AC22–AC24; white box BR1–BR27, receipt-flow BR17)
 - Contract SHA: `a8445ff8f` (T4, 2026-11-22); `053534889` (list `accuracy_pct`, after the fe CODE review r1 W3 F1)
 - Fork SHA (track worktrees start here): `a8445ff8f`
 - Base commit: `88e79861f` (origin/main, fetched 2026-11-22; no newer merge)
@@ -244,3 +244,6 @@ Rollout note: after the deploy, an administrator opens Hak Akses of each purchas
 | gate security | revision | claude:opus (orchestrator) | `06480f1f6` | `check:security` from the merge base | PASS | both evidence files `Status: PASS`; `security-quality: PASS (193 changed files, 2 security scope(s))`; lows R1, F1 by design, R2, R3 rejected with evidence, F2 info |
 | qa | live recheck | claude:opus (orchestrator as QA) | `06480f1f6` | Orca browser on the track database | PASS | QA1 re-check BB52 PASS; state rows BB55, BB57–BB60 PASS (screenshots 15–21); Q7 low: `ui.md` States promised a toast, the dialogs use their error Alert, doc corrected; no incident, no lesson (doc wording only) |
 | qa | report | claude:opus (orchestrator as QA) | `06480f1f6` → report commit | `docs/qa/2026-11-22-warehouse-stock-opname.md`: BB1–BB65, WB1–WB34 | PASS, user black box sign-off pending | written by a subagent, checked by the orchestrator; Q1–Q7 closed |
+| self-review BE | T13 | claude:sonnet (orca) | `b391d6b75` | `backend-security-review` checklist; gate; track tests (1768 pass); `check:parity` | pass | the T13 continuation row above; evidence `docs/reviews/2026-11-22-stock-opname-be-security.md`; label row added at QA time |
+| self-review FE | T20 | antigravity:gemini-4-neon-high (orca) | `bc1c5c458` | `frontend-security-review` checklist; gate; `test:ui src/test/warehouse` (58); verify-greps 0; `check:parity` | pass | the T20 continuation row above; evidence `docs/reviews/2026-11-22-stock-opname-fe-security.md`; label row added at QA time |
+| self-review QA | T27 | claude:opus (orchestrator as QA) | QA report commit | QA checklist (`docs/qa/README.md`): every AC, AB, and BR has a row; 158 cited test titles found in the code; both security evidence files PASS; no high or medium finding open | pass | Q6 severity set to medium (the README allows only high, medium, low) |
