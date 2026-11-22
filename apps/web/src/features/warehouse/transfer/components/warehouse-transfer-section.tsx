@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRightLeft } from "lucide-react";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Can } from "@/components/auth/can";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -57,7 +58,7 @@ function TransferSection({ warehouse }: WarehouseTransferSectionProps) {
           </Button>
         </div>
         {result.isPending ? <div aria-label="Memuat transfer" className="space-y-2"><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-full" /></div> : result.isError ? (
-          <div role="alert" className="space-y-2 text-xs text-destructive"><p>Gagal memuat transfer.</p><Button type="button" variant="outline" size="sm" onClick={() => void result.refetch()}>Coba lagi</Button></div>
+          <Alert variant="destructive" className="flex flex-col items-start gap-3"><AlertDescription>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" size="sm" onClick={() => void result.refetch()}>Coba Lagi</Button></Alert>
         ) : total === 0 ? (
           <p className="text-xs text-muted-foreground">{direction === "outgoing" ? "Belum ada transfer keluar dari gudang ini." : "Belum ada transfer masuk ke gudang ini."}</p>
         ) : (

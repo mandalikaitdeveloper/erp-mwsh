@@ -1,11 +1,14 @@
 import { usePageTitle } from "@/components/providers/page-title";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { PERMISSIONS } from "@/shared/permissions";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { warehouseScopeOf } from "@erp/shared/rbac/warehouse-access";
 import { Link } from "@tanstack/react-router";
 import { useTransferList, useTransferTableState, useTransferWarehouses } from "../use.transfer";
 import { transferEntityLabels, transferStatusGroupLabels } from "../transfer.labels";
@@ -13,7 +16,8 @@ import { TransferListTable } from "./transfer-list-table";
 
 const STATUS_GROUPS = ["all", "draft", "preparing", "pending_approval", "ready_to_send", "in_transit", "completed", "cancelled"] as const;
 
-function emptyMessage({ total, hasFilters, hasSearch, statusGroup }: { total: number; hasFilters: boolean; hasSearch: boolean; statusGroup: string }) {
+function emptyMessage({ total, hasFilters, hasSearch, statusGroup, hasWarehouseAccess }: { total: number; hasFilters: boolean; hasSearch: boolean; statusGroup: string; hasWarehouseAccess: boolean }) {
+  if (total === 0 && !hasFilters && !hasSearch && statusGroup === "all" && !hasWarehouseAccess) return "Belum ada transfer stok di gudang yang dapat Anda akses.";
   if (total === 0 && !hasFilters && !hasSearch && statusGroup === "all") return "Belum ada transfer stok. Buat transfer dari halaman Detail Gudang atau tombol Buat Transfer Stok.";
   if (hasSearch) return "Tidak ada transfer yang sesuai dengan pencarian.";
   if (hasFilters) return "Tidak ada transfer yang sesuai dengan filter.";
@@ -24,7 +28,10 @@ export function TransferList() {
   usePageTitle("Transfer Stok");
   const table = useTransferTableState();
   const list = useTransferList(table.queryParams);
-  const warehouses = useTransferWarehouses();
+  const warehouses = useTransferWarehouses({ purpose: "filter" });
+  const permissions = usePermissions();
+  const warehouseScope = warehouseScopeOf(permissions.perms, permissions.isSuperAdmin);
+  const hasWarehouseAccess = warehouseScope.all || warehouseScope.slugs.length > 0;
   const data = list.data;
   const filtered = Boolean(table.queryParams.entity_type || table.queryParams.source_warehouse || table.queryParams.destination_warehouse);
 
@@ -61,9 +68,9 @@ export function TransferList() {
           </div>
         </CardHeader>
         <CardContent className="border-t border-border p-4">
-          {list.isLoading || list.isFetching ? <TableSkeleton /> : list.isError ? <div role="alert" className="space-y-2 text-sm text-destructive"><p>Gagal memuat transfer stok.</p><Button type="button" variant="outline" onClick={() => void list.refetch()}>Coba lagi</Button></div> : data?.items.length ? (
+          {list.isLoading || list.isFetching ? <TableSkeleton /> : list.isError ? <Alert variant="destructive" className="flex flex-col items-start gap-3"><AlertDescription>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" onClick={() => void list.refetch()}>Coba Lagi</Button></Alert> : data?.items.length ? (
             <TransferListTable rows={data.items} page={table.queryParams.page ?? 1} take={table.queryParams.take ?? 20} total={data.total} onPageChange={table.setPage} onPageSizeChange={table.setPageSize} />
-          ) : <p className="rounded-md border border-dashed border-border p-8 text-center text-sm text-muted-foreground">{emptyMessage({ total: data?.total ?? 0, hasFilters: filtered, hasSearch: Boolean(table.queryParams.search?.trim()), statusGroup: table.statusGroup })}</p>}
+          ) : <p className="rounded-md border border-dashed border-border p-8 text-center text-sm text-muted-foreground">{emptyMessage({ total: data?.total ?? 0, hasFilters: filtered, hasSearch: Boolean(table.queryParams.search?.trim()), statusGroup: table.statusGroup, hasWarehouseAccess })}</p>}
         </CardContent>
       </Card>
     </section>

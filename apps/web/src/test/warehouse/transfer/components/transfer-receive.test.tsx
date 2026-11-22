@@ -10,13 +10,14 @@ import { ApiClientError } from "@/lib/api";
 
 const mutation = vi.hoisted(() => vi.fn());
 const navigate = vi.hoisted(() => vi.fn());
-const state = vi.hoisted(() => ({ pending: false }));
+const state = vi.hoisted(() => ({ pending: false, detailError: false }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
+vi.mock("@/components/providers/page-title", () => ({ usePageTitle: (title: string) => { document.title = title; } }));
 vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
-  useTransferDetail: () => ({ data: { slug: "trf-a", document_number: "TRF-001", version: 1, entity_type: "FG", source_warehouse: { name: "Gudang A" }, destination_warehouse: { name: "Gudang B" }, items: [{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang A" }, stock_condition: "GOOD", sent_qty: 5, received_qty: 1, free_qty: 2 }] } }),
+  useTransferDetail: () => state.detailError ? ({ isPending: false, isError: true, refetch: vi.fn() }) : ({ data: { slug: "trf-a", document_number: "TRF-001", version: 1, entity_type: "FG", source_warehouse: { name: "Gudang A" }, destination_warehouse: { name: "Gudang B" }, items: [{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang A" }, stock_condition: "GOOD", sent_qty: 5, received_qty: 1, free_qty: 2 }] }, isPending: false, isError: false }),
   useActionTransferReceive: () => ({ mutateAsync: mutation, isPending: state.pending }),
 }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); state.pending = false; });
+afterEach(() => { cleanup(); vi.clearAllMocks(); state.pending = false; state.detailError = false; });
 
 function renderReceive(allowed: boolean) {
   const store = createStore();
@@ -25,8 +26,18 @@ function renderReceive(allowed: boolean) {
 }
 
 describe("TransferReceive permissions", () => {
+  it("sets receive fallback title and shows standard retry error on load failure", () => {
+    state.detailError = true;
+    renderReceive(true);
+    expect(document.title).toBe("Catat Penerimaan");
+    expect(screen.getByRole("alert").textContent).toContain("Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.");
+    expect(screen.getByRole("alert").getAttribute("data-slot")).toBe("alert");
+    expect(screen.getByRole("button", { name: "Coba Lagi" })).toBeDefined();
+    expect(screen.queryByText("Failed to fetch")).toBeNull();
+  });
   it("hides receipt action without receive permission", () => {
     renderReceive(false);
+    expect(document.title).toBe("Catat Penerimaan: TRF-001");
     expect(screen.queryByRole("button", { name: "Simpan Penerimaan" })).toBeNull();
   });
 

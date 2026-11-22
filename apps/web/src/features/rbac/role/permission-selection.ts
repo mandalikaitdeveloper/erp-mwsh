@@ -4,6 +4,8 @@ import { isPrerequisiteMet, missingPrerequisites, permissionDependents, permissi
 import { isValidPermissionKey, type PermissionKey } from "@erp/shared/rbac/permissions";
 import { hasScopedKeyPrefix, parseScopedKey } from "@erp/shared/rbac/scoped-keys";
 import { warehouseAccessChoiceOf, warehouseAccessKeys, type WarehouseAccessChoice } from "@erp/shared/rbac/warehouse-access";
+import { WAREHOUSE_ACCESS_REQUIRED_KEYS } from "@erp/shared/rbac/warehouse-access";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 
 export function togglePermissionScope(selected: ReadonlySet<string>, keys: readonly string[]): Set<string> {
     const next = new Set(selected);
@@ -65,6 +67,11 @@ export function buildPermissionMeta(items: readonly ResponsePermissionItemDTO[])
     };
 }
 
+const prerequisitesFor = (key: string, meta: PermissionMeta): readonly string[] =>
+    WAREHOUSE_ACCESS_REQUIRED_KEYS.includes(key as typeof WAREHOUSE_ACCESS_REQUIRED_KEYS[number])
+        ? meta.prerequisites(key).filter((needed) => needed !== PERMISSIONS.warehouse.read)
+        : meta.prerequisites(key);
+
 /** BR29: an admin can untick a retired key but never tick it. Drops the retired keys that `next` gained over `before`. */
 export function withoutNewRetired(before: ReadonlySet<string>, next: ReadonlySet<string>, meta: PermissionMeta): Set<string> {
     return new Set([...next].filter((key) => before.has(key) || !meta.retired(key)));
@@ -102,7 +109,7 @@ export function selectWithPrerequisites(selected: ReadonlySet<string>, key: stri
     const stack = [key];
     for (let current = stack.pop(); current !== undefined; current = stack.pop()) {
         // BR14: a Warehouse key meets `warehouse:read`, so `missingPrerequisites` does not list it.
-        for (const needed of missingPrerequisites(current, next, meta.prerequisites)) {
+        for (const needed of missingPrerequisites(current, next, (key) => prerequisitesFor(key, meta))) {
             next.add(needed);
             added.push(needed);
             stack.push(needed);
@@ -138,7 +145,7 @@ export function withPrerequisites(before: ReadonlySet<string>, next: ReadonlySet
     // Walk the missing prerequisites of each newly added key; `next` already holds the key itself.
     const stack = [...next].filter((key) => !before.has(key));
     for (let current = stack.pop(); current !== undefined; current = stack.pop()) {
-        for (const needed of missingPrerequisites(current, selected, meta.prerequisites)) {
+        for (const needed of missingPrerequisites(current, selected, (key) => prerequisitesFor(key, meta))) {
             selected.add(needed);
             added.push(needed);
             stack.push(needed);

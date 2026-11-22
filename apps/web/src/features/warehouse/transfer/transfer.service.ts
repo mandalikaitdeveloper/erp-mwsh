@@ -3,6 +3,7 @@ import type {
   QueryStockTransferDTO,
   QueryStockTransferItemOptionDTO,
   QueryStockTransferPrintDTO,
+  QueryStockTransferWarehouseOptionDTO,
   RequestStockTransferActionDTO,
   RequestStockTransferDTO,
   RequestStockTransferPrepareDTO,
@@ -22,8 +23,8 @@ const post = <T>(path: string, body: object): Promise<T> => apiFetch<T>(path, { 
 export const list = (query: Partial<QueryStockTransferDTO> = {}): Promise<ResponseStockTransferListDTO> =>
   apiFetch<ResponseStockTransferListDTO>(BASE, { searchParams: query });
 
-export const warehouseOptions = (): Promise<ResponseStockTransferWarehouseOptionDTO[]> =>
-  apiFetch<ResponseStockTransferWarehouseOptionDTO[]>(`${BASE}/warehouse-options`);
+export const warehouseOptions = (query: QueryStockTransferWarehouseOptionDTO): Promise<ResponseStockTransferWarehouseOptionDTO[]> =>
+  apiFetch<ResponseStockTransferWarehouseOptionDTO[]>(`${BASE}/warehouse-options`, { searchParams: query });
 
 export const itemOptions = (query: QueryStockTransferItemOptionDTO): Promise<ResponseStockTransferItemOptionDTO[]> =>
   apiFetch<ResponseStockTransferItemOptionDTO[]>(`${BASE}/item-options`, { searchParams: query });

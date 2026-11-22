@@ -17,6 +17,7 @@ import { handleApiFormError } from "@/lib/utils/error";
 import { formatWib } from "@/lib/utils";
 import { useTransferDetail, useActionTransferPrepare, useActionTransferRequestSend } from "../use.transfer";
 import { transferConditionLabels } from "../transfer.labels";
+import { usePageTitle } from "@/components/providers/page-title";
 
 const TransferPrepareBaseSchema = RequestStockTransferPrepareSchema.omit({ idempotency_key: true }).extend({
   expected_version: z.number().int().positive(),
@@ -33,6 +34,7 @@ export function TransferPrepare({ slug }: Props) {
   const navigate = useNavigate();
   const detail = useTransferDetail(slug);
   const transfer = detail.data;
+  usePageTitle(transfer ? `Siapkan Barang: ${transfer.document_number}` : "Siapkan Barang");
   const prepare = useActionTransferPrepare(slug);
   const requestSend = useActionTransferRequestSend(slug, true);
   const schema = useMemo(() => TransferPrepareBaseSchema.superRefine((values, ctx) => {
@@ -63,7 +65,7 @@ export function TransferPrepare({ slug }: Props) {
   };
 
   if (detail.isPending) return <div aria-label="Memuat persiapan" className="space-y-3"><Skeleton className="h-10 w-1/2" /><Skeleton className="h-64 w-full" /></div>;
-  if (detail.isError || !transfer) return <div role="alert" className="space-y-2"><p>Gagal memuat persiapan.</p><Button variant="outline" onClick={() => void detail.refetch()}>Coba lagi</Button></div>;
+  if (detail.isError || !transfer) return <Alert variant="destructive" className="flex flex-col items-start gap-3"><AlertDescription>Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.</AlertDescription><Button type="button" variant="outline" onClick={() => void detail.refetch()}>Coba Lagi</Button></Alert>;
   const latestDecision = [...(transfer.timeline ?? [])].reverse().find((event) => event.action === "REJECT_SEND" || event.action === "APPROVE_SEND");
   const rejected = transfer.status === "PREPARED" && latestDecision?.action === "REJECT_SEND" ? latestDecision : undefined;
   return <Card><CardHeader><h1 className="text-xl font-bold">Siapkan Barang: {transfer.document_number}</h1><p>{transfer.source_warehouse.name} → {transfer.destination_warehouse.name}</p></CardHeader><CardContent>

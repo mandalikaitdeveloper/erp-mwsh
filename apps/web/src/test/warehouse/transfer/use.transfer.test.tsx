@@ -21,7 +21,7 @@ vi.mock("@tanstack/react-router", () => ({ useNavigate: useNavigateMock, useSear
 
 import * as transferService from "@/features/warehouse/transfer/transfer.service";
 import * as transferHooks from "@/features/warehouse/transfer/use.transfer";
-import { useActionTransferApproveLoss, useActionTransferCancelResolution, useActionTransferRequestSend, useActionTransferRejectSend, useActionTransferSend, useActionTransferSubmit, useActionTransferSubmitCreated, useTransferTableState } from "@/features/warehouse/transfer/use.transfer";
+import { useActionTransferApproveLoss, useActionTransferApproveReceipt, useActionTransferCancelResolution, useActionTransferRequestSend, useActionTransferRejectSend, useActionTransferSend, useActionTransferSubmit, useActionTransferSubmitCreated, useTransferTableState } from "@/features/warehouse/transfer/use.transfer";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
 import { transferQueries, warehouseTransferKeys } from "@/features/warehouse/transfer/transfer.queries";
@@ -62,9 +62,11 @@ describe("transfer query factories and read hooks", () => {
     const activeDetail = renderHook(() => transferHooks.useTransferDetail("trf-a"), { wrapper });
     await waitFor(() => expect(activeDetail.result.current.data).toMatchObject({ slug: "trf-a" }));
     expect(transferService.detail).toHaveBeenCalledWith("trf-a");
-    const warehouses = renderHook(() => transferHooks.useTransferWarehouses(), { wrapper });
+    const warehouses = renderHook(() => transferHooks.useTransferWarehouses({ purpose: "source" }), { wrapper });
     await act(async () => { await warehouses.result.current.refetch(); });
-    expect(transferService.warehouseOptions).toHaveBeenCalled();
+    expect(transferService.warehouseOptions).toHaveBeenCalledWith({ purpose: "source" });
+    expect(transferQueries.warehouses({ purpose: "destination", source_warehouse: "wh-a" }).queryKey)
+      .toContainEqual({ purpose: "destination", source_warehouse: "wh-a" });
     const itemOptions = renderHook(() => transferHooks.useTransferItemOptions({ source_warehouse: "wh-a", entity_type: "RM" }), { wrapper });
     await act(async () => { await itemOptions.result.current.refetch(); });
     expect(transferService.itemOptions).toHaveBeenCalledWith({ source_warehouse: "wh-a", entity_type: "RM" });
@@ -243,6 +245,24 @@ describe("useActionTransferSubmitCreated", () => {
 });
 
 describe("transfer mutation hook wiring", () => {
+  it("invalidates transfer detail after a scope-forbidden action", async () => {
+    serviceMock.send.mockRejectedValueOnce(new ApiClientError(403, "Di luar cakupan gudang", { code: "STOCK_TRANSFER_SCOPE_FORBIDDEN", message: "Di luar cakupan gudang" }));
+    const { queryClient, wrapper } = makeWrapper();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const hook = renderHook(() => useActionTransferSend("trf-a"), { wrapper });
+    await act(async () => { await expect(hook.result.current.mutateAsync({ expected_version: 4 })).rejects.toThrow("Di luar cakupan gudang"); });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: warehouseTransferKeys.detail("trf-a"), type: "all" });
+  });
+
+  it("invalidates transfer detail by slug after a compound-scope action is forbidden", async () => {
+    serviceMock.approveReceipt.mockRejectedValueOnce(new ApiClientError(403, "Di luar cakupan gudang", { code: "STOCK_TRANSFER_SCOPE_FORBIDDEN", message: "Di luar cakupan gudang" }));
+    const { queryClient, wrapper } = makeWrapper();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const hook = renderHook(() => useActionTransferApproveReceipt("trf-a", "receipt-1"), { wrapper });
+    await act(async () => { await expect(hook.result.current.mutateAsync({ expected_version: 4 })).rejects.toThrow("Di luar cakupan gudang"); });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: warehouseTransferKeys.detail("trf-a"), type: "all" });
+  });
+
   it("surfaces send confirmation failures in global error state", async () => {
     serviceMock.send.mockRejectedValueOnce(new ApiClientError(409, "Transfer action rejected"));
     const { store, wrapper } = makeWrapper();

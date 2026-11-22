@@ -16,6 +16,7 @@ export function PermissionScopePanel({
     onScopeLevel,
     delegable,
     meta = STATIC_PERMISSION_META,
+    blockNewSelection = false,
 }: {
     scopes: readonly PermissionScope[];
     selected: ReadonlySet<string>;
@@ -27,6 +28,8 @@ export function PermissionScopePanel({
     delegable: (key: string) => boolean;
     /** Level and retired state of each key, from the API items. */
     meta?: PermissionMeta;
+    /** Transfer BR32: without Warehouse access, allow clearing held keys but block new grants. */
+    blockNewSelection?: boolean;
 }) {
     return (
         <div className="flex min-w-0 flex-col gap-4">
@@ -47,9 +50,9 @@ export function PermissionScopePanel({
                                 <p className="text-[10px] text-muted-foreground">{scope.breadcrumb.join(" / ")}</p>
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
-                                <PermissionLevelControl scopeLabel={scope.label} level={scopeLevelOf(selected, keys, meta)} disabled={keys.length === 0} onChange={(level) => onScopeLevel(keys, level)} />
+                                <PermissionLevelControl scopeLabel={scope.label} level={scopeLevelOf(selected, keys, meta)} disabled={keys.length === 0} disabledExceptNone={blockNewSelection} onChange={(level) => onScopeLevel(keys, level)} />
                                 <span className="text-[10px] tabular-nums text-muted-foreground">{keys.filter((key) => selected.has(key)).length} / {keys.length} dipilih</span>
-                                <Button type="button" variant="outline" size="sm" className="h-8 bg-card text-xs" aria-pressed={allOn} disabled={keys.length === 0} onClick={() => onToggleScope(keys)}>
+                                <Button type="button" variant="outline" size="sm" className="h-8 bg-card text-xs" aria-pressed={allOn} disabled={keys.length === 0 || (blockNewSelection && !allOn)} onClick={() => onToggleScope(keys)}>
                                     {allOn ? "Batalkan pilihan" : someOn ? "Pilih sisanya" : "Pilih semua"}
                                 </Button>
                             </div>
@@ -60,7 +63,7 @@ export function PermissionScopePanel({
                                 const id = `permission-scope-${item.key.replaceAll(":", "-")}`;
                                 const retired = meta.retired(item.key);
                                 // A retired key can be unticked, never ticked (BR29).
-                                const locked = retired && !selected.has(item.key);
+                                const locked = (retired || blockNewSelection) && !selected.has(item.key);
                                 // App scope: a sub-heading where the manifest group changes. The access key has no group.
                                 const groupStart = scope.app !== undefined && item.group !== undefined && item.group !== scope.items[index - 1]?.group;
                                 return (

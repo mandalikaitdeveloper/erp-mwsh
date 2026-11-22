@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { QueryStockTransferDTO, QueryStockTransferItemOptionDTO, QueryStockTransferPrintDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
+import type { QueryStockTransferDTO, QueryStockTransferItemOptionDTO, QueryStockTransferPrintDTO, QueryStockTransferWarehouseOptionDTO } from "@erp/shared/warehouse/transfer/transfer.schema";
 import * as transferService from "./transfer.service";
 
 export const warehouseTransferKeys = {
@@ -9,7 +9,7 @@ export const warehouseTransferKeys = {
   details: () => [...warehouseTransferKeys.all, "detail"] as const,
   detail: (slug: string) => [...warehouseTransferKeys.details(), slug] as const,
   print: (slug: string, query: QueryStockTransferPrintDTO) => [...warehouseTransferKeys.detail(slug), "print", query] as const,
-  warehouses: () => [...warehouseTransferKeys.all, "warehouse-options"] as const,
+  warehouses: (query: QueryStockTransferWarehouseOptionDTO) => [...warehouseTransferKeys.all, "warehouse-options", query] as const,
   itemOptions: (query: QueryStockTransferItemOptionDTO) => [...warehouseTransferKeys.all, "item-options", query] as const,
 };
 
@@ -24,7 +24,9 @@ export const transferQueries = {
     queryKey: warehouseTransferKeys.print(slug, query),
     queryFn: () => transferService.printData(slug, query),
   }),
-  warehouses: () => queryOptions({ queryKey: warehouseTransferKeys.warehouses(), queryFn: transferService.warehouseOptions }),
+  warehouses: (query: QueryStockTransferWarehouseOptionDTO) => queryOptions({
+    queryKey: warehouseTransferKeys.warehouses(query), queryFn: () => transferService.warehouseOptions(query),
+  }),
   itemOptions: (query: QueryStockTransferItemOptionDTO) => queryOptions({
     queryKey: warehouseTransferKeys.itemOptions(query), queryFn: () => transferService.itemOptions(query),
   }),

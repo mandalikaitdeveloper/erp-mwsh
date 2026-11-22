@@ -11,16 +11,18 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 const tableStateMock = vi.fn();
 const listMock = vi.fn();
 const warehousesMock = vi.fn();
+const warehouseQueries: unknown[] = [];
 
 vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
   useTransferTableState: () => tableStateMock(),
   useTransferList: (...args: unknown[]) => listMock(...args),
-  useTransferWarehouses: () => warehousesMock(),
+  useTransferWarehouses: (query: unknown) => { warehouseQueries.push(query); return warehousesMock(); },
 }));
 vi.mock("@tanstack/react-router", async () => {
   const actual = await vi.importActual<typeof import("@tanstack/react-router")>("@tanstack/react-router");
   return { ...actual, Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a> };
 });
+vi.mock("@/components/providers/page-title", () => ({ usePageTitle: (title: string) => { document.title = title; } }));
 
 import { TransferList } from "@/features/warehouse/transfer/components/transfer-list";
 
@@ -45,6 +47,7 @@ const state = {
 };
 
 beforeEach(() => {
+  warehouseQueries.length = 0;
   tableStateMock.mockReturnValue(state);
   listMock.mockReturnValue({ data: emptyData, isLoading: false, isFetching: false, isError: false });
   warehousesMock.mockReturnValue({ data: [] });
@@ -57,6 +60,23 @@ describe("TransferList", () => {
     renderList([PERMISSIONS.warehouse.transferRead]);
     expect(screen.getByRole("tab", { name: "Semua (8)" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Draf (3)" })).toBeTruthy();
+    expect(warehouseQueries).toContainEqual({ purpose: "filter" });
+  });
+
+  it("shows access-scoped empty copy when actor has no Warehouse read scope", () => {
+    renderList([PERMISSIONS.warehouse.transferRead]);
+    expect(screen.getByText("Belum ada transfer stok di gudang yang dapat Anda akses.")).toBeDefined();
+  });
+
+  it("sets list title and shows standard retry error without raw fetch text", () => {
+    listMock.mockReturnValue({ data: undefined, isLoading: false, isFetching: false, isError: true, refetch: vi.fn() });
+    renderList([PERMISSIONS.warehouse.transferRead]);
+    expect(document.title).toBe("Transfer Stok");
+    expect(screen.getByRole("alert").textContent).toContain("Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.");
+    expect(screen.getByRole("alert").getAttribute("data-slot")).toBe("alert");
+    expect(screen.getByRole("alert").className).toContain("flex flex-col items-start gap-3");
+    expect(screen.getByRole("button", { name: "Coba Lagi" })).toBeDefined();
+    expect(screen.queryByText("Failed to fetch")).toBeNull();
   });
 
   it("marks active status tab with primary underline and text", () => {
@@ -81,7 +101,7 @@ describe("TransferList", () => {
       ...(caseName === "filters" ? { queryParams: { ...state.queryParams, entity_type: "RM" } } : {}),
       ...(caseName === "status" ? { statusGroup: "draft" } : {}),
     });
-    renderList([PERMISSIONS.warehouse.transferRead]);
+    renderList(caseName === "first use" ? [PERMISSIONS.warehouse.transferRead, PERMISSIONS.warehouse.read] : [PERMISSIONS.warehouse.transferRead]);
     expect(screen.getByText(message)).toBeTruthy();
   });
 

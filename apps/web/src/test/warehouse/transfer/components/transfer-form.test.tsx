@@ -12,15 +12,16 @@ import { formatWib } from "@/lib/utils";
 const requestSend = vi.fn();
 const prepare = vi.fn();
 const navigate = vi.fn();
-const state = vi.hoisted(() => ({ preparePending: false, requestPending: false, rejected: false, approvedAfterReject: false, status: "PACKING_LIST" }));
+const state = vi.hoisted(() => ({ preparePending: false, requestPending: false, rejected: false, approvedAfterReject: false, detailError: false, status: "PACKING_LIST" }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
+vi.mock("@/components/providers/page-title", () => ({ usePageTitle: (title: string) => { document.title = title; } }));
 vi.mock("@/features/warehouse/transfer/use.transfer", () => ({
-  useTransferDetail: () => ({ data: { slug: "trf-a", document_number: "TRF-001", version: 4, entity_type: "FG", status: state.status, source_warehouse: { name: "Gudang A" }, destination_warehouse: { name: "Gudang B" }, items: [{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang A" }, stock_condition: "GOOD", requested_qty: 5, prepared_qty: 3 }], timeline: state.rejected ? [{ action: "REJECT_SEND", reason: "Jumlah perlu diperbaiki", actor: { name: "Supervisor" }, created_at: "2026-01-01T00:00:00Z" }, ...(state.approvedAfterReject ? [{ action: "APPROVE_SEND", reason: null, actor: { name: "Manager" }, created_at: "2026-01-02T00:00:00Z" }] : [])] : [] } }),
+  useTransferDetail: () => state.detailError ? ({ isPending: false, isError: true, refetch: vi.fn() }) : ({ data: { slug: "trf-a", document_number: "TRF-001", version: 4, entity_type: "FG", status: state.status, source_warehouse: { name: "Gudang A" }, destination_warehouse: { name: "Gudang B" }, items: [{ id: "00000000-0000-4000-8000-000000000001", item: { name: "Barang A" }, stock_condition: "GOOD", requested_qty: 5, prepared_qty: 3 }], timeline: state.rejected ? [{ action: "REJECT_SEND", reason: "Jumlah perlu diperbaiki", actor: { name: "Supervisor" }, created_at: "2026-01-01T00:00:00Z" }, ...(state.approvedAfterReject ? [{ action: "APPROVE_SEND", reason: null, actor: { name: "Manager" }, created_at: "2026-01-02T00:00:00Z" }] : [])] : [] }, isPending: false, isError: false }),
   useActionTransferPrepare: () => ({ mutateAsync: prepare, isPending: state.preparePending }),
   useActionTransferRequestSend: () => ({ mutateAsync: requestSend, isPending: state.requestPending }),
 }));
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); state.preparePending = false; state.requestPending = false; state.rejected = false; state.approvedAfterReject = false; state.status = "PACKING_LIST"; });
+afterEach(() => { cleanup(); vi.clearAllMocks(); state.preparePending = false; state.requestPending = false; state.rejected = false; state.approvedAfterReject = false; state.detailError = false; state.status = "PACKING_LIST"; });
 
 function renderPrepare(allowed: boolean) {
   const store = createStore();
@@ -29,6 +30,15 @@ function renderPrepare(allowed: boolean) {
 }
 
 describe("TransferPrepare", () => {
+  it("sets prepare title and shows standard retry error on load failure", () => {
+    state.detailError = true;
+    renderPrepare(true);
+    expect(document.title).toBe("Siapkan Barang");
+    expect(screen.getByRole("alert").textContent).toContain("Data transfer stok gagal dimuat. Periksa koneksi, lalu coba lagi.");
+    expect(screen.getByRole("alert").getAttribute("data-slot")).toBe("alert");
+    expect(screen.getByRole("button", { name: "Coba Lagi" })).toBeDefined();
+    expect(screen.queryByText("Failed to fetch")).toBeNull();
+  });
   it("Simpan dan Ajukan sends prepared quantities in one request-send action", async () => {
     requestSend.mockResolvedValue({ slug: "trf-a" });
     renderPrepare(true);
@@ -41,6 +51,7 @@ describe("TransferPrepare", () => {
 
   it("hides preparation actions without prepare permission", () => {
     renderPrepare(false);
+    expect(document.title).toBe("Siapkan Barang: TRF-001");
     expect(screen.queryByRole("button", { name: "Simpan Persiapan" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Simpan dan Ajukan" })).toBeNull();
   });

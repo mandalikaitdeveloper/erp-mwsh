@@ -5,6 +5,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider as JotaiProvider } from "jotai";
 import type { ResponseRoleDTO } from "@erp/shared/rbac/role/role.schema";
+import { WAREHOUSE_ACCESS_REQUIRED_KEYS } from "@erp/shared/rbac/warehouse-access";
 import { PermissionsDialog } from "@/features/rbac/role/components/permissions-dialog";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissionEditor } from "@/features/rbac/role/use.permission-editor";
@@ -75,6 +76,7 @@ const editorState = {
     pendingClear: null as { key: string; dependents: string[] } | null,
     confirmClear: vi.fn(),
     cancelClear: vi.fn(),
+    warehouseChoice: { scope: "none", level: "view", slugs: [] } as { scope: string; level: string; slugs: string[] },
 };
 
 function renderDialog() {
@@ -103,6 +105,7 @@ describe("PermissionsDialog", () => {
         vi.clearAllMocks();
         editorState.autoAdded = [];
         editorState.pendingClear = null;
+        editorState.warehouseChoice = { scope: "none", level: "view", slugs: [] };
         catalog = baseCatalog;
         services.updatePermissions.mockReset();
         viewer.permissions = [MANAGE, READ_ORDER];
@@ -148,7 +151,7 @@ describe("PermissionsDialog", () => {
                 copiedFrom: null,
                 isCopying: false,
                 setScopeLevel: vi.fn(),
-                warehouseChoice: { scope: "none", level: "view", slugs: [] },
+                warehouseChoice: editorState.warehouseChoice,
                 setWarehouseAccess: vi.fn(),
                 warehouseAdjusted: [],
                 warehouseIncomplete: false,
@@ -167,6 +170,32 @@ describe("PermissionsDialog", () => {
         const divisionCheckbox = await screen.findByRole("checkbox", { name: /Kelola divisi/i });
         expect(screen.getByRole("button", { name: "Batalkan pilihan" })).toBeDefined();
         expect(divisionCheckbox.hasAttribute("disabled")).toBe(false);
+    });
+
+    test("blocks new transfer permissions when Gudang tertentu has no Warehouse selected", async () => {
+        catalog = [...baseCatalog, ...WAREHOUSE_ACCESS_REQUIRED_KEYS.map((key) => ({ key, description: key, module: "warehouse" }))];
+        editorState.warehouseChoice = { scope: "specific", level: "view", slugs: [] };
+        viewer.permissions = [MANAGE, DIVISION_MANAGE, ...WAREHOUSE_ACCESS_REQUIRED_KEYS];
+        renderDialog();
+
+        const checkbox = await screen.findByRole("checkbox", { name: /warehouse:transfer:read/ });
+        expect(checkbox.hasAttribute("disabled")).toBe(true);
+        const transferScope = screen.getByRole("region", { name: "Gudang — Transfer Stok" });
+        expect(within(transferScope).getByRole("button", { name: "Pilih semua" }).hasAttribute("disabled")).toBe(true);
+        expect(within(transferScope).getByRole("radio", { name: "Lihat" }).hasAttribute("disabled")).toBe(true);
+    });
+
+    test("Buka Akses Gudang switches from transfer actions to the Gudang panel", async () => {
+        catalog = [
+            ...baseCatalog,
+            { key: "warehouse:read", description: "Lihat data gudang", module: "warehouse" },
+            { key: "warehouse:transfer:read", description: "Lihat transfer", module: "warehouse" },
+        ];
+        renderDialog();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Buka Akses Gudang" }));
+
+        expect(await screen.findByRole("region", { name: "Gudang" })).toBeDefined();
     });
 
     test("requires explicit confirmation only when removing own role-manage permission", async () => {
