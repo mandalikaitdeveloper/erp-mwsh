@@ -71,4 +71,4 @@ Compatibility (H06):
 
 ## F1 (implemented: [plan 2026-11-22-po-approval-general](../../../plans/2026-11-22-po-approval-general.md))
 
-- `POST /api/app/purchase/po/:slug/approve` and request correction: the decision check becomes "holds the approve key of the category and is neither the creator nor the submitter" (README BR11); `canDecide` rank and division checks are removed from these callers.
+- `POST /api/app/purchase/po/:slug/approve` and request correction: the decision check becomes "holds the approve key of the category and is neither the creator nor the submitter" (README BR11); `canDecide` rank and division checks are removed from these callers. Request correction now requires `idempotency_key` (uuid): a replay of the same key and payload returns the first result with `replayed: true`, another payload with the same key answers 409 `IDEMPOTENCY_CONFLICT` (S11, plan amendment T17).
