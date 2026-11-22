@@ -156,12 +156,6 @@ describe("slug error mapping (AC35)", () => {
         expect(screen.getByText("Tambah biaya atau aktifkan Tanpa biaya tambahan")).toBeDefined();
     });
 
-    test("destination_warehouse marks the warehouse field (s1-F4)", async () => {
-        const noWarehouse = { ...withAllocation(), destination_warehouse: null, completeness_missing: ["destination_warehouse"] };
-        render(<PurchaseOrderEditor initial={noWarehouse} />, { wrapper });
-        expect(await screen.findByText("Gudang tujuan wajib dipilih")).toBeDefined();
-    });
-
     // s1-F3, s3-F4: submit fails with 422 PO_INCOMPLETE, the editor opens with the server keys, the user fixes.
     test("a server missing key shows the reason field even when the local hint says the reason is not needed", async () => {
         // Qty equals the open WO quantity, so the local hint hides the reason field.

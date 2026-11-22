@@ -2,6 +2,7 @@ import { compactVerify, createLocalJWKSet } from "jose";
 import prisma from "../../../config/prisma.js";
 import { env } from "../../../config/env.js";
 import { lockAccountSessions } from "../../../lib/account-session-lock.js";
+import { revokeFamilyAccess } from "../../../lib/auth-revocation.js";
 import { logger } from "../../../lib/logger.js";
 import { oidcSigning } from "../../../lib/oidc-signing.js";
 import { countWithinWindow } from "../../../lib/rate-counter.js";
@@ -96,6 +97,7 @@ async function endErpSession(sid: string, subject: string): Promise<Ended | null
         return { fid: session.erp_family_id, revoked: revoked.count, email: account?.email ?? null };
     });
     if (!ended) return null;
+    await revokeFamilyAccess(ended.fid);
     // A repeat is safe: the job id is the family, and the end update is a no-op for ended rows.
     await enqueueEndSsoSessions({ kind: "family", fid: ended.fid });
     return ended;

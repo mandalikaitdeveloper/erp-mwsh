@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { createDraft, detail, replaceDraft } from "../../../modules/application/purchase/po/po.service.js";
-import { submitCompleteDraft as submitPurchaseOrder } from "./po-gate.fixture.js";
+import { approvePurchaseOrderData as approvePurchaseOrder, submitCompleteDraft as submitPurchaseOrder } from "./po-gate.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
 import { givePairUnit } from "../../fixtures/pair-unit.js";
 
-// S05 Langkah 4: a PO destination must be a STANDARD RAW_MATERIAL warehouse; QC_INCOMING is not a destination.
+// Purchase receipt flow BR7 (AC11): a PO has no destination warehouse. QC picks it at the handover; a sent slug is ignored (plan N5).
 const PREFIX = `PDW${Date.now().toString(36).slice(-6)}-`;
 const ACTOR_EMAIL = "po-destination@example.test";
 const systemActor: RequestUser = { id: "system", role: "staff", perms: [], email: ACTOR_EMAIL, is_system: true };
@@ -47,67 +47,58 @@ beforeEach(async () => {
 
 afterEach(cleanup);
 
-const draftBody = (destination: string) => ({
+const itemsOf = (rmSlugs: string[]) =>
+    rmSlugs.map((rm_slug) => ({ rm_slug, ordered_qty: 1, manual_qty: 1, manual_reason: "Destination fixture", unit_price: 1000, allocations: [] }));
+const draftBody = (destination?: string, rmSlugs: string[] = [fixture.rm]) => ({
     supplier_slug: fixture.supplier,
-    destination_warehouse_slug: destination,
+    ...(destination === undefined ? {} : { destination_warehouse_slug: destination }),
     po_date: new Date(),
-    items: [{ rm_slug: fixture.rm, ordered_qty: 1, manual_qty: 1, manual_reason: "Destination fixture", unit_price: 1000, allocations: [] }],
+    items: itemsOf(rmSlugs),
 });
+const storedDestination = async (slug: string) => (await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug }, select: { destination_warehouse_id: true } })).destination_warehouse_id;
 
-describe("PO destination warehouse role", () => {
-    test("a STANDARD RAW_MATERIAL warehouse is a valid destination", async () => {
-        const draft = await createDraft(draftBody(fixture.standard), systemActor, undefined, ACTOR_EMAIL);
-        expect(draft.destination_warehouse?.slug).toBe(fixture.standard);
-    });
-
-    test("create rejects a QC_INCOMING destination", async () => {
-        await expect(createDraft(draftBody(fixture.qc), systemActor, undefined, ACTOR_EMAIL)).rejects.toMatchObject({ statusCode: 422 });
-        expect(await prisma.purchaseOrder.count({ where: { supplier: { code: PREFIX } } })).toBe(0);
-    });
-
-    test("replace rejects a QC_INCOMING destination", async () => {
-        const draft = await createDraft(draftBody(fixture.standard), systemActor, undefined, ACTOR_EMAIL);
+describe("PO without destination warehouse (BR7, AC11)", () => {
+    test("AC11: a draft saves, submits, and is approved without any destination", async () => {
+        const draft = await createDraft(draftBody(), systemActor, undefined, ACTOR_EMAIL);
+        expect(draft.destination_warehouse).toBeNull();
         const po = await detail(draft.slug, systemActor);
-        await expect(replaceDraft(draft.slug, { ...draftBody(fixture.qc), expected_version: po.version }, systemActor, undefined, ACTOR_EMAIL))
-            .rejects.toMatchObject({ statusCode: 422 });
-        expect((await detail(draft.slug, systemActor)).destination_warehouse?.slug).toBe(fixture.standard);
-    });
-});
-
-describe("PO destination FG warehouse for Kertas Tester (README BR1, BR2)", () => {
-    const ktBody = (destination: string, rmSlugs: string[] = [fixture.kt]) => ({
-        ...draftBody(destination),
-        items: rmSlugs.map((rm_slug) => ({ rm_slug, ordered_qty: 1, manual_qty: 1, manual_reason: "Destination fixture", unit_price: 1000, allocations: [] })),
+        const submitted = await submitPurchaseOrder(draft.slug, { expected_version: po.version }, systemActor, ACTOR_EMAIL);
+        const approved = await approvePurchaseOrder(draft.slug, { expected_version: submitted.version, expected_exchange_rate_history_id: null }, systemActor, "approver@example.test");
+        expect(approved.status).toBe("ORDERED");
+        expect(approved.destination_warehouse).toBeNull();
     });
 
-    test("AC1: a PO of paired RM only may go to an FG warehouse, saves, submits, and shows the pair", async () => {
-        const draft = await createDraft(ktBody(fixture.fg), systemActor, undefined, ACTOR_EMAIL);
-        expect(draft.destination_warehouse?.slug).toBe(fixture.fg);
-        expect(draft.items?.[0]?.rm.paired_fg).toMatchObject({ code: fixture.ktFg });
+    test.each([
+        ["a STANDARD RM warehouse", () => fixture.standard],
+        ["a QC_INCOMING warehouse", () => fixture.qc],
+        ["an unknown slug", () => `${PREFIX}missing`.toLowerCase()],
+    ])("AC11: create ignores a sent destination_warehouse_slug (%s)", async (_label, slug) => {
+        const draft = await createDraft(draftBody(slug()), systemActor, undefined, ACTOR_EMAIL);
+        expect(draft.destination_warehouse).toBeNull();
+        expect(await storedDestination(draft.slug)).toBeNull();
+    });
+
+    test("AC11: replace ignores a sent destination_warehouse_slug and keeps the stored value", async () => {
+        const draft = await createDraft(draftBody(), systemActor, undefined, ACTOR_EMAIL);
+        const po = await detail(draft.slug, systemActor);
+        const replaced = await replaceDraft(draft.slug, { ...draftBody(fixture.qc), expected_version: po.version }, systemActor, undefined, ACTOR_EMAIL);
+        expect(replaced.destination_warehouse).toBeNull();
+        expect(await storedDestination(draft.slug)).toBeNull();
+    });
+
+    test("an old PO keeps its stored destination readable after a replace that sends another slug", async () => {
+        const draft = await createDraft(draftBody(), systemActor, undefined, ACTOR_EMAIL);
+        const standard = await prisma.warehouse.findUniqueOrThrow({ where: { slug: fixture.standard }, select: { id: true } });
+        await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: standard.id } });
+        const po = await detail(draft.slug, systemActor);
+        const replaced = await replaceDraft(draft.slug, { ...draftBody(fixture.both), expected_version: po.version }, systemActor, undefined, ACTOR_EMAIL);
+        expect(replaced.destination_warehouse?.slug).toBe(fixture.standard);
+    });
+
+    test("BR8 moved to the handover: a PO with a non-paired item still saves and submits without a destination", async () => {
+        const draft = await createDraft(draftBody(fixture.fg, [fixture.kt, fixture.rm]), systemActor, undefined, ACTOR_EMAIL);
         const po = await detail(draft.slug, systemActor);
         await expect(submitPurchaseOrder(draft.slug, { expected_version: po.version }, systemActor, ACTOR_EMAIL)).resolves.toBeDefined();
-    });
-
-    test("AB1: an FG warehouse with a non-paired item answers 422 PO_FG_DESTINATION_ITEM on create and replace", async () => {
-        await expect(createDraft(ktBody(fixture.fg, [fixture.kt, fixture.rm]), systemActor, undefined, ACTOR_EMAIL))
-            .rejects.toMatchObject({ statusCode: 422, code: "PO_FG_DESTINATION_ITEM" });
-        const draft = await createDraft(ktBody(fixture.fg), systemActor, undefined, ACTOR_EMAIL);
-        const po = await detail(draft.slug, systemActor);
-        await expect(replaceDraft(draft.slug, { ...ktBody(fixture.fg, [fixture.kt, fixture.rm]), expected_version: po.version }, systemActor, undefined, ACTOR_EMAIL))
-            .rejects.toMatchObject({ statusCode: 422, code: "PO_FG_DESTINATION_ITEM" });
-    });
-
-    test("BR2: submit rechecks the pair when it was removed after the draft", async () => {
-        const draft = await createDraft(ktBody(fixture.fg), systemActor, undefined, ACTOR_EMAIL);
-        await prisma.rawMaterial.update({ where: { slug: fixture.kt }, data: { paired_fg_id: null } });
-        const po = await detail(draft.slug, systemActor);
-        await expect(submitPurchaseOrder(draft.slug, { expected_version: po.version }, systemActor, ACTOR_EMAIL))
-            .rejects.toMatchObject({ statusCode: 422, code: "PO_FG_DESTINATION_ITEM" });
-    });
-
-    test("a warehouse that is RM and FG stays an RM destination and accepts any item", async () => {
-        const draft = await createDraft(ktBody(fixture.both, [fixture.kt, fixture.rm]), systemActor, undefined, ACTOR_EMAIL);
-        expect(draft.destination_warehouse?.slug).toBe(fixture.both);
+        expect(draft.items?.find((item) => item.rm.slug === fixture.kt)?.rm.paired_fg).toMatchObject({ code: fixture.ktFg });
     });
 });
-

@@ -33,7 +33,7 @@ describe("QC Incoming create (QC-01)", () => {
         expect(incoming.incoming_number).toMatch(/^QCI-\d{6}-\d{5}$/);
         expect(incoming.qc_warehouse.slug).toBe(ctx.qcWarehouse.slug);
         // The PO destination stays the RM warehouse.
-        expect(incoming.destination_warehouse.slug).toBe(ctx.destination.slug);
+        expect(incoming.destination_warehouse?.slug).toBe(ctx.destination.slug);
         expect(incoming.receipt).toBeNull();
         expect(incoming.items?.[0]).toMatchObject({ sj_qty: 60, allocated_qty: 60, received_qty: 0, lots: [] });
         expect(incoming.summary).toMatchObject({ sj_qty: 60, received_qty: 0, hold_qty: 0, supplier_open_qty: 100, lot_count: 0 });

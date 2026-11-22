@@ -65,6 +65,13 @@ export interface AuthBridge {
   onActAsEnded?: (token: string | null) => void
   /** A 403 `ACT_AS_BLOCKED` (BR7, BR8): show the notice. The session stays. */
   onActAsBlocked?: () => void
+  /**
+   * Captures the session that sends a request and returns a check that tells whether it still is the live session
+   * (a sign-out, a new login, or an act-as start or end moves it). Every bearer request is checked with it after each
+   * await, so an answer for a session that is gone is dropped as a 401 instead of being delivered, retried as another
+   * account, or used to end the live session.
+   */
+  captureSession?: () => () => boolean
 }
 
 /** Shown for a 403 `ACT_AS_BLOCKED`; it replaces the backend message so every error toast reads the same. */
@@ -122,6 +129,25 @@ export interface RequestOptions extends Omit<RequestInit, 'body'> {
   formData?: FormData
   /** Query params; nilai null/undefined diabaikan. */
   searchParams?: Record<string, string | number | boolean | null | undefined>
+  /**
+   * Opt-in identity guard. Return false once the identity that asked for this request is gone (the account changed or
+   * an act-as session started or ended). A request that gets a 401 then neither refreshes, nor replays with the new
+   * token, nor touches the session: it fails with a 401 `ApiClientError`. Callers that omit it keep the standard flow.
+   */
+  isCurrent?: () => boolean
+}
+
+export const STALE_IDENTITY_MESSAGE = 'Identitas sesi berubah. Muat ulang halaman.'
+
+/**
+ * Thrown by the auth bridge when the session of a request ended while its refresh waited or ran. The request fails with a
+ * 401 and does not replay or end the session: it belongs to a session that is gone, and the current one is untouched.
+ */
+export class StaleSessionError extends Error {
+  constructor() {
+    super(STALE_IDENTITY_MESSAGE)
+    this.name = 'StaleSessionError'
+  }
 }
 
 function buildUrl(path: string, searchParams?: RequestOptions['searchParams']): string {
@@ -142,7 +168,7 @@ function doFetch(
   token: string | null,
   cookie: string | null,
 ): Promise<Response> {
-  const { json, formData, searchParams: _ignored, headers, ...init } = options
+  const { json, formData, searchParams: _ignored, isCurrent: _guard, headers, ...init } = options
 
   // The caller's headers may be a plain object, a Headers, or an array of pairs; keys are case-insensitive.
   const explicitAuthorization = new Headers(headers).get('authorization')
@@ -188,7 +214,10 @@ function hasAuthorizationHeader(headers: RequestInit['headers']): boolean {
   return new Headers(headers).has('authorization')
 }
 
-async function requestWithAuth(path: string, options: RequestOptions): Promise<Response> {
+/** The answer and the check that its session is still the live one. The body read must be checked again before use. */
+type AuthedResponse = { res: Response; assertCurrent: () => void }
+
+async function requestWithAuth(path: string, options: RequestOptions): Promise<AuthedResponse> {
   const url = buildUrl(path, options.searchParams)
   const cookie = forwardedCookieHeader()
 
@@ -197,16 +226,29 @@ async function requestWithAuth(path: string, options: RequestOptions): Promise<R
   // Decide before sending: the token of this request is the one in use now, even if the session ends mid-flight.
   const usedActAsToken = !explicitAuth && (authBridge?.isActAs?.() ?? false)
   const sentToken = authBridge?.getToken() ?? null
+  // The session that sends this request (a request with an explicit Authorization header carries its own token).
+  const sessionCurrent = explicitAuth ? () => true : (authBridge?.captureSession?.() ?? (() => true))
+  // An answer for an identity that is already gone, a success as well as a failure, must not be delivered, retried as
+  // another account, or used to refresh or end the current session.
+  // A request that itself ends its session (a 401 on an act-as token, or a failed refresh) moves the session on purpose: its
+  // own answer is still delivered, so the checks stop once it has done that.
+  let endedSession = false
+  const assertCurrent = () => {
+    if (endedSession) return
+    if ((options.isCurrent && !options.isCurrent()) || !sessionCurrent()) throw new ApiClientError(401, STALE_IDENTITY_MESSAGE)
+  }
   let res = await doFetch(url, options, sentToken, cookie)
+  assertCurrent()
 
   // Act-as token: tidak ada refresh, tidak ada retry. 401 mengakhiri sesi act-as; error asli dilempar caller.
   if (res.status === 401 && usedActAsToken) {
     // The token identity lets the bridge ignore a late 401 of a session that already ended.
     authBridge?.onActAsEnded?.(sentToken)
-    return res
+    endedSession = true
+    return { res, assertCurrent }
   }
 
-  if (res.status === 401 && explicitAuth) return res
+  if (res.status === 401 && explicitAuth) return { res, assertCurrent }
 
   // 401 → refresh sekali → retry sekali. Gagal total → onAuthFail.
   if (res.status === 401 && authBridge) {
@@ -218,23 +260,32 @@ async function requestWithAuth(path: string, options: RequestOptions): Promise<R
       // Refresh endpoint di-rate-limit (429) ≠ sesi invalid — jangan logout,
       // biarkan caller lihat 429 asli supaya bisa retry/backoff.
       if (err instanceof ApiClientError && err.status === 429) throw err
+      // The request's session ended meanwhile: fail it without touching the current session (no replay, no onAuthFail).
+      if (err instanceof StaleSessionError) throw new ApiClientError(401, STALE_IDENTITY_MESSAGE)
       // refresh gagal beneran (401/lainnya) — ditangani di pengecekan status di bawah
     }
+    // The identity may change while the refresh runs: the replay would carry the new session's token.
+    assertCurrent()
     if (refreshed) {
       res = await doFetch(url, options, authBridge.getToken(), cookie)
+      assertCurrent()
     }
     if (res.status === 401) {
       authBridge.onAuthFail()
+      endedSession = true
     }
   }
 
-  return res
+  return { res, assertCurrent }
 }
 
 export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const res = await requestWithAuth(path, options)
+  const { res, assertCurrent } = await requestWithAuth(path, options)
 
   const payload: unknown = res.status === 204 ? null : await res.json().catch(() => null)
+  // The body read is an await too: the session may have been replaced meanwhile. Check before the error handlers (the
+  // inactive-account and act-as-blocked side effects) and before data is returned.
+  assertCurrent()
 
   if (!res.ok) throw buildApiError(res.status, payload)
 
@@ -251,12 +302,15 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
  * sebagai JSON, jadi tetap di-parse jadi ApiClientError saat non-2xx.
  */
 export async function apiFetchBlob(path: string, options: RequestOptions = {}): Promise<Blob> {
-  const res = await requestWithAuth(path, options)
+  const { res, assertCurrent } = await requestWithAuth(path, options)
 
   if (!res.ok) {
     const payload: unknown = await res.json().catch(() => null)
+    assertCurrent()
     throw buildApiError(res.status, payload)
   }
 
-  return res.blob()
+  const blob = await res.blob()
+  assertCurrent()
+  return blob
 }

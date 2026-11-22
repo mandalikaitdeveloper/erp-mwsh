@@ -29,7 +29,6 @@ function Section({ step, onEdit, children }: SectionProps) {
 /** Read-only summary of the current form values (step 4). It never edits: "Ubah" returns to the owning step. */
 type PoWizardSummaryProps = {
     supplierLabel: string;
-    warehouseLabel: string;
     values: PurchaseOrderFormValues;
     rmLabels: Readonly<Record<string, string>>;
     totals: { total: string; supplierPayable: string; totalIdr: string | null };
@@ -55,7 +54,7 @@ function ProblemList({ label, problems, onEditStep }: ProblemListProps) {
     );
 }
 
-export function PoWizardSummary({ supplierLabel, warehouseLabel, values, rmLabels, totals, issues, serverMissing, onEditStep }: PoWizardSummaryProps) {
+export function PoWizardSummary({ supplierLabel, values, rmLabels, totals, issues, serverMissing, onEditStep }: PoWizardSummaryProps) {
     const currency = values.currency ?? "IDR";
     const formProblems = issues.map((issue) => ({ key: `field:${issue.path}`, message: issue.message, step: wizardStepForPath(issue.path) }));
     const savedProblems = [...new Set(serverMissing)].map((key) => ({ key: `gate:${key}`, message: incompleteKeyMessage(key), step: wizardStepForIncompleteKey(key) }));
@@ -70,7 +69,6 @@ export function PoWizardSummary({ supplierLabel, warehouseLabel, values, rmLabel
             <Section step="supplier" onEdit={onEditStep}>
                 <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
                     <div><dt className="text-xs text-muted-foreground">Supplier</dt><dd className="font-bold">{supplierLabel || "-"}</dd></div>
-                    <div><dt className="text-xs text-muted-foreground">Gudang Tujuan</dt><dd className="font-bold">{warehouseLabel || "-"}</dd></div>
                     <div><dt className="text-xs text-muted-foreground">Tanggal PO</dt><dd>{date(values.po_date)}</dd></div>
                     <div><dt className="text-xs text-muted-foreground">Perkiraan Pengiriman</dt><dd>{date(values.expected_delivery_date)}</dd></div>
                     <div><dt className="text-xs text-muted-foreground">Mata Uang</dt><dd>{currency}</dd></div>

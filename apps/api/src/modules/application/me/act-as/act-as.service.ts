@@ -47,8 +47,14 @@ const isActive = (session: ActAsSession) => Date.parse(session.expires_at) > Dat
 const clock = (date: Date) =>
     new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date);
 
-/** The act-as token of a session: the target's identity plus the actor in `act`. It ends with the session (BR9). */
-async function issueResponse(actor: ActAsActorRef, session: ActAsSession, target: TargetRow): Promise<ResponseActAsSessionDTO> {
+/**
+ * The act-as token of a session: the target's identity plus the actor in `act`. It ends with the session (BR9).
+ * `issuedAt` is the issue time of the token that authenticated the request, so an account revocation after
+ * that token also ends the act-as token (r4-f1-F3, L168).
+ */
+async function issueResponse(
+    actor: ActAsActorRef, session: ActAsSession, target: TargetRow, issuedAt?: Date,
+): Promise<ResponseActAsSessionDTO> {
     const expiresAt = new Date(session.expires_at);
     const accessToken = await encryptAccess(
         // `perms` stay empty: `authenticate` reads the target's keys from the database (BR6).
@@ -56,7 +62,7 @@ async function issueResponse(actor: ActAsActorRef, session: ActAsSession, target
             sub: target.id, role: target.role.slug, perms: [], is_system: false, email: target.email,
             act: { sub: actor.id, email: actor.email, sid: session.sid },
         },
-        { expiresAt },
+        { expiresAt, ...(issuedAt ? { issuedAt } : {}) },
     );
     return {
         tokens: { accessToken, accessTokenExpiresIn: Math.max(1, Math.floor((expiresAt.getTime() - Date.now()) / 1000)) },
@@ -135,6 +141,7 @@ export async function listTargets(
 export async function startSession(
     actor: ActAsActorRef,
     targetAccountId: string,
+    authIssuedAt?: Date,
 ): Promise<{ response: ResponseActAsSessionDTO; replacedTargetEmail: string | null; until: string }> {
     const target = await prisma.account.findUnique({ where: { id: targetAccountId }, select: TARGET_SELECT });
     if (!target) throw new NotFoundError("Akun target tidak ditemukan");
@@ -146,11 +153,11 @@ export async function startSession(
         const old = await prisma.account.findUnique({ where: { id: replaced.target_account_id }, select: { email: true } });
         replacedTargetEmail = old?.email ?? replaced.target_account_id;
     }
-    return { response: await issueResponse(actor, session, target), replacedTargetEmail, until: clock(new Date(session.expires_at)) };
+    return { response: await issueResponse(actor, session, target, authIssuedAt), replacedTargetEmail, until: clock(new Date(session.expires_at)) };
 }
 
 /** POST /me/act-as/session/resume: a new token for the active session, after a reload (Q19). */
-export async function resumeSession(actor: ActAsActorRef): Promise<{ response: ResponseActAsSessionDTO; until: string }> {
+export async function resumeSession(actor: ActAsActorRef, authIssuedAt?: Date): Promise<{ response: ResponseActAsSessionDTO; until: string }> {
     const session = await readActAsSession(actor.id);
     if (!session || !isActive(session)) throw new NotFoundError("Tidak ada sesi act-as yang aktif");
 
@@ -166,7 +173,7 @@ export async function resumeSession(actor: ActAsActorRef): Promise<{ response: R
         });
         throw notEligible();
     }
-    return { response: await issueResponse(actor, session, target), until: clock(new Date(session.expires_at)) };
+    return { response: await issueResponse(actor, session, target, authIssuedAt), until: clock(new Date(session.expires_at)) };
 }
 
 export type ActAsEndResult =

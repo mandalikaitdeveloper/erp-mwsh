@@ -1,0 +1,168 @@
+import { describe, test, expect, vi, beforeEach, type Mock } from "vitest";
+
+vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), apiFetch: vi.fn() }));
+
+import { ApiClientError, apiFetch } from "@/lib/api";
+import * as trackingService from "@/features/purchase/tracking/tracking.service";
+import { KEY, change, detail, production, row, shipment } from "./fixtures";
+
+const apiFetchMock = apiFetch as Mock<typeof apiFetch>;
+const calls = () => apiFetchMock.mock.calls;
+
+beforeEach(() => {
+    apiFetchMock.mockReset();
+});
+
+describe("tracking.service reads", () => {
+    test("list sends the canonical query to GET /purchase/tracking and parses rows", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [row()], total: 1, page: 2, take: 25, query: { tab: "history", page: 2, take: 25 } });
+        const result = await trackingService.list({ tab: "history", category: "LOCAL", status: "RECEIVED", search: "PO-1", page: 2, take: 25 });
+        expect(calls()).toEqual([
+            ["/purchase/tracking", { searchParams: { tab: "history", category: "LOCAL", status: "RECEIVED", search: "PO-1", page: 2, take: 25 } }],
+        ]);
+        expect(result.items[0]?.po_number).toBe("PO-202611-0001");
+        expect(result.items[0]?.po_date).toBeInstanceOf(Date);
+    });
+
+    test("list rejects an incompatible tab and status before the request", async () => {
+        await expect(trackingService.list({ tab: "active", status: "RECEIVED", page: 1, take: 25 })).rejects.toThrow();
+        expect(calls()).toEqual([]);
+    });
+
+    test("a response row without the server flags becomes a generic API error without Zod details", async () => {
+        const { missing_eta: _omit, ...broken } = row();
+        apiFetchMock.mockResolvedValueOnce({ items: [broken], total: 1, page: 1, take: 25, query: { tab: "active", page: 1, take: 25 } });
+        const error = await trackingService.list({ tab: "active", page: 1, take: 25 }).catch((caught: unknown) => caught);
+        expect(error).toBeInstanceOf(ApiClientError);
+        expect(error).toMatchObject({ status: 500, message: "Respons server tidak dapat dibaca. Muat ulang halaman atau hubungi administrator." });
+        expect(JSON.stringify(error)).not.toContain("missing_eta");
+        expect((error as ApiClientError).body).toBeUndefined();
+    });
+
+    test("every read maps an invalid response to the same generic error", async () => {
+        for (const read of [
+            () => trackingService.detail("po-a"),
+            () => trackingService.shipments("po-a", { page: 1, take: 10 }),
+            () => trackingService.shipment("po-a", "ship-a"),
+            () => trackingService.changes("po-a", { page: 1, take: 25 }),
+        ]) {
+            apiFetchMock.mockResolvedValueOnce({ unexpected: true });
+            await expect(read()).rejects.toMatchObject({ status: 500, message: expect.stringContaining("Respons server tidak dapat dibaca") });
+        }
+    });
+
+    test("detail encodes the PO slug and keeps server quantities and capabilities", async () => {
+        apiFetchMock.mockResolvedValueOnce(detail({ shipment_data_available: false, capabilities: { mode: "READ_ONLY", can_write: false } }));
+        const result = await trackingService.detail("po/a b");
+        expect(calls()).toEqual([["/purchase/tracking/po%2Fa%20b"]]);
+        expect(result.shipment_data_available).toBe(false);
+        expect(result.capabilities).toEqual({ mode: "READ_ONLY", can_write: false });
+        expect(result.items[0]?.remaining_to_ship_qty).toBe(60);
+    });
+
+    test("shipments pages the shipment list and keeps overdue_days and missing_eta", async () => {
+        apiFetchMock.mockResolvedValueOnce({
+            items: [shipment({ overdue_days: 3, missing_eta: false }), shipment({ slug: "ship-b", eta_date: null, missing_eta: true })],
+            total: 2, page: 1, take: 10,
+        });
+        const result = await trackingService.shipments("po-a", { page: 1, take: 10 });
+        expect(calls()).toEqual([["/purchase/tracking/po-a/shipments", { searchParams: { page: 1, take: 10 } }]]);
+        expect(result.items.map((item) => [item.overdue_days, item.missing_eta])).toEqual([[3, false], [null, true]]);
+    });
+
+    test("shipment reads one shipment with its revision", async () => {
+        apiFetchMock.mockResolvedValueOnce(shipment({ revision: 4 }));
+        const result = await trackingService.shipment("po-a", "ship-a");
+        expect(calls()).toEqual([["/purchase/tracking/po-a/shipments/ship-a"]]);
+        expect(result.revision).toBe(4);
+    });
+
+    test("changes pages the audit journal", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [change()], total: 1, page: 1, take: 25 });
+        const result = await trackingService.changes("po-a", { page: 1, take: 25 });
+        expect(calls()).toEqual([["/purchase/tracking/po-a/changes", { searchParams: { page: 1, take: 25 } }]]);
+        expect(result.items[0]?.operation).toBe("SET");
+    });
+});
+
+describe("tracking.service writes", () => {
+    test("setProduction PUTs the production body and returns the saved resource", async () => {
+        apiFetchMock.mockResolvedValueOnce(production({ revision: 3 }));
+        const body = { idempotency_key: KEY, expected_revision: 2, stage: "READY_TO_SHIP" as const, reason: "Koreksi" };
+        const result = await trackingService.setProduction("po-a", "item-a", body);
+        expect(calls()).toEqual([["/purchase/tracking/po-a/items/item-a/production", { method: "PUT", json: body }]]);
+        expect(result.revision).toBe(3);
+    });
+
+    test("createShipment POSTs the body", async () => {
+        apiFetchMock.mockResolvedValueOnce(shipment());
+        const body = { idempotency_key: KEY, transport_method: "SEA", items: [{ po_item_slug: "item-a", quantity: 40 }] };
+        await trackingService.createShipment("po-a", body);
+        expect(calls()).toEqual([["/purchase/tracking/po-a/shipments", { method: "POST", json: body }]]);
+    });
+
+    test("updateShipment PATCHes only the given body", async () => {
+        apiFetchMock.mockResolvedValueOnce(shipment({ revision: 2 }));
+        const body = { idempotency_key: KEY, expected_revision: 1, eta_date: "2026-12-01" };
+        const result = await trackingService.updateShipment("po-a", "ship-a", body);
+        expect(calls()).toEqual([["/purchase/tracking/po-a/shipments/ship-a", { method: "PATCH", json: body }]]);
+        expect(result.revision).toBe(2);
+    });
+
+    test.each([
+        ["a contract-breaking body", { slug: "x" }],
+        ["an empty body", null],
+    ])("a write response with %s is a generic status 500 API error without details", async (_name, response) => {
+        const shipmentBody = { idempotency_key: KEY, transport_method: "SEA" as const, items: [{ po_item_slug: "a", quantity: 1 }] };
+        const writes = [
+            () => trackingService.createShipment("po-a", shipmentBody),
+            () => trackingService.updateShipment("po-a", "ship-a", { idempotency_key: KEY, expected_revision: 1, reference: "X" }),
+            () => trackingService.setProduction("po-a", "item-a", { idempotency_key: KEY, expected_revision: 2, stage: "READY_TO_SHIP" as const }),
+        ];
+        for (const write of writes) {
+            apiFetchMock.mockResolvedValueOnce(response);
+            const error = await write().catch((caught: unknown) => caught);
+            expect(error).toBeInstanceOf(ApiClientError);
+            expect(error).toMatchObject({ status: 500, message: "Respons server tidak dapat dibaca. Muat ulang halaman atau hubungi administrator." });
+            expect((error as ApiClientError).body).toBeUndefined();
+        }
+    });
+
+    test("a cleared ETA is serialized as null in the request body at the service boundary", async () => {
+        apiFetchMock.mockResolvedValueOnce(shipment({ revision: 2 }));
+        await trackingService.updateShipment("po-a", "ship-a", { idempotency_key: KEY, expected_revision: 1, eta_date: null });
+        // One request, the intended path and method, and a body that still carries the null after serialization.
+        expect(calls()).toHaveLength(1);
+        const [path, init] = calls()[0] as [string, { method: string; json: unknown }];
+        expect(path).toBe("/purchase/tracking/po-a/shipments/ship-a");
+        expect(Object.keys(init).sort()).toEqual(["json", "method"]);
+        expect(init.method).toBe("PATCH");
+        expect(JSON.parse(JSON.stringify(init.json))).toEqual({ idempotency_key: KEY, expected_revision: 1, eta_date: null });
+    });
+
+    test("a cleared production date is serialized as null in the request body at the service boundary", async () => {
+        apiFetchMock.mockResolvedValueOnce(production({ revision: 3 }));
+        await trackingService.setProduction("po-a", "item-a", { idempotency_key: KEY, expected_revision: 2, stage: "READY_TO_SHIP" as const, actual_start_date: null });
+        const init = calls()[0]?.[1] as { json: unknown };
+        expect(JSON.parse(JSON.stringify(init.json))).toMatchObject({ actual_start_date: null });
+    });
+
+    test("reads pass the identity guard to apiFetch as isCurrent and add nothing when no guard is given", async () => {
+        const guard = () => true;
+        apiFetchMock.mockResolvedValueOnce(detail());
+        await trackingService.detail("po-a", guard);
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 10 });
+        await trackingService.shipments("po-a", { page: 1, take: 10 }, guard);
+        expect(calls()).toEqual([
+            ["/purchase/tracking/po-a", { isCurrent: guard }],
+            ["/purchase/tracking/po-a/shipments", { searchParams: { page: 1, take: 10 }, isCurrent: guard }],
+        ]);
+    });
+
+    test("a stale revision error keeps its status and code for the caller", async () => {
+        apiFetchMock.mockRejectedValueOnce(new ApiClientError(409, "Data sudah berubah", { success: false, code: "STALE_VERSION" }));
+        await expect(
+            trackingService.updateShipment("po-a", "ship-a", { idempotency_key: KEY, expected_revision: 1, reference: "X" }),
+        ).rejects.toMatchObject({ status: 409, body: { code: "STALE_VERSION" } });
+    });
+});

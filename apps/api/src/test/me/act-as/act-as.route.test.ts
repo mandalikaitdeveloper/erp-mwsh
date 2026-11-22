@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { redisClient } from "../../../config/redis.js";
-import { encryptAccess } from "../../../lib/paseto.js";
+import { decryptAccess, encryptAccess } from "../../../lib/paseto.js";
 import { startActAsSession } from "../../../lib/rbac/act-as-session.js";
 import {
     ResponseActAsSessionEndSchema,
@@ -80,6 +80,17 @@ describe("403 ACT_AS_NOT_ELIGIBLE for an account that cannot start (AC10, S01)",
         const data = await dataOf<unknown>(res);
         expect(ResponseActAsStatusSchema.safeParse(data).success).toBe(true);
         expect(data).toEqual({ can_start: false, session: null });
+    });
+});
+
+describe("POST /session issue time (r4-f1-F3)", () => {
+    test("the act-as token carries the iat of the authenticating token", async () => {
+        const res = await startAs(tokens.budi!, "sari");
+        expect(res.status).toBe(201);
+
+        const { tokens: issued } = await dataOf<{ tokens: { accessToken: string } }>(res);
+
+        expect((await decryptAccess(issued.accessToken)).iat).toBe((await decryptAccess(tokens.budi!)).iat);
     });
 });
 

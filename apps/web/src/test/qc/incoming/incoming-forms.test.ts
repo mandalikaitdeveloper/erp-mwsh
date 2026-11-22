@@ -1,25 +1,11 @@
 import { describe, expect, test } from "vitest";
 import {
-  arrivalRoom,
-  buildArrivalItems,
   buildCountItems,
   buildDecisionItems,
   buildReceiveItems,
   canMatchSJ,
   holdAfterDecision,
 } from "@/features/qc/incoming/incoming-forms";
-
-describe("buildArrivalItems", () => {
-  test("sends only PO items that the SJ lists", () => {
-    const result = buildArrivalItems([
-      { po_item_slug: "poi-1", sj_qty: 60 },
-      { po_item_slug: "poi-2", sj_qty: null },
-      { po_item_slug: "poi-3", sj_qty: 0 },
-    ]);
-    expect(result.items).toEqual([{ po_item_slug: "poi-1", sj_qty: 60 }]);
-    expect(result.wireRows).toEqual([0]);
-  });
-});
 
 describe("buildReceiveItems", () => {
   test("drops rows without a received quantity and omits empty batch and reason", () => {
@@ -116,23 +102,6 @@ describe("holdAfterDecision", () => {
     expect(holdAfterDecision(0.3, 0.1, 0.1)).toBe(0.1);
     expect(holdAfterDecision(5, null, null)).toBe(5);
     expect(holdAfterDecision(5, 6, 0)).toBe(-1);
-  });
-});
-
-describe("arrivalRoom", () => {
-  const qc = { received_qc_qty: 0, count_adjustment_qty: 0, in_qc_qty: 0, supplier_received_qty: 0, legacy_settled_missing_qty: 0 };
-
-  test("supplier open quantity minus quantity already allocated to active arrivals", () => {
-    expect(arrivalRoom({ open_qty: 100, qc: { ...qc, supplier_open_qty: 100, active_incoming_qty: 60 } })).toBe(40);
-  });
-
-  test("a count shortage reopens supplier quantity (PO 100, count 98 → room 2)", () => {
-    expect(arrivalRoom({ open_qty: 0, qc: { ...qc, supplier_open_qty: 2, active_incoming_qty: 0 } })).toBe(2);
-  });
-
-  test("never negative, and uses open_qty when the PO has no QC summary", () => {
-    expect(arrivalRoom({ open_qty: 10, qc: { ...qc, supplier_open_qty: 5, active_incoming_qty: 8 } })).toBe(0);
-    expect(arrivalRoom({ open_qty: 7.5 })).toBe(7.5);
   });
 });
 

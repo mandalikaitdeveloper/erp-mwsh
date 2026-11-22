@@ -61,7 +61,6 @@ export function SubmitDialog({ open, onOpenChange, po }: {
     const missing = serverMissing ?? po.completeness_missing ?? [];
     const checklist = buildSubmitChecklist(missing);
     const complete = missing.length === 0;
-    // Hotfix 2026-11-04 (user decision): an unset destination warehouse no longer blocks submit.
     // Publishing needs the category publish key (BR16). The server answers 403 either way.
     const blockedByPublishKey = publishing && !canPublish;
     const actionLabel = publishing ? "Terbitkan PO" : "Ajukan approval";

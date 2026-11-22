@@ -3,7 +3,7 @@ import { diffDraftValues } from "@/features/purchase/po/components/form/po-draft
 import type { PurchaseOrderFormValues } from "@/features/purchase/po/components/form/po.form.schema";
 
 const base = (over: Partial<PurchaseOrderFormValues> = {}): PurchaseOrderFormValues => ({
-    supplier_slug: "sup-a", destination_warehouse_slug: "wh-1", po_date: "2026-11-19", notes: null, currency: "IDR",
+    supplier_slug: "sup-a", po_date: "2026-11-19", notes: null, currency: "IDR",
     items: [{ rm_slug: "kertas", ordered_qty: "10", manual_qty: "0", unit_price: "1000", sync_master_price: false, allocations: [] }],
     charges: [], payment_terms: [], ...over,
 } as PurchaseOrderFormValues);
@@ -102,12 +102,12 @@ describe("diffDraftValues never loses an edited value silently", () => {
         expect(diff).toContainEqual({ label: "Baris baru 1 ditambahkan", mine: "Qty 3 · Harga 50", saved: "-" });
     });
 
-    test("uses readable labels for supplier, warehouse and material when given", () => {
-        const labels = { supplier: { "sup-a": "SUP-A - Supplier A", "sup-b": "SUP-B - Supplier B" }, warehouse: { "wh-1": "Gudang RM" }, rm: { kertas: "Kertas A4", lem: "Lem" } };
-        const mine = base({ supplier_slug: "sup-b", destination_warehouse_slug: "", items: [line({ rm_slug: "lem", ordered_qty: "5" })] } as Partial<PurchaseOrderFormValues>);
+    test("uses readable labels for supplier and material when given", () => {
+        const labels = { supplier: { "sup-a": "SUP-A - Supplier A", "sup-b": "SUP-B - Supplier B" }, rm: { kertas: "Kertas A4", lem: "Lem" } };
+        const mine = base({ supplier_slug: "sup-b", items: [line({ rm_slug: "lem", ordered_qty: "5" })] } as Partial<PurchaseOrderFormValues>);
         const diff = diffDraftValues(mine, base(), labels);
         expect(diff).toContainEqual({ label: "Supplier", mine: "SUP-B - Supplier B", saved: "SUP-A - Supplier A" });
-        expect(diff).toContainEqual({ label: "Gudang Tujuan", mine: "-", saved: "Gudang RM" });
+        expect(diff.some((row) => row.label === "Gudang Tujuan")).toBe(false);
         expect(diff).toContainEqual({ label: "Material ditambahkan · Lem", mine: "Qty 5 · Harga 1000", saved: "-" });
         expect(diff).toContainEqual({ label: "Material dihapus · Kertas A4", mine: "-", saved: "Qty 10 · Harga 1000" });
     });

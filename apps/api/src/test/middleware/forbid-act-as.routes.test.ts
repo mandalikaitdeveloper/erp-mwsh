@@ -19,6 +19,8 @@ const BR7_ROUTES = [
     "POST /api/app/purchase/po/:slug/submit",
     "POST /api/app/purchase/po/:slug/approve",
     "POST /api/app/purchase/po/:slug/request-correction",
+    // Receipt flow BE security F1 (S14): the REJECT follow-up decision is a business decision with a separation-of-duties check.
+    "POST /api/app/purchase/po/:slug/reject-followups/:followupSlug",
     "POST /api/app/purchase/po/candidates/fragrance/work-order/approve-bulk",
     "POST /api/app/purchase/po/candidates/general/local/work-order/approve-bulk",
     "POST /api/app/purchase/po/candidates/general/import/work-order/approve-bulk",
@@ -125,7 +127,7 @@ const normalToken = () => encryptAccess({ sub: ids["acc:sari"]!, role: "x", perm
 
 function concrete(route: string) {
     const [method, path] = route.split(" ") as [string, string];
-    const url = path.replace(":slug", "po-1").replace(":rm_slug", "rm-1").replace(":receipt", "00000000-0000-4000-8000-000000000000").replace(":id", "00000000-0000-4000-8000-000000000000");
+    const url = path.replace(":slug", "po-1").replace(":followupSlug", "prf-1").replace(":rm_slug", "rm-1").replace(":receipt", "00000000-0000-4000-8000-000000000000").replace(":id", "00000000-0000-4000-8000-000000000000");
     return { method, url };
 }
 const call = (route: string, token: string, body: string | undefined = "{}") => {

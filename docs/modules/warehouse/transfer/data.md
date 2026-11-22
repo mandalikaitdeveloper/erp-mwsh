@@ -143,7 +143,7 @@ Changed models:
   needs, while it is the source or the destination of a transfer that is not `COMPLETED` or
   `CANCELLED` (A9). The trash clean refuses a Warehouse that any transfer names; the foreign keys
   are `ON DELETE RESTRICT`.
-- Decider CHECKs (whole-branch review r1): a receipt without an approval is `ACCEPTED`; an approved or rejected receipt names its decider; only a `LOSS` can be rejected, and it names its decider; `sequence` > 0; a cancel reason is not blank (`20261122040000_stock_transfer_decider_checks`).
+- Decider CHECKs (whole-branch review r1): a receipt without an approval is `ACCEPTED`; an approved or rejected receipt names its decider; only a `LOSS` can be rejected, and it names its decider; `sequence` > 0; a cancel reason is not blank (`20261122150400_stock_transfer_decider_checks`).
 - The month carry (BR27) inserts balance rows of the system Warehouse only, under the item
   parent lock of the ledger (`flow.md` → Jobs). It writes no `stock_movements` row.
 - Before the migration adds a CHECK or the system row, the plan greps `stock_role`, `warehouses`

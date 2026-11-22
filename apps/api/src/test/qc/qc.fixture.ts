@@ -17,6 +17,8 @@ export const cleanupQcRows = async (): Promise<void> => {
     await prisma.qCIssue.deleteMany();
     await prisma.purchaseReceiptQuantityCorrection.deleteMany({ where: { reversal_of_id: { not: null } } });
     await prisma.purchaseReceiptQuantityCorrection.deleteMany();
+    // A reject follow-up points to its decision, lot, and voiding correction; its quantity corrections are gone above.
+    await prisma.purchaseRejectFollowup.deleteMany();
     await prisma.qCIncomingCorrection.deleteMany();
     await prisma.qCDecision.deleteMany();
     await prisma.qCCount.deleteMany();
@@ -72,6 +74,8 @@ export const seedCountCorrection = async (
             po_id: target.po_id,
             qc_warehouse_id: qcWarehouse.id,
             destination_warehouse_id: target.destination_warehouse_id,
+            // The receipt of this fixture is coverage (a receipt posted at the physical receipt): the LEGACY rule (BR12).
+            coverage_rule: "LEGACY",
             sj_number: `SJ-${tag}`,
             sj_date: receipt.receipt_date,
             status: "QUALITY_CHECK",

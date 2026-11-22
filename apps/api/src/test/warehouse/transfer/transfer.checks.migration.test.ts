@@ -3,7 +3,7 @@ import prisma from "../../../config/prisma.js";
 import { cleanupTransferFixtures, seedTransferFixture, type TransferFixture } from "../../fixtures/transfer.js";
 
 // Whole-branch CODE review r1, CA-F1 and CA-F5 (D13): the decider and status invariants that the service keeps are also
-// named CHECKs (migration 20261122040000_stock_transfer_decider_checks). Each test sends a raw statement that no service path
+// named CHECKs (migration 20261122150400_stock_transfer_decider_checks). Each test sends a raw statement that no service path
 // can produce, so only the database refuses it. The valid shape of every row is accepted too, so a CHECK that is too tight fails here.
 
 let fx: TransferFixture;

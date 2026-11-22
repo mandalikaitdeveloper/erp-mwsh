@@ -6,6 +6,7 @@ import {
   Recycle,
   Database,
   FlaskConical,
+  Truck,
   TruckElectric,
   Store,
   History,
@@ -38,7 +39,8 @@ import {
   BarChart3,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
-import { anyPurchaseApprovePermission } from "@/features/purchase/po/po-permissions";
+import { PURCHASE_ORDER_READ_PERMISSIONS, anyPurchaseApprovePermission } from "@/features/purchase/po/po-permissions";
+import { TRACKING_REQUIRED_ALL } from "@/features/purchase/tracking/tracking-access";
 import { RBAC_READ_PERMISSIONS } from "@/features/rbac/rbac-access";
 import { type RmNavigationGroup, rmPlanningGroupActive } from "@/features/forecast/rm/planning-navigation";
 
@@ -306,6 +308,14 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           PERMISSIONS.purchase.importRead,
           PERMISSIONS.purchase.localRead,
         ],
+      },
+      {
+        title: "Pelacakan PO",
+        url: "/purchase/tracking",
+        icon: Truck,
+        keywords: ["tracking", "produksi", "pengiriman", "eta"],
+        perm: PURCHASE_ORDER_READ_PERMISSIONS,
+        allOf: TRACKING_REQUIRED_ALL,
       },
       {
         title: "Draft Logs",

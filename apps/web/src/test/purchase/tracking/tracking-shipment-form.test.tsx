@@ -1,0 +1,809 @@
+// @vitest-environment jsdom
+import { describe, test, expect, vi, beforeEach } from "vitest";
+import { screen, fireEvent, waitFor, within } from "@testing-library/react";
+import type { ReactElement } from "react";
+import {
+    ResponsePurchaseTrackingDetailSchema,
+    ResponsePurchaseTrackingShipmentSchema,
+} from "@erp/shared/purchase/tracking/tracking.schema";
+import { ApiClientError } from "@/lib/api";
+import { detail, shipment, trackingItem } from "./fixtures";
+import { quietWindow } from "./quiet-window";
+import { READER_PERMISSIONS, WRITER_PERMISSIONS, render as renderWithStore, signInWith } from "./render-with-store";
+
+type Query = { data?: unknown; isPending: boolean; isError: boolean; error?: unknown; refetch: ReturnType<typeof vi.fn> };
+type MutateOptions = { onSuccess?: () => void; onError?: (error: ApiClientError) => void; onSettled?: () => void };
+const createMutate = vi.fn<(variables: unknown, options: MutateOptions) => void>();
+const updateMutate = vi.fn<(variables: unknown, options: MutateOptions) => void>();
+const navigate = vi.fn();
+const detailRefetch = vi.fn();
+const shipmentRefetch = vi.fn();
+let detailState: Query;
+let shipmentState: Query;
+let pending = false;
+let writeGrant = true;
+type BlockerOptions = { shouldBlockFn: () => boolean; enableBeforeUnload: () => boolean };
+let blockerOptions: BlockerOptions | null = null;
+let blockerStatus: "idle" | "blocked" = "idle";
+const proceed = vi.fn();
+const reset = vi.fn();
+
+// Like TanStack Query: when a request ends in success or error, `onSettled` runs after it.
+const settleLikeQuery = (mutate: typeof createMutate) => (variables: unknown, options: MutateOptions) => {
+    let finished = false;
+    mutate(variables, {
+        ...options,
+        onSuccess: () => { finished = true; options.onSuccess?.(); },
+        onError: (error) => { finished = true; options.onError?.(error); },
+    });
+    if (finished) options.onSettled?.();
+};
+
+vi.mock("@/features/purchase/tracking/use.tracking", () => ({
+    useTrackingDetail: () => detailState,
+    useTrackingShipment: () => shipmentState,
+    useFormTrackingShipment: () => ({
+        create: { mutate: settleLikeQuery(createMutate), isPending: pending },
+        update: { mutate: settleLikeQuery(updateMutate), isPending: pending },
+    }),
+}));
+vi.mock("@tanstack/react-router", () => ({
+    useNavigate: () => navigate,
+    useBlocker: (options: BlockerOptions) => {
+        blockerOptions = options;
+        return blockerStatus === "blocked" ? { status: "blocked", proceed, reset } : { status: "idle", proceed: undefined, reset: undefined };
+    },
+}));
+const LIST_SEARCH = { tab: "history", category: "LOCAL", page: 3, take: 25 } as const;
+const DETAIL_TARGET = { to: "/purchase/tracking/$poSlug", params: { poSlug: "po-a" }, search: LIST_SEARCH, replace: true };
+vi.mock("@/components/ui/form/date-picker", () => import("./date-picker.stub"));
+
+// The permission store is the real one. `writeGrant` decides whether the account holds tracking write; the API
+// capability is writable in both cases, so only the right permission key opens the controls.
+const render = (ui: ReactElement) => {
+    return renderWithStore(ui, { store: signInWith(writeGrant ? WRITER_PERMISSIONS : READER_PERMISSIONS) });
+};
+
+import { TrackingShipmentForm } from "@/features/purchase/tracking/components/tracking-shipment-form";
+
+const parseDetail = (overrides: Record<string, unknown> = {}) => ResponsePurchaseTrackingDetailSchema.parse(detail(overrides));
+const parseShipment = (overrides: Record<string, unknown> = {}) => ResponsePurchaseTrackingShipmentSchema.parse(shipment(overrides));
+const query = (data: unknown, refetch: ReturnType<typeof vi.fn>): Query => ({ data, isPending: false, isError: false, refetch });
+const idle = (): Query => ({ isPending: false, isError: false, refetch: shipmentRefetch });
+const STALE = new ApiClientError(409, "Stale", { success: false, code: "STALE_VERSION" });
+const STALE_TEXT = "Data sudah berubah. Muat ulang sebelum menyimpan lagi.";
+const itemB = (overrides: Record<string, unknown> = {}) => trackingItem({ slug: "item-b", rm: { slug: "rm-b", code: "RM-B", name: "Bahan B", uom: "KG" }, ...overrides });
+
+const fill = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const input = (label: string | RegExp) => screen.getByLabelText(label) as HTMLInputElement;
+const save = () => fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+const form = () => screen.getByRole("heading", { level: 1 }).closest("div")?.parentElement?.querySelector("form") as HTMLFormElement | null;
+
+function setDetail(overrides: Record<string, unknown> = {}) {
+    detailState = query(parseDetail(overrides), detailRefetch);
+}
+function setShipment(overrides: Record<string, unknown> = {}) {
+    shipmentState = query(parseShipment(overrides), shipmentRefetch);
+}
+
+beforeEach(() => {
+    for (const mock of [createMutate, updateMutate, navigate, detailRefetch, shipmentRefetch, proceed, reset]) mock.mockReset();
+    pending = false;
+    writeGrant = true;
+    blockerOptions = null;
+    blockerStatus = "idle";
+    setDetail();
+    shipmentState = idle();
+});
+
+describe("new shipment", () => {
+    test("lists the PO items with server-provided Sisa Kirim (BR28)", () => {
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Pengiriman · PO-202611-0001");
+        expect(screen.getByText("Bahan A")).toBeTruthy();
+        expect(screen.getByText("60")).toBeTruthy();
+    });
+
+    test("saves method, reference and quantity and leaves an unknown ETA out (AC2, AC22, AC33, AC42)", async () => {
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fill(/Metode/, "SEA");
+        fill("Referensi", "BL-9");
+        fill("Tanggal Kirim", "2026-11-12");
+        fill("Kuantitas Bahan A", "20,5");
+        save();
+        await waitFor(() => expect(createMutate).toHaveBeenCalledTimes(1));
+        expect(createMutate.mock.calls[0]?.[0]).toEqual({
+            poSlug: "po-a",
+            body: { transport_method: "SEA", reference: "BL-9", shipped_on: "2026-11-12", items: [{ po_item_slug: "item-a", quantity: 20.5 }] },
+        });
+    });
+
+    test("needs a method and at least one quantity", async () => {
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        save();
+        expect(await screen.findByText("Metode transportasi wajib diisi")).toBeTruthy();
+        expect(screen.getByText("Isi kuantitas minimal satu item PO")).toBeTruthy();
+        expect(createMutate).not.toHaveBeenCalled();
+    });
+
+    test("rejects an ambiguous quantity such as 1.000 or 0x10 instead of saving another number", async () => {
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fill(/Metode/, "SEA");
+        fill("Kuantitas Bahan A", "1.000");
+        save();
+        expect(await screen.findByText(/Format kuantitas tidak valid/)).toBeTruthy();
+        expect(createMutate).not.toHaveBeenCalled();
+    });
+
+    test("has no Tanggal Tiba field: the arrival date comes only from Tandai Tiba (Q3)", () => {
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.queryByLabelText(/Tanggal Tiba/)).toBeNull();
+        expect(screen.getByLabelText(/Tanggal Kirim/)).toBeTruthy();
+    });
+
+    test("sends several items of one PO in one shipment (AC11)", async () => {
+        setDetail({ items: [trackingItem(), itemB()] });
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fill(/Metode/, "AIR");
+        fill("Kuantitas Bahan A", "5");
+        fill("Kuantitas Bahan B", "7");
+        save();
+        await waitFor(() => expect(createMutate).toHaveBeenCalledTimes(1));
+        expect(createMutate.mock.calls[0]?.[0]).toMatchObject({ body: { items: [{ po_item_slug: "item-a", quantity: 5 }, { po_item_slug: "item-b", quantity: 7 }] } });
+    });
+
+    test("replaces this page with the PO detail, carrying the list search, after saving", async () => {
+        createMutate.mockImplementation((_variables, options) => options.onSuccess?.());
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fill(/Metode/, "SEA");
+        fill("Kuantitas Bahan A", "5");
+        save();
+        await waitFor(() => expect(navigate.mock.calls).toEqual([[DETAIL_TARGET]]));
+    });
+
+    test("Batal goes to the originating PO detail; the navigation blocker decides about a changed draft", () => {
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        expect(navigate.mock.calls).toEqual([[DETAIL_TARGET]]);
+        expect(createMutate).not.toHaveBeenCalled();
+    });
+});
+
+describe("a temporary failure of a background read", () => {
+    test("keeps the open draft, shows a retry notice, and retries the failed read without resetting the form", () => {
+        setShipment();
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        fill("Referensi", "BL-DRAFT");
+        detailState = { ...detailState, isError: true, error: new ApiClientError(503, "x") };
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        const notice = screen.getByRole("status");
+        expect(notice.textContent).toContain("Data terbaru gagal dimuat");
+        fireEvent.click(within(notice).getByRole("button", { name: "Coba lagi" }));
+        expect(detailRefetch).toHaveBeenCalledTimes(1);
+        expect(input("Referensi").value).toBe("BL-DRAFT");
+    });
+
+    test("retries only the failed reads, each with the running request reused, and disables the action while one runs", () => {
+        setShipment();
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        // Only the shipment read failed; the detail read is healthy and keeps its data.
+        shipmentState = { ...shipmentState, isError: true, error: new ApiClientError(503, "x") };
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Coba lagi" }));
+        expect(shipmentRefetch.mock.calls).toEqual([[{ cancelRefetch: false }]]);
+        expect(detailRefetch).not.toHaveBeenCalled();
+
+        shipmentState = { ...shipmentState, isFetching: true } as typeof shipmentState;
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        expect((within(screen.getByRole("status")).getByRole("button", { name: "Coba lagi" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    test("a pending shipment read does not block the retry of the failed PO read", () => {
+        setShipment();
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        detailState = { ...detailState, isError: true, error: new ApiClientError(503, "x") };
+        // The shipment read is failed too and already being retried; the PO read is failed and idle.
+        shipmentState = { ...shipmentState, isError: true, isFetching: true, error: new ApiClientError(503, "x") } as typeof shipmentState;
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        const button = within(screen.getByRole("status")).getByRole("button", { name: "Coba lagi" }) as HTMLButtonElement;
+        expect(button.disabled).toBe(false);
+        fireEvent.click(button);
+        expect(detailRefetch.mock.calls).toEqual([[{ cancelRefetch: false }]]);
+        expect(shipmentRefetch).not.toHaveBeenCalled();
+    });
+
+    test("shows no notice while the reads are healthy", () => {
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.queryByText("Data terbaru gagal dimuat. Data yang tampil bisa sudah berubah.")).toBeNull();
+    });
+});
+
+describe("leaving with a changed draft", () => {
+    test("any navigation (browser Back, sidebar link, Batal) is blocked once the draft changed, and the tab close warns", () => {
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(blockerOptions?.shouldBlockFn()).toBe(false);
+        expect(blockerOptions?.enableBeforeUnload()).toBe(false);
+        fill(/Metode/, "SEA");
+        expect(blockerOptions?.shouldBlockFn()).toBe(true);
+        expect(blockerOptions?.enableBeforeUnload()).toBe(true);
+    });
+
+    test("asks to discard when the router blocked a navigation, and keeps the draft when the user stays", () => {
+        // The user types first; the router blocks the navigation afterwards.
+        const view = render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fill("Referensi", "BL-DRAFT");
+        fill("Kuantitas Bahan A", "12");
+        expect(blockerOptions?.shouldBlockFn()).toBe(true);
+        blockerStatus = "blocked";
+        view.rerender(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("Buang perubahan?")).toBeTruthy();
+        fireEvent.click(screen.getAllByRole("button", { name: "Batal" }).at(-1) as HTMLElement);
+        expect(reset).toHaveBeenCalledTimes(1);
+        expect(proceed).not.toHaveBeenCalled();
+        // Staying keeps what the user typed.
+        expect(input("Referensi").value).toBe("BL-DRAFT");
+        expect(input("Kuantitas Bahan A").value).toBe("12");
+    });
+
+    test("confirming the discard lets the blocked navigation proceed, and then nothing blocks any more", async () => {
+        blockerStatus = "blocked";
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fill(/Metode/, "SEA");
+        fireEvent.click(screen.getByRole("button", { name: "Buang perubahan" }));
+        await waitFor(() => expect(proceed).toHaveBeenCalledTimes(1));
+        expect(blockerOptions?.shouldBlockFn()).toBe(false);
+    });
+
+    test("a successful save leaves without a question", async () => {
+        createMutate.mockImplementation((_variables, options) => options.onSuccess?.());
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fill(/Metode/, "SEA");
+        fill("Kuantitas Bahan A", "5");
+        expect(blockerOptions?.shouldBlockFn()).toBe(true);
+        save();
+        await waitFor(() => expect(navigate.mock.calls).toEqual([[DETAIL_TARGET]]));
+        expect(blockerOptions?.shouldBlockFn()).toBe(false);
+        expect(blockerOptions?.enableBeforeUnload()).toBe(false);
+    });
+
+    test("a read-only form never blocks", () => {
+        setDetail({ status: "CANCELLED", capabilities: { mode: "READ_ONLY", can_write: false } });
+        setShipment();
+        render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        expect(blockerOptions?.shouldBlockFn()).toBe(false);
+    });
+});
+
+describe("item rows are bound by slug", () => {
+    test("a refetch that reorders the items keeps each typed quantity on its own item", async () => {
+        setDetail({ items: [trackingItem(), itemB()] });
+        const view = render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fill(/Metode/, "SEA");
+        fill("Kuantitas Bahan B", "7");
+        setDetail({ items: [itemB(), trackingItem()] });
+        view.rerender(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(input("Kuantitas Bahan B").value).toBe("7");
+        expect(input("Kuantitas Bahan A").value).toBe("");
+        save();
+        await waitFor(() => expect(createMutate).toHaveBeenCalledTimes(1));
+        expect(createMutate.mock.calls[0]?.[0]).toMatchObject({ body: { items: [{ po_item_slug: "item-b", quantity: 7 }] } });
+    });
+
+    test("opening another shipment starts a new form", () => {
+        setShipment();
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        fill("Referensi", "Ketikan lama");
+        setShipment({ slug: "ship-b", reference: "BL-B" });
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-b" listSearch={LIST_SEARCH} />);
+        expect(input("Referensi").value).toBe("BL-B");
+    });
+});
+
+describe("API errors", () => {
+    const validation = (details: Array<{ path: Array<string | number>; message: string }>) =>
+        new ApiClientError(422, "Validasi gagal", { success: false, details });
+
+    test("an item error is shown on the item that was sent, not on the first form row", async () => {
+        setDetail({ items: [trackingItem(), itemB()] });
+        createMutate.mockImplementation((_variables, options) => options.onError?.(validation([{ path: ["items", 0, "quantity"], message: "Melebihi batas supplier" }])));
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fill(/Metode/, "SEA");
+        fill("Kuantitas Bahan B", "7");
+        save();
+        const message = await screen.findByText("Melebihi batas supplier");
+        expect(message.closest("tr")?.textContent).toContain("Bahan B");
+        expect(screen.getByText("Bahan A").closest("tr")?.textContent).not.toContain("Melebihi batas supplier");
+    });
+
+    test("a path without a control is shown as a form message", async () => {
+        updateMutate.mockImplementation((_variables, options) => options.onError?.(validation([{ path: ["expected_revision"], message: "Revisi tidak valid" }])));
+        setShipment();
+        render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        fill("ETA", "2026-12-01");
+        save();
+        expect((await screen.findByRole("alert")).textContent).toBe("Revisi tidak valid");
+    });
+
+    test("a server field error is shown at its field", async () => {
+        createMutate.mockImplementation((_variables, options) => options.onError?.(validation([{ path: ["reference"], message: "Referensi sudah dipakai" }])));
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fill(/Metode/, "SEA");
+        fill("Kuantitas Bahan A", "5");
+        save();
+        expect(await screen.findByText("Referensi sudah dipakai")).toBeTruthy();
+    });
+});
+
+describe("over-shipment reason (AC23, AC24)", () => {
+    const fillOver = () => {
+        fill(/Metode/, "SEA");
+        fill("Tanggal Kirim", "2026-11-12");
+        fill("Kuantitas Bahan A", "75");
+    };
+
+    test("warns and requires a reason when confirmed quantity passes net ordered", async () => {
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fillOver();
+        expect(await screen.findByText("Melebihi jumlah pesanan. Alasan wajib diisi.")).toBeTruthy();
+        save();
+        expect(await screen.findByText("Alasan wajib diisi")).toBeTruthy();
+        expect(createMutate).not.toHaveBeenCalled();
+    });
+
+    test("saves with the reason", async () => {
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fillOver();
+        fill(/Alasan/, "Kelebihan kirim disetujui");
+        save();
+        await waitFor(() => expect(createMutate).toHaveBeenCalledTimes(1));
+        expect(createMutate.mock.calls[0]?.[0]).toMatchObject({ body: { reason: "Kelebihan kirim disetujui" } });
+    });
+
+    test("does not ask for a reason for an unconfirmed shipment", async () => {
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fill(/Metode/, "SEA");
+        fill("Kuantitas Bahan A", "75");
+        expect(screen.queryByText("Melebihi jumlah pesanan. Alasan wajib diisi.")).toBeNull();
+        save();
+        await waitFor(() => expect(createMutate).toHaveBeenCalledTimes(1));
+    });
+});
+
+describe("existing shipment", () => {
+    beforeEach(() => {
+        setShipment();
+    });
+
+    test("fills the saved values", () => {
+        render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        expect(input(/Metode/).value).toBe("SEA");
+        expect(input("Referensi").value).toBe("BL-001");
+        expect(input("Tanggal Kirim").value).toBe("2026-11-12");
+        expect(input("Kuantitas Bahan A").value).toBe("40");
+    });
+
+    test("refuses a save without a change", async () => {
+        render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        save();
+        expect(await screen.findByText("Minimal satu data pengiriman harus diubah")).toBeTruthy();
+        expect(updateMutate).not.toHaveBeenCalled();
+    });
+
+    test("sends only the changed ETA with the base revision (AC19, AC32)", async () => {
+        render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        fill("ETA", "2026-12-01");
+        save();
+        await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
+        expect(updateMutate.mock.calls[0]?.[0]).toEqual({ poSlug: "po-a", shipmentSlug: "ship-a", body: { expected_revision: 1, eta_date: "2026-12-01" } });
+    });
+
+    test("retries a failed save with unchanged input as the identical command", async () => {
+        updateMutate.mockImplementation((_variables, options) => options.onError?.(new ApiClientError(500, "Gagal")));
+        render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        fill("ETA", "2026-12-01");
+        save();
+        await screen.findByRole("alert");
+        save();
+        await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(2));
+        expect(updateMutate.mock.calls[1]?.[0]).toEqual(updateMutate.mock.calls[0]?.[0]);
+    });
+});
+
+describe("stale save and explicit reload", () => {
+    beforeEach(() => {
+        setShipment();
+        updateMutate.mockImplementation((_variables, options) => options.onError?.(STALE));
+    });
+
+    const staleSave = async () => {
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        fill("ETA", "2026-12-01");
+        save();
+        await screen.findByText(STALE_TEXT);
+        // The query hands the refetched records to the page; the test double does it with a rerender.
+        return { propagate: () => view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />) };
+    };
+
+    test("keeps the input and blocks Simpan until the user reloads", async () => {
+        await staleSave();
+        expect(input("ETA").value).toBe("2026-12-01");
+        expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    test("a background refetch with a newer revision neither resets the draft nor clears the conflict", async () => {
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        fill("ETA", "2026-12-01");
+        save();
+        await screen.findByText(STALE_TEXT);
+        setShipment({ revision: 5, eta_date: "2026-12-30T00:00:00.000Z" });
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        expect(input("ETA").value).toBe("2026-12-01");
+        expect(screen.getByText(STALE_TEXT)).toBeTruthy();
+        expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    test("a successful reload fetches both records and starts from them directly", async () => {
+        detailRefetch.mockResolvedValueOnce({ data: parseDetail() });
+        // The refetch also updates the live record that the page receives, as the query does.
+        shipmentRefetch.mockImplementationOnce(async () => {
+            setShipment({ revision: 4, eta_date: "2026-12-15T00:00:00.000Z" });
+            return { data: parseShipment({ revision: 4, eta_date: "2026-12-15T00:00:00.000Z" }) };
+        });
+        const { propagate } = await staleSave();
+        fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
+        await waitFor(() => expect(shipmentRefetch).toHaveBeenCalledTimes(1));
+        propagate();
+        await waitFor(() => expect(input("ETA").value).toBe("2026-12-15"));
+        expect(detailRefetch.mock.calls).toEqual([[{ throwOnError: true }]]);
+        expect(shipmentRefetch.mock.calls).toEqual([[{ throwOnError: true }]]);
+        expect(screen.queryByText(STALE_TEXT)).toBeNull();
+
+        updateMutate.mockReset();
+        fill("Referensi", "BL-NEW");
+        save();
+        await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
+        expect(updateMutate.mock.calls[0]?.[0]).toMatchObject({ body: { expected_revision: 4, reference: "BL-NEW" } });
+    });
+
+    test("a failed reload keeps the form, the draft and the retry action instead of an error screen", async () => {
+        detailRefetch.mockRejectedValueOnce(new ApiClientError(500, "Gagal"));
+        shipmentRefetch.mockResolvedValue({ data: parseShipment() });
+        const { propagate } = await staleSave();
+        fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
+        expect(await screen.findByText(/Data terbaru gagal dimuat/)).toBeTruthy();
+        expect(input("ETA").value).toBe("2026-12-01");
+        expect(screen.queryByText("Detail PO gagal dimuat")).toBeNull();
+        expect((screen.getByRole("button", { name: "Muat ulang" }) as HTMLButtonElement).disabled).toBe(false);
+
+        detailRefetch.mockResolvedValueOnce({ data: parseDetail() });
+        shipmentRefetch.mockImplementationOnce(async () => {
+            setShipment({ revision: 2 });
+            return { data: parseShipment({ revision: 2 }) };
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
+        await waitFor(() => expect(shipmentRefetch).toHaveBeenCalledTimes(2));
+        propagate();
+        await waitFor(() => expect(screen.queryByText(STALE_TEXT)).toBeNull());
+    });
+
+    test("keeps the form when a background refetch fails while cached data exists", async () => {
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        fill("ETA", "2026-12-01");
+        detailState = { ...query(parseDetail(), detailRefetch), isError: true, error: new ApiClientError(500, "Gagal") };
+        shipmentState = { ...query(parseShipment(), shipmentRefetch), isError: true, error: new ApiClientError(500, "Gagal") };
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        expect(screen.queryByText("Detail PO gagal dimuat")).toBeNull();
+        expect(input("ETA").value).toBe("2026-12-01");
+        expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
+    });
+
+    test("a first submit after a background refetch (same revision, changed data) still sends the revision the form opened with", async () => {
+        updateMutate.mockReset();
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        fill("ETA", "2026-12-01");
+        setDetail({ items: [trackingItem({ remaining_to_ship_qty: 55 })] });
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        save();
+        await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
+        expect(updateMutate.mock.calls[0]?.[0]).toMatchObject({ body: { expected_revision: 1, eta_date: "2026-12-01" } });
+    });
+
+    test("a newer live revision is a conflict: notice, blocked Simpan, kept draft, and no over-shipment hint from mixed data", async () => {
+        updateMutate.mockReset();
+        setDetail({ items: [trackingItem({ shipped_qty: 40, net_ordered_qty: 100 })] });
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        fill("Kuantitas Bahan A", "90");
+        // Another user changed the allocation: the live totals no longer match the baseline allocation of this draft.
+        setShipment({ revision: 2 });
+        setDetail({ items: [trackingItem({ shipped_qty: 95, net_ordered_qty: 100 })] });
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText(STALE_TEXT)).toBeTruthy();
+        expect(screen.queryByText("Melebihi jumlah pesanan. Alasan wajib diisi.")).toBeNull();
+        expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
+        expect(input("Kuantitas Bahan A").value).toBe("90");
+        fireEvent.submit(form() as HTMLFormElement);
+        await quietWindow(30); // negative proof: a stale form must not send a command
+        expect(updateMutate).not.toHaveBeenCalled();
+    });
+
+    test("fields are locked while Muat ulang runs and editable again when the reload fails", async () => {
+        let rejectReload: (error: Error) => void = () => undefined;
+        detailRefetch.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectReload = reject; }));
+        shipmentRefetch.mockResolvedValue({ data: parseShipment() });
+        await staleSave();
+        fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
+        await waitFor(() => expect(input("ETA").matches(":disabled")).toBe(true));
+        expect(input(/Metode/).matches(":disabled")).toBe(true);
+        expect(input("Kuantitas Bahan A").matches(":disabled")).toBe(true);
+        rejectReload(new ApiClientError(500, "Gagal"));
+        await waitFor(() => expect(input("ETA").matches(":disabled")).toBe(false));
+        expect(input("ETA").value).toBe("2026-12-01");
+    });
+});
+
+describe("pending save", () => {
+    test("locks the fields and Batal while the request runs", () => {
+        pending = true;
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(input(/Metode/).matches(":disabled")).toBe(true);
+        expect(input("Kuantitas Bahan A").matches(":disabled")).toBe(true);
+        expect((screen.getByRole("button", { name: "Batal" }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole("button", { name: "Menyimpan..." }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    test("does not start a command while one is pending, even with valid data", async () => {
+        const { rerender } = render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        // A valid form while the fields are still active; the pending state starts afterwards (a command is running).
+        fill(/Metode/, "SEA");
+        fill("Kuantitas Bahan A", "5");
+        pending = true;
+        // A new element: the same element object would let React skip the render and the pending flag would not show.
+        rerender(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fireEvent.submit(form() as HTMLFormElement);
+        await quietWindow(20); // negative proof: a pending command blocks a second submit
+        expect(createMutate).not.toHaveBeenCalled();
+    });
+
+    test("two submits of valid data in one render send one create until it settles, so two payloads never make two shipments", async () => {
+        let options: MutateOptions = {};
+        createMutate.mockImplementation((_variables, received) => { options = received; });
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fill(/Metode/, "SEA");
+        fill("Kuantitas Bahan A", "5");
+        const formElement = form() as HTMLFormElement;
+        fireEvent.submit(formElement);
+        fill("Kuantitas Bahan A", "6");
+        fireEvent.submit(formElement);
+        await waitFor(() => expect(createMutate).toHaveBeenCalledTimes(1));
+        await quietWindow(30); // negative proof: the second submit of one render must not send a second command
+        expect(createMutate).toHaveBeenCalledTimes(1);
+        expect(createMutate.mock.calls[0]?.[0]).toMatchObject({ body: { items: [{ po_item_slug: "item-a", quantity: 5 }] } });
+        options.onSettled?.();
+        fireEvent.submit(formElement);
+        await waitFor(() => expect(createMutate).toHaveBeenCalledTimes(2));
+    });
+
+    test("an invalid submit releases the guard", async () => {
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        save();
+        await screen.findByText("Metode transportasi wajib diisi");
+        fill(/Metode/, "SEA");
+        fill("Kuantitas Bahan A", "5");
+        save();
+        await waitFor(() => expect(createMutate).toHaveBeenCalledTimes(1));
+    });
+});
+
+describe("completed PO correction (AC28, AC29)", () => {
+    beforeEach(() => {
+        setDetail({ status: "RECEIVED", capabilities: { mode: "CORRECTION", can_write: true } });
+        setShipment({ arrived_on: "2026-11-10T00:00:00.000Z" });
+    });
+
+    test("requires a reason", async () => {
+        render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        fill("ETA", "2026-12-01");
+        save();
+        expect(await screen.findByText("Alasan wajib diisi")).toBeTruthy();
+        expect(updateMutate).not.toHaveBeenCalled();
+    });
+
+    test("saves the corrected date with the reason", async () => {
+        render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        fill("ETA", "2026-12-01");
+        fill(/Alasan/, "Salah input tanggal");
+        save();
+        await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
+        expect(updateMutate.mock.calls[0]?.[0]).toMatchObject({ body: { eta_date: "2026-12-01", reason: "Salah input tanggal" } });
+    });
+
+    test("does not offer a new shipment on a completed PO", () => {
+        shipmentState = idle();
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+        expect(screen.getByText("Hanya baca")).toBeTruthy();
+        expect(screen.getByText("Pengiriman baru tidak dapat ditambahkan pada PO ini.")).toBeTruthy();
+    });
+});
+
+describe("read-only shipment (AC8, AC34)", () => {
+    test("a cancelled PO shows the saved values as text, with no form, no field and no Simpan", () => {
+        setDetail({ status: "CANCELLED", capabilities: { mode: "READ_ONLY", can_write: false } });
+        setShipment();
+        render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+        expect(screen.queryByLabelText(/Metode/)).toBeNull();
+        expect(screen.queryByLabelText("Kuantitas Bahan A")).toBeNull();
+        expect(form()).toBeNull();
+        expect(screen.getByText("Hanya baca")).toBeTruthy();
+        expect(screen.getByText("SEA")).toBeTruthy();
+        expect(screen.getByText("BL-001")).toBeTruthy();
+        expect(within(screen.getByRole("region", { name: "Item pengiriman" })).getByText("Bahan A")).toBeTruthy();
+        expect(within(screen.getByRole("region", { name: "Item pengiriman" })).getByText("40")).toBeTruthy();
+    });
+
+    test("a reader of an active PO has no form and no save, although the PO is ORDERED", () => {
+        writeGrant = false;
+        setShipment();
+        render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+        expect(form()).toBeNull();
+        expect(updateMutate).not.toHaveBeenCalled();
+        expect(createMutate).not.toHaveBeenCalled();
+    });
+
+    test("a reader gets no edit-conflict warning when the shipment revision changes", () => {
+        writeGrant = false;
+        setShipment();
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        setShipment({ revision: 5 });
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        expect(screen.queryByText(STALE_TEXT)).toBeNull();
+        expect(screen.queryByRole("button", { name: "Muat ulang" })).toBeNull();
+    });
+
+    test("the form turns read-only when the PO becomes cancelled while it is open", () => {
+        setShipment();
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        fill("ETA", "2026-12-01");
+        setDetail({ status: "CANCELLED", capabilities: { mode: "READ_ONLY", can_write: false } });
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+        expect(screen.queryByLabelText("ETA")).toBeNull();
+        expect(form()).toBeNull();
+        expect(updateMutate).not.toHaveBeenCalled();
+    });
+
+    test("Kembali leaves a read-only shipment for the originating PO detail", () => {
+        setDetail({ status: "CANCELLED", capabilities: { mode: "READ_ONLY", can_write: false } });
+        setShipment();
+        render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
+        expect(navigate.mock.calls).toEqual([[DETAIL_TARGET]]);
+    });
+});
+
+describe("form controls", () => {
+    test("marks the method as required through the wrapper and keeps the optional fields unmarked", () => {
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("Metode").parentElement?.textContent).toContain("*");
+        expect(screen.getByText("Referensi").parentElement?.textContent).not.toContain("*");
+    });
+
+    test("the Simpan button uses the success variant", () => {
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByRole("button", { name: "Simpan" }).className).toContain("bg-success");
+    });
+
+    test("a cleared ETA is sent as null so the saved date is removed", async () => {
+        setShipment();
+        render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        fireEvent.click(screen.getByRole("button", { name: "Hapus ETA" }));
+        save();
+        await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
+        expect(updateMutate.mock.calls[0]?.[0]).toEqual({ poSlug: "po-a", shipmentSlug: "ship-a", body: { expected_revision: 1, eta_date: null } });
+    });
+
+    test("requires a reason by marking it and blocking the save without relying on native validation", async () => {
+        setDetail({ status: "RECEIVED", capabilities: { mode: "CORRECTION", can_write: true } });
+        setShipment();
+        render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("Alasan").parentElement?.textContent).toContain("*");
+        fill("ETA", "2026-12-01");
+        save();
+        expect(await screen.findByText("Alasan wajib diisi")).toBeTruthy();
+        expect(updateMutate).not.toHaveBeenCalled();
+    });
+});
+
+describe("legacy PO without shipment data", () => {
+    test("shows a fractional Sisa Kirim without rounding it (AC40)", () => {
+        setDetail({ items: [trackingItem({ remaining_to_ship_qty: 0.25 }), itemB({ remaining_to_ship_qty: 0.5 })] });
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("0,25")).toBeTruthy();
+        expect(screen.getByText("0,5")).toBeTruthy();
+    });
+
+    test("shows Sisa Kirim as unavailable", () => {
+        setDetail({ shipment_data_available: false, items: [trackingItem({ shipped_qty: null, remaining_to_ship_qty: null, excess_shipped_qty: null })] });
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("Tidak tersedia")).toBeTruthy();
+    });
+});
+
+describe("terminal errors hide cached content and write controls (BR6, BR12)", () => {
+    test.each([401, 403, 404])("a %s refetch of the PO hides the form, the draft and Simpan although the cache holds data", (status) => {
+        setShipment();
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        fill("ETA", "2026-12-01");
+        detailState = { ...query(parseDetail(), detailRefetch), isError: true, error: new ApiClientError(status, "Ditolak") };
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("PO tidak ditemukan atau Anda tidak memiliki akses")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+        expect(document.querySelector("form")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Coba lagi" })).toBeNull();
+    });
+
+    test("a 404 refetch of the shipment hides the form although the cache holds the shipment", () => {
+        setShipment();
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        shipmentState = { ...query(parseShipment(), shipmentRefetch), isError: true, error: new ApiClientError(404, "Hilang") };
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("Pengiriman tidak ditemukan atau akses dicabut")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+    });
+
+    test("a temporary failure keeps the form, with Simpan", () => {
+        setShipment();
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        detailState = { ...query(parseDetail(), detailRefetch), isError: true, error: new ApiClientError(503, "Sibuk") };
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
+    });
+});
+
+describe("read-only summary shows the latest records (BR28)", () => {
+    test("renders the latest shipment and the remaining quantity from the live detail by item slug", () => {
+        setDetail({ status: "CANCELLED", capabilities: { mode: "READ_ONLY", can_write: false }, items: [trackingItem({ remaining_to_ship_qty: 60 })] });
+        setShipment();
+        const view = render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        const items = () => within(screen.getByRole("region", { name: "Item pengiriman" }));
+        expect(items().getByRole("columnheader", { name: "Sisa Kirim" })).toBeTruthy();
+        expect(items().getByText("60")).toBeTruthy();
+        setDetail({ status: "CANCELLED", capabilities: { mode: "READ_ONLY", can_write: false }, items: [trackingItem({ remaining_to_ship_qty: 12.5 })] });
+        setShipment({ eta_date: "2026-12-30T00:00:00.000Z", items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 45 }] });
+        view.rerender(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("30 Des 2026")).toBeTruthy();
+        expect(items().getByText("45")).toBeTruthy();
+        expect(items().getByText("12,5")).toBeTruthy();
+    });
+
+    test("an unavailable remaining quantity stays unavailable", () => {
+        setDetail({ status: "CANCELLED", capabilities: { mode: "READ_ONLY", can_write: false }, items: [trackingItem({ remaining_to_ship_qty: null })] });
+        setShipment();
+        render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        expect(within(screen.getByRole("region", { name: "Item pengiriman" })).getByText("Tidak tersedia")).toBeTruthy();
+    });
+});
+
+describe("load states", () => {
+    test("shows a skeleton while loading", () => {
+        detailState = { isPending: true, isError: false, refetch: detailRefetch };
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByRole("status", { name: "Memuat pengiriman" })).toBeTruthy();
+    });
+
+    test("explains a missing shipment without a retry", () => {
+        shipmentState = { isPending: false, isError: true, error: new ApiClientError(404, "Not found"), refetch: shipmentRefetch };
+        render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="missing" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("Pengiriman tidak ditemukan atau akses dicabut")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Coba lagi" })).toBeNull();
+    });
+
+    test("offers a retry for a load failure", () => {
+        detailState = { isPending: false, isError: true, error: new ApiClientError(500, "Boom"), refetch: detailRefetch };
+        render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+        expect(detailRefetch).toHaveBeenCalledTimes(1);
+    });
+});

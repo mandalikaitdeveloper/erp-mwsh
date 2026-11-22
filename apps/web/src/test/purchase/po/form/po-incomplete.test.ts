@@ -77,7 +77,8 @@ describe("incompleteKeyToFormPath (AC35)", () => {
 
     test("maps header keys to their form field", () => {
         expect(incompleteKeyToFormPath("supplier", items)).toBe("supplier_slug");
-        expect(incompleteKeyToFormPath("destination_warehouse", items)).toBe("destination_warehouse_slug");
+        // The destination gate left the PO (BR7): its old key has no field.
+        expect(incompleteKeyToFormPath("destination_warehouse", items)).toBeNull();
         expect(incompleteKeyToFormPath("expected_delivery_date", items)).toBe("expected_delivery_date");
         expect(incompleteKeyToFormPath("exchange_rate", items)).toBe("exchange_rate");
         expect(incompleteKeyToFormPath("items", items)).toBe("items");

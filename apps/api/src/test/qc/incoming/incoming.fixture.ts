@@ -126,7 +126,8 @@ export const createInput = (ctx: QcContext, overrides: Partial<{
     sj_number: overrides.sj_number ?? `SJ-${crypto.randomUUID().slice(0, 6)}`,
     sj_date: overrides.sj_date ?? jakartaDate(),
     qc_warehouse_slug: overrides.qc_warehouse_slug ?? ctx.qcWarehouse.slug,
-    ...(overrides.destination_warehouse_slug !== undefined && { destination_warehouse_slug: overrides.destination_warehouse_slug }),
+    // The PO has no destination (BR7); a LEGACY fixture incoming (BR12) holds the one the request names.
+    destination_warehouse_slug: overrides.destination_warehouse_slug ?? ctx.destination.slug,
     ...(overrides.notes !== undefined && { notes: overrides.notes }),
     items: overrides.items ?? ctx.po.po_item_slugs.map((slug) => ({ po_item_slug: slug, sj_qty: 60 })),
 });

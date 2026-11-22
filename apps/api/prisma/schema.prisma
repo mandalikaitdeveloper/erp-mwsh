@@ -1761,6 +1761,11 @@ model PurchaseOrder {
   qc_incomings             QCIncoming[]
   candidate_draft_requests PurchaseCandidateDraftRequest[]
   decision_requests        PurchaseOrderDecisionRequest[]
+  tracking_shipments       PurchaseTrackingShipment[]
+  reject_followups         PurchaseRejectFollowup[]
+  tracking_productions     PurchaseTrackingProduction[]
+  tracking_shipment_items  PurchaseTrackingShipmentItem[]
+  tracking_changes         PurchaseTrackingChange[]
 
   @@index([status, po_date])
   @@index([status, updated_at, id])
@@ -1866,6 +1871,9 @@ model PurchaseOrderItem {
 
   qc_incoming_items            QCIncomingItem[]
   receipt_quantity_corrections PurchaseReceiptQuantityCorrection[]
+  reject_followups             PurchaseRejectFollowup[]
+  tracking_production          PurchaseTrackingProduction?
+  tracking_shipment_items      PurchaseTrackingShipmentItem[]
 
   @@unique([po_id, rm_id])
   @@unique([id, po_id], name: "purchase_order_items_id_po_id_key")
@@ -2004,6 +2012,122 @@ model PurchaseOrderChange {
   @@index([po_id, created_at])
   @@index([po_item_id, created_at])
   @@map("purchase_order_changes")
+}
+
+enum PurchaseTrackingProductionStage {
+  WAITING
+  IN_PRODUCTION
+  READY_TO_SHIP
+}
+
+/// Supplier production progress: one row per PO Item. `revision` is the tracking revision for
+/// optimistic locking; `purchase_orders.version` stays PO-owned. CHECK constraints live in the migration SQL.
+model PurchaseTrackingProduction {
+  id                  String                          @id @default(uuid())
+  po_id               String
+  po_item_id          String
+  stage               PurchaseTrackingProductionStage @default(WAITING)
+  planned_start_date  DateTime?                       @db.Date
+  planned_finish_date DateTime?                       @db.Date
+  actual_start_date   DateTime?                       @db.Date
+  actual_finish_date  DateTime?                       @db.Date
+  blocker_note        String?                         @db.VarChar(500)
+  revision            Int                             @default(1)
+  created_by          String                          @db.VarChar(100)
+  updated_by          String                          @db.VarChar(100)
+  created_at          DateTime                        @default(now())
+  updated_at          DateTime                        @updatedAt
+
+  po      PurchaseOrder     @relation(fields: [po_id], references: [id], onDelete: Restrict)
+  po_item PurchaseOrderItem @relation(fields: [po_item_id, po_id], references: [id, po_id], onDelete: Restrict)
+
+  // One production record per PO Item. The composite unique below is required by Prisma for the
+  // one-to-one composite relation; it adds no rule beyond this one.
+  @@unique([po_item_id])
+  @@unique([po_item_id, po_id])
+  @@index([po_id])
+  @@map("purchase_tracking_productions")
+}
+
+/// One physical shipment of one PO. A confirmation date (`shipped_on`) marks it shipped.
+/// `transport_method` and `reference` are bounded descriptive text (SEA, AIR and REGULER are workbook
+/// examples, not an allowlist). CHECK constraints live in the migration SQL.
+model PurchaseTrackingShipment {
+  id               String    @id @default(uuid())
+  slug             String    @unique @db.VarChar(255)
+  po_id            String
+  transport_method String    @db.VarChar(30)
+  reference        String?   @db.VarChar(100)
+  shipped_on       DateTime? @db.Date
+  eta_date         DateTime? @db.Date
+  arrived_on       DateTime? @db.Date
+  revision         Int       @default(1)
+  created_by       String    @db.VarChar(100)
+  updated_by       String    @db.VarChar(100)
+  created_at       DateTime  @default(now())
+  updated_at       DateTime  @updatedAt
+
+  po    PurchaseOrder                  @relation(fields: [po_id], references: [id], onDelete: Restrict)
+  items PurchaseTrackingShipmentItem[]
+
+  // At most one arrival per shipment (unique qc_incomings.tracking_shipment_id).
+  qc_incoming QCIncoming?
+
+  // Target of the shipment item key: the shipment and its items stay in one PO.
+  @@unique([id, po_id])
+  // Scoped shipment list: newest first, ID tie-break.
+  @@index([po_id, created_at(sort: Desc), id(sort: Desc)])
+  @@map("purchase_tracking_shipments")
+}
+
+model PurchaseTrackingShipmentItem {
+  id          String   @id @default(uuid())
+  shipment_id String
+  po_id       String
+  po_item_id  String
+  quantity    Decimal  @db.Decimal(18, 2)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  po       PurchaseOrder            @relation(fields: [po_id], references: [id], onDelete: Restrict)
+  shipment PurchaseTrackingShipment @relation(fields: [shipment_id, po_id], references: [id, po_id], onDelete: Restrict)
+  po_item  PurchaseOrderItem        @relation(fields: [po_item_id, po_id], references: [id, po_id], onDelete: Restrict)
+
+  @@unique([shipment_id, po_item_id])
+  // Confirmed shipped quantity per PO Item.
+  @@index([po_item_id])
+  @@index([po_id])
+  @@map("purchase_tracking_shipment_items")
+}
+
+/// Append-only mutation journal and command replay result: one row per committed command.
+/// `actor_id` is the effective actor; `created_by` / `act_as_target_email` follow the act-as audit identity.
+/// `target_id` has no foreign key, so the journal outlives any allocation row replaced by a correction.
+/// The service never updates or deletes a row.
+model PurchaseTrackingChange {
+  id                  String   @id @default(uuid())
+  po_id               String
+  target              String   @db.VarChar(20)
+  target_id           String   @db.VarChar(36)
+  operation           String   @db.VarChar(20)
+  idempotency_key     String   @db.Uuid
+  request_hash        String   @db.VarChar(64)
+  actor_id            String   @db.VarChar(36)
+  created_by          String   @db.VarChar(100)
+  act_as_target_email String?  @db.VarChar(100)
+  reason              String?  @db.VarChar(500)
+  before              Json?
+  after               Json
+  response            Json
+  created_at          DateTime @default(now())
+
+  po PurchaseOrder @relation(fields: [po_id], references: [id], onDelete: Restrict)
+
+  // Replay scope: one command key per PO and effective actor.
+  @@unique([po_id, actor_id, idempotency_key])
+  // Scoped change list: newest first, ID tie-break.
+  @@index([po_id, created_at(sort: Desc), id(sort: Desc)])
+  @@map("purchase_tracking_changes")
 }
 
 model PurchaseApproval {
@@ -2629,6 +2753,29 @@ enum QCIncomingCorrectionKind {
   DECISION
 }
 
+// LEGACY: the receipt row is posted at physical receipt. COUNT: the receipt row is posted at the count.
+enum QCIncomingCoverageRule {
+  LEGACY
+  COUNT
+}
+
+enum PurchaseRejectFollowupStatus {
+  PENDING
+  DONE
+  VOIDED
+}
+
+enum PurchaseRejectFollowupOutcome {
+  REPLACE
+  CLOSE_SHORT
+}
+
+enum PurchaseReceiptQuantityCorrectionSourceKind {
+  COUNT
+  REJECT_REPLACE
+  REJECT_REPLACE_REVERSAL
+}
+
 enum QCIssueType {
   CONSUMPTION
   LOAN
@@ -2717,33 +2864,39 @@ enum QCAuditEventType {
 
 // One arrival of one PO and one SJ. Creation allocates PO remaining quantity; receive links one receipt.
 model QCIncoming {
-  id                       String            @id @default(uuid()) @db.Uuid
-  slug                     String            @unique @db.VarChar(255)
-  incoming_number          String            @unique @db.VarChar(30)
+  id                       String                 @id @default(uuid()) @db.Uuid
+  slug                     String                 @unique @db.VarChar(255)
+  incoming_number          String                 @unique @db.VarChar(30)
   po_id                    String
-  qc_warehouse_id          String            @db.VarChar(255)
-  destination_warehouse_id String            @db.VarChar(255)
-  destination_kind         QCDestinationKind @default(RM)
-  sj_number                String            @db.VarChar(100)
-  sj_date                  DateTime          @db.Date
-  status                   QCIncomingStatus  @default(AWAITING_RECEIPT)
-  version                  Int               @default(1)
+  // One arrival per shipment; null for pre-release incomings.
+  tracking_shipment_id     String?                @unique
+  qc_warehouse_id          String                 @db.VarChar(255)
+  // Null for a new arrival; the handover sets the destination.
+  destination_warehouse_id String?                @db.VarChar(255)
+  destination_kind         QCDestinationKind?
+  // Phase B backfills LEGACY on existing rows before the default becomes COUNT.
+  coverage_rule            QCIncomingCoverageRule @default(COUNT)
+  sj_number                String                 @db.VarChar(100)
+  sj_date                  DateTime               @db.Date
+  status                   QCIncomingStatus       @default(AWAITING_RECEIPT)
+  version                  Int                    @default(1)
   // Business date of the physical receipt; sets receipt_date and the stock period.
-  received_on              DateTime?         @db.Date
-  receipt_id               String?           @unique
-  notes                    String?           @db.VarChar(2000)
-  cancel_reason            String?           @db.VarChar(500)
-  cancelled_by             String?           @db.VarChar(100)
+  received_on              DateTime?              @db.Date
+  receipt_id               String?                @unique
+  notes                    String?                @db.VarChar(2000)
+  cancel_reason            String?                @db.VarChar(500)
+  cancelled_by             String?                @db.VarChar(100)
   cancelled_at             DateTime?
-  created_by               String            @db.VarChar(100)
-  created_by_id            String            @db.VarChar(36)
-  created_at               DateTime          @default(now())
-  updated_at               DateTime          @updatedAt
+  created_by               String                 @db.VarChar(100)
+  created_by_id            String                 @db.VarChar(36)
+  created_at               DateTime               @default(now())
+  updated_at               DateTime               @updatedAt
 
-  po                    PurchaseOrder    @relation(fields: [po_id], references: [id], onDelete: Restrict)
-  qc_warehouse          Warehouse        @relation("QCIncomingQCWarehouse", fields: [qc_warehouse_id], references: [id], onDelete: Restrict)
-  destination_warehouse Warehouse        @relation("QCIncomingDestinationWarehouse", fields: [destination_warehouse_id], references: [id], onDelete: Restrict)
-  receipt               PurchaseReceipt? @relation(fields: [receipt_id, po_id], references: [id, po_id], onDelete: Restrict, map: "qc_incomings_receipt_po_id_fkey")
+  po                    PurchaseOrder             @relation(fields: [po_id], references: [id], onDelete: Restrict)
+  qc_warehouse          Warehouse                 @relation("QCIncomingQCWarehouse", fields: [qc_warehouse_id], references: [id], onDelete: Restrict)
+  destination_warehouse Warehouse?                @relation("QCIncomingDestinationWarehouse", fields: [destination_warehouse_id], references: [id], onDelete: Restrict)
+  receipt               PurchaseReceipt?          @relation(fields: [receipt_id, po_id], references: [id, po_id], onDelete: Restrict, map: "qc_incomings_receipt_po_id_fkey")
+  tracking_shipment     PurchaseTrackingShipment? @relation(fields: [tracking_shipment_id, po_id], references: [id, po_id], onDelete: Restrict, map: "qc_incomings_tracking_shipment_po_fkey")
 
   items        QCIncomingItem[]
   lots         QCLot[]
@@ -2752,7 +2905,11 @@ model QCIncoming {
   audit_events QCAuditEvent[]
 
   @@unique([id, po_id])
+  // Target of the composite shipment key: the arrival and its shipment stay in one PO.
+  @@unique([tracking_shipment_id, po_id])
   @@unique([id, qc_warehouse_id, destination_warehouse_id])
+  // Target of the lot key: Postgres MATCH SIMPLE skips a key with a null column.
+  @@unique([id, qc_warehouse_id])
   @@index([status, created_at])
   @@index([qc_warehouse_id, created_at])
   @@index([destination_warehouse_id, created_at])
@@ -2800,8 +2957,9 @@ model QCLot {
   po_item_id               String
   rm_id                    String    @db.VarChar(36)
   qc_warehouse_id          String    @db.VarChar(255)
-  destination_warehouse_id String    @db.VarChar(255)
-  supplier_batch           String?   @db.VarChar(100)
+  // History of the handover; null while the lot has no destination.
+  destination_warehouse_id String?   @db.VarChar(255)
+  supplier_batch          String?   @db.VarChar(100)
   receipt_item_id          String    @unique
   received_qty             Decimal   @db.Decimal(18, 2)
   accepted_qty             Decimal   @db.Decimal(18, 2)
@@ -2818,13 +2976,14 @@ model QCLot {
   created_at               DateTime  @default(now())
   updated_at               DateTime  @updatedAt
 
-  incoming      QCIncoming          @relation(fields: [incoming_id, qc_warehouse_id, destination_warehouse_id], references: [id, qc_warehouse_id, destination_warehouse_id], onDelete: Restrict, map: "qc_lots_incoming_warehouses_fkey")
+  incoming      QCIncoming          @relation(fields: [incoming_id, qc_warehouse_id], references: [id, qc_warehouse_id], onDelete: Restrict, map: "qc_lots_incoming_warehouses_fkey")
   incoming_item QCIncomingItem      @relation(fields: [incoming_item_id, incoming_id, po_item_id, rm_id], references: [id, incoming_id, po_item_id, rm_id], onDelete: Restrict, map: "qc_lots_incoming_item_fkey")
   receipt_item  PurchaseReceiptItem @relation(fields: [receipt_item_id, po_item_id], references: [id, po_item_id], onDelete: Restrict, map: "qc_lots_receipt_item_fkey")
 
   counts              QCCount[]
   decisions           QCDecision[]
   receive_corrections QCIncomingCorrection[]
+  reject_followups    PurchaseRejectFollowup[]
   issue_items         QCIssueItem[]
   handover_items      QCHandoverItem[]
   audit_events        QCAuditEvent[]
@@ -2888,7 +3047,12 @@ model QCDecision {
   lot         QCLot                  @relation(fields: [lot_id, incoming_id], references: [id, incoming_id], onDelete: Restrict, map: "qc_decisions_lot_incoming_id_fkey")
   corrections QCIncomingCorrection[]
 
+  // At most one follow-up per REJECT decision (unique purchase_reject_followups.qc_decision_id).
+  reject_followup PurchaseRejectFollowup?
+
   @@unique([id, incoming_id])
+  // Target of the follow-up key: the follow-up and its decision stay on one lot.
+  @@unique([id, lot_id])
   @@index([lot_id, created_at])
   @@index([incoming_id, created_at])
   @@map("qc_decisions")
@@ -2919,6 +3083,7 @@ model QCIncomingCorrection {
   reversal_receipt_item PurchaseReceiptItem? @relation(fields: [reversal_receipt_item_id], references: [id], onDelete: Restrict)
 
   receipt_correction PurchaseReceiptQuantityCorrection?
+  voided_followups   PurchaseRejectFollowup[]
 
   @@index([incoming_id, created_at])
   @@map("qc_incoming_corrections")
@@ -2927,20 +3092,24 @@ model QCIncomingCorrection {
 // Immutable supplier coverage correction from a QC count, or its reversal.
 // supplier_received = net receipts + net corrections; legacy missing_qty is not used for new shortages.
 model PurchaseReceiptQuantityCorrection {
-  id                     String   @id @default(uuid()) @db.Uuid
-  slug                   String   @unique @db.VarChar(255)
+  id                     String                                      @id @default(uuid()) @db.Uuid
+  slug                   String                                      @unique @db.VarChar(255)
   po_id                  String
   po_item_id             String
   receipt_item_id        String
-  count_id               String?  @unique @db.Uuid
-  incoming_correction_id String?  @unique(map: "prqc_incoming_correction_id_key") @db.Uuid
-  reversal_of_id         String?  @unique @db.Uuid
-  delta_qty              Decimal  @db.Decimal(18, 2)
-  over_receipt_reason    String?  @db.VarChar(500)
-  occurred_on            DateTime @db.Date
-  created_by             String   @db.VarChar(100)
-  created_at             DateTime @default(now())
+  count_id               String?                                     @unique @db.Uuid
+  incoming_correction_id String?                                     @unique(map: "prqc_incoming_correction_id_key") @db.Uuid
+  reversal_of_id         String?                                     @unique @db.Uuid
+  // Phase B backfills COUNT on existing rows; the REJECT kinds set reject_followup_id (CHECK in the migration).
+  source_kind            PurchaseReceiptQuantityCorrectionSourceKind @default(COUNT)
+  reject_followup_id     String?                                     @db.Uuid
+  delta_qty              Decimal                                     @db.Decimal(18, 2)
+  over_receipt_reason    String?                                     @db.VarChar(500)
+  occurred_on            DateTime                                    @db.Date
+  created_by             String                                      @db.VarChar(100)
+  created_at             DateTime                                    @default(now())
 
+  reject_followup     PurchaseRejectFollowup?            @relation(fields: [reject_followup_id], references: [id], onDelete: Restrict, map: "prqc_reject_followup_id_fkey")
   po_item             PurchaseOrderItem                  @relation(fields: [po_item_id, po_id], references: [id, po_id], onDelete: Restrict, map: "prqc_po_item_po_id_fkey")
   receipt_item        PurchaseReceiptItem                @relation(fields: [receipt_item_id, po_item_id], references: [id, po_item_id], onDelete: Restrict, map: "prqc_receipt_item_fkey")
   count               QCCount?                           @relation(fields: [count_id], references: [id], onDelete: Restrict, map: "prqc_count_id_fkey")
@@ -2951,7 +3120,50 @@ model PurchaseReceiptQuantityCorrection {
   @@index([po_id])
   @@index([po_item_id])
   @@index([receipt_item_id])
+  @@index([reject_followup_id])
   @@map("purchase_receipt_quantity_corrections")
+}
+
+// One follow-up per REJECT decision: PENDING until a user picks REPLACE or CLOSE_SHORT; VOIDED by a decision correction.
+// CHECK constraints (reject_qty > 0, status shape) are in the migration SQL.
+model PurchaseRejectFollowup {
+  id                      String                         @id @default(uuid()) @db.Uuid
+  slug                    String                         @unique @db.VarChar(255)
+  po_id                   String
+  po_item_id              String
+  qc_lot_id               String                         @db.Uuid
+  qc_decision_id          String                         @unique @db.Uuid
+  // Copied from the immutable decision.
+  reject_qty              Decimal                        @db.Decimal(18, 2)
+  status                  PurchaseRejectFollowupStatus   @default(PENDING)
+  // Null while PENDING.
+  outcome                 PurchaseRejectFollowupOutcome?
+  reason                  String?                        @db.VarChar(500)
+  decided_by              String?                        @db.VarChar(100)
+  decided_at              DateTime?
+  voided_by               String?                        @db.VarChar(100)
+  voided_at               DateTime?
+  voided_by_correction_id String?                        @db.Uuid
+  idempotency_key         String                         @db.Uuid
+  request_hash            String                         @db.VarChar(64)
+  created_at              DateTime                       @default(now())
+  updated_at              DateTime                       @updatedAt
+
+  po                   PurchaseOrder                       @relation(fields: [po_id], references: [id], onDelete: Restrict)
+  po_item              PurchaseOrderItem                   @relation(fields: [po_item_id, po_id], references: [id, po_id], onDelete: Restrict, map: "prf_po_item_po_id_fkey")
+  lot                  QCLot                               @relation(fields: [qc_lot_id], references: [id], onDelete: Restrict, map: "prf_qc_lot_id_fkey")
+  decision             QCDecision                          @relation(fields: [qc_decision_id, qc_lot_id], references: [id, lot_id], onDelete: Restrict, map: "prf_qc_decision_lot_fkey")
+  voided_by_correction QCIncomingCorrection?               @relation(fields: [voided_by_correction_id], references: [id], onDelete: Restrict, map: "prf_voided_by_correction_id_fkey")
+  quantity_corrections PurchaseReceiptQuantityCorrection[]
+
+  // Target of the composite decision key: Prisma needs it for the one-to-one relation.
+  @@unique([qc_decision_id, qc_lot_id])
+  @@unique([po_id, idempotency_key], name: "purchase_reject_followups_po_idempotency_unique", map: "purchase_reject_followups_po_idempotency_unique")
+  @@index([po_id, status])
+  @@index([po_item_id])
+  @@index([qc_lot_id])
+  @@index([voided_by_correction_id])
+  @@map("purchase_reject_followups")
 }
 
 // Goods Issue: permanent consumption or loan from QC custody. Approval is not required.
@@ -3158,7 +3370,7 @@ model QCHandoverItem {
 
   handover QCHandover  @relation(fields: [handover_id, source_warehouse_id, destination_warehouse_id], references: [id, source_warehouse_id, destination_warehouse_id], onDelete: Restrict, map: "qc_handover_items_handover_warehouses_fkey")
   fg       FinishGood? @relation(fields: [fg_id], references: [id], onDelete: Restrict)
-  lot      QCLot       @relation(fields: [lot_id, source_warehouse_id, destination_warehouse_id], references: [id, qc_warehouse_id, destination_warehouse_id], onDelete: Restrict, map: "qc_handover_items_lot_warehouses_fkey")
+  lot      QCLot       @relation(fields: [lot_id, source_warehouse_id], references: [id, qc_warehouse_id], onDelete: Restrict, map: "qc_handover_items_lot_warehouses_fkey")
 
   @@unique([handover_id, lot_id])
   @@index([lot_id])
