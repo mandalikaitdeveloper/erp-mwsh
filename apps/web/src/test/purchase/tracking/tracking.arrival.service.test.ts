@@ -88,7 +88,9 @@ describe("tracking.service arrival", () => {
         apiFetchMock.mockResolvedValueOnce(arrival());
         await trackingService.arrival("po-a", "ship-a", input({ sj_files: [{ id: "sel-secret-1", file: pdf("sj.pdf") }] }));
         const form = sentForm();
-        const everything = [...form.entries()].map(([name, value]) => (typeof value === "string" ? `${name}=${value}` : `${name}=${value.name}`)).join("|");
+        const entries: string[] = [];
+        form.forEach((value, name) => entries.push(`${name}=${value instanceof File ? value.name : value}`));
+        const everything = entries.join("|");
         expect(everything).not.toContain("sel-secret-1");
         expect(JSON.parse(form.get("payload") as string)).not.toHaveProperty("id");
     });
