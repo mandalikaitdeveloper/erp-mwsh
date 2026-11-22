@@ -2,11 +2,23 @@
 
 Scope: apps/api (modules/application/purchase/tracking, modules/application/qc/incoming, modules/application/qc/attachment, modules/application/qc/internal, test/purchase/tracking, test/qc, test/setup.ts)
 Skill: backend-security-review
-Findings: no must-fix (high) finding. Original review: four should-fix findings (SF1–SF4) and two notes (N1–N2), all closed below. Rework review of `git diff 226114141..HEAD` (T26, T27): three should-fix findings (RW-SF1 to RW-SF3, low or medium) and three notes (RW-N1 to RW-N3), all open, each with a proposed fix. Details in "Rework 2026-11-22".
+Findings: no must-fix (high) finding. Original review: four should-fix findings (SF1–SF4) and two notes (N1–N2), all closed below. Rework review of `git diff 226114141..HEAD` (T26, T27): three should-fix findings (RW-SF1 to RW-SF3, low or medium) and three notes (RW-N1 to RW-N3), all dispositioned on 2026-11-22: RW-SF1 and RW-N2 fixed, RW-SF2 and RW-SF3 accepted as low risks, RW-N1 and RW-N3 no action. No open high or medium finding. Details in "Rework 2026-11-22".
 Remediation: Original review: SF1, SF2, SF3 (part a) fixed in `5a60fb633` (`fix(qc): SF1 SF2 SF3 create checks before file work`). SF4 fixed in
 `bdb33423e` (`test(api): SF4 reset QC rows in one transaction`). `e3488c43f` fixes the SF1 route test so it clears the storage spy
 that another test file installs. SF3 parts (b) and (c) are rejected or accepted as a low risk (see SF3). N1 and N2: no action.
-Rework: none applied in this launch (the security launch fixes nothing). The continuation launch decides RW-SF1 to RW-SF3.
+Rework (dispositions of 2026-11-22, orchestrator decision):
+RW-SF1 ACCEPTED and fixed in `3b2d181c4` (`fix(api): RW-SF1 cap the arrival payload part`): `tracking.controller.ts` refuses a `payload` text part over 16 KiB (`ARRIVAL_PAYLOAD_MAX_CHARS`) with 422 and path `["payload"]` before `JSON.parse`.
+RW-N2 ACCEPTED and fixed in the same commit: the present answer was 500, so the controller maps a `parseBody` failure to 400 (the parse failure only).
+RW-SF2 ACCEPTED AS A LOW RISK, no code change: same exposure and decision as SF3 of the first review (README → Clarifications, accepted risk of 2026-11-20). An authenticated insider with three of the four keys can make the server buffer one body of 101 MiB.
+RW-SF3 ACCEPTED AS A LOW RISK, no code change: data stays correct (AB1, T08); a Redis lock would add a dependency to the command for a cost-only case.
+RW-N1: no backend action; the branch review checks the web mapping. RW-N3: no action.
+Re-review: Rework fix launch, 2026-11-22, after `3b2d181c4`, all green, run in this order:
+`bun run --cwd apps/api test src/test/purchase/tracking/tracking.arrival.test.ts` RED first (2 fail: the 1 MiB `payload` part answered 422 with path `[]` from the strict schema, not `["payload"]`; the no-boundary request answered 500), then GREEN (36 pass, 0 fail) after the fix;
+`bun run --cwd apps/api typecheck:heap` (exit 0, 0 errors);
+`bun run --cwd apps/api check:conventions` (0 error, 1 warn R007 in `forecast/settings/settings.service.ts`, not in this change);
+`bun run --cwd apps/api test src/test/purchase/tracking` (199 pass, 0 fail);
+`bun run --cwd apps/api test src/test/qc` (206 pass, 0 fail).
+`bun run check:security` and the full gates run in the verify step of the branch, not in this launch.
 Re-review: Rework checkpoint on HEAD after T27 (`57d327022`), 2026-11-22, all green, run in this order:
 `bun run --cwd apps/api typecheck:heap` (exit 0, 0 errors);
 `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` (check:conventions 0 error, 1 warn R007 in `forecast/settings/settings.service.ts`, not in this change; check:arch 33 pass, 0 fail; tsc exit 0);
@@ -68,6 +80,14 @@ The data stays correct (one arrival, AB1 and T08 tests pass); the cost is storag
 Proposed fix: accept as low, as api.md already says for the stale case (README → Clarifications); or take a short Redis `SET NX`
 lock on actor + `idempotency_key` around the store and the transaction, released in `finally` (J-rules), and answer the loser
 with the replay lookup after the lock frees. Decide with the owner; the second option adds a Redis dependency to the command.
+
+### Dispositions (2026-11-22)
+
+- RW-SF1: ACCEPTED, fixed in `3b2d181c4`. Tests: "422 on a payload part over 16 KiB, before JSON.parse, and the service is not called (RW-SF1)" (no `JSON.parse` of the large text, no service call, no storage call, no arrival).
+- RW-SF2: ACCEPTED AS A LOW RISK, no code change (as SF3 of the first review).
+- RW-SF3: ACCEPTED AS A LOW RISK, no code change (data stays correct; a Redis lock adds a dependency for a cost-only case).
+- RW-N2: ACCEPTED, fixed in `3b2d181c4` (present answer was 500, now 400). Test: "a multipart request without a boundary answers 4xx, not 500, and stores nothing (RW-N2)".
+- RW-N1: no backend action (the branch review checks the web mapping). RW-N3: no action.
 
 ### Notes (no action required for the gate)
 
