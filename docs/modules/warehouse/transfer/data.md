@@ -187,9 +187,15 @@ the plan edits the applied migration once, before the merge:
 
 - Today: a Warehouse with the slug `transfer` or `dalam-perjalanan` becomes `<slug>-1`. The unique
   slug index stops the migration when `<slug>-1` already exists.
-- New: it becomes `<slug>-<the first 8 hex characters of its id>`, for example
-  `transfer-3f2a9c1b`. The same statement set rewrites each Role key `warehouse:read:<old slug>` to
-  `warehouse:read:<new slug>`, so a Role keeps its Warehouse (access-scope BR2, BR11).
+- New: the block changes only rows with `"stock_role" <> 'IN_TRANSIT'`, so the system row
+  `dalam-perjalanan` never changes, also when the block runs again in a test. Such a row becomes
+  `<slug>-<left(md5("id"), 8)>`, for example `transfer-3f2a9c1b`. `md5` gives lowercase hex from
+  the `TEXT` id, so the new slug passes the slug form of `parseWarehouseReadKey` (`a-z`, `0-9`,
+  `-`).
+- The same block rewrites `roles.permissions` per Role with `unnest` and `array_agg`: every key
+  `warehouse:read:<old slug>` of a renamed Warehouse becomes `warehouse:read:<new slug>`, the order
+  of the keys stays, and a duplicate key is dropped. A Role that holds both reserved keys gets both
+  rewritten in one statement (access-scope BR2, BR11).
 - A collision with an existing slug needs a Warehouse named exactly like the new slug. The unique
   index then stops the migration with an error; no row changes silently.
 - Local databases keep their applied row in `_prisma_migrations`. `migrate deploy` applies only the

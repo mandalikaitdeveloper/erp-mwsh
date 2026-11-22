@@ -86,7 +86,7 @@ Out of scope:
 |---|---|---|---|---|
 | BR1 | A Warehouse records the Warehouses it is supplied from ("Dipasok dari"). One Warehouse may be supplied from several, and may supply several. | user 2026-11-22 (B); Odoo "Resupply From" | service, DB | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
 | BR2 | Both Warehouses of a relation differ, have the `STANDARD` stock role, are not in the trash, and share at least one type (`RAW_MATERIAL` or `FINISH_GOODS`). The system Warehouse never appears. | user 2026-11-22 (B); ASSUMPTION A1 (shared type) | service, DB CHECK (differ) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| BR3 | A holder of `warehouse:update` with the scope "Semua gudang" sets the relation from either Warehouse: "Dipasok dari" on the receiving one, "Gudang yang Dipasok" on the supplying one. A save replaces every relation of that side. | user 2026-11-22 (B); access-scope BR6; Outlet `supply_warehouse_slugs` | route, service | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+| BR3 | A holder of `warehouse:update` with the scope "Semua gudang" sets the relation from either Warehouse: "Dipasok dari" on the receiving one, "Gudang yang Dipasok" on the supplying one. A save replaces every relation of that side. A create makes no relation (A7). | user 2026-11-22 (B); access-scope BR6; Outlet `supply_warehouse_slugs` | route, service | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
 | BR4 | Detail Gudang shows both lists to every reader of the Warehouse. A related Warehouse outside the reader's scope shows its name and type as text, without a link. | user 2026-11-22 (B); ASSUMPTION A2 | service, web | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
 | BR5 | A Warehouse with a relation cannot be moved to the trash; the message names the related Warehouses. The trash clean refuses a Warehouse that a relation names. A restore brings back no relation. | user 2026-11-22 (B: "consistent with the outlet supply rows"); `warehouse.service.ts:308-317` | service, DB (`ON DELETE RESTRICT`) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
 | BR6 | A Warehouse with a relation cannot change its stock role away from `STANDARD`. | BR2 | service | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
@@ -110,8 +110,11 @@ Example data: Warehouses A, B, and C (RM, `STANDARD`), F (FG only, `STANDARD`), 
 | AC8 | BR7 | Given A supplies O1 and B, when Detail Gudang A opens, then "Outlet Yang Disuplai" lists O1 and "Gudang yang Dipasok" lists B. When the administrator sets "Gudang yang Dipasok" of A to none, then O1 stays | `/warehouse/a` | UI test, QA black box |
 | AC9 | BR4 | Given B supplied from A and a reader with only `warehouse:read:b`, when it opens Detail Gudang B, then "Dipasok dari" shows A as text without a link, and no "Ubah" button shows | `/warehouse/b` | UI test |
 | AC10 | BR4 | Given the reader of AC9, when it opens Detail Gudang A, then 404 (access-scope BR4) | `/warehouse/a` | route test |
+| AC11 | BR2, BR6 | Given B with no relation and no stock history, when one request sets the stock role of B to `QC_INCOMING` and "Dipasok dari" to A, then 400 `WAREHOUSE_SUPPLY_INVALID` and B is unchanged. When one request sets the type of B to FG only and "Dipasok dari" to A (RM), then 400 and B is unchanged | `-` | service test |
+| AC12 | BR6 | Given C supplied from A only and no stock history at C, when one request clears "Dipasok dari" of C and sets its stock role to `QC_INCOMING`, then 200, C has no relation, and its role is `QC_INCOMING`. When the request sets the role and keeps the relation, then 409 `WAREHOUSE_HAS_SUPPLY` | `-` | service test |
+| AC13 | BR3 | Given A and B, when a create request for a new Warehouse holds `supplied_from_warehouse_slugs`, then the Warehouse is created with no relation (A7) | `/warehouse` | route test |
 
-QA scope: report needed: black box AC1–AC10, white box BR1–BR7 (in the transfer QA report
+QA scope: report needed: black box AC1–AC13, white box BR1–BR7 (in the transfer QA report
 `docs/qa/2026-11-22-warehouse-transfer.md`, one branch).
 
 ## Abuse cases
@@ -129,7 +132,7 @@ QA scope: report needed: black box AC1–AC10, white box BR1–BR7 (in the trans
 | Rule | Decision | Reason |
 |---|---|---|
 | D11 | Relation rows are hard-deleted when a save replaces them; the activity log of the Warehouse update records the change. A Warehouse with a relation cannot go to the trash (BR5) | A relation is a link, not a document; same as `outlet_warehouses` |
-| H06 | Two optional request fields on create and update and two optional response fields on the detail; no new route | Additive; mirrors the Outlet `supply_warehouse_slugs` (`api.md`) |
+| H06 | Two optional request fields on the update and two optional response fields on the detail; no new route; the create does not change (A7) | Additive; mirrors the Outlet `supply_warehouse_slugs` (`api.md`) |
 | S01 | No new key; `warehouse:update` with `warehouse:read` | user 2026-11-22 (B); access-scope BR6 |
 | S05 | Reads follow the Warehouse scope of the detail; a related Warehouse outside the scope shows as text | A2 |
 | D12, D14 | A relation save locks the edited Warehouse and every Warehouse it names `FOR UPDATE` in sorted id order before it reads or writes rows | The transfer route check holds `FOR SHARE` on the same rows (`flow.md`) |
@@ -143,7 +146,7 @@ QA scope: report needed: black box AC1–AC10, white box BR1–BR7 (in the trans
 | C1 | Problem and outcome | Clear | user 2026-11-22 (B) |
 | C2 | Actors, permissions, scope | Clear | user 2026-11-22 (B: `warehouse:update`, no new key); access-scope BR6 |
 | C3 | Scope and non-goals | Clear | user 2026-11-22 (DRP, outlet clarification) |
-| C4 | Rules and examples | Clear | BR1–BR7, AC1–AC10 |
+| C4 | Rules and examples | Clear | BR1–BR7, AC1–AC13 |
 | C5 | Data, lifecycle, delete strategy | Clear | user (B: decide soft delete, restore, clean like the outlet rows); BR5; `data.md` |
 | C6 | States and transitions | N/A | A relation has no status |
 | C7 | UX flow and list mode | Clear | `ui.md`; no list screen |
@@ -152,7 +155,7 @@ QA scope: report needed: black box AC1–AC10, white box BR1–BR7 (in the trans
 | C10 | Non-functional, privacy, compliance | Clear | No personal data; A2 |
 | C11 | Impact on modules and the contract | Clear | Codebase findings; `api.md` → Contract changes |
 | C12 | Terminology | Clear | "Dipasok dari", "Gudang yang Dipasok" (user) |
-| C13 | Completion signal | Clear | AC1–AC10 |
+| C13 | Completion signal | Clear | AC1–AC13 |
 
 ## Clarifications
 
@@ -172,9 +175,9 @@ QA scope: report needed: black box AC1–AC10, white box BR1–BR7 (in the trans
   beberapa Outlet juga." A Warehouse may supply Warehouses and several Outlets at once; the two
   relations are independent (BR7). No Warehouse to Outlet shipment document exists; it stays out of
   scope as a PRD `idea` row.
-- Decision (author): the API shape is two additive fields on the Warehouse request,
+- Decision (author): the API shape is two additive fields on the Warehouse update request,
   `supplied_from_warehouse_slugs` and `supplies_to_warehouse_slugs`, and two additive fields on the
-  detail response. Reason: the Outlet request does the same (`supply_warehouse_slugs`); the
+  detail response. The create does not take them (A7). Reason: the Outlet request does the same (`supply_warehouse_slugs`); the
   Warehouse update already owns the row lock and the activity log; the two Detail Gudang dialogs
   are its consumers; no route or key is added. A sub-resource would add a route and repeat the
   guards of the update.
@@ -192,12 +195,18 @@ QA scope: report needed: black box AC1–AC10, white box BR1–BR7 (in the trans
   field of the Warehouse update.
 - ASSUMPTION A6: the stock role guard (BR6) answers 409 `WAREHOUSE_HAS_SUPPLY`; the soft delete and
   the clean use the same code.
+- ASSUMPTION A7 (DESIGN review r1 S1-F2): `POST /api/app/warehouse` takes no relation field. The
+  relation is set in Detail Gudang after the create. A create with partners would need its own
+  partner locks and checks for one rare case.
+- ASSUMPTION A8 (DESIGN review r1 S1-F3): the relation checks of an update use the next state of
+  the request (`stock_role`, `type`) and the relations that remain after it (`flow.md` → Relation
+  save).
 
 ## Ready
 
 Ready: 2026-11-22, user (answers in session) — the Definition of Ready holds (`feature-discovery`
-step 7). The ASSUMPTION rows A1–A6 apply as written and the start bundle shows them.
+step 7). The ASSUMPTION rows A1–A8 apply as written and the start bundle shows them.
 
 ## Open questions
 
-- None. Open items are the ASSUMPTION rows A1–A6.
+- None. Open items are the ASSUMPTION rows A1–A8.

@@ -112,9 +112,10 @@ Write on an existing transfer (`withTransfer`):
    checks the scope of the new source before the lock (A17).
 7. The ledger order, for a step that posts stock.
 
-Create: the idempotency key lock; the source slug in the actor's scope, else 400 "Gudang tidak
-ditemukan" (A17); the replay check; the Warehouses `FOR SHARE`; BR2, BR3; the supply relation
-(BR34); the lines and the number.
+Create: the source slug in the actor's scope, else 400 "Gudang tidak ditemukan" (A17), before any
+transaction or lock; then the idempotency key lock; the replay check; the Warehouses `FOR SHARE`;
+BR2, BR3; the supply relation (BR34); the lines and the number. The scope check reads only the
+token, so an out-of-scope request takes no database lock.
 
 Reads: the list adds `source_warehouse.slug in <slugs> OR destination_warehouse.slug in <slugs>`
 to the `where` of the page, the total, and the grouped counts, so a filter never widens the scope
