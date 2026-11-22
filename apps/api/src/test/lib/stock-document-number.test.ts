@@ -23,6 +23,18 @@ describe("nextStockDocumentNumber", () => {
         expect(second).toBe(`SO-${periodKey()}-00002`);
     });
 
+    test("allocates TRF-YYYYMM-NNNNN for the warehouse transfer", async () => {
+        expect(await nextStockDocumentNumber("TRF")).toBe(`TRF-${periodKey()}-00001`);
+        expect(await nextStockDocumentNumber("TRF")).toBe(`TRF-${periodKey()}-00002`);
+    });
+
+    test("counts in the period key of the caller, one counter per period", async () => {
+        expect(await nextStockDocumentNumber("TRF", prisma, "209901")).toBe("TRF-209901-00001");
+        expect(await nextStockDocumentNumber("TRF", prisma, "209901")).toBe("TRF-209901-00002");
+        expect(await nextStockDocumentNumber("TRF", prisma, "209902")).toBe("TRF-209902-00001");
+        expect(await nextStockDocumentNumber("TRF")).toBe(`TRF-${periodKey()}-00001`);
+    });
+
     test("keeps one counter per prefix", async () => {
         await nextStockDocumentNumber("RJF");
         await nextStockDocumentNumber("RJF");
