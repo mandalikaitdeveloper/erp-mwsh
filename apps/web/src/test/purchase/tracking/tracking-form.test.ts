@@ -41,7 +41,6 @@ const shipmentValues = (overrides: Partial<ShipmentFormValues> = {}): ShipmentFo
     reference: "",
     shipped_on: "",
     eta_date: "",
-    arrived_on: "",
     items: [{ po_item_slug: "item-a", quantity: "" }],
     reason: "",
     ...overrides,
@@ -128,7 +127,8 @@ describe("shipment form defaults", () => {
     it("fills a saved shipment and keeps the ETA empty when the carrier gave none (AC33)", () => {
         const saved = savedShipment({ eta_date: null, missing_eta: true });
         const values = shipmentFormDefaults(saved, [item(), item({ slug: "item-b" })]);
-        expect(values).toMatchObject({ transport_method: "SEA", reference: "BL-001", shipped_on: "2026-11-12", eta_date: "", arrived_on: "" });
+        expect(values).toMatchObject({ transport_method: "SEA", reference: "BL-001", shipped_on: "2026-11-12", eta_date: "" });
+        expect(values).not.toHaveProperty("arrived_on");
         expect(values.items).toEqual([
             { po_item_slug: "item-a", quantity: "40" },
             { po_item_slug: "item-b", quantity: "" },
@@ -201,9 +201,8 @@ describe("shipment form validation", () => {
         expect(schema.safeParse(shipmentValues({ items: rows })).success).toBe(true);
     });
 
-    it("rejects an arrival date before the confirmation date", () => {
-        const result = schema.safeParse({ ...valid, shipped_on: "2026-11-10", arrived_on: "2026-11-01" });
-        expect(result.error?.issues.some((issue) => issue.path[0] === "arrived_on")).toBe(true);
+    it("holds no arrival date: it comes only from Tandai Tiba (Q3)", () => {
+        expect(shipmentFormToCreateRequest({ ...valid, arrived_on: "2026-11-01" } as ShipmentFormValues)).not.toHaveProperty("arrived_on");
     });
 
     it("requires a reason when the form says so (AC24, AC29)", () => {
@@ -254,10 +253,9 @@ describe("shipment update request", () => {
         expect(shipmentFormToUpdateRequest({ ...same, eta_date: "2026-12-01" }, original)).toEqual({ expected_revision: 1, eta_date: "2026-12-01" });
     });
 
-    it("sends the actual arrival date (AC13) and a null to clear an optional field", () => {
-        expect(shipmentFormToUpdateRequest({ ...same, arrived_on: "2026-11-24", reference: "" }, original)).toEqual({
+    it("never sends an arrival date, and sends a null to clear an optional field", () => {
+        expect(shipmentFormToUpdateRequest({ ...same, arrived_on: "2026-11-24", reference: "" } as ShipmentFormValues, original)).toEqual({
             expected_revision: 1,
-            arrived_on: "2026-11-24",
             reference: null,
         });
     });
@@ -298,9 +296,10 @@ describe("API error path mapping", () => {
 
     it("maps a whole-list error to the item section and known fields to themselves", () => {
         expect(shipmentFieldForApiPath(["items"], submitted, rows)).toBe("items");
-        for (const field of ["transport_method", "reference", "shipped_on", "eta_date", "arrived_on", "reason"] as const) {
+        for (const field of ["transport_method", "reference", "shipped_on", "eta_date", "reason"] as const) {
             expect(shipmentFieldForApiPath([field], submitted, rows)).toBe(field);
         }
+        expect(shipmentFieldForApiPath(["arrived_on"], submitted, rows)).toBeNull();
     });
 
     it("returns null for a path without a control so the caller shows a form message", () => {

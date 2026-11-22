@@ -124,6 +124,22 @@ describe("PoRejectFollowups (AC7–AC10)", () => {
         expect(screen.getByText("Dibatalkan oleh koreksi QC")).toBeTruthy();
     });
 
+    test("shows who decided a DONE row and who voided a VOIDED row, with the time (Q7)", () => {
+        view(ORDER, po({
+            reject_followups: [
+                followup({ status: "DONE", outcome: "REPLACE", reason: "Ganti", decided_by: "buyer@test.local", decided_at: "2026-11-21T02:00:00.000Z", viewer_can_follow_up: false }),
+                followup({ slug: "fu-2", lot_code: "LOT-2", status: "VOIDED", voided_reason: "Koreksi QC", voided_by: "qc@test.local", voided_at: "2026-11-22T02:00:00.000Z", viewer_can_follow_up: false }),
+                followup({ slug: "fu-3", lot_code: "LOT-3" }),
+            ],
+        }));
+        const rows = screen.getAllByRole("row");
+        expect(rows[1]?.textContent).toContain("buyer@test.local");
+        expect(rows[1]?.textContent).toContain("21 Nov 2026");
+        expect(rows[2]?.textContent).toContain("qc@test.local");
+        expect(rows[2]?.textContent).toContain("22 Nov 2026");
+        expect(rows[3]?.textContent).not.toContain("@");
+    });
+
     test("requires a reason and sends the outcome with the PO version (AC8)", async () => {
         const { store } = view(ORDER, po());
         mutateAsync.mockResolvedValueOnce({ followup: { slug: "fu-1" }, version: 6 });

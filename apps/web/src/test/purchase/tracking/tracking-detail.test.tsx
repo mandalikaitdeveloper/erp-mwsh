@@ -263,11 +263,26 @@ describe("TrackingDetail item table layout", () => {
     test("aligns quantity headers and cells to the right and keeps text columns left", () => {
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
         const items = within(screen.getByRole("region", { name: "Item PO" }));
-        for (const name of ["Dipesan", "Dikirim", "Sisa Kirim", "Diterima", "Sisa Penerimaan", "Selisih"]) {
+        for (const name of ["Dipesan", "Dikirim", "Dalam QC", "Diterima", "Open", "Sisa Kirim", "Selisih"]) {
             expect(items.getByRole("columnheader", { name: new RegExp(`^${name}`) }).className, name).toContain("text-right");
         }
         expect(items.getByRole("columnheader", { name: /^Item PO/ }).className).not.toContain("text-right");
         expect(items.getByText("100 KG").closest("td")?.className).toContain("text-right");
+    });
+});
+
+describe("TrackingDetail item quantities (AC20, BR15)", () => {
+    test("shows Dikirim, Dalam QC, Diterima and Open from the four response fields, never Sisa Penerimaan", () => {
+        detailState = ok(parseDetail({ items: [trackingItem({ shipped_qty: 70, in_qc_qty: 12, received_qty: 30, open_qty: 33, supplier_open_qty: 70 })] }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const items = within(screen.getByRole("region", { name: "Item PO" }));
+        expect(items.queryByRole("columnheader", { name: /Sisa Penerimaan/ })).toBeNull();
+        const headers = items.getAllByRole("columnheader").map((cell) => cell.textContent ?? "");
+        const cellOf = (name: string) => items.getAllByRole("row")[1]?.querySelectorAll("td")[headers.findIndex((text) => text.startsWith(name))]?.textContent;
+        expect(cellOf("Dikirim")).toBe("70 KG");
+        expect(cellOf("Dalam QC")).toBe("12 KG");
+        expect(cellOf("Diterima")).toBe("30 KG");
+        expect(cellOf("Open")).toBe("33 KG");
     });
 });
 

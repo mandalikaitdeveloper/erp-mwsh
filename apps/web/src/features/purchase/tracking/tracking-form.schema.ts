@@ -116,7 +116,6 @@ export const shipmentFormSchema = ({ requireReason }: { requireReason: boolean }
             reference: optionalTextFrom(shipment.reference),
             shipped_on: FormDateSchema,
             eta_date: FormDateSchema,
-            arrived_on: FormDateSchema,
             items: z.array(z.object({ po_item_slug: z.string(), quantity: z.string() })),
             reason: FormReasonSchema,
         })
@@ -157,9 +156,6 @@ export const shipmentFormSchema = ({ requireReason }: { requireReason: boolean }
                     });
                 }
             }
-            if (value.shipped_on && value.arrived_on && value.arrived_on < value.shipped_on) {
-                ctx.addIssue({ code: "custom", path: ["arrived_on"], message: "Tanggal tiba tidak boleh sebelum tanggal konfirmasi pengiriman" });
-            }
             if (requireReason && value.reason === "") ctx.addIssue({ code: "custom", path: ["reason"], message: "Alasan wajib diisi" });
         });
 export type ShipmentFormValues = z.input<ReturnType<typeof shipmentFormSchema>>;
@@ -173,7 +169,6 @@ export function shipmentFormDefaults(
         reference: saved?.reference ?? "",
         shipped_on: dateInputValue(saved?.shipped_on ?? null),
         eta_date: dateInputValue(saved?.eta_date ?? null),
-        arrived_on: dateInputValue(saved?.arrived_on ?? null),
         items: items.map((item) => {
             const allocated = saved?.items.find((entry) => entry.po_item_slug === item.slug);
             return { po_item_slug: item.slug, quantity: allocated === undefined ? "" : String(allocated.quantity) };
@@ -189,7 +184,7 @@ function filledAllocations(values: ShipmentFormValues): Allocation[] {
     });
 }
 
-/** Sends the filled fields only. An unknown ETA or arrival stays out of the request. */
+/** Sends the filled fields only. An unknown ETA stays out of the request. The arrival date comes only from Tandai Tiba. */
 export function shipmentFormToCreateRequest(values: ShipmentFormValues): WithoutKey<RequestPurchaseTrackingShipmentCreateDTO> {
     const reference = trimmed(values.reference);
     const reason = trimmed(values.reason);
@@ -198,7 +193,6 @@ export function shipmentFormToCreateRequest(values: ShipmentFormValues): Without
         ...(reference === null ? {} : { reference }),
         ...(values.shipped_on === "" ? {} : { shipped_on: values.shipped_on }),
         ...(values.eta_date === "" ? {} : { eta_date: values.eta_date }),
-        ...(values.arrived_on === "" ? {} : { arrived_on: values.arrived_on }),
         items: filledAllocations(values),
         ...(reason === null ? {} : { reason }),
     };
@@ -224,7 +218,6 @@ export function shipmentFormToUpdateRequest(
     const dates = [
         ["shipped_on", saved.shipped_on],
         ["eta_date", saved.eta_date],
-        ["arrived_on", saved.arrived_on],
     ] as const;
     for (const [field, savedDate] of dates) {
         const next = orNull(values[field]);
@@ -269,7 +262,7 @@ function pathParts(path: ApiPath): Array<string | number> {
     return path.split(".").filter(Boolean).map((part) => (/^\d+$/.test(part) ? Number(part) : part));
 }
 
-const SHIPMENT_FIELDS: readonly string[] = ["transport_method", "reference", "shipped_on", "eta_date", "arrived_on", "reason"];
+const SHIPMENT_FIELDS: readonly string[] = ["transport_method", "reference", "shipped_on", "eta_date", "reason"];
 const PRODUCTION_FIELDS: readonly string[] = [
     "stage", "planned_start_date", "planned_finish_date", "actual_start_date", "actual_finish_date", "blocker_note", "reason",
 ];

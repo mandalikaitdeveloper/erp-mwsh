@@ -135,15 +135,10 @@ describe("new shipment", () => {
         expect(createMutate).not.toHaveBeenCalled();
     });
 
-    test("rejects an arrival date before the confirmation date", async () => {
+    test("has no Tanggal Tiba field: the arrival date comes only from Tandai Tiba (Q3)", () => {
         render(<TrackingShipmentForm poSlug="po-a" listSearch={LIST_SEARCH} />);
-        fill(/Metode/, "SEA");
-        fill("Kuantitas Bahan A", "5");
-        fill("Tanggal Kirim", "2026-11-12");
-        fill("Tanggal Tiba", "2026-11-01");
-        save();
-        expect(await screen.findByText("Tanggal tiba tidak boleh sebelum tanggal konfirmasi pengiriman")).toBeTruthy();
-        expect(createMutate).not.toHaveBeenCalled();
+        expect(screen.queryByLabelText(/Tanggal Tiba/)).toBeNull();
+        expect(screen.getByLabelText(/Tanggal Kirim/)).toBeTruthy();
     });
 
     test("sends several items of one PO in one shipment (AC11)", async () => {
@@ -402,14 +397,6 @@ describe("existing shipment", () => {
         expect(updateMutate.mock.calls[0]?.[0]).toEqual({ poSlug: "po-a", shipmentSlug: "ship-a", body: { expected_revision: 1, eta_date: "2026-12-01" } });
     });
 
-    test("records the actual arrival date (AC13)", async () => {
-        render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
-        fill("Tanggal Tiba", "2026-11-24");
-        save();
-        await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
-        expect(updateMutate.mock.calls[0]?.[0]).toMatchObject({ body: { arrived_on: "2026-11-24" } });
-    });
-
     test("retries a failed save with unchanged input as the identical command", async () => {
         updateMutate.mockImplementation((_variables, options) => options.onError?.(new ApiClientError(500, "Gagal")));
         render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
@@ -615,7 +602,7 @@ describe("completed PO correction (AC28, AC29)", () => {
 
     test("requires a reason", async () => {
         render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
-        fill("Tanggal Tiba", "2026-11-12");
+        fill("ETA", "2026-12-01");
         save();
         expect(await screen.findByText("Alasan wajib diisi")).toBeTruthy();
         expect(updateMutate).not.toHaveBeenCalled();
@@ -623,11 +610,11 @@ describe("completed PO correction (AC28, AC29)", () => {
 
     test("saves the corrected date with the reason", async () => {
         render(<TrackingShipmentForm poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
-        fill("Tanggal Tiba", "2026-11-12");
+        fill("ETA", "2026-12-01");
         fill(/Alasan/, "Salah input tanggal");
         save();
         await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
-        expect(updateMutate.mock.calls[0]?.[0]).toMatchObject({ body: { arrived_on: "2026-11-12", reason: "Salah input tanggal" } });
+        expect(updateMutate.mock.calls[0]?.[0]).toMatchObject({ body: { eta_date: "2026-12-01", reason: "Salah input tanggal" } });
     });
 
     test("does not offer a new shipment on a completed PO", () => {
