@@ -217,4 +217,23 @@ QA findings fixes 2026-11-22: CODE r1 `REVISE` (one low doc finding, fixed in `c
 
 QA sign-off: Mikael Aditya N, 2026-11-22. Black box sign-off (solo mode): Mikael Aditya N (user), 2026-11-22.
 
-After the sign-off, `origin/main` (PR #390, SSO multi-app) was merged at `0566fed4d`. The merge changed the Role editor and the permission list (plan ledger, row `merge`). CODE review merge r1 `APPROVED`; the gates and the API suite pass. The live editor cases (BB38, AC31–AC36) did not run again on the merge commit.
+After the sign-off, `origin/main` (PR #390, SSO multi-app) was merged at `0566fed4d`. The merge changed the Role editor and the permission list (plan ledger, row `merge`). CODE review merge r1 `APPROVED`; the gates and the API suite pass.
+
+Merge rerun, 2026-11-22, at `292974f17` (code of `0566fed4d`), user request "jalankan ulang QA editor Role live di Orca":
+
+- Same stack (API :3000, web :3001, private Redis :6380, `flamboyan_qa391`). The two SSO migrations of `main` were applied to the clone with `migrate deploy` (a development clone, not production).
+- Fixture for AC52, removed after the run: client `test` got `sso:test:access`, catalog keys `test:order:read` (view) and `test:order:refund` (full, needs read), and `qa-admin-rbac` got `test:order:read`.
+- Every editor session ended with Batal. After the run, `qa-tanpa-gudang`, `qa-staff-2-gudang`, `qa-kepala-sby`, and `qa-admin-rbac` hold their keys from before the run.
+
+| Case | Method | Result | What the run showed |
+|---|---|---|---|
+| Permission list | API | PASS | A Warehouse item carries `level` `view` and `depends_on` `[]`; the Warehouse items come before the app items; the catalog item carries `app` and `retired` |
+| AC31 (BR17) | API | PASS | `qa.admin` saves a Warehouse key with `warehouse:update`: 422 "Kelola master gudang butuh cakupan Semua gudang."; the Role is unchanged |
+| AC21, AC16 | API | PASS | `warehouse:read:*` answers 422; a valid Warehouse key saves (200), then the Role was saved back to `user:read` |
+| AC52, BR29 | API | PASS | `qa.rbac` adds `test:order:refund`: 403 that names the key; an unknown catalog key answers 422 |
+| BB38 (Q8) | browser | PASS | `qa.rbac` on "QA Tanpa Gudang", Gudang tertentu: 8 of 9 Warehouses marked and disabled, Pusat SBY enabled; Semua gudang: "Tidak bisa disimpan… Lihat data gudang" and Simpan disabled |
+| AC52 | browser | PASS | `qa.rbac` ticks "Refund order": the mark, "Ditambahkan otomatis: Lihat order", "Tidak bisa disimpan… Refund order", Simpan disabled. Without Refund order, "Lihat order" alone enables Simpan |
+| AC36, AC34 | browser | PASS | `qa.admin` on "QA Staff 2 Gudang": no mark, "Kelola master" disabled with its hint; back from Semua gudang + Kelola master to Gudang tertentu sets "Lihat data + stok" |
+| AC32 | browser | PASS | Semua gudang + Kelola master: +6 added (read, stock, four master keys), −2 removed (the two Warehouse keys) |
+| AC35 (BR18) | browser | PASS | "QA Kepala Gudang SBY": Gudang tertentu, Lihat data + stok, mark "Disesuaikan saat disimpan: dicabut warehouse:update, warehouse:delete, warehouse:restore" |
+| AC24 | browser | PASS | A PO write key with Tidak ada akses selects Semua gudang and lists "Lihat data gudang" in "Ditambahkan otomatis" |
