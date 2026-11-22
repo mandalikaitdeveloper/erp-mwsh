@@ -48,8 +48,8 @@ detail, as `GET /:slug` does.
 Idempotency (S11): plan create, post, and approve carry an `idempotency_key` (UUID). The server
 stores scope, key, and `request_hash` with a unique constraint in the transaction of the effect.
 A replay of the same key and payload by the same actor returns the first result with
-`replayed: true` and writes no second activity log. The same key with another payload answers
-409 `IDEMPOTENCY_CONFLICT`. A new key on a posted opname answers 409
+`replayed: true` and writes no second activity log. The same key with another payload, or from
+another actor, answers 409 `IDEMPOTENCY_CONFLICT`: the request hash covers the actor. A new key on a posted opname answers 409
 `STOCK_OPNAME_STATUS_CONFLICT`.
 
 ## List query (`GET /`)
