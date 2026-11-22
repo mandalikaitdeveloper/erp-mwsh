@@ -1,0 +1,91 @@
+import type { Prisma, StockOpnameStatus } from "@prisma/client";
+import prisma from "../../../config/prisma.js";
+import { TEST_SUPERADMIN_ID } from "../../setup.js";
+import { cleanupRbacFixtures, createAccountFixture, createRoleFixture } from "../../fixtures/rbac.js";
+import type { OpnameActor } from "../../../modules/application/warehouse/stock-opname/stock-opname.shared.js";
+
+// Shared fixtures of the stock opname service and route tests. Every row carries the prefix of its test file.
+
+export const month = (value: string) => new Date(`${value}-01T00:00:00.000Z`);
+export const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
+
+export const PERM = {
+    read: "warehouse:opname:read",
+    write: "warehouse:opname:write",
+    approve: "warehouse:opname:approve",
+    tolerance: "warehouse:opname:tolerance",
+} as const;
+
+export type Person = { id: string; email: string; perms: string[] };
+
+/** An ACTIVE Account whose Role holds `perms`. */
+export async function createPerson(prefix: string, key: string, perms: string[]): Promise<Person> {
+    const role = await createRoleFixture(prefix, key, { permissions: perms });
+    const id = await createAccountFixture(prefix, key, role.roleId);
+    return { id, email: `${prefix}-${key}@test.local`, perms };
+}
+
+export const actorOf = (person: Person): OpnameActor => ({ id: person.id, email: person.email, is_system: false, perms: person.perms });
+export const systemActor: OpnameActor = { id: TEST_SUPERADMIN_ID, email: "superadmin@test.local", is_system: true, perms: [] };
+
+/** Removes the opname rows of the warehouses with `slugPrefix`, items and decisions first. */
+export async function cleanupOpnames(slugPrefix: string): Promise<void> {
+    const where = { stock_opname: { warehouse: { slug: { startsWith: slugPrefix } } } };
+    await prisma.stockOpnameDecision.deleteMany({ where });
+    await prisma.stockOpnameItem.deleteMany({ where });
+    await prisma.stockOpname.deleteMany({ where: { warehouse: { slug: { startsWith: slugPrefix } } } });
+}
+
+export { cleanupRbacFixtures };
+
+// Held-lock race helpers (L042): a PrismaPromise is lazy, so start it with .then() before you wait for its lock.
+export async function lockWaiters(): Promise<number> {
+    const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
+        SELECT COUNT(*)::int AS waiting FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+    return row?.waiting ?? 0;
+}
+
+export async function waitUntil(done: () => Promise<boolean>): Promise<void> {
+    for (let attempt = 0; attempt < 250; attempt += 1) {
+        if (await done()) return;
+        await Bun.sleep(20);
+    }
+    throw new Error("race setup timed out");
+}
+
+let planSeq = 0;
+export type PlanRowOptions = {
+    warehouseId: string;
+    pjId: string;
+    scheduledOn?: string;
+    period?: string;
+    status?: StockOpnameStatus;
+    tolerance?: Prisma.Decimal.Value;
+    countRound?: number;
+    countMonth?: string | null;
+};
+
+/** Inserts an opname row directly, so a test starts from any status without the service under test. */
+export async function createPlanRow(options: PlanRowOptions) {
+    planSeq += 1;
+    const status = options.status ?? "PLANNED";
+    const number = `SO-999901-${String(planSeq).padStart(5, "0")}`;
+    return prisma.stockOpname.create({
+        data: {
+            slug: `${number.toLowerCase()}-${crypto.randomUUID().slice(0, 6)}`,
+            document_number: `${number}-${crypto.randomUUID().slice(0, 4)}`,
+            warehouse_id: options.warehouseId,
+            status,
+            scheduled_on: day(options.scheduledOn ?? "2026-11-20"),
+            stock_period: month(options.period ?? "2026-11"),
+            count_month: options.countMonth === undefined ? (status === "PLANNED" ? null : month("2026-11")) : options.countMonth === null ? null : month(options.countMonth),
+            count_round: options.countRound ?? 1,
+            tolerance_pct: options.tolerance ?? 0,
+            pj_account_id: options.pjId,
+            created_by_id: TEST_SUPERADMIN_ID,
+            create_idempotency_key: crypto.randomUUID(),
+            create_request_hash: "0".repeat(64),
+        },
+    });
+}

@@ -11,6 +11,7 @@ import {
   seedReceivedPo,
 } from "./receipt.fixtures.js";
 import type { RequestUser } from "../../../types/index.js";
+import { TEST_SUPERADMIN_ID } from "../../setup.js";
 
 const ACTOR = "purchase-receipt-service@test.local";
 const SYSTEM_ACTOR: RequestUser = { id: "test", role: "system", perms: [], email: ACTOR, is_system: true };
@@ -429,5 +430,36 @@ describe("legacy reversal and stock conditions (S05 Langkah 3, ST-10)", () => {
     expect(await balances()).toEqual(["GOOD:14", "HOLD:3", "GOOD:12", "REJECT:2"]);
     const reversal = await prisma.purchaseReceiptItem.findFirstOrThrow({ where: { reversal_of_item_id: item.id } });
     expect((await prisma.stockMovement.findUniqueOrThrow({ where: { id: reversal.stock_movement_id! } })).stock_condition).toBe("GOOD");
+  });
+});
+
+describe("reversal into a Warehouse with an active stock opname (BR9)", () => {
+  test("answers 409 STOCK_WAREHOUSE_FROZEN and changes no balance, then reverses after the opname is cancelled", async () => {
+    const fixture = await seedReceivedPo();
+    const opname = await prisma.stockOpname.create({
+      data: {
+        slug: "so-receipt-freeze", document_number: "SO-999903-00001", warehouse_id: fixture.warehouse_id, status: "COUNTING",
+        scheduled_on: currentTestPeriod(), stock_period: currentTestPeriod(), count_month: currentTestPeriod(), tolerance_pct: 0,
+        pj_account_id: TEST_SUPERADMIN_ID, created_by_id: TEST_SUPERADMIN_ID,
+        create_idempotency_key: crypto.randomUUID(), create_request_hash: "0".repeat(64),
+      },
+    });
+    const input = () => ({
+      expected_version: fixture.po_version, idempotency_key: crypto.randomUUID(),
+      receipt_item_slug: fixture.receipt_item_slug, reason: "Penerimaan tercatat dua kali",
+    });
+    try {
+      const before = await snapshotPostingState(fixture.po_id);
+
+      await expect(receiptService.reverseReceipt(fixture.receipt_slug, input(), ACTOR)).rejects.toMatchObject({
+        statusCode: 409, code: "STOCK_WAREHOUSE_FROZEN", message: expect.stringContaining("SO-999903-00001"),
+      });
+      expect(await snapshotPostingState(fixture.po_id)).toEqual(before);
+
+      await prisma.stockOpname.update({ where: { id: opname.id }, data: { status: "CANCELLED" } });
+      await expect(receiptService.reverseReceipt(fixture.receipt_slug, input(), ACTOR)).resolves.toMatchObject({ type: "REVERSAL" });
+    } finally {
+      await prisma.stockOpname.delete({ where: { id: opname.id } });
+    }
   });
 });

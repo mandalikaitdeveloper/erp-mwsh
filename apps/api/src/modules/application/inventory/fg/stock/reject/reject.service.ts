@@ -7,6 +7,7 @@ import { AppError, BadRequestError, ConflictError, NotFoundError } from "../../.
 import { logger } from "../../../../../../lib/logger.js";
 import { isPrismaUniqueError } from "../../../../../../lib/prisma-errors.js";
 import { deleteObject, presignUrl, putObject } from "../../../../../../lib/s3.js";
+import { nextStockDocumentNumber } from "../../../../../../lib/stock-document-number.js";
 import {
     integrationManagedLocationError, lockOutletsForStockWrite, lockStockWarehouse, postStockEntries, stockRequestHash,
 } from "../../../../../../lib/stock-ledger.js";
@@ -116,24 +117,6 @@ async function resolveLocation(
     if (lock) await assertOutletNotManaged(tx, outlet.id);
     else await assertOutletNotManagedUnlocked(tx, outlet.id);
     return { id: outlet.id, type, slug: outlet.slug, name: outlet.name };
-}
-
-// Monthly sequence per prefix (#135). One statement allocates the number and commits on its own,
-// before the posting transaction, so a slow posting never blocks the numbers of other documents.
-// A posting that fails after this call leaves a gap; document_number @unique still guards the value.
-async function nextDocumentNumber(prefix: "RJF" | "RJR"): Promise<string> {
-    const now = new Date();
-    const periodKey = `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
-    const [row] = await prisma.$queryRaw<Array<{ sequence_value: number }>>`
-        INSERT INTO stock_document_sequences (document_type, period_key, next_value, updated_at)
-        VALUES (${prefix}::"StockDocumentSequenceType", ${periodKey}, 2, NOW() AT TIME ZONE 'UTC')
-        ON CONFLICT (document_type, period_key)
-        DO UPDATE SET next_value = stock_document_sequences.next_value + 1, updated_at = NOW() AT TIME ZONE 'UTC'
-        WHERE stock_document_sequences.next_value <= 99999
-        RETURNING next_value - 1 AS sequence_value
-    `;
-    if (!row) throw new ConflictError("Nomor dokumen bulanan sudah habis", "STOCK_DOCUMENT_SEQUENCE_EXHAUSTED");
-    return `${prefix}-${periodKey}-${String(row.sequence_value).padStart(5, "0")}`;
 }
 
 const insufficientBalance = () => new BadRequestError("Saldo kondisi stok tidak mencukupi", "STOCK_INSUFFICIENT");
@@ -255,7 +238,7 @@ export const create = async (data: RequestRejectFGDTO, actor: RejectActor): Prom
     const targetLocation = await resolveLocation(prisma, data.location_type, data.location_slug, { lock: false });
     await assertBalanceCovers(target.id, targetLocation.id, "GOOD", period, data.qty);
     // Allocated outside the posting transaction (#135); only a race or a replay found below leaves a gap.
-    const documentNumber = await nextDocumentNumber("RJF");
+    const documentNumber = await nextStockDocumentNumber("RJF");
 
     try {
         const outcome = await prisma.$transaction(async (tx): Promise<TransactionOutcome> => {
@@ -310,7 +293,7 @@ export const reverse = async (slug: string, data: ReverseRejectFGInput, actor: R
     if (target.location_type === "OUTLET") await assertOutletNotManagedUnlocked(prisma, target.location_id);
     await assertBalanceCovers(target.entity_id, target.location_id, "REJECT", period, target.qty.toNumber());
     // Allocated outside the posting transaction (#135); only a race leaves a gap.
-    const documentNumber = await nextDocumentNumber("RJR");
+    const documentNumber = await nextStockDocumentNumber("RJR");
 
     try {
         const outcome = await prisma.$transaction(async (tx): Promise<TransactionOutcome> => {

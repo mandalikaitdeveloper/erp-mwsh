@@ -7,6 +7,7 @@ import {
 } from "@prisma/client";
 import { currentPeriodMonth as currentBusinessMonth } from "@erp/shared/lib/period-month";
 import prisma from "../../../../../config/prisma.js";
+import { assertWarehouseNotFrozen } from "../../../../../lib/stock-ledger.js";
 import {
   BadRequestError,
   ConflictError,
@@ -292,6 +293,9 @@ const postReversalTransaction = async (
       "PURCHASE_RECEIPT_WAREHOUSE_NOT_FOUND",
     );
   }
+
+  // BR9: this writer skips the stock ledger, so it asks the freeze guard itself, after the Warehouse lock.
+  await assertWarehouseNotFrozen(tx, [warehouse.id]);
 
   await tx.$queryRaw<Array<{ id: string }>>`
     SELECT id FROM raw_materials

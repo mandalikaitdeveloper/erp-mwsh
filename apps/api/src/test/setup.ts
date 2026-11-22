@@ -112,6 +112,10 @@ export async function resetDatabase(): Promise<void> {
   await prisma.supplier.deleteMany();
   await prisma.fGIssuance.deleteMany();
   await prisma.outletWarehouse.deleteMany();
+  // Stock opname rows restrict their warehouse and accounts (L144): decisions, items, then the opnames.
+  await prisma.stockOpnameDecision.deleteMany();
+  await prisma.stockOpnameItem.deleteMany();
+  await prisma.stockOpname.deleteMany();
   await prisma.warehouse.deleteMany();
   await prisma.unit.deleteMany();
   await prisma.issuanceChannel.deleteMany();

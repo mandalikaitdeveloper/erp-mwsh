@@ -200,3 +200,22 @@ describe("POST /api/app/inventory/rm/stock/adjust", () => {
         expect(res.status).toBe(403);
     });
 });
+
+describe("removed RM stock CSV import (BR25, AC35)", () => {
+    const stock = "/api/app/inventory/rm/stock";
+    const base = `${stock}/import`;
+    const uuid = crypto.randomUUID();
+    const paths: Array<[string, string]> = [
+        ["GET", `${base}/template`],
+        ["POST", `${base}/preview`],
+        ["GET", `${base}/preview/${uuid}`],
+        ["POST", `${base}/execute`],
+        ["GET", `${base}/status/${uuid}`],
+    ];
+    for (const [method, path] of paths) {
+        test(`${method} ${path.replace(uuid, ":import_id")} answers 404`, async () => {
+            const res = await app.request(path, { method, headers: json(superToken), body: method === "POST" ? "{}" : undefined });
+            expect(res.status).toBe(404);
+        });
+    }
+});
