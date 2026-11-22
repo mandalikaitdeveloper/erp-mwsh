@@ -2,7 +2,7 @@
 
 Date: 2026-11-22 · Branch: `feature/warehouse-transfer` · Plan: [2026-11-21-warehouse-transfer](../plans/2026-11-21-warehouse-transfer.md)
 Modules: [warehouse/transfer](../modules/warehouse/transfer/README.md)
-Head commit: see the PR head · Team mode: solo · QA holder: orchestrator session (`claude:claude-opus-5-5`)
+Head commit: `558a65244` (code), records after it · Team mode: solo · QA holder: orchestrator session (`claude:claude-opus-5-5`)
 Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 
 ## Environment
