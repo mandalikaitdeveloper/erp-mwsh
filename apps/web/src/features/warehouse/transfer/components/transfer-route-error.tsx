@@ -9,10 +9,6 @@ import { warehouseTransferKeys } from "../transfer.queries";
 export function TransferRouteError({ error, reset }: { error: unknown; reset: () => void }) {
     const queryClient = useQueryClient();
     const router = useRouter();
-    if (error instanceof ApiClientError && (error.status === 403 || error.status === 404)) {
-        return <RouteError error={error} reset={reset} />;
-    }
-
     const retry = async () => {
         await queryClient.resetQueries({
             queryKey: warehouseTransferKeys.all,
@@ -22,6 +18,10 @@ export function TransferRouteError({ error, reset }: { error: unknown; reset: ()
         await router.invalidate();
         reset();
     };
+
+    if (error instanceof ApiClientError && (error.status === 403 || error.status === 404)) {
+        return <RouteError error={error} reset={() => void retry()} />;
+    }
 
     return (
         <Alert variant="destructive" className="flex flex-col items-start gap-3">

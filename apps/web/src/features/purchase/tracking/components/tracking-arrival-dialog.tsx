@@ -11,7 +11,6 @@ import { InputForm } from "@/components/ui/form/input";
 import { Form } from "@/components/ui/form/main";
 import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
-import { usePermissions } from "@/features/auth/use.permissions";
 import { ArrivalFiles } from "@/features/qc/incoming/components/arrival-files";
 import { SJ_FILE_REQUIRED_MESSAGE } from "@/features/qc/incoming/incoming-forms";
 import { useQCWarehouseOptions } from "@/features/qc/incoming/use.incoming";
@@ -19,7 +18,6 @@ import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import { todayInJakarta } from "@/features/qc/qc-form";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { formatQuantity } from "@/lib/utils";
-import { PERMISSIONS } from "@/shared/permissions";
 import { setNotificationAtom } from "@/shared/store";
 import { applyTrackingApiError } from "../tracking-form-errors";
 import {
@@ -47,8 +45,7 @@ export function TrackingArrivalDialog({ open, onOpenChange, poSlug, shipment }: 
     const arrive = useFormTrackingArrival(open);
     const refresh = useRefreshTracking();
     const notify = useSetAtom(setNotificationAtom);
-    const { has } = usePermissions();
-    const warehouses = useQCWarehouseOptions({ enabled: open, canReadWarehouse: has(PERMISSIONS.warehouse.read) });
+    const warehouses = useQCWarehouseOptions({ enabled: open });
     const [conflict, setConflict] = useState<string | null>(null);
     const [reloading, setReloading] = useState(false);
     const locked = arrive.isPending;

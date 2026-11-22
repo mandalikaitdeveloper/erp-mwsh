@@ -90,11 +90,17 @@ describe("Gudang menu with scoped warehouse keys (AC5, AC19)", () => {
     it("hides without any warehouse read key", () => {
         expect(visible([PERMISSIONS.warehouse.create])).toBe(false);
     });
+    it("hides Daftar Gudang for a Role with the Tandai Tiba keys and no Warehouse key (access-scope AC24 revised, BR17)", () => {
+        const tandaiTiba = [PERMISSIONS.purchase.trackingWrite, PERMISSIONS.purchase.importReceive, PERMISSIONS.qc.incomingCreate];
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom(tandaiTiba), false, { holdsScoped: holdsScoped(tandaiTiba) });
+        expect(titlesOf(groups).has("Gudang")).toBe(false);
+        expect(itemsOf(groups, "Daftar Gudang")).toEqual([]);
+    });
     it("hides when the caller gives no scoped predicate", () => {
         const perms = [buildWarehouseReadKey("pusat-sby")];
         expect(titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom(perms))).has("Gudang")).toBe(false);
     });
-    // The Gudang parent holds "Daftar Gudang" and "Transfer Stok"; the list item carries the scoped read.
+    // The Gudang parent holds "Daftar Gudang", "Transfer Stok", and "Stock Opname"; the list item carries the scoped read.
     it("the Daftar Gudang item declares orScoped for warehouse:read", () => {
         const [item] = itemsOf(SIDEBAR_GROUPS, "Daftar Gudang");
         expect(item.orScoped).toBe(WAREHOUSE_READ_BASE);
@@ -147,7 +153,7 @@ describe("sidebar permission filtering", () => {
 
     it("keeps every operation link once, inside its workflow group", () => {
         const inventory = groupNamed(SIDEBAR_GROUPS, "Inventory");
-        for (const title of ["Stok FG", "Summary Stok FG", "Import Stok FG", "Stok RM", "Summary Stok RM", "Import Stok RM", "Finished Good", "Raw Material", "Channel"]) {
+        for (const title of ["Stok FG", "Summary Stok FG", "Stok RM", "Summary Stok RM", "Finished Good", "Raw Material", "Channel"]) {
             const links = itemsOf(SIDEBAR_GROUPS, title);
             expect(links, title).toHaveLength(1);
             expect(itemsOf(inventory ? [inventory] : [], title)).toEqual(links);
@@ -742,5 +748,33 @@ describe("Draft Logs stays reachable (D)", () => {
         expect(entry).toEqual(expect.objectContaining({ url: "/purchase/po/deleted-drafts", perm: [PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.localRead] }));
         expect(titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.purchase.localRead]))).has("Draft Logs")).toBe(true);
         expect(titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.supplier.read]))).has("Draft Logs")).toBe(false);
+    });
+});
+
+describe("Gudang › Stock Opname menu placement", () => {
+    it("places Stock Opname as the third child of Gudang with its own icon, url, perm, and keywords", () => {
+        const gudang = groupNamed(SIDEBAR_GROUPS, "Data master")?.items.find((item) => item.title === "Gudang");
+        expect(gudang?.items?.map((item) => item.title)).toEqual(["Daftar Gudang", "Transfer Stok", "Stock Opname"]);
+
+        const [daftar, transfer, opname] = gudang?.items ?? [];
+        expect(opname).toEqual(expect.objectContaining({
+            title: "Stock Opname",
+            url: "/warehouse/stock-opname",
+            perm: PERMISSIONS.warehouse.opnameRead,
+            keywords: ["so", "stock opname", "opname", "hitung stok"],
+        }));
+        expect(opname?.icon).toBeDefined();
+        expect(opname?.icon).not.toBe(daftar?.icon);
+        expect(opname?.icon).not.toBe(transfer?.icon);
+    });
+
+    it("gates Stock Opname on warehouse:opname:read inside Gudang", () => {
+        const opnameOnly = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.warehouse.opnameRead]));
+        const opnameGudang = groupNamed(opnameOnly, "Data master")?.items.find((item) => item.title === "Gudang");
+        expect(opnameGudang?.items?.map((item) => item.title)).toEqual(["Stock Opname"]);
+
+        const readOnly = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.warehouse.read]));
+        const readGudang = groupNamed(readOnly, "Data master")?.items.find((item) => item.title === "Gudang");
+        expect(readGudang?.items?.map((item) => item.title)).toEqual(["Daftar Gudang"]);
     });
 });

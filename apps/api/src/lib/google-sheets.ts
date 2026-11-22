@@ -1,5 +1,11 @@
 import { google } from "googleapis";
+import { escapeSpreadsheetFormula } from "@erp/shared/lib/spreadsheet-formula";
 import { env } from "../config/env.js";
+
+// USER_ENTERED parses each cell, so a text cell that starts with =, +, -, @, tab, or CR would run as a
+// formula (S18). Every write escapes those cells here, for all sheet row builders.
+const toSheetValues = (values: string[][]): string[][] =>
+    values.map((row) => row.map(escapeSpreadsheetFormula));
 
 export class GoogleSheetsClient {
     private readonly spreadsheetId: string;
@@ -31,7 +37,7 @@ export class GoogleSheetsClient {
             spreadsheetId:    this.spreadsheetId,
             range:            `${this.tabName}!${range}`,
             valueInputOption: "USER_ENTERED",
-            requestBody:      { values },
+            requestBody:      { values: toSheetValues(values) },
         });
     }
 
@@ -40,7 +46,7 @@ export class GoogleSheetsClient {
             spreadsheetId:    this.spreadsheetId,
             range:            `${this.tabName}!${range}`,
             valueInputOption: "USER_ENTERED",
-            requestBody:      { values },
+            requestBody:      { values: toSheetValues(values) },
         });
     }
 

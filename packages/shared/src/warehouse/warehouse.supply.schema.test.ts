@@ -18,6 +18,7 @@ const response: Record<string, unknown> = {
     name: "Gudang B",
     type: ["FINISH_GOODS"],
     stock_role: "STANDARD",
+    opname_tolerance_pct: 0,
     address: null,
     latitude: null,
     longitude: null,

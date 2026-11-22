@@ -77,6 +77,8 @@ Details: `references/backend.md`. Files live in `apps/api/src/modules/applicatio
 | Register | `attachWorkerLogging(QUEUES.X, create<X>SheetSyncWorker())` in `src/worker.ts` | `backend-jobs` | J01 |
 | Tests | `apps/api/src/test/<module>/sheet/` | `backend-testing` | T01, T02, T04 |
 
+**Formula cells.** `GoogleSheetsClient` (`src/lib/google-sheets.ts`) escapes every text cell that starts with `=`, `+`, `-`, `@`, tab, or CR. Do not bypass it. Guard each input path of an exported code column too (L251).
+
 **Lock model.** The mirror has no Redis lock. Worker `concurrency: 1` serializes all writes. A
 fixed `jobId` deduplicates resync-all. This is the standard; do not add `SET NX` here.
 

@@ -2,6 +2,7 @@ import { createReportRequestSchema, ResponseTableReportSchema } from "../../repo
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
 import { UnitPriceSchema } from "../../lib/unit-price.js";
+import { startsWithSpreadsheetFormula } from "../../lib/spreadsheet-formula.js";
 import { SupplierSource, SupplierCurrency } from "../../enums.js";
 
 export const DEFAULT_RM_Z_VALUE = 1.65;
@@ -50,7 +51,9 @@ const supplierMaterialsSchema = (max: number, message: string) => z.array(Reques
 const RequestSupplierMaterialsSchema = supplierMaterialsSchema(MAX_RM_SUPPLIERS, MAX_RM_SUPPLIERS_MESSAGE);
 
 export const RequestRMSchema = z.object({
-  barcode: z.string().trim().max(50, "Barcode tidak boleh lebih dari 50 karakter").nullable().optional(),
+  barcode: z.string().trim().max(50, "Barcode tidak boleh lebih dari 50 karakter")
+    .refine((value) => !startsWithSpreadsheetFormula(value), "Barcode tidak boleh diawali ', =, +, -, @, tab, atau CR")
+    .nullable().optional(),
   name: z.string().trim().min(1, "Nama material wajib diisi").max(255, "Nama material tidak boleh lebih dari 255 karakter"),
   min_stock: z.number().min(0).nullable().optional(),
   unit: z.string().trim().min(1, "Unit tidak boleh kosong"),

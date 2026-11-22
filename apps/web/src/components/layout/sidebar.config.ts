@@ -37,6 +37,7 @@ import {
   ShoppingBag,
   Rocket,
   BarChart3,
+  ListChecks,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { WAREHOUSE_READ_BASE, type ScopedKeyBase } from "@erp/shared/rbac/scoped-keys";
@@ -119,6 +120,13 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         items: [
           { title: "Daftar Gudang", url: "/warehouse", icon: Warehouse, perm: PERMISSIONS.warehouse.read, orScoped: WAREHOUSE_READ_BASE },
           { title: "Transfer Stok", url: "/warehouse/transfer", icon: Container, perm: PERMISSIONS.warehouse.transferRead },
+          {
+            title: "Stock Opname",
+            keywords: ["so", "stock opname", "opname", "hitung stok"],
+            url: "/warehouse/stock-opname",
+            icon: ListChecks,
+            perm: PERMISSIONS.warehouse.opnameRead,
+          },
         ],
       },
       {
@@ -379,12 +387,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             icon: TrendingUp,
             perm: PERMISSIONS.inventory.fgStockRead,
           },
-          {
-            title: "Import Stok FG",
-            url: "/inventory/fg/stock/import",
-            icon: Upload,
-            perm: PERMISSIONS.inventory.fgStockWrite,
-          },
         ],
       },
       {
@@ -408,12 +410,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             icon: TrendingUp,
             perm: PERMISSIONS.inventory.rmStockRead,
           },
-          {
-            title: "Import Stok RM",
-            url: "/inventory/rm/stock/import",
-            icon: Upload,
-            perm: PERMISSIONS.inventory.rmStockWrite,
-          },
         ],
       },
       // { label: "Monitoring" },
@@ -435,12 +431,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       //       icon: TrendingUp,
       //       perm: PERMISSIONS.inventory.fgRead,
       //     },
-      //     {
-      //       title: "Import Stok FG",
-      //       url: "/inventory/fg/stock/import",
-      //       icon: Upload,
-      //       perm: PERMISSIONS.inventory.fgWrite,
-      //     },
       //   ],
       // },
       // {
@@ -460,12 +450,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       //       url: "/inventory/rm/stock/summary",
       //       icon: TrendingUp,
       //       perm: PERMISSIONS.inventory.rmRead,
-      //     },
-      //     {
-      //       title: "Import Stok RM",
-      //       url: "/inventory/rm/stock/import",
-      //       icon: Upload,
-      //       perm: PERMISSIONS.inventory.rmWrite,
       //     },
       //   ],
       // },
@@ -654,8 +638,9 @@ const BLOCKED_SUBMODULES = new Set([
   // or the draft history: each has its own nav item.
   "approvals",
   "deleted-drafts",
-  // "Daftar Gudang" (/warehouse) must not stay active on the transfer child.
+  // "Daftar Gudang" (/warehouse) must not stay active on its /transfer and /stock-opname children.
   "transfer",
+  "stock-opname",
 ]);
 
 export function isPathActive(pathname: string, target: string) {

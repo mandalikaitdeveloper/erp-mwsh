@@ -24,6 +24,7 @@ export const purchaseTrackingKeys = {
         [...purchaseTrackingKeys.all, scope, "shipment", poSlug, shipmentSlug ?? ""] as const,
     changes: (scope: string, poSlug: string, query: QueryPurchaseTrackingChangeDTO) =>
         [...purchaseTrackingKeys.all, scope, "changes", poSlug, query] as const,
+    qcWarehouses: () => [...purchaseTrackingKeys.all, "qc-warehouses"] as const,
 };
 
 /**
@@ -451,6 +452,11 @@ export const trackingQueries = {
             ...OWN_DATA,
             queryKey: purchaseTrackingKeys.changes(scope, poSlug, query),
             queryFn: scope === "" ? skipToken : inScope(scope, current, trackingPoSubject(poSlug), (guard) => trackingService.changes(poSlug, query, ...guard)),
+        }),
+    qcWarehouses: () =>
+        queryOptions({
+            queryKey: purchaseTrackingKeys.qcWarehouses(),
+            queryFn: () => trackingService.qcWarehouses(),
         }),
 };
 

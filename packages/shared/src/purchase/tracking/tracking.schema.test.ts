@@ -23,6 +23,7 @@ import {
   ResponsePurchaseTrackingDetailSchema,
   ResponsePurchaseTrackingListSchema,
   ResponsePurchaseTrackingProductionSchema,
+  ResponsePurchaseTrackingQcWarehouseListSchema,
   ResponsePurchaseTrackingShipmentListSchema,
   ResponsePurchaseTrackingShipmentSchema,
 } from "./tracking.schema.js";
@@ -528,6 +529,27 @@ describe("arrival command contract (receipt flow)", () => {
     expect(ResponsePurchaseTrackingArrivalSchema.parse({ ...response, replayed: true }).replayed).toBe(true);
     expect(ResponsePurchaseTrackingArrivalSchema.safeParse({ ...response, qc_incoming: undefined }).success).toBe(false);
     expect(ResponsePurchaseTrackingArrivalSchema.safeParse({ ...response, qc_incoming: { ...response.qc_incoming, status: "DONE" } }).success).toBe(false);
+  });
+});
+
+// GET /qc-warehouses (receipt-flow BR17, AC22): a bare array of { slug, name }, no paging.
+describe("QC warehouse options response", () => {
+  const options = [{ slug: "gudang-qc-a", name: "Gudang QC A" }, { slug: "gudang-qc-b", name: "Gudang QC B" }];
+
+  test("parses an array of slug and name, and an empty array", () => {
+    expect(ResponsePurchaseTrackingQcWarehouseListSchema.parse(options)).toEqual(options);
+    expect(ResponsePurchaseTrackingQcWarehouseListSchema.parse([])).toEqual([]);
+  });
+
+  test("an option carries slug and name only: other fields are dropped", () => {
+    const parsed = ResponsePurchaseTrackingQcWarehouseListSchema.parse([{ slug: "gudang-qc-a", name: "Gudang QC A", stock_role: "QC_INCOMING", address: "Jl. A" }]);
+    expect(parsed).toEqual([{ slug: "gudang-qc-a", name: "Gudang QC A" }]);
+  });
+
+  test("refuses a missing slug or name and a non-array body", () => {
+    expect(ResponsePurchaseTrackingQcWarehouseListSchema.safeParse([{ slug: "gudang-qc-a" }]).success).toBe(false);
+    expect(ResponsePurchaseTrackingQcWarehouseListSchema.safeParse([{ name: "Gudang QC A" }]).success).toBe(false);
+    expect(ResponsePurchaseTrackingQcWarehouseListSchema.safeParse({ items: options }).success).toBe(false);
   });
 });
 

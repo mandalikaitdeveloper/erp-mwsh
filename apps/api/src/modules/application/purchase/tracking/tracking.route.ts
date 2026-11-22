@@ -23,6 +23,7 @@ import {
     detailHandler,
     listChangesHandler,
     listHandler,
+    listQcWarehousesHandler,
     listShipmentsHandler,
     setProductionHandler,
     shipmentHandler,
@@ -53,6 +54,13 @@ const limitArrivalBody = () => bodyLimit({
 
 const trackingRoute = new Hono<{ Variables: { user: RequestUser } }>()
     .get("/", requirePerm(PERMISSIONS.purchase.trackingRead), validate("query", QueryPurchaseTrackingSchema, 400), listHandler)
+    // Static path before `/:poSlug`. The Tandai Tiba keys gate it; the caller holds no Warehouse key (BR17, AC22, AC23).
+    .get(
+        "/qc-warehouses",
+        requirePerm(PERMISSIONS.purchase.trackingWrite),
+        requirePerm(PERMISSIONS.qc.incomingCreate),
+        listQcWarehousesHandler,
+    )
     .get(
         "/:poSlug",
         requirePerm(PERMISSIONS.purchase.trackingRead),

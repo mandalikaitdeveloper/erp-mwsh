@@ -43,7 +43,7 @@ describe("navigation catalog", () => {
 describe("local navigation matching", () => {
     it("normalizes case, whitespace, punctuation, and word prefixes across parents", () => {
         const results = searchNavigation(catalog(), "  INVenTORY--prod   stOK  ");
-        expect(results.map(entry => entry.title)).toEqual(["Stok FG", "Summary Stok FG", "Import Stok FG"]);
+        expect(results.map(entry => entry.title)).toEqual(["Stok FG", "Summary Stok FG"]);
     });
 
     it("treats blank input as the full catalog and rejects unmatched or URL input", () => {
@@ -57,11 +57,11 @@ describe("local navigation matching", () => {
     });
 
     it.each(["raw material", "bahan baku"])("finds RM stock with %s", query => {
-        expect(searchNavigation(catalog(), `${query} stok`).map(entry => entry.title)).toEqual(["Stok RM", "Summary Stok RM", "Import Stok RM"]);
+        expect(searchNavigation(catalog(), `${query} stok`).map(entry => entry.title)).toEqual(["Stok RM", "Summary Stok RM"]);
     });
 
     it.each(["finished goods", "barang jadi"])("finds FG stock with %s", query => {
-        expect(searchNavigation(catalog(), `${query} stok`).map(entry => entry.title)).toEqual(["Stok FG", "Summary Stok FG", "Import Stok FG"]);
+        expect(searchNavigation(catalog(), `${query} stok`).map(entry => entry.title)).toEqual(["Stok FG", "Summary Stok FG"]);
     });
 
     it("matches PO as a prefix word, never as the middle of import", () => {
@@ -76,5 +76,21 @@ describe("local navigation matching", () => {
         const results = searchNavigation(catalog(true), "forecast rm");
         expect(results.map(entry => entry.item.rmPlanningGroup)).toEqual(["FFO", "FP_IMPORT", "FP_LOCAL", "TESTER"]);
         expect(results.every(entry => entry.context === "PPIC › Rekomendasi")).toBe(true);
+    });
+
+    it("finds Stock Opname under Data master › Gudang via its keywords and respects warehouse:opname:read", () => {
+        for (const query of ["so", "stock opname", "hitung stok", "gudang opname"]) {
+            const results = searchNavigation(catalog(), query);
+            expect(results.map(entry => entry.item.url), query).toEqual(["/warehouse/stock-opname"]);
+            expect(results[0]?.context, query).toBe("Data master › Gudang");
+        }
+
+        const canOpname = (keys: string | string[]) => (Array.isArray(keys) ? keys : [keys]).includes(PERMISSIONS.warehouse.opnameRead);
+        const permitted = buildNavigationCatalog(filterSidebarGroups(SIDEBAR_GROUPS, canOpname), []);
+        expect(searchNavigation(permitted, "stock opname").map(entry => entry.item.url)).toEqual(["/warehouse/stock-opname"]);
+
+        const canWarehouseOnly = (keys: string | string[]) => (Array.isArray(keys) ? keys : [keys]).includes(PERMISSIONS.warehouse.read);
+        const denied = buildNavigationCatalog(filterSidebarGroups(SIDEBAR_GROUPS, canWarehouseOnly), []);
+        expect(searchNavigation(denied, "stock opname")).toEqual([]);
     });
 });

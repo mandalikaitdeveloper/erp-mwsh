@@ -31,6 +31,8 @@ export type StockPostingContext = {
     // Scope of the per-entry keys of a posting with a document header; every entry carries a key.
     idempotency_scope?: string;
     negativeBalance?: StockNegativeBalance;
+    // The opname that posts: the only posting that passes the freeze guard of its own Warehouse (BR9).
+    stock_opname_id?: string;
 };
 
 export type StockPostingResult = {
@@ -176,6 +178,34 @@ async function lockBalances(tx: Prisma.TransactionClient, entityType: MovementEn
     `;
 }
 
+/**
+ * Freeze guard (BR9): a Warehouse with an active stock opname refuses every posting except the opname's own.
+ * One read for the distinct locations (D09). Call it after the Warehouse lock of the writer: "Mulai hitung"
+ * holds a stronger lock while it inserts the active row, so a writer either committed before the snapshot
+ * or sees the row here. An outlet id matches no opname row and passes.
+ */
+export async function assertWarehouseNotFrozen(tx: Prisma.TransactionClient, locationIds: string[], ownOpnameId?: string): Promise<void> {
+    const locations = [...new Set(locationIds)].sort(compareText);
+    if (locations.length === 0) return;
+    const own = ownOpnameId === undefined ? Prisma.empty : Prisma.sql`AND so.id <>${ownOpnameId}::uuid`;
+    const [frozen] = await tx.$queryRaw<Array<{ document_number: string; warehouse_name: string }>>`
+        SELECT so.document_number, w.name AS warehouse_name
+        FROM stock_opnames so
+        JOIN warehouses w ON w.id = so.warehouse_id
+        WHERE so.warehouse_id IN (${Prisma.join(locations)})
+          AND so.status IN ('COUNTING'::"StockOpnameStatus", 'COUNTED'::"StockOpnameStatus", 'WAITING_APPROVAL'::"StockOpnameStatus")
+          ${own}
+        ORDER BY so.document_number
+        LIMIT 1
+    `;
+    if (frozen) {
+        throw new ConflictError(
+            `${frozen.warehouse_name} sedang stock opname ${frozen.document_number}. Posting stok ditolak sampai opname diposting atau dibatalkan.`,
+            "STOCK_WAREHOUSE_FROZEN",
+        );
+    }
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
 // A raw insert reports a unique violation as P2002, or as P2010 whose driver adapter cause has PostgreSQL code 23505.
@@ -244,6 +274,7 @@ export async function postStockEntries(
 ): Promise<StockPostingResult[]> {
     if (entries.length === 0) throw new RangeError("Stock posting requires at least one entry");
     assertIdempotency(entries, context);
+    await assertWarehouseNotFrozen(tx, entries.map((entry) => entry.location_id), context.stock_opname_id);
     const deltas = new Map(entries.map((entry) => [entry, normalizeDelta(entry)]));
     const ordered = [...entries].sort(compareEntries);
 
@@ -298,6 +329,50 @@ export async function postStockEntries(
         const { before, after } = balances.get(entry)!;
         return { entry, qty_before: before, qty_after: after, movement_id: movementIds.get(entry)! };
     });
+}
+
+export type StockPeriodItem = { entity_type: MovementEntityType; entity_id: string; location_id: string };
+
+/**
+ * Opens the GOOD balance row of each item for each month that has none, at the ledger balance of that month
+ * (the latest earlier row, else 0), with no movement. Takes the parent and balance locks like postStockEntries,
+ * so call it after the Warehouse lock. Returns the number of rows it inserted.
+ */
+export async function openStockPeriods(
+    tx: Prisma.TransactionClient,
+    items: StockPeriodItem[],
+    months: Date[],
+    actor: string,
+): Promise<number> {
+    if (items.length === 0) throw new RangeError("openStockPeriods requires at least one item");
+    if (months.length === 0) throw new RangeError("openStockPeriods requires at least one month");
+    const periods = [...new Map(months.map((month) => [month.getTime(), month])).values()].sort((a, b) => a.getTime() - b.getTime());
+    const stockCondition: StockCondition = "GOOD";
+
+    let opened = 0;
+    for (const entityType of ["FG", "RM"] as const) {
+        const typed = [...new Map(items.filter((item) => item.entity_type === entityType)
+            .map((item) => [balanceKey(item.entity_id, item.location_id, stockCondition), item])).values()];
+        if (typed.length === 0) continue;
+        const locked = await lockBalances(tx, entityType, typed.map((item) => ({ ...item, stock_condition: stockCondition, period_month: periods[0]!, delta: 0 })));
+        const byKey = new Map<string, MutableRow[]>(typed.map((item) => [balanceKey(item.entity_id, item.location_id, stockCondition), []]));
+        for (const row of locked) {
+            byKey.get(balanceKey(row.entity_id, row.location_id, row.stock_condition))?.push({
+                id: row.id, period_month: row.period_month, qty: new Prisma.Decimal(row.qty), qty_before: ZERO, changed: false,
+            });
+        }
+        for (const rows of byKey.values()) {
+            for (const period of periods) {
+                if (rows.some((row) => row.period_month.getTime() === period.getTime())) continue;
+                const earlier = rows.filter((row) => row.period_month.getTime() < period.getTime()).at(-1);
+                const before = earlier?.qty ?? ZERO;
+                rows.splice(earlier ? rows.indexOf(earlier) + 1 : 0, 0, { id: null, period_month: period, qty: before, qty_before: before, changed: true });
+                opened += 1;
+            }
+        }
+        await writeBalances(tx, entityType, byKey, actor);
+    }
+    return opened;
 }
 
 // One INSERT for every movement of the posting (D09). Keyed entries go in key order: two postings with the

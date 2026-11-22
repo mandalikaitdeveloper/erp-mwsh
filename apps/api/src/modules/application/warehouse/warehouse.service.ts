@@ -20,6 +20,7 @@ const mapResponse = (w: Warehouse): Omit<ResponseWarehouseDTO, "outlets"> => ({
     name:       w.name,
     type:       w.type,
     stock_role: w.stock_role,
+    opname_tolerance_pct: Number(w.opname_tolerance_pct),
     address:    w.address,
     latitude:   w.latitude   != null ? Number(w.latitude)   : null,
     longitude:  w.longitude  != null ? Number(w.longitude)  : null,
@@ -98,6 +99,20 @@ const assertStockRoleChangeable = async (tx: Prisma.TransactionClient, warehouse
     }
 };
 
+// BR9: a Warehouse with a counting, counted, or waiting stock opname keeps its role and stays active until the opname ends.
+const assertNoActiveStockOpname = async (tx: Prisma.TransactionClient, warehouseId: string): Promise<void> => {
+    const active = await tx.stockOpname.findFirst({
+        where: { warehouse_id: warehouseId, status: { in: ["COUNTING", "COUNTED", "WAITING_APPROVAL"] } },
+        select: { document_number: true },
+    });
+    if (active) {
+        throw new ConflictError(
+            `Gudang sedang stock opname ${active.document_number}. Selesaikan atau batalkan dulu.`,
+            "WAREHOUSE_STOCK_OPNAME_ACTIVE",
+        );
+    }
+};
+
 // A warehouse with an active QC Incoming, QC stock, open loan, or open handover cannot be archived (contract §3).
 const assertNoActiveQcDocuments = async (tx: Prisma.TransactionClient, warehouseId: string): Promise<void> => {
     const [incoming, lot, loan, handover] = await Promise.all([
@@ -166,8 +181,8 @@ const entityTypesNeedingTypes = (removed: readonly WarehouseType[]): MovementEnt
     ...(removed.includes("FINISH_GOODS") ? ["FG" as const] : []),
 ];
 
-// Reserved: the transfer route sits beside /warehouse/:slug, and the migration owns the system slug (api.md).
-const RESERVED_WAREHOUSE_SLUGS = new Set(["transfer", "dalam-perjalanan"]);
+// Reserved: the transfer and stock opname routes sit beside /warehouse/:slug, and the migration owns the system slug (api.md).
+const RESERVED_WAREHOUSE_SLUGS = new Set(["transfer", "stock-opname", "dalam-perjalanan"]);
 
 const generateWarehouseSlug = async (name: string): Promise<string> => {
     const base = normalizeSlug(name);
@@ -349,7 +364,11 @@ const assertRoleAndTypeRules = async (tx: Prisma.TransactionClient, locked: Lock
         const needed = entityTypesNeedingTypes(next.removedTypes);
         if (needed.length > 0) await assertNoOpenTransfer(tx, locked.id, needed);
     }
-    if (roleChanges) await assertStockRoleChangeable(tx, locked.id);
+    if (roleChanges) {
+        // Security review L5: no role change while the Warehouse has an active stock opname.
+        await assertNoActiveStockOpname(tx, locked.id);
+        await assertStockRoleChangeable(tx, locked.id);
+    }
 };
 
 // BR6, BR8: the relations that remain after the request are the rows of a side not in the request plus the new rows.
@@ -543,6 +562,7 @@ export const softDelete = async (slug: string, actorEmail: string, scope: Wareho
             // Recheck under the lock (D12, D14): a parallel delete may have trashed the row after the read above.
             const locked = await tx.warehouse.findUniqueOrThrow({ where: { id: w.id }, select: { deleted_at: true } });
             if (locked.deleted_at) throw new BadRequestError("Gudang sudah berada di trash");
+            await assertNoActiveStockOpname(tx, w.id);
             await assertNoRoleHoldsWarehouseKey(tx, w.slug);
             await assertNoActiveQcDocuments(tx, w.id);
             await assertNoOpenTransfer(tx, w.id);

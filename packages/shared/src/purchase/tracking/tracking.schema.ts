@@ -310,6 +310,16 @@ export const ResponsePurchaseTrackingArrivalSchema = z.object({
 });
 export type ResponsePurchaseTrackingArrivalDTO = z.infer<typeof ResponsePurchaseTrackingArrivalSchema>;
 
+// GET /qc-warehouses: the active QC_INCOMING Warehouses the Tandai Tiba dialog offers, by name, no paging.
+// A bare array of slug and name only; it needs no Warehouse key (receipt-flow BR17, AC22).
+export const ResponsePurchaseTrackingQcWarehouseSchema = z.object({
+  slug: z.string(),
+  name: z.string(),
+});
+export type ResponsePurchaseTrackingQcWarehouseDTO = z.infer<typeof ResponsePurchaseTrackingQcWarehouseSchema>;
+export const ResponsePurchaseTrackingQcWarehouseListSchema = z.array(ResponsePurchaseTrackingQcWarehouseSchema);
+export type ResponsePurchaseTrackingQcWarehouseListDTO = z.infer<typeof ResponsePurchaseTrackingQcWarehouseListSchema>;
+
 export const ResponsePurchaseTrackingShipmentListSchema = z.object({
   items: z.array(ResponsePurchaseTrackingShipmentSchema),
   ...PagingSchema,

@@ -124,6 +124,10 @@ export async function resetDatabase(): Promise<void> {
   await prisma.supplier.deleteMany();
   await prisma.fGIssuance.deleteMany();
   await prisma.outletWarehouse.deleteMany();
+  // Stock opname rows restrict their warehouse and accounts (L144): decisions, items, then the opnames.
+  await prisma.stockOpnameDecision.deleteMany();
+  await prisma.stockOpnameItem.deleteMany();
+  await prisma.stockOpname.deleteMany();
   // Supply rows restrict both Warehouses (L144): they go before the Warehouses.
   await prisma.warehouseSupply.deleteMany();
   // Keep the system Warehouse "Dalam Perjalanan" (ADR 0009): the migration inserts it once.

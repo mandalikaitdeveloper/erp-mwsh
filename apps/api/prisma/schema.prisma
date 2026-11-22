@@ -146,6 +146,7 @@ enum StockDocumentSequenceType {
   RJF
   RJR
   TRF
+  SO
 }
 
 enum StockTransferStatus {
@@ -175,6 +176,20 @@ enum StockTransferResolutionStatus {
   DONE
   REJECTED
   CANCELLED
+}
+
+enum StockOpnameStatus {
+  PLANNED
+  COUNTING
+  COUNTED
+  WAITING_APPROVAL
+  POSTED
+  CANCELLED
+}
+
+enum StockOpnameDecisionType {
+  APPROVE
+  RETURN
 }
 
 model Division {
@@ -241,6 +256,14 @@ model Account {
   user                User?
   refreshTokens       RefreshToken[]
   actAsGrantDivisions ActAsGrantDivision[]
+
+  stock_opnames_as_pj        StockOpname[]         @relation("StockOpnamePj")
+  stock_opnames_created      StockOpname[]         @relation("StockOpnameCreatedBy")
+  stock_opnames_started      StockOpname[]         @relation("StockOpnameStartedBy")
+  stock_opnames_posted       StockOpname[]         @relation("StockOpnamePostedBy")
+  stock_opnames_cancelled    StockOpname[]         @relation("StockOpnameCancelledBy")
+  stock_opname_items_counted StockOpnameItem[]     @relation("StockOpnameItemCountedBy")
+  stock_opname_decisions     StockOpnameDecision[] @relation("StockOpnameDecisionDecidedBy")
 
   @@index([role_id])
   @@index([email, status])
@@ -791,30 +814,33 @@ enum WarehouseStockRole {
 }
 
 model Warehouse {
-  id         String             @id @default(uuid())
-  slug       String             @unique @db.VarChar(255)
-  name       String             @db.VarChar(100)
-  type       WarehouseType[]
+  id                   String             @id @default(uuid())
+  slug                 String             @unique @db.VarChar(255)
+  name                 String             @db.VarChar(100)
+  type                 WarehouseType[]
   // QC_INCOMING requires the RAW_MATERIAL type (CHECK warehouses_qc_incoming_type_check).
-  stock_role WarehouseStockRole @default(STANDARD)
-  address    String?
-  latitude   Decimal?           @db.Decimal(9, 6)
-  longitude  Decimal?           @db.Decimal(9, 6)
-  updated_by String?
-  created_at DateTime           @default(now())
-  updated_at DateTime           @updatedAt
-  deleted_at DateTime?
+  stock_role           WarehouseStockRole @default(STANDARD)
+  // Copied into each new stock opname plan (BR4). CHECK warehouses_opname_tolerance_pct_check, 0 to 100.
+  opname_tolerance_pct Decimal            @default(0) @db.Decimal(5, 2)
+  address              String?
+  latitude             Decimal?           @db.Decimal(9, 6)
+  longitude            Decimal?           @db.Decimal(9, 6)
+  updated_by           String?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+  deleted_at           DateTime?
 
   outlet_supplies OutletWarehouse[]
 
   purchase_receipts PurchaseReceipt[]
   purchase_orders   PurchaseOrder[]
 
-  qc_incomings_as_qc          QCIncoming[] @relation("QCIncomingQCWarehouse")
-  qc_incomings_as_destination QCIncoming[] @relation("QCIncomingDestinationWarehouse")
+  qc_incomings_as_qc          QCIncoming[]  @relation("QCIncomingQCWarehouse")
+  qc_incomings_as_destination QCIncoming[]  @relation("QCIncomingDestinationWarehouse")
   qc_issues                   QCIssue[]
-  qc_handovers_as_source      QCHandover[] @relation("QCHandoverSourceWarehouse")
-  qc_handovers_as_destination QCHandover[] @relation("QCHandoverDestinationWarehouse")
+  stock_opnames               StockOpname[]
+  qc_handovers_as_source      QCHandover[]  @relation("QCHandoverSourceWarehouse")
+  qc_handovers_as_destination QCHandover[]  @relation("QCHandoverDestinationWarehouse")
 
   stock_transfers_as_source      StockTransfer[] @relation("StockTransferSourceWarehouse")
   stock_transfers_as_destination StockTransfer[] @relation("StockTransferDestinationWarehouse")
@@ -3499,4 +3525,103 @@ model QCAuditEvent {
   @@index([posting_group_id])
   @@index([actor_id, created_at])
   @@map("qc_audit_events")
+}
+
+// One stock opname plan and its count document per Warehouse. Never deleted; ends POSTED or CANCELLED.
+// Partial unique index stock_opnames_one_active_per_warehouse (warehouse_id, status COUNTING, COUNTED, or
+// WAITING_APPROVAL) lives in migration SQL, because Prisma cannot declare it (BR6).
+model StockOpname {
+  id                     String            @id @default(uuid()) @db.Uuid
+  slug                   String            @unique @db.VarChar(255)
+  document_number        String            @unique @db.VarChar(30)
+  warehouse_id           String
+  status                 StockOpnameStatus @default(PLANNED)
+  scheduled_on           DateTime          @db.Date
+  stock_period           DateTime          @db.Date
+  // Set at "Mulai hitung": the Asia/Jakarta month of the count. Stored, not derived from started_at.
+  count_month            DateTime?         @db.Date
+  count_round            Int               @default(1)
+  // Snapshot of Warehouse.opname_tolerance_pct at plan create; a later setting change does not reach it (BR4).
+  tolerance_pct          Decimal           @db.Decimal(5, 2)
+  pj_account_id          String
+  created_by_id          String
+  started_by_id          String?
+  started_at             DateTime?
+  finished_at            DateTime?
+  posted_by_id           String?
+  posted_at              DateTime?
+  posting_group_id       String?           @unique @db.Uuid
+  cancelled_by_id        String?
+  cancelled_at           DateTime?
+  cancel_reason          String?           @db.VarChar(500)
+  create_idempotency_key String            @unique @db.Uuid
+  create_request_hash    String            @db.VarChar(64)
+  // Key of the post or approve that posted the opname; one opname posts once, so one pair serves both.
+  post_idempotency_key   String?           @unique @db.Uuid
+  post_request_hash      String?           @db.VarChar(64)
+  created_at             DateTime          @default(now())
+  updated_at             DateTime          @updatedAt
+
+  warehouse    Warehouse             @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
+  pj           Account               @relation("StockOpnamePj", fields: [pj_account_id], references: [id], onDelete: Restrict)
+  created_by   Account               @relation("StockOpnameCreatedBy", fields: [created_by_id], references: [id], onDelete: Restrict)
+  started_by   Account?              @relation("StockOpnameStartedBy", fields: [started_by_id], references: [id], onDelete: Restrict)
+  posted_by    Account?              @relation("StockOpnamePostedBy", fields: [posted_by_id], references: [id], onDelete: Restrict)
+  cancelled_by Account?              @relation("StockOpnameCancelledBy", fields: [cancelled_by_id], references: [id], onDelete: Restrict)
+  items        StockOpnameItem[]
+  decisions    StockOpnameDecision[]
+
+  @@index([warehouse_id, status])
+  @@index([status, updated_at])
+  @@index([stock_period])
+  @@index([pj_account_id])
+  @@index([created_by_id])
+  @@index([started_by_id])
+  @@index([posted_by_id])
+  @@index([cancelled_by_id])
+  @@map("stock_opnames")
+}
+
+// Snapshot of one item at "Mulai hitung" and its count. entity_id has no FK: it points to finish_goods or
+// raw_materials by entity_type, as stock_movements.entity_id does.
+// CHECK stock_opname_items_system_qty_check and stock_opname_items_counted_qty_check: not negative, FG whole, RM two decimals.
+model StockOpnameItem {
+  id              String             @id @default(uuid()) @db.Uuid
+  stock_opname_id String             @db.Uuid
+  entity_type     MovementEntityType
+  entity_id       String             @db.VarChar(36)
+  // Snapshot: the balance moves later, so the value cannot be derived again.
+  system_qty      Decimal            @db.Decimal(18, 2)
+  counted_qty     Decimal?           @db.Decimal(18, 2)
+  counted_by_id   String?
+  counted_at      DateTime?
+  created_at      DateTime           @default(now())
+  updated_at      DateTime           @updatedAt
+
+  stock_opname StockOpname @relation(fields: [stock_opname_id], references: [id], onDelete: Restrict)
+  counted_by   Account?    @relation("StockOpnameItemCountedBy", fields: [counted_by_id], references: [id], onDelete: Restrict)
+
+  @@unique([stock_opname_id, entity_type, entity_id])
+  @@index([stock_opname_id, counted_qty])
+  @@index([counted_by_id])
+  @@map("stock_opname_items")
+}
+
+// One approve or return of an opname. Never updated, never deleted.
+// CHECK stock_opname_decisions_return_note_check: a RETURN has a note that is not blank.
+model StockOpnameDecision {
+  id              String                  @id @default(uuid()) @db.Uuid
+  stock_opname_id String                  @db.Uuid
+  type            StockOpnameDecisionType
+  round           Int
+  note            String?                 @db.VarChar(500)
+  decided_by_id   String
+  decided_at      DateTime                @default(now())
+
+  stock_opname StockOpname @relation(fields: [stock_opname_id], references: [id], onDelete: Restrict)
+  decided_by   Account     @relation("StockOpnameDecisionDecidedBy", fields: [decided_by_id], references: [id], onDelete: Restrict)
+
+  @@index([stock_opname_id, decided_at])
+  @@index([decided_by_id])
+  @@map("stock_opname_decisions")
 }

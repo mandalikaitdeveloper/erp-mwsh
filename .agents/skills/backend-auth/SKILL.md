@@ -76,6 +76,7 @@ token without a permission (`is_system: false`). No 403 test for the list.
 - [ ] `requireAnyPerm(...keys)` only when several roles legitimately read the same data; write the reason.
 - [ ] The frontend gates the page, the actions, and the sidebar entry with the same key (`frontend-auth`).
 - [ ] To list the routes or callers a guard must cover, read every write route and caller. Never use a verb grep (L181).
+  For a stock guard, also grep direct writes of the balance tables (`fg_stocks`, `rm_stocks`), not only the helper callers (L181).
 - [ ] Run the session-end cleanup on every path that rejects a session: timer, token expiry, and a failed guard (L184).
 
 ## Auth tests (checklist C)

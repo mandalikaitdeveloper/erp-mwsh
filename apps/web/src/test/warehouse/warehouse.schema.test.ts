@@ -100,6 +100,7 @@ describe("ResponseWarehouseSchema", () => {
             name: "Gudang Pusat",
             type: ["FINISH_GOODS", "RAW_MATERIAL"],
             stock_role: "STANDARD",
+            opname_tolerance_pct: 0,
             address: null,
             latitude: -6.2,
             longitude: 106.8,
@@ -110,6 +111,7 @@ describe("ResponseWarehouseSchema", () => {
         });
         expect(parsed.created_at).toBeInstanceOf(Date);
         expect(parsed.type).toEqual(["FINISH_GOODS", "RAW_MATERIAL"]);
+        expect(parsed.opname_tolerance_pct).toBe(0);
     });
 });
 

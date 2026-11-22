@@ -48,10 +48,18 @@ Answer these with evidence (`path:line`) before you ask the user anything:
 3. Which permission keys (`packages/shared/src/rbac/permissions.ts`), error codes
    (`apps/api/src/lib/errors.ts`), and `@erp/shared` schemas and DTOs
    (`packages/shared/src/<module>/`) exist that the change must follow.
+   For access, read `docs/modules/rbac/README.md`, `permission-levels.ts`, and
+   `permission-dependencies.ts`, and the latest approval rule. Propose registry keys first (L243).
+   A write that posts stock, money, or a document gets the S11 stored key, not a status guard (L245).
 4. Which other modules call the code you will change (blast radius). For a Prisma compound key,
    check the model of each call: models share key names. Also search the table name for raw SQL (L082).
    Before a design changes a shared function, list every caller of it: `codegraph callers <symbol>` (L104).
+   Before a design reuses a shared function, read its input guards and design each refused case (L244).
 5. What is missing: write "not found" for each item you searched for and did not find.
+6. What the development data shows, read only, with `psql` (counts, statuses, volumes). Remove
+   the Prisma `schema` query parameter from `DATABASE_URL` first; `psql` refuses it (L242).
+   `psql` is on no allow list. Only the session that talks to the user runs it, after the user approves
+   the prompt. A worker, or a session with a denied prompt, writes "development data: not read".
 
 Tools, in this order:
 

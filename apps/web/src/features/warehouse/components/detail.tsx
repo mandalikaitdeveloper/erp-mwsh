@@ -7,11 +7,12 @@ import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Can } from "@/components/auth/can";
 import { usePageTitle } from "@/components/providers/page-title";
 import { PERMISSIONS } from "@/shared/permissions";
-import { ParseDate, cn } from "@/lib/utils";
+import { ParseDate, cn, formatQuantity } from "@/lib/utils";
 import { OUTLET_TYPE_LABELS, OUTLET_TYPE_STYLES } from "@/features/outlet/outlet.schema";
 import { useWarehouse, useWarehouseActions } from "../use.warehouse";
 import type { QueryWarehouseStockDTO } from "@erp/shared/warehouse/stock/stock.schema";
 import { WarehouseStockSection } from "../stock/components/stock-section";
+import { StockOpnameToleranceDialog } from "../stock-opname/components/tolerance-dialog";
 import { WarehouseFormDialog } from "./warehouse-form-dialog";
 import { WAREHOUSE_TYPE_LABELS, WAREHOUSE_STOCK_ROLE_LABELS } from "../warehouse.constants";
 import { WarehouseTransferSection } from "../transfer/components/warehouse-transfer-section";
@@ -29,6 +30,7 @@ export function WarehouseDetail({ slug, query, navigate: navigateStock }: Props)
     const { warehouse, isLoading } = useWarehouse(undefined, slug);
     const { remove, restore } = useWarehouseActions();
     const [editOpen, setEditOpen] = useState(false);
+    const [toleranceOpen, setToleranceOpen] = useState(false);
     // The topbar breadcrumb showed "ERP > ERP" on this page (QA Q9).
     usePageTitle(warehouse ? `Detail Gudang — ${warehouse.name}` : "Detail Gudang");
 
@@ -103,6 +105,26 @@ export function WarehouseDetail({ slug, query, navigate: navigateStock }: Props)
                                     {WAREHOUSE_STOCK_ROLE_LABELS[warehouse.stock_role] ?? warehouse.stock_role}
                                 </span>
                             </div>
+                            {warehouse.stock_role === "STANDARD" && (
+                                <div className="mt-1 flex flex-wrap items-center gap-2">
+                                    <span className="text-xs font-medium text-muted-foreground tabular-nums">
+                                        Toleransi SO: {formatQuantity(warehouse.opname_tolerance_pct, 2)} %
+                                    </span>
+                                    {!isTrashed && (
+                                        <Can perm={PERMISSIONS.warehouse.opnameTolerance}>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="xs"
+                                                onClick={() => setToleranceOpen(true)}
+                                                className="border-info/25 text-info hover:bg-info/10 font-bold"
+                                            >
+                                                Ubah toleransi
+                                            </Button>
+                                        </Can>
+                                    )}
+                                </div>
+                            )}
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
@@ -260,6 +282,15 @@ export function WarehouseDetail({ slug, query, navigate: navigateStock }: Props)
             )}
 
             <WarehouseFormDialog open={editOpen} warehouse={warehouse} onOpenChange={setEditOpen} />
+            {warehouse.stock_role === "STANDARD" && (
+                <StockOpnameToleranceDialog
+                    open={toleranceOpen}
+                    onOpenChange={setToleranceOpen}
+                    warehouseSlug={warehouse.slug}
+                    warehouseName={warehouse.name}
+                    currentTolerancePct={warehouse.opname_tolerance_pct}
+                />
+            )}
         </div>
     );
 }

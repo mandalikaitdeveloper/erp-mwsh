@@ -142,6 +142,7 @@ Copy and adapt: `references/plan-rows.md`.
 - [ ] Every route has its own `requirePerm`; the FE route guard uses the execute key (S01, FS01).
 - [ ] Upload passes `GetUploadedFile` (multipart, 10 MB, CSV MIME) before parse (S06, S19).
 - [ ] Row cap checked before row validation; DB checks batched with `in` (D09).
+- [ ] A row matches its record by a unique, non-null column; add the record id when the code can be null (L248).
 - [ ] Preview cache and job status are owner-scoped; foreign id → 404 (S05).
 - [ ] Execute: lock `SET … EX … NX`, released on every error; `jobId = import_id` (J03).
 - [ ] Payload holds ids, mode, actor email only; worker parses it first (J04, J06).

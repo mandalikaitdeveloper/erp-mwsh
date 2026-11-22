@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import * as rmStock from "../../../modules/application/inventory/rm/stock/stock.service.js";
 import * as fgStock from "../../../modules/application/inventory/fg/stock/stock.service.js";
 import * as fgReject from "../../../modules/application/inventory/fg/stock/reject/reject.service.js";
-import * as rmImport from "../../../modules/application/inventory/rm/stock/import/import.service.js";
-import * as fgImport from "../../../modules/application/inventory/fg/stock/import/import.service.js";
+import * as opnamePlan from "../../../modules/application/warehouse/stock-opname/plan/plan.service.js";
+import * as opnameTolerance from "../../../modules/application/warehouse/stock-opname/tolerance/tolerance.service.js";
+import { systemActor } from "../stock-opname/fixtures.js";
 import { loadOpeningFgStock, loadOperationalRmStock } from "../../../modules/application/forecast/internal/forecast.stock.shared.js";
 import { bufferedNeedProduceSql } from "../../../modules/application/forecast/rm/internal/rm-planning.scope.shared.js";
 import { Prisma } from "@prisma/client";
@@ -131,8 +132,21 @@ describe("writers that cannot name the system Warehouse (flow.md → Affected re
     expect(await prisma.fGStock.count({ where: { fg_id: fx.fg.id, location_id: transit.id } })).toBe(0);
   });
 
-  test("an RM and an FG stock import with a Dalam Perjalanan column are refused at the preview", async () => {
-    await expect(rmImport.preview(Buffer.from("BARCODE,dalam-perjalanan\nX,1\n"), "x@test.local")).rejects.toMatchObject({ statusCode: 400 });
-    await expect(fgImport.preview(Buffer.from("CODE,dalam-perjalanan\nX,1\n"), "x@test.local")).rejects.toMatchObject({ statusCode: 400 });
+  // The stock import is removed (stock opname BR25). BR1: an opname runs only for a STANDARD Warehouse.
+  test("a stock opname plan, its PJ options, and a tolerance update at Dalam Perjalanan are refused and write nothing", async () => {
+    const all = { all: true } as const;
+    const before = await prisma.warehouse.findUniqueOrThrow({ where: { id: transit.id }, select: { opname_tolerance_pct: true } });
+
+    await expect(opnamePlan.create({
+      warehouse_slug: "dalam-perjalanan", scheduled_on: serverPeriod().today, stock_period: serverPeriod().key.replace(/^(\d{4})(\d{2})$/, "$1-$2"),
+      pj_account_id: systemActor.id, idempotency_key: key(),
+    }, systemActor, all)).rejects.toMatchObject({ statusCode: 400, code: "STOCK_OPNAME_WAREHOUSE_INVALID" });
+    await expect(opnameTolerance.update("dalam-perjalanan", { opname_tolerance_pct: 3 }, "x@test.local", all))
+      .rejects.toMatchObject({ statusCode: 400, code: "STOCK_OPNAME_WAREHOUSE_INVALID" });
+    expect(await opnamePlan.pjOptions({ warehouse: "dalam-perjalanan" }, all)).toEqual([]);
+
+    expect(await prisma.stockOpname.count({ where: { warehouse_id: transit.id } })).toBe(0);
+    const after = await prisma.warehouse.findUniqueOrThrow({ where: { id: transit.id }, select: { opname_tolerance_pct: true } });
+    expect(after.opname_tolerance_pct.toString()).toBe(before.opname_tolerance_pct.toString());
   });
 });

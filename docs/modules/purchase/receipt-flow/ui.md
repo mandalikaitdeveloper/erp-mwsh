@@ -1,6 +1,6 @@
 # Purchase — Receipt Flow — UI
 
-Status: implemented ([plan](../../../plans/2026-11-21-purchase-receipt-flow.md), design 2026-11-21). Requirements: [README](README.md) BR1–BR15, AC1–AC20.
+Status: implemented ([plan](../../../plans/2026-11-21-purchase-receipt-flow.md), design 2026-11-21). Requirements: [README](README.md) BR1–BR17, AC1–AC24.
 This change edits existing screens; it adds no route and no list screen.
 
 ## Screen flow
@@ -71,6 +71,7 @@ Item: KERTAS VIAL 2ML … · 600 PCS · Dapat tiba 1.000 PCS
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Fields | `arrived_on`, `qc_warehouse_slug`, `sj_number`, `sj_date`, `notes` | – | – | AC2, AC3, AC18 |
+| QC warehouse select | `slug`, `name` of active `QC_INCOMING` Warehouses | load → `GET /api/app/purchase/tracking/qc-warehouses` (BR17) | `purchase:tracking:write` + `qc:incoming:create` | AC22 |
 | Item summary | `items[].quantity`, `items[].arrival_room_qty` | – | – | AC6 |
 | Tandai Tiba (primary) | – | `POST /api/app/purchase/tracking/:poSlug/shipments/:shipmentSlug/arrival` | write keys above | AC2, AC6, AC14, AC18 |
 
@@ -149,7 +150,7 @@ The "Gudang Tujuan" field and its hint are removed from step 1 (BR7). A line add
 | Action (permission) | Purchasing staff | Purchasing manager | QC Incoming staff | RM warehouse |
 |---|---|---|---|---|
 | read Tracking and PO detail (`purchase:tracking:read`, `purchase:po:<category>:read`) | allow | allow | deny | deny |
-| Tandai Tiba (`purchase:tracking:write` + `purchase:po:<category>:receive` + `qc:incoming:create`, plus `warehouse:read` or `qc:incoming:read` for the QC warehouse options) | allow | allow | deny | deny |
+| Tandai Tiba (`purchase:tracking:write` + `purchase:po:<category>:receive` + `qc:incoming:create`; the QC warehouse options come from `GET /api/app/purchase/tracking/qc-warehouses`, no Warehouse key, BR17) | allow | allow | deny | deny |
 | Tindak lanjut REJECT (`purchase:po:<category>:order`) | allow | allow | deny | deny |
 | QC receive, count, decide (`qc:incoming:receive/count/decide`) | deny | deny | allow | deny |
 | pick destination in Penyerahan RM (`qc:handover:write`) | deny | deny | allow | deny |

@@ -1,0 +1,537 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useSetAtom } from "jotai";
+import { useDebouncedUrlInput } from "@/shared/hooks";
+import { notificationAtom } from "@/shared/store";
+import type { ApiClientError } from "@/lib/api";
+import type { StockOpnameStatusDTO } from "@erp/shared";
+import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
+import {
+    QueryStockOpnameItemSchema,
+    QueryStockOpnameSchema,
+    type QueryStockOpnameDTO,
+    type QueryStockOpnameItemDTO,
+    type RequestCancelStockOpnameDTO,
+    type RequestCreateStockOpnameDTO,
+    type RequestReturnStockOpnameDTO,
+    type RequestSaveStockOpnameCountsDTO,
+    type RequestStockOpnameToleranceDTO,
+    type RequestUpdateStockOpnameDTO,
+    type ResponsePostStockOpnameDTO,
+    type ResponseStockOpnameCountsPreviewDTO,
+    type ResponseStockOpnameDTO,
+} from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
+import { STOCK_OPNAME_KEY, STOCK_OPNAME_LIST_TAKE, stockOpnameQueries } from "./stock-opname.queries";
+import * as stockOpnameService from "./stock-opname.service";
+
+const LIST_ROUTE_ID = "/(application)/warehouse/stock-opname/";
+const LIST_ROUTE_PATH = "/warehouse/stock-opname/";
+const DETAIL_ROUTE_ID = "/(application)/warehouse/stock-opname/$slug/";
+const DETAIL_ROUTE_PATH = "/warehouse/stock-opname/$slug/";
+
+// Shared FS10 idempotency lifecycle: one UUID per dialog open, reused on identical retry,
+// rotated when the payload changes, and reset after success.
+function useIdempotencyKey(open?: boolean) {
+    const [key, setKey] = useState<string>(() => crypto.randomUUID());
+    const keyRef = useRef<string>(key);
+    const prevOpenRef = useRef<boolean | undefined>(open);
+    const lastPayloadRef = useRef<string | null>(null);
+
+    const resetKey = useCallback(() => {
+        const next = crypto.randomUUID();
+        keyRef.current = next;
+        setKey(next);
+        lastPayloadRef.current = null;
+        return next;
+    }, []);
+
+    useEffect(() => {
+        if (open && !prevOpenRef.current) {
+            resetKey();
+        }
+        prevOpenRef.current = open;
+    }, [open, resetKey]);
+
+    const resolveKey = useCallback((payloadWithoutKey: unknown, callerKey?: string) => {
+        const serialized = JSON.stringify(payloadWithoutKey);
+        let activeKey = callerKey || keyRef.current;
+        if (lastPayloadRef.current !== null && lastPayloadRef.current !== serialized) {
+            activeKey = crypto.randomUUID();
+            keyRef.current = activeKey;
+            setKey(activeKey);
+        }
+        lastPayloadRef.current = serialized;
+        return activeKey;
+    }, []);
+
+    return { key, resetKey, resolveKey };
+}
+
+// 1. READ — combined list + detail gated with skipToken (FD10)
+export function useStockOpname(params?: Partial<QueryStockOpnameDTO>, slug?: string) {
+    const listActive = params !== undefined && !slug;
+    const detailActive = Boolean(slug) && params === undefined;
+
+    const listQuery = useQuery({
+        queryKey: stockOpnameQueries.list(params ?? {}).queryKey,
+        queryFn: listActive ? stockOpnameQueries.list(params ?? {}).queryFn : skipToken,
+        staleTime: stockOpnameQueries.list(params ?? {}).staleTime,
+    });
+
+    const detailQuery = useQuery({
+        queryKey: stockOpnameQueries.detail(slug ?? "").queryKey,
+        queryFn: detailActive && slug ? stockOpnameQueries.detail(slug).queryFn : skipToken,
+        staleTime: stockOpnameQueries.detail(slug ?? "").staleTime,
+    });
+
+    return {
+        opnames: listQuery.data,
+        opname: detailQuery.data,
+        isLoading: listQuery.isLoading || detailQuery.isLoading,
+        isError: listQuery.isError || detailQuery.isError,
+        isFetching: listQuery.isFetching || detailQuery.isFetching,
+        error: listQuery.error ?? detailQuery.error,
+        refetch: async () => {
+            if (listActive) await listQuery.refetch();
+            if (detailActive) await detailQuery.refetch();
+        },
+    };
+}
+
+export function useStockOpnameQuery(params: Partial<QueryStockOpnameDTO>) {
+    const q = useStockOpname(params);
+    return {
+        data: q.opnames?.items ?? [],
+        meta: q.opnames,
+        isLoading: q.isLoading,
+        isFetching: q.isFetching,
+        isError: q.isError,
+        error: q.error,
+        refetch: q.refetch,
+    };
+}
+
+export function useStockOpnameItems(
+    slug: string,
+    params: Omit<Partial<QueryStockOpnameItemDTO>, "page" | "take"> = {},
+    options?: { enabled?: boolean; counting?: boolean },
+) {
+    const active = Boolean(slug) && options?.enabled !== false;
+    const baseOpts = stockOpnameQueries.items(slug, params, {
+        staleTime: options?.counting ? 0 : 30_000,
+    });
+    const query = useInfiniteQuery({
+        ...baseOpts,
+        queryFn: active ? baseOpts.queryFn : skipToken,
+    });
+
+    const items = useMemo(
+        () => query.data?.pages.flatMap((page) => page.items) ?? [],
+        [query.data],
+    );
+    const total = query.data?.pages[0]?.total ?? 0;
+    const loadedPages = query.data?.pages.length ?? 0;
+
+    return {
+        items,
+        total,
+        loadedPages,
+        hasNextPage: query.hasNextPage,
+        isFetchingNextPage: query.isFetchingNextPage,
+        fetchNextPage: query.fetchNextPage,
+        isLoading: query.isLoading,
+        isFetching: query.isFetching,
+        isError: query.isError,
+        error: query.error,
+        refetch: async () => {
+            if (active) await query.refetch();
+        },
+    };
+}
+
+export function useStockOpnamePjOptions(warehouseSlug: string, search?: string) {
+    const active = warehouseSlug.trim().length > 0;
+    const opts = stockOpnameQueries.pjOptions({ warehouse: warehouseSlug, search });
+    return useQuery({
+        queryKey: opts.queryKey,
+        queryFn: active ? opts.queryFn : skipToken,
+        staleTime: opts.staleTime,
+    });
+}
+
+// 2. WRITE — plan create & edit (FS10 for create)
+export function useFormStockOpname(open?: boolean) {
+    const setNotif = useSetAtom(notificationAtom);
+    const qc = useQueryClient();
+    const { key: idempotencyKey, resetKey: resetIdempotencyKey, resolveKey } = useIdempotencyKey(open);
+
+    const invalidate = () => qc.invalidateQueries({ queryKey: [STOCK_OPNAME_KEY], type: "all" });
+
+    const create = useMutation<
+        ResponseStockOpnameDTO,
+        ApiClientError,
+        Omit<RequestCreateStockOpnameDTO, "idempotency_key"> & { idempotency_key?: string }
+    >({
+        mutationKey: [STOCK_OPNAME_KEY, "create"],
+        mutationFn: (body) => {
+            const { idempotency_key: explicitKey, ...rest } = body;
+            const activeKey = resolveKey(rest, explicitKey);
+            return stockOpnameService.create({ ...rest, idempotency_key: activeKey });
+        },
+        onSuccess: () => {
+            setNotif({ title: "Plan Stock Opname", message: "Plan stock opname dibuat" });
+            resetIdempotencyKey();
+            void invalidate();
+        },
+    });
+
+    const update = useMutation<
+        ResponseStockOpnameDTO,
+        ApiClientError,
+        { slug: string; body: RequestUpdateStockOpnameDTO }
+    >({
+        mutationKey: [STOCK_OPNAME_KEY, "update"],
+        mutationFn: ({ slug, body }) => stockOpnameService.update(slug, body),
+        onSuccess: () => {
+            setNotif({ title: "Plan Stock Opname", message: "Plan stock opname diperbarui" });
+            void invalidate();
+        },
+    });
+
+    return { create, update, idempotencyKey, resetIdempotencyKey };
+}
+
+export function useFormStockOpnameTolerance() {
+    const setNotif = useSetAtom(notificationAtom);
+    const qc = useQueryClient();
+
+    const update = useMutation<
+        ResponseWarehouseDTO,
+        ApiClientError,
+        { warehouseSlug: string; body: RequestStockOpnameToleranceDTO }
+    >({
+        mutationKey: [STOCK_OPNAME_KEY, "tolerance"],
+        mutationFn: ({ warehouseSlug, body }) => stockOpnameService.updateTolerance(warehouseSlug, body),
+        onSuccess: () => {
+            setNotif({ title: "Toleransi SO", message: "Toleransi SO diperbarui" });
+            void Promise.all([
+                qc.invalidateQueries({ queryKey: ["warehouses"], type: "all" }),
+                qc.invalidateQueries({ queryKey: [STOCK_OPNAME_KEY], type: "all" }),
+            ]);
+        },
+    });
+
+    return { update };
+}
+
+// 3. ACTION — lifecycle transitions, counts, CSV, decisions (FS10 for post and approve)
+export function useActionStockOpname(options?: { postOpen?: boolean; approveOpen?: boolean }) {
+    const setNotif = useSetAtom(notificationAtom);
+    const qc = useQueryClient();
+    const postKey = useIdempotencyKey(options?.postOpen);
+    const approveKey = useIdempotencyKey(options?.approveOpen);
+
+    const invalidateOpname = () => qc.invalidateQueries({ queryKey: [STOCK_OPNAME_KEY], type: "all" });
+    const invalidateAfterPost = () =>
+        Promise.all([
+            qc.invalidateQueries({ queryKey: [STOCK_OPNAME_KEY], type: "all" }),
+            qc.invalidateQueries({ queryKey: ["warehouse-stock"], type: "all" }),
+            qc.invalidateQueries({ queryKey: ["inventory.fg.stock"], type: "all" }),
+            qc.invalidateQueries({ queryKey: ["inventory.rm.stock"], type: "all" }),
+        ]);
+
+    const start = useMutation<ResponseStockOpnameDTO, ApiClientError, string>({
+        mutationKey: [STOCK_OPNAME_KEY, "start"],
+        mutationFn: (slug) => stockOpnameService.start(slug),
+        onSuccess: () => {
+            setNotif({ title: "Stock Opname", message: "Stock opname dimulai" });
+            void invalidateOpname();
+        },
+    });
+
+    const saveCounts = useMutation<
+        ResponseStockOpnameDTO,
+        ApiClientError,
+        { slug: string; body: RequestSaveStockOpnameCountsDTO }
+    >({
+        mutationKey: [STOCK_OPNAME_KEY, "save-counts"],
+        mutationFn: ({ slug, body }) => stockOpnameService.saveCounts(slug, body),
+        onSuccess: () => {
+            setNotif({ title: "Stock Opname", message: "Hitungan disimpan" });
+            void invalidateOpname();
+        },
+    });
+
+    const downloadTemplate = useMutation<Blob, ApiClientError, string>({
+        mutationKey: [STOCK_OPNAME_KEY, "download-template"],
+        mutationFn: (slug) => stockOpnameService.downloadTemplate(slug),
+    });
+
+    const previewCounts = useMutation<
+        ResponseStockOpnameCountsPreviewDTO,
+        ApiClientError,
+        { slug: string; file: File }
+    >({
+        mutationKey: [STOCK_OPNAME_KEY, "preview-counts"],
+        mutationFn: ({ slug, file }) => stockOpnameService.previewCounts(slug, file),
+    });
+
+    const finish = useMutation<ResponseStockOpnameDTO, ApiClientError, string>({
+        mutationKey: [STOCK_OPNAME_KEY, "finish"],
+        mutationFn: (slug) => stockOpnameService.finish(slug),
+        onSuccess: () => {
+            setNotif({ title: "Stock Opname", message: "Hitung selesai" });
+            void invalidateOpname();
+        },
+    });
+
+    const post = useMutation<
+        ResponsePostStockOpnameDTO,
+        ApiClientError,
+        { slug: string; idempotency_key?: string }
+    >({
+        mutationKey: [STOCK_OPNAME_KEY, "post"],
+        mutationFn: ({ slug, idempotency_key }) => {
+            const activeKey = postKey.resolveKey({ slug }, idempotency_key);
+            return stockOpnameService.post(slug, { idempotency_key: activeKey });
+        },
+        onSuccess: () => {
+            setNotif({ title: "Stock Opname", message: "Stock opname diposting" });
+            postKey.resetKey();
+            void invalidateAfterPost();
+        },
+    });
+
+    const approve = useMutation<
+        ResponsePostStockOpnameDTO,
+        ApiClientError,
+        { slug: string; idempotency_key?: string }
+    >({
+        mutationKey: [STOCK_OPNAME_KEY, "approve"],
+        mutationFn: ({ slug, idempotency_key }) => {
+            const activeKey = approveKey.resolveKey({ slug }, idempotency_key);
+            return stockOpnameService.approve(slug, { idempotency_key: activeKey });
+        },
+        onSuccess: () => {
+            setNotif({ title: "Stock Opname", message: "Stock opname disetujui dan diposting" });
+            approveKey.resetKey();
+            void invalidateAfterPost();
+        },
+    });
+
+    const returnOpname = useMutation<
+        ResponseStockOpnameDTO,
+        ApiClientError,
+        { slug: string; body: RequestReturnStockOpnameDTO }
+    >({
+        mutationKey: [STOCK_OPNAME_KEY, "return"],
+        mutationFn: ({ slug, body }) => stockOpnameService.returnOpname(slug, body),
+        onSuccess: () => {
+            setNotif({ title: "Stock Opname", message: "Stock opname dikembalikan" });
+            void invalidateOpname();
+        },
+    });
+
+    const cancel = useMutation<
+        ResponseStockOpnameDTO,
+        ApiClientError,
+        { slug: string; body: RequestCancelStockOpnameDTO }
+    >({
+        mutationKey: [STOCK_OPNAME_KEY, "cancel"],
+        mutationFn: ({ slug, body }) => stockOpnameService.cancel(slug, body),
+        onSuccess: () => {
+            setNotif({ title: "Stock Opname", message: "Stock opname dibatalkan" });
+            void invalidateOpname();
+        },
+    });
+
+    return {
+        start,
+        saveCounts,
+        downloadTemplate,
+        previewCounts,
+        finish,
+        post,
+        approve,
+        returnOpname,
+        cancel,
+        postIdempotencyKey: postKey.key,
+        resetPostIdempotencyKey: postKey.resetKey,
+        approveIdempotencyKey: approveKey.key,
+        resetApproveIdempotencyKey: approveKey.resetKey,
+    };
+}
+
+// 4. TABLE STATE — list page, URL-based (FD04)
+export function useStockOpnameTableState() {
+    const navigate = useNavigate({ from: LIST_ROUTE_PATH });
+    const search = QueryStockOpnameSchema.parse(useSearch({ from: LIST_ROUTE_ID }));
+
+    const patch = useCallback(
+        (next: Partial<QueryStockOpnameDTO>) =>
+            navigate({
+                from: LIST_ROUTE_PATH,
+                search: (prev: QueryStockOpnameDTO) => ({ ...prev, ...next }),
+            }),
+        [navigate],
+    );
+
+    const commitSearch = useCallback(
+        (value: string) => {
+            void patch({ search: value.trim() || undefined, page: 1 });
+        },
+        [patch],
+    );
+    const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(
+        search.search ?? "",
+        commitSearch,
+    );
+
+    const sortBy = search.sortBy ?? "updated_at";
+    const sortOrder = search.sortOrder ?? "desc";
+
+    const onSort = useCallback(
+        (key: QueryStockOpnameDTO["sortBy"]) => {
+            void patch({
+                sortBy: key,
+                sortOrder: sortBy === key && sortOrder === "asc" ? "desc" : "asc",
+                page: 1,
+            });
+        },
+        [sortBy, sortOrder, patch],
+    );
+
+    const resetFilters = useCallback(() => {
+        setSearchInput("");
+        void patch({
+            search: undefined,
+            warehouse: undefined,
+            status: undefined,
+            stock_period: undefined,
+            sortBy: undefined,
+            sortOrder: undefined,
+            page: 1,
+        });
+    }, [patch, setSearchInput]);
+
+    const queryParams = useMemo<QueryStockOpnameDTO>(
+        () => ({
+            search: search.search ?? undefined,
+            warehouse: search.warehouse ?? undefined,
+            status: search.status ?? undefined,
+            stock_period: search.stock_period ?? undefined,
+            page: search.page ?? 1,
+            take: search.take ?? STOCK_OPNAME_LIST_TAKE,
+            sortBy,
+            sortOrder,
+        }),
+        [search, sortBy, sortOrder],
+    );
+
+    const hasActiveFilters = Boolean(
+        searchInput.trim() || search.warehouse || search.status || search.stock_period,
+    );
+
+    return {
+        search: searchInput,
+        setSearch: setSearchInput,
+        warehouse: search.warehouse,
+        setWarehouse: (warehouse: string | undefined) => void patch({ warehouse, page: 1 }),
+        status: search.status,
+        setStatus: (status: StockOpnameStatusDTO | undefined) => void patch({ status, page: 1 }),
+        stockPeriod: search.stock_period,
+        setStockPeriod: (stock_period: string | undefined) => void patch({ stock_period, page: 1 }),
+        sortBy,
+        sortOrder,
+        onSort,
+        setPage: (page: number) => void patch({ page }),
+        setPageSize: (take: number) => void patch({ take, page: 1 }),
+        resetFilters,
+        hasActiveFilters,
+        queryParams,
+    };
+}
+
+// 5. TABLE STATE — detail item table, URL-based filters and sort (Mode 3 infinite + virtual: no page in URL, FD04)
+export function useStockOpnameItemTableState(slug: string) {
+    const navigate = useNavigate({ from: DETAIL_ROUTE_PATH });
+    const search = QueryStockOpnameItemSchema.parse(useSearch({ from: DETAIL_ROUTE_ID }));
+
+    const patch = useCallback(
+        (next: Partial<Omit<QueryStockOpnameItemDTO, "page" | "take">>) =>
+            navigate({
+                from: DETAIL_ROUTE_PATH,
+                params: { slug },
+                search: (prev: QueryStockOpnameItemDTO) => ({
+                    ...prev,
+                    ...next,
+                    page: 1,
+                }),
+            }),
+        [navigate, slug],
+    );
+
+    const commitSearch = useCallback(
+        (value: string) => {
+            void patch({ search: value.trim() || undefined });
+        },
+        [patch],
+    );
+    const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(
+        search.search ?? "",
+        commitSearch,
+    );
+
+    const sortBy = search.sortBy ?? "code";
+    const sortOrder = search.sortOrder ?? "asc";
+
+    const onSort = useCallback(
+        (key: QueryStockOpnameItemDTO["sortBy"]) => {
+            void patch({
+                sortBy: key,
+                sortOrder: sortBy === key && sortOrder === "asc" ? "desc" : "asc",
+            });
+        },
+        [sortBy, sortOrder, patch],
+    );
+
+    const resetFilters = useCallback(() => {
+        setSearchInput("");
+        void patch({
+            search: undefined,
+            outside_only: false,
+            uncounted_only: false,
+            sortBy: "code",
+            sortOrder: "asc",
+        });
+    }, [patch, setSearchInput]);
+
+    const queryParams = useMemo<Omit<QueryStockOpnameItemDTO, "page" | "take">>(
+        () => ({
+            search: search.search ?? undefined,
+            outside_only: search.outside_only ?? false,
+            uncounted_only: search.uncounted_only ?? false,
+            sortBy,
+            sortOrder,
+        }),
+        [search.search, search.outside_only, search.uncounted_only, sortBy, sortOrder],
+    );
+
+    const hasActiveFilters = Boolean(searchInput.trim() || search.outside_only || search.uncounted_only);
+
+    return {
+        search: searchInput,
+        setSearch: setSearchInput,
+        outsideOnly: search.outside_only ?? false,
+        setOutsideOnly: (outside_only: boolean) => void patch({ outside_only }),
+        uncountedOnly: search.uncounted_only ?? false,
+        setUncountedOnly: (uncounted_only: boolean) => void patch({ uncounted_only }),
+        sortBy,
+        sortOrder,
+        onSort,
+        resetFilters,
+        hasActiveFilters,
+        queryParams,
+    };
+}

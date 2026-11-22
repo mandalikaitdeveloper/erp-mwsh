@@ -268,12 +268,13 @@ describe("PermissionsDialog", () => {
             expect(within(panel).queryByRole("button", { name: /pilih semua|pilih sisanya|batalkan pilihan/i })).toBeNull();
         });
 
-        test("selecting a PO write key with Tidak ada akses selects Semua gudang and lists warehouse:read (AC24)", async () => {
+        test("selecting a PO write key keeps Tidak ada akses and adds no Warehouse key (AC24 revised)", async () => {
             await open([MANAGE, DIVISION_MANAGE], [MANAGE, "warehouse:read", "purchase:po:local:write"]);
             expect(checked("Tidak ada akses")).toBe(true);
             fireEvent.click(screen.getByRole("checkbox", { name: /Buat PO lokal/ }));
-            await waitFor(() => expect(checked("Semua gudang")).toBe(true));
-            expect((await screen.findByText(/Ditambahkan otomatis:/)).textContent).toContain("Lihat data gudang");
+            expect((await screen.findByText(/Ditambahkan otomatis:/)).textContent).not.toContain("Lihat data gudang");
+            expect(checked("Tidak ada akses")).toBe(true);
+            expect(checked("Semua gudang")).toBe(false);
         });
 
         test("Kelola master is disabled for Gudang tertentu with its hint, and the level drops to Lihat data + stok (AC34)", async () => {
@@ -362,6 +363,82 @@ describe("PermissionsDialog", () => {
             await open([MANAGE, DIVISION_MANAGE, WH_PRD], [MANAGE, WH_SBY]);
             await screen.findByRole("checkbox", { name: /Lihat gudang Produksi/ });
             expect(screen.getAllByText("Tidak bisa didelegasikan")).toHaveLength(1);
+        });
+    });
+
+    describe("Stock Opname two-step access with the real editor hook (BR26, AC36)", () => {
+        const OPNAME_ITEMS = [
+            { key: "warehouse:opname:read", description: "Lihat stock opname", module: "warehouse" },
+            { key: "warehouse:opname:write", description: "Kelola stock opname", module: "warehouse" },
+            { key: "warehouse:opname:approve", description: "Setujui stock opname", module: "warehouse" },
+            { key: "warehouse:opname:tolerance", description: "Ubah toleransi stock opname", module: "warehouse" },
+        ];
+        const opnameCatalog = [...warehouseCatalog, ...OPNAME_ITEMS];
+        const openWithOpname = async (held: string[], viewerPerms: string[] = OPNAME_ITEMS.map((item) => item.key)) => {
+            const real = await vi.importActual<typeof import("@/features/rbac/role/use.permission-editor")>("@/features/rbac/role/use.permission-editor");
+            vi.mocked(usePermissionEditor).mockImplementation(real.usePermissionEditor);
+            services.catalog.mockResolvedValue(opnameCatalog);
+            services.detail.mockResolvedValue({ ...role, permissions: held });
+            services.updatePermissions.mockResolvedValue({ ...role, permissions: held });
+            viewer.permissions = [MANAGE, DIVISION_MANAGE, WH_SBY, ...viewerPerms];
+            viewer.is_system = false;
+            renderDialog();
+            return screen.findByRole("region", { name: "Stock Opname" });
+        };
+
+        test("with Tidak ada akses, opname controls are disabled, no key changes, and a saved key can still be cleared (AC36)", async () => {
+            const section = await openWithOpname([MANAGE, DIVISION_MANAGE]);
+            expect(screen.getByText("Langkah 2 Level Stock Opname")).toBeDefined();
+            const approveCheckbox = within(section).getByRole("checkbox", { name: /Setujui stock opname/ });
+            expect(approveCheckbox.hasAttribute("disabled")).toBe(true);
+            expect(within(section).getByRole("button", { name: "Pilih semua" }).hasAttribute("disabled")).toBe(true);
+            expect(within(section).getByRole("radio", { name: "Lihat" }).hasAttribute("disabled")).toBe(true);
+            expect(within(section).getByRole("radio", { name: "Kelola" }).hasAttribute("disabled")).toBe(true);
+            expect(within(section).getByRole("radio", { name: "Penuh" }).hasAttribute("disabled")).toBe(true);
+            expect(within(section).getByRole("radio", { name: "Tidak ada" }).hasAttribute("disabled")).toBe(false);
+
+            fireEvent.click(approveCheckbox);
+            expect(approveCheckbox.getAttribute("data-state")).toBe("unchecked");
+            expect(screen.getByRole("button", { name: "Simpan Hak Akses" }).hasAttribute("disabled")).toBe(true);
+
+            fireEvent.click(screen.getByRole("button", { name: "Buka Akses Gudang" }));
+            expect(await screen.findByRole("region", { name: "Gudang" })).toBeDefined();
+        });
+
+        test("a saved opname key without Warehouse access shows the alert and stays enabled so it can be cleared (AC36)", async () => {
+            const section = await openWithOpname([MANAGE, DIVISION_MANAGE, "warehouse:opname:read"]);
+            const alert = screen.getByRole("alert");
+            expect(alert.textContent).toContain("Level Stock Opname berikut belum berlaku karena Jabatan ini belum punya Akses Gudang:");
+            expect(alert.textContent).toContain("Lihat stock opname");
+            const readCheckbox = within(section).getByRole("checkbox", { name: /Lihat stock opname/ });
+            const writeCheckbox = within(section).getByRole("checkbox", { name: /Kelola stock opname/ });
+            expect(readCheckbox.hasAttribute("disabled")).toBe(false);
+            expect(writeCheckbox.hasAttribute("disabled")).toBe(true);
+
+            fireEvent.click(readCheckbox);
+            await waitFor(() => expect(readCheckbox.getAttribute("data-state")).toBe("unchecked"));
+        });
+
+        test("with Gudang tertentu gfg-sby, selecting warehouse:opname:approve adds warehouse:opname:read only and no warehouse:read (AC36)", async () => {
+            const section = await openWithOpname([MANAGE, DIVISION_MANAGE, WH_SBY]);
+            expect(screen.getByText("Gudang tertentu: Pusat SBY")).toBeDefined();
+
+            const approveCheckbox = within(section).getByRole("checkbox", { name: /Setujui stock opname/ });
+            expect(approveCheckbox.hasAttribute("disabled")).toBe(false);
+            fireEvent.click(approveCheckbox);
+
+            await waitFor(() => expect(approveCheckbox.getAttribute("data-state")).toBe("checked"));
+            expect(within(section).getByRole("checkbox", { name: /Lihat stock opname/ }).getAttribute("data-state")).toBe("checked");
+            const notice = await screen.findByText(/Ditambahkan otomatis:/);
+            expect(notice.textContent).toBe("Ditambahkan otomatis: Lihat stock opname");
+
+            fireEvent.click(screen.getByRole("button", { name: "Simpan Hak Akses" }));
+            await waitFor(() => expect(services.updatePermissions).toHaveBeenCalledTimes(1));
+            const sent = (services.updatePermissions.mock.calls[0]?.[1] as { permissions: string[] }).permissions;
+            expect(sent).toContain(WH_SBY);
+            expect(sent).toContain("warehouse:opname:read");
+            expect(sent).toContain("warehouse:opname:approve");
+            expect(sent).not.toContain("warehouse:read");
         });
     });
 

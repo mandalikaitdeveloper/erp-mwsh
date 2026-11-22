@@ -13,6 +13,7 @@ import {
     ResponsePurchaseTrackingDetailSchema,
     ResponsePurchaseTrackingListSchema,
     ResponsePurchaseTrackingProductionSchema,
+    ResponsePurchaseTrackingQcWarehouseListSchema,
     ResponsePurchaseTrackingShipmentListSchema,
     ResponsePurchaseTrackingShipmentSchema,
     type QueryPurchaseTrackingChangeDTO,
@@ -27,6 +28,7 @@ import {
     type ResponsePurchaseTrackingDetailDTO,
     type ResponsePurchaseTrackingListDTO,
     type ResponsePurchaseTrackingProductionDTO,
+    type ResponsePurchaseTrackingQcWarehouseListDTO,
     type ResponsePurchaseTrackingShipmentDTO,
     type ResponsePurchaseTrackingShipmentListDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
@@ -98,6 +100,10 @@ export const changes = async (
     const response = await read(`${poPath(poSlug)}/changes`, { page: parsed.page, take: parsed.take }, guard);
     return readResponse(ResponsePurchaseTrackingChangeListSchema, response);
 };
+
+/** Active QC_INCOMING warehouses offered by the Tandai Tiba dialog (receipt-flow BR17, AC22). Needs no Warehouse key. */
+export const qcWarehouses = async (): Promise<ResponsePurchaseTrackingQcWarehouseListDTO> =>
+    readResponse(ResponsePurchaseTrackingQcWarehouseListSchema, await read(`${BASE}/qc-warehouses`));
 
 export const setProduction = async (
     poSlug: string,

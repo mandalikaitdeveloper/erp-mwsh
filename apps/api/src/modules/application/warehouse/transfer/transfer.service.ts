@@ -1,6 +1,7 @@
 import { Prisma, type MovementEntityType, type StockTransferStatus } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
+import { nextStockDocumentNumber } from "../../../../lib/stock-document-number.js";
 import type {
     QueryStockTransferPrintDTO,
     ResponseStockTransferPrintDataDTO,
@@ -254,20 +255,8 @@ async function lockAndCheckWarehouses(tx: TransferClient, fields: Pick<DraftFiel
     return { source_id: source.id, destination_id: destination.id };
 }
 
-/** One statement allocates the next number of the Jakarta month; its row lock lasts to the commit (A3). */
-async function issueDocumentNumber(tx: TransferClient): Promise<string> {
-    const { key } = serverPeriod();
-    const [row] = await tx.$queryRaw<Array<{ sequence_value: number }>>`
-        INSERT INTO stock_document_sequences (document_type, period_key, next_value, updated_at)
-        VALUES ('TRF'::"StockDocumentSequenceType", ${key}, 2, NOW() AT TIME ZONE 'UTC')
-        ON CONFLICT (document_type, period_key)
-        DO UPDATE SET next_value = stock_document_sequences.next_value + 1, updated_at = NOW() AT TIME ZONE 'UTC'
-        WHERE stock_document_sequences.next_value <= 99999
-        RETURNING next_value - 1 AS sequence_value
-    `;
-    if (!row) throw stateInvalid("Nomor dokumen transfer bulan ini sudah habis");
-    return `TRF-${key}-${String(row.sequence_value).padStart(5, "0")}`;
-}
+/** The shared allocator takes the next number of the Jakarta month; its row lock lasts to the commit (A3). */
+const issueDocumentNumber = (tx: TransferClient): Promise<string> => nextStockDocumentNumber("TRF", tx, serverPeriod().key);
 
 const requiredOnCreate = (): ValidationError => new ValidationError("Data transfer belum lengkap");
 

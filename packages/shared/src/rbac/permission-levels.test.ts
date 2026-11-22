@@ -60,6 +60,22 @@ describe("no satellite key in the static level tables (AC51)", () => {
     });
 });
 
+// BR26: the four stock opname keys.
+describe("warehouse:opname:* levels", () => {
+    test("read is view, write is manage, approve and tolerance are full", () => {
+        expect(permissionLevel("warehouse:opname:read")).toBe("view");
+        expect(permissionLevel("warehouse:opname:write")).toBe("manage");
+        expect(permissionLevel("warehouse:opname:approve")).toBe("full");
+        expect(permissionLevel("warehouse:opname:tolerance")).toBe("full");
+    });
+
+    test("each key has an entry in the static table", () => {
+        for (const key of ["read", "write", "approve", "tolerance"]) {
+            expect(Object.keys(PERMISSION_LEVELS)).toContain(`warehouse:opname:${key}`);
+        }
+    });
+});
+
 // Warehouse transfer: read is view; the daily staff entries are manage; every decision is full.
 describe("warehouse transfer levels", () => {
     test("each key has the level of the transfer design", () => {

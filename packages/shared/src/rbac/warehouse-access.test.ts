@@ -175,10 +175,46 @@ describe("holdsMasterKeyWithoutWarehouseRead (BR17)", () => {
     });
 });
 
-// Transfer revision 2026-11-22 (BR28, BR32): the keys that need Warehouse access, and the scope.
-describe("WAREHOUSE_ACCESS_REQUIRED_KEYS (BR32)", () => {
-    test("lists the eight transfer keys", () => {
+// BR26, plan N4: the Gudang matcher ignores the stock opname keys, so a save keeps them.
+describe("stock opname keys in warehouseAccessChoiceOf (BR26)", () => {
+    const opnameKeys = ["warehouse:opname:read", "warehouse:opname:write", "warehouse:opname:approve", "warehouse:opname:tolerance"];
+
+    test("the four opname keys alone are Tidak ada akses, not adjusted, nothing removed", () => {
+        expect(warehouseAccessChoiceOf(opnameKeys)).toEqual({ scope: "none", level: "view", slugs: [], adjusted: false, removed: [] });
+    });
+
+    test("the opname keys do not change the choice of the Warehouse keys", () => {
+        const choice = { scope: "all", level: "stock", slugs: [] } as const;
+        expect(warehouseAccessChoiceOf([...warehouseAccessKeys(choice), ...opnameKeys])).toEqual({
+            ...choice,
+            slugs: [],
+            adjusted: false,
+            removed: [],
+        });
+        expect(warehouseAccessChoiceOf(["warehouse:read:gfg-sby", ...opnameKeys])).toEqual({
+            scope: "specific",
+            level: "view",
+            slugs: ["gfg-sby"],
+            adjusted: false,
+            removed: [],
+        });
+    });
+
+    test("an opname key is not a master key", () => {
+        expect(holdsMasterKeyWithoutWarehouseRead(opnameKeys)).toBe(false);
+        expect(warehouseAccessKeys({ scope: "all", level: "master", slugs: [] })).not.toContain("warehouse:opname:read");
+    });
+});
+
+// Transfer revision 2026-11-22 (BR28, BR32) and stock opname BR26 (AC36): the keys that need Warehouse access.
+describe("WAREHOUSE_ACCESS_REQUIRED_KEYS (transfer BR32, opname BR26)", () => {
+    test("lists the eight transfer keys and the four opname keys", () => {
+        expect(WAREHOUSE_ACCESS_REQUIRED_KEYS).toHaveLength(12);
         expect([...WAREHOUSE_ACCESS_REQUIRED_KEYS].sort()).toEqual([
+            "warehouse:opname:approve",
+            "warehouse:opname:read",
+            "warehouse:opname:tolerance",
+            "warehouse:opname:write",
             "warehouse:transfer:approve-loss",
             "warehouse:transfer:approve-receive",
             "warehouse:transfer:approve-send",

@@ -58,20 +58,28 @@ describe("automatic prerequisites", () => {
     test("selecting a PO write key adds its read key and the draft bundle and reports them (AC4)", () => {
         const result = selectWithPrerequisites(new Set(), "purchase:po:local:write");
         expect(result.selected.has("purchase:po:local:write")).toBe(true);
-        expect(result.added.sort()).toEqual(["inventory:rm:read", "master:charge_category:read", "purchase:po:local:read", "supplier:read", "warehouse:read"]);
+        expect(result.added.sort()).toEqual(["inventory:rm:read", "master:charge_category:read", "purchase:po:local:read", "supplier:read"]);
+        expect(result.added).not.toContain("warehouse:read");
     });
 
     test("already selected prerequisites are not reported again", () => {
-        const result = selectWithPrerequisites(new Set(["warehouse:read", "supplier:read"]), "purchase:po:local:write");
-        expect(result.added).not.toContain("warehouse:read");
+        const result = selectWithPrerequisites(new Set(["inventory:rm:read", "supplier:read"]), "purchase:po:local:write");
+        expect(result.added).not.toContain("inventory:rm:read");
         expect(result.added).not.toContain("supplier:read");
     });
 
-    test("clearing a needed key lists and clears its selected dependents, transitively (AC5)", () => {
-        const selected = new Set(["warehouse:read", "warehouse:delete", "purchase:po:local:read", "purchase:po:local:write", "outside"]);
-        const result = clearWithDependents(selected, "warehouse:read");
-        expect(result.dependents.sort()).toEqual(["purchase:po:local:write", "warehouse:delete"]);
+    test("clearing a needed key lists and clears its selected dependents, transitively", () => {
+        const selected = new Set(["supplier:read", "supplier:delete", "purchase:po:local:read", "purchase:po:local:write", "outside"]);
+        const result = clearWithDependents(selected, "supplier:read");
+        expect(result.dependents.sort()).toEqual(["purchase:po:local:write", "supplier:delete"]);
         expect([...result.selected].sort()).toEqual(["outside", "purchase:po:local:read"]);
+    });
+
+    test("clearing warehouse:read leaves a PO write key selected: Purchasing needs no Warehouse key (rbac AC5 removed)", () => {
+        const selected = new Set(["warehouse:read", "purchase:po:local:read", "purchase:po:local:write"]);
+        const result = clearWithDependents(selected, "warehouse:read");
+        expect(result.dependents).toEqual([]);
+        expect([...result.selected].sort()).toEqual(["purchase:po:local:read", "purchase:po:local:write"]);
     });
 
     test("clearing a key nobody needs reports no dependents", () => {
@@ -302,7 +310,56 @@ describe("selection from the item metadata (AC52, AC45)", () => {
         expect([...withoutNewRetired(before, ticked, meta)].sort()).toEqual(["ecommerce:order:cancel", "ecommerce:order:read"]);
         // A held retired key stays selected until the admin unticks it.
         const held = new Set(["ecommerce:old:read"]);
-        expect([...withoutNewRetired(held, new Set(["ecommerce:old:read", "ecommerce:order:read"]), meta)].sort()).toEqual(["ecommerce:old:read", "ecommerce:order:read"]);
+        expect([...withoutNewRetired(held, new Set(["ecommerce:old:read", "ecommerce:order:read"]), meta)].sort()).toEqual(["ecommerce:order:read", "ecommerce:old:read"].sort());
         expect([...withoutNewRetired(held, new Set(), meta)]).toEqual([]);
+    });
+});
+
+describe("Stock Opname RBAC selection and Gudang coexistence (BR26, N4, AC36)", () => {
+    const OPNAME_KEYS = [
+        "warehouse:opname:read",
+        "warehouse:opname:write",
+        "warehouse:opname:approve",
+        "warehouse:opname:tolerance",
+    ];
+
+    test("selecting warehouse:opname:approve adds warehouse:opname:read only and never adds warehouse:read (BR26 revised, AC36)", () => {
+        const withScoped = selectWithPrerequisites(new Set(["warehouse:read:gfg-sby"]), "warehouse:opname:approve");
+        expect(withScoped.added).toEqual(["warehouse:opname:read"]);
+        expect(withScoped.selected).toEqual(new Set(["warehouse:read:gfg-sby", "warehouse:opname:read", "warehouse:opname:approve"]));
+        expect(withScoped.selected.has("warehouse:read")).toBe(false);
+
+        const fromEmpty = selectWithPrerequisites(new Set(), "warehouse:opname:approve");
+        expect(fromEmpty.added).toEqual(["warehouse:opname:read"]);
+        expect(fromEmpty.selected.has("warehouse:read")).toBe(false);
+
+        const bulk = withPrerequisites(new Set(), new Set(["warehouse:opname:approve"]));
+        const level = withPrerequisites(new Set(), applyScopeLevel(new Set(), OPNAME_KEYS, "full"));
+        expect(bulk.selected.has("warehouse:read")).toBe(false);
+        expect(level.selected.has("warehouse:read")).toBe(false);
+    });
+
+    test("scope level reflects Lihat, Kelola, Penuh, and custom when tolerance is unticked (AC33, AC36)", () => {
+        expect(scopeLevelOf(new Set(["warehouse:opname:read"]), OPNAME_KEYS)).toBe("view");
+        expect(scopeLevelOf(new Set(["warehouse:opname:read", "warehouse:opname:write"]), OPNAME_KEYS)).toBe("manage");
+        expect(scopeLevelOf(new Set(OPNAME_KEYS), OPNAME_KEYS)).toBe("full");
+        expect(scopeLevelOf(new Set(["warehouse:opname:read", "warehouse:opname:write", "warehouse:opname:approve"]), OPNAME_KEYS)).toBe("custom");
+    });
+
+    test("saving the Gudang panel keeps held warehouse:opname:* keys intact (N4)", () => {
+        const before = new Set(["warehouse:read:gfg-sby", "warehouse:opname:read", "warehouse:opname:write"]);
+        const next = applyWarehouseAccess(before, { scope: "specific", level: "stock", slugs: ["gfg-sby"] });
+        expect(next.has("warehouse:opname:read")).toBe(true);
+        expect(next.has("warehouse:opname:write")).toBe(true);
+        expect(next.has("warehouse:stock:read")).toBe(true);
+    });
+
+    test("clearing warehouse:read lists warehouse:opname:* keys as dependents when no scoped key remains (N4)", () => {
+        const result = clearWithDependents(
+            new Set(["warehouse:read", "warehouse:opname:read", "warehouse:opname:write"]),
+            "warehouse:read",
+        );
+        expect(result.dependents.sort()).toEqual(["warehouse:opname:read", "warehouse:opname:write"]);
+        expect(result.selected.size).toBe(0);
     });
 });

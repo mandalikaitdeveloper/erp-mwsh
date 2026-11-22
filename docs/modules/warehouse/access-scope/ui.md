@@ -88,6 +88,9 @@ Table @table
 
 Numbers align right (DS-T02). The HOLD column shows only on the RM tab: FG rows never use HOLD.
 
+The header also shows "Toleransi SO" with the action "Ubah toleransi" for a `STANDARD` Warehouse; the
+stock opname module owns them (`docs/modules/warehouse/stock-opname/ui.md` → Warehouse detail).
+
 ### Role permission editor
 
 Status: implemented (revision 2026-11-21, [plan](../../../plans/2026-11-20-warehouse-access-scope.md)). The panel "Gudang" replaces the panels "Warehouse" and "Warehouse — Akses per

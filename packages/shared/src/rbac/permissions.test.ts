@@ -244,7 +244,7 @@ test("Import draft reports missing shared master lookups in stable order", () =>
     PERMISSIONS.purchase.importRead,
     PERMISSIONS.purchase.importWrite,
     PERMISSIONS.supplier.read,
-  ])).toEqual([PERMISSIONS.warehouse.read, PERMISSIONS.inventory.rmRead, PERMISSIONS.master.chargeCategoryRead]);
+  ])).toEqual([PERMISSIONS.inventory.rmRead, PERMISSIONS.master.chargeCategoryRead]);
 });
 
 test("Fragrance draft uses Fragrance Supplier permission regardless of source", () => {
@@ -252,17 +252,15 @@ test("Fragrance draft uses Fragrance Supplier permission regardless of source", 
     PERMISSIONS.purchase.fragranceRead,
     PERMISSIONS.purchase.fragranceWrite,
     PERMISSIONS.supplier.read,
-    PERMISSIONS.warehouse.read,
     PERMISSIONS.inventory.rmRead,
     PERMISSIONS.master.chargeCategoryRead,
   ])).toEqual([PERMISSIONS.supplier.fragranceRead]);
 });
 
-test("draft requires read, write, Supplier, Warehouse and RM permissions", () => {
+test("draft requires read, write, Supplier and RM permissions, and no Warehouse key (BR17)", () => {
   expect(missingPurchaseCapabilityPermissions("LOCAL", "draft", [
     PERMISSIONS.purchase.localRead,
     PERMISSIONS.supplier.read,
-    PERMISSIONS.warehouse.read,
     PERMISSIONS.inventory.rmRead,
     PERMISSIONS.master.chargeCategoryRead,
   ])).toEqual([PERMISSIONS.purchase.localWrite]);
@@ -274,7 +272,6 @@ test("system bypass clears all dependencies but ordinary users need every key", 
     PERMISSIONS.purchase.importRead,
     PERMISSIONS.purchase.importWrite,
     PERMISSIONS.supplier.read,
-    PERMISSIONS.warehouse.read,
     PERMISSIONS.inventory.rmRead,
     PERMISSIONS.master.chargeCategoryRead,
   ]);
@@ -297,7 +294,7 @@ test("all capability keys are registered and category grants do not cross-satisf
 test("draft capability requires the charge category read key", () => {
   expect(missingPurchaseCapabilityPermissions("LOCAL", "draft", [
     PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localWrite, PERMISSIONS.supplier.read,
-    PERMISSIONS.warehouse.read, PERMISSIONS.inventory.rmRead,
+    PERMISSIONS.inventory.rmRead,
   ])).toStrictEqual(["master:charge_category:read"]);
   expect(missingPurchaseCapabilityPermissions("LOCAL", "read", [PERMISSIONS.purchase.localRead])).toEqual([]);
 });
@@ -384,6 +381,25 @@ test("a key that moved to the DRP catalog is not a valid static key (AC51)", () 
   }
 });
 
+test("registers the four stock opname keys under warehouse with Indonesian descriptions (BR26)", () => {
+  const all = getAllPermissions();
+  const expected = {
+    read: "warehouse:opname:read",
+    write: "warehouse:opname:write",
+    approve: "warehouse:opname:approve",
+    tolerance: "warehouse:opname:tolerance",
+  } as const;
+  expect(PERMISSIONS.warehouse.opnameRead).toBe(expected.read);
+  expect(PERMISSIONS.warehouse.opnameWrite).toBe(expected.write);
+  expect(PERMISSIONS.warehouse.opnameApprove).toBe(expected.approve);
+  expect(PERMISSIONS.warehouse.opnameTolerance).toBe(expected.tolerance);
+  for (const key of Object.values(expected)) {
+    expect(isValidPermissionKey(key)).toBe(true);
+    expect(all).toContainEqual(expect.objectContaining({ key, module: "warehouse" }));
+    expect(all.find((permission) => permission.key === key)?.description.length).toBeGreaterThan(5);
+  }
+});
+
 // Warehouse transfer (docs/modules/warehouse/transfer, README → Actors and permissions).
 test("registers the eight warehouse transfer keys with Indonesian descriptions and a group", () => {
   const expected = {
@@ -412,6 +428,7 @@ test("the warehouse keys outside transfer stay and carry no group", () => {
   const legacy = getAllPermissions().filter((permission) => permission.module === "warehouse" && !permission.key.startsWith("warehouse:transfer:"));
   expect(legacy.map((permission) => permission.key)).toEqual([
     "warehouse:read", "warehouse:create", "warehouse:update", "warehouse:delete", "warehouse:restore", "warehouse:stock:read",
+    "warehouse:opname:read", "warehouse:opname:write", "warehouse:opname:approve", "warehouse:opname:tolerance",
   ]);
   expect(legacy.every((permission) => permission.group === undefined)).toBe(true);
 });

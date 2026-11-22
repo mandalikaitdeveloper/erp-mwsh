@@ -211,3 +211,25 @@ describe("system settings permission (BR16)", () => {
         expect(classifyPermission(permission("forecast:settings")).id).toBe("forecast-configuration");
     });
 });
+
+describe("Stock Opname scope before Gudang (BR26, N4, AC36)", () => {
+    test("places the four warehouse:opname:* keys in their own generic Stock Opname scope, separate from Gudang", () => {
+        const items = [
+            ...getAllPermissions().filter((entry) => entry.key.startsWith("warehouse:")),
+            permission("warehouse:read:gfg-sby"),
+        ];
+        const scopes = getPermissionScopes(items);
+        const opnameScope = scopes.find((scope) => scope.label === "Stock Opname");
+        const gudangScope = scopes.find((scope) => scope.kind === "warehouse");
+
+        expect(opnameScope).toBeDefined();
+        expect(opnameScope?.kind).toBeUndefined();
+        expect(opnameScope?.items.map((item) => item.key).sort()).toEqual([
+            "warehouse:opname:approve",
+            "warehouse:opname:read",
+            "warehouse:opname:tolerance",
+            "warehouse:opname:write",
+        ]);
+        expect(gudangScope?.items.some((item) => item.key.startsWith("warehouse:opname:"))).toBe(false);
+    });
+});

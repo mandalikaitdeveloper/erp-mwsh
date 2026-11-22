@@ -147,8 +147,12 @@ Example PO: one item, 1.000 PCS ordered, Purchasing records shipments in Trackin
 | AC19 | BR14 | Given the production dialog, when Purchasing opens it, then its title and labels name the supplier's production. | Tracking detail | visual |
 | AC21 | BR16 | Given the 30 waiting and a user who holds the order key and made the QC decision, when that user picks an outcome, then the request is refused with 403. | PO detail | QA black box |
 | AC20 | BR15 | Given AC5, when the user opens the PO detail, the Tracking detail, and QC Incoming, then each shows Dikirim 600, Dalam QC 580, Diterima 580, Open 420. | PO detail, Tracking, QC Incoming | QA black box |
+| AC22 | BR17 | Given a Role with the Tandai Tiba keys and no Warehouse key, when it opens Tandai Tiba, then the select lists every active `QC_INCOMING` Warehouse | Tandai Tiba dialog | route test + UI test |
+| AC23 | BR17 | Given a token without `purchase:tracking:write`, or without `qc:incoming:create`, when it calls the lookup, then 403 | – | route test |
+| AC24 | BR17 | Given that same Role without a Warehouse key, then the sidebar shows no "Daftar Gudang" | sidebar | UI test |
 | BR7 | A PO has no destination warehouse; QC picks the RM or FG warehouse per lot at Penyerahan RM. | Q4 | service | implemented |
 | BR8 | An FG destination at Penyerahan RM accepts only "Kertas Tester" RM that has an active paired FG. | Q4, `docs/modules/qc/handover-to-fg/README.md` BR2 | service | implemented |
+| BR17 | Tandai Tiba lists its QC warehouses through a tracking lookup: active `QC_INCOMING` Warehouses, slug and name only. The lookup needs `purchase:tracking:write` and `qc:incoming:create`. A purchasing Role needs no Warehouse key (BR7). | user 2026-11-22 (stock opname branch) | service + FE | implemented ([plan](../../../plans/2026-11-22-stock-opname-gudang.md)) |
 
 ## Abuse cases
 
@@ -180,7 +184,7 @@ Example PO: one item, 1.000 PCS ordered, Purchasing records shipments in Trackin
 | C1 | Problem and outcome | Clear | user 2026-11-21; success signal Q10 |
 | C2 | Actors, permissions, scope | Clear | Purchasing marks arrival (Q3) and picks the REJECT outcome (Q6); QC receives, counts, decides, and picks the destination (Q4); permission keys in design |
 | C3 | Scope and non-goals | Clear | Q8, Q11, Scope section |
-| C4 | Rules and examples | Clear | BR1–BR15, AC1–AC20 |
+| C4 | Rules and examples | Clear | BR1–BR17, AC1–AC24 |
 | C5 | Data, lifecycle, delete strategy | Clear | cutover, additive migration (Q9); posted receipts and counts stay immutable (S13) |
 | C6 | States and transitions | Clear | shipment → arrived → QC incoming → received → counted → decided → REJECT follow-up (BR1–BR6, BR9) |
 | C7 | UX flow and list mode | Clear (A3) | screens named in AC rows; layout and wording in feature-design (ui.md); existing lists keep their mode |
@@ -189,7 +193,7 @@ Example PO: one item, 1.000 PCS ordered, Purchasing records shipments in Trackin
 | C10 | Non-functional, privacy, compliance | Clear | stock and quantity invariants (S10, S12); audit on every mutation (S02) |
 | C11 | Impact on modules and the contract | Clear | purchase po, tracking, coverage; qc incoming, handover; integration API; `@erp/shared` purchase and qc contracts (findings) |
 | C12 | Terminology | Clear | Dikirim, Dalam QC, Diterima, Open defined under Business rules (A1) |
-| C13 | Completion signal | Clear | AC1–AC20 (QA black box or automated test) |
+| C13 | Completion signal | Clear | AC1–AC24 (QA black box or automated test) |
 
 ## Clarifications
 

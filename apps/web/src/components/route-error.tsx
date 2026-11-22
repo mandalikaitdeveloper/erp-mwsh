@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { ApiClientError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { ShieldX, AlertTriangle, RefreshCw } from "lucide-react";
@@ -52,4 +52,11 @@ export function RouteError({ error, reset }: { error: unknown; reset?: () => voi
             </div>
         </div>
     );
+}
+
+// Router default: the route `reset` only clears the error boundary and leaves a failed loader
+// in place. `router.invalidate()` runs the loader again and resets the boundary.
+export function DefaultRouteError({ error }: ErrorComponentProps) {
+    const router = useRouter();
+    return <RouteError error={error} reset={() => void router.invalidate()} />;
 }

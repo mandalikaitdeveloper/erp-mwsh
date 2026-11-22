@@ -42,6 +42,7 @@ describe("warehouse stock_role response and query", () => {
         name: "Gudang QC",
         type: ["RAW_MATERIAL"],
         stock_role: "QC_INCOMING",
+        opname_tolerance_pct: 0,
         address: null,
         latitude: null,
         longitude: null,
@@ -55,6 +56,17 @@ describe("warehouse stock_role response and query", () => {
         expect(ResponseWarehouseSchema.parse(row).stock_role).toBe("QC_INCOMING");
         const { stock_role: _role, ...withoutRole } = row;
         expect(ok(ResponseWarehouseSchema, withoutRole)).toBe(false);
+    });
+
+    test("response carries opname_tolerance_pct between 0 and 100 (BR24)", () => {
+        expect(ResponseWarehouseSchema.parse({ ...row, opname_tolerance_pct: 2.5 }).opname_tolerance_pct).toBe(2.5);
+        expect(ok(ResponseWarehouseSchema, { ...row, opname_tolerance_pct: 100.01 })).toBe(false);
+        const { opname_tolerance_pct: _pct, ...withoutPct } = row;
+        expect(ok(ResponseWarehouseSchema, withoutPct)).toBe(false);
+    });
+
+    test("the request does not take opname_tolerance_pct: only the tolerance endpoint changes it (AB9)", () => {
+        expect("opname_tolerance_pct" in RequestWarehouseSchema.shape).toBe(false);
     });
 
     test("query filters by stock_role", () => {
@@ -79,6 +91,7 @@ describe("warehouse IN_TRANSIT role", () => {
             name: "Dalam Perjalanan",
             type: [],
             stock_role: "IN_TRANSIT",
+            opname_tolerance_pct: 0,
             address: null,
             latitude: null,
             longitude: null,

@@ -196,7 +196,7 @@ describe("request log omits tracking mutation bodies (S03)", () => {
 });
 
 describe("mounted route inventory (BR24, AC35 backend boundary)", () => {
-    test("the application exposes exactly the nine documented tracking routes and no export or report route on any method", () => {
+    test("the application exposes exactly the ten documented tracking routes and no export or report route on any method", () => {
         // Hono lists one entry per handler of a route (guards, validators, handler); the set is the distinct routes.
         const entries = app.routes
             .filter((route) => route.path.startsWith("/api/app/purchase/tracking"))
@@ -213,6 +213,7 @@ describe("mounted route inventory (BR24, AC35 backend boundary)", () => {
             "GET /:poSlug/changes",
             "GET /:poSlug/shipments",
             "GET /:poSlug/shipments/:shipmentSlug",
+            "GET /qc-warehouses",
             "PATCH /:poSlug/shipments/:shipmentSlug",
             "POST /:poSlug/shipments",
             "POST /:poSlug/shipments/:shipmentSlug/arrival",
@@ -232,14 +233,21 @@ describe("mounted route inventory (BR24, AC35 backend boundary)", () => {
 });
 
 describe("route registration structure (BSEC001)", () => {
-    test("each of the nine registrations names its own guards; writes order read, write, limit, then validation", async () => {
+    test("each of the ten registrations names its own guards; writes order read, write, limit, then validation", async () => {
         const source = await Bun.file(new URL("../../../modules/application/purchase/tracking/tracking.route.ts", import.meta.url)).text();
         const chain = source.slice(source.indexOf("new Hono<"));
         const registrations = chain.split(/\n\s*\.(?=(?:get|put|post|patch)\()/).slice(1);
 
-        expect(registrations).toHaveLength(9);
+        expect(registrations).toHaveLength(10);
         for (const registration of registrations) {
             const method = registration.slice(0, registration.indexOf("("));
+            // The QC warehouse lookup is gated by the Tandai Tiba keys, not the tracking read key (BR17, AC23).
+            if (registration.includes('"/qc-warehouses"')) {
+                expect(registration).toContain("requirePerm(PERMISSIONS.purchase.trackingWrite)");
+                expect(registration).toContain("requirePerm(PERMISSIONS.qc.incomingCreate)");
+                expect(registration).not.toContain("requirePerm(PERMISSIONS.purchase.trackingRead)");
+                continue;
+            }
             expect(registration).toContain("requirePerm(PERMISSIONS.purchase.trackingRead)");
             if (method === "get") continue;
             const at = (needle: string) => registration.indexOf(needle);
@@ -252,7 +260,7 @@ describe("route registration structure (BSEC001)", () => {
             expect(at(limit)).toBeLessThan(at(firstValidator));
             if (isArrival) expect(registration).not.toContain('validate("json"');
         }
-        expect(registrations.filter((registration) => registration.startsWith("get"))).toHaveLength(5);
+        expect(registrations.filter((registration) => registration.startsWith("get"))).toHaveLength(6);
         // The day helper keeps the import used by the shared fixtures of this folder.
         expect(day("2026-01-01").toISOString()).toStartWith("2026-01-01");
     });
