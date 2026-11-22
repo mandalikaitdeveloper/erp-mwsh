@@ -83,9 +83,14 @@ export function StockOpnamePlanDialog({ open, onOpenChange, opname = null }: Pro
             scheduled_on: date,
             stock_period: opname?.stock_period ?? date.slice(0, 7),
             pj_account_id: opname?.pj.id ?? "",
-            idempotency_key: idempotencyKey,
+            idempotency_key: form.getValues("idempotency_key"),
         });
-    }, [open, opname, idempotencyKey, form]);
+    }, [open, opname, form]);
+
+    useEffect(() => {
+        if (!open) return;
+        form.setValue("idempotency_key", idempotencyKey);
+    }, [open, idempotencyKey, form]);
 
     const selectedWarehouseSlug = useWatch({ control: form.control, name: "warehouse_slug" });
     const selectedScheduledOn = useWatch({ control: form.control, name: "scheduled_on" });

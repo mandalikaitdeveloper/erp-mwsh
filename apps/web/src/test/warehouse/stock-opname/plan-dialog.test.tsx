@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -24,12 +25,31 @@ const { createMock, updateMock, pjOptionsSpy, warehouseSpy } = vi.hoisted(() => 
 }));
 
 vi.mock("@/features/warehouse/stock-opname/use.stock-opname", () => ({
-    useFormStockOpname: () => ({
-        create: { mutateAsync: createMock, isPending: false },
-        update: { mutateAsync: updateMock, isPending: false },
-        idempotencyKey: "11111111-1111-4111-8111-111111111111",
-        resetIdempotencyKey: vi.fn(),
-    }),
+    useFormStockOpname: () => {
+        const [idempotencyKey, setIdempotencyKey] = useState("11111111-1111-4111-8111-111111111111");
+        const keyRef = useRef(idempotencyKey);
+        const lastPayloadRef = useRef<string | null>(null);
+        return {
+            create: {
+                mutateAsync: async (body: Record<string, unknown>) => {
+                    const { idempotency_key: explicitKey, ...rest } = body;
+                    const serialized = JSON.stringify(rest);
+                    let activeKey = (typeof explicitKey === "string" && explicitKey) || keyRef.current;
+                    if (lastPayloadRef.current !== null && lastPayloadRef.current !== serialized) {
+                        activeKey = "22222222-2222-4222-8222-222222222222";
+                        keyRef.current = activeKey;
+                        setIdempotencyKey(activeKey);
+                    }
+                    lastPayloadRef.current = serialized;
+                    return createMock({ ...rest, idempotency_key: activeKey });
+                },
+                isPending: false,
+            },
+            update: { mutateAsync: updateMock, isPending: false },
+            idempotencyKey,
+            resetIdempotencyKey: vi.fn(),
+        };
+    },
     useStockOpnamePjOptions: (warehouseSlug: string, search?: string) => {
         pjOptionsSpy(warehouseSlug, search);
         return {
@@ -104,6 +124,16 @@ function renderDialog(opname?: ResponseStockOpnameDTO | null, open = true) {
 }
 
 beforeEach(() => {
+    if (typeof globalThis.ResizeObserver === "undefined") {
+        globalThis.ResizeObserver = class {
+            observe() {}
+            unobserve() {}
+            disconnect() {}
+        };
+    }
+    if (typeof Element !== "undefined" && !Element.prototype.scrollIntoView) {
+        Element.prototype.scrollIntoView = () => {};
+    }
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date("2026-11-28T09:00:00+07:00"));
     createMock.mockReset();
@@ -160,5 +190,68 @@ describe("StockOpnamePlanDialog", () => {
         renderDialog(EXISTING_OPNAME, false);
         expect(pjOptionsSpy).toHaveBeenCalledWith("", undefined);
         expect(warehouseSpy).toHaveBeenCalledWith(undefined);
+    });
+
+    it("preserves other field values and server error while rotating idempotency key on retry after field edit (FS10, FT05)", async () => {
+        createMock
+            .mockImplementationOnce(
+                () =>
+                    new Promise((_, reject) => {
+                        setTimeout(() => reject(new ApiClientError(500, "Gagal sementara")), 10);
+                    }),
+            )
+            .mockImplementationOnce(
+                () =>
+                    new Promise((_, reject) => {
+                        setTimeout(() => reject(new ApiClientError(500, "Masih gagal")), 10);
+                    }),
+            );
+
+        renderDialog(null, true);
+
+        // Select Gudang
+        fireEvent.click(screen.getByRole("combobox", { name: /gudang/i }));
+        fireEvent.click(await screen.findByText("Gudang FG SBY"));
+
+        // Select PJ SO
+        fireEvent.click(screen.getByRole("combobox", { name: /pj so/i }));
+        fireEvent.click(await screen.findByText("Budi Santoso"));
+
+        // Pick next month stock period
+        fireEvent.click(screen.getByRole("radio", { name: /bulan berikutnya/i }));
+
+        // First submit fails
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        await waitFor(() => {
+            expect(createMock).toHaveBeenCalledTimes(1);
+            expect(screen.getByText("Gagal sementara")).toBeDefined();
+        });
+        expect(createMock).toHaveBeenNthCalledWith(1, {
+            warehouse_slug: "gfg-sby",
+            scheduled_on: "2026-11-28",
+            stock_period: "2026-12",
+            pj_account_id: "acc-1",
+            idempotency_key: "11111111-1111-4111-8111-111111111111",
+        });
+
+        // Edit one field (stock_period) and resubmit
+        fireEvent.click(screen.getByRole("radio", { name: /bulan hitung/i }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => {
+            expect(createMock).toHaveBeenCalledTimes(2);
+            expect(screen.getByText("Masih gagal")).toBeDefined();
+        });
+
+        // New key sent and other field values preserved without reset
+        expect(createMock).toHaveBeenNthCalledWith(2, {
+            warehouse_slug: "gfg-sby",
+            scheduled_on: "2026-11-28",
+            stock_period: "2026-11",
+            pj_account_id: "acc-1",
+            idempotency_key: "22222222-2222-4222-8222-222222222222",
+        });
+        expect(screen.getByRole("combobox", { name: /gudang/i }).textContent).toContain("Gudang FG SBY");
+        expect(screen.getByRole("combobox", { name: /pj so/i }).textContent).toContain("Budi Santoso");
     });
 });
