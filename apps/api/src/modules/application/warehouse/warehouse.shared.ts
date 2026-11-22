@@ -42,25 +42,26 @@ export const supplyActivityLines = (slug: string, name: string, change: SupplyCh
         diff ? [{ label, parts: diff.removed.length + diff.added.length === 0 ? ["tanpa perubahan"] : [...diff.removed.map((s) => `-${s}`), ...diff.added.map((s) => `+${s}`)] }] : []);
     if (sides.length === 0) return [header];
 
-    // "XX/XX" stands for the counter, known after the packing; it is never longer than the real one for under 100 rows.
-    const continuation = `Warehouse #${slug}: relasi pasokan (lanjutan XX/XX)`;
-    type Row = { text: string; base: string; labelOpen: boolean };
-    const rows: Row[] = [{ text: header, base: header, labelOpen: false }];
+    // The counter of a continuation row is known after the packing. The packing counts its longest form, so a row never
+    // grows; rows hold their body apart from the prefix, so the Warehouse name is never searched for a placeholder.
+    const continuation = (index: number, total: number): string => `Warehouse #${slug}: relasi pasokan (lanjutan ${index}/${total})`;
+    const widest = continuation(99, 99);
+    type Row = { prefix: string; body: string; labelOpen: boolean };
+    const rows: Row[] = [{ prefix: header, body: "", labelOpen: false }];
     for (const { label, parts } of sides) {
-        const first = rows[rows.length - 1] as Row;
-        first.labelOpen = false;
+        (rows[rows.length - 1] as Row).labelOpen = false;
         for (const part of parts) {
             let row = rows[rows.length - 1] as Row;
             const addition = (r: Row) => `${r.labelOpen ? "" : `; ${label}`} ${part}`;
             // A continuation row with no content takes the part even when it is long: it cannot be made shorter.
-            const canClose = row.text !== row.base || row === rows[0];
-            if (row.text.length + addition(row).length > ACTIVITY_BUDGET && canClose) {
-                row = { text: continuation, base: continuation, labelOpen: false };
+            const canClose = row.body !== "" || row === rows[0];
+            if (row.prefix.length + row.body.length + addition(row).length > ACTIVITY_BUDGET && canClose) {
+                row = { prefix: widest, body: "", labelOpen: false };
                 rows.push(row);
             }
-            row.text += addition(row);
+            row.body += addition(row);
             row.labelOpen = true;
         }
     }
-    return rows.map((row, index) => row.text.replace("XX/XX", `${index + 1}/${rows.length}`));
+    return rows.map((row, index) => (index === 0 ? header : continuation(index + 1, rows.length)) + row.body);
 };

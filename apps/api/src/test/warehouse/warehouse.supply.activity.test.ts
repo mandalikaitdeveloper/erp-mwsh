@@ -75,4 +75,15 @@ describe("supplyActivityLines", () => {
         expect(lines.join("\n")).toContain("memasok tanpa perubahan");
         for (const line of lines) expect(line.length).toBeLessThanOrEqual(LIMIT);
     });
+
+    // SB2-F2: the counter replaces only the placeholder of a continuation row, never text of the Warehouse name.
+    test("a Warehouse named with the placeholder text keeps its name in the first row", () => {
+        const change: SupplyChange = { from: { added: fit(60, 6), removed: [] } };
+
+        const lines = supplyActivityLines("g", "Gudang XX/XX", change);
+
+        expect(lines.length).toBeGreaterThan(1);
+        expect(lines[0]).toStartWith("Warehouse #g: Gudang XX/XX");
+        expect(lines[1]).toMatch(/\(lanjutan 2\/\d+\)/);
+    });
 });

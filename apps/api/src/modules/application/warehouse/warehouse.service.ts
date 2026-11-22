@@ -353,12 +353,14 @@ const assertRoleAndTypeRules = async (tx: Prisma.TransactionClient, locked: Lock
 };
 
 // BR6, BR8: the relations that remain after the request are the rows of a side not in the request plus the new rows.
-const assertRemainingSupply = async (
+export const assertRemainingSupply = async (
     tx: Prisma.TransactionClient,
     kept: { ids: readonly string[]; newCount: number },
     next: NextState,
     byId: Map<string, LockedWarehouse>,
 ): Promise<void> => {
+    // Nothing can be refused for a STANDARD Warehouse that keeps its types: skip the name query (SB2-F1).
+    if (next.role === "STANDARD" && next.removedTypes.length === 0) return;
     // A partner of an unchanged side is not locked for a role-only change: read its name (the message never shows an id).
     const unknown = kept.ids.filter((id) => !byId.has(id));
     const extra = unknown.length > 0 ? await tx.warehouse.findMany({ where: { id: { in: unknown } }, select: { id: true, name: true } }) : [];
