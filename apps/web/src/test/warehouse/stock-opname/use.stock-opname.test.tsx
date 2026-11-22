@@ -1,0 +1,361 @@
+/** @vitest-environment jsdom */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createStore, Provider as JotaiProvider } from "jotai";
+import type { ReactNode } from "react";
+
+vi.mock("@/features/warehouse/stock-opname/stock-opname.service", () => ({
+    list: vi.fn(),
+    pjOptions: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    detail: vi.fn(),
+    items: vi.fn(),
+    start: vi.fn(),
+    saveCounts: vi.fn(),
+    downloadTemplate: vi.fn(),
+    previewCounts: vi.fn(),
+    finish: vi.fn(),
+    post: vi.fn(),
+    approve: vi.fn(),
+    returnOpname: vi.fn(),
+    cancel: vi.fn(),
+    updateTolerance: vi.fn(),
+}));
+
+import * as stockOpnameService from "@/features/warehouse/stock-opname/stock-opname.service";
+import { STOCK_OPNAME_KEY } from "@/features/warehouse/stock-opname/stock-opname.queries";
+import {
+    useActionStockOpname,
+    useFormStockOpname,
+    useFormStockOpnameTolerance,
+    useStockOpname,
+    useStockOpnameItems,
+    useStockOpnamePjOptions,
+} from "@/features/warehouse/stock-opname/use.stock-opname";
+import { notificationAtom } from "@/shared/store";
+import type { ResponseStockOpnameDTO, ResponseStockOpnameListItemDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const SAMPLE_LIST_ITEM: ResponseStockOpnameListItemDTO = {
+    slug: "so-202611-00001",
+    document_number: "SO-202611-00001",
+    status: "PLANNED",
+    warehouse: { slug: "gfg-sby", name: "Gudang FG SBY", type: ["FINISH_GOODS"] },
+    scheduled_on: "2026-11-28",
+    stock_period: "2026-11",
+    count_month: null,
+    count_round: 1,
+    tolerance_pct: 2,
+    pj: { id: "acc-1", name: "Budi" },
+    created_by: "admin@erp.local",
+    started_at: null,
+    finished_at: null,
+    posted_at: null,
+    cancelled_at: null,
+    cancel_reason: null,
+    updated_at: new Date("2026-11-22T10:00:00Z"),
+};
+
+const SAMPLE_DETAIL: ResponseStockOpnameDTO = {
+    ...SAMPLE_LIST_ITEM,
+    summary: { item_count: 3, counted_count: 0, outside_count: null, accuracy_pct: null },
+    decisions: [],
+};
+
+const clients: QueryClient[] = [];
+
+function setup() {
+    const store = createStore();
+    const qc = new QueryClient({
+        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    clients.push(qc);
+    const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+    const wrapper = ({ children }: { children: ReactNode }) => (
+        <JotaiProvider store={store}>
+            <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+        </JotaiProvider>
+    );
+    return { store, qc, invalidateSpy, wrapper };
+}
+
+afterEach(() => {
+    cleanup();
+    clients.splice(0).forEach((c) => c.clear());
+    vi.clearAllMocks();
+});
+
+describe("useStockOpname READ hook (FD10 skipToken)", () => {
+    it("fetches list only and refetch does not call detail or set isError", async () => {
+        const { wrapper } = setup();
+        vi.mocked(stockOpnameService.list).mockResolvedValue({
+            items: [SAMPLE_LIST_ITEM],
+            total: 1,
+            page: 1,
+            take: 25,
+            query: { page: 1, take: 25, sortBy: "updated_at", sortOrder: "desc" },
+        });
+
+        const { result } = renderHook(() => useStockOpname({ page: 1, take: 25 }), { wrapper });
+        await waitFor(() => expect(result.current.opnames?.items).toHaveLength(1));
+
+        expect(stockOpnameService.detail).not.toHaveBeenCalled();
+
+        await act(async () => {
+            await result.current.refetch();
+        });
+        expect(stockOpnameService.detail).not.toHaveBeenCalled();
+        expect(result.current.isError).toBe(false);
+    });
+
+    it("loads infinite item pages and stops when total is reached", async () => {
+        const { wrapper } = setup();
+        vi.mocked(stockOpnameService.items)
+            .mockResolvedValueOnce({
+                items: [
+                    {
+                        id: "11111111-1111-4111-8111-111111111111",
+                        entity_type: "FG",
+                        code: "F1",
+                        name: "Produk 1",
+                        counted_qty: 10,
+                        counted_at: new Date("2026-11-22T10:00:00Z"),
+                        system_qty: null,
+                        difference: null,
+                        difference_pct: null,
+                        within_tolerance: null,
+                    },
+                ],
+                total: 101,
+                page: 1,
+                take: 100,
+                query: { page: 1, take: 100, uncounted_only: false, outside_only: false, sortBy: "code", sortOrder: "asc" },
+            })
+            .mockResolvedValueOnce({
+                items: [
+                    {
+                        id: "22222222-2222-4222-8222-222222222222",
+                        entity_type: "FG",
+                        code: "F2",
+                        name: "Produk 2",
+                        counted_qty: 5,
+                        counted_at: new Date("2026-11-22T10:01:00Z"),
+                        system_qty: null,
+                        difference: null,
+                        difference_pct: null,
+                        within_tolerance: null,
+                    },
+                ],
+                total: 101,
+                page: 2,
+                take: 100,
+                query: { page: 2, take: 100, uncounted_only: false, outside_only: false, sortBy: "code", sortOrder: "asc" },
+            });
+
+        const { result } = renderHook(
+            () => useStockOpnameItems("so-202611-00001", {}, { counting: true }),
+            { wrapper },
+        );
+        await waitFor(() => expect(result.current.items).toHaveLength(1));
+        expect(result.current.hasNextPage).toBe(true);
+
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+        await waitFor(() => expect(result.current.items).toHaveLength(2));
+        expect(result.current.hasNextPage).toBe(false);
+    });
+
+    it("gates pjOptions with skipToken when warehouse slug is empty", async () => {
+        const { wrapper } = setup();
+        const { result } = renderHook(() => useStockOpnamePjOptions(""), { wrapper });
+        expect(result.current.isLoading).toBe(false);
+        expect(stockOpnameService.pjOptions).not.toHaveBeenCalled();
+    });
+});
+
+describe("useFormStockOpname FS10 idempotency lifecycle and invalidation", () => {
+    it("rotates idempotency_key on open, reuses on identical retry, rotates on payload change and after success", async () => {
+        const { wrapper, invalidateSpy, store } = setup();
+        let open = false;
+        const { result, rerender } = renderHook(() => useFormStockOpname(open), { wrapper });
+
+        open = true;
+        rerender();
+        const keyOnOpen = result.current.idempotencyKey;
+        expect(keyOnOpen).toMatch(UUID_REGEX);
+
+        open = false;
+        rerender();
+        open = true;
+        rerender();
+        const keyOnReopen = result.current.idempotencyKey;
+        expect(keyOnReopen).toMatch(UUID_REGEX);
+        expect(keyOnReopen).not.toBe(keyOnOpen);
+
+        const payload = {
+            warehouse_slug: "gfg-sby",
+            scheduled_on: "2026-11-28",
+            stock_period: "2026-11",
+            pj_account_id: "acc-1",
+        };
+        vi.mocked(stockOpnameService.create).mockRejectedValueOnce(new Error("Network"));
+        await act(async () => {
+            try {
+                await result.current.create.mutateAsync(payload);
+            } catch {
+                // expected
+            }
+        });
+
+        vi.mocked(stockOpnameService.create).mockRejectedValueOnce(new Error("Network again"));
+        await act(async () => {
+            try {
+                await result.current.create.mutateAsync(payload);
+            } catch {
+                // expected
+            }
+        });
+
+        const calls = vi.mocked(stockOpnameService.create).mock.calls;
+        expect(calls[0]?.[0].idempotency_key).toBe(keyOnReopen);
+        expect(calls[1]?.[0].idempotency_key).toBe(keyOnReopen);
+
+        // Changed payload gets a new key
+        vi.mocked(stockOpnameService.create).mockResolvedValueOnce(SAMPLE_DETAIL);
+        await act(async () => {
+            await result.current.create.mutateAsync({ ...payload, stock_period: "2026-12" });
+        });
+
+        const changedKey = vi.mocked(stockOpnameService.create).mock.calls[2]?.[0].idempotency_key;
+        expect(changedKey).toMatch(UUID_REGEX);
+        expect(changedKey).not.toBe(keyOnReopen);
+        // Reset after success
+        expect(result.current.idempotencyKey).not.toBe(changedKey);
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: [STOCK_OPNAME_KEY], type: "all" });
+        expect(store.get(notificationAtom)).toBeTruthy();
+    });
+
+    it("invalidates stock-opname cache on plan update and tolerance update", async () => {
+        const { wrapper, invalidateSpy } = setup();
+        vi.mocked(stockOpnameService.update).mockResolvedValueOnce(SAMPLE_DETAIL);
+        vi.mocked(stockOpnameService.updateTolerance).mockResolvedValueOnce({
+            slug: "gfg-sby",
+            name: "Gudang FG SBY",
+            type: ["FINISH_GOODS"],
+            stock_role: "STANDARD",
+            opname_tolerance_pct: 5,
+            address: null,
+            latitude: null,
+            longitude: null,
+            updated_by: null,
+            created_at: new Date(),
+            updated_at: new Date(),
+            deleted_at: null,
+        });
+
+        const { result: formResult } = renderHook(() => useFormStockOpname(), { wrapper });
+        await act(async () => {
+            await formResult.current.update.mutateAsync({ slug: "so-202611-00001", body: { pj_account_id: "acc-2" } });
+        });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: [STOCK_OPNAME_KEY], type: "all" });
+
+        const { result: tolResult } = renderHook(() => useFormStockOpnameTolerance(), { wrapper });
+        await act(async () => {
+            await tolResult.current.update.mutateAsync({ warehouseSlug: "gfg-sby", body: { opname_tolerance_pct: 5 } });
+        });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["warehouses"], type: "all" });
+    });
+});
+
+describe("useActionStockOpname FS10 post/approve lifecycle and invalidation", () => {
+    it("manages post and approve idempotency keys independently and invalidates caches", async () => {
+        const { wrapper, invalidateSpy } = setup();
+        let postOpen = false;
+        let approveOpen = false;
+        const { result, rerender } = renderHook(
+            () => useActionStockOpname({ postOpen, approveOpen }),
+            { wrapper },
+        );
+
+        postOpen = true;
+        rerender();
+        const postKey1 = result.current.postIdempotencyKey;
+        expect(postKey1).toMatch(UUID_REGEX);
+
+        // Retry same slug reuses key
+        vi.mocked(stockOpnameService.post).mockRejectedValueOnce(new Error("timeout"));
+        await act(async () => {
+            try {
+                await result.current.post.mutateAsync({ slug: "so-1" });
+            } catch {
+                // expected
+            }
+        });
+        vi.mocked(stockOpnameService.post).mockResolvedValueOnce({ ...SAMPLE_DETAIL, status: "POSTED", replayed: false });
+        await act(async () => {
+            await result.current.post.mutateAsync({ slug: "so-1" });
+        });
+
+        expect(vi.mocked(stockOpnameService.post).mock.calls[0]?.[1].idempotency_key).toBe(postKey1);
+        expect(vi.mocked(stockOpnameService.post).mock.calls[1]?.[1].idempotency_key).toBe(postKey1);
+        expect(result.current.postIdempotencyKey).not.toBe(postKey1);
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: [STOCK_OPNAME_KEY], type: "all" });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["warehouse-stock"], type: "all" });
+
+        // Approve key lifecycle: open -> fail -> payload (slug) change rotates key -> success resets key
+        approveOpen = true;
+        rerender();
+        const approveKey1 = result.current.approveIdempotencyKey;
+        expect(approveKey1).toMatch(UUID_REGEX);
+
+        vi.mocked(stockOpnameService.approve).mockRejectedValueOnce(new Error("conflict"));
+        await act(async () => {
+            try {
+                await result.current.approve.mutateAsync({ slug: "so-1" });
+            } catch {
+                // expected
+            }
+        });
+        vi.mocked(stockOpnameService.approve).mockResolvedValueOnce({ ...SAMPLE_DETAIL, status: "POSTED", replayed: false });
+        await act(async () => {
+            await result.current.approve.mutateAsync({ slug: "so-2" });
+        });
+
+        const approveCall1 = vi.mocked(stockOpnameService.approve).mock.calls[0]?.[1].idempotency_key;
+        const approveCall2 = vi.mocked(stockOpnameService.approve).mock.calls[1]?.[1].idempotency_key;
+        expect(approveCall1).toBe(approveKey1);
+        expect(approveCall2).not.toBe(approveKey1);
+        expect(result.current.approveIdempotencyKey).not.toBe(approveCall2);
+    });
+
+    it("invalidates stock-opname cache after start, saveCounts, finish, return, and cancel", async () => {
+        const { wrapper, invalidateSpy } = setup();
+        vi.mocked(stockOpnameService.start).mockResolvedValueOnce({ ...SAMPLE_DETAIL, status: "COUNTING" });
+        vi.mocked(stockOpnameService.saveCounts).mockResolvedValueOnce({ ...SAMPLE_DETAIL, status: "COUNTING" });
+        vi.mocked(stockOpnameService.finish).mockResolvedValueOnce({ ...SAMPLE_DETAIL, status: "COUNTED" });
+        vi.mocked(stockOpnameService.returnOpname).mockResolvedValueOnce({ ...SAMPLE_DETAIL, status: "COUNTING" });
+        vi.mocked(stockOpnameService.cancel).mockResolvedValueOnce({ ...SAMPLE_DETAIL, status: "CANCELLED" });
+
+        const { result } = renderHook(() => useActionStockOpname(), { wrapper });
+
+        await act(async () => {
+            await result.current.start.mutateAsync("so-1");
+            await result.current.saveCounts.mutateAsync({
+                slug: "so-1",
+                body: { items: [{ item_id: "11111111-1111-4111-8111-111111111111", entity_type: "FG", counted_qty: 5 }] },
+            });
+            await result.current.finish.mutateAsync("so-1");
+            await result.current.returnOpname.mutateAsync({ slug: "so-1", body: { note: "Cek lagi" } });
+            await result.current.cancel.mutateAsync({ slug: "so-1", body: { reason: "Batal" } });
+        });
+
+        const opnameInvalidations = invalidateSpy.mock.calls.filter(
+            ([arg]) => JSON.stringify(arg) === JSON.stringify({ queryKey: [STOCK_OPNAME_KEY], type: "all" }),
+        );
+        expect(opnameInvalidations).toHaveLength(5);
+    });
+});
