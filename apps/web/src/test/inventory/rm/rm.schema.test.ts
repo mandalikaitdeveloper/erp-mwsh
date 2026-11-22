@@ -160,6 +160,13 @@ describe("toRMRequest (BR3, H06)", () => {
 });
 
 describe("RMFormSchema (FF02)", () => {
+    it("shows the formula guard of the shared barcode rule on the barcode field (QA Q9)", () => {
+        const parsed = RMFormSchema.safeParse({ barcode: "=QA-SO-FORMULA", name: "Kain", unit: "Meter" });
+        expect(parsed.success).toBe(false);
+        expect(parsed.error?.issues.map((issue) => issue.path.join("."))).toEqual(["barcode"]);
+        expect(RMFormSchema.safeParse({ barcode: "RM-0001", name: "Kain", unit: "Meter" }).success).toBe(true);
+    });
+
     it("lets a new row stay without currency until a supplier is picked", () => {
         const parsed = RMFormSchema.safeParse({
             name: "Kain", unit: "Meter",
