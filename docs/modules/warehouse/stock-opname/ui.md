@@ -244,4 +244,5 @@ lets the administrator untick one key of a level (AC33).
   table separately.
 - Busy: each header action shows its spinner on its own button; the table stays readable.
 - A frozen Warehouse on another screen (adjust, reject, QC handover) shows the 409 message of
-  the server in an error toast: "Gudang <nama> sedang stock opname <nomor>. …" (BR9).
+  the server in the error channel of that screen. The adjust and reject dialogs show it in their
+  error Alert (DS-M01): "<nama Gudang> sedang stock opname <nomor>. …" (BR9).
