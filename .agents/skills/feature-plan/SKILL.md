@@ -174,7 +174,7 @@ developer holds `ARC`.
 
 ## Ownership rules
 
-Before extending a shared constant object, find exact-object assertions and list each affected test file (L148).
+Before extending a shared constant object or adding a named DB constraint, find exact-list assertions and list each affected test file (L148).
 
 One row per track. A worker writes only its `May write` paths.
 
