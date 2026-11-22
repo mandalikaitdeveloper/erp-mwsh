@@ -133,9 +133,12 @@ export function summarizeItems(items: CountedItem[], tolerancePct: Prisma.Decima
     return { item_count: items.length, counted_count: counted, outside_count: outside, accuracy_pct: accuracy };
 }
 
-/** BR10, A2: the result is hidden while the first count runs. */
-export const isResultHidden = (opname: { status: StockOpnameStatus; count_round: number }): boolean =>
-    opname.status === "COUNTING" && opname.count_round === 1;
+/**
+ * BR10, A2: the result is hidden while the first count runs, and for an opname cancelled before its first
+ * "Selesai hitung" (the cancel must not open it, AC40). A return keeps `finished_at`, so a later cancel stays visible.
+ */
+export const isResultHidden = (opname: { status: StockOpnameStatus; count_round: number; finished_at: Date | null }): boolean =>
+    (opname.status === "COUNTING" && opname.count_round === 1) || (opname.status === "CANCELLED" && opname.finished_at === null);
 
 // ─── Response mappers ───────────────────────────────────────────────────
 export const opnameInclude = {
