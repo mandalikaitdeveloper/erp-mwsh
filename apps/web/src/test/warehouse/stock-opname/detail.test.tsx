@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider as JotaiProvider } from "jotai";
 import type { ReactNode } from "react";
@@ -470,5 +470,193 @@ describe("StockOpnameDetail", () => {
 
         fireEvent.click(screen.getByRole("button", { name: "Batalkan" }));
         expect(screen.getByText("Hitungan yang belum disimpan akan hilang.")).toBeDefined();
+    });
+
+    it("keeps focus across multiple keystrokes in a count cell and preserves drafts across rows (QA1)", () => {
+        const typeIntoFocused = (text: string) => {
+            for (const ch of text) {
+                const active = document.activeElement;
+                if (!(active instanceof HTMLInputElement)) {
+                    break;
+                }
+                fireEvent.change(active, { target: { value: `${active.value}${ch}` } });
+            }
+        };
+
+        hookMocks.items = [
+            { ...BLIND_ITEM, id: "11111111-1111-4111-8111-111111111111", code: "FG-001", counted_qty: null },
+            { ...BLIND_ITEM, id: "22222222-2222-4222-8222-222222222222", code: "FG-002", name: "Parfum B", counted_qty: null },
+        ];
+        renderDetail("acc-pj");
+
+        const firstInput = screen.getByLabelText("Hitungan FG-001") as HTMLInputElement;
+        firstInput.focus();
+        expect(document.activeElement).toBe(firstInput);
+
+        typeIntoFocused("12");
+        typeIntoFocused("45");
+
+        const currentFirst = screen.getByLabelText("Hitungan FG-001") as HTMLInputElement;
+        expect(currentFirst.value).toBe("1245");
+        expect(document.activeElement).toBe(firstInput);
+
+        const secondInput = screen.getByLabelText("Hitungan FG-002") as HTMLInputElement;
+        secondInput.focus();
+        typeIntoFocused("78");
+
+        expect(secondInput.value).toBe("78");
+        expect(document.activeElement).toBe(secondInput);
+        expect((screen.getByLabelText("Hitungan FG-001") as HTMLInputElement).value).toBe("1245");
+    });
+
+    it("uses placeholder '—' for uncounted FG and RM cells and keeps uncounted semantics (QA2)", () => {
+        hookMocks.opname = {
+            ...BASE_OPNAME,
+            warehouse: { slug: "gmix-sby", name: "Gudang Mix SBY", type: ["FINISH_GOODS", "RAW_MATERIAL"] },
+        };
+        hookMocks.items = [
+            { ...BLIND_ITEM, id: "11111111-1111-4111-8111-111111111111", entity_type: "FG", code: "FG-001", counted_qty: null },
+            { ...BLIND_ITEM, id: "22222222-2222-4222-8222-222222222222", entity_type: "RM", code: "RM-001", name: "Bibit A", counted_qty: null },
+        ];
+        renderDetail("acc-pj");
+
+        const fgInput = screen.getByLabelText("Hitungan FG-001") as HTMLInputElement;
+        const rmInput = screen.getByLabelText("Hitungan RM-001") as HTMLInputElement;
+
+        expect(fgInput.value).toBe("");
+        expect(rmInput.value).toBe("");
+        expect(fgInput.placeholder).toBe("—");
+        expect(rmInput.placeholder).toBe("—");
+        expect(screen.queryByText("Belum disimpan")).toBeNull();
+        expect(screen.getByLabelText("Belum dihitung")).toBeDefined();
+    });
+
+    it("keeps the question only in the title and avoids repeating it in the body of all confirm dialogs (QA3)", () => {
+        const cases: Array<{
+            status: ResponseStockOpnameDTO["status"];
+            actor: string;
+            permsHeld: string[];
+            triggerLabel: string;
+            expectedTitle: string;
+            expectedBody: string;
+        }> = [
+            {
+                status: "PLANNED",
+                actor: "acc-pj",
+                permsHeld: ["warehouse:opname:read", "warehouse:opname:write"],
+                triggerLabel: "Mulai hitung",
+                expectedTitle: "Mulai hitung SO-202611-00001?",
+                expectedBody: "Stok Gudang Gudang FG SBY dibekukan sampai SO diposting atau dibatalkan.",
+            },
+            {
+                status: "COUNTING",
+                actor: "acc-pj",
+                permsHeld: ["warehouse:opname:read", "warehouse:opname:write"],
+                triggerLabel: "Selesai hitung",
+                expectedTitle: "Selesai hitung SO-202611-00001?",
+                expectedBody: "Saldo sistem dan selisih akan tampil.",
+            },
+            {
+                status: "COUNTED",
+                actor: "acc-pj",
+                permsHeld: ["warehouse:opname:read", "warehouse:opname:write"],
+                triggerLabel: "Posting",
+                expectedTitle: "Posting SO-202611-00001?",
+                expectedBody: "Selisih 1 item masuk ke stok November 2026.",
+            },
+            {
+                status: "WAITING_APPROVAL",
+                actor: "acc-approver",
+                permsHeld: ["warehouse:opname:read", "warehouse:opname:approve"],
+                triggerLabel: "Approve",
+                expectedTitle: "Approve dan posting SO-202611-00001?",
+                expectedBody: "2 item di luar toleransi.",
+            },
+        ];
+
+        for (const testCase of cases) {
+            perms.held = new Set(testCase.permsHeld);
+            hookMocks.opname = {
+                ...BASE_OPNAME,
+                status: testCase.status,
+                started_at: testCase.status === "PLANNED" ? null : BASE_OPNAME.started_at,
+                count_month: testCase.status === "PLANNED" ? null : "2026-11",
+                summary:
+                    testCase.status === "COUNTED"
+                        ? { item_count: 10, counted_count: 10, outside_count: 0, accuracy_pct: 90 }
+                        : testCase.status === "WAITING_APPROVAL"
+                          ? { item_count: 10, counted_count: 10, outside_count: 2, accuracy_pct: 80 }
+                          : BASE_OPNAME.summary,
+            };
+
+            const { unmount } = renderDetail(testCase.actor);
+            fireEvent.click(screen.getByRole("button", { name: testCase.triggerLabel }));
+
+            const dialog = screen.getByRole("dialog");
+            expect(within(dialog).getByRole("heading", { name: testCase.expectedTitle })).toBeDefined();
+            expect(within(dialog).getByText(testCase.expectedBody)).toBeDefined();
+            expect(within(dialog).getAllByText(new RegExp(testCase.expectedTitle.replace(/[?]/g, "\\?")))).toHaveLength(1);
+            unmount();
+        }
+    });
+
+    it("formats Selisih % with two decimals in id-ID format (BR14, QA4)", () => {
+        hookMocks.opname = {
+            ...BASE_OPNAME,
+            status: "COUNTED",
+            summary: { item_count: 4, counted_count: 4, outside_count: 1, accuracy_pct: 75 },
+        };
+        hookMocks.items = [
+            {
+                ...BLIND_ITEM,
+                id: "11111111-1111-4111-8111-111111111111",
+                code: "FG-001",
+                counted_qty: 8,
+                system_qty: 10,
+                difference: -2,
+                difference_pct: -20,
+                within_tolerance: false,
+            },
+            {
+                ...BLIND_ITEM,
+                id: "22222222-2222-4222-8222-222222222222",
+                code: "FG-002",
+                name: "Parfum B",
+                counted_qty: 41,
+                system_qty: 40,
+                difference: 1,
+                difference_pct: 2.5,
+                within_tolerance: false,
+            },
+            {
+                ...BLIND_ITEM,
+                id: "33333333-3333-4333-8333-333333333333",
+                code: "FG-003",
+                name: "Parfum C",
+                counted_qty: 10,
+                system_qty: 10,
+                difference: 0,
+                difference_pct: 0,
+                within_tolerance: true,
+            },
+            {
+                ...BLIND_ITEM,
+                id: "44444444-4444-4444-8444-444444444444",
+                code: "FG-004",
+                name: "Parfum D",
+                counted_qty: 5,
+                system_qty: 0,
+                difference: 5,
+                difference_pct: null,
+                within_tolerance: false,
+            },
+        ];
+
+        renderDetail("acc-pj");
+
+        expect(screen.getByText("−20,00 %")).toBeDefined();
+        expect(screen.getByText("2,50 %")).toBeDefined();
+        expect(screen.getByText("0,00 %")).toBeDefined();
+        expect(screen.getByText("—")).toBeDefined();
     });
 });

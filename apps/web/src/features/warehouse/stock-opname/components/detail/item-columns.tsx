@@ -1,4 +1,5 @@
-import type { ColumnDef } from "@tanstack/react-table";
+import { createContext, useContext } from "react";
+import type { CellContext, ColumnDef } from "@tanstack/react-table";
 import { Input } from "@/components/ui/input";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { cn, formatNumber, formatQuantity } from "@/lib/utils";
@@ -9,13 +10,23 @@ import type {
 
 export type CountDraftMap = Record<string, { raw: string; entity_type: "FG" | "RM" }>;
 
-interface ItemColumnOptions {
-    showEntityType: boolean;
-    showResults: boolean;
+export interface StockOpnameCountContextValue {
     canEditCount: boolean;
     drafts: CountDraftMap;
     rowErrors: Record<string, string>;
     onCountChange: (row: ResponseStockOpnameItemDTO, raw: string) => void;
+}
+
+export const StockOpnameCountContext = createContext<StockOpnameCountContextValue>({
+    canEditCount: false,
+    drafts: {},
+    rowErrors: {},
+    onCountChange: () => {},
+});
+
+interface ItemColumnOptions {
+    showEntityType: boolean;
+    showResults: boolean;
     sortBy: QueryStockOpnameItemDTO["sortBy"];
     sortOrder: QueryStockOpnameItemDTO["sortOrder"];
     onSort: (key: QueryStockOpnameItemDTO["sortBy"]) => void;
@@ -34,19 +45,71 @@ function formatSignedDiff(value: number | null, entityType: "FG" | "RM"): string
     return formatItemQty(value, entityType);
 }
 
+const DIFF_PCT_FORMATTER = new Intl.NumberFormat("id-ID", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+});
+
 function formatDiffPct(value: number | null): string {
     if (value === null) return "—";
-    const formatted = formatQuantity(Math.abs(value), 2);
+    const formatted = DIFF_PCT_FORMATTER.format(Math.abs(value));
     return value < 0 ? `−${formatted} %` : `${formatted} %`;
+}
+
+function StockOpnameCountCell({ row }: CellContext<ResponseStockOpnameItemDTO, unknown>) {
+    const { canEditCount, drafts, rowErrors, onCountChange } = useContext(StockOpnameCountContext);
+    const item = row.original;
+    const draft = drafts[item.id];
+    const rowError = rowErrors[item.id];
+
+    if (!canEditCount) {
+        return (
+            <div className="text-right font-mono text-sm tabular-nums text-foreground">
+                {formatItemQty(item.counted_qty, item.entity_type)}
+            </div>
+        );
+    }
+
+    const value =
+        draft !== undefined
+            ? draft.raw
+            : item.counted_qty !== null
+              ? String(item.counted_qty)
+              : "";
+
+    return (
+        <div className="flex flex-col items-end gap-1">
+            <div className="flex items-center justify-end gap-2">
+                {draft !== undefined && (
+                    <span className="rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">
+                        Belum disimpan
+                    </span>
+                )}
+                <Input
+                    aria-label={`Hitungan ${item.code}`}
+                    inputMode="decimal"
+                    value={value}
+                    onChange={(e) => onCountChange(item, e.target.value)}
+                    placeholder="—"
+                    aria-invalid={Boolean(rowError)}
+                    className={cn(
+                        "h-8 w-28 text-right font-mono text-xs tabular-nums bg-card",
+                        rowError && "border-destructive",
+                    )}
+                />
+            </div>
+            {rowError && (
+                <p role="alert" className="text-[11px] font-medium text-destructive">
+                    {rowError}
+                </p>
+            )}
+        </div>
+    );
 }
 
 export function getStockOpnameItemColumns({
     showEntityType,
     showResults,
-    canEditCount,
-    drafts,
-    rowErrors,
-    onCountChange,
     sortBy,
     sortOrder,
     onSort,
@@ -111,55 +174,7 @@ export function getStockOpnameItemColumns({
         accessorKey: "counted_qty",
         meta: { label: "Hitungan" },
         header: () => <div className="text-right">Hitungan</div>,
-        cell: ({ row }) => {
-            const item = row.original;
-            const draft = drafts[item.id];
-            const rowError = rowErrors[item.id];
-
-            if (!canEditCount) {
-                return (
-                    <div className="text-right font-mono text-sm tabular-nums text-foreground">
-                        {formatItemQty(item.counted_qty, item.entity_type)}
-                    </div>
-                );
-            }
-
-            const value =
-                draft !== undefined
-                    ? draft.raw
-                    : item.counted_qty !== null
-                      ? String(item.counted_qty)
-                      : "";
-
-            return (
-                <div className="flex flex-col items-end gap-1">
-                    <div className="flex items-center justify-end gap-2">
-                        {draft !== undefined && (
-                            <span className="rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">
-                                Belum disimpan
-                            </span>
-                        )}
-                        <Input
-                            aria-label={`Hitungan ${item.code}`}
-                            inputMode="decimal"
-                            value={value}
-                            onChange={(e) => onCountChange(item, e.target.value)}
-                            placeholder={item.entity_type === "FG" ? "0" : "0,00"}
-                            aria-invalid={Boolean(rowError)}
-                            className={cn(
-                                "h-8 w-28 text-right font-mono text-xs tabular-nums bg-card",
-                                rowError && "border-destructive",
-                            )}
-                        />
-                    </div>
-                    {rowError && (
-                        <p role="alert" className="text-[11px] font-medium text-destructive">
-                            {rowError}
-                        </p>
-                    )}
-                </div>
-            );
-        },
+        cell: StockOpnameCountCell,
     });
 
     if (showResults) {

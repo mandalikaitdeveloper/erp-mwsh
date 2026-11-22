@@ -15,7 +15,11 @@ import type {
     ResponseStockOpnameItemDTO,
 } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import { STOCK_OPNAME_ITEMS_MAX_PAGES } from "../../stock-opname.queries";
-import { getStockOpnameItemColumns, type CountDraftMap } from "./item-columns";
+import {
+    getStockOpnameItemColumns,
+    StockOpnameCountContext,
+    type CountDraftMap,
+} from "./item-columns";
 
 interface Props {
     slug: string;
@@ -91,15 +95,21 @@ export function StockOpnameItemTable({
             getStockOpnameItemColumns({
                 showEntityType,
                 showResults,
-                canEditCount,
-                drafts,
-                rowErrors,
-                onCountChange,
                 sortBy,
                 sortOrder,
                 onSort,
             }),
-        [showEntityType, showResults, canEditCount, drafts, rowErrors, onCountChange, sortBy, sortOrder, onSort],
+        [showEntityType, showResults, sortBy, sortOrder, onSort],
+    );
+
+    const countContextValue = useMemo(
+        () => ({
+            canEditCount,
+            drafts,
+            rowErrors,
+            onCountChange,
+        }),
+        [canEditCount, drafts, rowErrors, onCountChange],
     );
 
     const hitPageCap = loadedPages >= STOCK_OPNAME_ITEMS_MAX_PAGES && items.length < total;
@@ -228,19 +238,21 @@ export function StockOpnameItemTable({
                     </p>
                 ) : (
                     <div className="flex flex-col gap-3">
-                        <DataTable
-                            tableId={`stock-opname-items-${slug}`}
-                            columns={columns}
-                            data={items}
-                            page={1}
-                            pageSize={Math.max(items.length, 100)}
-                            total={total}
-                            onPageChange={() => {}}
-                            onPageSizeChange={() => {}}
-                            showPagination={false}
-                            virtualize
-                            getRowId={(row) => row.id}
-                        />
+                        <StockOpnameCountContext.Provider value={countContextValue}>
+                            <DataTable
+                                tableId={`stock-opname-items-${slug}`}
+                                columns={columns}
+                                data={items}
+                                page={1}
+                                pageSize={Math.max(items.length, 100)}
+                                total={total}
+                                onPageChange={() => {}}
+                                onPageSizeChange={() => {}}
+                                showPagination={false}
+                                virtualize
+                                getRowId={(row) => row.id}
+                            />
+                        </StockOpnameCountContext.Provider>
                         <div
                             aria-live="polite"
                             className="flex flex-col items-center justify-between gap-2 border-t border-border pt-3 sm:flex-row"
