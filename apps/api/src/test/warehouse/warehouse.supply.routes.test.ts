@@ -195,7 +195,7 @@ describe("activity log of a relation save (security F1, S14)", () => {
         expect(res.status).toBe(200);
 
         const description = await lastLog();
-        expect(description).toContain(`dipasok dari +${a.slug} -${c.slug}`);
+        expect(description).toContain(`dipasok dari -${c.slug} +${a.slug}`);
         expect(description).toContain(`memasok +${c.slug}`);
     });
 

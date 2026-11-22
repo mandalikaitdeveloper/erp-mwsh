@@ -7,7 +7,7 @@ import { isPrismaUniqueError, isPrismaNotFoundError, isPrismaForeignKeyError } f
 import { roleDisplayName } from "../../../lib/rbac/role-name.js";
 import { buildWarehouseReadKey } from "@erp/shared/rbac/scoped-keys";
 import type { PaginatedResponse } from "../../../types/index.js";
-import { NOT_SYSTEM_WAREHOUSE, scopedSlugWhere, warehouseScopeWhere, type WarehouseScope } from "./warehouse.shared.js";
+import { NOT_SYSTEM_WAREHOUSE, scopedSlugWhere, warehouseScopeWhere, type SupplyChange, type WarehouseScope } from "./warehouse.shared.js";
 import type {
     RequestWarehouseDTO,
     UpdateWarehouseDTO,
@@ -273,8 +273,7 @@ const supplyLinksOf = async (tx: Prisma.TransactionClient, warehouseId: string):
     return links;
 };
 
-/** Slugs added and removed per side by one save (audit, S14). A side not in the request is absent. */
-export type SupplyChange = { from?: { added: string[]; removed: string[] }; to?: { added: string[]; removed: string[] } };
+
 
 // "from" = the Warehouses this one is supplied from; "to" = the Warehouses it supplies.
 const partnersOf = (links: readonly SupplyLink[], warehouseId: string, side: "from" | "to"): string[] =>

@@ -3,7 +3,7 @@ import { sendSuccess } from "../../../lib/api.response.js";
 import { getValidated } from "../../../lib/validator.js";
 import { logActivity } from "../../../lib/activity-logger.js";
 import * as warehouseService from "./warehouse.service.js";
-import { resolveWarehouseScope } from "./warehouse.shared.js";
+import { resolveWarehouseScope, supplyActivityLines } from "./warehouse.shared.js";
 import type { RequestWarehouseDTO, UpdateWarehouseDTO, QueryWarehouseDTO, ParamWarehouseDTO } from "./warehouse.schema.js";
 import type { RequestUser } from "../../../types/index.js";
 
@@ -32,10 +32,8 @@ export const updateHandler = async (c: Context) => {
     const body       = getValidated<UpdateWarehouseDTO>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
     const { data, change } = await warehouseService.updateWithSupplyChange(slug, body, actorEmail, scopeOf(c));
-    // S14: a relation save names the slugs added (+) and removed (-) per side. The logger truncates at 255 characters.
-    const side = (label: string, diff?: { added: string[]; removed: string[] }): string =>
-        diff ? `; ${label} ${[...diff.added.map((s) => `+${s}`), ...diff.removed.map((s) => `-${s}`)].join(" ") || "tanpa perubahan"}` : "";
-    await logActivity(c, "UPDATE", `Warehouse #${slug}: ${data.name}${side("dipasok dari", change.from)}${side("memasok", change.to)}`);
+    // S14: every slug removed or added by a relation save is recorded, in further rows when one row is too short.
+    for (const line of supplyActivityLines(slug, data.name, change)) await logActivity(c, "UPDATE", line);
     return sendSuccess(c, data, 200);
 };
 
