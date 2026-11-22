@@ -19,21 +19,23 @@ sequenceDiagram
     A-->>M: 200 with supplied_from and supplies_to
 ```
 
-Order of `update` when the request holds a relation field (one transaction):
+Order of `update` when the request holds a relation field, changes `stock_role`, or removes a type
+(`data.type` lacks a type of the locked `type`). One transaction:
 
 | # | Step | Rule | Status |
 |---|---|---|---|
 | 1 | The route checks `warehouse:read` and `warehouse:update`; the body passes `UpdateWarehouseSchema` | BR3, access-scope BR6 | implemented (guard), planned (schema) |
 | 2 | Find the edited Warehouse in scope, not the system row. One query resolves every slug of the request; a missing slug answers 400 `WAREHOUSE_SUPPLY_INVALID` | BR2 | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| 3 | Lock, `FOR UPDATE` in sorted id order (D14): the edited Warehouse, every Warehouse of the request, and every Warehouse of the current rows of each side that the request replaces. This replaces the single row lock of the update. Read `deleted_at`, `stock_role`, and `type` of every locked row | BR2, AB3, AB5 | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+| 3 | Lock, `FOR UPDATE` in sorted id order, in one step (D14): the edited Warehouse, every Warehouse of the request, every Warehouse of the current rows of each side that the request replaces, and, when the request removes a type, every partner Warehouse of the remaining rows of both sides. This replaces the single row lock of the update. Read `deleted_at`, `stock_role`, and `type` of every locked row | BR2, BR8, AB3, AB5, AB6 | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
 | 4 | Compute the next state of the edited Warehouse: `nextRole` = the request `stock_role`, else the locked one; `nextType` = the request `type`, else the locked one | BR2, BR6 | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
 | 5 | For each relation field that is not empty: the edited Warehouse is not trashed, `nextRole` is `STANDARD`; each partner differs from it, is not trashed, is `STANDARD` (never `IN_TRANSIT`), and shares a type with `nextType`. Else 400 `WAREHOUSE_SUPPLY_INVALID` | BR2 | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
 | 6 | The existing role and type rules of the update (QC type rule, stock history lock, open transfers) | existing | implemented |
-| 7 | When `nextRole` is not `STANDARD`: count the relations that remain after the replacement of the sides in the request (the rows of a side not in the request, plus the new rows of a side in the request). More than 0 answers 409 `WAREHOUSE_HAS_SUPPLY` | BR6 | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+| 7 | The relations that remain after the request are the rows of a side not in the request plus the new rows of a side in the request. When `nextRole` is not `STANDARD` and one relation remains: 409 `WAREHOUSE_HAS_SUPPLY` (BR6). When the request removes a type and a remaining partner of a side not in the request shares no type with `nextType`: 409 `WAREHOUSE_HAS_SUPPLY` with the names of those partners (BR8). Step 5 already checked the new rows | BR6, BR8 | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
 | 8 | Replace the rows of each side in the request (`deleteMany`, then `createMany`; D03), then write the Warehouse fields | BR3 | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
 | 9 | The response holds `supplied_from` and `supplies_to`; the update handler writes the activity log, as today | S02 | planned (response), implemented (log) |
 
-A request without a relation field keeps today's order, plus step 7 for a role change (BR6).
+A request with none of the three (no relation field, no role change, no removed type) keeps today's
+order and its single row lock.
 
 `POST /api/app/warehouse` makes no relation (README ASSUMPTION A7), so a create needs no partner
 lock.
@@ -45,8 +47,9 @@ A save that sends both fields replaces both sides in the same transaction, under
 | Write | Guard | Lock | Status |
 |---|---|---|---|
 | Soft delete | 409 `WAREHOUSE_HAS_SUPPLY` while a row names the Warehouse on either side (BR5) | after the existing `FOR UPDATE` of the row | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
-| Stock role change away from `STANDARD` | 409 `WAREHOUSE_HAS_SUPPLY` (BR6), against the relations that remain after the request (step 7 above) | same | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+| Stock role change away from `STANDARD` | 409 `WAREHOUSE_HAS_SUPPLY` (BR6), against the relations that remain after the request (step 7 above) | step 3 above | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
 | Trash clean | 409 while a row names a trashed Warehouse; the foreign key `RESTRICT` is the backstop (BR5) | the existing sorted `FOR UPDATE` of the trashed rows | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+| Type change that removes a type | 409 `WAREHOUSE_HAS_SUPPLY` when a remaining partner then shares no type (BR8, step 7 above); also without a relation field | step 3 above: the partners of the remaining rows are locked with the edited row, so two parallel narrowing updates on A and B never both commit | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
 | Restore | no relation comes back | – | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
 
 ## Cross-module readers

@@ -293,6 +293,7 @@ Design decisions (`frontend-design` steps 1–8):
 - Messages: a missing step 1 is a status of the section, so it is an `Alert` with one action
   (DS-M01). A route error from the server goes to the field Gudang tujuan (DS-M01).
 - Disabled, not hidden: while step 1 is missing, the controls that select a new transfer action
+  (an unticked checkbox, "Pilih semua", "Pilih sisanya", and the levels other than "Tidak ada")
   stay visible and disabled, because the `Alert` names the way to enable them (DS-O rule "disable
   only when the way to enable is obvious"). A selected transfer action stays enabled, so the
   administrator can clear it (the pattern of a retired key, `permission-scope-panel.tsx:63`).
@@ -329,7 +330,7 @@ Batal @muted | Simpan @primary
 | Buka Akses Gudang | – | switch the editor to the panel "Gudang" (`setActiveScope("warehouse")`); no key changes | `system:role:manage` | AC50 |
 | Alert (step 1 missing, nothing selected) | "Akses Gudang belum diatur. Aksi transfer hanya berlaku di gudang yang ada di Akses Gudang. Pilih Akses Gudang lebih dulu." | – | – | AC50 |
 | Alert (saved Role with transfer keys and no Warehouse key) | "Aksi transfer berikut belum berlaku karena Jabatan ini belum punya Akses Gudang: <labels>. Pilih Akses Gudang lebih dulu." The keys stay selected; the administrator can clear them | – | – | AC51 |
-| Langkah 2 action controls, "Pilih semua", level control | the eight transfer keys with their labels (existing) | toggle. While step 1 is "Belum diatur", an unticked checkbox, "Pilih semua", and every level other than none are disabled; a ticked checkbox stays enabled and can be cleared. A selection adds `warehouse:transfer:read` when it is missing and never adds `warehouse:read` (BR32) | `system:role:manage` | AC49 |
+| Langkah 2 action controls, "Pilih semua", level control | the eight transfer keys with their labels (existing) | toggle. While step 1 is "Belum diatur": an unticked checkbox is disabled; the scope bulk button is disabled whenever not every key is selected ("Pilih semua" and "Pilih sisanya"), and "Batalkan pilihan" stays enabled; the level control disables "Lihat", "Kelola", and "Penuh" and keeps "Tidak ada" enabled; a ticked checkbox stays enabled and can be cleared. A selection adds `warehouse:transfer:read` when it is missing and never adds `warehouse:read` (BR32) | `system:role:manage` | AC49 |
 | Simpan | – | `PUT /api/app/rbac/roles/:id/permissions` (existing); a Role with transfer keys and no Warehouse key saves (A21) | `system:role:manage` | AC51 |
 
 Rules of the scope:

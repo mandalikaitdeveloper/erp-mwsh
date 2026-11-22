@@ -91,6 +91,7 @@ Out of scope:
 | BR5 | A Warehouse with a relation cannot be moved to the trash; the message names the related Warehouses. The trash clean refuses a Warehouse that a relation names. A restore brings back no relation. | user 2026-11-22 (B: "consistent with the outlet supply rows"); `warehouse.service.ts:308-317` | service, DB (`ON DELETE RESTRICT`) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
 | BR6 | A Warehouse with a relation cannot change its stock role away from `STANDARD`. | BR2 | service | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
 | BR7 | The Warehouse relation and the Outlet supply are independent. A Warehouse may supply Warehouses and Outlets at once; a change of one never changes the other. | user clarification 2026-11-22 | service, web | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+| BR8 | A Warehouse cannot remove a type while a remaining relation partner would then share no type with it. The refusal names those partners. | BR2; DESIGN review r2 S2-F1 | service | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
 
 ## Acceptance criteria
 
@@ -113,8 +114,10 @@ Example data: Warehouses A, B, and C (RM, `STANDARD`), F (FG only, `STANDARD`), 
 | AC11 | BR2, BR6 | Given B with no relation and no stock history, when one request sets the stock role of B to `QC_INCOMING` and "Dipasok dari" to A, then 400 `WAREHOUSE_SUPPLY_INVALID` and B is unchanged. When one request sets the type of B to FG only and "Dipasok dari" to A (RM), then 400 and B is unchanged | `-` | service test |
 | AC12 | BR6 | Given C supplied from A only and no stock history at C, when one request clears "Dipasok dari" of C and sets its stock role to `QC_INCOMING`, then 200, C has no relation, and its role is `QC_INCOMING`. When the request sets the role and keeps the relation, then 409 `WAREHOUSE_HAS_SUPPLY` | `-` | service test |
 | AC13 | BR3 | Given A and B, when a create request for a new Warehouse holds `supplied_from_warehouse_slugs`, then the Warehouse is created with no relation (A7) | `/warehouse` | route test |
+| AC14 | BR8 | Given B (RM and FG) supplied from A (RM only), when a request sets the type of B to FG only, with no relation field, then 409 `WAREHOUSE_HAS_SUPPLY` naming A, and B keeps RM and FG. When the request also sets "Gudang yang Dipasok" of B to F (FG) and keeps "Dipasok dari", then the same 409 | `-` | service test |
+| AC15 | BR8 | Given A and B (both RM and FG) and B supplied from A, when one request sets A to RM only and a parallel request sets B to FG only, then one commits and the other gets 409 `WAREHOUSE_HAS_SUPPLY`; A and B still share a type | `-` | service test (held-lock race) |
 
-QA scope: report needed: black box AC1–AC13, white box BR1–BR7 (in the transfer QA report
+QA scope: report needed: black box AC1–AC15, white box BR1–BR8 (in the transfer QA report
 `docs/qa/2026-11-22-warehouse-transfer.md`, one branch).
 
 ## Abuse cases
@@ -126,6 +129,7 @@ QA scope: report needed: black box AC1–AC13, white box BR1–BR7 (in the trans
 | AB3 | Removal race | A relation removal and a transfer create on the same pair run in parallel | The transfer either sees the relation and commits first, or waits and gets 400 `STOCK_TRANSFER_ROUTE_INVALID`; never a transfer on a removed route | BR1, transfer BR34, D14 | `transfer.route-check.service.test.ts` → held-lock race (AB3) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
 | AB4 | Cross-scope read | A reader with only `warehouse:read:b` requests Detail Gudang A to read its relations | 404 `NOT_FOUND`; A is not listed as a link | BR4, access-scope BR4 | `warehouse.supply.routes.test.ts` (AB4) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
 | AB5 | Parallel side edits | Two administrators save "Gudang yang Dipasok" of A and "Dipasok dari" of B at once | Both saves lock A and B in sorted id order; the second runs after the first; no unique error reaches the user | BR3, D14 | `warehouse.supply.service.test.ts` → parallel edits (AB5) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
+| AB6 | Parallel type narrowing | Two administrators narrow the types of A and B, which supply each other, at the same time | The partner rows are locked with the edited row in sorted id order; the second update sees the first and gets 409 | BR8, D14 | `warehouse.supply.service.test.ts` → type race (AB6) | planned (docs/plans/2026-11-22-warehouse-transfer-scope-supply.md) |
 
 ## SOP decisions
 
@@ -146,16 +150,16 @@ QA scope: report needed: black box AC1–AC13, white box BR1–BR7 (in the trans
 | C1 | Problem and outcome | Clear | user 2026-11-22 (B) |
 | C2 | Actors, permissions, scope | Clear | user 2026-11-22 (B: `warehouse:update`, no new key); access-scope BR6 |
 | C3 | Scope and non-goals | Clear | user 2026-11-22 (DRP, outlet clarification) |
-| C4 | Rules and examples | Clear | BR1–BR7, AC1–AC13 |
+| C4 | Rules and examples | Clear | BR1–BR8, AC1–AC15 |
 | C5 | Data, lifecycle, delete strategy | Clear | user (B: decide soft delete, restore, clean like the outlet rows); BR5; `data.md` |
 | C6 | States and transitions | N/A | A relation has no status |
 | C7 | UX flow and list mode | Clear | `ui.md`; no list screen |
-| C8 | Edge, failure, and abuse cases | Clear | AB1–AB5 |
+| C8 | Edge, failure, and abuse cases | Clear | AB1–AB6 |
 | C9 | Integrations and background work | N/A | No job, sheet, or integration API change; the integration Warehouse reply does not change |
 | C10 | Non-functional, privacy, compliance | Clear | No personal data; A2 |
 | C11 | Impact on modules and the contract | Clear | Codebase findings; `api.md` → Contract changes |
 | C12 | Terminology | Clear | "Dipasok dari", "Gudang yang Dipasok" (user) |
-| C13 | Completion signal | Clear | AC1–AC13 |
+| C13 | Completion signal | Clear | AC1–AC15 |
 
 ## Clarifications
 
@@ -198,9 +202,10 @@ QA scope: report needed: black box AC1–AC13, white box BR1–BR7 (in the trans
 - ASSUMPTION A7 (DESIGN review r1 S1-F2): `POST /api/app/warehouse` takes no relation field. The
   relation is set in Detail Gudang after the create. A create with partners would need its own
   partner locks and checks for one rare case.
-- ASSUMPTION A8 (DESIGN review r1 S1-F3): the relation checks of an update use the next state of
-  the request (`stock_role`, `type`) and the relations that remain after it (`flow.md` → Relation
-  save).
+- ASSUMPTION A8 (DESIGN review r1 S1-F3, r2 S2-F1): the relation checks of an update use the next
+  state of the request (`stock_role`, `type`) and the relations that remain after it (`flow.md` →
+  Relation save). A removed type is checked against every remaining partner, also in a request
+  without a relation field (BR8).
 
 ## Ready
 

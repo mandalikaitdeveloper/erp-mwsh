@@ -61,7 +61,8 @@ Changed models:
   row, so the role and trash rules stay in the service.
 - Because a Warehouse with a relation cannot go to the trash or leave `STANDARD`, every row links
   two live `STANDARD` Warehouses (BR5, BR6).
-- The two Warehouses of a row share a type when the row is saved (BR2, A1). A later type change is
-  allowed; a transfer of the missing type then fails BR3 of the transfer.
+- The two Warehouses of a row share a type when the row is saved (BR2, A1), and a later type change
+  cannot remove the last shared type (BR8). A transfer of a type that only one side holds still
+  fails BR3 of the transfer.
 - `resetDatabase()` deletes `warehouse_supplies` before `warehouses` (`apps/api/src/test/setup.ts`,
   L144).
