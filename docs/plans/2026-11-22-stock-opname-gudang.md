@@ -144,7 +144,7 @@ Rollout note: after the deploy, an administrator opens Hak Akses of each purchas
 - Doc author: `claude:opus`
 - Doc reviewer: `codex:gpt-6-luna`, effort `high`
 - Main executor (contract; solo: also `be`): `claude:sonnet`
-- Parallel executors: `be = claude:sonnet (main executor); fe = agy:gemini-4-neon-high` (Orca agent `antigravity`; flag `--dangerously-skip-permissions` approved by the user for the `fe` track worktree only, start bundle 2026-11-22; O3 smoke test pass on `orca` 2026-11-22, no flag needed there)
+- Parallel executors: `be = claude:sonnet (main executor); fe = agy:gemini-4-neon-high, then claude:sonnet from T30 (user, 2026-11-23, AGY quota reached)` (Orca agent `antigravity`; flag `--dangerously-skip-permissions` approved by the user for the `fe` track worktree only, start bundle 2026-11-22; O3 smoke test pass on `orca` 2026-11-22, no flag needed there)
 - Code reviewer: `codex:gpt-6-luna`, effort `high`
 - Review cap: `5`
 - Finish: `push + draft PR + CI check`
@@ -234,3 +234,5 @@ Rollout note: after the deploy, an administrator opens Hak Akses of each purchas
 | review | BR17 design+plan r1, r2 | codex:gpt-6-luna high | `3e8b92f9d`, `66000a23d` | `codex exec -s read-only` | r1 REVISE (1 medium, 2 low), r2 only 1 low (counts as APPROVED) | `docs/reviews/2026-11-23-purchase-warehouse-access-design-plan-r1.md`, `-r2.md` |
 | be | T29 | claude:sonnet (orca) | `2f9705eea` → `abd229e0c` | shared gate (1840), API gate, purchase+rbac tests (1274), build, parity | succeeded | PO write keys and the draft bundle drop `warehouse:read`; lookup with both guards; orchestrator recheck: lookup tests 5 pass |
 | launch | T30 | antigravity:gemini-4-neon-high (orca) | `abd229e0c` (fe fast-forwarded) → running | dispatch `ctx_2bba7e8a3b0a` | running | Tandai Tiba reads the lookup; `canArrive` without a Warehouse key; tests for AC22, AC24 |
+| launch | T30 | antigravity:gemini-4-neon-high (orca) | `abd229e0c` | dispatch `ctx_2bba7e8a3b0a` | stopped | AGY quota reached ("Individual quota reached", reset in about 1h18m) after part of item 1, uncommitted; worker stopped and its terminal closed |
+| launch | T30 | claude:sonnet (orca) | `abd229e0c` → running | dispatch `ctx_7b987f3d7ab3` | running | executor change by the user; continues from the uncommitted item 1 |
