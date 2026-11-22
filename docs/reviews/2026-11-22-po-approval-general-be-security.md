@@ -3,9 +3,13 @@
 Scope: apps/api, diff `d4486040a..HEAD` (tasks T3 and T4: `approval.service.ts`, `po.service.ts` approval inbox and `viewer_can_decide`, removal of `lib/rbac/approval-hierarchy.ts`, `incoming-arrival.shared.ts`, and the changed tests)
 Skill: backend-security-review
 Findings: No 🔴 finding. Two 🟡 findings (F1 a decision trusts the token permissions with no database re-check; F2 the separation of duties compares one email per account) and four ℹ️ notes (F3 inbox reach, F4 the arrival message data, F5 dead code outside the ownership of this launch, F6 lock order). Details below, each with a proposed fix.
-Remediation: pending. The orchestrator gives each finding its disposition; this launch fixes none.
-Re-review: pending the dispositions of the orchestrator. Checks run in this launch: `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0; `NODE_ENV=test bun test --serial --timeout 60000 src/test/purchase src/test/qc src/test/rbac` exit 0 (1388 pass, 0 fail, run on the T3 commit); `bun run check:parity` exit 0.
-Status: OPEN
+Remediation: dispositions of the orchestrator (2026-11-22):
+- F1 rejected with evidence. The approve-key check was token-based before F1 too (`assertPurchaseOrderPermission` reads `actor.perms`, unchanged); the removed hierarchy read rank and Position, not the key. A Role reassignment revokes the access tokens at once (`apps/api/src/modules/application/rbac/account/account.service.ts:85`, `revokeAccountAccess`, #387). A Role permission edit keeps issued tokens up to `ACCESS_TOKEN_TTL_SEC` (900 s) for every key in the API: pre-existing, unchanged by this change, outside its scope.
+- F2 accepted as the approved rule (BR11, user Q5; plan N2). No code change.
+- F3, F4, F6 notes. No change.
+- F5 accepted and fixed in `e0a33abec`: `takeSharedLock` removed from `apps/api/src/lib/rbac/locks.ts` (`rg takeSharedLock apps packages` found no caller and no test); the comment at `packages/shared/src/purchase/po/po.schema.ts:586-587` now reads "PENDING_APPROVAL, approve key of the category, not the creator or the submitter" (comment only). `LEGACY_PO_APPROVER_EMAILS` stays: no test needs the change.
+Re-review: on `e0a33abec` from the repo root and `apps/api`: `bun run --cwd packages/shared gate` exit 0 (1665 pass, 0 fail); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0 (conventions 0 error, 1 old warn; arch 33 pass; typecheck 0); `NODE_ENV=test bun test --serial --timeout 60000 src/test/purchase src/test/qc src/test/rbac src/test/lib` exit 0 (1558 pass, 0 fail, 121 files); `bun run check:parity` exit 0 (0 error, 0 warn). No 🔴 finding remained; F1 is rejected with evidence, F2 is accepted by the approved rule, and F5 is fixed.
+Status: PASS
 
 ## Security Review — PO approval general (backend)
 
@@ -51,4 +55,4 @@ None.
 
 Scan: not run in this launch. The orchestrator runs `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` in O7.
 
-Outcome: checkpoint
+The body above is the first review (checkpoint launch). Its F1 and F5 text describes the state before the dispositions. This line was edited after the last check; the orchestrator runs the scan again in O7.
