@@ -1,7 +1,13 @@
 import { useMemo } from "react";
 import { useAtomValue } from "jotai";
 import type { PermissionKey } from "@/shared/permissions";
+import { parseScopedKey, type ScopedKeyBase } from "@erp/shared/rbac/scoped-keys";
 import { isSuperAdminAtom, permissionsAtom } from "./auth.store";
+
+/** True when `perms` holds at least one valid scoped key of `base` (ADR 0008). UX only. */
+export function holdsScopedKey(perms: readonly string[], base: ScopedKeyBase): boolean {
+    return perms.some((key) => parseScopedKey(key)?.base === base);
+}
 
 export interface PermissionChecker {
     /** Raw permission keys held by the current user (empty when unauthenticated). */
@@ -14,6 +20,8 @@ export interface PermissionChecker {
     hasAny: (keys: readonly PermissionKey[]) => boolean;
     /** Holds every one of the given permissions. */
     hasAll: (keys: readonly PermissionKey[]) => boolean;
+    /** Holds at least one scoped key of `base`, for example `warehouse:read:<slug>`. */
+    hasScoped: (base: ScopedKeyBase) => boolean;
 }
 
 /**
@@ -33,6 +41,7 @@ export function usePermissions(): PermissionChecker {
             has: (key) => isSuperAdmin || set.has(key),
             hasAny: (keys) => isSuperAdmin || keys.some((k) => set.has(k)),
             hasAll: (keys) => isSuperAdmin || keys.every((k) => set.has(k)),
+            hasScoped: (base) => isSuperAdmin || holdsScopedKey(perms, base),
         };
     }, [perms, isSuperAdmin]);
 }

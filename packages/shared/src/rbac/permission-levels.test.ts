@@ -40,6 +40,18 @@ describe("permission levels", () => {
     });
 });
 
+describe("warehouse:stock:read level", () => {
+    test("is view by the default rule and has an explicit entry", () => {
+        expect(defaultPermissionLevel("warehouse:stock:read")).toBe("view");
+        expect(permissionLevel("warehouse:stock:read")).toBe("view");
+        expect(PERMISSION_LEVELS["warehouse:stock:read"]).toBe("view");
+    });
+
+    test("a scoped Warehouse key has no registry level and falls to the default rule", () => {
+        expect(Object.keys(PERMISSION_LEVELS)).not.toContain("warehouse:read:gfg-sby");
+    });
+});
+
 // AC51: the levels of the DRP keys now live in the app catalog, not in the static tables.
 describe("no satellite key in the static level tables (AC51)", () => {
     test("the level map and the override map name no sso: or drp: key", () => {

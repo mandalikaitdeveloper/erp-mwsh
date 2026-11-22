@@ -11,6 +11,21 @@ import { usePermissionEditor } from "@/features/rbac/role/use.permission-editor"
 
 vi.mock("@/features/rbac/role/use.permission-editor", () => ({ usePermissionEditor: vi.fn() }));
 
+// The panel "Gudang" tests run the real editor hook on top of fake services (FQ03: mock the layer below).
+const services = vi.hoisted(() => ({
+    catalog: vi.fn(),
+    detail: vi.fn(),
+    updatePermissions: vi.fn(),
+}));
+vi.mock("@/features/rbac/permission/permission.service", () => ({ list: (...args: unknown[]) => services.catalog(...args) }));
+vi.mock("@/features/rbac/role/role.service", () => ({
+    detail: (...args: unknown[]) => services.detail(...args),
+    list: vi.fn().mockResolvedValue({ items: [], meta: { total: 0 } }),
+    updatePermissions: (...args: unknown[]) => services.updatePermissions(...args),
+    create: vi.fn(),
+    remove: vi.fn(),
+}));
+
 const ROLE_ID = "00000000-0000-4000-8000-000000000002";
 const MANAGE = "system:role:manage";
 const DIVISION_MANAGE = "system:division:manage";
@@ -26,18 +41,35 @@ const role: ResponseRoleDTO = {
     created_at: NOW,
     updated_at: NOW,
 };
+const WH_SBY = "warehouse:read:gfg-sby";
+const WH_PRD = "warehouse:read:grm-prd";
 const REFUND = "ecommerce:order:refund";
 const READ_ORDER = "ecommerce:order:read";
 const app = { code: "ecommerce", name: "E-commerce" };
-const catalog = [
+const baseCatalog = [
     { key: MANAGE, description: "Kelola jabatan", module: "SYSTEM" },
     { key: DIVISION_MANAGE, description: "Kelola divisi", module: "SYSTEM" },
     { key: READ_ORDER, description: "Lihat order", module: "ecommerce", app, group: "Order", level: "view", depends_on: [] },
     { key: REFUND, description: "Refund order", module: "ecommerce", app, group: "Order", level: "full", depends_on: [READ_ORDER] },
 ];
+const MASTER_KEYS = ["warehouse:create", "warehouse:update", "warehouse:delete", "warehouse:restore"];
+const warehouseCatalog = [
+    ...baseCatalog,
+    { key: "warehouse:read", description: "Lihat data gudang", module: "warehouse" },
+    { key: "warehouse:stock:read", description: "Lihat stok gudang", module: "warehouse" },
+    ...MASTER_KEYS.map((key) => ({ key, description: `Master ${key}`, module: "warehouse" })),
+    { key: WH_SBY, description: "Lihat gudang Pusat SBY", module: "warehouse" },
+    { key: WH_PRD, description: "Lihat gudang Produksi", module: "warehouse" },
+    { key: "purchase:po:local:read", description: "Lihat PO lokal", module: "purchase" },
+    { key: "purchase:po:local:write", description: "Buat PO lokal", module: "purchase" },
+    { key: "supplier:read", description: "Lihat supplier", module: "supplier" },
+    { key: "inventory:rm:read", description: "Lihat RM", module: "inventory" },
+    { key: "master:charge_category:read", description: "Lihat jenis biaya", module: "master" },
+];
+let catalog = baseCatalog;
+const viewer = { permissions: [MANAGE, READ_ORDER], is_system: false };
 let latestMutate: ReturnType<typeof vi.fn>;
 // #111: per-test overrides of the editor state the dialog shows.
-const actorPermissions = { current: [MANAGE, READ_ORDER] as string[] };
 const editorState = {
     autoAdded: [] as string[],
     pendingClear: null as { key: string; dependents: string[] } | null,
@@ -53,8 +85,8 @@ function renderDialog() {
         email: "staff@example.com",
         status: "ACTIVE",
         role: "operasional-staff",
-        permissions: actorPermissions.current,
-        is_system: false,
+        permissions: viewer.permissions,
+        is_system: viewer.is_system,
         profile: { first_name: "Staff", last_name: null, photo: null },
     });
     return render(
@@ -71,7 +103,10 @@ describe("PermissionsDialog", () => {
         vi.clearAllMocks();
         editorState.autoAdded = [];
         editorState.pendingClear = null;
-        actorPermissions.current = [MANAGE, READ_ORDER];
+        catalog = baseCatalog;
+        services.updatePermissions.mockReset();
+        viewer.permissions = [MANAGE, READ_ORDER];
+        viewer.is_system = false;
         vi.mocked(usePermissionEditor).mockImplementation(({ onSaved }) => {
             const [selected, setSelected] = useState(() => new Set(role.permissions));
             const initial = useMemo(() => new Set(role.permissions), []);
@@ -113,6 +148,11 @@ describe("PermissionsDialog", () => {
                 copiedFrom: null,
                 isCopying: false,
                 setScopeLevel: vi.fn(),
+                warehouseChoice: { scope: "none", level: "view", slugs: [] },
+                setWarehouseAccess: vi.fn(),
+                warehouseAdjusted: [],
+                warehouseIncomplete: false,
+                undelegableAdded: [],
                 toggleKey: (key: string) => toggleScope([key]),
                 autoAdded: editorState.autoAdded,
                 pendingClear: editorState.pendingClear,
@@ -170,6 +210,130 @@ describe("PermissionsDialog", () => {
         renderDialog();
         const notice = await screen.findByText(/Ditambahkan otomatis:/);
         expect(notice.textContent).toBe("Ditambahkan otomatis: Kelola divisi");
+    });
+
+    describe("panel Gudang with the real editor hook (BR14-BR18)", () => {
+        const useRealEditor = async () => {
+            const real = await vi.importActual<typeof import("@/features/rbac/role/use.permission-editor")>("@/features/rbac/role/use.permission-editor");
+            vi.mocked(usePermissionEditor).mockImplementation(real.usePermissionEditor);
+        };
+        const open = async (held: string[], viewerPerms: string[] = [], isSystem = false) => {
+            await useRealEditor();
+            services.catalog.mockResolvedValue(warehouseCatalog);
+            services.detail.mockResolvedValue({ ...role, permissions: held });
+            services.updatePermissions.mockResolvedValue({ ...role, permissions: held });
+            // The Role also holds MANAGE and DIVISION_MANAGE, so the actor holds them: only the Warehouse keys are under test.
+            viewer.permissions = [MANAGE, DIVISION_MANAGE, ...viewerPerms];
+            viewer.is_system = isSystem;
+            renderDialog();
+            return screen.findByRole("region", { name: "Gudang" });
+        };
+        const saveButton = () => screen.getByRole("button", { name: "Simpan Hak Akses" });
+        const checked = (name: string) => screen.getByRole("radio", { name }).getAttribute("aria-checked") === "true";
+
+        test("replaces the two old Warehouse panels with one panel Gudang (AC32)", async () => {
+            const panel = await open([MANAGE, DIVISION_MANAGE, "warehouse:read"], ["warehouse:read"]);
+            expect(screen.queryByRole("region", { name: "Warehouse" })).toBeNull();
+            expect(screen.queryByRole("region", { name: "Warehouse — Akses per Gudang" })).toBeNull();
+            expect(within(panel).getByRole("radiogroup", { name: "Cakupan" })).toBeDefined();
+            expect(within(panel).queryByRole("button", { name: /pilih semua|pilih sisanya|batalkan pilihan/i })).toBeNull();
+        });
+
+        test("selecting a PO write key with Tidak ada akses selects Semua gudang and lists warehouse:read (AC24)", async () => {
+            await open([MANAGE, DIVISION_MANAGE], [MANAGE, "warehouse:read", "purchase:po:local:write"]);
+            expect(checked("Tidak ada akses")).toBe(true);
+            fireEvent.click(screen.getByRole("checkbox", { name: /Buat PO lokal/ }));
+            await waitFor(() => expect(checked("Semua gudang")).toBe(true));
+            expect((await screen.findByText(/Ditambahkan otomatis:/)).textContent).toContain("Lihat data gudang");
+        });
+
+        test("Kelola master is disabled for Gudang tertentu with its hint, and the level drops to Lihat data + stok (AC34)", async () => {
+            await open([MANAGE, DIVISION_MANAGE, "warehouse:read", "warehouse:stock:read", ...MASTER_KEYS]);
+            expect(checked("Semua gudang")).toBe(true);
+            expect(checked("Kelola master")).toBe(true);
+            fireEvent.click(screen.getByRole("radio", { name: "Gudang tertentu" }));
+            expect(screen.getByRole("radio", { name: "Kelola master" }).hasAttribute("disabled")).toBe(true);
+            expect(screen.getByText("Kelola master hanya untuk cakupan Semua gudang.")).toBeDefined();
+            expect(checked("Lihat data + stok")).toBe(true);
+        });
+
+        test("shows the nearest level, the mark, and the four keys to remove for a set that matches no level (AC35)", async () => {
+            const panel = await open([MANAGE, DIVISION_MANAGE, "warehouse:read", ...MASTER_KEYS]);
+            expect(checked("Semua gudang")).toBe(true);
+            expect(checked("Lihat data")).toBe(true);
+            const mark = within(panel).getByText("Disesuaikan saat disimpan").closest("p");
+            for (const key of MASTER_KEYS) expect(mark?.textContent).toContain(key);
+            // The save sends the nearest keys, so a Role never keeps a master key without a level.
+            await waitFor(() => expect(saveButton().hasAttribute("disabled")).toBe(false));
+            fireEvent.click(saveButton());
+            await waitFor(() => expect(services.updatePermissions).toHaveBeenCalledWith(ROLE_ID, { permissions: expect.arrayContaining([MANAGE, DIVISION_MANAGE, "warehouse:read"]) }));
+            const sent = (services.updatePermissions.mock.calls[0]?.[1] as { permissions: string[] }).permissions;
+            expect(sent.some((key) => MASTER_KEYS.includes(key))).toBe(false);
+        });
+
+        test("shows no mark for a Role with only warehouse:read (AC36)", async () => {
+            await open([MANAGE, DIVISION_MANAGE, "warehouse:read"]);
+            expect(checked("Semua gudang")).toBe(true);
+            expect(checked("Lihat data")).toBe(true);
+            expect(screen.queryByText("Disesuaikan saat disimpan")).toBeNull();
+        });
+
+        test("disables Simpan for Gudang tertentu without a Warehouse until one is picked", async () => {
+            await open([MANAGE, DIVISION_MANAGE, "warehouse:read"], ["warehouse:read"]);
+            fireEvent.click(screen.getByRole("radio", { name: "Gudang tertentu" }));
+            expect(screen.getByText("Pilih minimal satu gudang.")).toBeDefined();
+            expect(saveButton().hasAttribute("disabled")).toBe(true);
+            fireEvent.click(screen.getByRole("checkbox", { name: /Lihat gudang Pusat SBY/ }));
+            await waitFor(() => expect(saveButton().hasAttribute("disabled")).toBe(false));
+            expect(screen.queryByText("Pilih minimal satu gudang.")).toBeNull();
+        });
+
+        test("blocks Simpan while an added key cannot be delegated, and names the key (QA Q8)", async () => {
+            await open([MANAGE, DIVISION_MANAGE], [WH_SBY]);
+            fireEvent.click(screen.getByRole("radio", { name: "Semua gudang" }));
+            const notice = await screen.findByText(/Tidak bisa disimpan/);
+            expect(notice.textContent).toContain("Lihat data gudang");
+            expect(saveButton().hasAttribute("disabled")).toBe(true);
+            fireEvent.click(screen.getByRole("radio", { name: "Gudang tertentu" }));
+            expect(screen.getByRole("checkbox", { name: /Lihat gudang Produksi/ }).hasAttribute("disabled")).toBe(true);
+            fireEvent.click(screen.getByRole("checkbox", { name: /Lihat gudang Pusat SBY/ }));
+            await waitFor(() => expect(saveButton().hasAttribute("disabled")).toBe(false));
+            expect(screen.queryByText(/Tidak bisa disimpan/)).toBeNull();
+        });
+
+        test("a saved key the actor cannot delegate does not block Simpan: the server checks only added keys (QA Q8)", async () => {
+            await open([MANAGE, DIVISION_MANAGE, WH_PRD], [WH_SBY]);
+            await screen.findByRole("checkbox", { name: /Lihat gudang Produksi/ });
+            fireEvent.click(screen.getByRole("checkbox", { name: /Kelola divisi/ }));
+            await waitFor(() => expect(saveButton().hasAttribute("disabled")).toBe(false));
+            expect(screen.queryByText(/Tidak bisa disimpan/)).toBeNull();
+        });
+
+        test("a holder of warehouse:read is not blocked (AC25)", async () => {
+            await open([MANAGE, DIVISION_MANAGE, WH_PRD], [MANAGE, "warehouse:read"]);
+            await screen.findByRole("checkbox", { name: /Lihat gudang Produksi/ });
+            expect(screen.queryByText("Tidak bisa didelegasikan")).toBeNull();
+        });
+
+        test("a holder of the same key is not blocked (AC27)", async () => {
+            await open([MANAGE, DIVISION_MANAGE, WH_PRD], [MANAGE, WH_PRD]);
+            const own = await screen.findByRole("checkbox", { name: /Lihat gudang Produksi/ });
+            // Only the other Warehouse, which the actor does not hold, carries the mark (QA Q8: shown before the tick).
+            expect(own.parentElement?.textContent).not.toContain("Tidak bisa didelegasikan");
+            expect(screen.getByRole("checkbox", { name: /Lihat gudang Pusat SBY/ }).parentElement?.textContent).toContain("Tidak bisa didelegasikan");
+        });
+
+        test("a system position with no keys is not blocked (AC28)", async () => {
+            await open([MANAGE, DIVISION_MANAGE, WH_PRD], [], true);
+            await screen.findByRole("checkbox", { name: /Lihat gudang Produksi/ });
+            expect(screen.queryByText("Tidak bisa didelegasikan")).toBeNull();
+        });
+
+        test("an actor with only another Warehouse key is blocked for this Warehouse (AC26)", async () => {
+            await open([MANAGE, DIVISION_MANAGE, WH_PRD], [MANAGE, WH_SBY]);
+            await screen.findByRole("checkbox", { name: /Lihat gudang Produksi/ });
+            expect(screen.getAllByText("Tidak bisa didelegasikan")).toHaveLength(1);
+        });
     });
 
     test("asks to confirm a clear that removes dependents, then calls confirm or cancel (#111 BR4)", async () => {

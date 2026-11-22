@@ -30,7 +30,7 @@ describe("copy from another Role", () => {
 });
 
 // #111: access levels per scope and automatic prerequisites (docs/modules/rbac/README.md BR1-BR4).
-import { applyScopeLevel, clearWithDependents, scopeLevelOf, selectWithPrerequisites, withPrerequisites } from "@/features/rbac/role/permission-selection";
+import { applyScopeLevel, applyWarehouseAccess, canDelegatePermission, normalizeWarehouseAccess, clearWithDependents, scopeLevelOf, selectWithPrerequisites, withPrerequisites } from "@/features/rbac/role/permission-selection";
 
 describe("access level per scope", () => {
     const warehouse = ["warehouse:read", "warehouse:create", "warehouse:update", "warehouse:delete"];
@@ -81,6 +81,99 @@ describe("automatic prerequisites", () => {
     });
 });
 
+describe("Warehouse keys meet the warehouse:read prerequisite (BR14)", () => {
+    const SCOPED = "warehouse:read:gfg-sby";
+
+    test("selecting warehouse:stock:read with a Warehouse key adds no warehouse:read (AC23)", () => {
+        const result = selectWithPrerequisites(new Set([SCOPED]), "warehouse:stock:read");
+        expect(result.added).toEqual([]);
+        expect([...result.selected].sort()).toEqual(["warehouse:stock:read", SCOPED].sort());
+    });
+
+    test("selecting a master key with only a Warehouse key adds warehouse:read (BR14 revised)", () => {
+        for (const key of ["warehouse:create", "warehouse:update", "warehouse:delete", "warehouse:restore"]) {
+            expect(selectWithPrerequisites(new Set([SCOPED]), key).added).toEqual(["warehouse:read"]);
+        }
+    });
+
+    test("selecting warehouse:update with no warehouse read key adds warehouse:read (AC24)", () => {
+        const result = selectWithPrerequisites(new Set(), "warehouse:update");
+        expect(result.added).toEqual(["warehouse:read"]);
+    });
+
+    test("a PO write key still adds its other prerequisites but not warehouse:read", () => {
+        const result = selectWithPrerequisites(new Set([SCOPED]), "purchase:po:local:write");
+        expect(result.added).not.toContain("warehouse:read");
+        expect(result.added).toContain("supplier:read");
+    });
+
+    test("a malformed scoped key does not meet the prerequisite", () => {
+        expect(selectWithPrerequisites(new Set(["warehouse:read:*"]), "warehouse:update").added).toEqual(["warehouse:read"]);
+        expect(selectWithPrerequisites(new Set(["warehouse:read:"]), "warehouse:update").added).toEqual(["warehouse:read"]);
+    });
+
+    test("a bulk change adds no warehouse:read for the stock key when a Warehouse key is held", () => {
+        const result = withPrerequisites(new Set([SCOPED]), new Set([SCOPED, "warehouse:stock:read"]));
+        expect(result.added).toEqual([]);
+    });
+
+    test("clearing the last Warehouse key lists the keys that need warehouse:read", () => {
+        const result = clearWithDependents(new Set([SCOPED, "warehouse:stock:read", "outside"]), SCOPED);
+        expect(result.dependents).toEqual(["warehouse:stock:read"]);
+        expect([...result.selected]).toEqual(["outside"]);
+    });
+
+    test("clearing one of two Warehouse keys keeps the dependents", () => {
+        const result = clearWithDependents(new Set([SCOPED, "warehouse:read:grm-prd", "warehouse:update"]), SCOPED);
+        expect(result.dependents).toEqual([]);
+        expect([...result.selected].sort()).toEqual(["warehouse:read:grm-prd", "warehouse:update"]);
+    });
+
+    test("clearing warehouse:read keeps the dependents while a Warehouse key remains", () => {
+        const result = clearWithDependents(new Set(["warehouse:read", SCOPED, "warehouse:update"]), "warehouse:read");
+        expect(result.dependents).toEqual([]);
+        expect(result.selected.has("warehouse:update")).toBe(true);
+    });
+});
+
+describe("delegation of Warehouse keys in the editor (BR15, AC25-AC28)", () => {
+    const holder = (perms: string[], isSystem = false) => ({
+        isSuperAdmin: isSystem,
+        perms,
+        has: (key: string) => isSystem || perms.includes(key),
+    });
+
+    test("a holder of warehouse:read may give any Warehouse key (AC25)", () => {
+        expect(canDelegatePermission("warehouse:read:grm-prd", holder(["system:role:manage", "warehouse:read"]))).toBe(true);
+    });
+    test("a holder of only one Warehouse key may give that key but no other (AC26, AC27)", () => {
+        const actor = holder(["system:role:manage", "warehouse:read:gfg-sby"]);
+        expect(canDelegatePermission("warehouse:read:grm-prd", actor)).toBe(false);
+        expect(canDelegatePermission("warehouse:read:gfg-sby", actor)).toBe(true);
+    });
+    test("a system position with no keys may give any valid Warehouse key (AC28)", () => {
+        expect(canDelegatePermission("warehouse:read:grm-prd", holder([], true))).toBe(true);
+    });
+    test("an actor with neither may not", () => {
+        expect(canDelegatePermission("warehouse:read:grm-prd", holder(["system:role:manage"]))).toBe(false);
+    });
+    test("a wildcard or empty Warehouse key is never delegable", () => {
+        const system = holder([], true);
+        expect(canDelegatePermission("warehouse:read:*", system)).toBe(false);
+        expect(canDelegatePermission("warehouse:read:", system)).toBe(false);
+    });
+    test("a catalog key needs a system position or the same key (SSO BR29, AC52)", () => {
+        expect(canDelegatePermission("ecommerce:order:refund", holder([], true))).toBe(true);
+        expect(canDelegatePermission("ecommerce:order:refund", holder(["ecommerce:order:refund"]))).toBe(true);
+        expect(canDelegatePermission("ecommerce:order:refund", holder(["warehouse:read"]))).toBe(false);
+    });
+    test("a static key stays delegable only when the actor holds it", () => {
+        expect(canDelegatePermission("warehouse:update", holder(["warehouse:update"]))).toBe(true);
+        expect(canDelegatePermission("warehouse:update", holder(["warehouse:read"]))).toBe(false);
+        expect(canDelegatePermission("warehouse:update", holder([], true))).toBe(true);
+    });
+});
+
 describe("bulk prerequisites (code review §B r1 F1)", () => {
     test("adds the prerequisites of every key a bulk change added, once each", () => {
         const before = new Set(["warehouse:read"]);
@@ -94,6 +187,44 @@ describe("bulk prerequisites (code review §B r1 F1)", () => {
         const result = withPrerequisites(new Set(["warehouse:read", "warehouse:delete"]), new Set(["warehouse:read"]));
         expect(result.added).toEqual([]);
         expect([...result.selected]).toEqual(["warehouse:read"]);
+    });
+});
+
+describe("warehouse access (BR16-BR18, AC32, AC33, AC35, AC36)", () => {
+    test("applies the keys of a Cakupan and Level pair and keeps every other key", () => {
+        const before = new Set(["a", "drp:warehouse:read", "warehouse:read:gfg-sby", "warehouse:stock:read"]);
+        const next = applyWarehouseAccess(before, { scope: "all", level: "master", slugs: [] });
+        expect(next).toEqual(new Set([
+            "a", "drp:warehouse:read", "warehouse:read", "warehouse:stock:read",
+            "warehouse:create", "warehouse:update", "warehouse:delete", "warehouse:restore",
+        ]));
+    });
+
+    test("specific scope writes one read key per Warehouse, and stock adds the stock key", () => {
+        const next = applyWarehouseAccess(new Set(["warehouse:read"]), { scope: "specific", level: "stock", slugs: ["gfg-sby", "grm-prd"] });
+        expect(next).toEqual(new Set(["warehouse:read:gfg-sby", "warehouse:read:grm-prd", "warehouse:stock:read"]));
+    });
+
+    test("specific scope with no Warehouse writes no warehouse key, not even the stock key", () => {
+        const next = applyWarehouseAccess(new Set(["a", "warehouse:read", "warehouse:stock:read"]), { scope: "specific", level: "stock", slugs: [] });
+        expect(next).toEqual(new Set(["a"]));
+    });
+
+    test("scope none removes every warehouse key", () => {
+        const next = applyWarehouseAccess(new Set(["a", "warehouse:read", "warehouse:create", "warehouse:read:gfg-sby"]), { scope: "none", level: "view", slugs: [] });
+        expect(next).toEqual(new Set(["a"]));
+    });
+
+    test("normalize drops the keys outside the nearest choice and lists them (AC35)", () => {
+        const held = new Set(["a", "warehouse:read", "warehouse:create", "warehouse:update", "warehouse:delete", "warehouse:restore"]);
+        const result = normalizeWarehouseAccess(held);
+        expect(result.selected).toEqual(new Set(["a", "warehouse:read"]));
+        expect([...result.removed].sort()).toEqual(["warehouse:create", "warehouse:delete", "warehouse:restore", "warehouse:update"]);
+    });
+
+    test("normalize changes nothing for a set that matches a level (AC36)", () => {
+        const held = new Set(["a", "warehouse:read"]);
+        expect(normalizeWarehouseAccess(held)).toEqual({ selected: held, removed: [] });
     });
 });
 

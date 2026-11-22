@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { SCOPED_KEY_MAX_LENGTH } from "../scoped-keys.js";
 
 const Guid = (message: string) => z.string({ message }).guid(message);
 
@@ -10,7 +11,7 @@ export const RequestRoleSchema = z.object({
 export type RequestRoleDTO = z.input<typeof RequestRoleSchema>;
 
 export const RequestRolePermissionSchema = z.object({
-  permissions: z.array(z.string({ message: "Permission harus berupa teks" }).max(100), {
+  permissions: z.array(z.string({ message: "Permission harus berupa teks" }).max(SCOPED_KEY_MAX_LENGTH, `Permission maksimal ${SCOPED_KEY_MAX_LENGTH} karakter`), {
     message: "Permissions wajib diisi",
   }),
 });
