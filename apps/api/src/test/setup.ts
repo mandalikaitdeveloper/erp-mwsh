@@ -120,6 +120,8 @@ export async function resetDatabase(): Promise<void> {
   await prisma.supplier.deleteMany();
   await prisma.fGIssuance.deleteMany();
   await prisma.outletWarehouse.deleteMany();
+  // Supply rows restrict both Warehouses (L144): they go before the Warehouses.
+  await prisma.warehouseSupply.deleteMany();
   // Keep the system Warehouse "Dalam Perjalanan" (ADR 0009): the migration inserts it once.
   await prisma.warehouse.deleteMany({ where: { stock_role: { not: "IN_TRANSIT" } } });
   await ensureSystemWarehouse();

@@ -38,6 +38,41 @@ export const WAREHOUSE_MASTER_KEYS: readonly string[] = [
   WAREHOUSE.restore,
 ];
 
+/**
+ * Transfer BR32: the eight transfer keys give nothing without Warehouse access. Each has the
+ * prerequisite `warehouse:read` (one `warehouse:read:<slug>` meets it), and the Role editor never
+ * adds it for them.
+ */
+export const WAREHOUSE_ACCESS_REQUIRED_KEYS: readonly string[] = [
+  PERMISSIONS.warehouse.transferRead,
+  PERMISSIONS.warehouse.transferWrite,
+  PERMISSIONS.warehouse.transferPrepare,
+  PERMISSIONS.warehouse.transferApproveSend,
+  PERMISSIONS.warehouse.transferSend,
+  PERMISSIONS.warehouse.transferReceive,
+  PERMISSIONS.warehouse.transferApproveReceive,
+  PERMISSIONS.warehouse.transferApproveLoss,
+];
+
+/** Transfer BR28: every Warehouse, or the named Warehouses of the actor. */
+export type WarehouseScopeOfKeys = { all: true } | { all: false; slugs: string[] };
+
+/**
+ * The Warehouse scope of an actor: every Warehouse for a system position or a holder of
+ * `warehouse:read`, else the slugs of its valid `warehouse:read:<slug>` keys, once each. A
+ * malformed key (wildcard) gives no slug (access-scope AC22).
+ */
+export function warehouseScopeOf(keys: Iterable<string>, isSystem: boolean): WarehouseScopeOfKeys {
+  const held = [...keys];
+  if (isSystem || held.includes(WAREHOUSE.read)) return { all: true };
+  const slugs = new Set<string>();
+  for (const key of held) {
+    const slug = parseWarehouseReadKey(key);
+    if (slug !== null) slugs.add(slug);
+  }
+  return { all: false, slugs: [...slugs] };
+}
+
 const STATIC_WAREHOUSE_KEYS: ReadonlySet<string> = new Set([
   WAREHOUSE.read,
   WAREHOUSE.stockRead,

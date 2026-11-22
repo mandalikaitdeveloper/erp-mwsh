@@ -819,6 +819,10 @@ model Warehouse {
   stock_transfers_as_source      StockTransfer[] @relation("StockTransferSourceWarehouse")
   stock_transfers_as_destination StockTransfer[] @relation("StockTransferDestinationWarehouse")
 
+  // Supply relation "Dipasok dari" (docs/modules/warehouse/supply/data.md): rows where this Warehouse is supplied, and rows where it supplies.
+  supplied_from WarehouseSupply[] @relation("WarehouseSupplyReceiver")
+  supplies_to   WarehouseSupply[] @relation("WarehouseSupplySupplier")
+
   // At most one system row with the IN_TRANSIT role (ADR 0009).
   @@unique([stock_role], where: raw("stock_role = 'IN_TRANSIT'"), map: "warehouses_one_in_transit_key")
   @@index([deleted_at])
@@ -879,6 +883,21 @@ model OutletWarehouse {
   @@id([outlet_id, warehouse_id])
   @@index([warehouse_id])
   @@map("outlet_warehouses")
+}
+
+// One row per pair: `warehouse_id` is supplied from `supplier_warehouse_id`. The CHECK
+// `warehouse_supplies_not_self_check` (warehouse_id <> supplier_warehouse_id) is added by hand in the migration.
+model WarehouseSupply {
+  warehouse_id          String
+  supplier_warehouse_id String
+  created_at            DateTime @default(now())
+
+  warehouse          Warehouse @relation("WarehouseSupplyReceiver", fields: [warehouse_id], references: [id], onDelete: Restrict)
+  supplier_warehouse Warehouse @relation("WarehouseSupplySupplier", fields: [supplier_warehouse_id], references: [id], onDelete: Restrict)
+
+  @@id([warehouse_id, supplier_warehouse_id])
+  @@index([supplier_warehouse_id])
+  @@map("warehouse_supplies")
 }
 
 model RawMatCategories {
@@ -1513,6 +1532,8 @@ model StockTransferItem {
 
   @@unique([transfer_id, rm_id, stock_condition])
   @@unique([transfer_id, fg_id, stock_condition])
+  // Target of the composite key of a return or loss (transfer data.md, AB17).
+  @@unique([id, transfer_id])
   @@index([transfer_id])
   @@index([rm_id])
   @@index([fg_id])
@@ -1581,7 +1602,7 @@ model StockTransferResolution {
   updated_at       DateTime                      @updatedAt
 
   transfer      StockTransfer     @relation(fields: [transfer_id], references: [id], onDelete: Restrict)
-  transfer_item StockTransferItem @relation(fields: [transfer_item_id], references: [id], onDelete: Restrict)
+  transfer_item StockTransferItem @relation(fields: [transfer_item_id, transfer_id], references: [id, transfer_id], onDelete: Restrict)
 
   @@index([transfer_id, status])
   @@index([transfer_item_id])

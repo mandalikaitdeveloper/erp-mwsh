@@ -264,6 +264,24 @@ export const QueryStockTransferItemOptionSchema = z.object({
 });
 export type QueryStockTransferItemOptionDTO = z.infer<typeof QueryStockTransferItemOptionSchema>;
 
+// GET /warehouse-options (revision 2026-11-22, BR35): `filter` and `source` list the Warehouses of the
+// actor's scope; `destination` lists the Warehouses supplied from `source_warehouse`.
+export const STOCK_TRANSFER_WAREHOUSE_OPTION_PURPOSES = ["filter", "source", "destination"] as const;
+export const QueryStockTransferWarehouseOptionSchema = z
+  .object({
+    purpose: z.enum(STOCK_TRANSFER_WAREHOUSE_OPTION_PURPOSES, { error: "Tujuan opsi gudang tidak valid" }).default("filter"),
+    source_warehouse: StockSlugSchema.optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.purpose === "destination" && value.source_warehouse === undefined) {
+      ctx.addIssue({ code: "custom", path: ["source_warehouse"], message: "Gudang asal wajib diisi untuk opsi gudang tujuan" });
+    }
+    if (value.purpose !== "destination" && value.source_warehouse !== undefined) {
+      ctx.addIssue({ code: "custom", path: ["source_warehouse"], message: "Gudang asal hanya untuk opsi gudang tujuan" });
+    }
+  });
+export type QueryStockTransferWarehouseOptionDTO = z.infer<typeof QueryStockTransferWarehouseOptionSchema>;
+
 // GET /:slug/print: only the bukti penerimaan names a receipt.
 export const QueryStockTransferPrintSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("PACKING_LIST") }),

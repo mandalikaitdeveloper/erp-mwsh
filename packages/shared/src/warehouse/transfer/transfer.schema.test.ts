@@ -6,6 +6,7 @@ import {
   ParamStockTransferSchema,
   QueryStockTransferItemOptionSchema,
   QueryStockTransferPrintSchema,
+  QueryStockTransferWarehouseOptionSchema,
   QueryStockTransferSchema,
   RequestStockTransferActionSchema,
   RequestStockTransferPrepareSchema,
@@ -330,6 +331,33 @@ describe("responses", () => {
       slug: "botol-30ml", code: "RM-001", name: "Botol 30ml", good_qty: 100, reject_qty: 0,
     })).toBe(true);
     expect(ok(ResponseStockTransferItemOptionSchema, { slug: "botol-30ml", code: null, name: "Botol", good_qty: -1, reject_qty: 0 })).toBe(false);
+  });
+});
+
+// GET /warehouse-options (revision 2026-11-22, BR35): the options depend on the purpose.
+describe("QueryStockTransferWarehouseOptionSchema", () => {
+  test("an empty query is the filter purpose", () => {
+    expect(QueryStockTransferWarehouseOptionSchema.parse({})).toEqual({ purpose: "filter" });
+  });
+
+  test("source and filter take no source_warehouse", () => {
+    expect(ok(QueryStockTransferWarehouseOptionSchema, { purpose: "source" })).toBe(true);
+    expect(ok(QueryStockTransferWarehouseOptionSchema, { purpose: "filter", source_warehouse: "gudang-a" })).toBe(false);
+    expect(ok(QueryStockTransferWarehouseOptionSchema, { purpose: "source", source_warehouse: "gudang-a" })).toBe(false);
+    expect(ok(QueryStockTransferWarehouseOptionSchema, { source_warehouse: "gudang-a" })).toBe(false);
+  });
+
+  test("destination needs a source_warehouse", () => {
+    const parsed = QueryStockTransferWarehouseOptionSchema.safeParse({ purpose: "destination" });
+    expect(parsed.success).toBe(false);
+    expect(issuePaths(parsed)).toEqual(["source_warehouse"]);
+    expect(ok(QueryStockTransferWarehouseOptionSchema, { purpose: "destination", source_warehouse: "" })).toBe(false);
+    expect(QueryStockTransferWarehouseOptionSchema.parse({ purpose: "destination", source_warehouse: " gudang-a " }))
+      .toEqual({ purpose: "destination", source_warehouse: "gudang-a" });
+  });
+
+  test("refuses an unknown purpose", () => {
+    expect(ok(QueryStockTransferWarehouseOptionSchema, { purpose: "other" })).toBe(false);
   });
 });
 

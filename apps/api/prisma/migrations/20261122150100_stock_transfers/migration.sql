@@ -277,11 +277,45 @@ ALTER TABLE "stock_transfer_events" ADD CONSTRAINT "stock_transfer_events_transf
 -- AddForeignKey
 ALTER TABLE "stock_transfer_approval_policy_changes" ADD CONSTRAINT "stock_transfer_approval_policy_changes_policy_id_fkey" FOREIGN KEY ("policy_id") REFERENCES "stock_transfer_approval_policies"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
+-- BEGIN reserved-slug rename (transfer data.md -> Slug rename, A20; read by warehouse-transfer-scope-supply.migration.test.ts)
 -- Reserved slugs: the path /warehouse/transfer and the system Warehouse need them (data.md, ADR 0009).
 -- Rename any existing Warehouse that holds one of them, before the system row is inserted.
+-- The new slug is <slug>-<left(md5(id), 8)>: no collision with an old "<slug>-1" row. The system row is never renamed.
+-- Roles first: the old slug is gone after the Warehouse update. Per affected Role, every key
+-- "warehouse:read:<old slug>" becomes "warehouse:read:<new slug>", the order stays, a duplicate goes.
+UPDATE "roles" AS r
+SET "permissions" = rebuilt."permissions"
+FROM (
+    SELECT mapped_keys."role_id", array_agg(mapped_keys."mapped" ORDER BY mapped_keys."min_ord") AS "permissions"
+    FROM (
+        SELECT mapped_rows."role_id", mapped_rows."mapped", min(mapped_rows."ord") AS "min_ord"
+        FROM (
+            SELECT r2."id" AS "role_id", t."ord",
+                   COALESCE('warehouse:read:' || w."slug" || '-' || left(md5(w."id"), 8), t."perm") AS "mapped"
+            FROM "roles" AS r2
+            CROSS JOIN LATERAL unnest(r2."permissions") WITH ORDINALITY AS t("perm", "ord")
+            LEFT JOIN "warehouses" AS w
+                ON w."slug" IN ('transfer', 'dalam-perjalanan')
+               AND w."stock_role" <> 'IN_TRANSIT'
+               AND t."perm" = 'warehouse:read:' || w."slug"
+            WHERE EXISTS (
+                SELECT 1 FROM "warehouses" AS a
+                WHERE a."slug" IN ('transfer', 'dalam-perjalanan')
+                  AND a."stock_role" <> 'IN_TRANSIT'
+                  AND 'warehouse:read:' || a."slug" = ANY (r2."permissions")
+            )
+        ) AS mapped_rows
+        GROUP BY mapped_rows."role_id", mapped_rows."mapped"
+    ) AS mapped_keys
+    GROUP BY mapped_keys."role_id"
+) AS rebuilt
+WHERE r."id" = rebuilt."role_id";
+
 UPDATE "warehouses"
-SET "slug" = "slug" || '-1'
-WHERE "slug" IN ('transfer', 'dalam-perjalanan');
+SET "slug" = "slug" || '-' || left(md5("id"), 8)
+WHERE "slug" IN ('transfer', 'dalam-perjalanan')
+  AND "stock_role" <> 'IN_TRANSIT';
+-- END reserved-slug rename
 
 -- One direction only: legacy rows may have an empty type; the system row must have one.
 ALTER TABLE "warehouses" ADD CONSTRAINT "warehouses_in_transit_type_check"
