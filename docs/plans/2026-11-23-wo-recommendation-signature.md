@@ -144,7 +144,7 @@ No new permission key, so `permission-scopes.ts` is not touched. No new route fi
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-11-23-wo-recommendation-signature.md` (black box AC1–AC35, white box BR1–BR19)
 - Contract SHA: `5f98885cc`
-- Fork SHA (track worktrees start here): `PENDING`
+- Fork SHA (track worktrees start here): `8bd56b2c7` (worktrees `../wosig-be`, `../wosig-fe`)
 - Base commit: `ffe7a549b`
 - Environment per track: contract (this worktree) dev `flamboyan_wosig_contract` / test `flamboyan_wosig_contract_test`, REDIS_DB 14 / 10; be dev `flamboyan_wosig_be` / test `flamboyan_wosig_be_test`, REDIS_DB 14 / 12; fe no database. Live QA: API 3000, Vite 3001 in this worktree
 
@@ -172,3 +172,5 @@ No new permission key, so `permission-scopes.ts` is not touched. No new route fi
 | migrate diff | T4 | orchestrator | uncommitted | `prisma migrate diff --from-config-datasource --to-schema` (L085) | 0 | `20261123170808_recommendation_sign_off`; 3 unintended `DROP INDEX` found, removed in phase B |
 | execute | T4 phase B | claude:sonnet (orca) | `3fb63a92c` → `5f98885cc` | worker-start ctx_f412b971013c | succeeded | migrate deploy dev/test 0; test:migration 359 pass; shared gate 1884 pass; check:parity 0; turbo typecheck api+web 0. Orchestrator recheck: no DROP in SQL, checksum file = dev = test (`f3759381…`), `bun test src/forecast/sign-off` 17 pass. Names follow repo convention (`ResponseSignOffSchema`), accepted |
 | hand-off | T6 | orchestrator (ARC) | `5f98885cc` | contract SHA recorded | pass | next BE and FE (Mikael Aditya N) |
+| launch | T7–T13 | claude:sonnet (orca) | `8bd56b2c7` | worker-start ctx_3cf1b784538e, worktree `wosig-be` | running | spec /tmp/wo-signature/be.spec; slot `flamboyan_wosig_be_test` REDIS_DB 12 |
+| launch | T15–T20 | claude:sonnet (orca) | `8bd56b2c7` | worker-start ctx_6dc60bc5ace7, worktree `wosig-fe` | running | spec /tmp/wo-signature/fe.spec; Vitest only |
