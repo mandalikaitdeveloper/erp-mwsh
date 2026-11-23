@@ -244,7 +244,7 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload, refreshF
                         <TextareaForm
                             control={form.control}
                             name="reason"
-                            label="Alasan"
+                            label="Catatan"
                             required={reasonRequired}
                             maxLength={500}
                             placeholder={reasonRequired ? "Wajib diisi untuk perubahan ini" : "Opsional"}

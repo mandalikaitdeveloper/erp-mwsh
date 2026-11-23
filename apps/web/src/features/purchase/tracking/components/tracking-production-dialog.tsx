@@ -232,7 +232,7 @@ export function TrackingProductionDialog({ open, onOpenChange, poSlug, item, liv
                                 <TextareaForm
                                     control={form.control}
                                     name="reason"
-                                    label="Alasan koreksi"
+                                    label="Catatan koreksi"
                                     required={correction}
                                     maxLength={500}
                                     placeholder={correction ? "PO sudah selesai. Jelaskan alasan koreksi" : "Opsional"}

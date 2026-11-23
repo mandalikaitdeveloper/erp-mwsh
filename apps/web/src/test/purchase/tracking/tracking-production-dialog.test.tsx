@@ -111,9 +111,9 @@ describe("saving", () => {
     test("requires a reason on a completed PO (AC29)", async () => {
         renderDialog({ capabilities: { mode: "CORRECTION", can_write: true } });
         save();
-        expect(await screen.findByText("Alasan koreksi wajib diisi")).toBeTruthy();
+        expect(await screen.findByText("Catatan koreksi wajib diisi")).toBeTruthy();
         expect(mutate).not.toHaveBeenCalled();
-        fireEvent.change(screen.getByLabelText(/Alasan koreksi/), { target: { value: "Tanggal salah" } });
+        fireEvent.change(screen.getByLabelText(/Catatan koreksi/), { target: { value: "Tanggal salah" } });
         save();
         await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
         expect(mutate.mock.calls[0]?.[0]).toMatchObject({ body: { reason: "Tanggal salah" } });
@@ -292,7 +292,7 @@ describe("form layout and controls", () => {
     test("uses one column and marks the correction reason as required through the wrapper", () => {
         renderDialog({ capabilities: { mode: "CORRECTION", can_write: true } });
         expect(screen.getByRole("dialog").querySelector(".sm\\:grid-cols-2")).toBeNull();
-        expect(screen.getByText("Alasan koreksi").parentElement?.textContent).toContain("*");
+        expect(screen.getByText("Catatan koreksi").parentElement?.textContent).toContain("*");
         expect(screen.getByText("Catatan kendala supplier").parentElement?.textContent).not.toContain("*");
     });
 
@@ -350,7 +350,7 @@ describe("eligibility of the latest item", () => {
         const view = renderDialog({ item: first, liveItem: first });
         view.rerender(<TrackingProductionDialog {...props({ item: first, liveItem: live, capabilities: { mode: "CORRECTION", can_write: true } })} />);
         expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
-        fireEvent.change(screen.getByLabelText(/Alasan koreksi/), { target: { value: "Koreksi" } });
+        fireEvent.change(screen.getByLabelText(/Catatan koreksi/), { target: { value: "Koreksi" } });
         save();
         await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
         expect(mutate.mock.calls[0]?.[0]).toMatchObject({ body: { expected_revision: 0 } });
@@ -398,8 +398,8 @@ describe("closing and double submit", () => {
     test("an invalid submit releases the guard so the user can correct and send again", async () => {
         renderDialog({ capabilities: { mode: "CORRECTION", can_write: true } });
         save();
-        await screen.findByText("Alasan koreksi wajib diisi");
-        fireEvent.change(screen.getByLabelText(/Alasan koreksi/), { target: { value: "Koreksi" } });
+        await screen.findByText("Catatan koreksi wajib diisi");
+        fireEvent.change(screen.getByLabelText(/Catatan koreksi/), { target: { value: "Koreksi" } });
         save();
         await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
     });

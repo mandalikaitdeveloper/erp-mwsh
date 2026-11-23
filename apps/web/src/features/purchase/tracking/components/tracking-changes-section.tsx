@@ -55,7 +55,7 @@ export function TrackingChangesSection({ poSlug, labels }: TrackingChangesSectio
                     );
                 },
             },
-            { id: "reason", header: "Alasan", cell: ({ row }) => <span className="whitespace-pre-wrap break-words text-xs">{row.original.reason ?? "—"}</span> },
+            { id: "reason", header: "Catatan", cell: ({ row }) => <span className="whitespace-pre-wrap break-words text-xs">{row.original.reason ?? "—"}</span> },
         ],
         [labels],
     );
