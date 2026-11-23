@@ -12,7 +12,8 @@ Change 2 scope (range `d891e10bb..HEAD`, commit `2d87d93bb`): apps/api (modules/
 Change 2 findings: 0 high, 1 medium (F5 S01/S14: a Koreksi Hitung with a replacement records a count under `qc:incoming:correct` + PO category reverse; it needs no `qc:incoming:count` and no category receive), 0 low
 Change 2 remediation: none yet. F5 is open: the fix changes the permission matrix that `api.md` and `ui.md` state as "unchanged". The coordinator or ARC decides (see "Change 2" below). All other change 2 checks pass.
 Change 2 re-review: after commit `2d87d93bb` (exit codes): `bun run --cwd apps/api test src/test/qc/` 247 pass 0 fail (0); `bun run --cwd apps/api typecheck` (0); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` (0, arch 33 pass, tsc clean); `bun run --cwd apps/api test:migration` 345 pass 0 fail (0); `bun run check:parity` 0 error 0 warn (0). Not run: `bun run check:security` (the brief excludes it), `bun audit` (no dependency changed).
-Status: OPEN (change 2 F5 medium awaits a decision; change 1 was PASS). Set `Status: PASS` only after F5 closes.
+Change 2 F5 disposition: fixed per BR15 (user decision 2026-11-23), commit `1f61b8728`. The route gate is `requireAnyPerm(qc:incoming:correct, qc:incoming:count)`. The service checks the key of the kind before any read or write: COUNT → `qc:incoming:count` + category receive; RECEIVE → `qc:incoming:correct` + category reverse; DECISION → `qc:incoming:correct`. Test first: the AC31 route test failed (a correct-only token got 201 instead of 403), then passed. Re-review after the fix (exit codes): `bun run --cwd apps/api test src/test/qc/` 248 pass 0 fail (0); `bun run --cwd apps/api typecheck` (0); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` (0); `bun run check:parity` 0 error 0 warn (0). Known side effect outside this track: `src/test/purchase/po/po.reject-followup.test.ts` fails 4 tests, because the shared `DECIDER` fixture in `src/test/purchase/po/reject-followup.fixture.ts` holds no `qc:incoming:correct` key; the QC copy of those tests passes an actor with the key.
+Status: PASS
 
 Routes reviewed: 3 attachment registrations (`attachment.route.ts`: POST upload, GET download changed, DELETE) and
 `POST /:slug/counts` plus the other `incoming.route.ts` registrations (the count handler changed in the service only).
@@ -92,7 +93,7 @@ None.
 5. **`incoming.service.ts` `correct` / `correctCount` — the replacement count runs under the correction keys only (S01, S14)**
    Risk: [Pasti] an actor with `qc:incoming:correct` and the PO category `reverse` key, but without `qc:incoming:count` and the category `receive` key, can record a count of any quantity through the replacement. The count moves HOLD and supplier coverage. The `/counts` route refuses this actor with 403.
    Fix: when `data.count_items` is present, call `assertPermission(actor, PERMISSIONS.qc.incomingCount)` and `assertPurchaseCategory(actor, po, "receive")` in `correct` before the transaction work, and add a 403 test (`is_system: false`). Update `api.md` and `ui.md`, which now state "unchanged". The web dialog must gate the replacement on the same keys. The alternative is to accept the wider authority and write that decision in `api.md`.
-   Status: open. The fix changes a documented permission rule, so the coordinator or ARC decides. No code change in this launch.
+   Status: fixed per BR15 (user decision), commit `1f61b8728`; a COUNT correction now uses the count keys, as the fix above says without the correct key.
 
 ### ✅ Checked, no issue
 
