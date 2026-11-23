@@ -34,7 +34,7 @@ it for the sign and for every read, so the two can never use different rules.
 
 | Scope | Work Orders in the unit | Correction tuples |
 |---|---|---|
-| `RM_GROUP` | `source = GENERAL`, the month and year, and the RM's planning group **now** = the unit group (the CASE filter of `forecast/rm/internal/rm-planning.scope.shared.ts:240`). Hidden RMs count. An RM with no group (two preferred suppliers) is in no unit | `rm_recommendation_corrections` of those RMs for the month and year |
+| `RM_GROUP` | `source = GENERAL`, the month and year, and the RM's planning group **now** = the unit group (the CASE filter of `forecast/rm/internal/rm-planning.scope.shared.ts:240`). Only the RMs that the Recommendation list can show count: the list scope of `rm-planning.scope.shared.ts` (not deleted, not an excluded barcode such as `FO-ALK`, `:98-114`, `:262-266`), reused, not copied (be security review F2, 2026-11-24). Hidden RMs count. An RM with no group (two preferred suppliers) is in no unit | `rm_recommendation_corrections` of those RMs for the month and year |
 | `PRODEV` | `source = PRODEV`, the Projection, the month and year | `prodev_recommendation_corrections` of the Projection for the RMs of those WOs (no month column, `schema.prisma:1200-1217`) |
 | `DISCONTINUE` | `source = DISCONTINUE`, the month and year | none (corrections apply to GENERAL WOs only, `forecast/rm/internal/rm-work-order.shared.ts:136`) |
 
