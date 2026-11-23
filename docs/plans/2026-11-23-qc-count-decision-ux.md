@@ -102,8 +102,9 @@ Notes (only decisions a skill template cannot show):
   validates every row under a short exclusive lock on `qc_counts`. The table is small and append-only,
   and the new rule accepts every old row. Old and new code run on either constraint, so the deploy
   order of the API and the migration does not matter.
-- N5: "Unduh" navigates a hidden anchor to the signed URL in the same tab; it never calls
-  `window.open`. "Lihat" asks for a new inline URL each time the dialog opens (TTL).
+- N5: "Unduh" loads the signed `attachment` URL in a hidden iframe, so the page never navigates
+  away, also when S3 answers with an error (CODE fe r1 attach F5). It never calls `window.open`.
+  "Lihat" asks for a new inline URL each time the dialog opens (TTL).
 
 ## Ownership
 
