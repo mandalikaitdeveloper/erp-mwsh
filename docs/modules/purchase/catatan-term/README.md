@@ -80,6 +80,7 @@ Out of scope:
 | BR5 | Field keys, API fields, database columns, and stored values do not change. | Non-goal; contract shape stays (H06) |
 | BR6 | A QC reason that a Purchase screen shows is labelled "Catatan QC". | User, 2026-11-23 |
 | BR7 | Screens and messages outside the Purchase module keep their current text. | User, 2026-11-23 (scope) |
+| BR8 | Every free-text reason field of the PO request schemas in `@erp/shared` carries Indonesian messages for empty and too-long input: "Catatan … wajib diisi" for a field the server requires, "Catatan … tidak boleh kosong" for an optional field that rejects an empty string, and "Catatan … maksimal 500 karakter". | User, 2026-11-23 ("Ya, beri pesan Indonesia"); finding: `packages/shared/src/purchase/po/po.schema.ts:111,115,182,265,318` have no message, so the API answers with the English Zod default |
 
 ## Acceptance criteria
 
@@ -96,6 +97,7 @@ Out of scope:
 | AC9 | BR5 (negative) | Given the cancel dialog submits "Rusak", when the request is sent, then the body still carries `reason: "Rusak"`. | FE service test (existing) |
 | AC10 | BR7 (negative) | Given the QC incoming screen, when a reason error shows, then it still reads "Alasan …". | grep: no change outside Purchase |
 | AC11 | BR1 (completion) | Given the branch, when `grep -rn "Alasan"` runs over the Purchase source, shared Purchase schemas (frozen copies excepted), and Purchase API services, then it finds no match. | grep in QA |
+| AC12 | BR8, BR3 | Given a cancel request with `reason: ""`, when the route validates it, then the API answers 400 `VALIDATION_ERROR` ("Validasi gagal") whose `details` carry "Catatan pembatalan wajib diisi" (no English text; the cancel route passes 400 at `apps/api/src/modules/application/purchase/po/po.route.ts:98`); given `reason` with 501 characters, then "Catatan pembatalan maksimal 500 karakter". | shared test + API route test |
 
 ## Abuse cases
 
@@ -115,7 +117,7 @@ N/A: text only; no input, permission, or data path changes (BR5).
 | C1 | Problem and outcome | Clear | User 2026-11-23 |
 | C2 | Actors, permissions, scope | N/A | No permission or scope change |
 | C3 | Scope and non-goals | Clear | User 2026-11-23 (Purchase penuh) |
-| C4 | Rules and examples | Clear | BR1–BR7, AC1–AC11 |
+| C4 | Rules and examples | Clear | BR1–BR8, AC1–AC12 |
 | C5 | Data, lifecycle, delete strategy | N/A | No data change (BR5) |
 | C6 | States and transitions | N/A | No state change |
 | C7 | UX flow and list mode | Clear | Text only; screens listed in findings |
@@ -135,6 +137,7 @@ N/A: text only; no input, permission, or data path changes (BR5).
 - Q: Which branch? → A: The same branch (`bugfix/po-list-infinite-autoload`), escalated to Standard.
 - Q: Label on a screen that already has "Catatan"? → A: "Catatan + konteks"; the existing field stays "Catatan"; when equal, the existing one becomes "Catatan tambahan".
 - Q: Label of the QC reason on Purchase screens? → A: "Catatan QC".
+- Q (PLAN review r1 finding): reason fields of the PO request schemas have no message, so the API answers in English. Fix it here? → A: Yes, Indonesian messages (BR8, AC12).
 - Clarification (DESIGN review r2): BR2 applies to texts that name different content; a checklist row that names the same field keeps the field's name (same meaning as the user's "Catatan + konteks" choice, which targeted two different fields).
 - Q (design, reopened AC6): the deleted drafts card title "Catatan penghapusan" is a heading, not a field; it would equal the renamed column. → A: card title becomes "Riwayat penghapusan"; AC6 and BR2 updated.
 

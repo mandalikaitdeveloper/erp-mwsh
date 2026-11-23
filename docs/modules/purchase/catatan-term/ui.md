@@ -1,7 +1,7 @@
 # Purchase — "Catatan" wording (UI delta)
 
 Status: planned (`docs/plans/2026-11-23-purchase-catatan-term.md`)
-Requirements: [README](README.md) BR1–BR7, AC1–AC11. Text only: no screen, flow, element, action, endpoint, or
+Requirements: [README](README.md) BR1–BR8, AC1–AC12. Text only: no screen, flow, element, action, endpoint, or
 permission changes, so this delta has no Screen flow, wireframe, or permission matrix (`module-documentation` →
 only the files the change needs).
 
@@ -46,6 +46,16 @@ sentence case (`docs/DESIGN.md` → DS-W). On a screen with another "Catatan", t
 | `packages/shared/src/purchase/po/settings.schema.ts:16` | "Alasan perubahan wajib diisi" | "Catatan perubahan wajib diisi" | BR4 |
 | `packages/shared/src/purchase/po/term-document/term-document.schema.ts:17` | "Alasan hapus wajib diisi" | "Catatan hapus wajib diisi" | BR4 |
 | `packages/shared/src/purchase/po/reject-followup/reject-followup.schema.ts:22` | "Alasan wajib diisi" (twice: type error and `min(1)`); "Alasan maksimal 500 karakter" | "Catatan wajib diisi"; "Catatan maksimal 500 karakter" | BR4 |
+
+## New contract messages (BR8)
+
+| Source | Field | New messages (empty / too long) | AC |
+|---|---|---|---|
+| `packages/shared/src/purchase/po/po.schema.ts:111` (PO line) | `manual_reason` (optional) | "Catatan qty beda WO tidak boleh kosong" / "Catatan qty beda WO maksimal 500 karakter" | BR8 |
+| `po.schema.ts:115` (PO line) | `override_reason` (optional) | "Catatan override harga tidak boleh kosong" / "Catatan override harga maksimal 500 karakter" | BR8 |
+| `po.schema.ts:182` (`RequestPurchaseOrderSchema`, used by cancel) | `reason` (the cancel service requires it) | "Catatan pembatalan wajib diisi" / "Catatan pembatalan maksimal 500 karakter" | AC12 |
+| `po.schema.ts:265` (`RequestPurchaseOrderDeleteSchema`) | `reason` (optional) | "Catatan penghapusan tidak boleh kosong" / "Catatan penghapusan maksimal 500 karakter" | BR8 |
+| `po.schema.ts:318` (`RequestPurchaseOrderPaymentTermUnpaySchema`) | `reason` (required) | "Catatan pembatalan pembayaran wajib diisi" / "Catatan pembatalan pembayaran maksimal 500 karakter" | BR8 |
 
 Unchanged on purpose: `packages/shared/src/purchase/po/compat-*/*.frozen.ts` (frozen copies), every field key, and
 every screen outside Purchase (BR5, BR7).
