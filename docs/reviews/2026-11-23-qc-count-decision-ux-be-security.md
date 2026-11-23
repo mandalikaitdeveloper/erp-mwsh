@@ -188,3 +188,5 @@ None.
 - API4 Resource consumption: not found: no new list or body; two bounded queries per write.
 
 Final branch check (orchestrator verify on `a2d6a9bd7`, code `9ed43035b`): `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` → `security-quality: PASS (119 changed files, 2 security scope(s))`; full suite green (API 7,483 pass, migration 342 pass and 3 skip, web logic 3,653 and UI 2,670 pass, build, parity strict); `bun audit` 16 advisories, identical to origin/main (pre-existing).
+
+Final branch check after the follow-ups (merge of origin/main, FU2 dependencies, FU4 test fix; orchestrator verify on `c41f84a73`, code `a9d6a41ad`): `security-quality: PASS (126 changed files, 2 security scope(s))`; API 7,500 pass, migration 342 pass and 3 skip, web logic 3,677 and UI 2,715 pass, build, parity strict; `bun audit` 11 advisories accepted (archunit-only minimatch and brace-expansion; csv-parse 6.2.1, columns path unused in production).
