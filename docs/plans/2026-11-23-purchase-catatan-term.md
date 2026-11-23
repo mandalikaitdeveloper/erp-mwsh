@@ -93,6 +93,8 @@ Format: `docs/ai-development-flow.md` §7.
 |---|---|---|---|---|---|---|
 | self-review SA | T2 | claude:opus-5.5 | `ab8ec4e99` | `feature-discovery` checklist | 0 | BR1–BR7 each map to an AC; AC9 (BR5) and AC10 (BR7) are the negative cases; every ui.md row names its file; AC6 reopened and reconfirmed by the user (card title "Riwayat penghapusan") |
 | self-review ARC | T5 | claude:opus-5.5 | `ab8ec4e99` → plan commit | `feature-plan` checklist | 0 | Every task has Owner, REQUIRED SKILL, Rules, Verification; groups in hand-off order with self-review and hand-off rows; QA group has BB, WB, sign-off; AC1–AC12 and BR1–BR8 map to T4, T7, T10, T11, T12, T17, T18 (L007); no frozen `compat-*` file listed; tracks share no path; executors and Execution mode PENDING |
+| probe | FE executor | codex 0.169.0 gpt-6-luna high | scratch worktree `/tmp/catatan-probe/wt`, branch `probe/catatan-codex-worker` from `190758b12` | `transports.md` §4 worker probe with `--dangerously-bypass-approvals-and-sandbox`, `env -u DATABASE_URL -u REDIS_HOST -u REDIS_PORT -u REDIS_DB` | 0 | **pass**: `bun --version`, `git status`, `pg_isready`, `redis-cli ping` exit 0; commits `85756bf69` and `3887e4862`; no file left; scratch worktree and branch removed |
+| probe | FE reviewer | agy 1.5.14 gemini-3.8-flash-high | same scratch worktree | `agy --mode plan --sandbox` write probe (2 runs) and shell-command probe (1 run) | 0 | **pass**: `write_file` auto-denied in both runs, `command` auto-denied; no file left (L070) |
 
 ## Record
 
