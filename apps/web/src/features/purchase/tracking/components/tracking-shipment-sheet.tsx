@@ -25,7 +25,6 @@ import { TRACKING_WRITE, useTrackingWriteAccess } from "../tracking-access";
 import { TRACKING_DENIED_MESSAGE, isTerminalTrackingError } from "../tracking-errors";
 import { applyTrackingApiError } from "../tracking-form-errors";
 import {
-    overShippedItemSlugs,
     shipmentFieldForApiPath,
     shipmentFormDefaults,
     shipmentFormSchema,
@@ -93,10 +92,7 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload, refreshF
     const locked = saving || readOnly || reloading;
 
     const resolver: Resolver<ShipmentFormValues> = async (values, context, options) => {
-        // The over-shipment hint mixes live PO totals with the allocation of the base revision. During a conflict the
-        // two disagree, so the hint stays off until the reload.
-        const requireReason = correction || (!isStale && overShippedItemSlugs(values, detail.items, base.shipment).length > 0);
-        const result = await zodResolver(shipmentFormSchema({ requireReason }))(values, context, options);
+        const result = await zodResolver(shipmentFormSchema({ requireReason: correction }))(values, context, options);
         const transportError = result.errors.transport_method;
         if (transportError) {
             if (values.transport_choice === "OTHER") result.errors.other_transport_method = transportError;
@@ -110,8 +106,6 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload, refreshF
     // Read during render: the form only tracks a flag that is read here.
     const isDirty = form.formState.isDirty;
     const watched = form.watch();
-    const overShipped = isStale ? [] : overShippedItemSlugs(watched, detail.items, base.shipment);
-    const reasonRequired = correction || overShipped.length > 0;
 
     const requestOpenChange = (nextOpen: boolean) => {
         if (nextOpen) { onOpenChange(true); return; }
@@ -233,23 +227,23 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload, refreshF
                                 control={form.control}
                                 items={base.detail.items}
                                 liveItems={detail.items}
+                                savedShipment={base.shipment}
                                 rowSlugs={watched.items.map((entry) => entry.po_item_slug)}
-                                overShipped={overShipped}
                                 disabled={locked || itemsLocked}
                             />
                             {itemsLocked && <p role="note" className="text-xs text-muted-foreground">Pengiriman sudah tiba. Item dan kuantitas terkunci; koreksi lewat QC.</p>}
                             {itemsError && <p role="alert" className="text-sm text-destructive">{itemsError}</p>}
                         </section>
 
-                        <TextareaForm
+                        {correction && <TextareaForm
                             control={form.control}
                             name="reason"
                             label="Alasan"
-                            required={reasonRequired}
+                            required
                             maxLength={500}
-                            placeholder={reasonRequired ? "Wajib diisi untuk perubahan ini" : "Opsional"}
+                            placeholder="Wajib diisi untuk perubahan ini"
                             error={form.formState.errors.reason}
-                        />
+                        />}
                     </fieldset>
 
                     {form.formState.errors.root && <p role="alert" className="text-sm text-destructive">{form.formState.errors.root.message}</p>}
