@@ -52,6 +52,33 @@ describe("AC44: a shipment above the shippable quantity is refused", () => {
     expect(await shippableOf(po)).toBe(0);
   });
 
+  test("AC44 real shape: item 1 arrived and counted in full, item 2 still open: 200 for item 1 is refused with shippable 0", async () => {
+    // The PO has two items, so counting item 1 in full leaves the PO editable (PARTIALLY_RECEIVED, not RECEIVED).
+    // The coverage helpers act on item index 0, and this PO is not in their cleanup list, so the test removes its own receipt and stock rows.
+    const po = await seedTrackingPo({ quantities: [100, 50] });
+    try {
+      const { incomingSlug } = await arriveShipmentOf(po, 100, await seedCoverageWarehouse());
+      await receivePhysical(po, incomingSlug, 100);
+      await countLot(incomingSlug, { matches_sj: true });
+      const poRow = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { status: true } });
+      expect(poRow.status).toBe("PARTIALLY_RECEIVED");
+      const before = await shipmentCount(po);
+
+      await expect(create(po, 200)).rejects.toMatchObject(refusal("items.0.quantity", 0));
+
+      expect(await shipmentCount(po)).toBe(before);
+      const detail = await trackingService.detail(po.po_slug, WRITER);
+      expect(detail.items[0]?.shippable_qty).toBe(0);
+      expect(detail.items[1]?.shippable_qty).toBe(50);
+    } finally {
+      await cleanupCoverage();
+      await prisma.purchaseReceiptItem.deleteMany({ where: { po_id: po.po_id } });
+      await prisma.stockMovement.deleteMany({ where: { entity_type: "RM", entity_id: { in: po.rm_ids }, correction_of_id: { not: null } } });
+      await prisma.stockMovement.deleteMany({ where: { entity_type: "RM", entity_id: { in: po.rm_ids } } });
+      await prisma.rMStock.deleteMany({ where: { rm_id: { in: po.rm_ids } } });
+    }
+  });
+
   test("the over-shipment reason no longer allows an excess", async () => {
     const po = await seedCountPo(1000);
 
