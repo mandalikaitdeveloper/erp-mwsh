@@ -16,7 +16,7 @@ term "Catatan" across the whole Purchase module. Only text changes; behavior, da
   "Ganti Alasan jadi \"Catatan\" coba check lainnya untuk Alasan ganti \"Catatan\"").
 - Who: every Purchase user who drafts, amends, approves, cancels, receives, reverses, tracks, or pays a PO.
 - Outcome: one term, "Catatan", on Purchase screens, print output, and Purchase error messages.
-- Success signal: no Purchase screen, print, or Purchase API/contract message shows "Alasan" (QA black box and a grep).
+- Success signal: no Purchase screen, print, Purchase API message, or non-frozen Purchase schema message shows "Alasan" (QA black box and the AC11 grep; the frozen `compat-*` copies stay as they are).
 - Non-goals: other modules (QC, Warehouse, Forecast, Inventory, Prodev, Outlet, auth); field keys, API fields,
   database columns, stored values; the frozen compatibility schemas (`compat-*`).
 - Affected modules and data: `purchase` (po, receipt, tracking, settings, candidates). No data change.
@@ -27,7 +27,7 @@ term "Catatan" across the whole Purchase module. Only text changes; behavior, da
   `po/components/actions/cancel-dialog.tsx` (3), `po/receipt/components/reversal-dialog.tsx` (4),
   `po/components/form/po-line-editor.tsx` (4: "Alasan Kuantitas Manual", "Alasan qty beda WO",
   "Alasan Override Harga", "Alasan Override"), `po/po-incomplete.ts` (4), `po/components/form/po-draft-diff.ts` (4),
-  `po/components/po-print.ts` (`Alasan qty:`, `Alasan harga:`), `tracking/tracking-form.schema.ts` (2).
+  `po/components/po-print.ts:71` (`Alasan:` before a line's `manual_reason`), `po/components/form/po-draft-diff.ts:31-47` (`Alasan qty`, `Alasan harga`), `tracking/tracking-form.schema.ts` (2).
 - Exists: API messages `apps/api/src/modules/application/purchase/po/po.service.ts:1590` ("Alasan pembatalan wajib
   diisi") and `purchase/tracking/tracking.service.ts:446,489,578,681` ("Alasan wajib diisi untuk …").
 - Exists: contract messages `packages/shared/src/purchase/po/settings.schema.ts:16`, `po/term-document/term-document.schema.ts:17`,
@@ -41,7 +41,8 @@ term "Catatan" across the whole Purchase module. Only text changes; behavior, da
 - Collision: screens that already show another "Catatan" field: PO editor (PO notes), deletion audit
   (`po-deletion-audit-page.tsx`: "Alasan penghapusan" and "Catatan penghapusan"), request correction
   (`request-correction-rows.tsx`: "Catatan item", "Catatan"), tracking production (`tracking-production-dialog.tsx`:
-  "Catatan kendala supplier"), PO print (`po-print.ts`: "Catatan / Alasan:").
+  "Catatan kendala supplier"), PO print (`po-print.ts:55` prints the PO notes as "Catatan"), approval history
+  (`po-approval-history.tsx:52`: "Catatan / Alasan:").
 - Cross-module display: "Alasan QC" in the Purchase receipt screen shows a reason that the QC module records.
 - Not found: "Alasan" in Prisma schema, migrations, or stored enum values for Purchase.
 - Practice: one term has one meaning, and the feature `labels.ts` holds UI terms
@@ -90,7 +91,7 @@ Out of scope:
 | AC4 | BR4 | Given a tracking correction without a reason, when the service runs, then the message starts with "Catatan wajib diisi untuk". | API test |
 | AC5 | BR1, BR2 | Given a PO line whose quantity differs from the WO open quantity, when the editor shows the explanation field, then it is labelled "Catatan qty beda WO", and the PO header field keeps "Catatan". | FE UI test + QA BB |
 | AC6 | BR1, BR2 | Given a deleted draft with a deletion text, when the deleted drafts page and its detail open, then the card title reads "Riwayat penghapusan", the column reads "Catatan penghapusan", and the detail reads "Catatan: <text>". | FE UI test |
-| AC7 | BR1 | Given a PO line with a manual quantity text and a price change text, when the PO prints, then the lines read "Catatan qty:" and "Catatan harga:", and the footer label has no "Alasan". | FE logic test |
+| AC7 | BR1, BR2 | Given a PO line with a manual quantity text "Stok kosong", when the PO prints, then the line shows "Catatan qty: Stok kosong" and the PO notes keep the label "Catatan". | FE logic test |
 | AC8 | BR6 | Given a receipt with a QC reject reason, when the Purchase receipt screen opens, then the column reads "Catatan QC". | FE UI test + QA BB |
 | AC9 | BR5 (negative) | Given the cancel dialog submits "Rusak", when the request is sent, then the body still carries `reason: "Rusak"`. | FE service test (existing) |
 | AC10 | BR7 (negative) | Given the QC incoming screen, when a reason error shows, then it still reads "Alasan …". | grep: no change outside Purchase |

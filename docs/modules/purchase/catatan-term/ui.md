@@ -5,7 +5,7 @@ Requirements: [README](README.md) BR1–BR7, AC1–AC11. Text only: no screen, f
 permission changes, so this delta has no Screen flow, wireframe, or permission matrix (`module-documentation` →
 only the files the change needs).
 
-Rule for every row: replace "Alasan" with "Catatan" and keep the rest of the text (BR1). Title Case labels move to
+Rule for every row: replace "Alasan" with "Catatan" and keep the rest of the text (BR1). A submit checklist row and the field it points to keep the same name on purpose (`po-incomplete.ts:33-34` names the field of `po-line-editor.tsx:354,364`); BR2 covers two different texts that would share one label. Title Case labels move to
 sentence case (`docs/DESIGN.md` → DS-W). On a screen with another "Catatan", the label keeps its context (BR2).
 
 ## Screens and texts
@@ -21,8 +21,8 @@ sentence case (`docs/DESIGN.md` → DS-W). On a screen with another "Catatan", t
 | Baris PO in the editor (`po/components/form/po-line-editor.tsx`; the PO header keeps "Catatan") | labels "Alasan Kuantitas Manual", "Alasan qty beda WO", "Alasan Override Harga", "Alasan Override"; placeholders "Alasan kebutuhan kuantitas manual...", "Alasan qty PO berbeda dari sisa kuantitas Work Order...", "Alasan perubahan harga...", "Alasan perbedaan harga atau mata uang..." | "Catatan kuantitas manual", "Catatan qty beda WO", "Catatan override harga", "Catatan override"; "Catatan kebutuhan kuantitas manual...", "Catatan qty PO berbeda dari sisa kuantitas Work Order...", "Catatan perubahan harga...", "Catatan perbedaan harga atau mata uang..." | AC5 |
 | Submit checklist and messages (`po/po-incomplete.ts`) | "Alasan qty beda WO", "Alasan override harga", "… wajib diisi" | "Catatan qty beda WO", "Catatan override harga", "… wajib diisi" | BR1 |
 | Draft diff (`po/components/form/po-draft-diff.ts`) | "Alasan qty", "Alasan harga", "Alasan qty: …", "Alasan harga: …" | "Catatan qty", "Catatan harga", "Catatan qty: …", "Catatan harga: …" | BR1 |
-| PO lines table (`po/components/po-lines-table.tsx`) | "Alasan: …" | "Catatan: …" | BR1 |
-| Print PO (`po/components/po-print.ts`) | "Alasan: …" | "Catatan: …" | AC7 |
+| PO lines table (`po/components/po-lines-table.tsx`; shows `manual_reason`) | "Alasan: …" | "Catatan qty: …" | BR1 |
+| Print PO (`po/components/po-print.ts`; prints `manual_reason` per line, and already prints the PO notes as "Catatan" at `po-print.ts:55`) | "Alasan: …" | "Catatan qty: …" | AC7 |
 | Approval history (`po/components/po-approval-history.tsx`) | "Catatan / Alasan:" | "Catatan:" | BR1 |
 | Approval policy settings (`po/settings/components/approval-policy-page.tsx`) | label "Alasan perubahan" | "Catatan perubahan" | BR1 |
 | Draf terhapus (`po/components/po-deletion-audit-page.tsx`) | card title "Catatan penghapusan"; column "Alasan penghapusan"; detail "Alasan: …" | card title "Riwayat penghapusan"; column "Catatan penghapusan"; detail "Catatan: …" | AC6 |
@@ -40,11 +40,12 @@ sentence case (`docs/DESIGN.md` → DS-W). On a screen with another "Catatan", t
 | Source | Current text | New text | AC |
 |---|---|---|---|
 | `apps/api/.../purchase/po/po.service.ts:1590` | "Alasan pembatalan wajib diisi" | "Catatan pembatalan wajib diisi" | AC2 |
-| `apps/api/.../purchase/tracking/tracking.service.ts:446,489,578,681` | "Alasan wajib diisi untuk …" | "Catatan wajib diisi untuk …" (rest unchanged) | AC4 |
+| `apps/api/.../purchase/tracking/tracking.service.ts:446,489,681` | "Alasan wajib diisi untuk koreksi pelacakan PO yang sudah selesai" | "Catatan wajib diisi untuk koreksi pelacakan PO yang sudah selesai" | AC4 |
+| `apps/api/.../purchase/tracking/tracking.service.ts:578` | "Alasan wajib diisi untuk kuantitas dikirim di atas kuantitas PO" | "Catatan wajib diisi untuk kuantitas dikirim di atas kuantitas PO" | AC4 |
 | `packages/shared/src/purchase/po/amend/amend.schema.ts:46` | "Alasan amend wajib diisi" | "Catatan amend wajib diisi" | AC3 |
 | `packages/shared/src/purchase/po/settings.schema.ts:16` | "Alasan perubahan wajib diisi" | "Catatan perubahan wajib diisi" | BR4 |
 | `packages/shared/src/purchase/po/term-document/term-document.schema.ts:17` | "Alasan hapus wajib diisi" | "Catatan hapus wajib diisi" | BR4 |
-| `packages/shared/src/purchase/po/reject-followup/reject-followup.schema.ts:22` | "Alasan wajib diisi" | "Catatan wajib diisi" | BR4 |
+| `packages/shared/src/purchase/po/reject-followup/reject-followup.schema.ts:22` | "Alasan wajib diisi" (twice: type error and `min(1)`); "Alasan maksimal 500 karakter" | "Catatan wajib diisi"; "Catatan maksimal 500 karakter" | BR4 |
 
 Unchanged on purpose: `packages/shared/src/purchase/po/compat-*/*.frozen.ts` (frozen copies), every field key, and
 every screen outside Purchase (BR5, BR7).
