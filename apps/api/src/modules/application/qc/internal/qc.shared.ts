@@ -17,6 +17,9 @@ export type QCActor = Pick<RequestUser, "id" | "email" | "perms" | "is_system">;
 // ─── Errors (contract §12) ───────────────────────────────────────────────────
 export const qcNotFound = (message = "Dokumen QC tidak ditemukan") => new NotFoundError(message, "QC_DOCUMENT_NOT_FOUND");
 export const staleVersion = () => new ConflictError("Versi dokumen sudah berubah, muat ulang data", "STALE_VERSION");
+// A count names a lot with an active count. The user corrects the last count first (BR7).
+export const lotAlreadyCounted = (lotCode: string) =>
+    new ConflictError(`Lot ${lotCode} sudah dihitung. Koreksi hitung terakhir untuk menghitung ulang.`, "QC_LOT_ALREADY_COUNTED");
 export const idempotencyConflict = () => new ConflictError("Idempotency key sudah dipakai untuk payload lain", "IDEMPOTENCY_CONFLICT");
 export const postingConflict = () => new ConflictError("Posting QC bentrok, coba lagi", "STOCK_POSTING_CONFLICT");
 export const stateInvalid = (message: string) => new BadRequestError(message, "QC_STATE_INVALID");
