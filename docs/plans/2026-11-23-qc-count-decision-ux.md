@@ -119,9 +119,9 @@ Notes (only decisions a skill template cannot show):
 - Team mode: solo
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-11-23-qc-count-decision-ux.md` (black box AC1–AC23, white box BR1–BR11)
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
+- Contract SHA: `5fe11f502400bd2930985739801b2c67af648493` (T4)
+- Fork SHA (track worktrees start here): `5fe11f502` — worktrees `~/orca/workspaces/ERP-FLAMBOYAN/qccdux-be` (`feature/qc-count-decision-ux-be`), `~/orca/workspaces/ERP-FLAMBOYAN/qccdux-fe` (`feature/qc-count-decision-ux-fe`), created with `orca worktree create --base-branch 5fe11f502`
+- Base commit: `70e3053f2` (contract launch)
 - Environment per track (O3, 2026-11-23):
 
   | Owner | Development database | Test database | `REDIS_DB` dev / test | Command scope |
@@ -145,3 +145,4 @@ Notes (only decisions a skill template cannot show):
 | start bundle | – | user | cc0046588 | AskUserQuestion | 0 | docs + plan approved; mode 1; transport orca; Sonnet cap $10 per launch |
 | probe worker | – | claude-2.1.323:sonnet (orca 1.4.269) | 5aa776b0c (new-child) | worker probe spec, `--worktree new-child` | 0 | pass: commits `eeee420ca`, `02d98feb5`; bun 1.3.14, git status, pg_isready, redis PONG all exit 0; `worker_done`; no file left; released, worktree and branch removed |
 | probe worker | – | codex-0.169.0:gpt-6-luna high (orca 1.4.269) | 5aa776b0c (new-child) | same | 0 | pass: commits `06b02d7f9`, `535921f73`; every command exit 0; `worker_done`; no file left; released, worktree and branch removed |
+| contract T4 | T4 | claude:sonnet (orca, ctx_c68a37931d5c) | 70e3053f2 → 5fe11f502 | `bun test src/qc`; shared gate; `check:parity`; turbo typecheck api+web | 0 | RED 2 fail then 59 pass (orchestrator rerun: 59 pass, 0 fail); gate 1849 pass; diff limited to the 4 owned files; worker released |
