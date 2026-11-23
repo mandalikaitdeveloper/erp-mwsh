@@ -55,6 +55,7 @@ Hand-off order: SA → ARC → BE / FE → ARC (records) → QA. Solo mode: one 
 
 Notes:
 - N1 (AC11 grep): `rg -n "Alasan" apps/web/src/features/purchase "apps/web/src/app/(application)/purchase" apps/api/src/modules/application/purchase packages/shared/src/purchase -g '!**/compat-*/**'` prints nothing.
+- D1 (deviation, coordinator 2026-11-23, after T7): Zod 4 `.required()` on the cancel route wraps `reason` in a nonoptional check without a message, so a missing `reason` answered "Invalid input: expected nonoptional, received undefined" (AC12 partly met). Fix in `po.route.ts`: take `reason` from the unwrapped shared schema so its `z.string({ error })` message applies; the contract does not change. The be track may write `po.route.ts` for this (task T7b).
 - N2: a test that uses "Alasan …" only as an input value (for example `reason: "Alasan lain"`) stays; only assertions on Purchase UI or message text change.
 
 ## Ownership
@@ -62,7 +63,7 @@ Notes:
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
 | contract | claude:sonnet-5.5 | `bugfix/po-list-infinite-autoload` | `packages/shared/src/purchase/po/{amend,term-document,reject-followup}/`, `packages/shared/src/purchase/po/settings.schema.ts`, `settings.schema.test.ts`, `packages/shared/src/purchase/po/po.schema.ts`, `packages/shared/src/purchase/po/po.schema.test.ts` | `apps/`, `packages/shared/src/purchase/po/compat-*/` |
-| be | claude:sonnet-5.5 | same branch (solo, inline, in turn) | `apps/api/src/modules/application/purchase/po/po.service.ts`, `apps/api/src/modules/application/purchase/tracking/tracking.service.ts`, `apps/api/src/test/purchase/` | `apps/web/`, `packages/` |
+| be | claude:sonnet-5.5 | same branch (solo, inline, in turn) | `apps/api/src/modules/application/purchase/po/po.service.ts`, `apps/api/src/modules/application/purchase/tracking/tracking.service.ts`, `apps/api/src/modules/application/purchase/po/po.route.ts` (cancel schema only, deviation D1), `apps/api/src/test/purchase/` | `apps/web/`, `packages/` |
 | fe | codex:gpt-6-luna high | same branch (solo, inline, in turn) | `apps/web/src/features/purchase/`, `apps/web/src/test/purchase/` | `apps/api/`, `packages/`, `apps/web/src/components/` |
 | docs | plan owner (coordinator, claude:opus-5.5) | same branch, after the tracks | `docs/modules/purchase/`, `docs/prd/README.md`, this plan's ledger | `apps/`, `packages/` |
 | qa | coordinator (claude:opus-5.5), user signs black box | same branch, after the records commit | `docs/qa/2026-11-23-po-list-infinite-autoload.md`, `docs/reviews/` | `apps/`, `packages/`, `docs/modules/` |
