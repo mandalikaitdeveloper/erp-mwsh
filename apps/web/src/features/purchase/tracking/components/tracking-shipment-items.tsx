@@ -4,6 +4,7 @@ import { FormControl, FormField, FormItem, FormMessage } from "@/components/ui/f
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatQuantity } from "@/lib/utils";
+import { UNAVAILABLE } from "../tracking-format";
 import { shipmentItemShippableQty, type ShipmentFormValues } from "../tracking-form.schema";
 import type { ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 
@@ -17,11 +18,13 @@ export type TrackingShipmentItemsProps = {
     savedShipment: ResponsePurchaseTrackingShipmentDTO | null;
     /** The slugs held by the form rows, in form order. The input of a row is bound by slug, not by table position. */
     rowSlugs: readonly string[];
+    /** Live totals and the saved allocation can disagree until a stale draft is reloaded. */
+    isStale: boolean;
     disabled: boolean;
 };
 
 /** One row per PO item. An empty quantity leaves the item out of the shipment. */
-export function TrackingShipmentItems({ control, items, liveItems, savedShipment, rowSlugs, disabled }: TrackingShipmentItemsProps) {
+export function TrackingShipmentItems({ control, items, liveItems, savedShipment, rowSlugs, isStale, disabled }: TrackingShipmentItemsProps) {
     return (
         <Table>
             <TableHeader>
@@ -60,7 +63,7 @@ export function TrackingShipmentItems({ control, items, liveItems, savedShipment
                                 />
                             </TableCell>
                             <TableCell className="text-sm">{item.unit ?? "—"}</TableCell>
-                            <TableCell className="text-right tabular-nums">{`${formatQuantity(shipmentItemShippableQty(live, savedShipment))}${item.unit ? ` ${item.unit}` : ""}`}</TableCell>
+                            <TableCell className="text-right tabular-nums">{isStale ? UNAVAILABLE : `${formatQuantity(shipmentItemShippableQty(live, savedShipment))}${item.unit ? ` ${item.unit}` : ""}`}</TableCell>
                         </TableRow>
                     );
                 })}

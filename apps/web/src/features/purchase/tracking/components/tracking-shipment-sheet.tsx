@@ -229,6 +229,7 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload, refreshF
                                 liveItems={detail.items}
                                 savedShipment={base.shipment}
                                 rowSlugs={watched.items.map((entry) => entry.po_item_slug)}
+                                isStale={isStale}
                                 disabled={locked || itemsLocked}
                             />
                             {itemsLocked && <p role="note" className="text-xs text-muted-foreground">Pengiriman sudah tiba. Item dan kuantitas terkunci; koreksi lewat QC.</p>}

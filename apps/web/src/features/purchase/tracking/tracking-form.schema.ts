@@ -260,7 +260,9 @@ export function shipmentItemShippableQty(
     item: ResponsePurchaseTrackingItemDTO,
     saved: ResponsePurchaseTrackingShipmentDTO | null,
 ): number {
-    const savedQuantity = saved?.items.find((entry) => entry.po_item_slug === item.slug)?.quantity ?? 0;
+    const savedQuantity = saved !== null && saved.arrived_on === null
+        ? saved.items.find((entry) => entry.po_item_slug === item.slug)?.quantity ?? 0
+        : 0;
     return item.shippable_qty + savedQuantity;
 }
 

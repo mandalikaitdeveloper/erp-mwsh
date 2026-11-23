@@ -7,6 +7,7 @@ import {
     ResponsePurchaseTrackingShipmentSchema,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { ApiClientError } from "@/lib/api";
+import { UNAVAILABLE } from "@/features/purchase/tracking/tracking-format";
 import { detail, shipment, trackingItem } from "./fixtures";
 import { quietWindow } from "./quiet-window";
 import { READER_PERMISSIONS, WRITER_PERMISSIONS, render as renderWithStore, signInWith } from "./render-with-store";
@@ -102,7 +103,7 @@ describe("new shipment", () => {
         expect(screen.getByText("Bahan A")).toBeTruthy();
         expect(screen.getByText("Sisa dapat dikirim")).toBeTruthy();
         expect(screen.getByText("60 KG")).toBeTruthy();
-        expect(screen.queryByRole("textbox", { name: "Alasan" })).toBeNull();
+        expect(screen.queryByRole("textbox", { name: /Alasan/ })).toBeNull();
     });
 
     test("saves method, reference and quantity and leaves an unknown ETA out (AC2, AC22, AC33, AC42)", async () => {
@@ -394,6 +395,13 @@ describe("existing shipment", () => {
         expect(screen.getByText("40 KG")).toBeTruthy();
     });
 
+    test("does not add an arrived shipment's quantity back to Sisa dapat dikirim", () => {
+        setDetail({ items: [trackingItem({ shippable_qty: 0 })] });
+        setShipment({ arrived_on: "2026-11-18T00:00:00.000Z" });
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
+        expect(screen.getByText("0 KG")).toBeTruthy();
+    });
+
     test("refuses a save without a change", async () => {
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         save();
@@ -530,7 +538,8 @@ describe("stale save and explicit reload", () => {
         setDetail({ items: [trackingItem({ shipped_qty: 95, net_ordered_qty: 100 })] });
         view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.getByText(STALE_TEXT)).toBeTruthy();
-        expect(screen.queryByRole("textbox", { name: "Alasan" })).toBeNull();
+        expect(screen.getByText(UNAVAILABLE)).toBeTruthy();
+        expect(screen.queryByRole("textbox", { name: /Alasan/ })).toBeNull();
         expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
         expect(input("Kuantitas Bahan A").value).toBe("90");
         fireEvent.submit(form() as HTMLFormElement);
