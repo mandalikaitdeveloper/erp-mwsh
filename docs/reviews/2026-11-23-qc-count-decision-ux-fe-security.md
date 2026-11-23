@@ -18,7 +18,10 @@ Entry points reviewed:
 2. **Low, fixed — `attachment-preview-dialog.tsx:63-69` (FS06).** Preview Unduh did not report a 403 through the shared error state. The user could not see why the download failed.
    Fix: Set `errorAtom` from the mutation error. Add coverage for a 403 on preview and download.
 
-3. `bun audit` reports 16 advisories: 8 high, 7 moderate, and 1 low. The orchestrator confirmed the base worktree reports the same count and the same 8 packages. Neither new Radix package is listed. This is pre-existing on the base, was not introduced by this change, and is out of scope.
+3. **Low, fixed — `use.incoming.ts:76-92` (FS10).** Count and decision mutation fingerprints did not include the dialog session. Reopening after an unsuccessful request with the same payload reused its previous key.
+   Fix: Generate a UUID for each open session. Include it only in the local fingerprint, never in the service body. Retries within a session keep the key; changed payloads, new sessions, and successful actions get new keys.
+
+4. `bun audit` reports 16 advisories: 8 high, 7 moderate, and 1 low. The orchestrator confirmed the base worktree reports the same count and the same 8 packages. Neither new Radix package is listed. This is pre-existing on the base, was not introduced by this change, and is out of scope.
 
 ### Checklist results
 
@@ -29,19 +32,21 @@ Entry points reviewed:
 5. **Untrusted rendering (FS03):** Attachment title, original name, document label, and iframe title render as React text and attributes. No HTML injection, eval, or string timer was added. Image and PDF URLs come from the parsed download response and must use HTTPS, or HTTP on an HTTP page. The PDF URL is an S3 presigned URL. The browser's same-origin policy isolates the cross-origin frame from the app DOM.
 6. **Redirects (FS04):** No app redirect, search-parameter redirect, or `window.location.assign` was added. Preview uses `window.open` only for the signed URL, with `noopener,noreferrer`. The hidden anchor navigates to an attachment-disposition signed URL in the same tab. The signed URL is not added to app route state or query history.
 7. **Errors (FS06):** Lihat failures show the generic retry state. Row Unduh failures and preview Unduh failures use `errorAtom` and `ErrorToastProvider`. Error handlers expose API messages only; they do not render stacks or log response bodies.
-8. **Client trust and integrity (FF05, FS09, FS10, FS11):** Count requests send selected lot slugs, versions, choices mapped to `matches_sj` or `actual_qty`, and user reasons. They do not send a reference total. Decision requests send only checked lots and editable quantities, reasons, and notes. The plan requires the server to recompute references and validate reasons; verify those route checks after merge. `useQCMutation` retains a key for an identical retry, changes it when the payload changes, and clears it on success. `syncRows` removes lots after 409 reloads, so retries omit counted lots. No personal data or signed URL enters app navigation, query keys, logs, or persistent storage. The preview URL exists only in component memory while open. Requests occur per user action, not once per row.
+8. **Client trust and integrity (FF05, FS09, FS10, FS11):** Count requests send selected lot slugs, versions, choices mapped to `matches_sj` or `actual_qty`, and user reasons. They do not send a reference total. Decision requests send only checked lots and editable quantities, reasons, and notes. The plan requires the server to recompute references and validate reasons; verify those route checks after merge. Count and decision keys are UUIDs scoped to one dialog open. Retries within that session retain the key; changed payloads, new sessions, and successful actions get new keys. The session id stays out of the request body. `syncRows` removes lots after 409 reloads, so retries omit counted lots. No personal data or signed URL enters app navigation, query keys, logs, or persistent storage. The preview URL exists only in component memory while open. Requests occur per user action, not once per row.
 9. **Uploads and downloads:** Upload remains a multipart service request; the backend owns file limits and type checks. Client filenames are rendered as text and never used as storage paths. Download URLs are schema-parsed and protocol-checked before use. PDFs use an iframe, images use an `img`, new-tab opening uses `noopener,noreferrer`, and download uses a hidden same-tab anchor. No browser CSV export was added.
 10. **Dependencies:** The two pinned Radix controls do not duplicate an existing UI package. `bun audit` matches the base worktree and found no advisory for either new package.
 
-Remediation: Finding 1 is accepted as pre-existing and out of scope because the current Issue and Handover DTOs lack PO category data. Finding 2 is fixed in commit `465e8b7f0`; Incoming readers with category read but without create permission now see direct Unduh.
+Remediation: Finding 1 is accepted as pre-existing and out of scope because the current Issue and Handover DTOs lack PO category data. Finding 2 is fixed in commit `465e8b7f0`; Incoming readers with category read but without create permission now see direct Unduh. Finding 3 is fixed in commit `e215facbb`; both dialogs now scope mutation fingerprints to their open session.
 
 Re-review:
 
 - RED: `bun run --cwd apps/web test:ui src/test/qc/attachment/attachment-preview-dialog.test.tsx` failed because a 403 left `errorAtom.message` empty. GREEN: the same command passed, 4 tests.
 - RED: `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-detail.test.tsx` failed because a category reader without create permission had no Unduh action. GREEN: the same command passed, 8 tests.
-- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` — exit 0; 3,631 logic tests passed; typecheck and arch checks passed; conventions had 0 errors and 2 existing warnings.
+- RED: `bun run --cwd apps/web test:logic src/test/qc/incoming/use.incoming.test.tsx` failed because a reopened count dialog reused its previous idempotency key. GREEN: the same command passed, 14 tests.
+- `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-count-dialog.test.tsx src/test/qc/incoming/incoming-decision-dialog.test.tsx src/test/qc/qc-dialog-session.test.tsx` — exit 0; 3 files and 8 tests passed.
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` — exit 0; 3,633 logic tests passed; typecheck and arch checks passed; conventions had 0 errors and 2 existing warnings.
 - `bun run --cwd apps/web test:ui src/test/qc src/test/components/ui/toggle-group.test.tsx` — exit 0; 14 files and 84 tests passed.
-- `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` — exit 0; no hits.
+- `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` — exit 0; no hits (1,083 added lines checked).
 - `bun run check:parity` — exit 0; 0 errors and 0 warnings.
 
 Status: PASS
