@@ -337,3 +337,4 @@ The user asked at the end stop to merge `origin/main`, resolve the conflicts, an
 | FU2 merge | FU2 | orchestrator | c616e0200 | `git merge --no-ff --no-edit`; frozen install; bun audit | 1 (audit) | 11 vulnerabilities (6 high, 5 moderate) on the feature branch |
 | FU2 review launch | FU2 | codex gpt-6-luna high read-only | c616e0200 | fu2.diff | 0 | running |
 | FU4 decision + launch | FU4 | user; be claude:sonnet (ctx_4985d9fb0a07) | c616e0200 | AskUserQuestion; send --body-file fu4-flaky.md | 0 | user: fix the flaky main tests on this branch; cause from main c6330ca13 (statement timeout on the bounded member read) |
+| FU2 review | FU2 | codex gpt-6-luna high read-only | c616e0200 | delta review | 0 | APPROVED, no findings; [record](../reviews/2026-11-23-qc-count-decision-ux-fu2-deps-code-r1.md) |
