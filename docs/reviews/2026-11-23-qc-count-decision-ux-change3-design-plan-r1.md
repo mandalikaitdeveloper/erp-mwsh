@@ -12,7 +12,7 @@
 
 ## Round 2
 
-- Reviewed commit: `2dfd6a0`-range delta · Verdict: REVISE (1 medium): the be ownership row allowed `packages/shared/src/purchase/tracking/` but forbade `packages/`. Accepted: the forbid cell names the exception (`eb1d6d4ba`).
+- Reviewed delta: `58ed24387..4c2d04f1e` · Verdict: REVISE (1 medium): the be ownership row allowed `packages/shared/src/purchase/tracking/` but forbade `packages/`. Accepted: the forbid cell names the exception (`eb1d6d4ba`).
 
 ## Round 3
 
