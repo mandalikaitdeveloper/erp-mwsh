@@ -69,11 +69,14 @@ its hand-off.
 | build | T1 | codex:gpt-6-luna | `f3ac18641` → `4f6018f6d` | `bun run --cwd apps/web test:logic src/test/purchase/tracking/tracking-form.test.ts` | 0 | RED: 3 Metode cases failed; GREEN: 47 tests passed; no lesson |
 | build | T2 | codex:gpt-6-luna | `4f6018f6d` → `9c33b694a` | `bun run --cwd apps/web test:ui src/test/purchase/tracking` + `bun run --cwd apps/web test:logic src/test/purchase/tracking` | 0 | UI: 216 passed; logic: 296 passed; visual check left to user; no lesson |
 | build | T3 | codex:gpt-6-luna | `9c33b694a` → `b708db010` | `bun run --cwd apps/web test:ui src/test/purchase/tracking` + `bun run --cwd apps/web test:logic src/test/purchase/tracking`; frontend gate; web build | 0 | UI: 216 passed; logic: 296 passed; gate: 413 files and 3,619 tests passed; build: 0; visual check left to user; no lesson |
+| review | CODE r1 | claude:opus | `b708db010` | diff review + browser :3011 | – | 2 medium (M1 transport error hidden, M2 legacy `SEA` rewrite), 4 low, 2 visual low; all fixed |
+| fix | r1 | codex:gpt-6-luna | `dc12c8860` → `3a35e0dc7` | web gate, `test:ui`, build | 0 | 5 tests added; re-review and browser check passed |
+| verify | all | claude:opus | `HEAD` | `frontend-verify` full gate | 0 | see Record |
 
 ## Record
 
-Fast: frontend gate passed with 413 test files and 3,619 tests. The web build passed. The user will complete the visual check.
+Frontend verification on `HEAD` (claude:opus, 2026-11-23): `bun run --cwd apps/web check` 0 errors, 2 warn in untouched files, arch 10 passed, tsc 0; `test:logic` 413 files, 3,625 passed; `test:ui` 271 files, 2,596 passed; `build` passed; route tree tracked and clean; `verify-greps --include-ui` no hit (728 added lines); `check:security` PASS (33 changed files, evidence `docs/reviews/2026-11-23-purchase-tracking-sheet-forms-fe-security.md`); `bun audit` skipped, no dependency change. Browser: shipment sheet, arrival sheet, tracking detail, and PO detail checked on a dev server of this worktree (:3011).
 
 QA report: n/a — Fast tier, presentation change on existing screens; visual evidence in the ledger
 
-Lessons: PENDING
+Lessons: L252 (dev port of another worktree), L253 (OS dark mode leak); `lessons.ts check` ok
