@@ -10,7 +10,7 @@ import {
   validateQCIncomingRequest,
   type ResponseQCIncomingDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
-import { useIncomingCount } from "../use.incoming";
+import { useIncomingCount, useIncomingMutationSession } from "../use.incoming";
 import { buildCountItems, canMatchSJ, type CountRow, validateCountRows } from "../incoming-forms";
 import { applyQCIssues, showQCApiError, syncRows } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
@@ -72,7 +72,8 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
   onOpenChange: (open: boolean) => void;
   incoming: ResponseQCIncomingDTO;
 }) {
-  const count = useIncomingCount(incoming.slug);
+  const sessionId = useIncomingMutationSession(open);
+  const count = useIncomingCount(incoming.slug, sessionId);
   const lots = lotRows(incoming);
   const form = useForm<Values>({ defaultValues: { rows: initialRows(lots) } });
   const startRequest = useQCDialogSession(open);

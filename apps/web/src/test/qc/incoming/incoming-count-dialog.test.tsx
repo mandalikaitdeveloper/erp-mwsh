@@ -14,7 +14,10 @@ class ResizeObserverMock {
 vi.stubGlobal("ResizeObserver", ResizeObserverMock);
 
 const { countMock } = vi.hoisted(() => ({ countMock: vi.fn() }));
-vi.mock("@/features/qc/incoming/use.incoming", () => ({ useIncomingCount: () => ({ mutateAsync: countMock, isPending: false }) }));
+vi.mock("@/features/qc/incoming/use.incoming", () => ({
+  useIncomingCount: () => ({ mutateAsync: countMock, isPending: false }),
+  useIncomingMutationSession: () => "dialog-session",
+}));
 
 import { IncomingCountDialog } from "@/features/qc/incoming/components/incoming-count-dialog";
 

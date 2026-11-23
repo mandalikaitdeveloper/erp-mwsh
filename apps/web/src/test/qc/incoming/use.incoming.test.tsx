@@ -24,6 +24,7 @@ import {
     useIncomingDetail,
     useIncomingEdit,
     useIncomingList,
+    useIncomingMutationSession,
     useIncomingReceive,
 } from "@/features/qc/incoming/use.incoming";
 import { invalidatedKeys, keySet, PURCHASE_KEYS, RM_STOCK_KEYS, setupQueryClient } from "../qc.render";
@@ -98,7 +99,7 @@ describe("incoming mutation hooks", () => {
         },
         {
             name: "useIncomingCount",
-            hook: () => useIncomingCount("inc-1"),
+            hook: () => useIncomingCount("inc-1", "dialog-open-1"),
             vars: {
                 expected_version: 3,
                 expected_po_version: 5,
@@ -110,7 +111,7 @@ describe("incoming mutation hooks", () => {
         },
         {
             name: "useIncomingDecide",
-            hook: () => useIncomingDecide("inc-1"),
+            hook: () => useIncomingDecide("inc-1", "dialog-open-1"),
             vars: {
                 expected_version: 3,
                 decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, good_qty: 100, reject_qty: 0 }],
@@ -154,6 +155,50 @@ describe("incoming mutation hooks", () => {
 });
 
 describe("incoming idempotency and conflicts", () => {
+    it("creates a new UUID whenever a count or decision dialog opens", async () => {
+        const { wrapper } = setupQueryClient();
+        const { result, rerender } = renderHook(({ open }) => useIncomingMutationSession(open), {
+            initialProps: { open: false },
+            wrapper,
+        });
+
+        expect(result.current).toBe("");
+        rerender({ open: true });
+        await waitFor(() => expect(result.current).toMatch(UUID));
+        const firstSession = result.current;
+        rerender({ open: false });
+        await waitFor(() => expect(result.current).toBe(""));
+        rerender({ open: true });
+        await waitFor(() => expect(result.current).toMatch(UUID));
+
+        expect(result.current).not.toBe(firstSession);
+    });
+
+    it("starts a new key for each count dialog session without sending the session id", async () => {
+        const { wrapper } = setupQueryClient();
+        let session = "dialog-open-1";
+        const { result, rerender } = renderHook(() => useIncomingCount("inc-1", session), { wrapper });
+        vi.mocked(incomingService.count).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+        const countBody = {
+            expected_version: 3,
+            expected_po_version: 5,
+            count_items: [{ lot_slug: "lot-1", expected_lot_version: 2, matches_sj: true }],
+        };
+
+        await act(async () => {
+            await result.current.mutateAsync(countBody).catch(() => undefined);
+        });
+        session = "dialog-open-2";
+        rerender();
+        await act(async () => {
+            await result.current.mutateAsync(countBody);
+        });
+
+        const bodies = vi.mocked(incomingService.count).mock.calls.map(([, body]) => body);
+        expect(bodies[1]?.idempotency_key).not.toBe(bodies[0]?.idempotency_key);
+        expect(bodies.every((body) => !("dialog_session_id" in body))).toBe(true);
+    });
+
     it("retries the same payload with the same key and uses a new key for the next action", async () => {
         const { wrapper } = setupQueryClient();
         const { result } = renderHook(() => useIncomingReceive("inc-1"), { wrapper });

@@ -7,7 +7,10 @@ import { wireIncoming } from "@/test/qc/qc.fixtures";
 import { setupQueryClient } from "@/test/qc/qc.render";
 
 const { decideMock } = vi.hoisted(() => ({ decideMock: vi.fn() }));
-vi.mock("@/features/qc/incoming/use.incoming", () => ({ useIncomingDecide: () => ({ mutateAsync: decideMock, isPending: false }) }));
+vi.mock("@/features/qc/incoming/use.incoming", () => ({
+  useIncomingDecide: () => ({ mutateAsync: decideMock, isPending: false }),
+  useIncomingMutationSession: () => "dialog-session",
+}));
 
 class ResizeObserverMock {
   observe() {}
