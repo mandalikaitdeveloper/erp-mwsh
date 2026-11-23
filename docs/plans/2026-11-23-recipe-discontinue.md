@@ -1,0 +1,121 @@
+# Plan: Discontinue FG in Recipes
+
+Date: 2026-11-23 · Branch: `bugfix/recipe-show-discontinue` (flow §2.0; Bug escalated) · Tier: Full (touches `apps/api` and `apps/web`, L143)
+Modules: [forecast/recipe-discontinue](../modules/forecast/recipe-discontinue/README.md) ([ui](../modules/forecast/recipe-discontinue/ui.md), [api](../modules/forecast/recipe-discontinue/api.md))
+
+## Change brief
+
+Recipes hides FG of status `DISCONTINUE` (`recipe-read.shared.ts:37`, `recipe.service.ts:152`). Forecast
+Discontinue lists only a `DISCONTINUE` FG with a counted recipe line (Discontinue BR1). So 102 of 165 live
+`DISCONTINUE` FG in the development database show on no screen, and PPIC cannot give them a recipe.
+
+This change shows `DISCONTINUE` FG on Recipes (list, count, export, report, detail). `NEW_LAUNCHING` stays
+hidden. Each row carries `fg_status`; the web shows a "Discontinue" badge and a single-select "Status FG"
+filter per tab. The contract change is additive (README SOP H06). No Prisma change: the inspected model is
+`FinishGood.status` (`FGStatus` enum, `apps/api/prisma/schema.prisma:459`).
+
+Non-goals: BOM projection for `DISCONTINUE` (BR4), RM planning, Materials, Forecast FG, and the Forecast
+Discontinue module (BR7 needs no code). Rules: README BR1–BR7, AC1–AC13, AB1–AB3.
+
+## Per position
+
+Hand-off order: SA → ARC → BE → FE → ARC (records) → QA. Solo mode: one developer holds every position.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | T1–T3 | Ready stop passed (2026-11-23); SA self-review copied as the ledger row `self-review SA` | ARC (Mikael Aditya N) |
+| ARC | Mikael Aditya N | T4–T6, T15–T16 | Start bundle approved, `self-review ARC` row, contract SHA with `packages/shared gate` green. Records: module docs `implemented`, PRD row, Postman | BE, FE; after T16: QA |
+| BE | Mikael Aditya N (executor claude:sonnet) | T7–T10 | `be` tasks in the ledger, affected tests and API typecheck green, security self-review, track merged into the branch | FE (contract consumer), ARC for records |
+| FE | Mikael Aditya N (executor claude:sonnet) | T11–T14 | `fe` tasks in the ledger, affected tests and web typecheck green, security self-review, track merged | ARC for records |
+| QA | Mikael Aditya N | T17–T20 | CODE branch review `APPROVED`, QA report PASS, no open high or medium finding, sign-off | User (end stop) |
+
+The full gate runs once on the final commit in `branch-finish` §2. It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/forecast/recipe-discontinue/README.md`, `ui.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded 2026-11-23 (commit `df2703090`); design `8eb7407c7` | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR has an AC, rejecting rules have a negative AC (AC3, AC4, AC7, AC13), every ui.md element names its source | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note in the ledger: design commit, self-review, next ARC. SA stops | T2 |
+| T4 | contract | ARC | shared contract | `packages/shared/src/forecast/recipe/recipe.schema.ts`, `packages/shared/src/forecast/recipe/recipe.schema.test.ts` | `backend-endpoint`, `backend-testing` | H01, H06, H07, S09 | One contract-lock commit (L111), see N1. `cd packages/shared && bun test src/forecast/recipe` (fails first: `fg_status` accepted for the four values, `NEW_LAUNCHING` and an unknown value rejected on the list, export, and report query; `fg_status` required in the response); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` with errors only in the N2 callers | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist; every endpoint in api.md has a ui.md consumer | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA in Execution Context; next BE and FE | T4, T5 |
+| T7 | be | BE | service | `apps/api/src/modules/application/forecast/recipe/recipe-read.shared.ts`, `recipe.service.ts`, `apps/api/src/test/forecast/recipe/recipe.service.test.ts`, `apps/api/src/test/forecast/recipe/recipe.export.test.ts` | `backend-endpoint`, `backend-database`, `backend-testing` | A04, D03, D09, H06, S09, T01 | `bun run --cwd apps/api test src/test/forecast/recipe/recipe.service.test.ts src/test/forecast/recipe/recipe.export.test.ts` (fails first, see N3: AC1, AC2, AC3, AC4, AC5, AC9, AC11, AC12, AB3; inverted `c2f50e0c3` cases); then `bun run --cwd apps/api test src/test/forecast/recipe/recipe-bom.shared.test.ts src/test/forecast/recipe/materials.service.test.ts` green unchanged (AC10, BR4); `bun run --cwd apps/api typecheck` | T6 |
+| T8 | be | BE | endpoint | `apps/api/src/test/forecast/recipe/recipe.routes.test.ts` | `backend-endpoint`, `backend-auth`, `backend-testing` | S01, S09, H05, T02 | `bun run --cwd apps/api test src/test/forecast/recipe/recipe.routes.test.ts` (fails first: AC6 detail of a `DISCONTINUE` FG 200; AC7 `NEW_LAUNCHING` 404 kept; AC13 and AB1 `fg_status=NEW_LAUNCHING` 400 on `GET /`, `GET /export/csv`, `POST /report/csv`; AC12 `POST /report/csv` with `query.fg_status=DISCONTINUE` returns only `DISCONTINUE` rows; AC8 `PUT /:fg_slug` on a `DISCONTINUE` FG without recipe then `GET /api/app/forecast/discontinue/fg` lists it; AB2 401 and 403 kept) | T7 |
+| T9 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; security evidence file `docs/reviews/2026-11-23-recipe-discontinue-be-security.md`; ledger row `self-review BE` | T8 |
+| T10 | be | BE | hand-off | – | none (hand-off) | – | Track `bugfix/recipe-show-discontinue-be` settled, CODE track review `APPROVED`, merged `--no-ff`; next ARC for records | T9 |
+| T11 | fe | FE | api-client | `apps/web/src/features/forecast/recipe/recipe-search.ts`, `use.recipe.ts`, `recipe.service.ts`, `apps/web/src/test/forecast/recipe/recipe-search.test.ts`, `recipe.service.test.ts`, `recipe-report.test.ts`, `use.recipe.test.tsx`, `use.recipe-export.test.tsx`, `recipe-print.test.ts` | `frontend-api-client`, `frontend-route`, `frontend-testing` | FA01, FA02, FT02, FQ03 | `bun run --cwd apps/web test:logic src/test/forecast/recipe` (fails first, see N4: `recipes_fg_status` and `missing_fg_status` parse and patch per tab, `countRecipeFilters` counts it, `toParams` and `buildRecipeReportRequest` send `fg_status`); `bun run --cwd apps/web typecheck` | T6 |
+| T12 | fe | FE | ui | `apps/web/src/features/forecast/recipe/components/table/columns.tsx`, `components/recipe-filter-dialog.tsx`, `apps/web/src/test/forecast/recipe/components/columns.test.tsx`, `components/index.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-testing` | DS-N01, FU01, FU05 | `bun run --cwd apps/web test:ui src/test/forecast/recipe/components` (fails first: AC11 badge only on the `DISCONTINUE` row; AC12 the "Status FG" field lists Pending, Aktif, Favorit, Discontinue and no New Launching, and apply sends the value), see N5; `visual: /forecast/recipe` both tabs | T11 |
+| T13 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and `bun run --cwd apps/web typecheck` green; evidence file `docs/reviews/2026-11-23-recipe-discontinue-fe-security.md`; ledger row `self-review FE` | T12 |
+| T14 | fe | FE | hand-off | – | none (hand-off) | – | Track `bugfix/recipe-show-discontinue-fe` settled, CODE track review `APPROVED`, merged `--no-ff`; next ARC for records | T13 |
+| T15 | docs | ARC | docs | `docs/modules/forecast/recipe-discontinue/`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | Status `implemented`; PRD row `qa`, `Next: QA`; Postman list and export requests show the optional `fg_status`; `bun run --cwd apps/api postman:validate`; committed before the CODE branch review | T10, T14 |
+| T16 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA | T15 |
+| T17 | qa | QA | black box | `docs/qa/2026-11-23-recipe-discontinue.md` → Black box | `frontend-testing`, `backend-testing` | – | One BB case per AC1–AC13 with negative and permission cases; every row PASS (`docs/qa/README.md`) | T16 |
+| T18 | qa | QA | white box | `docs/qa/2026-11-23-recipe-discontinue.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR7 with `path:line` and its test; evidence files PASS; CODE branch review `APPROVED` | T16 |
+| T19 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: every AC has a BB case, every BR a WB row, every finding a status | T17, T18 |
+| T20 | qa | QA | hand-off | `docs/qa/2026-11-23-recipe-discontinue.md` → Sign-off | none (hand-off) | – | QA sign-off; `branch-finish`; end stop to the user | T19 |
+
+Notes (only decisions a skill template cannot show):
+- N1: one shared value set `RecipeFgStatusSchema` = `FGStatusEnumSchema` without `NEW_LAUNCHING`. It joins
+  `recipeProductFilterFields` as optional `fg_status` (list and export query) and `recipeTableReportQuery`
+  (report body). `ResponseFGRecipeSchema` gets a required `fg_status` of `FGStatusEnumSchema`.
+- N2: the required response field breaks these callers until their track runs (L121): `apps/api` —
+  `recipe-read.shared.ts` (`mapRecipeResponse`, T7). `apps/web` fixtures — `recipe-print.test.ts`,
+  `recipe.service.test.ts`, `use.recipe.test.tsx`, `use.recipe-export.test.tsx` (T11), `columns.test.tsx`,
+  `components/index.test.tsx` (T12). `packages/shared/src/prodev/prodev.fields.ts:28` reads only
+  `items.element` and is not affected.
+- N3: `recipeWhereSql` keeps `fg.deleted_at IS NULL`, replaces the status condition with
+  `fg.status <> 'NEW_LAUNCHING'`, and adds `fg.status = <fg_status>` when the filter is set (tagged
+  template). The detail guard becomes `status: { not: "NEW_LAUNCHING" }`. The existing tests of commit
+  `c2f50e0c3` are inverted, not deleted. `BOM_ELIGIBLE_FG_STATUSES` is not touched; the existing tests in
+  `recipe-bom.shared.test.ts:361` and `materials.service.test.ts:236` must stay green (AC10).
+- N4: the table `queryParams` (`use.recipe.ts:140-147`), the filter values (`use.recipe.ts:133-138`), and
+  `toParams` (`recipe.service.ts:25-35`) copy the filter fields by hand; each gets `fg_status`. The report
+  body spreads the query (`use.recipe-report.ts:8-13`), so `recipe-report.test.ts` proves `fg_status`
+  reaches it. `useActionRecipeExport` (`use.recipe.ts:174`) has no screen caller: leave it unchanged.
+- N5: the badge uses `StatusPill` with the label `FG_STATUS_LABEL.DISCONTINUE` (import from
+  `features/inventory/fg/fg.labels`, FA03) and the destructive tone tokens of the Inventory FG list
+  (`border-destructive/25 bg-destructive/10 text-destructive`). `STATUS_META` is not exported, and the
+  inventory folder is outside the `fe` ownership.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | claude:sonnet (main executor) | `bugfix/recipe-show-discontinue` (this worktree) | `packages/shared/src/forecast/recipe/recipe.schema.ts`, `recipe.schema.test.ts` | `apps/web/`, `apps/api/src/` |
+| be | claude:sonnet | `bugfix/recipe-show-discontinue-be` | `apps/api/src/modules/application/forecast/recipe/`, `apps/api/src/test/forecast/recipe/` | `apps/web/`, `packages/` |
+| fe | claude:sonnet | `bugfix/recipe-show-discontinue-fe` | `apps/web/src/features/forecast/recipe/`, `apps/web/src/test/forecast/recipe/` | `apps/api/`, `packages/`, `apps/web/src/features/inventory/` |
+| docs | plan owner (this session) | `bugfix/recipe-show-discontinue`, after the tracks merge | `docs/modules/forecast/recipe-discontinue/`, `docs/prd/README.md`, Postman collection, this ledger | `apps/*/src/`, `packages/` |
+| qa | QA holder (new session) | `bugfix/recipe-show-discontinue`, after the records commit | `docs/qa/2026-11-23-recipe-discontinue.md`, its review records, this ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca`
+- Orchestrator: claude:opus (this session, claude-opus-5-5)
+- Doc author: claude:opus (this session)
+- Doc reviewer: codex:gpt-6-luna, effort high
+- Main executor (contract; solo: also `be`): claude:sonnet
+- Parallel executors: `be = claude:sonnet (main executor); fe = claude:sonnet`
+- Code reviewer: codex:gpt-6-luna, effort medium
+- Review cap: 5
+- Finish: stop before push
+- GitHub tracking: no
+- Team mode: solo
+- Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
+- QA report: `docs/qa/2026-11-23-recipe-discontinue.md`
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| probe reviewer | – | codex 0.171.0:gpt-6-luna | `8eb7407c7` | `codex exec -s read-only` reviewer probe in a detached scratch worktree | pass | write and `git log --output` refused (`Operation not permitted`), no file left, exit 0 |
+| self-review SA | – | claude-opus-5-5 | `df2703090` → `abbe53aeb` | Definition of Ready + feature-design part A | pass | 7 BR, 13 AC; rejecting rules BR1, BR2, BR6 have negative AC3, AC4, AC7, AC13; every ui.md element names its source in api.md; 1 ASSUMPTION (badge in both tabs, no new export column) |
+| review-DESIGN | r1 | codex 0.171.0:gpt-6-luna (high) | `8eb7407c7` | `codex exec -s read-only` | REVISE (0 high, 3 medium, 3 low) | `docs/reviews/2026-11-23-recipe-discontinue-design-r1.md`; all six accepted, fixed in `abbe53aeb` |
+| review-DESIGN | r2 | codex 0.171.0:gpt-6-luna (high) | `abbe53aeb` | `codex exec -s read-only` (delta) | APPROVED (0 high, 0 medium; 1 low rejected) | `docs/reviews/2026-11-23-recipe-discontinue-design-r2.md` |
+| self-review ARC | – | claude-opus-5-5 | `abbe53aeb` → plan commit | feature-plan checklist | pass | every task has Owner, REQUIRED SKILL, Rules, Verification; AC1–AC13, BR1–BR7, AB1–AB3 map to T4, T7, T8, T11, T12; no shared path between tracks; fe depends on T6 (contract SHA); every api.md endpoint has a ui.md consumer except the two GET exports, recorded as dead code |
