@@ -89,6 +89,21 @@ describe("useRecipe", () => {
         expect(reset.recipes_size).toBeUndefined();
     });
 
+    it("applies and resets the FG status filter per tab and returns to page 1", () => {
+        routeSearch = { recipes_page: 3, recipes_fg_status: "DISCONTINUE", missing_fg_status: "ACTIVE" };
+        const { result } = renderHook(() => useRecipeTableState("recipes"));
+        expect(result.current.filters).toEqual({ category_slug: undefined, size: undefined, fg_status: "DISCONTINUE" });
+        expect(result.current.queryParams).toMatchObject({ fg_status: "DISCONTINUE" });
+        act(() => { result.current.applyFilters({ fg_status: "FAVOURITE" }); });
+        const applyCall = navigateMock.mock.calls[0]?.[0] as { search: (previous: Record<string, unknown>) => Record<string, unknown> };
+        expect(applyCall.search(routeSearch)).toMatchObject({ recipes_fg_status: "FAVOURITE", recipes_page: 1, missing_fg_status: "ACTIVE" });
+        act(() => { result.current.resetFilters(); });
+        const resetCall = navigateMock.mock.calls[1]?.[0] as { search: (previous: Record<string, unknown>) => Record<string, unknown> };
+        const reset = resetCall.search(routeSearch);
+        expect(reset).toMatchObject({ recipes_page: 1, missing_fg_status: "ACTIVE" });
+        expect(reset.recipes_fg_status).toBeUndefined();
+    });
+
     it("resets to page 1 after a debounced user search change", () => {
         vi.useFakeTimers();
         const { result } = renderHook(() => useRecipeTableState());

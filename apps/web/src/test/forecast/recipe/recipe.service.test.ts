@@ -17,6 +17,11 @@ describe("recipeService", () => {
         await recipeService.list({ start_month: 12, start_year: 2026, horizon: 2 });
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/recipe", { searchParams: expect.objectContaining({ start_month: 12, start_year: 2026, horizon: 2 }) });
     });
+    it("sends the FG status filter to the list API", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: {} });
+        await recipeService.list({ recipe_state: "with_recipe", fg_status: "DISCONTINUE" });
+        expect(apiFetchMock.mock.calls).toEqual([["/forecast/recipe", { searchParams: expect.objectContaining({ recipe_state: "with_recipe", fg_status: "DISCONTINUE" }) }]]);
+    });
     it.each(["list", "detail", "upsert", "destroy"] as const)("rejects malformed %s responses", async action => {
         apiFetchMock.mockResolvedValueOnce({});
         const request = action === "list" ? recipeService.list() : action === "detail" ? recipeService.detail("fg-a") : action === "upsert" ? recipeService.upsert("fg-a", { items: [{ rm_slug: "rm-a", quantity: 1 }] }) : recipeService.destroy("fg-a");

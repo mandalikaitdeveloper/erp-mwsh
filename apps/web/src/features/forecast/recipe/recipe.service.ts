@@ -27,6 +27,7 @@ const toParams = (query: QueryFGRecipeDTO): QueryParams => ({
     search: query.search,
     category_slug: query.category_slug,
     size: query.size,
+    fg_status: query.fg_status,
     recipe_state: query.recipe_state,
     page: query.page != null ? Number(query.page) : undefined,
     take: query.take != null ? Number(query.take) : undefined,
