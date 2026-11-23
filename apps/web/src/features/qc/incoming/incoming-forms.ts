@@ -147,12 +147,20 @@ export const countFinalQuantity = (row: CountRow, reference: number): number =>
 export const isCountAboveAccepted = (row: CountRow, reference: number, accepted: number): boolean =>
   row.choice !== null && countFinalQuantity(row, reference) > accepted;
 
+export const shouldShowCountOverReceiptReason = (
+  row: CountRow,
+  reference: number,
+  accepted: number,
+  hasServerError = false,
+): boolean => isCountAboveAccepted(row, reference, accepted) || hasServerError;
+
 // Only chosen rows become requests. "Sesuai SJ" uses the SJ reference; every other choice sends
-// its actual quantity. The over-receipt reason is sent only when the final count exceeds acceptance.
+// its actual quantity. A visible over-receipt field keeps its reason on retry after a server error.
 export const buildCountItems = (
   rows: readonly CountRow[],
   references: ReadonlyMap<string, number>,
   accepted: ReadonlyMap<string, number>,
+  visibleOverReceiptReasons: ReadonlySet<string> = new Set(),
 ) => keepRows(rows, (row) => row.choice !== null, (row): QCIncomingCountItemInputDTO => {
   const item: QCIncomingCountItemInputDTO = {
     lot_slug: row.lot_slug,
@@ -167,9 +175,13 @@ export const buildCountItems = (
     const reason = optionalText(row.reason);
     if (reason) item.reason = reason;
   }
-  const actual = row.choice === "sj" ? reference : item.actual_qty ?? 0;
   const overReason = optionalText(row.over_receipt_reason);
-  if (overReason && actual > (accepted.get(row.lot_slug) ?? 0)) item.over_receipt_reason = overReason;
+  if (overReason && shouldShowCountOverReceiptReason(
+    row,
+    reference,
+    accepted.get(row.lot_slug) ?? 0,
+    visibleOverReceiptReasons.has(row.lot_slug),
+  )) item.over_receipt_reason = overReason;
   return item;
 });
 
@@ -177,6 +189,7 @@ export function buildCountCorrection(
   row: CountCorrectionRow,
   reference: number,
   accepted: number,
+  overReceiptReasonVisible = false,
 ): ReturnType<typeof buildCountItems> {
   const correctionReason = optionalText(row.correction_reason) ?? "";
   const replacementReason = row.choice !== null && countFinalQuantity(row, reference) !== reference ? correctionReason : "";
@@ -184,6 +197,7 @@ export function buildCountCorrection(
     [{ ...row, reason: replacementReason }],
     new Map([[row.lot_slug, reference]]),
     new Map([[row.lot_slug, accepted]]),
+    overReceiptReasonVisible ? new Set([row.lot_slug]) : undefined,
   );
 }
 

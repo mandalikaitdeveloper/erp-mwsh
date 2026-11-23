@@ -54,6 +54,12 @@ Re-review:
 - `bun run --cwd apps/web test:ui src/test/qc src/test/components/ui/toggle-group.test.tsx` — exit 0; 14 files and 103 tests passed.
 - `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` — exit 0; no hits across 1,384 added lines.
 - `bun run check:parity` — exit 0; 0 errors and 0 warnings.
+- Change 2 CODE review r2: the revealed over-receipt reason stays included in retry requests in both count dialogs. The shared visibility rule drives rendering and request mapping; no FE security finding remains.
+- RED: `bun run --cwd apps/web test:logic src/test/qc/incoming/incoming-forms.test.ts --reporter=dot` — exit 1; the revealed-field reason was missing from the mapped request. GREEN: same command — exit 0; 38 tests.
+- RED: `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-count-dialog.test.tsx src/test/qc/incoming/incoming-detail.test.tsx --reporter=dot` — exit 1; both retries omitted the typed reason. GREEN: same command — exit 0; 2 files and 35 tests.
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` — exit 0; 413 files, 3,649 logic tests, 10 arch tests and typecheck passed; 0 convention errors and 2 existing warnings. The first attempt exited 2 on unused variables in changed files; fixed before this passing run.
+- `bun run --cwd apps/web test:ui src/test/qc` — exit 0; 13 files and 125 tests.
+- `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` — exit 0; no hits across 2,306 added lines.
 - Integrated branch `feature/qc-count-decision-ux` at `60c793eb5`: `bun run check:security -- --base 5aa776b0cb7814d6fce187f8b221e71d398e6f4d --head HEAD` → `security-quality: PASS (76 changed files, 2 security scope(s))`.
 - RED: `bun run --cwd apps/web test:logic src/test/qc/incoming/incoming-forms.test.ts` — 3 new `isCountableLot` cases failed because the helper was absent. GREEN: exit 0; 27 tests passed.
 - RED: `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-count-dialog.test.tsx src/test/qc/incoming/incoming-detail.test.tsx` — both RECEIVE-correction cases failed. GREEN: exit 0; 2 files and 19 tests passed.

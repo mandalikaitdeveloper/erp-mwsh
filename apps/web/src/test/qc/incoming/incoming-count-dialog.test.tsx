@@ -150,6 +150,7 @@ describe("IncomingCountDialog", () => {
     countMock.mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", {
       details: [{ path: "count_items.0.over_receipt_reason", message: "Alasan kelebihan terhadap sisa PO wajib diisi" }],
     }));
+    countMock.mockResolvedValueOnce({});
     render(<IncomingCountDialog open onOpenChange={vi.fn()} incoming={incoming([lot("lot-1", false), lot("lot-2", false)])} />, { wrapper });
     const dialog = within(screen.getByRole("dialog"));
     fireEvent.click(within(dialog.getByRole("group", { name: /one-lot · LOT-1/ })).getByRole("radio", { name: "Sesuai Diterima" }));
@@ -157,6 +158,12 @@ describe("IncomingCountDialog", () => {
     fireEvent.click(dialog.getByRole("button", { name: "Simpan Hitung" }));
     expect(await dialog.findByText("Alasan kelebihan terhadap sisa PO wajib diisi")).toBeDefined();
     expect(dialog.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeDefined();
+    fireEvent.change(dialog.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" }), { target: { value: "Sisa PO disetujui" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Simpan Hitung" }));
+    await waitFor(() => expect(countMock.mock.calls).toHaveLength(2));
+    expect(countMock.mock.calls[1]![0]).toMatchObject({
+      count_items: [{ lot_slug: "lot-1", actual_qty: 98, over_receipt_reason: "Sisa PO disetujui" }],
+    });
   });
 
   it("shows both SJ and received references for a one-lot item", () => {

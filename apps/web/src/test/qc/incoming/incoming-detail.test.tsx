@@ -283,6 +283,7 @@ describe("IncomingDetailPage correction dialogs", () => {
         correctCountMock.mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", {
             details: [{ path: "count_items.0.over_receipt_reason", message: "Alasan kelebihan terhadap sisa PO wajib diisi" }],
         }));
+        correctCountMock.mockResolvedValueOnce({});
         renderDetail();
 
         fireEvent.click(screen.getByRole("button", { name: /^Koreksi hitung lot LOT-001/ }));
@@ -311,6 +312,12 @@ describe("IncomingDetailPage correction dialogs", () => {
 
         expect(await screen.findByText("Alasan kelebihan terhadap sisa PO wajib diisi")).toBeDefined();
         expect(screen.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeDefined();
+        fireEvent.change(screen.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" }), { target: { value: "Sisa PO disetujui" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Koreksi" }));
+        await waitFor(() => expect(correctCountMock.mock.calls).toHaveLength(2));
+        expect(correctCountMock.mock.calls[1]![0]).toMatchObject({
+            count_items: [{ lot_slug: "lot-1", actual_qty: 9, over_receipt_reason: "Sisa PO disetujui" }],
+        });
     });
 
     it.each([

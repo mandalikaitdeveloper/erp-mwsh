@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useForm, type FieldPath } from "react-hook-form";
 import { ClipboardCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -7,7 +7,7 @@ import { InputForm } from "@/components/ui/form/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { RequestQCIncomingSchema, validateQCIncomingRequest, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingCorrectCount, useIncomingMutationSession } from "../use.incoming";
-import { buildCountCorrection, canMatchSJ, countFinalQuantity, countPathMapper, countReference, isCountAboveAccepted, validateCountCorrectionReason, validateCountRows, type CountCorrectionRow } from "../incoming-forms";
+import { buildCountCorrection, canMatchSJ, countFinalQuantity, countPathMapper, countReference, shouldShowCountOverReceiptReason, validateCountCorrectionReason, validateCountRows, type CountCorrectionRow } from "../incoming-forms";
 import { applyQCIssues, showQCApiError } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError, QCQty } from "../../components/qc-ui";
@@ -40,6 +40,7 @@ export function IncomingCountCorrectionDialog({ open, onOpenChange, incoming, ta
 }) {
   const sessionId = useIncomingMutationSession(open);
   const correct = useIncomingCorrectCount(incoming.slug, sessionId);
+  const [overReceiptReasonRevealed, setOverReceiptReasonRevealed] = useState(false);
   const candidate = (incoming.items ?? []).flatMap((item) => item.lots.map((lot) => ({
     item,
     lot,
@@ -55,10 +56,18 @@ export function IncomingCountCorrectionDialog({ open, onOpenChange, incoming, ta
   const matchSJ = current ? canMatchSJ(current.item) : false;
   const reference = current ? countReference(current.item, current.lot) : 0;
   const actual = countFinalQuantity(row, reference);
-  const above = isCountAboveAccepted(row, reference, current?.count.previous_qty ?? 0);
+  const showOverReceiptReason = shouldShowCountOverReceiptReason(
+    row,
+    reference,
+    current?.count.previous_qty ?? 0,
+    Boolean(errors.rows?.[0]?.over_receipt_reason) || overReceiptReasonRevealed,
+  );
 
   useEffect(() => {
-    if (open) form.reset({ rows: [fallback] });
+    if (open) {
+      form.reset({ rows: [fallback] });
+      setOverReceiptReasonRevealed(false);
+    }
   }, [open, target.sourceSlug, target.lotSlug, form]);
 
   useEffect(() => {
@@ -81,7 +90,12 @@ export function IncomingCountCorrectionDialog({ open, onOpenChange, incoming, ta
     });
     if (correctionReason || countIssues.length > 0) return;
 
-    const { items, wireRows } = buildCountCorrection(currentRow, reference, current.count.previous_qty);
+    const { items, wireRows } = buildCountCorrection(currentRow, reference, current.count.previous_qty, shouldShowCountOverReceiptReason(
+      currentRow,
+      reference,
+      current.count.previous_qty,
+      Boolean(errors.rows?.[0]?.over_receipt_reason) || overReceiptReasonRevealed,
+    ));
     const mapPath = countPathMapper(wireRows, [currentRow], true);
     const checked = CountCheckSchema.safeParse({ count_items: items });
     if (!checked.success) {
@@ -102,7 +116,10 @@ export function IncomingCountCorrectionDialog({ open, onOpenChange, incoming, ta
       if (!isCurrent()) return;
       onOpenChange(false);
     } catch (error) {
-      if (isCurrent()) showQCApiError(error, form.setError, mapPath);
+      if (isCurrent()) {
+        showQCApiError(error, form.setError, mapPath);
+        if (form.getFieldState("rows.0.over_receipt_reason").error) setOverReceiptReasonRevealed(true);
+      }
     }
   });
 
@@ -141,7 +158,7 @@ export function IncomingCountCorrectionDialog({ open, onOpenChange, incoming, ta
               </div>
             )}
             {row.choice !== null && <p className="text-sm font-semibold text-foreground">Jumlah akhir <QCQty value={actual} uom={current.item.rm.uom} /></p>}
-            {(above || Boolean(errors.rows?.[0]?.over_receipt_reason)) && <InputForm name="rows.0.over_receipt_reason" control={form.control} label="Alasan kelebihan terhadap sisa PO" maxLength={500} error={errors.rows?.[0]?.over_receipt_reason} />}
+            {showOverReceiptReason && <InputForm name="rows.0.over_receipt_reason" control={form.control} label="Alasan kelebihan terhadap sisa PO" maxLength={500} error={errors.rows?.[0]?.over_receipt_reason} />}
             <InputForm name="rows.0.correction_reason" control={form.control} label="Alasan koreksi" required maxLength={500} error={errors.rows?.[0]?.correction_reason} />
           </fieldset>}
           <QCFormError message={errors.root?.message} />

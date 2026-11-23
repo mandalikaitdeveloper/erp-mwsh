@@ -292,6 +292,17 @@ describe("count correction form mapping", () => {
     });
   });
 
+  test("sends an over-receipt reason when the field was revealed by a server error", () => {
+    const countRow = { ...row, choice: "received" as const, over_receipt_reason: "PO remainder accepted" };
+    expect(buildCountItems([countRow], new Map([[row.lot_slug, 30]]), new Map([[row.lot_slug, 30]]), new Set([row.lot_slug])).items[0]).toEqual({
+      lot_slug: row.lot_slug,
+      expected_lot_version: row.expected_lot_version,
+      matches_sj: false,
+      actual_qty: 30,
+      over_receipt_reason: "PO remainder accepted",
+    });
+  });
+
   test("uses the shared reference mapping from the item and lot", () => {
     expect(countReference({ lots: [{}], sj_qty: 30 }, { received_qty: 28 })).toBe(30);
     expect(countReference({ lots: [{}, {}], sj_qty: 30 }, { received_qty: 28 })).toBe(28);
