@@ -130,12 +130,12 @@ export function useRecipeTableState(scope: RecipeTableScope = "recipes") {
         patch({ sortBy: key, sortOrder: sortBy === key && sortOrder === "asc" ? "desc" : "asc", page: 1 });
     }, [sortBy, sortOrder, patch]);
 
-    const filters = useMemo<RecipeFilterValues>(() => ({ category_slug: search.category_slug, size: search.size }), [search.category_slug, search.size]);
+    const filters = useMemo<RecipeFilterValues>(() => ({ category_slug: search.category_slug, size: search.size, fg_status: search.fg_status }), [search.category_slug, search.size, search.fg_status]);
     const applyFilters = useCallback(
-        (next: RecipeFilterValues) => patch({ category_slug: next.category_slug, size: next.size, page: 1 }),
+        (next: RecipeFilterValues) => patch({ category_slug: next.category_slug, size: next.size, fg_status: next.fg_status, page: 1 }),
         [patch],
     );
-    const resetFilters = useCallback(() => patch({ category_slug: undefined, size: undefined, page: 1 }), [patch]);
+    const resetFilters = useCallback(() => patch({ category_slug: undefined, size: undefined, fg_status: undefined, page: 1 }), [patch]);
 
     const queryParams = useMemo<QueryFGRecipeDTO>(() => ({
         start_month: search.start_month, start_year: search.start_year, horizon: search.horizon,
@@ -143,7 +143,7 @@ export function useRecipeTableState(scope: RecipeTableScope = "recipes") {
         take: search.take ?? 25,
         page: search.page ?? 1,
         search: search.search ?? undefined,
-        category_slug: search.category_slug, size: search.size,
+        category_slug: search.category_slug, size: search.size, fg_status: search.fg_status,
         sortBy, sortOrder,
     }), [search, sortBy, sortOrder, scope]);
 
@@ -180,7 +180,7 @@ export function useActionRecipeExport() {
     const report = useMutation<ResponseFGRecipeReportDTO[], ApiClientError, QueryFGRecipeExportDTO>({ mutationKey: ["recipe", "print"], mutationFn: query => recipeService.exportRows(query) });
     const detail = useMutation<ResponseFGRecipeDTO, ApiClientError, string>({ mutationKey: ["recipe", "print-single"], mutationFn: slug => recipeService.detail(slug) });
     const fail = useCallback((cause: unknown) => setError({ message: cause instanceof Error ? cause.message : "Gagal menyiapkan laporan." }), [setError]);
-    const params = useCallback((query: QueryFGRecipeDTO) => QueryFGRecipeExportSchema.parse({ recipe_state: query.recipe_state, search: query.search, category_slug: query.category_slug, size: query.size, sortBy: query.sortBy, sortOrder: query.sortOrder }), []);
+    const params = useCallback((query: QueryFGRecipeDTO) => QueryFGRecipeExportSchema.parse({ recipe_state: query.recipe_state, search: query.search, category_slug: query.category_slug, size: query.size, fg_status: query.fg_status, sortBy: query.sortBy, sortOrder: query.sortOrder }), []);
     const download = async (query: QueryFGRecipeDTO) => {
         if (busy.current) return;
         busy.current = true; setPending(true);

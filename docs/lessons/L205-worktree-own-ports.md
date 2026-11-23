@@ -17,8 +17,17 @@ Give each worktree its own API port, Vite port, databases, and Redis indexes; ne
 
 ## Guard
 
-none yet. Follow-up `chore/` branch: read the proxy target from an env value in `apps/web/vite.config.ts`, with the default `http://localhost:3000`. Then change the Ports row of flow §6.4 and orchestrator O3: assign an API port and a Vite port per worktree. That branch needs a reviewer of another model family (flow §2.0).
+Set `VITE_API_URL` to this worktree's API origin before browser QA. Allow the web origin in `CORS_ORIGINS`.
+Confirm the browser reaches that API before signing in. Follow `frontend-testing` → Browser and E2E gate (L053).
+
+Follow-up `chore/` branch: read the proxy target from an env value in `apps/web/vite.config.ts`.
+Keep `http://localhost:3000` as the default. Record worktree ports in flow §6.4 and orchestrator O3.
+That branch needs a reviewer of another model family (flow §2.0).
 
 ## Evidence
 
 User message 2026-11-21 in the sso-multi-app session; QA environment in `docs/qa/2026-11-20-sso-multi-app.md` → Environment; follow-up GitHub issue #389. Live repeat the same day (QA BB42): the `PO-Tracking` worktree held port 3001 and `[::1]:3000`. This worktree's Vite moved to port 3002, and its proxy to `localhost:3000` reached the `PO-Tracking` API on IPv6. The page showed "Client integrasi tidak ditemukan." and the retest fell back to a unit test.
+
+Recipe Discontinue QA on 2026-11-23 (Q2) used web port 3101 and API port 3100.
+With `VITE_API_URL` unset, `backendOrigin` in `apps/web/src/lib/ssr.ts` sent browser requests to port 3000.
+The browser reached the QA API after the web server restarted with `VITE_API_URL=http://localhost:3100`.
