@@ -70,7 +70,7 @@ Out of scope:
 | BR1 | The recipe list, count, CSV export, and table report include live FG of every status except `NEW_LAUNCHING`. | user 2026-11-23; Q1 | service (`recipeWhereSql`) | implemented |
 | BR2 | The recipe detail of a live `DISCONTINUE` FG returns the recipe; a `NEW_LAUNCHING` or deleted FG returns 404. | user 2026-11-23; Q1 | service | implemented |
 | BR3 | A `forecast:recipe:write` holder creates, edits, and deletes the recipe of a `DISCONTINUE` FG with the rules of any other FG. | user 2026-11-23; `recipe.service.ts:167,224` | service (no change) | implemented |
-| BR4 | The BOM projection of a `DISCONTINUE` FG row shows "not available"; `BOM_ELIGIBLE_FG_STATUSES` stays `ACTIVE`, `FAVOURITE`. | Q3 | service (no change) | implemented |
+| BR4 | The BOM projection of a `DISCONTINUE` FG row is not available (the screen shows "FG tidak memenuhi syarat"); `BOM_ELIGIBLE_FG_STATUSES` stays `ACTIVE`, `FAVOURITE`. | Q3 | service (no change) | implemented |
 | BR5 | Each recipe row carries `fg_status`. The web shows the badge "Discontinue" next to the FG name only for `DISCONTINUE`. | Q2, Q5 | contract, web | implemented |
 | BR6 | An optional `fg_status` filter takes one of `PENDING`, `ACTIVE`, `FAVOURITE`, `DISCONTINUE`; empty means all. Another value is a validation error (422 `VALIDATION_ERROR`, the default of `validate(...)`). List, export, and report apply it. | Q4, Q6 | contract, service, web | implemented |
 | BR7 | A `DISCONTINUE` FG whose saved recipe has a counted RM shows on Forecast Discontinue (Discontinue BR1, unchanged). | `discontinue.read.shared.ts:29` | discontinue service (no change) | implemented |
@@ -87,7 +87,7 @@ Out of scope:
 | AC6 | BR2 | Given a `DISCONTINUE` FG, when `GET /api/app/forecast/recipe/:fg_slug`, then 200 with its recipe | API only | route test |
 | AC7 | BR2 | Given a `NEW_LAUNCHING` FG, when `GET /api/app/forecast/recipe/:fg_slug`, then 404 "FG tidak ditemukan" | API only | route test |
 | AC8 | BR3, BR7 | Given `V2P-PRI` is `DISCONTINUE` without recipe, when PPIC saves a recipe with one counted RM, then 200, and `GET /api/app/forecast/discontinue/fg` lists `V2P-PRI` | `/forecast/recipe`, `/forecast/discontinue` | route test + QA black box |
-| AC9 | BR4 | Given a `DISCONTINUE` FG with a recipe, when PPIC opens tab "recipes", then its BOM history, forecast, and safety stock show "—" | `/forecast/recipe` | service test (`available: false`) |
+| AC9 | BR4 | Given a `DISCONTINUE` FG with a recipe, when PPIC opens tab "recipes", then its BOM history, forecast, and safety stock show the existing label "FG tidak memenuhi syarat" (`available: false`) | `/forecast/recipe` | service test (`available: false`) |
 | AC10 | BR4 | Given RM X is only in the recipe of a `DISCONTINUE` FG, when RM planning runs, then RM X gets no BOM need from that FG | API only | existing RM planning tests (unchanged) |
 | AC11 | BR5 | Given rows of status `ACTIVE` and `DISCONTINUE`, when the list loads, then each row has its `fg_status`, and only the `DISCONTINUE` row shows the badge "Discontinue" | `/forecast/recipe` | service test + UI test |
 | AC12 | BR6 | Given FG of status `ACTIVE` and `DISCONTINUE` without recipe, when PPIC filters status "Discontinue" on tab "missing", then only the `DISCONTINUE` FG show; export and report give the same rows | `/forecast/recipe?tab=missing` | service test + export test + report test (`POST /report/csv` with `query.fg_status`) |

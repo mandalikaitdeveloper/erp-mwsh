@@ -145,3 +145,4 @@ Notes (only decisions a skill template cannot show):
 | security rerun | – | claude-opus-5-5 | `697d107e8` | `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` | 0 | same line after the be (`077a30619`) and fe (`926ac2635`) evidence updates: `security-quality: PASS (42 changed files, 2 security scope(s))` |
 | review-CODE branch | r1 | codex 0.171.0:gpt-6-luna (medium) | `697d107e8` | `codex exec -s read-only` | APPROVED (0 high, 0 medium; 2 low fixed) | `docs/reviews/2026-11-23-recipe-discontinue-code-branch-r1.md` |
 | review-CODE branch | r2 (fix-only) | codex 0.171.0:gpt-6-luna (medium) | `029a30b46` | `codex exec -s read-only` (delta) | APPROVED (0 findings) | `docs/reviews/2026-11-23-recipe-discontinue-code-branch-r2.md` |
+| QA black box | T17 | claude-opus-5-5 | `c17cb3046` | `bb-api.ts`, `bb4.ts`, Orca browser on `:3101` | 18/18 PASS | `docs/qa/2026-11-23-recipe-discontinue.md`; Q1 docs fixed, Q2 env note |

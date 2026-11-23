@@ -47,7 +47,7 @@ Table: Kode FG | Nama FG [DISCONTINUE] @table | Satuan | Baris Bahan | Terakhir 
 |---|---|---|---|---|
 | Table row, both tabs | `fg_code`, `fg_name`, `fg_status`, `fg_unit`, `item_count`, `updated_at` | list → `GET /api/app/forecast/recipe?recipe_state&fg_status` | `forecast:recipe:read` | AC1, AC2, AC3, AC4 |
 | Badge "Discontinue" in the Nama FG cell | `fg_status` = `DISCONTINUE` only; `StatusPill` with the label `FG_STATUS_LABEL.DISCONTINUE` and the destructive tone tokens `border-destructive/25 bg-destructive/10 text-destructive` (same tone as the Inventory FG list) | – | `forecast:recipe:read` | AC11 |
-| BOM cells of a `DISCONTINUE` row (tab "recipes") | `calculation` amounts with `available: false` → "—" (existing `bom-amount.tsx`) | – | `forecast:recipe:read` | AC9 |
+| BOM cells of a `DISCONTINUE` row (tab "recipes") | `calculation` amounts with `available: false` → the existing label "FG tidak memenuhi syarat" (`BomAmount` in `bom-amount.tsx`, label from `recipe-bom-columns.tsx`) | – | `forecast:recipe:read` | AC9 |
 | Filter Produk dialog → field "Status FG" | options: placeholder "Semua status", then Pending, Aktif, Favorit, Discontinue (no New Launching) | apply → `GET /api/app/forecast/recipe?fg_status` | `forecast:recipe:read` | AC12 |
 | Filter button count | counts `fg_status` with the category and the size | – | – | AC12 |
 | Table report CSV and PDF (`GenericReportActions`, all or selected rows) | – | `POST /api/app/forecast/recipe/report/csv` and `/report/print` with `query.fg_status` (`use.recipe-report.ts`) | `forecast:recipe:read` | AC5, AC12 |
