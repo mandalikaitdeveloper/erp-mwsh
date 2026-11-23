@@ -3,6 +3,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Pencil } from "lucide-react";
 import type { ResponsePurchaseTrackingDetailDTO, ResponsePurchaseTrackingItemDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Can } from "@/components/auth/can";
+import { InfoTile } from "@/components/ui/info-tile";
 import { formatQuantity } from "@/lib/utils";
 import { TRACKING_WRITE } from "../tracking-access";
 import { UNAVAILABLE, formatTrackingDate } from "../tracking-format";
@@ -43,6 +44,31 @@ export type TrackingItemsTableProps = {
 };
 
 /** PO items with server-computed quantities. Production stays visible when shipment data is unavailable. */
+export function TrackingTotalsTiles({ detail }: { detail: ResponsePurchaseTrackingDetailDTO }) {
+    if (detail.totals.length === 0) return null;
+    return (
+        <div aria-label="Total per satuan" role="group" className="flex flex-col gap-3">
+            {detail.totals.map((total) => {
+                const unit = total.unit ?? "tanpa satuan";
+                const values = [
+                    ["Dipesan", withUnit(total.ordered_qty, total.unit)],
+                    ["Dikirim", optional(total.shipped_qty, total.unit)],
+                    ["Sisa Kirim", optional(total.remaining_to_ship_qty, total.unit)],
+                    ["Diterima", withUnit(total.received_qty, total.unit)],
+                ];
+                return (
+                    <div key={unit} className="flex flex-col gap-2">
+                        <h3 className="text-xs font-bold text-muted-foreground">Total {unit}</h3>
+                        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                            {values.map(([label, value]) => <InfoTile key={`${unit}-${label}`} label={`${label} · ${unit}`} className="rounded-md p-3"><span className="tabular-nums">{value}</span></InfoTile>)}
+                        </div>
+                    </div>
+                );
+            })}
+        </div>
+    );
+}
+
 export function TrackingItemsTable({ detail, writable, onEditProduction }: TrackingItemsTableProps) {
     const mode = detail.capabilities.mode;
     const columns = useMemo<ColumnDef<ResponsePurchaseTrackingItemDTO>[]>(() => {
@@ -105,18 +131,6 @@ export function TrackingItemsTable({ detail, writable, onEditProduction }: Track
         ];
     }, [writable, mode, onEditProduction]);
     return (
-        <div className="flex flex-col gap-4">
-            <TrackingDataTable tableId="purchase-tracking-items" columns={columns} data={detail.items} getRowId={(row) => row.slug} />
-            {detail.totals.length > 0 && (
-                <dl aria-label="Total per satuan" className="grid gap-2 rounded-md border border-border bg-muted/40 p-3 text-xs sm:grid-cols-2 lg:grid-cols-3">
-                    {detail.totals.map((total) => (
-                        <div key={total.unit ?? "none"} className="flex flex-col gap-0.5">
-                            <dt className="font-bold text-muted-foreground">Total {total.unit ?? "tanpa satuan"}</dt>
-                            <dd className="tabular-nums">Dipesan {withUnit(total.ordered_qty, total.unit)} · Dikirim {optional(total.shipped_qty, total.unit)} · Sisa kirim {optional(total.remaining_to_ship_qty, total.unit)} · Diterima {withUnit(total.received_qty, total.unit)}</dd>
-                        </div>
-                    ))}
-                </dl>
-            )}
-        </div>
+        <TrackingDataTable tableId="purchase-tracking-items" columns={columns} data={detail.items} getRowId={(row) => row.slug} />
     );
 }

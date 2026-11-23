@@ -72,11 +72,14 @@ beforeEach(() => {
 describe("TrackingDetail header and actions", () => {
     test("shows the PO, supplier, category and both statuses", () => {
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
-        expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("PO-202611-0001 · Pelacakan PO");
+        expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("PO-202611-0001");
         expect(screen.getByText("Supplier A")).toBeTruthy();
         expect(screen.getByText("Impor")).toBeTruthy();
-        expect(within(screen.getByText("Status PO").parentElement as HTMLElement).getByText("Dipesan")).toBeTruthy();
-        expect(screen.getByText("Belum Dibayar")).toBeTruthy();
+        const header = screen.getByRole("heading", { level: 1 }).closest("header") as HTMLElement;
+        expect(within(header).getByText("Dipesan")).toBeTruthy();
+        expect(within(header).getByText("Belum Dibayar")).toBeTruthy();
+        expect(within(header).getByText("Supplier A")).toBeTruthy();
+        expect(within(header).getByRole("navigation", { name: "Bagian Pelacakan PO" }).querySelectorAll("a")).toHaveLength(3);
     });
 
     test("offers the one primary action on a writable active PO", () => {
@@ -97,7 +100,7 @@ describe("TrackingDetail header and actions", () => {
 
     test("goes back to the list with the search of the visit, not through the browser history", () => {
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
-        const link = screen.getByRole("link", { name: "Kembali ke daftar" });
+        const link = screen.getByRole("link", { name: "Kembali ke Daftar" });
         expect(link.getAttribute("data-to")).toBe("/purchase/tracking");
         expect(JSON.parse(link.getAttribute("data-search") ?? "null")).toEqual(LIST_SEARCH);
     });
@@ -144,8 +147,9 @@ describe("TrackingDetail items", () => {
         const totals = screen.getByLabelText("Total per satuan");
         expect(within(totals).getByText("Total PCS")).toBeTruthy();
         expect(within(totals).getByText("Total L")).toBeTruthy();
-        expect(within(totals).getByText(/Sisa kirim 12/)).toBeTruthy();
-        expect(within(totals).getByText(/Sisa kirim 2 /)).toBeTruthy();
+        expect(within(totals).getByText("Sisa Kirim · PCS")).toBeTruthy();
+        expect(within(totals).getByText("12 PCS")).toBeTruthy();
+        expect(within(totals).getByText("2 L")).toBeTruthy();
     });
 
     test("shows the production stage, dates and blocker (AC41)", () => {
@@ -315,13 +319,18 @@ describe("TrackingDetail fractional quantities (AC4, AC5, AC10, AC25, AC40)", ()
         }));
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
         const totals = within(screen.getByLabelText("Total per satuan"));
-        expect(totals.getByText(/Dipesan 10,5 KG · Dikirim 0,5 KG · Sisa kirim 0,49 KG · Diterima 0,25 KG/)).toBeTruthy();
+        for (const text of ["Dipesan · KG", "10,5 KG", "Dikirim · KG", "0,5 KG", "Sisa Kirim · KG", "0,49 KG", "Diterima · KG", "0,25 KG"]) {
+            expect(totals.getByText(text), text).toBeTruthy();
+        }
     });
 
     test("keeps an unavailable total unavailable", () => {
         detailState = ok(parseDetail({ totals: [total({ shipped_qty: null, remaining_to_ship_qty: null })] }));
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
-        expect(within(screen.getByLabelText("Total per satuan")).getByText(/Dikirim Tidak tersedia · Sisa kirim Tidak tersedia/)).toBeTruthy();
+        const totals = within(screen.getByLabelText("Total per satuan"));
+        expect(totals.getByText("Dikirim · KG")).toBeTruthy();
+        expect(totals.getByText("Sisa Kirim · KG")).toBeTruthy();
+        expect(totals.getAllByText("Tidak tersedia")).toHaveLength(2);
     });
 
     test("keeps fractions in the shipment item quantities", () => {
