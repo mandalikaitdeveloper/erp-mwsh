@@ -19,7 +19,7 @@ export const RequestPurchaseRejectFollowupSchema = z.strictObject({
   idempotency_key: z.uuid("Kunci perintah harus UUID"),
   expected_version: z.number({ error: "Versi PO harus berupa angka" }).int("Versi PO harus bilangan bulat").positive("Versi PO harus > 0"),
   outcome: PurchaseRejectFollowupOutcomeEnumSchema,
-  reason: z.string({ error: "Alasan wajib diisi" }).trim().min(1, "Alasan wajib diisi").max(500, "Alasan maksimal 500 karakter"),
+  reason: z.string({ error: "Catatan wajib diisi" }).trim().min(1, "Catatan wajib diisi").max(500, "Catatan maksimal 500 karakter"),
 });
 export type RequestPurchaseRejectFollowupDTO = z.input<typeof RequestPurchaseRejectFollowupSchema>;
 

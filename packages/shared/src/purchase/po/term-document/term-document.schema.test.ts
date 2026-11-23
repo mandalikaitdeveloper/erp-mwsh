@@ -56,3 +56,12 @@ describe("term document contract", () => {
     }).success).toBe(false);
   });
 });
+
+const messagesAt = (result: { success: boolean; error?: { issues: { path: PropertyKey[]; message: string }[] } }, path: string): string[] =>
+  result.success ? [] : (result.error?.issues.filter((issue) => issue.path.join(".") === path).map((issue) => issue.message) ?? []);
+
+describe("Catatan wording (BR4)", () => {
+  test("an empty delete reason says Catatan hapus wajib diisi", () => {
+    expect(messagesAt(RequestPurchaseOrderTermDocumentDeleteSchema.safeParse({ reason: " " }), "reason")).toEqual(["Catatan hapus wajib diisi"]);
+  });
+});

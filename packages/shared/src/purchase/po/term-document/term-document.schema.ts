@@ -14,7 +14,7 @@ export const RequestPurchaseOrderTermDocumentSchema = z.object({
 export type RequestPurchaseOrderTermDocumentDTO = z.input<typeof RequestPurchaseOrderTermDocumentSchema>;
 
 export const RequestPurchaseOrderTermDocumentDeleteSchema = z.object({
-  reason: z.string().trim().min(1, "Alasan hapus wajib diisi").max(500),
+  reason: z.string().trim().min(1, "Catatan hapus wajib diisi").max(500),
 }).strict();
 export type RequestPurchaseOrderTermDocumentDeleteDTO = z.input<typeof RequestPurchaseOrderTermDocumentDeleteSchema>;
 
