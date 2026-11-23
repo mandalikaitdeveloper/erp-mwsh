@@ -3,6 +3,7 @@ import type { ResponseFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.sch
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { FgDiscontinueBadge } from "./fg-status-badge";
 
 export const recipeExpandColumn: ColumnDef<ResponseFGRecipeDTO> = {
     id: "expand", header: "Detail bahan", enableHiding: false, enableSorting: false,
@@ -30,7 +31,12 @@ export const recipeColumns: ColumnDef<ResponseFGRecipeDTO>[] = [
         accessorKey: "fg_name",
         header: "Nama FG",
         meta: { getCellClassName: () => "whitespace-normal min-w-[150px] md:whitespace-nowrap" },
-        cell: ({ row }) => <span className="text-xs md:text-sm font-bold text-foreground inline-block">{row.original.fg_name}</span>,
+        cell: ({ row }) => (
+            <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs md:text-sm font-bold text-foreground inline-block">{row.original.fg_name}</span>
+                <FgDiscontinueBadge status={row.original.fg_status} />
+            </div>
+        ),
     },
     {
         accessorKey: "fg_unit",
