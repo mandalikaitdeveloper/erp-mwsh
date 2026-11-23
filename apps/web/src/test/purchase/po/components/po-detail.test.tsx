@@ -237,13 +237,13 @@ describe("PurchaseOrderDetail", () => {
             "item-1": { manual_reason: "Stok gudang menipis", wo_open_qty: null },
             "item-other": { manual_reason: "Alasan baris lain", wo_open_qty: null },
         } }} />, { wrapper });
-        expect(screen.getByText("Alasan: Stok gudang menipis")).toBeDefined();
+        expect(screen.getByText("Catatan qty: Stok gudang menipis")).toBeDefined();
         expect(screen.queryByText(/Alasan baris lain/)).toBeNull();
     });
 
     test("shows no reason line when the line has none", () => {
         render(<PurchaseOrderDetail po={{ ...po, item_extras: { "item-1": { manual_reason: null, wo_open_qty: 4 } } }} />, { wrapper });
-        expect(screen.queryByText(/^Alasan:/)).toBeNull();
+        expect(screen.queryByText(/^Catatan qty:/)).toBeNull();
     });
 
     test("labels the APPROVED timeline row 'Terbit tanpa approval' for a flag-off publish (AC29)", () => {
@@ -603,7 +603,7 @@ describe("PurchaseOrderDetail", () => {
     test("opens the amend dialog with a stale-version-capable submit", async () => {
         render(<PurchaseOrderDetail po={po} />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: "Ubah PO" }));
-        const reason = await screen.findByLabelText("Alasan Perubahan");
+        const reason = await screen.findByLabelText("Catatan perubahan");
         expect(reason).toBeDefined();
         void waitFor;
         void detailMock;

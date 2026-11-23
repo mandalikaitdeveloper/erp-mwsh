@@ -351,8 +351,8 @@ export function PoLineEditor({
                         <TextareaForm
                             name={`items.${index}.manual_reason`}
                             control={control}
-                            label={reasonKind === "manual" ? "Alasan Kuantitas Manual" : "Alasan qty beda WO"}
-                            placeholder={reasonKind === "wo" ? "Alasan qty PO berbeda dari sisa kuantitas Work Order..." : "Alasan kebutuhan kuantitas manual..."}
+                            label={reasonKind === "manual" ? "Catatan kuantitas manual" : "Catatan qty beda WO"}
+                            placeholder={reasonKind === "wo" ? "Catatan qty PO berbeda dari sisa kuantitas Work Order..." : "Catatan kebutuhan kuantitas manual..."}
                             error={errors?.manual_reason}
                             maxLength={500}
                         />
@@ -361,8 +361,8 @@ export function PoLineEditor({
                         <TextareaForm
                             name={`items.${index}.override_reason`}
                             control={control}
-                            label={isPriceEditing ? "Alasan Override Harga" : "Alasan Override"}
-                            placeholder={isPriceEditing ? "Alasan perubahan harga..." : "Alasan perbedaan harga atau mata uang..."}
+                            label={isPriceEditing ? "Catatan override harga" : "Catatan override"}
+                            placeholder={isPriceEditing ? "Catatan perubahan harga..." : "Catatan perbedaan harga atau mata uang..."}
                             error={errors?.override_reason}
                             maxLength={500}
                         />

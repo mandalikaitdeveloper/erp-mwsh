@@ -30,8 +30,8 @@ const CHECKLIST: readonly ChecklistSpec[] = [
     { label: "Termin pembayaran", always: false, matches: (key) => key === "payment_terms" },
     { label: "Biaya tambahan", always: false, matches: (key) => key === "charges" },
     { label: "PPN", always: false, matches: (key) => key === "vat" },
-    { label: "Alasan qty beda WO", always: false, matches: (key) => itemKey(key)?.field === "manual_reason" },
-    { label: "Alasan override harga", always: false, matches: (key) => itemKey(key)?.field === "override_reason" },
+    { label: "Catatan qty beda WO", always: false, matches: (key) => itemKey(key)?.field === "manual_reason" },
+    { label: "Catatan override harga", always: false, matches: (key) => itemKey(key)?.field === "override_reason" },
     { label: "Kurs", always: false, matches: (key) => key === "exchange_rate" },
 ];
 
@@ -82,8 +82,8 @@ const MESSAGES: Readonly<Record<string, string>> = {
 };
 const ITEM_MESSAGES: Readonly<Record<string, string>> = {
     rm: "Bahan baku tidak aktif atau sudah dihapus",
-    manual_reason: "Alasan qty beda WO wajib diisi",
-    override_reason: "Alasan override harga wajib diisi",
+    manual_reason: "Catatan qty beda WO wajib diisi",
+    override_reason: "Catatan override harga wajib diisi",
 };
 
 export function incompleteKeyMessage(key: string): string {

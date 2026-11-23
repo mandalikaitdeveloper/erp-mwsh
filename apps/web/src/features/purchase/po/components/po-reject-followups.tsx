@@ -35,7 +35,7 @@ export function PoRejectFollowups({ po, onReload }: PoRejectFollowupsProps) {
                     <Table>
                         <TableHeader>
                             <TableRow>
-                                {["Material", "Lot", "Qty REJECT", "Alasan QC", "Status", "Aksi"].map((label) => <TableHead key={label} className={HEAD}>{label}</TableHead>)}
+                                {["Material", "Lot", "Qty REJECT", "Catatan QC", "Status", "Aksi"].map((label) => <TableHead key={label} className={HEAD}>{label}</TableHead>)}
                             </TableRow>
                         </TableHeader>
                         <TableBody>

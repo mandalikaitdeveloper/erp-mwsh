@@ -48,7 +48,7 @@ const choose = (label: "Aktif" | "Nonaktif") => {
     fireEvent.click(modeBox());
     fireEvent.click(screen.getByRole("option", { name: label }));
 };
-const reason = () => screen.getByLabelText(/Alasan perubahan/) as HTMLTextAreaElement;
+const reason = () => screen.getByLabelText(/Catatan perubahan/) as HTMLTextAreaElement;
 const apply = () => screen.getByRole("button", { name: "Terapkan" }) as HTMLButtonElement;
 
 const userWith = (permissions: string[]) => ({
@@ -67,7 +67,7 @@ describe("Pengaturan System page", () => {
         expect(screen.getByText("Mode saat ini: Aktif")).toBeDefined();
         expect(screen.queryByRole("button", { name: "Terapkan" })).toBeNull();
         expect(screen.queryByRole("combobox", { name: /Mode persetujuan PO/ })).toBeNull();
-        expect(screen.queryByLabelText(/Alasan perubahan/)).toBeNull();
+        expect(screen.queryByLabelText(/Catatan perubahan/)).toBeNull();
     });
 
     test("shows the saved mode and has one primary action", () => {
@@ -109,7 +109,7 @@ describe("Pengaturan System page", () => {
         choose("Nonaktif");
         fireEvent.change(reason(), { target: { value: "   " } });
         fireEvent.click(apply());
-        expect(await screen.findByText("Alasan perubahan wajib diisi")).toBeDefined();
+        expect(await screen.findByText("Catatan perubahan wajib diisi")).toBeDefined();
         expect(mutateMock).not.toHaveBeenCalled();
     });
 
@@ -118,7 +118,7 @@ describe("Pengaturan System page", () => {
         expect(container.querySelector("form")?.noValidate).toBe(true);
         choose("Nonaktif");
         fireEvent.click(apply());
-        expect(await screen.findByText("Alasan perubahan wajib diisi")).toBeDefined();
+        expect(await screen.findByText("Catatan perubahan wajib diisi")).toBeDefined();
         expect(mutateMock).not.toHaveBeenCalled();
     });
 
@@ -179,7 +179,7 @@ describe("Pengaturan System page", () => {
     test("a server validation error on po_approval_enabled lands on the mode control, and one on the reason on its field (FF06)", async () => {
         mutateMock.mockRejectedValue(new ApiClientError(422, "Tidak valid", { success: false, details: [
             { path: ["po_approval_enabled"], message: "Mode tidak valid" },
-            { path: ["reason"], message: "Alasan terlalu panjang" },
+            { path: ["reason"], message: "Catatan perubahan maksimal 500 karakter" },
             { path: ["expected_revision"], message: "Revisi tidak valid" },
         ] }));
         renderPage();
@@ -187,7 +187,7 @@ describe("Pengaturan System page", () => {
         fireEvent.change(reason(), { target: { value: "Tim kecil" } });
         fireEvent.click(apply());
         expect(await screen.findByText("Mode tidak valid")).toBeDefined();
-        expect(screen.getByText("Alasan terlalu panjang")).toBeDefined();
+        expect(screen.getByText("Catatan perubahan maksimal 500 karakter")).toBeDefined();
         // A path with no control of its own shows in the form message.
         expect(screen.getByText("Revisi tidak valid")).toBeDefined();
     });

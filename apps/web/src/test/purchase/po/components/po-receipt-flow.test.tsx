@@ -99,6 +99,7 @@ describe("PoRejectFollowups (AC7–AC10)", () => {
 
     test("lists a waiting row with its action for a holder of the order key", () => {
         view(ORDER, po());
+        expect(screen.getByRole("columnheader", { name: "Catatan QC" })).toBeTruthy();
         expect(screen.getByText("Menunggu tindak lanjut")).toBeTruthy();
         expect(screen.getByText("Cetakan cacat")).toBeTruthy();
         expect(screen.getByRole("button", { name: "Tindak lanjut LOT-202611-00001" })).toBeTruthy();
@@ -145,10 +146,10 @@ describe("PoRejectFollowups (AC7–AC10)", () => {
         mutateAsync.mockResolvedValueOnce({ followup: { slug: "fu-1" }, version: 6 });
         fireEvent.click(screen.getByRole("button", { name: "Tindak lanjut LOT-202611-00001" }));
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
-        expect(await screen.findByText("Alasan wajib diisi")).toBeTruthy();
+        expect(await screen.findByText("Catatan wajib diisi")).toBeTruthy();
         expect(mutateAsync).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole("radio", { name: /Tutup kurang/ }));
-        fireEvent.change(screen.getByLabelText(/Alasan/), { target: { value: "Supplier tidak bisa ganti" } });
+        fireEvent.change(screen.getByLabelText(/Catatan/), { target: { value: "Supplier tidak bisa ganti" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
         await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
         expect(mutateAsync.mock.calls[0]?.[0]).toEqual({
@@ -185,7 +186,7 @@ describe("PoRejectFollowups (AC7–AC10)", () => {
         view(ORDER, po());
         mutateAsync.mockRejectedValueOnce(new ApiClientError(403, "Pembuat keputusan QC tidak boleh memilih tindak lanjut"));
         fireEvent.click(screen.getByRole("button", { name: "Tindak lanjut LOT-202611-00001" }));
-        fireEvent.change(screen.getByLabelText(/Alasan/), { target: { value: "Ganti" } });
+        fireEvent.change(screen.getByLabelText(/Catatan/), { target: { value: "Ganti" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
         const alert = await screen.findByText("Pembuat keputusan QC tidak boleh memilih tindak lanjut");
         expect(alert).toBeTruthy();

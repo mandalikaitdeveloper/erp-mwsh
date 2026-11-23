@@ -150,7 +150,7 @@ function ApprovalPolicyForm({ policy, refreshing, onRetry }: ApprovalPolicyFormP
             <TextareaForm
                 name="reason"
                 control={form.control}
-                label="Alasan perubahan"
+                label="Catatan perubahan"
                 placeholder="Jelaskan alasan perubahan ini"
                 maxLength={500}
                 error={form.formState.errors.reason}

@@ -33,7 +33,7 @@ export function TermDocumentDeleteDialog({ open, onOpenChange, poSlug, termSlug,
                 </div>
             </DialogHeader>
             <Form methods={form} onSubmit={submit} className="flex flex-col gap-3">
-                <TextareaForm name="reason" control={form.control} label="Alasan hapus" error={form.formState.errors.reason} maxLength={500} />
+                <TextareaForm name="reason" control={form.control} label="Catatan hapus" error={form.formState.errors.reason} maxLength={500} />
                 {form.formState.errors.root && <p role="alert" className="text-xs text-destructive">{form.formState.errors.root.message}</p>}
                 <div className="flex justify-end gap-2">
                     <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>Batal</Button>

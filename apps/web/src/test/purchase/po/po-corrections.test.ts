@@ -137,7 +137,7 @@ describe("buildCorrectionRequest", () => {
     it("requires the general reason", () => {
         const result = buildCorrectionRequest(po, {}, "   ", 3);
         expect(result.body).toBeUndefined();
-        expect(result.reasonError).toBe("Alasan umum wajib diisi");
+        expect(result.reasonError).toBe("Catatan umum wajib diisi");
     });
 });
 

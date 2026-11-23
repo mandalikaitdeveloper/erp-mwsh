@@ -66,9 +66,10 @@ beforeEach(() => {
 });
 
 describe("line reason (AC28)", () => {
-    test("a WO line shows 'Alasan qty beda WO' filled with the stored reason", () => {
+    test("a WO line shows 'Catatan qty beda WO' while the PO header keeps 'Catatan'", () => {
         render(<PurchaseOrderEditor initial={withAllocation()} />, { wrapper });
-        const reason = screen.getByLabelText("Alasan qty beda WO") as HTMLTextAreaElement;
+        const reason = screen.getByLabelText("Catatan qty beda WO") as HTMLTextAreaElement;
+        expect(screen.getByLabelText("Catatan")).toBeDefined();
         expect(reason.value).toBe("Sisa stok gudang kurang");
     });
 
@@ -77,9 +78,9 @@ describe("line reason (AC28)", () => {
         const [lineB, lineA] = screen.getAllByLabelText(/^Qty Pesan$/);
         expect(lineB).toBeDefined();
         fireEvent.change(lineA!, { target: { value: "100" } });
-        expect(screen.queryByLabelText("Alasan qty beda WO")).toBeNull();
+        expect(screen.queryByLabelText("Catatan qty beda WO")).toBeNull();
         fireEvent.change(lineA!, { target: { value: "90" } });
-        expect(screen.getByLabelText("Alasan qty beda WO")).toBeDefined();
+        expect(screen.getByLabelText("Catatan qty beda WO")).toBeDefined();
     });
 });
 
@@ -89,9 +90,9 @@ describe("slug error mapping (AC35)", () => {
     test("a gate key marks the row of that item slug, not the row at the same index", async () => {
         const missing = { ...withAllocation(), item_extras: { "poi-rm-a": { manual_reason: null, wo_open_qty: 100 }, "poi-rm-b": { manual_reason: null, wo_open_qty: null } }, completeness_missing: ["items[poi-rm-a].manual_reason"] };
         render(<PurchaseOrderEditor initial={missing} />, { wrapper });
-        expect(await screen.findByText("Alasan qty beda WO wajib diisi")).toBeDefined();
+        expect(await screen.findByText("Catatan qty beda WO wajib diisi")).toBeDefined();
         // One message, inside row 2 (item A), though A is not the first row of the form.
-        const messages = screen.getAllByText("Alasan qty beda WO wajib diisi");
+        const messages = screen.getAllByText("Catatan qty beda WO wajib diisi");
         expect(messages).toHaveLength(1);
         const lineA = screen.getByRole("article", { name: "Baris 2" });
         expect(lineA.contains(messages[0]!)).toBe(true);
@@ -100,7 +101,7 @@ describe("slug error mapping (AC35)", () => {
 
     test("a key without a field of its own (vat, charges, unknown) shows a form message (s1-F4)", async () => {
         render(<PurchaseOrderEditor initial={{ ...withAllocation(), completeness_missing: ["vat", "charges", "brand_new_key"] }} />, { wrapper });
-        expect(screen.queryByText("Alasan qty beda WO wajib diisi")).toBeNull();
+        expect(screen.queryByText("Catatan qty beda WO wajib diisi")).toBeNull();
         expect(await screen.findByText("Pilih biaya PPN atau aktifkan Non-PPN")).toBeDefined();
         expect(screen.getByText("Tambah biaya atau aktifkan Tanpa biaya tambahan")).toBeDefined();
         expect(screen.getByText("Data PO belum lengkap")).toBeDefined();
@@ -161,8 +162,8 @@ describe("slug error mapping (AC35)", () => {
         // Qty equals the open WO quantity, so the local hint hides the reason field.
         const hinted = { ...withAllocation(), items: withAllocation().items!.map((item) => item.slug === "poi-rm-a" ? { ...item, ordered_qty: 100 } : item) };
         render(<PurchaseOrderEditor initial={{ ...hinted, completeness_missing: ["items[poi-rm-a].manual_reason"] }} />, { wrapper });
-        expect(await screen.findByText("Alasan qty beda WO wajib diisi")).toBeDefined();
-        expect(screen.getByLabelText("Alasan qty beda WO")).toBeDefined();
+        expect(await screen.findByText("Catatan qty beda WO wajib diisi")).toBeDefined();
+        expect(screen.getByLabelText("Catatan qty beda WO")).toBeDefined();
     });
 
 

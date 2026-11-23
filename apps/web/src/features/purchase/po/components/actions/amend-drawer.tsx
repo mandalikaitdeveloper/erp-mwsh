@@ -88,7 +88,7 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
         setFieldErrors({});
         setChargeError(null);
         form.clearErrors();
-        if (!reason.trim()) return form.setError("reason", { type: "required", message: "Alasan amend wajib diisi" });
+        if (!reason.trim()) return form.setError("reason", { type: "required", message: "Catatan amend wajib diisi" });
         if (pricesMissing) return setFormError("Semua harga wajib diisi");
         if (qtyErrors.some((error) => error !== null)) return setFormError("Periksa qty item");
         if (categoriesMissing) return setFormError("Semua biaya wajib memilih jenis");
@@ -147,7 +147,7 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
                     </Alert>
                     <Card className="py-0 rounded-md border-border shadow-none"><CardContent className="flex flex-col gap-4 p-4">
                         <h3 className="text-[10px] font-extrabold uppercase text-muted-foreground">Detail perubahan</h3>
-                        <TextareaForm name="reason" control={form.control} label="Alasan perubahan*" aria-label="Alasan Perubahan" maxLength={500}
+                        <TextareaForm name="reason" control={form.control} label="Catatan perubahan*" aria-label="Catatan perubahan" maxLength={500}
                             error={form.formState.errors.reason} placeholder="Jelaskan alasan perubahan PO..." className="bg-card" />
                         <div className="grid gap-4 sm:grid-cols-2">
                             <DatePickerForm name="expectedDeliveryDate" control={form.control} label="Perkiraan Pengiriman" placeholder="Pilih tanggal pengiriman" clearable

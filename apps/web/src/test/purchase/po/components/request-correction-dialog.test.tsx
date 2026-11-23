@@ -39,17 +39,17 @@ describe("RequestCorrectionDialog", () => {
         requestCorrectionMock.mockResolvedValue({ ...pendingWith(1), status: "DRAFT" });
         render(<RequestCorrectionDialog open onOpenChange={() => {}} po={pendingWith(1)} />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: "Minta Koreksi" }));
-        expect(await screen.findByText("Alasan umum wajib diisi")).toBeDefined();
+        expect(await screen.findByText("Catatan umum wajib diisi")).toBeDefined();
         expect(requestCorrectionMock).not.toHaveBeenCalled();
 
-        fireEvent.change(screen.getByLabelText(/Alasan umum/), { target: { value: "Cek ulang harga" } });
+        fireEvent.change(screen.getByLabelText(/Catatan umum/), { target: { value: "Cek ulang harga" } });
         fireEvent.click(screen.getByRole("button", { name: "Minta Koreksi" }));
         await waitFor(() => expect(requestCorrectionMock).toHaveBeenCalledWith("po-new", { expected_version: 2, reason: "Cek ulang harga", idempotency_key: expect.stringMatching(UUID) }));
     });
 
     describe("idempotency key (FS10, S11)", () => {
         const fillAndSend = (reason: string) => {
-            fireEvent.change(screen.getByLabelText(/Alasan umum/), { target: { value: reason } });
+            fireEvent.change(screen.getByLabelText(/Catatan umum/), { target: { value: reason } });
             fireEvent.click(screen.getByRole("button", { name: "Minta Koreksi" }));
         };
 
@@ -102,7 +102,7 @@ describe("RequestCorrectionDialog", () => {
 
     test("links a suggestion's validation message to its input via aria-describedby", async () => {
         render(<RequestCorrectionDialog open onOpenChange={() => {}} po={pendingWith(1)} />, { wrapper });
-        fireEvent.change(screen.getByLabelText(/Alasan umum/), { target: { value: "Cek qty" } });
+            fireEvent.change(screen.getByLabelText(/Catatan umum/), { target: { value: "Cek qty" } });
         fireEvent.click(screen.getByRole("button", { name: "Usulkan" }));
         const qty = screen.getByLabelText("Qty usulan");
         expect(qty.getAttribute("aria-describedby")).toBeNull();
@@ -121,7 +121,7 @@ describe("RequestCorrectionDialog", () => {
         const build = vi.spyOn(corrections, "buildCorrectionRequest").mockReturnValue({ errors: {}, formError: "Maksimal 100 usulan per pengajuan (saat ini 102)" });
         try {
             render(<RequestCorrectionDialog open onOpenChange={() => {}} po={pendingWith(1)} />, { wrapper });
-            fireEvent.change(screen.getByLabelText(/Alasan umum/), { target: { value: "Banyak koreksi" } });
+            fireEvent.change(screen.getByLabelText(/Catatan umum/), { target: { value: "Banyak koreksi" } });
             fireEvent.click(screen.getByRole("button", { name: "Minta Koreksi" }));
             expect((await screen.findByRole("alert")).textContent).toBe("Maksimal 100 usulan per pengajuan (saat ini 102)");
             expect(build).toHaveBeenCalledTimes(1);
