@@ -80,4 +80,28 @@ describe("RM print reads a fresh sign-off (N8)", () => {
         expect(mocks.printInHost).not.toHaveBeenCalled();
         expect(mocks.error).toHaveBeenCalledWith({ message: "Tanda tangan gagal" });
     });
+
+    it("F2: a SELECTED print adds the partial note", async () => {
+        const { result } = setup();
+
+        await act(async () => { await result.current.printPdf({ ...options, scope: "SELECTED", selectedSlugs: ["oil"], signOffUnit: unit }); });
+
+        expect(String(mocks.printInHost.mock.calls[0]?.[0])).toContain("Tanda tangan berlaku untuk seluruh Rekomendasi, bukan hanya baris yang dicetak.");
+    });
+
+    it("F2: an ALL print with a narrowing filter adds the note", async () => {
+        const { result } = setup();
+
+        await act(async () => { await result.current.printPdf({ ...options, query: { ...options.query, search: "oil" }, signOffUnit: unit }); });
+
+        expect(String(mocks.printInHost.mock.calls[0]?.[0])).toContain("Tanda tangan berlaku untuk seluruh Rekomendasi, bukan hanya baris yang dicetak.");
+    });
+
+    it("F2: an ALL print without a filter adds no note", async () => {
+        const { result } = setup();
+
+        await act(async () => { await result.current.printPdf({ ...options, signOffUnit: unit }); });
+
+        expect(String(mocks.printInHost.mock.calls[0]?.[0])).not.toContain("Tanda tangan berlaku");
+    });
 });

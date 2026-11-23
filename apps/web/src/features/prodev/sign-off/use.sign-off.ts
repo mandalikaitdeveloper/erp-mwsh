@@ -6,6 +6,7 @@ import type { QueryProdevSignOffDTO, RequestProdevRevokeDTO, RequestProdevSignOf
 import { useActionSignOffMutation } from "@/features/forecast/sign-off/use.sign-off";
 import { printHtmlInHost } from "@/lib/utils/print-host";
 import { errorAtom } from "@/shared/store";
+import { toastMessage } from "../prodev.errors";
 import { projectionQueries } from "../projection.queries";
 import { renderProdevRecommendationPrintHtml } from "../recommendation-print";
 import { PRODEV_SIGN_OFF_KEY, prodevSignOffQueries } from "./sign-off.queries";
@@ -38,10 +39,11 @@ export function useActionProdevRecommendationPrint(id: string) {
                     qc.query({ ...projectionQueries.recommendation(id, params), staleTime: 0 }),
                     qc.query({ ...prodevSignOffQueries.view(id, period), staleTime: 0 }),
                 ]);
-                return renderProdevRecommendationPrintHtml(recommendation.items, period, signOff);
+                // A search or a longer list than the page: the table holds part of the unit (F2).
+                return renderProdevRecommendationPrintHtml(recommendation.items, period, signOff, Boolean(params.search) || recommendation.total > recommendation.items.length);
             });
         } catch (error) {
-            setError({ message: error instanceof Error ? error.message : "Gagal membuat laporan" });
+            setError({ message: toastMessage(error, "Gagal membuat laporan") });
         } finally {
             busy.current = false;
             setPending(false);

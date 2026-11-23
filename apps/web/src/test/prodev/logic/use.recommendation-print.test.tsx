@@ -6,7 +6,12 @@ import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import type { ReactNode } from "react";
 import type { ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
+import { ApiClientError } from "@/lib/api";
 import { errorAtom } from "@/shared/store";
+import { ResponseSignOffSchema } from "@erp/shared/forecast/sign-off/sign-off.schema";
+
+// A real parse failure: its message lists the schema issues.
+const zodFailure = (): unknown => { try { ResponseSignOffSchema.parse({ status: "OTHER" }); } catch (error) { return error; } return new Error("no failure"); };
 
 const mocks = vi.hoisted(() => ({ recommendation: vi.fn(), getSignOff: vi.fn(), printInHost: vi.fn() }));
 vi.mock("@/features/prodev/projection.service", () => ({ recommendation: mocks.recommendation }));
@@ -66,7 +71,7 @@ describe("useActionProdevRecommendationPrint", () => {
 
     it("opens no print and sets the error when the sign-off fails, and frees the busy state", async () => {
         mocks.recommendation.mockResolvedValue(page);
-        mocks.getSignOff.mockRejectedValue(new Error("Tanda tangan gagal"));
+        mocks.getSignOff.mockRejectedValue(new ApiClientError(500, "Tanda tangan gagal", { code: "INTERNAL" }));
         const { result, store } = setup();
 
         await act(async () => { await result.current.printPdf(params, period); });
@@ -74,5 +79,45 @@ describe("useActionProdevRecommendationPrint", () => {
         expect(mocks.printInHost).not.toHaveBeenCalled();
         expect(store.get(errorAtom).message).toBe("Tanda tangan gagal");
         expect(result.current.isPending).toBe(false);
+    });
+
+    it("F1: a Zod error shows only the fallback text", async () => {
+        mocks.recommendation.mockResolvedValue(page);
+        mocks.getSignOff.mockRejectedValue(zodFailure());
+        const { result, store } = setup();
+
+        await act(async () => { await result.current.printPdf(params, period); });
+
+        expect(store.get(errorAtom).message).toBe("Gagal membuat laporan");
+    });
+
+    it("F1: an ApiClientError shows its backend message", async () => {
+        mocks.recommendation.mockResolvedValue(page);
+        mocks.getSignOff.mockRejectedValue(new ApiClientError(404, "Proyeksi tidak ditemukan", { code: "NOT_FOUND" }));
+        const { result, store } = setup();
+
+        await act(async () => { await result.current.printPdf(params, period); });
+
+        expect(store.get(errorAtom).message).toBe("Proyeksi tidak ditemukan");
+    });
+
+    it("F2: a page of a longer list adds the partial note", async () => {
+        mocks.recommendation.mockResolvedValue({ ...page, total: 45 });
+        mocks.getSignOff.mockResolvedValue(view);
+        const { result } = setup();
+
+        await act(async () => { await result.current.printPdf(params, period); });
+
+        expect(String(mocks.printInHost.mock.calls[0]?.[0])).toContain("Tanda tangan berlaku untuk seluruh Rekomendasi, bukan hanya baris yang dicetak.");
+    });
+
+    it("F2: the whole list on one page adds no note", async () => {
+        mocks.recommendation.mockResolvedValue({ ...page, total: 1 });
+        mocks.getSignOff.mockResolvedValue(view);
+        const { result } = setup();
+
+        await act(async () => { await result.current.printPdf({ page: 1, take: 20 }, period); });
+
+        expect(String(mocks.printInHost.mock.calls[0]?.[0])).not.toContain("Tanda tangan berlaku");
     });
 });

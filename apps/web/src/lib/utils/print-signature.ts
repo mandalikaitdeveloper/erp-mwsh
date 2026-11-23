@@ -5,6 +5,7 @@ import { brand } from "@/lib/brand";
 // Grayscale only (DS-P01). Every name and note is escaped; an image `src` passes `safeSignatureSrc` (plan N8).
 
 export const SIGNER_TITLE = "Dibuat Oleh";
+export const PARTIAL_PRINT_NOTE = "Tanda tangan berlaku untuk seluruh Rekomendasi, bukan hanya baris yang dicetak.";
 export const APPROVER_TITLE = "Disetujui Oleh";
 export const UNSIGNED_NOTE = "Belum ditandatangani";
 export const STALE_NOTE = "Belum ditandatangani — isi berubah setelah ditandatangani";
@@ -66,6 +67,7 @@ export const SIGNATURE_BLOCK_CSS = `
 .sign-name{margin:0;font-size:10px;font-weight:700;color:#222}
 .sign-date{margin:0;font-size:9px;color:#555}
 .sign-note{margin:0;font-size:9px;font-style:italic;color:#555}
+.sign-partial{margin:12px 0 0;font-size:9px;font-style:italic;color:#555;break-inside:avoid;page-break-inside:avoid}
 `;
 
 /** Waits for `load` (images included), the fonts, and two frames before the print dialog (BR17). */
@@ -96,10 +98,14 @@ const renderBox = (box: PrintSignatureBox, origin: string): string => {
         + `</div>`;
 };
 
-/** The signature grid, three boxes per row. Empty string for no box. Needs `SIGNATURE_BLOCK_CSS` in the document. */
-export function renderSignatureBlock(boxes: PrintSignatureBox[], origin: string = currentOrigin()): string {
+/**
+ * The signature grid, three boxes per row. Empty string for no box. Needs `SIGNATURE_BLOCK_CSS` in the document.
+ * `partial`: the table holds only part of the unit (a selection, one page, a filter), so a line says the signature covers the whole.
+ */
+export function renderSignatureBlock(boxes: PrintSignatureBox[], origin: string = currentOrigin(), partial = false): string {
     if (boxes.length === 0) return "";
-    return `<div class="sign-block">${boxes.map((box) => renderBox(box, origin)).join("")}</div>`;
+    return `<div class="sign-block">${boxes.map((box) => renderBox(box, origin)).join("")}</div>`
+        + (partial ? `<p class="sign-partial">${escapeHtml(PARTIAL_PRINT_NOTE)}</p>` : "");
 }
 
 export interface SignedTablePrintColumn {
@@ -117,6 +123,8 @@ export interface SignedTablePrintOptions {
     rows: string[][];
     emptyText: string;
     signOff: ResponseSignOffDTO;
+    /** The table holds only part of the unit: the signature area adds the partial note. */
+    partial?: boolean;
 }
 
 const SIGNED_TABLE_CSS = `
@@ -150,7 +158,7 @@ table,th,td{-webkit-print-color-adjust:exact;print-color-adjust:exact}
  * block of the sign-off view. It prints after `load`, so the signature images are in the print (BR17).
  */
 export function renderSignedTablePrintHtml(options: SignedTablePrintOptions, origin: string = currentOrigin()): string {
-    const { title, subtitle, period, columns, rows, emptyText, signOff } = options;
+    const { title, subtitle, period, columns, rows, emptyText, signOff, partial } = options;
     const head = columns.map((column) => `<th${column.align === "right" ? ' class="right"' : ""}>${escapeHtml(column.label)}</th>`).join("");
     const body = rows
         .map((row, index) => `<tr><td class="right">${index + 1}</td>${row.map((cell, i) => `<td${columns[i]?.align === "right" ? ' class="right"' : ""}>${escapeHtml(cell)}</td>`).join("")}</tr>`)
@@ -163,5 +171,5 @@ export function renderSignedTablePrintHtml(options: SignedTablePrintOptions, ori
         + `<div class="toolbar"><button class="primary" onclick="window.print()">Cetak / Simpan PDF</button><button onclick="window.close()">Tutup</button></div>`
         + `<div class="header"><div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(subtitle)}</p><p><b>Periode: ${escapeHtml(period)}</b></p></div>`
         + `<div style="text-align:right"><p><b>Tanggal Cetak: ${escapeHtml(printed)}</b></p><p>${escapeHtml(brand.name)} - AUTO GENERATED</p></div></div>`
-        + `${table}${renderSignatureBlock(recommendationSignatureBoxes(signOff), origin)}<script>${PAINTED_PRINT_TRIGGER}</script></body></html>`;
+        + `${table}${renderSignatureBlock(recommendationSignatureBoxes(signOff), origin, partial)}<script>${PAINTED_PRINT_TRIGGER}</script></body></html>`;
 }

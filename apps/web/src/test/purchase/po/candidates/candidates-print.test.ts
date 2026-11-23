@@ -219,4 +219,11 @@ describe("candidates print with approver boxes (AC24, AC25)", () => {
 
         expect(html).toContain("( Direktur / COO )");
     });
+
+    test("F2: a partial print adds the note; a whole print does not", () => {
+        const base = { category: "IMPORT" as const, period: { month: 10, year: 2026 }, rows: [idrRow], approvers: [approver("Nama C")] };
+
+        expect(renderCandidatesPrintHtml({ ...base, partial: true })).toContain("Tanda tangan berlaku untuk seluruh Rekomendasi, bukan hanya baris yang dicetak.");
+        expect(renderCandidatesPrintHtml(base)).not.toContain("Tanda tangan berlaku");
+    });
 });

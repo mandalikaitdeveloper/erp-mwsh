@@ -6,7 +6,12 @@ import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import type { ReactNode } from "react";
 import type { ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
+import { ApiClientError } from "@/lib/api";
 import { errorAtom } from "@/shared/store";
+import { ResponseSignOffSchema } from "@erp/shared/forecast/sign-off/sign-off.schema";
+
+// A real parse failure: its message lists the schema issues.
+const zodFailure = (): unknown => { try { ResponseSignOffSchema.parse({ status: "OTHER" }); } catch (error) { return error; } return new Error("no failure"); };
 import { materialRow } from "./components/discontinue.fixtures";
 
 const mocks = vi.hoisted(() => ({ listMaterials: vi.fn(), getDiscontinue: vi.fn(), printInHost: vi.fn() }));
@@ -70,7 +75,7 @@ describe("useActionDiscontinueMaterialPrint", () => {
 
     it("sets the error and opens no print when the sign-off fails, and frees the busy state", async () => {
         mocks.listMaterials.mockResolvedValue({ items: [], total: 0, page: 1, take: 20, query });
-        mocks.getDiscontinue.mockRejectedValue(new Error("Tanda tangan gagal"));
+        mocks.getDiscontinue.mockRejectedValue(new ApiClientError(500, "Tanda tangan gagal", { code: "INTERNAL" }));
         const { result, store } = setup();
 
         await act(async () => { await result.current.printPdf(query); });
@@ -78,5 +83,55 @@ describe("useActionDiscontinueMaterialPrint", () => {
         expect(mocks.printInHost).not.toHaveBeenCalled();
         expect(store.get(errorAtom).message).toBe("Tanda tangan gagal");
         expect(result.current.isPending).toBe(false);
+    });
+
+    it("F1: a Zod error shows only the fallback text", async () => {
+        mocks.listMaterials.mockResolvedValue({ items: [], total: 0, page: 1, take: 20, query });
+        mocks.getDiscontinue.mockRejectedValue(zodFailure());
+        const { result, store } = setup();
+
+        await act(async () => { await result.current.printPdf(query); });
+
+        expect(store.get(errorAtom).message).toBe("Gagal membuat laporan");
+    });
+
+    it("F1: an ApiClientError shows its backend message", async () => {
+        mocks.listMaterials.mockResolvedValue({ items: [], total: 0, page: 1, take: 20, query });
+        mocks.getDiscontinue.mockRejectedValue(new ApiClientError(403, "Akses ditolak", { code: "FORBIDDEN" }));
+        const { result, store } = setup();
+
+        await act(async () => { await result.current.printPdf(query); });
+
+        expect(store.get(errorAtom).message).toBe("Akses ditolak");
+    });
+
+    it("F2: the page of a longer list adds the partial note", async () => {
+        mocks.listMaterials.mockResolvedValue({ items: [materialRow()], total: 45, page: 1, take: 20, query });
+        mocks.getDiscontinue.mockResolvedValue(view);
+        const { result } = setup();
+
+        await act(async () => { await result.current.printPdf(query); });
+
+        expect(String(mocks.printInHost.mock.calls[0]?.[0])).toContain("Tanda tangan berlaku untuk seluruh Rekomendasi, bukan hanya baris yang dicetak.");
+    });
+
+    it("F2: a search adds the partial note", async () => {
+        mocks.listMaterials.mockResolvedValue({ items: [materialRow()], total: 1, page: 1, take: 20, query });
+        mocks.getDiscontinue.mockResolvedValue(view);
+        const { result } = setup();
+
+        await act(async () => { await result.current.printPdf({ ...query, search: "alk" }); });
+
+        expect(String(mocks.printInHost.mock.calls[0]?.[0])).toContain("Tanda tangan berlaku untuk seluruh Rekomendasi, bukan hanya baris yang dicetak.");
+    });
+
+    it("F2: the whole list on one page adds no note", async () => {
+        mocks.listMaterials.mockResolvedValue({ items: [materialRow()], total: 1, page: 1, take: 20, query });
+        mocks.getDiscontinue.mockResolvedValue(view);
+        const { result } = setup();
+
+        await act(async () => { await result.current.printPdf(query); });
+
+        expect(String(mocks.printInHost.mock.calls[0]?.[0])).not.toContain("Tanda tangan berlaku");
     });
 });

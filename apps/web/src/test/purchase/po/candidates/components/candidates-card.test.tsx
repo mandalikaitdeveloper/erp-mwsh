@@ -217,7 +217,7 @@ describe("PurchaseOrderCandidatesCard", () => {
         fireEvent.click(within(screen.getByRole("group", { name: "Aksi kandidat terpilih" })).getByRole("button", { name: /Cetak terpilih/ }));
         expect(host.printHtmlInHost).toHaveBeenCalledTimes(1);
         const html = await host.printHtmlInHost.mock.calls[0]![0]();
-        expect(html).toBe(renderCandidatesPrintHtml({ category: "LOCAL", period: { month: 8, year: 2026 }, rows: [rows[0]!, rows[1]!], rateSnapshot: undefined, preparedBy: undefined, approvers: [] }));
+        expect(html).toBe(renderCandidatesPrintHtml({ category: "LOCAL", period: { month: 8, year: 2026 }, rows: [rows[0]!, rows[1]!], rateSnapshot: undefined, preparedBy: undefined, approvers: [], partial: true }));
         expect(html).not.toContain("RM C");
         expect(html).toContain("Rp30.000");
         expect(html).not.toContain("Rp70.000");
@@ -299,5 +299,25 @@ describe("PurchaseOrderCandidatesCard", () => {
 
             expect(await screen.findByText(/Tanda tangan gagal/)).toBeDefined();
         });
+    });
+
+    test("F2: Cetak terpilih with part of the list adds the partial note; Cetak / PDF does not", async () => {
+        const row = (id: string, qty: number): ResponsePurchaseRmCandidateBucketDTO => ({
+            rm_slug: `rm-${id}`, rm_code: `RM-${id}`, rm_name: `RM ${id.toUpperCase()}`, uom: "KG", month: 8, year: 2026, approved_qty: qty,
+            work_order_id: qty, work_order_version: 1, work_order_status: "APPROVED", work_order_quantity: qty, correction: null,
+            supplier_slug: "supplier-local", supplier_name: "Supplier Local", source: "LOCAL", unit_price: 1000, currency: "IDR", min_buy: null, locked_rate: null,
+        });
+        apiFetchMock.mockResolvedValueOnce([row("a", 10), row("b", 20)]);
+        render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
+        await screen.findByText("RM A");
+
+        fireEvent.click(screen.getByRole("button", { name: /cetak \/ pdf/i }));
+        const whole = await host.printHtmlInHost.mock.calls[0]![0]();
+        fireEvent.click(within(screen.getByText("RM A").closest("tr")!).getByRole("checkbox"));
+        fireEvent.click(within(screen.getByRole("group", { name: "Aksi kandidat terpilih" })).getByRole("button", { name: /Cetak terpilih/ }));
+        const partial = await host.printHtmlInHost.mock.calls[1]![0]();
+
+        expect(whole).not.toContain("Tanda tangan berlaku");
+        expect(partial).toContain("Tanda tangan berlaku untuk seluruh Rekomendasi, bukan hanya baris yang dicetak.");
     });
 });

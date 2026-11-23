@@ -167,7 +167,7 @@ export function renderMaterialForecastPrintPages(
 
 /** Recommendation uses Legacy's compact, continuous table instead of column sheets. */
 /** With `signOff`, the signature area shows the "Dibuat Oleh" box and one "Disetujui Oleh" box per approver. */
-export function renderRecommendationPrint(title: string, headers: Cell[], rows: Cell[][], signOff?: ResponseSignOffDTO): string {
+export function renderRecommendationPrint(title: string, headers: Cell[], rows: Cell[][], signOff?: ResponseSignOffDTO, partial = false): string {
     const compactStyle = `
 body{padding:16px;font-size:10px;color:#0f172a}
 .rm-report table{font-size:10px;line-height:1.15;border-color:#cbd5e1}
@@ -204,7 +204,7 @@ body{padding:0}
 .rm-report th{font-weight:700;text-transform:none;text-wrap:balance;padding-block:3px}
 }
 `;
-    const signatureHtml = signOff ? renderSignatureBlock(recommendationSignatureBoxes(signOff)) : undefined;
+    const signatureHtml = signOff ? renderSignatureBlock(recommendationSignatureBoxes(signOff), undefined, partial) : undefined;
     return render(title, "Laporan Rekomendasi Pengadaan Material", headers, rows, [], undefined, true, undefined, signatureHtml)
         .replace("</style>", `${compactStyle}${signOff ? SIGNATURE_BLOCK_CSS : ""}</style>`)
         .replace("Staff Produksi &amp; Inventory", "( PPIC )")

@@ -137,8 +137,8 @@ export function renderRmPlanningReport(rows: ResponseForecastRmDTO[], query: Que
 }
 
 /** Render server-projected cells without rebuilding planning calculations. */
-/** `signOff` is the fresh sign-off view of the group; only a group print (the Recommendation) shows it. */
-export function renderRmPlanningTableReport(input: ResponseTableReportDTO, preparedBy?: PrintReportIdentity, signOff?: ResponseSignOffDTO): string {
+/** `partial`: the table holds only part of the unit, so the print adds the partial note. `signOff` is the fresh sign-off view of the group; only a group print (the Recommendation) shows it. */
+export function renderRmPlanningTableReport(input: ResponseTableReportDTO, preparedBy?: PrintReportIdentity, signOff?: ResponseSignOffDTO, partial = false): string {
     const report = ResponseForecastRmPrintReportSchema.parse(input);
     const tones: Record<string, string> = { rm_name: "name", rm_code: "code", total_forecast: "total-forecast", safety_stock: "safety", recipe_safety_stock_avg: "safety", total_demand: "demand", total_need: "reference", recommendation: "quantity", net_stock: "stock", current_stock: "stock", in_qc: "stock", current_stock_open_po: "stock", total_po: "openpo", need_produce: "rm-need" };
     const tone = (key: string): string => key.startsWith("sales-history:") ? "sales" : key.startsWith("forecast-values:") ? "forecast" : key.startsWith("open_po_monthly:") ? "openpo" : tones[key] ?? "";
@@ -179,6 +179,6 @@ export function renderRmPlanningTableReport(input: ResponseTableReportDTO, prepa
     const modes = report.source_modes?.map(mode => mode === "FG_BOM" ? "Forecast FG / BOM" : "Forecast RM").join(", ") || "Tidak tersedia";
     const anchor = report.periods[0];
     const subtitle = `${anchor ? formatForecastPeriod(anchor.month, anchor.year) : ""} • Horizon ${report.periods.length} bulan • ${report.visibility === "HIDDEN" ? "WO tersembunyi" : "Terlihat"} • Mode: ${modes}${report.group ? " • * override manual; latar abu = horizon RM" : ""}`;
-    if (report.group) return renderRecommendationPrint(report.title, headers, cells, signOff);
+    if (report.group) return renderRecommendationPrint(report.title, headers, cells, signOff, partial);
     return renderMaterialForecastPrint(report.title, subtitle, headers, cells, preparedBy);
 }

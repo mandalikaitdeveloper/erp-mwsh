@@ -9,7 +9,7 @@ import {
     type RequestDiscontinueWorkOrderSaveDTO,
     type ResponseDiscontinueWorkOrderSaveDTO,
 } from "@erp/shared/forecast/discontinue/discontinue.schema";
-import type { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api";
 import { printHtmlInHost } from "@/lib/utils/print-host";
 import { downloadTableReportCsv } from "@/lib/utils/table-report";
 import { errorAtom, notificationAtom } from "@/shared/store";
@@ -141,10 +141,12 @@ export function useActionDiscontinueMaterialPrint() {
                     qc.query({ ...discontinueQueries.materialList(query), staleTime: 0 }),
                     qc.query({ ...signOffQueries.discontinue(period), staleTime: 0 }),
                 ]);
-                return renderDiscontinuePrintHtml(materials.items, period, signOff);
+                // A search or a longer list than the page: the table holds part of the unit (F2).
+                return renderDiscontinuePrintHtml(materials.items, period, signOff, Boolean(query.search) || materials.total > materials.items.length);
             });
         } catch (error) {
-            setError({ message: error instanceof Error ? error.message : "Gagal membuat laporan" });
+            // Only an ApiClientError carries text that the backend wrote for the user; any other error gets the fallback (FS06).
+            setError({ message: error instanceof ApiClientError ? error.message : "Gagal membuat laporan" });
         } finally {
             busy.current = false;
             setPending(false);

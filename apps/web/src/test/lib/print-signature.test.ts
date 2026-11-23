@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ResponseSignOffDTO, SignOffApproverDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import {
     PAINTED_PRINT_TRIGGER,
+    PARTIAL_PRINT_NOTE,
     SIGNATURE_BLOCK_CSS,
     approverBoxes,
     formatSignOffPeriod,
@@ -176,5 +177,29 @@ describe("renderSignedTablePrintHtml", () => {
         const html = renderSignedTablePrintHtml(options, ORIGIN);
 
         expect(html).toContain(PAINTED_PRINT_TRIGGER);
+    });
+});
+
+describe("partial print note (F2)", () => {
+    const boxes = recommendationSignatureBoxes(view({}));
+
+    it("has the agreed text", () => {
+        expect(PARTIAL_PRINT_NOTE).toBe("Tanda tangan berlaku untuk seluruh Rekomendasi, bukan hanya baris yang dicetak.");
+    });
+
+    it("adds the line after the signature grid for a partial print only", () => {
+        const partial = renderSignatureBlock(boxes, ORIGIN, true);
+        const whole = renderSignatureBlock(boxes, ORIGIN);
+
+        expect(partial).toContain(PARTIAL_PRINT_NOTE);
+        expect(partial.indexOf("sign-block")).toBeLessThan(partial.indexOf(PARTIAL_PRINT_NOTE));
+        expect(whole).not.toContain("Tanda tangan berlaku");
+    });
+
+    it("flows through the signed table print", () => {
+        const base = { title: "T", subtitle: "S", period: "November 2026", columns: [{ label: "A" }], rows: [["x"]], emptyText: "kosong", signOff: view({}) };
+
+        expect(renderSignedTablePrintHtml({ ...base, partial: true }, ORIGIN)).toContain(PARTIAL_PRINT_NOTE);
+        expect(renderSignedTablePrintHtml(base, ORIGIN)).not.toContain("Tanda tangan berlaku");
     });
 });

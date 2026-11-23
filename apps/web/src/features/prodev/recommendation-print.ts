@@ -12,6 +12,7 @@ export function renderProdevRecommendationPrintHtml(
     rows: ResponseProdevRecommendationDTO[],
     period: { month: number; year: number },
     signOff: ResponseSignOffDTO,
+    partial = false,
 ): string {
     return renderSignedTablePrintHtml({
         title: "Rekomendasi Prodev",
@@ -41,5 +42,6 @@ export function renderProdevRecommendationPrintHtml(
         ]),
         emptyText: "Belum ada rekomendasi RM.",
         signOff,
+        partial,
     });
 }

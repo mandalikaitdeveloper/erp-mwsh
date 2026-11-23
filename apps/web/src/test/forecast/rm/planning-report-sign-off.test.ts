@@ -75,3 +75,13 @@ describe("RM Recommendation print with signatures (AC28, AC33)", () => {
         expect(html).toContain("document.fonts.ready");
     });
 });
+
+describe("RM Recommendation print, partial note (F2)", () => {
+    it("adds the note for a partial print", () => {
+        expect(renderRmPlanningTableReport(input("FFO"), undefined, signOff, true)).toContain("Tanda tangan berlaku untuk seluruh Rekomendasi, bukan hanya baris yang dicetak.");
+    });
+
+    it("adds no note for a whole-unit print", () => {
+        expect(renderRmPlanningTableReport(input("FFO"), undefined, signOff)).not.toContain("Tanda tangan berlaku");
+    });
+});

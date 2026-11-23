@@ -23,10 +23,15 @@ export function buildRmPlanningTableReportRequest(options: ReportOptions) {
         ...(scope === "SELECTED" ? { selected_ids: [...new Set(options.selectedSlugs)] } : {}),
     });
 }
+/** The table holds only part of the unit: a selection, or a filter that narrows the rows (F2). */
+export const isPartialRmPrint = (options: Pick<ReportOptions, "scope" | "query">): boolean =>
+    options.scope === "SELECTED" || Boolean(options.query.search || options.query.status || options.query.work_order_review || options.query.category_slugs?.length);
+
 export function useActionRmPlanningReport() {
     const queryClient = useQueryClient();
     const unitRef = useRef<QueryRmSignOffDTO | null>(null);
     const signOffRef = useRef<ResponseSignOffDTO | undefined>(undefined);
+    const partialRef = useRef(false);
     // The report and the fresh sign-off load together, so the presigned image URLs are new when the print opens.
     // The busy guard of useActionTableReport keeps one print at a time, so the refs are safe.
     const report = async (body: Parameters<typeof rmService.report>[0]) => {
@@ -39,13 +44,14 @@ export function useActionRmPlanningReport() {
         return data;
     };
     const render = (data: Parameters<typeof renderRmPlanningTableReport>[0], preparedBy?: PrintReportIdentity): string =>
-        renderRmPlanningTableReport(data, preparedBy, signOffRef.current);
+        renderRmPlanningTableReport(data, preparedBy, signOffRef.current, partialRef.current);
     // The RM print runs in a noopener host tab, so its print dialog does not freeze the ERP tab.
     const actions = useActionTableReport({ csv: rmService.exportReportCsv, report, filename: "rm-recommendation.csv", render, print: printTableReportInHost });
     return {
         exportCsv: (options: ReportOptions) => actions.exportCsvSnapshot(() => buildRmPlanningTableReportRequest(options)),
         printPdf: (options: ReportOptions) => {
             unitRef.current = options.signOffUnit ?? null;
+            partialRef.current = isPartialRmPrint(options);
             return actions.printPdfSnapshot(() => buildRmPlanningTableReportRequest(options), options.preparedBy);
         },
         isPending: actions.isPending,

@@ -27,6 +27,8 @@ export type CandidatesPrintOptions = {
     preparedBy?: PrintReportIdentity;
     /** The approvers of the whole list (BR15). Set: the signature area holds one "Disetujui Oleh" box per approver. */
     approvers?: SignOffApproverDTO[];
+    /** The table holds only part of the list ("Cetak terpilih"): the signature area adds the partial note (F2). */
+    partial?: boolean;
 };
 
 
@@ -71,7 +73,7 @@ const staticSignatureArea = (preparedBy: PrintReportIdentity | undefined): strin
     </div>`;
 
 /** "Dibuat Oleh" keeps the preparedBy text; "Disetujui Oleh" has one box per approver, or a blank box for a signature by hand. */
-function approverSignatureArea(preparedBy: PrintReportIdentity | undefined, approvers: SignOffApproverDTO[]): string {
+function approverSignatureArea(preparedBy: PrintReportIdentity | undefined, approvers: SignOffApproverDTO[], partial: boolean): string {
     const boxes: PrintSignatureBox[] = [
         {
             title: "Dibuat Oleh",
@@ -83,10 +85,10 @@ function approverSignatureArea(preparedBy: PrintReportIdentity | undefined, appr
         { title: "Diketahui Oleh", name: "( Head Dept / Manager )", at: null, imageUrl: null },
         ...(approvers.length > 0 ? approverBoxes(approvers) : [{ title: "Disetujui Oleh", name: "( Direktur / COO )", at: null, imageUrl: null }]),
     ];
-    return renderSignatureBlock(boxes);
+    return renderSignatureBlock(boxes, undefined, partial);
 }
 
-export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot, preparedBy, approvers }: CandidatesPrintOptions): string {
+export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot, preparedBy, approvers, partial = false }: CandidatesPrintOptions): string {
     const title = `Kebutuhan dari WO - ${PURCHASE_ORDER_CATEGORY_LABELS[category]}`;
     const periodLabel = formatCandidatePeriod(period);
     const now = new Date().toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" });
@@ -237,7 +239,7 @@ export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot
 
     ${tableHtml}
 
-    ${approvers ? approverSignatureArea(preparedBy, approvers) : staticSignatureArea(preparedBy)}
+    ${approvers ? approverSignatureArea(preparedBy, approvers, partial) : staticSignatureArea(preparedBy)}
 
     <script>
         window.addEventListener("load", () => {

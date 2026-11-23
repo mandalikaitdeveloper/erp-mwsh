@@ -11,6 +11,7 @@ export function renderDiscontinuePrintHtml(
     rows: ResponseDiscontinueMaterialDTO[],
     period: { month: number; year: number },
     signOff: ResponseSignOffDTO,
+    partial = false,
 ): string {
     return renderSignedTablePrintHtml({
         title: "Rekomendasi Discontinue",
@@ -38,5 +39,6 @@ export function renderDiscontinuePrintHtml(
         ]),
         emptyText: "Belum ada kebutuhan material pada periode ini.",
         signOff,
+        partial,
     });
 }
