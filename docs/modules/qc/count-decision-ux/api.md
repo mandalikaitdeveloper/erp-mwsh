@@ -44,7 +44,8 @@ Body of `POST …/corrections` with `correction_kind: COUNT`: the existing field
 exactly one row in the shape of a count row (`lot_slug`, `expected_lot_version`, `matches_sj`, `actual_qty`,
 `reason`, `over_receipt_reason`). The service: lock as today, reverse the source count, then run the count
 checks and postings of `recordCounts` for the replacement on the unlocked-again lot, then one result. Any
-refusal rolls back both steps. The web app sends the replacement `reason` equal to the correction `reason`
+refusal rolls back both steps. The idempotency request hash includes the replacement row (all its fields), so
+the same key with another replacement gets 409 `IDEMPOTENCY_CONFLICT` (S11). The web app sends the replacement `reason` equal to the correction `reason`
 when the result differs from the reference (BR13).
 
 ## Download query

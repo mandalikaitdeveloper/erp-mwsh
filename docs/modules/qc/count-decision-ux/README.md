@@ -174,7 +174,7 @@ Out of scope:
 | AC27 | BR12 | Given a client that sends a replacement count for another lot than the source count, or with `correction_kind` RECEIVE or DECISION, then the API returns 422 `VALIDATION_ERROR` and nothing changes | - | shared schema test + API test |
 | AC28 | BR12 | Given a lot whose count has a decision, issue, loan, or handover, when the user opens `Koreksi` on the count, then the API refuses with the existing downstream message and nothing changes | `/qc/incoming/$slug` | API test (existing guard) |
 | AC29 | BR13 | Given the Koreksi Hitung dialog, when the user saves without "Alasan koreksi", then the field shows "Alasan koreksi wajib diisi" and no request is sent; with a difference, the same text is sent as the correction reason and as the count reason | `/qc/incoming/$slug` | FE logic test |
-| AC30 | BR14 | Given a count of one lot whose new quantity is above the PO remainder, when the user saves without "Alasan kelebihan terhadap sisa PO", then that field shows "Alasan kelebihan terhadap sisa PO wajib diisi" (API 422, details path `count_items.0.over_receipt_reason`) | `/qc/incoming/$slug` | API test + FE UI test + QA black box |
+| AC30 | BR14 | Given PO item Holy Sweet 50, lot B1 counted 30 (remainder 20), and lot B2 received 20, when the user counts B2 with Lebih 2 (22: above the remainder, inside the 10% tolerance) and saves without "Alasan kelebihan terhadap sisa PO", then that field shows "Alasan kelebihan terhadap sisa PO wajib diisi" (API 422, details path `count_items.0.over_receipt_reason`) | `/qc/incoming/$slug` | API test + FE UI test + QA black box |
 
 QA scope: report needed: black box AC1–AC30, white box BR1–BR14.
 
@@ -188,6 +188,7 @@ QA scope: report needed: black box AC1–AC30, white box BR1–BR14.
 | AB4 | `matches_sj` on a multi-lot item | A client sends `matches_sj: true` for a lot of an item with several lots | 400 `QC_QUANTITY_MISMATCH` (existing) | BR3 | existing `incoming.count.test.ts:407` | implemented |
 | AB5 | Header injection | A client sends a `disposition` value with CR/LF or another word | 422 `VALIDATION_ERROR`; only the enum reaches the header | BR11 | API test | implemented |
 | AB7 | Replacement for another lot | A client sends a Koreksi Hitung whose replacement names another lot | 422 `VALIDATION_ERROR`; nothing changes | BR12 | API test | planned |
+| AB9 | Changed replacement on a replayed key | A client resends a Koreksi Hitung with the same `idempotency_key` but another replacement quantity | 409 `IDEMPOTENCY_CONFLICT`; the replacement is part of the request hash | S11 | API test | planned |
 | AB8 | Half correction | The replacement count fails a guard after the reversal step | One transaction: the reversal is rolled back; HOLD and coverage unchanged | BR12, D14 | API test | planned |
 | AB6 | Cross-scope file | A reader without the owner key or a PO category read key requests a download | 403 as today (owner rules, `attachment.service.ts:78-82`) | S09 | existing attachment route tests | implemented |
 
