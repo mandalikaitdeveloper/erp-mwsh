@@ -5,6 +5,7 @@ import { AlertTriangle, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { DataTable } from "@/components/ui/table/data";
+import type { LoadMoreState } from "@/components/ui/table/load-more-status";
 import { formatCurrencyAmount, formatIdr } from "@/lib/utils";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
@@ -22,6 +23,7 @@ export function PurchaseOrderListTable({
     pageSize,
     onPageChange,
     onPageSizeChange,
+    loadMore,
 }: {
     rows: Row[];
     total: number;
@@ -29,6 +31,7 @@ export function PurchaseOrderListTable({
     pageSize: number;
     onPageChange: (page: number) => void;
     onPageSizeChange: (size: number) => void;
+    loadMore?: LoadMoreState;
 }) {
     const { hasAll } = usePermissions();
     const columns = useMemo<ColumnDef<Row>[]>(() => [
@@ -164,6 +167,7 @@ export function PurchaseOrderListTable({
             total={total}
             onPageChange={onPageChange}
             onPageSizeChange={onPageSizeChange}
+            loadMore={loadMore}
         />
     );
 }

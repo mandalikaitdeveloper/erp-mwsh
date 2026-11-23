@@ -82,12 +82,13 @@ describe("purchase PO line queries", () => {
 });
 
 describe("infinite query options", () => {
-    it("uses page/take 25, getNextPageParam stops at total, maxPages 10 (AC4)", async () => {
+    it("uses page/take 25, getNextPageParam stops at total, keeps every page (AC4)", async () => {
         const query = { category: "LOCAL" as const, status: "ORDERED" as const };
         const options = poQueries.feed(query);
 
         expect(options.initialPageParam).toBe(1);
-        expect(options.maxPages).toBe(10);
+        // A page cap evicts the first pages without getPreviousPageParam: the list must keep every loaded row.
+        expect(options.maxPages).toBeUndefined();
         expect(options.staleTime).toBe(30_000);
         expect(options.queryKey).toEqual(purchasePoKeys.feed(query));
 
@@ -102,12 +103,13 @@ describe("infinite query options", () => {
         expect(getNext({ page: 1, take: 25, total: 20, items: [], query: {} } as never, [] as never, 1, [1])).toBeUndefined();
     });
 
-    it("linesFeed uses page/take 25, getNextPageParam stops at total, maxPages 10", async () => {
+    it("linesFeed uses page/take 25, getNextPageParam stops at total, keeps every page", async () => {
         const query = { category: "LOCAL" as const, status: "ORDERED" as const };
         const options = poQueries.linesFeed(query);
 
         expect(options.initialPageParam).toBe(1);
-        expect(options.maxPages).toBe(10);
+        // A page cap evicts the first pages without getPreviousPageParam: the list must keep every loaded row.
+        expect(options.maxPages).toBeUndefined();
         expect(options.staleTime).toBe(30_000);
         expect(options.queryKey).toEqual(purchasePoKeys.linesFeed(query));
 

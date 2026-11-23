@@ -307,9 +307,21 @@ describe("tabs and legacy links (AC25, AC26)", () => {
     test("Muat lagi loads the next page of the document feed", () => {
         mockHasNextPage = true;
         renderList({ status: "RECEIVED" });
-        fireEvent.click(screen.getByRole("button", { name: /muat lagi/i }));
+        fireEvent.click(screen.getAllByRole("button", { name: /muat lagi/i })[0]!);
         expect(fetchNextPageMock).toHaveBeenCalledTimes(1);
     });
+
+    test("the load control sits inside the table scroll box, not in a footer below it (auto-load)", () => {
+        mockHasNextPage = true;
+        renderList({ status: "RECEIVED" });
+        const scrollBox = screen.getByRole("table").closest<HTMLElement>(".overflow-auto")!;
+        const button = within(scrollBox).getByRole("button", { name: "Muat lagi" });
+        expect(scrollBox.contains(button)).toBe(true);
+        expect(within(scrollBox).getByText((_, element) => element?.textContent === "Menampilkan 1 dari 10", { selector: "p" })).toBeDefined();
+        // One control for the table and one for the mobile card list; none outside a list.
+        expect(screen.getAllByRole("button", { name: "Muat lagi" })).toHaveLength(2);
+    });
+
 });
 
 describe("per-item empty state", () => {
