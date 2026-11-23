@@ -217,6 +217,58 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
         expect(new Set(texts).size).toBe(texts.length);
     });
 
+    describe("field errors clear when the field becomes valid", () => {
+        const pick = async (name: RegExp, option: RegExp) => {
+            await waitFor(() => expect(screen.getByRole("combobox", { name })).toHaveProperty("disabled", false));
+            fireEvent.click(screen.getByRole("combobox", { name }));
+            fireEvent.click(await screen.findByRole("option", { name: option }));
+        };
+        const toMaterialStep = async () => {
+            const view = render(<Harness start="supplier" />, { wrapper });
+            await waitFor(() => expect(listSuppliersMock).toHaveBeenCalled());
+            await pick(/^supplier$/i, /Supplier A/i);
+            await waitFor(() => expect(screen.getByRole("combobox", { name: /^supplier$/i }).textContent).toMatch(/SUP-A/));
+            fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+            await waitFor(() => expect(stepSection(view.container, "material")?.hidden).toBe(false));
+            return view;
+        };
+
+        test("no error shows before the first Lanjut, even after a value is typed and cleared", async () => {
+            const { container } = await toMaterialStep();
+            fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "5" } });
+            fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "" } });
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            expect(errorTexts(container)).toEqual([]);
+        });
+
+        test("after a failed Lanjut, a qty, an RM and the master price fill clear their errors", async () => {
+            const { container } = await toMaterialStep();
+            fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+            expect(await screen.findByText("Qty Pesan wajib diisi")).toBeDefined();
+            expect(screen.getByText("Harga Satuan wajib diisi")).toBeDefined();
+            expect(screen.getByText("Bahan baku wajib dipilih")).toBeDefined();
+
+            await pick(/^rm baris 1$/i, /RM A/i);
+            await waitFor(() => expect(screen.queryByText("Bahan baku wajib dipilih")).toBeNull());
+            // The master price (1250) filled the empty price with setValue, not with typing.
+            await waitFor(() => expect(screen.queryByText("Harga Satuan wajib diisi")).toBeNull());
+            expect(screen.getByText("Qty Pesan wajib diisi")).toBeDefined();
+
+            fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "330" } });
+            await waitFor(() => expect(screen.queryByText("Qty Pesan wajib diisi")).toBeNull());
+            expect(errorTexts(container)).toEqual([]);
+        });
+
+        test("an error stays while the value is still invalid", async () => {
+            await toMaterialStep();
+            fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+            expect(await screen.findByText("Qty Pesan wajib diisi")).toBeDefined();
+            fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "5" } });
+            fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "" } });
+            await waitFor(() => expect(screen.getByText("Qty Pesan wajib diisi")).toBeDefined());
+        });
+    });
+
     test("Enter in a field never saves before the summary", async () => {
         const { container } = render(<Harness initial={draft()} start="material" />, { wrapper });
         fireEvent.submit(container.querySelector("form")!);

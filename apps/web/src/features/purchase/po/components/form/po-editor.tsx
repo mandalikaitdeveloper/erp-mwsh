@@ -43,6 +43,7 @@ import { formSubtotal } from "./po-form-subtotal";
 import { WIZARD_STEP_FIELDS, nextWizardStep, previousWizardStep, wizardStepForIncompleteKey, wizardStepForPath, type PurchaseOrderWizardStep } from "./po-wizard-steps";
 import { useIncompleteKeys } from "./use-incomplete-keys";
 import { useSupplierRmSubmitGuard } from "./use-supplier-rm-submit-guard";
+import { useRevalidateFieldErrors } from "./use-revalidate-field-errors";
 import { type PurchaseOrderCategory } from "../../po-permissions";
 
 /** Present, the editor is the four-step wizard: one step shows at a time over the same form state. */
@@ -87,6 +88,7 @@ export function PurchaseOrderEditor({
         supplierSlug, currency, rates, ratesLoading, ratesError, isForeignCurrency,
         masterRate, hasMasterRate, applyMasterRate, markRateTyped, clearRateForNewCurrency,
     } = useSupplierCurrencySync(form, category);
+    useRevalidateFieldErrors(form);
     const { fields, append, remove } = useFieldArray({
         control: form.control,
         name: "items",
