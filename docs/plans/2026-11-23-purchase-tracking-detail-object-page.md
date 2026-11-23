@@ -1,0 +1,75 @@
+# Plan: Purchase tracking detail as a Fiori object page
+
+Date: 2026-11-23 · Branch: `feature/purchase-tracking-sheet-forms` (flow §2.0) · Tier: Fast · Job: feature
+Modules: [purchase/tracking](../modules/purchase/tracking/README.md)
+
+Runs after [the sheet forms plan](2026-11-23-purchase-tracking-sheet-forms.md) T3: both plans write
+`tracking-detail.tsx` and `tracking-shipments-section.tsx`.
+
+## Brief
+
+- Goal: the PO tracking detail does not follow the object page pattern of `docs/DESIGN.md`
+  (DS-F03, DS-F06, DS-C08). Browser check on 2026-11-23, `PO-202611-0016`:
+  - The status is not beside the title. The title adds "· Pelacakan PO". The topbar shows "ERP > ERP" (no `usePageTitle`).
+  - Key facts sit in a grey box with wide gaps. Totals are one long sentence ("Dipesan … · Dikirim …").
+  - Three sections have no section navigation and no card frame. The items table has a large empty area under its one row.
+  - Shipment status pills are all neutral grey, also "Dikirim" and "Tiba".
+  - "Riwayat Perubahan" shows internal noise: `revision: 1 → 2`, ISO dates `2026-11-23`.
+- Expected result: the detail looks and behaves like the PO detail (`/purchase/po/$slug`): sticky header
+  with back link, PO number + status pills, supplier line, one primary action, section anchors;
+  KPI tiles; each section in a card; readable history.
+- Non-goals: no change to `@erp/shared`, the API, queries, permissions, the production dialog
+  logic, or the sheets of the first plan. No change to the shared `DataTable` (its pin icons are global).
+
+## Design
+
+- Floorplan: object page (DS-F03). Reference: `apps/web/src/features/purchase/po/components/po-detail-header.tsx`.
+- DRY: the header pattern appears a second time, so move it to `apps/web/src/components/layout/object-page.tsx`
+  (`ObjectPageHeader`, `ObjectPageSection`; props: back link, title, status nodes, subtitle, actions, sections).
+  `PoDetailHeader` and `PoDetailSection` become thin wrappers; their behavior and tests stay.
+- Header: `PO-202611-0016` + `PurchaseOrderStatusBadge` + `PurchaseOrderPaymentStatusBadge`; subtitle
+  `Supplier · Kategori`; mode note ("Hanya baca", correction text) under it; action `Tambah Pengiriman`.
+  Anchors: `Item PO`, `Pengiriman`, `Riwayat Perubahan`. `usePageTitle("Pelacakan PO")` on list and detail.
+- KPI tiles per unit from `detail.totals`: Dipesan, Dikirim, Sisa Kirim, Diterima (`InfoTile` or the PO KPI card style), `tabular-nums`.
+- Notes (`tracking_available`, `shipment_data_available`) use `Alert` (DS-M01, page status).
+- Sections in `Card` with a title row, like the PO detail. Remove the empty area under short tables in `TrackingDataTable` without a shared change; ask first if a shared change is needed.
+- Shipment status pills by DS-C08: Belum dikirim and ETA belum diisi → neutral; Dikirim → info;
+  Tiba → success; Terlambat → warning. Labels stay in `tracking.labels.ts`.
+- History: hide the `revision` line; dates as `23 Nov 2026` (`date-fns` locale `id`, DS-T03).
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | fe | FE | ui | `apps/web/src/components/layout/object-page.tsx` (new), `apps/web/src/features/purchase/po/components/po-detail-header.tsx`, `apps/web/src/features/purchase/tracking/components/tracking-detail.tsx`, `components/tracking-list.tsx` (page title only), `components/tracking-items-table.tsx` (totals move to KPI tiles), tests `apps/web/src/test/purchase/tracking/tracking-detail.test.tsx` and the PO header tests that exist | `frontend-design`, `frontend-ui`, `frontend-testing` | `bun run --cwd apps/web test:ui src/test/purchase` then `visual: PO tracking detail desktop and 390px` | sheet plan T3 |
+| T2 | fe | FE | ui | `apps/web/src/features/purchase/tracking/components/tracking-data-table.tsx`, `components/tracking-shipments-section.tsx`, `components/tracking-changes-section.tsx`, `components/tracking-items-table.tsx`, `tracking.labels.ts`, tests `tracking-shipments-arrival.test.tsx`, `tracking-detail.test.tsx` | `frontend-ui`, `frontend-testing` | `bun run --cwd apps/web test:ui src/test/purchase/tracking` then `visual: Item PO, Pengiriman, Riwayat Perubahan cards` | T1 |
+| T3 | fe | FE | ui | `apps/web/src/features/purchase/tracking/tracking-change.ts`, `apps/web/src/test/purchase/tracking/tracking-change.test.ts`, `docs/modules/purchase/tracking/ui.md` (PO tracking detail wireframe). Hand-off: commit, then report to the main session for review and `frontend-verify` | `frontend-testing`, `frontend-ui` | `bun run --cwd apps/web test:logic src/test/purchase/tracking/tracking-change.test.ts` (new cases fail first: no revision line, `23 Nov 2026` date), then `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`, `bun run --cwd apps/web test:ui`, `bun run --cwd apps/web build` | T2 |
+
+## Execution Context
+
+- Plan approved: user, 2026-11-23 (Plan stop, flow §5)
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline. When the Main executor is not this session, hand the plan mini to that
+  executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
+- Main executor: codex:gpt-6-luna effort high (user, 2026-11-23)
+- Code reviewer: claude:opus (this session; another model family than the executor)
+- Review cap: 3
+- Finish: stop before push
+- Team mode: solo
+- Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=n/a; FE=Mikael Aditya N; QA=Mikael Aditya N
+
+## Ledger
+
+Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <code>` row before
+its hand-off.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+
+## Record
+
+Fast: the verify output goes here.
+
+QA report: n/a — Fast tier, presentation change on an existing screen; visual evidence in the ledger
+
+Lessons: PENDING
