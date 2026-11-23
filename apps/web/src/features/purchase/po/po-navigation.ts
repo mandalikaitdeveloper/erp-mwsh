@@ -15,6 +15,14 @@ function listStage(status: QueryPurchaseOrderDTO["status"]): PurchaseOrderListSt
     return LifecycleStatusSchema.safeParse(status).success ? "lifecycle" : "draft";
 }
 
+/** The list is infinite (FD04 mode 2): an old link keeps its filters and sort, never `page` or `take`. */
+export function withoutPagingKeys<T extends object>(search: T): Omit<T, "page" | "take"> {
+    const { page, take, ...rest } = search as T & { page?: unknown; take?: unknown };
+    void page;
+    void take;
+    return rest;
+}
+
 /** Status for an old `/purchase/po/<category>` link: its own lifecycle status, else the Dipesan tab. */
 export function purchaseOrderLifecycleStatus(search: unknown) {
     const parsed = QueryPurchaseOrderSchema.safeParse(search);

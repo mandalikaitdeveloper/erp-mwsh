@@ -208,6 +208,27 @@ describe("purchase PO route guards", () => {
         }
     });
 
+    it.each([
+        [FragranceOpenRoute, "FRAGRANCE"],
+        [ImportOpenRoute, "IMPORT"],
+        [LocalOpenRoute, "LOCAL"],
+        [FragranceDraftRoute, "FRAGRANCE"],
+        [ImportDraftRoute, "IMPORT"],
+        [LocalDraftRoute, "LOCAL"],
+        [PurchaseOrderDraftRoute, undefined],
+    ] as const)("old route %s drops page and take from the redirect (infinite list, FD04)", (route, category) => {
+        try {
+            route.options.beforeLoad?.({ search: { page: 1, take: 100, search: "kertas" } } as never);
+            expect.fail("Expected redirect");
+        } catch (error) {
+            expect(isRedirect(error)).toBe(true);
+            const search = (error as { options: { search: Record<string, unknown> } }).options.search;
+            expect(search).toMatchObject({ search: "kertas", ...(category && { category }) });
+            expect(search).not.toHaveProperty("page");
+            expect(search).not.toHaveProperty("take");
+        }
+    });
+
     it("keeps the legacy draft index route redirecting to /purchase/po with status DRAFT (AC2)", () => {
         try {
             PurchaseOrderDraftRoute.options.beforeLoad?.({ search: { supplier_slug: "sup-1" } } as never);

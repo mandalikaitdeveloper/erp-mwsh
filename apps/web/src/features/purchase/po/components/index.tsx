@@ -100,7 +100,7 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
     const patchSearch = useCallback((patch: Partial<PurchaseOrderListSearchDTO>) => {
         const next = withoutPaging(patch);
         if (onPatchSearch) onPatchSearch(next);
-        else void navigate({ to: "/purchase/po", search: (current) => ({ ...current, ...next }) });
+        else void navigate({ to: "/purchase/po", search: (current) => ({ ...withoutPaging(current), ...next }) });
     }, [onPatchSearch, navigate]);
 
     const queryPart = withoutWorkOrderKeys(scopedSearch);
