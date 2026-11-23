@@ -127,6 +127,37 @@ describe("BR16: the reason sits on the excess rows of the item", () => {
     });
 });
 
+describe("BR16: the fallback row has a positive coverage change", () => {
+    test("the last row of the request has a zero coverage change: the detail names the last row with a positive change", async () => {
+        // PO 100: SJ 50 arrives first. Shipment A (SJ 50) counts 55, so 45 stays open. Shipment B received 24 + 24 + 1 and
+        // counts 24 + 24 + 0 = 48 (above 45, inside 10%). No row is in excess; row 2 changes the coverage by zero.
+        const po = await seedCountPo(100);
+        const warehouse = await seedCoverageWarehouse();
+        const second = await arriveShipmentOf(po, 50, warehouse);
+        const first = await arriveShipmentOf(po, 50, warehouse);
+        await receiveBatches(po, first.incomingSlug, [{ batch: "A", qty: 50 }]);
+        await countBatches(first.incomingSlug, [{ batch: "A", matches_sj: false, actual_qty: 55, reason: "Lebih 5", over_receipt_reason: "Bonus A" }]);
+        await receiveBatches(po, second.incomingSlug, [
+            { batch: "B1", qty: 24, over_receipt_reason: "Sisa PO terlampaui" },
+            { batch: "B2", qty: 24, over_receipt_reason: "Sisa PO terlampaui" },
+            { batch: "B3", qty: 1, over_receipt_reason: "Sisa PO terlampaui" },
+        ]);
+        const rows = [
+            { batch: "B1", matches_sj: false, actual_qty: 24 },
+            { batch: "B2", matches_sj: false, actual_qty: 24 },
+            { batch: "B3", matches_sj: false, actual_qty: 0, reason: "Hilang" },
+        ];
+
+        const failure = await countBatches(second.incomingSlug, rows).catch((error: unknown) => error);
+
+        expect(failure).toMatchObject({ statusCode: 422, code: "VALIDATION_ERROR", details: detailAt(1) });
+
+        await countBatches(second.incomingSlug, [rows[0]!, { ...rows[1]!, over_receipt_reason: "Bonus B" }, rows[2]!]);
+
+        expect(await reasonsOf(po.po_id)).toContain("Bonus B");
+    });
+});
+
 describe("BR16: Koreksi Hitung uses previous_qty", () => {
     const correct = async (incomingSlug: string, counted: IncomingView, replacement: CountRow) => {
         const lot = counted.items![0]!.lots[0]!;
