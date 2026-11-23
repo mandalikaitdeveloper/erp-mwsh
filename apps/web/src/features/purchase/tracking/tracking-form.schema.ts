@@ -12,6 +12,7 @@ import {
     type ResponsePurchaseTrackingProductionDTO,
     type ResponsePurchaseTrackingShipmentDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
+import { TRACKING_TRANSPORT_OPTIONS } from "./tracking.labels";
 
 // Form values are strings: a date input holds "YYYY-MM-DD" or "", a quantity input holds text. The wire schemas of
 // `@erp/shared` stay the authority for bounds; this file reuses their field schemas and converts the values.
@@ -113,6 +114,8 @@ export function productionFormToRequest(values: ProductionFormValues, expectedRe
 export const shipmentFormSchema = ({ requireReason }: { requireReason: boolean }) =>
     RequestPurchaseTrackingShipmentCreateBaseSchema.omit({ idempotency_key: true })
         .extend({
+            transport_choice: z.enum(["SEA", "AIR", "ROAD", "COURIER", "PICKUP", "OTHER"]),
+            other_transport_method: z.string().trim().max(30, "Maksimal 30 karakter"),
             reference: optionalTextFrom(shipment.reference),
             shipped_on: FormDateSchema,
             eta_date: FormDateSchema,
@@ -121,6 +124,9 @@ export const shipmentFormSchema = ({ requireReason }: { requireReason: boolean }
         })
         .strip()
         .superRefine((value, ctx) => {
+            if (value.transport_choice === "OTHER" && value.other_transport_method === "") {
+                ctx.addIssue({ code: "custom", path: ["other_transport_method"], message: "Isi metode pengiriman" });
+            }
             // Rows with a quantity text, and the allocations of those whose quantity is valid.
             const populated: number[] = [];
             const valid: Array<{ row: number; allocation: Allocation }> = [];
@@ -164,8 +170,12 @@ export function shipmentFormDefaults(
     saved: ResponsePurchaseTrackingShipmentDTO | null,
     items: readonly ResponsePurchaseTrackingItemDTO[],
 ): ShipmentFormValues {
+    const savedMethod = saved?.transport_method ?? "";
+    const matchedMethod = TRACKING_TRANSPORT_OPTIONS.find((option) => option.label === savedMethod);
     return {
-        transport_method: saved?.transport_method ?? "",
+        transport_method: savedMethod,
+        transport_choice: matchedMethod?.value ?? (savedMethod ? "OTHER" : "SEA"),
+        other_transport_method: matchedMethod ? "" : savedMethod,
         reference: saved?.reference ?? "",
         shipped_on: dateInputValue(saved?.shipped_on ?? null),
         eta_date: dateInputValue(saved?.eta_date ?? null),
@@ -189,13 +199,18 @@ export function shipmentFormToCreateRequest(values: ShipmentFormValues): Without
     const reference = trimmed(values.reference);
     const reason = trimmed(values.reason);
     return {
-        transport_method: values.transport_method.trim(),
+        transport_method: transportMethodValue(values),
         ...(reference === null ? {} : { reference }),
         ...(values.shipped_on === "" ? {} : { shipped_on: values.shipped_on }),
         ...(values.eta_date === "" ? {} : { eta_date: values.eta_date }),
         items: filledAllocations(values),
         ...(reason === null ? {} : { reason }),
     };
+}
+
+function transportMethodValue(values: ShipmentFormValues): string {
+    if (values.transport_choice === "OTHER") return values.other_transport_method.trim();
+    return TRACKING_TRANSPORT_OPTIONS.find((option) => option.value === values.transport_choice)?.label ?? values.transport_method.trim();
 }
 
 const allocationsEqual = (next: readonly Allocation[], saved: readonly ResponsePurchaseTrackingShipmentDTO["items"][number][]): boolean =>
@@ -211,7 +226,7 @@ export function shipmentFormToUpdateRequest(
     saved: ResponsePurchaseTrackingShipmentDTO,
 ): WithoutKey<RequestPurchaseTrackingShipmentUpdateDTO> | null {
     const changes: Partial<WithoutKey<RequestPurchaseTrackingShipmentUpdateDTO>> = {};
-    const transport = values.transport_method.trim();
+    const transport = transportMethodValue(values);
     if (transport !== saved.transport_method) changes.transport_method = transport;
     const reference = trimmed(values.reference);
     if (reference !== saved.reference) changes.reference = reference;

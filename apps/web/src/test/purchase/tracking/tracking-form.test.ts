@@ -38,6 +38,8 @@ const productionValues = (overrides: Partial<ProductionFormValues> = {}): Produc
 
 const shipmentValues = (overrides: Partial<ShipmentFormValues> = {}): ShipmentFormValues => ({
     transport_method: "SEA",
+    transport_choice: "SEA",
+    other_transport_method: "",
     reference: "",
     shipped_on: "",
     eta_date: "",
@@ -134,6 +136,13 @@ describe("shipment form defaults", () => {
             { po_item_slug: "item-b", quantity: "" },
         ]);
     });
+
+    it("maps a saved method outside the preset list to Lainnya", () => {
+        expect(shipmentFormDefaults(savedShipment({ transport_method: "Ekspedisi khusus" }), [item()])).toMatchObject({
+            transport_choice: "OTHER",
+            other_transport_method: "Ekspedisi khusus",
+        });
+    });
 });
 
 describe("shipment form validation", () => {
@@ -147,6 +156,19 @@ describe("shipment form validation", () => {
     it("needs a transport method (AC42)", () => {
         const result = schema.safeParse({ ...valid, transport_method: "  " });
         expect(result.error?.issues[0]).toMatchObject({ path: ["transport_method"] });
+    });
+
+    it("accepts a preset method and converts it to the stored label", () => {
+        const values = shipmentValues({ transport_choice: "SEA", transport_method: "SEA", items: [{ po_item_slug: "item-a", quantity: "5" }] });
+        expect(schema.safeParse(values).success).toBe(true);
+        expect(shipmentFormToCreateRequest(values).transport_method).toBe("Laut (SEA)");
+    });
+
+    it("requires text for Lainnya and converts the custom value", () => {
+        const missing = schema.safeParse(shipmentValues({ transport_choice: "OTHER", other_transport_method: "" }));
+        expect(missing.error?.issues[0]).toMatchObject({ path: ["other_transport_method"] });
+        const values = shipmentValues({ transport_choice: "OTHER", other_transport_method: "Ekspedisi khusus" });
+        expect(shipmentFormToCreateRequest(values).transport_method).toBe("Ekspedisi khusus");
     });
 
     it("needs at least one item quantity", () => {
@@ -222,7 +244,7 @@ describe("shipment create request", () => {
             }),
         );
         expect(body).toEqual({
-            transport_method: "SEA",
+            transport_method: "Laut (SEA)",
             reference: "BL-9",
             shipped_on: "2026-11-12",
             items: [{ po_item_slug: "item-a", quantity: 2.5 }],
