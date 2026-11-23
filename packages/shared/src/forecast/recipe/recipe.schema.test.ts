@@ -255,3 +255,50 @@ test("BOM response holds one Safety Stock; the removed Outlet and Total fields a
   expect(RequestFGRecipeTableReportSchema.safeParse(request).success).toBe(true);
   expect(RequestFGRecipeTableReportSchema.safeParse({ ...request, columns: ["fg_code", "bom-total-safety-stock"] }).success).toBe(false);
 });
+
+describe("recipe fg_status contract", () => {
+  const RECIPE_FG_STATUSES = ["PENDING", "ACTIVE", "FAVOURITE", "DISCONTINUE"] as const;
+  const rejected = ["NEW_LAUNCHING", "UNKNOWN"] as const;
+  const responseBase = {
+    fg_slug: "fg-a", fg_code: "FG-A", fg_name: "FG A", fg_unit: null,
+    description: null, items: [], item_count: 0,
+    updated_by: null, updated_at: new Date().toISOString(),
+  };
+
+  test("RecipeFgStatusSchema holds the four recipe statuses without NEW_LAUNCHING", async () => {
+    const { RecipeFgStatusSchema } = await import("./recipe.schema.ts");
+    expect(RecipeFgStatusSchema.options).toEqual([...RECIPE_FG_STATUSES]);
+  });
+
+  test.each(RECIPE_FG_STATUSES)("list, export and report query accept fg_status %s", async (status) => {
+    const { QueryFGRecipeExportSchema } = await import("./recipe.schema.ts");
+    expect(QueryFGRecipeSchema.parse({ fg_status: status }).fg_status).toBe(status);
+    expect(QueryFGRecipeExportSchema.parse({ recipe_state: "with_recipe", fg_status: status }).fg_status).toBe(status);
+    expect(RequestFGRecipeTableReportSchema.parse({ scope: "ALL", query: { fg_status: status } }).query?.fg_status).toBe(status);
+  });
+
+  test.each(rejected)("list, export and report query reject fg_status %s", async (status) => {
+    const { QueryFGRecipeExportSchema } = await import("./recipe.schema.ts");
+    expect(QueryFGRecipeSchema.safeParse({ fg_status: status }).success).toBe(false);
+    expect(QueryFGRecipeExportSchema.safeParse({ recipe_state: "with_recipe", fg_status: status }).success).toBe(false);
+    expect(RequestFGRecipeTableReportSchema.safeParse({ scope: "ALL", query: { fg_status: status } }).success).toBe(false);
+  });
+
+  test("fg_status stays optional on every query", async () => {
+    const { QueryFGRecipeExportSchema } = await import("./recipe.schema.ts");
+    expect(QueryFGRecipeSchema.parse({}).fg_status).toBeUndefined();
+    expect(QueryFGRecipeExportSchema.parse({ recipe_state: "with_recipe" }).fg_status).toBeUndefined();
+    expect(RequestFGRecipeTableReportSchema.parse({ scope: "ALL", query: {} }).query?.fg_status).toBeUndefined();
+  });
+
+  test("response parses with and without fg_status", () => {
+    expect(ResponseFGRecipeSchema.safeParse(responseBase).success).toBe(true);
+    for (const status of [...RECIPE_FG_STATUSES, "NEW_LAUNCHING"] as const) {
+      expect(ResponseFGRecipeSchema.parse({ ...responseBase, fg_status: status }).fg_status).toBe(status);
+    }
+  });
+
+  test("response rejects an unknown fg_status", () => {
+    expect(ResponseFGRecipeSchema.safeParse({ ...responseBase, fg_status: "UNKNOWN" }).success).toBe(false);
+  });
+});
