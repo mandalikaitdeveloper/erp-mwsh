@@ -160,6 +160,10 @@ candidates print keeps its "Dibuat Oleh" text (`preparedBy`). Every box shows th
 present, height 48 px, grayscale not forced), the name, and the date. The prints fetch the
 signature data just before they open, so the presigned URLs are fresh. The print host waits for
 `load` (images included) before `print()` (BR17).
+When the printed table holds only part of the unit ("Cetak terpilih", one page, or a filter),
+the signature area adds the line "Tanda tangan berlaku untuk seluruh Rekomendasi, bukan hanya
+baris yang dicetak." The sign-off covers the fingerprint of the whole unit (fe security review
+F2, 2026-11-24).
 
 ## Permission matrix
 
