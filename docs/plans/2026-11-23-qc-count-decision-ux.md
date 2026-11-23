@@ -98,6 +98,10 @@ Notes (only decisions a skill template cannot show):
   It only relaxes the rule: every existing row stays valid, no data changes, and old and new
   code both run on either constraint, so the deploy order does not matter. The constraint now
   backs BR5 (D13). The orchestrator checks the migration checksum on the be dev database.
+- Rollout note (be security F2): the migration drops and re-adds `qc_counts_reason_check`; Postgres
+  validates every row under a short exclusive lock on `qc_counts`. The table is small and append-only,
+  and the new rule accepts every old row. Old and new code run on either constraint, so the deploy
+  order of the API and the migration does not matter.
 - N5: "Unduh" navigates a hidden anchor to the signed URL in the same tab; it never calls
   `window.open`. "Lihat" asks for a new inline URL each time the dialog opens (TTL).
 
@@ -158,3 +162,6 @@ Notes (only decisions a skill template cannot show):
 | launch fe | T11–T16 | codex:gpt-6-luna high (orca, ctx_a4b6b1cd3d43) | 5fe11f502 | worker-start `--worktree path:…/qccdux-fe` | 0 | running; Vitest only |
 | be T7 stop | T7 | claude:sonnet (orca, ctx_adf41fc7e0e6) | 5fe11f502 | `bun run --cwd apps/api test src/test/qc/incoming/` | 1 | failed (material gap): DB CHECK `qc_counts_reason_check` (`20261019090000_qc_incoming/migration.sql:890-891`) refuses BR5; orchestrator verified; user chose a relaxing migration (N6); candidate lesson: grep DB CHECK constraints before moving or loosening a validation rule |
 | be continuation | T7–T9 | claude:sonnet (orca, ctx_167c4ee3ce91) | 5fe11f502 + uncommitted T7 work | `orca orchestration send` follow-up | 0 | running with N6 |
+| be T7 | T7 | claude:sonnet (orca, ctx_167c4ee3ce91) | 5fe11f502 → 2e0782cbb | migrate deploy dev/test; `test:migration`; `test src/test/qc/incoming/` | 0 | migration RED 1 fail then 342 pass; incoming RED 10 fail then 100 pass; checksum `2718e005…` equal in file, be dev db, be test db (orchestrator `shasum` + `psql`) |
+| be T8 | T8 | claude:sonnet (orca, ctx_167c4ee3ce91) | 2e0782cbb → 3e7433f3f | `test src/test/qc/attachment/`; typecheck | 0 | RED 5 fail then 39 pass; orchestrator rerun 39 pass 0 fail |
+| self-review BE | T9 | claude:sonnet (orca, ctx_167c4ee3ce91) | 3e7433f3f → 06565bbd8 | qc tests 225 pass; `test:migration` 342 pass; typecheck; gate | 0 | security: 0 high, 0 medium, 3 low, 1 info; dispositions F1, F3 fix; F2 rollout note; F4 info. Worker used one `sed -i` and one python replace against the Edit rule (no effect on content; noted) |
