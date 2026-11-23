@@ -26,7 +26,8 @@ import { assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, suppli
 import { findDraftRequest, lockDraftRequestKey, mapDraftLockTimeout, storeDraftRequest, type DraftRequestKey } from "../../internal/draft-request.shared.js";
 import { approveWorkOrderWithClient, deleteCorrectionWithClient, findApprovalRateSnapshot, lockFinalizedWorkOrderPeriods, mapWorkOrder, saveCorrectionWithClient, workOrderPeriodKey } from "../../../forecast/rm/internal/rm-work-order.shared.js";
 
-import { findApproverSnapshot } from "../../../forecast/internal/sign-off/sign-off.shared.js";
+import { findApproverSnapshot, loadApprovers } from "../../../forecast/internal/sign-off/sign-off.shared.js";
+import type { QueryApproversDTO, ResponseApproversDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import type { RequestUser } from "../../../../../types/index.js";
 import { findMergeDrafts, listSuppliersForRmWithClient } from "../suppliers/suppliers.service.js";
 import type { ResponsePurchaseRmSupplierCompareDTO } from "../suppliers/suppliers.schema.js";
@@ -60,6 +61,17 @@ export const listCandidates = async (
 ): Promise<ResponsePurchaseRmCandidateBucketDTO[]> => {
   assertCategoryPermission(category, "read", actor);
   return listCandidatesForSupplierWhere(query, supplierWhereFor(category), actor);
+};
+
+/** Approver boxes of the candidates list of a category and month (BR15): one per approving account, from its latest approval. */
+export const listApprovers = async (
+  category: CandidateCategory,
+  query: QueryApproversDTO,
+  actor: RequestUser,
+): Promise<ResponseApproversDTO> => {
+  assertCategoryPermission(category, "read", actor);
+  const openWorkOrders = await findOpenWorkOrderIds(supplierSqlFor(supplierWhereFor(category)), query.month, query.year);
+  return { approvers: await loadApprovers(prisma, openWorkOrders.map((row) => row.id)) };
 };
 
 export const listSuppliers = async (
@@ -283,19 +295,16 @@ const supplierSqlFor = (supplierWhere: { is_fragrance: boolean; source?: "LOCAL"
   source: supplierWhere.source ?? null,
 });
 
-const listCandidatesForSupplierWhere = async (
-  query: QueryPurchaseRmCandidateDTO,
-  supplierWhere: { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" },
-  actor: RequestUser,
-): Promise<ResponsePurchaseRmCandidateBucketDTO[]> => {
-  const now = new Date();
-  const month = query.month ?? now.getMonth() + 1;
-  const year = query.year ?? now.getFullYear();
-
-  // Review F1, r2 F4: scope to the bucket, drop fully allocated Work Orders, order, and limit in SQL,
-  // so the 500-row cap bounds the ids the database returns.
-  const bucket = supplierSqlFor(supplierWhere);
-  const openWorkOrders = await prisma.$queryRaw<Array<{ id: number }>>(Prisma.sql`
+/**
+ * Ids of the Work Orders that the candidates list of a bucket and month shows (before its row-level filters):
+ * DRAFT or APPROVED, preferred supplier in the bucket, quantity left after the PO allocations, capped at MAX_CANDIDATES.
+ * The list and the approvers read share it, so the approver boxes always match the shown rows (BR15).
+ */
+const findOpenWorkOrderIds = (
+  bucket: { isFragrance: boolean; source: "LOCAL" | "IMPORT" | null },
+  month: number,
+  year: number,
+): Promise<Array<{ id: number }>> => prisma.$queryRaw<Array<{ id: number }>>(Prisma.sql`
     SELECT wo.id FROM "rm_work_orders" wo
     JOIN "raw_materials" rm ON rm.id = wo.rm_id AND rm.deleted_at IS NULL
     WHERE wo.month = ${month} AND wo.year = ${year} AND wo.status IN ('DRAFT', 'APPROVED')
@@ -314,6 +323,19 @@ const listCandidatesForSupplierWhere = async (
     ORDER BY rm.name ASC, rm.slug ASC, wo.id ASC
     LIMIT ${MAX_CANDIDATES}
   `);
+
+const listCandidatesForSupplierWhere = async (
+  query: QueryPurchaseRmCandidateDTO,
+  supplierWhere: { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" },
+  actor: RequestUser,
+): Promise<ResponsePurchaseRmCandidateBucketDTO[]> => {
+  const now = new Date();
+  const month = query.month ?? now.getMonth() + 1;
+  const year = query.year ?? now.getFullYear();
+
+  // Review F1, r2 F4: scope to the bucket, drop fully allocated Work Orders, order, and limit in SQL,
+  // so the 500-row cap bounds the ids the database returns.
+  const openWorkOrders = await findOpenWorkOrderIds(supplierSqlFor(supplierWhere), month, year);
   const rows = openWorkOrders.length === 0 ? [] : await prisma.rMWorkOrder.findMany({
     where: {
       id: { in: openWorkOrders.map((row) => row.id) },

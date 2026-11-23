@@ -12,8 +12,12 @@ import {
   RequestPurchaseRmCandidateCorrectionDeleteSchema,
   RequestPurchaseRmCandidateCorrectionSchema,
   RequestPurchaseRmCandidateDraftActionSchema,
+  QueryApproversSchema,
 } from "./candidates.schema.js";
 import {
+  approversFragranceHandler,
+  approversImportHandler,
+  approversLocalHandler,
   addFragranceHandler,
   addImportHandler,
   addLocalHandler,
@@ -43,6 +47,11 @@ const candidatesRoute = new Hono<{ Variables: { user: RequestUser } }>();
 candidatesRoute.post("/fragrance/work-order/approve-bulk", requirePerm(PERMISSIONS.purchase.fragranceCandidateApprove), forbidActAs, validate("json", RequestPurchaseRmCandidateBulkApproveSchema, 400), bulkApproveFragranceHandler);
 candidatesRoute.post("/general/local/work-order/approve-bulk", requirePerm(PERMISSIONS.purchase.localCandidateApprove), forbidActAs, validate("json", RequestPurchaseRmCandidateBulkApproveSchema, 400), bulkApproveLocalHandler);
 candidatesRoute.post("/general/import/work-order/approve-bulk", requirePerm(PERMISSIONS.purchase.importCandidateApprove), forbidActAs, validate("json", RequestPurchaseRmCandidateBulkApproveSchema, 400), bulkApproveImportHandler);
+
+// Approver boxes (BR15): static paths, before the per-RM paths of each category.
+candidatesRoute.get("/fragrance/approvers", requirePerm(PERMISSIONS.purchase.fragranceRead), validate("query", QueryApproversSchema, 400), approversFragranceHandler);
+candidatesRoute.get("/general/local/approvers", requirePerm(PERMISSIONS.purchase.localRead), validate("query", QueryApproversSchema, 400), approversLocalHandler);
+candidatesRoute.get("/general/import/approvers", requirePerm(PERMISSIONS.purchase.importRead), validate("query", QueryApproversSchema, 400), approversImportHandler);
 
 candidatesRoute.get("/fragrance", requirePerm(PERMISSIONS.purchase.fragranceRead), validate("query", QueryPurchaseRmCandidateSchema, 400), listFragranceHandler);
 candidatesRoute.get("/fragrance/:rm_slug/suppliers", requirePerm(PERMISSIONS.purchase.fragranceRead), validate("param", ParamPurchaseRmCandidateSchema, 400), listFragranceSuppliersHandler);
