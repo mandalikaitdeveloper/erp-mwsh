@@ -78,6 +78,21 @@ const arrival = (): ResponseQCIncomingDTO =>
         attachments: [attachment("att-pl", "Packing List SJ-001")],
     }) as unknown as ResponseQCIncomingDTO;
 
+const withLot = (counted: boolean): ResponseQCIncomingDTO => ({
+    ...arrival(),
+    status: "QUANTITY_CHECK",
+    items: [{
+        slug: "item-1", po_item_slug: "po-item-1", rm: { slug: "rm-1", code: "RM1", name: "Bahan A", uom: "KG" },
+        sj_qty: 10, allocated_qty: 10, received_qty: 10, accepted_qty: 10, difference_qty: 0,
+        lots: [{
+            slug: "lot-1", lot_code: "LOT-001", version: 2, supplier_batch: null, received_qty: 10, accepted_qty: 10,
+            counted_at: counted ? "2026-10-17T11:00:00.000Z" : null, hold_qty: counted ? 10 : 0, good_qty: 0, reject_qty: 0,
+            allocated_good_qty: 0, free_good_qty: 0, permanent_issue_qty: 0, outstanding_loan_qty: 0, handed_over_qty: 0,
+            counts: [], decisions: [], corrections: [],
+        }],
+    }] as unknown as ResponseQCIncomingDTO["items"],
+});
+
 const renderDetail = () => {
     const { wrapper } = setupQueryClient();
     return render(<IncomingDetailPage slug="inc-1" />, { wrapper });
@@ -110,8 +125,8 @@ describe("IncomingDetailPage Lampiran permission matrix", () => {
         renderDetail();
 
         expect(screen.getByRole("button", { name: "Tambah Lampiran" })).toBeDefined();
-        expect(screen.getByRole("button", { name: "Hapus Packing List SJ-001" })).toBeDefined();
-        expect(screen.getByRole("button", { name: "Unduh Packing List SJ-001" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Lihat Packing List SJ-001" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Aksi lainnya Packing List SJ-001" })).toBeDefined();
     });
 
     it("with the category read key but without the create key: Unduh shows, Tambah Lampiran and Hapus stay hidden", () => {
@@ -121,6 +136,7 @@ describe("IncomingDetailPage Lampiran permission matrix", () => {
 
         renderDetail();
 
+        expect(screen.getByRole("button", { name: "Lihat Packing List SJ-001" })).toBeDefined();
         expect(screen.getByRole("button", { name: "Unduh Packing List SJ-001" })).toBeDefined();
         expect(screen.queryByRole("button", { name: "Tambah Lampiran" })).toBeNull();
         expect(screen.queryByRole("button", { name: /^Hapus / })).toBeNull();
@@ -142,7 +158,7 @@ describe("IncomingDetailPage Lampiran write controls sit under <Can> (FS01)", ()
 
         const expected = [PERMISSIONS.qc.incomingCreate, poPermission(incoming.po.category, "read")];
         expect(gateOf(screen.getByRole("button", { name: "Tambah Lampiran" }))?.allOf).toEqual(expected);
-        expect(gateOf(screen.getByRole("button", { name: "Hapus Packing List SJ-001" }))?.allOf).toEqual(expected);
+        expect(gateOf(screen.getByRole("button", { name: "Aksi lainnya Packing List SJ-001" }))?.allOf).toEqual(expected);
     });
 
     it("keeps Tambah Lampiran but hides Hapus after the receive", () => {
@@ -163,5 +179,38 @@ describe("IncomingDetailPage Lampiran write controls sit under <Can> (FS01)", ()
 
         expect(screen.queryByRole("button", { name: "Tambah Lampiran" })).toBeNull();
         expect(screen.queryByRole("button", { name: /^Hapus / })).toBeNull();
+    });
+});
+
+describe("IncomingDetailPage count and decision actions", () => {
+    it("hides Hitung Kuantitas when every lot is counted", () => {
+        incoming = withLot(true);
+        heldPermissions.add(PERMISSIONS.qc.incomingCount);
+        heldPermissions.add(poPermission(incoming.po.category, "receive"));
+        renderDetail();
+        expect(screen.queryByRole("button", { name: "Hitung Kuantitas" })).toBeNull();
+    });
+
+    it("shows Hitung Kuantitas with an uncounted lot and count plus receive keys", () => {
+        incoming = withLot(false);
+        heldPermissions.add(PERMISSIONS.qc.incomingCount);
+        heldPermissions.add(poPermission(incoming.po.category, "receive"));
+        renderDetail();
+        expect(screen.getByRole("button", { name: "Hitung Kuantitas" })).toBeDefined();
+    });
+
+    it("requires the PO category read key before showing Keputusan Kualitas", () => {
+        incoming = withLot(true);
+        heldPermissions.add(PERMISSIONS.qc.incomingDecide);
+        renderDetail();
+        expect(screen.queryByRole("button", { name: "Keputusan Kualitas" })).toBeNull();
+    });
+
+    it("shows Keputusan Kualitas with decide and PO category read keys", () => {
+        incoming = withLot(true);
+        heldPermissions.add(PERMISSIONS.qc.incomingDecide);
+        heldPermissions.add(poPermission(incoming.po.category, "read"));
+        renderDetail();
+        expect(screen.getByRole("button", { name: "Keputusan Kualitas" })).toBeDefined();
     });
 });
