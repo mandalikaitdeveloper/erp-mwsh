@@ -428,7 +428,7 @@ describe("QC attachment download disposition (BR11, AC20, AC21, AB5)", () => {
 
         await attachmentService.download("INCOMING", lot.incoming.slug, attachment.slug, SYSTEM_ACTOR, "attachment");
 
-        expect(headerOf()).toBe(`attachment; filename*=UTF-8''${encodeURIComponent("Surat Jalan (final) é.pdf")}`);
+        expect(headerOf()).toBe(`attachment; filename*=UTF-8''Surat%20Jalan%20%28final%29%20%C3%A9.pdf`);
     });
 
     test("AC20: no disposition and disposition inline keep the inline disposition", async () => {
@@ -438,6 +438,15 @@ describe("QC attachment download disposition (BR11, AC20, AC21, AB5)", () => {
         expect(headerOf()).toBe("inline; filename*=UTF-8''sj.pdf");
         await attachmentService.download("INCOMING", lot.incoming.slug, attachment.slug, SYSTEM_ACTOR, "inline");
         expect(headerOf()).toBe("inline; filename*=UTF-8''sj.pdf");
+    });
+
+    test("RFC 5987: the apostrophe, parentheses, and asterisk of a file name are percent-encoded, for both dispositions", async () => {
+        const { lot, attachment } = await seedIncomingFile("Bu's (final)*.pdf");
+
+        for (const disposition of ["inline", "attachment"] as const) {
+            await attachmentService.download("INCOMING", lot.incoming.slug, attachment.slug, SYSTEM_ACTOR, disposition);
+            expect(headerOf()).toBe(`${disposition}; filename*=UTF-8''Bu%27s%20%28final%29%2A.pdf`);
+        }
     });
 
     test("AB5: a quote and CR/LF in the file name never reach the header raw, for both dispositions", async () => {

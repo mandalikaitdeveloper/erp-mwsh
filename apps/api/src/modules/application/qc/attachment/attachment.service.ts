@@ -229,7 +229,10 @@ export const download = async (
     const ttl = env.S3_PRESIGNED_TTL_SEC;
     // Only the validated enum value reaches the header (AB5). RFC 5987 encoding keeps quotes, CR/LF and other
     // control characters in original_name out of it.
-    const contentDisposition = `${disposition}; filename*=UTF-8''${encodeURIComponent(attachment.original_name || "lampiran")}`;
+    // encodeURIComponent keeps ' ( ) * raw; RFC 5987 attr-char excludes them, so encode these four too.
+    const encodedName = encodeURIComponent(attachment.original_name || "lampiran")
+        .replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+    const contentDisposition = `${disposition}; filename*=UTF-8''${encodedName}`;
     return { url: presignUrl(attachment.file_key, ttl, { contentDisposition }), expires_at: new Date(Date.now() + ttl * 1000) };
 };
 
