@@ -68,7 +68,7 @@ its hand-off.
 |---|---|---|---|---|---|---|
 | build | T1 | codex:gpt-6-luna | `f3ac18641` → `4f6018f6d` | `bun run --cwd apps/web test:logic src/test/purchase/tracking/tracking-form.test.ts` | 0 | RED: 3 Metode cases failed; GREEN: 47 tests passed; no lesson |
 | build | T2 | codex:gpt-6-luna | `4f6018f6d` → `9c33b694a` | `bun run --cwd apps/web test:ui src/test/purchase/tracking` + `bun run --cwd apps/web test:logic src/test/purchase/tracking` | 0 | UI: 216 passed; logic: 296 passed; visual check left to user; no lesson |
-| build | T3 | codex:gpt-6-luna | `9c33b694a` → pending | `bun run --cwd apps/web test:ui src/test/purchase/tracking` + `bun run --cwd apps/web test:logic src/test/purchase/tracking`; frontend gate; web build | 0 | UI: 216 passed; logic: 296 passed; gate: 413 files and 3,619 tests passed; build: 0; visual check left to user; no lesson |
+| build | T3 | codex:gpt-6-luna | `9c33b694a` → `b708db010` | `bun run --cwd apps/web test:ui src/test/purchase/tracking` + `bun run --cwd apps/web test:logic src/test/purchase/tracking`; frontend gate; web build | 0 | UI: 216 passed; logic: 296 passed; gate: 413 files and 3,619 tests passed; build: 0; visual check left to user; no lesson |
 
 ## Record
 
