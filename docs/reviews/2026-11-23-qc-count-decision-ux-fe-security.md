@@ -1,7 +1,7 @@
 # Frontend security evidence — QC count and decision UX
 
 Skill: frontend-security-review
-Scope: `5fe11f502..HEAD`; QC Incoming count and decision dialogs; QC attachment list, preview, download, and delete flows; shared toggle controls; related route guards, sidebar permissions, hooks, and services.
+Scope: apps/web (features/qc/incoming, features/qc/attachment, components/ui/toggle.tsx, components/ui/toggle-group.tsx, package.json) and bun.lock; range 5fe11f502..HEAD
 
 Entry points reviewed:
 
@@ -9,6 +9,8 @@ Entry points reviewed:
 - Incoming route → detail → Keputusan Kualitas button → decision dialog → `useIncomingDecide` → `incoming.service.ts` → planned POST `/qc/incoming/:slug/decisions`.
 - Incoming, Issue, and Handover detail → `AttachmentList` → `AttachmentPreviewDialog` or row Unduh → `useAttachmentDownload` → `attachment.service.ts` → planned GET `/qc/attachment/:owner_type/:owner_slug/:attachment_slug/download`.
 - Attachment Hapus → `AttachmentDeleteDialog` → `useAttachmentDelete` → `attachment.service.ts` → existing DELETE route.
+
+Findings: 0 high, 0 medium, 3 low (1 pre-existing Issue/Handover gate, accepted; 2 fixed), plus the pre-existing bun audit advisories
 
 ### Findings
 
