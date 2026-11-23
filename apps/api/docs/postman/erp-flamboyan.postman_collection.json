@@ -14582,7 +14582,7 @@
                     }
                   ]
                 },
-                "description": "Requires purchase:tracking:read and the matching PO category read grant. Returns PO facts, quantities, item production, shipment availability and write capabilities. Errors: 400, 401, 403, 404."
+                "description": "Requires purchase:tracking:read and the matching PO category read grant. Returns PO facts, quantities, item production, shipment availability and write capabilities. Each item has shippable_qty: the quantity that a new shipment may still hold (BR31, BR32). Errors: 400, 401, 403, 404."
               },
               "response": []
             },
@@ -14919,7 +14919,7 @@
                     }
                   ]
                 },
-                "description": "Requires purchase:tracking:read and the matching PO category read grant. Also requires purchase:tracking:write. Creates a shipment for an active PO. A confirmation date counts the shipment toward shipped quantities. The body has no arrived_on: the arrival date comes only from Mark shipment arrived (Tandai Tiba), and a body that sends it answers 422 VALIDATION_ERROR. Returns 201 for the first save and 200 for a replay. Errors: 400, 401, 403, 404, 409, 413, 415, 422.",
+                "description": "Requires purchase:tracking:read and the matching PO category read grant. Also requires purchase:tracking:write. Creates a shipment for an active PO. A confirmation date counts the shipment toward shipped quantities. The body has no arrived_on: the arrival date comes only from Mark shipment arrived (Tandai Tiba), and a body that sends it answers 422 VALIDATION_ERROR. Returns 201 for the first save and 200 for a replay. A PO Item quantity above its shippable quantity (arrival room minus the other shipments not yet arrived) answers 422 VALIDATION_ERROR at items.<n>.quantity, \"Kuantitas melebihi sisa yang dapat dikirim (<qty>)\", with or without a reason (BR31). Errors: 400, 401, 403, 404, 409, 413, 415, 422.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"transport_method\": \"SEA\",\n  \"reference\": \"SHIP-001\",\n  \"eta_date\": \"2026-11-30\",\n  \"items\": [{ \"po_item_slug\": \"{{tracking_po_item_slug}}\", \"quantity\": 1.25 }]\n}",
@@ -15087,7 +15087,7 @@
                     }
                   ]
                 },
-                "description": "Requires purchase:tracking:read and the matching PO category read grant. Also requires purchase:tracking:write. Sends changed fields and the current revision. An items array replaces the allocation set. A completed PO correction requires a reason. The body has no arrived_on: the arrival date comes only from Mark shipment arrived (Tandai Tiba), and a body that sends it answers 422 VALIDATION_ERROR. After arrival, items and shipped_on answer 409 SHIPMENT_ALREADY_ARRIVED. Returns the updated shipment and revision. Errors: 400, 401, 403, 404, 409, 413, 415, 422.",
+                "description": "Requires purchase:tracking:read and the matching PO category read grant. Also requires purchase:tracking:write. Sends changed fields and the current revision. An items array replaces the allocation set. A completed PO correction requires a reason. The body has no arrived_on: the arrival date comes only from Mark shipment arrived (Tandai Tiba), and a body that sends it answers 422 VALIDATION_ERROR. After arrival, items and shipped_on answer 409 SHIPMENT_ALREADY_ARRIVED. A raised PO Item quantity above its shippable quantity (this shipment excluded) answers 422 VALIDATION_ERROR at items.<n>.quantity, as on create; a kept or lowered quantity is allowed (BR31). Returns the updated shipment and revision. Errors: 400, 401, 403, 404, 409, 413, 415, 422.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_revision\": {{tracking_shipment_revision}},\n  \"eta_date\": \"2026-12-01\",\n  \"reason\": \"Updated supplier estimate\"\n}",

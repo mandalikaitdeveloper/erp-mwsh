@@ -11,3 +11,10 @@
   - F3 (low): exact-name query of "Alasan" misses a required "Alasan*". Accepted: regex query.
   - F4 (low, docs): BR32 "the tracking detail shows the shippable quantity" reads as a detail column that ui.md does not have. Accepted: T40 rewords BR32 (the detail API returns it; the sheet shows it).
 - Raw replies: `/tmp/qc-count-decision-ux/c3-be-out.txt`, `/tmp/qc-count-decision-ux/c3-fe-out.txt`.
+
+## Round 2
+
+- be: reviewed delta `c1e310ecc..3adef942d` (HEAD `3adef942d`), Codex `gpt-6-luna` high. Verdict: APPROVED, no findings. F1 fixed (two-item AC44 test).
+- fe: reviewed delta `49ba8b3c5..5569d913f` (HEAD `5569d913f`), Claude Opus high. Verdict: APPROVED, no findings. F1–F3 fixed; F4 goes to T40.
+  - Reviewer note [Guessing]: an arrived shipment with no QC Incoming would keep its items editable. Not reachable: Tandai Tiba sets `arrived_on` and creates the QC Incoming in one transaction (`packages/shared/src/purchase/tracking/tracking.schema.ts:223`).
+- Raw replies: `/tmp/qc-count-decision-ux/c3-be-r2-out.txt`, `/tmp/qc-count-decision-ux/c3-fe-r2-out.txt`.
