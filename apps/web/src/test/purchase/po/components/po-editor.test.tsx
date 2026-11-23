@@ -3,7 +3,7 @@ import { describe, test, expect, vi, beforeEach } from "vitest";
 import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { FormProvider, useForm } from "react-hook-form";
-import type { ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { PurchaseOrderFormSchema, type PurchaseOrderFormValues } from "@/features/purchase/po/components/form/po.form.schema";
 import { ApiClientError } from "@/lib/api";
@@ -87,6 +87,28 @@ function CheckboxHarness() {
             <button type="button" onClick={() => form.setValue("items.0.rm_slug", "")}>Clear RM</button>
             <output aria-label="sync value">{String(syncValue)}</output>
             <PoLineEditor index={0} lineId="line-1" selectedRmSlugs={[]} currency="IDR" supplierSlug="sup-a" />
+        </FormProvider>
+    );
+}
+
+// The `setValue` calls the line editor makes, by field name, while no supplier is chosen.
+const noSupplierSetValueCalls: string[] = [];
+
+function NoSupplierHarness() {
+    const form = useForm<PurchaseOrderFormValues>({ defaultValues: { items: [defaultLine()] } });
+    const [renders, setRenders] = useState(0);
+    // One stable spy: a new `setValue` per harness render would itself re-run the effect under test.
+    const spied = useMemo(() => ({
+        ...form,
+        setValue: ((name: string, ...rest: unknown[]) => {
+            noSupplierSetValueCalls.push(name);
+            return (form.setValue as (...args: unknown[]) => unknown)(name, ...rest);
+        }) as typeof form.setValue,
+    }), [form]);
+    return (
+        <FormProvider {...spied}>
+            <button type="button" onClick={() => setRenders((count) => count + 1)}>Render again ({renders})</button>
+            <PoLineEditor index={0} lineId="line-1" selectedRmSlugs={[]} currency="IDR" supplierSlug={undefined} />
         </FormProvider>
     );
 }
@@ -472,6 +494,15 @@ describe("PurchaseOrderEditor", () => {
         fireEvent.click(supplier);
         expect(await screen.findByRole("option", { name: allowed })).toBeDefined();
         expect(screen.queryByRole("option", { name: denied })).toBeNull();
+    });
+
+    test("with no supplier, a rerender does not call setValue again (the RM list is a stable empty list)", () => {
+        noSupplierSetValueCalls.length = 0;
+        render(<NoSupplierHarness />, { wrapper });
+        const afterMount = noSupplierSetValueCalls.length;
+        for (let again = 0; again < 3; again += 1) fireEvent.click(screen.getByRole("button", { name: /Render again/ }));
+        expect(noSupplierSetValueCalls.length).toBe(afterMount);
+        expect(noSupplierSetValueCalls.filter((name) => name === "items.0.rm_slug").length).toBeLessThanOrEqual(1);
     });
 
     test("a new line shows — for an empty price, never a fake 0.01 (user decision 2026-11-23)", () => {

@@ -17,6 +17,9 @@ import { PoCorrectionChip, usePendingCorrection } from "./po-correction-chip";
 import { lineReasonKind } from "./po-line-reason";
 import { lineMasterPrice, linkCurrencyMismatch } from "./po-editor-defaults";
 
+// Stable empty list for "no supplier yet": `rms` is an effect dependency.
+const NO_RMS: ReturnType<typeof useInventoryRMQuery>["data"] = [];
+
 export function PoLineEditor({
     index,
     onRemove,
@@ -63,7 +66,8 @@ export function PoLineEditor({
           }
         : undefined;
     const { data: queriedRms, isLoading, isFetching, isError, refetch } = useInventoryRMQuery(rmQueryParams);
-    const rms = supplierSlug ? queriedRms : [];
+    // A fresh `[]` each render re-ran the supplier effect below (several setValue calls per line per render).
+    const rms = supplierSlug ? queriedRms : NO_RMS;
     const [selectedRmOption, setSelectedRmOption] = useState<{
         supplierSlug: string;
         option: (typeof rms)[number];
