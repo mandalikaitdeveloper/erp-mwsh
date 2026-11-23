@@ -551,14 +551,14 @@ const runSetProduction = async (
 };
 
 // ─── Shipments ───────────────────────────────────────────────────────────────
-type ResolvedItem = { id: string; slug: string; ordered_qty: Prisma.Decimal; cancelled_qty: Prisma.Decimal };
+type ResolvedItem = { id: string; slug: string };
 
 /** The PO Items of the request. An item outside the PO is a child outside the PO: 404 (AC12). */
 const resolveItems = async (tx: Prisma.TransactionClient, poId: string, slugs: readonly string[]): Promise<ResolvedItem[]> => {
     if (slugs.length === 0) return [];
     const items = await tx.purchaseOrderItem.findMany({
         where: { po_id: poId, slug: { in: [...slugs] } },
-        select: { id: true, slug: true, ordered_qty: true, cancelled_qty: true },
+        select: { id: true, slug: true },
     });
     if (items.length !== new Set(slugs).size) throw new NotFoundError("Item PO tidak ditemukan pada PO ini");
     return items;
@@ -713,7 +713,7 @@ const runUpdateShipment = async (
             // The items touched by this command: the new set, or the existing set when only dates change.
             const existingItems = await tx.purchaseOrderItem.findMany({
                 where: { po_id: po.id, slug: { in: previousAllocations.map((row) => row.po_item_slug) } },
-                select: { id: true, slug: true, ordered_qty: true, cancelled_qty: true },
+                select: { id: true, slug: true },
             });
             const itemsInScope = new Map<string, ResolvedItem>([...existingItems, ...(requestedItems ?? [])].map((item) => [item.id, item]));
             const bySlug = new Map([...itemsInScope.values()].map((item) => [item.slug, item.id]));
