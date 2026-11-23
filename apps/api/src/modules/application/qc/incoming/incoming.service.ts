@@ -1051,12 +1051,16 @@ async function postCounts(
         const remaining = (line?.open_qty ?? new Prisma.Decimal(0))
             .minus(line?.active_incoming_qty ?? 0)
             .minus((line?.uncounted_received_qty ?? new Prisma.Decimal(0)).minus(convertingNow));
-        const positive = itemCounts.filter((count) => count.coverageDelta.gt(0));
-        const check = classifyOverReceipt(remaining, net, positive.every((count) => Boolean(count.row.over_receipt_reason?.trim())));
+        // BR16: the reason sits on the excess rows (new quantity above the lot quantity before this count; after a
+        // reversal that is the previous_qty of the source count). Without an excess row it sits on the last row of the item
+        // whose coverage change is positive, so the reason is stored with that coverage row. A positive net has one.
+        const excess = itemCounts.filter((count) => count.actual.gt(count.lot.accepted_qty));
+        const reasonRows = excess.length > 0 ? excess : [itemCounts.filter((count) => count.coverageDelta.gt(0)).at(-1)!];
+        const check = classifyOverReceipt(remaining, net, reasonRows.every((count) => Boolean(count.row.over_receipt_reason?.trim())));
         if (check === "NO_REMAINING") throw quantityMismatch("Kelebihan hitung tidak dapat diposting: item PO sudah tidak memiliki sisa");
         if (check === "OVER_TOLERANCE") throw quantityMismatch("Kelebihan hitung melebihi toleransi 10%");
         if (check === "REASON_REQUIRED") {
-            for (const count of positive) {
+            for (const count of reasonRows) {
                 if (!count.row.over_receipt_reason?.trim()) {
                     overReceiptIssues.push({ path: ["count_items", count.index, "over_receipt_reason"], message: OVER_RECEIPT_REASON_REQUIRED });
                 }
