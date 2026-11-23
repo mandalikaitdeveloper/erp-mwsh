@@ -30,6 +30,7 @@ const attachment = (mime_type: ResponseQCAttachmentDTO["mime_type"]): ResponseQC
 const inlineLink = { url: "https://files.example.com/att-1?inline", expires_at: new Date("2026-11-20T04:00:00.000Z") };
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.clearAllMocks();
 });
 
@@ -62,6 +63,48 @@ describe("AttachmentPreviewDialog", () => {
     render(<AttachmentPreviewDialog open onOpenChange={vi.fn()} attachment={attachment("image/png")} ownerType="INCOMING" ownerSlug="inc-1" />, { wrapper });
     const image = await screen.findByRole("img", { name: "Surat Jalan SJ-001" });
     expect(image.getAttribute("src")).toBe(inlineLink.url);
+  });
+
+  it("opens a tab on click and points it at a newly requested inline URL", async () => {
+    const freshLink = { url: "https://files.example.com/att-1?fresh-inline", expires_at: new Date("2026-11-20T04:00:00.000Z") };
+    vi.mocked(attachmentService.download).mockResolvedValueOnce(inlineLink).mockResolvedValueOnce(freshLink);
+    const tab = { opener: window, location: { href: "" }, close: vi.fn() };
+    // reason: jsdom's WindowProxy needs only opener, location, and close for this popup flow.
+    const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+    const { wrapper } = setupQueryClient();
+    render(<AttachmentPreviewDialog open onOpenChange={vi.fn()} attachment={attachment("application/pdf")} ownerType="INCOMING" ownerSlug="inc-1" />, { wrapper });
+    await screen.findByTitle("Pratinjau Surat Jalan SJ-001");
+
+    fireEvent.click(screen.getByRole("button", { name: "Buka di Tab Baru" }));
+
+    expect(open).toHaveBeenCalledWith("", "_blank");
+    await waitFor(() => expect(tab.location.href).toBe(freshLink.url));
+    expect(tab.opener).toBeNull();
+    expect(vi.mocked(attachmentService.download).mock.calls).toEqual([
+      ["INCOMING", "inc-1", "att-1", "inline"],
+      ["INCOMING", "inc-1", "att-1", "inline"],
+    ]);
+  });
+
+  it("closes the new tab and shows the error when requesting a fresh inline URL fails", async () => {
+    vi.mocked(attachmentService.download)
+      .mockResolvedValueOnce(inlineLink)
+      .mockRejectedValueOnce(new ApiClientError(403, "Akses ditolak"));
+    const tab = { opener: window, location: { href: "" }, close: vi.fn() };
+    // reason: jsdom's WindowProxy needs only opener, location, and close for this popup flow.
+    vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+    const store = createStore();
+    const { client } = setupQueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>
+    );
+    render(<AttachmentPreviewDialog open onOpenChange={vi.fn()} attachment={attachment("application/pdf")} ownerType="INCOMING" ownerSlug="inc-1" />, { wrapper });
+    await screen.findByTitle("Pratinjau Surat Jalan SJ-001");
+
+    fireEvent.click(screen.getByRole("button", { name: "Buka di Tab Baru" }));
+
+    await waitFor(() => expect(tab.close).toHaveBeenCalledOnce());
+    expect(store.get(errorAtom).message).toBe("Akses ditolak");
   });
 
   it("shows loading and the retry state, then downloads through a hidden iframe", async () => {

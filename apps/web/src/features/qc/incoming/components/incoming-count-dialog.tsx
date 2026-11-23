@@ -11,7 +11,7 @@ import {
   type ResponseQCIncomingDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingCount, useIncomingMutationSession } from "../use.incoming";
-import { buildCountItems, canMatchSJ, countFinalQuantity, type CountRow, validateCountRows } from "../incoming-forms";
+import { buildCountItems, canMatchSJ, countFinalQuantity, isCountableLot, type CountRow, validateCountRows } from "../incoming-forms";
 import { applyQCIssues, showQCApiError, syncRows } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError, QCQty } from "../../components/qc-ui";
@@ -37,7 +37,7 @@ const pathMapper = (wireRows: readonly number[], rows: readonly CountRow[]) => (
 };
 
 const lotRows = (incoming: ResponseQCIncomingDTO): LotRow[] =>
-  (incoming.items ?? []).flatMap((item) => item.lots.filter((lot) => lot.counted_at === null).map((lot) => ({ item, lot })));
+  (incoming.items ?? []).flatMap((item) => item.lots.filter(isCountableLot).map((lot) => ({ item, lot })));
 
 const initialRows = (lots: LotRow[]): CountRow[] =>
   lots.map(({ lot }) => ({

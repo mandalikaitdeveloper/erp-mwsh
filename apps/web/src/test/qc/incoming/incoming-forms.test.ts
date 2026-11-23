@@ -5,6 +5,7 @@ import {
   buildDecisionItems,
   buildReceiveItems,
   canMatchSJ,
+  isCountableLot,
   decisionGoodAfterReject,
   holdAfterDecision,
   SJ_FILE_REQUIRED_MESSAGE,
@@ -20,6 +21,36 @@ const fileOf = (name: string, size: number, type: string): File => {
 };
 const MB = 1024 * 1024;
 const pdf = (name: string, size = 10) => fileOf(name, size, "application/pdf");
+
+describe("isCountableLot", () => {
+  const lot = {
+    slug: "lot-1",
+    counted_at: null,
+    corrections: [],
+  };
+
+  test("accepts an uncounted lot without a RECEIVE correction", () => {
+    expect(isCountableLot(lot)).toBe(true);
+  });
+
+  test("rejects a lot with a matching RECEIVE correction", () => {
+    expect(isCountableLot({
+      ...lot,
+      corrections: [{
+        kind: "RECEIVE",
+        source_event_slug: "lot-1",
+      }],
+    })).toBe(false);
+  });
+
+  test("rejects a lot counted or corrected for another event", () => {
+    expect(isCountableLot({ ...lot, counted_at: new Date("2026-10-17T11:00:00.000Z") })).toBe(false);
+    expect(isCountableLot({
+      ...lot,
+      corrections: [{ kind: "RECEIVE", source_event_slug: "other-lot" }],
+    })).toBe(true);
+  });
+});
 
 describe("validateArrivalFile", () => {
   const none = { sj: [] as File[], packing_list: [] as File[] };

@@ -29,6 +29,15 @@ export type DecisionRow = {
   notes: string;
 };
 
+export const isCountableLot = (lot: {
+  slug: string;
+  counted_at: Date | null;
+  corrections: readonly { kind: string; source_event_slug: string }[];
+}): boolean =>
+  lot.counted_at === null && !lot.corrections.some((correction) =>
+    correction.kind === "RECEIVE" && correction.source_event_slug === lot.slug,
+  );
+
 const filled = (value: number | null): value is number => value !== null && value !== 0;
 const round2 = (value: number): number => Math.round(value * 100) / 100;
 

@@ -70,6 +70,22 @@ export function AttachmentPreviewDialog({
     );
   };
 
+  const openPreviewInNewTab = () => {
+    const tab = window.open("", "_blank");
+    if (!tab) {
+      setError({ message: "Browser memblokir jendela baru. Izinkan pop-up untuk membuka dokumen." });
+      return;
+    }
+    tab.opener = null;
+    download.mutate(
+      { attachment_slug: attachment.slug, disposition: "inline" },
+      {
+        onSuccess: ({ url: signedUrl }) => { tab.location.href = signedUrl; },
+        onError: (error) => { tab.close(); setError({ message: error.message }); },
+      },
+    );
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[90vh] w-full flex-col overflow-hidden sm:max-w-4xl max-sm:fixed max-sm:inset-0 max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none">
@@ -99,7 +115,7 @@ export function AttachmentPreviewDialog({
           )}
         </div>
         <div className="flex shrink-0 flex-wrap justify-end gap-2">
-          <Button type="button" variant="outline" onClick={() => url && window.open(url, "_blank", "noopener,noreferrer")} disabled={!url}>
+          <Button type="button" variant="outline" onClick={openPreviewInNewTab} disabled={!url || download.isPending}>
             <ExternalLink aria-hidden /> Buka di Tab Baru
           </Button>
           <Button type="button" onClick={downloadAttachment} disabled={download.isPending}>

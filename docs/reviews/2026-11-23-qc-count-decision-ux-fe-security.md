@@ -53,6 +53,14 @@ Re-review:
 - `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` — exit 0; no hits across 1,384 added lines.
 - `bun run check:parity` — exit 0; 0 errors and 0 warnings.
 - Integrated branch `feature/qc-count-decision-ux` at `69d51100e`: `bun run check:security -- --base 5aa776b0cb7814d6fce187f8b221e71d398e6f4d --head HEAD` → `security-quality: PASS (65 changed files, 2 security scope(s))`.
+- RED: `bun run --cwd apps/web test:logic src/test/qc/incoming/incoming-forms.test.ts` — 3 new `isCountableLot` cases failed because the helper was absent. GREEN: exit 0; 27 tests passed.
+- RED: `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-count-dialog.test.tsx src/test/qc/incoming/incoming-detail.test.tsx` — both RECEIVE-correction cases failed. GREEN: exit 0; 2 files and 19 tests passed.
+- RED: `bun run --cwd apps/web test:ui src/test/qc/attachment/attachment-dialogs.test.tsx` — direct Unduh was missing when `<Can>` denied the delete menu. GREEN: exit 0; 42 tests passed.
+- RED: `bun run --cwd apps/web test:ui src/test/qc/attachment/attachment-preview-dialog.test.tsx` — fresh URL and failure cleanup tests failed; the initial run also exposed un-restored popup spies in other cases. GREEN: exit 0; 8 tests passed after restoring spies after each test.
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` — exit 0; conventions had 0 errors and 2 existing warnings, 10 arch tests passed, typecheck passed, and 3,640 logic tests passed.
+- `bun run --cwd apps/web test:ui src/test/qc src/test/components/ui/toggle-group.test.tsx` — exit 0; 14 files and 108 tests passed.
+- `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` — exit 0; no hits across 1,548 added lines.
+- `bun run check:parity` — exit 0; 0 errors and 0 warnings.
 - RED: `bun run --cwd apps/web test:ui src/test/qc/attachment/attachment-preview-dialog.test.tsx` failed because a 403 left `errorAtom.message` empty. GREEN: the same command passed, 4 tests.
 - RED: `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-detail.test.tsx` failed because a category reader without create permission had no Unduh action. GREEN: the same command passed, 8 tests.
 - RED: `bun run --cwd apps/web test:logic src/test/qc/incoming/use.incoming.test.tsx` failed because a reopened count dialog reused its previous idempotency key. GREEN: the same command passed, 14 tests.
