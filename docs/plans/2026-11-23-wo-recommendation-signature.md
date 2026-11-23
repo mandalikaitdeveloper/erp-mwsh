@@ -128,7 +128,8 @@ No new permission key, so `permission-scopes.ts` is not touched. No new route fi
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; start bundle approved by the user 2026-11-24, design + plan + ASSUMPTION A1–A4)
+- Browser QA: `yes` (user, start bundle 2026-11-24): T24 runs live in the Orca browser split pane
 - Transport: `orca`
 - Orchestrator: `claude:claude-opus-5-5` (this session)
 - Doc author: `claude:claude-opus-5-5` (this session)
