@@ -46,6 +46,8 @@ export type RmCandidatesListProps = {
     onPrintSelected?: (rows: RmCandidateRow[]) => void;
     /** Right-aligned control rendered next to the title, e.g. a period filter. */
     headerAction?: ReactNode;
+    /** Rendered after the payment estimate, for example the "Disetujui Oleh" boxes of the list (BR15). */
+    approverSlot?: ReactNode;
 };
 
 export function RmCandidatesList({
@@ -62,6 +64,7 @@ export function RmCandidatesList({
     detailPerm,
     onPrintSelected,
     headerAction,
+    approverSlot,
 }: RmCandidatesListProps) {
     const { has } = usePermissions();
     const candidates = data ?? EMPTY_ROWS;
@@ -241,6 +244,7 @@ export function RmCandidatesList({
                                     )}
                                 </dl>
                             </div>
+                            {approverSlot}
                         </div>
                     )}
                 </CardContent>

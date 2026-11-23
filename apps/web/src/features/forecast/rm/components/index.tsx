@@ -34,6 +34,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { useActionRmPlanningHorizon, useActionRmPlanningReset, useActionRmPlanningVisibility, useFormRmPlanningOverride } from "../use.planning";
 import { planningSelectionKey, selectPlanningRows } from "../planning-state";
 import { useActionRmPlanningReport } from "../use.planning-report";
+import { RmSignOff } from "./rm-sign-off";
 import { useSalesHistoryView } from "../../use.sales-history-view";
 import { visibleRmPlanningColumns } from "../planning-report";
 import { PlanningToolbar } from "./planning-toolbar";
@@ -194,6 +195,8 @@ export function ForecastRmList() {
     const printReportOptions = {
         ...reportOptions,
         columnIds: table.group ? recommendationPrintColumns : reportColumnIds,
+        // The Recommendation print reads a fresh sign-off of the group and the read month (BR17).
+        signOffUnit: table.group ? { group: table.group, month: table.start_month, year: table.start_year } : null,
     };
     return (
         <div className="flex min-w-0 w-full flex-col gap-5">
@@ -293,6 +296,7 @@ export function ForecastRmList() {
                             />
                         </>
                     )}
+                    {table.group && <RmSignOff group={table.group} month={table.start_month} year={table.start_year} />}
                 </CardContent>
             </Card>
 

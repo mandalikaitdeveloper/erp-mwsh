@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -36,6 +36,10 @@ const hooks = vi.hoisted(() => ({
         setPageSize: vi.fn(),
     },
     projectionRefetch: vi.fn(),
+    print: vi.fn(),
+    signOff: { data: undefined as unknown, isLoading: false, isError: false, isFetching: false, refetch: vi.fn() },
+    sign: { mutateAsync: vi.fn(), isPending: false, error: null as unknown, reset: vi.fn() },
+    revoke: { mutateAsync: vi.fn(), isPending: false },
     saveCorrections: vi.fn(),
     discard: vi.fn(),
     upsert: vi.fn(),
@@ -56,6 +60,19 @@ vi.mock("@/features/prodev/use.projection", () => ({
     }),
     useFormProdevWorkOrder: () => ({ mutateAsync: hooks.upsert, isPending: false, idempotencyKey: KEY }),
 }));
+
+// The sign-off hooks have their own tests; this tab test fakes them and checks the wiring.
+vi.mock("@/features/prodev/sign-off/use.sign-off", () => ({
+    useProdevSignOff: () => hooks.signOff,
+    useActionProdevSignOff: () => hooks.sign,
+    useActionProdevRevokeSignOff: () => hooks.revoke,
+    useActionProdevRecommendationPrint: () => ({ printPdf: hooks.print, isPending: false }),
+}));
+vi.mock("@/features/me/signature/use.signature", () => ({
+    useSignature: () => ({ data: null, isLoading: false, isError: false, refetch: vi.fn() }),
+    useSignatureImageRetry: () => ({ imageFailed: false, onImageError: vi.fn(), resetImageRetry: vi.fn() }),
+}));
+vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: React.ReactNode }) => <a href="/me">{children}</a> }));
 
 import { FinishAction } from "@/features/prodev/components/detail/finish-action";
 import { RecommendationTab } from "@/features/prodev/components/recommendation";
@@ -161,6 +178,9 @@ beforeEach(() => {
     hooks.urlState.queryParams = { page: 1, take: 20, search: undefined };
     hooks.urlState.period = { month: MONTH, year: YEAR };
     setRows([rowA, rowB]);
+    hooks.signOff.data = { status: "UNSIGNED", fingerprint: "7".repeat(64), signer_name: null, signer_email: null, signature_url: null, signed_at: null, approvers: [] };
+    hooks.sign.mutateAsync.mockResolvedValue(undefined);
+    hooks.revoke.mutateAsync.mockResolvedValue(undefined);
     hooks.saveCorrections.mockResolvedValue({ items: [] });
     hooks.discard.mockResolvedValue({ discarded_count: 1, work_order_ids: [7] });
     hooks.upsert.mockResolvedValue({ results: [] });
@@ -542,5 +562,60 @@ describe("prodev finish action", () => {
 
         await waitFor(() => expect(store.get(errorAtom).message).toBe("Masih ada draft Work Order"));
         expect(hooks.projectionRefetch).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("prodev Rekomendasi RM, signatures and print (AC4, AC6, AC34)", () => {
+    it("prints the shown page and the Periode WO month with Cetak / PDF", () => {
+        renderTab();
+
+        fireEvent.click(button("Cetak / PDF"));
+
+        expect(hooks.print.mock.calls).toEqual([[{ page: 1, take: 20, search: undefined }, { month: MONTH, year: YEAR }]]);
+    });
+
+    it("keeps Cetak / PDF for a reader who cannot edit, and places it before the Draft WO button", () => {
+        renderTab({ permissions: READ, canEdit: false });
+
+        expect(button("Cetak / PDF")).toBeTruthy();
+        expect(queryButton("Buat Draft WO")).toBeNull();
+        cleanup();
+        renderTab();
+        const labels = screen.getAllByRole("button").map((item) => item.textContent);
+        expect(labels.indexOf("Cetak / PDF")).toBeGreaterThan(-1);
+        expect(labels.indexOf("Cetak / PDF")).toBeLessThan(labels.indexOf("Buat Draft WO"));
+    });
+
+    it("shows the unsigned box and the sign button to prodev:manage, also when the tab cannot edit (A4)", () => {
+        renderTab({ permissions: MANAGE, canEdit: false });
+
+        expect(screen.getByText("Belum ditandatangani")).toBeTruthy();
+        expect(button("Tandatangani")).toBeTruthy();
+    });
+
+    it("hides the sign button from a reader without prodev:manage", () => {
+        renderTab({ permissions: READ });
+
+        expect(screen.getByText("Belum ditandatangani")).toBeTruthy();
+        expect(queryButton("Tandatangani")).toBeNull();
+    });
+
+    it("signs the Periode WO month with the fingerprint of the view", async () => {
+        renderTab();
+
+        fireEvent.click(button("Tandatangani"));
+        fireEvent.click((await screen.findAllByRole("button", { name: "Tandatangani" })).at(-1) as HTMLElement);
+
+        await waitFor(() => expect(hooks.sign.mutateAsync).toHaveBeenCalledWith({ month: MONTH, year: YEAR, fingerprint: "7".repeat(64) }));
+    });
+
+    it("revokes the Periode WO month", async () => {
+        hooks.signOff.data = { status: "VALID", fingerprint: "7".repeat(64), signer_name: "Mika", signer_email: "a@b.com", signature_url: null, signed_at: new Date("2026-11-23T03:15:00.000Z"), approvers: [] };
+        renderTab();
+
+        fireEvent.click(button("Batalkan tanda tangan"));
+        fireEvent.click((await screen.findAllByRole("button", { name: "Batalkan tanda tangan" })).at(-1) as HTMLElement);
+
+        await waitFor(() => expect(hooks.revoke.mutateAsync).toHaveBeenCalledWith({ month: MONTH, year: YEAR }));
     });
 });

@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 import { Printer } from "lucide-react";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
+import { candidatesApproversQueries } from "../candidates-approvers.queries";
 import { candidatesQueries } from "../candidates.queries";
 import { printCandidates } from "../candidates-print";
 import { candidatesNeedLiveRate } from "../candidates.totals";
+import { CandidatesApprovers } from "./candidates-approvers";
 import { RmCandidatesList } from "./candidates-list";
 import { Button } from "@/components/ui/button";
 import { MonthPicker } from "@/components/ui/form/month-picker";
@@ -31,6 +33,7 @@ export function PurchaseOrderCandidatesCard({
     const readPermission = poPermission(category, "read");
     const { has } = usePermissions();
     const user = useAtomValue(currentUserAtom);
+    const queryClient = useQueryClient();
     const [printError, setPrintError] = useState<string | null>(null);
     const rows = query.data ?? [];
     // Same query key as the list's IDR approximation, so the print shares the cached snapshot.
@@ -49,7 +52,9 @@ export function PurchaseOrderCandidatesCard({
     // "Cetak / PDF" prints every row; "Cetak terpilih" prints the selection only (AC46).
     const handlePrint = (printRows: typeof rows) => {
         setPrintError(null);
-        printCandidates({ category, period: printPeriod, rows: printRows, rateSnapshot: rateQuery.data, preparedBy })
+        // The approvers of the whole list load right before the print opens, so the presigned image URLs are fresh (N8).
+        const loadApprovers = () => queryClient.query({ ...candidatesApproversQueries.list(category, printPeriod), staleTime: 0 }).then((result) => result.approvers);
+        printCandidates({ category, period: printPeriod, rows: printRows, rateSnapshot: rateQuery.data, preparedBy, partial: printRows.length < rows.length }, loadApprovers)
             .catch((error: unknown) => setPrintError(printFailureMessage(error)));
     };
 
@@ -87,6 +92,7 @@ export function PurchaseOrderCandidatesCard({
             createPerm={poPermission(category, "write")}
             detailPerm={readPermission}
             onPrintSelected={handlePrint}
+            approverSlot={<CandidatesApprovers category={category} period={printPeriod} />}
         />
     );
 }

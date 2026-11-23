@@ -7,12 +7,18 @@ import { makeTable, materialRow, PERIOD, withUser } from "./discontinue.fixtures
 const mocks = vi.hoisted(() => ({
     useDiscontinueMaterials: vi.fn(),
     exportCsv: vi.fn(),
+    printPdf: vi.fn(),
 }));
 vi.mock("@/features/forecast/discontinue/use.discontinue-material", () => ({
     useDiscontinueMaterials: mocks.useDiscontinueMaterials,
     useActionDiscontinueMaterialReport: () => ({ exportCsv: mocks.exportCsv, isPending: false }),
+    useActionDiscontinueMaterialPrint: () => ({ printPdf: mocks.printPdf, isPending: false }),
     // The save dialog mounts only after a click; its own test covers it.
     useActionDiscontinueWorkOrderSave: () => ({ mutate: vi.fn(), isPending: false, data: undefined }),
+}));
+// The panel has its own test (material-sign-off.test.tsx); here it shows the period that the tab passes.
+vi.mock("@/features/forecast/discontinue/components/material-sign-off", () => ({
+    MaterialSignOff: ({ period }: { period: { month: number; year: number } }) => <div data-testid="sign-off">{`${period.month}/${period.year}`}</div>,
 }));
 vi.mock("@/features/auth/use.auth", () => ({ useAuthQuery: () => ({ user: { id: "u1" } }) }));
 // The note dialog has its own test; here it shows the period that the tab passes (plan N8).
@@ -78,6 +84,31 @@ describe("MaterialTab", () => {
 
         expect(mocks.exportCsv).toHaveBeenCalledTimes(1);
         expect(mocks.exportCsv.mock.calls[0]?.[0]).toMatchObject({ scope: "ALL", query: MATERIAL_QUERY, selectedSlugs: [] });
+    });
+
+    it("AC34: prints the shown page with Cetak / PDF, for a user with forecast:rm:read", () => {
+        mocks.useDiscontinueMaterials.mockReturnValue(result([materialRow()]));
+
+        renderTab(READ);
+        fireEvent.click(screen.getByRole("button", { name: "Cetak / PDF" }));
+
+        expect(mocks.printPdf.mock.calls).toEqual([[MATERIAL_QUERY]]);
+    });
+
+    it("hides Cetak / PDF from a user without forecast:rm:read", () => {
+        mocks.useDiscontinueMaterials.mockReturnValue(result([materialRow()]));
+
+        renderTab([PERMISSIONS.forecastRm.workOrderWrite]);
+
+        expect(screen.queryByRole("button", { name: "Cetak / PDF" })).toBeNull();
+    });
+
+    it("shows the signature panel of the period after the table, also for an empty list", () => {
+        mocks.useDiscontinueMaterials.mockReturnValue(result([]));
+
+        renderTab(READ);
+
+        expect(screen.getByTestId("sign-off").textContent).toBe(`${PERIOD.month}/${PERIOD.year}`);
     });
 
     it("rm-notes AC10: shows the Catatan of the view's month and opens the editor for that period", () => {

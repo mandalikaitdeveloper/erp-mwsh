@@ -1,0 +1,73 @@
+import { useState } from "react";
+import { SIGN_OFF_ERROR_CODE, type ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
+import { apiErrorCode } from "@/lib/api";
+import { RevokeDialog, SignDialog } from "./sign-off-dialogs";
+import { SignaturePanel } from "./signature-panel";
+
+export interface SignOffSectionProps {
+    view: ResponseSignOffDTO | undefined;
+    isLoading: boolean;
+    isError: boolean;
+    /** The view query fetches now (a reload after a stale conflict). */
+    isRefreshing: boolean;
+    onReload: () => void;
+    canSign: boolean;
+    /** For example "Rekomendasi FFO November 2026". */
+    unitLabel: string;
+    /** Signs with the fingerprint of the last view (BR19). */
+    onSign: (fingerprint: string) => Promise<unknown>;
+    signPending: boolean;
+    signError: unknown;
+    onResetSign: () => void;
+    onRevoke: () => Promise<unknown>;
+    revokePending: boolean;
+}
+
+/** The panel and its two dialogs. Each feature passes the data and its mutation callbacks. */
+export function SignOffSection({
+    view, isLoading, isError, isRefreshing, onReload, canSign, unitLabel, onSign, signPending, signError, onResetSign, onRevoke, revokePending,
+}: SignOffSectionProps) {
+    const [signOpen, setSignOpen] = useState(false);
+    const [revokeOpen, setRevokeOpen] = useState(false);
+    const stale = apiErrorCode(signError) === SIGN_OFF_ERROR_CODE.SIGN_OFF_STALE;
+
+    const changeSignOpen = (open: boolean): void => {
+        setSignOpen(open);
+        if (!open) onResetSign();
+    };
+    const reload = (): void => {
+        onResetSign();
+        onReload();
+    };
+
+    return (
+        <>
+            <SignaturePanel
+                view={view}
+                isLoading={isLoading}
+                isError={isError}
+                onRetry={onReload}
+                canSign={canSign}
+                onSignClick={() => setSignOpen(true)}
+                onRevokeClick={() => setRevokeOpen(true)}
+            />
+            <SignDialog
+                open={signOpen}
+                onOpenChange={changeSignOpen}
+                unitLabel={unitLabel}
+                stale={stale}
+                onReload={reload}
+                onConfirm={() => (view ? onSign(view.fingerprint) : Promise.resolve())}
+                isPending={signPending || isRefreshing}
+            />
+            <RevokeDialog
+                open={revokeOpen}
+                onOpenChange={setRevokeOpen}
+                unitLabel={unitLabel}
+                signerName={view?.signer_name ?? null}
+                onConfirm={onRevoke}
+                isPending={revokePending}
+            />
+        </>
+    );
+}

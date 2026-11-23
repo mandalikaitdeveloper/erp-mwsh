@@ -1,0 +1,205 @@
+import { describe, expect, it } from "vitest";
+import type { ResponseSignOffDTO, SignOffApproverDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
+import {
+    PAINTED_PRINT_TRIGGER,
+    PARTIAL_PRINT_NOTE,
+    SIGNATURE_BLOCK_CSS,
+    approverBoxes,
+    formatSignOffPeriod,
+    recommendationSignatureBoxes,
+    renderSignatureBlock,
+    renderSignedTablePrintHtml,
+    safeSignatureSrc,
+} from "@/lib/utils/print-signature";
+
+const ORIGIN = "https://erp.example.com";
+const FINGERPRINT = "e".repeat(64);
+const approver = (name: string, url: string | null = null): SignOffApproverDTO => ({
+    email: `${name}@x.id`,
+    name,
+    signature_url: url,
+    approved_at: new Date("2026-11-22T03:00:00.000Z"),
+});
+const view = (patch: Partial<ResponseSignOffDTO>): ResponseSignOffDTO => ({
+    status: "VALID",
+    fingerprint: FINGERPRINT,
+    signer_name: "Nama A",
+    signer_email: "a@x.id",
+    signature_url: "https://files.example.com/a.png",
+    signed_at: new Date("2026-11-23T03:15:00.000Z"),
+    approvers: [],
+    ...patch,
+});
+
+describe("safeSignatureSrc", () => {
+    it("allows an https URL", () => {
+        expect(safeSignatureSrc("https://files.example.com/a.png?sig=1", ORIGIN)).toBe("https://files.example.com/a.png?sig=1");
+    });
+
+    it("allows a same-origin URL, also over http and relative", () => {
+        expect(safeSignatureSrc("http://localhost:3001/api/a.png", "http://localhost:3001")).toBe("http://localhost:3001/api/a.png");
+        expect(safeSignatureSrc("/api/app/me/signature/file", ORIGIN)).toBe("https://erp.example.com/api/app/me/signature/file");
+    });
+
+    it.each([
+        ["a javascript URL", "javascript:alert(1)"],
+        ["a data URL", "data:image/svg+xml,<svg onload=alert(1)>"],
+        ["a cross-origin http URL", "http://files.example.com/a.png"],
+        ["a blob URL", "blob:https://erp.example.com/1"],
+        ["an empty string", ""],
+    ])("rejects %s", (_label, url) => {
+        expect(safeSignatureSrc(url, ORIGIN)).toBeNull();
+    });
+
+    it("rejects null and undefined", () => {
+        expect(safeSignatureSrc(null, ORIGIN)).toBeNull();
+        expect(safeSignatureSrc(undefined, ORIGIN)).toBeNull();
+    });
+
+    it("rejects a relative URL when the origin is unknown", () => {
+        expect(safeSignatureSrc("/a.png", "")).toBeNull();
+    });
+});
+
+describe("recommendationSignatureBoxes", () => {
+    it("puts Dibuat Oleh first, then one Disetujui Oleh per approver", () => {
+        const boxes = recommendationSignatureBoxes(view({ approvers: [approver("Nama C"), approver("Nama D")] }));
+
+        expect(boxes.map((box) => box.title)).toEqual(["Dibuat Oleh", "Disetujui Oleh", "Disetujui Oleh"]);
+        expect(boxes[0]).toMatchObject({ name: "Nama A", imageUrl: "https://files.example.com/a.png" });
+    });
+
+    it("keeps a Dibuat Oleh box with a note when UNSIGNED", () => {
+        const boxes = recommendationSignatureBoxes(view({ status: "UNSIGNED", signer_name: null, signer_email: null, signature_url: null, signed_at: null }));
+
+        expect(boxes[0]).toMatchObject({ title: "Dibuat Oleh", name: null, imageUrl: null, note: "Belum ditandatangani" });
+    });
+
+    it("shows no signer name or image when STALE", () => {
+        const boxes = recommendationSignatureBoxes(view({ status: "STALE", signer_name: null, signature_url: null, signed_at: null }));
+
+        expect(boxes[0]).toMatchObject({ name: null, imageUrl: null, note: "Belum ditandatangani — isi berubah setelah ditandatangani" });
+    });
+});
+
+describe("renderSignatureBlock", () => {
+    it("renders one cell per box with its title, name, and date", () => {
+        const html = renderSignatureBlock(recommendationSignatureBoxes(view({ approvers: [approver("Nama C")] })), ORIGIN);
+
+        expect(html.match(/class="sign-cell"/g)).toHaveLength(2);
+        expect(html).toContain("Dibuat Oleh");
+        expect(html).toContain("Disetujui Oleh");
+        expect(html).toContain("Nama A");
+        expect(html).toContain("Nama C");
+        expect(html).toContain("23 Nov 2026");
+    });
+
+    it("escapes every name and note", () => {
+        const html = renderSignatureBlock(approverBoxes([approver(`<script>alert(1)</script>"x"`)]), ORIGIN);
+
+        expect(html).not.toContain("<script>");
+        expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;&quot;x&quot;");
+    });
+
+    it("puts only a safe URL into src and drops the image otherwise", () => {
+        const safe = renderSignatureBlock(approverBoxes([approver("Nama C", "https://files.example.com/c.png")]), ORIGIN);
+        const unsafe = renderSignatureBlock(approverBoxes([approver("Nama D", "javascript:alert(1)")]), ORIGIN);
+        const attack = renderSignatureBlock(approverBoxes([approver("Nama E", `https://files.example.com/"onerror="alert(1)`)]), ORIGIN);
+
+        expect(safe).toContain('<img class="sign-img" src="https://files.example.com/c.png"');
+        expect(unsafe).not.toContain("<img");
+        expect(unsafe).not.toContain("javascript:");
+        expect(attack).not.toContain('"onerror=');
+    });
+
+    it("renders nothing for an empty list", () => {
+        expect(renderSignatureBlock([], ORIGIN)).toBe("");
+    });
+});
+
+describe("print constants", () => {
+    it("lays out three boxes per row in grayscale", () => {
+        expect(SIGNATURE_BLOCK_CSS).toContain("repeat(3");
+        expect(SIGNATURE_BLOCK_CSS).toMatch(/height:\s*48px/);
+    });
+
+    it("waits for load and the painted frames before print()", () => {
+        expect(PAINTED_PRINT_TRIGGER).toContain('addEventListener("load"');
+        expect(PAINTED_PRINT_TRIGGER).toContain("requestAnimationFrame");
+        expect(PAINTED_PRINT_TRIGGER.indexOf("load")).toBeLessThan(PAINTED_PRINT_TRIGGER.indexOf("window.print"));
+    });
+});
+
+describe("formatSignOffPeriod", () => {
+    it("writes the full month name and the year", () => {
+        expect(formatSignOffPeriod(11, 2026)).toBe("November 2026");
+        expect(formatSignOffPeriod(1, 2027)).toBe("Januari 2027");
+    });
+});
+
+describe("renderSignedTablePrintHtml", () => {
+    const options = {
+        title: "Rekomendasi Prodev",
+        subtitle: "Proyeksi A",
+        period: "November 2026",
+        columns: [{ label: "Material" }, { label: "Kuantitas", align: "right" as const }],
+        rows: [["Oil <i>", "1.200"]],
+        emptyText: "Belum ada rekomendasi",
+        signOff: view({ approvers: [approver("Nama C")] }),
+    };
+
+    it("prints the table, the period, and the signature block", () => {
+        const html = renderSignedTablePrintHtml(options, ORIGIN);
+
+        expect(html).toContain("Rekomendasi Prodev");
+        expect(html).toContain("Periode: November 2026");
+        expect(html).toContain('<td class="right">1.200</td>');
+        expect(html.match(/class="sign-cell"/g)).toHaveLength(2);
+        expect(html.indexOf("<table")).toBeLessThan(html.indexOf('class="sign-block"'));
+    });
+
+    it("escapes the cells", () => {
+        const html = renderSignedTablePrintHtml(options, ORIGIN);
+
+        expect(html).toContain("Oil &lt;i&gt;");
+        expect(html).not.toContain("<i>");
+    });
+
+    it("shows the empty text and keeps the signature block without rows", () => {
+        const html = renderSignedTablePrintHtml({ ...options, rows: [] }, ORIGIN);
+
+        expect(html).toContain("Belum ada rekomendasi");
+        expect(html).not.toContain("<table");
+        expect(html).toContain('class="sign-block"');
+    });
+
+    it("prints after load", () => {
+        const html = renderSignedTablePrintHtml(options, ORIGIN);
+
+        expect(html).toContain(PAINTED_PRINT_TRIGGER);
+    });
+});
+
+describe("partial print note (F2)", () => {
+    const boxes = recommendationSignatureBoxes(view({}));
+
+    it("has the agreed text", () => {
+        expect(PARTIAL_PRINT_NOTE).toBe("Tanda tangan berlaku untuk seluruh Rekomendasi, bukan hanya baris yang dicetak.");
+    });
+
+    it("adds the line after the signature grid for a partial print only", () => {
+        const partial = renderSignatureBlock(boxes, ORIGIN, true);
+        const whole = renderSignatureBlock(boxes, ORIGIN);
+
+        expect(partial).toContain(PARTIAL_PRINT_NOTE);
+        expect(partial.indexOf("sign-block")).toBeLessThan(partial.indexOf(PARTIAL_PRINT_NOTE));
+        expect(whole).not.toContain("Tanda tangan berlaku");
+    });
+
+    it("flows through the signed table print", () => {
+        const base = { title: "T", subtitle: "S", period: "November 2026", columns: [{ label: "A" }], rows: [["x"]], emptyText: "kosong", signOff: view({}) };
+
+        expect(renderSignedTablePrintHtml({ ...base, partial: true }, ORIGIN)).toContain(PARTIAL_PRINT_NOTE);
+        expect(renderSignedTablePrintHtml(base, ORIGIN)).not.toContain("Tanda tangan berlaku");
+    });
+});
