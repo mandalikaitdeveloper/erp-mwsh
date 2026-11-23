@@ -72,7 +72,7 @@ Out of scope:
 | BR3 | A `forecast:recipe:write` holder creates, edits, and deletes the recipe of a `DISCONTINUE` FG with the rules of any other FG. | user 2026-11-23; `recipe.service.ts:167,224` | service (no change) | planned |
 | BR4 | The BOM projection of a `DISCONTINUE` FG row shows "not available"; `BOM_ELIGIBLE_FG_STATUSES` stays `ACTIVE`, `FAVOURITE`. | Q3 | service (no change) | planned |
 | BR5 | Each recipe row carries `fg_status`. The web shows the badge "Discontinue" next to the FG name only for `DISCONTINUE`. | Q2, Q5 | contract, web | planned |
-| BR6 | An optional `fg_status` filter takes one of `PENDING`, `ACTIVE`, `FAVOURITE`, `DISCONTINUE`; empty means all. Another value is a validation error. List, export, and report apply it. | Q4, Q6 | contract, service, web | planned |
+| BR6 | An optional `fg_status` filter takes one of `PENDING`, `ACTIVE`, `FAVOURITE`, `DISCONTINUE`; empty means all. Another value is a validation error (422 `VALIDATION_ERROR`, the default of `validate(...)`). List, export, and report apply it. | Q4, Q6 | contract, service, web | planned |
 | BR7 | A `DISCONTINUE` FG whose saved recipe has a counted RM shows on Forecast Discontinue (Discontinue BR1, unchanged). | `discontinue.read.shared.ts:29` | discontinue service (no change) | planned |
 
 ## Acceptance criteria
@@ -91,7 +91,7 @@ Out of scope:
 | AC10 | BR4 | Given RM X is only in the recipe of a `DISCONTINUE` FG, when RM planning runs, then RM X gets no BOM need from that FG | API only | existing RM planning tests (unchanged) |
 | AC11 | BR5 | Given rows of status `ACTIVE` and `DISCONTINUE`, when the list loads, then each row has its `fg_status`, and only the `DISCONTINUE` row shows the badge "Discontinue" | `/forecast/recipe` | service test + UI test |
 | AC12 | BR6 | Given FG of status `ACTIVE` and `DISCONTINUE` without recipe, when PPIC filters status "Discontinue" on tab "missing", then only the `DISCONTINUE` FG show; export and report give the same rows | `/forecast/recipe?tab=missing` | service test + export test + report test (`POST /report/csv` with `query.fg_status`) |
-| AC13 | BR6 | Given the query `fg_status=NEW_LAUNCHING`, when the list is called, then 400 `VALIDATION_ERROR` | API only | route test + shared schema test |
+| AC13 | BR6 | Given the query `fg_status=NEW_LAUNCHING`, when the list is called, then 422 `VALIDATION_ERROR` | API only | route test + shared schema test |
 
 QA scope: report needed: black box AC1–AC13, white box BR1–BR7.
 
@@ -101,7 +101,7 @@ The change touches a scoped read and an export.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Hidden status through the filter | A client sends `fg_status=NEW_LAUNCHING` to list or export Prodev FG | 400 `VALIDATION_ERROR`; no `NEW_LAUNCHING` row | BR6, H02, H03 | route test | planned |
+| AB1 | Hidden status through the filter | A client sends `fg_status=NEW_LAUNCHING` to list or export Prodev FG | 422 `VALIDATION_ERROR`; no `NEW_LAUNCHING` row | BR6, H02, H03 | route test | planned |
 | AB2 | Read without permission | A token without `forecast:recipe:read` requests the list or a `DISCONTINUE` detail | 403 (unchanged guard) | S01 | existing route tests | planned |
 | AB3 | Export size | An export of every status grows the CSV | the existing 50,000-row cap applies (`recipe.service.ts:273`) | S18 | existing export test | planned |
 

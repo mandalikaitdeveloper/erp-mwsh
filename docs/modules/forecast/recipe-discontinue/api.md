@@ -16,11 +16,13 @@ Full tier (L143); this folder covers only this change: no new endpoint, no new p
 ## Contract delta
 
 - `fg_status`: one value of `FG_STATUS` except `NEW_LAUNCHING`, so `PENDING`, `ACTIVE`, `FAVOURITE`, or
-  `DISCONTINUE`. Optional. Another value is 400 `VALIDATION_ERROR` (AB1). One shared field joins the recipe
+  `DISCONTINUE`. Optional. Another value is 422 `VALIDATION_ERROR` (AB1). One shared field joins the recipe
   product filter fields, so the list query, the export query, and the report query take the same values.
 - `ResponseFGRecipeSchema` gets `fg_status` (the `FGStatusEnumSchema` value of the FG), optional in the
   schema so the contract lock stays additive (L212). The server always sends it on list rows and the detail
   (BR5). Existing clients ignore the new field.
+- `GET /lookup/materials` validates with `QueryFGRecipeSchema`, so it accepts `fg_status` and ignores it (no
+  effect, no SQL use; accepted low risk, be security F2).
 - No change to the CSV columns, the import format, or the BOM calculation shape.
 
 ## Not changed
