@@ -29,9 +29,9 @@ opens the Lampiran table from that detail.
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/qc/incoming/$slug` | Incoming object page | `qc:incoming:read` | Hitung Kuantitas (`qc:incoming:count` + PO category receive), Keputusan Kualitas (`qc:incoming:decide` + PO category read), Koreksi (`qc:incoming:correct` + PO category reverse for COUNT), Lihat and Unduh (`qc:incoming:read` + PO category read) | implemented; changes planned |
-| `/qc/issue/$slug` | Issue detail, Lampiran table | `qc:issue:read` | Lihat and Unduh (`qc:issue:read` + PO category read of every PO behind the issue) | implemented; changes planned |
-| `/qc/handover/$slug` | Handover detail, Lampiran table | `qc:handover:read` | Lihat and Unduh (`qc:handover:read` + PO category read of every PO behind the handover) | implemented; changes planned |
+| `/qc/incoming/$slug` | Incoming object page | `qc:incoming:read` | Hitung Kuantitas (`qc:incoming:count` + PO category receive), Keputusan Kualitas (`qc:incoming:decide` + PO category read), Koreksi (`qc:incoming:correct` + PO category reverse for COUNT), Lihat and Unduh (`qc:incoming:read` + PO category read) | implemented; changed by this plan |
+| `/qc/issue/$slug` | Issue detail, Lampiran table | `qc:issue:read` | Lihat and Unduh (`qc:issue:read` + PO category read of every PO behind the issue) | implemented; changed by this plan |
+| `/qc/handover/$slug` | Handover detail, Lampiran table | `qc:handover:read` | Lihat and Unduh (`qc:handover:read` + PO category read of every PO behind the handover) | implemented; changed by this plan |
 
 ## Elements
 
@@ -184,8 +184,8 @@ N/A: this change adds no list screen.
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Hitung Kuantitas | `count_items[]`: `lot_slug`, `expected_lot_version`, `matches_sj`, `actual_qty`, `reason`, `over_receipt_reason`; form-only: `result`, `short_qty`, `over_qty` | 400/422 details `count_items.<n>.<field>` → row field (`showQCApiError`, `qc-form.ts:62-85`); `actual_qty` → Kurang; 409 `QC_LOT_ALREADY_COUNTED` and 409 `STALE_VERSION` → form message, and `useQCMutation` reloads the detail on every 409 (`qc-mutation.ts:72-74`), so the counted lot leaves the dialog | planned |
-| Keputusan Kualitas | `decision_items[]`: `lot_slug`, `expected_lot_version`, `good_qty`, `reject_qty`, `reason`, `notes`; form-only: `include`, `good_touched` | existing mapping | planned |
+| Hitung Kuantitas | `count_items[]`: `lot_slug`, `expected_lot_version`, `matches_sj`, `actual_qty`, `reason`, `over_receipt_reason`; form-only: `result`, `short_qty`, `over_qty` | 400/422 details `count_items.<n>.<field>` → row field (`showQCApiError`, `qc-form.ts:62-85`); `actual_qty` → Kurang; 409 `QC_LOT_ALREADY_COUNTED` and 409 `STALE_VERSION` → form message, and `useQCMutation` reloads the detail on every 409 (`qc-mutation.ts:72-74`), so the counted lot leaves the dialog | implemented |
+| Keputusan Kualitas | `decision_items[]`: `lot_slug`, `expected_lot_version`, `good_qty`, `reject_qty`, `reason`, `notes`; form-only: `include`, `good_touched` | existing mapping | implemented |
 
 ## States
 

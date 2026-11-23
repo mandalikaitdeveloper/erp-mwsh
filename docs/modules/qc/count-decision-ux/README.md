@@ -1,6 +1,6 @@
 # QC Incoming — count and decision entry, attachment preview
 
-Status: planned ([plan](../../../plans/2026-11-23-qc-count-decision-ux.md); branch `feature/qc-count-decision-ux`; UI: [ui.md](ui.md), API: [api.md](api.md))
+Status: implemented ([plan](../../../plans/2026-11-23-qc-count-decision-ux.md); branch `feature/qc-count-decision-ux`; UI: [ui.md](ui.md), API: [api.md](api.md), flow: [flow.md](flow.md))
 Owner modules: backend `apps/api/src/modules/application/qc/` (`incoming/`, `attachment/`); contract `packages/shared/src/qc/` (`incoming/`, `attachment/`); frontend `apps/web/src/features/qc/` (`incoming/`, `attachment/`)
 Base path: `/api/app/qc`
 Plans: [2026-11-23-qc-count-decision-ux](../../../plans/2026-11-23-qc-count-decision-ux.md)
@@ -125,17 +125,17 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | In the count dialog each lot starts without a choice. The user picks "Sesuai" or "Ada Selisih" per lot after the physical count. A lot without a choice is not sent | user 2026-11-23; spec §7 (`docs/superpowers/specs/2026-10-16-qc-incoming-design.md:174-176`) | form | planned |
+| BR1 | In the count dialog each lot starts without a choice. The user picks "Sesuai" or "Ada Selisih" per lot after the physical count. A lot without a choice is not sent | user 2026-11-23; spec §7 (`docs/superpowers/specs/2026-10-16-qc-incoming-design.md:174-176`) | form | implemented |
 | BR2 | The reference quantity of a lot is the item SJ quantity when the item has one lot, else the lot received quantity | `incoming.service.ts:967-977` | service, form | implemented (service) |
-| BR3 | "Sesuai" on an item with one lot ("Sesuai SJ") records actual = SJ (`matches_sj`). "Sesuai" on an item with several lots ("Sesuai Diterima") records actual = the lot received quantity | user 2026-11-23 | form | planned |
-| BR4 | "Ada Selisih" takes exactly one of Kurang or Lebih, above 0, and a reason. Final quantity = reference − Kurang + Lebih, shown live and sent as the actual quantity. Kurang is at most the reference quantity | user 2026-11-23 | form | planned |
-| BR5 | A count needs a reason only when its actual quantity differs from the reference quantity | user 2026-11-23 | service (shared validator drops the rule) | planned |
-| BR6 | `Hitung Kuantitas` shows only when a received lot has no active count. The dialog lists only those lots | user 2026-11-23 | page | planned |
-| BR7 | The API refuses a count on a lot that has an active count (409 `QC_LOT_ALREADY_COUNTED`). A changed count goes through `Koreksi` of the last count; the lot can be counted again when no active count remains | user 2026-11-23; `incoming.service.ts:1266` | service | planned |
-| BR8 | In the decision dialog each lot has "Putuskan lot ini", off by default. A lot that is off is not sent and stays HOLD | user 2026-11-23 | form | planned |
-| BR9 | When "Putuskan lot ini" is on, GOOD starts at HOLD and follows max(HOLD − REJECT, 0) until the user types GOOD. Remaining HOLD = HOLD − GOOD − REJECT is shown live. GOOD + REJECT may not exceed HOLD | user 2026-11-23; API `STOCK_INSUFFICIENT` | form, service | planned |
-| BR10 | Every QC attachment row (owners INCOMING, ISSUE, HANDOVER) has "Lihat" and "Unduh" for a reader. "Lihat" opens a preview dialog; "Unduh" saves the file | user 2026-11-23 | page | planned |
-| BR11 | The download route takes `disposition` = `inline` (default) or `attachment`. The signed URL carries that disposition | user 2026-11-23; MDN | route, service | planned |
+| BR3 | "Sesuai" on an item with one lot ("Sesuai SJ") records actual = SJ (`matches_sj`). "Sesuai" on an item with several lots ("Sesuai Diterima") records actual = the lot received quantity | user 2026-11-23 | form | implemented |
+| BR4 | "Ada Selisih" takes exactly one of Kurang or Lebih, above 0, and a reason. Final quantity = reference − Kurang + Lebih, shown live and sent as the actual quantity. Kurang is at most the reference quantity | user 2026-11-23 | form | implemented |
+| BR5 | A count needs a reason only when its actual quantity differs from the reference quantity | user 2026-11-23 | service (shared validator drops the rule) | implemented |
+| BR6 | `Hitung Kuantitas` shows only when a received lot has no active count. The dialog lists only those lots | user 2026-11-23 | page | implemented |
+| BR7 | The API refuses a count on a lot that has an active count (409 `QC_LOT_ALREADY_COUNTED`). A changed count goes through `Koreksi` of the last count; the lot can be counted again when no active count remains | user 2026-11-23; `incoming.service.ts:1266` | service | implemented |
+| BR8 | In the decision dialog each lot has "Putuskan lot ini", off by default. A lot that is off is not sent and stays HOLD | user 2026-11-23 | form | implemented |
+| BR9 | When "Putuskan lot ini" is on, GOOD starts at HOLD and follows max(HOLD − REJECT, 0) until the user types GOOD. Remaining HOLD = HOLD − GOOD − REJECT is shown live. GOOD + REJECT may not exceed HOLD | user 2026-11-23; API `STOCK_INSUFFICIENT` | form, service | implemented |
+| BR10 | Every QC attachment row (owners INCOMING, ISSUE, HANDOVER) has "Lihat" and "Unduh" for a reader. "Lihat" opens a preview dialog; "Unduh" saves the file | user 2026-11-23 | page | implemented |
+| BR11 | The download route takes `disposition` = `inline` (default) or `attachment`. The signed URL carries that disposition | user 2026-11-23; MDN | route, service | implemented |
 
 ## Acceptance criteria
 
@@ -171,11 +171,11 @@ QA scope: report needed: black box AC1–AC23, white box BR1–BR11.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Recount around the UI | A client posts a count for a counted lot | 409 `QC_LOT_ALREADY_COUNTED`; no HOLD or coverage change | BR7 | API test | planned |
+| AB1 | Recount around the UI | A client posts a count for a counted lot | 409 `QC_LOT_ALREADY_COUNTED`; no HOLD or coverage change | BR7 | API test | implemented |
 | AB2 | Double submit | The same count request sent twice, or in parallel | One effect; the replay returns the same result (existing idempotency) | S11 | existing `incoming.count.test.ts:149` | implemented |
-| AB3 | Silent difference | A client sends an actual quantity that differs from the reference without a reason | 422 `VALIDATION_ERROR`; nothing changes | BR5 | API test | planned |
+| AB3 | Silent difference | A client sends an actual quantity that differs from the reference without a reason | 422 `VALIDATION_ERROR`; nothing changes | BR5 | API test | implemented |
 | AB4 | `matches_sj` on a multi-lot item | A client sends `matches_sj: true` for a lot of an item with several lots | 400 `QC_QUANTITY_MISMATCH` (existing) | BR3 | existing `incoming.count.test.ts:407` | implemented |
-| AB5 | Header injection | A client sends a `disposition` value with CR/LF or another word | 422 `VALIDATION_ERROR`; only the enum reaches the header | BR11 | API test | planned |
+| AB5 | Header injection | A client sends a `disposition` value with CR/LF or another word | 422 `VALIDATION_ERROR`; only the enum reaches the header | BR11 | API test | implemented |
 | AB6 | Cross-scope file | A reader without the owner key or a PO category read key requests a download | 403 as today (owner rules, `attachment.service.ts:78-82`) | S09 | existing attachment route tests | implemented |
 
 ## SOP decisions
@@ -228,6 +228,13 @@ QA scope: report needed: black box AC1–AC23, white box BR1–BR11.
 ## Ready
 
 Ready: 2026-11-23, user — the Definition of Ready holds (`feature-discovery` step 7). Screens exist: `SA` writes the `ui.md` requirements next.
+
+## Known gaps
+
+- Issue and Handover detail pages show Lihat and Unduh without checking the Purchase category read
+  key, because their response DTOs carry no PO category. The API refuses with 403, and the web app
+  shows the error message. Pre-existing before this change; closing it needs a contract change
+  (fe security finding 1, `docs/reviews/2026-11-23-qc-count-decision-ux-fe-security.md`).
 
 ## Open questions
 

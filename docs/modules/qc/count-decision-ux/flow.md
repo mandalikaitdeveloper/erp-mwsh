@@ -12,7 +12,7 @@ Source of truth after the change: `apps/api/src/modules/application/qc/incoming/
 stateDiagram-v2
   [*] --> Uncounted: Terima Fisik (receive)
   Uncounted --> Counted: POST …/counts (first count)
-  Counted --> Counted: POST …/counts → 409 QC_LOT_ALREADY_COUNTED (planned)
+  Counted --> Counted: POST …/counts → 409 QC_LOT_ALREADY_COUNTED (implemented)
   Counted --> Uncounted: COUNT correction of the last active count, no active count left
   Counted --> Counted: COUNT correction when another active count remains (legacy data only)
   Counted --> [*]: decision, issue, loan, handover (correction then blocked by the downstream guard)
@@ -20,8 +20,8 @@ stateDiagram-v2
 
 | From | Event | To | Guard | Status |
 |---|---|---|---|---|
-| Uncounted | count | Counted | Incoming received; lot and Incoming versions match; reason when actual ≠ reference (BR5); over-receipt guard | implemented; BR5 planned |
-| Counted | count | – | refused: 409 `QC_LOT_ALREADY_COUNTED` | planned |
+| Uncounted | count | Counted | Incoming received; lot and Incoming versions match; reason when actual ≠ reference (BR5); over-receipt guard | implemented |
+| Counted | count | – | refused: 409 `QC_LOT_ALREADY_COUNTED` | implemented |
 | Counted | COUNT correction | Uncounted | it is the last active count; no downstream transaction; HOLD covers the reversal | implemented |
 
 Order inside the count transaction: lock PO → lock Incoming → version checks → lock lots →

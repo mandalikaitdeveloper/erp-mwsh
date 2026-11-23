@@ -18236,7 +18236,7 @@
                     "counts"
                   ]
                 },
-                "description": "Count lots on the server date. A non-zero delta writes a PurchaseReceiptQuantityCorrection and moves HOLD. matches_sj=true is valid only for an item with one lot (else 400 QC_QUANTITY_MISMATCH). Requires qc:incoming:count and the category receive key. 201 new, 200 replay; 400 QC_DOWNSTREAM_EXISTS, QC_QUANTITY_MISMATCH (count NO_REMAINING, OVER_TOLERANCE), STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "description": "Count lots on the server date. A non-zero delta writes a PurchaseReceiptQuantityCorrection and moves HOLD. matches_sj=true is valid only for an item with one lot (else 400 QC_QUANTITY_MISMATCH). A reason is required only when actual_qty differs from the reference quantity (item SJ for a one-lot item, else the lot received quantity); a missing reason gives 422 VALIDATION_ERROR on count_items.<n>.reason. A lot that already has an active count is refused with 409 QC_LOT_ALREADY_COUNTED; correct its last count first. Requires qc:incoming:count and the category receive key. 201 new, 200 replay; 400 QC_DOWNSTREAM_EXISTS, QC_QUANTITY_MISMATCH (count NO_REMAINING, OVER_TOLERANCE), STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), QC_LOT_ALREADY_COUNTED, STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"expected_po_version\": {{qc_po_version}},\n  \"count_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"matches_sj\": false,\n      \"actual_qty\": 9,\n      \"reason\": \"Kurang 1 dari SJ\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
@@ -19678,7 +19678,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/api/app/qc/attachment/INCOMING/{{qc_incoming_slug}}/{{qc_attachment_slug}}/download",
+                  "raw": "{{base_url}}/api/app/qc/attachment/INCOMING/{{qc_incoming_slug}}/{{qc_attachment_slug}}/download?disposition=inline",
                   "host": [
                     "{{base_url}}"
                   ],
@@ -19691,9 +19691,16 @@
                     "{{qc_incoming_slug}}",
                     "{{qc_attachment_slug}}",
                     "download"
+                  ],
+                  "query": [
+                    {
+                      "key": "disposition",
+                      "value": "inline",
+                      "description": "inline (default, view in the browser) or attachment (save the file). Any other value or field: 422 VALIDATION_ERROR."
+                    }
                   ]
                 },
-                "description": "Presigned URL with inline Content-Disposition. Requires the owner read key and the category read key. 200 { url, expires_at }; 404 for an unknown or deleted attachment."
+                "description": "Presigned URL whose Content-Disposition is the `disposition` query value (inline default, or attachment) with the RFC 5987 encoded file name. Requires the owner read key (qc:incoming:read, qc:issue:read, or qc:handover:read) and the Purchase category read key of every PO behind the owner. 200 { url, expires_at }; 403 without a key; 404 for an unknown or deleted attachment; 422 VALIDATION_ERROR for a bad or extra query field."
               },
               "event": [
                 {

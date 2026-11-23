@@ -11,8 +11,8 @@ database CHECK `qc_counts_reason_check` so it matches BR5 (README → SOP decisi
 
 | Method | Path | Change | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| POST | `/api/app/qc/incoming/:slug/counts` | Refuses a lot with an active count (BR7). Requires a reason only when the actual quantity differs from the reference quantity (BR5) | `qc:incoming:count` + PO category receive (unchanged) | 201 | 409 `QC_LOT_ALREADY_COUNTED` (counted lot, new), 422 `VALIDATION_ERROR` (reason, moved to the service; same status as today), existing 400/401/403/404/409/422 | planned |
-| GET | `/api/app/qc/attachment/:owner_type/:owner_slug/:attachment_slug/download` | New query `disposition` (BR11) | owner read key (`qc:incoming:read`, `qc:issue:read`, `qc:handover:read`) + Purchase category read of every PO behind the owner (unchanged) | 200 | 422 `VALIDATION_ERROR` (bad `disposition`, new), existing 401/403/404/422 | planned |
+| POST | `/api/app/qc/incoming/:slug/counts` | Refuses a lot with an active count (BR7). Requires a reason only when the actual quantity differs from the reference quantity (BR5) | `qc:incoming:count` + PO category receive (unchanged) | 201 | 409 `QC_LOT_ALREADY_COUNTED` (counted lot, new), 422 `VALIDATION_ERROR` (reason, moved to the service; same status as today), existing 400/401/403/404/409/422 | implemented |
+| GET | `/api/app/qc/attachment/:owner_type/:owner_slug/:attachment_slug/download` | New query `disposition` (BR11) | owner read key (`qc:incoming:read`, `qc:issue:read`, `qc:handover:read`) + Purchase category read of every PO behind the owner (unchanged) | 200 | 422 `VALIDATION_ERROR` (bad `disposition`, new), existing 401/403/404/422 | implemented |
 
 ## Count request rules
 
@@ -43,14 +43,14 @@ into the signed URL. Only the enum value reaches the header (AB5). The response 
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 409 | `QC_LOT_ALREADY_COUNTED` | A count names a lot with an active count | planned |
-| 422 | `VALIDATION_ERROR` | A count with `actual_qty` ≠ reference and no `reason` (details path `count_items.<n>.reason`) | planned (moved from the shared validator; status unchanged) |
-| 422 | `VALIDATION_ERROR` | `disposition` is not `inline` or `attachment` | planned |
+| 409 | `QC_LOT_ALREADY_COUNTED` | A count names a lot with an active count | implemented |
+| 422 | `VALIDATION_ERROR` | A count with `actual_qty` ≠ reference and no `reason` (details path `count_items.<n>.reason`) | implemented (moved from the shared validator; status unchanged) |
+| 422 | `VALIDATION_ERROR` | `disposition` is not `inline` or `attachment` | implemented |
 
 ## Contract changes
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-23 | `validateQCIncomingRequest` no longer requires `reason` on a count with `matches_sj = false`; the service checks it against the reference quantity | no: it accepts more requests; every request valid before stays valid | pending |
-| 2026-11-23 | New `QueryQCAttachmentDownloadSchema` with optional `disposition` enum | no: optional, default keeps today's behavior | pending |
-| 2026-11-23 | `POST …/counts` refuses a counted lot | behavior change, not a shape change: a recount request that passed before now gets 409 `QC_LOT_ALREADY_COUNTED`. The only in-repo caller is the web count dialog, which stops offering counted lots | pending |
+| 2026-11-23 | `validateQCIncomingRequest` no longer requires `reason` on a count with `matches_sj = false`; the service checks it against the reference quantity | no: it accepts more requests; every request valid before stays valid | [plan](../../../plans/2026-11-23-qc-count-decision-ux.md) |
+| 2026-11-23 | New `QueryQCAttachmentDownloadSchema` with optional `disposition` enum | no: optional, default keeps today's behavior | [plan](../../../plans/2026-11-23-qc-count-decision-ux.md) |
+| 2026-11-23 | `POST …/counts` refuses a counted lot | behavior change, not a shape change: a recount request that passed before now gets 409 `QC_LOT_ALREADY_COUNTED`. The only in-repo caller is the web count dialog, which stops offering counted lots | [plan](../../../plans/2026-11-23-qc-count-decision-ux.md) |

@@ -279,3 +279,5 @@ Historical menu search review replies and ledger rows retain their original iden
 | L249 | 2026-11-22 | docs | After a lesson renumber, check that each title id equals the id in its file name. | lessons, renumber, merge, title, id, collision | active |
 | L250 | 2026-11-22 | frontend | Retry a failed route loader with router.invalidate(); the errorComponent reset only clears the boundary. | route, error, errorComponent, reset, invalidate, loader, retry, Coba-Lagi | active |
 | L251 | 2026-11-22 | security | Escape formula text in the shared Sheets client, and guard every input path of an exported text column. | formula, csv, injection, sheet, USER_ENTERED, barcode, S18, export | active |
+| L252 | 2026-11-23 | database | Before a design loosens or moves a validation rule, grep the migrations for CHECK constraints on its columns. | check, constraint, migration, validator, loosen, reason, 23514, discovery | active |
+| L253 | 2026-11-23 | process | Before a long Full run, probe a second reviewer family that differs from every builder. | reviewer, quota, 429, agy, roster, family, probe | active |

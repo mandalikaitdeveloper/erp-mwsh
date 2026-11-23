@@ -183,3 +183,6 @@ Notes (only decisions a skill template cannot show):
 | fe lows dispatch | – | codex:gpt-6-luna high (orca, ctx_2ba250d07afd) | 99a862495 | worker-start follow-up | 1 | failed at agent_readiness: Codex update prompt (0.169.0 → 0.170.0); user answered 'Update now' → Codex 0.171.0 |
 | probe worker | – | codex-0.171.0:gpt-6-luna high (orca) | new-child | worker probe spec | 0 | pass: commits `6969ccd17`, `a3446c2f1`; every command exit 0; `worker_done`; no file left; worktree and branch removed |
 | fe lows retry | – | codex-0.171.0:gpt-6-luna high (orca, ctx_eff5b3fd3b40) | 99a862495 | `worker-start --task task_919f06ccc4d3 --retry-of ctx_2ba250d07afd` | 0 | running |
+| fe lows | – | codex-0.171.0:gpt-6-luna high (orca, ctx_eff5b3fd3b40) | 99a862495 → 63f08e7e2 | web gate 3,637 pass; detail UI 10 pass | 0 | comment and indentation only (orchestrator read the diff) |
+| O7 merge | – | orchestrator | ae4bb365f → 762b8b11f | `git merge --no-ff --no-edit` be, then fe | 0 | no conflict (`a9f4b3d0c`, `762b8b11f`) |
+| records T18 | T18 | claude:opus-5.5 (orchestrator) | 762b8b11f | `postman:validate`; `lessons.ts check` | 0 | module docs implemented; receipt-flow data.md; modules README; PRD row qa, Next QA; DESIGN.md inventory ToggleGroup and DS-F04 deviation; Postman counts and download (2 entries); lessons L252, L253 |
