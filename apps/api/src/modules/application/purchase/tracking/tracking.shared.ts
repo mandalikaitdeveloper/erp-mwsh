@@ -102,6 +102,8 @@ export type TrackingProductionRow = {
 export type TrackingFacts = {
     hasShipments: boolean;
     shippedByItem: ReadonlyMap<string, Prisma.Decimal>;
+    // Quantity per PO Item of the shipments that have not arrived, planned or confirmed (BR31).
+    openShippedByItem: ReadonlyMap<string, Prisma.Decimal>;
     // Open shipments (no actual arrival) reduced per PO: the earliest ETA and whether one has no ETA.
     earliestOpenEta: Date | null;
     hasOpenWithoutEta: boolean;
@@ -112,11 +114,21 @@ export type TrackingFacts = {
 export const emptyFacts = (): TrackingFacts => ({
     hasShipments: false,
     shippedByItem: new Map(),
+    openShippedByItem: new Map(),
     earliestOpenEta: null,
     hasOpenWithoutEta: false,
     productions: new Map(),
     coverage: new Map(),
 });
+
+/**
+ * Shippable quantity of a PO Item (BR31): the arrival room of the receipt flow minus the quantities of the other
+ * shipments of that PO Item that have not arrived, never below zero. One rule for the detail read and the write check.
+ */
+export const shippableQty = (
+    coverage: Parameters<typeof arrivalRoomQty>[0],
+    otherOpenShipped: Prisma.Decimal | undefined,
+): Prisma.Decimal => positive(arrivalRoomQty(coverage).minus(otherOpenShipped ?? ZERO));
 
 export const categoryOfPo = (po: Pick<TrackingPoRow, "supplier">): PurchaseOrderCategoryDTO =>
     derivePurchaseOrderCategory(po.supplier);
@@ -179,6 +191,7 @@ export const buildItems = (po: TrackingPoRow, facts: TrackingFacts): ResponsePur
             // The other two of the four quantities, from the same coverage row (BR15).
             in_qc_qty: toQty(facts.coverage.get(item.id)?.hold_qty ?? ZERO),
             open_qty: toQty(quantities.open),
+            shippable_qty: toQty(shippableQty(facts.coverage.get(item.id), facts.openShippedByItem.get(item.id))),
             production: production ? toProduction(item.slug, production) : null,
         };
     });

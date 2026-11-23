@@ -394,10 +394,15 @@ describe("POST /:poSlug/shipments", () => {
         expect(afterCancel.status).toBe(409);
         expect(await errorBody(afterCancel)).toMatchObject({ code: "PO_NOT_EDITABLE" });
         expect((await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 5, { items: [{ po_item_slug: other.po_item_slugs[0], quantity: 5 }] }))).status).toBe(404);
+        // BR31 replaces the BR16 reason: a quantity above the shippable quantity is refused with or without a reason.
         const noReason = await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 1025, { shipped_on: "2026-01-02" }));
         expect(noReason.status).toBe(422);
-        expect(await errorBody(noReason)).toMatchObject({ code: "REASON_REQUIRED" });
-        expect((await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 1025, { shipped_on: "2026-01-02", reason: "Bonus supplier" }))).status).toBe(201);
+        expect(await errorBody(noReason)).toMatchObject({
+            code: "VALIDATION_ERROR",
+            details: [expect.objectContaining({ path: ["items", 0, "quantity"], message: "Kuantitas melebihi sisa yang dapat dikirim (1000)" })],
+        });
+        expect((await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 1025, { shipped_on: "2026-01-02", reason: "Bonus supplier" }))).status).toBe(422);
+        expect((await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 1000, { shipped_on: "2026-01-02" }))).status).toBe(201);
         expect((await send(tokens.writer, "POST", "/missing-po/shipments", shipmentBody(po, 5))).status).toBe(404);
     });
 

@@ -15,6 +15,10 @@ Change 2 re-review: after commit `2d87d93bb` (exit codes): `bun run --cwd apps/a
 Change 2 F5 disposition: fixed per BR15 (user decision 2026-11-23), commit `1f61b8728`. The route gate is `requireAnyPerm(qc:incoming:correct, qc:incoming:count)`. The service checks the key of the kind before any read or write: COUNT → `qc:incoming:count` + category receive; RECEIVE → `qc:incoming:correct` + category reverse; DECISION → `qc:incoming:correct`. Test first: the AC31 route test failed (a correct-only token got 201 instead of 403), then passed. Re-review after the fix (exit codes): `bun run --cwd apps/api test src/test/qc/` 248 pass 0 fail (0); `bun run --cwd apps/api typecheck` (0); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` (0); `bun run check:parity` 0 error 0 warn (0). Known side effect outside this track: `src/test/purchase/po/po.reject-followup.test.ts` fails 4 tests, because the shared `DECIDER` fixture in `src/test/purchase/po/reject-followup.fixture.ts` holds no `qc:incoming:correct` key; the QC copy of those tests passes an actor with the key.
 Change 2 re-review after CODE review r1 (F1, T07/T08): two held-lock race tests for Koreksi Hitung in `incoming.count-correction.coverage.test.ts`: (1) two identical requests with one key → one effect (one correction, one replacement count, 2 coverage rows, 2 stock movements, one PO version step), the other `replayed: true`; (2) two different requests for the same source count → one success, the other 409 `STALE_VERSION`, state equals the single success. No service bug found. Teeth proven: with the concurrent-replay guard in `correct` disabled, test (1) failed (1 fail), then the guard was restored. Exit 0: `bun run --cwd apps/api test src/test/qc/incoming/` (124 pass); `bun run --cwd apps/api test src/test/qc/` (250 pass); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`.
 Change 2 re-review after BR16 (T33, QA Q5): the over-receipt reason guard in the shared count function (`postCounts`) now requires the reason only on the excess rows of a PO item (new quantity above the lot quantity before the count; `previous_qty` after the reversal of a Koreksi Hitung), else on the last row of the item. The 422 `details` name only those rows. The remainder and tolerance checks do not change, so the integrity guard against over-receipt stays. Test first: AC32 and the last-row case failed (422 named every positive row), then passed (`incoming.count-over-receipt-rows.test.ts`). Re-review (exit codes): `bun run --cwd apps/api test src/test/qc/` 254 pass 0 fail (0); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` (0); `bun run check:parity` 0 error 0 warn (0).
+Change 3 scope (range `aef35ea2d..HEAD`, contract commit `00955cb90`, service commit `9ffc3d197`): apps/api purchase tracking (modules/application/purchase/tracking/tracking.service.ts, tracking.shared.ts, test/purchase/tracking/); `packages/shared/src/purchase/tracking/` contract commit `00955cb90` (one additive field)
+Change 3 findings: 0 high, 0 medium, 0 low, 1 info (F6 `shippable_qty` in the detail is a read-time value; the write path rechecks under the PO lock)
+Change 3 remediation: none needed. F6 info: no change.
+Change 3 re-review (exit codes): `bun run --cwd apps/api test src/test/purchase/tracking/` 227 pass 0 fail (0); `bun run --cwd apps/api test src/test/purchase/` 1131 pass 0 fail (0); `bun run --cwd apps/api test src/test/qc/` 255 pass 0 fail (0); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` (0, arch 33 pass, tsc clean); `bun run check:parity` (0); `git diff --check` (0). Not run: `bun run check:security` (the brief excludes it), `bun audit` (no dependency changed).
 Status: PASS
 
 Routes reviewed: 3 attachment registrations (`attachment.route.ts`: POST upload, GET download changed, DELETE) and
@@ -128,3 +132,57 @@ None.
 - A10 Exceptional conditions: not found: refusals are `AppError` 400, 409, 422.
 - API3 Object properties: not found: the response shape did not change.
 - API4 Resource consumption: not found: `count_items` holds at most one row.
+
+## Change 3: shippable quantity of a shipment (BR31, BR32)
+
+Date: 2026-11-23 · Range: `git diff aef35ea2d..HEAD` (contract `00955cb90`, service `9ffc3d197`) · Plan tasks T35, T36, T37 · Rules: D12, D14, S10, T07
+Routes reviewed: `POST /api/app/purchase/tracking/:poSlug/shipments` and `PATCH /:poSlug/shipments/:shipmentSlug` (service only; route files, permissions, and schemas for the request did not change). `GET /:poSlug` returns the new `shippable_qty` field.
+Method: read the diff, `assertShippable`, `loadOpenShippedByItem`, `shippableQty`, and the lock path of `executeCommand`; ran the new tests RED (11 fail, 0 pass) then GREEN (227 pass in the tracking folder).
+
+### Business rules without a test (L007)
+
+None. BR31/AC44: `tracking.shippable.test.ts` (refusal at `items.0.quantity`, exact message, nothing saved). AC45: counted 98 of 100. AC46: planned 60 plus 50 and 40. AC47: old excess of 200 on 100 (ETA change, lower quantity, raise refused). BR32: detail `shippable_qty`. T07: held-lock race of two shipments of 60 on a room of 100 gives one success and one 422. BR16 tests became refusals in `tracking.write.test.ts` and `tracking.routes.test.ts`; no coverage was deleted.
+
+### 🔴 Must fix
+
+None.
+
+### 🟡 Should fix
+
+None.
+
+### ℹ️ Info
+
+6. The detail shows `shippable_qty` as of the read. A client can send a quantity that fitted at read time and no longer fits at write time. The write path rechecks under the PO lock and answers 422, so the stale read cannot overspend the room.
+
+### ✅ Checked, no issue
+
+- Tampering (S10): the room comes from the supplier coverage row and the other open shipments in the database. The body carries only the requested quantity. The over-shipment `reason` no longer changes the outcome; a request with a reason is refused the same way.
+- Race conditions (D14, T07): the check runs inside `executeCommand` after `lockPurchaseOrder`, so two writers of one PO run one after the other. The QC count, receive, and arrival paths take the same PO lock first (lock order PO → Incoming → lot), so the arrival room does not change between the check and the insert. The held-lock test proves one success and one 422.
+- Integrity: a PATCH refuses only a raised quantity per PO Item, measured against the quantity of the edited shipment. A kept or lowered quantity, a date change, and a removal pass, so a shipment saved before BR31 stays editable (AC47). The edited shipment is excluded from "other shipments", so it never counts against itself.
+- Idempotency (S11): the request hash is unchanged and still covers `reason`. A replay returns the stored response before the check runs; a refused request stores nothing.
+- N+1 (D09): one `loadSupplierCoverageForItems` and one `groupBy` per command; the detail and list add one `groupBy` per page. No `await` in a loop over rows.
+- Raw SQL: none added. The new reads use Prisma `groupBy` and the existing tagged-template coverage query.
+- Data exposure: the 422 `details` carry only the field path and a fixed Indonesian message with the shippable number. No other record is named.
+- Posted records (S13): no update or delete path changed. A completed PO still needs the correction reason and refuses a raise above the room.
+- Contract (H06): `shippable_qty` is one additive required response field. The API fills it from the same rule that the write path uses (`shippableQty`).
+
+### Abuse-case walk
+
+| Endpoint | 1 tamper | 2 repeat | 3 low-priv | 4 other scope | 5 amount | 6 posted | 7 file/CSV |
+|---|---|---|---|---|---|---|---|
+| POST /purchase/tracking/:poSlug/shipments | ok: room is server side; a reason does not allow an excess (S10) | ok: replay returns the stored result; a refused request leaves no row | ok: tracking write grant and category scope unchanged, tests unchanged | ok: a PO Item of another PO is 404 | ok: a quantity above the room is 422 at `items.<n>.quantity`; a quantity of 900,000,000 is refused | ok: a completed PO answers 409 before the check | n/a |
+| PATCH /purchase/tracking/:poSlug/shipments/:shipmentSlug | ok: only a raised quantity is checked, against the stored quantity | ok: unchanged revision and replay rules | ok: unchanged | ok: shipment must belong to the PO (404) | ok: a raise above the room is 422; a lower quantity passes | ok: an arrived shipment keeps its items locked (409) | n/a |
+
+### Coverage (owasp.md)
+
+- Idempotency: not found (see above). Race conditions: not found: the check runs under the PO lock and the held-lock test proves one winner. N+1: not found.
+- A01 Access control / API1 / API5: not found: no route, permission, or scope change; the 401, 403, and 404 tests stay green.
+- A02 Misconfiguration / API8, A03 Supply chain, A04 Cryptography, A07 Authentication / API2, API9 Inventory, API10 Third-party: n/a: no config, dependency, token, route, or outbound call changed.
+- A05 Injection: not found: no raw SQL added.
+- A06 Insecure design / API6: not found: the refusal closes a way to record a shipment above the receivable quantity (BR31).
+- A08 Data integrity: not found: the rule runs in the command transaction; the change journal and the shipment rows are written only after it passes.
+- A09 Logging and alerting: not found: no log line changed; the new error is a `ValidationError` without a secret.
+- A10 Exceptional conditions: not found: the refusal is 422, not 500.
+- API3 Object properties: not found: one additive response field, no internal field exposed.
+- API4 Resource consumption: not found: no new list or body; two bounded queries per write.
