@@ -3,7 +3,7 @@
 Date: 2026-11-23 · Branch: `bugfix/recipe-show-discontinue` · Plan: [2026-11-23-recipe-discontinue](../plans/2026-11-23-recipe-discontinue.md)
 Modules: [forecast/recipe-discontinue](../modules/forecast/recipe-discontinue/README.md)
 Live QA commit: `c17cb3046` · Integrated commit checked: `b161e43cf` · Team mode: solo · QA holder: Mikael Aditya N
-Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
+Result: PASS · Black box sign-off: Mikael Aditya N, 2026-11-23
 
 ## Environment
 
@@ -55,7 +55,7 @@ Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 | fe | `docs/reviews/2026-11-23-recipe-discontinue-fe-security.md` | 0 | PASS |
 
 CODE review: codex gpt-6-luna, branch r2 (fix-only) APPROVED, `docs/reviews/2026-11-23-recipe-discontinue-code-branch-r2.md`.
-Independent CODE delta and QA final review: pending. The first AGY attempt returned HTTP 429 before a verdict.
+Independent CODE delta and QA final review: deferred by the user. Both AGY attempts returned HTTP 429 before a verdict.
 
 ## Findings
 
@@ -70,4 +70,4 @@ Independent CODE delta and QA final review: pending. The first AGY attempt retur
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA evidence check: Codex, 2026-11-23. Black box sign-off (solo mode): pending user.
+QA evidence sign-off: Codex, 2026-11-23. Black box sign-off (solo mode): Mikael Aditya N, 2026-11-23.
