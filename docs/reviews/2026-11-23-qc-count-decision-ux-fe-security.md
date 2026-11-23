@@ -1,18 +1,47 @@
 # Frontend security evidence — QC count and decision UX
 
 Skill: frontend-security-review
-Scope: apps/web/src/features/qc/incoming, apps/web/src/features/qc/attachment, apps/web/src/components/ui/toggle.tsx, apps/web/src/components/ui/toggle-group.tsx, apps/web/package.json, bun.lock
-Findings:
-1. `bun audit` reports 16 workspace advisories: 8 high, 7 moderate, and 1 low.
-   - `deepmerge-ts`: GHSA-ggr8-5vv4-36mx.
-   - `brace-expansion`: GHSA-qhr7-859c-m2p7, GHSA-6j4f-fj2g-mc7p, GHSA-q2hr-2g5m-vwhr.
-   - `effect`: GHSA-7589-6fvf-x4pw.
-   - `glob`: GHSA-3g3m-2fjr-6pw4.
-   - `csv-parse`: GHSA-8cw4-87c7-c6xx.
-   - `minimatch`: GHSA-g3hv-75wg-m249.
-   - `uuid`: GHSA-w5hq-g745-h8pq.
-   - `fast-xml-parser`: GHSA-474x-hrwr-fgx4.
-   The graph includes existing API packages. The new Radix packages are not listed as vulnerable.
-Remediation: Update affected dependency chains to patched compatible versions. Rerun `bun audit`.
-Re-review: `apps/web` gate passed: 413 files and 3,631 logic tests. QC UI tests passed: 14 files and 83 tests. `verify-greps.ts --include-ui` reported no hits. `check:parity` reported 0 errors and 0 warnings. Check the backend route after merge against the planned permission keys and disposition query.
-Status: OPEN
+Scope: `5fe11f502..HEAD`; QC Incoming count and decision dialogs; QC attachment list, preview, download, and delete flows; shared toggle controls; related route guards, sidebar permissions, hooks, and services.
+
+Entry points reviewed:
+
+- Incoming route → detail → Hitung Kuantitas button → count dialog → `useIncomingCount` → `incoming.service.ts` → planned POST `/qc/incoming/:slug/counts`.
+- Incoming route → detail → Keputusan Kualitas button → decision dialog → `useIncomingDecide` → `incoming.service.ts` → planned POST `/qc/incoming/:slug/decisions`.
+- Incoming, Issue, and Handover detail → `AttachmentList` → `AttachmentPreviewDialog` or row Unduh → `useAttachmentDownload` → `attachment.service.ts` → planned GET `/qc/attachment/:owner_type/:owner_slug/:attachment_slug/download`.
+- Attachment Hapus → `AttachmentDeleteDialog` → `useAttachmentDelete` → `attachment.service.ts` → existing DELETE route.
+
+### Findings
+
+1. **Low, accepted as pre-existing — `attachment-list.tsx:45-60`, Issue and Handover detail callers:190,205 (FS01, AC23).** Issue and Handover omit `canDownload`, so it defaults to `true`. The UI can show Lihat and Unduh without every related PO category read key. The API still rejects those requests with 403, so this is an authorization UI mismatch without data exposure. This behavior predates this branch. The Issue and Handover response DTOs carry no PO category, and this plan does not change their contract. The orchestrator accepted this gap as out of scope.
+   Proposed fix: Add PO category grants to the owner response or another approved permission source. Then pass the aggregate category-read result to `AttachmentList` and test both owner types.
+
+2. **Low, fixed — `attachment-preview-dialog.tsx:63-69` (FS06).** Preview Unduh did not report a 403 through the shared error state. The user could not see why the download failed.
+   Fix: Set `errorAtom` from the mutation error. Add coverage for a 403 on preview and download.
+
+3. `bun audit` reports 16 advisories: 8 high, 7 moderate, and 1 low. The orchestrator confirmed the base worktree reports the same count and the same 8 packages. Neither new Radix package is listed. This is pre-existing on the base, was not introduced by this change, and is out of scope.
+
+### Checklist results
+
+1. **Authorization (FS01):** Incoming route guard and sidebar use `qc:incoming:read`. Hitung Kuantitas requires `qc:incoming:count` and PO category receive. Keputusan Kualitas requires `qc:incoming:decide` and PO category read. Incoming Lihat and Unduh require PO category read; `canDelete` also requires `qc:incoming:create` and category read. Aksi lainnya and Hapus are under `<Can allOf>` with those delete keys. Issue and Handover route guards use their owner read keys; their category-read UI gap is finding 1. Planned backend permission keys match `docs/modules/qc/count-decision-ux/api.md`; verify actual backend routes after the BE merge.
+2. **Tokens and session (FS02, FA07):** No auth, token, or persistence code changed. The feature adds no Web Storage, cookies, server-side Jotai writes, or token data in URLs or query keys.
+3. **Transport and auth errors (FS07, FS08, FD03):** Changed requests use feature services and `apiFetch`. No custom authorization fetch, refresh loop, cookie-only API authentication, or auth error handling changed. Existing query retry rules remain unchanged.
+4. **Environment and bundle (FS05):** No `VITE_*` values or server-only environment access were added.
+5. **Untrusted rendering (FS03):** Attachment title, original name, document label, and iframe title render as React text and attributes. No HTML injection, eval, or string timer was added. Image and PDF URLs come from the parsed download response and must use HTTPS, or HTTP on an HTTP page. The PDF URL is an S3 presigned URL. The browser's same-origin policy isolates the cross-origin frame from the app DOM.
+6. **Redirects (FS04):** No app redirect, search-parameter redirect, or `window.location.assign` was added. Preview uses `window.open` only for the signed URL, with `noopener,noreferrer`. The hidden anchor navigates to an attachment-disposition signed URL in the same tab. The signed URL is not added to app route state or query history.
+7. **Errors (FS06):** Lihat failures show the generic retry state. Row Unduh failures and preview Unduh failures use `errorAtom` and `ErrorToastProvider`. Error handlers expose API messages only; they do not render stacks or log response bodies.
+8. **Client trust and integrity (FF05, FS09, FS10, FS11):** Count requests send selected lot slugs, versions, choices mapped to `matches_sj` or `actual_qty`, and user reasons. They do not send a reference total. Decision requests send only checked lots and editable quantities, reasons, and notes. The plan requires the server to recompute references and validate reasons; verify those route checks after merge. `useQCMutation` retains a key for an identical retry, changes it when the payload changes, and clears it on success. `syncRows` removes lots after 409 reloads, so retries omit counted lots. No personal data or signed URL enters app navigation, query keys, logs, or persistent storage. The preview URL exists only in component memory while open. Requests occur per user action, not once per row.
+9. **Uploads and downloads:** Upload remains a multipart service request; the backend owns file limits and type checks. Client filenames are rendered as text and never used as storage paths. Download URLs are schema-parsed and protocol-checked before use. PDFs use an iframe, images use an `img`, new-tab opening uses `noopener,noreferrer`, and download uses a hidden same-tab anchor. No browser CSV export was added.
+10. **Dependencies:** The two pinned Radix controls do not duplicate an existing UI package. `bun audit` matches the base worktree and found no advisory for either new package.
+
+Remediation: Finding 1 is accepted as pre-existing and out of scope because the current Issue and Handover DTOs lack PO category data. Finding 2 is fixed in commit `465e8b7f0`; Incoming readers with category read but without create permission now see direct Unduh.
+
+Re-review:
+
+- RED: `bun run --cwd apps/web test:ui src/test/qc/attachment/attachment-preview-dialog.test.tsx` failed because a 403 left `errorAtom.message` empty. GREEN: the same command passed, 4 tests.
+- RED: `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-detail.test.tsx` failed because a category reader without create permission had no Unduh action. GREEN: the same command passed, 8 tests.
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` — exit 0; 3,631 logic tests passed; typecheck and arch checks passed; conventions had 0 errors and 2 existing warnings.
+- `bun run --cwd apps/web test:ui src/test/qc src/test/components/ui/toggle-group.test.tsx` — exit 0; 14 files and 84 tests passed.
+- `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` — exit 0; no hits.
+- `bun run check:parity` — exit 0; 0 errors and 0 warnings.
+
+Status: PASS
