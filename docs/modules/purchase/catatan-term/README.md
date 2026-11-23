@@ -74,7 +74,7 @@ Out of scope:
 | ID | Rule | Source |
 |---|---|---|
 | BR1 | Every Purchase UI text that names a free-text reason uses "Catatan" in place of "Alasan": label, placeholder, helper, validation message, history label, and print text. | User, 2026-11-23 |
-| BR2 | On a screen that already shows another "Catatan" text, the renamed label keeps its context ("Catatan umum", "Catatan koreksi", "Catatan kuantitas manual", "Catatan override harga"), and the existing text keeps "Catatan". When a renamed label would equal another text on the screen, that other text changes to name its own content (the deletion history card title becomes "Riwayat penghapusan"). | User, 2026-11-23 ("Catatan + konteks"; "Judul → Riwayat penghapusan") |
+| BR2 | On a screen that already shows another "Catatan" text, the renamed label keeps its context ("Catatan umum", "Catatan koreksi", "Catatan kuantitas manual", "Catatan override harga"), and the existing text keeps "Catatan". When a renamed label would equal another text on the screen that names different content, that other text changes to name its own content (the deletion history card title becomes "Riwayat penghapusan"). A text that points to the same field, such as a submit checklist row or an error that names the field, keeps the field's own name. | User, 2026-11-23 ("Catatan + konteks"; "Judul → Riwayat penghapusan") |
 | BR3 | A field that was required stays required, with the same rule and limit; only its text changes ("Catatan … wajib diisi"). | User, 2026-11-23 ("Ya, semua jadi Catatan"); no behavior change requested |
 | BR4 | Purchase API error messages and the non-frozen Purchase schema messages in `@erp/shared` use "Catatan". | User, 2026-11-23 (scope "Purchase penuh") |
 | BR5 | Field keys, API fields, database columns, and stored values do not change. | Non-goal; contract shape stays (H06) |
@@ -135,6 +135,7 @@ N/A: text only; no input, permission, or data path changes (BR5).
 - Q: Which branch? → A: The same branch (`bugfix/po-list-infinite-autoload`), escalated to Standard.
 - Q: Label on a screen that already has "Catatan"? → A: "Catatan + konteks"; the existing field stays "Catatan"; when equal, the existing one becomes "Catatan tambahan".
 - Q: Label of the QC reason on Purchase screens? → A: "Catatan QC".
+- Clarification (DESIGN review r2): BR2 applies to texts that name different content; a checklist row that names the same field keeps the field's name (same meaning as the user's "Catatan + konteks" choice, which targeted two different fields).
 - Q (design, reopened AC6): the deleted drafts card title "Catatan penghapusan" is a heading, not a field; it would equal the renamed column. → A: card title becomes "Riwayat penghapusan"; AC6 and BR2 updated.
 
 ## Ready
