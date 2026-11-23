@@ -6,11 +6,11 @@ Plan: `docs/plans/2026-11-23-wo-recommendation-signature.md` (tasks T7–T13) ·
 Scope: apps/api (modules/application/forecast/internal/sign-off, forecast/rm/sign-off, forecast/discontinue/sign-off, prodev/sign-off, purchase/po/candidates, the WO approval writers in forecast/rm; test/forecast, test/prodev/sign-off, test/purchase/po/candidates)
 Skill: backend-security-review
 Findings: 0 high, 0 medium, 4 low (F1 S22 full-month read per view of an RM unit; F2 BR9 deleted or excluded RM counted in the RM unit content; F3 T11 test list `forbid-act-as.routes.test.ts` fails with the 6 new guarded routes, outside the `be` ownership; F4 AB3 has no parallel edit-during-sign test). No 🔴 finding. Each has a proposed fix in "Findings and proposed fixes"
-Remediation: none applied in this launch (checkpoint: findings are not fixed here). Proposed fixes are in the section below
-Re-review: not run (no fix applied). Method: read the diff, the 12 new route registrations, the 4 controllers, the 3 services, the 2 shared helpers, and the 3 changed WO approval writers. Checks seen in this session: `bun run --cwd apps/api gate` exit 0 (conventions 0 error, arch 33 pass, typecheck exit 0); `bun run --cwd apps/api build` exit 0; `bun run check:parity` 0 error 0 warn; affected tests (`src/test/forecast/sign-off/`, `forecast/rm/`, `forecast/discontinue/`, `prodev/sign-off/`, `purchase/po/candidates/`) 996 pass 0 fail. No `check:security` scan (the orchestrator runs it), no `bun audit` (no dependency changed)
+Remediation: F2 fixed (commit `d2a53a787`): the RM unit content joins `raw_materials` with `rm.deleted_at IS NULL` and the list filter `excludedBarcodeSql`, now exported from `rm-planning.scope.shared.ts` (one word changed there); 3 new tests. F3 fixed (commit `d5d066303`): the 6 routes are in `BR7_ROUTES` of `forbid-act-as.routes.test.ts`. F4 fixed (commit `689054fac`): a held-lock race test (AB3). F1 accepted as a low risk, no change
+Re-review: this launch at HEAD `689054fac`: `bun run --cwd apps/api gate` exit 0; `bun run --cwd apps/api test src/test/forecast/ src/test/prodev/sign-off/ src/test/purchase/po/candidates/ src/test/middleware/` exit 0 (2105 pass, 0 fail); `bun run --cwd apps/api build` exit 0; `bun run check:parity` exit 0 (0 error, 0 warn). The F3 test file ran alone: 162 pass, 0 fail (before the fix: 143 pass, 1 fail). The F4 test failed when `signOff` took a WO row lock (mutation, timeout) and passes without it. No `check:security` scan (the orchestrator runs it)
 Status: PASS
 
-Outcome: checkpoint
+Outcome: succeeded
 
 ## What the diff changes
 
@@ -30,16 +30,16 @@ None.
 
 ## 🟡 Should fix (low)
 
-### F1 — S22: one view of an RM unit reads the whole month
+### F1 — S22: one view of an RM unit reads the whole month (ACCEPTED, no change)
 `loadUnitContent` for `RM_GROUP` reads every General WO and every correction of the month, then the planning group of each RM (batched reads, no N+1). Each GET and each sign pays this cost. The row count is bounded by the RM count, not by the request, so it is not an amplification. Risk: many repeated GETs on a large month load the database. Proposed fix: none now; measure on production size, then narrow the first query to RMs of the group if needed. Confidence: **[Likely]** low impact.
 
-### F2 — BR9: a deleted or excluded RM counts in the unit content
+### F2 — BR9: a deleted or excluded RM counts in the unit content (FIXED)
 The RM unit content follows flow.md literally: all General WOs of the month, grouped by the current planning group. The Recommendation list also hides an RM with `deleted_at` and the excluded barcode `FO-ALK`. A WO of such an RM is in the fingerprint and in the WO count, but not on the screen. Risk: a planner signs content with a row that the screen does not show; a unit with only hidden rows can be signed. Proposed fix: the design owner decides; if the screen is the truth, add `rm.deleted_at IS NULL` and the barcode exclusion to the content query and add a test. Confidence: **[Certain]** about the behavior, **[Guessing]** about the real data (not checked).
 
-### F3 — T11: `forbid-act-as.routes.test.ts` has an exact route list
+### F3 — T11: `forbid-act-as.routes.test.ts` has an exact route list (FIXED)
 `src/test/middleware/forbid-act-as.routes.test.ts` compares the routes that carry `forbidActAs` with a fixed list. The 6 new sign and revoke routes make "forbidActAs is on exactly the routes of BR7 and BR8" fail (run in this session: 143 pass, 1 fail). The file is outside the `be` ownership, so this launch did not edit it. Proposed fix: add the 6 routes to `BR7_ROUTES` (the same file already runs the 401, 403 `ACT_AS_BLOCKED`, and normal-token checks for every listed route). This is a required change before the final suite is green. Confidence: **[Certain]**.
 
-### F4 — AB3: no parallel edit-during-sign test
+### F4 — AB3: no parallel edit-during-sign test (FIXED)
 AB3 says a sign is safe when a WO edit commits during the sign. The tests prove the parts: the body fingerprint is compared in the transaction (AC32), and a sign-off of old content reads as STALE (AC14, AC31). No test runs an edit and a sign in parallel. The design says the outcome is by construction (no lock, a later read computes the fingerprint again). Proposed fix: add a held-lock race test in QA (T24/T25) if the user wants proof. Confidence: **[Likely]** the behavior is right.
 
 ### Coverage (owasp.md)
