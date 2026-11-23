@@ -1,10 +1,12 @@
 import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { loadUnitContent, type SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { loadApprovers, revokeSignOff, signOff, viewSignOff } from "../../../modules/application/forecast/internal/sign-off/sign-off.shared.js";
 import { ResponseSignOffSchema } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { cleanupProdev, createRm as createProdevRm } from "../../prodev/prodev.fixtures.js";
+import { holdLock } from "../../fixtures/race.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import {
   PERIOD, approve, cleanupSignOff, createExcludedRm, createRm, deleteRm, createSigner, createWorkOrder, deleteSignature, setQuantity, uploadSignature,
@@ -204,6 +206,35 @@ describe("sign (BR1, BR4)", () => {
     expect(failed.reason).toMatchObject({ statusCode: 409, code: "SIGN_OFF_EXISTS" });
     expect(await activeRows()).toHaveLength(1);
     expect(await prisma.recommendationSignOff.count({ where: { end_reason: "REPLACED_STALE" } })).toBe(1);
+  });
+});
+
+describe("AB3: a WO edit that commits while a sign runs", () => {
+  test("the sign takes no WO lock and succeeds with the old fingerprint; after the commit the sign-off reads STALE", async () => {
+    const a = await createSigner("PlannerA", { signature: true });
+    const [woId] = await seedFfoUnit();
+    const seen = await currentFingerprint(FFO);
+    // Transaction A changes the quantity of a WO of the unit and stays open: it holds the row lock.
+    const editor = await holdLock(async (tx) => {
+      await tx.rMWorkOrder.update({ where: { id: woId! }, data: { quantity: new Prisma.Decimal(999), version: { increment: 1 } } });
+    });
+
+    let released = false;
+    try {
+      // A plain read does not wait for the row lock, so the sign finishes while A is still open.
+      const view = await signOff(prisma, FFO, seen, a.actor);
+      expect(view.status).toBe("VALID");
+      expect(await activeRows()).toHaveLength(1);
+      await editor.release();
+      released = true;
+    } finally {
+      if (!released) await editor.release();
+    }
+
+    const after = await viewSignOff(prisma, FFO);
+    expect(after).toMatchObject({ status: "STALE", signer_name: null, signature_url: null });
+    expect(after.fingerprint).not.toBe(seen);
+    expect(await activeRows()).toHaveLength(1);
   });
 });
 
