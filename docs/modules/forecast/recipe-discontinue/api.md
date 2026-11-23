@@ -18,8 +18,9 @@ Full tier (L143); this folder covers only this change: no new endpoint, no new p
 - `fg_status`: one value of `FG_STATUS` except `NEW_LAUNCHING`, so `PENDING`, `ACTIVE`, `FAVOURITE`, or
   `DISCONTINUE`. Optional. Another value is 400 `VALIDATION_ERROR` (AB1). One shared field joins the recipe
   product filter fields, so the list query, the export query, and the report query take the same values.
-- `ResponseFGRecipeSchema` gets `fg_status` (the `FGStatusEnumSchema` value of the FG). The list rows and
-  the detail return it. Existing clients ignore the new field.
+- `ResponseFGRecipeSchema` gets `fg_status` (the `FGStatusEnumSchema` value of the FG), optional in the
+  schema so the contract lock stays additive (L212). The server always sends it on list rows and the detail
+  (BR5). Existing clients ignore the new field.
 - No change to the CSV columns, the import format, or the BOM calculation shape.
 
 ## Not changed
