@@ -159,6 +159,16 @@ Solo mode: the contract change of change 3 comes after the contract lock of chan
 
 Reviewers for change 3: DESIGN+PLAN delta — Codex `gpt-6-luna` high; be code (Claude Sonnet) — Codex; fe code (Codex) — Claude Opus.
 
+## Follow-ups on this branch (user, 2026-11-23)
+
+The user asked at the end stop to merge `origin/main`, resolve the conflicts, and do the follow-ups on this branch ("ya selesaikan conflict lalu lanjutkan untuk follow up sekalian fix di branch ini"). Executors Claude Sonnet, reviewer Codex `gpt-6-luna` high (roster change 2).
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| FU1 | be, fe | BE, FE | merge | the six conflicted tracking files; docs conflicts by ARC (lessons L254–L257 renumbered to L261–L264, tracking ui.md, PRD) | `backend-testing`, `frontend-testing` | catatan-term BR1–BR8, tracking BR31, BR32 | purchase and qc API tests, API and web gates, purchase UI tests, parity strict; CODE review of the resolution; tracking QA recheck | – |
+| FU2 | chore | BE | dependencies | root `package.json` (`overrides`), `apps/api/package.json`, `bun.lock` | `backend-verify`, `frontend-verify` | – | `bun audit` without the 16 advisories (or each remaining one named with its reason); full verify | FU1 |
+| FU3 | qa | QA | black box | `docs/qa/2026-11-23-qc-count-decision-ux.md` (Q2) | `frontend-testing` | DS-L05 | 390 px count dialog, valid PDF preview, attachment table container scroll, dev-only devtools widget | FU1 |
+
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |
@@ -314,3 +324,4 @@ Reviewers for change 3: DESIGN+PLAN delta — Codex `gpt-6-luna` high; be code (
 | final verify | branch-finish §2 | orchestrator | a2d6a9bd7 (code 9ed43035b) | /tmp/qc-count-decision-ux/final-c3/run.sh | 1 (audit) | all green: API 7,483 pass; migration 342 pass 3 skip; web logic 3,653, UI 2,670; build; parity strict; verify-greps; check:security PASS (119 files, 2 scopes); bun audit 16 advisories identical to origin/main |
 | evidence final lines | branch-finish §2 | be+fe claude:sonnet (ctx_6114bce6d085) | 05492af05 | check:security PASS (119 files) | 0 | both evidence files carry the final check line |
 | branch-finish §1, §3 | – | orchestrator | 05492af05 | protected-branch; commit-msg (1 subject 79 chars, warning only); lessons check ok; postman:validate | 0 | Fold due: 60 active lessons. origin/main is 127 commits ahead and a trial merge conflicts in 9 files (tracking service, routes test, detail, shipment items and sheet, sheet test, lessons README, tracking ui.md, PRD README): user decision at the end stop. Migration order ok (20261123100000 after main's 20261122160000) |
+| FU1 merge origin/main | FU1 | docs: orchestrator; code: be+fe claude:sonnet (ctx_d04fc5e80979) | 4a94f9493 | api build; purchase 1,134 pass; qc 255 pass; api and web gates; purchase UI 853 pass; parity strict | 0 | 9 conflicts: our behavior + main's "Catatan" wording; rg -i alasan empty in purchase source; lessons renumbered L261–L264 (L118); `git diff --cached --check` flags trailing spaces in main's own review files only |
