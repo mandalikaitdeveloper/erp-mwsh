@@ -95,10 +95,12 @@ Notes (only decisions a skill template cannot show):
 - Transport: `orca`
 - Orchestrator: claude:opus (this session, claude-opus-5-5)
 - Doc author: claude:opus (this session)
-- Doc reviewer: codex:gpt-6-luna, effort high
-- Main executor (contract; solo: also `be`): claude:sonnet
-- Parallel executors: `be = claude:sonnet (main executor); fe = claude:sonnet`
-- Code reviewer: codex:gpt-6-luna, effort medium
+- Doc reviewer: agy:gemini-3.8-flash-high, effort high
+- Main executor (contract; solo: also `be`): codex:gpt-6-luna, effort high
+- Parallel executors: `be = codex:gpt-6-luna, effort high; fe = codex:gpt-6-luna, effort high`
+- Code and QA reviewer: agy:gemini-3.8-flash-high, effort high
+- Roster change: the user approved these assignments on 2026-11-23 during the hand-off from Claude to Codex.
+  The position and ownership tables record the original track assignments. The ledger records the actual agents.
 - Review cap: 5
 - Finish: stop before push
 - GitHub tracking: no
@@ -146,3 +148,4 @@ Notes (only decisions a skill template cannot show):
 | review-CODE branch | r1 | codex 0.171.0:gpt-6-luna (medium) | `697d107e8` | `codex exec -s read-only` | APPROVED (0 high, 0 medium; 2 low fixed) | `docs/reviews/2026-11-23-recipe-discontinue-code-branch-r1.md` |
 | review-CODE branch | r2 (fix-only) | codex 0.171.0:gpt-6-luna (medium) | `029a30b46` | `codex exec -s read-only` (delta) | APPROVED (0 findings) | `docs/reviews/2026-11-23-recipe-discontinue-code-branch-r2.md` |
 | QA black box | T17 | claude-opus-5-5 | `c17cb3046` | `bb-api.ts`, `bb4.ts`, Orca browser on `:3101` | 18/18 PASS | `docs/qa/2026-11-23-recipe-discontinue.md`; Q1 docs fixed, Q2 env note |
+| Roster change | T18–T20 | user | `d49fbb27f` | session hand-off | approved | All executors use Codex GPT-6 Luna high. AGY Gemini 3.8 Flash high reviews the remaining work. |

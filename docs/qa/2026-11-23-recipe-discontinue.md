@@ -18,7 +18,7 @@ Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 | BB1 | AC1, AC11 | main | missing tab, search PRI, lists PW110P-PRI, DW110P-PRI, V2P-PRI with `fg_status` DISCONTINUE | 200, three rows DISCONTINUE | PASS | `bb-api-result.json` |
 | BB2 | AC2 | main | recipes tab lists KTL-PRI | 200, KTL-PRI DISCONTINUE | PASS | `bb-api-result.json` |
 | BB3 | AC3 | negative | NEW_LAUNCHING PW110E-HOL-EX absent in both tabs | 0/0 rows | PASS | `bb-api-result.json` |
-| BB4 | AC4 | negative | soft-deleted DISCONTINUE V2P-24H absent in both tabs | 0/0 rows (clone restored after) | PASS | `bb4.ts` output |
+| BB4 | AC4 | negative | soft-deleted DISCONTINUE V2P-24H absent in both tabs | 0/0 rows and detail 404. The QA clone row was restored. | PASS | `bb4.ts` output: `PASS BB4 AC4 — rows 0/0; detail 404` |
 | BB5 | AC5 | main | report CSV and export CSV contain PW110P-PRI | 200/200, code in both | PASS | `bb-api-result.json` |
 | BB6 | AC6 | main | detail of PW110P-PRI 200 with `fg_status` | 200 DISCONTINUE | PASS | `bb-api-result.json` |
 | BB7 | AC7 | negative | detail of NEW_LAUNCHING 404 | 404 "FG tidak ditemukan" | PASS | `bb-api-result.json` |
@@ -59,7 +59,7 @@ CODE review: codex gpt-6-luna, branch r2 (fix-only) APPROVED, `docs/reviews/2026
 | ID | Severity | Found in | Description | Owner | Status |
 |---|---|---|---|---|---|
 | Q1 | low | BB17 | AC9 and ui.md said "—"; the existing `BomAmount` shows "FG tidak memenuhi syarat" | ARC | fixed in docs (this commit) |
-| Q2 | low | env | QA web without `apps/web/.env` calls `localhost:3000` (`ssr.ts:17-22`); the Vite `/api` proxy is not reached | – | environment note; extend L205 (open) |
+| Q2 | low | env | With `VITE_API_URL` unset, the browser calls `localhost:3000` (`ssr.ts:17-22`) | QA | fixed in the QA environment. [L205](../lessons/L205-worktree-own-ports.md) records the setup. |
 
 ## Sign-off
 
