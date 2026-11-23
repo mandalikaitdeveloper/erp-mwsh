@@ -96,7 +96,7 @@ Out of scope:
 | AC8 | BR6 | Given a receipt with a QC reject reason, when the Purchase receipt screen opens, then the column reads "Catatan QC". | FE UI test + QA BB |
 | AC9 | BR5 (negative) | Given the cancel dialog submits "Rusak", when the request is sent, then the body still carries `reason: "Rusak"`. | FE service test (existing) |
 | AC10 | BR7 (negative) | Given the QC incoming screen, when a reason error shows, then it still reads "Alasan …". | grep: no change outside Purchase |
-| AC11 | BR1 (completion) | Given the branch, when `grep -rn "Alasan"` runs over the Purchase source, shared Purchase schemas (frozen copies excepted), and Purchase API services, then it finds no match. | grep in QA |
+| AC11 | BR1 (completion) | Given the branch, when a case-insensitive `rg -n -i "alasan"` runs over the Purchase source, the non-frozen shared Purchase schemas, and the Purchase API services, then it finds no match. | grep in QA |
 | AC12 | BR8, BR3 | Given a cancel request without `reason`, or with `reason: ""`, when the route validates it, then the API answers 400 `VALIDATION_ERROR` ("Validasi gagal") whose `details` carry "Catatan pembatalan wajib diisi" (no English text; the cancel route requires `reason` and passes 400 at `apps/api/src/modules/application/purchase/po/po.route.ts:78-98`); given `reason` with 501 characters, then "Catatan pembatalan maksimal 500 karakter". | shared test + API route test |
 
 ## Abuse cases
@@ -138,6 +138,7 @@ N/A: text only; no input, permission, or data path changes (BR5).
 - Q: Label on a screen that already has "Catatan"? → A: "Catatan + konteks"; the existing field stays "Catatan"; when equal, the existing one becomes "Catatan tambahan".
 - Q: Label of the QC reason on Purchase screens? → A: "Catatan QC".
 - Q (PLAN review r1 finding): reason fields of the PO request schemas have no message, so the API answers in English. Fix it here? → A: Yes, Indonesian messages (BR8, AC12).
+- Clarification (fe CODE review r1, 2026-11-23): the first inventory searched "Alasan" case-sensitively and missed 8 lowercase UI texts and 6 internal API messages; ui.md → "Lowercase texts" adds them, and AC11 now searches case-insensitively. No rule changes.
 - Clarification (PLAN review r2): the cancel route makes `reason` required (`po.route.ts:78-82`), so a missing `reason` stops at the route; BR8 covers the missing value, and AC2 tests the service rule directly.
 - Clarification (DESIGN review r2): BR2 applies to texts that name different content; a checklist row that names the same field keeps the field's name (same meaning as the user's "Catatan + konteks" choice, which targeted two different fields).
 - Q (design, reopened AC6): the deleted drafts card title "Catatan penghapusan" is a heading, not a field; it would equal the renamed column. → A: card title becomes "Riwayat penghapusan"; AC6 and BR2 updated.

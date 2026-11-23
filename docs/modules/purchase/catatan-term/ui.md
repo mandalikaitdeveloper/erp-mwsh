@@ -47,6 +47,19 @@ sentence case (`docs/DESIGN.md` → DS-W). On a screen with another "Catatan", t
 | `packages/shared/src/purchase/po/term-document/term-document.schema.ts:17` | "Alasan hapus wajib diisi" | "Catatan hapus wajib diisi" | BR4 |
 | `packages/shared/src/purchase/po/reject-followup/reject-followup.schema.ts:22` | "Alasan wajib diisi" (twice: type error and `min(1)`); "Alasan maksimal 500 karakter" | "Catatan wajib diisi"; "Catatan maksimal 500 karakter" | BR4 |
 
+## Lowercase texts (added after CODE review of the fe track: the first inventory searched "Alasan" case-sensitively)
+
+| Source | Current text | New text | AC |
+|---|---|---|---|
+| `po/components/po-corrections-table.tsx:85` | "Tidak ada usulan per baris, hanya alasan umum." | "Tidak ada usulan per baris, hanya catatan umum." | BR1 |
+| `po/components/actions/amend-drawer.tsx:151` (placeholder) | "Jelaskan alasan perubahan PO..." | "Jelaskan catatan perubahan PO..." | BR1 |
+| `po/settings/components/approval-policy-page.tsx:141` | "… Tinjau pilihan dan alasan Anda, lalu tekan Terapkan lagi." | "… Tinjau pilihan dan catatan Anda, lalu tekan Terapkan lagi." | BR1 |
+| `po/settings/components/approval-policy-page.tsx:154` (placeholder) | "Jelaskan alasan perubahan ini" | "Jelaskan catatan perubahan ini" | BR1 |
+| `po/components/term-documents/term-document-delete-dialog.tsx:32` | "… disembunyikan dari termin; alasannya dicatat di riwayat PO." | "… disembunyikan dari termin; catatannya disimpan di riwayat PO." | BR1 |
+| `tracking/components/tracking-production-dialog.tsx:238` (placeholder) | "PO sudah selesai. Jelaskan alasan koreksi" | "PO sudah selesai. Jelaskan catatan koreksi" | BR1 |
+| `tracking/components/tracking-shipment-sheet.tsx:193`, `tracking/components/tracking-detail.tsx:85` | "PO sudah selesai. Perubahan membutuhkan alasan koreksi." | "PO sudah selesai. Perubahan membutuhkan catatan koreksi." | BR1 |
+| `apps/api/.../purchase/internal/purchase-order.mapper.shared.ts:507,514,520,532,547,553` | "Timeline <TYPE> wajib memiliki alasan" | "Timeline <TYPE> wajib memiliki catatan" | BR4 |
+
 ## New contract messages (BR8)
 
 | Source | Field | New messages (missing or empty / too long) | AC |

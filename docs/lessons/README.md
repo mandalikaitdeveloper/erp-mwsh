@@ -286,3 +286,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L256 | 2026-11-23 | process | Stage explicit paths in a shared worktree; never run git add -A or git add . | git, add, stage, commit, worktree, coordinator, executor | active |
 | L257 | 2026-11-23 | process | While CI does not run, run the full tsc gate locally before merging to main. | CI, tsc, TS6133, gate, merge, main, baseline, billing | active |
 | L258 | 2026-11-23 | review | Cite a dependency file in a review prompt by its real node_modules/.bun path; Bun keeps no top-level copy. | review, BLOCKED, node_modules, bun, dependency, types, path | active |
+| L259 | 2026-11-23 | docs | Inventory a UI term rename with a case-insensitive search; lowercase uses inside sentences count too. | rename, wording, term, grep, rg, case-insensitive, inventory, alasan, catatan | active |
