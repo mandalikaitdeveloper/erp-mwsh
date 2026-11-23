@@ -307,3 +307,6 @@ Reviewers for change 3: DESIGN+PLAN delta — Codex `gpt-6-luna` high; be code (
 | web r3 fixes + Q7 launch | T24–T41 | fe claude:sonnet (orca, ctx_676b275e7067) | 639c7dc6d | worker-start --spec-file fe-c23-r3.md | 0 | running |
 | web r3 fixes + Q7 report | T24–T41 | fe claude:sonnet (ctx_676b275e7067) | d32980cfc, 411aa1c13, 2ffdeb730 | web gate 3,653; UI qc/incoming + purchase/tracking 277; verify-greps; diff check | 0 | F1–F8 and Q7 fixed; RED then GREEN for F1–F5, Q7; hooks merged into useIncomingCorrect(slug, sessionId?) |
 | CODE web r4 launch | T24–T41 | codex gpt-6-luna high read-only | 2ffdeb730 | c23-fe-r4.diff | 0 | running |
+| CODE web r4 | T24–T41 | codex gpt-6-luna high read-only | 2ffdeb730 | delta review | 0 | APPROVED, no findings; [record](../reviews/2026-11-23-qc-count-decision-ux-change23-code-branch-r4.md); worker ctx_676b275e7067 released |
+| fe merge | – | orchestrator | 9ed43035b | `git merge --no-ff --no-edit` | 0 | no conflict |
+| QA run 4 + BB43 | T30, T41 | QA worker codex (ctx_ac958bcf2fac) for BB36–BB42, orchestrator for BB43 | 55df51af2, 9ed43035b | browser | 0 | report updated: run 4 BB36–BB43, WB12–WB19; Q5, Q6 fixed; Q7 found and fixed |
