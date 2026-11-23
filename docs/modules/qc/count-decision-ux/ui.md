@@ -41,12 +41,14 @@ Floorplan: object page (unchanged).
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Hitung Kuantitas | shows when the Incoming is received and a lot has `counted_at = null` | → Hitung Kuantitas dialog | `qc:incoming:count` + PO category receive | AC12, AC13 |
+| Hitung Kuantitas | shows when the Incoming is received and a countable lot exists (`counted_at = null` and no RECEIVE correction) | → Hitung Kuantitas dialog | `qc:incoming:count` + PO category receive | AC12, AC13 |
 | Koreksi (count row in Riwayat lot) | `counts[]` of the lot | → Koreksi dialog → `POST /api/app/qc/incoming/:slug/corrections` (existing) | `qc:incoming:correct` + PO category reverse | AC15 |
 
 ### Hitung Kuantitas dialog
 
-Floorplan: dialog on the object page (existing). It lists only the lots with `counted_at = null`.
+Floorplan: dialog on the object page (existing). It lists only the countable lots: `counted_at = null`
+and no RECEIVE correction of the lot (a lot whose receipt was corrected is closed; the API refuses it,
+`incoming.service.ts:912`). Found by the O7 branch review.
 
 ```wireframe
 Hitung Kuantitas @primary

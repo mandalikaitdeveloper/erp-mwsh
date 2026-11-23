@@ -130,7 +130,7 @@ Out of scope:
 | BR3 | "Sesuai" on an item with one lot ("Sesuai SJ") records actual = SJ (`matches_sj`). "Sesuai" on an item with several lots ("Sesuai Diterima") records actual = the lot received quantity | user 2026-11-23 | form | implemented |
 | BR4 | "Ada Selisih" takes exactly one of Kurang or Lebih, above 0, and a reason. Final quantity = reference − Kurang + Lebih, shown live and sent as the actual quantity. Kurang is at most the reference quantity | user 2026-11-23 | form | implemented |
 | BR5 | A count needs a reason only when its actual quantity differs from the reference quantity | user 2026-11-23 | service (shared validator drops the rule) | implemented |
-| BR6 | `Hitung Kuantitas` shows only when a received lot has no active count. The dialog lists only those lots | user 2026-11-23 | page | implemented |
+| BR6 | `Hitung Kuantitas` shows only when a received lot has no active count and no RECEIVE correction. The dialog lists only those lots | user 2026-11-23 | page | implemented |
 | BR7 | The API refuses a count on a lot that has an active count (409 `QC_LOT_ALREADY_COUNTED`). A changed count goes through `Koreksi` of the last count; the lot can be counted again when no active count remains | user 2026-11-23; `incoming.service.ts:1266` | service | implemented |
 | BR8 | In the decision dialog each lot has "Putuskan lot ini", off by default. A lot that is off is not sent and stays HOLD | user 2026-11-23 | form | implemented |
 | BR9 | When "Putuskan lot ini" is on, GOOD starts at HOLD and follows max(HOLD − REJECT, 0) until the user types GOOD. Remaining HOLD = HOLD − GOOD − REJECT is shown live. GOOD + REJECT may not exceed HOLD | user 2026-11-23; API `STOCK_INSUFFICIENT` | form, service | implemented |
