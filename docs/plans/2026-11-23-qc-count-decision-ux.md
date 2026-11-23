@@ -204,3 +204,4 @@ Notes (only decisions a skill template cannot show):
 | CODE branch r4 | – | claude-2.1.323:opus high | 59387952c | delta | 0 | APPROVED, 2 low accepted ([r4](../reviews/2026-11-23-qc-count-decision-ux-code-branch-r4.md)); fix ctx_ad6a9a9db50a → 4b65930e6 |
 | CODE branch r5 | – | claude-2.1.323:opus high | 1c9833664 | delta | 0 | APPROVED, no findings ([r5](../reviews/2026-11-23-qc-count-decision-ux-code-branch-r5.md)); branch CODE gate closed |
 | check:security | – | orchestrator | 1c9833664 | same command | 0 | `security-quality: PASS (74 changed files, 2 security scope(s))`; evidence updates ctx_1cdc81c91974 (be), ctx_855559347785 (fe) |
+| self-review QA | – | claude:opus-5.5 (orchestrator, QA holder solo) | ae356769f | `docs/qa/README.md` checklist | 0 | BB1–BB21 PASS; AC1–AC23 covered by a BB case or a named automated test; WB1–WB11 cover BR1–BR11 with path:line and tests; findings Q1 fixed, Q2 open for the user (390 px), Q3 accepted pre-existing |
