@@ -67,6 +67,11 @@ describe("calendar fields and free text", () => {
         expect(result.lines).toEqual(["Tanggal kirim: 22 Nov 2026 → 23 Nov 2026"]);
     });
 
+    it("keeps a UTC-midnight business date in its stored calendar day", () => {
+        const result = describeTrackingChange(parse({ target: "SHIPMENT", operation: "UPDATE", before: { shipped_on: "2026-11-22T00:00:00.000Z" }, after: { shipped_on: "2026-11-23T00:00:00.000Z" } }));
+        expect(result.lines).toEqual(["Tanggal kirim: 22 Nov 2026 → 23 Nov 2026"]);
+    });
+
     it("formats a timestamp in a calendar field as its date", () => {
         const result = describeTrackingChange(parse({ target: "SHIPMENT", operation: "UPDATE", before: { shipped_on: "2026-11-10T00:00:00.000Z" }, after: { shipped_on: "2026-11-12T00:00:00.000Z" } }));
         expect(result.lines).toEqual(["Tanggal kirim: 10 Nov 2026 → 12 Nov 2026"]);

@@ -786,6 +786,9 @@ describe("PurchaseOrderDetail object page layout (DS-F03, DS-F06, DS-B02)", () =
         expect(headings[0]?.textContent).toContain("PO-202608-0001");
         const header = headings[0]!.closest("header")!;
         expect(header.className).toContain("sticky");
+        const backLinkIcon = header.querySelector("a[data-to] svg.lucide-arrow-left");
+        expect(backLinkIcon?.getAttribute("class")).toContain("h-3.5 w-3.5");
+        expect(backLinkIcon?.getAttribute("aria-hidden")).toBe("true");
         // The inset cancels the shell's main padding (p-4, md:p-6), so the header sticks to the top edge of main.
         expect(header.className).toContain("-top-4");
         expect(header.className).toContain("md:-top-6");

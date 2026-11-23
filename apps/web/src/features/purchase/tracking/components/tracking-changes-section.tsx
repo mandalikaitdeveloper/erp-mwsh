@@ -3,7 +3,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { CircleAlert, RefreshCw } from "lucide-react";
 import type { ResponsePurchaseTrackingChangeDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatWib } from "@/lib/utils";
 import { useTrackingChanges } from "../use.tracking";
@@ -61,9 +61,8 @@ export function TrackingChangesSection({ poSlug, labels }: TrackingChangesSectio
     );
 
     return (
-        <section aria-label="Riwayat Perubahan" className="flex flex-col gap-3">
-            <Card className="rounded-md border-border shadow-none">
-                <CardHeader><CardTitle className="text-sm font-bold text-foreground">Riwayat Perubahan</CardTitle></CardHeader>
+        <Card className="rounded-md border-border shadow-none">
+                <CardHeader><h2 className="text-sm font-bold text-foreground">Riwayat Perubahan</h2></CardHeader>
                 <CardContent className="flex flex-col gap-3">
             {query.isError && !terminal && query.data !== undefined && <TrackingRefreshNotice disabled={query.isFetching} onRetry={() => { void query.refetch({ cancelRefetch: false }); }} />}
             {terminal || (query.isError && query.data === undefined) ? (
@@ -87,7 +86,6 @@ export function TrackingChangesSection({ poSlug, labels }: TrackingChangesSectio
                 </>
             )}
                 </CardContent>
-            </Card>
-        </section>
+        </Card>
     );
 }

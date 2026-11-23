@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, CircleAlert, Info, Plus, RefreshCw } from "lucide-react";
+import { CircleAlert, Info, Plus, RefreshCw } from "lucide-react";
 import type {
     QueryPurchaseTrackingDTO,
     ResponsePurchaseTrackingDetailDTO,
@@ -10,7 +10,7 @@ import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePageTitle } from "@/components/providers/page-title";
-import { ObjectPageHeader, ObjectPageSection } from "@/components/layout/object-page";
+import { ObjectPageBackLink, ObjectPageHeader, ObjectPageSection } from "@/components/layout/object-page";
 import { TRACKING_DENIED_MESSAGE, isTerminalTrackingError } from "../tracking-errors";
 import { PURCHASE_ORDER_CATEGORY_LABELS } from "@/features/purchase/po/po.labels";
 import { PurchaseOrderPaymentStatusBadge } from "@/features/purchase/po/components/po-payment-status-badge";
@@ -20,7 +20,8 @@ import type { TrackingChangeLabels } from "../tracking-change";
 import { TRACKING_WRITE, useTrackingWriteAccess } from "../tracking-access";
 import { TRACKING_UNAVAILABLE_LABEL } from "../tracking.labels";
 import { TrackingChangesSection } from "./tracking-changes-section";
-import { TrackingItemsTable, TrackingTotalsTiles } from "./tracking-items-table";
+import { TrackingItemsTable } from "./tracking-items-table";
+import { TrackingTotalsTiles } from "./tracking-totals-tiles";
 import { TrackingProductionDialog } from "./tracking-production-dialog";
 import { TrackingRefreshNotice } from "./tracking-refresh-notice";
 import { TrackingShipmentsSection } from "./tracking-shipments-section";
@@ -30,7 +31,7 @@ type BackToListProps = { listSearch: QueryPurchaseTrackingDTO };
 
 /** "Kembali ke daftar": the list with the tab, filters and page that were validated when this PO was opened. */
 function BackToList({ listSearch }: BackToListProps) {
-    return <Link to="/purchase/tracking" search={listSearch} className="inline-flex w-fit items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" aria-hidden="true" />Kembali ke Daftar</Link>;
+    return <Link to="/purchase/tracking" search={listSearch}><ObjectPageBackLink>Kembali ke Daftar</ObjectPageBackLink></Link>;
 }
 
 type DetailBodyProps = {
@@ -109,12 +110,11 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
             <TrackingTotalsTiles detail={detail} />
 
             <ObjectPageSection id="tracking-items" label="Item PO">
-                <h2 className="text-sm font-bold text-foreground">Item PO</h2>
                 <TrackingItemsTable detail={detail} writable={writable} onEditProduction={openEditor} />
             </ObjectPageSection>
 
-            <ObjectPageSection id="tracking-shipments"><TrackingShipmentsSection poSlug={poSlug} canWrite={writable} category={detail.category} dataAvailable={detail.shipment_data_available} onOpenShipment={(slug) => setShipmentEditor(slug ? { shipmentSlug: slug } : {})} /></ObjectPageSection>
-            <ObjectPageSection id="tracking-changes"><TrackingChangesSection poSlug={poSlug} labels={changeLabels} /></ObjectPageSection>
+            <ObjectPageSection id="tracking-shipments" label="Pengiriman"><TrackingShipmentsSection poSlug={poSlug} canWrite={writable} category={detail.category} dataAvailable={detail.shipment_data_available} onOpenShipment={(slug) => setShipmentEditor(slug ? { shipmentSlug: slug } : {})} /></ObjectPageSection>
+            <ObjectPageSection id="tracking-changes" label="Riwayat Perubahan"><TrackingChangesSection poSlug={poSlug} labels={changeLabels} /></ObjectPageSection>
 
             {editing && (
                 <TrackingProductionDialog

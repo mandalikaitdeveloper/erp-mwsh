@@ -65,7 +65,7 @@ function formatValue(field: string, value: unknown, labels?: TrackingChangeLabel
     if (field === "qc_incoming_slug" && typeof value === "string") return labels?.incomings?.[value] ?? value;
     if (field === "stage" && typeof value === "string") return (TRACKING_STAGE_LABELS as Record<string, string>)[value] ?? value;
     if (typeof value === "string" && DATE_FIELDS.has(field)) {
-        const date = parseISO(value);
+        const date = parseISO(value.slice(0, 10));
         return isValid(date) ? format(date, "d MMM yyyy", { locale: id }) : value;
     }
     if (typeof value === "string") return value;

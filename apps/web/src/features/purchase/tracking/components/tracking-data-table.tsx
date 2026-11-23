@@ -19,7 +19,7 @@ const noop = () => undefined;
  */
 export function TrackingDataTable<TData>({ tableId, columns, data, getRowId }: TrackingDataTableProps<TData>) {
     return (
-        <div className="[&_.min-h-56]:min-h-0">
+        <div>
             <DataTable
                 tableId={tableId}
                 columns={columns}
@@ -34,6 +34,7 @@ export function TrackingDataTable<TData>({ tableId, columns, data, getRowId }: T
                 enableReorder={false}
                 virtualize={false}
                 showPagination={false}
+                fitContent
                 renderToolbar={() => null}
             />
         </div>

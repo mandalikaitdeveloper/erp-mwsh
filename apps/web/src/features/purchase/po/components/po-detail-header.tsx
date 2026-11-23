@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { ObjectPageHeader, ObjectPageSection, type ObjectPageSectionLink } from "@/components/layout/object-page";
+import { ObjectPageBackLink, ObjectPageHeader, ObjectPageSection, type ObjectPageSectionLink } from "@/components/layout/object-page";
 import { formatPoNumberLabel } from "../po-number-label";
 import { PurchaseOrderPaymentStatusBadge } from "./po-payment-status-badge";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
@@ -20,7 +20,7 @@ type PoDetailHeaderProps = {
 export function PoDetailHeader({ po, listRoute, actions, sections = [] }: PoDetailHeaderProps) {
     return (
         <ObjectPageHeader
-            backLink={<Link to={listRoute} className="inline-flex w-fit items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground">Kembali ke Daftar</Link>}
+            backLink={<Link to={listRoute}><ObjectPageBackLink>Kembali ke Daftar</ObjectPageBackLink></Link>}
             title={formatPoNumberLabel(po)}
             titleClassName="uppercase"
             statuses={<><PurchaseOrderStatusBadge status={po.status} /><PurchaseOrderPaymentStatusBadge status={po.payment_status} /></>}

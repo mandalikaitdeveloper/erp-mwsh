@@ -1,5 +1,8 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
+import type { HTMLAttributes } from "react";
+import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 const HEADER_HEIGHT_VAR = "--object-page-header-h";
 
@@ -14,7 +17,7 @@ export type ObjectPageHeaderProps = {
     actions?: ReactNode;
     sections?: readonly ObjectPageSectionLink[];
     navigationLabel: string;
-    titleProps?: { tabIndex?: number; "data-tracking-focus-fallback"?: boolean };
+    titleProps?: HTMLAttributes<HTMLHeadingElement> & { [key: `data-${string}`]: string | boolean | undefined };
     titleClassName?: string;
 };
 
@@ -39,7 +42,7 @@ export function ObjectPageHeader({ backLink, title, statuses, subtitle, note, ac
                 <div className="flex min-w-0 flex-col gap-1">
                     {backLink}
                     <div className="flex flex-wrap items-center gap-2">
-                        <h1 {...titleProps} className={`min-w-0 break-words text-lg font-bold text-foreground md:text-2xl ${titleClassName ?? ""}`}>{title}</h1>
+                        <h1 {...titleProps} className={cn("min-w-0 break-words text-lg font-bold text-foreground md:text-2xl", titleClassName)}>{title}</h1>
                         {statuses}
                     </div>
                     {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
@@ -58,6 +61,11 @@ export function ObjectPageHeader({ backLink, title, statuses, subtitle, note, ac
             )}
         </header>
     );
+}
+
+/** Shared icon and link styling for object page back links. */
+export function ObjectPageBackLink({ children }: { children: ReactNode }) {
+    return <span className="inline-flex w-fit items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground"><ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />{children}</span>;
 }
 
 export type ObjectPageSectionProps = { id: string; label?: string; children: ReactNode };

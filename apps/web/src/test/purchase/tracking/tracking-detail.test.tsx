@@ -105,6 +105,16 @@ describe("TrackingDetail header and actions", () => {
         expect(JSON.parse(link.getAttribute("data-search") ?? "null")).toEqual(LIST_SEARCH);
     });
 
+    test("keeps each section name on one card heading", () => {
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        for (const name of ["Item PO", "Pengiriman", "Riwayat Perubahan"]) {
+            const section = screen.getByRole("region", { name });
+            expect(section.querySelectorAll("section")).toHaveLength(0);
+            expect(section.querySelectorAll("[data-slot=card-header] h2")).toHaveLength(1);
+            expect(section.querySelector('[class*="min-h-56"]')).toBeNull();
+        }
+    });
+
     test("shipment row actions open the selected shipment in the sheet", () => {
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
         fireEvent.click(screen.getByRole("button", { name: /Ubah pengiriman/ }));
@@ -147,7 +157,7 @@ describe("TrackingDetail items", () => {
         const totals = screen.getByLabelText("Total per satuan");
         expect(within(totals).getByText("Total PCS")).toBeTruthy();
         expect(within(totals).getByText("Total L")).toBeTruthy();
-        expect(within(totals).getByText("Sisa Kirim · PCS")).toBeTruthy();
+        expect(within(totals).getAllByText("Sisa Kirim")).toHaveLength(2);
         expect(within(totals).getByText("12 PCS")).toBeTruthy();
         expect(within(totals).getByText("2 L")).toBeTruthy();
     });
@@ -319,7 +329,7 @@ describe("TrackingDetail fractional quantities (AC4, AC5, AC10, AC25, AC40)", ()
         }));
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
         const totals = within(screen.getByLabelText("Total per satuan"));
-        for (const text of ["Dipesan · KG", "10,5 KG", "Dikirim · KG", "0,5 KG", "Sisa Kirim · KG", "0,49 KG", "Diterima · KG", "0,25 KG"]) {
+        for (const text of ["Dipesan", "10,5 KG", "Dikirim", "0,5 KG", "Sisa Kirim", "0,49 KG", "Diterima", "0,25 KG"]) {
             expect(totals.getByText(text), text).toBeTruthy();
         }
     });
@@ -328,8 +338,8 @@ describe("TrackingDetail fractional quantities (AC4, AC5, AC10, AC25, AC40)", ()
         detailState = ok(parseDetail({ totals: [total({ shipped_qty: null, remaining_to_ship_qty: null })] }));
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
         const totals = within(screen.getByLabelText("Total per satuan"));
-        expect(totals.getByText("Dikirim · KG")).toBeTruthy();
-        expect(totals.getByText("Sisa Kirim · KG")).toBeTruthy();
+        expect(totals.getByText("Dikirim")).toBeTruthy();
+        expect(totals.getByText("Sisa Kirim")).toBeTruthy();
         expect(totals.getAllByText("Tidak tersedia")).toHaveLength(2);
     });
 

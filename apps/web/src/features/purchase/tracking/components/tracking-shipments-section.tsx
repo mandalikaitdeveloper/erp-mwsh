@@ -5,7 +5,7 @@ import { CircleAlert, RefreshCw } from "lucide-react";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { qcIncomingCreatePermissions } from "@/features/purchase/po/po-permissions";
@@ -108,9 +108,9 @@ export function TrackingShipmentsSection({ poSlug, canWrite, category, dataAvail
     );
 
     return (
-        <section aria-label="Pengiriman" className="flex flex-col gap-3">
+        <>
             <Card className="rounded-md border-border shadow-none">
-                <CardHeader><CardTitle className="text-sm font-bold text-foreground">Pengiriman</CardTitle></CardHeader>
+                <CardHeader><h2 className="text-sm font-bold text-foreground">Pengiriman</h2></CardHeader>
                 <CardContent className="flex flex-col gap-3">
             {query.isError && !terminal && query.data !== undefined && <TrackingRefreshNotice disabled={query.isFetching} onRetry={() => { void query.refetch({ cancelRefetch: false }); }} />}
             {terminal || (query.isError && query.data === undefined) ? (
@@ -138,6 +138,6 @@ export function TrackingShipmentsSection({ poSlug, canWrite, category, dataAvail
                 </CardContent>
             </Card>
             {arriving !== null && <TrackingArrivalSheet open onOpenChange={(open) => { if (!open) setArriving(null); }} poSlug={poSlug} shipment={arriving} />}
-        </section>
+        </>
     );
 }
