@@ -42,6 +42,7 @@ describe("IncomingLots count history", () => {
         const countHistory = screen.getAllByRole("listitem").find((row) => row.textContent?.includes("aktual 30 KG"));
         if (!countHistory) throw new Error("count history row not found");
         expect(countHistory.textContent).toContain("aktual 30 KG · delta 0 KG");
+        expect(countHistory.textContent).toContain("sesuai diterima");
         expect(countHistory.textContent).not.toContain("selisih");
     });
 });
