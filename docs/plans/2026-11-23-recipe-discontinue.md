@@ -106,8 +106,11 @@ Notes (only decisions a skill template cannot show):
 - QA report: `docs/qa/2026-11-23-recipe-discontinue.md`
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Base commit: `42ded6212`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
+  contract = this worktree, no database (shared tests and typecheck only); be = `flamboyan_rd_be`, `flamboyan_rd_be_test`,
+  `.env` `REDIS_DB=15`, `.env.test` `REDIS_DB=14` (both `dbsize` 0 and in no `.env`, L105), API port 3100; fe = no database,
+  Vite port 3101. Orca run `run_054135d53c17`.
 
 ## Ledger
 
@@ -121,3 +124,5 @@ Notes (only decisions a skill template cannot show):
 | review-PLAN | r1 | codex 0.171.0:gpt-6-luna (high) | `44a774dc7` | `codex exec -s read-only` | REVISE (0 high, 1 medium) | `docs/reviews/2026-11-23-recipe-discontinue-plan-r1.md`; fixed in `2cb4c4005` |
 | review-PLAN | r2 | codex 0.171.0:gpt-6-luna (high) | `2cb4c4005` | `codex exec -s read-only` (delta) | REVISE (0 high, 1 medium) | `docs/reviews/2026-11-23-recipe-discontinue-plan-r2.md`; fixed in `d227d2861` (optional `fg_status`, L212 widened) |
 | review-PLAN | r3 | codex 0.171.0:gpt-6-luna (high) | `d227d2861` | `codex exec -s read-only` (delta) | APPROVED (0 high, 0 medium) | `docs/reviews/2026-11-23-recipe-discontinue-plan-r3.md` |
+| probe worker | – | claude 2.1.323:sonnet (Orca 1.4.269) | child workspace `rd-probe-sonnet` | worker probe spec (`transports.md` §4) | pass | file, `bun --version` 1.3.14, `git status`, `pg_isready`, `redis-cli ping`, commits `e2d3d0e59`, `ed195098a`, `worker_done` received |
+| baseline | – | claude-opus-5-5 | `42ded6212` | `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | 0 | 3 tasks successful |
