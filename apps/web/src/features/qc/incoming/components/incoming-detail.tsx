@@ -78,9 +78,16 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
   const attachmentWritable = incoming.status !== "CANCELLED";
   // Goods Issue starts after the count (spec A3); the API rechecks the rule per lot.
   const canIssue = received && lots.some((lot) => lot.counted_at !== null) && has(PERMISSIONS.qc.issueWrite);
-  // RECEIVE and COUNT corrections change supplier coverage and need the category reverse key.
-  const correctable = (kind: QCIncomingCorrectionKindDTO): boolean =>
-    received && has(PERMISSIONS.qc.incomingCorrect) && (kind === "DECISION" || has(poPermission(category, "reverse")));
+  const correctable = (kind: QCIncomingCorrectionKindDTO): boolean => {
+    if (kind === "COUNT") return received && has(PERMISSIONS.qc.incomingCount) && categoryReceive;
+    return received && has(PERMISSIONS.qc.incomingCorrect) && (kind === "DECISION" || has(poPermission(category, "reverse")));
+  };
+  const correctionPermissions = (kind: QCIncomingCorrectionKindDTO): string[] =>
+    kind === "COUNT"
+      ? [PERMISSIONS.qc.incomingCount, poPermission(category, "receive")]
+      : kind === "DECISION"
+        ? [PERMISSIONS.qc.incomingCorrect]
+        : [PERMISSIONS.qc.incomingCorrect, poPermission(category, "reverse")];
 
   const attachments = (incoming.attachments ?? []).filter((attachment) => attachment.deleted_at === null);
   const close = (open: boolean) => {
@@ -167,7 +174,7 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
           <CardTitle className="text-sm font-bold">Item dan Lot</CardTitle>
         </CardHeader>
         <CardContent>
-          <IncomingLots items={incoming.items ?? []} correctable={correctable} onCorrect={setCorrection} />
+          <IncomingLots items={incoming.items ?? []} correctable={correctable} correctionPermissions={correctionPermissions} onCorrect={setCorrection} />
         </CardContent>
       </Card>
 

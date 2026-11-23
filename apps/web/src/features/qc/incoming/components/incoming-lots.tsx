@@ -1,4 +1,5 @@
 import { Undo2 } from "lucide-react";
+import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
@@ -16,20 +17,23 @@ export type IncomingCorrectionTarget =
 const cell = "border border-border px-2 py-1.5 text-right font-mono text-xs tabular-nums";
 const head = "border border-border bg-muted px-2 py-1.5 text-[9px] uppercase text-muted-foreground";
 
-function LotEvents({ item, lot, uom, correctable, onCorrect }: {
+function LotEvents({ item, lot, uom, correctable, correctionPermissions, onCorrect }: {
   item: Item;
   lot: Lot;
   uom: string | null;
   correctable: (kind: QCIncomingCorrectionKindDTO) => boolean;
+  correctionPermissions: (kind: QCIncomingCorrectionKindDTO) => string[];
   onCorrect: (target: IncomingCorrectionTarget) => void;
 }) {
   const corrected = new Set(lot.corrections.map((correction) => correction.source_event_slug));
   const receiveCorrected = corrected.has(lot.slug);
   const action = (target: IncomingCorrectionTarget, done: boolean) =>
     !done && correctable(target.kind) ? (
-      <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" aria-label={`Koreksi ${target.label}`} onClick={() => onCorrect(target)}>
-        <Undo2 className="mr-1 size-3.5" aria-hidden /> Koreksi
-      </Button>
+      <Can allOf={correctionPermissions(target.kind)}>
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" aria-label={`Koreksi ${target.label}`} onClick={() => onCorrect(target)}>
+          <Undo2 className="mr-1 size-3.5" aria-hidden /> Koreksi
+        </Button>
+      </Can>
     ) : null;
 
   return (
@@ -73,9 +77,10 @@ function LotEvents({ item, lot, uom, correctable, onCorrect }: {
 }
 
 // One block per PO item: SJ, allocation, receipt, and verified quantity, then the lots with their condition balances.
-export function IncomingLots({ items, correctable, onCorrect }: {
+export function IncomingLots({ items, correctable, correctionPermissions, onCorrect }: {
   items: Item[];
   correctable: (kind: QCIncomingCorrectionKindDTO) => boolean;
+  correctionPermissions: (kind: QCIncomingCorrectionKindDTO) => string[];
   onCorrect: (target: IncomingCorrectionTarget) => void;
 }) {
   if (items.length === 0) return <p className="text-xs text-muted-foreground">Belum ada item.</p>;
@@ -143,7 +148,7 @@ export function IncomingLots({ items, correctable, onCorrect }: {
           {item.lots.map((lot) => (
             <div key={lot.slug} className="flex flex-col gap-1">
               <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Riwayat lot {lot.lot_code}</p>
-              <LotEvents item={item} lot={lot} uom={item.rm.uom} correctable={correctable} onCorrect={onCorrect} />
+              <LotEvents item={item} lot={lot} uom={item.rm.uom} correctable={correctable} correctionPermissions={correctionPermissions} onCorrect={onCorrect} />
             </div>
           ))}
         </section>

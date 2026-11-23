@@ -239,10 +239,14 @@ describe("IncomingDetailPage correction dialogs", () => {
         heldPermissions.add(PERMISSIONS.qc.incomingCorrect);
         heldPermissions.add(poPermission(incoming.po.category, "reverse"));
     };
+    const grantCountCorrection = () => {
+        heldPermissions.add(PERMISSIONS.qc.incomingCount);
+        heldPermissions.add(poPermission(incoming.po.category, "receive"));
+    };
 
     it("opens Koreksi Hitung with no result selected and the previous count", () => {
         incoming = withLot(true);
-        grantCorrection();
+        grantCountCorrection();
         renderDetail();
 
         fireEvent.click(screen.getByRole("button", { name: /^Koreksi hitung lot LOT-001/ }));
@@ -253,9 +257,29 @@ describe("IncomingDetailPage correction dialogs", () => {
         expect(screen.getByRole("radio", { name: "Ada Selisih" }).getAttribute("data-state")).toBe("off");
     });
 
+    it("shows Koreksi Hitung with count and PO category receive permissions, without QC correct", () => {
+        incoming = withLot(true);
+        grantCountCorrection();
+        renderDetail();
+
+        const button = screen.getByRole("button", { name: /^Koreksi hitung lot LOT-001/ });
+        const gate = JSON.parse(button.closest("[data-can]")?.getAttribute("data-can") ?? "null") as { allOf?: string[] } | null;
+        expect(gate?.allOf).toEqual([PERMISSIONS.qc.incomingCount, poPermission(incoming.po.category, "receive")]);
+        expect(heldPermissions.has(PERMISSIONS.qc.incomingCorrect)).toBe(false);
+    });
+
+    it.each(["count permission", "PO receive permission"] as const)("hides Koreksi Hitung without %s", (missing) => {
+        incoming = withLot(true);
+        heldPermissions.add(PERMISSIONS.qc.incomingCorrect);
+        if (missing === "count permission") heldPermissions.add(poPermission(incoming.po.category, "receive"));
+        else heldPermissions.add(PERMISSIONS.qc.incomingCount);
+        renderDetail();
+        expect(screen.queryByRole("button", { name: /^Koreksi hitung lot LOT-001/ })).toBeNull();
+    });
+
     it("maps a 422 over-receipt error to the field in Koreksi Hitung", async () => {
         incoming = withLot(true);
-        grantCorrection();
+        grantCountCorrection();
         correctCountMock.mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", {
             details: [{ path: "count_items.0.over_receipt_reason", message: "Alasan kelebihan terhadap sisa PO wajib diisi" }],
         }));
@@ -278,11 +302,17 @@ describe("IncomingDetailPage correction dialogs", () => {
                 occurred_on: "2026-10-17", created_by: "qc@example.com", created_at: new Date("2026-10-17T11:00:00.000Z"), reversed: false,
             }];
         }
-        grantCorrection();
+        if (kind === "RECEIVE") grantCorrection();
+        else heldPermissions.add(PERMISSIONS.qc.incomingCorrect);
         renderDetail();
 
         const label = kind === "RECEIVE" ? "penerimaan lot LOT-001" : "keputusan lot LOT-001";
-        fireEvent.click(screen.getByRole("button", { name: new RegExp(`^Koreksi ${label}`) }));
+        const button = screen.getByRole("button", { name: new RegExp(`^Koreksi ${label}`) });
+        const gate = JSON.parse(button.closest("[data-can]")?.getAttribute("data-can") ?? "null") as { allOf?: string[] } | null;
+        expect(gate?.allOf).toEqual(kind === "RECEIVE"
+            ? [PERMISSIONS.qc.incomingCorrect, poPermission(incoming.po.category, "reverse")]
+            : [PERMISSIONS.qc.incomingCorrect]);
+        fireEvent.click(button);
 
         expect(screen.getByRole("alertdialog", { name: "Koreksi Transaksi Lot" })).toBeDefined();
         expect(screen.getByLabelText("Alasan")).toBeDefined();
