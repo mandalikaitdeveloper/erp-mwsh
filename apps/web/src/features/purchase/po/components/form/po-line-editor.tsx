@@ -183,6 +183,8 @@ export function PoLineEditor({
     const allocatedCents = allocations.reduce((total, allocation) => total + Math.round(Number(allocation.allocated_qty) * 100), 0);
     const belowAllocation = orderedQty.trim() !== "" && Number.isFinite(numericOrderedQty) && Math.round(numericOrderedQty * 100) < allocatedCents;
     const numericUnitPrice = Number(unitPrice);
+    // An empty price is "not set yet", not zero (a free sample has an explicit "0").
+    const hasUnitPrice = String(unitPrice ?? "").trim() !== "";
     const calculatedSubtotal = Number.isFinite(numericOrderedQty) && Number.isFinite(numericUnitPrice)
         ? numericOrderedQty * numericUnitPrice
         : 0;
@@ -323,7 +325,7 @@ export function PoLineEditor({
                             <div className="min-w-0">
                                 <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Harga Satuan</p>
                                 <p className="truncate text-sm font-bold tabular-nums text-foreground">
-                                    {Number.isFinite(numericUnitPrice) ? formatUnitPrice(numericUnitPrice, currency) : "—"}
+                                    {hasUnitPrice && Number.isFinite(numericUnitPrice) ? formatUnitPrice(numericUnitPrice, currency) : "—"}
                                 </p>
                             </div>
                             <Button
