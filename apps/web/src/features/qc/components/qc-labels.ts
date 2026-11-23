@@ -3,6 +3,7 @@ import type {
   QCAttachmentDocumentTypeDTO,
   QCAuditEventTypeDTO,
   QCHandoverStatusDTO,
+  QCIncomingCorrectionKindDTO,
   QCIncomingStatusDTO,
   QCIssuePurposeDTO,
   QCIssueStatusDTO,
@@ -56,6 +57,12 @@ export const QC_DOCUMENT_TYPE: Record<QCAttachmentDocumentTypeDTO, string> = {
   SURAT_JALAN: "Surat Jalan",
   PACKING_LIST: "Packing List",
   OTHER: "Lainnya",
+};
+
+export const QC_INCOMING_CORRECTION_KIND: Record<QCIncomingCorrectionKindDTO, string> = {
+  RECEIVE: "penerimaan",
+  COUNT: "hitung",
+  DECISION: "keputusan",
 };
 
 export const QC_INCOMING_DOCUMENT_TYPE_OPTIONS: ReadonlyArray<{ value: QCAttachmentDocumentTypeDTO; label: string }> =

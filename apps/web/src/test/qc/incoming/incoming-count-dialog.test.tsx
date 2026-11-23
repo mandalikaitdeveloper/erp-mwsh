@@ -113,6 +113,23 @@ describe("IncomingCountDialog", () => {
     expect(dialog.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeDefined();
   });
 
+  it("shows the over-receipt reason only on the excess lot of a multi-lot item", () => {
+    const { wrapper } = setupQueryClient();
+    const first = { ...lot("b1", false), received_qty: 30, accepted_qty: 30 };
+    const second = { ...lot("b2", false), received_qty: 20, accepted_qty: 20 };
+    render(<IncomingCountDialog open onOpenChange={vi.fn()} incoming={incoming([first, second])} />, { wrapper });
+    const dialog = within(screen.getByRole("dialog"));
+    const b1 = within(dialog.getByRole("group", { name: /Bahan one-lot · B1/ }));
+    const b2 = within(dialog.getByRole("group", { name: /Bahan one-lot · B2/ }));
+
+    fireEvent.click(b1.getByRole("radio", { name: "Sesuai Diterima" }));
+    fireEvent.click(b2.getByRole("radio", { name: "Ada Selisih" }));
+    fireEvent.change(b2.getByRole("spinbutton", { name: "Lebih" }), { target: { value: "2" } });
+
+    expect(b1.queryByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeNull();
+    expect(b2.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeDefined();
+  });
+
   it("shows the root message and sends no request when no lot has a choice", async () => {
     const { wrapper } = setupQueryClient();
     render(<IncomingCountDialog open onOpenChange={vi.fn()} incoming={incoming([lot("lot-1", false)])} />, { wrapper });
@@ -145,24 +162,29 @@ describe("IncomingCountDialog", () => {
     expect(dialog.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeDefined();
   });
 
-  it("reveals the over-receipt field when a 422 arrives while the field is hidden", async () => {
+  it("reveals the last lot's over-receipt field from a 422 and sends its value on retry", async () => {
     const { wrapper } = setupQueryClient();
     countMock.mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", {
-      details: [{ path: "count_items.0.over_receipt_reason", message: "Alasan kelebihan terhadap sisa PO wajib diisi" }],
+      details: [{ path: "count_items.1.over_receipt_reason", message: "Alasan kelebihan terhadap sisa PO wajib diisi" }],
     }));
     countMock.mockResolvedValueOnce({});
     render(<IncomingCountDialog open onOpenChange={vi.fn()} incoming={incoming([lot("lot-1", false), lot("lot-2", false)])} />, { wrapper });
     const dialog = within(screen.getByRole("dialog"));
     fireEvent.click(within(dialog.getByRole("group", { name: /one-lot · LOT-1/ })).getByRole("radio", { name: "Sesuai Diterima" }));
+    fireEvent.click(within(dialog.getByRole("group", { name: /one-lot · LOT-2/ })).getByRole("radio", { name: "Sesuai Diterima" }));
     expect(dialog.queryByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeNull();
     fireEvent.click(dialog.getByRole("button", { name: "Simpan Hitung" }));
     expect(await dialog.findByText("Alasan kelebihan terhadap sisa PO wajib diisi")).toBeDefined();
-    expect(dialog.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeDefined();
-    fireEvent.change(dialog.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" }), { target: { value: "Sisa PO disetujui" } });
+    const lastLot = within(dialog.getByRole("group", { name: /one-lot · LOT-2/ }));
+    expect(lastLot.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeDefined();
+    fireEvent.change(lastLot.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" }), { target: { value: "Sisa PO disetujui" } });
     fireEvent.click(dialog.getByRole("button", { name: "Simpan Hitung" }));
     await waitFor(() => expect(countMock.mock.calls).toHaveLength(2));
     expect(countMock.mock.calls[1]![0]).toMatchObject({
-      count_items: [{ lot_slug: "lot-1", actual_qty: 98, over_receipt_reason: "Sisa PO disetujui" }],
+      count_items: [
+        { lot_slug: "lot-1", actual_qty: 98 },
+        { lot_slug: "lot-2", actual_qty: 98, over_receipt_reason: "Sisa PO disetujui" },
+      ],
     });
   });
 

@@ -94,4 +94,10 @@ Re-review:
 - `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` — exit 0; no hits across 2,226 added lines.
 - `bun run check:parity` — exit 0; 0 errors and 0 warnings.
 
+- T34 RED: `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-lots.test.tsx` — exit 1; corrections displayed raw enum values.
+- T34 AC32 baseline: `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-count-dialog.test.tsx` — exit 0; existing excess and server-revealed retry behavior passed.
+- T34 added B1/B2 and last-lot retry coverage. The count dialog test passed with 11 tests.
+- T34 GREEN: `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-lots.test.tsx` — exit 0; 4 tests passed with Indonesian correction labels.
+- T34 re-review: only labels and count-dialog coverage changed. No authorization, transport, or sensitive data handling changed.
+
 Status: PASS

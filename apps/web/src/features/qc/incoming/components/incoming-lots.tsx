@@ -6,6 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { QCQty, formatAuditTime, formatBusinessDate, qty } from "../../components/qc-ui";
+import { QC_INCOMING_CORRECTION_KIND } from "../../components/qc-labels";
 import { countResultLabel } from "../incoming-forms";
 
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
@@ -68,7 +69,7 @@ function LotEvents({ lot, uom, correctable, correctionPermissions, onCorrect }: 
       ))}
       {lot.corrections.map((correction) => (
         <li key={correction.slug} className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-1.5 text-xs text-destructive">
-          Koreksi {correction.kind} {formatBusinessDate(correction.occurred_on)}: {correction.reason} · {correction.created_by}
+          Koreksi {QC_INCOMING_CORRECTION_KIND[correction.kind]} {formatBusinessDate(correction.occurred_on)}: {correction.reason} · {correction.created_by}
         </li>
       ))}
     </ul>
