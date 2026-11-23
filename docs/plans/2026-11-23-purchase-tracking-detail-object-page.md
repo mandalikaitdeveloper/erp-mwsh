@@ -71,7 +71,7 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
-| build | T1 | FE:codex:gpt-6-luna | `3a35e0dc7` → pending | `bun run --cwd apps/web test:ui src/test/purchase --reporter=dot` | 0 | 52 files, 817 tests passed; PO and tracking object page header tests retained |
+| build | T1 | FE:codex:gpt-6-luna | `3a35e0dc7` → `b999652fb` | `bun run --cwd apps/web test:ui src/test/purchase --reporter=dot` | 0 | 52 files, 817 tests passed; PO and tracking object page header tests retained |
 
 ## Record
 
