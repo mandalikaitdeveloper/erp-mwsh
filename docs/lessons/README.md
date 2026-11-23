@@ -279,3 +279,7 @@ Historical menu search review replies and ledger rows retain their original iden
 | L249 | 2026-11-22 | docs | After a lesson renumber, check that each title id equals the id in its file name. | lessons, renumber, merge, title, id, collision | active |
 | L250 | 2026-11-22 | frontend | Retry a failed route loader with router.invalidate(); the errorComponent reset only clears the boundary. | route, error, errorComponent, reset, invalidate, loader, retry, Coba-Lagi | active |
 | L251 | 2026-11-22 | security | Escape formula text in the shared Sheets client, and guard every input path of an exported text column. | formula, csv, injection, sheet, USER_ENTERED, barcode, S18, export | active |
+| L252 | 2026-11-23 | frontend | Remove dropped URL keys with stripSearchParams; validateSearch adds defaults to the URL but never removes keys. | validateSearch, stripSearchParams, search, URL, page, take, default, redirect, FD04 | active |
+| L253 | 2026-11-23 | frontend | Latch a fetch started from a browser observer in a ref; isFetching state arrives one render late. | IntersectionObserver, fetchNextPage, infinite, latch, sentinel, isFetchingNextPage, cancelRefetch | active |
+| L254 | 2026-11-23 | process | Stage explicit paths in a shared worktree; never run git add -A or git add . | git, add, stage, commit, worktree, coordinator, executor | active |
+| L255 | 2026-11-23 | process | While CI does not run, run the full tsc gate locally before merging to main. | CI, tsc, TS6133, gate, merge, main, baseline, billing | active |

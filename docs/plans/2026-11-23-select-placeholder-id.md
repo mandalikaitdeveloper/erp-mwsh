@@ -23,7 +23,6 @@ Modules: -
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| task | T1 | claude:sonnet-5.5 | `1c3e7d950` → `121cd537a` | RED: `test:ui -- select-placeholder` "2 failed | 1 passed" (`expected 'Select an option' to contain 'Pilih opsi'`, SelectForm and SelectFilter). GREEN: `test:ui -- select` "Tests 6 passed (6)". The test file is `src/test/components/form/select-placeholder.test.tsx`. No existing test asserted "Select an option" | 0 | `frontend-ui`; no lesson |
 | T1 | fe | FE | component | `apps/web/src/components/ui/form/select.tsx`, a UI test under `apps/web/src/test/components/` | `frontend-ui` | `bun run --cwd apps/web test:ui -- select` fails first (default placeholder is "Select an option"); then the `apps/web` gate and `test:ui`. Hand-off: code review | – |
 
 ## Execution Context
@@ -43,6 +42,7 @@ Modules: -
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| task | T1 | claude:sonnet-5.5 | `1c3e7d950` → `121cd537a` | `bun run --cwd apps/web test:ui -- select-placeholder` (RED), `test:ui -- select` (GREEN) | 0 | RED "2 failed \| 1 passed" (`expected 'Select an option' to contain 'Pilih opsi'`, SelectForm and SelectFilter); GREEN "Tests 6 passed (6)"; test `apps/web/src/test/components/form/select-placeholder.test.tsx`; no existing test asserted "Select an option"; skill `frontend-ui`; no lesson |
 
 ## Record
 
@@ -54,4 +54,4 @@ Fast verify (2026-11-23, HEAD `121cd537a`):
 
 QA report: n/a — Fast wording change
 
-Lessons: PENDING
+Lessons: none — a one-step wording change (see the branch close-out in the other two plans)

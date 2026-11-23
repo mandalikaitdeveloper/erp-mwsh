@@ -67,8 +67,16 @@ its hand-off.
 
 ## Record
 
-Bug only: the `bug-fix` report goes here at the end.
+Bug: a new PO line started with qty 0.01 and price 0.01 (production screenshot: "Harga Satuan Rp0,01", "Subtotal Rp3"); `po_date` defaulted to the UTC day; a cleared `manual_reason` failed `min(1)`; with no supplier the line editor called `setValue` on every render.
+Root cause: `defaultLine()` values (`po-editor-defaults.ts:25,29` at base); `new Date().toISOString().slice(0, 10)` (`po-editor-defaults.ts:86`); `z.string().trim().min(1)` on `manual_reason` (`po.form.schema.ts:20`) against a payload that maps `""` to `null`; `const rms = supplierSlug ? queriedRms : []` (`po-line-editor.tsx:66`) — a new array each render feeding the effect at `:157`.
+Fix: empty qty and price, price shows "—" when empty, `po_date` from shared `localDay` (`6d7b0cefd`); `manual_reason` accepts empty or whitespace (`81a2e3187`); module-level empty RM list (`0625a6c77`); default select placeholder "Pilih opsi" in plan 3 (`121cd537a`).
+Test: `po-editor-defaults.test.ts` (RED 2 failed: empty values, `po_date` "2026-11-23" instead of "2026-11-24" at 03:00 WIB; GREEN 20 passed); `po-editor.test.tsx` (RED: no "—"; GREEN); `po-form-line-reason.test.ts` (RED 2 failed; GREEN 6 passed); line editor rerender test (RED "expected 17 to be 8"; GREEN).
+Live QA (coordinator, branch build): `/purchase/po/new?category=LOCAL` opens with empty Qty Pesan and Harga Satuan, Tanggal PO "23 November 2026".
+Verification: builder session (claude:sonnet-5.5) at `126a5ea80`: `apps/web` gate green (conventions "0 error, 2 warn", arch "10 passed", tsc clean, test:logic "415 files / 3642 passed"); test:ui "274 files / 2612 passed"; `apps/api` gate "0 error, 0 warn", arch 33 passed, tsc clean; `check-parity --strict` 0 errors; check:security `security-quality: PASS (40 changed files, 2 security scope(s))`, stable on rerun. Not run: `bun run --cwd apps/api test` (no `apps/api/.env.test` in this worktree). The full gate runs once more in `branch-finish` §2.
+Security: `docs/reviews/2026-11-23-po-list-infinite-autoload-fe-security.md` — Low F2 accepted (relaxed client `manual_reason` rule; the server still gates the reason).
+Review: Codex CLI 0.169.0 gpt-6-luna medium, read-only. r1 `docs/reviews/2026-11-23-po-list-infinite-autoload-code-branch-r1.md` (A REVISE F1 medium, accepted and fixed in `da060cad5`; B–E APPROVED); r2 `docs/reviews/2026-11-23-po-list-infinite-autoload-code-branch-r2.md` (F1 low, accepted: misplaced ledger row in plan 3, moved by the coordinator; scope-limited r3 on that docs delta follows).
+Related risks: a draft for an RM without a master price now needs a typed price before save (intended); the old production drawer form (`po-editor-drawer.tsx`) froze with an empty supplier — **[Guessing]** the same `rms` pattern on an older react-hook-form; a deploy replaces it.
 
-QA report: PENDING
+QA report: n/a — solo mode; live QA recorded above
 
-Lessons: PENDING
+Lessons: L254, L255 (branch close-out; no form-specific incident)

@@ -75,8 +75,17 @@ its hand-off.
 
 ## Record
 
-Bug only: the `bug-fix` report goes here at the end.
+Bug: the PO list (`/purchase/po`) loaded more rows only through a separate "Muat lagi" button below the table; after 10 loads the first rows vanished while the counter kept "Menampilkan 250 dari N"; stale `page`/`take` stayed in the URL (`/purchase/po/import?page=1&take=100…` → `/purchase/po?page=1&take=100…`), and plain loads gained `page=1&take=25`.
+Root cause: (1) no load-more slot in `DataTable`, nothing fetched on scroll — evidence: `po-infinite-lists.tsx` at `5aa776b0c`; (2) `maxPages: 10` without `getPreviousPageParam` (`po.queries.ts:55,71` at base); (3) the list search schema inherited `page`/`take` defaults from `QueryPurchaseOrderSchema`, and TanStack Router writes added keys to the URL but keeps dropped keys — evidence: probe `QueryPurchaseOrderSchema.parse({scope:"all",category:"LOCAL"})` adds page 1 and take 25; live QA on `main` (:3001) showed the same URL.
+Fix: `DataTable` `loadMore` prop, `LoadMoreStatus` row inside the scroll container, `useLoadMoreSentinel` with a one-call latch (`89dfbf693`, `da060cad5`); PO lists use it, `maxPages` removed, rows memoized, pinning measure reads before writes (`14b384366`); search schema omits `page`/`take` (`ede6976a6`); route `stripSearchParams(["page","take"])` (`f5012b3b7`); stray comment removed (`bfad3f45f`).
+Test: `data-table-load-more.test.tsx` (RED "8 failed | 3 passed", then latch RED "called 3 times"; GREEN 14 passed); `use-column-pinning.test.ts` (RED "expected 136 to be less than 0"; GREEN 17 passed); `po.queries.test.ts` (RED "expected 10 to be undefined"; GREEN 10 passed); `po-list-search.test.ts` (RED 2 failed; GREEN 11 passed); `po-list-url.test.ts` (RED "3 failed | 1 passed"; GREEN 4 passed).
+Live QA (coordinator, Chrome via Orca, branch build): desktop scroll to the end loads 25 → 29 within 300 ms, one `page=2` request; Per Item 25 → 50, one page per scroll; final URLs: `/purchase/po/import?page=1&take=100…` → `/purchase/po?sort_by=created_at&sort_order=desc&category=IMPORT&status=ORDERED`; `/purchase/draft/local?page=3&take=50` → `/purchase/po?category=LOCAL&status=DRAFT&sort_by=created_at&sort_order=desc`; `/purchase/po?page=2&take=500&scope=all` → `/purchase/po?scope=all&sort_by=created_at&sort_order=desc`.
+Verification: builder session (claude:sonnet-5.5) at `126a5ea80`: `apps/web` gate green (conventions "0 error, 2 warn", arch "10 passed", tsc clean, test:logic "415 files / 3642 passed"); test:ui "274 files / 2612 passed"; `apps/api` gate "0 error, 0 warn", arch 33 passed, tsc clean; `check-parity --strict` 0 errors; check:security `security-quality: PASS (40 changed files, 2 security scope(s))`, stable on rerun. Not run: `bun run --cwd apps/api test` (no `apps/api/.env.test` in this worktree). The full gate runs once more in `branch-finish` §2.
+Security: `docs/reviews/2026-11-23-po-list-infinite-autoload-fe-security.md` PASS — Low F1 accepted (no `maxPages` keeps every loaded page in memory; user decision 2026-11-23); `docs/reviews/2026-11-23-po-list-infinite-autoload-be-security.md` for the `apps/api` chore.
+Review: Codex CLI 0.169.0 gpt-6-luna medium, read-only. r1 `docs/reviews/2026-11-23-po-list-infinite-autoload-code-branch-r1.md` (A REVISE F1 medium, accepted and fixed in `da060cad5`; B–E APPROVED); r2 `docs/reviews/2026-11-23-po-list-infinite-autoload-code-branch-r2.md` (F1 low, accepted: misplaced ledger row in plan 3, moved by the coordinator; scope-limited r3 on that docs delta follows).
+Related risks: production runs a build older than 2026-11-19, so both production freezes stay until a deploy; one early run (list mounted while hidden, then widened) did not auto-load and did not reproduce on a clean retest (guard test `091c83455`); `purchaseOrderFeedQuery`'s `?? "po_date"` fallback is dead because the schema default injects `created_at` (not changed); the stock opname item table keeps a separate "Muat lagi" footer.
 
-QA report: PENDING
+QA report: n/a — solo mode; live QA recorded above
 
-Lessons: PENDING
+Lessons: L252, L253, L254, L255
+Fold due: 58 active lessons
