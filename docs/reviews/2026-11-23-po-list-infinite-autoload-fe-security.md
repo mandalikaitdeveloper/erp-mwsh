@@ -53,3 +53,10 @@ Findings: none. This diff changes UI wording only.
 Remediation: not needed.
 Re-review: AC11 grep found no matches (exit 1). No authorization, token, permission, request, or data path changed. Web gate: 0 convention errors, 2 existing warnings, 10 arch tests, typecheck silent, and 3,643 logic tests passed. UI suite: 2,642 tests passed.
 Security: `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` → `security-quality: PASS (130 changed files, 2 security scope(s))`.
+
+## Purchase Catatan wording — FE T10b self-review
+
+Scope: D2 lowercase UI rows in the PO and tracking screens, plus the request-correction test indentation finding.
+Findings: none. The source changes match the exact new text in `docs/modules/purchase/catatan-term/ui.md`; N2 input values remain unchanged.
+Verification: RED `test:ui` reported 7 failed files and 8 failed tests (236 passed). GREEN selected UI tests passed: 8 files, 244 tests. The lowercase Purchase grep printed no matches (exit 1). Web gate: 0 convention errors, 2 warnings, 10 arch tests, typecheck silent, and 3,643 logic tests passed. Full UI suite: 276 files, 2,644 tests passed.
+Security: pending `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD`.
