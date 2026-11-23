@@ -83,4 +83,4 @@ CODE reviews (another model family): be track AGY `gemini-4-neon-high` r2 APPROV
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending the QA final review round. Black box sign-off (solo mode): pending the user (and Q2).
+QA sign-off: Mikael Aditya N (solo QA holder, run by the orchestrator), 2026-11-23, after the QA final review r3 APPROVED (`docs/reviews/2026-11-23-qc-count-decision-ux-qa-final-r1.md`). Black box sign-off (solo mode): pending the user (and Q2).

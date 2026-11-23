@@ -12,3 +12,7 @@
 
 - Reviewed commit: `3eb787f6d` (delta `ab0c34146..3eb787f6d`, docs/qa) · Reviewer: same · Verdict: REVISE (1 medium)
 - F1 (medium) accepted: three WB10 code paths lacked their directories; the AC23 API proof named only the ISSUE and HANDOVER test. Fixed: full paths, and the INCOMING 403 tests (`attachment.routes.test.ts:246`, `attachment.service.test.ts:159`) plus the ISSUE and HANDOVER service test (`:479`) added to the chain.
+
+## Round 3
+
+- Reviewed commit: `f33b13442eb1b6db0f072b688861b2e4870ec59a` (delta docs/qa) · Reviewer: same · Verdict: APPROVED, no findings. WB10 paths, test titles at the cited lines, and the AC23 chain (INCOMING, ISSUE, HANDOVER) verified.
