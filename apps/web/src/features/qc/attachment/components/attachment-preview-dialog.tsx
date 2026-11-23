@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSetAtom } from "jotai";
 import { Download, ExternalLink } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -7,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import type { QCAttachmentOwnerTypeDTO } from "@erp/shared/enums";
 import { QC_DOCUMENT_TYPE } from "@/features/qc/components/qc-labels";
+import { errorAtom } from "@/shared/store";
 import { useAttachmentDownload } from "../use.attachment";
 import { navigateToAttachment } from "./attachment-download";
 
@@ -24,6 +26,7 @@ export function AttachmentPreviewDialog({
   ownerSlug: string;
 }) {
   const download = useAttachmentDownload(ownerType, ownerSlug);
+  const setError = useSetAtom(errorAtom);
   const [url, setUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -60,7 +63,10 @@ export function AttachmentPreviewDialog({
   const downloadAttachment = () => {
     download.mutate(
       { attachment_slug: attachment.slug, disposition: "attachment" },
-      { onSuccess: ({ url: signedUrl }) => navigateToAttachment(signedUrl) },
+      {
+        onSuccess: ({ url: signedUrl }) => navigateToAttachment(signedUrl),
+        onError: (error) => setError({ message: error.message }),
+      },
     );
   };
 

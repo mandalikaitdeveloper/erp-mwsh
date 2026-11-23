@@ -181,7 +181,7 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
           )}
         </CardHeader>
         <CardContent>
-          <AttachmentList attachments={attachments} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} incomingStatus={incoming.status} canDelete={attachmentWritable} deleteAllOf={attachmentWriteKeys} canDownload={categoryRead} />
+          <AttachmentList attachments={attachments} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} incomingStatus={incoming.status} canDelete={attachmentWritable && has(PERMISSIONS.qc.incomingCreate) && categoryRead} deleteAllOf={attachmentWriteKeys} canDownload={categoryRead} />
         </CardContent>
       </Card>
 

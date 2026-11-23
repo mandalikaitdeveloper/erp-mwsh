@@ -137,6 +137,7 @@ describe("IncomingDetailPage Lampiran permission matrix", () => {
         renderDetail();
 
         expect(screen.getByRole("button", { name: "Lihat Packing List SJ-001" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Unduh Packing List SJ-001" })).toBeDefined();
         expect(screen.queryByRole("button", { name: "Tambah Lampiran" })).toBeNull();
         expect(screen.queryByRole("button", { name: /^Hapus / })).toBeNull();
     });
