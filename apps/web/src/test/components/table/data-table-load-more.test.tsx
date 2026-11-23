@@ -91,6 +91,26 @@ describe("DataTable loadMore", () => {
         expect(onLoadMore).toHaveBeenCalledTimes(1);
     });
 
+    test("several intersecting entries before a rerender call onLoadMore once (no double fetch)", () => {
+        const onLoadMore = vi.fn();
+        renderTable(3, { total: 10, hasNextPage: true, isFetchingNextPage: false, onLoadMore });
+        const observer = liveObserver()!;
+        observer.fire();
+        observer.fire();
+        observer.fire();
+        expect(onLoadMore).toHaveBeenCalledTimes(1);
+    });
+
+    test("the sentinel leaving and entering again calls onLoadMore again", () => {
+        const onLoadMore = vi.fn();
+        renderTable(3, { total: 10, hasNextPage: true, isFetchingNextPage: false, onLoadMore });
+        const observer = liveObserver()!;
+        observer.fire();
+        observer.fire(false);
+        observer.fire();
+        expect(onLoadMore).toHaveBeenCalledTimes(2);
+    });
+
     test("a non-intersecting entry does not call onLoadMore", () => {
         const onLoadMore = vi.fn();
         renderTable(3, { total: 10, hasNextPage: true, isFetchingNextPage: false, onLoadMore });
