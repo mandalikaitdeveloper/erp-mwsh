@@ -55,6 +55,21 @@ Data: PO-202611-0002 → Incoming `QCI-202611-00002`; item Tuberose one lot `LOT
 | BB28 | AC15 | main | `Koreksi` the count of `00005`, then count Kurang 3 | Button back; only `00005` listed; 27 posted | Correction 201; button back; dialog lists `00005`; count 201; HOLD 27; button hidden again | PASS | `r2-11-correction.png`, `r2-12-recount.png` |
 | BB29 | AC20, AC21 | main | `Lihat` the Surat Jalan PDF, then `Unduh` in the dialog | PDF in the dialog; file saved; page stays | `disposition=inline` then `disposition=attachment`; `SJ QA 7A7F.pdf` saved | PASS | `r2-13-preview.png`, `r2-14-downloaded-SJ-QA-7A7F.pdf` |
 
+### Run 3 — change 2 (Koreksi Hitung in one step, BR12–BR15), fresh data
+
+Data: Incoming `QCI-202611-00003` (API restarted on the merged change 2 code); Tuberose one lot `LOT-202611-00007` (SJ 100, received 98); Holy Sweet `LOT-202611-00008` (B1, 30) and `LOT-202611-00009` (B2, 20). Screenshots `/tmp/qc-count-decision-ux/qa/shots/r3-*.png`.
+
+| ID | AC | Type | Steps | Expected | Actual | Result | Evidence |
+|---|---|---|---|---|---|---|---|
+| BB30 | AC30, BR14 | negative | Hitung: `00007` Sesuai SJ, `00008` Sesuai Diterima, `00009` Ada Selisih Lebih 2 (item total 52 of PO 50, inside the tolerance), no over-receipt reason | 422; the message at the field "Alasan kelebihan terhadap sisa PO", in Indonesian | 422; "Alasan kelebihan terhadap sisa PO wajib diisi" under the field of `00009` and of `00008` (finding Q5) | PASS (finding Q5) | `r3-01-over-receipt-at-field.png` |
+| BB31 | AC30 | main | Fill the over-receipt reasons, save | 201 | 201; `00007` 100 (+2), `00008` 30 (0), `00009` 22 (+2) | PASS | DB rows |
+| BB32 | AC24 | main | `Koreksi` on the count of `00008` | Koreksi Hitung dialog: "Diterima 30 PCS · Hitung sebelumnya 30 PCS", no choice selected, "Alasan koreksi" required | As expected | PASS | `r3-02-koreksi-dialog.png` |
+| BB33 | AC29 | negative | Ada Selisih Kurang 2, save without "Alasan koreksi" | "Alasan koreksi wajib diisi"; no request | Message shown; 0 `POST …/corrections` | PASS | `r3-03-koreksi-no-reason.png` |
+| BB34 | AC24, BR12, BR13 | main | Fill "Alasan koreksi", `Simpan Koreksi` | One request; the old count reversed, the new count 28 recorded with the correction reason; lot counted, HOLD 28 | One `POST …/corrections` 201; old count 30 has its correction; new count 28, delta −2, reason = the correction reason; HOLD 28, `counted_at` set; dialog closed | PASS | `r3-04-koreksi-filled.png`, `r3-05-after-koreksi.png`, DB rows |
+| BB35 | BR12 | main | Riwayat lot after BB34 | Old count marked "(dikoreksi)", new count, correction line | "sesuai diterima … (dikoreksi)", "selisih · aktual 28 PCS · delta −2 PCS · …", "Koreksi COUNT …" (finding Q6) | PASS (finding Q6) | `r3-05-after-koreksi.png` |
+
+AC25–AC28 and AC31 (BR15 key combinations, race and replay) are proven by automated tests (`incoming.count-correction*.test.ts`, `incoming.routes.test.ts`, `incoming-detail.test.tsx`); the QA account is a system position and cannot show a 403 in the browser.
+
 Not run in the browser (covered by automated tests, see White box): AC6, AC8, AC9, AC10, AC11, AC19, AC23 (WB10 proof chain), and a receipt-corrected lot (branch review inc-F1). The 390 px layout check (DS-L07) was not possible: the Orca split pane is about 745 px wide. The user checks it before the black box sign-off.
 
 ## White box
@@ -91,7 +106,9 @@ CODE reviews (another model family): be track AGY `gemini-4-neon-high` r2 APPROV
 | Q1 | low | BB21 | The lot history labeled a "Sesuai Diterima" count (no difference) as "selisih" | FE | fixed in `5ca372af5`, verified in the browser |
 | Q2 | low | Environment | The 390 px layout could not be checked in the Orca split pane (about 745 px) | QA | open for the user's black box sign-off |
 | Q3 | low | fe security finding 1 | Issue and Handover show Lihat and Unduh without the PO category read check (DTOs carry no category); the API answers 403 | – | accepted, pre-existing (README → Known gaps) |
-| Q4 | low | BB24 | The over-receipt refusal shows at the form root, not at the "Alasan kelebihan terhadap sisa PO" field, and uses the English word "over-receipt". The API answers 400 `QC_QUANTITY_MISMATCH` without a details path. Pre-existing before this branch (same API and dialog path) | BE (API details path), FE (mapping) | open: user decision (follow-up or fix on this branch) |
+| Q4 | low | BB24 | The over-receipt refusal shows at the form root, not at the "Alasan kelebihan terhadap sisa PO" field, and uses the English word "over-receipt". The API answers 400 `QC_QUANTITY_MISMATCH` without a details path. Pre-existing before this branch (same API and dialog path) | BE (API details path), FE (mapping) | fixed on this branch (change 2, BR14), verified in BB30 |
+| Q5 | medium | BB30 | The over-receipt reason is demanded on every lot of the PO item with a positive coverage (`00008` had no excess), not only where the excess is: the guard checks every positive row (`incoming.service.ts`, `positive.every`). Pre-existing rule, now visible per field | BE, business rule | open: user decision |
+| Q6 | low | BB35 | The lot history shows the raw enum "Koreksi COUNT" instead of Indonesian text (DS-T03). Pre-existing | FE | open |
 
 ## Sign-off
 
