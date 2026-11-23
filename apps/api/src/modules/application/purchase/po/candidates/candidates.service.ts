@@ -26,6 +26,7 @@ import { assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, suppli
 import { findDraftRequest, lockDraftRequestKey, mapDraftLockTimeout, storeDraftRequest, type DraftRequestKey } from "../../internal/draft-request.shared.js";
 import { approveWorkOrderWithClient, deleteCorrectionWithClient, findApprovalRateSnapshot, lockFinalizedWorkOrderPeriods, mapWorkOrder, saveCorrectionWithClient, workOrderPeriodKey } from "../../../forecast/rm/internal/rm-work-order.shared.js";
 
+import { findApproverSnapshot } from "../../../forecast/internal/sign-off/sign-off.shared.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import { findMergeDrafts, listSuppliersForRmWithClient } from "../suppliers/suppliers.service.js";
 import type { ResponsePurchaseRmSupplierCompareDTO } from "../suppliers/suppliers.schema.js";
@@ -204,9 +205,12 @@ export const approveWorkOrdersBulk = async (
 
     // 6. Snapshot; 7. one guarded UPDATE; 8. change rows for the returned ids only.
     const snapshot = writable.length === 0 ? null : await findApprovalRateSnapshot(tx);
+    // BR11, D09: the approver name and active signature id are read once, before the UPDATE, not per row.
+    const approver = writable.length === 0 ? null : await findApproverSnapshot(tx, actorEmail);
     const approved = writable.length === 0 ? [] : await tx.$queryRaw<ApprovedWorkOrderRow[]>(Prisma.sql`
       UPDATE "rm_work_orders" wo
       SET status = 'APPROVED', approved_by = ${actorEmail}, approved_at = NOW() AT TIME ZONE 'UTC', exchange_rate_history_id = ${snapshot?.id ?? null},
+          approved_by_name = ${approver?.name ?? null}, approved_signature_id = ${approver?.signatureId ?? null},
           version = wo.version + 1, updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
       FROM unnest(${writable.map((row) => row.work_order_id)}::int[], ${writable.map((row) => row.expected_version)}::int[]) AS v(id, expected_version)
       WHERE wo.id = v.id AND wo.status = 'DRAFT' AND wo.version = v.expected_version
@@ -222,6 +226,7 @@ export const approveWorkOrdersBulk = async (
           after: {
             quantity: row.quantity.toNumber(), status: row.status, version: row.version,
             approved_by: actorEmail, approved_at: row.approved_at?.toISOString() ?? null,
+            approved_signature_id: approver?.signatureId ?? null,
             exchange_rate_history_id: snapshot?.id ?? null,
             exchange_rate_fetched_at: snapshot?.fetched_at.toISOString() ?? null,
           },

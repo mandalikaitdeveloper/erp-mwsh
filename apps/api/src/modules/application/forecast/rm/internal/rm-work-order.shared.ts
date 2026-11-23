@@ -3,6 +3,7 @@ import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from ".
 import type { ResponseForecastRmWorkOrderDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { RequestRmWorkOrderCorrectionDTO, ResponseRmWorkOrderDTO } from "@erp/shared/forecast/rm/work-order.schema";
 import { generalWorkOrderSql } from "./rm-work-order-source.shared.js";
+import { findApproverSnapshot } from "../../internal/sign-off/sign-off.shared.js";
 
 /**
  * Work Order approval and correction writers shared by Forecast RM and Purchase
@@ -98,8 +99,11 @@ export const approveWorkOrderWithClient = async (
         // Lock the exchange-rate snapshot in force now; estimates for this Work
         // Order must not drift with later daily rates. Null when no valid snapshot exists.
         const snapshot = await findApprovalRateSnapshot(tx);
+        // BR11: the approver name and the id of the active signature row at this time (null without a signature).
+        const approver = await findApproverSnapshot(tx, actorEmail);
         const updated = await tx.rMWorkOrder.update({ where: { id: current.id }, data: {
             status: "APPROVED", approved_by: actorEmail, approved_at: new Date(),
+            approved_by_name: approver.name, approved_signature_id: approver.signatureId,
             exchange_rate_history_id: snapshot?.id ?? null,
             version: { increment: 1 }, updated_by: actorEmail,
         } });
@@ -109,6 +113,7 @@ export const approveWorkOrderWithClient = async (
             after: {
                 quantity: updated.quantity.toNumber(), status: updated.status, version: updated.version,
                 approved_by: actorEmail, approved_at: updated.approved_at?.toISOString() ?? null,
+                approved_signature_id: approver.signatureId,
                 exchange_rate_history_id: snapshot?.id ?? null,
                 exchange_rate_fetched_at: snapshot?.fetched_at.toISOString() ?? null,
             }, created_by: actorEmail,

@@ -257,6 +257,8 @@ export const saveWorkOrder = async (
                 quantity: body.work_order_quantity, status: nextStatus, version: { increment: 1 },
                 approved_by: nextStatus === "DRAFT" ? null : current.approved_by,
                 approved_at: nextStatus === "DRAFT" ? null : current.approved_at,
+                // BR13: a demoted Work Order also loses the approval name and signature snapshot.
+                ...(nextStatus === "DRAFT" ? { approved_by_name: null, approved_signature_id: null } : {}),
                 // A demoted Work Order loses its locked snapshot; the next approval locks afresh.
                 ...(nextStatus === "DRAFT" ? { exchange_rate_history_id: null } : {}),
                 updated_by: actorEmail,

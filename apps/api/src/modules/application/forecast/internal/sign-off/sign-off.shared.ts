@@ -39,6 +39,21 @@ export const resolveAccountName = async (db: Prisma.TransactionClient, accountId
     return (fullName(user) || email).slice(0, NAME_MAX);
 };
 
+/**
+ * The approval snapshot of an actor (BR11, plan N6): the name and the id of the active signature row, read by the
+ * token email in one query. No active signature gives a null id (the approval proceeds). The WO stores both columns.
+ */
+export const findApproverSnapshot = async (
+    db: Prisma.TransactionClient,
+    email: string,
+): Promise<{ name: string; signatureId: string | null }> => {
+    const account = await db.account.findUnique({
+        where: { email },
+        select: { user: { select: { first_name: true, last_name: true, signatures: { where: { deactivated_at: null }, select: { id: true }, take: 1 } } } },
+    });
+    return { name: (fullName(account?.user) || email).slice(0, NAME_MAX), signatureId: account?.user?.signatures[0]?.id ?? null };
+};
+
 const unitWhere = (unit: SignOffUnit): Prisma.RecommendationSignOffWhereInput => ({
     scope: unit.scope,
     month: unit.month,
