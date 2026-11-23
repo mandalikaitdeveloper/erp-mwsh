@@ -33,7 +33,7 @@ export function useActionRmPlanningReport() {
         const unit = unitRef.current;
         const [data, signOff] = await Promise.all([
             rmService.report(body),
-            unit ? queryClient.fetchQuery({ ...signOffQueries.rm(unit), staleTime: 0 }) : Promise.resolve(undefined),
+            unit ? queryClient.query({ ...signOffQueries.rm(unit), staleTime: 0 }) : Promise.resolve(undefined),
         ]);
         signOffRef.current = signOff;
         return data;

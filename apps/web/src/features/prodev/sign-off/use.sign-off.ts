@@ -35,8 +35,8 @@ export function useActionProdevRecommendationPrint(id: string) {
         try {
             await printHtmlInHost(async () => {
                 const [recommendation, signOff] = await Promise.all([
-                    qc.fetchQuery({ ...projectionQueries.recommendation(id, params), staleTime: 0 }),
-                    qc.fetchQuery({ ...prodevSignOffQueries.view(id, period), staleTime: 0 }),
+                    qc.query({ ...projectionQueries.recommendation(id, params), staleTime: 0 }),
+                    qc.query({ ...prodevSignOffQueries.view(id, period), staleTime: 0 }),
                 ]);
                 return renderProdevRecommendationPrintHtml(recommendation.items, period, signOff);
             });

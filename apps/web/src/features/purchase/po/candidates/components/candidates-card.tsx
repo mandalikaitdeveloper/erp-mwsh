@@ -53,7 +53,7 @@ export function PurchaseOrderCandidatesCard({
     const handlePrint = (printRows: typeof rows) => {
         setPrintError(null);
         // The approvers of the whole list load right before the print opens, so the presigned image URLs are fresh (N8).
-        const loadApprovers = () => queryClient.fetchQuery({ ...candidatesApproversQueries.list(category, printPeriod), staleTime: 0 }).then((result) => result.approvers);
+        const loadApprovers = () => queryClient.query({ ...candidatesApproversQueries.list(category, printPeriod), staleTime: 0 }).then((result) => result.approvers);
         printCandidates({ category, period: printPeriod, rows: printRows, rateSnapshot: rateQuery.data, preparedBy }, loadApprovers)
             .catch((error: unknown) => setPrintError(printFailureMessage(error)));
     };

@@ -138,8 +138,8 @@ export function useActionDiscontinueMaterialPrint() {
             const period = { month: query.month, year: query.year };
             await printHtmlInHost(async () => {
                 const [materials, signOff] = await Promise.all([
-                    qc.fetchQuery({ ...discontinueQueries.materialList(query), staleTime: 0 }),
-                    qc.fetchQuery({ ...signOffQueries.discontinue(period), staleTime: 0 }),
+                    qc.query({ ...discontinueQueries.materialList(query), staleTime: 0 }),
+                    qc.query({ ...signOffQueries.discontinue(period), staleTime: 0 }),
                 ]);
                 return renderDiscontinuePrintHtml(materials.items, period, signOff);
             });
