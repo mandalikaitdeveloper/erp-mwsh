@@ -27,7 +27,7 @@ export const signHandler = async (c: ProdevContext) => {
     const body = getValidated<RequestProdevSignOffDTO>(c, "json");
     const actor = actorOf(c);
     const data = await signOffService.sign(id, body, actor);
-    await logActivity(c, "CREATE", `Tanda tangan rekomendasi Prodev ${unitLabel(id, body)} oleh ${actor.email}`);
+    await logActivity(c, "CREATE", `Tanda tangan rekomendasi Prodev ${unitLabel(id, body)}`);
     return sendSuccess(c, data, 201);
 };
 
@@ -36,6 +36,6 @@ export const revokeHandler = async (c: ProdevContext) => {
     const body = getValidated<RequestProdevRevokeDTO>(c, "json");
     const actor = actorOf(c);
     const data = await signOffService.revoke(id, body, actor);
-    await logActivity(c, "DELETE", `Tanda tangan rekomendasi Prodev ${unitLabel(id, body)} dibatalkan oleh ${actor.email}`);
+    await logActivity(c, "DELETE", `Tanda tangan rekomendasi Prodev ${unitLabel(id, body)} dibatalkan`);
     return sendSuccess(c, data, 200);
 };

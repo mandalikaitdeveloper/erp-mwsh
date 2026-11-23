@@ -191,7 +191,8 @@ describe("POST /prodev/projections/:id/sign-off", () => {
     expect(logs.map((log) => log.activity)).toEqual(["CREATE", "DELETE"]);
     for (const log of logs) {
       expect(log.description).toContain(projection.id);
-      expect(log.description).toContain(manager.email);
+      // S26: the actor is in the email field of the row (the query above), not in the message text.
+      expect(log.description).not.toContain(manager.email);
     }
   });
 });

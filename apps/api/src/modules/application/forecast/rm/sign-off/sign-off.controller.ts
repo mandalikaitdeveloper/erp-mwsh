@@ -22,7 +22,7 @@ export const signHandler = async (c: Context) => {
     const body = getValidated<RequestRmSignOffDTO>(c, "json");
     const actor = actorOf(c);
     const data = await signOffService.sign(body, actor);
-    await logActivity(c, "CREATE", `Tanda tangan rekomendasi RM ${unitLabel(body)} oleh ${actor.email}`);
+    await logActivity(c, "CREATE", `Tanda tangan rekomendasi RM ${unitLabel(body)}`);
     return sendSuccess(c, data, 201);
 };
 
@@ -30,6 +30,6 @@ export const revokeHandler = async (c: Context) => {
     const body = getValidated<RequestRmRevokeDTO>(c, "json");
     const actor = actorOf(c);
     const data = await signOffService.revoke(body, actor);
-    await logActivity(c, "DELETE", `Tanda tangan rekomendasi RM ${unitLabel(body)} dibatalkan oleh ${actor.email}`);
+    await logActivity(c, "DELETE", `Tanda tangan rekomendasi RM ${unitLabel(body)} dibatalkan`);
     return sendSuccess(c, data, 200);
 };

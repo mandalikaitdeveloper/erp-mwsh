@@ -158,7 +158,8 @@ describe("POST /forecast/discontinue/sign-off", () => {
     expect(logs.map((log) => log.activity)).toEqual(["CREATE", "DELETE"]);
     for (const log of logs) {
       expect(log.description).toContain("Discontinue 07/2037");
-      expect(log.description).toContain(planner.email);
+      // S26: the actor is in the email field of the row (the query above), not in the message text.
+      expect(log.description).not.toContain(planner.email);
     }
   });
 });

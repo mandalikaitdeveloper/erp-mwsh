@@ -21,7 +21,7 @@ export const signHandler = async (c: Context) => {
     const body = getValidated<RequestDiscontinueSignOffDTO>(c, "json");
     const actor = actorOf(c);
     const data = await signOffService.sign(body, actor);
-    await logActivity(c, "CREATE", `Tanda tangan rekomendasi Discontinue ${unitLabel(body)} oleh ${actor.email}`);
+    await logActivity(c, "CREATE", `Tanda tangan rekomendasi Discontinue ${unitLabel(body)}`);
     return sendSuccess(c, data, 201);
 };
 
@@ -29,6 +29,6 @@ export const revokeHandler = async (c: Context) => {
     const body = getValidated<RequestDiscontinueRevokeDTO>(c, "json");
     const actor = actorOf(c);
     const data = await signOffService.revoke(body, actor);
-    await logActivity(c, "DELETE", `Tanda tangan rekomendasi Discontinue ${unitLabel(body)} dibatalkan oleh ${actor.email}`);
+    await logActivity(c, "DELETE", `Tanda tangan rekomendasi Discontinue ${unitLabel(body)} dibatalkan`);
     return sendSuccess(c, data, 200);
 };
