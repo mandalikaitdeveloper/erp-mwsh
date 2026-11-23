@@ -180,3 +180,6 @@ Notes (only decisions a skill template cannot show):
 | fe fix CR r1 | T11–T16 | codex:gpt-6-luna high (orca, ctx_52c3f3d1ae22) | f5e34a450 → 99a862495 | web gate 3,637 logic pass; QC UI 103 pass; verify-greps; parity | 0 | RED per group then GREEN (forms 24, toggle 2, dialogs 22, attachment 41 + 6) |
 | probe reviewer | – | codex-0.169.0:gpt-6-luna high | 32c4836e6 (scratch worktree) | `codex exec -s read-only` | 0 | pass: write refused, `git log --output` refused, no file left |
 | CODE fe r2 | T11–T16 | claude-2.1.323:opus high | 99a862495 | delta only | 0 | APPROVED, 2 low (test cast comment, indentation) accepted ([r2](../reviews/2026-11-23-qc-count-decision-ux-code-fe-r2.md)) |
+| fe lows dispatch | – | codex:gpt-6-luna high (orca, ctx_2ba250d07afd) | 99a862495 | worker-start follow-up | 1 | failed at agent_readiness: Codex update prompt (0.169.0 → 0.170.0); user answered 'Update now' → Codex 0.171.0 |
+| probe worker | – | codex-0.171.0:gpt-6-luna high (orca) | new-child | worker probe spec | 0 | pass: commits `6969ccd17`, `a3446c2f1`; every command exit 0; `worker_done`; no file left; worktree and branch removed |
+| fe lows retry | – | codex-0.171.0:gpt-6-luna high (orca, ctx_eff5b3fd3b40) | 99a862495 | `worker-start --task task_919f06ccc4d3 --retry-of ctx_2ba250d07afd` | 0 | running |
