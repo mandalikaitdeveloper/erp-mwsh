@@ -1,7 +1,7 @@
 # Forecast — Discontinue FG in Recipes — API
 
 Base path: `/api/app/forecast/recipe`. Contract: `packages/shared/src/forecast/recipe/recipe.schema.ts`.
-Full tier (L143); this folder covers only this change: no new endpoint, no new permission key. Every change is additive (H06). Status: planned.
+Full tier (L143); this folder covers only this change: no new endpoint, no new permission key. Every change is additive (H06). Status: implemented.
 
 ## Changed endpoints
 

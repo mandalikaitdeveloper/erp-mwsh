@@ -7820,6 +7820,12 @@
                     {
                       "key": "horizon",
                       "value": "4"
+                    },
+                    {
+                      "key": "fg_status",
+                      "value": "DISCONTINUE",
+                      "description": "Optional FG status filter: PENDING, ACTIVE, FAVOURITE, or DISCONTINUE. NEW_LAUNCHING gives 422 VALIDATION_ERROR.",
+                      "disabled": true
                     }
                   ]
                 },
@@ -7881,6 +7887,12 @@
                     {
                       "key": "horizon",
                       "value": "4"
+                    },
+                    {
+                      "key": "fg_status",
+                      "value": "DISCONTINUE",
+                      "description": "Optional FG status filter: PENDING, ACTIVE, FAVOURITE, or DISCONTINUE. NEW_LAUNCHING gives 422 VALIDATION_ERROR.",
+                      "disabled": true
                     }
                   ]
                 },
@@ -8284,6 +8296,12 @@
                     {
                       "key": "sortOrder",
                       "value": "desc"
+                    },
+                    {
+                      "key": "fg_status",
+                      "value": "DISCONTINUE",
+                      "description": "Optional FG status filter: PENDING, ACTIVE, FAVOURITE, or DISCONTINUE. NEW_LAUNCHING gives 422 VALIDATION_ERROR.",
+                      "disabled": true
                     }
                   ]
                 }
@@ -8368,6 +8386,12 @@
                     {
                       "key": "sortOrder",
                       "value": "desc"
+                    },
+                    {
+                      "key": "fg_status",
+                      "value": "DISCONTINUE",
+                      "description": "Optional FG status filter: PENDING, ACTIVE, FAVOURITE, or DISCONTINUE. NEW_LAUNCHING gives 422 VALIDATION_ERROR.",
+                      "disabled": true
                     }
                   ]
                 }

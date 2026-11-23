@@ -1,6 +1,6 @@
 # Forecast — Discontinue FG in Recipes
 
-Status: planned ([plan](../../../plans/2026-11-23-recipe-discontinue.md))
+Status: implemented ([plan](../../../plans/2026-11-23-recipe-discontinue.md))
 Owner modules: backend `apps/api/src/modules/application/forecast/recipe/`, contract `packages/shared/src/forecast/recipe/`, frontend `apps/web/src/features/forecast/recipe/`
 Base path: `/api/app/forecast/recipe`
 Files: [ui](ui.md) · [api](api.md)
@@ -45,8 +45,8 @@ cannot give it a recipe. This change shows `DISCONTINUE` FG on the Recipes scree
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| PPIC | See `DISCONTINUE` FG in the recipe list, reports, and detail | `forecast:recipe:read` (unchanged) | all FG | planned |
-| PPIC | Create, edit, delete the recipe of a `DISCONTINUE` FG | `forecast:recipe:write` (unchanged) | all FG | planned |
+| PPIC | See `DISCONTINUE` FG in the recipe list, reports, and detail | `forecast:recipe:read` (unchanged) | all FG | implemented |
+| PPIC | Create, edit, delete the recipe of a `DISCONTINUE` FG | `forecast:recipe:write` (unchanged) | all FG | implemented |
 
 No new permission key.
 
@@ -67,13 +67,13 @@ Out of scope:
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | The recipe list, count, CSV export, and table report include live FG of every status except `NEW_LAUNCHING`. | user 2026-11-23; Q1 | service (`recipeWhereSql`) | planned |
-| BR2 | The recipe detail of a live `DISCONTINUE` FG returns the recipe; a `NEW_LAUNCHING` or deleted FG returns 404. | user 2026-11-23; Q1 | service | planned |
-| BR3 | A `forecast:recipe:write` holder creates, edits, and deletes the recipe of a `DISCONTINUE` FG with the rules of any other FG. | user 2026-11-23; `recipe.service.ts:167,224` | service (no change) | planned |
-| BR4 | The BOM projection of a `DISCONTINUE` FG row shows "not available"; `BOM_ELIGIBLE_FG_STATUSES` stays `ACTIVE`, `FAVOURITE`. | Q3 | service (no change) | planned |
-| BR5 | Each recipe row carries `fg_status`. The web shows the badge "Discontinue" next to the FG name only for `DISCONTINUE`. | Q2, Q5 | contract, web | planned |
-| BR6 | An optional `fg_status` filter takes one of `PENDING`, `ACTIVE`, `FAVOURITE`, `DISCONTINUE`; empty means all. Another value is a validation error (422 `VALIDATION_ERROR`, the default of `validate(...)`). List, export, and report apply it. | Q4, Q6 | contract, service, web | planned |
-| BR7 | A `DISCONTINUE` FG whose saved recipe has a counted RM shows on Forecast Discontinue (Discontinue BR1, unchanged). | `discontinue.read.shared.ts:29` | discontinue service (no change) | planned |
+| BR1 | The recipe list, count, CSV export, and table report include live FG of every status except `NEW_LAUNCHING`. | user 2026-11-23; Q1 | service (`recipeWhereSql`) | implemented |
+| BR2 | The recipe detail of a live `DISCONTINUE` FG returns the recipe; a `NEW_LAUNCHING` or deleted FG returns 404. | user 2026-11-23; Q1 | service | implemented |
+| BR3 | A `forecast:recipe:write` holder creates, edits, and deletes the recipe of a `DISCONTINUE` FG with the rules of any other FG. | user 2026-11-23; `recipe.service.ts:167,224` | service (no change) | implemented |
+| BR4 | The BOM projection of a `DISCONTINUE` FG row shows "not available"; `BOM_ELIGIBLE_FG_STATUSES` stays `ACTIVE`, `FAVOURITE`. | Q3 | service (no change) | implemented |
+| BR5 | Each recipe row carries `fg_status`. The web shows the badge "Discontinue" next to the FG name only for `DISCONTINUE`. | Q2, Q5 | contract, web | implemented |
+| BR6 | An optional `fg_status` filter takes one of `PENDING`, `ACTIVE`, `FAVOURITE`, `DISCONTINUE`; empty means all. Another value is a validation error (422 `VALIDATION_ERROR`, the default of `validate(...)`). List, export, and report apply it. | Q4, Q6 | contract, service, web | implemented |
+| BR7 | A `DISCONTINUE` FG whose saved recipe has a counted RM shows on Forecast Discontinue (Discontinue BR1, unchanged). | `discontinue.read.shared.ts:29` | discontinue service (no change) | implemented |
 
 ## Acceptance criteria
 
@@ -101,9 +101,9 @@ The change touches a scoped read and an export.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Hidden status through the filter | A client sends `fg_status=NEW_LAUNCHING` to list or export Prodev FG | 422 `VALIDATION_ERROR`; no `NEW_LAUNCHING` row | BR6, H02, H03 | route test | planned |
-| AB2 | Read without permission | A token without `forecast:recipe:read` requests the list or a `DISCONTINUE` detail | 403 (unchanged guard) | S01 | existing route tests | planned |
-| AB3 | Export size | An export of every status grows the CSV | the existing 50,000-row cap applies (`recipe.service.ts:273`) | S18 | existing export test | planned |
+| AB1 | Hidden status through the filter | A client sends `fg_status=NEW_LAUNCHING` to list or export Prodev FG | 422 `VALIDATION_ERROR`; no `NEW_LAUNCHING` row | BR6, H02, H03 | route test | implemented |
+| AB2 | Read without permission | A token without `forecast:recipe:read` requests the list or a `DISCONTINUE` detail | 403 (unchanged guard) | S01 | existing route tests | implemented |
+| AB3 | Export size | An export of every status grows the CSV | the existing 50,000-row cap applies (`recipe.service.ts:273`) | S18 | existing export test | implemented |
 
 ## SOP decisions
 

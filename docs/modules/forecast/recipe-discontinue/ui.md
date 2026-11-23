@@ -4,7 +4,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/forecast/re
 `apps/web/src/app/(application)/forecast/recipe/index.tsx`. QA report: `docs/qa/2026-11-23-recipe-discontinue.md`.
 
 Full tier (L143). The Recipes screen exists; this file names only the changed elements. Status of
-every item: planned.
+every item: implemented.
 
 ## Screen flow
 
@@ -27,7 +27,7 @@ Entry point: PPIC opens `/forecast/recipe` from the Forecast menu (unchanged).
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/forecast/recipe` | Recipes list, tabs "recipes" and "missing" | `forecast:recipe:read` | create, edit, delete recipe (`forecast:recipe:write`); export, print (`forecast:recipe:read`) | planned (delta) |
+| `/forecast/recipe` | Recipes list, tabs "recipes" and "missing" | `forecast:recipe:read` | create, edit, delete recipe (`forecast:recipe:write`); export, print (`forecast:recipe:read`) | implemented (delta) |
 
 ## Elements
 
