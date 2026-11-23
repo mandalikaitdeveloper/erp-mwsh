@@ -310,3 +310,4 @@ Reviewers for change 3: DESIGN+PLAN delta — Codex `gpt-6-luna` high; be code (
 | CODE web r4 | T24–T41 | codex gpt-6-luna high read-only | 2ffdeb730 | delta review | 0 | APPROVED, no findings; [record](../reviews/2026-11-23-qc-count-decision-ux-change23-code-branch-r4.md); worker ctx_676b275e7067 released |
 | fe merge | – | orchestrator | 9ed43035b | `git merge --no-ff --no-edit` | 0 | no conflict |
 | QA run 4 + BB43 | T30, T41 | QA worker codex (ctx_ac958bcf2fac) for BB36–BB42, orchestrator for BB43 | 55df51af2, 9ed43035b | browser | 0 | report updated: run 4 BB36–BB43, WB12–WB19; Q5, Q6 fixed; Q7 found and fixed |
+| QA final c2+c3 r1 | T31, T41 | codex gpt-6-luna high read-only | 7fc187432 | QA final review | 0 | APPROVED, 1 low (BB43 evidence under /tmp) fixed; [record](../reviews/2026-11-23-qc-count-decision-ux-qa-final-c23-r1.md) |
