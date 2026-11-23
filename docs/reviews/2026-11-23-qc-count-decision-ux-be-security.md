@@ -1,13 +1,13 @@
 # Security review: qc count decision UX, track be
 
-Date: 2026-11-23 · Branch: `feature/qc-count-decision-ux-be` · Range: `git diff 5fe11f502..HEAD` (HEAD `3e7433f3f`)
+Date: 2026-11-23 · Branch: `feature/qc-count-decision-ux-be` · Range: `git diff 5fe11f502..HEAD` (last code commit `ba993b517`)
 Plan: `docs/plans/2026-11-23-qc-count-decision-ux.md` (task T9) · Module docs: `docs/modules/qc/count-decision-ux/`
 
 Scope: apps/api (modules/application/qc/incoming/incoming.service.ts, qc/internal/qc.shared.ts, qc/attachment/{route,controller,service}.ts, migration 20261123100000_qc_counts_reason_check_relax, test/qc, test/migration/qc-counts-reason-check.migration.test.ts)
 Skill: backend-security-review
 Findings: 0 high, 0 medium, 3 low (F1 T11/AB1 no route-level test of the 409, F2 S22/D13 constraint swap locks `qc_counts` while it validates, F3 S26 `encodeURIComponent` leaves `'()*` in the file name) and 1 info (F4 strict query refuses unknown fields)
 Remediation: F1 applied: route test `AB1` in `incoming.routes.test.ts` (commit `821ec0c44`; RED proven by breaking the recount guard, 1 fail, then restored, 11 pass). F3 applied test-first: file name test RED 1 fail, then `encodeURIComponent` plus percent-encoding of `' ( ) *` in `attachment.service.ts` (commit `4afcb554e`; attachment suite 40 pass). F2 accepted as a rollout note only (the orchestrator writes it in the plan; no code change). F4 info: no change.
-Re-review: after the fixes, all pass: `bun run --cwd apps/api test src/test/qc/` 227 pass 0 fail (exit 0); `bun run --cwd apps/api test:migration` 342 pass 0 fail (exit 0); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0 (arch 33 pass, tsc clean); `bun run check:parity` exit 0 (0 error, 0 warn). Not run: `check:security` (the orchestrator runs it), `bun audit` (no dependency changed).
+Re-review: after the fixes and the CODE review r1 fixes (`ba993b517`), all pass: `bun run --cwd apps/api test src/test/qc/` 231 pass 0 fail (exit 0); `bun run --cwd apps/api test:migration` 342 pass 0 fail (exit 0); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` exit 0 (arch 33 pass, tsc clean); `bun run check:parity` exit 0 (0 error, 0 warn). Not run: `check:security` (the orchestrator runs it), `bun audit` (no dependency changed).
 Status: PASS
 
 Routes reviewed: 3 attachment registrations (`attachment.route.ts`: POST upload, GET download changed, DELETE) and
@@ -51,14 +51,14 @@ None.
 
 ## Coverage (owasp.md)
 
-- Idempotency: found: none. The count keeps `idempotency_key` with scope, hash, and replay before the transaction; replay tests unchanged and green. The download is a read.
+- Idempotency: not found: checked that the count keeps `idempotency_key` with scope, hash, and replay before the transaction; replay tests unchanged and green. The download is a read.
 - Race conditions: not found: checked the recount guard. It reads `counted_at` after `SELECT … FOR UPDATE` on the lot rows, after the PO and Incoming locks and the version checks, so two counts cannot both pass. The existing held-lock race test still ends with one success and one 409.
 - N+1: not found: checked the new guard (a loop over the request rows reading values already loaded by `lockLots`, no query) and the reason check (no query).
 - A01 Access control / API1 / API5 / API7: not found: route order is `requireAnyPerm` → `validate("param")` → `requireOwnerPerm` → `validate("query")`; the service checks the owner key and the PO category read key. 401 and 403 tests for all three owner types.
 - A02 Misconfiguration / API8: not found: no config, CORS, or header middleware changed.
 - A03 Supply chain: n/a: no dependency changed.
 - A04 Cryptography: n/a: no token, hash, or key code changed. The presigned URL TTL is unchanged.
-- A05 Injection: not found: no raw SQL added; the migration is two static statements; the header uses an enum value and an encoded name (F3 is a low hardening note).
+- A05 Injection: not found: no raw SQL added; the migration is two static statements; the header uses an enum value and an encoded name (F3 remediated in `4afcb554e`: `' ( ) *` are percent-encoded).
 - A06 Insecure design / API6: not found: the recount refusal removes a way to rewrite a count without the Koreksi audit trail (BR7).
 - A07 Authentication / API2: n/a: no authentication code changed.
 - A08 Data integrity: not found: the constraint `qc_counts_reason_check` still refuses `matches_sj = true` with `actual_qty <> expected_qty` and `matches_sj = false` with a difference and no reason; the migration test proves all three cases (D13). Every old row stays valid.
