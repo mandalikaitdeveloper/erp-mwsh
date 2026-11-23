@@ -23,6 +23,8 @@ export const cleanupRejectFollowup = cleanupCoverage;
 
 /** The user who makes the QC decision. He holds the order key too, so only BR16 can refuse him. Real account id: routes need it. */
 export const DECIDER: RequestUser = { id: TEST_SUPERADMIN_ID, role: "staff", perms: [P.localRead, P.localOrder], email: "decider@test.local", is_system: false };
+/** DECIDER with the QC correct key: a DECISION correction needs qc:incoming:correct in the service (BR15). Same account and email, so BR16 checks stay the same. */
+export const DECISION_CORRECTOR: RequestUser = { ...DECIDER, perms: [...DECIDER.perms, PERMISSIONS.qc.incomingCorrect] };
 /** A Purchasing user with the order key who did not decide. Real account id: routes need it. */
 export const BUYER: RequestUser = { id: TEST_STAFF_ID, role: "staff", perms: [P.localRead, P.localOrder], email: "buyer@test.local", is_system: false };
 /** Service-level actors with fake ids (no route token). */
@@ -62,7 +64,7 @@ export const decisionSlugOf = async (incomingSlug: string): Promise<string> => {
     return (await prisma.qCDecision.findFirstOrThrow({ where: { incoming_id: incoming.id, corrections: { none: {} } }, orderBy: { created_at: "desc" }, select: { slug: true } })).slug;
 };
 
-export const correctDecision = async (incomingSlug: string, actor: RequestUser = DECIDER, reason = "Salah putusan") => {
+export const correctDecision = async (incomingSlug: string, actor: RequestUser = DECISION_CORRECTOR, reason = "Salah putusan") => {
     const current = await incomingOf(incomingSlug);
     return incomingService.correct(incomingSlug, {
         expected_version: current.version,

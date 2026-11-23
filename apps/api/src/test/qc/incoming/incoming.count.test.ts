@@ -138,7 +138,11 @@ describe("QC count (QC-05, QC-06, QC-07)", () => {
         const received = await receivedLot(ctx, 90, 90);
         // Remaining 10: count 101 → delta 11 needs a reason; count 102 → delta 12 is rejected.
         await expect(incomingService.recordCounts(received.slug, countInput(received, { matches_sj: false, actual_qty: 101, reason: "Lebih" }), SYSTEM_ACTOR))
-            .rejects.toMatchObject({ code: "QC_QUANTITY_MISMATCH" });
+            .rejects.toMatchObject({
+                statusCode: 422,
+                code: "VALIDATION_ERROR",
+                details: [{ path: ["count_items", 0, "over_receipt_reason"], message: "Alasan kelebihan terhadap sisa PO wajib diisi" }],
+            });
         await expect(incomingService.recordCounts(received.slug, countInput(received, { matches_sj: false, actual_qty: 102, reason: "Lebih", over_receipt_reason: "Bonus" }), SYSTEM_ACTOR))
             .rejects.toMatchObject({ code: "QC_QUANTITY_MISMATCH" });
         const { incoming } = await incomingService.recordCounts(received.slug, countInput(received, { matches_sj: false, actual_qty: 95, reason: "Lebih 5" }), SYSTEM_ACTOR);
