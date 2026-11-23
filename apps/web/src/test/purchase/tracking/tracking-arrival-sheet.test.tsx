@@ -23,7 +23,7 @@ vi.mock("@/features/qc/incoming/use.incoming", () => ({
 vi.mock("@/components/ui/form/date-picker", () => import("./date-picker.stub"));
 vi.mock("@/components/ui/form/select", () => import("./select.stub"));
 
-import { TrackingArrivalDialog } from "@/features/purchase/tracking/components/tracking-arrival-dialog";
+import { TrackingArrivalSheet } from "@/features/purchase/tracking/components/tracking-arrival-sheet";
 
 const row = ResponsePurchaseTrackingShipmentSchema.parse(
     shipment({
@@ -34,7 +34,7 @@ const row = ResponsePurchaseTrackingShipmentSchema.parse(
 );
 const onOpenChange = vi.fn();
 const view = (store = signInWith(WRITER_PERMISSIONS)) =>
-    render(<TrackingArrivalDialog open onOpenChange={onOpenChange} poSlug="po-a" shipment={row} />, { store });
+    render(<TrackingArrivalSheet open onOpenChange={onOpenChange} poSlug="po-a" shipment={row} />, { store });
 const submit = () => fireEvent.click(screen.getByRole("button", { name: "Tandai Tiba" }));
 
 const MB = 1024 * 1024;
@@ -60,7 +60,7 @@ beforeEach(() => {
     pending = false;
 });
 
-describe("TrackingArrivalDialog", () => {
+describe("TrackingArrivalSheet", () => {
     test("CF1-F1: a failed warehouse options read shows a field error under Gudang QC and Coba lagi reads it again", () => {
         optionsError = true;
         view();
@@ -140,14 +140,15 @@ describe("TrackingArrivalDialog", () => {
         expect(ids[0]).not.toBe(ids[1]);
     });
 
-    test("puts the two file areas after Tanggal SJ and before Catatan, with the item summary read-only (AC7)", () => {
+    test("shows read-only shipment items before the arrival fields and keeps both file areas before Catatan (AC7)", () => {
         view();
         const before = (first: Element, second: Element) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+        const items = screen.getByRole("region", { name: "Item Pengiriman" });
+        expect(before(screen.getByRole("heading", { name: "Item Pengiriman" }), screen.getByLabelText("Tanggal Tiba"))).toBe(true);
         expect(before(screen.getByLabelText(/Tanggal SJ/), sjArea())).toBe(true);
         expect(before(sjArea(), packingArea())).toBe(true);
         expect(before(packingArea(), screen.getByLabelText("Catatan"))).toBe(true);
-        const summary = screen.getByRole("list", { name: "Item pengiriman" });
-        expect(summary.querySelectorAll("input, textarea, select")).toHaveLength(0);
+        expect(items.querySelectorAll("input, textarea, select")).toHaveLength(0);
     });
 
     test("AC2: without a Surat Jalan file it names the Surat Jalan area and sends no request", async () => {

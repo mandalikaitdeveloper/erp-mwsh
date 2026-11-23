@@ -17,13 +17,12 @@ vi.mock("@tanstack/react-router", () => ({
         <a href="#" data-to={to} data-params={JSON.stringify(params)} aria-label={rest["aria-label"] as string | undefined}>{children}</a>
     ),
 }));
-vi.mock("@/features/purchase/tracking/components/tracking-arrival-dialog", () => ({
-    TrackingArrivalDialog: ({ shipment: entry }: { shipment: { slug: string } }) => <div role="dialog" aria-label="Tandai Tiba">{entry.slug}</div>,
+vi.mock("@/features/purchase/tracking/components/tracking-arrival-sheet", () => ({
+    TrackingArrivalSheet: ({ shipment: entry }: { shipment: { slug: string } }) => <div role="dialog" aria-label="Tandai Tiba">{entry.slug}</div>,
 }));
 
 import { TrackingShipmentsSection } from "@/features/purchase/tracking/components/tracking-shipments-section";
 
-const LIST_SEARCH = { tab: "active", page: 1, take: 25 } as const;
 const OPEN = shipment({ slug: "ship-open", reference: "SJ-OASE-0001" });
 const ARRIVED = shipment({
     slug: "ship-done",
@@ -32,15 +31,30 @@ const ARRIVED = shipment({
     qc_incoming: { slug: "qci-3", code: "QCI-0003", status: "AWAITING_RECEIPT" },
 });
 const ARRIVAL_PERMISSIONS = [...WRITER_PERMISSIONS, PERMISSIONS.qc.incomingCreate, PERMISSIONS.purchase.importReceive, PERMISSIONS.qc.incomingRead];
+const READER_PERMISSIONS = [PERMISSIONS.purchase.trackingRead, PERMISSIONS.purchase.importRead];
+const onOpenShipment = vi.fn();
 
 const view = (permissions: string[], category: "IMPORT" | "LOCAL" = "IMPORT", canWrite = true) =>
-    render(<TrackingShipmentsSection poSlug="po-a" listSearch={LIST_SEARCH} canWrite={canWrite} category={category} dataAvailable />, { store: signInWith(permissions) });
+    render(<TrackingShipmentsSection poSlug="po-a" canWrite={canWrite} category={category} dataAvailable onOpenShipment={onOpenShipment} />, { store: signInWith(permissions) });
 
 beforeEach(() => {
+    onOpenShipment.mockReset();
     shipmentsData = { items: [OPEN, ARRIVED].map((item) => ResponsePurchaseTrackingShipmentSchema.parse(item)), total: 2, page: 1, take: 10 };
 });
 
 describe("TrackingShipmentsSection arrival (AC1, AC2, AC14)", () => {
+    test("shows Ubah for an arrived shipment when the user can write", () => {
+        view(ARRIVAL_PERMISSIONS);
+
+        expect(screen.getByRole("button", { name: "Ubah pengiriman SJ-OASE-0002" })).toBeTruthy();
+    });
+
+    test("shows Lihat for an arrived shipment when the user can only read", () => {
+        view(READER_PERMISSIONS, "IMPORT", false);
+
+        expect(screen.getByRole("button", { name: "Lihat pengiriman SJ-OASE-0002" })).toBeTruthy();
+    });
+
     test("offers Tandai Tiba only on a shipment that has not arrived, and opens its dialog", () => {
         view(ARRIVAL_PERMISSIONS);
         expect(screen.getAllByRole("button", { name: /Tandai tiba pengiriman/ })).toHaveLength(1);
@@ -48,15 +62,37 @@ describe("TrackingShipmentsSection arrival (AC1, AC2, AC14)", () => {
         expect(within(screen.getByRole("dialog", { name: "Tandai Tiba" })).getByText("ship-open")).toBeTruthy();
     });
 
-    test("hides the shipment edit after arrival and links the QC incoming", () => {
+    test("opens edit or view in the sheet and links the QC incoming", () => {
         view(ARRIVAL_PERMISSIONS);
-        expect(screen.getByRole("link", { name: "Ubah pengiriman SJ-OASE-0001" })).toBeTruthy();
-        expect(screen.queryByRole("link", { name: "Ubah pengiriman SJ-OASE-0002" })).toBeNull();
-        expect(screen.getByRole("link", { name: "Lihat pengiriman SJ-OASE-0002" })).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Ubah pengiriman SJ-OASE-0001" }));
+        expect(onOpenShipment).toHaveBeenCalledWith("ship-open");
+        expect(screen.getByRole("button", { name: "Ubah pengiriman SJ-OASE-0002" })).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Ubah pengiriman SJ-OASE-0002" }));
+        expect(onOpenShipment).toHaveBeenLastCalledWith("ship-done");
         const incoming = screen.getByRole("link", { name: "Buka dokumen QC QCI-0003" });
         expect(incoming.getAttribute("data-to")).toBe("/qc/incoming/$slug");
         expect(incoming.getAttribute("data-params")).toBe(JSON.stringify({ slug: "qci-3" }));
         expect(screen.getByText("Tiba · QCI-0003")).toBeTruthy();
+    });
+
+    test("uses semantic tones for shipment status, overdue arrival and a missing ETA", () => {
+        shipmentsData = {
+            items: [
+                shipment({ slug: "shipped", is_shipped: true }),
+                shipment({ slug: "arrived", arrived_on: "2026-11-21T00:00:00.000Z" }),
+                shipment({ slug: "overdue", is_shipped: true, overdue_days: 4, missing_eta: true }),
+                shipment({ slug: "not-shipped", is_shipped: false }),
+            ].map((item) => ResponsePurchaseTrackingShipmentSchema.parse(item)),
+            total: 4,
+            page: 1,
+            take: 10,
+        };
+        view(ARRIVAL_PERMISSIONS);
+        expect(screen.getAllByText("Dikirim").some((entry) => entry.className.includes("bg-info/10"))).toBe(true);
+        expect(screen.getAllByText("Tiba")[0]?.className).toContain("bg-success/10");
+        expect(screen.getByText("Terlambat 4 hari").className).toContain("bg-warning/10");
+        expect(screen.getByText("ETA belum diisi").className).toContain("bg-muted");
+        expect(screen.getByText("Belum dikirim").className).toContain("bg-muted");
     });
 
     test.each([

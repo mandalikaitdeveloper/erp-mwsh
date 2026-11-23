@@ -3,19 +3,15 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Pencil } from "lucide-react";
 import type { ResponsePurchaseTrackingDetailDTO, ResponsePurchaseTrackingItemDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Can } from "@/components/auth/can";
-import { formatQuantity } from "@/lib/utils";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { TRACKING_WRITE } from "../tracking-access";
-import { UNAVAILABLE, formatTrackingDate } from "../tracking-format";
+import { formatOptionalTrackingQuantity, formatTrackingDate, formatTrackingQuantity, UNAVAILABLE } from "../tracking-format";
 import { TRACKING_STAGE_LABELS } from "../tracking.labels";
 import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingIconButton } from "./tracking-icon-button";
 
 // Quantity columns align to the right, header and cells.
 const NUMERIC = { headerClassName: "text-right", getCellClassName: () => "text-right tabular-nums" } as const;
-
-// Quantities keep their fractions (two decimals, as the contract). A value the API reports as null stays "unavailable".
-const withUnit = (value: number, unit: string | null): string => `${formatQuantity(value)}${unit ? ` ${unit}` : ""}`;
-const optional = (value: number | null, unit: string | null): string => (value === null ? UNAVAILABLE : withUnit(value, unit));
 
 type ProductionCellProps = { item: ResponsePurchaseTrackingItemDTO };
 
@@ -82,41 +78,34 @@ export function TrackingItemsTable({ detail, writable, onEditProduction }: Track
                 meta: NUMERIC,
                 cell: ({ row }) => (
                     <>
-                        {withUnit(row.original.net_ordered_qty, row.original.unit)}
-                        {row.original.cancelled_qty > 0 && <span className="block text-[11px] text-muted-foreground">Dibatalkan {withUnit(row.original.cancelled_qty, row.original.unit)}</span>}
+                        {formatTrackingQuantity(row.original.net_ordered_qty, row.original.unit)}
+                        {row.original.cancelled_qty > 0 && <span className="block text-[11px] text-muted-foreground">Dibatalkan {formatTrackingQuantity(row.original.cancelled_qty, row.original.unit)}</span>}
                     </>
                 ),
             },
-            { id: "shipped", header: "Dikirim", meta: NUMERIC, cell: ({ row }) => optional(row.original.shipped_qty, row.original.unit) },
-            { id: "in_qc", header: "Dalam QC", meta: NUMERIC, cell: ({ row }) => optional(row.original.in_qc_qty ?? null, row.original.unit) },
-            { id: "received", header: "Diterima", meta: NUMERIC, cell: ({ row }) => withUnit(row.original.received_qty, row.original.unit) },
+            { id: "shipped", header: "Dikirim", meta: NUMERIC, cell: ({ row }) => formatOptionalTrackingQuantity(row.original.shipped_qty, row.original.unit) },
+            { id: "in_qc", header: "Dalam QC", meta: NUMERIC, cell: ({ row }) => formatOptionalTrackingQuantity(row.original.in_qc_qty ?? null, row.original.unit) },
+            { id: "received", header: "Diterima", meta: NUMERIC, cell: ({ row }) => formatTrackingQuantity(row.original.received_qty, row.original.unit) },
             // An API without the additive field keeps the supplier open quantity, the same number from the same coverage source.
-            { id: "open", header: "Open", meta: NUMERIC, cell: ({ row }) => withUnit(row.original.open_qty ?? row.original.supplier_open_qty, row.original.unit) },
-            { id: "remaining", header: "Sisa Kirim", meta: NUMERIC, cell: ({ row }) => optional(row.original.remaining_to_ship_qty, row.original.unit) },
+            { id: "open", header: "Open", meta: NUMERIC, cell: ({ row }) => formatTrackingQuantity(row.original.open_qty ?? row.original.supplier_open_qty, row.original.unit) },
+            { id: "remaining", header: "Sisa Kirim", meta: NUMERIC, cell: ({ row }) => formatOptionalTrackingQuantity(row.original.remaining_to_ship_qty, row.original.unit) },
             {
                 id: "excess",
                 header: "Selisih",
                 meta: NUMERIC,
                 cell: ({ row }) =>
                     row.original.excess_shipped_qty !== null && row.original.excess_shipped_qty > 0
-                        ? <span className="font-bold text-warning">Lebih {withUnit(row.original.excess_shipped_qty, row.original.unit)}</span>
+                        ? <span className="font-bold text-warning">Lebih {formatTrackingQuantity(row.original.excess_shipped_qty, row.original.unit)}</span>
                         : row.original.excess_shipped_qty === null ? UNAVAILABLE : "—",
             },
         ];
     }, [writable, mode, onEditProduction]);
     return (
-        <div className="flex flex-col gap-4">
-            <TrackingDataTable tableId="purchase-tracking-items" columns={columns} data={detail.items} getRowId={(row) => row.slug} />
-            {detail.totals.length > 0 && (
-                <dl aria-label="Total per satuan" className="grid gap-2 rounded-md border border-border bg-muted/40 p-3 text-xs sm:grid-cols-2 lg:grid-cols-3">
-                    {detail.totals.map((total) => (
-                        <div key={total.unit ?? "none"} className="flex flex-col gap-0.5">
-                            <dt className="font-bold text-muted-foreground">Total {total.unit ?? "tanpa satuan"}</dt>
-                            <dd className="tabular-nums">Dipesan {withUnit(total.ordered_qty, total.unit)} · Dikirim {optional(total.shipped_qty, total.unit)} · Sisa kirim {optional(total.remaining_to_ship_qty, total.unit)} · Diterima {withUnit(total.received_qty, total.unit)}</dd>
-                        </div>
-                    ))}
-                </dl>
-            )}
-        </div>
+        <Card className="rounded-md border-border shadow-none">
+            <CardHeader><h2 className="text-sm font-bold text-foreground">Item PO</h2></CardHeader>
+            <CardContent>
+                <TrackingDataTable tableId="purchase-tracking-items" columns={columns} data={detail.items} getRowId={(row) => row.slug} />
+            </CardContent>
+        </Card>
     );
 }

@@ -7,8 +7,8 @@ This change edits existing screens; it adds no route and no list screen.
 
 ```mermaid
 flowchart LR
-  T["Tracking detail /purchase/tracking/$poSlug"] -->|"Tambah Pengiriman"| S["Shipment page .../shipments/new"]
-  T -->|"Tandai Tiba (row)"| A["Tandai Tiba dialog"]
+  T["Tracking detail /purchase/tracking/$poSlug"] -->|"Tambah Pengiriman"| S["Shipment sheet"]
+  T -->|"Tandai Tiba (row)"| A["Tandai Tiba sheet"]
   A -->|"Simpan"| Q["QC Incoming detail /qc/incoming/$slug"]
   Q -->|"Terima Fisik, Hitung, Keputusan"| Q
   Q -->|"lot GOOD"| H["Penyerahan RM editor (dialog on /qc/handover)"]
@@ -36,8 +36,8 @@ Entry per role: Purchasing starts at the Tracking detail (shipments, arrival) an
 ### Tracking detail — shipments section `/purchase/tracking/$poSlug`
 
 Floorplan: object page (existing). Task: Purchasing records each supplier shipment (SJ) and marks
-it arrived, several times per PO. Decision: arrival is a dialog (5 fields, one group, no line
-items; DS-F04).
+it arrived, several times per PO. Open Tandai Tiba in a right-side sheet. Keep the header and
+footer visible. Scroll the form body. Use a full-width sheet on a phone.
 
 ```wireframe
 Pengiriman                                              [Tambah Pengiriman]
@@ -49,13 +49,13 @@ Pengiriman                                              [Tambah Pengiriman]
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Shipment row | `reference`, `items`, `shipped_on`, `eta_date`, `arrived_on`, `status`, `qc_incoming.code` | open QC incoming → `/qc/incoming/$slug` | `purchase:tracking:read` (+ `qc:incoming:read` for the link) | AC1, AC20 |
-| Tandai Tiba (row, shown while `arrived_on` is empty) | – | → Tandai Tiba dialog | write keys above | AC2 |
-| Row menu "Ubah" | – | → shipment page; hidden after arrival (items and quantities lock) | `purchase:tracking:write` | AC14 |
+| Tandai Tiba (row, shown while `arrived_on` is empty) | – | → Tandai Tiba sheet | write keys above | AC2 |
+| Row action "Ubah" | – | → shipment sheet; hidden after arrival (items and quantities lock) | `purchase:tracking:write` | AC14 |
 
-### Tandai Tiba dialog
+### Tandai Tiba sheet
 
-Since 2026-11-22 the dialog also has two file areas, Surat Jalan (required) and Packing List
-(optional): [qc/arrival-sj-document](../../qc/arrival-sj-document/ui.md#tandai-tiba-dialog).
+The sheet has two file areas, Surat Jalan (required) and Packing List (optional):
+[qc/arrival-sj-document](../../qc/arrival-sj-document/ui.md#tandai-tiba-dialog).
 
 ```wireframe
 Tandai Tiba — SJ-OASE-0001
@@ -65,7 +65,7 @@ Nomor SJ*            [SJ-OASE-0001]          (dari Referensi)
 Tanggal SJ*          [21/11/2026]            (dari Tanggal Kirim, atau Tanggal Tiba)
 Catatan              [                         ]
 Item: KERTAS VIAL 2ML … · 600 PCS · Dapat tiba 1.000 PCS
-                                        [Batal] [Tandai Tiba]
+[Batal] [Tandai Tiba]
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
@@ -78,7 +78,7 @@ Item: KERTAS VIAL 2ML … · 600 PCS · Dapat tiba 1.000 PCS
 Messages: success → toast "SJ-OASE-0001 ditandai tiba. Dokumen QC QCI-… dibuat." and the row
 shows the QC link. Field errors at the field (QC warehouse required; "Kuantitas melebihi yang
 dapat tiba: 400 PCS"). Conflict 409 (already arrived, or the shipment changed) → `Alert` in the
-dialog with "Muat ulang".
+sheet with "Muat ulang".
 
 ### Produksi Supplier dialog (Tracking detail, item row)
 

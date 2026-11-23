@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/dialog";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderEditorSection } from "./form/po-editor-section";
+import { PoTrackingLink } from "./po-tracking-link";
 
 export interface PurchaseOrderDetailActionsProps {
     po: ResponsePurchaseOrderDTO;
@@ -140,6 +141,8 @@ export function PurchaseOrderDetailActions({
                     Ubah PO
                 </Button>
             )}
+
+            <PoTrackingLink po={po} />
 
             {showPrimaryPrint && (
                 <Button size="sm" variant="outline" onClick={onPrint}>
