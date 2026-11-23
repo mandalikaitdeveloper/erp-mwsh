@@ -51,8 +51,8 @@ feature. Use the source order in `references/sources.md`. Write each fact as a `
 with its source in `Codebase findings`. A default without a source is `[Guessing]`, and the
 question says so.
 
-When a rule reads rows of a status or kind that another screen hides or locks, find how a user
-creates those rows. Write that path, or its absence, in `Codebase findings` (L254).
+A rule can read rows that another screen hides or locks. Then find how a user creates those rows.
+Write that path, or its absence, in `Codebase findings` (L254).
 
 ### 3. Challenge the idea
 
