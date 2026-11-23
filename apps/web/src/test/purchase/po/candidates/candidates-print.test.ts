@@ -161,3 +161,62 @@ describe("printCandidates (wo-single-approval AC47)", () => {
         await expect(printCandidates({ category: "LOCAL", period: { month: 10, year: 2026 }, rows: [] })).rejects.toThrow("Pop-up diblokir browser.");
     });
 });
+
+describe("candidates print with approver boxes (AC24, AC25)", () => {
+    const approver = (name: string, url: string | null = null) => ({ email: `${name}@x.id`, name, signature_url: url, approved_at: new Date("2026-11-22T03:00:00.000Z") });
+    const withApprovers = (approvers: ReturnType<typeof approver>[]) =>
+        renderCandidatesPrintHtml({
+            category: "IMPORT", period: { month: 10, year: 2026 }, rows: [idrRow], approvers,
+            preparedBy: { fullName: "Budi Santoso", position: "Staff Purchasing", division: "Purchasing" },
+        });
+
+    test("keeps the Dibuat Oleh text and adds one Disetujui Oleh box per approver, three per row", () => {
+        const html = withApprovers([approver("Nama C", "https://files.example.com/c.png"), approver("Nama D")]);
+
+        expect(html).toContain("Budi Santoso");
+        expect(html).toContain("Staff Purchasing — Purchasing");
+        expect(html.match(/Disetujui Oleh/g)).toHaveLength(2);
+        expect(html).toContain("Nama C");
+        expect(html).toContain("Nama D");
+        expect(html).toContain('<img class="sign-img" src="https://files.example.com/c.png"');
+        expect(html).toContain("repeat(3");
+        expect(html).not.toContain("( Direktur / COO )");
+    });
+
+    test("AC25: without an approver it keeps one blank Disetujui Oleh box and no approver name", () => {
+        const html = withApprovers([]);
+
+        expect(html.match(/Disetujui Oleh/g)).toHaveLength(1);
+        expect(html).toContain("( Direktur / COO )");
+        expect(html).not.toContain("<img");
+    });
+
+    test("escapes the approver names and drops an unsafe image URL", () => {
+        const html = withApprovers([approver("<script>alert(1)</script>", "javascript:alert(1)")]);
+
+        expect(html).not.toContain("<script>alert(1)");
+        expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+        expect(html).not.toContain("javascript:");
+    });
+
+    test("printCandidates loads the approvers right before the print opens and prints them", async () => {
+        host.printHtmlInHost.mockClear();
+        const loadApprovers = vi.fn(async () => [approver("Nama C")]);
+
+        await printCandidates({ category: "IMPORT", period: { month: 10, year: 2026 }, rows: [idrRow] }, loadApprovers);
+        expect(loadApprovers).not.toHaveBeenCalled();
+        const html = await host.printHtmlInHost.mock.calls[0]![0]();
+
+        expect(loadApprovers).toHaveBeenCalledTimes(1);
+        expect(html).toContain("Nama C");
+    });
+
+    test("printCandidates opens the print without a loader as before", async () => {
+        host.printHtmlInHost.mockClear();
+
+        await printCandidates({ category: "IMPORT", period: { month: 10, year: 2026 }, rows: [idrRow] });
+        const html = await host.printHtmlInHost.mock.calls[0]![0]();
+
+        expect(html).toContain("( Direktur / COO )");
+    });
+});

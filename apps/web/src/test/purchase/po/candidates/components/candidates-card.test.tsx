@@ -27,6 +27,8 @@ function wrapper({ children }: { children: ReactNode }) {
 
 beforeEach(() => {
     apiFetchMock.mockReset();
+    // The approver boxes read their own endpoint after the list; no approver by default.
+    apiFetchMock.mockImplementation((path) => path.endsWith("/approvers") ? Promise.resolve({ approvers: [] }) : Promise.reject(new Error(`unexpected ${String(path)}`)));
     host.printHtmlInHost.mockReset();
     host.printHtmlInHost.mockResolvedValue(undefined);
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -75,6 +77,7 @@ describe("PurchaseOrderCandidatesCard", () => {
                 supplier_slug: "supplier-usd", supplier_name: "Supplier USD", source: "IMPORT", unit_price: 2.5, currency: "USD", min_buy: null,
                 locked_rate: { rates: { USD: 15000, CNY: 2100, EUR: 17000, JPY: 100 }, fetched_at: "2026-10-09T01:00:00.000Z" },
             }])
+            : path === "/purchase/po/candidates/general/local/approvers" ? Promise.resolve({ approvers: [] })
             : Promise.reject(new Error(`unexpected ${String(path)}`)));
         render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
         await screen.findByText("RM B");
@@ -214,9 +217,87 @@ describe("PurchaseOrderCandidatesCard", () => {
         fireEvent.click(within(screen.getByRole("group", { name: "Aksi kandidat terpilih" })).getByRole("button", { name: /Cetak terpilih/ }));
         expect(host.printHtmlInHost).toHaveBeenCalledTimes(1);
         const html = await host.printHtmlInHost.mock.calls[0]![0]();
-        expect(html).toBe(renderCandidatesPrintHtml({ category: "LOCAL", period: { month: 8, year: 2026 }, rows: [rows[0]!, rows[1]!], rateSnapshot: undefined, preparedBy: undefined }));
+        expect(html).toBe(renderCandidatesPrintHtml({ category: "LOCAL", period: { month: 8, year: 2026 }, rows: [rows[0]!, rows[1]!], rateSnapshot: undefined, preparedBy: undefined, approvers: [] }));
         expect(html).not.toContain("RM C");
         expect(html).toContain("Rp30.000");
         expect(html).not.toContain("Rp70.000");
+    });
+
+    describe("approver boxes (BR15)", () => {
+        const approvedRow: ResponsePurchaseRmCandidateBucketDTO = {
+            rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", month: 8, year: 2026, approved_qty: 120,
+            work_order_id: 1, work_order_version: 1, work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
+            supplier_slug: "supplier-local", supplier_name: "Supplier Local", source: "LOCAL", unit_price: 1000, currency: "IDR", min_buy: 10, locked_rate: null,
+        };
+        const C = { email: "c@x.id", name: "Nama C", signature_url: "https://files.example.com/c.png", approved_at: "2026-11-22T03:00:00.000Z" };
+        const D = { email: "d@x.id", name: "Nama D", signature_url: null, approved_at: "2026-11-21T03:00:00.000Z" };
+        const mockApi = (approvers: unknown[]) => apiFetchMock.mockImplementation((path) => path === "/purchase/po/candidates/general/local"
+            ? Promise.resolve([approvedRow])
+            : path === "/purchase/po/candidates/general/local/approvers" ? Promise.resolve({ approvers })
+            : Promise.reject(new Error(`unexpected ${String(path)}`)));
+
+        test("AC24: shows one Disetujui Oleh box per approver for the shown month, after the payment estimate", async () => {
+            mockApi([C, D]);
+            render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
+
+            const section = await screen.findByRole("region", { name: "Disetujui Oleh" });
+
+            expect(within(section).getAllByText("Disetujui Oleh")).toHaveLength(2);
+            expect(within(section).getByText("Nama C")).toBeDefined();
+            expect(within(section).getByText("Nama D")).toBeDefined();
+            expect(within(section).queryByRole("button")).toBeNull();
+            expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/general/local/approvers", { searchParams: { month: 8, year: 2026 } });
+        });
+
+        test("AC25: shows no box when no Work Order of the list is approved", async () => {
+            mockApi([]);
+            render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
+            await screen.findByText("RM A");
+            await vi.waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/general/local/approvers", expect.anything()));
+
+            expect(screen.queryByRole("region", { name: "Disetujui Oleh" })).toBeNull();
+        });
+
+        test("AC24: the print reads the approvers again and prints their boxes with the Dibuat Oleh text", async () => {
+            mockApi([C, D]);
+            render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
+            await screen.findByRole("region", { name: "Disetujui Oleh" });
+            const before = apiFetchMock.mock.calls.filter(([path]) => String(path).endsWith("/approvers")).length;
+
+            fireEvent.click(screen.getByRole("button", { name: /cetak \/ pdf/i }));
+            const html = await host.printHtmlInHost.mock.calls[0]![0]();
+
+            expect(apiFetchMock.mock.calls.filter(([path]) => String(path).endsWith("/approvers")).length).toBe(before + 1);
+            expect(html).toContain("Dibuat Oleh");
+            expect(html).toContain("Nama C");
+            expect(html).toContain("Nama D");
+            expect(html).toContain('<img class="sign-img" src="https://files.example.com/c.png"');
+        });
+
+        test("shows an error with a retry button when the approvers cannot load", async () => {
+            apiFetchMock.mockImplementation((path) => path === "/purchase/po/candidates/general/local"
+                ? Promise.resolve([approvedRow])
+                : Promise.reject(new Error("gagal")));
+            render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
+
+            expect(await screen.findByText("Tanda tangan tidak dapat dimuat")).toBeDefined();
+            expect(screen.getByRole("button", { name: "Coba lagi" })).toBeDefined();
+        });
+
+        test("opens no print and shows the message when the approvers fail", async () => {
+            let approverCalls = 0;
+            apiFetchMock.mockImplementation((path) => {
+                if (path === "/purchase/po/candidates/general/local") return Promise.resolve([approvedRow]);
+                approverCalls += 1;
+                return approverCalls === 1 ? Promise.resolve({ approvers: [C] }) : Promise.reject(new Error("Tanda tangan gagal"));
+            });
+            host.printHtmlInHost.mockImplementation(async (load: () => Promise<string>) => { await load(); });
+            render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
+            await screen.findByRole("region", { name: "Disetujui Oleh" });
+
+            fireEvent.click(screen.getByRole("button", { name: /cetak \/ pdf/i }));
+
+            expect(await screen.findByText(/Tanda tangan gagal/)).toBeDefined();
+        });
     });
 });

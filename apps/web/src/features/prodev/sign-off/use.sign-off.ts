@@ -1,6 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
+import { useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSetAtom } from "jotai";
+import type { QueryProdevRecommendationDTO } from "@erp/shared/prodev/recommendation.schema";
 import type { QueryProdevSignOffDTO, RequestProdevRevokeDTO, RequestProdevSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { useActionSignOffMutation } from "@/features/forecast/sign-off/use.sign-off";
+import { printHtmlInHost } from "@/lib/utils/print-host";
+import { errorAtom } from "@/shared/store";
+import { projectionQueries } from "../projection.queries";
+import { renderProdevRecommendationPrintHtml } from "../recommendation-print";
 import { PRODEV_SIGN_OFF_KEY, prodevSignOffQueries } from "./sign-off.queries";
 import * as signOffService from "./sign-off.service";
 
@@ -11,3 +18,34 @@ export const useActionProdevSignOff = (id: string) =>
 
 export const useActionProdevRevokeSignOff = (id: string) =>
     useActionSignOffMutation<RequestProdevRevokeDTO>(PRODEV_SIGN_OFF_KEY, (body) => signOffService.revoke(id, body), "Tanda tangan dibatalkan");
+
+// PRINT — the shown page of the Recommendation and a fresh sign-off, in the noopener print host (N8, L057).
+// Both load together right before the print opens, so the presigned signature URLs are new.
+// The host opens in the click task, before any await.
+export function useActionProdevRecommendationPrint(id: string) {
+    const setError = useSetAtom(errorAtom);
+    const qc = useQueryClient();
+    const busy = useRef(false);
+    const [isPending, setPending] = useState(false);
+
+    const printPdf = async (params: QueryProdevRecommendationDTO, period: QueryProdevSignOffDTO): Promise<void> => {
+        if (busy.current) return;
+        busy.current = true;
+        setPending(true);
+        try {
+            await printHtmlInHost(async () => {
+                const [recommendation, signOff] = await Promise.all([
+                    qc.fetchQuery({ ...projectionQueries.recommendation(id, params), staleTime: 0 }),
+                    qc.fetchQuery({ ...prodevSignOffQueries.view(id, period), staleTime: 0 }),
+                ]);
+                return renderProdevRecommendationPrintHtml(recommendation.items, period, signOff);
+            });
+        } catch (error) {
+            setError({ message: error instanceof Error ? error.message : "Gagal membuat laporan" });
+        } finally {
+            busy.current = false;
+            setPending(false);
+        }
+    };
+    return { printPdf, isPending };
+}
