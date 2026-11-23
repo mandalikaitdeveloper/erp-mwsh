@@ -87,6 +87,8 @@ export const buildReceiveItems = (rows: readonly ReceiveRow[], allocated: Readon
 // accepts matches_sj only for an item with one lot; several lots need an actual quantity per lot.
 export const canMatchSJ = (item: { lots: readonly unknown[] }): boolean => item.lots.length === 1;
 
+// BR3: The form sends matches_sj=false with actual=expected only for multi-lot "Sesuai Diterima", using received quantity as reference.
+// Direct API or legacy rows with actual equal to SJ also receive this accepted general no-difference label.
 export const countResultLabel = (count: {
   matches_sj: boolean;
   actual_qty: number;
