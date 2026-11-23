@@ -45,6 +45,35 @@ describe("IncomingLots count history", () => {
         expect(countHistory.textContent).toContain("sesuai diterima");
         expect(countHistory.textContent).not.toContain("selisih");
     });
+
+    it("labels every correction kind in Indonesian", () => {
+        const corrections = (["RECEIVE", "COUNT", "DECISION"] as const).map((kind) => ({
+            slug: `correction-${kind}`,
+            kind,
+            source_event_slug: `source-${kind}`,
+            reason: "Perbaikan data",
+            occurred_on: "2026-11-23",
+            created_by: "qc@example.com",
+            created_at: new Date("2026-11-23T03:00:00.000Z"),
+        }));
+        const correctedLot = {
+            slug: "lot-corrected", lot_code: "LOT-CORRECTED", version: 2, supplier_batch: null, receipt_item_slug: "receipt-1",
+            received_qty: 30, accepted_qty: 30, counted_at: null,
+            good_qty: 0, hold_qty: 0, reject_qty: 0, allocated_good_qty: 0, free_good_qty: 0,
+            permanent_issue_qty: 0, outstanding_loan_qty: 0, handed_over_qty: 0,
+            counts: [], decisions: [], corrections,
+        };
+
+        render1(item({ lots: [correctedLot] }));
+
+        const history = screen.getAllByRole("listitem").map((entry) => entry.textContent).join(" ");
+        expect(history).toContain("Koreksi penerimaan");
+        expect(history).toContain("Koreksi hitung");
+        expect(history).toContain("Koreksi keputusan");
+        expect(history).not.toContain("Koreksi RECEIVE");
+        expect(history).not.toContain("Koreksi COUNT");
+        expect(history).not.toContain("Koreksi DECISION");
+    });
 });
 
 describe("IncomingLots PO coverage (AC20, BR15)", () => {
