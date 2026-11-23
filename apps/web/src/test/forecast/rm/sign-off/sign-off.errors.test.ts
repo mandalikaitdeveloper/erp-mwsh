@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiClientError } from "@/lib/api";
-import { isSignOffStale, signOffErrorMessage } from "@/features/forecast/sign-off/sign-off.errors";
+import { isSignOffStale, signOffErrorMessage } from "@/features/forecast/rm/sign-off/sign-off.errors";
 
 const err = (status: number, code: string, message = "server text") => new ApiClientError(status, message, { success: false, code, message });
 

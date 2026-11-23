@@ -7,7 +7,7 @@ import type { ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.
 
 const mocks = vi.hoisted(() => ({ report: vi.fn(), csv: vi.fn(), error: vi.fn(), getRm: vi.fn(), printInHost: vi.fn() }));
 vi.mock("@/features/forecast/rm/rm.service", () => ({ exportReportCsv: mocks.csv, report: mocks.report }));
-vi.mock("@/features/forecast/sign-off/sign-off.service", () => ({ getRm: mocks.getRm }));
+vi.mock("@/features/forecast/rm/sign-off/sign-off.service", () => ({ getRm: mocks.getRm }));
 vi.mock("jotai", () => ({ useSetAtom: () => mocks.error, atom: vi.fn() }));
 vi.mock("@/lib/utils/print-host", () => ({
     printTableReportInHost: async (load: () => Promise<unknown>, preparedBy: unknown, render: (r: unknown, p: unknown) => string) => {

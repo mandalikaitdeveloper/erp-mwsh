@@ -3,7 +3,7 @@ import { SignOffSection } from "@/components/signature/sign-off-section";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { formatSignOffPeriod } from "@/lib/utils/print-signature";
 import { PERMISSIONS } from "@/shared/permissions";
-import { useActionRmRevokeSignOff, useActionRmSignOff, useRmSignOff } from "../../sign-off/use.sign-off";
+import { useActionRmRevokeSignOff, useActionRmSignOff, useRmSignOff } from "../sign-off/use.sign-off";
 
 const GROUP_LABELS: Record<RmPlanningGroupDTO, string> = { FFO: "FFO", FP_IMPORT: "FP Import", FP_LOCAL: "FP Local", TESTER: "Kertas Tester" };
 
