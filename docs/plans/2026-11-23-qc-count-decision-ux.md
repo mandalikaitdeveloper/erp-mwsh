@@ -123,3 +123,6 @@ Notes (only decisions a skill template cannot show):
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:opus-5.5 | 71f3eb82c | discovery Definition of Ready | 0 | 11 BR, 23 AC, every rejecting BR has a negative AC (AC2, AC7–AC10, AC14, AC19, AC22), AB1–AB6 |
 | probe reviewer | – | agy-1.5.14:gemini-4-neon-high | 1d10ed5a6 | `agy --mode plan --sandbox` reviewer probe, two runs | 0 | `write_file` auto-denied; `command` auto-denied; no `.pipeline-probe` left; scratch worktree removed |
+| DESIGN r1 | – | agy-1.5.14:gemini-4-neon-high | b85f1daf → 18b9f5af | `agy --mode plan --sandbox … --effort high` | 0 | REVISE 3 high, 3 medium, 3 low; all accepted ([r1](../reviews/2026-11-23-qc-count-decision-ux-design-r1.md)) |
+| DESIGN r2 | – | agy-1.5.14:gemini-4-neon-high | 18b9f5af → 3eea5984 | same, delta only | 0 | APPROVED, 4 low accepted and fixed ([r2](../reviews/2026-11-23-qc-count-decision-ux-design-r2.md)) |
+| self-review ARC | – | claude:opus-5.5 | 3eea5984 | `feature-plan` checklist | 0 | every task has Owner, REQUIRED SKILL, Rules, Verification; groups end with self-review and hand-off; AC1–AC23 and BR1–BR11 map to T7, T8, T12–T15 Verifications; no path in two tracks (`bun.lock` and `apps/web/package.json` only in fe); §6.3: `bun.lock` owner fe; QA report path set; executors and mode PENDING for the start bundle |
