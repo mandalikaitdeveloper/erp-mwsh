@@ -196,6 +196,12 @@ export function validateQCIncomingRequest(value: QCIncomingRequestRules, ctx: z.
   if ((value.correction_kind === undefined) !== (value.source_event_slug === undefined)) {
     ctx.addIssue({ code: "custom", path: ["source_event_slug"], message: "Koreksi wajib menyebut jenis dan event sumber" });
   }
+
+  // BR12: a replacement count belongs to a COUNT correction and holds exactly one lot.
+  if (value.correction_kind !== undefined && countItems !== undefined
+    && (value.correction_kind !== "COUNT" || countItems.length !== 1)) {
+    ctx.addIssue({ code: "custom", path: ["count_items"], message: "Hitung pengganti hanya untuk koreksi hitung, tepat satu lot" });
+  }
 }
 
 // ─── Arrival document limits ─────────────────────────────────────────────────

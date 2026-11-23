@@ -195,6 +195,45 @@ describe("RequestQCIncomingSchema", () => {
     expect(correctionRequest.safeParse({ ...base, correction_kind: "CANCEL" }).success).toBe(false);
     expect(correctionRequest.safeParse({ ...base, correction_kind: "COUNT", reason: " " }).success).toBe(false);
   });
+
+  // BR12: a replacement count rides on a COUNT correction, exactly one lot.
+  describe("correction with a replacement count", () => {
+    const correctionWithCount = RequestQCIncomingSchema.pick({
+      expected_version: true, expected_po_version: true, idempotency_key: true, correction_kind: true,
+      source_event_slug: true, reason: true, count_items: true,
+    }).required({ expected_version: true, correction_kind: true, source_event_slug: true, reason: true })
+      .superRefine(validateQCIncomingRequest);
+    const row = (slug: string) => ({ lot_slug: slug, expected_lot_version: 1, matches_sj: true });
+    const base = { expected_version: 2, idempotency_key: KEY, source_event_slug: "count-a", reason: "Salah hitung" };
+
+    test("COUNT with one replacement row parses", () => {
+      expect(correctionWithCount.safeParse({ ...base, correction_kind: "COUNT", count_items: [row("lot-a")] }).success).toBe(true);
+    });
+
+    test("COUNT with two replacement rows fails on count_items", () => {
+      expect(issuePaths(correctionWithCount.safeParse({
+        ...base, correction_kind: "COUNT", count_items: [row("lot-a"), row("lot-b")],
+      }))).toContain("count_items");
+    });
+
+    test("RECEIVE or DECISION with a replacement row fails on count_items", () => {
+      for (const kind of ["RECEIVE", "DECISION"] as const) {
+        expect(issuePaths(correctionWithCount.safeParse({
+          ...base, correction_kind: kind, count_items: [row("lot-a")],
+        }))).toContain("count_items");
+      }
+    });
+
+    test("a count request with count_items and no correction_kind still parses", () => {
+      expect(countRequest.safeParse({
+        expected_version: 2, expected_po_version: 3, idempotency_key: KEY, count_items: [row("lot-a"), row("lot-b")],
+      }).success).toBe(true);
+    });
+
+    test("a correction without count_items still parses", () => {
+      expect(correctionWithCount.safeParse({ ...base, correction_kind: "DECISION" }).success).toBe(true);
+    });
+  });
 });
 
 const lot = {
