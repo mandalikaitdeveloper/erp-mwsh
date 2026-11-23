@@ -142,7 +142,7 @@ CODE reviews for change 1 (another model family): be track AGY `gemini-4-neon-hi
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
 | Q1 | low | BB21 | The lot history labeled a "Sesuai Diterima" count (no difference) as "selisih" | FE | fixed in `5ca372af5`, verified in the browser |
-| Q2 | low | Environment | The 390 px layout could not be checked in the Orca split pane (about 745 px) | QA | closed: checked with an Orca viewport of 390 × 844 (BB46, BB47); Issue and Handover attachment tables use the same component |
+| Q2 | low | Environment | The 390 px layout could not be checked in the Orca split pane (about 745 px) | QA | closed: the count dialog checked with an Orca viewport of 390 × 844 (BB46); the valid PDF preview checked at 745 px (BB47); the attachment table scrolls in its container (DS-L05); Issue and Handover attachment tables use the same component |
 | Q3 | low | fe security finding 1 | Issue and Handover show Lihat and Unduh without the PO category read check (DTOs carry no category); the API answers 403 | – | accepted, pre-existing (README → Known gaps) |
 | Q4 | low | BB24 | The over-receipt refusal shows at the form root, not at the "Alasan kelebihan terhadap sisa PO" field, and uses the English word "over-receipt". The API answers 400 `QC_QUANTITY_MISMATCH` without a details path. Pre-existing before this branch (same API and dialog path) | BE (API details path), FE (mapping) | fixed on this branch (change 2, BR14), verified in BB30 |
 | Q5 | medium | BB30 | The over-receipt reason is demanded on every lot of the PO item with a positive coverage (`00008` had no excess), not only where the excess is: the guard checks every positive row (`incoming.service.ts`, `positive.every`). Pre-existing rule, now visible per field | BE, business rule | fixed: user decision BR16 (only the excess lots), verified in BB41 |
@@ -156,4 +156,4 @@ CODE reviews for change 1 (another model family): be track AGY `gemini-4-neon-hi
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: Mikael Aditya N (solo QA holder, run by the orchestrator), 2026-11-23, after the QA final review r3 APPROVED (`docs/reviews/2026-11-23-qc-count-decision-ux-qa-final-r1.md`). Black box sign-off (solo mode): pending the user (and Q2).
+QA sign-off: Mikael Aditya N (solo QA holder, run by the orchestrator), 2026-11-23, after the QA final review r3 APPROVED (`docs/reviews/2026-11-23-qc-count-decision-ux-qa-final-r1.md`). QA final review of the follow-ups APPROVED (`docs/reviews/2026-11-23-qc-count-decision-ux-qa-final-fu-r1.md`). Black box sign-off (solo mode): pending the user.
