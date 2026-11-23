@@ -1,4 +1,4 @@
-# L253 — Latch observer-triggered fetches
+# L255 — Latch observer-triggered fetches
 
 Date: 2026-11-23 · Area: frontend · Source: review · Status: active
 Keywords: IntersectionObserver, fetchNextPage, infinite, latch, sentinel, isFetchingNextPage, cancelRefetch

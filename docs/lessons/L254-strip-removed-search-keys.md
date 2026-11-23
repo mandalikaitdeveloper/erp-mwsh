@@ -1,4 +1,4 @@
-# L252 — Strip removed search keys
+# L254 — Strip removed search keys
 
 Date: 2026-11-23 · Area: frontend · Source: browser · Status: active
 Keywords: validateSearch, stripSearchParams, search, URL, page, take, default, redirect, FD04

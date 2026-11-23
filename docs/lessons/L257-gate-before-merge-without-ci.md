@@ -1,4 +1,4 @@
-# L255 — Gate locally while CI is off
+# L257 — Gate locally while CI is off
 
 Date: 2026-11-23 · Area: process · Source: verify · Status: active
 Keywords: CI, tsc, TS6133, gate, merge, main, baseline, billing

@@ -3,8 +3,9 @@ import { Link } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import { CircleAlert, RefreshCw } from "lucide-react";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
-import type { QueryPurchaseTrackingDTO, ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
+import type { ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { qcIncomingCreatePermissions } from "@/features/purchase/po/po-permissions";
@@ -13,8 +14,8 @@ import { formatQuantity } from "@/lib/utils";
 import { useTrackingShipments } from "../use.tracking";
 import { isTerminalTrackingError } from "../tracking-errors";
 import { formatTrackingDate } from "../tracking-format";
-import { TRACKING_MISSING_ETA_LABEL } from "../tracking.labels";
-import { TrackingArrivalDialog } from "./tracking-arrival-dialog";
+import { TRACKING_MISSING_ETA_LABEL, TRACKING_SHIPMENT_STATUS_LABELS, TRACKING_STATUS_PILL_CLASSES } from "../tracking.labels";
+import { TrackingArrivalSheet } from "./tracking-arrival-sheet";
 import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingPager } from "./tracking-pager";
 import { TrackingRefreshNotice } from "./tracking-refresh-notice";
@@ -23,34 +24,35 @@ const TAKE = 10;
 const PILL = "inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest whitespace-nowrap";
 
 function statusOf(shipment: ResponsePurchaseTrackingShipmentDTO): string {
-    if (shipment.arrived_on !== null) return shipment.qc_incoming ? `Tiba · ${shipment.qc_incoming.code}` : "Tiba";
-    return shipment.is_shipped ? "Dikirim" : "Belum dikirim";
+    if (shipment.arrived_on !== null) return shipment.qc_incoming ? `${TRACKING_SHIPMENT_STATUS_LABELS.arrived} · ${shipment.qc_incoming.code}` : TRACKING_SHIPMENT_STATUS_LABELS.arrived;
+    return shipment.is_shipped ? TRACKING_SHIPMENT_STATUS_LABELS.shipped : TRACKING_SHIPMENT_STATUS_LABELS.notShipped;
 }
 
 type ShipmentStatusProps = { shipment: ResponsePurchaseTrackingShipmentDTO };
 
 /** Status of one shipment. The overdue days and the missing ETA come from the server. */
 function ShipmentStatus({ shipment }: ShipmentStatusProps) {
+    const statusTone = shipment.arrived_on !== null ? TRACKING_STATUS_PILL_CLASSES.success : shipment.is_shipped ? TRACKING_STATUS_PILL_CLASSES.info : TRACKING_STATUS_PILL_CLASSES.neutral;
     return (
         <div className="flex flex-col items-start gap-1">
-            <span className={`${PILL} border-border bg-muted text-muted-foreground`}>{statusOf(shipment)}</span>
-            {shipment.overdue_days !== null && <span className={`${PILL} border-warning/25 bg-warning/10 text-warning`}>Terlambat {shipment.overdue_days} hari</span>}
-            {shipment.missing_eta && <span className={`${PILL} border-border bg-muted text-muted-foreground`}>{TRACKING_MISSING_ETA_LABEL}</span>}
+            <span className={`${PILL} ${statusTone}`}>{statusOf(shipment)}</span>
+            {shipment.overdue_days !== null && <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES.warning}`}>Terlambat {shipment.overdue_days} hari</span>}
+            {shipment.missing_eta && <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES.neutral}`}>{TRACKING_MISSING_ETA_LABEL}</span>}
         </div>
     );
 }
 
 export type TrackingShipmentsSectionProps = {
     poSlug: string;
-    listSearch: QueryPurchaseTrackingDTO;
     canWrite: boolean;
     /** The PO category: "Tandai Tiba" needs its receive key. */
     category: PurchaseOrderCategoryDTO;
     /** False when the PO has no shipment record (`shipment_data_available`). */
     dataAvailable: boolean;
+    onOpenShipment: (shipmentSlug?: string) => void;
 };
 
-export function TrackingShipmentsSection({ poSlug, listSearch, canWrite, category, dataAvailable }: TrackingShipmentsSectionProps) {
+export function TrackingShipmentsSection({ poSlug, canWrite, category, dataAvailable, onOpenShipment }: TrackingShipmentsSectionProps) {
     const [page, setPage] = useState(1);
     const [arriving, setArriving] = useState<ResponsePurchaseTrackingShipmentDTO | null>(null);
     const { hasAll, has } = usePermissions();
@@ -95,23 +97,21 @@ export function TrackingShipmentsSection({ poSlug, listSearch, canWrite, categor
                                     <Link to="/qc/incoming/$slug" params={{ slug: entry.qc_incoming.slug }} aria-label={`Buka dokumen QC ${entry.qc_incoming.code}`}>{entry.qc_incoming.code}</Link>
                                 </Button>
                             )}
-                            {/* After arrival the items lock: no "Ubah", only the read-only view (AC14). */}
-                            <Button asChild variant="outline" size="sm">
-                                <Link to="/purchase/tracking/$poSlug/shipments/$shipmentSlug" params={{ poSlug, shipmentSlug: entry.slug }} search={listSearch} aria-label={`${canWrite && !arrived ? "Ubah" : "Lihat"} pengiriman ${name}`}>
-                                    {canWrite && !arrived ? "Ubah" : "Lihat"}
-                                </Link>
-                            </Button>
+                            {/* Writers can edit shipment fields after arrival; item quantities stay locked. */}
+                            <Button type="button" variant="outline" size="sm" aria-label={`${canWrite ? "Ubah" : "Lihat"} pengiriman ${name}`} onClick={() => onOpenShipment(entry.slug)}>{canWrite ? "Ubah" : "Lihat"}</Button>
                         </div>
                     );
                 },
             },
         ],
-        [poSlug, listSearch, canWrite, canArrive, canOpenIncoming],
+        [poSlug, canWrite, canArrive, canOpenIncoming, onOpenShipment],
     );
 
     return (
-        <section aria-label="Pengiriman" className="flex flex-col gap-3">
-            <h2 className="text-sm font-bold text-foreground">Pengiriman</h2>
+        <>
+            <Card className="rounded-md border-border shadow-none">
+                <CardHeader><h2 className="text-sm font-bold text-foreground">Pengiriman</h2></CardHeader>
+                <CardContent className="flex flex-col gap-3">
             {query.isError && !terminal && query.data !== undefined && <TrackingRefreshNotice disabled={query.isFetching} onRetry={() => { void query.refetch({ cancelRefetch: false }); }} />}
             {terminal || (query.isError && query.data === undefined) ? (
                 <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-4 text-destructive">
@@ -135,7 +135,9 @@ export function TrackingShipmentsSection({ poSlug, listSearch, canWrite, categor
                     <TrackingPager page={page} totalPages={totalPages} onPageChange={setPage} previousLabel="Pengiriman sebelumnya" nextLabel="Pengiriman berikutnya" />
                 </>
             )}
-            {arriving !== null && <TrackingArrivalDialog open onOpenChange={(open) => { if (!open) setArriving(null); }} poSlug={poSlug} shipment={arriving} />}
-        </section>
+                </CardContent>
+            </Card>
+            {arriving !== null && <TrackingArrivalSheet open onOpenChange={(open) => { if (!open) setArriving(null); }} poSlug={poSlug} shipment={arriving} />}
+        </>
     );
 }

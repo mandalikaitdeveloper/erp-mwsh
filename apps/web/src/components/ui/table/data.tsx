@@ -65,6 +65,8 @@ interface DataTableProps<TData, TValue> {
     stickyFirstColumn?: boolean;
     /** Render only the rows inside the scroll viewport (default on). Ignored with `renderSubComponent`. */
     virtualize?: boolean;
+    /** Collapse the minimum scroll viewport height for compact tables. */
+    fitContent?: boolean;
     /**
      * Infinite list: renders the counter, the busy text and a fallback button as the last row inside
      * the scroll container, and loads the next page when that row nears the view. Pair with `showPagination={false}`.
@@ -125,6 +127,7 @@ function DataTableView<TData, TValue>({
     showPagination = true,
     stickyFirstColumn = false,
     virtualize = true,
+    fitContent = false,
     loadMore,
 }: DataTableProps<TData, TValue>) {
     const { pinning, isReady: pinningReady, setPinning, reset: resetPinning } = useColumnPinning(tableId, persistState, defaultPinning);
@@ -402,7 +405,7 @@ function DataTableView<TData, TValue>({
                 <div
                     ref={containerRef}
                     // Short or landscape viewports: cap the box below the visible height so the footer and pagination stay reachable.
-                    className="overflow-auto max-h-[min(600px,calc(100dvh-14rem))] min-h-56 scrollbar-thin scrollbar-thumb-border"
+                    className={`overflow-auto max-h-[min(600px,calc(100dvh-14rem))] ${fitContent ? "" : "min-h-56"} scrollbar-thin scrollbar-thumb-border`}
                 >
                     <DataTableGrid table={table} columnOrder={columnOrder} enableReorder={enableReorder}
                         setColumnOrder={updateColumnOrder} renderSubComponent={renderSubComponent}

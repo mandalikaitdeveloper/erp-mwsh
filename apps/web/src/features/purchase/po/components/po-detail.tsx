@@ -29,6 +29,8 @@ import { PoRejectFollowups } from "./po-reject-followups";
 import { ReversalDialog } from "../receipt/components/reversal-dialog";
 import { printPurchaseOrder } from "./po-print";
 import { printFailureMessage } from "@/lib/utils/print-host";
+import { usePageTitle } from "@/components/providers/page-title";
+import { PoTrackingLink } from "./po-tracking-link";
 import { formatPoNumberLabel } from "../po-number-label";
 import { useActionPurchaseOrder, useActionPurchaseOrderPayTerm, useFormPurchaseOrder, usePurchaseSettings } from "../use.po";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -61,6 +63,7 @@ function PurchaseOrderCancelledSummary({ po }: { po: ResponsePurchaseOrderDTO })
         listRoute={purchaseOrderLifecycleRoute[po.category]}
         actions={
           <div className="flex flex-wrap items-center gap-2 md:justify-end">
+            <PoTrackingLink po={po} />
             <Button size="sm" variant="outline" onClick={() => printDocument(po, setPrintError)}>
               <Printer className="mr-1.5 h-3.5 w-3.5" aria-hidden />
               Cetak PDF
@@ -324,5 +327,6 @@ function PurchaseOrderActiveDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
 }
 
 export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
+  usePageTitle("Pesanan Pembelian (PO)");
   return po.status === "CANCELLED" ? <PurchaseOrderCancelledSummary po={po} /> : <PurchaseOrderActiveDetail po={po} />;
 }

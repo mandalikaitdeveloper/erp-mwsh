@@ -4,6 +4,8 @@ import { render, screen, fireEvent, waitFor, within } from "@testing-library/rea
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import { QueryPurchaseTrackingSchema } from "@erp/shared/purchase/tracking/tracking.schema";
 
 // Radix measures the amend drawer controls; jsdom has no ResizeObserver.
 class ResizeObserverMock {
@@ -40,9 +42,12 @@ vi.mock("@/features/warehouse/warehouse.service", () => ({
     list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 100 }),
 }));
 vi.mock("@tanstack/react-router", () => ({
-    Link: ({ children, to }: { children: ReactNode; to?: string }) => (
-        <a data-to={to}>{children}</a>
-    ),
+    Link: ({ children, to, params, search }: {
+        children: ReactNode;
+        to?: string;
+        params?: Record<string, string>;
+        search?: Record<string, string>;
+    }) => <a href={to} data-to={to} data-params={JSON.stringify(params)} data-search={JSON.stringify(search)}>{children}</a>,
     useNavigate: () => navigateMock,
 }));vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({
@@ -181,6 +186,50 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getAllByText("RM A").length).toBeGreaterThan(0);
         expect(screen.getByText("Disetujui")).toBeDefined();
         expect(screen.getByText(/v1 → v2/i)).toBeDefined();
+    });
+
+    test("shows tracking link for ORDERED PO and opens the active tab", () => {
+        heldPermissions.add(PERMISSIONS.purchase.trackingRead);
+        heldPermissions.add(PERMISSIONS.purchase.localRead);
+        render(<PurchaseOrderDetail po={{ ...po, status: "ORDERED" }} />, { wrapper });
+
+        const link = screen.getByRole("link", { name: /lihat pelacakan/i });
+        expect(link.getAttribute("data-to")).toBe("/purchase/tracking/$poSlug");
+        expect(link.getAttribute("data-params")).toBe(JSON.stringify({ poSlug: "po-a" }));
+        expect(link.getAttribute("data-search")).toBe(JSON.stringify(QueryPurchaseTrackingSchema.parse({ tab: "active" })));
+    });
+
+    test("opens tracking history for a RECEIVED PO", () => {
+        heldPermissions.add(PERMISSIONS.purchase.trackingRead);
+        heldPermissions.add(PERMISSIONS.purchase.localRead);
+        render(<PurchaseOrderDetail po={{ ...po, status: "RECEIVED" }} />, { wrapper });
+
+        expect(screen.getByRole("link", { name: /lihat pelacakan/i }).getAttribute("data-search"))
+            .toBe(JSON.stringify(QueryPurchaseTrackingSchema.parse({ tab: "history" })));
+    });
+
+    test("opens tracking history for a CANCELLED PO", () => {
+        heldPermissions.add(PERMISSIONS.purchase.trackingRead);
+        heldPermissions.add(PERMISSIONS.purchase.localRead);
+        render(<PurchaseOrderDetail po={{ ...po, status: "CANCELLED" }} />, { wrapper });
+
+        expect(screen.getByRole("link", { name: /lihat pelacakan/i }).getAttribute("data-search"))
+            .toBe(JSON.stringify(QueryPurchaseTrackingSchema.parse({ tab: "history" })));
+    });
+
+    test.each(["DRAFT", "PENDING_APPROVAL"] as const)("hides tracking link for %s PO", (status) => {
+        heldPermissions.add(PERMISSIONS.purchase.trackingRead);
+        heldPermissions.add(PERMISSIONS.purchase.localRead);
+        render(<PurchaseOrderDetail po={{ ...po, status }} />, { wrapper });
+
+        expect(screen.queryByRole("link", { name: /lihat pelacakan/i })).toBeNull();
+    });
+
+    test("hides tracking link without tracking read access", () => {
+        heldPermissions.add(PERMISSIONS.purchase.localRead);
+        render(<PurchaseOrderDetail po={{ ...po, status: "ORDERED" }} />, { wrapper });
+
+        expect(screen.queryByRole("link", { name: /lihat pelacakan/i })).toBeNull();
     });
 
     test("shows the manual-quantity reason under the line matched by item slug (AC9)", () => {
@@ -786,6 +835,9 @@ describe("PurchaseOrderDetail object page layout (DS-F03, DS-F06, DS-B02)", () =
         expect(headings[0]?.textContent).toContain("PO-202608-0001");
         const header = headings[0]!.closest("header")!;
         expect(header.className).toContain("sticky");
+        const backLinkIcon = header.querySelector("a[data-to] svg.lucide-arrow-left");
+        expect(backLinkIcon?.getAttribute("class")).toContain("h-3.5 w-3.5");
+        expect(backLinkIcon?.getAttribute("aria-hidden")).toBe("true");
         // The inset cancels the shell's main padding (p-4, md:p-6), so the header sticks to the top edge of main.
         expect(header.className).toContain("-top-4");
         expect(header.className).toContain("md:-top-6");

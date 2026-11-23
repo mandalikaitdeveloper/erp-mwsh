@@ -19,21 +19,24 @@ const noop = () => undefined;
  */
 export function TrackingDataTable<TData>({ tableId, columns, data, getRowId }: TrackingDataTableProps<TData>) {
     return (
-        <DataTable
-            tableId={tableId}
-            columns={columns}
-            data={data}
-            page={1}
-            pageSize={Math.max(data.length, 1)}
-            total={data.length}
-            onPageChange={noop}
-            onPageSizeChange={noop}
-            getRowId={(row) => getRowId(row)}
-            persistState={false}
-            enableReorder={false}
-            virtualize={false}
-            showPagination={false}
-            renderToolbar={() => null}
-        />
+        <div>
+            <DataTable
+                tableId={tableId}
+                columns={columns}
+                data={data}
+                page={1}
+                pageSize={Math.max(data.length, 1)}
+                total={data.length}
+                onPageChange={noop}
+                onPageSizeChange={noop}
+                getRowId={(row) => getRowId(row)}
+                persistState={false}
+                enableReorder={false}
+                virtualize={false}
+                showPagination={false}
+                fitContent
+                renderToolbar={() => null}
+            />
+        </div>
     );
 }

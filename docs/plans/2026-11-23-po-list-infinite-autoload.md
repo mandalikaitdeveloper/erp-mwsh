@@ -87,5 +87,5 @@ Related risks: production runs a build older than 2026-11-19, so both production
 
 QA report: n/a — solo mode; live QA recorded above
 
-Lessons: L252, L253, L254, L255
+Lessons: L254, L255, L256, L257 (renumbered from L252–L255 when main was merged; main took L252, L253)
 Fold due: 58 active lessons

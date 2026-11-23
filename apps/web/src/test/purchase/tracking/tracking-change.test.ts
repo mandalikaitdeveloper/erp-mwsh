@@ -18,7 +18,7 @@ describe("describeTrackingChange", () => {
 
     it("lists the new values of a first save", () => {
         const result = describeTrackingChange(parse({ before: null, after: { stage: "IN_PRODUCTION", blocker_note: null, actual_start_date: "2026-11-02" } }));
-        expect(result.lines).toEqual(["Tahap: Diproduksi supplier", "Tanggal mulai aktual: 2026-11-02"]);
+        expect(result.lines).toEqual(["Tahap: Diproduksi supplier", "Tanggal mulai aktual: 2 Nov 2026"]);
     });
 
     it("shows both values of a correction (AC30)", () => {
@@ -31,12 +31,12 @@ describe("describeTrackingChange", () => {
                 reason: "Salah input tanggal",
             }),
         );
-        expect(result.lines).toEqual(["Tanggal tiba: 2026-11-10 → 2026-11-12"]);
+        expect(result.lines).toEqual(["Tanggal tiba: 10 Nov 2026 → 12 Nov 2026"]);
     });
 
     it("shows a cleared value as an empty marker", () => {
         const result = describeTrackingChange(parse({ target: "SHIPMENT", operation: "UPDATE", before: { eta_date: "2026-11-25" }, after: { eta_date: null } }));
-        expect(result.lines).toEqual(["ETA: 2026-11-25 → —"]);
+        expect(result.lines).toEqual(["ETA: 25 Nov 2026 → —"]);
     });
 
     it("keeps an unknown field readable instead of hiding it", () => {
@@ -62,9 +62,19 @@ describe("QC incoming link of a shipment (Q6)", () => {
 });
 
 describe("calendar fields and free text", () => {
+    it("formats calendar dates with Indonesian month labels", () => {
+        const result = describeTrackingChange(parse({ target: "SHIPMENT", operation: "UPDATE", before: { shipped_on: "2026-11-22" }, after: { shipped_on: "2026-11-23T00:00:00.000Z" } }));
+        expect(result.lines).toEqual(["Tanggal kirim: 22 Nov 2026 → 23 Nov 2026"]);
+    });
+
+    it("keeps a UTC-midnight business date in its stored calendar day", () => {
+        const result = describeTrackingChange(parse({ target: "SHIPMENT", operation: "UPDATE", before: { shipped_on: "2026-11-22T00:00:00.000Z" }, after: { shipped_on: "2026-11-23T00:00:00.000Z" } }));
+        expect(result.lines).toEqual(["Tanggal kirim: 22 Nov 2026 → 23 Nov 2026"]);
+    });
+
     it("formats a timestamp in a calendar field as its date", () => {
         const result = describeTrackingChange(parse({ target: "SHIPMENT", operation: "UPDATE", before: { shipped_on: "2026-11-10T00:00:00.000Z" }, after: { shipped_on: "2026-11-12T00:00:00.000Z" } }));
-        expect(result.lines).toEqual(["Tanggal kirim: 2026-11-10 → 2026-11-12"]);
+        expect(result.lines).toEqual(["Tanggal kirim: 10 Nov 2026 → 12 Nov 2026"]);
     });
 
     it("keeps a reference that starts like a timestamp complete and distinguishable (AC30)", () => {
@@ -77,6 +87,13 @@ describe("calendar fields and free text", () => {
     it("keeps transport method and blocker note text as written", () => {
         const result = describeTrackingChange(parse({ target: "SHIPMENT", operation: "UPDATE", before: { transport_method: "SEA", blocker_note: "2026-11-12T08:00 tunda" }, after: { transport_method: "AIR", blocker_note: "2026-11-12T09:00 tunda" } }));
         expect(result.lines).toEqual(["Metode: SEA → AIR", "Kendala: 2026-11-12T08:00 tunda → 2026-11-12T09:00 tunda"]);
+    });
+});
+
+describe("change history noise", () => {
+    it("omits revision metadata while keeping user changes", () => {
+        const result = describeTrackingChange(parse({ target: "SHIPMENT", operation: "UPDATE", before: { revision: 1, reference: "BL-1" }, after: { revision: 2, reference: "BL-2" } }));
+        expect(result.lines).toEqual(["Referensi: BL-1 → BL-2"]);
     });
 });
 

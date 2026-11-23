@@ -1,4 +1,4 @@
-# L254 — Stage explicit paths only
+# L256 — Stage explicit paths only
 
 Date: 2026-11-23 · Area: process · Source: execution · Status: active
 Keywords: git, add, stage, commit, worktree, coordinator, executor
