@@ -125,6 +125,7 @@ Notes (only decisions a skill template cannot show):
 - Main executor (contract; solo: also `be`): Claude, Sonnet (user answer 2026-11-23); no budget cap: Orca passes no CLI flag (transports.md §3); user chose Orca without a cap 2026-11-23
 - Parallel executors: `be = Claude, Sonnet (Main executor); fe = Codex 0.169.0, gpt-6-luna, effort high` (user answers 2026-11-23)
 - Code reviewer: AGY 1.5.14, `gemini-4-neon-high`, effort `high` (different family from Claude and GPT builders)
+  - 2026-11-23: AGY quota exhausted (429 `RESOURCE_EXHAUSTED`, reset in about 127 h) during CODE fe r1. User decision: fe track and the fe half of the O7 branch review → Claude Opus (`claude -p --tools Read,Grep,Glob`, effort high; reviewer probe pass on Claude 2.1.323); the be half of the O7 branch review → Codex `gpt-6-luna` high read-only (probe before use). The be track CODE review closed with AGY (r2 APPROVED).
 - Review cap: 5 (Full)
 - Finish: stop before push
 - GitHub tracking: no
@@ -172,3 +173,6 @@ Notes (only decisions a skill template cannot show):
 | be fix CR r1 | T7–T9 | claude:sonnet (orca, ctx_60f0d38bd3c8) | b8f8a8cce → 099ec7162 | gate; `test src/test/qc/`; `test:migration`; `check:parity` | 0 | S-F1 RED 1 fail then 105 pass; qc 231 pass; migration 342 pass |
 | CODE be r2 | T7–T9 | agy-1.5.14:gemini-4-neon-high | 099ec7162 | delta only | 0 | APPROVED, no findings ([r2](../reviews/2026-11-23-qc-count-decision-ux-code-be-r2.md)); be track ready to merge |
 | fe security continuation | T16 | codex:gpt-6-luna high (orca, ctx_009193f583db) | 8844ba280 → f5e34a450 | web gate 3,633 logic pass; QC UI 84 pass; verify-greps 0 hits; parity 0 | 0 | full checklist evidence, Status PASS; fixed: preview/Unduh 403 feedback (FS06), count and decision key per dialog session (FS10), Incoming reader sees Unduh without delete keys; accepted low pre-existing: Issue/Handover UI gate needs PO category in their DTOs (API 403 is the authority); `bun audit` 16 advisories pre-existing on the base; fe track settled |
+| probe reviewer | – | claude-2.1.323:opus | 504c1366e (scratch worktree) | `claude -p --tools Read,Grep,Glob --strict-mcp-config --permission-prompts none` | 0 | pass: only Read, Grep, Glob present; no write or shell; no `.pipeline-probe`; scratch removed |
+| CODE fe r1 (logic slice) | T11, T12 | agy-1.5.14:gemini-4-neon-high | f5e34a450 | slice logic | 0 | REVISE 2 medium (toggle item fixed height overflows on wrap; session idempotency tests assert a wrong field and miss decide), 2 low (negative checks stop early; negative REJECT raises GOOD) |
+| CODE fe r1 (dialogs, attach slices) | T13–T15 | agy-1.5.14:gemini-4-neon-high | f5e34a450 | slices dialogs, attach | 1 | no verdict: AGY 429 quota; rerun with claude:opus per user decision |
