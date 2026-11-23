@@ -51,7 +51,7 @@ async function createRM(suffix: string, barcode: string | null) {
 }
 
 describe("recipe export", () => {
-  test("excludes Discontinue and New Launching FG from recipe and no-recipe CSV and print reports", async () => {
+  test("includes Discontinue and excludes New Launching FG in recipe and no-recipe CSV and print reports", async () => {
     const visible = await createFG("STATUS-VISIBLE");
     const discontinued = await createFG("STATUS-DISCONTINUE");
     const discontinuedEmpty = await createFG("STATUS-DISCONTINUE-EMPTY");
@@ -73,13 +73,33 @@ describe("recipe export", () => {
     for (const recipe_state of ["with_recipe", "without_recipe"] as const) {
       const query = { ...DEFAULT_SORT, recipe_state, search: `${FG_PREFIX}STATUS-` };
       const rows = await recipeExportService.exportRows(query);
-      expect(rows.map((row) => row.fg_code)).toEqual(recipe_state === "with_recipe" ? [visible.code] : []);
-      const csv = await recipeExportService.exportCsv(query);
-      expect(csv.toString("utf8")).not.toContain(discontinued.code);
-      expect(csv.toString("utf8")).not.toContain(discontinuedEmpty.code);
-      expect(csv.toString("utf8")).not.toContain(launching.code);
-      expect(csv.toString("utf8")).not.toContain(launchingEmpty.code);
+      const expectedCodes = recipe_state === "with_recipe" ? [visible.code, discontinued.code] : [discontinuedEmpty.code];
+      expect(rows.map((row) => row.fg_code).sort()).toEqual([...expectedCodes].sort());
+      const csv = (await recipeExportService.exportCsv(query)).toString("utf8");
+      for (const code of expectedCodes) expect(csv).toContain(code);
+      expect(csv).not.toContain(launching.code);
+      expect(csv).not.toContain(launchingEmpty.code);
+      // The code of one FG is a prefix of the other, so match whole CSV lines.
+      const lines = csv.split("\r\n");
+      const hasLine = (code: string) => lines.some((line) => line.includes(`${code},`));
+      if (recipe_state === "with_recipe") expect(hasLine(discontinuedEmpty.code)).toBe(false);
+      else expect(hasLine(discontinued.code)).toBe(false);
     }
+  });
+
+  test("fg_status filter exports only that status (AC12)", async () => {
+    const active = await createFG("FILTER-ACTIVE");
+    const discontinuedEmpty = await createFG("FILTER-DISCONTINUE-EMPTY");
+    await prisma.finishGood.update({ where: { id: active.id }, data: { status: "ACTIVE" } });
+    await prisma.finishGood.update({ where: { id: discontinuedEmpty.id }, data: { status: "DISCONTINUE" } });
+    const query = { ...DEFAULT_SORT, recipe_state: "without_recipe" as const, search: `${FG_PREFIX}FILTER-` };
+
+    expect((await recipeExportService.exportRows(query)).map((row) => row.fg_code).sort()).toEqual([active.code, discontinuedEmpty.code].sort());
+    const filtered = { ...query, fg_status: "DISCONTINUE" as const };
+    expect((await recipeExportService.exportRows(filtered)).map((row) => row.fg_code)).toEqual([discontinuedEmpty.code]);
+    const csv = (await recipeExportService.exportCsv(filtered)).toString("utf8");
+    expect(csv).toContain(discontinuedEmpty.code);
+    expect(csv).not.toContain(active.code);
   });
 
   test("CSV round-trips duplicate item order, flags, barcode, and escaped text", async () => {

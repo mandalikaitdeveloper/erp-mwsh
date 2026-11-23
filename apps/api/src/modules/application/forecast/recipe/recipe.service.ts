@@ -149,7 +149,7 @@ export const list = async (
 
 export const detail = async (fgSlug: string): Promise<ResponseFGRecipeDTO> => {
     const fg = await prisma.finishGood.findFirst({
-        where: { slug: fgSlug, deleted_at: null, status: { notIn: ["DISCONTINUE", "NEW_LAUNCHING"] } },
+        where: { slug: fgSlug, deleted_at: null, status: { not: "NEW_LAUNCHING" } },
         include: FG_RECIPE_INCLUDE,
     });
     if (!fg) throw new NotFoundError("FG tidak ditemukan");
