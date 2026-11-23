@@ -186,3 +186,5 @@ None.
 - A10 Exceptional conditions: not found: the refusal is 422, not 500.
 - API3 Object properties: not found: one additive response field, no internal field exposed.
 - API4 Resource consumption: not found: no new list or body; two bounded queries per write.
+
+Final branch check (orchestrator verify on `a2d6a9bd7`, code `9ed43035b`): `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` → `security-quality: PASS (119 changed files, 2 security scope(s))`; full suite green (API 7,483 pass, migration 342 pass and 3 skip, web logic 3,653 and UI 2,670 pass, build, parity strict); `bun audit` 16 advisories, identical to origin/main (pre-existing).
