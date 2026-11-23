@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { FormProvider, useForm } from "react-hook-form";
 import { useMemo, useState, type ReactNode } from "react";
@@ -1354,10 +1354,46 @@ describe("PurchaseOrderEditor", () => {
         const message = "Tunggu daftar bahan baku supplier selesai dimuat sebelum menyimpan.";
         expect(await screen.findByText(message)).toBeDefined();
 
-        // A change while an error shows re-validates every error path; the schema does not produce this error, so the line effect must set it again.
-        fireEvent.change(screen.getAllByLabelText(/^qty pesan$/i)[0]!, { target: { value: "7" } });
-        await new Promise((resolve) => setTimeout(resolve, 50));
-        expect(screen.getByText(message)).toBeDefined();
+        // A change on another field must not re-validate this manual error away, not even for a moment: check after every tick.
+        // The records list every removed node, also when the error comes back in the next commit of the same flush.
+        let wasRemoved = false;
+        const observer = new MutationObserver((records) => {
+            for (const record of records) record.removedNodes.forEach((node) => { if (node.textContent?.includes(message)) wasRemoved = true; });
+        });
+        observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+        fireEvent.change(screen.getByLabelText("Catatan"), { target: { value: "Kirim pagi" } });
+        expect(screen.queryByText(message)).not.toBeNull();
+        for (let tick = 0; tick < 40; tick += 1) {
+            await act(async () => { await Promise.resolve(); });
+            expect(screen.queryByText(message)).not.toBeNull();
+        }
+        observer.disconnect();
+        expect(wasRemoved).toBe(false);
+    });
+
+    test("a server error on one field survives a change on another field, and clears when its own field changes", async () => {
+        createDraftMock.mockRejectedValueOnce(new ApiClientError(422, "Supplier belum terdaftar", {
+            details: [{ path: ["items", 0, "sync_master_price"], message: "Supplier belum terdaftar untuk RM ini" }],
+        }));
+        render(<PurchaseOrderEditor />, { wrapper });
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.click(await screen.findByRole("checkbox", { name: /Update harga master supplier baris 1/i }));
+        typeOrderedQty();
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
+        const message = "Supplier belum terdaftar untuk RM ini";
+        expect(await screen.findByText(message)).toBeDefined();
+
+        // The schema cannot reproduce a server error: an unrelated change leaves it.
+        fireEvent.change(screen.getAllByLabelText(/^qty pesan$/i)[0]!, { target: { value: "8" } });
+        for (let tick = 0; tick < 40; tick += 1) {
+            await act(async () => { await Promise.resolve(); });
+            expect(screen.queryByText(message)).not.toBeNull();
+        }
+
+        // The user acts on the field itself: the error clears.
+        fireEvent.click(screen.getByRole("checkbox", { name: /Update harga master supplier baris 1/i }));
+        await waitFor(() => expect(screen.queryByText(message)).toBeNull());
     });
 
     test("does not show the previous supplier RM while the new supplier query is pending", async () => {
