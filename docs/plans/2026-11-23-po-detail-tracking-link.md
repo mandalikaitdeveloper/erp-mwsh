@@ -52,6 +52,7 @@ its hand-off.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | Build | T1 | FE:codex:gpt-6-luna | `ca20c89ac` → `706977ab4` | `bun run --cwd apps/web test:ui src/test/purchase/po/components/po-detail.test.tsx` | 0 | Added tests for ORDERED active, RECEIVED history, CANCELLED history, hidden DRAFT/PENDING_APPROVAL, and hidden without tracking read. |
+| Build | T2 | FE:codex:gpt-6-luna | `706977ab4` → `77b3fd825` | `apps/web gate`; `apps/web test:ui`; `apps/web build` | 0 / 0 / 0 | Gate: 3,625 logic tests passed. UI: 2,602 tests passed. Build completed. |
 
 ## Record
 
