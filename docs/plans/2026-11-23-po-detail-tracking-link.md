@@ -51,7 +51,7 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
-| Build | T1 | FE:codex:gpt-6-luna | `ca20c89ac` → `b40203d70` | `bun run --cwd apps/web test:ui src/test/purchase/po/components/po-detail.test.tsx` | 0 | Added tests for ORDERED active, RECEIVED history, CANCELLED history, hidden DRAFT/PENDING_APPROVAL, and hidden without tracking read. |
+| Build | T1 | FE:codex:gpt-6-luna | `ca20c89ac` → `706977ab4` | `bun run --cwd apps/web test:ui src/test/purchase/po/components/po-detail.test.tsx` | 0 | Added tests for ORDERED active, RECEIVED history, CANCELLED history, hidden DRAFT/PENDING_APPROVAL, and hidden without tracking read. |
 
 ## Record
 
