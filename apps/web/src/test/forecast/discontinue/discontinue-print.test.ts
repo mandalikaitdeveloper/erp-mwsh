@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+import type { ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
+import { renderDiscontinuePrintHtml } from "@/features/forecast/discontinue/discontinue-print";
+import { materialRow } from "./components/discontinue.fixtures";
+
+const FINGERPRINT = "1".repeat(64);
+const signOff: ResponseSignOffDTO = {
+    status: "VALID",
+    fingerprint: FINGERPRINT,
+    signer_name: "Nama A",
+    signer_email: "a@x.id",
+    signature_url: "https://files.example.com/a.png",
+    signed_at: new Date("2026-11-23T03:15:00.000Z"),
+    approvers: [{ email: "c@x.id", name: "Nama C", signature_url: null, approved_at: new Date("2026-11-22T03:00:00.000Z") }],
+};
+const period = { month: 11, year: 2026 };
+
+describe("Discontinue print (AC34)", () => {
+    it("prints the rows, the period, and the sign-off boxes", () => {
+        const html = renderDiscontinuePrintHtml([materialRow({ work_order: { id: 1, status: "DRAFT", quantity: 5, version: 1 } })], period, signOff);
+
+        expect(html).toContain("Rekomendasi Discontinue");
+        expect(html).toContain("Periode: November 2026");
+        expect(html).toContain("Alkohol");
+        expect(html).toContain("DRAFT: 5");
+        expect(html.indexOf("Dibuat Oleh")).toBeLessThan(html.indexOf("Disetujui Oleh"));
+        expect(html).toContain("Nama A");
+        expect(html).toContain("Nama C");
+    });
+
+    it("escapes an RM name", () => {
+        const html = renderDiscontinuePrintHtml([materialRow({ rm_name: "<img src=x onerror=alert(1)>" })], period, signOff);
+
+        expect(html).not.toContain("<img src=x");
+        expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
+    });
+
+    it("prints the empty text and keeps the boxes without rows", () => {
+        const html = renderDiscontinuePrintHtml([], period, { ...signOff, status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null, approvers: [] });
+
+        expect(html).toContain("Belum ada kebutuhan material pada periode ini.");
+        expect(html).toContain("Belum ditandatangani");
+    });
+});

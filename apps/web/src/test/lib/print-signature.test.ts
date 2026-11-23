@@ -4,8 +4,10 @@ import {
     PAINTED_PRINT_TRIGGER,
     SIGNATURE_BLOCK_CSS,
     approverBoxes,
+    formatSignOffPeriod,
     recommendationSignatureBoxes,
     renderSignatureBlock,
+    renderSignedTablePrintHtml,
     safeSignatureSrc,
 } from "@/lib/utils/print-signature";
 
@@ -124,5 +126,55 @@ describe("print constants", () => {
         expect(PAINTED_PRINT_TRIGGER).toContain('addEventListener("load"');
         expect(PAINTED_PRINT_TRIGGER).toContain("requestAnimationFrame");
         expect(PAINTED_PRINT_TRIGGER.indexOf("load")).toBeLessThan(PAINTED_PRINT_TRIGGER.indexOf("window.print"));
+    });
+});
+
+describe("formatSignOffPeriod", () => {
+    it("writes the full month name and the year", () => {
+        expect(formatSignOffPeriod(11, 2026)).toBe("November 2026");
+        expect(formatSignOffPeriod(1, 2027)).toBe("Januari 2027");
+    });
+});
+
+describe("renderSignedTablePrintHtml", () => {
+    const options = {
+        title: "Rekomendasi Prodev",
+        subtitle: "Proyeksi A",
+        period: "November 2026",
+        columns: [{ label: "Material" }, { label: "Kuantitas", align: "right" as const }],
+        rows: [["Oil <i>", "1.200"]],
+        emptyText: "Belum ada rekomendasi",
+        signOff: view({ approvers: [approver("Nama C")] }),
+    };
+
+    it("prints the table, the period, and the signature block", () => {
+        const html = renderSignedTablePrintHtml(options, ORIGIN);
+
+        expect(html).toContain("Rekomendasi Prodev");
+        expect(html).toContain("Periode: November 2026");
+        expect(html).toContain('<td class="right">1.200</td>');
+        expect(html.match(/class="sign-cell"/g)).toHaveLength(2);
+        expect(html.indexOf("<table")).toBeLessThan(html.indexOf('class="sign-block"'));
+    });
+
+    it("escapes the cells", () => {
+        const html = renderSignedTablePrintHtml(options, ORIGIN);
+
+        expect(html).toContain("Oil &lt;i&gt;");
+        expect(html).not.toContain("<i>");
+    });
+
+    it("shows the empty text and keeps the signature block without rows", () => {
+        const html = renderSignedTablePrintHtml({ ...options, rows: [] }, ORIGIN);
+
+        expect(html).toContain("Belum ada rekomendasi");
+        expect(html).not.toContain("<table");
+        expect(html).toContain('class="sign-block"');
+    });
+
+    it("prints after load", () => {
+        const html = renderSignedTablePrintHtml(options, ORIGIN);
+
+        expect(html).toContain(PAINTED_PRINT_TRIGGER);
     });
 });

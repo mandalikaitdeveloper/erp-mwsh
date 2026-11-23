@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Download, Search } from "lucide-react";
+import { Download, Printer, Search } from "lucide-react";
 import type { ResponseDiscontinueMaterialDTO } from "@erp/shared/forecast/discontinue/discontinue.schema";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
@@ -13,8 +13,9 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { useAuthQuery } from "@/features/auth/use.auth";
 import { toReportColumnIds } from "../discontinue-state";
 import type { useDiscontinueTableState } from "../use.discontinue";
-import { useActionDiscontinueMaterialReport, useDiscontinueMaterials } from "../use.discontinue-material";
+import { useActionDiscontinueMaterialPrint, useActionDiscontinueMaterialReport, useDiscontinueMaterials } from "../use.discontinue-material";
 import { getDiscontinueMaterialColumns } from "./material-columns";
+import { MaterialSignOff } from "./material-sign-off";
 import { WorkOrderSaveDialog } from "./work-order-save-dialog";
 
 interface Props {
@@ -50,6 +51,7 @@ export function MaterialTab({ table }: Props) {
     const { materialQuery, period } = table;
     const materials = useDiscontinueMaterials(materialQuery);
     const report = useActionDiscontinueMaterialReport();
+    const print = useActionDiscontinueMaterialPrint();
     const [saveOpen, setSaveOpen] = useState(false);
     const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
     const selection = useTableReportSelection({
@@ -89,6 +91,9 @@ export function MaterialTab({ table }: Props) {
                     <Can perm={PERMISSIONS.forecastRm.read}>
                         <Button size="sm" variant="outline" disabled={report.isPending || materials.isLoading} onClick={() => exportCsv("ALL")}>
                             <Download className="mr-2 size-4" aria-hidden />CSV
+                        </Button>
+                        <Button size="sm" variant="outline" disabled={print.isPending || materials.isLoading || !materialQuery} onClick={() => materialQuery && void print.printPdf(materialQuery)}>
+                            <Printer className="mr-2 size-4" aria-hidden />Cetak / PDF
                         </Button>
                     </Can>
                     <Can perm={PERMISSIONS.forecastRm.workOrderWrite}>
@@ -138,6 +143,7 @@ export function MaterialTab({ table }: Props) {
                     )}
                 />
             )}
+            <MaterialSignOff period={period} />
             {saveOpen && <WorkOrderSaveDialog period={period} onClose={() => setSaveOpen(false)} />}
         </div>
     );

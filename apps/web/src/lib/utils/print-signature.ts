@@ -1,4 +1,5 @@
 import type { ResponseSignOffDTO, SignOffApproverDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
+import { brand } from "@/lib/brand";
 
 // Signature blocks of the WO signature prints (docs/modules/forecast/wo-signature/ui.md → Print).
 // Grayscale only (DS-P01). Every name and note is escaped; an image `src` passes `safeSignatureSrc` (plan N8).
@@ -16,7 +17,7 @@ export interface PrintSignatureBox {
     note?: string;
 }
 
-const escapeHtml = (value: string): string =>
+export const escapeHtml = (value: string): string =>
     value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
 const currentOrigin = (): string => (typeof window === "undefined" ? "" : window.location.origin);
@@ -30,6 +31,11 @@ export function formatSignatureDate(value: Date, withTime: boolean): string {
         year: "numeric",
         ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {}),
     }).format(value);
+}
+
+/** "November 2026": the month of a sign-off unit in its dialog titles. */
+export function formatSignOffPeriod(month: number, year: number): string {
+    return new Intl.DateTimeFormat("id-ID", { timeZone: "UTC", month: "long", year: "numeric" }).format(new Date(Date.UTC(year, month - 1, 1)));
 }
 
 /**
@@ -94,4 +100,68 @@ const renderBox = (box: PrintSignatureBox, origin: string): string => {
 export function renderSignatureBlock(boxes: PrintSignatureBox[], origin: string = currentOrigin()): string {
     if (boxes.length === 0) return "";
     return `<div class="sign-block">${boxes.map((box) => renderBox(box, origin)).join("")}</div>`;
+}
+
+export interface SignedTablePrintColumn {
+    label: string;
+    align?: "left" | "right";
+}
+
+export interface SignedTablePrintOptions {
+    title: string;
+    subtitle: string;
+    /** For example "November 2026". */
+    period: string;
+    columns: SignedTablePrintColumn[];
+    /** Cells as formatted text; each is escaped here. */
+    rows: string[][];
+    emptyText: string;
+    signOff: ResponseSignOffDTO;
+}
+
+const SIGNED_TABLE_CSS = `
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#fff;color:#222;font-family:Poppins,ui-sans-serif,system-ui,sans-serif;font-size:11px}
+body{padding:24px}
+.header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;padding-bottom:12px;border-bottom:2px solid #222}
+.header h1{margin:0 0 4px;font-size:18px;text-transform:uppercase}
+.header p{margin:0;font-size:10px;color:#555}
+table{width:100%;border-collapse:collapse;border:1px solid #888}
+th{background:#eee;text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.05em;padding:5px 7px;border:1px solid #888}
+td{padding:4px 7px;border:1px solid #aaa;vertical-align:top}
+tbody tr:nth-child(even) td{background:#f6f6f6}
+.right{text-align:right;font-variant-numeric:tabular-nums}
+.empty{padding:32px 0;text-align:center;border:1px dashed #888;color:#555}
+.toolbar{display:flex;gap:8px;margin-bottom:16px}
+.toolbar button{font-family:inherit;font-size:12px;font-weight:600;padding:6px 14px;border:1px solid #888;background:#fff;border-radius:4px;cursor:pointer}
+.toolbar button.primary{background:#222;color:#fff;border-color:#222}
+@media print{
+@page{size:A4 landscape;margin:10mm}
+body{padding:0}
+.toolbar{display:none!important}
+thead{display:table-header-group}
+tr{break-inside:avoid;page-break-inside:avoid}
+table,th,td{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+`;
+
+/**
+ * A full print document for a Recommendation table (Discontinue, Prodev): header, table, and the signature
+ * block of the sign-off view. It prints after `load`, so the signature images are in the print (BR17).
+ */
+export function renderSignedTablePrintHtml(options: SignedTablePrintOptions, origin: string = currentOrigin()): string {
+    const { title, subtitle, period, columns, rows, emptyText, signOff } = options;
+    const head = columns.map((column) => `<th${column.align === "right" ? ' class="right"' : ""}>${escapeHtml(column.label)}</th>`).join("");
+    const body = rows
+        .map((row, index) => `<tr><td class="right">${index + 1}</td>${row.map((cell, i) => `<td${columns[i]?.align === "right" ? ' class="right"' : ""}>${escapeHtml(cell)}</td>`).join("")}</tr>`)
+        .join("");
+    const table = rows.length === 0
+        ? `<div class="empty">${escapeHtml(emptyText)}</div>`
+        : `<table><thead><tr><th style="width:32px">#</th>${head}</tr></thead><tbody>${body}</tbody></table>`;
+    const printed = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "long", timeStyle: "short" }).format(new Date());
+    return `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escapeHtml(title)} - ${escapeHtml(brand.name)}</title><style>${SIGNED_TABLE_CSS}${SIGNATURE_BLOCK_CSS}</style></head><body>`
+        + `<div class="toolbar"><button class="primary" onclick="window.print()">Cetak / Simpan PDF</button><button onclick="window.close()">Tutup</button></div>`
+        + `<div class="header"><div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(subtitle)}</p><p><b>Periode: ${escapeHtml(period)}</b></p></div>`
+        + `<div style="text-align:right"><p><b>Tanggal Cetak: ${escapeHtml(printed)}</b></p><p>${escapeHtml(brand.name)} - AUTO GENERATED</p></div></div>`
+        + `${table}${renderSignatureBlock(recommendationSignatureBoxes(signOff), origin)}<script>${PAINTED_PRINT_TRIGGER}</script></body></html>`;
 }
