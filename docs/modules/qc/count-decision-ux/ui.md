@@ -1,0 +1,193 @@
+# QC Incoming — count and decision entry, attachment preview — UI
+
+Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/qc/` (`incoming/`,
+`attachment/`). Routes: `apps/web/src/app/(application)/qc/` (`incoming/`, `issue/`, `handover/`).
+QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-qc-count-decision-ux.md`.
+
+This change touches dialogs of existing screens. It adds no route and no list screen.
+
+## Screen flow
+
+```mermaid
+flowchart LR
+  detail["/qc/incoming/$slug (object page)"] -->|"Hitung Kuantitas (only when an uncounted lot exists)"| count{{"Hitung Kuantitas dialog"}}
+  count -->|"Simpan Hitung"| detail
+  detail -->|"Koreksi (row of a count)"| correct{{"Koreksi Transaksi Lot dialog"}}
+  correct -->|"Simpan Koreksi → lot uncounted again"| detail
+  detail -->|"Keputusan Kualitas"| decide{{"Keputusan Kualitas dialog"}}
+  decide -->|"Simpan Keputusan"| detail
+  owner["Lampiran table (Incoming, Issue, Handover detail)"] -->|"Lihat"| preview{{"Pratinjau Lampiran dialog"}}
+  preview -->|"Tutup"| owner
+  owner -->|"Unduh"| file(["Browser saves the file"])
+  preview -->|"Unduh"| file
+```
+
+Entry: QC staff open an Incoming detail from `/qc/incoming`. A reader of an Issue or a Handover
+opens the Lampiran table from that detail.
+
+## Screens
+
+| Route | Purpose | Read permission | Actions (permission) | Status |
+|---|---|---|---|---|
+| `/qc/incoming/$slug` | Incoming object page | `qc:incoming:read` | Hitung Kuantitas (`qc:incoming:count` + PO category receive), Keputusan Kualitas (`qc:incoming:decide`), Koreksi (`qc:incoming:correct` + PO category reverse for COUNT), Lihat and Unduh (`qc:incoming:read` + PO category read) | implemented; changes planned |
+| `/qc/issue/$slug` | Issue detail, Lampiran table | issue read key (today) | Lihat and Unduh | implemented; changes planned |
+| `/qc/handover/$slug` | Handover detail, Lampiran table | handover read key (today) | Lihat and Unduh | implemented; changes planned |
+
+## Elements
+
+### Detail `/qc/incoming/$slug` — action bar
+
+Floorplan: object page (unchanged).
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Hitung Kuantitas | shows when the Incoming is received and a lot has `counted_at = null` | → Hitung Kuantitas dialog | `qc:incoming:count` + PO category receive | AC12, AC13 |
+| Koreksi (count row in Riwayat lot) | `counts[]` of the lot | → Koreksi dialog → `POST /api/app/qc/incoming/:slug/corrections` (existing) | `qc:incoming:correct` + PO category reverse | AC15 |
+
+### Hitung Kuantitas dialog
+
+Floorplan: dialog on the object page (existing). It lists only the lots with `counted_at = null`.
+
+```wireframe
+Hitung Kuantitas @primary
+Pilih hasil hitung fisik per lot. Lot tanpa pilihan tidak disimpan. @muted
+Bahan A · LOT-0012 @card
+SJ 100 kg · Diterima 98 kg @muted
+[ Sesuai SJ ][ Ada Selisih ] @primary
+Kurang | Lebih
+Alasan selisih
+Jumlah akhir 98 kg @primary
+Bahan B · LOT-0013 (2 lot pada item) @card
+Diterima 30 kg @muted
+[ Sesuai Diterima ][ Ada Selisih ]
+Batal | Simpan Hitung @primary
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Lot block legend | `items[].rm.name`, `lots[].lot_code` | – | – | AC1 |
+| Reference line | single-lot item: `items[].sj_qty` ("SJ"); every lot: `lots[].received_qty` ("Diterima"); `rm.uom` | – | – | AC1 |
+| Result toggle group (ToggleGroup, `type="single"`, deselectable) | "Sesuai SJ" when the item has one lot, else "Sesuai Diterima"; "Ada Selisih" | choose; no value = lot not sent | – | AC1, AC3, AC4 |
+| Kurang, Lebih (`InputForm`, number, min 0, step 0.01) | shown only for "Ada Selisih" | – | – | AC5–AC9 |
+| Alasan selisih (`InputForm`, max 500) | shown only for "Ada Selisih" | – | – | AC5, AC10 |
+| Jumlah akhir | reference − Kurang + Lebih, `QCQty` with `rm.uom`; shown for every chosen lot | – | – | AC5, AC6 |
+| Alasan kelebihan terhadap sisa PO | shown when Jumlah akhir > `lots[].accepted_qty` (existing rule) | – | – | – |
+| Simpan Hitung | – | `POST /api/app/qc/incoming/:slug/counts` with `count_items`, `expected_version`, `expected_po_version`, `idempotency_key` | `qc:incoming:count` + PO category receive | AC2–AC6, AC14 |
+
+Request mapping per chosen lot:
+
+| Choice | `matches_sj` | `actual_qty` | `reason` |
+|---|---|---|---|
+| Sesuai SJ (item with one lot) | `true` | – | – |
+| Sesuai Diterima (item with several lots) | `false` | `received_qty` | – |
+| Ada Selisih | `false` | reference − Kurang + Lebih | required |
+
+Form checks before the request (the API checks BR5 and BR7 again):
+
+| Check | Message (field) |
+|---|---|
+| No lot has a choice | "Pilih Sesuai atau Ada Selisih pada minimal satu lot" (form) |
+| Ada Selisih with Kurang and Lebih both above 0 | "Isi Kurang atau Lebih, tidak keduanya" (Kurang) |
+| Ada Selisih with neither above 0 | "Isi Kurang atau Lebih" (Kurang) |
+| Kurang above the reference | "Kurang maksimal <reference>" (Kurang) |
+| Ada Selisih without a reason | "Alasan selisih wajib diisi" (Alasan selisih) |
+
+### Keputusan Kualitas dialog
+
+Floorplan: dialog on the object page (existing). It lists counted lots with HOLD above 0 (unchanged).
+
+```wireframe
+Keputusan Kualitas @primary
+Centang lot yang sudah diperiksa. GOOD mengikuti sisa HOLD dikurangi REJECT. @muted
+Bahan A · LOT-0012 @card
+HOLD 98 kg @muted
+[x] Putuskan lot ini
+GOOD 95 | REJECT 3
+Alasan reject
+Catatan (opsional)
+Sisa HOLD sesudah keputusan 0 kg @primary
+Batal | Simpan Keputusan @success
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Putuskan lot ini (`CheckboxForm`, off by default) | – | on: GOOD = `lots[].hold_qty`; off: lot not sent | – | AC16, AC17 |
+| GOOD (`InputForm`, number) | starts at `hold_qty`; follows HOLD − REJECT until the user types GOOD | – | – | AC17, AC18 |
+| REJECT (`InputForm`, number) | – | – | – | AC17 |
+| Alasan reject | shown when REJECT > 0 (existing) | – | – | – |
+| Catatan (opsional) | existing | – | – | – |
+| Sisa HOLD sesudah keputusan | HOLD − GOOD − REJECT; `text-destructive` below 0 (existing helper `holdAfterDecision`) | – | – | AC17–AC19 |
+| Simpan Keputusan | – | `POST /api/app/qc/incoming/:slug/decisions` (existing) | `qc:incoming:decide` | AC16–AC19 |
+
+Inputs of a lot that is off are hidden. A lot that is off is never sent, even with old values.
+
+### Lampiran table (Incoming, Issue, Handover detail)
+
+Floorplan: table section of the object page (existing `AttachmentList`).
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Lihat (icon button `Eye`, `aria-label="Lihat <title>"`, Tooltip "Lihat lampiran") | – | `GET /api/app/qc/attachment/:owner_type/:owner_slug/:attachment_slug/download?disposition=inline` → Pratinjau dialog | owner read key (INCOMING: + PO category read) | AC20, AC23 |
+| Unduh (icon button `Download`, `aria-label="Unduh <title>"`, Tooltip "Unduh lampiran") | – | same path with `?disposition=attachment` → the browser saves the file in the same tab | same | AC21, AC23 |
+| Hapus | existing | existing | existing | – |
+
+### Pratinjau Lampiran dialog
+
+Floorplan: dialog (new). Width: `sm:max-w-4xl`, height `max-h-[90vh]`; full screen below `sm`
+(DS-L07).
+
+```wireframe
+Pratinjau Lampiran @primary
+Surat Jalan · sj-0012.pdf @muted
+[ PDF or image area ] @card
+Buka di Tab Baru | Unduh @primary | Tutup
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Title and subtitle | `title`, `document_type` label (INCOMING), `original_name` | – | – | AC20 |
+| Preview area | `mime_type` `application/pdf` → `<iframe>` with the signed URL and an accessible name; `image/*` → `<img>` with `alt` = title | the signed URL from `disposition=inline` | – | AC20 |
+| Loading | `Skeleton` in the preview area while the URL loads | – | – | – |
+| Error | `Alert` "Lampiran gagal dimuat. Coba lagi." with "Coba Lagi" | refetch the signed URL | – | – |
+| Buka di Tab Baru (`Button variant="outline"`) | – | opens the inline signed URL in a new tab (`noopener`) | – | AC20 |
+| Unduh (`Button`) | – | `?disposition=attachment` → the browser saves the file | – | AC21 |
+| Tutup | – | closes the dialog | – | – |
+
+The signed URL expires after `S3_PRESIGNED_TTL_SEC`. The dialog asks for a new URL each time it
+opens and for each Unduh; it never caches one.
+
+## Permission matrix
+
+| Action (permission) | QC staff (count + decide + correct) | QC reader | Reader without PO category read |
+|---|---|---|---|
+| see Hitung Kuantitas (`qc:incoming:count` + PO category receive) | allow | deny | deny |
+| save a count | allow | deny | deny |
+| see Keputusan Kualitas and save (`qc:incoming:decide`) | allow | deny | deny |
+| Koreksi a count (`qc:incoming:correct` + PO category reverse) | allow | deny | deny |
+| Lihat and Unduh an INCOMING attachment (`qc:incoming:read` + PO category read) | allow | allow | deny |
+| Lihat and Unduh an ISSUE or HANDOVER attachment (owner read key) | allow | allow | allow |
+
+## List loading mode
+
+N/A: this change adds no list screen.
+
+## Forms
+
+| Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
+|---|---|---|---|
+| Hitung Kuantitas | `count_items[]`: `lot_slug`, `expected_lot_version`, `matches_sj`, `actual_qty`, `reason`, `over_receipt_reason`; form-only: `result`, `short_qty`, `over_qty` | 400 details `count_items.<n>.<field>` → row field; `actual_qty` → Kurang; 400 `QC_STATE_INVALID` and 409 `STALE_VERSION` → form message and detail refetch (existing `showQCApiError`) | planned |
+| Keputusan Kualitas | `decision_items[]`: `lot_slug`, `expected_lot_version`, `good_qty`, `reject_qty`, `reason`, `notes`; form-only: `include`, `good_touched` | existing mapping | planned |
+
+## States
+
+- Hitung Kuantitas with no uncounted lot: the button is hidden, so the dialog never opens empty.
+  A refetch after a 409 that leaves no uncounted lot shows "Semua lot sudah dihitung. Gunakan
+  Koreksi pada riwayat lot untuk mengubah hasil hitung." and a disabled Simpan.
+- Keputusan Kualitas with no lot on: Simpan shows "Centang minimal satu lot yang diputuskan".
+- Pratinjau: loading (Skeleton), error (Alert + Coba Lagi), loaded. A file type outside PDF and
+  images cannot exist (upload rule), so there is no unsupported state.
+
+## Known deviations kept
+
+- DS-F04: the count and decision forms hold several lot rows and stay dialogs on the object
+  page. Moving them to their own pages is outside this change (README → Scope).

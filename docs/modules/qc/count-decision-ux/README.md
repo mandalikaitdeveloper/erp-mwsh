@@ -1,6 +1,6 @@
 # QC Incoming — count and decision entry, attachment preview
 
-Status: ready (discovery on branch `feature/qc-count-decision-ux`)
+Status: designed (branch `feature/qc-count-decision-ux`; UI: [ui.md](ui.md), API: [api.md](api.md))
 Owner modules: backend `apps/api/src/modules/application/qc/` (`incoming/`, `attachment/`); contract `packages/shared/src/qc/` (`incoming/`, `attachment/`); frontend `apps/web/src/features/qc/` (`incoming/`, `attachment/`)
 Base path: `/api/app/qc`
 Plans: pending (`feature-plan`)
@@ -173,6 +173,15 @@ QA scope: report needed: black box AC1–AC23, white box BR1–BR11.
 | AB5 | Header injection | A client sends a `disposition` value with CR/LF or another word | 400 `VALIDATION_ERROR`; only the enum reaches the header | BR11 | API test | planned |
 | AB6 | Cross-scope file | A reader without the owner scope requests a download | 403/404 as today (owner rules) | S09 | existing attachment route tests | implemented |
 
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| D12 | A lot moves uncounted → counted by a count, and counted → uncounted only by the correction of its last active count. A count on a counted lot is refused | One path to change a count keeps the coverage and HOLD history readable (user 2026-11-23) |
+| D14 | The recount guard runs after the lot lock inside the count transaction | Two parallel first counts of one lot: the second sees `counted_at` set and is refused (existing race test `incoming.coverage.test.ts:286` changes its expected error) |
+| S10 | The service decides whether a reason is required, from the reference quantity it already loads | The client cannot know the multi-lot reference for sure; the server owns the invariant |
+| FS01 | The hidden `Hitung Kuantitas` button and the uncounted-only dialog are UX; BR7 in the service is the authority | `<Can>` and hidden controls are never authority |
+
 ## Coverage
 
 | # | Category | Status | Source |
@@ -205,6 +214,7 @@ QA scope: report needed: black box AC1–AC23, white box BR1–BR11.
 - Q: Preview scope? → A: every QC attachment (INCOMING, ISSUE, HANDOVER) (user)
 - ASSUMPTION: GOOD follows HOLD − REJECT until the user types GOOD; after that GOOD stays as typed → BR9
 - ASSUMPTION: the preview dialog shows a PDF in a frame and an image as an image, and always offers "Buka di Tab Baru" and "Unduh" for a browser that cannot show the file inline
+- Q: Control for the per-lot count choice? → A: shadcn `ToggleGroup` (`type="single"`, deselectable) added to `components/ui/` (DS-N04) (user, design)
 - ASSUMPTION: the recount refusal uses the existing `QC_STATE_INVALID` code (400) with the message of AC14
 
 ## Ready
