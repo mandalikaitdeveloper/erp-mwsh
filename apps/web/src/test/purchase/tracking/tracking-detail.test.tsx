@@ -439,7 +439,7 @@ describe("TrackingDetail change history", () => {
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
         const section = screen.getByRole("region", { name: "Riwayat Perubahan" });
         expect(within(section).getByText("Pengiriman diubah")).toBeTruthy();
-        expect(within(section).getByText("Tanggal tiba: 2026-11-10 → 2026-11-12")).toBeTruthy();
+        expect(within(section).getByText("Tanggal tiba: 10 Nov 2026 → 12 Nov 2026")).toBeTruthy();
         expect(within(section).getByText("Salah input tanggal")).toBeTruthy();
         expect(within(section).getByText("buyer@test.local")).toBeTruthy();
     });

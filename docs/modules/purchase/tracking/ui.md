@@ -44,12 +44,33 @@ Empty text depends on the state: `Belum ada PO aktif`, `Belum ada riwayat PO`, `
 Object page at `/purchase/tracking/$poSlug`. The header identifies the PO and carries one primary action, `Tambah Pengiriman`, for a writable active PO. Use the same layout for active, completed and cancelled POs. An authorized writer can correct existing tracking on completed POs from the relevant row. Display `Riwayat tracking belum tersedia` for old POs with no tracking data. Show the live PO and receipt fields in that case.
 
 ```wireframe
-PO-001 · Pelacakan PO | [Tambah Pengiriman]
-Supplier | Kategori | Status PO | Status Pembayaran
-Item PO | Produksi | Dipesan | Dikirim | Sisa Kirim | Diterima | Sisa Penerimaan | Selisih
-Pengiriman | Metode | Referensi | Tanggal Kirim | ETA | Tanggal Tiba | Status
-Riwayat Perubahan | Waktu | Pengguna | Perubahan | Alasan
+← Kembali ke Daftar
+PO-001 | Status PO | Status Pembayaran             [Tambah Pengiriman]
+Supplier · Kategori
+[Item PO] [Pengiriman] [Riwayat Perubahan]
+
+Total KG
+[Dipesan] [Dikirim] [Sisa Kirim] [Diterima]
+
+Item PO
+┌ Card ─────────────────────────────────────────────────────────┐
+│ Item | Produksi | Dipesan | Dikirim | Sisa Kirim | Diterima   │
+└────────────────────────────────────────────────────────────────┘
+
+Pengiriman
+┌ Card ─────────────────────────────────────────────────────────┐
+│ Metode | Referensi | Tanggal Kirim | ETA | Tanggal Tiba | Status │
+└────────────────────────────────────────────────────────────────┘
+
+Riwayat Perubahan
+┌ Card ─────────────────────────────────────────────────────────┐
+│ Waktu | Pengguna | Perubahan | Alasan                         │
+└────────────────────────────────────────────────────────────────┘
 ```
+
+Show one KPI group for each unit. Use four tiles per group: `Dipesan`, `Dikirim`, `Sisa Kirim` and `Diterima`.
+Keep each table in its section card. Show `Dikirim` with the info tone, `Tiba` with success, and `Terlambat` with warning.
+Format dates in the change history as `23 Nov 2026`. Hide the technical `revision` value.
 
 | Element | Shows or sends | Action | Endpoint | Permission | AC |
 | --- | --- | --- | --- | --- | --- |

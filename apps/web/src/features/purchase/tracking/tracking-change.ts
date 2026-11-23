@@ -1,3 +1,5 @@
+import { format, isValid, parseISO } from "date-fns";
+import { id } from "date-fns/locale";
 import type { ResponsePurchaseTrackingChangeDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { formatQuantity } from "@/lib/utils";
 import { TRACKING_STAGE_LABELS } from "./tracking.labels";
@@ -31,7 +33,6 @@ const DATE_FIELDS: ReadonlySet<string> = new Set([
 ]);
 // The event subject. A snapshot carries these when the API knows them; they identify the event and are not changes.
 const SUBJECT_KEYS: ReadonlySet<string> = new Set(["po_item_slug", "shipment_slug"]);
-const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T/;
 
 /** Names for the slugs in a snapshot. Items come from the PO detail; a missing label falls back to the slug. */
 export type TrackingChangeLabels = {
@@ -63,7 +64,11 @@ function formatValue(field: string, value: unknown, labels?: TrackingChangeLabel
     if (value === null || value === undefined) return EMPTY;
     if (field === "qc_incoming_slug" && typeof value === "string") return labels?.incomings?.[value] ?? value;
     if (field === "stage" && typeof value === "string") return (TRACKING_STAGE_LABELS as Record<string, string>)[value] ?? value;
-    if (typeof value === "string") return DATE_FIELDS.has(field) && ISO_TIMESTAMP.test(value) ? value.slice(0, 10) : value;
+    if (typeof value === "string" && DATE_FIELDS.has(field)) {
+        const date = parseISO(value);
+        return isValid(date) ? format(date, "d MMM yyyy", { locale: id }) : value;
+    }
+    if (typeof value === "string") return value;
     return String(value);
 }
 
@@ -101,7 +106,7 @@ export function describeTrackingChange(change: ResponsePurchaseTrackingChangeDTO
     const before = change.before;
     const lines: string[] = [];
     for (const [field, next] of Object.entries(change.after)) {
-        if (SUBJECT_KEYS.has(field)) continue;
+        if (SUBJECT_KEYS.has(field) || field === "revision") continue;
         if (field === "items") {
             lines.push(...allocationLines(before?.items, next, before === null, labels));
             continue;

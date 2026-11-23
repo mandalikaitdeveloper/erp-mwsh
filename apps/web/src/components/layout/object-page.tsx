@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import type { HTMLAttributes } from "react";
 
 const HEADER_HEIGHT_VAR = "--object-page-header-h";
 
@@ -15,7 +14,7 @@ export type ObjectPageHeaderProps = {
     actions?: ReactNode;
     sections?: readonly ObjectPageSectionLink[];
     navigationLabel: string;
-    titleProps?: HTMLAttributes<HTMLHeadingElement>;
+    titleProps?: { tabIndex?: number; "data-tracking-focus-fallback"?: boolean };
     titleClassName?: string;
 };
 
