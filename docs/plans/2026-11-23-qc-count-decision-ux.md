@@ -171,6 +171,8 @@ Reviewers for change 3: DESIGN+PLAN delta — Codex `gpt-6-luna` high; be code (
 
 ## Execution Context
 
+- Active roster for the remaining work (user, 2026-11-23): all executor roles use Codex `gpt-6-luna` with effort `high`. All pending reviews use AGY `gemini-3.8-flash-high` with effort `high`.
+- This roster applies to the pending web CODE review, QA run 4, QA final review, and any resulting work. The entries below record the original roster.
 - Execution mode: `1` (Full execution; user 2026-11-23, start bundle)
 - Transport: `orca` (user 2026-11-23)
 - Orchestrator: Claude Code, Claude Opus 5.5 (this session)
@@ -292,3 +294,4 @@ Reviewers for change 3: DESIGN+PLAN delta — Codex `gpt-6-luna` high; be code (
 | T40 records | T40 | claude:opus-5.5 (orchestrator) | af62dc2c7 | `postman:validate` | 0 | tracking BR31, BR32 implemented; BR32 reworded (review F4); Postman create, update shipment and tracking detail descriptions; PRD purchase/tracking implemented, Next - (solo) |
 | T29 records | T29 | claude:opus-5.5 (orchestrator) | 2c1f6a686 | `postman:validate` | 0 | qc count-decision-ux change 2 implemented (status line, BR12–BR17, api.md corrections row, flow.md row); Postman counts 422 over-receipt detail, corrections per-kind permission, new example "Correct QC count with a replacement (Koreksi Hitung)" |
 | CODE c2+c3 branch r1 | T24–T41 | be half codex gpt-6-luna high; fe half claude opus high | e7822b50e | read-only reviews | 1 (fe) | be APPROVED 2 low docs fixed; fe no verdict (usage limit), rerun pending; baseline verify running in /tmp/qc-count-decision-ux/baseline-c3 |
+| Roster change | T30–T32, T41, pending CODE review | user | 8d977eaea | Updated Execution Context | 0 | All remaining executors: Codex `gpt-6-luna` high. All pending reviews: AGY `gemini-3.8-flash-high` high. |
