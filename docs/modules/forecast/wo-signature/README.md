@@ -179,7 +179,7 @@ QA scope: report needed: black box AC1–AC35, white box BR1–BR19.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Forged signer | The body names another user or a `signature_id` | The server ignores client identity; strict schema returns 400 for unknown fields; signer comes from the token | BR4, S10 | route test | implemented |
+| AB1 | Forged signer | The body names another user or a `signature_id` | The server ignores client identity; strict schema returns 422 `VALIDATION_ERROR` for unknown fields (validator default, api.md); signer comes from the token | BR4, S10 | route test | implemented |
 | AB2 | Double submit | The same sign request twice or in parallel | One sign-off; the second returns 409 | BR6, S11 | race test | implemented |
 | AB3 | Sign then edit race | A WO edit commits while a sign request runs on the same unit | The sign compares the fingerprint the user saw (BR19) and stores the fingerprint it read. A later read computes it again, so a sign-off of old content always reads as stale | BR9, BR19 | service test | implemented |
 | AB4 | Cross-scope read | A user without the read key of the screen requests the signature data | 403; no presigned URL leaves the server | S05 | route test | implemented |
