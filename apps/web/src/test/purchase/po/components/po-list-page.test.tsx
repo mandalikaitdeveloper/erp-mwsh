@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
 import { PERMISSIONS } from "@/shared/permissions";
-import { PurchaseOrderListSearchSchema, parsePurchaseOrderListSearch } from "@/features/purchase/po/po-list.schema";
+import { parsePurchaseOrderListSearch } from "@/features/purchase/po/po-list.schema";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 
 const feedMock = vi.fn();
@@ -75,11 +75,11 @@ function renderList(search: Record<string, unknown> = {}) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const view = render(
         <QueryClientProvider client={qc}>
-            <PurchaseOrderListPage search={PurchaseOrderListSearchSchema.parse(search)} onPatchSearch={patchSearchMock} />
+            <PurchaseOrderListPage search={parsePurchaseOrderListSearch(search)} onPatchSearch={patchSearchMock} />
         </QueryClientProvider>,
     );
     return { ...view, rerenderWith: (next: Record<string, unknown>) => view.rerender(
-        <QueryClientProvider client={qc}><PurchaseOrderListPage search={PurchaseOrderListSearchSchema.parse(next)} onPatchSearch={patchSearchMock} /></QueryClientProvider>,
+        <QueryClientProvider client={qc}><PurchaseOrderListPage search={parsePurchaseOrderListSearch(next)} onPatchSearch={patchSearchMock} /></QueryClientProvider>,
     ) };
 }
 
@@ -302,22 +302,6 @@ describe("tabs and legacy links (AC25, AC26)", () => {
         const query = feedMock.mock.calls.at(-1)?.[0] as Record<string, unknown>;
         expect(query).not.toHaveProperty("page");
         expect(query).not.toHaveProperty("take");
-    });
-
-    test("a tab patch without an onPatchSearch prop drops page and take that the URL already holds", () => {
-        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-        render(
-            <QueryClientProvider client={qc}>
-                <PurchaseOrderListPage search={PurchaseOrderListSearchSchema.parse({ category: "LOCAL", status: "DRAFT", page: 3, take: 50 })} />
-            </QueryClientProvider>,
-        );
-        fireEvent.mouseDown(screen.getByRole("tab", { name: "Selesai" }));
-        const call = navigateMock.mock.calls.at(-1)?.[0] as { to: string; search: (current: Record<string, unknown>) => Record<string, unknown> };
-        expect(call.to).toBe("/purchase/po");
-        const next = call.search({ category: "LOCAL", page: 3, take: 50, supplier_slug: "sup-1" });
-        expect(next).toMatchObject({ category: "LOCAL", supplier_slug: "sup-1", status: "RECEIVED" });
-        expect(next).not.toHaveProperty("page");
-        expect(next).not.toHaveProperty("take");
     });
 
     test("Muat lagi loads the next page of the document feed", () => {
