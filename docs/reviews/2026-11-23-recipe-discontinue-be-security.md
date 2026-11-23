@@ -8,6 +8,7 @@ Skill: backend-security-review
 Findings: 0 high, 0 medium, 2 low (F1 H05 spec mismatch: validation status is 422, docs say 400; F2 H03 `GET /lookup/materials` accepts an ignored `fg_status`), 1 note (N1 inherited report loop). No 🔴 finding. Each has a proposed fix in "Findings and proposed fixes"
 Remediation: none applied in this launch (checkpoint: findings are not fixed here). Proposed: F1 the ARC records fix the wording of AC13 and AB1 to 422 (no route change); F2 no change needed, optional note in `api.md`; N1 no action
 Re-review: not run (no fix applied). Method: read the diff (5 files: 2 source, 3 test), all 14 route registrations of `recipe.route.ts`, the controller, and the shared query schemas. Checks seen in this session: `bun run --cwd apps/api gate` exit 0 (413 files, 3629 tests), `bun run --cwd apps/api test src/test/forecast/recipe/` 190 pass 0 fail, `bun run check:parity` 0 error 0 warn. No `check:security` scan (the orchestrator runs it), no `bun audit` (no dependency changed)
+Re-review: check:security on the integrated branch at 3568e2b9b: security-quality: PASS (42 changed files, 2 security scope(s)).
 Status: PASS
 
 Outcome: checkpoint
