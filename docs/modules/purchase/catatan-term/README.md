@@ -1,6 +1,6 @@
 # Purchase — "Catatan" replaces "Alasan"
 
-Status: planned (plan to follow in `docs/plans/2026-11-23-purchase-catatan-term.md`)
+Status: planned (`docs/plans/2026-11-23-purchase-catatan-term.md`) · UI delta: [ui.md](ui.md)
 Owner modules: backend `apps/api/src/modules/application/purchase/`, contract `packages/shared/src/purchase/`, frontend `apps/web/src/features/purchase/`
 Base path: `/api/app/purchase`
 Branch: `bugfix/po-list-infinite-autoload` (Standard escalation on the same branch, user decision 2026-11-23)
@@ -73,7 +73,7 @@ Out of scope:
 | ID | Rule | Source |
 |---|---|---|
 | BR1 | Every Purchase UI text that names a free-text reason uses "Catatan" in place of "Alasan": label, placeholder, helper, validation message, history label, and print text. | User, 2026-11-23 |
-| BR2 | On a screen that already shows another "Catatan" field, the renamed label adds its context ("Catatan pembatalan", "Catatan koreksi", "Catatan kuantitas manual", "Catatan perubahan harga"). The existing field keeps "Catatan". When both labels would be equal, the existing field becomes "Catatan tambahan". | User, 2026-11-23 (option "Catatan + konteks") |
+| BR2 | On a screen that already shows another "Catatan" text, the renamed label keeps its context ("Catatan umum", "Catatan koreksi", "Catatan kuantitas manual", "Catatan override harga"), and the existing text keeps "Catatan". When a renamed label would equal another text on the screen, that other text changes to name its own content (the deletion history card title becomes "Riwayat penghapusan"). | User, 2026-11-23 ("Catatan + konteks"; "Judul → Riwayat penghapusan") |
 | BR3 | A field that was required stays required, with the same rule and limit; only its text changes ("Catatan … wajib diisi"). | User, 2026-11-23 ("Ya, semua jadi Catatan"); no behavior change requested |
 | BR4 | Purchase API error messages and the non-frozen Purchase schema messages in `@erp/shared` use "Catatan". | User, 2026-11-23 (scope "Purchase penuh") |
 | BR5 | Field keys, API fields, database columns, and stored values do not change. | Non-goal; contract shape stays (H06) |
@@ -89,7 +89,7 @@ Out of scope:
 | AC3 | BR4 | Given an amend request with `reason: ""`, when the shared schema parses it, then the issue message is "Catatan amend wajib diisi". | shared test |
 | AC4 | BR4 | Given a tracking correction without a reason, when the service runs, then the message starts with "Catatan wajib diisi untuk". | API test |
 | AC5 | BR1, BR2 | Given a PO line whose quantity differs from the WO open quantity, when the editor shows the explanation field, then it is labelled "Catatan qty beda WO", and the PO header field keeps "Catatan". | FE UI test + QA BB |
-| AC6 | BR1, BR2 | Given a deleted draft with both texts, when the audit page opens, then it shows "Catatan penghapusan" (former "Alasan penghapusan") and "Catatan tambahan" (former "Catatan penghapusan"). | FE UI test |
+| AC6 | BR1, BR2 | Given a deleted draft with a deletion text, when the deleted drafts page and its detail open, then the card title reads "Riwayat penghapusan", the column reads "Catatan penghapusan", and the detail reads "Catatan: <text>". | FE UI test |
 | AC7 | BR1 | Given a PO line with a manual quantity text and a price change text, when the PO prints, then the lines read "Catatan qty:" and "Catatan harga:", and the footer label has no "Alasan". | FE logic test |
 | AC8 | BR6 | Given a receipt with a QC reject reason, when the Purchase receipt screen opens, then the column reads "Catatan QC". | FE UI test + QA BB |
 | AC9 | BR5 (negative) | Given the cancel dialog submits "Rusak", when the request is sent, then the body still carries `reason: "Rusak"`. | FE service test (existing) |
@@ -134,6 +134,7 @@ N/A: text only; no input, permission, or data path changes (BR5).
 - Q: Which branch? → A: The same branch (`bugfix/po-list-infinite-autoload`), escalated to Standard.
 - Q: Label on a screen that already has "Catatan"? → A: "Catatan + konteks"; the existing field stays "Catatan"; when equal, the existing one becomes "Catatan tambahan".
 - Q: Label of the QC reason on Purchase screens? → A: "Catatan QC".
+- Q (design, reopened AC6): the deleted drafts card title "Catatan penghapusan" is a heading, not a field; it would equal the renamed column. → A: card title becomes "Riwayat penghapusan"; AC6 and BR2 updated.
 
 ## Ready
 

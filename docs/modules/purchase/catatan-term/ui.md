@@ -1,0 +1,56 @@
+# Purchase — "Catatan" wording (UI delta)
+
+Status: planned (`docs/plans/2026-11-23-purchase-catatan-term.md`)
+Requirements: [README](README.md) BR1–BR7, AC1–AC11. Text only: no screen, flow, element, action, endpoint, or
+permission changes, so this delta has no Screen flow, wireframe, or permission matrix (`module-documentation` →
+only the files the change needs).
+
+Rule for every row: replace "Alasan" with "Catatan" and keep the rest of the text (BR1). Title Case labels move to
+sentence case (`docs/DESIGN.md` → DS-W). On a screen with another "Catatan", the label keeps its context (BR2).
+
+## Screens and texts
+
+| Screen (file) | Current text | New text | AC |
+|---|---|---|---|
+| Batalkan PO (`po/components/actions/cancel-dialog.tsx`) | label "Alasan"; placeholder "Alasan pembatalan..."; message "Alasan wajib diisi" | "Catatan pembatalan"; "Catatan pembatalan..."; "Catatan pembatalan wajib diisi" | AC1 |
+| Amend PO (`po/components/actions/amend-drawer.tsx`) | label "Alasan perubahan*", aria "Alasan Perubahan"; message "Alasan amend wajib diisi" | "Catatan perubahan*", aria "Catatan perubahan"; "Catatan amend wajib diisi" | AC3 |
+| Minta koreksi (`po/components/actions/request-correction-dialog.tsx`) | label "Alasan umum *" (beside the per-item "Catatan (opsional)") | "Catatan umum *" | BR2 |
+| Koreksi PO list and messages (`po/po-corrections.ts`, `po/components/po-corrections-table.tsx`) | "Alasan umum wajib diisi"; header "Alasan umum" | "Catatan umum wajib diisi"; "Catatan umum" | BR1 |
+| Batal bayar termin (`po/components/actions/unpay-term-dialog.tsx`) | "Alasan pembatalan disimpan pada riwayat PO."; label "Alasan pembatalan pembayaran" | "Catatan pembatalan disimpan pada riwayat PO."; "Catatan pembatalan pembayaran" | BR1 |
+| Hapus dokumen termin (`po/components/term-documents/term-document-delete-dialog.tsx`) | label "Alasan hapus" | "Catatan hapus" | BR1 |
+| Baris PO in the editor (`po/components/form/po-line-editor.tsx`; the PO header keeps "Catatan") | labels "Alasan Kuantitas Manual", "Alasan qty beda WO", "Alasan Override Harga", "Alasan Override"; placeholders "Alasan kebutuhan kuantitas manual...", "Alasan qty PO berbeda dari sisa kuantitas Work Order...", "Alasan perubahan harga...", "Alasan perbedaan harga atau mata uang..." | "Catatan kuantitas manual", "Catatan qty beda WO", "Catatan override harga", "Catatan override"; "Catatan kebutuhan kuantitas manual...", "Catatan qty PO berbeda dari sisa kuantitas Work Order...", "Catatan perubahan harga...", "Catatan perbedaan harga atau mata uang..." | AC5 |
+| Submit checklist and messages (`po/po-incomplete.ts`) | "Alasan qty beda WO", "Alasan override harga", "… wajib diisi" | "Catatan qty beda WO", "Catatan override harga", "… wajib diisi" | BR1 |
+| Draft diff (`po/components/form/po-draft-diff.ts`) | "Alasan qty", "Alasan harga", "Alasan qty: …", "Alasan harga: …" | "Catatan qty", "Catatan harga", "Catatan qty: …", "Catatan harga: …" | BR1 |
+| PO lines table (`po/components/po-lines-table.tsx`) | "Alasan: …" | "Catatan: …" | BR1 |
+| Print PO (`po/components/po-print.ts`) | "Alasan: …" | "Catatan: …" | AC7 |
+| Approval history (`po/components/po-approval-history.tsx`) | "Catatan / Alasan:" | "Catatan:" | BR1 |
+| Approval policy settings (`po/settings/components/approval-policy-page.tsx`) | label "Alasan perubahan" | "Catatan perubahan" | BR1 |
+| Draf terhapus (`po/components/po-deletion-audit-page.tsx`) | card title "Catatan penghapusan"; column "Alasan penghapusan"; detail "Alasan: …" | card title "Riwayat penghapusan"; column "Catatan penghapusan"; detail "Catatan: …" | AC6 |
+| Tindak lanjut reject list (`po/components/po-reject-followups.tsx`) | column "Alasan QC" | "Catatan QC" | AC8 |
+| Tindak lanjut reject dialog (`po/components/po-reject-followup-dialog.tsx`) | label "Alasan" | "Catatan" | BR1 |
+| Panel WO kandidat (`po/candidates/components/candidate-work-order-panel.tsx`) | "Alasan (opsional)" | "Catatan (opsional)" | BR1 |
+| Pembatalan penerimaan (`po/receipt/components/reversal-dialog.tsx`) | label "Alasan pembatalan penerimaan"; placeholder "Alasan koreksi..."; message "Alasan pembatalan penerimaan wajib diisi" | "Catatan pembatalan penerimaan"; "Catatan koreksi..."; "Catatan pembatalan penerimaan wajib diisi" | BR1 |
+| Tracking change history (`tracking/components/tracking-changes-section.tsx`) | column "Alasan" | "Catatan" | BR1 |
+| Tracking shipment (`tracking/components/tracking-shipment-sheet.tsx`, `tracking-shipment-items.tsx`) | label "Alasan"; "Melebihi jumlah pesanan. Alasan wajib diisi." | "Catatan"; "Melebihi jumlah pesanan. Catatan wajib diisi." | BR1 |
+| Tracking production (`tracking/components/tracking-production-dialog.tsx`; keeps "Catatan kendala supplier") | label "Alasan koreksi" | "Catatan koreksi" | BR2 |
+| Tracking form messages (`tracking/tracking-form.schema.ts`) | "Alasan koreksi wajib diisi"; "Alasan wajib diisi" | "Catatan koreksi wajib diisi"; "Catatan wajib diisi" | BR1 |
+
+## Server and contract messages shown on these screens
+
+| Source | Current text | New text | AC |
+|---|---|---|---|
+| `apps/api/.../purchase/po/po.service.ts:1590` | "Alasan pembatalan wajib diisi" | "Catatan pembatalan wajib diisi" | AC2 |
+| `apps/api/.../purchase/tracking/tracking.service.ts:446,489,578,681` | "Alasan wajib diisi untuk …" | "Catatan wajib diisi untuk …" (rest unchanged) | AC4 |
+| `packages/shared/src/purchase/po/amend/amend.schema.ts:46` | "Alasan amend wajib diisi" | "Catatan amend wajib diisi" | AC3 |
+| `packages/shared/src/purchase/po/settings.schema.ts:16` | "Alasan perubahan wajib diisi" | "Catatan perubahan wajib diisi" | BR4 |
+| `packages/shared/src/purchase/po/term-document/term-document.schema.ts:17` | "Alasan hapus wajib diisi" | "Catatan hapus wajib diisi" | BR4 |
+| `packages/shared/src/purchase/po/reject-followup/reject-followup.schema.ts:22` | "Alasan wajib diisi" | "Catatan wajib diisi" | BR4 |
+
+Unchanged on purpose: `packages/shared/src/purchase/po/compat-*/*.frozen.ts` (frozen copies), every field key, and
+every screen outside Purchase (BR5, BR7).
+
+## Module docs that quote the old text
+
+`docs/modules/purchase/wo-single-approval/ui.md:90-93`, `wo-single-approval/README.md:170`,
+`tracking/ui.md:68,98`, `flow-simplify/ui.md:114`, `receipt-flow/ui.md:102,118`: update the quoted labels to the
+new text.
