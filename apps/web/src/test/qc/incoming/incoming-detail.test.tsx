@@ -125,8 +125,8 @@ describe("IncomingDetailPage Lampiran permission matrix", () => {
         renderDetail();
 
         expect(screen.getByRole("button", { name: "Tambah Lampiran" })).toBeDefined();
-        expect(screen.getByRole("button", { name: "Hapus Packing List SJ-001" })).toBeDefined();
-        expect(screen.getByRole("button", { name: "Unduh Packing List SJ-001" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Lihat Packing List SJ-001" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Aksi lainnya Packing List SJ-001" })).toBeDefined();
     });
 
     it("with the category read key but without the create key: Unduh shows, Tambah Lampiran and Hapus stay hidden", () => {
@@ -136,7 +136,7 @@ describe("IncomingDetailPage Lampiran permission matrix", () => {
 
         renderDetail();
 
-        expect(screen.getByRole("button", { name: "Unduh Packing List SJ-001" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Lihat Packing List SJ-001" })).toBeDefined();
         expect(screen.queryByRole("button", { name: "Tambah Lampiran" })).toBeNull();
         expect(screen.queryByRole("button", { name: /^Hapus / })).toBeNull();
     });
@@ -157,7 +157,7 @@ describe("IncomingDetailPage Lampiran write controls sit under <Can> (FS01)", ()
 
         const expected = [PERMISSIONS.qc.incomingCreate, poPermission(incoming.po.category, "read")];
         expect(gateOf(screen.getByRole("button", { name: "Tambah Lampiran" }))?.allOf).toEqual(expected);
-        expect(gateOf(screen.getByRole("button", { name: "Hapus Packing List SJ-001" }))?.allOf).toEqual(expected);
+        expect(gateOf(screen.getByRole("button", { name: "Aksi lainnya Packing List SJ-001" }))?.allOf).toEqual(expected);
     });
 
     it("keeps Tambah Lampiran but hides Hapus after the receive", () => {
