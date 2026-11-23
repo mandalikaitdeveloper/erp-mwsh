@@ -51,4 +51,5 @@ None. One Low note: see Finding 1 above.
 Scope: T10 and T11 under `apps/web/src/features/purchase/po` and `tracking`.
 Findings: none. This diff changes UI wording only.
 Remediation: not needed.
-Re-review: AC11 grep found no matches (exit 1). No authorization, token, permission, request, or data path changed. Web gate: 0 convention errors, 10 arch tests, typecheck silent, and 3,643 logic tests passed. UI suite: 2,642 tests passed. Security scan pending.
+Re-review: AC11 grep found no matches (exit 1). No authorization, token, permission, request, or data path changed. Web gate: 0 convention errors, 2 existing warnings, 10 arch tests, typecheck silent, and 3,643 logic tests passed. UI suite: 2,642 tests passed.
+Security: `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` → `security-quality: PASS (130 changed files, 2 security scope(s))`.
