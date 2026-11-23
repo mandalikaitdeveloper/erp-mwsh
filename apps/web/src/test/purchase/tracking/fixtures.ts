@@ -53,6 +53,7 @@ export const trackingItem = (overrides: Record<string, unknown> = {}) => ({
     cancelled_qty: 0,
     net_ordered_qty: 100,
     shipped_qty: 40,
+    shippable_qty: 60,
     remaining_to_ship_qty: 60,
     excess_shipped_qty: 0,
     received_qty: 10,

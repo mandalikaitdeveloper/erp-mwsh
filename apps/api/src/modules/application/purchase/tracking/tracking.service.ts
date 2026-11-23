@@ -25,7 +25,7 @@ import {
     type StoredArrivalFile,
 } from "../../qc/incoming/internal/incoming-arrival-files.shared.js";
 import { arrivalLockKey, withArrivalLock } from "../../qc/incoming/internal/incoming-arrival-lock.shared.js";
-import { loadSupplierCoverage, type SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
+import { loadSupplierCoverage, loadSupplierCoverageForItems, type SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import {
     PURCHASE_TRACKING_ACTIVE_STATUS,
@@ -60,8 +60,10 @@ import {
     isActiveStatus,
     productionSnapshot,
     shipmentSnapshot,
+    shippableQty,
     toChange,
     toProduction,
+    toQty,
     toShipment,
     type ShipmentAllocation,
     type TrackingFacts,
@@ -165,14 +167,35 @@ const findScopedPo = async (db: Db, poSlug: string, actor: Actor): Promise<PoRec
 type MutableFacts = {
     hasShipments: boolean;
     shippedByItem: Map<string, Prisma.Decimal>;
+    openShippedByItem: Map<string, Prisma.Decimal>;
     earliestOpenEta: Date | null;
     hasOpenWithoutEta: boolean;
     productions: Map<string, TrackingProductionRow>;
     coverage: Map<string, SupplierCoverageRow>;
 };
 const mutableFacts = (): MutableFacts => ({
-    hasShipments: false, shippedByItem: new Map(), earliestOpenEta: null, hasOpenWithoutEta: false, productions: new Map(), coverage: new Map(),
+    hasShipments: false, shippedByItem: new Map(), openShippedByItem: new Map(), earliestOpenEta: null, hasOpenWithoutEta: false, productions: new Map(), coverage: new Map(),
 });
+
+/**
+ * Quantity per PO Item of the shipments that have not arrived, planned or confirmed (BR31). One grouped query for read and
+ * write. `excludeShipmentId` leaves the shipment that a PATCH edits out.
+ */
+const loadOpenShippedByItem = async (
+    db: Db,
+    where: { poIds: readonly string[]; itemIds?: readonly string[]; excludeShipmentId?: string | null },
+): Promise<Array<{ po_id: string; po_item_id: string; quantity: Prisma.Decimal }>> => {
+    const rows = await db.purchaseTrackingShipmentItem.groupBy({
+        by: ["po_id", "po_item_id"],
+        where: {
+            po_id: { in: [...where.poIds] },
+            ...(where.itemIds && { po_item_id: { in: [...where.itemIds] } }),
+            shipment: { arrived_on: null, ...(where.excludeShipmentId && { id: { not: where.excludeShipmentId } }) },
+        },
+        _sum: { quantity: true },
+    });
+    return rows.flatMap((row) => (row._sum.quantity ? [{ po_id: row.po_id, po_item_id: row.po_item_id, quantity: row._sum.quantity }] : []));
+};
 
 const loadFacts = async (db: Db, poIds: readonly string[]): Promise<Map<string, TrackingFacts>> => {
     const facts = new Map<string, MutableFacts>(poIds.map((id) => [id, mutableFacts()]));
@@ -186,6 +209,7 @@ const loadFacts = async (db: Db, poIds: readonly string[]): Promise<Map<string, 
         where: { po_id: inPos, shipment: { shipped_on: { not: null } } },
         _sum: { quantity: true },
     });
+    const openShipped = await loadOpenShippedByItem(db, { poIds });
     const shipmentCounts = await db.purchaseTrackingShipment.groupBy({ by: ["po_id"], where: { po_id: inPos }, _count: { _all: true } });
     // One grouped row per PO: the earliest ETA of the open shipments and how many have an ETA.
     const open = await db.purchaseTrackingShipment.groupBy({
@@ -199,6 +223,7 @@ const loadFacts = async (db: Db, poIds: readonly string[]): Promise<Map<string, 
     for (const row of shipped) {
         if (row._sum.quantity) facts.get(row.po_id)?.shippedByItem.set(row.po_item_id, row._sum.quantity);
     }
+    for (const row of openShipped) facts.get(row.po_id)?.openShippedByItem.set(row.po_item_id, row.quantity);
     for (const row of shipmentCounts) {
         const entry = facts.get(row.po_id);
         if (entry) entry.hasShipments = row._count._all > 0;
@@ -526,58 +551,53 @@ const runSetProduction = async (
 };
 
 // ─── Shipments ───────────────────────────────────────────────────────────────
-type ResolvedItem = { id: string; slug: string; ordered_qty: Prisma.Decimal; cancelled_qty: Prisma.Decimal };
+type ResolvedItem = { id: string; slug: string };
 
 /** The PO Items of the request. An item outside the PO is a child outside the PO: 404 (AC12). */
 const resolveItems = async (tx: Prisma.TransactionClient, poId: string, slugs: readonly string[]): Promise<ResolvedItem[]> => {
     if (slugs.length === 0) return [];
     const items = await tx.purchaseOrderItem.findMany({
         where: { po_id: poId, slug: { in: [...slugs] } },
-        select: { id: true, slug: true, ordered_qty: true, cancelled_qty: true },
+        select: { id: true, slug: true },
     });
     if (items.length !== new Set(slugs).size) throw new NotFoundError("Item PO tidak ditemukan pada PO ini");
     return items;
 };
 
 /**
- * Confirmed quantity reason rule (BR16). Only confirmed shipments count. The command touches the union of the
- * PO Items it confirmed before and confirms after (an absent allocation counts as zero). When the confirmed total
- * of a touched item changes and the result still exceeds the net ordered quantity, a reason is required. The
- * contract bounds one allocation (schema and table CHECK); the computed total is Decimal arithmetic with no cap.
+ * Shippable quantity rule (BR31). A quantity above the shippable quantity of its PO Item is refused at
+ * `items.<n>.quantity`, every offending row in one 422. `previous` (PATCH only, by PO Item slug) holds the quantities of
+ * the edited shipment: a kept or lowered quantity passes, so a shipment saved before BR31 stays editable (AC47). Runs
+ * under the PO lock of the command, so two writers cannot spend one room (D14, S10). No reason allows an excess.
  */
-const assertConfirmedQuantities = async (
+const assertShippable = async (
     tx: Prisma.TransactionClient,
     input: {
         poId: string;
         items: readonly ResolvedItem[];
-        next: ReadonlyMap<string, Prisma.Decimal>;
-        previous: ReadonlyMap<string, Prisma.Decimal>;
+        requested: ReadonlyArray<{ po_item_slug: string; quantity: number }>;
         excludeShipmentId: string | null;
-        reason: string | undefined;
+        previous?: ReadonlyMap<string, Prisma.Decimal>;
     },
 ): Promise<void> => {
-    const ids = input.items.filter((item) => input.next.has(item.id) || input.previous.has(item.id)).map((item) => item.id);
-    if (ids.length === 0) return;
-    const others = await tx.purchaseTrackingShipmentItem.groupBy({
-        by: ["po_item_id"],
-        where: {
-            po_id: input.poId,
-            po_item_id: { in: ids },
-            shipment: { shipped_on: { not: null }, ...(input.excludeShipmentId && { id: { not: input.excludeShipmentId } }) },
-        },
-        _sum: { quantity: true },
+    if (input.requested.length === 0) return;
+    const idBySlug = new Map(input.items.map((item) => [item.slug, item.id]));
+    const itemIds = [...idBySlug.values()];
+    const coverage = new Map((await loadSupplierCoverageForItems(tx, itemIds)).map((row) => [row.po_item_id, row]));
+    const others = new Map(
+        (await loadOpenShippedByItem(tx, { poIds: [input.poId], itemIds, excludeShipmentId: input.excludeShipmentId })).map((row) => [row.po_item_id, row.quantity]),
+    );
+    const details = input.requested.flatMap((row, index) => {
+        const id = idBySlug.get(row.po_item_slug);
+        const quantity = new Prisma.Decimal(row.quantity);
+        const before = input.previous?.get(row.po_item_slug);
+        if (!id || (before && !quantity.greaterThan(before))) return [];
+        const shippable = shippableQty(coverage.get(id), others.get(id));
+        return quantity.greaterThan(shippable)
+            ? [{ code: "custom", path: ["items", index, "quantity"], message: `Kuantitas melebihi sisa yang dapat dikirim (${toQty(shippable)})` }]
+            : [];
     });
-    const otherSum = new Map(others.map((row) => [row.po_item_id, row._sum.quantity ?? new Prisma.Decimal(0)]));
-    for (const item of input.items) {
-        if (!ids.includes(item.id)) continue;
-        const next = input.next.get(item.id) ?? new Prisma.Decimal(0);
-        const total = (otherSum.get(item.id) ?? new Prisma.Decimal(0)).plus(next);
-        const changed = !next.equals(input.previous.get(item.id) ?? 0);
-        const net = item.ordered_qty.minus(item.cancelled_qty);
-        if (changed && total.greaterThan(net) && !input.reason) {
-            throw reasonRequired("Catatan wajib diisi untuk kuantitas dikirim di atas kuantitas PO");
-        }
-    }
+    if (details.length > 0) throw new ValidationError("Validasi gagal", details, 422);
 };
 
 const allocationMap = (items: readonly ResolvedItem[], requested: ReadonlyArray<{ po_item_slug: string; quantity: number }>): Map<string, Prisma.Decimal> =>
@@ -612,8 +632,7 @@ const runCreateShipment = async (
             assertEditable(po, { allowCompleted: false, reason });
             const items = await resolveItems(tx, po.id, body.items.map((row) => row.po_item_slug));
             const requested = allocationMap(items, body.items);
-            const confirmed = body.shipped_on ? requested : new Map<string, Prisma.Decimal>();
-            await assertConfirmedQuantities(tx, { poId: po.id, items, next: confirmed, previous: new Map(), excludeShipmentId: null, reason });
+            await assertShippable(tx, { poId: po.id, items, requested: body.items, excludeShipmentId: null });
             const header = await tx.purchaseTrackingShipment.create({
                 data: {
                     slug: `trk-${crypto.randomUUID()}`,
@@ -694,18 +713,20 @@ const runUpdateShipment = async (
             // The items touched by this command: the new set, or the existing set when only dates change.
             const existingItems = await tx.purchaseOrderItem.findMany({
                 where: { po_id: po.id, slug: { in: previousAllocations.map((row) => row.po_item_slug) } },
-                select: { id: true, slug: true, ordered_qty: true, cancelled_qty: true },
+                select: { id: true, slug: true },
             });
             const itemsInScope = new Map<string, ResolvedItem>([...existingItems, ...(requestedItems ?? [])].map((item) => [item.id, item]));
             const bySlug = new Map([...itemsInScope.values()].map((item) => [item.slug, item.id]));
-            const previousQty = existing.shipped_on
-                ? new Map(previousAllocations.flatMap((row) => (bySlug.get(row.po_item_slug) ? [[bySlug.get(row.po_item_slug)!, row.quantity] as const] : [])))
-                : new Map<string, Prisma.Decimal>();
-            const allocationAfter = nextRequested ?? new Map(previousAllocations.flatMap((row) => (bySlug.get(row.po_item_slug) ? [[bySlug.get(row.po_item_slug)!, row.quantity] as const] : [])));
-            const nextQty = shippedOn ? allocationAfter : new Map<string, Prisma.Decimal>();
-            await assertConfirmedQuantities(tx, {
-                poId: po.id, items: [...itemsInScope.values()], next: nextQty, previous: previousQty, excludeShipmentId: existing.id, reason,
-            });
+            // BR31: only a raised quantity is checked; dates and a kept or lowered quantity always pass.
+            if (body.items) {
+                await assertShippable(tx, {
+                    poId: po.id,
+                    items: requestedItems ?? [],
+                    requested: body.items,
+                    excludeShipmentId: existing.id,
+                    previous: new Map(previousAllocations.map((row) => [row.po_item_slug, row.quantity])),
+                });
+            }
 
             const sameAllocations = !nextRequested ||
                 (nextRequested.size === previousAllocations.length &&

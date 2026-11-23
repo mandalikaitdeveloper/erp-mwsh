@@ -81,30 +81,46 @@ describe("AC5: the QC count lowers Open by the counted quantity", () => {
         expect([num(coverage.supplier_received_qty), num(coverage.open_qty), num(coverage.hold_qty)]).toEqual([600, 400, 600]);
     });
 
-    test("a recount posts only the difference, and a count correction reverses the coverage it posted", async () => {
+    test("a correction reverses the coverage of a count; the lot is then counted again with the new quantity (BR7)", async () => {
         const po = await seedCountPo(1000);
         const warehouse = await seedCoverageWarehouse();
         const { incomingSlug } = await arriveShipmentOf(po, 600, warehouse);
         await receivePhysical(po, incomingSlug, 600);
-        await countLot(incomingSlug, { matches_sj: false, actual_qty: 580, reason: "Kurang 20" });
+        const first = await countLot(incomingSlug, { matches_sj: false, actual_qty: 580, reason: "Kurang 20" });
+        expect(num((await coverageOf(po)).supplier_received_qty)).toBe(580);
+
+        const firstCount = first.items![0]!.lots[0]!.counts.at(-1)!;
+        await incomingService.correct(incomingSlug, {
+            expected_version: first.version, expected_po_version: first.po.version, idempotency_key: crypto.randomUUID(),
+            correction_kind: "COUNT", source_event_slug: firstCount.slug, reason: "Salah hitung",
+        }, SYSTEM_ACTOR);
+        const reversed = await coverageOf(po);
+        expect([num(reversed.supplier_received_qty), num(reversed.open_qty), num(reversed.uncounted_received_qty)]).toEqual([0, 1000, 600]);
+
         const recounted = await countLot(incomingSlug, { matches_sj: false, actual_qty: 590, reason: "Hitung ulang" });
         expect(num((await coverageOf(po)).supplier_received_qty)).toBe(590);
 
         const lastCount = recounted.items![0]!.lots[0]!.counts.at(-1)!;
         await incomingService.correct(incomingSlug, {
             expected_version: recounted.version, expected_po_version: recounted.po.version, idempotency_key: crypto.randomUUID(),
-            correction_kind: "COUNT", source_event_slug: lastCount.slug, reason: "Salah hitung",
-        }, SYSTEM_ACTOR);
-        expect(num((await coverageOf(po)).supplier_received_qty)).toBe(580);
-
-        const first = (await incomingOf(incomingSlug));
-        const firstCount = first.items![0]!.lots[0]!.counts.find((count) => !count.reversed)!;
-        await incomingService.correct(incomingSlug, {
-            expected_version: first.version, expected_po_version: first.po.version, idempotency_key: crypto.randomUUID(),
-            correction_kind: "COUNT", source_event_slug: firstCount.slug, reason: "Hitung batal",
+            correction_kind: "COUNT", source_event_slug: lastCount.slug, reason: "Hitung batal",
         }, SYSTEM_ACTOR);
         const after = await coverageOf(po);
         expect([num(after.supplier_received_qty), num(after.open_qty), num(after.uncounted_received_qty)]).toEqual([0, 1000, 600]);
+    });
+
+    test("a count on a counted lot gives 409 QC_LOT_ALREADY_COUNTED and the coverage stays at the first count (AC14)", async () => {
+        const po = await seedCountPo(1000);
+        const warehouse = await seedCoverageWarehouse();
+        const { incomingSlug } = await arriveShipmentOf(po, 600, warehouse);
+        await receivePhysical(po, incomingSlug, 600);
+        await countLot(incomingSlug, { matches_sj: false, actual_qty: 580, reason: "Kurang 20" });
+
+        await expect(countLot(incomingSlug, { matches_sj: false, actual_qty: 590, reason: "Hitung ulang" })).rejects.toMatchObject({ statusCode: 409, code: "QC_LOT_ALREADY_COUNTED" });
+
+        const coverage = await coverageOf(po);
+        expect([num(coverage.supplier_received_qty), num(coverage.hold_qty)]).toEqual([580, 580]);
+        expect(await prisma.purchaseReceiptQuantityCorrection.count({ where: { po_id: po.po_id } })).toBe(1);
     });
 });
 

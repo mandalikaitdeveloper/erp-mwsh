@@ -393,7 +393,7 @@ describe("shipment create: POST /:poSlug/shipments", () => {
     test("AC22, AC32, AC33 and AC42: ready stock ships without a production update; ETA and carrier facts are stored as entered", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
 
-        const full = await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 100 }], {
+        const full = await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 90 }], {
             transport_method: "AIR", reference: "AWB-123", shipped_on: "2026-01-02", eta_date: "2026-01-10",
         }), WRITER);
         const noEta = await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 10 }], { transport_method: "REGULER" }), WRITER);
@@ -415,45 +415,42 @@ describe("shipment create: POST /:poSlug/shipments", () => {
         expect(await prisma.qCIncoming.count({ where: { po_id: po.po_id } })).toBe(0);
     });
 
-    test("AC23 and AC24: shipped above the net ordered quantity needs a reason; a planned quantity does not", async () => {
+    // BR16 (a reason allows an excess) is replaced by BR31: a quantity above the shippable quantity is refused, reason or not.
+    test("AC23 and AC24 (BR31): shipped or planned above the net ordered quantity is refused with or without a reason; the full quantity is saved", async () => {
         const po = await seedTrackingPo({ quantities: [1000], cancelled: [0] });
+        const refused = { statusCode: 422, code: "VALIDATION_ERROR", details: [expect.objectContaining({ path: ["items", 0, "quantity"], message: "Kuantitas melebihi sisa yang dapat dikirim (1000)" })] };
 
-        await expect(trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 1025 }], { shipped_on: "2026-01-02" }), WRITER))
-            .rejects.toMatchObject(status(422, "REASON_REQUIRED"));
-        const planned = await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 1025 }]), WRITER);
-        const withReason = await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 1025 }], { shipped_on: "2026-01-02", reason: "Bonus supplier" }), WRITER);
+        await expect(trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 1025 }], { shipped_on: "2026-01-02" }), WRITER)).rejects.toMatchObject(refused);
+        await expect(trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 1025 }]), WRITER)).rejects.toMatchObject(refused);
+        await expect(trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 1025 }], { shipped_on: "2026-01-02", reason: "Bonus supplier" }), WRITER))
+            .rejects.toMatchObject(refused);
+        expect(await prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } })).toBe(0);
+        expect(await changes(po.po_id)).toHaveLength(0);
 
-        expect(planned.shipment.is_shipped).toBe(false);
-        expect(withReason.shipment.items[0]?.quantity).toBe(1025);
+        const exact = await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 1000 }], { shipped_on: "2026-01-02" }), WRITER);
+
+        expect(exact.shipment.items[0]?.quantity).toBe(1000);
         const detail = await trackingService.detail(po.po_slug, WRITER, NOW);
-        expect(detail.items[0]).toMatchObject({ shipped_qty: 1025, excess_shipped_qty: 25, remaining_to_ship_qty: 0 });
-        expect((await changes(po.po_id)).find((row) => row.reason)).toMatchObject({ reason: "Bonus supplier" });
+        expect(detail.items[0]).toMatchObject({ shipped_qty: 1000, excess_shipped_qty: 0, remaining_to_ship_qty: 0, shippable_qty: 0 });
     });
 
-    test("the confirmed total across shipments counts against the net ordered quantity", async () => {
+    test("the open shipments across the PO count against the net ordered quantity (BR31)", async () => {
         const po = await seedTrackingPo({ quantities: [1000], cancelled: [100] });
         await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 600 }], { shipped_on: "2026-01-02" }), WRITER);
 
         await expect(trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 301 }], { shipped_on: "2026-01-03" }), WRITER))
-            .rejects.toMatchObject(status(422, "REASON_REQUIRED"));
+            .rejects.toMatchObject({ statusCode: 422, details: [expect.objectContaining({ message: "Kuantitas melebihi sisa yang dapat dikirim (300)" })] });
         const exact = await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 300 }], { shipped_on: "2026-01-03" }), WRITER);
         expect(exact.shipment.revision).toBe(1);
     });
 
-    test("S3: the contract bound applies to one allocation; the computed total of several shipments is not capped", async () => {
+    test("S3 (BR31): a quantity far above the room is refused before anything is saved", async () => {
         const po = await seedTrackingPo({ quantities: [1000] });
-        await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 900_000_000 }], { shipped_on: "2026-01-02", reason: "Uji batas" }), WRITER);
 
-        // 900,000,000 + 200,000,000 is above one billion in total, yet each allocation is valid and carries a reason.
-        const second = await trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 200_000_000 }], { shipped_on: "2026-01-03", reason: "Uji batas" }), WRITER);
+        await expect(trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 900_000_000 }], { shipped_on: "2026-01-02", reason: "Uji batas" }), WRITER))
+            .rejects.toMatchObject({ statusCode: 422, details: [expect.objectContaining({ path: ["items", 0, "quantity"], message: "Kuantitas melebihi sisa yang dapat dikirim (1000)" })] });
 
-        expect(second.shipment.items[0]?.quantity).toBe(200_000_000);
-        expect(await prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } })).toBe(2);
-        const detail = await trackingService.detail(po.po_slug, WRITER, NOW);
-        expect(detail.items[0]).toMatchObject({ shipped_qty: 1_100_000_000, excess_shipped_qty: 1_099_999_000, remaining_to_ship_qty: 0 });
-        // The reason rule still applies to the total, and the schema still bounds one allocation (route test, 422).
-        await expect(trackingService.createShipment(po.po_slug, createBody(po, [{ index: 0, qty: 1 }], { shipped_on: "2026-01-04" }), WRITER))
-            .rejects.toMatchObject(status(422, "REASON_REQUIRED"));
+        expect(await prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } })).toBe(0);
     });
 
     test("AC2, AC34 and completed PO: only an active PO accepts a new shipment", async () => {
@@ -747,25 +744,31 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         expect(change?.after).toMatchObject({ items: [{ po_item_slug: po.po_item_slugs[1], quantity: 25 }] });
     });
 
-    test("AC23 and AC24: raising a confirmed quantity above the net ordered quantity needs a reason", async () => {
+    // BR16 is replaced by BR31: a raised quantity above the shippable quantity is refused, with or without a reason.
+    test("AC23 and AC24 (BR31): raising a quantity above the net ordered quantity is refused with or without a reason", async () => {
         const { po, shipment } = await seeded();
         const items = [{ po_item_slug: po.po_item_slugs[0]!, quantity: 1025 }];
+        const refused = { statusCode: 422, code: "VALIDATION_ERROR", details: [expect.objectContaining({ path: ["items", 0, "quantity"], message: "Kuantitas melebihi sisa yang dapat dikirim (1000)" })] };
 
-        await expect(trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { items }), WRITER)).rejects.toMatchObject(status(422, "REASON_REQUIRED"));
-        const result = await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { items, reason: "Kelebihan kirim" }), WRITER);
+        await expect(trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { items }), WRITER)).rejects.toMatchObject(refused);
+        await expect(trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { items, reason: "Kelebihan kirim" }), WRITER)).rejects.toMatchObject(refused);
+        expect(await changes(po.po_id)).toHaveLength(0);
 
-        expect(result.shipment.items[0]?.quantity).toBe(1025);
-        expect((await trackingService.detail(po.po_slug, WRITER, NOW)).items[0]?.excess_shipped_qty).toBe(25);
+        const result = await trackingService.updateShipment(po.po_slug, shipment.slug, update(1, { items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 1000 }] }), WRITER);
+
+        expect(result.shipment.items[0]?.quantity).toBe(1000);
+        expect((await trackingService.detail(po.po_slug, WRITER, NOW)).items[0]?.excess_shipped_qty).toBe(0);
     });
 
-    test("confirming a planned shipment counts its quantity against the net ordered quantity", async () => {
+    test("confirming a planned shipment by date is allowed; raising its quantity above the room is refused (BR31)", async () => {
         const po = await seedTrackingPo({ quantities: [1000] });
-        await seedShipment(po, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 800 }] });
+        await seedShipment(po, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 700 }] });
         const planned = await seedShipment(po, { items: [{ index: 0, qty: 300 }] });
 
-        await expect(trackingService.updateShipment(po.po_slug, planned.slug, update(1, { shipped_on: "2026-01-05" }), WRITER))
-            .rejects.toMatchObject(status(422, "REASON_REQUIRED"));
-        const confirmed = await trackingService.updateShipment(po.po_slug, planned.slug, update(1, { shipped_on: "2026-01-05", reason: "Kelebihan kirim" }), WRITER);
+        const confirmed = await trackingService.updateShipment(po.po_slug, planned.slug, update(1, { shipped_on: "2026-01-05" }), WRITER);
+        await expect(trackingService.updateShipment(po.po_slug, planned.slug, update(2, { items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 301 }] }), WRITER))
+            .rejects.toMatchObject({ statusCode: 422, details: [expect.objectContaining({ message: "Kuantitas melebihi sisa yang dapat dikirim (300)" })] });
+
         expect(confirmed.shipment.is_shipped).toBe(true);
     });
 
@@ -783,24 +786,19 @@ describe("shipment update: PATCH /:poSlug/shipments/:shipmentSlug", () => {
         expect((await trackingService.detail(po.po_slug, WRITER, NOW)).items[0]).toMatchObject({ net_ordered_qty: 600, shipped_qty: 900, excess_shipped_qty: 300 });
     });
 
-    test("S2: removing an allocation or clearing the confirmation needs a reason while the remaining total still exceeds the net ordered quantity", async () => {
+    test("S2 (BR31): removing an allocation or clearing the confirmation of an old excess needs no reason and is saved", async () => {
         const po = await seedTrackingPo({ quantities: [1000, 50] });
         const first = await seedShipment(po, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 800 }] });
         const second = await seedShipment(po, { shipped_on: day("2026-01-03"), items: [{ index: 0, qty: 800 }] });
         await seedShipment(po, { shipped_on: day("2026-01-04"), items: [{ index: 0, qty: 800 }] });
         const otherItem = [{ po_item_slug: po.po_item_slugs[1]!, quantity: 5 }];
 
-        // 2,400 confirmed against 1,000 net: removing one 800 allocation leaves 1,600, still above net.
-        await expect(trackingService.updateShipment(po.po_slug, first.slug, update(1, { items: otherItem }), WRITER)).rejects.toMatchObject(status(422, "REASON_REQUIRED"));
-        await expect(trackingService.updateShipment(po.po_slug, second.slug, update(1, { shipped_on: null }), WRITER)).rejects.toMatchObject(status(422, "REASON_REQUIRED"));
-        expect(await changes(po.po_id)).toHaveLength(0);
-        expect((await prisma.purchaseTrackingShipmentItem.findMany({ where: { shipment_id: first.id } })).map((row) => Number(row.quantity))).toEqual([800]);
-
-        const removed = await trackingService.updateShipment(po.po_slug, first.slug, update(1, { items: otherItem, reason: "Pindah ke item lain" }), WRITER);
+        // 2,400 planned or confirmed against 1,000 net (seeded before BR31): a removal or a lower quantity is never a raise.
+        const removed = await trackingService.updateShipment(po.po_slug, first.slug, update(1, { items: otherItem }), WRITER);
         expect(removed.shipment.items.map((item) => item.po_item_slug)).toEqual([po.po_item_slugs[1]!]);
-        const cleared = await trackingService.updateShipment(po.po_slug, second.slug, update(1, { shipped_on: null, reason: "Belum dikirim" }), WRITER);
+        const cleared = await trackingService.updateShipment(po.po_slug, second.slug, update(1, { shipped_on: null }), WRITER);
         expect(cleared.shipment.is_shipped).toBe(false);
-        expect((await changes(po.po_id)).map((row) => row.reason)).toEqual(["Pindah ke item lain", "Belum dikirim"]);
+        expect((await changes(po.po_id)).map((row) => row.reason)).toEqual([null, null]);
     });
 
     test("S2: removing an allocation needs no reason once the remaining total is within the net ordered quantity", async () => {

@@ -366,6 +366,7 @@ Aturan:
 | Bulan / rentang bulan | `MonthPicker`, `MonthRangePicker` |
 | Checkbox | `Checkbox`; dalam form: `CheckboxForm` |
 | Toggle on/off | `Switch` |
+| Satu pilihan bergaya tombol, boleh dikosongkan | `ToggleGroup` (`toggle-group.tsx`, `type="single"`) |
 | Slider / range | `Slider`; dalam form: `SliderForm`, `RangeSliderForm` |
 | Dialog / modal | `Dialog`; konfirmasi: `ConfirmDialog` (`dialog/dialog.confirm.tsx`); alert: `DialogAlert` |
 | Panel samping / drawer | `Sheet` |
@@ -886,6 +887,7 @@ jangan menambah yang baru.
 | DS-F02 create action in the filter row | List screens that place it there; not audited |
 | DS-E02 Tailwind `shadow-md` / `shadow-lg` in overlay primitives | `components/ui/dialog.tsx`, `sheet.tsx`, `popover.tsx`, `dropdown-menu.tsx`, `select.tsx`, `tooltip.tsx` (target: Fiori Visual Alignment) |
 | DS-G06 generic "Tidak ada data" | About 9 strings under `features/**` and `components/**` |
+| DS-F04 dialog with line items | QC Incoming `Hitung Kuantitas` and `Keputusan Kualitas` dialogs hold several lot rows (`features/qc/incoming/components/incoming-{count,decision}-dialog.tsx`); kept by `docs/modules/qc/count-decision-ux/ui.md` → Known deviations kept |
 | DS-O05 no unsaved-change guard | No screen has a guard yet; long page forms drop changes silently |
 
 ## Change Process

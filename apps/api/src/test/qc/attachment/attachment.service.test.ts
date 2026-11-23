@@ -4,6 +4,7 @@ import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import * as attachmentService from "../../../modules/application/qc/attachment/attachment.service.js";
 import * as handoverService from "../../../modules/application/qc/handover/handover.service.js";
+import * as issueService from "../../../modules/application/qc/issue/issue.service.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
 import { cleanupQcIncoming, createArrivalWithFile, jakartaDate, LOCAL_PURCHASE_KEYS, seedQcContext, staffActor, SYSTEM_ACTOR } from "../incoming/incoming.fixture.js";
 import { seedCountedLot, type CountedLot } from "../qc-flow.fixture.js";
@@ -410,5 +411,87 @@ describe("QC attachment file guards on an Incoming (BR6, BR7, AB3, AB4)", () => 
         await expect(racing).rejects.toMatchObject({ code: "QC_ATTACHMENT_LOCKED", statusCode: 409 });
         const row = await prisma.qCAttachment.findUniqueOrThrow({ where: { slug: extra.slug }, select: { deleted_at: true } });
         expect(row.deleted_at).toBeNull();
+    });
+});
+
+describe("QC attachment download disposition (BR11, AC20, AC21, AB5)", () => {
+    const seedIncomingFile = async (name: string) => {
+        const lot = await seedLot({ qty: 10 });
+        const { attachment } = await attachmentService.upload("INCOMING", lot.incoming.slug, uploadInput(await incomingVersion(lot)), fileOf(PDF, name, "application/pdf"), SYSTEM_ACTOR);
+        presignSpy.mockClear();
+        return { lot, attachment };
+    };
+    const headerOf = () => presignSpy.mock.calls.at(-1)![2]!.contentDisposition as string;
+
+    test("AC21: disposition attachment signs the URL with the attachment disposition and the encoded file name", async () => {
+        const { lot, attachment } = await seedIncomingFile("Surat Jalan (final) é.pdf");
+
+        await attachmentService.download("INCOMING", lot.incoming.slug, attachment.slug, SYSTEM_ACTOR, "attachment");
+
+        expect(headerOf()).toBe(`attachment; filename*=UTF-8''Surat%20Jalan%20%28final%29%20%C3%A9.pdf`);
+    });
+
+    test("AC20: no disposition and disposition inline keep the inline disposition", async () => {
+        const { lot, attachment } = await seedIncomingFile("sj.pdf");
+
+        await attachmentService.download("INCOMING", lot.incoming.slug, attachment.slug, SYSTEM_ACTOR);
+        expect(headerOf()).toBe("inline; filename*=UTF-8''sj.pdf");
+        await attachmentService.download("INCOMING", lot.incoming.slug, attachment.slug, SYSTEM_ACTOR, "inline");
+        expect(headerOf()).toBe("inline; filename*=UTF-8''sj.pdf");
+    });
+
+    test("RFC 5987: the apostrophe, parentheses, and asterisk of a file name are percent-encoded, for both dispositions", async () => {
+        const { lot, attachment } = await seedIncomingFile("Bu's (final)*.pdf");
+
+        for (const disposition of ["inline", "attachment"] as const) {
+            await attachmentService.download("INCOMING", lot.incoming.slug, attachment.slug, SYSTEM_ACTOR, disposition);
+            expect(headerOf()).toBe(`${disposition}; filename*=UTF-8''Bu%27s%20%28final%29%2A.pdf`);
+        }
+    });
+
+    test("AB5: a quote and CR/LF in the file name never reach the header raw, for both dispositions", async () => {
+        const { lot, attachment } = await seedIncomingFile('sj"\r\nX-Evil: 1.pdf');
+
+        for (const disposition of ["inline", "attachment"] as const) {
+            await attachmentService.download("INCOMING", lot.incoming.slug, attachment.slug, SYSTEM_ACTOR, disposition);
+            expect(headerOf()).not.toMatch(/[\r\n"]/);
+            expect(headerOf()).toStartWith(`${disposition}; filename*=UTF-8''`);
+        }
+    });
+});
+
+describe("QC attachment download scope for ISSUE and HANDOVER (AC23, AB6)", () => {
+    const seedOwners = async () => {
+        const lot = await seedLot({ qty: 10, good: 10 });
+        const handover = (await handoverService.create({
+            source_warehouse_slug: lot.ctx.qcWarehouse.slug, destination_warehouse_slug: lot.ctx.destination.slug, occurred_on: jakartaDate(),
+            idempotency_key: crypto.randomUUID(), items: [{ lot_slug: lot.lotSlug, expected_lot_version: 3, qty: 5 }],
+        }, SYSTEM_ACTOR)).handover;
+        const issue = (await issueService.create({
+            type: "CONSUMPTION", purpose: "SAMPLING", occurred_on: jakartaDate(), recipient_name: "Lab QC", reason: "Sampel uji",
+            idempotency_key: crypto.randomUUID(), items: [{ lot_slug: lot.lotSlug, expected_lot_version: (await prisma.qCLot.findUniqueOrThrow({ where: { slug: lot.lotSlug }, select: { version: true } })).version, source_condition: "GOOD", qty: 1 }],
+        }, SYSTEM_ACTOR)).issue;
+        const issueFile = (await attachmentService.upload("ISSUE", issue.slug, uploadInput(issue.version), fileOf(PDF, "bukti.pdf", "application/pdf"), SYSTEM_ACTOR)).attachment;
+        const handoverFile = (await attachmentService.upload("HANDOVER", handover.slug, uploadInput(handover.version), fileOf(PNG, "label.png", "image/png"), SYSTEM_ACTOR)).attachment;
+        return { issue, issueFile, handover, handoverFile };
+    };
+
+    test("ISSUE and HANDOVER downloads need the owner read key and the Purchase category read key", async () => {
+        const { issue, issueFile, handover, handoverFile } = await seedOwners();
+        const cases = [
+            { type: "ISSUE", owner: issue.slug, file: issueFile.slug, ownerKey: PERMISSIONS.qc.issueRead },
+            { type: "HANDOVER", owner: handover.slug, file: handoverFile.slug, ownerKey: PERMISSIONS.qc.handoverRead },
+        ] as const;
+        for (const { type, owner, file, ownerKey } of cases) {
+            // Missing owner read key: the key of another owner type does not help.
+            const wrongOwnerKey = staffActor([PERMISSIONS.qc.incomingRead, ...LOCAL_PURCHASE_KEYS]);
+            await expect(attachmentService.download(type, owner, file, wrongOwnerKey, "attachment")).rejects.toMatchObject({ statusCode: 403 });
+            // Missing PO category read key.
+            const noCategory = staffActor([ownerKey]);
+            await expect(attachmentService.download(type, owner, file, noCategory, "attachment")).rejects.toMatchObject({ statusCode: 403 });
+            // Both keys present.
+            const reader = staffActor([ownerKey, ...LOCAL_PURCHASE_KEYS]);
+            expect((await attachmentService.download(type, owner, file, reader, "attachment")).url).toStartWith("https://s3.test/");
+        }
     });
 });

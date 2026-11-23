@@ -288,3 +288,8 @@ Historical menu search review replies and ledger rows retain their original iden
 | L258 | 2026-11-23 | review | Cite a dependency file in a review prompt by its real node_modules/.bun path; Bun keeps no top-level copy. | review, BLOCKED, node_modules, bun, dependency, types, path | active |
 | L259 | 2026-11-23 | docs | Inventory a UI term rename with a case-insensitive search; lowercase uses inside sentences count too. | rename, wording, term, grep, rg, case-insensitive, inventory, alasan, catatan | active |
 | L260 | 2026-11-23 | process | Before a feature reads rows another screen hides or locks, check that users can still create those rows. | hidden, status, filter, precondition, recipe, discontinue, blind-spot, cross-module | active |
+| L261 | 2026-11-23 | database | Before a design loosens or moves a validation rule, grep the migrations for CHECK constraints on its columns. | check, constraint, migration, validator, loosen, reason, 23514, discovery | active |
+| L262 | 2026-11-23 | process | Before a long Full run, probe a second reviewer family that differs from every builder. | reviewer, quota, 429, agy, roster, family, probe | active |
+| L263 | 2026-11-23 | shell | Pass every orca message body with --body-file; never put backticks inside a double-quoted --body. | orca, send, body, backtick, substitution, shell, quoting | active |
+| L264 | 2026-11-23 | tooling | After bun add, run bun install --frozen-lockfile before the commit; regenerate the lock when it fails. | bun, lockfile, frozen, bun-add, ci, dependency | active |
+| L265 | 2026-11-23 | tooling | Before you deny a dependency bump as out of scope, trace each advisory with bun pm why. | audit, advisory, dependency, transitive, deny, scope, bun-pm-why, googleapis | active |

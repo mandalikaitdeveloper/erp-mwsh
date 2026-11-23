@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { QueryQCIncomingDTO, ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
@@ -15,6 +16,14 @@ type Vars<T> = Omit<T, "idempotency_key">;
 // Allocation, receipt, and count change the PO: detail, list, open lines, and RM planning (contract §13).
 const PURCHASE_KEYS = [purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all];
 const own = (slug: string) => [qcIncomingKeys.lists(), qcIncomingKeys.detail(slug)];
+
+export function useIncomingMutationSession(open: boolean): string {
+  const [sessionId, setSessionId] = useState("");
+  useEffect(() => {
+    setSessionId(open ? crypto.randomUUID() : "");
+  }, [open]);
+  return sessionId;
+}
 
 // enabled false (a closed picker dialog) sends no request.
 export function useIncomingList(query: Partial<QueryQCIncomingDTO>, enabled = true) {
@@ -64,9 +73,10 @@ export function useIncomingReceive(slug: string) {
   });
 }
 
-export function useIncomingCount(slug: string) {
+export function useIncomingCount(slug: string, sessionId: string) {
   return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.count>[1]>>({
     mutationFn: (body, idempotency_key) => incomingService.count(slug, { ...body, idempotency_key }),
+    fingerprint: (body) => ({ sessionId, body }),
     invalidates: () => [...own(slug), ...PURCHASE_KEYS],
     alsoInvalidate: invalidateAllRMStockCaches,
     reloads: () => own(slug),
@@ -74,18 +84,21 @@ export function useIncomingCount(slug: string) {
 }
 
 // HOLD to GOOD/REJECT changes stock conditions only; the PO coverage stays the same.
-export function useIncomingDecide(slug: string) {
+export function useIncomingDecide(slug: string, sessionId: string) {
   return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.decide>[1]>>({
     mutationFn: (body, idempotency_key) => incomingService.decide(slug, { ...body, idempotency_key }),
+    fingerprint: (body) => ({ sessionId, body }),
     invalidates: () => own(slug),
     alsoInvalidate: invalidateAllRMStockCaches,
     reloads: () => own(slug),
   });
 }
 
-export function useIncomingCorrect(slug: string) {
+// A count correction passes a dialog-open sessionId; reason-dialog corrections pass none.
+export function useIncomingCorrect(slug: string, sessionId?: string) {
   return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.correct>[1]>>({
     mutationFn: (body, idempotency_key) => incomingService.correct(slug, { ...body, idempotency_key }),
+    fingerprint: sessionId === undefined ? undefined : (body) => ({ sessionId, body }),
     invalidates: () => [...own(slug), ...PURCHASE_KEYS],
     alsoInvalidate: invalidateAllRMStockCaches,
     reloads: () => own(slug),

@@ -1,7 +1,14 @@
 import { useState, type ReactNode } from "react";
 import { useSetAtom } from "jotai";
-import { Download, Trash2 } from "lucide-react";
+import { Download, Eye, MoreHorizontal, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Can } from "@/components/auth/can";
@@ -13,6 +20,8 @@ import { QC_DOCUMENT_TYPE } from "@/features/qc/components/qc-labels";
 import { formatAuditTime } from "@/features/qc/components/qc-ui";
 import { useAttachmentDownload } from "../use.attachment";
 import { AttachmentDeleteDialog } from "./attachment-delete-dialog";
+import { AttachmentPreviewDialog } from "./attachment-preview-dialog";
+import { navigateToAttachment } from "./attachment-download";
 
 function IconAction({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -53,6 +62,7 @@ export function AttachmentList({
   const download = useAttachmentDownload(ownerType, ownerSlug);
   const setError = useSetAtom(errorAtom);
   const [deleting, setDeleting] = useState<ResponseQCAttachmentDTO | null>(null);
+  const [previewing, setPreviewing] = useState<ResponseQCAttachmentDTO | null>(null);
 
   const isIncoming = ownerType === "INCOMING";
   const deletable = canDelete && (!isIncoming || incomingStatus === "AWAITING_RECEIPT");
@@ -60,27 +70,31 @@ export function AttachmentList({
   const activeSJ = attachments.filter((attachment) => attachment.deleted_at === null && attachment.document_type === "SURAT_JALAN");
   const lastSJSlug = isIncoming && activeSJ.length === 1 ? activeSJ[0]?.slug : undefined;
 
-  const open = (attachment: ResponseQCAttachmentDTO) => {
-    // Open the tab inside the click so that the popup blocker allows it, then point it at the signed URL.
-    const tab = window.open("", "_blank");
-    if (!tab) {
-      setError({ message: "Browser memblokir jendela baru. Izinkan pop-up untuk membuka lampiran." });
-      return;
-    }
-    tab.opener = null;
+  const downloadAttachment = (attachment: ResponseQCAttachmentDTO) => {
     download.mutate(
-      { attachment_slug: attachment.slug },
+      { attachment_slug: attachment.slug, disposition: "attachment" },
       {
-        onSuccess: ({ url }) => {
-          tab.location.href = url;
-        },
-        onError: (error) => {
-          tab.close();
-          setError({ message: error.message });
-        },
+        onSuccess: ({ url }) => navigateToAttachment(url),
+        onError: (error) => setError({ message: error.message }),
       },
     );
   };
+
+  const directDownloadAction = (attachment: ResponseQCAttachmentDTO) => canDownload ? (
+    <IconAction label="Unduh lampiran">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="size-8"
+        aria-label={`Unduh ${attachment.title}`}
+        disabled={download.isPending}
+        onClick={() => downloadAttachment(attachment)}
+      >
+        <Download className="size-4" aria-hidden />
+      </Button>
+    </IconAction>
+  ) : null;
 
   if (attachments.length === 0) return <p className="text-xs text-muted-foreground">Tidak ada lampiran</p>;
 
@@ -109,53 +123,56 @@ export function AttachmentList({
                 <TableCell className="text-right">
                   <div className="flex justify-end gap-1">
                     {canDownload && (
-                      <IconAction label="Unduh file">
+                      <IconAction label="Lihat lampiran">
                         <Button
                           type="button"
                           variant="ghost"
                           size="icon"
                           className="size-8"
-                          aria-label={`Unduh ${attachment.title}`}
-                          disabled={download.isPending}
-                          onClick={() => open(attachment)}
+                          aria-label={`Lihat ${attachment.title}`}
+                          onClick={() => setPreviewing(attachment)}
                         >
-                          <Download className="size-4" aria-hidden />
+                          <Eye className="size-4" aria-hidden />
                         </Button>
                       </IconAction>
                     )}
-                    <Can allOf={deleteAllOf}>
-                    {deletable && attachment.slug === lastSJSlug && (
-                      <IconAction label={LAST_SJ_HINT}>
-                        {/* A disabled button gets no pointer or focus events, so the focusable span carries the tooltip. */}
-                        <span tabIndex={0} className="inline-flex">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="size-8 text-destructive hover:text-destructive"
-                            aria-label={`Hapus ${attachment.title}`}
-                            disabled
-                          >
-                            <Trash2 className="size-4" aria-hidden />
-                          </Button>
-                        </span>
-                      </IconAction>
-                    )}
-                    {deletable && attachment.slug !== lastSJSlug && (
-                      <IconAction label="Hapus lampiran">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="size-8 text-destructive hover:text-destructive"
-                          aria-label={`Hapus ${attachment.title}`}
-                          onClick={() => setDeleting(attachment)}
-                        >
-                          <Trash2 className="size-4" aria-hidden />
-                        </Button>
-                      </IconAction>
-                    )}
-                    </Can>
+                    {deletable ? (
+                      <Can
+                        allOf={deleteAllOf}
+                        fallback={directDownloadAction(attachment)}
+                      >
+                        <Tooltip>
+                          <DropdownMenu>
+                            <TooltipTrigger asChild>
+                              <DropdownMenuTrigger asChild>
+                                <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Aksi lainnya ${attachment.title}`}>
+                                  <MoreHorizontal className="size-4" aria-hidden />
+                                </Button>
+                              </DropdownMenuTrigger>
+                            </TooltipTrigger>
+                          <DropdownMenuContent align="end">
+                            {canDownload && (
+                              <DropdownMenuItem disabled={download.isPending} onSelect={() => downloadAttachment(attachment)}>
+                                <Download aria-hidden /> Unduh
+                              </DropdownMenuItem>
+                            )}
+                            {canDownload && <DropdownMenuSeparator />}
+                            {attachment.slug === lastSJSlug ? (
+                              <DropdownMenuItem disabled className="flex-col items-start gap-0.5">
+                                <span><Trash2 aria-hidden /> Hapus</span>
+                                <span className="text-xs text-muted-foreground">{LAST_SJ_HINT}</span>
+                              </DropdownMenuItem>
+                            ) : (
+                              <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(attachment)}>
+                                <Trash2 aria-hidden /> Hapus
+                              </DropdownMenuItem>
+                            )}
+                          </DropdownMenuContent>
+                          </DropdownMenu>
+                          <TooltipContent>Aksi lainnya</TooltipContent>
+                        </Tooltip>
+                      </Can>
+                    ) : directDownloadAction(attachment)}
                   </div>
                 </TableCell>
               </TableRow>
@@ -173,6 +190,17 @@ export function AttachmentList({
           ownerType={ownerType}
           ownerSlug={ownerSlug}
           ownerVersion={ownerVersion}
+        />
+      )}
+      {previewing && (
+        <AttachmentPreviewDialog
+          open
+          onOpenChange={(value) => {
+            if (!value) setPreviewing(null);
+          }}
+          attachment={previewing}
+          ownerType={ownerType}
+          ownerSlug={ownerSlug}
         />
       )}
     </>

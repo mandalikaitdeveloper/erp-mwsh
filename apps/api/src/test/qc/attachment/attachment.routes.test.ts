@@ -199,3 +199,69 @@ describe("QC attachment routes", () => {
         expect((await remove(tokens.writer, payload)).status).toBe(404);
     });
 });
+
+describe("QC attachment download route: disposition query (BR11, AC20-AC23, AB5, AB6)", () => {
+    const headerOf = () => presignSpy.mock.calls.at(-1)![2]!.contentDisposition as string;
+    const seedFile = async () => {
+        const slug = lot.incoming.slug;
+        const response = await upload(tokens.writer, `${BASE}/INCOMING/${slug}`, form({
+            document_type: "OTHER", title: "Foto SJ", expected_version: String(await versionOf(slug)), idempotency_key: crypto.randomUUID(),
+        }, new File([PDF], "sj final.pdf", { type: "application/pdf" })));
+        expect(response.status).toBe(201);
+        presignSpy.mockClear();
+        return `${BASE}/INCOMING/${slug}/${((await response.json()) as { data: { slug: string } }).data.slug}/download`;
+    };
+    const get = (t: string, url: string) => app.request(url, { headers: { Authorization: `Bearer ${t}` } });
+
+    test("AC21: disposition=attachment gives 200 and signs an attachment disposition with the encoded file name", async () => {
+        const url = await seedFile();
+
+        const response = await get(tokens.reader, `${url}?disposition=attachment`);
+
+        expect(response.status).toBe(200);
+        expect(ResponseQCAttachmentDownloadSchema.safeParse(((await response.json()) as { data: unknown }).data).success).toBe(true);
+        expect(headerOf()).toBe(`attachment; filename*=UTF-8''${encodeURIComponent("sj final.pdf")}`);
+    });
+
+    test("AC20: no query and disposition=inline keep the inline disposition", async () => {
+        const url = await seedFile();
+
+        expect((await get(tokens.reader, url)).status).toBe(200);
+        expect(headerOf()).toStartWith("inline; filename*=UTF-8''");
+        expect((await get(tokens.reader, `${url}?disposition=inline`)).status).toBe(200);
+        expect(headerOf()).toStartWith("inline; filename*=UTF-8''");
+    });
+
+    test("AC22, AB5: disposition=download, a CR/LF value, an empty value, and an extra field give 422 VALIDATION_ERROR and sign nothing", async () => {
+        const url = await seedFile();
+
+        for (const query of ["disposition=download", "disposition=inline%0D%0ASet-Cookie:%20x=1", "disposition=", "disposition=attachment&x=1"]) {
+            const response = await get(tokens.reader, `${url}?${query}`);
+            expect([query, response.status]).toEqual([query, 422]);
+            expect(((await response.json()) as ErrorBody).code).toBe("VALIDATION_ERROR");
+        }
+        expect(presignSpy).not.toHaveBeenCalled();
+    });
+
+    test("401 without a token and 403 without the owner key, also with a bad disposition (the permission check runs before the query validation)", async () => {
+        const url = await seedFile();
+
+        expect((await app.request(`${url}?disposition=attachment`)).status).toBe(401);
+        expect((await get(tokens.none, `${url}?disposition=attachment`)).status).toBe(403);
+        const issueReader = await token([PERMISSIONS.qc.issueRead, ...LOCAL_PURCHASE_KEYS]);
+        expect((await get(issueReader, `${url}?disposition=download`)).status).toBe(403);
+        expect(presignSpy).not.toHaveBeenCalled();
+    });
+
+    test("AC23, AB6: an ISSUE and a HANDOVER download without the owner read key is 403, also with a bad disposition", async () => {
+        const issueReader = await token([PERMISSIONS.qc.issueRead, ...LOCAL_PURCHASE_KEYS]);
+        const handoverReader = await token([PERMISSIONS.qc.handoverRead, ...LOCAL_PURCHASE_KEYS]);
+        const incomingReader = tokens.reader;
+
+        for (const [type, wrong] of [["ISSUE", handoverReader], ["ISSUE", incomingReader], ["HANDOVER", issueReader], ["HANDOVER", incomingReader]] as const) {
+            const path = `${BASE}/${type}/qc-unknown/qcat-unknown/download`;
+            expect([type, (await get(wrong, `${path}?disposition=attachment`)).status]).toEqual([type, 403]);
+            expect([type, (await get(wrong, `${path}?disposition=download`)).status]).toEqual([type, 403]);
+        }
+    });
+});

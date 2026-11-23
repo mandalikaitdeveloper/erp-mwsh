@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { QCAttachmentDocumentType, QCAttachmentDocumentTypeEnumSchema } from "../../enums.js";
 import {
   ParamQCAttachmentSchema,
+  QueryQCAttachmentDownloadSchema,
   QC_ATTACHMENT_MAX_ACTIVE,
   QC_ATTACHMENT_MAX_BYTES,
   RequestQCAttachmentSchema,
@@ -70,5 +71,14 @@ describe("QC attachment contract", () => {
     expect(ParamQCAttachmentSchema.safeParse({ owner_type: "HANDOVER", owner_slug: "handover-a" }).success).toBe(true);
     expect(ParamQCAttachmentSchema.safeParse({ owner_type: "HANDOVER", owner_slug: "handover-a", attachment_slug: "attachment-a" }).success).toBe(true);
     expect(ParamQCAttachmentSchema.safeParse({ owner_type: "PO", owner_slug: "po-a" }).success).toBe(false);
+  });
+
+  test("download disposition accepts inline and attachment and defaults to inline", () => {
+    expect(QueryQCAttachmentDownloadSchema.parse({}).disposition).toBe("inline");
+    expect(QueryQCAttachmentDownloadSchema.parse({ disposition: "inline" }).disposition).toBe("inline");
+    expect(QueryQCAttachmentDownloadSchema.parse({ disposition: "attachment" }).disposition).toBe("attachment");
+    expect(QueryQCAttachmentDownloadSchema.safeParse({ disposition: "download" }).success).toBe(false);
+    expect(QueryQCAttachmentDownloadSchema.safeParse({ disposition: "inline\r\nX-Evil: 1" }).success).toBe(false);
+    expect(QueryQCAttachmentDownloadSchema.safeParse({ disposition: "inline", extra: "1" }).success).toBe(false);
   });
 });

@@ -24,6 +24,7 @@ import {
     useIncomingDetail,
     useIncomingEdit,
     useIncomingList,
+    useIncomingMutationSession,
     useIncomingReceive,
 } from "@/features/qc/incoming/use.incoming";
 import { invalidatedKeys, keySet, PURCHASE_KEYS, RM_STOCK_KEYS, setupQueryClient } from "../qc.render";
@@ -98,7 +99,7 @@ describe("incoming mutation hooks", () => {
         },
         {
             name: "useIncomingCount",
-            hook: () => useIncomingCount("inc-1"),
+            hook: () => useIncomingCount("inc-1", "dialog-open-1"),
             vars: {
                 expected_version: 3,
                 expected_po_version: 5,
@@ -110,7 +111,7 @@ describe("incoming mutation hooks", () => {
         },
         {
             name: "useIncomingDecide",
-            hook: () => useIncomingDecide("inc-1"),
+            hook: () => useIncomingDecide("inc-1", "dialog-open-1"),
             vars: {
                 expected_version: 3,
                 decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, good_qty: 100, reject_qty: 0 }],
@@ -123,6 +124,21 @@ describe("incoming mutation hooks", () => {
             name: "useIncomingCorrect",
             hook: () => useIncomingCorrect("inc-1"),
             vars: { expected_version: 3, expected_po_version: 5, correction_kind: "RECEIVE" as const, source_event_slug: "rcv-1", reason: "Salah terima" },
+            service: incomingService.correct,
+            args: (vars: object, key: string) => ["inc-1", { ...vars, idempotency_key: key }],
+            keys: [LISTS, DETAIL, ...PURCHASE_KEYS, ...RM_STOCK_KEYS],
+        },
+        {
+            name: "useIncomingCorrect (count correction with a session)",
+            hook: () => useIncomingCorrect("inc-1", "dialog-open-1"),
+            vars: {
+                expected_version: 3,
+                expected_po_version: 5,
+                correction_kind: "COUNT" as const,
+                source_event_slug: "cnt-1",
+                reason: "Salah hitung",
+                count_items: [{ lot_slug: "lot-1", expected_lot_version: 2, matches_sj: true }],
+            },
             service: incomingService.correct,
             args: (vars: object, key: string) => ["inc-1", { ...vars, idempotency_key: key }],
             keys: [LISTS, DETAIL, ...PURCHASE_KEYS, ...RM_STOCK_KEYS],
@@ -154,6 +170,154 @@ describe("incoming mutation hooks", () => {
 });
 
 describe("incoming idempotency and conflicts", () => {
+    it("creates a new UUID whenever a count or decision dialog opens", async () => {
+        const { wrapper } = setupQueryClient();
+        const { result, rerender } = renderHook(({ open }) => useIncomingMutationSession(open), {
+            initialProps: { open: false },
+            wrapper,
+        });
+
+        expect(result.current).toBe("");
+        rerender({ open: true });
+        await waitFor(() => expect(result.current).toMatch(UUID));
+        const firstSession = result.current;
+        rerender({ open: false });
+        await waitFor(() => expect(result.current).toBe(""));
+        rerender({ open: true });
+        await waitFor(() => expect(result.current).toMatch(UUID));
+
+        expect(result.current).not.toBe(firstSession);
+    });
+
+    it("starts a new key for each count dialog session without sending the session id", async () => {
+        const { wrapper } = setupQueryClient();
+        let session = "dialog-open-1";
+        const { result, rerender } = renderHook(() => useIncomingCount("inc-1", session), { wrapper });
+        vi.mocked(incomingService.count).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+        const countBody = {
+            expected_version: 3,
+            expected_po_version: 5,
+            count_items: [{ lot_slug: "lot-1", expected_lot_version: 2, matches_sj: true }],
+        };
+
+        await act(async () => {
+            await result.current.mutateAsync(countBody).catch(() => undefined);
+        });
+        session = "dialog-open-2";
+        rerender();
+        await act(async () => {
+            await result.current.mutateAsync(countBody);
+        });
+
+        const bodies = vi.mocked(incomingService.count).mock.calls.map(([, body]) => body);
+        expect(bodies[1]?.idempotency_key).not.toBe(bodies[0]?.idempotency_key);
+        expect(bodies.every((body) => !("sessionId" in body))).toBe(true);
+    });
+
+    it.each([
+        {
+            name: "count",
+            service: incomingService.count,
+            hook: (session: string) => useIncomingCount("inc-1", session),
+            vars: {
+                expected_version: 3,
+                expected_po_version: 5,
+                count_items: [{ lot_slug: "lot-1", expected_lot_version: 2, matches_sj: true }],
+            },
+            changed: {
+                expected_version: 3,
+                expected_po_version: 5,
+                count_items: [{ lot_slug: "lot-1", expected_lot_version: 2, matches_sj: false, actual_qty: 98 }],
+            },
+        },
+        {
+            name: "decision",
+            service: incomingService.decide,
+            hook: (session: string) => useIncomingDecide("inc-1", session),
+            vars: {
+                expected_version: 3,
+                decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, good_qty: 100, reject_qty: 0 }],
+            },
+            changed: {
+                expected_version: 3,
+                decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, good_qty: 95, reject_qty: 5 }],
+            },
+        },
+        {
+            name: "count correction",
+            service: incomingService.correct,
+            hook: (session: string) => useIncomingCorrect("inc-1", session),
+            vars: {
+                expected_version: 3,
+                expected_po_version: 5,
+                correction_kind: "COUNT" as const,
+                source_event_slug: "cnt-1",
+                reason: "Salah hitung",
+                count_items: [{ lot_slug: "lot-1", expected_lot_version: 2, matches_sj: true }],
+            },
+            changed: {
+                expected_version: 3,
+                expected_po_version: 5,
+                correction_kind: "COUNT" as const,
+                source_event_slug: "cnt-1",
+                reason: "Salah hitung",
+                count_items: [{ lot_slug: "lot-1", expected_lot_version: 2, matches_sj: false, actual_qty: 98 }],
+            },
+        },
+    ])("$name keeps a retry key and scopes changed payloads, sessions, and successful actions", async ({ service, hook, vars, changed }) => {
+        const { wrapper } = setupQueryClient();
+        let session = "session-1";
+        const { result, rerender } = renderHook(
+            // reason: test.each mixes count and decision hooks, each with its own variables.
+            () => hook(session) as unknown as { mutateAsync: (variables: object) => Promise<unknown> },
+            { wrapper },
+        );
+        vi.mocked(service).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+        vi.mocked(service).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+        vi.mocked(service).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+        await act(async () => { await result.current.mutateAsync(vars).catch(() => undefined); });
+        await act(async () => { await result.current.mutateAsync(vars).catch(() => undefined); });
+        await act(async () => { await result.current.mutateAsync(changed).catch(() => undefined); });
+        session = "session-2";
+        rerender();
+        await act(async () => { await result.current.mutateAsync(vars); });
+        await act(async () => { await result.current.mutateAsync(vars); });
+
+        const bodies = vi.mocked(service).mock.calls.map(([, body]) => body);
+        const keys = bodies.map((body) => body.idempotency_key);
+        expect(keys[1]).toBe(keys[0]);
+        expect(keys[2]).not.toBe(keys[0]);
+        expect(keys[3]).not.toBe(keys[0]);
+        expect(keys[4]).not.toBe(keys[3]);
+        expect(bodies.every((body) => !("sessionId" in body))).toBe(true);
+        expect(bodies.map(({ idempotency_key: _key, ...body }) => body)).toEqual([vars, vars, changed, vars, vars]);
+    });
+
+    it("count correction uses a new key when the dialog session changes with the same payload", async () => {
+        const { wrapper } = setupQueryClient();
+        let session = "dialog-open-1";
+        const { result, rerender } = renderHook(() => useIncomingCorrect("inc-1", session), { wrapper });
+        vi.mocked(incomingService.correct).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+        const body = {
+            expected_version: 3,
+            expected_po_version: 5,
+            correction_kind: "COUNT" as const,
+            source_event_slug: "cnt-1",
+            reason: "Salah hitung",
+            count_items: [{ lot_slug: "lot-1", expected_lot_version: 2, matches_sj: true }],
+        };
+
+        await act(async () => { await result.current.mutateAsync(body).catch(() => undefined); });
+        session = "dialog-open-2";
+        rerender();
+        await act(async () => { await result.current.mutateAsync(body); });
+
+        const bodies = vi.mocked(incomingService.correct).mock.calls.map(([, sent]) => sent);
+        expect(bodies[1]?.idempotency_key).not.toBe(bodies[0]?.idempotency_key);
+        expect(bodies.every((sent) => !("sessionId" in sent))).toBe(true);
+    });
+
     it("retries the same payload with the same key and uses a new key for the next action", async () => {
         const { wrapper } = setupQueryClient();
         const { result } = renderHook(() => useIncomingReceive("inc-1"), { wrapper });

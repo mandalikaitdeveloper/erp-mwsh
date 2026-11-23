@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { ApiClientError } from "@/lib/api";
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@tanstack/react-router")>();
@@ -100,7 +101,7 @@ describe("IncomingDetailPage dialog session", () => {
         render(<IncomingDetailPage slug="inc-1" />, { wrapper });
 
         fireEvent.click(await screen.findByRole("button", { name: "Hitung Kuantitas" }));
-        fireEvent.click(within(openDialog()).getByRole("checkbox", { name: "Jumlah fisik sesuai SJ" }));
+        fireEvent.click(within(openDialog()).getByRole("radio", { name: "Sesuai SJ" }));
         fireEvent.click(within(openDialog()).getByRole("button", { name: "Simpan Hitung" }));
         await waitFor(() => expect(incomingService.count).toHaveBeenCalledTimes(1));
 
@@ -110,6 +111,42 @@ describe("IncomingDetailPage dialog session", () => {
 
         await act(async () => count.resolve(incoming));
         expect(dialogTitle()).toBe("Keputusan Kualitas");
+    });
+
+    it("reloads after a recount conflict and sends only the lot that remains uncounted on retry", async () => {
+        const first = ResponseQCIncomingSchema.parse({
+            ...wireIncoming,
+            items: [wireItem("item-1", wireLot("lot-1", false)), wireItem("item-2", wireLot("lot-2", false))],
+            timeline: [], attachments: [],
+        });
+        const refreshed = ResponseQCIncomingSchema.parse({
+            ...wireIncoming,
+            items: [wireItem("item-1", wireLot("lot-1", true)), wireItem("item-2", wireLot("lot-2", false))],
+            timeline: [], attachments: [],
+        });
+        vi.mocked(incomingService.detail).mockResolvedValueOnce(first).mockResolvedValueOnce(refreshed);
+        vi.mocked(incomingService.count)
+            .mockRejectedValueOnce(new ApiClientError(409, "Lot ini sudah dihitung. Gunakan Koreksi pada riwayat lot."))
+            .mockResolvedValueOnce(refreshed);
+        const { wrapper } = setupQueryClient();
+        render(<IncomingDetailPage slug="inc-1" />, { wrapper });
+
+        fireEvent.click(await screen.findByRole("button", { name: "Hitung Kuantitas" }));
+        const dialog = within(openDialog());
+        const initialChoices = dialog.getAllByRole("radio", { name: "Sesuai SJ" });
+        fireEvent.click(initialChoices[0]!);
+        fireEvent.click(dialog.getByRole("button", { name: "Simpan Hitung" }));
+        await waitFor(() => expect(incomingService.count).toHaveBeenCalledTimes(1));
+        expect(await dialog.findByText("Lot ini sudah dihitung. Gunakan Koreksi pada riwayat lot.")).toBeDefined();
+        await waitFor(() => expect(dialog.queryByRole("group", { name: /LOT-1/ })).toBeNull());
+
+        const remaining = dialog.getByRole("radio", { name: "Sesuai SJ" });
+        fireEvent.click(remaining);
+        fireEvent.click(dialog.getByRole("button", { name: "Simpan Hitung" }));
+        await waitFor(() => expect(incomingService.count).toHaveBeenCalledTimes(2));
+        expect(vi.mocked(incomingService.count).mock.calls[1]?.[1].count_items).toEqual([
+            { lot_slug: "lot-2", expected_lot_version: 2, matches_sj: true },
+        ]);
     });
 });
 

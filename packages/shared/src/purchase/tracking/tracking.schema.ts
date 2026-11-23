@@ -401,6 +401,8 @@ export const ResponsePurchaseTrackingItemSchema = z.object({
   // Additive: the other two of the four item quantities (receipt flow BR15).
   in_qc_qty: z.number().nonnegative().optional(),
   open_qty: z.number().nonnegative().optional(),
+  // Shippable quantity (BR31): arrival room minus the other shipments that have not arrived.
+  shippable_qty: z.number().nonnegative(),
   production: ResponsePurchaseTrackingProductionSchema.nullable(),
 });
 export type ResponsePurchaseTrackingItemDTO = z.infer<typeof ResponsePurchaseTrackingItemSchema>;

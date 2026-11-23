@@ -83,7 +83,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
                 statuses={<><PurchaseOrderStatusBadge status={detail.status} /><PurchaseOrderPaymentStatusBadge status={detail.payment_status} /></>}
                 subtitle={<><span className="font-bold text-foreground">{detail.supplier.name}</span><span> · </span><span>{PURCHASE_ORDER_CATEGORY_LABELS[detail.category]}</span></>}
                 note={!writable ? <p className="text-xs text-muted-foreground">Hanya baca</p> : mode === "CORRECTION" ? <p className="text-xs text-muted-foreground">PO sudah selesai. Perubahan membutuhkan catatan koreksi.</p> : undefined}
-                actions={mode === "EDIT" && writable ? <Can perm={TRACKING_WRITE}><Button onClick={() => setShipmentEditor({})}><Plus className="size-4" />Tambah Pengiriman</Button></Can> : undefined}
+                actions={mode === "EDIT" && writable && detail.items.some((item) => item.shippable_qty > 0) ? <Can perm={TRACKING_WRITE}><Button onClick={() => setShipmentEditor({})}><Plus className="size-4" />Tambah Pengiriman</Button></Can> : undefined}
                 sections={[{ id: "tracking-items", label: "Item PO" }, { id: "tracking-shipments", label: "Pengiriman" }, { id: "tracking-changes", label: "Riwayat Perubahan" }]}
                 navigationLabel="Bagian Pelacakan PO"
             />

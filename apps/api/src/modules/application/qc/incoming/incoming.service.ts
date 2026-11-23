@@ -1,6 +1,7 @@
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { Prisma, type QCDestinationKind, type QCIncomingCoverageRule, type QCIncomingStatus } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
-import { BadRequestError } from "../../../../lib/errors.js";
+import { BadRequestError, ValidationError } from "../../../../lib/errors.js";
 import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
 import { lockStockWarehouse, postStockEntries } from "../../../../lib/stock-ledger.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
@@ -16,12 +17,14 @@ import { classifyOverReceipt } from "../../purchase/internal/purchase.coverage.u
 import { createRejectFollowups, voidRejectFollowupForDecision } from "../../purchase/internal/reject-followup.shared.js";
 import {
     assertFgWholeQuantities,
+    assertPermission,
     assertPurchaseCategory,
     dateOnly,
     downstreamExists,
     hasDownstream,
     insufficientBalance,
     lockLots,
+    lotAlreadyCounted,
     refreshIncomingStatuses,
     serverBusinessDate,
     type LockedLot,
@@ -127,6 +130,8 @@ export type CorrectIncomingInput = {
     correction_kind: "RECEIVE" | "COUNT" | "DECISION";
     source_event_slug: string;
     reason: string;
+    /** One replacement count for the lot of the source count; only for a COUNT correction (BR12). */
+    count_items?: CountIncomingInput["count_items"] | undefined;
 };
 export type ReceiveIncomingInput = {
     expected_version: number;
@@ -922,6 +927,8 @@ async function updatePurchaseOrderCoverage(tx: QCClient, poId: string, expectedV
     if (updated.count !== 1) throw staleVersion();
 }
 
+const OVER_RECEIPT_REASON_REQUIRED = "Alasan kelebihan terhadap sisa PO wajib diisi";
+
 const countItemsHash = (items: CountIncomingInput["count_items"]) =>
     items.map((item) => ({
         lot_slug: item.lot_slug,
@@ -958,127 +965,178 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
         if (incoming.version !== data.expected_version) throw staleVersion();
         if (po.version !== data.expected_po_version) throw staleVersion();
         const lots = await lockIncomingLots(tx, incoming.id, data.count_items);
-        const countRule = incoming.coverage_rule === "COUNT";
-        // matches_sj records actual = SJ (spec §7). The SJ quantity belongs to the Incoming item, so it is the reference
-        // only for an item with one lot. The contract gives no SJ split per batch: several lots need an explicit actual_qty.
-        const sjItems = await tx.qCIncomingItem.findMany({
-            where: { id: { in: [...new Set([...lots.values()].map((lot) => lot.incoming_item_id))] } },
-            select: { id: true, sj_qty: true, _count: { select: { lots: true } } },
-        });
-        const sjReference = new Map(sjItems.map((item) => [item.id, item._count.lots === 1 ? item.sj_qty : null]));
 
-        const counts = data.count_items.map((row) => {
+        // BR7: a lot with an active count is never counted again. The user corrects the last count first.
+        for (const row of data.count_items) {
             const lot = lots.get(row.lot_slug)!;
-            // A recount needs the whole custody in HOLD; decisions, issues, loans, and handovers block it.
-            if (hasDownstream(lot)) throw downstreamExists(`Lot ${lot.lot_code} sudah memiliki keputusan, pengeluaran, atau penyerahan`);
-            const sjQty = sjReference.get(lot.incoming_item_id) ?? null;
-            if (row.matches_sj && sjQty === null) {
-                throw quantityMismatch(`Item lot ${lot.lot_code} memiliki beberapa batch; isi jumlah aktual per lot`);
-            }
-            const expected = sjQty ?? lot.received_qty;
-            const actual = row.matches_sj ? expected : new Prisma.Decimal(row.actual_qty ?? 0);
-            // README BR6: check the resolved actual, so matches_sj cannot post a fractional SJ quantity to an FG lot.
-            assertFgWholeQuantities(incoming.destination_kind, [actual]);
-            const delta = actual.minus(lot.accepted_qty);
-            if (delta.isNegative() && delta.abs().gt(lot.hold_qty)) throw insufficientBalance("Saldo HOLD lot tidak mencukupi untuk koreksi hitung");
-            // Supplier coverage moves by the delta of a LEGACY lot (its receipt already posted the received quantity).
-            // A COUNT lot earns its first coverage at its first active count: the whole counted quantity (BR4).
-            const coverageDelta = countRule && lot.counted_at === null ? actual : delta;
-            return { row, lot, expected, actual, delta, coverageDelta };
-        });
-
-        // Positive coverage deltas use the receipt over-receipt guard per PO item (contract §7). The room excludes
-        // the received but not counted quantity of the other COUNT lots; the lots of this request convert into coverage.
-        const byItem = new Map<string, typeof counts>();
-        for (const count of counts) byItem.set(count.lot.po_item_id, [...(byItem.get(count.lot.po_item_id) ?? []), count]);
-        const coverage = new Map((await loadSupplierCoverageForItems(tx, [...byItem.keys()])).map((row) => [row.po_item_id, row]));
-        for (const [poItemId, itemCounts] of byItem) {
-            const net = sumDecimal(itemCounts, (count) => count.coverageDelta);
-            if (net.lte(0)) continue;
-            const line = coverage.get(poItemId);
-            const convertingNow = countRule ? sumDecimal(itemCounts.filter((count) => count.lot.counted_at === null), (count) => count.lot.received_qty) : new Prisma.Decimal(0);
-            const remaining = (line?.open_qty ?? new Prisma.Decimal(0))
-                .minus(line?.active_incoming_qty ?? 0)
-                .minus((line?.uncounted_received_qty ?? new Prisma.Decimal(0)).minus(convertingNow));
-            const positive = itemCounts.filter((count) => count.coverageDelta.gt(0));
-            const check = classifyOverReceipt(remaining, net, positive.every((count) => Boolean(count.row.over_receipt_reason?.trim())));
-            if (check === "NO_REMAINING") throw quantityMismatch("Kelebihan hitung tidak dapat diposting: item PO sudah tidak memiliki sisa");
-            if (check === "REASON_REQUIRED") throw quantityMismatch("Alasan over-receipt wajib diisi untuk kelebihan hitung");
-            if (check === "OVER_TOLERANCE") throw quantityMismatch("Kelebihan hitung melebihi toleransi 10%");
+            if (lot.counted_at !== null) throw lotAlreadyCounted(lot.lot_code);
         }
 
-        const moving = counts.filter((count) => !count.delta.isZero());
-        const postingGroupId = moving.length > 0 ? crypto.randomUUID() : null;
-        const countRows = counts.map((count) => ({ ...count, id: crypto.randomUUID() }));
-        await tx.qCCount.createMany({
-            data: countRows.map(({ id, row, lot, expected, actual, delta }) => ({
-                id,
-                slug: `qcc-${crypto.randomUUID()}`,
-                incoming_id: incoming.id,
-                lot_id: lot.id,
-                matches_sj: row.matches_sj,
-                expected_qty: expected,
-                previous_qty: lot.accepted_qty,
-                actual_qty: actual,
-                delta_qty: delta,
-                reason: row.reason?.trim() || null,
-                posting_group_id: delta.isZero() ? null : postingGroupId,
-                occurred_on: occurredOn.date,
-                created_by: actor.email,
-                created_by_id: actor.id,
-            })),
-        });
-        const coverageMoves = countRows.filter((count) => !count.coverageDelta.isZero());
-        if (coverageMoves.length > 0) {
-            await tx.purchaseReceiptQuantityCorrection.createMany({
-                data: coverageMoves.map(({ id, row, lot, coverageDelta }) => ({
-                    slug: `prqc-${crypto.randomUUID()}`,
-                    po_id: po.id,
-                    po_item_id: lot.po_item_id,
-                    receipt_item_id: lot.receipt_item_id,
-                    count_id: id,
-                    delta_qty: coverageDelta,
-                    over_receipt_reason: coverageDelta.gt(0) ? row.over_receipt_reason?.trim() || null : null,
-                    occurred_on: occurredOn.date,
-                    created_by: actor.email,
-                })),
-            });
-        }
-        if (moving.length > 0) {
-            if ((await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
-            await postStockEntries(tx, moving.map(({ lot, delta }) => ({
-                entity_type: "RM",
-                entity_id: lot.rm_id,
-                location_id: incoming.qc_warehouse_id,
-                stock_condition: "HOLD",
-                period_month: occurredOn.period,
-                delta,
-            })), { posting_group_id: postingGroupId!, actor: actor.email, reason: "QC count correction" });
-        }
-        const lotUpdates = counts.map(({ lot, delta }) => Prisma.sql`(${lot.id}::uuid, ${delta.toFixed(2)}::numeric)`);
-        await tx.$executeRaw`
-            UPDATE qc_lots AS lot
-            SET accepted_qty = lot.accepted_qty + change.delta, hold_qty = lot.hold_qty + change.delta,
-                counted_at = NOW() AT TIME ZONE 'UTC', version = lot.version + 1, updated_at = NOW() AT TIME ZONE 'UTC'
-            FROM (VALUES ${Prisma.join(lotUpdates)}) AS change(id, delta)
-            WHERE lot.id = change.id
-        `;
-        await refreshIncomingStatuses(tx, [incoming.id]);
-        if (coverageMoves.length > 0) await updatePurchaseOrderCoverage(tx, po.id, data.expected_po_version, actor.email);
-        await writeAuditEvents(tx, countRows.map(({ id, lot, delta }, index) => ({
-            event_type: "INCOMING_COUNTED" as const,
-            owner: { incoming_id: incoming.id },
-            actor,
-            lot_id: lot.id,
-            source_type: "QC_COUNT",
-            source_id: id,
-            posting_group_id: delta.isZero() ? null : postingGroupId,
-            ...(index === 0 && { idempotency }),
-            payload: { delta_qty: delta.toFixed(2) },
-        })));
+        const { coverageMoved } = await postCounts({ tx, incoming, po, actor, occurredOn, idempotency }, data.count_items, lots);
+        if (coverageMoved) await updatePurchaseOrderCoverage(tx, po.id, data.expected_po_version, actor.email);
         return storeResult(tx, idempotency, incoming.id);
     }, TX_OPTIONS));
 };
+
+type CountPostingContext = {
+    tx: QCClient;
+    incoming: LockedIncoming;
+    po: LockedPo;
+    actor: QCActor;
+    occurredOn: ReturnType<typeof serverBusinessDate>;
+    /** Set only when the count audit event carries the idempotency record of the request (a correction event carries it instead). */
+    idempotency?: QCIdempotency | undefined;
+};
+
+/**
+ * The count checks and postings shared by a count request and the replacement of a Koreksi Hitung (plan N7):
+ * reference, BR5 reason, over-receipt guard (BR14), count rows, coverage rows, HOLD posting, lot update, and audit.
+ * The caller holds the PO, Incoming, and lot locks, passes the freshly locked lots, and moves the PO version.
+ */
+async function postCounts(
+    { tx, incoming, po, actor, occurredOn, idempotency }: CountPostingContext,
+    rows: CountIncomingInput["count_items"],
+    lots: Map<string, LockedLot>,
+): Promise<{ coverageMoved: boolean }> {
+    const countRule = incoming.coverage_rule === "COUNT";
+    // matches_sj records actual = SJ (spec §7). The SJ quantity belongs to the Incoming item, so it is the reference
+    // only for an item with one lot. The contract gives no SJ split per batch: several lots need an explicit actual_qty.
+    const sjItems = await tx.qCIncomingItem.findMany({
+        where: { id: { in: [...new Set([...lots.values()].map((lot) => lot.incoming_item_id))] } },
+        select: { id: true, sj_qty: true, _count: { select: { lots: true } } },
+    });
+    const sjReference = new Map(sjItems.map((item) => [item.id, item._count.lots === 1 ? item.sj_qty : null]));
+
+    const reasonIssues: Array<{ path: Array<string | number>; message: string }> = [];
+    const counts = rows.map((row, index) => {
+        const lot = lots.get(row.lot_slug)!;
+        // A count needs the whole custody in HOLD; decisions, issues, loans, and handovers block it.
+        if (hasDownstream(lot)) throw downstreamExists(`Lot ${lot.lot_code} sudah memiliki keputusan, pengeluaran, atau penyerahan`);
+        const sjQty = sjReference.get(lot.incoming_item_id) ?? null;
+        if (row.matches_sj && sjQty === null) {
+            throw quantityMismatch(`Item lot ${lot.lot_code} memiliki beberapa batch; isi jumlah aktual per lot`);
+        }
+        const expected = sjQty ?? lot.received_qty;
+        const actual = row.matches_sj ? expected : new Prisma.Decimal(row.actual_qty ?? 0);
+        // BR5: a reason is required only when the actual quantity differs from the reference quantity.
+        if (!actual.equals(expected) && !row.reason?.trim()) {
+            reasonIssues.push({ path: ["count_items", index, "reason"], message: "Alasan selisih wajib diisi" });
+        }
+        // README BR6: check the resolved actual, so matches_sj cannot post a fractional SJ quantity to an FG lot.
+        assertFgWholeQuantities(incoming.destination_kind, [actual]);
+        const delta = actual.minus(lot.accepted_qty);
+        if (delta.isNegative() && delta.abs().gt(lot.hold_qty)) throw insufficientBalance("Saldo HOLD lot tidak mencukupi untuk koreksi hitung");
+        // Supplier coverage moves by the delta of a LEGACY lot (its receipt already posted the received quantity).
+        // A COUNT lot earns its first coverage at its first active count: the whole counted quantity (BR4).
+        const coverageDelta = countRule && lot.counted_at === null ? actual : delta;
+        return { row, index, lot, expected, actual, delta, coverageDelta };
+    });
+    // One 422 for the whole request, before any write: every row without a reason names its own path.
+    if (reasonIssues.length > 0) throw new ValidationError("Alasan selisih wajib diisi", reasonIssues);
+
+    // Positive coverage deltas use the receipt over-receipt guard per PO item (contract §7). The room excludes
+    // the received but not counted quantity of the other COUNT lots; the lots of this request convert into coverage.
+    const byItem = new Map<string, typeof counts>();
+    for (const count of counts) byItem.set(count.lot.po_item_id, [...(byItem.get(count.lot.po_item_id) ?? []), count]);
+    const coverage = new Map((await loadSupplierCoverageForItems(tx, [...byItem.keys()])).map((row) => [row.po_item_id, row]));
+    // BR14: a missing over-receipt reason is a field error, one detail per positive row without a reason.
+    const overReceiptIssues: Array<{ path: Array<string | number>; message: string }> = [];
+    for (const [poItemId, itemCounts] of byItem) {
+        const net = sumDecimal(itemCounts, (count) => count.coverageDelta);
+        if (net.lte(0)) continue;
+        const line = coverage.get(poItemId);
+        const convertingNow = countRule ? sumDecimal(itemCounts.filter((count) => count.lot.counted_at === null), (count) => count.lot.received_qty) : new Prisma.Decimal(0);
+        const remaining = (line?.open_qty ?? new Prisma.Decimal(0))
+            .minus(line?.active_incoming_qty ?? 0)
+            .minus((line?.uncounted_received_qty ?? new Prisma.Decimal(0)).minus(convertingNow));
+        // BR16: the reason sits on the excess rows (new quantity above the lot quantity before this count; after a
+        // reversal that is the previous_qty of the source count). Without an excess row it sits on the last row of the item
+        // whose coverage change is positive, so the reason is stored with that coverage row. A positive net has one.
+        const excess = itemCounts.filter((count) => count.actual.gt(count.lot.accepted_qty));
+        const reasonRows = excess.length > 0 ? excess : [itemCounts.filter((count) => count.coverageDelta.gt(0)).at(-1)!];
+        const check = classifyOverReceipt(remaining, net, reasonRows.every((count) => Boolean(count.row.over_receipt_reason?.trim())));
+        if (check === "NO_REMAINING") throw quantityMismatch("Kelebihan hitung tidak dapat diposting: item PO sudah tidak memiliki sisa");
+        if (check === "OVER_TOLERANCE") throw quantityMismatch("Kelebihan hitung melebihi toleransi 10%");
+        if (check === "REASON_REQUIRED") {
+            for (const count of reasonRows) {
+                if (!count.row.over_receipt_reason?.trim()) {
+                    overReceiptIssues.push({ path: ["count_items", count.index, "over_receipt_reason"], message: OVER_RECEIPT_REASON_REQUIRED });
+                }
+            }
+        }
+    }
+    if (overReceiptIssues.length > 0) throw new ValidationError(OVER_RECEIPT_REASON_REQUIRED, overReceiptIssues);
+
+    const moving = counts.filter((count) => !count.delta.isZero());
+    const postingGroupId = moving.length > 0 ? crypto.randomUUID() : null;
+    const countRows = counts.map((count) => ({ ...count, id: crypto.randomUUID() }));
+    await tx.qCCount.createMany({
+        data: countRows.map(({ id, row, lot, expected, actual, delta }) => ({
+            id,
+            slug: `qcc-${crypto.randomUUID()}`,
+            incoming_id: incoming.id,
+            lot_id: lot.id,
+            matches_sj: row.matches_sj,
+            expected_qty: expected,
+            previous_qty: lot.accepted_qty,
+            actual_qty: actual,
+            delta_qty: delta,
+            reason: row.reason?.trim() || null,
+            posting_group_id: delta.isZero() ? null : postingGroupId,
+            occurred_on: occurredOn.date,
+            created_by: actor.email,
+            created_by_id: actor.id,
+        })),
+    });
+    const coverageMoves = countRows.filter((count) => !count.coverageDelta.isZero());
+    if (coverageMoves.length > 0) {
+        await tx.purchaseReceiptQuantityCorrection.createMany({
+            data: coverageMoves.map(({ id, row, lot, coverageDelta }) => ({
+                slug: `prqc-${crypto.randomUUID()}`,
+                po_id: po.id,
+                po_item_id: lot.po_item_id,
+                receipt_item_id: lot.receipt_item_id,
+                count_id: id,
+                delta_qty: coverageDelta,
+                over_receipt_reason: coverageDelta.gt(0) ? row.over_receipt_reason?.trim() || null : null,
+                occurred_on: occurredOn.date,
+                created_by: actor.email,
+            })),
+        });
+    }
+    if (moving.length > 0) {
+        if ((await lockStockWarehouse(tx, incoming.qc_warehouse_id)) !== "QC_INCOMING") throw invalidQcWarehouse();
+        await postStockEntries(tx, moving.map(({ lot, delta }) => ({
+            entity_type: "RM",
+            entity_id: lot.rm_id,
+            location_id: incoming.qc_warehouse_id,
+            stock_condition: "HOLD",
+            period_month: occurredOn.period,
+            delta,
+        })), { posting_group_id: postingGroupId!, actor: actor.email, reason: "QC count correction" });
+    }
+    const lotUpdates = counts.map(({ lot, delta }) => Prisma.sql`(${lot.id}::uuid, ${delta.toFixed(2)}::numeric)`);
+    await tx.$executeRaw`
+        UPDATE qc_lots AS lot
+        SET accepted_qty = lot.accepted_qty + change.delta, hold_qty = lot.hold_qty + change.delta,
+            counted_at = NOW() AT TIME ZONE 'UTC', version = lot.version + 1, updated_at = NOW() AT TIME ZONE 'UTC'
+        FROM (VALUES ${Prisma.join(lotUpdates)}) AS change(id, delta)
+        WHERE lot.id = change.id
+    `;
+    await refreshIncomingStatuses(tx, [incoming.id]);
+    await writeAuditEvents(tx, countRows.map(({ id, lot, delta }, index) => ({
+        event_type: "INCOMING_COUNTED" as const,
+        owner: { incoming_id: incoming.id },
+        actor,
+        lot_id: lot.id,
+        source_type: "QC_COUNT",
+        source_id: id,
+        posting_group_id: delta.isZero() ? null : postingGroupId,
+        ...(index === 0 && idempotency && { idempotency }),
+        payload: { delta_qty: delta.toFixed(2) },
+    })));
+    return { coverageMoved: coverageMoves.length > 0 };
+}
 
 // ─── Corrections (Q06 RECEIVE/COUNT, Q08 DECISION) ───────────────────────────
 type CorrectionContext = {
@@ -1180,7 +1238,8 @@ async function correctReceive({ tx, incoming, po, data, actor, occurredOn, idemp
     }]);
 }
 
-async function correctCount({ tx, incoming, data, actor, occurredOn, idempotency }: CorrectionContext): Promise<void> {
+/** Reverses the last count of a lot and, with a replacement (BR12), records the new count. Returns true when the coverage moved. */
+async function correctCount({ tx, incoming, po, data, actor, occurredOn, idempotency }: CorrectionContext): Promise<boolean> {
     const count = await tx.qCCount.findFirst({
         where: { incoming_id: incoming.id, slug: data.source_event_slug },
         include: { corrections: { select: { id: true } }, receipt_correction: { select: { id: true, delta_qty: true } } },
@@ -1188,6 +1247,14 @@ async function correctCount({ tx, incoming, data, actor, occurredOn, idempotency
     if (!count) throw qcNotFound("Hitung sumber koreksi tidak ditemukan pada Incoming ini");
     const [lot] = await lockLots(tx, [count.lot_id]);
     if (!lot) throw qcNotFound("Lot tidak ditemukan");
+    // AB7: the replacement belongs to the lot of the source count. The lot version is the one the client saw before the reversal.
+    const replacement = data.count_items;
+    if (replacement) {
+        if (replacement[0]?.lot_slug !== lot.slug) {
+            throw new ValidationError("Hitung pengganti harus untuk lot hitung sumber", [{ path: ["count_items", 0, "lot_slug"], message: "Hitung pengganti harus untuk lot hitung sumber" }]);
+        }
+        if (replacement[0].expected_lot_version !== lot.version) throw staleVersion();
+    }
     // A RECEIVE correction ends the lot: its counts stay as history and no longer move HOLD or coverage.
     if (lot.receive_corrections.length > 0) throw stateInvalid("Penerimaan lot sudah dikoreksi");
     if (count.corrections.length > 0) throw stateInvalid("Hitung sudah dikoreksi");
@@ -1266,12 +1333,18 @@ async function correctCount({ tx, incoming, data, actor, occurredOn, idempotency
         },
     });
     await refreshIncomingStatuses(tx, [incoming.id]);
-    if (!coverageDelta.isZero()) await updatePurchaseOrderCoverage(tx, incoming.po_id, data.expected_po_version!, actor.email);
     await writeAuditEvents(tx, [{
         event_type: "INCOMING_CORRECTED", owner: { incoming_id: incoming.id }, actor, lot_id: lot.id, idempotency,
         source_type: "QC_INCOMING_CORRECTION", source_id: correctionId, posting_group_id: postingGroupId,
         payload: { kind: "COUNT", source_event_slug: data.source_event_slug, delta_qty: delta.toFixed(2) },
     }]);
+    if (!replacement) return !coverageDelta.isZero();
+
+    // BR12: the replacement runs the shared count checks on the lot as the reversal left it, in this transaction.
+    // Any refusal throws here and rolls the reversal back with it.
+    const [reversed] = await lockLots(tx, [lot.id]);
+    const posted = await postCounts({ tx, incoming, po, actor, occurredOn }, replacement, new Map([[reversed!.slug, reversed!]]));
+    return !coverageDelta.isZero() || posted.coverageMoved;
 }
 
 /**
@@ -1285,10 +1358,16 @@ export const correct = async (slug: string, data: CorrectIncomingInput, actor: Q
         hash: qcRequestHash({
             slug, expected_version: data.expected_version, expected_po_version: data.expected_po_version,
             correction_kind: data.correction_kind, source_event_slug: data.source_event_slug, reason: data.reason.trim(),
+            // AB9: the replacement is part of the request. The key stays absent without one, so older stored hashes still match.
+            ...(data.count_items && { count_items: countItemsHash(data.count_items) }),
         }),
     };
     const affectsCoverage = data.correction_kind !== "DECISION";
-    const access: ReplayAccess = { actor, action: affectsCoverage ? "reverse" : "read" };
+    // BR15: a COUNT correction needs the keys of a count (count + category receive). RECEIVE and DECISION
+    // corrections need qc:incoming:correct; RECEIVE also needs the category reverse key. The key check runs before any read or write.
+    assertPermission(actor, data.correction_kind === "COUNT" ? PERMISSIONS.qc.incomingCount : PERMISSIONS.qc.incomingCorrect);
+    const categoryAction: PurchaseCategoryAction = data.correction_kind === "COUNT" ? "receive" : data.correction_kind === "RECEIVE" ? "reverse" : "read";
+    const access: ReplayAccess = { actor, action: categoryAction };
     const replay = await storedReplay(idempotency, access);
     if (replay) return replay;
     const occurredOn = serverBusinessDate();
@@ -1297,7 +1376,7 @@ export const correct = async (slug: string, data: CorrectIncomingInput, actor: Q
     return settleMutation(idempotency, access, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         // Every kind takes the PO row lock first (plan N2, D14): a DECISION correction can void a follow-up and reverse its coverage.
         const po = await lockPurchaseOrder(tx, identity.po_id);
-        assertPurchaseCategory(actor, po, affectsCoverage ? "reverse" : "read");
+        assertPurchaseCategory(actor, po, categoryAction);
         const incoming = await lockIncoming(tx, identity.id);
         const concurrent = await findQcReplay(tx, idempotency);
         if (concurrent?.incoming_id) return null;
@@ -1306,8 +1385,10 @@ export const correct = async (slug: string, data: CorrectIncomingInput, actor: Q
         if (affectsCoverage && po.version !== data.expected_po_version) throw staleVersion();
         const context: CorrectionContext = { tx, incoming, po, data, actor, occurredOn, idempotency };
         if (data.correction_kind === "RECEIVE") await correctReceive(context);
-        else if (data.correction_kind === "COUNT") await correctCount(context);
-        else await correctDecision(context);
+        else if (data.correction_kind === "COUNT") {
+            // One PO version step for the reversal and the replacement together, after both moved the coverage.
+            if (await correctCount(context)) await updatePurchaseOrderCoverage(tx, incoming.po_id, data.expected_po_version!, actor.email);
+        } else await correctDecision(context);
         return storeResult(tx, idempotency, incoming.id);
     }, TX_OPTIONS));
 };

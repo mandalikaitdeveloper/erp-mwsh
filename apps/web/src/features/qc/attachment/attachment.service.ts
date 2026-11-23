@@ -3,6 +3,7 @@ import {
   ResponseQCAttachmentDownloadSchema,
   ResponseQCAttachmentSchema,
   type RequestQCAttachmentDTO,
+  type QueryQCAttachmentDownloadDTO,
   type ResponseQCAttachmentDTO,
   type ResponseQCAttachmentDownloadDTO,
 } from "@erp/shared/qc/attachment/attachment.schema";
@@ -44,8 +45,13 @@ export const download = async (
   ownerType: QCAttachmentOwnerTypeDTO,
   ownerSlug: string,
   attachmentSlug: string,
+  disposition: QueryQCAttachmentDownloadDTO["disposition"] = "inline",
 ): Promise<ResponseQCAttachmentDownloadDTO> =>
-  parseQCResponse(ResponseQCAttachmentDownloadSchema, await apiFetch<unknown>(path(ownerType, ownerSlug, attachmentSlug, "download")), INVALID);
+  parseQCResponse(
+    ResponseQCAttachmentDownloadSchema,
+    await apiFetch<unknown>(path(ownerType, ownerSlug, attachmentSlug, "download"), { searchParams: { disposition } }),
+    INVALID,
+  );
 
 export const remove = async (
   ownerType: QCAttachmentOwnerTypeDTO,
