@@ -2,7 +2,8 @@
 
 Status: planned ([2026-11-23-wo-recommendation-signature](../../../plans/2026-11-23-wo-recommendation-signature.md))
 Owner modules: backend `apps/api/src/modules/application/forecast/rm/`, `forecast/discontinue/`, `prodev/work-order/`, `purchase/po/candidates/`; contract `packages/shared/src/forecast/`, `packages/shared/src/prodev/`, `packages/shared/src/purchase/po/candidates/`; frontend `apps/web/src/features/forecast/rm/`, `forecast/discontinue/`, `prodev/`, `purchase/po/candidates/`
-Base path: set in `api.md` (design)
+Base path: `/api/app/forecast/rm/sign-off`, `/api/app/forecast/discontinue/sign-off`, `/api/app/prodev/projections/:id/sign-off`, `/api/app/purchase/po/candidates/<category>/approvers` ([api.md](api.md))
+Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md)
 Plans: [2026-11-23-wo-recommendation-signature](../../../plans/2026-11-23-wo-recommendation-signature.md)
 
 ## Purpose
@@ -99,12 +100,12 @@ control.
 In scope:
 - Sign-off and revoke of a Recommendation unit (BR2).
 - A signature snapshot on each sign-off and each WO approval (single and bulk).
-- Signature blocks on the screen and the print of the four screens (BR10, BR11).
+- Signature blocks on the screen and the print of the four screens, with a new print for the Prodev Recommendation and for Discontinue (BR10, BR15, BR17).
 
 Out of scope:
 - A certified electronic signature: needs a PSrE provider; not requested.
 - A gate between sign-off and approval (user answer, BR12).
-- A backfill for old approvals (user answer, BR9).
+- A backfill for old approvals (user answer, BR14).
 - "Diketahui Oleh" signer: not requested; the box keeps today's text.
 
 ## Business rules
@@ -116,19 +117,20 @@ Out of scope:
 | BR3 | Sign and revoke need `forecast:rm:finalize` for the RM and Discontinue units, and `prodev:manage` for the Prodev unit. | user 2026-11-23 | route | planned |
 | BR4 | A sign-off stores the signer from the token (user, name, email), the UTC time, and the id of the signer's active `UserSignature` row at that time. A signer without an active signature can sign; the row stores no signature id. | user 2026-11-23 | service | planned |
 | BR5 | A later upload or delete of a signature never changes a stored sign-off or a stored WO approval. The screen and the print show the stored `UserSignature` row. | practice (Codebase findings) | service | planned |
-| BR6 | A unit has at most one active sign-off. A sign on a signed unit returns 409. The signer revokes first, then signs again. | user 2026-11-23 | service + DB unique | planned |
-| BR7 | Revoke ends the active sign-off of a unit. It needs the key of BR3. A revoke of an unsigned unit returns 404. | user 2026-11-23 | service | planned |
+| BR6 | A unit has at most one active sign-off. A sign on a unit with a valid sign-off returns 409; the signer revokes first, then signs again. A sign on a unit with a stale sign-off (BR9) ends the stale row and stores the new one. | user 2026-11-23 | service + DB unique | planned |
+| BR7 | Revoke ends the active sign-off of a unit, valid or stale. It needs the key of BR3. A revoke of a unit without an active sign-off returns 404. | user 2026-11-23 | service | planned |
 | BR8 | A sign on a unit with no Work Order returns 422 "Belum ada Work Order untuk ditandatangani". | user 2026-11-23 | service | planned |
-| BR9 | A WO change in a signed unit ends its sign-off in the same transaction: create, quantity change, reset, correction update or clear, and delete. An approval and a PO allocation do not end it. | user 2026-11-23 | service (every WO writer) | planned |
-| BR10 | The Recommendation screen and print of each unit show the "Dibuat Oleh" block at the bottom: name, signature image when stored, and sign-off time. An unsigned unit shows "Belum ditandatangani". Screens: RM Recommendation per group, Prodev Recommendation, Discontinue. | user 2026-11-23 | API data + UI | planned |
+| BR9 | A sign-off stores a fingerprint of the unit content: the Work Orders of the unit (id, RM, quantity) and the corrections of their RMs. Each read computes the fingerprint again. When the two differ, the sign-off is stale: the screen and the print show "Belum ditandatangani — isi berubah setelah ditandatangani" and no signature. A WO approval and a PO allocation do not change the fingerprint. A planning group change of an RM (for example a new preferred supplier) changes the content of both groups. | user 2026-11-23 (design session) | service (read and sign) | planned |
+| BR10 | The Recommendation screen and print of each unit show, at the bottom, the "Dibuat Oleh" box (sign-off: name, signature image when stored, sign-off time) and one "Disetujui Oleh" box per distinct approver of the APPROVED Work Orders of the unit (BR15 content). An unsigned or stale unit shows "Belum ditandatangani" in the "Dibuat Oleh" box. Screens: RM Recommendation per group, Prodev Recommendation, Discontinue. | user 2026-11-23 | API data + UI | planned |
 | BR11 | A WO approval stores the id of the approver's active `UserSignature` row at that time, on the single and the bulk path. An approver without an active signature can approve; the row stores no signature id. | user 2026-11-23 | service | planned |
 | BR12 | A WO approval never waits for a sign-off. | user 2026-11-23 | service (no change) | planned |
 | BR13 | A WO back in DRAFT has no approval signature, the same as `approved_by` today. | `forecast/rm/rm-forecast.service.ts:258` | service | planned |
 | BR14 | A WO approved before the release has no signature image. Its box shows the approver name and the approval time. No backfill. | user 2026-11-23 | migration (none) + UI | planned |
 | BR15 | The candidates screen and print show one "Disetujui Oleh" box per distinct approver of the APPROVED Work Orders in the shown list, with name, signature image when stored, and approval time. | user 2026-11-23 (time: ASSUMPTION A2) | API data + UI | planned |
-| BR16 | Under act-as, sign and revoke return 403. A WO approval under act-as stores no signature id; its box shows the target name and "via act-as <real actor>". | user 2026-11-23 | route (`forbidActAs`) + service | planned |
-| BR17 | The print shows the same signatures as the screen. The print starts only after every signature image has loaded or failed. | user 2026-11-23 ("ketika di print juga langsung ada ttd") | UI | planned |
+| BR16 | Under act-as, sign and revoke return 403. A WO approval under act-as already returns 403 (`forbidActAs`, `purchase/po/candidates/candidates.route.ts:43-64`); this does not change. | user 2026-11-23; code | route (`forbidActAs`) | planned |
+| BR17 | The print shows the same signatures as the screen. The RM Recommendation print and the candidates print get the signature blocks; the Prodev Recommendation and Discontinue get a new print with the shown table and the blocks. The print starts only after every signature image has loaded or failed. | user 2026-11-23 | UI | planned |
 | BR18 | Sign and revoke write the activity log with the unit and the signer. | S02, `AGENTS.md` → Backend rules | controller | planned |
+| BR19 | A sign request carries the fingerprint that the user saw. When the server fingerprint differs, the sign returns 409 "Isi rekomendasi berubah. Muat ulang, lalu tanda tangani lagi." and stores nothing. | design 2026-11-23 (S10, D12) | service | planned |
 
 ## Acceptance criteria
 
@@ -147,10 +149,10 @@ Out of scope:
 | AC11 | BR7 | Given FFO November 2026 signed by A, when B (with the key) revokes it, then the unit is unsigned and B can sign it | RM Recommendation FFO | service test + QA black box |
 | AC12 | BR7 | Given an unsigned unit, when a user revokes it, then 404 | - | route test |
 | AC13 | BR8 | Given FP_IMPORT January 2027 with no WO, when A signs it, then 422 "Belum ada Work Order untuk ditandatangani" | RM Recommendation FP Import | service test |
-| AC14 | BR9 | Given FFO November 2026 signed, when a planner changes the quantity of one FFO WO of November 2026 from 100 to 120, then the unit is unsigned in the same transaction | RM Recommendation FFO | service test |
-| AC15 | BR9 | Given FFO November 2026 signed, when a planner creates, resets, corrects, or deletes an FFO WO of November 2026, then the unit is unsigned (one case per writer) | - | service test per writer |
-| AC16 | BR9 | Given FFO November 2026 signed, when an approver approves an FFO WO of November 2026, or a PO allocates it, then the sign-off stays | - | service test |
-| AC17 | BR9 | Given FFO November 2026 signed, when a planner changes an FFO WO of December 2026, then November stays signed | - | service test |
+| AC14 | BR9 | Given FFO November 2026 signed, when a planner changes the quantity of one FFO WO of November 2026 from 100 to 120, then a read shows the unit stale with no signature | RM Recommendation FFO | service test + QA black box |
+| AC15 | BR9 | Given FFO November 2026 signed, when a planner creates, resets, or deletes an FFO WO of November 2026, or a correction of one of its RMs is saved or cleared, then a read shows the unit stale (one case per change) | - | service test per change |
+| AC16 | BR9 | Given FFO November 2026 signed, when an approver approves an FFO WO of November 2026, or a PO allocates it, then the sign-off stays valid | - | service test |
+| AC17 | BR9 | Given FFO November 2026 signed, when a planner changes an FFO WO of December 2026, then November stays valid | - | service test |
 | AC18 | BR10 | Given FFO November 2026 unsigned, when a reader opens it, then the block shows "Belum ditandatangani" | RM Recommendation FFO | UI test + QA black box |
 | AC19 | BR11 | Given approver C with active signature S3, when C bulk-approves 5 WOs, then each of the 5 WOs stores S3 | Candidates | service test |
 | AC20 | BR11 | Given approver D without an active signature, when D approves a WO, then the approval succeeds and stores no signature id | Candidates | service test |
@@ -160,11 +162,17 @@ Out of scope:
 | AC24 | BR15 | Given 4 APPROVED WOs in local November 2026 (C approved 3, D approved 1), when a reader opens or prints the list, then two "Disetujui Oleh" boxes show: C and D | Candidates local | service test + QA black box |
 | AC25 | BR15 | Given only DRAFT WOs in the list, when a reader prints it, then no approver box has a name | Candidates | UI test |
 | AC26 | BR16 | Given A acts as planner E, when A signs a unit, then 403 and no sign-off | - | route test |
-| AC27 | BR16 | Given A acts as approver E with signature S5, when A approves a WO, then the WO stores no signature id and its box shows E and "via act-as A" | Candidates | service test + QA black box |
+| AC27 | BR16 | Given A acts as approver E, when A approves a WO, then 403 and the WO stays DRAFT (behavior today) | - | route test (existing) |
 | AC28 | BR17 | Given FFO November 2026 signed with S1, when a reader prints it, then the print shows S1 in the "Dibuat Oleh" box | RM Recommendation print | UI test + QA black box |
 | AC29 | BR18 | Given A signs and then revokes FFO November 2026, then the activity log has two rows naming the unit and A | - | route test |
 
-QA scope: report needed: black box AC1–AC29, white box BR1–BR18.
+| AC30 | BR9 | Given RM X in FP_LOCAL with a November 2026 WO, and FP_LOCAL and FP_IMPORT November 2026 both signed, when the preferred supplier of X changes to an IMPORT supplier, then both units read as stale | RM Recommendation | service test |
+| AC31 | BR6 | Given FFO November 2026 with a stale sign-off of A, when B signs with the current fingerprint, then A's row ends and B's sign-off is valid | RM Recommendation FFO | service test |
+| AC32 | BR19 | Given B loaded FFO November 2026 with fingerprint F1, and a planner then changes a WO (F2), when B signs with F1, then 409 and no sign-off is stored | - | service test |
+| AC33 | BR10 | Given FFO November 2026 with WOs approved by C and D, when a reader opens or prints the RM Recommendation FFO, then two "Disetujui Oleh" boxes show C and D | RM Recommendation FFO | service test + QA black box |
+| AC34 | BR17 | Given Projection P1 December 2026 signed by the Prodev manager, and Discontinue December 2026 signed by A, when a reader prints each screen, then each print shows the table and its "Dibuat Oleh" and "Disetujui Oleh" boxes | Prodev Recommendation, Discontinue | UI test + QA black box |
+
+QA scope: report needed: black box AC1–AC34, white box BR1–BR19.
 
 ## Abuse cases
 
@@ -172,7 +180,7 @@ QA scope: report needed: black box AC1–AC29, white box BR1–BR18.
 |---|---|---|---|---|---|---|
 | AB1 | Forged signer | The body names another user or a `signature_id` | The server ignores client identity; strict schema returns 400 for unknown fields; signer comes from the token | BR4, S10 | route test | planned |
 | AB2 | Double submit | The same sign request twice or in parallel | One sign-off; the second returns 409 | BR6, S11 | race test | planned |
-| AB3 | Sign then edit race | A WO edit runs while a sign request runs on the same unit | The final state is never "signed" with content newer than the sign-off: either the edit ends the sign-off, or the sign waits for the edit and signs the new content | BR9, D12–D14 | held-lock race test | planned |
+| AB3 | Sign then edit race | A WO edit commits while a sign request runs on the same unit | The sign compares the fingerprint the user saw (BR19) and stores the fingerprint it read. A later read computes it again, so a sign-off of old content always reads as stale | BR9, BR19 | service test | planned |
 | AB4 | Cross-scope read | A user without the read key of the screen requests the signature data | 403; no presigned URL leaves the server | S05 | route test | planned |
 | AB5 | Signature under act-as | A superior signs or approves as a subordinate to place the subordinate's signature | Sign 403; approval stores no image | BR16 | route + service test | planned |
 | AB6 | Image reuse | A reader copies a presigned URL | The URL expires after `S3_PRESIGNED_TTL_SEC`; the URL is not stored in the print data beyond the response | S05 | accepted risk (documented) | planned |
@@ -181,7 +189,13 @@ QA scope: report needed: black box AC1–AC29, white box BR1–BR18.
 
 | Rule | Decision | Reason |
 |---|---|---|
-| D11 | A revoked sign-off is kept as history (design picks the shape); never hard-deleted | The audit trail is the proof of the signature (Practice) |
+| D11 | `recommendation_sign_offs` is never deleted; a revoke or a replace ends the row ([data.md](data.md#delete-strategy-d11)). `user_signatures` rows in use are `Restrict` | The audit trail is the proof of the signature (Practice) |
+| D12–D14 | No new lock. A stale sign-off is computed from a fingerprint on read ([flow.md](flow.md#unit-content-and-fingerprint)); the partial unique index and a guarded update decide parallel signs | No WO writer changes, and a planning group change is also caught (user decision 2026-11-23) |
+| D13 | One active row per unit: three partial unique indexes and a scope-shape CHECK ([data.md](data.md#data-rules)) | The service check alone loses a race (AC10) |
+| S11 | No `idempotency_key` on sign and revoke; a replay gets 409 `SIGN_OFF_EXISTS` or 404 | A sign posts no stock, money, or document number; the unique index makes it idempotent |
+| S05 | A reader with the read key of a screen sees its signature images (ASSUMPTION A3); presigned URLs expire after `S3_PRESIGNED_TTL_SEC` | The same key already shows the names and the WO data |
+| H06 | Additive only: new endpoints, new schemas, new enums; no field on an existing response | The existing strict responses stay readable by a deployed web build |
+| J02 | Direct calls, no job | Each read is one set-based query per unit |
 
 ## Coverage
 
@@ -220,9 +234,21 @@ QA scope: report needed: black box AC1–AC29, white box BR1–BR18.
 - Q: Act-as? → A: sign 403; approval stores no image, box shows "via act-as" (user)
 - Q: Revoke and replace? → A: manual revoke, then sign again; sign on a signed unit 409 (user)
 - Q: Sign a unit with no WO? → A: 422 (user)
+
+### Session 2026-11-23 (design)
+
+- Q: How does a sign-off end when the content changes? → A: fingerprint of the unit content, compared at each read; BR9 rewritten, the user-visible result is the same (user)
+- Q: The Prodev Recommendation and Discontinue have no print. Signature on print? → A: build a new print for both (user)
+- Q: "Disetujui Oleh" boxes on the Recommendation screens too? → A: yes, on RM, Prodev, and Discontinue (user)
+- Q: How do signature images reach the screen and the print? → A: presigned URL, as in the profile (user)
+- Fact: a WO approval under act-as already returns 403 (`candidates.route.ts:43-64`); BR16 and AC27 follow the code.
+
+### Session 2026-11-23 (discovery, continued)
+
 - ASSUMPTION A1: the Prodev unit is per Projection and per month, because a Prodev WO is unique per RM, month, and Projection (`schema.prisma:1025`). → applies unless the user says otherwise; the start bundle shows it.
 - ASSUMPTION A2: the time in a "Disetujui Oleh" box is the latest approval time of that approver in the shown list. → applies; the start bundle shows it.
 - ASSUMPTION A3: every reader with the read key of a screen sees the signature images of that screen. → applies; the start bundle shows it.
+- ASSUMPTION A4: a Prodev sign-off needs only `prodev:manage` and a Work Order in the unit, in any Projection status. → applies; the start bundle shows it.
 
 ## Ready
 
