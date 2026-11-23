@@ -191,3 +191,4 @@ Notes (only decisions a skill template cannot show):
 | check:security | – | orchestrator | 69d51100e | `bun run check:security -- --base 5aa776b0c --head HEAD` | 0 | `security-quality: PASS (65 changed files, 2 security scope(s))` |
 | evidence Re-review | T9, T16 | claude:sonnet (ctx_69d828b6c656), codex (ctx_1ee87a33fda6) | → 91628bb78, 1d8761e0a | merged `2b6a28e2d` | 0 | both Re-review lines record the PASS line |
 | check:security rerun | – | orchestrator | 2b6a28e2d | same | 0 | same PASS line → evidence loop closed |
+| CODE branch r1 | – | codex-0.171.0:gpt-6-luna high (be) + claude-2.1.323:opus high (fe) | 4c6ff286a | split by builder family | 0 | be APPROVED (1 low, duplicate of a known gap); fe-incoming REVISE 1 medium (RECEIVE-corrected lot listed as countable); fe-attach APPROVED 2 low ([r1](../reviews/2026-11-23-qc-count-decision-ux-code-branch-r1.md)); fix dispatch ctx_6498e27848a2 |
