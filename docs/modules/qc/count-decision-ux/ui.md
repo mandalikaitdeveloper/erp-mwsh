@@ -42,7 +42,7 @@ Floorplan: object page (unchanged).
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Hitung Kuantitas | shows when the Incoming is received and a countable lot exists (`counted_at = null` and no RECEIVE correction) | → Hitung Kuantitas dialog | `qc:incoming:count` + PO category receive | AC12, AC13 |
-| Koreksi (count row in Riwayat lot) | `counts[]` of the lot | → **Koreksi Hitung dialog** (change 2) → `POST /api/app/qc/incoming/:slug/corrections` with one replacement | `qc:incoming:correct` + PO category reverse | AC15, AC24–AC29 |
+| Koreksi (count row in Riwayat lot) | `counts[]` of the lot | → **Koreksi Hitung dialog** (change 2) → `POST /api/app/qc/incoming/:slug/corrections` with one replacement | `qc:incoming:count` + PO category receive (BR15) | AC15, AC24–AC29 |
 
 ### Hitung Kuantitas dialog
 
@@ -121,7 +121,7 @@ Batal | Simpan Koreksi @success
 | Result toggle group, Kurang, Lebih, Jumlah akhir | as the Hitung Kuantitas dialog (BR2–BR4); no choice selected on open | – | – | AC24, AC25 |
 | Alasan kelebihan terhadap sisa PO | as the Hitung Kuantitas dialog; a 422 detail lands here (BR14) | – | – | AC30 |
 | Alasan koreksi (`InputForm`, required, max 500) | – | sent as `reason`, and as the replacement `reason` when the result differs from the reference | – | AC29 |
-| Simpan Koreksi (`Button variant="success"`) | – | `POST /api/app/qc/incoming/:slug/corrections` with `correction_kind: COUNT`, `source_event_slug`, `reason`, `expected_version`, `expected_po_version`, `idempotency_key`, `count_items` (one row) | `qc:incoming:correct` + PO category reverse | AC24–AC30 |
+| Simpan Koreksi (`Button variant="success"`) | – | `POST /api/app/qc/incoming/:slug/corrections` with `correction_kind: COUNT`, `source_event_slug`, `reason`, `expected_version`, `expected_po_version`, `idempotency_key`, `count_items` (one row) | `qc:incoming:count` + PO category receive (BR15) | AC24–AC30 |
 
 Form checks before the request: the five checks of the Hitung Kuantitas dialog for the one lot (a choice is
 required here), and "Alasan koreksi wajib diisi". The dialog keeps one idempotency key per open and reloads
@@ -205,7 +205,8 @@ opens and for each Unduh; it never caches one.
 | see Hitung Kuantitas (`qc:incoming:count` + PO category receive) | allow | deny | deny |
 | save a count | allow | deny | deny |
 | see Keputusan Kualitas and save (`qc:incoming:decide` + PO category read) | allow | deny | deny |
-| Koreksi a count (`qc:incoming:correct` + PO category reverse) | allow | deny | deny |
+| Koreksi a count (`qc:incoming:count` + PO category receive; BR15) | allow | deny | deny |
+| Koreksi a receipt (`qc:incoming:correct` + PO category reverse) or a decision (`qc:incoming:correct`) | allow | deny | deny |
 | Lihat and Unduh an INCOMING attachment (`qc:incoming:read` + PO category read) | allow | allow | deny |
 | Lihat and Unduh an ISSUE or HANDOVER attachment (`qc:issue:read` or `qc:handover:read` + PO category read of every PO behind it) | allow | allow | deny |
 

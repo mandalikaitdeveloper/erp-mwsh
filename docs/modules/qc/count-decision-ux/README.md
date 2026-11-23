@@ -97,7 +97,8 @@ No new permission key. No permission changes.
 |---|---|---|---|---|
 | QC staff | Count a lot | `qc:incoming:count` and the Purchase category receive key of the PO | PO category grant | implemented (key) |
 | QC staff | Decide a lot | `qc:incoming:decide` and the Purchase category read key of the PO (`incoming.service.ts:1404`) | PO category grant | implemented (key) |
-| QC staff | Correct a count | `qc:incoming:correct` and the Purchase category reverse key of the PO | PO category grant | implemented (key) |
+| QC staff | Correct a count (Koreksi Hitung) | `qc:incoming:count` and the Purchase category receive key of the PO (BR15; change 2) | PO category grant | planned |
+| QC staff | Correct a receipt or a decision | `qc:incoming:correct`; a receipt correction also needs the Purchase category reverse key | PO category grant | implemented (key) |
 | Reader | View and download a QC attachment | the owner read key (`qc:incoming:read`, `qc:issue:read`, or `qc:handover:read`) and the Purchase category read key of every PO behind the owner (`attachment.service.ts:78-82`) | PO category grant | implemented (key) |
 
 A system position passes every permission check. Do not use it to show a 403 or a hidden
@@ -138,6 +139,7 @@ Out of scope:
 | BR12 | `Koreksi` of a count takes the new count result in the same step: "Sesuai SJ" or "Sesuai Diterima", or "Ada Selisih" with Kurang or Lebih (BR2–BR4). The API reverses the last count and records the new count in one transaction; when any part fails, nothing changes | user 2026-11-23 (QA run 2) | service, form | planned |
 | BR13 | The Koreksi Hitung dialog has one required reason, "Alasan koreksi". It is the reason of the correction and, when the new result differs from the reference, the reason of the new count | user 2026-11-23 | form | planned |
 | BR14 | A count (or a Koreksi Hitung) above the PO remainder without an over-receipt reason is refused at the field "Alasan kelebihan terhadap sisa PO" with the message "Alasan kelebihan terhadap sisa PO wajib diisi" (422 `VALIDATION_ERROR`, details path `count_items.<n>.over_receipt_reason`) | user 2026-11-23 (QA finding Q4) | service, form | planned |
+| BR15 | A COUNT correction (Koreksi Hitung, with or without a replacement) needs the same keys as a count: `qc:incoming:count` and the Purchase category receive key of the PO. `qc:incoming:correct` is not needed for it. RECEIVE corrections keep `qc:incoming:correct` and the category reverse key; DECISION corrections keep `qc:incoming:correct` | user 2026-11-23 (be security finding F5) | route, service, page | planned |
 | BR11 | The download route takes `disposition` = `inline` (default) or `attachment`. The signed URL carries that disposition | user 2026-11-23; MDN | route, service | implemented |
 
 ## Acceptance criteria
@@ -174,9 +176,10 @@ Out of scope:
 | AC27 | BR12 | Given a client that sends a replacement count for another lot than the source count, or with `correction_kind` RECEIVE or DECISION, then the API returns 422 `VALIDATION_ERROR` and nothing changes | - | shared schema test + API test |
 | AC28 | BR12 | Given a lot whose count has a decision, issue, loan, or handover, when the user opens `Koreksi` on the count, then the API refuses with the existing downstream message and nothing changes | `/qc/incoming/$slug` | API test (existing guard) |
 | AC29 | BR13 | Given the Koreksi Hitung dialog, when the user saves without "Alasan koreksi", then the field shows "Alasan koreksi wajib diisi" and no request is sent; with a difference, the same text is sent as the correction reason and as the count reason | `/qc/incoming/$slug` | FE logic test |
+| AC31 | BR15 | Given a user with `qc:incoming:count` and the category receive key but without `qc:incoming:correct`, when the user opens `Koreksi` on a count and saves, then the API answers 201; given a user with `qc:incoming:correct` but without `qc:incoming:count`, then `Koreksi` on a count is hidden and a direct API call gets 403; RECEIVE and DECISION corrections still need `qc:incoming:correct` | `/qc/incoming/$slug` | API test + FE UI test |
 | AC30 | BR14 | Given PO item Holy Sweet 50, lot B1 counted 30 (remainder 20), and lot B2 received 20, when the user counts B2 with Lebih 2 (22: above the remainder, inside the 10% tolerance) and saves without "Alasan kelebihan terhadap sisa PO", then that field shows "Alasan kelebihan terhadap sisa PO wajib diisi" (API 422, details path `count_items.0.over_receipt_reason`) | `/qc/incoming/$slug` | API test + FE UI test + QA black box |
 
-QA scope: report needed: black box AC1–AC30, white box BR1–BR14.
+QA scope: report needed: black box AC1–AC31, white box BR1–BR15.
 
 ## Abuse cases
 
@@ -240,6 +243,7 @@ QA scope: report needed: black box AC1–AC30, white box BR1–BR14.
 - Q: Koreksi of a count — reverse only, then count again? → A: one dialog takes the new result; the API reverses and records it atomically (user 2026-11-23, after QA run 2)
 - Q: Reasons in the Koreksi Hitung dialog? → A: one required "Alasan koreksi", used as the correction reason and as the count reason of a difference (user)
 - Q: QA finding Q4 (over-receipt refusal at the form root, English wording)? → A: fix on this branch: 422 with a details path and an Indonesian message (user)
+- Q: Which keys does a Koreksi Hitung need (be security F5)? → A: the same as a count: `qc:incoming:count` + category receive; not `qc:incoming:correct` (user 2026-11-23: "cukup count saja untuk hitung dan koreksi")
 - ASSUMPTION: the API keeps a correction without a replacement valid (additive contract change, H06); the web app always sends a replacement for a COUNT correction
 - ASSUMPTION: GOOD while untouched is max(HOLD − REJECT, 0); it never goes below 0
 
