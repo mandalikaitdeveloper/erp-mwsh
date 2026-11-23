@@ -1,0 +1,99 @@
+# Plan: Purchase "Catatan" term
+
+Date: 2026-11-23 · Branch: `bugfix/po-list-infinite-autoload` (flow §2.0; escalated on the same branch, user decision 2026-11-23)
+Tier: Full (L143: an escalated fix that touches `apps/api` and `apps/web`) · Modules: [purchase/catatan-term](../modules/purchase/catatan-term/README.md)
+
+## Change brief
+
+Replace the term "Alasan" with "Catatan" in every Purchase screen text, print text, Purchase API message, and
+non-frozen Purchase schema message, as [README](../modules/purchase/catatan-term/README.md) BR1–BR7 and the text
+map in [ui.md](../modules/purchase/catatan-term/ui.md) state. Required fields stay required. Field keys, API fields,
+database columns, and stored values do not change (BR5), so there is no migration, enum, permission, or route change.
+The contract task changes only the `message` strings of four `@erp/shared` schemas (flow §6.2 step 1: inspected
+models `PurchaseOrder`, `PurchaseOrderAmendment`, `PurchaseOrderPaymentTermDocument`, `RejectFollowup`; no Prisma
+change). Non-goals: other modules, the frozen `compat-*` schemas, test fixture values that only contain the word
+(for example `reason: "Alasan lain"` in API tests, `apps/web/src/test/lib/error.test.ts`), and wording outside
+Purchase. Codebase findings: README → Codebase findings.
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA. Solo mode: one holder holds every position
+(`bun run team:whoami`: "Mode: solo … semua posisi").
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | solo (Mikael Aditya N) | T1–T3 | Ready recorded (2026-11-23); `self-review SA` row | ARC (solo) |
+| ARC | solo | T4–T6, T15–T16 | Start bundle approved; `self-review ARC` row; contract commit with `packages/shared gate` green; records commit | BE, FE (solo); after T15: QA (solo) |
+| BE | solo | T7–T9 | T7 in the ledger; affected API tests and API typecheck green; security self-review | ARC (solo) |
+| FE | solo | T10–T13 | T10, T11 in the ledger; affected web tests and web typecheck green; security self-review | ARC (solo) |
+| QA | solo | T17–T20 | CODE branch review `APPROVED`; QA report PASS; no open high or medium finding; user black box sign-off | User (end stop) |
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/purchase/catatan-term/README.md`, `docs/modules/purchase/catatan-term/ui.md` | `feature-discovery`, `module-documentation` | – | Ready recorded 2026-11-23 (done, `e0d77ee5d`, design `ab8ec4e99`) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR has an AC, rejecting rules have a negative AC (AC9, AC10), every text row in ui.md names its file | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Solo: hand-off to ARC recorded in the ledger | T2 |
+| T4 | contract | ARC | shared contract | `packages/shared/src/purchase/po/amend/amend.schema.ts`, `amend.schema.test.ts`, `packages/shared/src/purchase/po/settings.schema.ts`, `settings.schema.test.ts`, `packages/shared/src/purchase/po/term-document/term-document.schema.ts`, `term-document.schema.test.ts`, `packages/shared/src/purchase/po/reject-followup/reject-followup.schema.ts`, `reject-followup.schema.test.ts` | `backend-endpoint`, `backend-testing` | H01, H06 | `bun test packages/shared/src/purchase/po` fails first (each empty `reason` expects the "Catatan … wajib diisi" message of ui.md); then green; `bun run --cwd packages/shared gate`; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck`; `bun run --cwd apps/web typecheck` | T6 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist; every AC and BR maps to a Verification (L007); no frozen file is listed | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Solo: the approval commit is recorded; the contract SHA after T4 starts BE and FE | T5 |
+| T7 | be | BE | service | `apps/api/src/modules/application/purchase/po/po.service.ts`, `apps/api/src/modules/application/purchase/tracking/tracking.service.ts`, `apps/api/src/test/purchase/po/po.cancel-incoming.test.ts` (or the PO cancel test that owns the empty-reason case), `apps/api/src/test/purchase/tracking/tracking.routes.test.ts` | `backend-endpoint`, `backend-testing` | E01, H05 | `bun run --cwd apps/api test src/test/purchase/po/po.cancel-incoming.test.ts src/test/purchase/tracking/tracking.routes.test.ts` fails first: an empty cancel reason expects "Catatan pembatalan wajib diisi" (AC2) and a tracking correction without a reason expects a message that starts with "Catatan wajib diisi untuk" (AC4); then green | T4 |
+| T8 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; BE security evidence note; ledger row `self-review BE` | T7 |
+| T9 | be | BE | hand-off | – | none (hand-off) | – | Solo: hand-off to ARC records recorded in the ledger | T8 |
+| T10 | fe | FE | ui | `apps/web/src/features/purchase/po/**` (the files in ui.md → Screens and texts, rows for `po/`), `apps/web/src/test/purchase/po/**` that assert the old texts | `frontend-ui`, `frontend-forms`, `frontend-testing` | DS-W02, DS-W03, FF01 | Tests updated first to the ui.md texts and run red: `bun run --cwd apps/web test:ui -- purchase/po` and `bun run --cwd apps/web test:logic -- purchase/po` (AC1, AC5–AC9); then green | T4 |
+| T11 | fe | FE | ui | `apps/web/src/features/purchase/tracking/**` (ui.md rows for `tracking/`), `apps/web/src/test/purchase/tracking/**` that assert the old texts | `frontend-ui`, `frontend-forms`, `frontend-testing` | DS-W02, DS-W03, FF01 | Tests updated first and run red: `bun run --cwd apps/web test:ui -- purchase/tracking` and `bun run --cwd apps/web test:logic -- purchase/tracking`; then green | T4 |
+| T12 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and `bun run --cwd apps/web typecheck` green; AC11 grep (N1) prints nothing; FE security evidence note; ledger row `self-review FE` | T10, T11 |
+| T13 | fe | FE | hand-off | – | none (hand-off) | – | Solo: hand-off to ARC records recorded in the ledger | T12 |
+| T14 | docs | ARC | docs | `docs/modules/purchase/wo-single-approval/ui.md`, `docs/modules/purchase/wo-single-approval/README.md`, `docs/modules/purchase/tracking/ui.md`, `docs/modules/purchase/flow-simplify/ui.md`, `docs/modules/purchase/receipt-flow/ui.md` | `module-documentation` | – | `rg -n "Alasan" docs/modules/purchase -g '!catatan-term/**'` prints nothing except quoted history in `Clarifications` | T9, T13 |
+| T15 | docs | ARC | docs | `docs/modules/purchase/catatan-term/README.md`, `docs/modules/purchase/catatan-term/ui.md`, `docs/prd/README.md` | `module-documentation` | – | Status `implemented`; PRD row "Catatan" term `implemented` (solo); links resolve; no endpoint change, so no Postman change; committed before the CODE branch review | T14 |
+| T16 | docs | ARC | hand-off | – | none (hand-off) | – | Solo: records commit, next QA | T15 |
+| T17 | qa | QA | black box | `docs/qa/2026-11-23-po-list-infinite-autoload.md` → Black box (new rows "CT") | `frontend-testing` | – | Live Orca browser: AC1, AC5, AC6, AC8 screens and the cancel, amend, correction, reversal, tracking dialogs show the ui.md texts; required errors read "Catatan … wajib diisi"; no data is saved | T16 |
+| T18 | qa | QA | white box | same report → White box | `frontend-code-review`, `backend-code-review` | – | One WB row per BR with `path:line` and its test; AC11 grep result; CODE branch review `APPROVED` | T16 |
+| T19 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: every AC has a BB or WB row; every finding has a status | T17, T18 |
+| T20 | qa | QA | hand-off | same report → Sign-off | none (hand-off) | – | QA sign-off; `branch-finish`; end stop with the user's black box sign-off | T19 |
+
+Notes:
+- N1 (AC11 grep): `rg -n "Alasan" apps/web/src/features/purchase "apps/web/src/app/(application)/purchase" apps/api/src/modules/application/purchase packages/shared/src/purchase -g '!**/compat-*/**'` prints nothing.
+- N2: a test that uses "Alasan …" only as an input value (for example `reason: "Alasan lain"`) stays; only assertions on Purchase UI or message text change.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | PENDING | `bugfix/po-list-infinite-autoload` | `packages/shared/src/purchase/po/{amend,term-document,reject-followup}/`, `packages/shared/src/purchase/po/settings.schema.ts`, `settings.schema.test.ts` | `apps/`, `packages/shared/src/purchase/po/compat-*/` |
+| be | PENDING | same branch (solo, inline, in turn) | `apps/api/src/modules/application/purchase/po/po.service.ts`, `apps/api/src/modules/application/purchase/tracking/tracking.service.ts`, `apps/api/src/test/purchase/` | `apps/web/`, `packages/` |
+| fe | PENDING | same branch (solo, inline, in turn) | `apps/web/src/features/purchase/`, `apps/web/src/test/purchase/` | `apps/api/`, `packages/`, `apps/web/src/components/` |
+| docs | plan owner (coordinator, claude:opus-5.5) | same branch, after the tracks | `docs/modules/purchase/`, `docs/prd/README.md`, this plan's ledger | `apps/`, `packages/` |
+| qa | coordinator (claude:opus-5.5), user signs black box | same branch, after the records commit | `docs/qa/2026-11-23-po-list-infinite-autoload.md`, `docs/reviews/` | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: inline (solo; one worktree; tracks run in turn, never two writers at once)
+- Orchestrator: none
+- Doc author: claude:opus-5.5 (this session)
+- Doc reviewer: codex:gpt-6-luna medium (same roster as the branch, user 2026-11-23)
+- Contract executor: PENDING
+- BE executor: PENDING
+- FE executor: PENDING
+- Code reviewer: codex:gpt-6-luna medium
+- Review cap: 5 (Full)
+- Finish: stop before push
+- GitHub tracking: no
+- Team mode: solo
+- Positions: SA=solo; ARC=solo; BE=solo; FE=solo; QA=solo
+- QA report: `docs/qa/2026-11-23-po-list-infinite-autoload.md` (screens change: AC1, AC5–AC8 black box; AC2–AC4, AC9–AC11 white box)
+
+## Ledger
+
+Format: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | T2 | claude:opus-5.5 | `ab8ec4e99` | `feature-discovery` checklist | 0 | BR1–BR7 each map to an AC; AC9 (BR5) and AC10 (BR7) are the negative cases; every ui.md row names its file; AC6 reopened and reconfirmed by the user (card title "Riwayat penghapusan") |
+| self-review ARC | T5 | claude:opus-5.5 | `ab8ec4e99` → plan commit | `feature-plan` checklist | 0 | Every task has Owner, REQUIRED SKILL, Rules, Verification; groups in hand-off order with self-review and hand-off rows; QA group has BB, WB, sign-off; AC1–AC11 and BR1–BR7 map to T4, T7, T10, T11, T12, T17, T18 (L007); no frozen `compat-*` file listed; tracks share no path; executors and Execution mode PENDING |
+
+## Record
+
+PENDING
