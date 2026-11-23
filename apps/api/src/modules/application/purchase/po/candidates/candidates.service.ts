@@ -26,11 +26,12 @@ import { assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, suppli
 import { findDraftRequest, lockDraftRequestKey, mapDraftLockTimeout, storeDraftRequest, type DraftRequestKey } from "../../internal/draft-request.shared.js";
 import { approveWorkOrderWithClient, deleteCorrectionWithClient, findApprovalRateSnapshot, lockFinalizedWorkOrderPeriods, mapWorkOrder, saveCorrectionWithClient, workOrderPeriodKey } from "../../../forecast/rm/internal/rm-work-order.shared.js";
 
+import { findApproverSnapshot } from "../../../forecast/internal/sign-off/sign-off.shared.js";
+import { MAX_CANDIDATES, findOpenWorkOrderIds } from "./candidates.open-work-orders.shared.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import { findMergeDrafts, listSuppliersForRmWithClient } from "../suppliers/suppliers.service.js";
 import type { ResponsePurchaseRmSupplierCompareDTO } from "../suppliers/suppliers.schema.js";
 
-const MAX_CANDIDATES = 500; // ponytail: fixed capacity; add pagination when a single bucket can exceed one selection view.
 
 type SnapshotRow = { usd_sell: Prisma.Decimal; cny_sell: Prisma.Decimal; eur_sell: Prisma.Decimal; jpy_sell: Prisma.Decimal | null; fetched_at: Date };
 // Mirrors VALID_SNAPSHOT_WHERE (rm-work-order.shared.ts) for rows locked before the predicate existed.
@@ -204,9 +205,12 @@ export const approveWorkOrdersBulk = async (
 
     // 6. Snapshot; 7. one guarded UPDATE; 8. change rows for the returned ids only.
     const snapshot = writable.length === 0 ? null : await findApprovalRateSnapshot(tx);
+    // BR11, D09: the approver name and active signature id are read once, before the UPDATE, not per row.
+    const approver = writable.length === 0 ? null : await findApproverSnapshot(tx, actorEmail);
     const approved = writable.length === 0 ? [] : await tx.$queryRaw<ApprovedWorkOrderRow[]>(Prisma.sql`
       UPDATE "rm_work_orders" wo
       SET status = 'APPROVED', approved_by = ${actorEmail}, approved_at = NOW() AT TIME ZONE 'UTC', exchange_rate_history_id = ${snapshot?.id ?? null},
+          approved_by_name = ${approver?.name ?? null}, approved_signature_id = ${approver?.signatureId ?? null},
           version = wo.version + 1, updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
       FROM unnest(${writable.map((row) => row.work_order_id)}::int[], ${writable.map((row) => row.expected_version)}::int[]) AS v(id, expected_version)
       WHERE wo.id = v.id AND wo.status = 'DRAFT' AND wo.version = v.expected_version
@@ -222,6 +226,7 @@ export const approveWorkOrdersBulk = async (
           after: {
             quantity: row.quantity.toNumber(), status: row.status, version: row.version,
             approved_by: actorEmail, approved_at: row.approved_at?.toISOString() ?? null,
+            approved_signature_id: approver?.signatureId ?? null,
             exchange_rate_history_id: snapshot?.id ?? null,
             exchange_rate_fetched_at: snapshot?.fetched_at.toISOString() ?? null,
           },
@@ -289,26 +294,7 @@ const listCandidatesForSupplierWhere = async (
 
   // Review F1, r2 F4: scope to the bucket, drop fully allocated Work Orders, order, and limit in SQL,
   // so the 500-row cap bounds the ids the database returns.
-  const bucket = supplierSqlFor(supplierWhere);
-  const openWorkOrders = await prisma.$queryRaw<Array<{ id: number }>>(Prisma.sql`
-    SELECT wo.id FROM "rm_work_orders" wo
-    JOIN "raw_materials" rm ON rm.id = wo.rm_id AND rm.deleted_at IS NULL
-    WHERE wo.month = ${month} AND wo.year = ${year} AND wo.status IN ('DRAFT', 'APPROVED')
-      AND EXISTS (
-        SELECT 1 FROM "supplier_materials" sm JOIN "suppliers" s ON s.id = sm.supplier_id
-        WHERE sm.raw_material_id = wo.rm_id AND sm.is_preferred = true AND s.deleted_at IS NULL
-          AND s.is_fragrance = ${bucket.isFragrance} ${bucket.source === null ? Prisma.empty : Prisma.sql`AND s.source = ${bucket.source}::"SupplierSource"`}
-      )
-      AND wo.quantity > COALESCE((
-        SELECT SUM(a.allocated_qty - a.cancelled_qty)
-        FROM "po_work_order_allocations" a
-        JOIN "purchase_order_items" poi ON poi.id = a.po_item_id
-        JOIN "purchase_orders" po ON po.id = poi.po_id
-        WHERE a.work_order_id = wo.id AND po.status <> 'CANCELLED'
-      ), 0)
-    ORDER BY rm.name ASC, rm.slug ASC, wo.id ASC
-    LIMIT ${MAX_CANDIDATES}
-  `);
+  const openWorkOrders = await findOpenWorkOrderIds(prisma, supplierSqlFor(supplierWhere), month, year);
   const rows = openWorkOrders.length === 0 ? [] : await prisma.rMWorkOrder.findMany({
     where: {
       id: { in: openWorkOrders.map((row) => row.id) },
