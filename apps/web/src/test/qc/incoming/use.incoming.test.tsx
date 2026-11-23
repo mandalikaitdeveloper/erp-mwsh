@@ -232,6 +232,7 @@ describe("incoming idempotency and conflicts", () => {
         const { wrapper } = setupQueryClient();
         let session = "session-1";
         const { result, rerender } = renderHook(
+            // reason: test.each mixes count and decision hooks, each with its own variables.
             () => hook(session) as unknown as { mutateAsync: (variables: object) => Promise<unknown> },
             { wrapper },
         );
