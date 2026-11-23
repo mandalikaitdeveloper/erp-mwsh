@@ -1,5 +1,6 @@
 import { Undo2 } from "lucide-react";
 import { Can } from "@/components/auth/can";
+import type { PermissionKey } from "@/shared/permissions";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
@@ -22,7 +23,7 @@ function LotEvents({ item, lot, uom, correctable, correctionPermissions, onCorre
   lot: Lot;
   uom: string | null;
   correctable: (kind: QCIncomingCorrectionKindDTO) => boolean;
-  correctionPermissions: (kind: QCIncomingCorrectionKindDTO) => string[];
+  correctionPermissions: (kind: QCIncomingCorrectionKindDTO) => PermissionKey[];
   onCorrect: (target: IncomingCorrectionTarget) => void;
 }) {
   const corrected = new Set(lot.corrections.map((correction) => correction.source_event_slug));
@@ -80,7 +81,7 @@ function LotEvents({ item, lot, uom, correctable, correctionPermissions, onCorre
 export function IncomingLots({ items, correctable, correctionPermissions, onCorrect }: {
   items: Item[];
   correctable: (kind: QCIncomingCorrectionKindDTO) => boolean;
-  correctionPermissions: (kind: QCIncomingCorrectionKindDTO) => string[];
+  correctionPermissions: (kind: QCIncomingCorrectionKindDTO) => PermissionKey[];
   onCorrect: (target: IncomingCorrectionTarget) => void;
 }) {
   if (items.length === 0) return <p className="text-xs text-muted-foreground">Belum ada item.</p>;

@@ -20,7 +20,7 @@ const item = (overrides: Record<string, unknown> = {}) => ({
     ...overrides,
 }) as unknown as Item;
 
-const render1 = (value: Item) => render(<IncomingLots items={[value]} correctable={() => false} onCorrect={() => undefined} />);
+const render1 = (value: Item) => render(<IncomingLots items={[value]} correctable={() => false} correctionPermissions={() => []} onCorrect={() => undefined} />);
 
 describe("IncomingLots count history", () => {
     it("labels a no-difference count as sesuai diterima", () => {

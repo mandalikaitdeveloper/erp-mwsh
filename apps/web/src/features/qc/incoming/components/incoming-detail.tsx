@@ -9,6 +9,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import { ApiClientError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
+import type { PermissionKey } from "@/shared/permissions";
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
 import { QueryQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingCancel, useIncomingCorrect, useIncomingDetail } from "../use.incoming";
@@ -82,7 +83,7 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
     if (kind === "COUNT") return received && has(PERMISSIONS.qc.incomingCount) && categoryReceive;
     return received && has(PERMISSIONS.qc.incomingCorrect) && (kind === "DECISION" || has(poPermission(category, "reverse")));
   };
-  const correctionPermissions = (kind: QCIncomingCorrectionKindDTO): string[] =>
+  const correctionPermissions = (kind: QCIncomingCorrectionKindDTO): PermissionKey[] =>
     kind === "COUNT"
       ? [PERMISSIONS.qc.incomingCount, poPermission(category, "receive")]
       : kind === "DECISION"
