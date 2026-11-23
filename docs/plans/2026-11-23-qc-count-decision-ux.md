@@ -110,7 +110,7 @@ Notes (only decisions a skill template cannot show):
 - Orchestrator: Claude Code, Claude Opus 5.5 (this session)
 - Doc author: Claude Code, Claude Opus 5.5 (this session)
 - Doc reviewer: AGY 1.5.14, `gemini-4-neon-high`, effort `high` (reviewer probe pass 2026-11-23, ledger)
-- Main executor (contract; solo: also `be`): Claude, Sonnet (user answer 2026-11-23); budget cap `--max-budget-usd 10` per launch (user 2026-11-23, L038)
+- Main executor (contract; solo: also `be`): Claude, Sonnet (user answer 2026-11-23); no budget cap: Orca passes no CLI flag (transports.md §3); user chose Orca without a cap 2026-11-23
 - Parallel executors: `be = Claude, Sonnet (Main executor); fe = Codex 0.169.0, gpt-6-luna, effort high` (user answers 2026-11-23)
 - Code reviewer: AGY 1.5.14, `gemini-4-neon-high`, effort `high` (different family from Claude and GPT builders)
 - Review cap: 5 (Full)
@@ -122,7 +122,14 @@ Notes (only decisions a skill template cannot show):
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+- Environment per track (O3, 2026-11-23):
+
+  | Owner | Development database | Test database | `REDIS_DB` dev / test | Command scope |
+  |---|---|---|---|---|
+  | contract (this worktree) | – | – | – | `bun test` in `packages/shared`, typechecks; no API test |
+  | be (`feature/qc-count-decision-ux-be`) | `flamboyan_qccdux_be` | `flamboyan_qccdux_be_test` | 8 / 7 (both `dbsize` 0 at assignment) | `bun run --cwd apps/api test src/test/qc/` and the API typecheck |
+  | fe (`feature/qc-count-decision-ux-fe`) | – | – | – | Vitest only, no dev server |
+  | orchestrator O7 | reuses the be slot after the be track settles | | | baseline verify |
 
 ## Ledger
 
@@ -136,3 +143,5 @@ Notes (only decisions a skill template cannot show):
 | PLAN r1 | – | agy-1.5.14:gemini-4-neon-high | b4b893ed → 5aa41579 | `agy --mode plan --sandbox … --effort high` | 0 | REVISE 4 medium, 3 low; all accepted ([r1](../reviews/2026-11-23-qc-count-decision-ux-plan-r1.md)) |
 | PLAN r2 | – | agy-1.5.14:gemini-4-neon-high | 5aa41579 | same, delta only | 0 | APPROVED, no findings ([r2](../reviews/2026-11-23-qc-count-decision-ux-plan-r2.md)) |
 | start bundle | – | user | cc0046588 | AskUserQuestion | 0 | docs + plan approved; mode 1; transport orca; Sonnet cap $10 per launch |
+| probe worker | – | claude-2.1.323:sonnet (orca 1.4.269) | 5aa776b0c (new-child) | worker probe spec, `--worktree new-child` | 0 | pass: commits `eeee420ca`, `02d98feb5`; bun 1.3.14, git status, pg_isready, redis PONG all exit 0; `worker_done`; no file left; released, worktree and branch removed |
+| probe worker | – | codex-0.169.0:gpt-6-luna high (orca 1.4.269) | 5aa776b0c (new-child) | same | 0 | pass: commits `06b02d7f9`, `535921f73`; every command exit 0; `worker_done`; no file left; released, worktree and branch removed |
