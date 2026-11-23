@@ -150,9 +150,9 @@ No new permission key, so `permission-scopes.ts` is not touched. No new route fi
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #29
+- Issues: contract #410, be #411, fe #412, docs #413, qa #414
+- Branch cleanup: `PENDING` (repo setting not verified; asked at `branch-finish`)
 
 ## Ledger
 
