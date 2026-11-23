@@ -33,8 +33,9 @@ stored result (the replay check runs before the transaction).
 ## Over-receipt reason (BR14)
 
 The over-receipt guard of a count keeps its 400 `QC_QUANTITY_MISMATCH` for "no remainder" and "over the
-10% tolerance". A missing over-receipt reason becomes 422 `VALIDATION_ERROR` with one detail per positive
-row without a reason: path `count_items.<n>.over_receipt_reason`, message "Alasan kelebihan terhadap sisa PO
+10% tolerance". A missing over-receipt reason becomes 422 `VALIDATION_ERROR` with one detail per required row
+without a reason (BR16: the excess rows of the item, a row whose new quantity is above the lot quantity before
+this count; when the item has none, its last row in the request): path `count_items.<n>.over_receipt_reason`, message "Alasan kelebihan terhadap sisa PO
 wajib diisi". The same check runs for the replacement of a Koreksi Hitung.
 
 ## Koreksi Hitung request (BR12, BR13)

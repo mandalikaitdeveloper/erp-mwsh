@@ -140,6 +140,8 @@ Out of scope:
 | BR13 | The Koreksi Hitung dialog has one required reason, "Alasan koreksi". It is the reason of the correction and, when the new result differs from the reference, the reason of the new count | user 2026-11-23 | form | planned |
 | BR14 | A count (or a Koreksi Hitung) above the PO remainder without an over-receipt reason is refused at the field "Alasan kelebihan terhadap sisa PO" with the message "Alasan kelebihan terhadap sisa PO wajib diisi" (422 `VALIDATION_ERROR`, details path `count_items.<n>.over_receipt_reason`) | user 2026-11-23 (QA finding Q4) | service, form | planned |
 | BR15 | A COUNT correction (Koreksi Hitung, with or without a replacement) needs the same keys as a count: `qc:incoming:count` and the Purchase category receive key of the PO. `qc:incoming:correct` is not needed for it. RECEIVE corrections keep `qc:incoming:correct` and the category reverse key; DECISION corrections keep `qc:incoming:correct` | user 2026-11-23 (be security finding F5) | route, service, page | planned |
+| BR16 | When the counts of one PO item go above the PO remainder (inside the tolerance), the over-receipt reason is required only on the excess lots of that item in the request: a lot whose new quantity is above its quantity before this count (`accepted_qty` before a count; the source count's `previous_qty` for a Koreksi Hitung). When no lot of that item is in excess, it is required on the last lot of that item in the request | user 2026-11-23 (QA finding Q5) | service, form | planned |
+| BR17 | The lot history labels a correction in Indonesian: "Koreksi penerimaan", "Koreksi hitung", "Koreksi keputusan" | user 2026-11-23 (QA finding Q6) | page | planned |
 | BR11 | The download route takes `disposition` = `inline` (default) or `attachment`. The signed URL carries that disposition | user 2026-11-23; MDN | route, service | implemented |
 
 ## Acceptance criteria
@@ -177,9 +179,11 @@ Out of scope:
 | AC28 | BR12 | Given a lot whose count has a decision, issue, loan, or handover, when the user opens `Koreksi` on the count, then the API refuses with the existing downstream message and nothing changes | `/qc/incoming/$slug` | API test (existing guard) |
 | AC29 | BR13 | Given the Koreksi Hitung dialog, when the user saves without "Alasan koreksi", then the field shows "Alasan koreksi wajib diisi" and no request is sent; with a difference, the same text is sent as the correction reason and as the count reason | `/qc/incoming/$slug` | FE logic test |
 | AC31 | BR15 | Given a user with `qc:incoming:count` and the category receive key but without `qc:incoming:correct`, when the user opens `Koreksi` on a count and saves, then the API answers 201; given a user with `qc:incoming:correct` but without `qc:incoming:count`, then `Koreksi` on a count is hidden and a direct API call gets 403; RECEIVE and DECISION corrections still need `qc:incoming:correct` | `/qc/incoming/$slug` | API test + FE UI test |
+| AC32 | BR16 | Given PO item Holy Sweet 50 with B1 received 30 and B2 received 20, when the user counts B1 Sesuai Diterima (30) and B2 Lebih 2 (22) and saves without any over-receipt reason, then the API returns 422 with one detail on B2 only (`count_items.<n>.over_receipt_reason` of B2), and a save with a reason on B2 only returns 201 | `/qc/incoming/$slug` | API test + FE UI test + QA black box |
+| AC33 | BR17 | Given a lot with a count correction, when the user opens the detail, then the history line reads "Koreksi hitung …", not "Koreksi COUNT" | `/qc/incoming/$slug` | FE UI test + QA black box |
 | AC30 | BR14 | Given PO item Holy Sweet 50, lot B1 counted 30 (remainder 20), and lot B2 received 20, when the user counts B2 with Lebih 2 (22: above the remainder, inside the 10% tolerance) and saves without "Alasan kelebihan terhadap sisa PO", then that field shows "Alasan kelebihan terhadap sisa PO wajib diisi" (API 422, details path `count_items.0.over_receipt_reason`) | `/qc/incoming/$slug` | API test + FE UI test + QA black box |
 
-QA scope: report needed: black box AC1–AC31, white box BR1–BR15.
+QA scope: report needed: black box AC1–AC33, white box BR1–BR17.
 
 ## Abuse cases
 
@@ -244,6 +248,8 @@ QA scope: report needed: black box AC1–AC31, white box BR1–BR15.
 - Q: Reasons in the Koreksi Hitung dialog? → A: one required "Alasan koreksi", used as the correction reason and as the count reason of a difference (user)
 - Q: QA finding Q4 (over-receipt refusal at the form root, English wording)? → A: fix on this branch: 422 with a details path and an Indonesian message (user)
 - Q: Which keys does a Koreksi Hitung need (be security F5)? → A: the same as a count: `qc:incoming:count` + category receive; not `qc:incoming:correct` (user 2026-11-23: "cukup count saja untuk hitung dan koreksi")
+- Q: Which lots must carry the over-receipt reason (QA Q5)? → A: only the excess lots of the item; if none is in excess, the last lot of the item in the request (user 2026-11-23)
+- Q: "Koreksi COUNT" in the lot history (QA Q6)? → A: Indonesian labels per correction kind (user)
 - ASSUMPTION: the API keeps a correction without a replacement valid (additive contract change, H06); the web app always sends a replacement for a COUNT correction
 - ASSUMPTION: GOOD while untouched is max(HOLD − REJECT, 0); it never goes below 0
 
