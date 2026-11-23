@@ -151,3 +151,9 @@ Notes (only decisions a skill template cannot show):
 | Roster change | T18–T20 | user | `d49fbb27f` | session hand-off | approved | All executors use Codex GPT-6 Luna high. AGY Gemini 3.8 Flash high reviews the remaining work. |
 | Main integration | – | Codex (orchestrator) | `809f7d586` + `e6c787e6e` | local merge; `lessons.ts merge-check` and `check` | 0 | L118 and L249: renumbered the hidden-row lesson from L254 to L260. Branch CODE r1 refers to L260 by its original ID. |
 | Final verify allocation | – | Codex (orchestrator) | integration merge | `backend-verify` and `frontend-verify`, serial | allocated | One runner uses `flamboyan_rd_be_test` and Redis DB 14. Prisma development status reads `flamboyan_rd_be`. |
+| Reviewer readiness | T18 | agy 1.5.15:gemini-3.8-flash-high (high) | `b161e43cf` | `agy --mode plan --sandbox` with write and shell probes | pass | Both probes were denied. Neither probe created a file (L070). |
+| QA and CODE delta review launch | T18 | agy 1.5.15:gemini-3.8-flash-high (high) | `b161e43cf` | `agy --mode plan --sandbox` | blocked | Account quota returned HTTP 429 before a verdict. No lesson: provider quota. |
+| Review deferral | T18, T20 | user | `b161e43cf` | user decision on 2026-11-23 | deferred | Defer both independent review rounds for now. No replacement reviewer. Branch CODE r2 remains the production-code review. |
+| QA white box | T18 | Codex | `b161e43cf` | checked code, test cases, and security evidence | pass | Seven WB rows cover BR1–BR7. An eighth row records the export cap (AB3). |
+| self-review QA | T19 | Codex | `b161e43cf` | checked AC and BR coverage, evidence, and findings | pass | All 13 AC have a BB case, all seven BR have a WB row, and Q1 and Q2 are fixed. Solo user sign-off is pending. |
+| Review retry | T18, T20 | user | `b161e43cf` | user decision on 2026-11-23 | approved | Retry with the same AGY reviewer after the quota error. |

@@ -2,7 +2,7 @@
 
 Date: 2026-11-23 · Branch: `bugfix/recipe-show-discontinue` · Plan: [2026-11-23-recipe-discontinue](../plans/2026-11-23-recipe-discontinue.md)
 Modules: [forecast/recipe-discontinue](../modules/forecast/recipe-discontinue/README.md)
-Head commit: `c17cb3046` (code) · Team mode: solo · QA holder: Mikael Aditya N (agent: claude-opus-5-5)
+Live QA commit: `c17cb3046` · Integrated commit checked: `b161e43cf` · Team mode: solo · QA holder: Mikael Aditya N
 Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 
 ## Environment
@@ -40,10 +40,12 @@ Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 |---|---|---|---|
 | WB1 | BR1 | `apps/api/src/modules/application/forecast/recipe/recipe-read.shared.ts:39` | `recipe.service.test.ts` → "shows Discontinue FG in every recipe scope, hides New Launching, and counts both"; "hides a deleted Discontinue FG in both tabs" — PASS |
 | WB2 | BR2 | `recipe.service.ts:152` | `recipe.routes.test.ts` → "200 with fg_status when opening a Discontinue FG BOM directly (AC6)" — PASS |
-| WB3 | BR3, BR7 | `recipe.service.ts:167` (no status filter) | `recipe.routes.test.ts` → "saving a recipe with one counted RM for a Discontinue FG lists it on Forecast Discontinue" — PASS |
+| WB3 | BR3 | `apps/api/src/modules/application/forecast/recipe/recipe.service.ts:167` | `recipe.routes.test.ts` → "saving a recipe with one counted RM for a Discontinue FG lists it on Forecast Discontinue" — PASS |
 | WB4 | BR4 | `recipe-bom.shared.ts:58` (unchanged) | "every list row carries its fg_status and the Discontinue row has no BOM amounts"; existing BOM/materials tests — PASS |
 | WB5 | BR5 | `recipe-read.shared.ts:32`; `fg-status-badge.tsx:6` | "detail row of an Active FG carries fg_status"; `columns.test.tsx` badge cases — PASS |
 | WB6 | BR6 | `recipe-read.shared.ts:41`; `recipe.schema.ts:103-108,172` | contract `recipe.schema.test.ts`; "fg_status filter keeps only that status..."; report and route 422 tests — PASS |
+| WB7 | BR7 | `apps/api/src/modules/application/forecast/discontinue/discontinue.read.shared.ts:29` | `recipe.routes.test.ts` → "saving a recipe with one counted RM for a Discontinue FG lists it on Forecast Discontinue" — PASS |
+| WB8 | AB3 | `apps/api/src/modules/application/forecast/recipe/recipe-export.service.ts:102` | `recipe.export.test.ts` → "checks the item row cap before materializing an oversized export" — PASS |
 
 ## Security review
 
@@ -53,6 +55,7 @@ Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 | fe | `docs/reviews/2026-11-23-recipe-discontinue-fe-security.md` | 0 | PASS |
 
 CODE review: codex gpt-6-luna, branch r2 (fix-only) APPROVED, `docs/reviews/2026-11-23-recipe-discontinue-code-branch-r2.md`.
+Independent CODE delta and QA final review: pending. The first AGY attempt returned HTTP 429 before a verdict.
 
 ## Findings
 
@@ -67,4 +70,4 @@ CODE review: codex gpt-6-luna, branch r2 (fix-only) APPROVED, `docs/reviews/2026
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending QA final review round. Black box sign-off (solo mode): pending user.
+QA evidence check: Codex, 2026-11-23. Black box sign-off (solo mode): pending user.
