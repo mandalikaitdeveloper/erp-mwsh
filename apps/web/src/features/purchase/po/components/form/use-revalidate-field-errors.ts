@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { FieldErrors, FieldPath, UseFormReturn } from "react-hook-form";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
 
@@ -42,10 +42,18 @@ const MANUAL_ERROR_TYPES = new Set(["server", "validation", "supplier-rm-query"]
  * `trigger` sends no watch event, so there is no loop.
  */
 export function useRevalidateFieldErrors(form: UseFormReturn<PurchaseOrderFormValues>): void {
+    // The latest errors. `formState.errors` is a render snapshot, and react-hook-form replaces the object on a trigger,
+    // so keep them from `subscribe`, which reports every errors update without a re-render.
+    const latestErrors = useRef<FieldErrors<PurchaseOrderFormValues>>({});
     useEffect(() => {
+        const unsubscribeErrors = form.subscribe({
+            formState: { errors: true },
+            callback: ({ errors }) => {
+                if (errors) latestErrors.current = errors;
+            },
+        });
         const subscription = form.watch((_values, { name }) => {
-            // The live errors: `formState.errors` is a render snapshot, and react-hook-form replaces the object on a trigger.
-            const shown = errorPaths(form.control._formState.errors).filter((path) => {
+            const shown = errorPaths(latestErrors.current).filter((path) => {
                 const type = form.getFieldState(path).error?.type;
                 return type !== undefined && (path === name || !MANUAL_ERROR_TYPES.has(type));
             });
@@ -53,6 +61,9 @@ export function useRevalidateFieldErrors(form: UseFormReturn<PurchaseOrderFormVa
             const paths = [...new Set([...shown, ...changed])];
             if (paths.length > 0) void form.trigger(paths);
         });
-        return () => subscription.unsubscribe();
+        return () => {
+            subscription.unsubscribe();
+            unsubscribeErrors();
+        };
     }, [form]);
 }

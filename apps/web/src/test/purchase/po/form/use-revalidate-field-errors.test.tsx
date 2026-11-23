@@ -2,7 +2,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildDefaultValues, defaultLine } from "@/features/purchase/po/components/form/po-editor-defaults";
 import { PurchaseOrderFormSchema, type PurchaseOrderFormValues } from "@/features/purchase/po/components/form/po.form.schema";
 import { useRevalidateFieldErrors } from "@/features/purchase/po/components/form/use-revalidate-field-errors";
@@ -67,5 +67,28 @@ describe("useRevalidateFieldErrors keeps manual errors on paths the user did not
         act(() => result.current.setValue("items.0.ordered_qty", ""));
         await flush();
         expect(result.current.getFieldState("items.0.ordered_qty").error).toBeUndefined();
+    });
+
+    it("reads the live errors after a trigger: a cleared error is not validated again, the remaining one still is", async () => {
+        const { result } = setup();
+        act(() => result.current.setValue("items.0.ordered_qty", ""));
+        act(() => result.current.setValue("items.0.unit_price", ""));
+        await act(async () => { await result.current.trigger(); });
+        expect(result.current.getFieldState("items.0.ordered_qty").error?.type).toBeDefined();
+        expect(result.current.getFieldState("items.0.unit_price").error?.type).toBeDefined();
+
+        const trigger = vi.spyOn(result.current, "trigger");
+        // First change: the quantity becomes valid, so its error clears.
+        act(() => result.current.setValue("items.0.ordered_qty", "5"));
+        await flush();
+        expect(result.current.getFieldState("items.0.ordered_qty").error).toBeUndefined();
+        expect(result.current.getFieldState("items.0.unit_price").error?.type).toBeDefined();
+
+        // Second change: only the error that remains is re-validated.
+        trigger.mockClear();
+        act(() => result.current.setValue("notes", "Kirim pagi"));
+        await flush();
+        expect(trigger).toHaveBeenCalledTimes(1);
+        expect(trigger).toHaveBeenCalledWith(["items.0.unit_price"]);
     });
 });
