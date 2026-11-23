@@ -107,6 +107,53 @@ describe("AttachmentPreviewDialog", () => {
     expect(store.get(errorAtom).message).toBe("Akses ditolak");
   });
 
+  it("points the tab at the fresh URL when the dialog unmounts while the request is pending", async () => {
+    let resolveFreshLink: (link: typeof inlineLink) => void = () => undefined;
+    vi.mocked(attachmentService.download)
+      .mockResolvedValueOnce(inlineLink)
+      .mockReturnValueOnce(new Promise((resolve) => { resolveFreshLink = resolve; }));
+    const tab = { opener: window, location: { href: "" }, close: vi.fn() };
+    // reason: jsdom's WindowProxy needs only opener, location, and close for this popup flow.
+    const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+    const { wrapper } = setupQueryClient();
+    const view = render(<AttachmentPreviewDialog open onOpenChange={vi.fn()} attachment={attachment("application/pdf")} ownerType="INCOMING" ownerSlug="inc-1" />, { wrapper });
+    await screen.findByTitle("Pratinjau Surat Jalan SJ-001");
+    fireEvent.click(screen.getByRole("button", { name: "Buka di Tab Baru" }));
+    expect(open).toHaveBeenCalledWith("", "_blank");
+
+    view.unmount();
+    await act(async () => resolveFreshLink({
+      url: "https://files.example.com/att-1?fresh-after-unmount",
+      expires_at: new Date("2026-11-20T04:00:00.000Z"),
+    }));
+
+    expect(tab.location.href).toBe("https://files.example.com/att-1?fresh-after-unmount");
+  });
+
+  it("closes the tab and reports an error when the dialog unmounts before the request fails", async () => {
+    let rejectFreshLink: (error: Error) => void = () => undefined;
+    vi.mocked(attachmentService.download)
+      .mockResolvedValueOnce(inlineLink)
+      .mockReturnValueOnce(new Promise((_resolve, reject) => { rejectFreshLink = reject; }));
+    const tab = { opener: window, location: { href: "" }, close: vi.fn() };
+    // reason: jsdom's WindowProxy needs only opener, location, and close for this popup flow.
+    vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+    const store = createStore();
+    const { client } = setupQueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>
+    );
+    const view = render(<AttachmentPreviewDialog open onOpenChange={vi.fn()} attachment={attachment("application/pdf")} ownerType="INCOMING" ownerSlug="inc-1" />, { wrapper });
+    await screen.findByTitle("Pratinjau Surat Jalan SJ-001");
+    fireEvent.click(screen.getByRole("button", { name: "Buka di Tab Baru" }));
+
+    view.unmount();
+    await act(async () => rejectFreshLink(new ApiClientError(403, "Akses ditolak")));
+
+    expect(tab.close).toHaveBeenCalledOnce();
+    expect(store.get(errorAtom).message).toBe("Akses ditolak");
+  });
+
   it("shows loading and the retry state, then downloads through a hidden iframe", async () => {
     let rejectLink: (error: Error) => void = () => undefined;
     vi.mocked(attachmentService.download)
