@@ -23,9 +23,12 @@ export function buildRmPlanningTableReportRequest(options: ReportOptions) {
         ...(scope === "SELECTED" ? { selected_ids: [...new Set(options.selectedSlugs)] } : {}),
     });
 }
-/** The table holds only part of the unit: a selection, or a filter that narrows the rows (F2). */
+/**
+ * The table holds only part of the unit: a selection, or a filter that narrows the rows (F2). Hidden RMs count in the unit,
+ * so any visibility but ALL is partial; an undefined visibility is ALL, the backend default (rm-forecast.read.shared.ts:403).
+ */
 export const isPartialRmPrint = (options: Pick<ReportOptions, "scope" | "query">): boolean =>
-    options.scope === "SELECTED" || Boolean(options.query.search || options.query.status || options.query.work_order_review || options.query.category_slugs?.length);
+    options.scope === "SELECTED" || (options.query.visibility ?? "ALL") !== "ALL" || Boolean(options.query.search || options.query.status || options.query.work_order_review || options.query.category_slugs?.length);
 
 export function useActionRmPlanningReport() {
     const queryClient = useQueryClient();

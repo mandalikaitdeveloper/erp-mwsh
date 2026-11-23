@@ -14,7 +14,7 @@ vi.mock("@/lib/utils/print-host", () => ({
         mocks.printInHost(render(await load(), preparedBy));
     },
 }));
-import { useActionRmPlanningReport } from "@/features/forecast/rm/use.planning-report";
+import { isPartialRmPrint, useActionRmPlanningReport } from "@/features/forecast/rm/use.planning-report";
 
 const view: ResponseSignOffDTO = {
     status: "VALID",
@@ -103,5 +103,30 @@ describe("RM print reads a fresh sign-off (N8)", () => {
         await act(async () => { await result.current.printPdf({ ...options, signOffUnit: unit }); });
 
         expect(String(mocks.printInHost.mock.calls[0]?.[0])).not.toContain("Tanda tangan berlaku");
+    });
+});
+
+describe("isPartialRmPrint visibility (code review fe3)", () => {
+    const base = { scope: "ALL" as const, query: { group: "FFO" as const } };
+
+    it("VISIBLE hides the hidden RMs of the unit, so it is partial", () => {
+        expect(isPartialRmPrint({ ...base, query: { ...base.query, visibility: "VISIBLE" } })).toBe(true);
+    });
+
+    it("HIDDEN shows only the hidden RMs, so it is partial", () => {
+        expect(isPartialRmPrint({ ...base, query: { ...base.query, visibility: "HIDDEN" } })).toBe(true);
+    });
+
+    it("ALL without a filter is the whole unit", () => {
+        expect(isPartialRmPrint({ ...base, query: { ...base.query, visibility: "ALL" } })).toBe(false);
+    });
+
+    it("an undefined visibility follows the backend default ALL (rm-forecast.read.shared.ts:403)", () => {
+        expect(isPartialRmPrint(base)).toBe(false);
+    });
+
+    it("keeps the other conditions with ALL", () => {
+        expect(isPartialRmPrint({ ...base, scope: "SELECTED" })).toBe(true);
+        expect(isPartialRmPrint({ ...base, query: { ...base.query, visibility: "ALL", search: "oil" } })).toBe(true);
     });
 });
