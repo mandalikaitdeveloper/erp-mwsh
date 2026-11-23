@@ -120,7 +120,7 @@ Out of scope:
 | BR6 | A unit has at most one active sign-off. A sign on a unit with a valid sign-off returns 409; the signer revokes first, then signs again. A sign on a unit with a stale sign-off (BR9) ends the stale row and stores the new one. | user 2026-11-23 | service + DB unique | planned |
 | BR7 | Revoke ends the active sign-off of a unit, valid or stale. It needs the key of BR3. A revoke of a unit without an active sign-off returns 404. | user 2026-11-23 | service | planned |
 | BR8 | A sign on a unit with no Work Order returns 422 "Belum ada Work Order untuk ditandatangani". | user 2026-11-23 | service | planned |
-| BR9 | A sign-off stores a fingerprint of the unit content: the Work Orders of the unit (id, RM, quantity) and the corrections of their RMs. Each read computes the fingerprint again. When the two differ, the sign-off is stale: the screen and the print show "Belum ditandatangani — isi berubah setelah ditandatangani" and no signature. A WO approval and a PO allocation do not change the fingerprint. A planning group change of an RM (for example a new preferred supplier) changes the content of both groups. | user 2026-11-23 (design session) | service (read and sign) | planned |
+| BR9 | A sign-off stores a fingerprint of the unit content: the Work Orders of the unit (id, RM, quantity) and the corrections of their RMs (quantity and reason). Each read computes the fingerprint again. When the two differ, the sign-off is stale: the screen and the print show "Belum ditandatangani — isi berubah setelah ditandatangani" and no signature. A WO approval and a PO allocation do not change the fingerprint. A planning group change of an RM (for example a new preferred supplier) changes the content of both groups. | user 2026-11-23 (design session) | service (read and sign) | planned |
 | BR10 | The Recommendation screen and print of each unit show, at the bottom, the "Dibuat Oleh" box (sign-off: name, signature image when stored, sign-off time) and one "Disetujui Oleh" box per distinct approver of the APPROVED Work Orders of the unit (BR15 content). An unsigned or stale unit shows "Belum ditandatangani" in the "Dibuat Oleh" box. Screens: RM Recommendation per group, Prodev Recommendation, Discontinue. | user 2026-11-23 | API data + UI | planned |
 | BR11 | A WO approval stores the id of the approver's active `UserSignature` row at that time, on the single and the bulk path. An approver without an active signature can approve; the row stores no signature id. | user 2026-11-23 | service | planned |
 | BR12 | A WO approval never waits for a sign-off. | user 2026-11-23 | service (no change) | planned |
@@ -167,12 +167,13 @@ Out of scope:
 | AC29 | BR18 | Given A signs and then revokes FFO November 2026, then the activity log has two rows naming the unit and A | - | route test |
 
 | AC30 | BR9 | Given RM X in FP_LOCAL with a November 2026 WO, and FP_LOCAL and FP_IMPORT November 2026 both signed, when the preferred supplier of X changes to an IMPORT supplier, then both units read as stale | RM Recommendation | service test |
+| AC35 | BR9 | Given FFO November 2026 signed with a correction of RM X (quantity 50, reason "A"), when the correction reason changes to "B" and the quantity stays 50, then a read shows the unit stale | RM Recommendation FFO | service test |
 | AC31 | BR6 | Given FFO November 2026 with a stale sign-off of A, when B signs with the current fingerprint, then A's row ends and B's sign-off is valid | RM Recommendation FFO | service test |
 | AC32 | BR19 | Given B loaded FFO November 2026 with fingerprint F1, and a planner then changes a WO (F2), when B signs with F1, then 409 and no sign-off is stored | - | service test |
 | AC33 | BR10 | Given FFO November 2026 with WOs approved by C and D, when a reader opens or prints the RM Recommendation FFO, then two "Disetujui Oleh" boxes show C and D | RM Recommendation FFO | service test + QA black box |
 | AC34 | BR17 | Given Projection P1 December 2026 signed by the Prodev manager, and Discontinue December 2026 signed by A, when a reader prints each screen, then each print shows the table and its "Dibuat Oleh" and "Disetujui Oleh" boxes | Prodev Recommendation, Discontinue | UI test + QA black box |
 
-QA scope: report needed: black box AC1–AC34, white box BR1–BR19.
+QA scope: report needed: black box AC1–AC35, white box BR1–BR19.
 
 ## Abuse cases
 

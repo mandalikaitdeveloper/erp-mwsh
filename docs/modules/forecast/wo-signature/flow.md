@@ -38,7 +38,9 @@ it for the sign and for every read, so the two can never use different rules.
 | `PRODEV` | `source = PRODEV`, the Projection, the month and year | `prodev_recommendation_corrections` of the Projection for the RMs of those WOs (no month column, `schema.prisma:1200-1217`) |
 | `DISCONTINUE` | `source = DISCONTINUE`, the month and year | none (corrections apply to GENERAL WOs only, `forecast/rm/internal/rm-work-order.shared.ts:136`) |
 
-Line format: `wo|<id>|<rm_id>|<quantity, 2 decimals>` and `corr|<rm_id>|<quantity or null>`.
+Line format: `wo|<id>|<rm_id>|<quantity, 2 decimals>` and `corr|<rm_id>|<quantity or null>|<reason or null>`.
+The correction reason is in the line because the Recommendation shows it
+(`apps/web/src/features/forecast/rm/components/recommendation-columns.tsx:253-256`).
 Status, version, `approved_*`, and PO allocations are not in the lines, so an approval or an
 allocation never makes a unit stale (BR9, AC16). One read is one set-based query per unit (D09).
 
