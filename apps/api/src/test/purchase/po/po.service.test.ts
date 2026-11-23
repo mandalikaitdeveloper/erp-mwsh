@@ -155,7 +155,7 @@ describe("mapPurchaseOrderTimeline", () => {
             type: "PAYMENT_TERMS_AMENDED", reason: " ",
             before: { version: 1, term_count: 1 }, after: { version: 2, term_count: 2 },
             created_by: "actor@test.local", created_at: new Date(),
-        }])).toThrow("Timeline PAYMENT_TERMS_AMENDED wajib memiliki alasan");
+        }])).toThrow("Timeline PAYMENT_TERMS_AMENDED wajib memiliki catatan");
     });
 
     test("maps a payment-term unpay timeline entry with its paid snapshot", () => {
@@ -185,7 +185,7 @@ describe("mapPurchaseOrderTimeline", () => {
                 version: 4, term_slug: "pot-unpay-1", amount: 330000,
                 paid_at: new Date("2026-09-24T01:02:03.000Z").toISOString(), paid_by: ACTOR,
             }, after: { version: 5 }, created_by: ACTOR, created_at: new Date(),
-        }])).toThrow("Timeline PAYMENT_TERM_UNPAID wajib memiliki alasan");
+        }])).toThrow("Timeline PAYMENT_TERM_UNPAID wajib memiliki catatan");
     });
 });
 
@@ -2891,7 +2891,7 @@ describe("Purchase Order amend and cancel", () => {
             },
         });
 
-        await expect(detail(po.slug)).rejects.toThrow("Timeline AMENDED wajib memiliki alasan");
+        await expect(detail(po.slug)).rejects.toThrow("Timeline AMENDED wajib memiliki catatan");
     });
 
 
