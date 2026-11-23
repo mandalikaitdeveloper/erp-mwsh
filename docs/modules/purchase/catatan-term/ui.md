@@ -49,11 +49,11 @@ sentence case (`docs/DESIGN.md` → DS-W). On a screen with another "Catatan", t
 
 ## New contract messages (BR8)
 
-| Source | Field | New messages (empty / too long) | AC |
+| Source | Field | New messages (missing or empty / too long) | AC |
 |---|---|---|---|
 | `packages/shared/src/purchase/po/po.schema.ts:111` (PO line) | `manual_reason` (optional) | "Catatan qty beda WO tidak boleh kosong" / "Catatan qty beda WO maksimal 500 karakter" | BR8 |
 | `po.schema.ts:115` (PO line) | `override_reason` (optional) | "Catatan override harga tidak boleh kosong" / "Catatan override harga maksimal 500 karakter" | BR8 |
-| `po.schema.ts:182` (`RequestPurchaseOrderSchema`, used by cancel) | `reason` (the cancel service requires it) | "Catatan pembatalan wajib diisi" / "Catatan pembatalan maksimal 500 karakter" | AC12 |
+| `po.schema.ts:182` (`RequestPurchaseOrderSchema`; the cancel route makes it required, `po.route.ts:78-82`) | `reason` | "Catatan pembatalan wajib diisi" / "Catatan pembatalan maksimal 500 karakter" | AC12 |
 | `po.schema.ts:265` (`RequestPurchaseOrderDeleteSchema`) | `reason` (optional) | "Catatan penghapusan tidak boleh kosong" / "Catatan penghapusan maksimal 500 karakter" | BR8 |
 | `po.schema.ts:318` (`RequestPurchaseOrderPaymentTermUnpaySchema`) | `reason` (required) | "Catatan pembatalan pembayaran wajib diisi" / "Catatan pembatalan pembayaran maksimal 500 karakter" | BR8 |
 

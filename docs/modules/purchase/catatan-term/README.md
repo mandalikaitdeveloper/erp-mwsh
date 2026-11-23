@@ -80,14 +80,14 @@ Out of scope:
 | BR5 | Field keys, API fields, database columns, and stored values do not change. | Non-goal; contract shape stays (H06) |
 | BR6 | A QC reason that a Purchase screen shows is labelled "Catatan QC". | User, 2026-11-23 |
 | BR7 | Screens and messages outside the Purchase module keep their current text. | User, 2026-11-23 (scope) |
-| BR8 | Every free-text reason field of the PO request schemas in `@erp/shared` carries Indonesian messages for empty and too-long input: "Catatan … wajib diisi" for a field the server requires, "Catatan … tidak boleh kosong" for an optional field that rejects an empty string, and "Catatan … maksimal 500 karakter". | User, 2026-11-23 ("Ya, beri pesan Indonesia"); finding: `packages/shared/src/purchase/po/po.schema.ts:111,115,182,265,318` have no message, so the API answers with the English Zod default |
+| BR8 | Every free-text reason field of the PO request schemas in `@erp/shared` carries Indonesian messages for a missing value, empty input, and too-long input: "Catatan … wajib diisi" for a field the server requires, "Catatan … tidak boleh kosong" for an optional field that rejects an empty string, and "Catatan … maksimal 500 karakter". | User, 2026-11-23 ("Ya, beri pesan Indonesia"); finding: `packages/shared/src/purchase/po/po.schema.ts:111,115,182,265,318` have no message, so the API answers with the English Zod default |
 
 ## Acceptance criteria
 
 | ID | BR | Example (Given / When / Then) | Proof |
 |---|---|---|---|
 | AC1 | BR1, BR3 | Given an ORDERED PO, when the user opens "Batalkan PO" and submits with an empty text, then the field is labelled "Catatan pembatalan" and the error reads "Catatan pembatalan wajib diisi"; the PO stays ORDERED. | FE UI test + QA BB |
-| AC2 | BR4, BR3 | Given a cancel request with an empty `reason`, when `POST …/cancel` runs, then the API answers with its existing `ValidationError` status and the message "Catatan pembatalan wajib diisi". | API route test |
+| AC2 | BR4, BR3 | Given the cancel service is called with a blank `reason` (defense in depth behind the route schema), when it runs, then it throws `ValidationError` "Catatan pembatalan wajib diisi" and the PO stays unchanged. | API service test |
 | AC3 | BR4 | Given an amend request with `reason: ""`, when the shared schema parses it, then the issue message is "Catatan amend wajib diisi". | shared test |
 | AC4 | BR4 | Given a tracking correction without a reason, when the service runs, then the message starts with "Catatan wajib diisi untuk". | API test |
 | AC5 | BR1, BR2 | Given a PO line whose quantity differs from the WO open quantity, when the editor shows the explanation field, then it is labelled "Catatan qty beda WO", and the PO header field keeps "Catatan". | FE UI test + QA BB |
@@ -97,7 +97,7 @@ Out of scope:
 | AC9 | BR5 (negative) | Given the cancel dialog submits "Rusak", when the request is sent, then the body still carries `reason: "Rusak"`. | FE service test (existing) |
 | AC10 | BR7 (negative) | Given the QC incoming screen, when a reason error shows, then it still reads "Alasan …". | grep: no change outside Purchase |
 | AC11 | BR1 (completion) | Given the branch, when `grep -rn "Alasan"` runs over the Purchase source, shared Purchase schemas (frozen copies excepted), and Purchase API services, then it finds no match. | grep in QA |
-| AC12 | BR8, BR3 | Given a cancel request with `reason: ""`, when the route validates it, then the API answers 400 `VALIDATION_ERROR` ("Validasi gagal") whose `details` carry "Catatan pembatalan wajib diisi" (no English text; the cancel route passes 400 at `apps/api/src/modules/application/purchase/po/po.route.ts:98`); given `reason` with 501 characters, then "Catatan pembatalan maksimal 500 karakter". | shared test + API route test |
+| AC12 | BR8, BR3 | Given a cancel request without `reason`, or with `reason: ""`, when the route validates it, then the API answers 400 `VALIDATION_ERROR` ("Validasi gagal") whose `details` carry "Catatan pembatalan wajib diisi" (no English text; the cancel route requires `reason` and passes 400 at `apps/api/src/modules/application/purchase/po/po.route.ts:78-98`); given `reason` with 501 characters, then "Catatan pembatalan maksimal 500 karakter". | shared test + API route test |
 
 ## Abuse cases
 
@@ -138,6 +138,7 @@ N/A: text only; no input, permission, or data path changes (BR5).
 - Q: Label on a screen that already has "Catatan"? → A: "Catatan + konteks"; the existing field stays "Catatan"; when equal, the existing one becomes "Catatan tambahan".
 - Q: Label of the QC reason on Purchase screens? → A: "Catatan QC".
 - Q (PLAN review r1 finding): reason fields of the PO request schemas have no message, so the API answers in English. Fix it here? → A: Yes, Indonesian messages (BR8, AC12).
+- Clarification (PLAN review r2): the cancel route makes `reason` required (`po.route.ts:78-82`), so a missing `reason` stops at the route; BR8 covers the missing value, and AC2 tests the service rule directly.
 - Clarification (DESIGN review r2): BR2 applies to texts that name different content; a checklist row that names the same field keeps the field's name (same meaning as the user's "Catatan + konteks" choice, which targeted two different fields).
 - Q (design, reopened AC6): the deleted drafts card title "Catatan penghapusan" is a heading, not a field; it would equal the renamed column. → A: card title becomes "Riwayat penghapusan"; AC6 and BR2 updated.
 
