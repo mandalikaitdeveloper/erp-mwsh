@@ -105,14 +105,26 @@ describe("attachmentService.upload", () => {
 });
 
 describe("attachmentService.download", () => {
-    it("GETs /qc/attachment/:owner_type/:owner_slug/:attachment_slug/download and parses the link", async () => {
+    it("GETs the inline signed link with the explicit disposition and parses the response schema", async () => {
         apiFetchMock.mockResolvedValueOnce(wireAttachmentDownload);
 
-        const res = await attachmentService.download("ISSUE", "iss-1", "att-1");
+        const res = await attachmentService.download("ISSUE", "iss-1", "att-1", "inline");
 
-        expect(apiFetchMock).toHaveBeenCalledWith("/qc/attachment/ISSUE/iss-1/att-1/download");
+        expect(apiFetchMock.mock.calls).toEqual([[
+            "/qc/attachment/ISSUE/iss-1/att-1/download",
+            { searchParams: { disposition: "inline" } },
+        ]]);
         expect(res.url).toBe(wireAttachmentDownload.url);
         expect(res.expires_at).toBeInstanceOf(Date);
+    });
+
+    it("requests the attachment disposition for a saved file", async () => {
+        apiFetchMock.mockResolvedValueOnce(wireAttachmentDownload);
+        await attachmentService.download("ISSUE", "iss-1", "att-1", "attachment");
+        expect(apiFetchMock.mock.calls).toEqual([[
+            "/qc/attachment/ISSUE/iss-1/att-1/download",
+            { searchParams: { disposition: "attachment" } },
+        ]]);
     });
 
     it("throws ApiClientError(502) when the link is not a URL", async () => {

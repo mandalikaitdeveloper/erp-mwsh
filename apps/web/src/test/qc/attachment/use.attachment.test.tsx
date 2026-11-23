@@ -166,17 +166,21 @@ describe("useAttachmentDelete", () => {
 });
 
 describe("useAttachmentDownload", () => {
-    it("requests the signed link of the attachment from the owner path and returns it", async () => {
+    it("requests inline and attachment links through the owner path without refreshing the cache", async () => {
         const { invalidate, wrapper } = setupQueryClient();
         const { result } = renderHook(() => useAttachmentDownload("ISSUE", "iss-1"), { wrapper });
 
-        let link: Awaited<ReturnType<typeof result.current.mutateAsync>> | undefined;
+        let inline: Awaited<ReturnType<typeof result.current.mutateAsync>> | undefined;
         await act(async () => {
-            link = await result.current.mutateAsync({ attachment_slug: "att-7" });
+            inline = await result.current.mutateAsync({ attachment_slug: "att-7", disposition: "inline" });
+            await result.current.mutateAsync({ attachment_slug: "att-7", disposition: "attachment" });
         });
 
-        expect(attachmentService.download).toHaveBeenCalledWith("ISSUE", "iss-1", "att-7");
-        expect(link?.url).toBe("https://files.example.com/att-1");
+        expect(vi.mocked(attachmentService.download).mock.calls).toEqual([
+            ["ISSUE", "iss-1", "att-7", "inline"],
+            ["ISSUE", "iss-1", "att-7", "attachment"],
+        ]);
+        expect(inline?.url).toBe("https://files.example.com/att-1");
         // A download changes no data: no cache refresh.
         expect(invalidate).not.toHaveBeenCalled();
     });

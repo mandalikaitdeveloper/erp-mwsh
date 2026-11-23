@@ -202,7 +202,9 @@ describe("count template (BR10, AB8)", () => {
     expect(filename).toEndWith("-template-hitungan.csv");
     expect(text).toContain("code,name,entity_type,counted_qty");
     expect(text).toContain("SOCN-F1,Fiksi Satu,FG,");
-    expect(text).not.toContain("123");
+    // A random item_id UUID can contain "123", so compare whole fields, not the raw text.
+    const fields = text.split("\r\n").flatMap((line) => line.split(","));
+    expect(fields).not.toContain("123");
     expect(text.split("\r\n").filter((line) => line.startsWith("SOCN-")).every((line) => /,FG,,[0-9a-f-]{36}$/.test(line))).toBe(true);
   });
 

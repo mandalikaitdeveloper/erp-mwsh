@@ -49,6 +49,13 @@ export const ResponseQCAttachmentDownloadSchema = z.strictObject({
 });
 export type ResponseQCAttachmentDownloadDTO = z.infer<typeof ResponseQCAttachmentDownloadSchema>;
 
+// Query of the download route. The service builds Content-Disposition from this enum value only.
+export const QC_ATTACHMENT_DISPOSITIONS = ["inline", "attachment"] as const;
+export const QueryQCAttachmentDownloadSchema = z.strictObject({
+  disposition: z.enum(QC_ATTACHMENT_DISPOSITIONS).default("inline"),
+});
+export type QueryQCAttachmentDownloadDTO = z.input<typeof QueryQCAttachmentDownloadSchema>;
+
 // Routes: /qc/attachment/:owner_type/:owner_slug and /qc/attachment/:owner_type/:owner_slug/:attachment_slug(/download).
 export const ParamQCAttachmentSchema = z.object({
   owner_type: QCAttachmentOwnerTypeEnumSchema,

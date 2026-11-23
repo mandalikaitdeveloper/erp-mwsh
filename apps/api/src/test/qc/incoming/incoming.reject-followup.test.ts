@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import { decideRejectFollowup } from "../../../modules/application/purchase/po/reject-followup/reject-followup.service.js";
 import { arriveShipmentOf, cleanupCoverage, countLot, coverageOf, receivePhysical, seedCountPo, seedCoverageWarehouse } from "./incoming.coverage.fixture.js";
@@ -13,6 +14,9 @@ import {
     poVersionOf,
     seedRejectScenario,
 } from "../../purchase/po/reject-followup.fixture.js";
+
+// A DECISION correction needs qc:incoming:correct in the service (BR15); the shared DECIDER fixture holds only Purchase keys.
+const CORRECTOR = { ...DECIDER, perms: [...DECIDER.perms, PERMISSIONS.qc.incomingCorrect] };
 
 // bun test --serial src/test/qc/incoming/incoming.reject-followup.test.ts
 // Receipt flow T6: a QC decision with REJECT creates a PENDING follow-up (AC7, BR6); a decision correction voids it
@@ -59,7 +63,7 @@ describe("a decision correction voids the follow-up", () => {
         const scenario = await seedRejectScenario();
         const version = await poVersionOf(scenario.po);
 
-        await correctDecision(scenario.incomingSlug);
+        await correctDecision(scenario.incomingSlug, CORRECTOR);
 
         const row = await followupRow(scenario.followupSlug);
         const correction = await prisma.qCIncomingCorrection.findFirstOrThrow({ where: { incoming: { slug: scenario.incomingSlug }, kind: "DECISION" } });
@@ -76,7 +80,7 @@ describe("a decision correction voids the follow-up", () => {
         expect(num((await coverageOf(scenario.po)).open_qty)).toBe(450);
         const version = await poVersionOf(scenario.po);
 
-        await correctDecision(scenario.incomingSlug);
+        await correctDecision(scenario.incomingSlug, CORRECTOR);
 
         const row = await followupRow(scenario.followupSlug);
         expect(row).toMatchObject({ status: "VOIDED", outcome: "REPLACE", decided_by: BUYER_A.email });
@@ -97,7 +101,7 @@ describe("a decision correction voids the follow-up", () => {
         const scenario = await seedRejectScenario();
         await decideRejectFollowup(scenario.po.po_slug, scenario.followupSlug, followupBody(await poVersionOf(scenario.po), { outcome: "CLOSE_SHORT" }), BUYER_A);
 
-        await correctDecision(scenario.incomingSlug);
+        await correctDecision(scenario.incomingSlug, CORRECTOR);
 
         expect(await followupRow(scenario.followupSlug)).toMatchObject({ status: "VOIDED", outcome: "CLOSE_SHORT" });
         expect(await replaceRows(scenario.po.po_id, "REJECT_REPLACE_REVERSAL")).toHaveLength(0);
@@ -106,7 +110,7 @@ describe("a decision correction voids the follow-up", () => {
 
     test("the follow-up row is never deleted and a new decision after the correction creates a new PENDING follow-up", async () => {
         const scenario = await seedRejectScenario();
-        await correctDecision(scenario.incomingSlug);
+        await correctDecision(scenario.incomingSlug, CORRECTOR);
 
         await decideLot(scenario.incomingSlug, { good: 570, reject: 10 });
 

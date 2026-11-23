@@ -89,6 +89,18 @@ describe("TrackingDetail header and actions", () => {
         expect(shipmentSheetProps.open).toBe(true);
     });
 
+    test("hides Tambah Pengiriman when every item has no shippable quantity (AC48)", () => {
+        detailState = ok(parseDetail({ items: [trackingItem({ shippable_qty: 0 }), trackingItem({ slug: "item-b", shippable_qty: 0 })] }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.queryByRole("button", { name: "Tambah Pengiriman" })).toBeNull();
+    });
+
+    test("shows Tambah Pengiriman when any item has a shippable quantity (AC48)", () => {
+        detailState = ok(parseDetail({ items: [trackingItem({ shippable_qty: 0 }), trackingItem({ slug: "item-b", shippable_qty: 1 })] }));
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByRole("button", { name: "Tambah Pengiriman" })).toBeTruthy();
+    });
+
     test.each([
         ["a completed PO", { mode: "CORRECTION", can_write: true }],
         ["a cancelled or read-only PO", { mode: "READ_ONLY", can_write: false }],

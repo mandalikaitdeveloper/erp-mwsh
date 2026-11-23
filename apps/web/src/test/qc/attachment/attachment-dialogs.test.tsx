@@ -1,6 +1,9 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Provider, createStore } from "jotai";
+import { QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 
 vi.mock("@/features/qc/attachment/attachment.service", () => ({
     upload: vi.fn(),
@@ -14,6 +17,9 @@ import * as attachmentService from "@/features/qc/attachment/attachment.service"
 import { AttachmentDeleteDialog } from "@/features/qc/attachment/components/attachment-delete-dialog";
 import { AttachmentList } from "@/features/qc/attachment/components/attachment-list";
 import { AttachmentUploadDialog } from "@/features/qc/attachment/components/attachment-upload-dialog";
+import { errorAtom } from "@/shared/store";
+import { PERMISSIONS } from "@/shared/permissions";
+import { navigateToAttachment } from "@/features/qc/attachment/components/attachment-download";
 import { defaultQCAttachmentTitle } from "@/features/qc/attachment/qc-attachment-files";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import { setupQueryClient } from "../qc.render";
@@ -304,6 +310,10 @@ describe("AttachmentList", () => {
             { wrapper },
         );
     };
+    const openActions = async (title: string) => {
+        fireEvent.keyDown(screen.getByRole("button", { name: `Aksi lainnya ${title}` }), { key: "ArrowDown" });
+        return screen.findByRole("menu");
+    };
 
     it("owner INCOMING: renders exactly the columns of ui.md, with the data of each file", () => {
         renderList();
@@ -338,15 +348,94 @@ describe("AttachmentList", () => {
     it("without canDownload: Unduh is hidden on every row, Hapus stays", () => {
         renderList({ canDownload: false });
 
+        expect(screen.queryAllByRole("button", { name: /^Lihat / })).toHaveLength(0);
         expect(screen.queryAllByRole("button", { name: /^Unduh / })).toHaveLength(0);
-        expect(screen.getAllByRole("button", { name: /^Hapus / }).length).toBeGreaterThan(0);
+        expect(screen.getAllByRole("button", { name: /^Aksi lainnya / }).length).toBeGreaterThan(0);
     });
 
-    it("before the receive: Hapus shows on a Packing List row and on a Lainnya row", () => {
+    it("without canDownload: the menu keeps Hapus and omits Unduh", async () => {
+        renderList({ canDownload: false, attachments: [packing] });
+        const menu = await openActions(packing.title);
+        expect(within(menu).queryByRole("menuitem", { name: /Unduh/ })).toBeNull();
+        expect(within(menu).getByRole("menuitem", { name: /Hapus/ })).toBeDefined();
+    });
+
+    it("opens Pratinjau Lampiran when Lihat is clicked", async () => {
+        vi.mocked(attachmentService.download).mockResolvedValueOnce({ url: "https://files.example.com/preview", expires_at: new Date() });
+        renderList({ canDelete: false, attachments: [packing], incomingStatus: undefined });
+        fireEvent.click(screen.getByRole("button", { name: `Lihat ${packing.title}` }));
+        expect(await screen.findByRole("dialog", { name: "Pratinjau Lampiran" })).toBeDefined();
+    });
+
+    it("downloads from the direct row action and reports a 403", async () => {
+        vi.mocked(attachmentService.download).mockRejectedValueOnce(new ApiClientError(403, "Akses ditolak"));
+        const store = createStore();
+        const { client } = setupQueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => (
+            <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>
+        );
+        render(<AttachmentList attachments={[packing]} ownerType="INCOMING" ownerSlug="inc-1" ownerVersion={3} canDelete={false} incomingStatus={undefined} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: `Unduh ${packing.title}` }));
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Akses ditolak"));
+        expect(attachmentService.download).toHaveBeenCalledWith("INCOMING", "inc-1", packing.slug, "attachment");
+    });
+
+    it("downloads from the menu action with attachment disposition and reports a 403", async () => {
+        vi.mocked(attachmentService.download).mockRejectedValueOnce(new ApiClientError(403, "Akses ditolak"));
+        const store = createStore();
+        const { client } = setupQueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => (
+            <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>
+        );
+        render(<AttachmentList attachments={[packing]} ownerType="INCOMING" ownerSlug="inc-1" ownerVersion={3} canDelete incomingStatus="AWAITING_RECEIPT" />, { wrapper });
+        const menu = await openActions(packing.title);
+        fireEvent.click(within(menu).getByRole("menuitem", { name: /Unduh/ }));
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Akses ditolak"));
+        expect(attachmentService.download).toHaveBeenCalledWith("INCOMING", "inc-1", packing.slug, "attachment");
+    });
+
+    it("shows the menu Unduh action disabled while a download is pending", async () => {
+        vi.mocked(attachmentService.download).mockReturnValueOnce(new Promise(() => undefined));
+        renderList({ attachments: [packing] });
+        const menu = await openActions(packing.title);
+        fireEvent.click(within(menu).getByRole("menuitem", { name: /Unduh/ }));
+        const reopened = await openActions(packing.title);
+        expect(within(reopened).getByRole("menuitem", { name: /Unduh/ }).getAttribute("aria-disabled")).toBe("true");
+    });
+
+    it("without delete rights: shows Lihat and Unduh as direct row actions", () => {
+        renderList({ canDelete: false, attachments: [packing], incomingStatus: undefined });
+        expect(screen.getByRole("button", { name: "Lihat Packing List SJ-001" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Unduh Packing List SJ-001" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Aksi lainnya Packing List SJ-001" })).toBeNull();
+    });
+
+    it("keeps direct Unduh when deletable is true but delete permissions are missing", () => {
+        renderList({ canDelete: true, deleteAllOf: [PERMISSIONS.qc.incomingCreate], attachments: [packing] });
+        expect(screen.getByRole("button", { name: "Unduh Packing List SJ-001" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Aksi lainnya Packing List SJ-001" })).toBeNull();
+    });
+
+    it("with delete rights: groups Unduh and Hapus in Aksi lainnya after Lihat", async () => {
+        renderList({ attachments: [packing] });
+        const row = screen.getByRole("row", { name: /Packing List SJ-001/ });
+        expect(within(row).getByRole("button", { name: "Lihat Packing List SJ-001" })).toBeDefined();
+        const actions = within(row).getByRole("button", { name: "Aksi lainnya Packing List SJ-001" });
+        fireEvent.keyDown(actions, { key: "ArrowDown" });
+        const menu = await screen.findByRole("menu");
+        expect(within(menu).getByRole("menuitem", { name: /Unduh/ })).toBeDefined();
+        expect(within(menu).getByRole("separator")).toBeDefined();
+        expect(within(menu).getByRole("menuitem", { name: /Hapus/ })).toBeDefined();
+    });
+
+    it("before the receive: Hapus shows on a Packing List row and on a Lainnya row", async () => {
         renderList();
 
-        expect((screen.getByRole("button", { name: "Hapus Packing List SJ-001" }) as HTMLButtonElement).disabled).toBe(false);
-        expect((screen.getByRole("button", { name: "Hapus Foto kemasan" }) as HTMLButtonElement).disabled).toBe(false);
+        for (const title of ["Packing List SJ-001", "Foto kemasan"]) {
+            const menu = await openActions(title);
+            expect(within(menu).getByRole("menuitem", { name: /Hapus/ }).getAttribute("aria-disabled")).toBeNull();
+            fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+        }
     });
 
     it.each(["QUANTITY_CHECK", "QUALITY_CHECK", "INSPECTION_COMPLETED", "CANCELLED"] as const)(
@@ -355,6 +444,7 @@ describe("AttachmentList", () => {
             renderList({ incomingStatus });
 
             expect(screen.queryByRole("button", { name: /^Hapus / })).toBeNull();
+            expect(screen.getAllByRole("button", { name: /^Lihat / })).toHaveLength(3);
             expect(screen.getAllByRole("button", { name: /^Unduh / })).toHaveLength(3);
         },
     );
@@ -374,47 +464,67 @@ describe("AttachmentList", () => {
     it("disables Hapus on the only Surat Jalan row and explains why", async () => {
         renderList();
 
-        const button = screen.getByRole("button", { name: "Hapus Surat Jalan SJ-001" }) as HTMLButtonElement;
-        expect(button.disabled).toBe(true);
-        fireEvent.focus(button.parentElement as HTMLElement);
+        const menu = await openActions("Surat Jalan SJ-001");
+        const button = within(menu).getByRole("menuitem", { name: /Hapus/ });
+        expect(button.getAttribute("aria-disabled")).toBe("true");
         expect((await screen.findAllByText("Minimal satu file Surat Jalan harus ada")).length).toBeGreaterThan(0);
     });
 
-    it("does not open the delete dialog from the disabled row", () => {
+    it("does not open the delete dialog from the disabled row", async () => {
         renderList();
 
-        fireEvent.click(screen.getByRole("button", { name: "Hapus Surat Jalan SJ-001" }));
+        const menu = await openActions("Surat Jalan SJ-001");
+        fireEvent.click(within(menu).getByRole("menuitem", { name: /Hapus/ }));
 
         expect(screen.queryByRole("dialog")).toBeNull();
     });
 
-    it("enables Hapus on a Surat Jalan row when a second Surat Jalan row exists", () => {
+    it("enables Hapus on a Surat Jalan row when a second Surat Jalan row exists", async () => {
         const second = attachmentOf("att-sj2", "Surat Jalan susulan", "SURAT_JALAN");
         renderList({ attachments: [sj, second, packing] });
 
-        expect((screen.getByRole("button", { name: "Hapus Surat Jalan SJ-001" }) as HTMLButtonElement).disabled).toBe(false);
-        expect((screen.getByRole("button", { name: "Hapus Surat Jalan susulan" }) as HTMLButtonElement).disabled).toBe(false);
+        for (const title of ["Surat Jalan SJ-001", "Surat Jalan susulan"]) {
+            const menu = await openActions(title);
+            expect(within(menu).getByRole("menuitem", { name: /Hapus/ }).getAttribute("aria-disabled")).toBeNull();
+            fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+        }
     });
 
-    it("ignores a deleted Surat Jalan row when it counts the active ones", () => {
+    it("ignores a deleted Surat Jalan row when it counts the active ones", async () => {
         const deleted = { ...attachmentOf("att-sj0", "Surat Jalan lama", "SURAT_JALAN"), deleted_at: new Date("2026-11-20T04:00:00.000Z") };
         renderList({ attachments: [deleted, sj, packing] });
 
-        expect((screen.getByRole("button", { name: "Hapus Surat Jalan SJ-001" }) as HTMLButtonElement).disabled).toBe(true);
+        const menu = await openActions("Surat Jalan SJ-001");
+        expect(within(menu).getByRole("menuitem", { name: /Hapus/ }).getAttribute("aria-disabled")).toBe("true");
     });
 
-    it("an arrival without any Surat Jalan file (before this change) keeps Hapus on its other files", () => {
+    it("an arrival without any Surat Jalan file (before this change) keeps Hapus on its other files", async () => {
         renderList({ attachments: [packing, other] });
 
-        expect((screen.getByRole("button", { name: "Hapus Packing List SJ-001" }) as HTMLButtonElement).disabled).toBe(false);
+        const menu = await openActions("Packing List SJ-001");
+        expect(within(menu).getByRole("menuitem", { name: /Hapus/ }).getAttribute("aria-disabled")).toBeNull();
     });
 
     it("opens the delete dialog for an allowed row", async () => {
         renderList();
 
-        fireEvent.click(screen.getByRole("button", { name: "Hapus Foto kemasan" }));
+        const menu = await openActions("Foto kemasan");
+        fireEvent.click(within(menu).getByRole("menuitem", { name: /Hapus/ }));
 
         expect(await screen.findByRole("alertdialog")).toBeDefined();
+    });
+});
+
+describe("attachment download navigation", () => {
+    it("uses a hidden iframe for the URL and removes it after the download starts", async () => {
+        vi.useFakeTimers();
+        navigateToAttachment("https://files.example.com/attachment");
+        const iframe = document.querySelector<HTMLIFrameElement>("iframe");
+        expect(iframe?.hidden).toBe(true);
+        expect(iframe?.src).toBe("https://files.example.com/attachment");
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(document.querySelector("iframe")).toBeNull();
+        vi.useRealTimers();
     });
 });
 

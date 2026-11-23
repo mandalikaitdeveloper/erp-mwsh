@@ -208,14 +208,12 @@ function filledAllocations(values: ShipmentFormValues): Allocation[] {
 /** Sends the filled fields only. An unknown ETA stays out of the request. The arrival date comes only from Tandai Tiba. */
 export function shipmentFormToCreateRequest(values: ShipmentFormValues): WithoutKey<RequestPurchaseTrackingShipmentCreateDTO> {
     const reference = trimmed(values.reference);
-    const reason = trimmed(values.reason);
     return {
         transport_method: transportMethodValue(values),
         ...(reference === null ? {} : { reference }),
         ...(values.shipped_on === "" ? {} : { shipped_on: values.shipped_on }),
         ...(values.eta_date === "" ? {} : { eta_date: values.eta_date }),
         items: filledAllocations(values),
-        ...(reason === null ? {} : { reason }),
     };
 }
 
@@ -257,27 +255,15 @@ export function shipmentFormToUpdateRequest(
     return { expected_revision: saved.revision, ...changes, ...(reason === null ? {} : { reason }) };
 }
 
-const cents = (value: number): number => Math.round(value * 100);
-
-/**
- * Items whose confirmed quantity would pass the net ordered quantity. This only decides whether the form asks for a
- * reason; the server stays the authority. An unchanged confirmed quantity, an unconfirmed shipment and unavailable
- * shipped data (counted as zero) follow the write rule of the API.
- */
-export function overShippedItemSlugs(
-    values: ShipmentFormValues,
-    items: readonly ResponsePurchaseTrackingItemDTO[],
+/** Adds the saved allocation back to the live shippable quantity while editing that shipment. */
+export function shipmentItemShippableQty(
+    item: ResponsePurchaseTrackingItemDTO,
     saved: ResponsePurchaseTrackingShipmentDTO | null,
-): string[] {
-    if (values.shipped_on === "") return [];
-    return filledAllocations(values).flatMap((entry) => {
-        const item = items.find((candidate) => candidate.slug === entry.po_item_slug);
-        if (item === undefined) return [];
-        const ownQuantity = saved?.is_shipped ? (saved.items.find((candidate) => candidate.po_item_slug === entry.po_item_slug)?.quantity ?? 0) : 0;
-        if (saved?.is_shipped && cents(ownQuantity) === cents(entry.quantity)) return [];
-        const shippedByOthers = cents(item.shipped_qty ?? 0) - cents(ownQuantity);
-        return shippedByOthers + cents(entry.quantity) > cents(item.net_ordered_qty) ? [entry.po_item_slug] : [];
-    });
+): number {
+    const savedQuantity = saved !== null && saved.arrived_on === null
+        ? saved.items.find((entry) => entry.po_item_slug === item.slug)?.quantity ?? 0
+        : 0;
+    return item.shippable_qty + savedQuantity;
 }
 
 /* ─── API error paths ───────────────────────────────────────────────────── */

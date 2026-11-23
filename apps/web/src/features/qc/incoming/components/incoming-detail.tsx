@@ -9,6 +9,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import { ApiClientError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
+import type { PermissionKey } from "@/shared/permissions";
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
 import { QueryQCIncomingSchema, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingCancel, useIncomingCorrect, useIncomingDetail } from "../use.incoming";
@@ -28,6 +29,8 @@ import {
 import { IncomingLots, type IncomingCorrectionTarget } from "./incoming-lots";
 import { IncomingReceiveDialog } from "./incoming-receive-dialog";
 import { IncomingCountDialog } from "./incoming-count-dialog";
+import { IncomingCountCorrectionDialog } from "./incoming-count-correction-dialog";
+import { isCountableLot } from "../incoming-forms";
 import { IncomingDecisionDialog } from "./incoming-decision-dialog";
 import { IssueDialog } from "@/features/qc/issue/components/issue-dialog";
 
@@ -68,16 +71,24 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
   const received = incoming.status !== "AWAITING_RECEIPT" && incoming.status !== "CANCELLED";
   const canReceive = incoming.status === "AWAITING_RECEIPT" && has(PERMISSIONS.qc.incomingReceive) && categoryReceive;
   const canCancel = incoming.status === "AWAITING_RECEIPT" && has(PERMISSIONS.qc.incomingCancel);
-  const canCount = received && lots.length > 0 && has(PERMISSIONS.qc.incomingCount) && categoryReceive;
-  const canDecide = received && lots.some((lot) => lot.hold_qty > 0 && lot.counted_at !== null) && has(PERMISSIONS.qc.incomingDecide);
+  const canCount = received && lots.some(isCountableLot) && has(PERMISSIONS.qc.incomingCount) && categoryReceive;
+  const canDecide = received && lots.some((lot) => lot.hold_qty > 0 && lot.counted_at !== null)
+    && has(PERMISSIONS.qc.incomingDecide) && categoryRead;
   // Every attachment write also needs the category read key (ui.md → Permission matrix). <Can> checks both keys (FS01).
   const attachmentWriteKeys = [PERMISSIONS.qc.incomingCreate, poPermission(category, "read")];
   const attachmentWritable = incoming.status !== "CANCELLED";
   // Goods Issue starts after the count (spec A3); the API rechecks the rule per lot.
   const canIssue = received && lots.some((lot) => lot.counted_at !== null) && has(PERMISSIONS.qc.issueWrite);
-  // RECEIVE and COUNT corrections change supplier coverage and need the category reverse key.
-  const correctable = (kind: QCIncomingCorrectionKindDTO): boolean =>
-    received && has(PERMISSIONS.qc.incomingCorrect) && (kind === "DECISION" || has(poPermission(category, "reverse")));
+  const correctable = (kind: QCIncomingCorrectionKindDTO): boolean => {
+    if (kind === "COUNT") return received && has(PERMISSIONS.qc.incomingCount) && categoryReceive;
+    return received && has(PERMISSIONS.qc.incomingCorrect) && (kind === "DECISION" || has(poPermission(category, "reverse")));
+  };
+  const correctionPermissions = (kind: QCIncomingCorrectionKindDTO): PermissionKey[] =>
+    kind === "COUNT"
+      ? [PERMISSIONS.qc.incomingCount, poPermission(category, "receive")]
+      : kind === "DECISION"
+        ? [PERMISSIONS.qc.incomingCorrect]
+        : [PERMISSIONS.qc.incomingCorrect, poPermission(category, "reverse")];
 
   const attachments = (incoming.attachments ?? []).filter((attachment) => attachment.deleted_at === null);
   const close = (open: boolean) => {
@@ -164,7 +175,7 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
           <CardTitle className="text-sm font-bold">Item dan Lot</CardTitle>
         </CardHeader>
         <CardContent>
-          <IncomingLots items={incoming.items ?? []} correctable={correctable} onCorrect={setCorrection} />
+          <IncomingLots items={incoming.items ?? []} correctable={correctable} correctionPermissions={correctionPermissions} onCorrect={setCorrection} />
         </CardContent>
       </Card>
 
@@ -180,7 +191,7 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
           )}
         </CardHeader>
         <CardContent>
-          <AttachmentList attachments={attachments} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} incomingStatus={incoming.status} canDelete={attachmentWritable} deleteAllOf={attachmentWriteKeys} canDownload={categoryRead} />
+          <AttachmentList attachments={attachments} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} incomingStatus={incoming.status} canDelete={attachmentWritable && has(PERMISSIONS.qc.incomingCreate) && categoryRead} deleteAllOf={attachmentWriteKeys} canDownload={categoryRead} />
         </CardContent>
       </Card>
 
@@ -195,6 +206,9 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
 
       <IncomingReceiveDialog open={dialog === "receive"} onOpenChange={close} incoming={incoming} />
       <IncomingCountDialog open={dialog === "count"} onOpenChange={close} incoming={incoming} />
+      {correction?.kind === "COUNT" && (
+        <IncomingCountCorrectionDialog open onOpenChange={(open) => { if (!open) setCorrection(null); }} incoming={incoming} target={correction} />
+      )}
       <IncomingDecisionDialog open={dialog === "decide"} onOpenChange={close} incoming={incoming} />
       <IssueDialog open={dialog === "issue"} onOpenChange={close} incomingSlug={incoming.slug} />
       <AttachmentUploadDialog open={dialog === "attach"} onOpenChange={close} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} />
@@ -208,25 +222,26 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
         destructive
         onSubmit={(reason) => cancel.mutateAsync({ expected_version: incoming.version, reason })}
       />
-      <QCReasonDialog
-        open={correction !== null}
-        onOpenChange={(open) => {
-          if (!open) setCorrection(null);
-        }}
-        icon={Undo2}
-        title="Koreksi Transaksi Lot"
-        description={correction ? `Membalik ${correction.label}. Transaksi turunan aktif harus diselesaikan dahulu.` : ""}
-        confirmLabel="Simpan Koreksi"
-        destructive
-        onSubmit={(reason) => correct.mutateAsync({
-          expected_version: incoming.version,
-          // RECEIVE and COUNT corrections change the PO; the API needs its version for them.
-          expected_po_version: correction?.kind === "DECISION" ? undefined : incoming.po.version,
-          correction_kind: correction?.kind ?? "DECISION",
-          source_event_slug: correction?.sourceSlug ?? "",
-          reason,
-        })}
-      />
+      {correction !== null && correction.kind !== "COUNT" && (
+        <QCReasonDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setCorrection(null);
+          }}
+          icon={Undo2}
+          title="Koreksi Transaksi Lot"
+          description={`Membalik ${correction.label}. Transaksi turunan aktif harus diselesaikan dahulu.`}
+          confirmLabel="Simpan Koreksi"
+          destructive
+          onSubmit={(reason) => correct.mutateAsync({
+            expected_version: incoming.version,
+            expected_po_version: correction.kind === "DECISION" ? undefined : incoming.po.version,
+            correction_kind: correction.kind,
+            source_event_slug: correction.sourceSlug,
+            reason,
+          })}
+        />
+      )}
     </div>
   );
 }

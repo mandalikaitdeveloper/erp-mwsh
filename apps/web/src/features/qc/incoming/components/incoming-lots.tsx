@@ -1,30 +1,39 @@
 import { Undo2 } from "lucide-react";
+import { Can } from "@/components/auth/can";
+import type { PermissionKey } from "@/shared/permissions";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { QCQty, formatAuditTime, formatBusinessDate, qty } from "../../components/qc-ui";
+import { QC_INCOMING_CORRECTION_KIND } from "../../components/qc-labels";
+import { countResultLabel } from "../incoming-forms";
 
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 type Lot = Item["lots"][number];
-export type IncomingCorrectionTarget = { kind: QCIncomingCorrectionKindDTO; sourceSlug: string; label: string };
+export type IncomingCountCorrectionTarget = { kind: "COUNT"; sourceSlug: string; lotSlug: string; label: string };
+export type IncomingReasonCorrectionTarget = { kind: "RECEIVE" | "DECISION"; sourceSlug: string; label: string };
+export type IncomingCorrectionTarget = IncomingCountCorrectionTarget | IncomingReasonCorrectionTarget;
 
 const cell = "border border-border px-2 py-1.5 text-right font-mono text-xs tabular-nums";
 const head = "border border-border bg-muted px-2 py-1.5 text-[9px] uppercase text-muted-foreground";
 
-function LotEvents({ lot, uom, correctable, onCorrect }: {
+function LotEvents({ lot, uom, correctable, correctionPermissions, onCorrect }: {
   lot: Lot;
   uom: string | null;
   correctable: (kind: QCIncomingCorrectionKindDTO) => boolean;
+  correctionPermissions: (kind: QCIncomingCorrectionKindDTO) => PermissionKey[];
   onCorrect: (target: IncomingCorrectionTarget) => void;
 }) {
   const corrected = new Set(lot.corrections.map((correction) => correction.source_event_slug));
   const receiveCorrected = corrected.has(lot.slug);
   const action = (target: IncomingCorrectionTarget, done: boolean) =>
     !done && correctable(target.kind) ? (
-      <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" aria-label={`Koreksi ${target.label}`} onClick={() => onCorrect(target)}>
-        <Undo2 className="mr-1 size-3.5" aria-hidden /> Koreksi
-      </Button>
+      <Can allOf={correctionPermissions(target.kind)}>
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" aria-label={`Koreksi ${target.label}`} onClick={() => onCorrect(target)}>
+          <Undo2 className="mr-1 size-3.5" aria-hidden /> Koreksi
+        </Button>
+      </Can>
     ) : null;
 
   return (
@@ -39,12 +48,12 @@ function LotEvents({ lot, uom, correctable, onCorrect }: {
       {lot.counts.map((count) => (
         <li key={count.slug} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-1.5 text-xs">
           <span>
-            Hitung {formatBusinessDate(count.occurred_on)}: {count.matches_sj ? "sesuai SJ" : "selisih"} · aktual {qty(count.actual_qty, uom)} · delta{" "}
+            Hitung {formatBusinessDate(count.occurred_on)}: {countResultLabel(count)} · aktual {qty(count.actual_qty, uom)} · delta{" "}
             <span className={count.delta_qty < 0 ? "font-semibold text-destructive" : "font-semibold"}>{qty(count.delta_qty, uom)}</span>
             {count.reason && <> · {count.reason}</>} · {count.created_by}
             {count.reversed && <span className="ml-2 font-semibold text-destructive">(dikoreksi)</span>}
           </span>
-          {action({ kind: "COUNT", sourceSlug: count.slug, label: `hitung lot ${lot.lot_code} ${formatAuditTime(count.created_at)}` }, count.reversed)}
+          {action({ kind: "COUNT", sourceSlug: count.slug, lotSlug: lot.slug, label: `hitung lot ${lot.lot_code} ${formatAuditTime(count.created_at)}` }, count.reversed)}
         </li>
       ))}
       {lot.decisions.map((decision) => (
@@ -60,7 +69,7 @@ function LotEvents({ lot, uom, correctable, onCorrect }: {
       ))}
       {lot.corrections.map((correction) => (
         <li key={correction.slug} className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-1.5 text-xs text-destructive">
-          Koreksi {correction.kind} {formatBusinessDate(correction.occurred_on)}: {correction.reason} · {correction.created_by}
+          Koreksi {QC_INCOMING_CORRECTION_KIND[correction.kind]} {formatBusinessDate(correction.occurred_on)}: {correction.reason} · {correction.created_by}
         </li>
       ))}
     </ul>
@@ -68,9 +77,10 @@ function LotEvents({ lot, uom, correctable, onCorrect }: {
 }
 
 // One block per PO item: SJ, allocation, receipt, and verified quantity, then the lots with their condition balances.
-export function IncomingLots({ items, correctable, onCorrect }: {
+export function IncomingLots({ items, correctable, correctionPermissions, onCorrect }: {
   items: Item[];
   correctable: (kind: QCIncomingCorrectionKindDTO) => boolean;
+  correctionPermissions: (kind: QCIncomingCorrectionKindDTO) => PermissionKey[];
   onCorrect: (target: IncomingCorrectionTarget) => void;
 }) {
   if (items.length === 0) return <p className="text-xs text-muted-foreground">Belum ada item.</p>;
@@ -138,7 +148,7 @@ export function IncomingLots({ items, correctable, onCorrect }: {
           {item.lots.map((lot) => (
             <div key={lot.slug} className="flex flex-col gap-1">
               <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Riwayat lot {lot.lot_code}</p>
-              <LotEvents lot={lot} uom={item.rm.uom} correctable={correctable} onCorrect={onCorrect} />
+              <LotEvents lot={lot} uom={item.rm.uom} correctable={correctable} correctionPermissions={correctionPermissions} onCorrect={onCorrect} />
             </div>
           ))}
         </section>
