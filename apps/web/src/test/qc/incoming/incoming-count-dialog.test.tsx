@@ -113,7 +113,7 @@ describe("IncomingCountDialog", () => {
     expect(dialog.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeDefined();
   });
 
-  it("shows the over-receipt reason only on the excess lot of a multi-lot item", () => {
+  it("shows and sends the over-receipt reason only on the excess lot of a multi-lot item", async () => {
     const { wrapper } = setupQueryClient();
     const first = { ...lot("b1", false), received_qty: 30, accepted_qty: 30 };
     const second = { ...lot("b2", false), received_qty: 20, accepted_qty: 20 };
@@ -125,9 +125,18 @@ describe("IncomingCountDialog", () => {
     fireEvent.click(b1.getByRole("radio", { name: "Sesuai Diterima" }));
     fireEvent.click(b2.getByRole("radio", { name: "Ada Selisih" }));
     fireEvent.change(b2.getByRole("spinbutton", { name: "Lebih" }), { target: { value: "2" } });
+    fireEvent.change(b2.getByRole("textbox", { name: "Alasan selisih" }), { target: { value: "Hitung ulang" } });
+    fireEvent.change(b2.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" }), { target: { value: "Sisa PO disetujui" } });
 
     expect(b1.queryByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeNull();
     expect(b2.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeDefined();
+    fireEvent.click(dialog.getByRole("button", { name: "Simpan Hitung" }));
+
+    await waitFor(() => expect(countMock).toHaveBeenCalledTimes(1));
+    expect(countMock.mock.calls[0]![0].count_items).toEqual([
+      { lot_slug: "b1", expected_lot_version: 2, matches_sj: false, actual_qty: 30 },
+      { lot_slug: "b2", expected_lot_version: 2, matches_sj: false, actual_qty: 22, reason: "Hitung ulang", over_receipt_reason: "Sisa PO disetujui" },
+    ]);
   });
 
   it("shows the root message and sends no request when no lot has a choice", async () => {
@@ -180,6 +189,7 @@ describe("IncomingCountDialog", () => {
     fireEvent.change(lastLot.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" }), { target: { value: "Sisa PO disetujui" } });
     fireEvent.click(dialog.getByRole("button", { name: "Simpan Hitung" }));
     await waitFor(() => expect(countMock.mock.calls).toHaveLength(2));
+    expect(countMock.mock.calls[1]![0].count_items[0]).not.toHaveProperty("over_receipt_reason");
     expect(countMock.mock.calls[1]![0]).toMatchObject({
       count_items: [
         { lot_slug: "lot-1", actual_qty: 98 },

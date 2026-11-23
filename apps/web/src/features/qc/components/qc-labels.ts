@@ -5,6 +5,7 @@ import type {
   QCHandoverStatusDTO,
   QCIncomingCorrectionKindDTO,
   QCIncomingStatusDTO,
+  QCIssueCorrectionKindDTO,
   QCIssuePurposeDTO,
   QCIssueStatusDTO,
   QCIssueTypeDTO,
@@ -63,6 +64,12 @@ export const QC_INCOMING_CORRECTION_KIND: Record<QCIncomingCorrectionKindDTO, st
   RECEIVE: "penerimaan",
   COUNT: "hitung",
   DECISION: "keputusan",
+};
+
+export const QC_ISSUE_CORRECTION_KIND: Record<QCIssueCorrectionKindDTO, string> = {
+  ISSUE: "pengeluaran",
+  RETURN: "pengembalian",
+  SETTLEMENT: "penyelesaian",
 };
 
 export const QC_INCOMING_DOCUMENT_TYPE_OPTIONS: ReadonlyArray<{ value: QCAttachmentDocumentTypeDTO; label: string }> =

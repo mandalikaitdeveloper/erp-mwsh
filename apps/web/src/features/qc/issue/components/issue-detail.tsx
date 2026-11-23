@@ -13,7 +13,7 @@ import { QueryQCIssueSchema, type ResponseQCIssueDTO } from "@erp/shared/qc/issu
 import { useIssueDetail, useIssueReverse, useIssueReverseReturn, useIssueReverseSettlement } from "../use.issue";
 import { loanOverdue } from "../issue-forms";
 import { AttachmentList, AttachmentUploadDialog } from "../../attachment/components";
-import { ISSUE_PURPOSE, ISSUE_STATUS, ISSUE_TYPE } from "../../components/qc-labels";
+import { ISSUE_PURPOSE, ISSUE_STATUS, ISSUE_TYPE, QC_ISSUE_CORRECTION_KIND } from "../../components/qc-labels";
 import { QCReasonDialog } from "../../components/qc-reason-dialog";
 import { QCError, QCField, QCLoading, QCStat, QCStatusBadge, QCTimeline, formatAuditTime, formatBusinessDate, qty } from "../../components/qc-ui";
 import { todayInJakarta } from "../../qc-form";
@@ -169,7 +169,7 @@ function IssueDetailView({ issue }: { issue: ResponseQCIssueDTO }) {
           ))}
           {(issue.corrections ?? []).map((correction) => (
             <p key={correction.slug} className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-1.5 text-xs text-destructive">
-              Koreksi {correction.kind} {formatBusinessDate(correction.occurred_on)}: {correction.reason} · {correction.created_by}
+              Koreksi {QC_ISSUE_CORRECTION_KIND[correction.kind]} {formatBusinessDate(correction.occurred_on)}: {correction.reason} · {correction.created_by}
             </p>
           ))}
         </CardContent>
