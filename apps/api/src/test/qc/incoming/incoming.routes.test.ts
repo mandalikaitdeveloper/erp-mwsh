@@ -177,6 +177,29 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
         expect(await prisma.loggingActivity.count({ where: { description: { contains: "Corrected QC Incoming" } } })).toBe(1);
     });
 
+    test("AB1: a second count on a counted lot with fresh versions is 409 QC_LOT_ALREADY_COUNTED and changes nothing", async () => {
+        const { data } = await receiveOne();
+        const lot = data.items[0]!.lots[0]!;
+        const countPath = `${BASE}/${data.slug}/counts`;
+        const first = await send(tokens.local, "POST", countPath, {
+            expected_version: data.version, expected_po_version: data.po.version, idempotency_key: crypto.randomUUID(),
+            count_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: false, actual_qty: 98, reason: "Kurang 2" }],
+        });
+        expect(first.status).toBe(201);
+        const fresh = (await first.json()) as { data: { version: number; po: { version: number }; items: Array<{ lots: Array<{ version: number }> }> } };
+        const before = await prisma.qCLot.findUniqueOrThrow({ where: { slug: lot.slug }, select: { hold_qty: true, accepted_qty: true, version: true } });
+
+        const second = await send(tokens.local, "POST", countPath, {
+            expected_version: fresh.data.version, expected_po_version: fresh.data.po.version, idempotency_key: crypto.randomUUID(),
+            count_items: [{ lot_slug: lot.slug, expected_lot_version: fresh.data.items[0]!.lots[0]!.version, matches_sj: false, actual_qty: 97, reason: "Hitung ulang" }],
+        });
+
+        expect(second.status).toBe(409);
+        expect(((await second.json()) as { code: string }).code).toBe("QC_LOT_ALREADY_COUNTED");
+        expect(await prisma.qCLot.findUniqueOrThrow({ where: { slug: lot.slug }, select: { hold_qty: true, accepted_qty: true, version: true } })).toEqual(before);
+        expect(await prisma.qCCount.count({ where: { lot: { slug: lot.slug } } })).toBe(1);
+    });
+
     test("(Q12R CR-5) the list row of a counted Incoming parses and keeps the summary without the detail sections", async () => {
         const { data } = await receiveOne();
         const lot = data.items[0]!.lots[0]!;
