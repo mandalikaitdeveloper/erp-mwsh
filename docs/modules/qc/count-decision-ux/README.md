@@ -1,6 +1,6 @@
 # QC Incoming — count and decision entry, attachment preview
 
-Status: designed (branch `feature/qc-count-decision-ux`; UI: [ui.md](ui.md), API: [api.md](api.md))
+Status: planned ([plan](../../../plans/2026-11-23-qc-count-decision-ux.md); branch `feature/qc-count-decision-ux`; UI: [ui.md](ui.md), API: [api.md](api.md))
 Owner modules: backend `apps/api/src/modules/application/qc/` (`incoming/`, `attachment/`); contract `packages/shared/src/qc/` (`incoming/`, `attachment/`); frontend `apps/web/src/features/qc/` (`incoming/`, `attachment/`)
 Base path: `/api/app/qc`
 Plans: [2026-11-23-qc-count-decision-ux](../../../plans/2026-11-23-qc-count-decision-ux.md)

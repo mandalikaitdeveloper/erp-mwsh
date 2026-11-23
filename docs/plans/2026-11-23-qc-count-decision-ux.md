@@ -105,12 +105,12 @@ Notes (only decisions a skill template cannot show):
 
 ## Execution Context
 
-- Execution mode: `PENDING`
-- Transport: `PENDING` (`cli` | `orca`)
+- Execution mode: `1` (Full execution; user 2026-11-23, start bundle)
+- Transport: `orca` (user 2026-11-23)
 - Orchestrator: Claude Code, Claude Opus 5.5 (this session)
 - Doc author: Claude Code, Claude Opus 5.5 (this session)
 - Doc reviewer: AGY 1.5.14, `gemini-4-neon-high`, effort `high` (reviewer probe pass 2026-11-23, ledger)
-- Main executor (contract; solo: also `be`): Claude, Sonnet (user answer 2026-11-23); budget cap `PENDING` (L038)
+- Main executor (contract; solo: also `be`): Claude, Sonnet (user answer 2026-11-23); budget cap `--max-budget-usd 10` per launch (user 2026-11-23, L038)
 - Parallel executors: `be = Claude, Sonnet (Main executor); fe = Codex 0.169.0, gpt-6-luna, effort high` (user answers 2026-11-23)
 - Code reviewer: AGY 1.5.14, `gemini-4-neon-high`, effort `high` (different family from Claude and GPT builders)
 - Review cap: 5 (Full)
@@ -135,3 +135,4 @@ Notes (only decisions a skill template cannot show):
 | self-review ARC | – | claude:opus-5.5 | 3eea5984 | `feature-plan` checklist | 0 | every task has Owner, REQUIRED SKILL, Rules, Verification; groups end with self-review and hand-off; AC1–AC23 and BR1–BR11 map to T7, T8, T12–T15 Verifications; no path in two tracks (`bun.lock` and `apps/web/package.json` only in fe); §6.3: `bun.lock` owner fe; QA report path set; executors and mode PENDING for the start bundle |
 | PLAN r1 | – | agy-1.5.14:gemini-4-neon-high | b4b893ed → 5aa41579 | `agy --mode plan --sandbox … --effort high` | 0 | REVISE 4 medium, 3 low; all accepted ([r1](../reviews/2026-11-23-qc-count-decision-ux-plan-r1.md)) |
 | PLAN r2 | – | agy-1.5.14:gemini-4-neon-high | 5aa41579 | same, delta only | 0 | APPROVED, no findings ([r2](../reviews/2026-11-23-qc-count-decision-ux-plan-r2.md)) |
+| start bundle | – | user | cc0046588 | AskUserQuestion | 0 | docs + plan approved; mode 1; transport orca; Sonnet cap $10 per launch |
