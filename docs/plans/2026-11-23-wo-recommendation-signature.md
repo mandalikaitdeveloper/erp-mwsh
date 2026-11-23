@@ -163,3 +163,5 @@ No new permission key, so `permission-scopes.ts` is not touched. No new route fi
 | review-DESIGN | r3 | codex:gpt-6-luna (high) | `d616f1e01` | `codex exec -s read-only` (delta) | APPROVED, 0 | `docs/reviews/2026-11-23-wo-recommendation-signature-design-r3.md` |
 | review-PLAN | r1 | codex:gpt-6-luna (high) | `fecee200e` | `codex exec -s read-only` | REVISE, 6 medium (5 accepted, 1 rejected) | `docs/reviews/2026-11-23-wo-recommendation-signature-plan-r1.md` |
 | review-PLAN | r2 | codex:gpt-6-luna (high) | `9e6209834` | `codex exec -s read-only` (delta) | REVISE, 1 medium | `docs/reviews/2026-11-23-wo-recommendation-signature-plan-r2.md` |
+| review-PLAN | r3 | codex:gpt-6-luna (high) | `6c189cf4f` | `codex exec -s read-only` (delta) | APPROVED, 0 | `docs/reviews/2026-11-23-wo-recommendation-signature-plan-r3.md` |
+| self-review ARC | – | claude:claude-opus-5-5 | `6c189cf4f` | feature-plan checklist | pass | Owner, REQUIRED SKILL, Rules, Verification on every task; groups in hand-off order with self-review and hand-off rows; no path in two tracks; every endpoint of api.md has a consumer in ui.md; AC → task map N7; Execution mode PENDING |
