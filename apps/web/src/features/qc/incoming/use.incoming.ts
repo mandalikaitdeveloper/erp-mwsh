@@ -94,19 +94,11 @@ export function useIncomingDecide(slug: string, sessionId: string) {
   });
 }
 
-export function useIncomingCorrect(slug: string) {
+// A count correction passes a dialog-open sessionId; reason-dialog corrections pass none.
+export function useIncomingCorrect(slug: string, sessionId?: string) {
   return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.correct>[1]>>({
     mutationFn: (body, idempotency_key) => incomingService.correct(slug, { ...body, idempotency_key }),
-    invalidates: () => [...own(slug), ...PURCHASE_KEYS],
-    alsoInvalidate: invalidateAllRMStockCaches,
-    reloads: () => own(slug),
-  });
-}
-
-export function useIncomingCorrectCount(slug: string, sessionId: string) {
-  return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.correct>[1]>>({
-    mutationFn: (body, idempotency_key) => incomingService.correct(slug, { ...body, idempotency_key }),
-    fingerprint: (body) => ({ sessionId, body }),
+    fingerprint: sessionId === undefined ? undefined : (body) => ({ sessionId, body }),
     invalidates: () => [...own(slug), ...PURCHASE_KEYS],
     alsoInvalidate: invalidateAllRMStockCaches,
     reloads: () => own(slug),
