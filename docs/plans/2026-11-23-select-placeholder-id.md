@@ -23,6 +23,7 @@ Modules: -
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
+| task | T1 | claude:sonnet-5.5 | `1c3e7d950` → `121cd537a` | RED: `test:ui -- select-placeholder` "2 failed | 1 passed" (`expected 'Select an option' to contain 'Pilih opsi'`, SelectForm and SelectFilter). GREEN: `test:ui -- select` "Tests 6 passed (6)". The test file is `src/test/components/form/select-placeholder.test.tsx`. No existing test asserted "Select an option" | 0 | `frontend-ui`; no lesson |
 | T1 | fe | FE | component | `apps/web/src/components/ui/form/select.tsx`, a UI test under `apps/web/src/test/components/` | `frontend-ui` | `bun run --cwd apps/web test:ui -- select` fails first (default placeholder is "Select an option"); then the `apps/web` gate and `test:ui`. Hand-off: code review | – |
 
 ## Execution Context
@@ -45,7 +46,11 @@ Modules: -
 
 ## Record
 
-Fast: the verify output goes here.
+Fast verify (2026-11-23, HEAD `121cd537a`):
+
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`: `check:conventions` "0 error, 2 warn"; `check:arch` "Tests 10 passed (10)"; `tsc` no error; `test:logic` "Test Files 415 passed (415)", "Tests 3642 passed (3642)".
+- `bun run --cwd apps/web test:ui`: "Test Files 274 passed (274)", "Tests 2612 passed (2612)".
+- `bun run check:security`: see `docs/reviews/2026-11-23-po-list-infinite-autoload-fe-security.md` (`Re-review:`).
 
 QA report: n/a — Fast wording change
 
