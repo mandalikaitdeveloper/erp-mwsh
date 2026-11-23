@@ -20,6 +20,11 @@ export async function cleanupSignOff(): Promise<void> {
   await prisma.supplierMaterial.deleteMany({ where: { raw_material: { barcode: { startsWith: WOSG } } } });
   await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: WOSG } } });
   await prisma.supplier.deleteMany({ where: { code: { startsWith: WOSG } } });
+  // Work Orders of other fixtures (Prodev) can still point at these signatures: release them first.
+  await prisma.rMWorkOrder.updateMany({
+    where: { approved_signature: { user: { account: { email: { endsWith: EMAIL_SUFFIX } } } } },
+    data: { approved_signature_id: null },
+  });
   await prisma.userSignature.deleteMany({ where: { user: { account: { email: { endsWith: EMAIL_SUFFIX } } } } });
   await prisma.account.deleteMany({ where: { email: { endsWith: EMAIL_SUFFIX } } });
 }
