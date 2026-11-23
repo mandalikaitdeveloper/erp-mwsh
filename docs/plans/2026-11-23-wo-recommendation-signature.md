@@ -145,8 +145,8 @@ No new permission key, so `permission-scopes.ts` is not touched. No new route fi
 - QA report: `docs/qa/2026-11-23-wo-recommendation-signature.md` (black box AC1–AC35, white box BR1–BR19)
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+- Base commit: `ffe7a549b`
+- Environment per track: contract (this worktree) dev `flamboyan_wosig_contract` / test `flamboyan_wosig_contract_test`, REDIS_DB 14 / 10; be dev `flamboyan_wosig_be` / test `flamboyan_wosig_be_test`, REDIS_DB 14 / 12; fe no database. Live QA: API 3000, Vite 3001 in this worktree
 
 ## GitHub
 
@@ -166,3 +166,5 @@ No new permission key, so `permission-scopes.ts` is not touched. No new route fi
 | review-PLAN | r2 | codex:gpt-6-luna (high) | `9e6209834` | `codex exec -s read-only` (delta) | REVISE, 1 medium | `docs/reviews/2026-11-23-wo-recommendation-signature-plan-r2.md` |
 | review-PLAN | r3 | codex:gpt-6-luna (high) | `6c189cf4f` | `codex exec -s read-only` (delta) | APPROVED, 0 | `docs/reviews/2026-11-23-wo-recommendation-signature-plan-r3.md` |
 | self-review ARC | – | claude:claude-opus-5-5 | `6c189cf4f` | feature-plan checklist | pass | Owner, REQUIRED SKILL, Rules, Verification on every task; groups in hand-off order with self-review and hand-off rows; no path in two tracks; every endpoint of api.md has a consumer in ui.md; AC → task map N7; Execution mode PENDING |
+| smoke | O3 | claude:sonnet (Claude 2.1.323, Orca 1.4.271) | `ffe7a549b` (throwaway `probe/wosig-sonnet` in child worktree `wosig-probe`) | `orca orchestration worker-start --environment local --spec-file probe.spec --worktree new-child --agent claude --model sonnet` | pass | commits `9d25c6df0`, `f167d1227`; bun 1.3.14, pg_isready, redis-cli PONG; no file left; `worker_done` outcome succeeded |
+| readiness | O3 | orchestrator | `ffe7a549b` | createdb ×4; env files; migrate deploy ×2; prisma generate; api build | pass | Slots: contract dev `flamboyan_wosig_contract` REDIS_DB 14, contract test `flamboyan_wosig_contract_test` REDIS_DB 10; be dev `flamboyan_wosig_be` REDIS_DB 14, be test `flamboyan_wosig_be_test` REDIS_DB 12; fe: Vitest only, no slot. Indexes 10, 12, 14 had dbsize 0 and no `.env` use (L105) |
