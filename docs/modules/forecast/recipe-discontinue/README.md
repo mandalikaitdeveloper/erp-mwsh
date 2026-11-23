@@ -4,7 +4,7 @@ Status: planned (plan follows in `docs/plans/2026-11-23-recipe-discontinue.md`)
 Owner modules: backend `apps/api/src/modules/application/forecast/recipe/`, contract `packages/shared/src/forecast/recipe/`, frontend `apps/web/src/features/forecast/recipe/`
 Base path: `/api/app/forecast/recipe`
 Files: [ui](ui.md) · [api](api.md)
-Branch: `bugfix/recipe-show-discontinue` (Bug job escalated to Standard: business rule change and an `@erp/shared` contract change)
+Branch: `bugfix/recipe-show-discontinue` (Bug job escalated to Full: business rule change, `@erp/shared` contract change, `apps/api` and `apps/web`, L143)
 
 ## Purpose
 
@@ -33,6 +33,8 @@ cannot give it a recipe. This change shows `DISCONTINUE` FG on the Recipes scree
 - Exists: the BOM projection reads only `BOM_ELIGIBLE_FG_STATUSES` = `ACTIVE`, `FAVOURITE` (`recipe-bom.shared.ts:58,85`; `forecast/internal/forecast.types.shared.ts:3`). A row without a projection shows "not available" (`recipe.service.ts:17,34-42`). RM planning and Materials use the same constant (`rm-planning.scope.shared.ts:150,267`, `rm-planning.source.shared.ts:98`, `materials/materials.service.ts:54`).
 - Exists: Forecast Discontinue BR1 needs one counted recipe line (`forecast/discontinue/discontinue.read.shared.ts:29`; [plan BR1](../../../plans/2026-11-11-forecast-discontinue.md)). Its plan assumed that recipes of `DISCONTINUE` FG exist (plan line 62).
 - History: commit `c2f50e0c3` (2026-10-07, "hide discontinued FG from recipes") added the filter and its tests in `apps/api/src/test/forecast/recipe/` (`recipe.service.test.ts`, `recipe.routes.test.ts`, `recipe.export.test.ts`). Commit `d76e8b4d9` added `NEW_LAUNCHING`. Legacy docs repeat the rule (`apps/api/docs/application/forecast/recipe/README.md:10`, `frontend-integration.md:22`).
+- Exists: the screen exports through the table report: `POST /report/csv` and `/report/print` (`use.recipe-report.ts:8-23`, `GenericReportActions` in `recipe-table.tsx:65`). `GET /export/csv` and `/export/print` have web callers only in `useActionRecipeExport` (`use.recipe.ts:174-183`), and no screen renders it or `RecipeExportActions` (dead code, reported). The report body uses its own strict query object without `fg_status` (`packages/shared/src/forecast/recipe/recipe.schema.ts:160-170`).
+- Affected tests: the `c2f50e0c3` cases assert the hiding (`apps/api/src/test/forecast/recipe/recipe.service.test.ts:67-96,206-211`, `recipe.export.test.ts:54-75`, `recipe.routes.test.ts:123-135`). The change inverts them for `DISCONTINUE` and keeps the `NEW_LAUNCHING` exclusion.
 - Exists: `ResponseFGRecipeDTO` has no FG status (`recipe-read.shared.ts:15-31`). `QueryFGRecipeSchema` has no status filter (`packages/shared/src/forecast/recipe/recipe.schema.ts:107`).
 - Reuse: the Inventory FG list filters one `status` with `FG_STATUS` options (`apps/web/src/features/inventory/fg/components/fg-filters.tsx:23`). `FG_STATUS_LABEL` has the label "Discontinue" (`apps/web/src/features/inventory/fg/fg.labels.ts:3`). `StatusPill` exists in `apps/web/src/components/ui/status-pill`.
 - Data (development database `flamboyan`, read-only queries, 2026-11-23): live FG by status and recipe: `ACTIVE` 183 with, 17 without; `DISCONTINUE` 63 with, 102 without; `NEW_LAUNCHING` 9 with. Tab "missing" grows from 17 to 119 rows. Production is not checked.
@@ -81,15 +83,15 @@ Out of scope:
 | AC2 | BR1 | Given a `DISCONTINUE` FG with a recipe, when PPIC opens tab "recipes", then its row shows with its recipe items | `/forecast/recipe` | service test |
 | AC3 | BR1 | Given a `NEW_LAUNCHING` FG without recipe, when PPIC opens tab "missing", then the FG does not show | `/forecast/recipe?tab=missing` | service test |
 | AC4 | BR1 | Given a deleted `DISCONTINUE` FG, when PPIC opens either tab, then the FG does not show | `/forecast/recipe` | service test |
-| AC5 | BR1 | Given a `DISCONTINUE` FG without recipe, when PPIC exports the "missing" CSV, then the CSV has its code | `/forecast/recipe?tab=missing` | export test |
-| AC6 | BR2 | Given a `DISCONTINUE` FG, when `GET /api/app/forecast/recipe/:fg_slug`, then 200 with its recipe | - | route test |
-| AC7 | BR2 | Given a `NEW_LAUNCHING` FG, when `GET /api/app/forecast/recipe/:fg_slug`, then 404 "FG tidak ditemukan" | - | route test |
+| AC5 | BR1 | Given a `DISCONTINUE` FG without recipe, when PPIC exports the "missing" CSV, then the CSV has its code | `/forecast/recipe?tab=missing` | report test (`POST /report/csv`) + export test (`GET /export/csv`) |
+| AC6 | BR2 | Given a `DISCONTINUE` FG, when `GET /api/app/forecast/recipe/:fg_slug`, then 200 with its recipe | API only | route test |
+| AC7 | BR2 | Given a `NEW_LAUNCHING` FG, when `GET /api/app/forecast/recipe/:fg_slug`, then 404 "FG tidak ditemukan" | API only | route test |
 | AC8 | BR3, BR7 | Given `V2P-PRI` is `DISCONTINUE` without recipe, when PPIC saves a recipe with one counted RM, then 200, and `GET /api/app/forecast/discontinue/fg` lists `V2P-PRI` | `/forecast/recipe`, `/forecast/discontinue` | route test + QA black box |
 | AC9 | BR4 | Given a `DISCONTINUE` FG with a recipe, when PPIC opens tab "recipes", then its BOM history, forecast, and safety stock show "—" | `/forecast/recipe` | service test (`available: false`) |
-| AC10 | BR4 | Given RM X is only in the recipe of a `DISCONTINUE` FG, when RM planning runs, then RM X gets no BOM need from that FG | - | existing RM planning tests (unchanged) |
+| AC10 | BR4 | Given RM X is only in the recipe of a `DISCONTINUE` FG, when RM planning runs, then RM X gets no BOM need from that FG | API only | existing RM planning tests (unchanged) |
 | AC11 | BR5 | Given rows of status `ACTIVE` and `DISCONTINUE`, when the list loads, then each row has its `fg_status`, and only the `DISCONTINUE` row shows the badge "Discontinue" | `/forecast/recipe` | service test + UI test |
-| AC12 | BR6 | Given FG of status `ACTIVE` and `DISCONTINUE` without recipe, when PPIC filters status "Discontinue" on tab "missing", then only the `DISCONTINUE` FG show; export and report give the same rows | `/forecast/recipe?tab=missing` | service test + export test |
-| AC13 | BR6 | Given the query `fg_status=NEW_LAUNCHING`, when the list is called, then 400 `VALIDATION_ERROR` | - | route test + shared schema test |
+| AC12 | BR6 | Given FG of status `ACTIVE` and `DISCONTINUE` without recipe, when PPIC filters status "Discontinue" on tab "missing", then only the `DISCONTINUE` FG show; export and report give the same rows | `/forecast/recipe?tab=missing` | service test + export test + report test (`POST /report/csv` with `query.fg_status`) |
+| AC13 | BR6 | Given the query `fg_status=NEW_LAUNCHING`, when the list is called, then 400 `VALIDATION_ERROR` | API only | route test + shared schema test |
 
 QA scope: report needed: black box AC1–AC13, white box BR1–BR7.
 
@@ -99,7 +101,7 @@ The change touches a scoped read and an export.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Hidden status through the filter | A client sends `fg_status=NEW_LAUNCHING` to list or export Prodev FG | 400 `VALIDATION_ERROR`; no `NEW_LAUNCHING` row | BR6, S09 | route test | planned |
+| AB1 | Hidden status through the filter | A client sends `fg_status=NEW_LAUNCHING` to list or export Prodev FG | 400 `VALIDATION_ERROR`; no `NEW_LAUNCHING` row | BR6, H02, H03 | route test | planned |
 | AB2 | Read without permission | A token without `forecast:recipe:read` requests the list or a `DISCONTINUE` detail | 403 (unchanged guard) | S01 | existing route tests | planned |
 | AB3 | Export size | An export of every status grows the CSV | the existing 50,000-row cap applies (`recipe.service.ts:273`) | S18 | existing export test | planned |
 
@@ -109,7 +111,7 @@ The change touches a scoped read and an export.
 |---|---|---|
 | H06 | Additive contract: `fg_status` joins the response and the query; no field is removed or renamed | Existing clients keep working; the contract lock stays additive (L212) |
 | S01 | No new permission key; the existing `forecast:recipe:read` and `forecast:recipe:write` guards apply | The change widens rows of an existing screen, not an action |
-| S09 | The `fg_status` enum excludes `NEW_LAUNCHING`; the server filter keeps excluding it | A filter value must not reopen rows that Prodev owns (AB1) |
+| H03 | The `fg_status` query value goes through `validate("query", ...)` with the shared enum that excludes `NEW_LAUNCHING`; the report body goes through `validate("json", ...)` with the same enum (H02) | A filter value must not reopen rows that Prodev owns (BR6, AB1) |
 | FA03 | The web reuses `FG_STATUS_LABEL` from the Inventory FG feature (labels import allowed) | One label per status in the web app |
 
 ## Coverage
