@@ -281,3 +281,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L251 | 2026-11-22 | security | Escape formula text in the shared Sheets client, and guard every input path of an exported text column. | formula, csv, injection, sheet, USER_ENTERED, barcode, S18, export | active |
 | L252 | 2026-11-23 | tooling | Before a browser check, read the cwd of the dev port process. Use this worktree's own port when it differs. | browser, visual, dev, port, worktree, lsof, orca | active |
 | L253 | 2026-11-23 | frontend | Keep the `dark` custom variant on the `.dark` class in `styles.css`, so OS dark mode never styles a light UI. | dark, tailwind, custom-variant, prefers-color-scheme, textarea, grey, styles.css | active |
+| L254 | 2026-11-23 | process | Before a feature reads rows another screen hides or locks, check that users can still create those rows. | hidden, status, filter, precondition, recipe, discontinue, blind-spot, cross-module | active |
