@@ -120,8 +120,9 @@ Batal | Simpan Keputusan @success
 | Alasan reject | shown when REJECT > 0 (existing) | – | – | – |
 | Catatan (opsional) | existing | – | – | – |
 | Sisa HOLD sesudah keputusan | HOLD − GOOD − REJECT; `text-destructive` below 0 (existing helper `holdAfterDecision`) | – | – | AC17–AC19 |
-| Simpan Keputusan (`Button variant="success"`) | – | `POST /api/app/qc/incoming/:slug/decisions` (existing) | `qc:incoming:decide` | AC16–AC19 |
+| Simpan Keputusan (`Button variant="success"`) | – | `POST /api/app/qc/incoming/:slug/decisions` (existing) | `qc:incoming:decide` + PO category read | AC16–AC19 |
 
+Number pairs (Kurang and Lebih, GOOD and REJECT) stack in one column in both dialogs (DS-O01).
 Inputs of a lot that is off are hidden. A lot that is off is never sent, even with old values.
 
 ### Lampiran table (Incoming, Issue, Handover detail)
@@ -135,7 +136,7 @@ Floorplan: table section of the object page (existing `AttachmentList`).
 | Aksi lainnya (`DropdownMenu`, icon `MoreHorizontal`, `aria-label="Aksi lainnya <title>"`) | holds "Unduh", a separator, and "Hapus" (destructive, last) | Hapus → existing delete dialog | existing delete keys | – |
 
 Row actions follow DS-G04 (at most two buttons per row). When the table can delete
-(`canDelete` and the delete keys), each row shows **Lihat** and **Aksi lainnya** (Unduh, separator,
+(`deletable`: `canDelete`, `incomingStatus === "AWAITING_RECEIPT"` for owner INCOMING, and the delete keys), each row shows **Lihat** and **Aksi lainnya** (Unduh, separator,
 Hapus). Otherwise each row shows **Lihat** and **Unduh**. The last active Surat Jalan row keeps
 Hapus as a disabled menu item with the text "Minimal satu file Surat Jalan harus ada".
 
@@ -196,8 +197,6 @@ N/A: this change adds no list screen.
   images cannot exist (upload rule), so there is no unsupported state.
 
 ## Known deviations kept
-
-Number pairs in the dialogs (Kurang and Lebih, GOOD and REJECT) stack in one column (DS-O01).
 
 - DS-F04: the count and decision forms hold several lot rows and stay dialogs on the object
   page. Moving them to their own pages is outside this change (README → Scope).
