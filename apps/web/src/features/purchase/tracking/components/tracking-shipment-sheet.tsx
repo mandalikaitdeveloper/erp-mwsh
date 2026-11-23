@@ -47,7 +47,7 @@ type Loaded = { detail: ResponsePurchaseTrackingDetailDTO; shipment: ResponsePur
 
 type BodyProps = {
     poSlug: string;
-    /** Live records. Capabilities and "Sisa Kirim" follow them; the form base does not. */
+    /** Live records. Capabilities and "Sisa dapat dikirim" follow them; the form base does not. */
     detail: ResponsePurchaseTrackingDetailDTO;
     shipment: ResponsePurchaseTrackingShipmentDTO | null;
     /** Refetches the detail and the shipment and returns the fresh records. Rejects when a refetch fails. */

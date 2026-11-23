@@ -372,6 +372,31 @@ describe("server shipment quantity validation (AC48)", () => {
         expect(input("Kuantitas Bahan A").getAttribute("aria-invalid")).toBe("true");
         expect(createMutate).toHaveBeenCalledTimes(1);
     });
+
+    // Q7: table cells are nowrap by default; a long RM name or message widened the table past the 672 px sheet.
+    test("lets a long item name and the quantity message wrap inside the sheet", async () => {
+        const longName = "Bahan Baku Dengan Nama Yang Sangat Panjang Sekali Untuk Menguji Lebar Tabel Item Pengiriman";
+        const message = "Kuantitas melebihi sisa yang dapat dikirim (0)";
+        setDetail({ items: [trackingItem({ rm: { slug: "rm-a", code: "RM-A", name: longName, uom: "KG" } })] });
+        createMutate.mockImplementationOnce((_variables, options) => {
+            options.onError?.(new ApiClientError(422, "Data tidak valid", { code: "VALIDATION_ERROR", details: [{ path: ["items", 0, "quantity"], message }] }));
+        });
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        fill(/Metode/, "SEA");
+        fill(`Kuantitas ${longName}`, "75");
+        save();
+
+        const nameCell = screen.getByText(longName).closest("td");
+        const messageCell = (await screen.findByText(message)).closest("td");
+        const wraps = (cell: Element | null) => {
+            const classes = cell?.className.split(/\s+/) ?? [];
+            return classes.includes("whitespace-normal") && !classes.includes("whitespace-nowrap");
+        };
+        expect(wraps(nameCell)).toBe(true);
+        expect(wraps(messageCell)).toBe(true);
+        expect(screen.getByText(longName).className).toContain("break-words");
+        expect(screen.getByText(message).className).toContain("break-words");
+    });
 });
 
 describe("existing shipment", () => {

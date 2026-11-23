@@ -42,13 +42,14 @@ export function TrackingShipmentItems({ control, items, liveItems, savedShipment
                     const live = liveItems.find((candidate) => candidate.slug === item.slug) ?? item;
                     return (
                         <TableRow key={item.slug}>
-                            <TableCell>
+                            {/* Cells are nowrap by default; the name and the field message wrap so the table fits the sheet. */}
+                            <TableCell className="whitespace-normal">
                                 <div className="flex flex-col">
-                                    <span className="text-sm font-bold">{item.rm.name}</span>
-                                    {item.rm.code && <span className="font-mono text-[11px] text-muted-foreground">{item.rm.code}</span>}
+                                    <span className="text-sm font-bold break-words">{item.rm.name}</span>
+                                    {item.rm.code && <span className="font-mono text-[11px] text-muted-foreground break-words">{item.rm.code}</span>}
                                 </div>
                             </TableCell>
-                            <TableCell className="text-right">
+                            <TableCell className="whitespace-normal text-right">
                                 <FormField
                                     control={control}
                                     name={`items.${index}.quantity`}
@@ -57,7 +58,7 @@ export function TrackingShipmentItems({ control, items, liveItems, savedShipment
                                             <FormControl>
                                                 <Input {...field} inputMode="decimal" disabled={disabled} aria-label={`Kuantitas ${item.rm.name}`} className="ml-auto w-32 text-right tabular-nums" />
                                             </FormControl>
-                                            <FormMessage />
+                                            <FormMessage className="break-words" />
                                         </FormItem>
                                     )}
                                 />

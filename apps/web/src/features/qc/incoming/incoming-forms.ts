@@ -208,6 +208,8 @@ export function countPathMapper<TRow extends CountRow & { correction_reason?: st
 ): (path: string | readonly (string | number)[]) => FieldPath<{ rows: TRow[] }> | null {
   return (input) => {
     const path = typeof input === "string" ? input : input.map(String).join(".");
+    // A correction carries one top-level reason; its dialog has one row, which shows it as the correction reason.
+    if (correction && path === "reason") return `rows.${wireRows[0] ?? 0}.correction_reason` as FieldPath<{ rows: TRow[] }>;
     const match = /^count_items\.(\d+)\.(\w+)$/.exec(path);
     const row = match ? wireRows[Number(match[1])] : undefined;
     if (!match || row === undefined) return null;

@@ -324,6 +324,11 @@ describe("count correction form mapping", () => {
       expect(correctionMapper(path as string)).toBe("rows.0.over_receipt_reason");
     },
   );
+
+  test.each(["reason", ["reason"]])("maps the top-level correction reason 422 path to the correction reason field only when correcting", (path) => {
+    expect(countPathMapper([0], [row], true)(path as string)).toBe("rows.0.correction_reason");
+    expect(countPathMapper([0], [row])(path as string)).toBeNull();
+  });
 });
 
 describe("buildDecisionItems", () => {

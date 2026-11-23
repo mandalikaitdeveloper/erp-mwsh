@@ -222,27 +222,26 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
         destructive
         onSubmit={(reason) => cancel.mutateAsync({ expected_version: incoming.version, reason })}
       />
-      <QCReasonDialog
-        open={correction !== null && correction.kind !== "COUNT"}
-        onOpenChange={(open) => {
-          if (!open) setCorrection(null);
-        }}
-        icon={Undo2}
-        title="Koreksi Transaksi Lot"
-        description={correction && correction.kind !== "COUNT" ? `Membalik ${correction.label}. Transaksi turunan aktif harus diselesaikan dahulu.` : ""}
-        confirmLabel="Simpan Koreksi"
-        destructive
-        onSubmit={(reason) => {
-          if (!correction || correction.kind === "COUNT") return Promise.resolve();
-          return correct.mutateAsync({
+      {correction !== null && correction.kind !== "COUNT" && (
+        <QCReasonDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setCorrection(null);
+          }}
+          icon={Undo2}
+          title="Koreksi Transaksi Lot"
+          description={`Membalik ${correction.label}. Transaksi turunan aktif harus diselesaikan dahulu.`}
+          confirmLabel="Simpan Koreksi"
+          destructive
+          onSubmit={(reason) => correct.mutateAsync({
             expected_version: incoming.version,
             expected_po_version: correction.kind === "DECISION" ? undefined : incoming.po.version,
             correction_kind: correction.kind,
             source_event_slug: correction.sourceSlug,
             reason,
-          });
-        }}
-      />
+          })}
+        />
+      )}
     </div>
   );
 }
