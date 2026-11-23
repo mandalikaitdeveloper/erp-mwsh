@@ -5,6 +5,7 @@ import {
   buildDecisionItems,
   buildReceiveItems,
   canMatchSJ,
+  countResultLabel,
   isCountableLot,
   decisionGoodAfterReject,
   holdAfterDecision,
@@ -21,6 +22,20 @@ const fileOf = (name: string, size: number, type: string): File => {
 };
 const MB = 1024 * 1024;
 const pdf = (name: string, size = 10) => fileOf(name, size, "application/pdf");
+
+describe("countResultLabel", () => {
+  test("labels matches_sj counts as sesuai SJ", () => {
+    expect(countResultLabel({ matches_sj: true, actual_qty: 98, expected_qty: 100 })).toBe("sesuai SJ");
+  });
+
+  test("labels no-difference received counts as sesuai diterima", () => {
+    expect(countResultLabel({ matches_sj: false, actual_qty: 30, expected_qty: 30 })).toBe("sesuai diterima");
+  });
+
+  test("labels other non-matches as selisih", () => {
+    expect(countResultLabel({ matches_sj: false, actual_qty: 29, expected_qty: 30 })).toBe("selisih");
+  });
+});
 
 describe("isCountableLot", () => {
   const lot = {

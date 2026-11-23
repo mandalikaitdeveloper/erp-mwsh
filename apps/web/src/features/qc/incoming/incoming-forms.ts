@@ -87,6 +87,15 @@ export const buildReceiveItems = (rows: readonly ReceiveRow[], allocated: Readon
 // accepts matches_sj only for an item with one lot; several lots need an actual quantity per lot.
 export const canMatchSJ = (item: { lots: readonly unknown[] }): boolean => item.lots.length === 1;
 
+export const countResultLabel = (count: {
+  matches_sj: boolean;
+  actual_qty: number;
+  expected_qty: number;
+}): "sesuai SJ" | "sesuai diterima" | "selisih" => {
+  if (count.matches_sj) return "sesuai SJ";
+  return count.actual_qty === count.expected_qty ? "sesuai diterima" : "selisih";
+};
+
 export type CountFormIssue = { row: number | null; field: "root" | "choice" | "short_qty" | "over_qty" | "reason"; message: string };
 
 export function validateCountRows(rows: readonly CountRow[], references: ReadonlyMap<string, number>): CountFormIssue[] {

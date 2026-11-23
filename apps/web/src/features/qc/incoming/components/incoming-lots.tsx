@@ -4,6 +4,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { QCIncomingCorrectionKindDTO } from "@erp/shared/enums";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { QCQty, formatAuditTime, formatBusinessDate, qty } from "../../components/qc-ui";
+import { countResultLabel } from "../incoming-forms";
 
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 type Lot = Item["lots"][number];
@@ -39,7 +40,7 @@ function LotEvents({ lot, uom, correctable, onCorrect }: {
       {lot.counts.map((count) => (
         <li key={count.slug} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-1.5 text-xs">
           <span>
-            Hitung {formatBusinessDate(count.occurred_on)}: {count.matches_sj ? "sesuai SJ" : "selisih"} · aktual {qty(count.actual_qty, uom)} · delta{" "}
+            Hitung {formatBusinessDate(count.occurred_on)}: {countResultLabel(count)} · aktual {qty(count.actual_qty, uom)} · delta{" "}
             <span className={count.delta_qty < 0 ? "font-semibold text-destructive" : "font-semibold"}>{qty(count.delta_qty, uom)}</span>
             {count.reason && <> · {count.reason}</>} · {count.created_by}
             {count.reversed && <span className="ml-2 font-semibold text-destructive">(dikoreksi)</span>}
