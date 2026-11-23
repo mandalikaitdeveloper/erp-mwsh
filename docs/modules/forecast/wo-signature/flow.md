@@ -32,7 +32,7 @@ WO id, so it does not match.
 The fingerprint is the SHA-256 hex of the canonical form of the unit content. One helper builds
 it for the sign and for every read, so the two can never use different rules.
 
-| Scope | Work Orders in the unit | Correction lines |
+| Scope | Work Orders in the unit | Correction tuples |
 |---|---|---|
 | `RM_GROUP` | `source = GENERAL`, the month and year, and the RM's planning group **now** = the unit group (the CASE filter of `forecast/rm/internal/rm-planning.scope.shared.ts:240`). Hidden RMs count. An RM with no group (two preferred suppliers) is in no unit | `rm_recommendation_corrections` of those RMs for the month and year |
 | `PRODEV` | `source = PRODEV`, the Projection, the month and year | `prodev_recommendation_corrections` of the Projection for the RMs of those WOs (no month column, `schema.prisma:1200-1217`) |
