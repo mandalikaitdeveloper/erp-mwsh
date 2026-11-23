@@ -261,7 +261,6 @@ export function PurchaseOrderEditor({
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                             <div>
                                 <EnhancedCreatableCombobox name="supplier_slug" label="Supplier" placeholder="Pilih supplier dari master data" options={supplierOptions} isLoading={suppliersLoading} isError={suppliersError} refetch={refetchSuppliers} onSearchChange={setSupplierSearch} allowCreate={false} disabled={Boolean(initial)} required />
-                                {form.formState.errors.supplier_slug && <p className="text-xs text-destructive">{form.formState.errors.supplier_slug.message}</p>}
                             </div>
                             <PoCurrencySelect control={form.control} supplierCurrency={supplierCurrency} currency={currency} onUserChange={clearRateForNewCurrency} />
                             <div><DatePickerForm name="po_date" control={form.control} label="Tanggal PO" error={form.formState.errors.po_date} required /></div>

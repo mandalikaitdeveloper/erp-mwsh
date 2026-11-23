@@ -257,9 +257,7 @@ export function PoLineEditor({
                         hideUnresolvedValue={Boolean(rm && !selectedRm)}
                         required
                     />
-                    {errors?.rm_slug && (
-                        <p className="text-xs text-destructive">{errors.rm_slug.message}</p>
-                    )}
+                    {/* The combobox renders the rm_slug error itself. */}
                 </div>
                 {/* One grid cell: the chip must sit under the Qty input, not take the next column. */}
                 <div className="flex flex-col gap-1.5">

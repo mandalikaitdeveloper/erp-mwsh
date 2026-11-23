@@ -196,6 +196,27 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
         expect(stepChange).not.toHaveBeenCalled();
     });
 
+    // The combobox renders its own field error, so the editor must not render the same error again.
+    const errorTexts = (container: HTMLElement) => [...container.querySelectorAll("p.text-destructive")].map((node) => node.textContent ?? "");
+
+    test("a failed Lanjut on the supplier step shows the supplier error once", async () => {
+        const { container } = render(<Harness start="supplier" />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /^supplier$/i }).getAttribute("aria-invalid")).toBe("true"));
+        const texts = errorTexts(container);
+        expect(texts.length).toBeGreaterThan(0);
+        expect(new Set(texts).size).toBe(texts.length);
+    });
+
+    test("a failed Lanjut on the material step shows the RM error once", async () => {
+        const { container } = render(<Harness start="material" />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).getAttribute("aria-invalid")).toBe("true"));
+        const texts = errorTexts(container);
+        expect(texts.length).toBeGreaterThan(0);
+        expect(new Set(texts).size).toBe(texts.length);
+    });
+
     test("Enter in a field never saves before the summary", async () => {
         const { container } = render(<Harness initial={draft()} start="material" />, { wrapper });
         fireEvent.submit(container.querySelector("form")!);
