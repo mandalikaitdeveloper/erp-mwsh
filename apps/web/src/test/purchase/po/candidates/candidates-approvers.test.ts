@@ -24,6 +24,7 @@ describe("candidates approvers service transport", () => {
 
         expect(apiFetchMock.mock.calls).toEqual([[path, { searchParams: { month: 11, year: 2026 } }]]);
         expect(result.approvers).toHaveLength(1);
+        expect(result.approvers[0]?.approved_at).toEqual(new Date("2026-11-22T03:00:00.000Z"));
     });
 });
 
