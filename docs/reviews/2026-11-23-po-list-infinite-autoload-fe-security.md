@@ -1,0 +1,46 @@
+# Frontend security evidence — po-list-infinite-autoload
+
+Skill: frontend-security-review
+Scope: apps/web/src/components/ui/table, apps/web/src/features/purchase/po, apps/web/src/app/(application)/purchase/po, apps/web/src/app/(application)/purchase/draft
+Findings: 1. [Low] apps/web/src/features/purchase/po/po.queries.ts (feed, linesFeed) (API4 resource consumption, FD04) — removing `maxPages` (user decision 2026-11-23) lets the browser hold every loaded page. The backend still caps `take` at the shared schema limit and the fetch runs one page per sentinel intersection, so a user cannot trigger more than one request per scroll step. No other finding: no auth, token, storage, env, HTML rendering, or redirect-target change (redirect `to` stays the fixed `/purchase/po`; the change only removes `page` and `take` from the search object); no request body or authority field changed; no personal data in URLs.
+Remediation: Finding 1 accepted as a known trade-off of the user decision, no code change. The sentinel loads one page at a time and only while `hasNextPage && !isFetchingNextPage`; the fallback button is disabled while a page loads.
+Re-review: Checked the branch diff `git diff origin/main...HEAD -- apps/web/src` (24 files) against the checklist: authorization (no new screen or write control; permission gating of the PO list unchanged), tokens (no Web Storage use added), transport (no new fetch; `fetchNextPage` is the existing query function), env (no VITE_ value), rendering (no dangerouslySetInnerHTML, no HTML builder), redirects (fixed target), errors (no new error output), client trust (no mutation added), uploads (none), dependencies (none added). Tests: `bun run --cwd apps/web test:logic` 413 files / 3635 tests pass; `bun run --cwd apps/web test:ui` 273 files / 2605 tests pass.
+Status: PASS
+
+## Frontend Security Review — PO list infinite auto-load
+
+Entry points reviewed: 3
+- `/purchase/po` (`PurchaseOrderListPage`) → `usePurchaseOrderInfinite` → `poService.list` → `GET /api/app/purchase/po` (`requirePerm` of the list, unchanged)
+- `/purchase/po` Per Item → `usePurchaseOrderLinesInfinite` → `poService.listLines` → lines route (unchanged)
+- old routes `/purchase/po/<category>`, `/purchase/draft[/<category>]` → redirect to `/purchase/po` (client redirect, fixed target)
+
+### 🔴 Must fix
+None.
+
+### 🟡 Should fix
+None. One Low note: see Finding 1 above.
+
+### Coverage (owasp.md)
+- Idempotency: n/a: read-only GET list, no mutation added
+- Race conditions: checked: the sentinel callback is guarded by `hasNextPage && !isFetchingNextPage`; the observer is rebuilt per loaded row count, so one intersection loads one page
+- N+1: not found: one request per page of 25; no call per row or in a loop (the existing Per Item prodev lookup stays one call per page)
+- A01 Access control / API1 / API5 / API7: n/a: no route, guard, or permission change; the backend `requirePerm` stays the authority
+- A02 Misconfiguration / API8: n/a: no env or header change
+- A03 Supply chain: n/a: no dependency change
+- A04 Cryptography: n/a
+- A05 Injection: not found: no HTML or URL built from user data
+- A06 Insecure design / API6: n/a
+- A07 Authentication / API2: n/a: no token or session change
+- A08 Data integrity: n/a: no write path
+- A09 Logging and alerting: n/a
+- A10 Exceptional conditions: checked: no IntersectionObserver (old browser, jsdom) leaves the fallback button as the only trigger
+- API3 Object properties: n/a
+- API4 Resource consumption: Low, Finding 1 (no `maxPages`; one page per step; backend `take` cap)
+- API9 Inventory: n/a
+- API10 Third-party APIs: n/a
+
+### ✅ Checked, no issue
+- Authorization: no new screen or write control
+- Tokens: no Web Storage, no server-side store writes
+- Integrity: no authority fields in requests; no personal data in URLs (`page` and `take` removed from them)
+- Rendering: no dangerouslySetInnerHTML; no print builder touched
