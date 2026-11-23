@@ -110,6 +110,22 @@ Format: `docs/ai-development-flow.md` §7.
 
 | task | T14 | claude:opus-5.5 | `5b33f4c73` → records commit | `rg -n -i "alasan" docs/modules/purchase --glob '!**/catatan-term/**'` | 1 (no match) | 9 quoted texts updated in `wo-single-approval/ui.md`, `wo-single-approval/README.md`, `flow-simplify/ui.md`, `tracking/ui.md`, `receipt-flow/ui.md`; the first glob `!catatan-term/**` did not exclude the folder and was corrected |
 | task | T15 | claude:opus-5.5 | same records commit | status edits | 0 | `catatan-term` README and ui.md `implemented`; PRD row "Catatan" term `qa`, `Next: QA`; no endpoint change, so no Postman change |
+| verify | all | claude:opus-5.5 | `2e7cf2e34` | `check:bun`; commit-msg; branch; `lessons check`; `apps/api gate`; `packages/shared gate`; `apps/web gate`; `test:ui`; web build; `check-parity --strict`; `check:security` | 0 | api gate 0 error 0 warn, arch 33, tsc clean; shared 1857 pass; web conventions 0 error 2 warn (not this branch), arch 10, tsc clean, test:logic 3643; test:ui 276 files / 2644; build done; parity 0/0; `security-quality: PASS (147 changed files, 2 security scope(s))`; lessons ok (62 active, fold due) |
+| verify | api | claude:opus-5.5 | `2e7cf2e34` | `bun run --cwd apps/api test` | 1 | "7424 pass, 1 fail": `forecast/discontinue/material-report.service.test.ts` "BR12 material CSV > S18 on real rows" took 184500 ms (file untouched by this branch; passed 5/5 alone in 99.97 s; concurrent suites used other databases). No lesson — load-bound timeout, cause unconfirmed |
+| verify | api | claude:opus-5.5 | `2e7cf2e34` | `bun run --cwd apps/api test` (rerun) | 0 | "7425 pass, 0 fail, Ran 7425 tests across 495 files" |
 ## Record
 
-PENDING
+- Outcome: "Alasan" → "Catatan" across Purchase UI, print, Purchase API messages, and non-frozen Purchase schema messages
+  (BR1–BR8, AC1–AC12). Deviations: D1 (cancel route reason schema), D2 (lowercase texts missed by a case-sensitive
+  inventory).
+- Commits: T4 `1fdc4e37f`; T7 `eef42e488`; T7b `eef3f30b2`; T7c `7d2a23a79`; T10 `b7d141e9f`; T11 `7d0595f31`;
+  T10b `02a1c7359`; review fixes `7dc767212`; records `dd32bdf0a`.
+- Reviews: DESIGN r1–r3, PLAN r1–r3 (`docs/reviews/2026-11-23-purchase-catatan-term-{design,plan}-r*.md`); CODE contract/be
+  r1–r3 (Codex), fe r1–r2 (AGY), records (Codex); all APPROVED.
+- Verification: final run on `2e7cf2e34` (ledger rows above); live QA in Orca (QA report rows CT1–CT9, WB-CT1–WB-CT4).
+- Security: `docs/reviews/2026-11-23-po-list-infinite-autoload-{be,fe}-security.md`, PASS; text-only change.
+
+QA report: `docs/qa/2026-11-23-po-list-infinite-autoload.md` — PENDING user black box sign-off
+
+Lessons: L258, L259
+Fold due: 62 active lessons
