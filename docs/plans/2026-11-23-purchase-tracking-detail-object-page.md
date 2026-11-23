@@ -73,7 +73,7 @@ its hand-off.
 |---|---|---|---|---|---|---|
 | build | T1 | FE:codex:gpt-6-luna | `3a35e0dc7` → `b999652fb` | `bun run --cwd apps/web test:ui src/test/purchase --reporter=dot` | 0 | 52 files, 817 tests passed; PO and tracking object page header tests retained |
 | build | T2 | FE:codex:gpt-6-luna | `b1224db73` → `43a6e23e9` | `bun run --cwd apps/web test:ui src/test/purchase/tracking --reporter=dot`; `bun run --cwd apps/web check:arch` | 0 | 7 files, 219 tests and 4 arch files, 10 tests passed; browser verification skipped — user runs visual check |
-| build | T3 | FE:codex:gpt-6-luna | `93c2d7707` → pending | `bun run --cwd apps/web test:logic src/test/purchase/tracking/tracking-change.test.ts`; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; `bun run --cwd apps/web test:ui`; `bun run --cwd apps/web build` | 0 | Logic 23 tests, gate 413 files/3,624 tests, UI 271 files/2,595 tests; build passed; browser verification skipped — user runs visual check |
+| build | T3 | FE:codex:gpt-6-luna | `93c2d7707` → `4377dee99` | `bun run --cwd apps/web test:logic src/test/purchase/tracking/tracking-change.test.ts`; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; `bun run --cwd apps/web test:ui`; `bun run --cwd apps/web build` | 0 | Logic 23 tests, gate 413 files/3,624 tests, UI 271 files/2,595 tests; build passed; browser verification skipped — user runs visual check |
 
 ## Record
 
