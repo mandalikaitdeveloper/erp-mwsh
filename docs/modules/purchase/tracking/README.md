@@ -83,7 +83,7 @@ Q1–Q14 record the user decisions. Source references accompany rules derived fr
 | BR14 | Use Waiting, In Production and Ready to Ship for supplier production in all PO categories. The screen names it the supplier's production ([receipt flow BR14](../receipt-flow/README.md#business-rules)). | User Q7 |
 | BR15 | Allow shipment confirmation for ready stock without a production update. | User Q7 |
 | BR16 | ~~Record the actual shipped quantity above net ordered quantity when Purchasing supplies a reason.~~ Replaced 2026-11-23 by BR31 (user, QC branch `feature/qc-count-decision-ux` change 3): a shipment quantity above the shippable quantity is refused; no reason allows it. | User Q8; replaced by BR31 |
-| BR17 | Show the excess shipped quantity as a discrepancy. A cancelled PO shows no excess shipped quantity. Since BR31 only shipments saved before 2026-11-23 can hold an excess. | User Q8; user QA Q7 (2026-11-20) |
+| BR17 | Show the excess shipped quantity as a discrepancy. A cancelled PO shows no excess shipped quantity. Since BR31 an excess comes from shipments saved before 2026-11-23, or from a follow-up shipment that a QC count shortage allows (order 100, shipped 100, counted 98, follow-up 2: shipped 102). | User Q8; user QA Q7 (2026-11-20) |
 | BR18 | Show all ordered and partially received POs by default. | User Q9; PO lifecycle, `apps/api/prisma/schema.prisma:51` |
 | BR19 | Keep completed and cancelled POs available in tracking history. | User Q9 |
 | BR20 | Require a reason when authorized Purchasing staff correct tracking on a completed PO. | User Q10 |
