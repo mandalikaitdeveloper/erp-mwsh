@@ -65,7 +65,7 @@ Pengiriman
 
 Riwayat Perubahan
 ┌ Card ─────────────────────────────────────────────────────────┐
-│ Waktu | Pengguna | Perubahan | Alasan                         │
+│ Waktu | Pengguna | Perubahan | Catatan                        │
 └────────────────────────────────────────────────────────────────┘
 ```
 
@@ -95,7 +95,7 @@ Tambah Pengiriman · PO-001
 Metode | Referensi
 Tanggal Kirim | ETA
 Item PO | Kuantitas | Satuan | Sisa Kirim
-Alasan
+Catatan
 [Batal] [Simpan]
 ```
 

@@ -6,6 +6,7 @@ import {
   QueryPurchaseOrderLineSchema,
   QueryPurchaseOrderSchema,
   RequestPurchaseOrderSchema,
+  RequestPurchaseOrderDeleteSchema,
   RequestPurchaseOrderPaymentTermPaySchema,
   RequestPurchaseOrderPaymentTermUnpaySchema,
   PURCHASE_ORDER_ERROR_CODE,
@@ -1190,5 +1191,45 @@ describe("receipt flow additive PO detail fields", () => {
   test("destination_warehouse_slug stays accepted in the request (deprecated, ignored by the server)", () => {
     expect(RequestPurchaseOrderSchema.safeParse({ destination_warehouse_slug: "gudang-rm" }).success).toBe(true);
     expect(RequestPurchaseOrderSchema.safeParse({}).success).toBe(true);
+  });
+});
+
+const messagesAt = (result: { success: boolean; error?: { issues: { path: PropertyKey[]; message: string }[] } }, path: string): string[] =>
+  result.success ? [] : (result.error?.issues.filter((issue) => issue.path.join(".") === path).map((issue) => issue.message) ?? []);
+
+describe("Catatan messages of the PO request reason fields (BR8, AC12)", () => {
+  const line = RequestPurchaseOrderSchema.shape.items.unwrap().element;
+  const lineBase = { rm_slug: "rm-a", ordered_qty: 1, manual_qty: 0, unit_price: 1, allocations: [] };
+  const long = "x".repeat(501);
+
+  test.each([
+    ["manual_reason", "Catatan qty beda WO tidak boleh kosong", "Catatan qty beda WO maksimal 500 karakter"],
+    ["override_reason", "Catatan override harga tidak boleh kosong", "Catatan override harga maksimal 500 karakter"],
+  ])("the line field %s has Catatan messages", (field, empty, tooLong) => {
+    expect(messagesAt(line.safeParse({ ...lineBase, [field]: "  " }), field)).toEqual([empty]);
+    expect(messagesAt(line.safeParse({ ...lineBase, [field]: 5 }), field)).toEqual([empty]);
+    expect(messagesAt(line.safeParse({ ...lineBase, [field]: long }), field)).toEqual([tooLong]);
+    expect(line.safeParse({ ...lineBase, [field]: null }).success).toBe(true);
+    expect(line.safeParse(lineBase).success).toBe(true);
+  });
+
+  // A missing reason on the route schema (`.required()` wraps the field in a nonoptional check) keeps the Zod default
+  // text, because `.required()` takes no message. The plan did not foresee this (see the ledger of T4).
+  test("the cancel reason (required by the route) says Catatan pembatalan wajib diisi when empty", () => {
+    const cancel = RequestPurchaseOrderSchema.pick({ expected_version: true, reason: true }).required();
+    expect(messagesAt(cancel.safeParse({ expected_version: 1, reason: " " }), "reason")).toEqual(["Catatan pembatalan wajib diisi"]);
+    expect(messagesAt(cancel.safeParse({ expected_version: 1, reason: long }), "reason")).toEqual(["Catatan pembatalan maksimal 500 karakter"]);
+  });
+
+  test("the delete reason is optional, and an empty or long one has Catatan penghapusan messages", () => {
+    expect(RequestPurchaseOrderDeleteSchema.safeParse({ expected_version: 1 }).success).toBe(true);
+    expect(messagesAt(RequestPurchaseOrderDeleteSchema.safeParse({ expected_version: 1, reason: " " }), "reason")).toEqual(["Catatan penghapusan tidak boleh kosong"]);
+    expect(messagesAt(RequestPurchaseOrderDeleteSchema.safeParse({ expected_version: 1, reason: long }), "reason")).toEqual(["Catatan penghapusan maksimal 500 karakter"]);
+  });
+
+  test("the unpay reason says Catatan pembatalan pembayaran wajib diisi, and a long one has the limit message", () => {
+    expect(messagesAt(RequestPurchaseOrderPaymentTermUnpaySchema.safeParse({ expected_version: 1 }), "reason")).toEqual(["Catatan pembatalan pembayaran wajib diisi"]);
+    expect(messagesAt(RequestPurchaseOrderPaymentTermUnpaySchema.safeParse({ expected_version: 1, reason: " " }), "reason")).toEqual(["Catatan pembatalan pembayaran wajib diisi"]);
+    expect(messagesAt(RequestPurchaseOrderPaymentTermUnpaySchema.safeParse({ expected_version: 1, reason: long }), "reason")).toEqual(["Catatan pembatalan pembayaran maksimal 500 karakter"]);
   });
 });

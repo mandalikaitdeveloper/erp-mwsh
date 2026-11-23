@@ -72,7 +72,7 @@ export function UnpayTermDialog({
                     <div>
                         <DialogTitle className="text-base font-bold text-foreground">Batalkan Pembayaran Termin</DialogTitle>
                         <DialogDescription className="text-[11px] text-muted-foreground">
-                            Termin akan kembali berstatus belum dibayar. Alasan pembatalan disimpan pada riwayat PO.
+                            Termin akan kembali berstatus belum dibayar. Catatan pembatalan disimpan pada riwayat PO.
                         </DialogDescription>
                     </div>
                 </DialogHeader>
@@ -91,7 +91,7 @@ export function UnpayTermDialog({
                             name="reason"
                             render={({ field }) => (
                                 <FormItem>
-                                    <FormLabel>Alasan pembatalan pembayaran <span className="text-destructive">*</span></FormLabel>
+                                    <FormLabel>Catatan pembatalan pembayaran <span className="text-destructive">*</span></FormLabel>
                                     <FormControl>
                                         <Textarea
                                             {...field}

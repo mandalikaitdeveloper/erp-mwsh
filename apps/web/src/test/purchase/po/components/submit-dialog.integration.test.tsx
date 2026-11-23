@@ -121,7 +121,7 @@ describe("SubmitDialog server gate (BR5)", () => {
         renderDialog();
         detailMock.mockClear();
         fireEvent.click(await screen.findByRole("button", { name: "Terbitkan PO" }));
-        await screen.findByText("Alasan qty beda WO wajib diisi");
+        await screen.findByText("Catatan qty beda WO wajib diisi");
         await waitFor(() => expect(detailMock).toHaveBeenCalledWith("po-new"));
     });
 });

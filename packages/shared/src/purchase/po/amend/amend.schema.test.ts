@@ -123,3 +123,13 @@ describe("amend ordered_qty", () => {
     expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, items: [{ item_slug: "poi-a", ordered_qty: -1 }] }).success).toBe(false);
   });
 });
+
+const messagesAt = (result: { success: boolean; error?: { issues: { path: PropertyKey[]; message: string }[] } }, path: string): string[] =>
+  result.success ? [] : (result.error?.issues.filter((issue) => issue.path.join(".") === path).map((issue) => issue.message) ?? []);
+
+describe("Catatan wording (BR4)", () => {
+  test("an empty reason (AC3) and a whitespace reason say Catatan amend wajib diisi", () => {
+    expect(messagesAt(RequestPurchaseOrderAmendSchema.safeParse({ ...base, reason: "" }), "reason")).toEqual(["Catatan amend wajib diisi"]);
+    expect(messagesAt(RequestPurchaseOrderAmendSchema.safeParse({ ...base, reason: "  " }), "reason")).toEqual(["Catatan amend wajib diisi"]);
+  });
+});

@@ -74,7 +74,7 @@ describe("AmendDrawer charge flags (AC45 UI)", () => {
     test("a flag-only change enables save and sends only the changed flag", async () => {
         amendMock.mockResolvedValue({ slug: "po-a" });
         render(<AmendDrawer open onOpenChange={vi.fn()} po={{ ...basePo, no_additional_charges: false, vat_exempt: false }} />, { wrapper });
-        fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Supplier non-PKP" } });
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Supplier non-PKP" } });
         fireEvent.click(switchOf("Non-PPN"));
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         await waitFor(() => expect(amendMock).toHaveBeenCalledTimes(1));
@@ -85,7 +85,7 @@ describe("AmendDrawer charge flags (AC45 UI)", () => {
 
     test("an unchanged switch state is a no-op and is not sent", async () => {
         render(<AmendDrawer open onOpenChange={vi.fn()} po={{ ...basePo, no_additional_charges: false, vat_exempt: true }} />, { wrapper });
-        fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Tanpa perubahan" } });
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Tanpa perubahan" } });
         fireEvent.click(switchOf("Non-PPN"));
         fireEvent.click(switchOf("Non-PPN"));
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));

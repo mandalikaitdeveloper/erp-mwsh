@@ -106,3 +106,12 @@ describe("reject follow-up responses", () => {
     expect(ResponsePurchaseRejectFollowupDecisionSchema.safeParse({ ...response, version: 0 }).success).toBe(false);
   });
 });
+
+describe("Catatan wording (BR4)", () => {
+  const request = { idempotency_key: KEY, expected_version: 1, outcome: "REPLACE" as const };
+  test("a missing, empty, or whitespace reason says Catatan wajib diisi, and a long one says Catatan maksimal 500 karakter", () => {
+    expect(messages(RequestPurchaseRejectFollowupSchema.safeParse(request))).toEqual(["Catatan wajib diisi"]);
+    expect(messages(RequestPurchaseRejectFollowupSchema.safeParse({ ...request, reason: "  " }))).toEqual(["Catatan wajib diisi"]);
+    expect(messages(RequestPurchaseRejectFollowupSchema.safeParse({ ...request, reason: "x".repeat(501) }))).toEqual(["Catatan maksimal 500 karakter"]);
+  });
+});

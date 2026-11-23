@@ -263,7 +263,7 @@ export function buildCorrectionRequest(
     if (!parsed.success) {
         for (const issue of parsed.error.issues) {
             const [root, index] = issue.path;
-            if (root === "reason") { reasonError = "Alasan umum wajib diisi"; continue; }
+            if (root === "reason") { reasonError = "Catatan umum wajib diisi"; continue; }
             const candidate = root === "corrections" && typeof index === "number" ? candidates[index] : undefined;
             if (candidate) { if (!errors[candidate.key]) errors[candidate.key] = issue.message; continue; }
             // Issues without a row (e.g. the 100-suggestion cap) must still reach the user.
@@ -271,7 +271,7 @@ export function buildCorrectionRequest(
         }
     }
     if (candidates.length > MAX_CORRECTIONS) formError = `Maksimal ${MAX_CORRECTIONS} usulan per pengajuan (saat ini ${candidates.length})`;
-    if (!trimmedReason) reasonError = "Alasan umum wajib diisi";
+    if (!trimmedReason) reasonError = "Catatan umum wajib diisi";
     if (reasonError || formError || Object.keys(errors).length > 0 || !parsed.success) {
         return { errors, ...(reasonError ? { reasonError } : {}), ...(formError ? { formError } : {}) };
     }

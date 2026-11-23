@@ -1,6 +1,7 @@
 import type { SupplierCurrencyDTO } from "@erp/shared/enums";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { ResponseSupplierMaterialDTO } from "@erp/shared/inventory/rm/rm.schema";
+import { localDay } from "@/lib/utils/local-day";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
 
 // The RM–supplier link of a PO line, as the RM detail response gives it. A response link always has `currency`.
@@ -22,11 +23,12 @@ export const supplierCurrencyDefaults = (supplier: { currency: SupplierCurrencyD
 
 export const defaultLine = (): PurchaseOrderFormValues["items"][number] => ({
     rm_slug: "",
-    ordered_qty: "0.01",
+    // Empty on purpose: the user types the quantity and the master price fills an empty price (user decision 2026-11-23).
+    ordered_qty: "",
     manual_qty: "0",
     manual_reason: null,
     wo_open_qty: null,
-    unit_price: "0.01",
+    unit_price: "",
     master_unit_price: null,
     override_reason: null,
     sync_master_price: false,
@@ -83,7 +85,7 @@ export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): Purchase
     }
     return {
         supplier_slug: "",
-        po_date: new Date().toISOString().slice(0, 10),
+        po_date: localDay(new Date()),
         notes: null,
         no_additional_charges: false,
         vat_exempt: false,

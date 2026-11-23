@@ -1,4 +1,4 @@
-import { Prisma, type MovementEntityType } from "@prisma/client";
+import type { MovementEntityType } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import prisma from "../../../../../config/prisma.js";
 import { AppError, ForbiddenError } from "../../../../../lib/errors.js";

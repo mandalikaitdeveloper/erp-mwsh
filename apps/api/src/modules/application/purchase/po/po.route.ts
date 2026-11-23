@@ -75,11 +75,13 @@ const replaceDraftSchema = RequestPurchaseOrderSchema.pick({
     no_additional_charges: true,
     vat_exempt: true,
 }).required({ supplier_slug: true, po_date: true, items: true, expected_version: true });
+// `.required()` would wrap `reason` in a nonoptional check with the Zod default text, so the shared reason is used without its optional wrapper (AC12).
 const cancelSchema = RequestPurchaseOrderSchema.pick({
     expected_version: true,
-    reason: true,
     cancellations: true,
-}).required({ expected_version: true, reason: true, cancellations: true });
+}).required({ expected_version: true, cancellations: true }).extend({
+    reason: RequestPurchaseOrderSchema.shape.reason.unwrap(),
+});
 
 poRoute.get("/", requireAnyPerm(...readPermissions), validate("query", QueryPurchaseOrderSchema, 400), listHandler);
 poRoute.get("/approvals", requireAnyPerm(...approvePermissions), validate("query", QueryPurchaseOrderApprovalSchema, 400), listApprovalsHandler);

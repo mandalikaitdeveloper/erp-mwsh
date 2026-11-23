@@ -203,7 +203,6 @@ export function usePurchaseOrderViewMode(): readonly [PurchaseOrderViewMode, (mo
     return [state.mode, setMode] as const;
 }
 
-// Wait, let's look at how usePurchaseOrderTableState is implemented.
 /** Detail read, disabled when the PO is inactive. */
 export function usePurchaseOrderApprovalPreview(slug: string, version: number, enabled: boolean) {
     return useQuery({ ...poQueries.approvalPreview(slug, version), enabled });

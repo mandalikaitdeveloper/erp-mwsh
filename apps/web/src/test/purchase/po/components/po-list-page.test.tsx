@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
 import { PERMISSIONS } from "@/shared/permissions";
-import { PurchaseOrderListSearchSchema, parsePurchaseOrderListSearch } from "@/features/purchase/po/po-list.schema";
+import { parsePurchaseOrderListSearch } from "@/features/purchase/po/po-list.schema";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 
 const feedMock = vi.fn();
@@ -75,11 +75,11 @@ function renderList(search: Record<string, unknown> = {}) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const view = render(
         <QueryClientProvider client={qc}>
-            <PurchaseOrderListPage search={PurchaseOrderListSearchSchema.parse(search)} onPatchSearch={patchSearchMock} />
+            <PurchaseOrderListPage search={parsePurchaseOrderListSearch(search)} onPatchSearch={patchSearchMock} />
         </QueryClientProvider>,
     );
     return { ...view, rerenderWith: (next: Record<string, unknown>) => view.rerender(
-        <QueryClientProvider client={qc}><PurchaseOrderListPage search={PurchaseOrderListSearchSchema.parse(next)} onPatchSearch={patchSearchMock} /></QueryClientProvider>,
+        <QueryClientProvider client={qc}><PurchaseOrderListPage search={parsePurchaseOrderListSearch(next)} onPatchSearch={patchSearchMock} /></QueryClientProvider>,
     ) };
 }
 
@@ -307,9 +307,21 @@ describe("tabs and legacy links (AC25, AC26)", () => {
     test("Muat lagi loads the next page of the document feed", () => {
         mockHasNextPage = true;
         renderList({ status: "RECEIVED" });
-        fireEvent.click(screen.getByRole("button", { name: /muat lagi/i }));
+        fireEvent.click(screen.getAllByRole("button", { name: /muat lagi/i })[0]!);
         expect(fetchNextPageMock).toHaveBeenCalledTimes(1);
     });
+
+    test("the load control sits inside the table scroll box, not in a footer below it (auto-load)", () => {
+        mockHasNextPage = true;
+        renderList({ status: "RECEIVED" });
+        const scrollBox = screen.getByRole("table").closest<HTMLElement>(".overflow-auto")!;
+        const button = within(scrollBox).getByRole("button", { name: "Muat lagi" });
+        expect(scrollBox.contains(button)).toBe(true);
+        expect(within(scrollBox).getByText((_, element) => element?.textContent === "Menampilkan 1 dari 10", { selector: "p" })).toBeDefined();
+        // One control for the table and one for the mobile card list; none outside a list.
+        expect(screen.getAllByRole("button", { name: "Muat lagi" })).toHaveLength(2);
+    });
+
 });
 
 describe("per-item empty state", () => {

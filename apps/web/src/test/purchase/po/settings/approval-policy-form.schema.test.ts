@@ -13,7 +13,7 @@ describe("approval policy form", () => {
     test("a blank reason is refused with the Indonesian message (AC34)", () => {
         const result = ApprovalPolicyFormSchema.safeParse({ mode: "DISABLED", reason: "   " });
         expect(result.success).toBe(false);
-        expect(result.error?.issues[0]?.message).toBe("Alasan perubahan wajib diisi");
+        expect(result.error?.issues[0]?.message).toBe("Catatan perubahan wajib diisi");
     });
 
     test("a reason over 500 characters is refused", () => {

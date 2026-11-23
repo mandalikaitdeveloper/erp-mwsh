@@ -1,10 +1,8 @@
 import { useCallback, useEffect } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import type { ResponseExchangeRateDTO } from "@/features/master/exchange-rate/exchange-rate.schema";
+import { localDay } from "@/lib/utils/local-day";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
-
-const localDay = (now: Date): string =>
-    `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
 /**
  * The draft rate is negotiated with the supplier (2026-10-23). Master prefills an empty rate only, never a

@@ -8,7 +8,7 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { useActionPurchaseReceipt } from "../use.receipt";
 
-const reasonSchema = z.string().trim().min(1, "Alasan pembatalan penerimaan wajib diisi");
+const reasonSchema = z.string().trim().min(1, "Catatan pembatalan penerimaan wajib diisi");
 type ReversalForm = { reason: string };
 type Receipt = NonNullable<ResponsePurchaseOrderDTO["receipts"]>[number];
 type ReceiptItem = Receipt["items"][number];
@@ -47,7 +47,7 @@ export function ReversalDialog({
     const submit = () => {
         const parsed = reasonSchema.safeParse(reason);
         if (!parsed.success) {
-            setError(parsed.error.issues[0]?.message ?? "Alasan pembatalan penerimaan wajib diisi");
+            setError(parsed.error.issues[0]?.message ?? "Catatan pembatalan penerimaan wajib diisi");
             return;
         }
         // Same key only for a retry of the same payload; a changed reason gets a new key.
@@ -105,8 +105,8 @@ export function ReversalDialog({
                         <TextareaForm
                             name="reason"
                             control={form.control}
-                            label="Alasan pembatalan penerimaan"
-                            placeholder="Alasan koreksi..."
+                            label="Catatan pembatalan penerimaan"
+                            placeholder="Catatan koreksi..."
                             maxLength={500}
                             error={error ? { message: error } : undefined}
                             onChange={(event) => setReason(event.target.value)}

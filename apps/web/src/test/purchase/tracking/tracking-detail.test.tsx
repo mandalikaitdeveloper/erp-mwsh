@@ -182,6 +182,7 @@ describe("TrackingDetail items", () => {
     test("passes the live completed-PO capability to the dialog", () => {
         detailState = ok(parseDetail({ capabilities: { mode: "CORRECTION", can_write: true } }));
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("PO sudah selesai. Perubahan membutuhkan catatan koreksi.")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Ubah progres Bahan A" }));
         expect(screen.getByRole("dialog").textContent).toContain("Bahan A koreksi");
     });

@@ -1587,7 +1587,7 @@ export const cancelPurchaseOrder = async (
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     if (!body.reason?.trim())
-        throw new ValidationError("Alasan pembatalan wajib diisi");
+        throw new ValidationError("Catatan pembatalan wajib diisi");
 
     const resultSlug = await prisma.$transaction(async (tx) => {
         const po = await lockPurchaseOrder(tx, slug);

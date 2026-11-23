@@ -43,6 +43,7 @@ import { formSubtotal } from "./po-form-subtotal";
 import { WIZARD_STEP_FIELDS, nextWizardStep, previousWizardStep, wizardStepForIncompleteKey, wizardStepForPath, type PurchaseOrderWizardStep } from "./po-wizard-steps";
 import { useIncompleteKeys } from "./use-incomplete-keys";
 import { useSupplierRmSubmitGuard } from "./use-supplier-rm-submit-guard";
+import { useRevalidateFieldErrors } from "./use-revalidate-field-errors";
 import { type PurchaseOrderCategory } from "../../po-permissions";
 
 /** Present, the editor is the four-step wizard: one step shows at a time over the same form state. */
@@ -87,6 +88,7 @@ export function PurchaseOrderEditor({
         supplierSlug, currency, rates, ratesLoading, ratesError, isForeignCurrency,
         masterRate, hasMasterRate, applyMasterRate, markRateTyped, clearRateForNewCurrency,
     } = useSupplierCurrencySync(form, category);
+    useRevalidateFieldErrors(form);
     const { fields, append, remove } = useFieldArray({
         control: form.control,
         name: "items",
@@ -261,7 +263,6 @@ export function PurchaseOrderEditor({
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                             <div>
                                 <EnhancedCreatableCombobox name="supplier_slug" label="Supplier" placeholder="Pilih supplier dari master data" options={supplierOptions} isLoading={suppliersLoading} isError={suppliersError} refetch={refetchSuppliers} onSearchChange={setSupplierSearch} allowCreate={false} disabled={Boolean(initial)} required />
-                                {form.formState.errors.supplier_slug && <p className="text-xs text-destructive">{form.formState.errors.supplier_slug.message}</p>}
                             </div>
                             <PoCurrencySelect control={form.control} supplierCurrency={supplierCurrency} currency={currency} onUserChange={clearRateForNewCurrency} />
                             <div><DatePickerForm name="po_date" control={form.control} label="Tanggal PO" error={form.formState.errors.po_date} required /></div>

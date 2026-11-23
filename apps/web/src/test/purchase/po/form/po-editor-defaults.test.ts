@@ -1,7 +1,7 @@
-import { describe, test, expect } from "vitest";
+import { afterEach, describe, test, expect, vi } from "vitest";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import {
-    buildDefaultValues, lineMasterPrice, linkCurrencyMismatch, supplierCurrencyDefaults,
+    buildDefaultValues, defaultLine, lineMasterPrice, linkCurrencyMismatch, supplierCurrencyDefaults,
 } from "@/features/purchase/po/components/form/po-editor-defaults";
 import { toPurchaseOrderRequest } from "@/features/purchase/po/components/form/po-form-payload";
 import { buildPurchaseOrder } from "../fixtures";
@@ -142,5 +142,23 @@ describe("new PO default currency (BR9)", () => {
         const fresh = buildDefaultValues();
         expect(fresh.currency).toBeUndefined();
         expect(fresh.supplier_currency).toBeUndefined();
+    });
+});
+
+describe("a new PO starts without fake values", () => {
+    afterEach(() => {
+        vi.useRealTimers();
+        delete process.env.TZ;
+    });
+
+    test("a new line has an empty quantity and an empty price", () => {
+        expect(defaultLine()).toMatchObject({ ordered_qty: "", unit_price: "" });
+    });
+
+    test("po_date is today in the user's time zone, not the UTC day (03:00 WIB is already the next day)", () => {
+        process.env.TZ = "Asia/Jakarta";
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date("2026-11-23T20:00:00Z"));
+        expect(buildDefaultValues().po_date).toBe("2026-11-24");
     });
 });

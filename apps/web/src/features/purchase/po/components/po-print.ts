@@ -68,7 +68,7 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
         ? `<td class="num">${escapeHtml(formatIdr(item.line_total_idr))}</td>`
         : "";
       const reason = po.item_extras?.[item.slug]?.manual_reason;
-      const reasonHtml = reason ? `<span class="rm-code">Alasan: ${escapeHtml(reason)}</span>` : "";
+      const reasonHtml = reason ? `<span class="rm-code">Catatan qty: ${escapeHtml(reason)}</span>` : "";
       return `<tr>
                 <td class="num">${i + 1}</td>
                 <td>${escapeHtml(item.rm.name)}<span class="rm-code">${escapeHtml(item.rm.code ?? "-")}</span>${reasonHtml}</td>

@@ -198,7 +198,7 @@ export function CandidateWorkOrderPanel({ scope, rmSlug, month, year, workOrder,
                         </div>
                         <div className="flex flex-col gap-1.5">
                             <Label htmlFor="candidate-correction-reason" className="text-[10px] font-extrabold uppercase text-muted-foreground">
-                                Alasan (opsional)
+                                Catatan (opsional)
                             </Label>
                             <Textarea
                                 id="candidate-correction-reason"

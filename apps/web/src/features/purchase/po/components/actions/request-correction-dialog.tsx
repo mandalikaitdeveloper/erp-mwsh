@@ -99,7 +99,7 @@ export function RequestCorrectionDialog({
                         name="reason"
                         control={form.control}
                         // No native `required`: it would block submit before the shared-schema message shows.
-                        label="Alasan umum *"
+                        label="Catatan umum *"
                         maxLength={500}
                         placeholder="Jelaskan kenapa PO ini perlu dikoreksi"
                         error={form.formState.errors.reason}

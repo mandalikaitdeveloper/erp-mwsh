@@ -108,11 +108,11 @@ const PurchaseOrderItemInputSchema = z.object({
   rm_slug: z.string().trim().min(1).max(255),
   ordered_qty: PurchaseQuantitySchema,
   manual_qty: PurchaseNonnegativeDecimalSchema,
-  manual_reason: z.string().trim().min(1).max(500).nullable().optional(),
+  manual_reason: z.string({ error: "Catatan qty beda WO tidak boleh kosong" }).trim().min(1, "Catatan qty beda WO tidak boleh kosong").max(500, "Catatan qty beda WO maksimal 500 karakter").nullable().optional(),
   unit_price: UnitPriceSchema,
   expected_delivery_date: zDate.nullable().optional(),
   notes: z.string().trim().max(1_000).nullable().optional(),
-  override_reason: z.string().trim().min(1).max(500).nullable().optional(),
+  override_reason: z.string({ error: "Catatan override harga tidak boleh kosong" }).trim().min(1, "Catatan override harga tidak boleh kosong").max(500, "Catatan override harga maksimal 500 karakter").nullable().optional(),
   sync_master_price: z.boolean().optional(),
   allocations: z
     .array(
@@ -179,7 +179,7 @@ export const RequestPurchaseOrderSchema = z.object({
   exchange_rate_date: zDate.nullable().optional(),
   notes: z.string().trim().max(2_000).nullable().optional(),
   expected_version: z.number().int().positive().optional(),
-  reason: z.string().trim().min(1).max(500).optional(),
+  reason: z.string({ error: "Catatan pembatalan wajib diisi" }).trim().min(1, "Catatan pembatalan wajib diisi").max(500, "Catatan pembatalan maksimal 500 karakter").optional(),
   items: z
     .array(PurchaseOrderItemInputSchema)
     .min(1)
@@ -262,7 +262,7 @@ export type PurchaseOrderErrorCode = (typeof PURCHASE_ORDER_ERROR_CODE)[keyof ty
 
 export const RequestPurchaseOrderDeleteSchema = z.object({
   expected_version: z.number().int().positive(),
-  reason: z.string().trim().min(1).max(500).nullable().optional(),
+  reason: z.string({ error: "Catatan penghapusan tidak boleh kosong" }).trim().min(1, "Catatan penghapusan tidak boleh kosong").max(500, "Catatan penghapusan maksimal 500 karakter").nullable().optional(),
 }).strict();
 export type RequestPurchaseOrderDeleteDTO = z.input<typeof RequestPurchaseOrderDeleteSchema>;
 
@@ -315,7 +315,7 @@ export type RequestPurchaseOrderPaymentTermPayDTO = z.input<typeof RequestPurcha
 
 export const RequestPurchaseOrderPaymentTermUnpaySchema = z.object({
   expected_version: z.number().int().positive(),
-  reason: z.string().trim().min(1).max(500),
+  reason: z.string({ error: "Catatan pembatalan pembayaran wajib diisi" }).trim().min(1, "Catatan pembatalan pembayaran wajib diisi").max(500, "Catatan pembatalan pembayaran maksimal 500 karakter"),
 }).strict();
 export type RequestPurchaseOrderPaymentTermUnpayDTO = z.input<typeof RequestPurchaseOrderPaymentTermUnpaySchema>;
 

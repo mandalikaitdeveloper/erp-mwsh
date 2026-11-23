@@ -111,7 +111,7 @@ Object page with the saved “Persetujuan PO” mode. Use a mode field and a req
 ```wireframe
 Pengaturan System
 Persetujuan PO | Mode saat ini
-Aktif / Nonaktif | Alasan perubahan
+Aktif / Nonaktif | Catatan perubahan
 Terapkan @primary
 ```
 

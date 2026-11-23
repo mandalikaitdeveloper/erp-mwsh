@@ -82,7 +82,7 @@ export const productionFormSchema = ({ requireReason }: { requireReason: boolean
             if (value.actual_start_date && value.actual_finish_date && value.actual_finish_date < value.actual_start_date) {
                 ctx.addIssue({ code: "custom", path: ["actual_finish_date"], message });
             }
-            if (requireReason && value.reason === "") ctx.addIssue({ code: "custom", path: ["reason"], message: "Alasan koreksi wajib diisi" });
+            if (requireReason && value.reason === "") ctx.addIssue({ code: "custom", path: ["reason"], message: "Catatan koreksi wajib diisi" });
         });
 export type ProductionFormValues = z.input<ReturnType<typeof productionFormSchema>> & { stage: PurchaseTrackingProductionStageDTO };
 
@@ -166,7 +166,7 @@ export const shipmentFormSchema = ({ requireReason }: { requireReason: boolean }
                     });
                 }
             }
-            if (requireReason && value.reason === "") ctx.addIssue({ code: "custom", path: ["reason"], message: "Alasan wajib diisi" });
+            if (requireReason && value.reason === "") ctx.addIssue({ code: "custom", path: ["reason"], message: "Catatan wajib diisi" });
         });
 export type ShipmentFormValues = z.input<ReturnType<typeof shipmentFormSchema>>;
 

@@ -80,8 +80,7 @@ Kebutuhan dari WO (only on tab Draf) @card
 Per PO / Per Item (lifecycle tabs only) @tabs
 Cari No. PO / supplier | Supplier | Periode | Filter
 Table (existing infinite + virtual mode) @table
-Muat lagi @muted
-Memuat… @muted
+Status row inside the table: Menampilkan N dari total, Memuat..., Muat lagi (fallback) @muted
 ```
 
 ### Detail header `/purchase/po/$slug`
@@ -142,10 +141,10 @@ Status labels come from one map in `apps/web/src/features/purchase/po/`.
 
 ## List loading mode (user decision, FD04)
 
-| Screen | Mode | Page size | `maxPages` | `staleTime` | Decided |
-|---|---|---|---|---|---|
-| `/purchase/po` (Per PO; Per Item on lifecycle tabs) | infinite + virtual | 25 | 10 | 30 s | 2026-10-27, by user |
-| `/purchase/po/approvals` | paged (unchanged) | 25 | – | 30 s | unchanged |
+| Screen | Mode | Page size | `maxPages` | Load trigger | `staleTime` | Decided |
+|---|---|---|---|---|---|---|
+| `/purchase/po` (Per PO; Per Item on lifecycle tabs) | infinite + virtual | 25 | none | auto-load near the end of the table; "Muat lagi" fallback in the table's last row | 30 s | 2026-10-27, by user; auto-load and no `maxPages`: 2026-11-23, by user |
+| `/purchase/po/approvals` | paged (unchanged) | 25 | – | – | 30 s | unchanged |
 
 ## List state in the URL (FD04)
 
