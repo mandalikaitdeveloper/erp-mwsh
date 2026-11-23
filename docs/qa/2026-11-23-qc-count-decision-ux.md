@@ -2,7 +2,7 @@
 
 Date: 2026-11-23 · Branch: `feature/qc-count-decision-ux` · Plan: [2026-11-23-qc-count-decision-ux](../plans/2026-11-23-qc-count-decision-ux.md)
 Modules: [qc/count-decision-ux](../modules/qc/count-decision-ux/README.md), [purchase/receipt-flow](../modules/purchase/receipt-flow/README.md) (data.md recount sentence), [purchase/tracking](../modules/purchase/tracking/README.md) (change 3: BR31, BR32, AC44–AC48)
-Head commit: `9ed43035b` (code, changes 1–3; later commits add only review records, evidence lines, this report, and ledger rows). Browser runs: 1 on `b18a76bfc` (Q1 recheck `59387952c`), 2 and 3 on change 2, 4 on `55df51af2` plus BB43 on `9ed43035b` · Team mode: solo · QA holder: Mikael Aditya N (solo; run by the orchestrator session)
+Head commit: `a9d6a41ad` (code: changes 1–3, the merge of origin/main, follow-ups FU1–FU4; later commits add only review records, evidence lines, this report, and ledger rows). Browser runs: 1 on `b18a76bfc` (Q1 recheck `59387952c`), 2 and 3 on change 2, 4 on `55df51af2` plus BB43 on `9ed43035b`, follow-ups BB44–BB47 on `a9d6a41ad` · Team mode: solo · QA holder: Mikael Aditya N (solo; run by the orchestrator session)
 Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 
 ## Environment
@@ -87,6 +87,19 @@ Run by a Codex `gpt-6-luna` high QA worker (Orca `ctx_ac958bcf2fac`) on `55df51a
 | BB42 | QC AC33 / BR17 | main | On a fresh count, submit Koreksi Hitung to 29 from 30 and reopen detail. | One request; history reads "Koreksi hitung" | Correction POST returned 201. Detail history reads `Koreksi hitung`; old count is marked corrected, new actual is 29, delta −1. | PASS | `ac33-correction-dialog.png`, `ac33-correction-history.png`; `api-evidence.json` |
 | BB43 | AC44, AC48 (Q7 recheck) | main | After the Q7 fix (`2ffdeb730`), open Tambah Pengiriman on PO B (`PO-202611-0009`), enter 200 for Tuberose, Simpan | The item table fits the 672 px sheet; the 422 message wraps under the input; "Sisa dapat dikirim" stays visible | Table width 639 px = container 639 px at a 745 px viewport; names wrap; "Kuantitas melebihi sisa yang dapat dikirim (0)" in full under the input; 0 PCS and 50 PCS visible | PASS | `bb43-q7-fixed.png` (before: `bb43-before-q7-overflow.png`; PO A: `bb43-ac48-po-a-hidden.png`) |
 
+### Follow-ups FU1–FU4 (user, 2026-11-23: merge main and fix the follow-ups on this branch)
+
+Plan section "Follow-ups on this branch". Browser rows on `a9d6a41ad` (API `:3010` restarted after the merge of origin/main and the dependency changes), fixtures PO A `PO-202611-0010` (every shippable quantity 0) and PO B `PO-202611-0011` (item Tuberose counted in full, Holy Sweet open). Evidence in `.design-board/qa/qc-count-decision-ux/run-4/` (scratch, gitignored); no evidence file shows a personal email.
+
+| ID | AC | Type | Steps | Expected | Actual | Result | Evidence |
+|---|---|---|---|---|---|---|---|
+| BB44 | AC44, AC48, catatan-term BR1 (after the main merge) | negative | PO B: Tambah Pengiriman, 200 for Tuberose, Simpan | 422 at the Tuberose quantity "(0)"; "Sisa dapat dikirim" 50 and 0; no reason field in EDIT mode; table fits | As expected; table 639 px = container; labels Metode, Referensi, Tanggal Kirim, ETA only; one shipment row on the PO (none added) | PASS | `fu1-postmerge-ac44-refused.png`; DB count |
+| BB45 | AC48 (after the main merge) | main | Open PO A | `Tambah Pengiriman` hidden | Hidden | PASS | snapshot |
+| BB46 | Q2, DS-L05 | main | Hitung Kuantitas at 390 × 844 CSS px, choose Ada Selisih | Dialog fits; Kurang, Lebih, reason, Jumlah akhir, and the footer stay visible | Dialog 358 px wide, no horizontal overflow | PASS | `fu3-q2-count-selisih-390.png` |
+| BB47 | Q2, AC20 | main | Upload a valid one-page PDF to `QCI-202611-00009`, Lihat | The preview renders the PDF | Rendered (745 px viewport). The earlier "Failed to load PDF document" came from an invalid hand-made PDF fixture | PASS | operator check; screenshot withheld (it shows an account email) |
+
+Automated proof after the merge (FU1): purchase API 1,134 pass, QC API 255 pass, purchase UI 853 pass, API and web gates, parity strict. Merge resolution CODE review APPROVED (`docs/reviews/2026-11-23-qc-count-decision-ux-merge-main-code-r1.md`). The attachment table at 390 px scrolls inside its own container, as DS-L05 asks. The palm widget over the footer is TanStack Devtools: `@tanstack/devtools-vite` removes it on build (`removeDevtoolsOnBuild` default true; no trace in `.output`).
+
 ## White box
 
 | ID | BR / AC | Code location | Path or branch | Test that proves it | Result | Note |
@@ -118,7 +131,7 @@ Run by a Codex `gpt-6-luna` high QA worker (Orca `ctx_ac958bcf2fac`) on `55df51a
 | be | `docs/reviews/2026-11-23-qc-count-decision-ux-be-security.md` | 0 | PASS |
 | fe | `docs/reviews/2026-11-23-qc-count-decision-ux-fe-security.md` | 0 | PASS |
 
-`bun run check:security -- --base 5aa776b0c --head HEAD`: `security-quality: PASS` at `bd5fd9e21` (75 changed files, 2 security scopes); the final line is recorded after the last file of the branch. `bun audit`: 16 advisories, the same count and packages as `main` (pre-existing, out of scope).
+`bun run check:security -- --base 5aa776b0c --head HEAD`: `security-quality: PASS` at `bd5fd9e21` (75 changed files, 2 security scopes); the final line is recorded after the last file of the branch. `bun audit`: 16 advisories on `main` before FU2. After FU2 (CODE review APPROVED, `docs/reviews/2026-11-23-qc-count-decision-ux-fu2-deps-code-r1.md`): 11 (6 high, 5 moderate), all accepted: `archunit@2.5.5` → `minimatch@10.2.6` (GHSA-g3hv-75wg-m249) → `brace-expansion@5.0.9` (GHSA-qhr7-859c-m2p7, GHSA-6j4f-fj2g-mc7p, GHSA-q2hr-2g5m-vwhr), development tooling only, no archunit release fixes it; `csv-parse@6.2.1` (GHSA-8cw4-87c7-c6xx), kept as on main because the affected `columns` option is not used by a production import parser.
 
 CODE reviews for changes 2 and 3: change 2 track and delta rounds (`…-change2-*`), change 3 track r1 REVISE → r2 APPROVED (be Codex `gpt-6-luna`, fe Claude Opus; `…-change3-code-r1.md`), whole branch since `f4f4d6b29`: be half Codex APPROVED (`…-change23-code-branch-r1.md`), web half AGY 429 (`…-r2.md`), Claude Opus REVISE (`…-r3.md`), fix delta by Claude Sonnet reviewed by Codex `gpt-6-luna` r4 APPROVED (`…-r4.md`).
 
@@ -129,12 +142,13 @@ CODE reviews for change 1 (another model family): be track AGY `gemini-4-neon-hi
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
 | Q1 | low | BB21 | The lot history labeled a "Sesuai Diterima" count (no difference) as "selisih" | FE | fixed in `5ca372af5`, verified in the browser |
-| Q2 | low | Environment | The 390 px layout could not be checked in the Orca split pane (about 745 px) | QA | open for the user's black box sign-off |
+| Q2 | low | Environment | The 390 px layout could not be checked in the Orca split pane (about 745 px) | QA | closed: checked with an Orca viewport of 390 × 844 (BB46, BB47); Issue and Handover attachment tables use the same component |
 | Q3 | low | fe security finding 1 | Issue and Handover show Lihat and Unduh without the PO category read check (DTOs carry no category); the API answers 403 | – | accepted, pre-existing (README → Known gaps) |
 | Q4 | low | BB24 | The over-receipt refusal shows at the form root, not at the "Alasan kelebihan terhadap sisa PO" field, and uses the English word "over-receipt". The API answers 400 `QC_QUANTITY_MISMATCH` without a details path. Pre-existing before this branch (same API and dialog path) | BE (API details path), FE (mapping) | fixed on this branch (change 2, BR14), verified in BB30 |
 | Q5 | medium | BB30 | The over-receipt reason is demanded on every lot of the PO item with a positive coverage (`00008` had no excess), not only where the excess is: the guard checks every positive row (`incoming.service.ts`, `positive.every`). Pre-existing rule, now visible per field | BE, business rule | fixed: user decision BR16 (only the excess lots), verified in BB41 |
 | Q6 | low | BB35 | The lot history shows the raw enum "Koreksi COUNT" instead of Indonesian text (DS-T03). Pre-existing | FE | fixed: BR17 (incoming and issue history labels), verified in BB42 |
 | Q7 | medium | Orchestrator check of BB36 shape (PO-202611-0009) | The shipment sheet is at most 672 px wide and its cells are nowrap: a long RM name widened the item table to 1,068 px and pushed "Sisa dapat dikirim" and the 422 message off screen | FE | fixed in `2ffdeb730` (name and message wrap), CODE r4 APPROVED, verified in BB43 |
+| Q8 | medium (CI risk) | FU4 | Flaky tests from main, outside this branch's modules: `apps/api/src/test/integration/forecast-group.service.test.ts` member caps AC19 and AC21 hit the 5 s `statement_timeout` (`forecast-group.service.ts:88`) in about 1 of 2 full API runs (0 in isolation; plan not captured, the timeout cancels it before auto_explain logs); `recipe.export.test` hung once for 9 min; an OIDC logout log-line test failed once | – (main) | accepted risk (user, 2026-11-23: one bounded attempt); fixed on this branch: the UUID "123" flake in `stock-opname/count.service.test.ts` (`8f54776f7`, CODE review APPROVED) |
 
 ## Sign-off
 
