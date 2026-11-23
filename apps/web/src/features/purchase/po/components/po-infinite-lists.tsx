@@ -1,4 +1,6 @@
-import { Button } from "@/components/ui/button";
+import { useMemo, useRef } from "react";
+import { LoadMoreStatus, type LoadMoreState } from "@/components/ui/table/load-more-status";
+import { useLoadMoreSentinel } from "@/components/ui/table/use-load-more-sentinel";
 import { purchaseOrderStatusLabel } from "../po.labels";
 import type { QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { toPurchaseOrderLineQuery, usePurchaseOrderInfinite, usePurchaseOrderLinesInfinite } from "../use.po";
@@ -18,6 +20,18 @@ function withoutPaging<T extends { page?: unknown; take?: unknown }>(query: T): 
 
 const noop = () => undefined;
 
+/** Last row of the mobile card list. The viewport is the scroll root. */
+function CardListLoadMore({ loadMore, loaded }: { loadMore: LoadMoreState; loaded: number }) {
+    const sentinelRef = useRef<HTMLDivElement>(null);
+    useLoadMoreSentinel({
+        sentinelRef,
+        enabled: loadMore.hasNextPage && !loadMore.isFetchingNextPage,
+        loadedCount: loaded,
+        onLoadMore: loadMore.onLoadMore,
+    });
+    return <LoadMoreStatus {...loadMore} loaded={loaded} sentinelRef={sentinelRef} className="rounded border border-border bg-card" />;
+}
+
 type PurchaseOrderInfiniteDocumentListProps = {
     query: Omit<QueryPurchaseOrderDTO, "page" | "take">;
     emptyTitle: string;
@@ -35,8 +49,10 @@ export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle }: Purchas
         fetchNextPage,
     } = usePurchaseOrderInfinite(query);
 
-    const rows = data?.pages.flatMap((page) => page.items) ?? [];
+    const rows = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data]);
     const total = data?.pages[0]?.total ?? 0;
+
+    const loadMore = { total, hasNextPage, isFetchingNextPage, onLoadMore: () => void fetchNextPage() };
 
     if (isLoading && rows.length === 0) return <PurchaseOrderListSkeleton />;
     if (isError) return <PurchaseOrderListError onRetry={refetch} />;
@@ -54,27 +70,14 @@ export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle }: Purchas
                     pageSize={rows.length || 25}
                     onPageChange={noop}
                     onPageSizeChange={noop}
+                    loadMore={loadMore}
                 />
             </div>
             <div className="grid gap-3 lg:hidden">
                 {rows.map((po) => (
                     <PurchaseOrderListCard key={po.slug} po={po} />
                 ))}
-            </div>
-            <div className="flex flex-col items-center justify-between gap-4 py-3 sm:flex-row">
-                <p aria-live="polite" className="text-xs text-muted-foreground">
-                    Menampilkan <span className="font-bold text-foreground">{rows.length}</span> dari <span className="font-bold text-foreground">{total}</span>
-                </p>
-                {hasNextPage && (
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={isFetchingNextPage}
-                        onClick={() => void fetchNextPage()}
-                    >
-                        {isFetchingNextPage ? "Memuat..." : "Muat lagi"}
-                    </Button>
-                )}
+                <CardListLoadMore loadMore={loadMore} loaded={rows.length} />
             </div>
         </div>
     );
@@ -98,8 +101,10 @@ export function PurchaseOrderInfiniteLineList({ status, query }: PurchaseOrderIn
         fetchNextPage,
     } = usePurchaseOrderLinesInfinite(lineQuery);
 
-    const rows = data?.pages.flatMap((page) => page.items) ?? [];
+    const rows = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data]);
     const total = data?.pages[0]?.total ?? 0;
+
+    const loadMore = { total, hasNextPage, isFetchingNextPage, onLoadMore: () => void fetchNextPage() };
 
     if (isLoading && rows.length === 0) return <PurchaseOrderListSkeleton />;
     if (isError) return <PurchaseOrderListError onRetry={refetch} />;
@@ -121,22 +126,8 @@ export function PurchaseOrderInfiniteLineList({ status, query }: PurchaseOrderIn
                 pageSize={rows.length || 25}
                 onPageChange={noop}
                 onPageSizeChange={noop}
+                loadMore={loadMore}
             />
-            <div className="flex flex-col items-center justify-between gap-4 py-3 sm:flex-row">
-                <p aria-live="polite" className="text-xs text-muted-foreground">
-                    Menampilkan <span className="font-bold text-foreground">{rows.length}</span> dari <span className="font-bold text-foreground">{total}</span>
-                </p>
-                {hasNextPage && (
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={isFetchingNextPage}
-                        onClick={() => void fetchNextPage()}
-                    >
-                        {isFetchingNextPage ? "Memuat..." : "Muat lagi"}
-                    </Button>
-                )}
-            </div>
         </div>
     );
 }

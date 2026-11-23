@@ -110,9 +110,9 @@ describe("slug error mapping through the real hook (AC35, BR11)", () => {
         }));
         render(<PurchaseOrderEditor initial={{ ...withAllocation(), item_extras: { "poi-rm-a": { manual_reason: null, wo_open_qty: 100 }, "poi-rm-b": { manual_reason: null, wo_open_qty: null } } }} />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
-        expect(await screen.findByText("Alasan qty beda WO wajib diisi")).toBeDefined();
+        expect(await screen.findByText("Catatan qty beda WO wajib diisi")).toBeDefined();
         const lineA = screen.getByRole("article", { name: "Baris 2" });
-        expect(lineA.contains(screen.getByText("Alasan qty beda WO wajib diisi"))).toBe(true);
+        expect(lineA.contains(screen.getByText("Catatan qty beda WO wajib diisi"))).toBe(true);
         expect(screen.getByRole("article", { name: "Baris 1" }).textContent).not.toContain("wajib diisi");
         expect(screen.getByText("Pilih biaya PPN atau aktifkan Non-PPN")).toBeDefined();
     });

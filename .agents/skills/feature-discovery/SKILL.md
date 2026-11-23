@@ -52,7 +52,7 @@ with its source in `Codebase findings`. A default without a source is `[Guessing
 question says so.
 
 A rule can read rows that another screen hides or locks. Then find how a user creates those rows.
-Write that path, or its absence, in `Codebase findings` (L254).
+Write that path, or its absence, in `Codebase findings` (L260).
 
 ### 3. Challenge the idea
 

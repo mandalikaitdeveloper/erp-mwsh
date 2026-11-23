@@ -53,7 +53,7 @@ export function TrackingShipmentItems({ control, items, liveItems, rowSlugs, ove
                                             <FormControl>
                                                 <Input {...field} inputMode="decimal" disabled={disabled} aria-label={`Kuantitas ${item.rm.name}`} className="ml-auto w-32 text-right tabular-nums" />
                                             </FormControl>
-                                            {overShipped.includes(item.slug) && <p className="text-[11px] font-medium text-warning">Melebihi jumlah pesanan. Alasan wajib diisi.</p>}
+                                            {overShipped.includes(item.slug) && <p className="text-[11px] font-medium text-warning">Melebihi jumlah pesanan. Catatan wajib diisi.</p>}
                                             <FormMessage />
                                         </FormItem>
                                     )}

@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import {
     requireAnyPurchaseOrderCapability,
@@ -13,6 +13,8 @@ import { readPurchaseOrderViewMode } from "@/features/purchase/po/po-view-mode";
 
 export const Route = createFileRoute("/(application)/purchase/po/")({
     validateSearch: parsePurchaseOrderListSearch,
+    // The router keeps a key that validateSearch drops, so strip stale `page` and `take` (old links, redirects) from the URL (FD04). The keys left the search type, so the key list is cast.
+    search: { middlewares: [stripSearchParams(["page", "take"] as never)] },
     loaderDeps: ({ search }) => ({ search }),
     beforeLoad: ({ context, search }) => {
         requireAnyPurchaseOrderCapability(context.store, "read");

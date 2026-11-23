@@ -24,7 +24,7 @@ import { useConflictReload } from "./use-conflict-reload";
 // shared schema are skipped: this array is always built from po.items/
 // allocations, which are already unique — the UI has no path to duplicate a row.
 const cancelSchema = z.object({
-    reason: z.string().trim().min(1, "Alasan wajib diisi").max(500),
+    reason: z.string().trim().min(1, "Catatan pembatalan wajib diisi").max(500),
     cancellations: z.array(z.object({
         item_slug: z.string().trim().min(1).max(255),
         cancel_qty: z.number().finite().min(0).max(1_000_000_000),
@@ -209,8 +209,8 @@ export function CancelDialog({
                     <TextareaForm
                         name="reason"
                         control={form.control}
-                        label="Alasan"
-                        placeholder="Alasan pembatalan..."
+                        label="Catatan pembatalan"
+                        placeholder="Catatan pembatalan..."
                         error={form.formState.errors.reason}
                         maxLength={500}
                     />

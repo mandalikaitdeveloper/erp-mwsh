@@ -90,7 +90,7 @@ describe("ReversalDialog", () => {
     test("submits item slug, current version, reason, and stable key", async () => {
         reverseReceiptMock.mockResolvedValue({ slug: "receipt-reversal", po_version: 6 });
         const { onOpenChange } = renderDialog();
-        fireEvent.change(screen.getByLabelText("Alasan pembatalan penerimaan"), {
+        fireEvent.change(screen.getByLabelText("Catatan pembatalan penerimaan"), {
             target: { value: "Salah penerimaan" },
         });
         fireEvent.click(screen.getByRole("button", { name: "Batalkan Penerimaan" }));
@@ -115,7 +115,7 @@ describe("ReversalDialog", () => {
             reverseReceiptMock.mockRejectedValueOnce(Object.assign(new Error("Gagal"), { status: 500 }));
         }
         renderDialog();
-        const reasonInput = screen.getByLabelText("Alasan pembatalan penerimaan");
+        const reasonInput = screen.getByLabelText("Catatan pembatalan penerimaan");
         const submitButton = () => screen.getByRole("button", { name: "Batalkan Penerimaan" });
         const keyOf = (call: number) => (reverseReceiptMock.mock.calls[call] as [string, { idempotency_key: string }])[1].idempotency_key;
 
@@ -148,7 +148,7 @@ describe("ReversalDialog", () => {
     test("rejects empty reason and Escape closes the described dialog", async () => {
         const { onOpenChange } = renderDialog();
         fireEvent.click(screen.getByRole("button", { name: "Batalkan Penerimaan" }));
-        expect(await screen.findByText(/alasan pembatalan penerimaan wajib diisi/i)).toBeDefined();
+        expect(await screen.findByText(/catatan pembatalan penerimaan wajib diisi/i)).toBeDefined();
         expect(reverseReceiptMock).not.toHaveBeenCalled();
         fireEvent.keyDown(document, { key: "Escape" });
         await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
@@ -157,7 +157,7 @@ describe("ReversalDialog", () => {
     test("shows a conflict-specific message on a stale-version 409", async () => {
         reverseReceiptMock.mockRejectedValueOnce(Object.assign(new Error("Versi berubah"), { status: 409 }));
         renderDialog();
-        fireEvent.change(screen.getByLabelText("Alasan pembatalan penerimaan"), {
+        fireEvent.change(screen.getByLabelText("Catatan pembatalan penerimaan"), {
             target: { value: "Salah penerimaan" },
         });
         fireEvent.click(screen.getByRole("button", { name: "Batalkan Penerimaan" }));

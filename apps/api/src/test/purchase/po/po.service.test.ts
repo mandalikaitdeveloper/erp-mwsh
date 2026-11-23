@@ -155,7 +155,7 @@ describe("mapPurchaseOrderTimeline", () => {
             type: "PAYMENT_TERMS_AMENDED", reason: " ",
             before: { version: 1, term_count: 1 }, after: { version: 2, term_count: 2 },
             created_by: "actor@test.local", created_at: new Date(),
-        }])).toThrow("Timeline PAYMENT_TERMS_AMENDED wajib memiliki alasan");
+        }])).toThrow("Timeline PAYMENT_TERMS_AMENDED wajib memiliki catatan");
     });
 
     test("maps a payment-term unpay timeline entry with its paid snapshot", () => {
@@ -185,7 +185,7 @@ describe("mapPurchaseOrderTimeline", () => {
                 version: 4, term_slug: "pot-unpay-1", amount: 330000,
                 paid_at: new Date("2026-09-24T01:02:03.000Z").toISOString(), paid_by: ACTOR,
             }, after: { version: 5 }, created_by: ACTOR, created_at: new Date(),
-        }])).toThrow("Timeline PAYMENT_TERM_UNPAID wajib memiliki alasan");
+        }])).toThrow("Timeline PAYMENT_TERM_UNPAID wajib memiliki catatan");
     });
 });
 
@@ -2146,6 +2146,24 @@ describe("Purchase Order draft lifecycle", () => {
         )).rejects.toMatchObject({ statusCode: 422, message: "Termin Purchase Order tidak dapat dibayar pada status ini" });
     });
 
+    test("cancelling with a blank reason throws Catatan pembatalan wajib diisi (AC2)", async () => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        for (const reason of ["", "   "]) {
+            await expect(cancelPurchaseOrderService(created.slug, {
+                expected_version: created.version,
+                reason,
+                cancellations: [],
+            }, actorWith("purchase:po:local:order"), ACTOR)).rejects.toMatchObject({ message: "Catatan pembatalan wajib diisi" });
+        }
+        // AC2: the PO stays unchanged.
+        expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { status: true, version: true } }))
+            .toEqual({ status: created.status, version: created.version });
+    });
+
     test("rejects cancellation on PENDING_APPROVAL without mutation", async () => {
         const created = await createDraft({
             supplier_slug: "po-svc-supplier",
@@ -2873,7 +2891,7 @@ describe("Purchase Order amend and cancel", () => {
             },
         });
 
-        await expect(detail(po.slug)).rejects.toThrow("Timeline AMENDED wajib memiliki alasan");
+        await expect(detail(po.slug)).rejects.toThrow("Timeline AMENDED wajib memiliki catatan");
     });
 
 

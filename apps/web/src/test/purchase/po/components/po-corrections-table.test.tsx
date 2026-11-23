@@ -12,6 +12,14 @@ const correction = (overrides: Partial<ResponsePurchaseApprovalCorrectionDTO>): 
 });
 
 describe("PurchaseOrderCorrectionsTable", () => {
+    test("uses Catatan for a submission with no per-row suggestions", () => {
+        const po = buildPurchaseOrder({
+            approvals: [{ submission_no: 1, decision: "CORRECTION_REQUESTED", reason: "Cek", corrections: [] }],
+        });
+        render(<PurchaseOrderCorrectionsTable po={po} />);
+        expect(screen.getByText("Tidak ada usulan per baris, hanya catatan umum.")).toBeDefined();
+    });
+
     test("shows the state of each suggestion against the saved PO", () => {
         const po = buildPurchaseOrder({
             items: [{ rmSlug: "rm-a", code: "RM-A", name: "RM A", qty: 12, price: 1000 }],

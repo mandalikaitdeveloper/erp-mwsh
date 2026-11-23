@@ -364,16 +364,16 @@ describe("over-shipment reason (AC23, AC24)", () => {
     test("warns and requires a reason when confirmed quantity passes net ordered", async () => {
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fillOver();
-        expect(await screen.findByText("Melebihi jumlah pesanan. Alasan wajib diisi.")).toBeTruthy();
+        expect(await screen.findByText("Melebihi jumlah pesanan. Catatan wajib diisi.")).toBeTruthy();
         save();
-        expect(await screen.findByText("Alasan wajib diisi")).toBeTruthy();
+        expect(await screen.findByText("Catatan wajib diisi")).toBeTruthy();
         expect(createMutate).not.toHaveBeenCalled();
     });
 
     test("saves with the reason", async () => {
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fillOver();
-        fill(/Alasan/, "Kelebihan kirim disetujui");
+        fill(/Catatan/, "Kelebihan kirim disetujui");
         save();
         await waitFor(() => expect(createMutate).toHaveBeenCalledTimes(1));
         expect(createMutate.mock.calls[0]?.[0]).toMatchObject({ body: { reason: "Kelebihan kirim disetujui" } });
@@ -383,7 +383,7 @@ describe("over-shipment reason (AC23, AC24)", () => {
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fill(/Metode/, "SEA");
         fill("Kuantitas Bahan A", "75");
-        expect(screen.queryByText("Melebihi jumlah pesanan. Alasan wajib diisi.")).toBeNull();
+        expect(screen.queryByText("Melebihi jumlah pesanan. Catatan wajib diisi.")).toBeNull();
         save();
         await waitFor(() => expect(createMutate).toHaveBeenCalledTimes(1));
     });
@@ -539,7 +539,7 @@ describe("stale save and explicit reload", () => {
         setDetail({ items: [trackingItem({ shipped_qty: 95, net_ordered_qty: 100 })] });
         view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.getByText(STALE_TEXT)).toBeTruthy();
-        expect(screen.queryByText("Melebihi jumlah pesanan. Alasan wajib diisi.")).toBeNull();
+        expect(screen.queryByText("Melebihi jumlah pesanan. Catatan wajib diisi.")).toBeNull();
         expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
         expect(input("Kuantitas Bahan A").value).toBe("90");
         fireEvent.submit(form() as HTMLFormElement);
@@ -626,14 +626,14 @@ describe("completed PO correction (AC28, AC29)", () => {
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         fill("ETA", "2026-12-01");
         save();
-        expect(await screen.findByText("Alasan wajib diisi")).toBeTruthy();
+        expect(await screen.findByText("Catatan wajib diisi")).toBeTruthy();
         expect(updateMutate).not.toHaveBeenCalled();
     });
 
     test("saves the corrected date with the reason", async () => {
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         fill("ETA", "2026-12-01");
-        fill(/Alasan/, "Salah input tanggal");
+        fill(/Catatan/, "Salah input tanggal");
         save();
         await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
         expect(updateMutate.mock.calls[0]?.[0]).toMatchObject({ body: { eta_date: "2026-12-01", reason: "Salah input tanggal" } });
@@ -729,10 +729,11 @@ describe("form controls", () => {
         setDetail({ status: "RECEIVED", capabilities: { mode: "CORRECTION", can_write: true } });
         setShipment();
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
-        expect(screen.getByText("Alasan").parentElement?.textContent).toContain("*");
+        expect(screen.getByText("PO sudah selesai. Perubahan membutuhkan catatan koreksi.")).toBeTruthy();
+        expect(screen.getByText("Catatan").parentElement?.textContent).toContain("*");
         fill("ETA", "2026-12-01");
         save();
-        expect(await screen.findByText("Alasan wajib diisi")).toBeTruthy();
+        expect(await screen.findByText("Catatan wajib diisi")).toBeTruthy();
         expect(updateMutate).not.toHaveBeenCalled();
     });
 });

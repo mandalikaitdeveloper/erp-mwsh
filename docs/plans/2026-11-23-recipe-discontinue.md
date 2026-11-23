@@ -149,3 +149,5 @@ Notes (only decisions a skill template cannot show):
 | review-CODE branch | r2 (fix-only) | codex 0.171.0:gpt-6-luna (medium) | `029a30b46` | `codex exec -s read-only` (delta) | APPROVED (0 findings) | `docs/reviews/2026-11-23-recipe-discontinue-code-branch-r2.md` |
 | QA black box | T17 | claude-opus-5-5 | `c17cb3046` | `bb-api.ts`, `bb4.ts`, Orca browser on `:3101` | 18/18 PASS | `docs/qa/2026-11-23-recipe-discontinue.md`; Q1 docs fixed, Q2 env note |
 | Roster change | T18–T20 | user | `d49fbb27f` | session hand-off | approved | All executors use Codex GPT-6 Luna high. AGY Gemini 3.8 Flash high reviews the remaining work. |
+| Main integration | – | Codex (orchestrator) | `809f7d586` + `e6c787e6e` | local merge; `lessons.ts merge-check` and `check` | 0 | L118 and L249: renumbered the hidden-row lesson from L254 to L260. Branch CODE r1 refers to L260 by its original ID. |
+| Final verify allocation | – | Codex (orchestrator) | integration merge | `backend-verify` and `frontend-verify`, serial | allocated | One runner uses `flamboyan_rd_be_test` and Redis DB 14. Prisma development status reads `flamboyan_rd_be`. |

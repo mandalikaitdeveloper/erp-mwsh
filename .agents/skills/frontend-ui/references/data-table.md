@@ -59,16 +59,21 @@ and pages (FU06).
 | Mode | URL state | Query | Table |
 |---|---|---|---|
 | 1 `paged` (default; every current screen) | `page`, `take`, filters, sort | `queryOptions` list → `PaginatedResponse` | `DataTable` with paging props |
-| 2 `infinite` | filters, sort | `infiniteQueryOptions` with `initialPageParam: 1`, `getNextPageParam: (last) => last.page * last.take < last.total ? last.page + 1 : undefined` (`channel.queries.ts`) | `DataTable virtualize={false}` + a "Muat lagi" footer |
-| 3 `infinite-virtual` | filters, sort | same as mode 2 | `DataTable` (virtualize on) + "Muat lagi" footer |
+| 2 `infinite` | filters, sort | `infiniteQueryOptions` with `initialPageParam: 1`, `getNextPageParam: (last) => last.page * last.take < last.total ? last.page + 1 : undefined` (`channel.queries.ts`) | `DataTable virtualize={false}` + the `loadMore` prop |
+| 3 `infinite-virtual` | filters, sort | same as mode 2 | `DataTable` (virtualize on) + the `loadMore` prop |
 
-Modes 2 and 3 have no screen yet. Build them from these parts:
-- Flatten `data.pages.flatMap((page) => page.items)` in the feature hook.
-- Hide the paging footer: pass `page={1}`, `pageSize={rows.length}`, `total={rows.length}`, or
-  add a prop to `DataTable` in the same change (one-writer file).
-- Add a shared `DataTableLoadMore` in `components/ui/table/data-table-load-more.tsx` (new): a visible "Muat lagi"
-  `Button` that calls `fetchNextPage()`, disabled while `isFetchingNextPage`, and an
-  `aria-live="polite"` text "Menampilkan N dari total" (FU04).
+Modes 2 and 3 use the `loadMore` prop of `DataTable`. Build them from these parts:
+- Flatten `data.pages.flatMap((page) => page.items)` in the feature hook, and wrap it in `useMemo`.
+- Hide the paging footer: pass `showPagination={false}`, and `page={1}`, `pageSize={rows.length}`,
+  `total={rows.length}`.
+- Pass `loadMore={{ total, hasNextPage, isFetchingNextPage, onLoadMore: fetchNextPage }}`. `DataTable`
+  renders the last row inside the scroll container: an `aria-live="polite"` text "Menampilkan N dari total",
+  the busy text "Memuat...", and a fallback "Muat lagi" `Button` for keyboard and screen reader users (FU04).
+- The last row holds a sentinel. `useLoadMoreSentinel` (`components/ui/table/use-load-more-sentinel.ts`)
+  watches it with an `IntersectionObserver` (root = the scroll container, `rootMargin` 200px) and loads one
+  page per intersection while `hasNextPage && !isFetchingNextPage`. A card list outside `DataTable` uses
+  `LoadMoreStatus` and the same hook with the viewport as root.
+- Set no `maxPages` on the query: a cap drops the first pages from the list.
 - Never auto-fetch every page in an effect for a list screen. The picker hooks in
   `features/inventory/issuance/*` do that only to load a full option list.
 - Record the mode, page size, and the reason in `docs/modules/<module>/ui.md`.
@@ -252,4 +257,4 @@ virtualization library.
 - [ ] `meta.label` on every column with a renderer `header` (FU09, F008).
 - [ ] Check sticky table dividers at fractional display scales after resetting filters and scrolling the table (L127).
 - [ ] `TableSkeleton` while loading; an empty message; errors through toasts or `RouteError` (FU04).
-- [ ] Mode recorded in `ui.md`; modes 2 and 3 have a visible "Muat lagi" and a live count.
+- [ ] Mode recorded in `ui.md`; modes 2 and 3 pass `loadMore` (auto-load, in-table "Muat lagi", live count) and set no `maxPages`.

@@ -49,7 +49,7 @@ export function PurchaseOrderApprovalHistory({ po }: { po: ResponsePurchaseOrder
                             <div className="p-3 text-xs space-y-3">
                                 {approval.reason && (
                                     <div>
-                                        <p className="font-semibold mb-1">Catatan / Alasan:</p>
+                                        <p className="font-semibold mb-1">Catatan:</p>
                                         <p className="whitespace-pre-wrap">{approval.reason}</p>
                                     </div>
                                 )}

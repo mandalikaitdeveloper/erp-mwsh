@@ -77,12 +77,12 @@ export function PurchaseOrderCorrectionsTable({ po }: { po: ResponsePurchaseOrde
             </CardHeader>
             <CardContent className="flex flex-col gap-3 p-4">
                 <div>
-                    <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Alasan umum{active.decidedBy ? ` · ${active.decidedBy}` : ""}</p>
+                    <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Catatan umum{active.decidedBy ? ` · ${active.decidedBy}` : ""}</p>
                     <p className="text-sm text-foreground">{active.reason ?? "—"}</p>
                 </div>
                 {active.corrections.length > 0
                     ? <PoCorrectionList corrections={active.corrections} currency={po.currency} rows={rows} />
-                    : <p className="text-xs text-muted-foreground">Tidak ada usulan per baris, hanya alasan umum.</p>}
+                    : <p className="text-xs text-muted-foreground">Tidak ada usulan per baris, hanya catatan umum.</p>}
             </CardContent>
         </Card>
     );

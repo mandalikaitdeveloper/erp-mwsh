@@ -89,12 +89,12 @@ describe("diffDraftValues never loses an edited value silently", () => {
         const diff = diffDraftValues(base({ items: [line(), added] } as Partial<PurchaseOrderFormValues>), base());
         expect(diff).toEqual([{
             label: "Material ditambahkan · lem",
-            mine: "Qty 5 · Harga 200 · Qty manual 2 · Alasan qty: Stok menipis · Alasan harga: Promo · Kirim 2026-12-01 · Catatan: Fragile · Sinkron harga master · WO #7: 5",
+            mine: "Qty 5 · Harga 200 · Qty manual 2 · Catatan qty: Stok menipis · Catatan harga: Promo · Kirim 2026-12-01 · Catatan: Fragile · Sinkron harga master · WO #7: 5",
             saved: "-",
         }]);
         const removed = diffDraftValues(base({ items: [line()] } as Partial<PurchaseOrderFormValues>), base({ items: [line(), added] } as Partial<PurchaseOrderFormValues>));
         expect(removed[0]?.saved).toContain("Harga 200");
-        expect(removed[0]?.saved).toContain("Alasan qty: Stok menipis");
+        expect(removed[0]?.saved).toContain("Catatan qty: Stok menipis");
     });
 
     test("a new line with no material yet still shows what was typed", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { PurchaseOrderListSearchSchema } from "@/features/purchase/po/po-list.schema";
+import { PurchaseOrderListSearchSchema, parsePurchaseOrderListSearch } from "@/features/purchase/po/po-list.schema";
 import { purchaseOrderFeedQuery, purchaseOrderListTab } from "@/features/purchase/po/po-list-tabs";
 
 describe("PO list search (URL state)", () => {
@@ -26,11 +26,27 @@ describe("PO list search (URL state)", () => {
     });
 });
 
+describe("PO list search carries no paging keys (infinite list, FD04)", () => {
+    // The router writes the validated search into the URL, so a schema default for page or take lands there.
+    test("an empty URL parses without page or take", () => {
+        const search = parsePurchaseOrderListSearch({});
+        expect(search).not.toHaveProperty("page");
+        expect(search).not.toHaveProperty("take");
+    });
+
+    test("an old bookmark with page and take opens, and drops both keys", () => {
+        const search = parsePurchaseOrderListSearch({ scope: "all", page: "1", take: "100" });
+        expect(search).toMatchObject({ scope: "all" });
+        expect(search).not.toHaveProperty("page");
+        expect(search).not.toHaveProperty("take");
+    });
+});
+
 describe("purchaseOrderFeedQuery", () => {
     test("combines the tab query with category and filters, and never carries page, take or WO keys", () => {
         const query = purchaseOrderFeedQuery({
             category: "LOCAL", search: "draf", supplier_slug: "sup-a", po_month: 10, po_year: 2026, payment_status: "UNPAID",
-            page: 3, take: 50, wo_month: 11, wo_year: 2026, status: "DRAFT",
+            wo_month: 11, wo_year: 2026, status: "DRAFT",
         });
         expect(query).toEqual({
             status: "DRAFT", category: "LOCAL", search: "draf", supplier_slug: "sup-a", po_month: 10, po_year: 2026,

@@ -135,7 +135,7 @@ export function PoRejectFollowupDialog({ open, onOpenChange, poSlug, poVersion, 
                             </Button>
                         ))}
                     </div>
-                    <TextareaForm control={form.control} name="reason" label="Alasan" required maxLength={500} error={form.formState.errors.reason} />
+                    <TextareaForm control={form.control} name="reason" label="Catatan" required maxLength={500} error={form.formState.errors.reason} />
                     {form.formState.errors.root && <p role="alert" className="text-sm text-destructive">{form.formState.errors.root.message}</p>}
                     <div className="flex items-center justify-end gap-2">
                         <Button type="button" variant="outline" disabled={locked} onClick={() => onOpenChange(false)}>Batal</Button>

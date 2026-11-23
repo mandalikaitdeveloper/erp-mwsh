@@ -131,13 +131,16 @@ export function usePinnedColumnLayout<TData>(containerRef: RefObject<HTMLDivElem
                 if (id) widths.set(id, cell.getBoundingClientRect().width);
             });
             const offsets = getPinOffsets({ left: left ? left.split("\u0000") : [], right: right ? right.split("\u0000") : [] }, [...widths.keys()], widths);
-            grid.querySelectorAll<HTMLElement>(":scope > thead [data-column-id], :scope > tbody > tr > [data-column-id]").forEach((cell) => {
-                // A pinned group header cell takes the offset of the leaf it starts from (data-pin-anchor).
-                const offset = offsets.get(cell.dataset.pinAnchor ?? cell.dataset.columnId ?? "");
+            const cells = [...grid.querySelectorAll<HTMLElement>(":scope > thead [data-column-id], :scope > tbody > tr > [data-column-id]")];
+            // A pinned group header cell takes the offset of the leaf it starts from (data-pin-anchor).
+            const pinned = cells.map((cell) => ({ cell, offset: offsets.get(cell.dataset.pinAnchor ?? cell.dataset.columnId ?? "") }));
+            // Read every color first: a write between two reads forces one style recalculation per cell.
+            const tints = pinned.map(({ cell, offset }) => (offset ? window.getComputedStyle(cell).backgroundColor : ""));
+            pinned.forEach(({ cell, offset }, index) => {
                 if (offset) {
                     cell.style.setProperty("--column-pin-offset", `${offset.offset}px`);
                     // The opaque card layer sits behind the existing semantic row tint.
-                    cell.style.setProperty("--column-pin-tint", window.getComputedStyle(cell).backgroundColor);
+                    cell.style.setProperty("--column-pin-tint", tints[index]!);
                 } else {
                     cell.style.removeProperty("--column-pin-offset");
                     cell.style.removeProperty("--column-pin-tint");

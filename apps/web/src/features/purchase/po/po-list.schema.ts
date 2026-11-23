@@ -4,16 +4,17 @@ import { QueryPurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 
 /**
  * URL search of the main PO list: the wire list query plus the period of the "Kebutuhan dari WO" cards.
- * The period keys never move the draft list (AC29).
+ * The period keys never move the draft list (AC29). The list is infinite (FD04 mode 2): `page` and `take`
+ * are not search keys, because the router writes validated defaults into the URL.
  */
-export const PurchaseOrderListSearchSchema = QueryPurchaseOrderSchema.extend({
+export const PurchaseOrderListSearchSchema = QueryPurchaseOrderSchema.omit({ page: true, take: true }).extend({
     wo_month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
     wo_year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
 }).strict();
 export type PurchaseOrderListSearchDTO = z.infer<typeof PurchaseOrderListSearchSchema>;
 
-/** Keys of the removed "WO Siap Dibeli" section. Old bookmarks still carry them, so the route drops them before the strict parse. */
-const REMOVED_SEARCH_KEYS = ["wo_search", "wo_page"] as const;
+/** Keys that old bookmarks still carry (the removed "WO Siap Dibeli" section, paging keys), so the route drops them before the strict parse. */
+const REMOVED_SEARCH_KEYS = ["wo_search", "wo_page", "page", "take"] as const;
 
 export function parsePurchaseOrderListSearch(search: unknown): PurchaseOrderListSearchDTO {
     if (typeof search !== "object" || search === null) return PurchaseOrderListSearchSchema.parse(search);

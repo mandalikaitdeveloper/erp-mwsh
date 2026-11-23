@@ -97,7 +97,7 @@ describe("production form", () => {
     it("requires a reason on a completed PO and not on an active PO (AC29)", () => {
         const required = productionFormSchema({ requireReason: true }).safeParse(productionValues());
         expect(required.success).toBe(false);
-        expect(required.error?.issues[0]).toMatchObject({ path: ["reason"], message: "Alasan koreksi wajib diisi" });
+        expect(required.error?.issues[0]).toMatchObject({ path: ["reason"], message: "Catatan koreksi wajib diisi" });
         expect(productionFormSchema({ requireReason: true }).safeParse(productionValues({ reason: "Salah input" })).success).toBe(true);
         expect(productionFormSchema({ requireReason: false }).safeParse(productionValues()).success).toBe(true);
     });

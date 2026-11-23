@@ -1,4 +1,4 @@
-# L254 — A reader of rows another screen hides
+# L260 — A reader of rows another screen hides
 
 Date: 2026-11-23 · Area: process · Source: user · Status: active
 Keywords: hidden, status, filter, precondition, recipe, discontinue, blind-spot, cross-module
@@ -17,7 +17,7 @@ Before a feature reads rows another screen hides or locks, check that users can 
 
 ## Guard
 
-The `feature-discovery` step 2 line "rows another screen hides" (L254).
+The `feature-discovery` step 2 line "rows another screen hides" (L260).
 
 ## Evidence
 

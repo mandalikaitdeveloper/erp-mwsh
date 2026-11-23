@@ -6,7 +6,6 @@ import { lockStockWarehouse, postStockEntries } from "../../../../lib/stock-ledg
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import {
-    arrivalRoomQty,
     loadPurchaseOrderCoverageStatus,
     loadSupplierCoverageForItems,
     nextPurchaseReceiptNumber,
@@ -43,7 +42,6 @@ import {
     sumDecimal,
     supplierCategoryWhere,
     toQcAttachment,
-    toQcResultJson,
     toQty,
     writeAuditEvents,
     destinationMismatch,

@@ -15,9 +15,12 @@ const sharedItem = RequestPurchaseOrderSchema.shape.items.unwrap().element;
 const sharedAllocation = sharedItem.shape.allocations.element;
 
 export const PurchaseOrderFormItemSchema = sharedItem.extend({
+    // The shared schema has no message here, so Zod's English default would show.
+    rm_slug: z.string().trim().min(1, "Bahan baku wajib dipilih").max(255),
     ordered_qty: numericText("Qty Pesan wajib diisi"),
     manual_qty: numericText("Manual Qty wajib diisi"),
-    manual_reason: z.string().trim().min(1).max(500).nullable().optional(),
+    // A cleared textarea holds ""; toPurchaseOrderRequest sends it as null, so the form must not block that save.
+    manual_reason: z.string().trim().max(500).nullable().optional(),
     unit_price: numericText("Harga Satuan wajib diisi", UNIT_PRICE_DECIMALS),
     // FE-only comparison baseline. It is populated from the selected
     // SupplierMaterial and intentionally omitted by toPurchaseOrderRequest.
@@ -49,6 +52,7 @@ export const PurchaseOrderFormPaymentTermSchema = PurchaseOrderPaymentTermInputS
 });
 
 export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
+    supplier_slug: z.string().trim().min(1, "Supplier wajib dipilih").max(255).optional(),
     po_date: z.string().min(1, "Tanggal PO wajib diisi"),
     expected_delivery_date: z.string().nullable().optional(),
     exchange_rate: optionalNumericText,

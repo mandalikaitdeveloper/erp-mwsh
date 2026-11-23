@@ -43,7 +43,7 @@ describe("rejectFollowupFormSchema", () => {
     it("requires a reason (AC8)", () => {
         const result = rejectFollowupFormSchema.safeParse({ outcome: "REPLACE", reason: "  " });
         expect(result.success).toBe(false);
-        expect(result.error?.issues[0]?.message).toBe("Alasan wajib diisi");
+        expect(result.error?.issues[0]?.message).toBe("Catatan wajib diisi");
     });
 
     it("accepts both outcomes and limits the reason to 500 characters", () => {

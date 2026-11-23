@@ -25,7 +25,7 @@ const columns: ColumnDef<ResponsePurchaseOrderDeletionAuditDTO>[] = [
         <span className="font-mono text-sm font-bold tabular-nums text-foreground">{row.original.created_at.toLocaleDateString("id-ID")}</span>
         <span className="font-mono text-[9px] tabular-nums text-muted-foreground">{row.original.created_at.toLocaleTimeString("id-ID")}</span>
     </div> },
-    { id: "reason", header: "Alasan penghapusan", cell: ({ row }) => <span className="whitespace-pre-wrap break-words text-sm text-foreground">{row.original.reason ?? "Tidak diisi"}</span> },
+    { id: "reason", header: "Catatan penghapusan", cell: ({ row }) => <span className="whitespace-pre-wrap break-words text-sm text-foreground">{row.original.reason ?? "Tidak diisi"}</span> },
     { id: "actions", header: "Detail", cell: ({ row }) => <Button asChild variant="outline" size="icon" className="size-8 rounded-md border-info/25 text-info hover:bg-info/10">
         <Link to="/purchase/po/deleted-drafts/$id" params={{ id: row.original.id }} aria-label={`Lihat riwayat ${row.original.po_number ?? row.original.po_slug}`}><Eye className="size-4" /></Link>
     </Button> },
@@ -58,7 +58,7 @@ export function PurchaseOrderDeletionAuditPage({ search }: { search: QueryPurcha
         </div>
         <Card className="gap-0 py-0 shadow-none">
             <CardHeader className="flex flex-col gap-2 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div><h2 className="text-sm font-bold text-foreground">Catatan penghapusan</h2><p className="mt-1 text-[11px] text-muted-foreground">Riwayat bersifat permanen dan tidak dapat dipulihkan dari halaman ini.</p></div>
+                <div><h2 className="text-sm font-bold text-foreground">Riwayat penghapusan</h2><p className="mt-1 text-[11px] text-muted-foreground">Riwayat bersifat permanen dan tidak dapat dipulihkan dari halaman ini.</p></div>
                 {query.data && !query.isError && <span className="w-fit rounded-full border border-border bg-muted px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-muted-foreground" aria-live="polite">{query.data.total.toLocaleString("id-ID")} catatan</span>}
             </CardHeader>
             <CardContent className="p-4 [&_thead_th]:text-[9px]">
@@ -89,7 +89,7 @@ export function PurchaseOrderDeletionAuditDetail({ id }: { id: string }) {
     return <div className="flex w-full flex-col gap-5">
         <Link to="/purchase/po/deleted-drafts" search={{ page: 1, take: 20 }} className="text-sm text-info hover:underline">← Kembali ke riwayat</Link>
         <div><h1 className="break-words text-2xl font-bold tracking-tight">{audit.po_number ?? audit.po_slug}</h1><p className="text-sm text-muted-foreground">Snapshot draft versi {audit.po_version} sebelum dihapus — hanya baca.</p></div>
-        <div className="rounded-md border border-border bg-card p-4 text-sm"><p>Dihapus oleh: {audit.actor_email}</p><p>Waktu: {audit.created_at.toLocaleString("id-ID")}</p><p className="whitespace-pre-wrap">Alasan: {audit.reason ?? "Tidak diisi"}</p>{audit.category === null && <p className="mt-2 text-warning">Audit lama tanpa kategori tersimpan; hanya tersedia untuk akun sistem.</p>}</div>
+        <div className="rounded-md border border-border bg-card p-4 text-sm"><p>Dihapus oleh: {audit.actor_email}</p><p>Waktu: {audit.created_at.toLocaleString("id-ID")}</p><p className="whitespace-pre-wrap">Catatan: {audit.reason ?? "Tidak diisi"}</p>{audit.category === null && <p className="mt-2 text-warning">Audit lama tanpa kategori tersimpan; hanya tersedia untuk akun sistem.</p>}</div>
         <section aria-label="Isi draft sebelum dihapus" className="rounded-md border border-border bg-card p-4"><h2 className="mb-3 font-bold">Isi draft sebelum dihapus</h2><SnapshotValue value={audit.snapshot ?? null} /></section>
     </div>;
 }

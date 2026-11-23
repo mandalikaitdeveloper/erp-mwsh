@@ -7,6 +7,7 @@ import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabil
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/table/data";
+import type { LoadMoreState } from "@/components/ui/table/load-more-status";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { cn, formatCurrencyAmount, formatIdr, formatUnitPrice } from "@/lib/utils";
 import { PO_LINES_PAGE_SIZE } from "../po.queries";
@@ -28,6 +29,7 @@ export function PurchaseOrderItemViewTable({
     pageSize,
     onPageChange,
     onPageSizeChange,
+    loadMore,
 }: {
     rows: Row[];
     total: number;
@@ -35,6 +37,7 @@ export function PurchaseOrderItemViewTable({
     pageSize: number;
     onPageChange: (page: number) => void;
     onPageSizeChange: (size: number) => void;
+    loadMore?: LoadMoreState;
 }) {
     const { hasAll } = usePermissions();
     const groups = useMemo(() => getPurchaseOrderLineGroups(rows), [rows]);
@@ -191,6 +194,7 @@ export function PurchaseOrderItemViewTable({
                 total={total}
                 onPageChange={onPageChange}
                 onPageSizeChange={onPageSizeChange}
+                loadMore={loadMore}
                 getRowId={(row) => row.line.slug}
             />
             {last?.continues_on_next && (
