@@ -7,7 +7,8 @@ Status: implemented. [Approved plan](../../../plans/2026-11-18-purchase-order-tr
 ```mermaid
 flowchart LR
   A["Purchase menu: Pelacakan PO"] --> B["Pelacakan PO · Aktif / Riwayat"]
-  B -->|"Open PO"| C["PO tracking detail"]
+  P["PO detail: Lihat Pelacakan"] -->|"ORDERED or PARTIALLY_RECEIVED: active; RECEIVED or CANCELLED: history"| C["PO tracking detail"]
+  B -->|"Open PO"| C
   C -->|"Edit progress"| D["Production progress dialog"]
   C -->|"Add or edit shipment"| E["Shipment sheet"]
   D -->|"Save or close"| C
@@ -15,7 +16,7 @@ flowchart LR
   C -->|"Back to list"| B
 ```
 
-Authorized readers enter from Purchase. Writers use the same detail page. Preserve the list search and page when returning from detail.
+Authorized readers enter from Purchase or from `Lihat Pelacakan` on a trackable PO detail. The PO link opens Aktif for ORDERED and PARTIALLY_RECEIVED, and Riwayat for RECEIVED and CANCELLED. Writers use the same detail page. Preserve the list search and page when returning from detail.
 
 ## Pelacakan PO
 
