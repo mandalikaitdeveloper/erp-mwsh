@@ -63,7 +63,8 @@ export const decide = (
 export const correct = (
   slug: string,
   body: Pick<RequestQCIncomingDTO, "idempotency_key" | "expected_po_version">
-    & Required<Pick<RequestQCIncomingDTO, "expected_version" | "correction_kind" | "source_event_slug" | "reason">>,
+    & Required<Pick<RequestQCIncomingDTO, "expected_version" | "correction_kind" | "source_event_slug" | "reason">>
+    & { count_items?: QCIncomingCountItemInputDTO[] },
 ): Promise<ResponseQCIncomingDTO> => post(path(slug, "corrections"), body);
 
 export const cancel = (

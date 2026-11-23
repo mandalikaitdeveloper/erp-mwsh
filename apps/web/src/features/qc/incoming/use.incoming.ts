@@ -103,6 +103,16 @@ export function useIncomingCorrect(slug: string) {
   });
 }
 
+export function useIncomingCorrectCount(slug: string, sessionId: string) {
+  return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.correct>[1]>>({
+    mutationFn: (body, idempotency_key) => incomingService.correct(slug, { ...body, idempotency_key }),
+    fingerprint: (body) => ({ sessionId, body }),
+    invalidates: () => [...own(slug), ...PURCHASE_KEYS],
+    alsoInvalidate: invalidateAllRMStockCaches,
+    reloads: () => own(slug),
+  });
+}
+
 export function useIncomingCancel(slug: string) {
   return useQCMutation<ResponseQCIncomingDTO, Vars<Parameters<typeof incomingService.cancel>[1]>>({
     mutationFn: (body, idempotency_key) => incomingService.cancel(slug, { ...body, idempotency_key }),

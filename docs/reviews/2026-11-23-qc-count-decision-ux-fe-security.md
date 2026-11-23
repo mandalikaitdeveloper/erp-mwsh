@@ -1,16 +1,18 @@
 # Frontend security evidence — QC count and decision UX
 
 Skill: frontend-security-review
-Scope: apps/web (features/qc/incoming, features/qc/attachment, components/ui/toggle.tsx, components/ui/toggle-group.tsx, package.json) and bun.lock; range 5fe11f502..HEAD
+Scope: apps/web/src/features/qc/incoming, apps/web/src/app/(application)/qc/incoming; Change 2 initial review d891e10bb..c19dad600; CODE r1 fix based on 5753bb4a4 (prior Change 1 review retained below)
 
 Entry points reviewed:
 
 - Incoming route → detail → Hitung Kuantitas button → count dialog → `useIncomingCount` → `incoming.service.ts` → planned POST `/qc/incoming/:slug/counts`.
+- Incoming route → detail → count history Koreksi → Koreksi Hitung dialog → `useIncomingCorrectCount` → `incoming.service.ts` → POST `/qc/incoming/:slug/corrections` with one replacement row.
+- Incoming route → detail → receipt or decision history Koreksi → reason dialog → `useIncomingCorrect` → `incoming.service.ts` → POST `/qc/incoming/:slug/corrections`.
 - Incoming route → detail → Keputusan Kualitas button → decision dialog → `useIncomingDecide` → `incoming.service.ts` → planned POST `/qc/incoming/:slug/decisions`.
 - Incoming, Issue, and Handover detail → `AttachmentList` → `AttachmentPreviewDialog` or row Unduh → `useAttachmentDownload` → `attachment.service.ts` → planned GET `/qc/attachment/:owner_type/:owner_slug/:attachment_slug/download`.
 - Attachment Hapus → `AttachmentDeleteDialog` → `useAttachmentDelete` → `attachment.service.ts` → existing DELETE route.
 
-Findings: 0 high, 0 medium, 3 low (1 pre-existing Issue/Handover gate, accepted; 2 fixed), plus the pre-existing bun audit advisories
+Findings: 0 high, 0 medium; Change 2 CODE review r1 findings F1–F6 fixed; Change 1: 3 low (1 accepted, 2 fixed); pre-existing bun audit advisories
 
 ### Findings
 
@@ -27,7 +29,7 @@ Findings: 0 high, 0 medium, 3 low (1 pre-existing Issue/Handover gate, accepted;
 
 ### Checklist results
 
-1. **Authorization (FS01):** Incoming route guard and sidebar use `qc:incoming:read`. Hitung Kuantitas requires `qc:incoming:count` and PO category receive. Keputusan Kualitas requires `qc:incoming:decide` and PO category read. Incoming Lihat and Unduh require PO category read; `canDelete` also requires `qc:incoming:create` and category read. Aksi lainnya and Hapus are under `<Can allOf>` with those delete keys. Issue and Handover route guards use their owner read keys; their category-read UI gap is finding 1. Planned backend permission keys match `docs/modules/qc/count-decision-ux/api.md`; verify actual backend routes after the BE merge.
+1. **Authorization (FS01):** Incoming route guard and sidebar use `qc:incoming:read`. Hitung Kuantitas and Koreksi Hitung require `qc:incoming:count` and PO category receive. Koreksi Hitung does not require `qc:incoming:correct`. RECEIVE correction requires `qc:incoming:correct` and category reverse; DECISION correction requires `qc:incoming:correct`. Keputusan Kualitas requires `qc:incoming:decide` and PO category read. Incoming Lihat and Unduh require PO category read; `canDelete` also requires `qc:incoming:create` and category read. Aksi lainnya and Hapus are under `<Can allOf>` with those delete keys. Issue and Handover route guards use their owner read keys; their category-read UI gap is finding 1. Planned backend permission keys match `docs/modules/qc/count-decision-ux/api.md`; verify actual backend routes after the BE merge.
 2. **Tokens and session (FS02, FA07):** No auth, token, or persistence code changed. The feature adds no Web Storage, cookies, server-side Jotai writes, or token data in URLs or query keys.
 3. **Transport and auth errors (FS07, FS08, FD03):** Changed requests use feature services and `apiFetch`. No custom authorization fetch, refresh loop, cookie-only API authentication, or auth error handling changed. Existing query retry rules remain unchanged.
 4. **Environment and bundle (FS05):** No `VITE_*` values or server-only environment access were added.
@@ -38,7 +40,7 @@ Findings: 0 high, 0 medium, 3 low (1 pre-existing Issue/Handover gate, accepted;
 9. **Uploads and downloads:** Upload remains a multipart service request; the backend owns file limits and type checks. Client filenames are rendered as text and never used as storage paths. Download URLs are schema-parsed and protocol-checked before use. PDFs use an iframe, images use an `img`, new-tab opening uses `noopener,noreferrer`, and download uses a hidden iframe. No browser CSV export was added.
 10. **Dependencies:** The two pinned Radix controls do not duplicate an existing UI package. `bun audit` matches the base worktree and found no advisory for either new package.
 
-Remediation: Finding 1 is accepted as pre-existing and out of scope because the current Issue and Handover DTOs lack PO category data. Finding 2 is fixed in commit `465e8b7f0`; Incoming readers with category read but without create permission now see direct Unduh. Finding 3 is fixed in commit `e215facbb`; both dialogs now scope mutation fingerprints to their open session. CODE review r1 findings L-F1–L-F4, D-F1–D-F7, and A-F1–A-F5 are fixed in this continuation commit.
+Remediation: Change 2 BR15 UI permission gates are fixed in `914545d20`; their permission arrays are typed in `c19dad600`. Finding 1 is accepted as pre-existing and out of scope because the current Issue and Handover DTOs lack PO category data. Finding 2 is fixed in commit `465e8b7f0`; Incoming readers with category read but without create permission now see direct Unduh. Finding 3 is fixed in commit `e215facbb`; both dialogs now scope mutation fingerprints to their open session. CODE review r1 findings L-F1–L-F4, D-F1–D-F7, and A-F1–A-F5 are fixed in this continuation commit.
 
 Re-review:
 
@@ -52,6 +54,12 @@ Re-review:
 - `bun run --cwd apps/web test:ui src/test/qc src/test/components/ui/toggle-group.test.tsx` — exit 0; 14 files and 103 tests passed.
 - `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` — exit 0; no hits across 1,384 added lines.
 - `bun run check:parity` — exit 0; 0 errors and 0 warnings.
+- Change 2 CODE review r2: the revealed over-receipt reason stays included in retry requests in both count dialogs. The shared visibility rule drives rendering and request mapping; no FE security finding remains.
+- RED: `bun run --cwd apps/web test:logic src/test/qc/incoming/incoming-forms.test.ts --reporter=dot` — exit 1; the revealed-field reason was missing from the mapped request. GREEN: same command — exit 0; 38 tests.
+- RED: `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-count-dialog.test.tsx src/test/qc/incoming/incoming-detail.test.tsx --reporter=dot` — exit 1; both retries omitted the typed reason. GREEN: same command — exit 0; 2 files and 35 tests.
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` — exit 0; 413 files, 3,649 logic tests, 10 arch tests and typecheck passed; 0 convention errors and 2 existing warnings. The first attempt exited 2 on unused variables in changed files; fixed before this passing run.
+- `bun run --cwd apps/web test:ui src/test/qc` — exit 0; 13 files and 125 tests.
+- `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` — exit 0; no hits across 2,306 added lines.
 - Integrated branch `feature/qc-count-decision-ux` at `60c793eb5`: `bun run check:security -- --base 5aa776b0cb7814d6fce187f8b221e71d398e6f4d --head HEAD` → `security-quality: PASS (76 changed files, 2 security scope(s))`.
 - RED: `bun run --cwd apps/web test:logic src/test/qc/incoming/incoming-forms.test.ts` — 3 new `isCountableLot` cases failed because the helper was absent. GREEN: exit 0; 27 tests passed.
 - RED: `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-count-dialog.test.tsx src/test/qc/incoming/incoming-detail.test.tsx` — both RECEIVE-correction cases failed. GREEN: exit 0; 2 files and 19 tests passed.
@@ -68,6 +76,22 @@ Re-review:
 - `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` — exit 0; 3,633 logic tests passed; typecheck and arch checks passed; conventions had 0 errors and 2 existing warnings.
 - `bun run --cwd apps/web test:ui src/test/qc src/test/components/ui/toggle-group.test.tsx` — exit 0; 14 files and 84 tests passed.
 - `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` — exit 0; no hits (1,083 added lines checked).
+- `bun run check:parity` — exit 0; 0 errors and 0 warnings.
+
+- Change 2 review range `d891e10bb..c19dad600`: no FE security findings remain. Count correction keys match BR15. No Web Storage, token, owner, total, or personal data authority was added.
+- RED: `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-detail.test.tsx` — 3 cases failed before BR15 gate changes. GREEN: the same command passed; 18 tests.
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` — exit 0; 3,646 logic tests, 10 arch tests, typecheck; 0 errors and 2 existing convention warnings.
+- `bun run --cwd apps/web test:ui src/test/qc` — exit 0; 13 files, 117 tests.
+- `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` — exit 0; no hits across 2,044 added lines.
+- `bun run check:parity` — exit 0; 0 errors and 0 warnings.
+- API route permission in base `d891e10bb` still uses `qc:incoming:correct`; verify its BR15 handling after the BE merge. The BE track owns that route.
+
+- Change 2 CODE review r1: F1–F6 are fixed. Koreksi Hitung uses the source count's pre-count quantity as its bound, reveals over-receipt errors, and resolves count data from the current Incoming by source and lot slugs.
+- RED: `bun run --cwd apps/web test:logic src/test/qc/incoming/incoming-forms.test.ts` — exit 1; the new bound and shared-reference helper tests failed before implementation. GREEN: same command — exit 0; 37 tests.
+- RED: `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-count-dialog.test.tsx src/test/qc/incoming/incoming-detail.test.tsx --reporter=dot` — exit 1; hidden-field 422, pre-count bound, and 409 retry-version cases failed before implementation. GREEN: `bun run --cwd apps/web test:ui src/test/qc` — exit 0; 13 files, 125 tests, including the retry-version and reversed-source cases.
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` — exit 0; 413 files, 3,648 logic tests, 10 arch tests, typecheck passed; 0 convention errors and 2 existing warnings. The first attempt exited 2 on type errors in changed files; fixed before this passing run.
+- `bun run --cwd apps/web test:ui src/test/qc` — exit 0; 13 files, 125 tests.
+- `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` — exit 0; no hits across 2,226 added lines.
 - `bun run check:parity` — exit 0; 0 errors and 0 warnings.
 
 Status: PASS

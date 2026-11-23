@@ -1,16 +1,21 @@
 import { describe, expect, test } from "vitest";
 import {
   buildCountItems,
+  buildCountCorrection,
   countFinalQuantity,
   buildDecisionItems,
   buildReceiveItems,
   canMatchSJ,
+  countReference,
+  isCountAboveAccepted,
   countResultLabel,
   isCountableLot,
   decisionGoodAfterReject,
   holdAfterDecision,
   SJ_FILE_REQUIRED_MESSAGE,
   validateCountRows,
+  validateCountCorrectionReason,
+  countPathMapper,
   updateDecisionReject,
   validateArrivalFile,
 } from "@/features/qc/incoming/incoming-forms";
@@ -244,6 +249,81 @@ describe("count decision form mapping", () => {
     expect(countFinalQuantity({ ...blank, lot_slug: "lot-1", choice: "difference", short_qty: 1.11, over_qty: 0.22 }, 100)).toBe(99.11);
     expect(countFinalQuantity({ ...blank, lot_slug: "lot-1", choice: "received" }, 98)).toBe(98);
   });
+});
+
+describe("count correction form mapping", () => {
+  const row = {
+    lot_slug: "lot-1",
+    expected_lot_version: 4,
+    choice: "difference" as const,
+    short_qty: 2,
+    over_qty: 0,
+    reason: "",
+    correction_reason: "  Hitung ulang setelah pemeriksaan  ",
+    over_receipt_reason: "Sisa PO disetujui",
+  };
+
+  test("builds one replacement count and reuses the correction reason when quantity differs", () => {
+    expect(buildCountCorrection(row, 30, 27)).toEqual({
+      items: [{
+        lot_slug: "lot-1",
+        expected_lot_version: 4,
+        matches_sj: false,
+        actual_qty: 28,
+        reason: "Hitung ulang setelah pemeriksaan",
+        over_receipt_reason: "Sisa PO disetujui",
+      }],
+      wireRows: [0],
+    });
+  });
+
+  test("does not send a replacement reason when the result matches the reference", () => {
+    expect(buildCountCorrection({ ...row, short_qty: 0 }, 30, 27).items[0]).toEqual({
+      lot_slug: "lot-1", expected_lot_version: 4, matches_sj: false, actual_qty: 30, over_receipt_reason: "Sisa PO disetujui",
+    });
+  });
+
+  test("uses the quantity before the source count as the over-receipt bound", () => {
+    expect(isCountAboveAccepted({ ...row, short_qty: 2 }, 30, 30)).toBe(false);
+    expect(isCountAboveAccepted({ ...row, short_qty: 0, over_qty: 1 }, 30, 30)).toBe(true);
+    expect(buildCountCorrection({ ...row, short_qty: 0, over_qty: 1 }, 30, 30).items[0]).toEqual({
+      lot_slug: "lot-1", expected_lot_version: 4, matches_sj: false, actual_qty: 31,
+      reason: "Hitung ulang setelah pemeriksaan", over_receipt_reason: "Sisa PO disetujui",
+    });
+  });
+
+  test("sends an over-receipt reason when the field was revealed by a server error", () => {
+    const countRow = { ...row, choice: "received" as const, over_receipt_reason: "PO remainder accepted" };
+    expect(buildCountItems([countRow], new Map([[row.lot_slug, 30]]), new Map([[row.lot_slug, 30]]), new Set([row.lot_slug])).items[0]).toEqual({
+      lot_slug: row.lot_slug,
+      expected_lot_version: row.expected_lot_version,
+      matches_sj: false,
+      actual_qty: 30,
+      over_receipt_reason: "PO remainder accepted",
+    });
+  });
+
+  test("uses the shared reference mapping from the item and lot", () => {
+    expect(countReference({ lots: [{}], sj_qty: 30 }, { received_qty: 28 })).toBe(30);
+    expect(countReference({ lots: [{}, {}], sj_qty: 30 }, { received_qty: 28 })).toBe(28);
+  });
+
+  test("requires one correction reason", () => {
+    expect(validateCountCorrectionReason("  ")).toEqual({
+      field: "correction_reason", message: "Alasan koreksi wajib diisi",
+    });
+    expect(validateCountCorrectionReason("Pemeriksaan ulang")).toBeNull();
+  });
+
+  test.each(["count_items.0.over_receipt_reason", ["count_items", 0, "over_receipt_reason"]])(
+    "maps a 422 over-receipt path to the visible field in both count dialogs",
+    (path) => {
+      const countMapper = countPathMapper([0], [row]);
+      const correctionMapper = countPathMapper([0], [row], true);
+      expect(countMapper(path as string)).toBe("rows.0.over_receipt_reason");
+      expect(correctionMapper(path as string)).toBe("rows.0.over_receipt_reason");
+    },
+  );
 });
 
 describe("buildDecisionItems", () => {

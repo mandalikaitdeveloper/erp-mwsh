@@ -3,6 +3,7 @@ import type {
   QCIncomingDecisionItemInputDTO,
   QCIncomingItemInputDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
+import type { FieldPath } from "react-hook-form";
 import { QC_ATTACHMENT_MAX_BYTES, QC_ATTACHMENT_MIME_TYPES } from "@erp/shared/qc/attachment/attachment.schema";
 import { QC_ARRIVAL_MAX_FILES, QC_ARRIVAL_MAX_PACKING_LIST_FILES, QC_ARRIVAL_MAX_TOTAL_BYTES } from "@erp/shared/qc/incoming/incoming.schema";
 import { keepRows, optionalText } from "../qc-form";
@@ -18,6 +19,7 @@ export type CountRow = {
   reason: string;
   over_receipt_reason: string;
 };
+export type CountCorrectionRow = CountRow & { correction_reason: string };
 export type DecisionRow = {
   lot_slug: string;
   expected_lot_version: number;
@@ -87,6 +89,11 @@ export const buildReceiveItems = (rows: readonly ReceiveRow[], allocated: Readon
 // accepts matches_sj only for an item with one lot; several lots need an actual quantity per lot.
 export const canMatchSJ = (item: { lots: readonly unknown[] }): boolean => item.lots.length === 1;
 
+export const countReference = (
+  item: { lots: readonly unknown[]; sj_qty: number },
+  lot: { received_qty: number },
+): number => canMatchSJ(item) ? item.sj_qty : lot.received_qty;
+
 // BR3: The form sends matches_sj=false with actual=expected only for multi-lot "Sesuai Diterima", using received quantity as reference.
 // Direct API or legacy rows with actual equal to SJ also receive this accepted general no-difference label.
 export const countResultLabel = (count: {
@@ -130,15 +137,30 @@ export function validateCountRows(rows: readonly CountRow[], references: Readonl
   return issues;
 }
 
+export function validateCountCorrectionReason(reason: string): { field: "correction_reason"; message: string } | null {
+  return optionalText(reason) ? null : { field: "correction_reason", message: "Alasan koreksi wajib diisi" };
+}
+
 export const countFinalQuantity = (row: CountRow, reference: number): number =>
   row.choice === "difference" ? round2(reference - row.short_qty + row.over_qty) : reference;
 
+export const isCountAboveAccepted = (row: CountRow, reference: number, accepted: number): boolean =>
+  row.choice !== null && countFinalQuantity(row, reference) > accepted;
+
+export const shouldShowCountOverReceiptReason = (
+  row: CountRow,
+  reference: number,
+  accepted: number,
+  hasServerError = false,
+): boolean => isCountAboveAccepted(row, reference, accepted) || hasServerError;
+
 // Only chosen rows become requests. "Sesuai SJ" uses the SJ reference; every other choice sends
-// its actual quantity. The over-receipt reason is sent only when the final count exceeds acceptance.
+// its actual quantity. A visible over-receipt field keeps its reason on retry after a server error.
 export const buildCountItems = (
   rows: readonly CountRow[],
   references: ReadonlyMap<string, number>,
   accepted: ReadonlyMap<string, number>,
+  visibleOverReceiptReasons: ReadonlySet<string> = new Set(),
 ) => keepRows(rows, (row) => row.choice !== null, (row): QCIncomingCountItemInputDTO => {
   const item: QCIncomingCountItemInputDTO = {
     lot_slug: row.lot_slug,
@@ -153,11 +175,53 @@ export const buildCountItems = (
     const reason = optionalText(row.reason);
     if (reason) item.reason = reason;
   }
-  const actual = row.choice === "sj" ? reference : item.actual_qty ?? 0;
   const overReason = optionalText(row.over_receipt_reason);
-  if (overReason && actual > (accepted.get(row.lot_slug) ?? 0)) item.over_receipt_reason = overReason;
+  if (overReason && shouldShowCountOverReceiptReason(
+    row,
+    reference,
+    accepted.get(row.lot_slug) ?? 0,
+    visibleOverReceiptReasons.has(row.lot_slug),
+  )) item.over_receipt_reason = overReason;
   return item;
 });
+
+export function buildCountCorrection(
+  row: CountCorrectionRow,
+  reference: number,
+  accepted: number,
+  overReceiptReasonVisible = false,
+): ReturnType<typeof buildCountItems> {
+  const correctionReason = optionalText(row.correction_reason) ?? "";
+  const replacementReason = row.choice !== null && countFinalQuantity(row, reference) !== reference ? correctionReason : "";
+  return buildCountItems(
+    [{ ...row, reason: replacementReason }],
+    new Map([[row.lot_slug, reference]]),
+    new Map([[row.lot_slug, accepted]]),
+    overReceiptReasonVisible ? new Set([row.lot_slug]) : undefined,
+  );
+}
+
+export function countPathMapper<TRow extends CountRow & { correction_reason?: string }>(
+  wireRows: readonly number[],
+  rows: readonly TRow[],
+  correction = false,
+): (path: string | readonly (string | number)[]) => FieldPath<{ rows: TRow[] }> | null {
+  return (input) => {
+    const path = typeof input === "string" ? input : input.map(String).join(".");
+    const match = /^count_items\.(\d+)\.(\w+)$/.exec(path);
+    const row = match ? wireRows[Number(match[1])] : undefined;
+    if (!match || row === undefined) return null;
+    if (match[2] === "over_receipt_reason") return `rows.${row}.over_receipt_reason` as FieldPath<{ rows: TRow[] }>;
+    if (match[2] === "actual_qty" && rows[row]?.choice !== "difference") return null;
+    if (match[2] === "reason") {
+      if (correction) return `rows.${row}.correction_reason` as FieldPath<{ rows: TRow[] }>;
+      if (rows[row]?.choice !== "difference") return null;
+      return `rows.${row}.reason` as FieldPath<{ rows: TRow[] }>;
+    }
+    if (match[2] === "actual_qty") return `rows.${row}.short_qty` as FieldPath<{ rows: TRow[] }>;
+    return null;
+  };
+}
 
 // Decision: GOOD and REJECT from the HOLD balance; the rest stays HOLD.
 export const buildDecisionItems = (rows: readonly DecisionRow[]) =>

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useForm, type FieldPath } from "react-hook-form";
 import { ClipboardCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import {
   type ResponseQCIncomingDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingCount, useIncomingMutationSession } from "../use.incoming";
-import { buildCountItems, canMatchSJ, countFinalQuantity, isCountableLot, type CountRow, validateCountRows } from "../incoming-forms";
+import { buildCountItems, canMatchSJ, countFinalQuantity, countPathMapper, countReference, shouldShowCountOverReceiptReason, isCountableLot, type CountRow, validateCountRows } from "../incoming-forms";
 import { applyQCIssues, showQCApiError, syncRows } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError, QCQty } from "../../components/qc-ui";
@@ -24,17 +24,6 @@ const CountCheckSchema = RequestQCIncomingSchema
   .pick({ count_items: true })
   .required({ count_items: true })
   .superRefine(validateQCIncomingRequest);
-
-const ROW_FIELDS = ["actual_qty", "reason", "over_receipt_reason"] as const;
-const isRowField = (value: string | undefined): value is (typeof ROW_FIELDS)[number] => ROW_FIELDS.some((field) => field === value);
-
-const pathMapper = (wireRows: readonly number[], rows: readonly CountRow[]) => (path: string): FieldPath<Values> | null => {
-  const match = /^count_items\.(\d+)\.(\w+)$/.exec(path);
-  const row = match ? wireRows[Number(match[1])] : undefined;
-  if (!match || row === undefined || !isRowField(match[2])) return null;
-  if ((match[2] === "actual_qty" || match[2] === "reason") && rows[row]?.choice !== "difference") return null;
-  return `rows.${row}.${match[2] === "actual_qty" ? "short_qty" : match[2]}`;
-};
 
 const lotRows = (incoming: ResponseQCIncomingDTO): LotRow[] =>
   (incoming.items ?? []).flatMap((item) => item.lots.filter(isCountableLot).map((lot) => ({ item, lot })));
@@ -60,10 +49,7 @@ const blankRow = (lot_slug: string, version: number): CountRow => ({
   over_receipt_reason: "",
 });
 
-const referencesFor = (rows: LotRow[]): Map<string, number> => new Map(rows.map(({ item, lot }) => [
-  lot.slug,
-  canMatchSJ(item) ? item.sj_qty : lot.received_qty,
-]));
+const referencesFor = (rows: LotRow[]): Map<string, number> => new Map(rows.map(({ item, lot }) => [lot.slug, countReference(item, lot)]));
 
 export function IncomingCountDialog({ open, onOpenChange, incoming }: {
   open: boolean;
@@ -72,6 +58,7 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
 }) {
   const sessionId = useIncomingMutationSession(open);
   const count = useIncomingCount(incoming.slug, sessionId);
+  const [revealedOverReceiptReasons, setRevealedOverReceiptReasons] = useState<ReadonlySet<string>>(() => new Set());
   const lots = lotRows(incoming);
   const form = useForm<Values>({ defaultValues: { rows: initialRows(lots) } });
   const startRequest = useQCDialogSession(open);
@@ -82,8 +69,11 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
   const references = referencesFor(lots);
 
   useEffect(() => {
-    if (open) form.reset({ rows: initialRows(lotRows(incoming)) });
-  }, [open, form]);
+    if (open) {
+      form.reset({ rows: initialRows(lotRows(incoming)) });
+      setRevealedOverReceiptReasons(new Set());
+    }
+  }, [open, incoming.slug, form]);
 
   useEffect(() => {
     if (!open) return;
@@ -110,8 +100,15 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
       });
       return;
     }
-    const { items, wireRows } = buildCountItems(current, references, new Map(lots.map(({ lot }) => [lot.slug, lot.accepted_qty])));
-    const mapPath = pathMapper(wireRows, current);
+    const accepted = new Map(lots.map(({ lot }) => [lot.slug, lot.accepted_qty]));
+    const visibleOverReceiptReasons = new Set(current.filter((row, index) => shouldShowCountOverReceiptReason(
+      row,
+      references.get(row.lot_slug) ?? 0,
+      accepted.get(row.lot_slug) ?? 0,
+      Boolean(errors.rows?.[index]?.over_receipt_reason) || revealedOverReceiptReasons.has(row.lot_slug),
+    )).map((row) => row.lot_slug));
+    const { items, wireRows } = buildCountItems(current, references, accepted, visibleOverReceiptReasons);
+    const mapPath = countPathMapper(wireRows, current);
     const checked = CountCheckSchema.safeParse({ count_items: items });
     if (!checked.success) {
       applyQCIssues(checked.error.issues, form.setError, mapPath);
@@ -123,7 +120,11 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
       if (!isCurrent()) return;
       onOpenChange(false);
     } catch (error) {
-      if (isCurrent()) showQCApiError(error, form.setError, mapPath);
+      if (isCurrent()) {
+        showQCApiError(error, form.setError, mapPath);
+        const revealed = current.flatMap((row, index) => form.getFieldState(`rows.${index}.over_receipt_reason`).error ? [row.lot_slug] : []);
+        if (revealed.length > 0) setRevealedOverReceiptReasons((previous) => new Set([...previous, ...revealed]));
+      }
     }
   });
 
@@ -140,7 +141,12 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
             const canMatch = sjLots.has(lot.slug);
             const reference = references.get(lot.slug) ?? 0;
             const actual = countFinalQuantity(row, reference);
-            const above = row.choice !== null && actual > lot.accepted_qty;
+            const showOverReceiptReason = shouldShowCountOverReceiptReason(
+              row,
+              reference,
+              lot.accepted_qty,
+              Boolean(errors.rows?.[index]?.over_receipt_reason) || revealedOverReceiptReasons.has(row.lot_slug),
+            );
             return (
               <fieldset key={lot.slug} className="flex flex-col gap-2 rounded-md border border-border p-3">
                 <legend className="px-1 text-sm font-bold text-foreground">
@@ -174,7 +180,7 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
                 {row.choice !== null && (
                   <p className="text-sm font-semibold text-foreground">Jumlah akhir <QCQty value={actual} uom={item.rm.uom} /></p>
                 )}
-                {above && (
+                {showOverReceiptReason && (
                   <InputForm name={`rows.${index}.over_receipt_reason`} control={form.control} label="Alasan kelebihan terhadap sisa PO" maxLength={500} error={errors.rows?.[index]?.over_receipt_reason} />
                 )}
               </fieldset>
