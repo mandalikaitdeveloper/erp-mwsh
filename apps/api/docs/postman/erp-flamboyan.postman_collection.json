@@ -18236,7 +18236,7 @@
                     "counts"
                   ]
                 },
-                "description": "Count lots on the server date. A non-zero delta writes a PurchaseReceiptQuantityCorrection and moves HOLD. matches_sj=true is valid only for an item with one lot (else 400 QC_QUANTITY_MISMATCH). A reason is required only when actual_qty differs from the reference quantity (item SJ for a one-lot item, else the lot received quantity); a missing reason gives 422 VALIDATION_ERROR on count_items.<n>.reason. A lot that already has an active count is refused with 409 QC_LOT_ALREADY_COUNTED; correct its last count first. Requires qc:incoming:count and the category receive key. 201 new, 200 replay; 400 QC_DOWNSTREAM_EXISTS, QC_QUANTITY_MISMATCH (count NO_REMAINING, OVER_TOLERANCE), STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), QC_LOT_ALREADY_COUNTED, STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "description": "Count lots on the server date. A non-zero delta writes a PurchaseReceiptQuantityCorrection and moves HOLD. matches_sj=true is valid only for an item with one lot (else 400 QC_QUANTITY_MISMATCH). A reason is required only when actual_qty differs from the reference quantity (item SJ for a one-lot item, else the lot received quantity); a missing reason gives 422 VALIDATION_ERROR on count_items.<n>.reason. A lot that already has an active count is refused with 409 QC_LOT_ALREADY_COUNTED; correct its last count first. Requires qc:incoming:count and the category receive key. 201 new, 200 replay; 400 QC_DOWNSTREAM_EXISTS, QC_QUANTITY_MISMATCH (count NO_REMAINING, OVER_TOLERANCE), STOCK_INSUFFICIENT; a count above the PO remainder (inside the tolerance) without over_receipt_reason gives 422 VALIDATION_ERROR on count_items.<n>.over_receipt_reason of the excess rows of the item (else its last row with a positive coverage change); 409 IDEMPOTENCY_CONFLICT (same key, other payload), QC_LOT_ALREADY_COUNTED, STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"expected_po_version\": {{qc_po_version}},\n  \"count_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"matches_sj\": false,\n      \"actual_qty\": 9,\n      \"reason\": \"Kurang 1 dari SJ\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
@@ -18360,10 +18360,72 @@
                     "corrections"
                   ]
                 },
-                "description": "Reverse one RECEIVE (source = lot slug), COUNT (count slug), or DECISION (decision slug) one time. RECEIVE and COUNT need expected_po_version and the category reverse key; DECISION needs the category read key. Requires qc:incoming:correct. 201 new, 200 replay; 400 QC_STATE_INVALID, QC_DOWNSTREAM_EXISTS, QC_QUANTITY_MISMATCH, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
+                "description": "Reverse one RECEIVE (source = lot slug), COUNT (count slug), or DECISION (decision slug) one time. RECEIVE and COUNT need expected_po_version. Permission per kind: COUNT needs qc:incoming:count and the category receive key; RECEIVE needs qc:incoming:correct and the category reverse key; DECISION needs qc:incoming:correct and the category read key. A COUNT correction may carry count_items with exactly one replacement count for the lot of the source count (Koreksi Hitung); the reversal and the replacement run in one transaction, and the idempotency hash includes the replacement row. 201 new, 200 replay; 400 QC_STATE_INVALID, QC_DOWNSTREAM_EXISTS, QC_QUANTITY_MISMATCH, STOCK_INSUFFICIENT; 409 IDEMPOTENCY_CONFLICT (same key, other payload), STALE_VERSION; 422 VALIDATION_ERROR. A replay of the same key and payload returns the stored first result with replayed=true.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"correction_kind\": \"DECISION\",\n  \"source_event_slug\": \"{{qc_decision_slug}}\",\n  \"reason\": \"Salah input keputusan\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "const d = pm.response.json().data;",
+                      "pm.collectionVariables.set(\"qc_incoming_slug\", d.slug);",
+                      "pm.collectionVariables.set(\"qc_incoming_version\", String(d.version));",
+                      "pm.collectionVariables.set(\"qc_po_version\", String(d.po.version));",
+                      "const lot = (d.items || []).flatMap((i) => i.lots)[0];",
+                      "if (lot) { pm.collectionVariables.set(\"qc_lot_slug\", lot.slug); pm.collectionVariables.set(\"qc_lot_version\", String(lot.version)); }",
+                      "if (lot && lot.counts.length) pm.collectionVariables.set(\"qc_count_slug\", lot.counts[lot.counts.length - 1].slug);",
+                      "if (lot && lot.decisions.length) pm.collectionVariables.set(\"qc_decision_slug\", lot.decisions[lot.decisions.length - 1].slug);"
+                    ]
+                  }
+                }
+              ],
+              "response": []
+            },
+            {
+              "name": "Correct QC count with a replacement (Koreksi Hitung)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/qc/incoming/{{qc_incoming_slug}}/corrections",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "qc",
+                    "incoming",
+                    "{{qc_incoming_slug}}",
+                    "corrections"
+                  ]
+                },
+                "description": "Koreksi Hitung: reverses the active count of a lot and records its replacement count in one transaction (BR12, BR13). Requires qc:incoming:count and the category receive key (BR15). count_items holds exactly one row for the lot of the source count, in the shape of a count row; a row for another lot, more than one row, or count_items on RECEIVE or DECISION gives 422 VALIDATION_ERROR. The replacement passes the count checks (reason against the reference quantity, over-receipt reason, tolerance). Any refusal rolls back both steps. 201 new, 200 replay; 409 IDEMPOTENCY_CONFLICT when the same key carries another replacement.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{qc_incoming_version}},\n  \"expected_po_version\": {{qc_po_version}},\n  \"correction_kind\": \"COUNT\",\n  \"source_event_slug\": \"{{qc_count_slug}}\",\n  \"reason\": \"Salah hitung, aktual 9\",\n  \"count_items\": [\n    {\n      \"lot_slug\": \"{{qc_lot_slug}}\",\n      \"expected_lot_version\": {{qc_lot_version}},\n      \"matches_sj\": false,\n      \"actual_qty\": 9,\n      \"reason\": \"Salah hitung, aktual 9\"\n    }\n  ],\n  \"idempotency_key\": \"{{$guid}}\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
