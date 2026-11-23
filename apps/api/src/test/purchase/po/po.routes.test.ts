@@ -1160,10 +1160,10 @@ describe("purchase PO boundary and domain errors", () => {
         expect(long.body.code).toBe("VALIDATION_ERROR");
         expect(detailMessages(long.body)).toContain("Catatan pembatalan maksimal 500 karakter");
 
-        // Without `reason` the route schema (`.required()`) answers with the Zod default text, which no contract string can change.
         const missing = await cancel({});
         expect(missing.status).toBe(400);
         expect(missing.body.code).toBe("VALIDATION_ERROR");
+        expect(detailMessages(missing.body)).toContain("Catatan pembatalan wajib diisi");
     });
 
     test("cancellation distribution mismatch returns 422", async () => {
