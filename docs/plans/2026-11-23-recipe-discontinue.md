@@ -72,7 +72,8 @@ Notes (only decisions a skill template cannot show):
 - N4: the table `queryParams` (`use.recipe.ts:140-147`), the filter values (`use.recipe.ts:133-138`), and
   `toParams` (`recipe.service.ts:25-35`) copy the filter fields by hand; each gets `fg_status`. The report
   body spreads the query (`use.recipe-report.ts:8-13`), so `recipe-report.test.ts` proves `fg_status`
-  reaches it. `useActionRecipeExport` (`use.recipe.ts:174`) has no screen caller: leave it unchanged.
+  reaches it. `useActionRecipeExport` (`use.recipe.ts:174`) has no screen caller; CODE fe r1 F1 still adds
+  `fg_status` to its params and to `exportCsv` and `exportRows`, so every query builder sends it.
 - N5: the badge uses `StatusPill` with the label `FG_STATUS_LABEL.DISCONTINUE` (import from
   `features/inventory/fg/fg.labels`, FA03) and the destructive tone tokens of the Inventory FG list
   (`border-destructive/25 bg-destructive/10 text-destructive`). `STATUS_META` is not exported, and the
@@ -134,3 +135,5 @@ Notes (only decisions a skill template cannot show):
 | T7 | T7 | claude 2.1.323:sonnet (Orca) | `0cb8f0ee9` → `6f23c0469` | `bun run --cwd apps/api test src/test/forecast/recipe/recipe.service.test.ts src/test/forecast/recipe/recipe.export.test.ts`; BOM and materials tests; `bun run --cwd apps/api typecheck` | 0 | worker report `msg_bec7ceb8102d`: `recipeWhereSql` `fg.status <> 'NEW_LAUNCHING'` plus bound `fg_status` filter; detail guard; `mapRecipeResponse` sets `fg_status`; `c2f50e0c3` cases inverted |
 | T8 | T8 | claude 2.1.323:sonnet (Orca) | `6f23c0469` → `0e459c638` | `bun run --cwd apps/api test src/test/forecast/recipe/recipe.routes.test.ts` | 0 | AC6, AC7, AC8 (through `GET /api/app/forecast/discontinue/fg`), AC12, AC13, AB1, AB2; orchestrator rerun 34 pass |
 | self-review BE | T9 | claude 2.1.323:sonnet (Orca) | `0e459c638` → `9e7cfdb20` | `bun run --cwd apps/api gate`; `bun run --cwd apps/api test src/test/forecast/recipe/`; `bun run check:parity` | 0 (gate 3629 tests; recipe folder 190 pass) | `docs/reviews/2026-11-23-recipe-discontinue-be-security.md` Status: PASS; F1 low accepted (docs said 400, routes return 422; repeat of L106, cause: the design skipped loading `module-documentation`; fixed in docs on the feature branch); F2 low accepted risk (`lookup/materials` ignores `fg_status`, api.md note); no code fix, track settled |
+| review-CODE fe | r1 | codex 0.171.0:gpt-6-luna (medium) | `7a0ec5309` | `codex exec -s read-only` | REVISE (0 high, 2 medium) | `docs/reviews/2026-11-23-recipe-discontinue-code-fe-r1.md`; F1 accepted (fix dispatch `ctx_18b887f29045`), F2 rejected (Vitest `toEqual` ignores undefined properties) |
+| review-CODE be | r1 | codex 0.171.0:gpt-6-luna (medium) | `9e7cfdb20` | `codex exec -s read-only` | APPROVED (0 high, 0 medium; 1 low already fixed) | `docs/reviews/2026-11-23-recipe-discontinue-code-be-r1.md` |
