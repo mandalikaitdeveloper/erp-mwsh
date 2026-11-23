@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, CircleAlert, Info, Plus, RefreshCw } from "lucide-react";
+import { CircleAlert, Info, Plus, RefreshCw } from "lucide-react";
 import type {
     QueryPurchaseTrackingDTO,
     ResponsePurchaseTrackingDetailDTO,
@@ -9,6 +9,8 @@ import type {
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePageTitle } from "@/components/providers/page-title";
+import { ObjectPageBackLink, ObjectPageHeader, ObjectPageSection } from "@/components/layout/object-page";
 import { TRACKING_DENIED_MESSAGE, isTerminalTrackingError } from "../tracking-errors";
 import { PURCHASE_ORDER_CATEGORY_LABELS } from "@/features/purchase/po/po.labels";
 import { PurchaseOrderPaymentStatusBadge } from "@/features/purchase/po/components/po-payment-status-badge";
@@ -19,19 +21,17 @@ import { TRACKING_WRITE, useTrackingWriteAccess } from "../tracking-access";
 import { TRACKING_UNAVAILABLE_LABEL } from "../tracking.labels";
 import { TrackingChangesSection } from "./tracking-changes-section";
 import { TrackingItemsTable } from "./tracking-items-table";
+import { TrackingTotalsTiles } from "./tracking-totals-tiles";
 import { TrackingProductionDialog } from "./tracking-production-dialog";
 import { TrackingRefreshNotice } from "./tracking-refresh-notice";
 import { TrackingShipmentsSection } from "./tracking-shipments-section";
+import { TrackingShipmentSheet } from "./tracking-shipment-sheet";
 
 type BackToListProps = { listSearch: QueryPurchaseTrackingDTO };
 
 /** "Kembali ke daftar": the list with the tab, filters and page that were validated when this PO was opened. */
 function BackToList({ listSearch }: BackToListProps) {
-    return (
-        <Button asChild variant="ghost" size="sm" className="w-fit">
-            <Link to="/purchase/tracking" search={listSearch}><ArrowLeft className="size-4" />Kembali ke daftar</Link>
-        </Button>
-    );
+    return <Link to="/purchase/tracking" search={listSearch}><ObjectPageBackLink>Kembali ke Daftar</ObjectPageBackLink></Link>;
 }
 
 type DetailBodyProps = {
@@ -50,6 +50,7 @@ type DetailBodyProps = {
 function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed, onRetry, retrying }: DetailBodyProps) {
     // The item as it was when the dialog opened (the dialog keeps it as its base until it reloads) and the button that opened it.
     const [editing, setEditing] = useState<{ item: ResponsePurchaseTrackingItemDTO; opener: HTMLElement } | null>(null);
+    const [shipmentEditor, setShipmentEditor] = useState<{ shipmentSlug?: string } | null>(null);
     const writable = useTrackingWriteAccess(detail.capabilities);
     const mode = detail.capabilities.mode;
     const openEditor = useCallback((item: ResponsePurchaseTrackingItemDTO, opener: HTMLElement) => setEditing({ item, opener }), []);
@@ -72,32 +73,20 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
 
     return (
         <div className="flex w-full flex-col gap-5">
-            <BackToList listSearch={listSearch} />
-
             {refreshFailed && <TrackingRefreshNotice onRetry={onRetry} disabled={retrying} />}
 
-            <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                <div>
-                    {/* The stable place where focus lands when the control that opened a dialog is gone. */}
-                    <h1 tabIndex={-1} data-tracking-focus-fallback className="text-2xl font-bold tracking-tight text-foreground outline-none">{detail.po_number ?? detail.slug} · Pelacakan PO</h1>
-                    {!writable && <p className="mt-1 text-sm text-muted-foreground">Hanya baca</p>}
-                    {writable && mode === "CORRECTION" && <p className="mt-1 text-sm text-muted-foreground">PO sudah selesai. Perubahan membutuhkan alasan koreksi.</p>}
-                </div>
-                {mode === "EDIT" && writable && (
-                    <Can perm={TRACKING_WRITE}>
-                        <Button asChild>
-                            <Link to="/purchase/tracking/$poSlug/shipments/new" params={{ poSlug }} search={listSearch}><Plus className="size-4" />Tambah Pengiriman</Link>
-                        </Button>
-                    </Can>
-                )}
-            </div>
-
-            <dl className="grid gap-3 rounded-md border border-border bg-muted/40 p-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
-                <div><dt className="text-[10px] font-extrabold uppercase text-muted-foreground">Supplier</dt><dd className="font-bold">{detail.supplier.name}</dd></div>
-                <div><dt className="text-[10px] font-extrabold uppercase text-muted-foreground">Kategori</dt><dd>{PURCHASE_ORDER_CATEGORY_LABELS[detail.category]}</dd></div>
-                <div><dt className="text-[10px] font-extrabold uppercase text-muted-foreground">Status PO</dt><dd><PurchaseOrderStatusBadge status={detail.status} /></dd></div>
-                <div><dt className="text-[10px] font-extrabold uppercase text-muted-foreground">Status Pembayaran</dt><dd><PurchaseOrderPaymentStatusBadge status={detail.payment_status} /></dd></div>
-            </dl>
+            <ObjectPageHeader
+                backLink={<BackToList listSearch={listSearch} />}
+                title={detail.po_number ?? detail.slug}
+                titleProps={{ tabIndex: -1, "data-tracking-focus-fallback": true }}
+                titleClassName="outline-none"
+                statuses={<><PurchaseOrderStatusBadge status={detail.status} /><PurchaseOrderPaymentStatusBadge status={detail.payment_status} /></>}
+                subtitle={<><span className="font-bold text-foreground">{detail.supplier.name}</span><span> · </span><span>{PURCHASE_ORDER_CATEGORY_LABELS[detail.category]}</span></>}
+                note={!writable ? <p className="text-xs text-muted-foreground">Hanya baca</p> : mode === "CORRECTION" ? <p className="text-xs text-muted-foreground">PO sudah selesai. Perubahan membutuhkan alasan koreksi.</p> : undefined}
+                actions={mode === "EDIT" && writable ? <Can perm={TRACKING_WRITE}><Button onClick={() => setShipmentEditor({})}><Plus className="size-4" />Tambah Pengiriman</Button></Can> : undefined}
+                sections={[{ id: "tracking-items", label: "Item PO" }, { id: "tracking-shipments", label: "Pengiriman" }, { id: "tracking-changes", label: "Riwayat Perubahan" }]}
+                navigationLabel="Bagian Pelacakan PO"
+            />
 
             {!detail.tracking_available && (
                 <div role="note" className="flex items-start gap-3 rounded-md border border-info/25 bg-info/10 p-4 text-info">
@@ -118,13 +107,14 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
                 </div>
             )}
 
-            <section aria-label="Item PO" className="flex flex-col gap-3">
-                <h2 className="text-sm font-bold text-foreground">Item PO</h2>
-                <TrackingItemsTable detail={detail} writable={writable} onEditProduction={openEditor} />
-            </section>
+            <TrackingTotalsTiles detail={detail} />
 
-            <TrackingShipmentsSection poSlug={poSlug} listSearch={listSearch} canWrite={writable} category={detail.category} dataAvailable={detail.shipment_data_available} />
-            <TrackingChangesSection poSlug={poSlug} labels={changeLabels} />
+            <ObjectPageSection id="tracking-items" label="Item PO">
+                <TrackingItemsTable detail={detail} writable={writable} onEditProduction={openEditor} />
+            </ObjectPageSection>
+
+            <ObjectPageSection id="tracking-shipments" label="Pengiriman"><TrackingShipmentsSection poSlug={poSlug} canWrite={writable} category={detail.category} dataAvailable={detail.shipment_data_available} onOpenShipment={(slug) => setShipmentEditor(slug ? { shipmentSlug: slug } : {})} /></ObjectPageSection>
+            <ObjectPageSection id="tracking-changes" label="Riwayat Perubahan"><TrackingChangesSection poSlug={poSlug} labels={changeLabels} /></ObjectPageSection>
 
             {editing && (
                 <TrackingProductionDialog
@@ -138,6 +128,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
                     restoreFocusTo={editing.opener}
                 />
             )}
+            {shipmentEditor && <TrackingShipmentSheet key={`${poSlug}:${shipmentEditor.shipmentSlug ?? "new"}`} poSlug={poSlug} shipmentSlug={shipmentEditor.shipmentSlug} open onOpenChange={(open) => { if (!open) setShipmentEditor(null); }} />}
         </div>
     );
 }
@@ -145,6 +136,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
 export type TrackingDetailProps = { poSlug: string; listSearch: QueryPurchaseTrackingDTO };
 
 export function TrackingDetail({ poSlug, listSearch }: TrackingDetailProps) {
+    usePageTitle("Pelacakan PO");
     const query = useTrackingDetail(poSlug);
 
     // A 401, 403 or 404 ends access: the cached PO and every control leave the screen, whatever the cache still holds.

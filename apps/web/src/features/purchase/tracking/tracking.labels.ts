@@ -29,5 +29,27 @@ export const TRACKING_STAGE_LABELS: Record<PurchaseTrackingProductionStageDTO, s
     READY_TO_SHIP: "Siap kirim",
 };
 
+export const TRACKING_TRANSPORT_OPTIONS = [
+    { value: "SEA", label: "Laut (SEA)" },
+    { value: "AIR", label: "Udara (AIR)" },
+    { value: "ROAD", label: "Darat (Truk ekspedisi)" },
+    { value: "COURIER", label: "Kurir" },
+    { value: "PICKUP", label: "Diambil sendiri" },
+    { value: "OTHER", label: "Lainnya" },
+] as const;
+
 export const TRACKING_MISSING_ETA_LABEL = "ETA belum diisi";
 export const TRACKING_UNAVAILABLE_LABEL = "Riwayat tracking belum tersedia";
+
+export const TRACKING_SHIPMENT_STATUS_LABELS = {
+    notShipped: "Belum dikirim",
+    shipped: "Dikirim",
+    arrived: "Tiba",
+} as const;
+
+export const TRACKING_STATUS_PILL_CLASSES = {
+    neutral: "border-border bg-muted text-muted-foreground",
+    info: "border-info/25 bg-info/10 text-info",
+    success: "border-success/25 bg-success/10 text-success",
+    warning: "border-warning/25 bg-warning/10 text-warning",
+} as const;

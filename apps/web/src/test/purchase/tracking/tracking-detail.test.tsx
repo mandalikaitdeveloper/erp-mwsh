@@ -29,6 +29,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 const LIST_SEARCH = { tab: "history", category: "LOCAL", page: 3, take: 25 } as const;
 const reloadSpy = vi.fn();
+const shipmentSheetProps = vi.hoisted(() => ({ open: false, shipmentSlug: undefined as string | undefined }));
 vi.mock("@/features/purchase/tracking/components/tracking-production-dialog", () => ({
     TrackingProductionDialog: ({ item, liveItem, capabilities, onReload }: { item: { slug: string; rm: { name: string } }; liveItem: { slug: string } | null; capabilities: { mode: string }; onReload: (slug: string) => Promise<unknown> }) => (
         <div role="dialog" aria-label="Progres Produksi" data-live-item={liveItem?.slug ?? "none"}>
@@ -36,6 +37,13 @@ vi.mock("@/features/purchase/tracking/components/tracking-production-dialog", ()
             <button type="button" onClick={() => { reloadSpy(onReload(item.slug)); }}>Muat ulang item</button>
         </div>
     ),
+}));
+vi.mock("@/features/purchase/tracking/components/tracking-shipment-sheet", () => ({
+    TrackingShipmentSheet: ({ open, shipmentSlug }: { open: boolean; shipmentSlug?: string }) => {
+        shipmentSheetProps.open = open;
+        shipmentSheetProps.shipmentSlug = shipmentSlug;
+        return open ? <div role="dialog" aria-label="Form Pengiriman" /> : null;
+    },
 }));
 let writeGrant = true;
 
@@ -64,17 +72,21 @@ beforeEach(() => {
 describe("TrackingDetail header and actions", () => {
     test("shows the PO, supplier, category and both statuses", () => {
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
-        expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("PO-202611-0001 · Pelacakan PO");
+        expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("PO-202611-0001");
         expect(screen.getByText("Supplier A")).toBeTruthy();
         expect(screen.getByText("Impor")).toBeTruthy();
-        expect(within(screen.getByText("Status PO").parentElement as HTMLElement).getByText("Dipesan")).toBeTruthy();
-        expect(screen.getByText("Belum Dibayar")).toBeTruthy();
+        const header = screen.getByRole("heading", { level: 1 }).closest("header") as HTMLElement;
+        expect(within(header).getByText("Dipesan")).toBeTruthy();
+        expect(within(header).getByText("Belum Dibayar")).toBeTruthy();
+        expect(within(header).getByText("Supplier A")).toBeTruthy();
+        expect(within(header).getByRole("navigation", { name: "Bagian Pelacakan PO" }).querySelectorAll("a")).toHaveLength(3);
     });
 
     test("offers the one primary action on a writable active PO", () => {
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
-        const link = screen.getByRole("link", { name: "Tambah Pengiriman" });
-        expect(link.getAttribute("data-to")).toBe("/purchase/tracking/$poSlug/shipments/new");
+        fireEvent.click(screen.getByRole("button", { name: "Tambah Pengiriman" }));
+        expect(screen.getByRole("dialog", { name: "Form Pengiriman" })).toBeTruthy();
+        expect(shipmentSheetProps.open).toBe(true);
     });
 
     test.each([
@@ -83,20 +95,31 @@ describe("TrackingDetail header and actions", () => {
     ])("hides Tambah Pengiriman for %s (AC34)", (_name, capabilities) => {
         detailState = ok(parseDetail({ capabilities }));
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
-        expect(screen.queryByRole("link", { name: "Tambah Pengiriman" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Tambah Pengiriman" })).toBeNull();
     });
 
     test("goes back to the list with the search of the visit, not through the browser history", () => {
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
-        const link = screen.getByRole("link", { name: "Kembali ke daftar" });
+        const link = screen.getByRole("link", { name: "Kembali ke Daftar" });
         expect(link.getAttribute("data-to")).toBe("/purchase/tracking");
         expect(JSON.parse(link.getAttribute("data-search") ?? "null")).toEqual(LIST_SEARCH);
     });
 
-    test("Tambah Pengiriman and each shipment link carry the same list search", () => {
+    test("keeps each section name on one card heading", () => {
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
-        expect(JSON.parse(screen.getByRole("link", { name: "Tambah Pengiriman" }).getAttribute("data-search") ?? "null")).toEqual(LIST_SEARCH);
-        expect(JSON.parse(screen.getByRole("link", { name: /Ubah pengiriman/ }).getAttribute("data-search") ?? "null")).toEqual(LIST_SEARCH);
+        for (const name of ["Item PO", "Pengiriman", "Riwayat Perubahan"]) {
+            const section = screen.getByRole("region", { name });
+            expect(section.querySelectorAll("section")).toHaveLength(0);
+            expect(section.querySelectorAll("[data-slot=card-header] h2")).toHaveLength(1);
+            expect(section.querySelector('[class*="min-h-56"]')).toBeNull();
+        }
+    });
+
+    test("shipment row actions open the selected shipment in the sheet", () => {
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fireEvent.click(screen.getByRole("button", { name: /Ubah pengiriman/ }));
+        expect(shipmentSheetProps.open).toBe(true);
+        expect(shipmentSheetProps.shipmentSlug).toBe("ship-a");
     });
 });
 
@@ -134,8 +157,9 @@ describe("TrackingDetail items", () => {
         const totals = screen.getByLabelText("Total per satuan");
         expect(within(totals).getByText("Total PCS")).toBeTruthy();
         expect(within(totals).getByText("Total L")).toBeTruthy();
-        expect(within(totals).getByText(/Sisa kirim 12/)).toBeTruthy();
-        expect(within(totals).getByText(/Sisa kirim 2 /)).toBeTruthy();
+        expect(within(totals).getAllByText("Sisa Kirim")).toHaveLength(2);
+        expect(within(totals).getByText("12 PCS")).toBeTruthy();
+        expect(within(totals).getByText("2 L")).toBeTruthy();
     });
 
     test("shows the production stage, dates and blocker (AC41)", () => {
@@ -182,8 +206,8 @@ describe("TrackingDetail items", () => {
         writeGrant = false;
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
         expect(screen.queryByRole("button", { name: /Ubah progres/ })).toBeNull();
-        expect(screen.queryByRole("link", { name: "Tambah Pengiriman" })).toBeNull();
-        expect(screen.getByRole("link", { name: /Lihat pengiriman/ })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Tambah Pengiriman" })).toBeNull();
+        expect(screen.getByRole("button", { name: /Lihat pengiriman/ })).toBeTruthy();
         expect(screen.getByText("Hanya baca")).toBeTruthy();
     });
 
@@ -305,13 +329,18 @@ describe("TrackingDetail fractional quantities (AC4, AC5, AC10, AC25, AC40)", ()
         }));
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
         const totals = within(screen.getByLabelText("Total per satuan"));
-        expect(totals.getByText(/Dipesan 10,5 KG · Dikirim 0,5 KG · Sisa kirim 0,49 KG · Diterima 0,25 KG/)).toBeTruthy();
+        for (const text of ["Dipesan", "10,5 KG", "Dikirim", "0,5 KG", "Sisa Kirim", "0,49 KG", "Diterima", "0,25 KG"]) {
+            expect(totals.getByText(text), text).toBeTruthy();
+        }
     });
 
     test("keeps an unavailable total unavailable", () => {
         detailState = ok(parseDetail({ totals: [total({ shipped_qty: null, remaining_to_ship_qty: null })] }));
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
-        expect(within(screen.getByLabelText("Total per satuan")).getByText(/Dikirim Tidak tersedia · Sisa kirim Tidak tersedia/)).toBeTruthy();
+        const totals = within(screen.getByLabelText("Total per satuan"));
+        expect(totals.getByText("Dikirim")).toBeTruthy();
+        expect(totals.getByText("Sisa Kirim")).toBeTruthy();
+        expect(totals.getAllByText("Tidak tersedia")).toHaveLength(2);
     });
 
     test("keeps fractions in the shipment item quantities", () => {
@@ -367,13 +396,16 @@ describe("TrackingDetail shipments section", () => {
         expect(screen.getByText("ETA belum diisi")).toBeTruthy();
     });
 
-    test("links a writer to edit and a reader to view the shipment", () => {
+    test("opens the shipment sheet for edit and view", () => {
         const { unmount } = render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
-        expect(screen.getByRole("link", { name: /Ubah pengiriman/ }).getAttribute("data-params")).toBe(JSON.stringify({ poSlug: "po-a", shipmentSlug: "ship-a" }));
+        fireEvent.click(screen.getByRole("button", { name: /Ubah pengiriman/ }));
+        expect(shipmentSheetProps.shipmentSlug).toBe("ship-a");
+        expect(shipmentSheetProps.open).toBe(true);
         unmount();
         detailState = ok(parseDetail({ capabilities: { mode: "READ_ONLY", can_write: false } }));
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
-        expect(screen.getByRole("link", { name: /Lihat pengiriman/ })).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: /Lihat pengiriman/ }));
+        expect(shipmentSheetProps.open).toBe(true);
     });
 
     test("has its own loading, empty and retry states", () => {
@@ -417,7 +449,7 @@ describe("TrackingDetail change history", () => {
         render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
         const section = screen.getByRole("region", { name: "Riwayat Perubahan" });
         expect(within(section).getByText("Pengiriman diubah")).toBeTruthy();
-        expect(within(section).getByText("Tanggal tiba: 2026-11-10 → 2026-11-12")).toBeTruthy();
+        expect(within(section).getByText("Tanggal tiba: 10 Nov 2026 → 12 Nov 2026")).toBeTruthy();
         expect(within(section).getByText("Salah input tanggal")).toBeTruthy();
         expect(within(section).getByText("buyer@test.local")).toBeTruthy();
     });

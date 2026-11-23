@@ -38,8 +38,6 @@ const LOCAL_READ = PERMISSIONS.purchase.localRead;
 const URLS = [
     ["the list", "/purchase/tracking"],
     ["the PO detail", "/purchase/tracking/po-a"],
-    ["a new shipment", "/purchase/tracking/po-a/shipments/new"],
-    ["an existing shipment", "/purchase/tracking/po-a/shipments/ship-a"],
 ] as const;
 
 const user = (overrides: Partial<AuthUser> = {}): AuthUser => ({
@@ -107,14 +105,13 @@ describe.each(URLS)("%s", (_name, url) => {
 });
 
 describe("loaders run only after the guard passes", () => {
-    it("loads the list, the detail and the shipment for an allowed reader", async () => {
+    it("loads only the list and detail routes for an allowed reader", async () => {
         const allowed = user({ permissions: [TRACKING_READ, LOCAL_READ] });
         await visit("/purchase/tracking", allowed);
         await visit("/purchase/tracking/po-a", allowed);
-        await visit("/purchase/tracking/po-a/shipments/ship-a", allowed);
         expect(listMock).toHaveBeenCalledTimes(1);
-        expect(detailMock.mock.calls).toEqual([["po-a", expect.any(Function)], ["po-a", expect.any(Function)]]);
-        expect(shipmentMock.mock.calls).toEqual([["po-a", "ship-a", expect.any(Function)]]);
+        expect(detailMock.mock.calls).toEqual([["po-a", expect.any(Function)]]);
+        expect(shipmentMock).not.toHaveBeenCalled();
     });
 });
 
@@ -123,8 +120,6 @@ describe("route identity and loader behavior", () => {
     const LEAVES = [
         ["/purchase/tracking", "/(application)/purchase/tracking/"],
         ["/purchase/tracking/po-a", "/(application)/purchase/tracking/$poSlug/"],
-        ["/purchase/tracking/po-a/shipments/new", "/(application)/purchase/tracking/$poSlug/shipments/new"],
-        ["/purchase/tracking/po-a/shipments/ship-a", "/(application)/purchase/tracking/$poSlug/shipments/$shipmentSlug"],
     ] as const;
 
     it.each(LEAVES)("%s matches the %s route and keeps no copy of API data in loader data", async (url, routeId) => {
@@ -134,12 +129,10 @@ describe("route identity and loader behavior", () => {
         expect(leaf?.loaderData).toBeUndefined();
     });
 
-    it("the static new-shipment route loads the PO detail only and never looks up a shipment", async () => {
-        const { leaf } = await visit("/purchase/tracking/po-a/shipments/new", allowed());
-        expect(leaf?.routeId).toBe("/(application)/purchase/tracking/$poSlug/shipments/new");
-        expect(detailMock.mock.calls).toEqual([["po-a", expect.any(Function)]]);
+    it("does not define shipment form routes", async () => {
+        const { leaf } = await visit("/purchase/tracking/po-a/shipments/ship-a", allowed());
+        expect(leaf?.routeId).not.toContain("shipments");
         expect(shipmentMock).not.toHaveBeenCalled();
-        expect(listMock).not.toHaveBeenCalled();
     });
 
     it("re-entering the list and the detail with the same router replaces the cached data with the new response", async () => {
@@ -230,49 +223,10 @@ describe("route identity and loader behavior", () => {
         expect(lists.every((query) => query.state.data === undefined)).toBe(true);
     });
 
-    it("a PO with uncertain access holds the worklist: its route does not fall back to cached pages after a temporary list failure, and a fresh read ends the hold", async () => {
-        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-        listMock.mockResolvedValue({ items: [{ slug: "po-a" }], total: 1, page: 1, take: 25, query: {} });
-        await visit("/purchase/tracking", allowed(), queryClient);
-        // The exact objects the services throw: the route must report these, not another error of the same status.
-        const shipmentMissing = new ApiClientError(404, "Pengiriman tidak ditemukan");
-        shipmentMock.mockRejectedValueOnce(shipmentMissing);
-        const shipmentVisit = await visit("/purchase/tracking/po-a/shipments/ship-a", allowed(), queryClient);
-        expect(shipmentVisit.leaf?.status).toBe("error");
-        expect(shipmentVisit.leaf?.error).toBe(shipmentMissing);
-
-        const listKeyOf = (scope: string) => queryClient.getQueryCache().findAll({ queryKey: [...purchaseTrackingKeys.all, scope, "list"] });
-        const listUnavailable = new ApiClientError(503, "Daftar tidak tersedia");
-        listMock.mockRejectedValueOnce(listUnavailable);
-        const held = await visit("/purchase/tracking", allowed(), queryClient);
-        expect(held.leaf?.status).toBe("error");
-        // The route reports the temporary list failure itself, and the held worklist page is still cached with its row.
-        expect(held.leaf?.error).toBe(listUnavailable);
-        const pages = listKeyOf(trackingAuthScopeFromStore(held.store));
-        expect(pages.length).toBeGreaterThan(0);
-        expect(pages.every((page) => (page.state.data as { items: { slug: string }[] } | undefined)?.items.some((row) => row.slug === "po-a"))).toBe(true);
-
-        // A fresh list read succeeds and releases the hold; the next temporary failure may use the cache again.
-        expect((await visit("/purchase/tracking", allowed(), queryClient)).leaf?.status).toBe("success");
-        listMock.mockRejectedValueOnce(new ApiClientError(503, "x"));
-        expect((await visit("/purchase/tracking", allowed(), queryClient)).leaf?.status).toBe("success");
-    });
-
-    it("a shipment 404 on the shipment route is the route error, and the cached PO stays withheld when the PO read fails temporarily", async () => {
-        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-        await visit("/purchase/tracking/po-a", allowed(), queryClient);
-        const shipmentMissing = new ApiClientError(404, "Pengiriman tidak ditemukan");
-        shipmentMock.mockRejectedValueOnce(shipmentMissing);
-        const missing = await visit("/purchase/tracking/po-a/shipments/ship-a", allowed(), queryClient);
-        expect(missing.leaf?.status).toBe("error");
-        // The route shows the 404 of the shipment itself (this exact error), not an access message for the PO.
-        expect(missing.leaf?.error).toBe(shipmentMissing);
-        // The next PO entry may not fall back to the PO cached before the ambiguous answer: its temporary failure is the error.
-        const poUnavailable = new ApiClientError(503, "PO tidak tersedia");
-        detailMock.mockRejectedValueOnce(poUnavailable);
-        const next = await visit("/purchase/tracking/po-a", allowed(), queryClient);
-        expect(next.leaf?.status).toBe("error");
-        expect(next.leaf?.error).toBe(poUnavailable);
+    it("a shipment path does not invoke a shipment loader", async () => {
+        const { leaf } = await visit("/purchase/tracking/po-a/shipments/ship-a", allowed());
+        expect(leaf?.routeId).not.toContain("shipments");
+        expect(shipmentMock).not.toHaveBeenCalled();
     });
 
     it("shows the route error on a temporary failure when nothing is cached", async () => {

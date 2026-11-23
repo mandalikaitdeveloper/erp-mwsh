@@ -279,6 +279,8 @@ Historical menu search review replies and ledger rows retain their original iden
 | L249 | 2026-11-22 | docs | After a lesson renumber, check that each title id equals the id in its file name. | lessons, renumber, merge, title, id, collision | active |
 | L250 | 2026-11-22 | frontend | Retry a failed route loader with router.invalidate(); the errorComponent reset only clears the boundary. | route, error, errorComponent, reset, invalidate, loader, retry, Coba-Lagi | active |
 | L251 | 2026-11-22 | security | Escape formula text in the shared Sheets client, and guard every input path of an exported text column. | formula, csv, injection, sheet, USER_ENTERED, barcode, S18, export | active |
+| L252 | 2026-11-23 | tooling | Before a browser check, read the cwd of the dev port process. Use this worktree's own port when it differs. | browser, visual, dev, port, worktree, lsof, orca | active |
+| L253 | 2026-11-23 | frontend | Keep the `dark` custom variant on the `.dark` class in `styles.css`, so OS dark mode never styles a light UI. | dark, tailwind, custom-variant, prefers-color-scheme, textarea, grey, styles.css | active |
 | L254 | 2026-11-23 | database | Before a design loosens or moves a validation rule, grep the migrations for CHECK constraints on its columns. | check, constraint, migration, validator, loosen, reason, 23514, discovery | active |
 | L255 | 2026-11-23 | process | Before a long Full run, probe a second reviewer family that differs from every builder. | reviewer, quota, 429, agy, roster, family, probe | active |
 | L256 | 2026-11-23 | shell | Pass every orca message body with --body-file; never put backticks inside a double-quoted --body. | orca, send, body, backtick, substitution, shell, quoting | active |

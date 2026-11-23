@@ -38,6 +38,8 @@ const productionValues = (overrides: Partial<ProductionFormValues> = {}): Produc
 
 const shipmentValues = (overrides: Partial<ShipmentFormValues> = {}): ShipmentFormValues => ({
     transport_method: "SEA",
+    transport_choice: "SEA",
+    other_transport_method: "",
     reference: "",
     shipped_on: "",
     eta_date: "",
@@ -134,6 +136,20 @@ describe("shipment form defaults", () => {
             { po_item_slug: "item-b", quantity: "" },
         ]);
     });
+
+    it("maps a saved method outside the preset list to Lainnya", () => {
+        expect(shipmentFormDefaults(savedShipment({ transport_method: "Ekspedisi khusus" }), [item()])).toMatchObject({
+            transport_choice: "OTHER",
+            other_transport_method: "Ekspedisi khusus",
+        });
+    });
+
+    it("matches a saved transport code to its preset choice", () => {
+        expect(shipmentFormDefaults(savedShipment({ transport_method: " sea " }), [item()])).toMatchObject({
+            transport_choice: "SEA",
+            other_transport_method: "",
+        });
+    });
 });
 
 describe("shipment form validation", () => {
@@ -147,6 +163,19 @@ describe("shipment form validation", () => {
     it("needs a transport method (AC42)", () => {
         const result = schema.safeParse({ ...valid, transport_method: "  " });
         expect(result.error?.issues[0]).toMatchObject({ path: ["transport_method"] });
+    });
+
+    it("accepts a preset method and converts it to the stored label", () => {
+        const values = shipmentValues({ transport_choice: "SEA", transport_method: "SEA", items: [{ po_item_slug: "item-a", quantity: "5" }] });
+        expect(schema.safeParse(values).success).toBe(true);
+        expect(shipmentFormToCreateRequest(values).transport_method).toBe("Laut (SEA)");
+    });
+
+    it("requires text for Lainnya and converts the custom value", () => {
+        const missing = schema.safeParse(shipmentValues({ transport_choice: "OTHER", other_transport_method: "" }));
+        expect(missing.error?.issues[0]).toMatchObject({ path: ["other_transport_method"] });
+        const values = shipmentValues({ transport_choice: "OTHER", other_transport_method: "Ekspedisi khusus" });
+        expect(shipmentFormToCreateRequest(values).transport_method).toBe("Ekspedisi khusus");
     });
 
     it("needs at least one item quantity", () => {
@@ -222,7 +251,7 @@ describe("shipment create request", () => {
             }),
         );
         expect(body).toEqual({
-            transport_method: "SEA",
+            transport_method: "Laut (SEA)",
             reference: "BL-9",
             shipped_on: "2026-11-12",
             items: [{ po_item_slug: "item-a", quantity: 2.5 }],
@@ -251,6 +280,19 @@ describe("shipment update request", () => {
 
     it("sends only the changed ETA with the expected revision (AC19, AC32)", () => {
         expect(shipmentFormToUpdateRequest({ ...same, eta_date: "2026-12-01" }, original)).toEqual({ expected_revision: 1, eta_date: "2026-12-01" });
+    });
+
+    it("keeps a saved transport code unchanged when another field changes", () => {
+        const saved = savedShipment({ transport_method: "SEA" });
+        const values = shipmentFormDefaults(saved, [item()]);
+        expect(values.transport_choice).toBe("SEA");
+        expect(shipmentFormToUpdateRequest({ ...values, eta_date: "2026-12-01" }, saved)).toEqual({ expected_revision: 1, eta_date: "2026-12-01" });
+    });
+
+    it("sends the preset label when the transport choice changes", () => {
+        const saved = savedShipment({ transport_method: "SEA" });
+        const values = shipmentFormDefaults(saved, [item()]);
+        expect(shipmentFormToUpdateRequest({ ...values, transport_choice: "AIR" }, saved)).toMatchObject({ transport_method: "Udara (AIR)" });
     });
 
     it("never sends an arrival date, and sends a null to clear an optional field", () => {
@@ -294,11 +336,13 @@ describe("API error path mapping", () => {
         expect(shipmentFieldForApiPath(["items", 1, "po_item_slug"], submitted, rows)).toBe("items.2.quantity");
     });
 
-    it("maps a whole-list error to the item section and known fields to themselves", () => {
+    it("maps a whole-list error and known fields to visible controls", () => {
         expect(shipmentFieldForApiPath(["items"], submitted, rows)).toBe("items");
-        for (const field of ["transport_method", "reference", "shipped_on", "eta_date", "reason"] as const) {
+        for (const field of ["reference", "shipped_on", "eta_date", "reason"] as const) {
             expect(shipmentFieldForApiPath([field], submitted, rows)).toBe(field);
         }
+        expect(shipmentFieldForApiPath(["transport_method"], submitted, rows, "SEA")).toBe("transport_choice");
+        expect(shipmentFieldForApiPath(["transport_method"], submitted, rows, "OTHER")).toBe("other_transport_method");
         expect(shipmentFieldForApiPath(["arrived_on"], submitted, rows)).toBeNull();
     });
 

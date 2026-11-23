@@ -9,6 +9,7 @@ import {
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { PurchaseOrderCategory } from "@erp/shared/enums";
 import { Button } from "@/components/ui/button";
+import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -58,6 +59,7 @@ function emptyText(search: QueryPurchaseTrackingDTO): string {
 
 /** List report of Pelacakan PO. The URL search is the only list state; `useTrackingTableState` reads and writes it. */
 export function TrackingList() {
+    usePageTitle("Pelacakan PO");
     const table = useTrackingTableState();
     const search = table.query;
     const query = useTrackingList(search);
