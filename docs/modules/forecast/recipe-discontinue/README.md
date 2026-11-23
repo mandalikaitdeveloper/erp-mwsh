@@ -1,6 +1,6 @@
 # Forecast — Discontinue FG in Recipes
 
-Status: planned (plan follows in `docs/plans/2026-11-23-recipe-discontinue.md`)
+Status: planned ([plan](../../../plans/2026-11-23-recipe-discontinue.md))
 Owner modules: backend `apps/api/src/modules/application/forecast/recipe/`, contract `packages/shared/src/forecast/recipe/`, frontend `apps/web/src/features/forecast/recipe/`
 Base path: `/api/app/forecast/recipe`
 Files: [ui](ui.md) · [api](api.md)

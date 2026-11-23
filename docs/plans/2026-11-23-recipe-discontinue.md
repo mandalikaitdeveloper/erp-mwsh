@@ -90,7 +90,7 @@ Notes (only decisions a skill template cannot show):
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, start bundle 2026-11-23)
 - Transport: `orca`
 - Orchestrator: claude:opus (this session, claude-opus-5-5)
 - Doc author: claude:opus (this session)
