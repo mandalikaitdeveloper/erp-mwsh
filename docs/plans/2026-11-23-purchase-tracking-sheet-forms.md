@@ -66,7 +66,8 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
-| build | T1 | codex:gpt-6-luna | `f3ac18641` → pending | `bun run --cwd apps/web test:logic src/test/purchase/tracking/tracking-form.test.ts` | 0 | RED: 3 Metode cases failed; GREEN: 47 tests passed; no lesson |
+| build | T1 | codex:gpt-6-luna | `f3ac18641` → `4f6018f6d` | `bun run --cwd apps/web test:logic src/test/purchase/tracking/tracking-form.test.ts` | 0 | RED: 3 Metode cases failed; GREEN: 47 tests passed; no lesson |
+| build | T2 | codex:gpt-6-luna | `4f6018f6d` → pending | `bun run --cwd apps/web test:ui src/test/purchase/tracking` + `bun run --cwd apps/web test:logic src/test/purchase/tracking` | 0 | UI: 216 passed; logic: 296 passed; visual check left to user; no lesson |
 
 ## Record
 

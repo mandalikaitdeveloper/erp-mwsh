@@ -32,11 +32,13 @@ const ARRIVED = shipment({
     qc_incoming: { slug: "qci-3", code: "QCI-0003", status: "AWAITING_RECEIPT" },
 });
 const ARRIVAL_PERMISSIONS = [...WRITER_PERMISSIONS, PERMISSIONS.qc.incomingCreate, PERMISSIONS.purchase.importReceive, PERMISSIONS.qc.incomingRead];
+const onOpenShipment = vi.fn();
 
 const view = (permissions: string[], category: "IMPORT" | "LOCAL" = "IMPORT", canWrite = true) =>
-    render(<TrackingShipmentsSection poSlug="po-a" listSearch={LIST_SEARCH} canWrite={canWrite} category={category} dataAvailable />, { store: signInWith(permissions) });
+    render(<TrackingShipmentsSection poSlug="po-a" listSearch={LIST_SEARCH} canWrite={canWrite} category={category} dataAvailable onOpenShipment={onOpenShipment} />, { store: signInWith(permissions) });
 
 beforeEach(() => {
+    onOpenShipment.mockReset();
     shipmentsData = { items: [OPEN, ARRIVED].map((item) => ResponsePurchaseTrackingShipmentSchema.parse(item)), total: 2, page: 1, take: 10 };
 });
 
@@ -48,11 +50,13 @@ describe("TrackingShipmentsSection arrival (AC1, AC2, AC14)", () => {
         expect(within(screen.getByRole("dialog", { name: "Tandai Tiba" })).getByText("ship-open")).toBeTruthy();
     });
 
-    test("hides the shipment edit after arrival and links the QC incoming", () => {
+    test("opens edit or view in the sheet and links the QC incoming", () => {
         view(ARRIVAL_PERMISSIONS);
-        expect(screen.getByRole("link", { name: "Ubah pengiriman SJ-OASE-0001" })).toBeTruthy();
-        expect(screen.queryByRole("link", { name: "Ubah pengiriman SJ-OASE-0002" })).toBeNull();
-        expect(screen.getByRole("link", { name: "Lihat pengiriman SJ-OASE-0002" })).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Ubah pengiriman SJ-OASE-0001" }));
+        expect(onOpenShipment).toHaveBeenCalledWith("ship-open");
+        expect(screen.queryByRole("button", { name: "Ubah pengiriman SJ-OASE-0002" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Lihat pengiriman SJ-OASE-0002" }));
+        expect(onOpenShipment).toHaveBeenLastCalledWith("ship-done");
         const incoming = screen.getByRole("link", { name: "Buka dokumen QC QCI-0003" });
         expect(incoming.getAttribute("data-to")).toBe("/qc/incoming/$slug");
         expect(incoming.getAttribute("data-params")).toBe(JSON.stringify({ slug: "qci-3" }));

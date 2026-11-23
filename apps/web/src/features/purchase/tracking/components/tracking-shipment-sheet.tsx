@@ -1,5 +1,4 @@
 import { useRef, useState, type FormEvent } from "react";
-import { useBlocker, useNavigate } from "@tanstack/react-router";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, type Resolver } from "react-hook-form";
 import { useSetAtom } from "jotai";
@@ -11,9 +10,11 @@ import {
     type ResponsePurchaseTrackingShipmentDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { InputForm } from "@/components/ui/form/input";
+import { SelectForm } from "@/components/ui/form/select";
 import { Form } from "@/components/ui/form/main";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -37,6 +38,7 @@ import { TrackingRefreshNotice } from "./tracking-refresh-notice";
 import { TrackingShipmentItems } from "./tracking-shipment-items";
 import { TrackingShipmentSummary } from "./tracking-shipment-summary";
 import { TRACKING_RELOAD_FAILED_MESSAGE, TrackingStaleNotice } from "./tracking-stale-notice";
+import { TRACKING_TRANSPORT_OPTIONS } from "../tracking.labels";
 
 const DATE_FIELDS = [
     ["shipped_on", "Tanggal Kirim"],
@@ -47,8 +49,6 @@ type Loaded = { detail: ResponsePurchaseTrackingDetailDTO; shipment: ResponsePur
 
 type BodyProps = {
     poSlug: string;
-    /** Validated list search of the visit: the PO detail that this page returns to carries it. */
-    listSearch: QueryPurchaseTrackingDTO;
     /** Live records. Capabilities and "Sisa Kirim" follow them; the form base does not. */
     detail: ResponsePurchaseTrackingDetailDTO;
     shipment: ResponsePurchaseTrackingShipmentDTO | null;
@@ -60,14 +60,15 @@ type BodyProps = {
     onRetryRefresh: () => void;
     /** A retry is running: the action stays disabled. */
     retrying: boolean;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
 };
 
-function TrackingShipmentFormBody({ poSlug, listSearch, detail, shipment, onReload, refreshFailed, onRetryRefresh, retrying }: BodyProps) {
-    const navigate = useNavigate();
+function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload, refreshFailed, onRetryRefresh, retrying, open, onOpenChange }: BodyProps) {
     const { create, update } = useFormTrackingShipment();
     const submitting = useRef(false);
     // Set when the user chose to leave: after a successful save, or through the discard confirmation.
-    const allowLeave = useRef(false);
+    const allowClose = useRef(false);
     const notify = useSetAtom(setNotificationAtom);
     // The base of this edit: the shipment revision a save is sent against and the items the rows were built from.
     // It changes only after a successful explicit reload, never because a background refetch brought newer data.
@@ -75,6 +76,7 @@ function TrackingShipmentFormBody({ poSlug, listSearch, detail, shipment, onRelo
     const [stale, setStale] = useState(false);
     const [reloading, setReloading] = useState(false);
     const [reloadError, setReloadError] = useState<string | null>(null);
+    const [confirmDiscard, setConfirmDiscard] = useState(false);
 
     const writable = useTrackingWriteAccess(detail.capabilities);
     const mode = detail.capabilities.mode;
@@ -105,24 +107,21 @@ function TrackingShipmentFormBody({ poSlug, listSearch, detail, shipment, onRelo
     const overShipped = isStale ? [] : overShippedItemSlugs(watched, detail.items, base.shipment);
     const reasonRequired = correction || overShipped.length > 0;
 
-    // Leaving with a changed draft (Batal, the browser Back button, a sidebar link, closing the tab) asks first.
-    const dirtyRef = useRef(false);
-    dirtyRef.current = isDirty && !readOnly;
-    const blocker = useBlocker({
-        shouldBlockFn: () => dirtyRef.current && !allowLeave.current,
-        enableBeforeUnload: () => dirtyRef.current && !allowLeave.current,
-        withResolver: true,
-    });
+    const requestOpenChange = (nextOpen: boolean) => {
+        if (nextOpen) { onOpenChange(true); return; }
+        if (saving) return;
+        if (isDirty && !readOnly && !allowClose.current) { setConfirmDiscard(true); return; }
+        onOpenChange(false);
+    };
     // An error on the whole item list is stored under `root` when the rows register their own fields.
     const itemsErrors = form.formState.errors.items;
     const itemsError = itemsErrors?.message ?? itemsErrors?.root?.message;
 
     // The detail replaces this page in the history, so the back button never reopens a finished form.
-    const goToDetail = () => { void navigate({ to: "/purchase/tracking/$poSlug", params: { poSlug }, search: listSearch, replace: true }); };
     const done = (message: string) => {
         notify({ title: "Pelacakan PO", message });
-        allowLeave.current = true;
-        goToDetail();
+        allowClose.current = true;
+        onOpenChange(false);
     };
     const fail = (error: ApiClientError, submittedSlugs: readonly string[]) => {
         if (error.status === 409 && apiErrorCode(error) === PURCHASE_TRACKING_ERROR_CODE.STALE_VERSION) {
@@ -181,28 +180,31 @@ function TrackingShipmentFormBody({ poSlug, listSearch, detail, shipment, onRelo
     };
 
     return (
-        <div className="flex w-full flex-col gap-5">
-            <div>
-                <h1 className="text-2xl font-bold tracking-tight text-foreground">Pengiriman · {detail.po_number ?? detail.slug}</h1>
-                <p className="mt-1 text-sm text-muted-foreground">
-                    {readOnly ? "Hanya baca" : isNew ? "Catat pengiriman baru dari supplier." : correction ? "PO sudah selesai. Perubahan membutuhkan alasan koreksi." : "Ubah data pengiriman."}
-                </p>
-            </div>
+        <Sheet open={open} onOpenChange={requestOpenChange}>
+            <SheetContent className="w-full gap-0 overflow-hidden p-0 sm:max-w-2xl">
+                <SheetHeader className="border-b border-border p-4 pr-12">
+                    <SheetTitle className="text-base font-bold text-foreground">{readOnly ? "Lihat Pengiriman" : isNew ? "Tambah Pengiriman" : "Ubah Pengiriman"} · {detail.po_number ?? detail.slug}</SheetTitle>
+                    <SheetDescription>{readOnly ? (isNew ? "Pengiriman baru tidak dapat ditambahkan pada PO ini." : "Hanya baca") : isNew ? "Catat pengiriman baru dari supplier." : correction ? "PO sudah selesai. Perubahan membutuhkan alasan koreksi." : "Ubah data pengiriman."}</SheetDescription>
+                </SheetHeader>
 
             {refreshFailed && <TrackingRefreshNotice onRetry={onRetryRefresh} disabled={retrying} />}
             {/* A reader cannot save, so the conflict notice only applies to a writable form. */}
             {isStale && !readOnly && <TrackingStaleNotice reloading={reloading} reloadError={reloadError} onReload={() => void reload()} />}
 
             {readOnly ? (
-                <div className="flex flex-col gap-5">
-                    <TrackingShipmentSummary shipment={shipment} items={detail.items} />
-                    <div className="flex justify-end"><Button type="button" variant="outline" onClick={goToDetail}>Kembali</Button></div>
+                <>
+                <div className="min-h-0 flex-1 overflow-y-auto p-4">
+                    {isNew ? <p className="text-sm text-muted-foreground">Pengiriman baru tidak dapat ditambahkan pada PO ini.</p> : <TrackingShipmentSummary shipment={shipment} items={detail.items} />}
                 </div>
+                <SheetFooter className="border-t border-border p-4 sm:flex-row sm:justify-end"><Button type="button" variant="outline" onClick={() => requestOpenChange(false)}>Tutup</Button></SheetFooter>
+                </>
             ) : (
-                <Form methods={form} onSubmit={submit} noValidate className="space-y-5">
+                <Form methods={form} onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
+                    <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
                     <fieldset disabled={locked} className="m-0 min-w-0 space-y-5 border-0 p-0">
-                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                            <InputForm control={form.control} name="transport_method" label="Metode" required maxLength={30} placeholder="SEA, AIR, REGULER" error={form.formState.errors.transport_method} />
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <SelectForm control={form.control} name="transport_choice" label="Metode" required disabled={locked} options={TRACKING_TRANSPORT_OPTIONS.map((option) => ({ ...option }))} error={form.formState.errors.transport_choice} />
+                            {watched.transport_choice === "OTHER" && <InputForm control={form.control} name="other_transport_method" label="Metode lainnya" required disabled={locked} maxLength={30} error={form.formState.errors.other_transport_method} />}
                             <InputForm control={form.control} name="reference" label="Referensi" maxLength={100} error={form.formState.errors.reference} />
                             {DATE_FIELDS.map(([name, label]) => (
                                 <DatePickerForm
@@ -212,13 +214,14 @@ function TrackingShipmentFormBody({ poSlug, listSearch, detail, shipment, onRelo
                                     label={label}
                                     clearable
                                     error={form.formState.errors[name]}
+                                    description={name === "shipped_on" ? "Isi saat supplier mengonfirmasi barang dikirim. Kosong = belum dikirim." : "Perkiraan tiba dari supplier atau ekspedisi. Lewat ETA tanpa tiba = terlambat."}
                                     // The picker empties a field to undefined; the form holds an empty string.
                                     onClear={() => form.setValue(name, "", { shouldDirty: true, shouldValidate: form.formState.isSubmitted })}
                                 />
                             ))}
                         </div>
 
-                        <section aria-label="Item pengiriman" className="flex flex-col gap-2">
+                        <section aria-label="Item pengiriman" className="flex flex-col gap-2 [&_input]:w-32 [&_input]:text-right">
                             <h2 className="text-sm font-bold text-foreground">Item PO</h2>
                             <TrackingShipmentItems
                                 control={form.control}
@@ -240,30 +243,31 @@ function TrackingShipmentFormBody({ poSlug, listSearch, detail, shipment, onRelo
                             maxLength={500}
                             placeholder={reasonRequired ? "Wajib diisi untuk perubahan ini" : "Opsional"}
                             error={form.formState.errors.reason}
+                            className="bg-background"
                         />
                     </fieldset>
 
                     {form.formState.errors.root && <p role="alert" className="text-sm text-destructive">{form.formState.errors.root.message}</p>}
 
-                    <div className="flex items-center justify-end gap-2">
-                        <Button type="button" variant="outline" disabled={saving} onClick={goToDetail}>Batal</Button>
-                        <Can perm={TRACKING_WRITE}>
-                            <Button type="submit" variant="success" disabled={saving || reloading || isStale}>{saving ? "Menyimpan..." : "Simpan"}</Button>
-                        </Can>
                     </div>
+                    <SheetFooter className="border-t border-border p-4 sm:flex-row sm:justify-end">
+                        <Button type="button" variant="outline" disabled={saving} onClick={() => requestOpenChange(false)}>Batal</Button>
+                        <Can perm={TRACKING_WRITE}><Button type="submit" variant="success" disabled={saving || reloading || isStale}>{saving ? "Menyimpan..." : "Simpan"}</Button></Can>
+                    </SheetFooter>
                 </Form>
             )}
 
             <ConfirmDialog
-                open={blocker.status === "blocked"}
-                onOpenChange={(open) => { if (!open && !allowLeave.current) blocker.reset?.(); }}
+                open={confirmDiscard}
+                onOpenChange={setConfirmDiscard}
                 title="Buang perubahan?"
                 description="Isian yang belum disimpan akan hilang."
                 confirmLabel="Buang perubahan"
                 variant="destructive"
-                onConfirm={() => { allowLeave.current = true; blocker.proceed?.(); }}
+                onConfirm={() => { allowClose.current = true; setConfirmDiscard(false); onOpenChange(false); }}
             />
-        </div>
+            </SheetContent>
+        </Sheet>
     );
 }
 
@@ -283,10 +287,11 @@ function LoadError({ message, onRetry, retrying }: LoadErrorProps) {
     );
 }
 
-export type TrackingShipmentFormProps = { poSlug: string; shipmentSlug?: string; listSearch: QueryPurchaseTrackingDTO };
+export type TrackingShipmentSheetProps = { poSlug: string; shipmentSlug?: string; listSearch: QueryPurchaseTrackingDTO; open: boolean; onOpenChange: (open: boolean) => void };
 
-/** Shipment page: new when `shipmentSlug` is missing, otherwise edit, correction or read-only from the PO capabilities. */
-export function TrackingShipmentForm({ poSlug, shipmentSlug, listSearch }: TrackingShipmentFormProps) {
+/** Shipment sheet: new when `shipmentSlug` is missing, otherwise edit, correction or read-only from PO capabilities. */
+export function TrackingShipmentSheet(props: TrackingShipmentSheetProps) {
+    const { poSlug, shipmentSlug, open, onOpenChange } = props;
     const detail = useTrackingDetail(poSlug);
     const shipment = useTrackingShipment(poSlug, shipmentSlug);
 
@@ -319,7 +324,6 @@ export function TrackingShipmentForm({ poSlug, shipmentSlug, listSearch }: Track
         <TrackingShipmentFormBody
             key={`${poSlug}:${shipmentSlug ?? "new"}`}
             poSlug={poSlug}
-            listSearch={listSearch}
             detail={detail.data}
             shipment={shipmentSlug === undefined ? null : (shipment.data ?? null)}
             onReload={reload}
@@ -328,6 +332,8 @@ export function TrackingShipmentForm({ poSlug, shipmentSlug, listSearch }: Track
             // being retried, so a pending shipment read never blocks the retry of the PO read, and the other way round.
             retrying={failedReads.length > 0 && failedReads.every((read) => read.isFetching)}
             onRetryRefresh={() => { for (const read of failedReads) if (!read.isFetching) void read.refetch({ cancelRefetch: false }); }}
+            open={open}
+            onOpenChange={onOpenChange}
         />
     );
 }

@@ -173,7 +173,7 @@ export function shipmentFormDefaults(
     const savedMethod = saved?.transport_method ?? "";
     const matchedMethod = TRACKING_TRANSPORT_OPTIONS.find((option) => option.label === savedMethod);
     return {
-        transport_method: savedMethod,
+        transport_method: matchedMethod?.label ?? (savedMethod || "Laut (SEA)"),
         transport_choice: matchedMethod?.value ?? (savedMethod ? "OTHER" : "SEA"),
         other_transport_method: matchedMethod ? "" : savedMethod,
         reference: saved?.reference ?? "",

@@ -22,6 +22,7 @@ import { TrackingItemsTable } from "./tracking-items-table";
 import { TrackingProductionDialog } from "./tracking-production-dialog";
 import { TrackingRefreshNotice } from "./tracking-refresh-notice";
 import { TrackingShipmentsSection } from "./tracking-shipments-section";
+import { TrackingShipmentSheet } from "./tracking-shipment-sheet";
 
 type BackToListProps = { listSearch: QueryPurchaseTrackingDTO };
 
@@ -50,6 +51,7 @@ type DetailBodyProps = {
 function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed, onRetry, retrying }: DetailBodyProps) {
     // The item as it was when the dialog opened (the dialog keeps it as its base until it reloads) and the button that opened it.
     const [editing, setEditing] = useState<{ item: ResponsePurchaseTrackingItemDTO; opener: HTMLElement } | null>(null);
+    const [shipmentEditor, setShipmentEditor] = useState<{ shipmentSlug?: string } | null>(null);
     const writable = useTrackingWriteAccess(detail.capabilities);
     const mode = detail.capabilities.mode;
     const openEditor = useCallback((item: ResponsePurchaseTrackingItemDTO, opener: HTMLElement) => setEditing({ item, opener }), []);
@@ -85,9 +87,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
                 </div>
                 {mode === "EDIT" && writable && (
                     <Can perm={TRACKING_WRITE}>
-                        <Button asChild>
-                            <Link to="/purchase/tracking/$poSlug/shipments/new" params={{ poSlug }} search={listSearch}><Plus className="size-4" />Tambah Pengiriman</Link>
-                        </Button>
+                        <Button onClick={() => setShipmentEditor({})}><Plus className="size-4" />Tambah Pengiriman</Button>
                     </Can>
                 )}
             </div>
@@ -123,7 +123,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
                 <TrackingItemsTable detail={detail} writable={writable} onEditProduction={openEditor} />
             </section>
 
-            <TrackingShipmentsSection poSlug={poSlug} listSearch={listSearch} canWrite={writable} category={detail.category} dataAvailable={detail.shipment_data_available} />
+            <TrackingShipmentsSection poSlug={poSlug} listSearch={listSearch} canWrite={writable} category={detail.category} dataAvailable={detail.shipment_data_available} onOpenShipment={(slug) => setShipmentEditor(slug ? { shipmentSlug: slug } : {})} />
             <TrackingChangesSection poSlug={poSlug} labels={changeLabels} />
 
             {editing && (
@@ -138,6 +138,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
                     restoreFocusTo={editing.opener}
                 />
             )}
+            {shipmentEditor && <TrackingShipmentSheet key={`${poSlug}:${shipmentEditor.shipmentSlug ?? "new"}`} poSlug={poSlug} shipmentSlug={shipmentEditor.shipmentSlug} listSearch={listSearch} open onOpenChange={(open) => { if (!open) setShipmentEditor(null); }} />}
         </div>
     );
 }

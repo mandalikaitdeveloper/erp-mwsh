@@ -48,9 +48,10 @@ export type TrackingShipmentsSectionProps = {
     category: PurchaseOrderCategoryDTO;
     /** False when the PO has no shipment record (`shipment_data_available`). */
     dataAvailable: boolean;
+    onOpenShipment: (shipmentSlug?: string) => void;
 };
 
-export function TrackingShipmentsSection({ poSlug, listSearch, canWrite, category, dataAvailable }: TrackingShipmentsSectionProps) {
+export function TrackingShipmentsSection({ poSlug, canWrite, category, dataAvailable, onOpenShipment }: TrackingShipmentsSectionProps) {
     const [page, setPage] = useState(1);
     const [arriving, setArriving] = useState<ResponsePurchaseTrackingShipmentDTO | null>(null);
     const { hasAll, has } = usePermissions();
@@ -96,17 +97,13 @@ export function TrackingShipmentsSection({ poSlug, listSearch, canWrite, categor
                                 </Button>
                             )}
                             {/* After arrival the items lock: no "Ubah", only the read-only view (AC14). */}
-                            <Button asChild variant="outline" size="sm">
-                                <Link to="/purchase/tracking/$poSlug/shipments/$shipmentSlug" params={{ poSlug, shipmentSlug: entry.slug }} search={listSearch} aria-label={`${canWrite && !arrived ? "Ubah" : "Lihat"} pengiriman ${name}`}>
-                                    {canWrite && !arrived ? "Ubah" : "Lihat"}
-                                </Link>
-                            </Button>
+                            <Button type="button" variant="outline" size="sm" aria-label={`${canWrite && !arrived ? "Ubah" : "Lihat"} pengiriman ${name}`} onClick={() => onOpenShipment(entry.slug)}>{canWrite && !arrived ? "Ubah" : "Lihat"}</Button>
                         </div>
                     );
                 },
             },
         ],
-        [poSlug, listSearch, canWrite, canArrive, canOpenIncoming],
+        [poSlug, canWrite, canArrive, canOpenIncoming, onOpenShipment],
     );
 
     return (

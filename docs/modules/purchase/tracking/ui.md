@@ -9,9 +9,9 @@ flowchart LR
   A["Purchase menu: Pelacakan PO"] --> B["Pelacakan PO · Aktif / Riwayat"]
   B -->|"Open PO"| C["PO tracking detail"]
   C -->|"Edit progress"| D["Production progress dialog"]
-  C -->|"Add or edit shipment"| E["Shipment page"]
+  C -->|"Add or edit shipment"| E["Shipment sheet"]
   D -->|"Save or close"| C
-  E -->|"Save or cancel"| C
+  E -->|"Save or close"| C
   C -->|"Back to list"| B
 ```
 
@@ -60,13 +60,18 @@ Riwayat Perubahan | Waktu | Pengguna | Perubahan | Alasan
 
 Each section has its own loading and retry state. A stale save shows `Data sudah berubah. Muat ulang sebelum menyimpan lagi.` Preserve the attempted input until the user reloads or closes the form. Show field validation at the field and successful saves in a toast.
 
-## Shipment page
+## Shipment sheet
 
-Object page at `/purchase/tracking/$poSlug/shipments/new` or `/purchase/tracking/$poSlug/shipments/$shipmentSlug`. This form has line items. Use one layout for new, edit, correction and read-only modes. Use `Simpan` in the footer in writable modes. Use the PO Item data for selection. Require the correction reason on a completed PO. Require an over-shipment reason when a write adds or changes confirmed quantity and exceeds net ordered.
+Open a right-side sheet from the PO tracking detail. Do not change the URL. Use one layout for new, edit, correction and read-only modes. Keep the header and footer visible. Scroll the form body. Use `Simpan` in the footer in writable modes and `Tutup` in read-only mode.
+
+Use a select for Metode. Offer `Laut (SEA)`, `Udara (AIR)`, `Darat (Truk ekspedisi)`, `Kurir`, `Diambil sendiri` and `Lainnya`. Show a text input for `Lainnya`. Keep a saved value outside the options as `Lainnya` with its text. Explain Tanggal Kirim and ETA below their fields.
+
+Use the PO Item data for selection. Require the correction reason on a completed PO. Require an over-shipment reason when a write adds or changes confirmed quantity and exceeds net ordered. Ask `Buang perubahan?` before closing a changed draft. Block close while saving. Close after a successful save.
 
 ```wireframe
-Pengiriman · PO-001
-Metode | Referensi | Tanggal Kirim | ETA | Tanggal Tiba
+Tambah Pengiriman · PO-001
+Metode | Referensi
+Tanggal Kirim | ETA
 Item PO | Kuantitas | Satuan | Sisa Kirim
 Alasan
 [Batal] [Simpan]
@@ -74,7 +79,7 @@ Alasan
 
 | Element | Shows or sends | Action | Endpoint | Permission | AC |
 | --- | --- | --- | --- | --- | --- |
-| Shipment | PO metadata, item options, shipment fields, version and capabilities | Open and review | `GET /:poSlug` and `GET /:poSlug/shipments/:shipmentSlug` | Tracking read + category read | AC11, AC20, AC32, AC42 |
+| Shipment | PO metadata, item options, shipment fields, version and capabilities | Open and review in a sheet | `GET /:poSlug` and `GET /:poSlug/shipments/:shipmentSlug` | Tracking read + category read | AC11, AC20, AC32, AC42 |
 | New shipment | Transport, reference, dates and selected PO Item quantities | `Simpan` | `POST /:poSlug/shipments` | Tracking write + tracking read + category read | AC2–AC3, AC11–AC12, AC22–AC25, AC33 |
 | Existing shipment | Changes to dates, transport, reference and quantities, plus required reason | `Simpan` | `PATCH /:poSlug/shipments/:shipmentSlug` | Tracking write + tracking read + category read | AC8, AC13, AC19, AC28–AC29, AC32, AC34 |
 
