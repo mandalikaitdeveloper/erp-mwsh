@@ -14,7 +14,7 @@ import { useTrackingShipments } from "../use.tracking";
 import { isTerminalTrackingError } from "../tracking-errors";
 import { formatTrackingDate } from "../tracking-format";
 import { TRACKING_MISSING_ETA_LABEL } from "../tracking.labels";
-import { TrackingArrivalDialog } from "./tracking-arrival-dialog";
+import { TrackingArrivalSheet } from "./tracking-arrival-sheet";
 import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingPager } from "./tracking-pager";
 import { TrackingRefreshNotice } from "./tracking-refresh-notice";
@@ -132,7 +132,7 @@ export function TrackingShipmentsSection({ poSlug, canWrite, category, dataAvail
                     <TrackingPager page={page} totalPages={totalPages} onPageChange={setPage} previousLabel="Pengiriman sebelumnya" nextLabel="Pengiriman berikutnya" />
                 </>
             )}
-            {arriving !== null && <TrackingArrivalDialog open onOpenChange={(open) => { if (!open) setArriving(null); }} poSlug={poSlug} shipment={arriving} />}
+            {arriving !== null && <TrackingArrivalSheet open onOpenChange={(open) => { if (!open) setArriving(null); }} poSlug={poSlug} shipment={arriving} />}
         </section>
     );
 }

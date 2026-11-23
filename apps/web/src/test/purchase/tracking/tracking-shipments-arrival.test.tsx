@@ -17,8 +17,8 @@ vi.mock("@tanstack/react-router", () => ({
         <a href="#" data-to={to} data-params={JSON.stringify(params)} aria-label={rest["aria-label"] as string | undefined}>{children}</a>
     ),
 }));
-vi.mock("@/features/purchase/tracking/components/tracking-arrival-dialog", () => ({
-    TrackingArrivalDialog: ({ shipment: entry }: { shipment: { slug: string } }) => <div role="dialog" aria-label="Tandai Tiba">{entry.slug}</div>,
+vi.mock("@/features/purchase/tracking/components/tracking-arrival-sheet", () => ({
+    TrackingArrivalSheet: ({ shipment: entry }: { shipment: { slug: string } }) => <div role="dialog" aria-label="Tandai Tiba">{entry.slug}</div>,
 }));
 
 import { TrackingShipmentsSection } from "@/features/purchase/tracking/components/tracking-shipments-section";

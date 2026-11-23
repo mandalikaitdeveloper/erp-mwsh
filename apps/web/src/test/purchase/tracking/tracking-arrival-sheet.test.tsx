@@ -23,7 +23,7 @@ vi.mock("@/features/qc/incoming/use.incoming", () => ({
 vi.mock("@/components/ui/form/date-picker", () => import("./date-picker.stub"));
 vi.mock("@/components/ui/form/select", () => import("./select.stub"));
 
-import { TrackingArrivalDialog } from "@/features/purchase/tracking/components/tracking-arrival-dialog";
+import { TrackingArrivalSheet } from "@/features/purchase/tracking/components/tracking-arrival-sheet";
 
 const row = ResponsePurchaseTrackingShipmentSchema.parse(
     shipment({
@@ -34,7 +34,7 @@ const row = ResponsePurchaseTrackingShipmentSchema.parse(
 );
 const onOpenChange = vi.fn();
 const view = (store = signInWith(WRITER_PERMISSIONS)) =>
-    render(<TrackingArrivalDialog open onOpenChange={onOpenChange} poSlug="po-a" shipment={row} />, { store });
+    render(<TrackingArrivalSheet open onOpenChange={onOpenChange} poSlug="po-a" shipment={row} />, { store });
 const submit = () => fireEvent.click(screen.getByRole("button", { name: "Tandai Tiba" }));
 
 const MB = 1024 * 1024;
@@ -60,7 +60,7 @@ beforeEach(() => {
     pending = false;
 });
 
-describe("TrackingArrivalDialog", () => {
+describe("TrackingArrivalSheet", () => {
     test("CF1-F1: a failed warehouse options read shows a field error under Gudang QC and Coba lagi reads it again", () => {
         optionsError = true;
         view();

@@ -5,7 +5,7 @@ import { useSetAtom } from "jotai";
 import { CircleAlert, PackageCheck, RefreshCw } from "lucide-react";
 import type { ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { InputForm } from "@/components/ui/form/input";
 import { Form } from "@/components/ui/form/main";
@@ -32,7 +32,7 @@ import { useFormTrackingArrival, useRefreshTracking } from "../use.tracking";
 const WAREHOUSE_OPTIONS_ERROR = "Pilihan gudang QC gagal dimuat.";
 const QC_SJ_DOCUMENT_REQUIRED_CODE = "QC_SJ_DOCUMENT_REQUIRED";
 
-export type TrackingArrivalDialogProps = {
+export type TrackingArrivalSheetProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     poSlug: string;
@@ -40,8 +40,8 @@ export type TrackingArrivalDialogProps = {
     shipment: ResponsePurchaseTrackingShipmentDTO;
 };
 
-/** Tandai Tiba: one arrival per shipment. It creates the QC incoming of the shipment (ui.md → Tandai Tiba dialog). */
-export function TrackingArrivalDialog({ open, onOpenChange, poSlug, shipment }: TrackingArrivalDialogProps) {
+/** Tandai Tiba: one arrival per shipment. It creates the QC incoming of the shipment. */
+export function TrackingArrivalSheet({ open, onOpenChange, poSlug, shipment }: TrackingArrivalSheetProps) {
     const arrive = useFormTrackingArrival(open);
     const refresh = useRefreshTracking();
     const notify = useSetAtom(setNotificationAtom);
@@ -114,15 +114,15 @@ export function TrackingArrivalDialog({ open, onOpenChange, poSlug, shipment }: 
     };
 
     return (
-        <Dialog open={open} onOpenChange={requestOpenChange}>
-            <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
-                <DialogHeader className="flex flex-row items-center gap-3">
+        <Sheet open={open} onOpenChange={requestOpenChange}>
+            <SheetContent className="w-full gap-0 overflow-hidden p-0 sm:max-w-lg">
+                <SheetHeader className="flex flex-row items-center gap-3 border-b border-border p-4 pr-12">
                     <div className="rounded-md bg-primary/10 p-2.5"><PackageCheck className="size-5 text-primary" aria-hidden /></div>
                     <div>
-                        <DialogTitle className="text-base font-bold text-foreground">Tandai Tiba — {label}</DialogTitle>
-                        <DialogDescription className="text-[11px] text-muted-foreground">Menandai tiba membuat dokumen QC dari pengiriman ini.</DialogDescription>
+                        <SheetTitle className="text-base font-bold text-foreground">Tandai Tiba — {label}</SheetTitle>
+                        <SheetDescription className="text-[11px] text-muted-foreground">Menandai tiba membuat dokumen QC dari pengiriman ini.</SheetDescription>
                     </div>
-                </DialogHeader>
+                </SheetHeader>
 
                 {conflict !== null && (
                     <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-3 text-destructive">
@@ -134,7 +134,8 @@ export function TrackingArrivalDialog({ open, onOpenChange, poSlug, shipment }: 
                     </div>
                 )}
 
-                <Form methods={form} onSubmit={submit} noValidate className="space-y-4">
+                <Form methods={form} onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
+                    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
                     <fieldset disabled={locked} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
                         <DatePickerForm control={form.control} name="arrived_on" label="Tanggal Tiba" required error={form.formState.errors.arrived_on} />
                         <SelectForm
@@ -142,6 +143,7 @@ export function TrackingArrivalDialog({ open, onOpenChange, poSlug, shipment }: 
                             name="qc_warehouse_slug"
                             label="Gudang QC"
                             required
+                            disabled={locked}
                             options={warehouses.options}
                             placeholder="Pilih gudang QC"
                             isLoading={warehouses.isLoading}
@@ -177,13 +179,13 @@ export function TrackingArrivalDialog({ open, onOpenChange, poSlug, shipment }: 
                     </ul>
 
                     {form.formState.errors.root && <p role="alert" className="text-sm text-destructive">{form.formState.errors.root.message}</p>}
-
-                    <div className="flex items-center justify-end gap-2">
+                    </div>
+                    <SheetFooter className="border-t border-border p-4 sm:flex-row sm:justify-end">
                         <Button type="button" variant="outline" disabled={locked} onClick={() => requestOpenChange(false)}>Batal</Button>
                         <Button type="submit" variant="success" disabled={locked || reloading}>{locked ? "Menyimpan..." : "Tandai Tiba"}</Button>
-                    </div>
+                    </SheetFooter>
                 </Form>
-            </DialogContent>
-        </Dialog>
+            </SheetContent>
+        </Sheet>
     );
 }
