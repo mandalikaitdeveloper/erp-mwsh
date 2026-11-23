@@ -1,0 +1,160 @@
+# Plan: Signatures on the Recommendation and the Work Order approval
+
+Date: 2026-11-23 · Branch: `feature/wo-recommendation-signature` (flow §2.0) · Tier: Full
+Modules: [forecast/wo-signature](../modules/forecast/wo-signature/README.md) (with cross-links in
+[prodev](../modules/prodev/README.md) and [purchase](../modules/purchase/README.md))
+
+## Change brief
+
+A planner signs the Recommendation of one unit (RM group and month, Prodev Projection and month,
+Discontinue month). The sign-off stores the signer and the id of the signer's active
+`UserSignature` row. Each WO approval stores the approver's signature row id and name. The four
+screens and their prints show a "Dibuat Oleh" box and one "Disetujui Oleh" box per approver.
+A content fingerprint, computed again on each read, makes a sign-off stale when its unit
+changes ([flow.md](../modules/forecast/wo-signature/flow.md#unit-content-and-fingerprint)). The
+Prodev Recommendation and Discontinue get a new print.
+
+Design: [ui.md](../modules/forecast/wo-signature/ui.md), [api.md](../modules/forecast/wo-signature/api.md),
+[data.md](../modules/forecast/wo-signature/data.md), [flow.md](../modules/forecast/wo-signature/flow.md).
+Rules BR1–BR19, examples AC1–AC35, abuse cases AB1–AB6: [README.md](../modules/forecast/wo-signature/README.md).
+DESIGN review closed at r3 (`docs/reviews/2026-11-23-wo-recommendation-signature-design-r1..r3.md`).
+
+Non-goals: certified electronic signature, a "Diketahui Oleh" signer, a gate between sign-off
+and approval, a backfill of old approvals, a signature on the PO document, a change to any WO
+writer other than the two approve paths and the DRAFT demotion.
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA (`docs/team.md` → Hand-offs). Solo
+mode: one developer holds every position.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | T1–T3 | Ready stop passed (2026-11-23); SA self-review copied as the `self-review SA` row | ARC (Mikael Aditya N) |
+| ARC | Mikael Aditya N | T4–T6, T22–T23 | Start bundle approved, `self-review ARC` row, contract SHA with `packages/shared gate` green. Records: module docs `implemented`, PRD row, Postman | BE, FE (Mikael Aditya N); after T22: QA |
+| BE | Mikael Aditya N | T7–T14 | `be` tasks in the ledger, affected tests and API type check green, security evidence, track merged into `feature/wo-recommendation-signature` | ARC for records |
+| FE | Mikael Aditya N | T15–T21 | `fe` tasks in the ledger, affected tests and web type check green, security evidence, track merged | ARC for records |
+| QA | Mikael Aditya N | T24–T27 | CODE branch review `APPROVED`, QA report PASS, no open high or medium finding, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in
+`branch-finish` §2 (flow §1 principle 8). It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/forecast/wo-signature/README.md`, `docs/modules/forecast/wo-signature/ui.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded 2026-11-23 (commit `112d244e6`) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR has an AC, every rejecting BR has a negative AC, every screen element names its source | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off: commit `888c09886` (design approved), next ARC (Mikael Aditya N). SA stops | T2 |
+| T4 | contract | ARC | migration, shared contract | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_recommendation_sign_off/migration.sql`, `packages/shared/src/forecast/sign-off/sign-off.schema.ts`, `packages/shared/src/forecast/sign-off/sign-off.schema.test.ts`, `packages/shared/src/enums.ts` | `backend-database`, `backend-module` | D06, D11, D13, H06, H07 | One contract-lock commit (L111), additive only (L212). Two phases (`orchestrator` O4): schema edit → main session runs `migrate dev --create-only --name recommendation_sign_off` (or `migrate diff`, L085) → worker adds the CHECKs and partial unique indexes of data.md by hand, reviews the SQL (no unintended `DROP`). Then from `apps/api`: `env DATABASE_URL=<contract dev db> bunx prisma migrate deploy`; same with `migrate status`; `bunx prisma generate`; `env DATABASE_URL=<contract test db> bunx prisma migrate deploy`; `bun run test:migration`. Then `cd packages/shared && bun test src/forecast/sign-off` (fails first; the package exports `./*`, so no barrel edit); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247). See N1, N2 | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist, Consumer rule, AC → task map (N7) | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA recorded in Execution Context; next BE and FE (Mikael Aditya N) | T4, T5 |
+| T7 | be | BE | service | `apps/api/src/modules/application/forecast/internal/sign-off/sign-off-content.shared.ts`, `apps/api/src/modules/application/forecast/internal/sign-off/sign-off.shared.ts`, `apps/api/src/test/forecast/sign-off/sign-off-content.test.ts`, `apps/api/src/test/forecast/sign-off/sign-off.test.ts` | `backend-database`, `backend-testing` | D09, D12, D13, S10, S17 | `bun run --cwd apps/api test src/test/forecast/sign-off/` (fails first). Covers BR1, BR2, BR4–BR9, BR19; AC1–AC3, AC7, AC9–AC11, AC13–AC17, AC30–AC32, AC35. AC10 is a parallel race test. See N3, N4, N5 | T6 |
+| T8 | be | BE | endpoint | `apps/api/src/modules/application/forecast/rm/sign-off/sign-off.{schema,service,controller,route}.ts`, `apps/api/src/modules/application/forecast/rm/rm-forecast.route.ts` (mount), `apps/api/src/test/forecast/rm/sign-off/` | `backend-endpoint`, `backend-auth`, `backend-testing` | A01, S01, S02, S05, S10 | `bun run --cwd apps/api test src/test/forecast/rm/sign-off/` (401, 403, act-as 403 fail first). Covers BR3, BR16, BR18; AC5, AC12, AC18, AC26, AC29, AC33; AB1, AB4, AB5. Response parsed with the `@erp/shared` view schema | T7 |
+| T9 | be | BE | endpoint | `apps/api/src/modules/application/forecast/discontinue/sign-off/sign-off.{schema,service,controller,route}.ts`, `apps/api/src/modules/application/forecast/discontinue/discontinue.route.ts` (mount), `apps/api/src/test/forecast/discontinue/sign-off/` | `backend-endpoint`, `backend-auth`, `backend-testing` | A01, S01, S02, S10 | `bun run --cwd apps/api test src/test/forecast/discontinue/sign-off/` (fails first): 401, 403, act-as 403, sign, revoke, 422 without WO, view parsed with the shared schema | T7 |
+| T10 | be | BE | endpoint | `apps/api/src/modules/application/prodev/sign-off/sign-off.{schema,service,controller,route}.ts`, `apps/api/src/modules/application/prodev/prodev.route.ts` (mount under `/projections/:id`), `apps/api/src/test/prodev/sign-off/` | `backend-endpoint`, `backend-auth`, `backend-testing` | A01, S01, S02, S05, S10 | `bun run --cwd apps/api test src/test/prodev/sign-off/` (fails first). Covers AC4, AC6; 404 for an unknown Projection; ASSUMPTION A4 (any Projection status) | T7 |
+| T11 | be | BE | service | `apps/api/src/modules/application/forecast/rm/internal/rm-work-order.shared.ts`, `apps/api/src/modules/application/purchase/po/candidates/candidates.service.ts`, `apps/api/src/modules/application/forecast/rm/rm-forecast.service.ts`, `apps/api/src/test/purchase/po/candidates/` (approve tests), `apps/api/src/test/forecast/rm/` (work order save test) | `backend-database`, `backend-testing` | D09, D12, S10, S17 | `bun run --cwd apps/api test src/test/purchase/po/candidates/ src/test/forecast/rm/` (new cases fail first). Covers BR11, BR12, BR13; AC8, AC19–AC22, AC27 (existing). Bulk path reads the signature once (D09). See N6 | T7 |
+| T12 | be | BE | endpoint | `apps/api/src/modules/application/purchase/po/candidates/candidates.{route,controller}.ts`, `apps/api/src/modules/application/purchase/po/candidates/candidates.service.ts` (approvers read), `apps/api/src/test/purchase/po/candidates/` | `backend-endpoint`, `backend-auth`, `backend-testing` | A01, S01, S05 | `bun run --cwd apps/api test src/test/purchase/po/candidates/` (approvers cases fail first): 401, 403, 400 bad query, AC23, AC24 (two approvers), AC25 | T11 |
+| T13 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; `bun run --cwd apps/api build` (writes `dist/rpc.d.ts` for the web track); security evidence file `docs/reviews/2026-11-23-wo-recommendation-signature-be-security.md`; ledger row `self-review BE` | T8, T9, T10, T12 |
+| T14 | be | BE | hand-off | – | none (hand-off) | – | Track branch `feature/wo-recommendation-signature-be` settled; CODE track review loop `APPROVED`; next ARC for records. BE stops | T13 |
+| T15 | fe | FE | api-client | `apps/web/src/features/forecast/sign-off/sign-off.{service,queries}.ts`, `apps/web/src/features/forecast/sign-off/use.sign-off.ts`, `apps/web/src/test/forecast/sign-off/` | `frontend-api-client`, `frontend-testing` | FA02, FA03, FQ01, FQ07, FT02 | `bun run --cwd apps/web test:logic src/test/forecast/sign-off` (fails first): exact `apiFetch` call list for RM and Discontinue view, sign, revoke; `useActionSignOff` and `useActionRevokeSignOff` invalidate the view key | T6 |
+| T16 | fe | FE | api-client | `apps/web/src/features/prodev/sign-off/sign-off.{service,queries}.ts`, `apps/web/src/features/prodev/sign-off/use.sign-off.ts`, `apps/web/src/features/purchase/po/candidates/candidates-approvers.{service,queries}.ts`, `apps/web/src/test/prodev/sign-off/`, `apps/web/src/test/purchase/po/candidates/` (approvers) | `frontend-api-client`, `frontend-testing` | FA02, FA03, FQ01, FQ07, FT02 | `bun run --cwd apps/web test:logic src/test/prodev/sign-off src/test/purchase/po/candidates` (fails first): exact call lists | T6 |
+| T17 | fe | FE | ui | `apps/web/src/components/signature/signature-panel.tsx`, `apps/web/src/components/signature/sign-off-dialogs.tsx`, `apps/web/src/lib/utils/print-signature.ts`, `apps/web/src/test/components/signature/`, `apps/web/src/test/lib/print-signature.test.ts` | `frontend-design`, `frontend-ui`, `print-report`, `frontend-testing` | FU04, FU08, DS-B01, DS-M01–M04, DS-N01, DS-P01, FS6 | `bun run --cwd apps/web test:ui src/test/components/signature` and `bun run --cwd apps/web test:logic src/test/lib/print-signature.test.ts` (fail first): states VALID, STALE, UNSIGNED, image error retry once; print HTML escapes names and only puts an `https:` URL or a same-origin URL into `src`. See N8 | T6 |
+| T18 | fe | FE | ui | `apps/web/src/features/forecast/rm/components/index.tsx`, `apps/web/src/features/forecast/rm/planning-report.ts`, `apps/web/src/features/forecast/components/forecast-print.ts`, `apps/web/src/features/forecast/rm/use.planning-report.ts`, `apps/web/src/features/forecast/discontinue/components/material-tab.tsx`, `apps/web/src/features/forecast/discontinue/discontinue-print.ts`, `apps/web/src/features/forecast/discontinue/use.discontinue-material.ts`, `apps/web/src/test/forecast/rm/`, `apps/web/src/test/forecast/discontinue/` | `frontend-ui`, `frontend-forms`, `print-report`, `frontend-testing` | FU04, DS-F02, DS-P01, FQ01 | `bun run --cwd apps/web test:logic src/test/forecast/rm src/test/forecast/discontinue` and `bun run --cwd apps/web test:ui src/test/forecast` (new cases fail first): print HTML has the sign-off and approver boxes (AC28, AC33, AC34); `visual: /forecast/rm?group=FFO` and `/forecast/discontinue` tab material | T15, T17 |
+| T19 | fe | FE | ui | `apps/web/src/features/prodev/components/recommendation/index.tsx`, `apps/web/src/features/prodev/recommendation-print.ts`, `apps/web/src/features/purchase/po/candidates/components/candidates-list.tsx`, `apps/web/src/features/purchase/po/candidates/candidates-print.ts`, `apps/web/src/features/purchase/po/candidates/components/candidates-card.tsx`, `apps/web/src/test/prodev/`, `apps/web/src/test/purchase/po/candidates/` | `frontend-ui`, `frontend-forms`, `print-report`, `frontend-testing` | FU04, DS-F02, DS-P01, FQ01 | `bun run --cwd apps/web test:logic src/test/prodev src/test/purchase/po` and `bun run --cwd apps/web test:ui src/test/prodev src/test/purchase` (new cases fail first): Prodev print (AC34), candidates print approver boxes (AC24, AC25); `visual: /prodev/$id` tab rekomendasi and `/purchase/po` candidates card | T16, T17 |
+| T20 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and `bun run --cwd apps/web typecheck` green; `bun run check:parity` (no `--strict` in the track, L135); security evidence file `docs/reviews/2026-11-23-wo-recommendation-signature-fe-security.md`; ledger row `self-review FE` | T18, T19 |
+| T21 | fe | FE | hand-off | – | none (hand-off) | – | Track branch `feature/wo-recommendation-signature-fe` settled; CODE track review loop `APPROVED`; next ARC for records. FE stops | T20 |
+| T22 | docs | ARC | docs | `docs/modules/forecast/wo-signature/`, `docs/modules/forecast/README.md`, `docs/modules/prodev/README.md`, `docs/modules/purchase/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | Links resolve; statuses `implemented`; PRD row `qa`, `Next: QA`; `bun run --cwd apps/api postman:validate`; `bun scripts/check-parity.ts --strict`; committed before the CODE branch review | T14, T21 |
+| T23 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit, next QA (Mikael Aditya N). ARC stops | T22 |
+| T24 | qa | QA | black box | `docs/qa/2026-11-23-wo-recommendation-signature.md` → Black box | `frontend-testing`, `backend-testing` | – | One BB case per AC1–AC35 with negative, boundary, and permission cases, live in the browser (user said yes in the start bundle, or the case runs by API); every row PASS | T23 |
+| T25 | qa | QA | white box | `docs/qa/2026-11-23-wo-recommendation-signature.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR19 with `path:line` and its test; both security evidence files PASS; CODE branch review `APPROVED` | T23 |
+| T26 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: every AC has a BB case, every BR a WB row, every finding a status; QA final review round `APPROVED` | T24, T25 |
+| T27 | qa | QA | hand-off | `docs/qa/2026-11-23-wo-recommendation-signature.md` → Sign-off | none (hand-off) | – | QA sign-off by the user in the end stop, then `branch-finish` (finish: stop before push) | T26 |
+
+T4 is the contract lock: one task and one commit for the migration, the enums, and the shared
+schemas (L111). No permission key is new: sign uses `forecast:rm:finalize` and `prodev:manage`.
+
+Notes (only decisions a skill template cannot show):
+- N1: Contract shapes (names only; the worker writes the Zod): `RecommendationSignOffViewSchema`
+  (status `VALID | STALE | UNSIGNED`, `fingerprint`, signer fields nullable, `signature_url`
+  nullable, `signed_at` nullable, `approvers[]`), `SignOffApproverSchema` (`email`, `name`,
+  `signature_url` nullable, `approved_at`), request schemas per scope (`.strict()`, `fingerprint`
+  64 lowercase hex), query schemas with `zQueryNumber`, error code constants
+  `SIGN_OFF_EXISTS`, `SIGN_OFF_STALE`, `SIGN_OFF_NO_WORK_ORDER`. The candidates approvers
+  response is `{ approvers: SignOffApprover[] }`, a new schema; no existing schema gets a field
+  (H06, L034).
+- N2: Migration SQL holds by hand: the three partial unique indexes, the CHECKs of data.md, and
+  the `rm_work_orders_approval_snapshot_check`. Before the CHECK, grep fixtures that insert
+  APPROVED WOs (L137); the new columns are nullable, so they stay valid. Find exact-list
+  assertions of constraint names in `apps/api/src/test/migration/` and list each file (L148).
+- N3: `RM_GROUP` membership reuses the planning group CASE of
+  `forecast/rm/internal/rm-planning.scope.shared.ts:240` over the whole month, not one page.
+  One set-based query per unit; never a per-RM loop (D09, L145).
+- N4: Sign transaction order: compute the fingerprint and the WO count, read the actor's active
+  `UserSignature`, end a stale active row with a guarded update (count 1 or 409), insert. P2002
+  → 409 `SIGN_OFF_EXISTS`. No advisory lock, no WO row lock (flow.md → Sign).
+- N5: The signer name comes from the user row of the token account (`me/me.shared.ts:28`
+  pattern); the fallback is the email. Under act-as the route guard refuses first.
+- N6: Approval snapshot: single path sets the two columns in its existing update; bulk path
+  reads the actor's signature before the guarded `UPDATE ... FROM unnest` and sets them in the
+  same statement; the DRAFT demotion in `rm-forecast.service.ts:258` nulls them. The `APPROVED`
+  change row `after` gets `approved_signature_id`. No other WO writer changes (grep `approved_by`
+  repo-wide before the task, L167).
+- N7: AC → task: AC1–AC3, AC7, AC9–AC11, AC13–AC17, AC30–AC32, AC35 → T7; AC5, AC12, AC18,
+  AC26, AC29, AC33 → T8 (AC18 and AC33 also T18); Discontinue cases → T9; AC4, AC6 → T10; AC8,
+  AC19–AC22, AC27 → T11; AC23–AC25 → T12 (and T19 print); AC28, AC34 → T18, T19. Every AC also
+  has a BB case in T24.
+- N8: Print image source: the HTML uses only the `signature_url` from the API response, after
+  a URL check (`https:` or same origin). The print waits for `load` before `print()`
+  (`paintedPrintTrigger` pattern, `forecast-print.ts:143`). The candidates print and the new
+  prints go through `printHtmlInHost`.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | claude:sonnet (ARC) | `feature/wo-recommendation-signature` | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `packages/shared/src/forecast/sign-off/`, `packages/shared/src/enums.ts` (no route, flow §6.2) | `apps/web/`, `apps/api/src/` |
+| be | claude:sonnet (BE) | `feature/wo-recommendation-signature-be` | `apps/api/src/modules/application/forecast/internal/sign-off/`, `apps/api/src/modules/application/forecast/rm/sign-off/`, `apps/api/src/modules/application/forecast/rm/rm-forecast.route.ts`, `apps/api/src/modules/application/forecast/rm/rm-forecast.service.ts`, `apps/api/src/modules/application/forecast/rm/internal/rm-work-order.shared.ts`, `apps/api/src/modules/application/forecast/discontinue/sign-off/`, `apps/api/src/modules/application/forecast/discontinue/discontinue.route.ts`, `apps/api/src/modules/application/prodev/sign-off/`, `apps/api/src/modules/application/prodev/prodev.route.ts`, `apps/api/src/modules/application/purchase/po/candidates/`, `apps/api/src/test/forecast/`, `apps/api/src/test/prodev/sign-off/`, `apps/api/src/test/purchase/po/candidates/`, `docs/reviews/*-be-security.md`; after the lock also the contract paths (solo) | `apps/web/`, `apps/api/src/modules/application/app.routes.ts` (not needed) |
+| fe | claude:sonnet (FE) | `feature/wo-recommendation-signature-fe` | `apps/web/src/features/forecast/sign-off/`, `apps/web/src/features/forecast/rm/`, `apps/web/src/features/forecast/components/forecast-print.ts`, `apps/web/src/features/forecast/discontinue/`, `apps/web/src/features/prodev/sign-off/`, `apps/web/src/features/prodev/components/recommendation/`, `apps/web/src/features/prodev/recommendation-print.ts`, `apps/web/src/features/purchase/po/candidates/`, `apps/web/src/components/signature/`, `apps/web/src/lib/utils/print-signature.ts`, `apps/web/src/test/`, `docs/reviews/*-fe-security.md` | `apps/api/`, `packages/` |
+| docs | orchestrator (this session, ARC) | `feature/wo-recommendation-signature`, after the tracks merge | `docs/modules/`, `docs/prd/README.md`, Postman collection, this plan's ledger | `apps/*/src/`, `packages/` |
+| qa | orchestrator session (QA) | `feature/wo-recommendation-signature`, after the records commit | `docs/qa/2026-11-23-wo-recommendation-signature.md`, its review records in `docs/reviews/`, this plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+`apps/api/src/test/forecast/` is owned by `be` only; `fe` writes only under `apps/web/src/test/`.
+No new permission key, so `permission-scopes.ts` is not touched. No new route file under
+`apps/web/src/app/`, so `routeTree.gen.ts` is not touched.
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca`
+- Orchestrator: `claude:claude-opus-5-5` (this session)
+- Doc author: `claude:claude-opus-5-5` (this session)
+- Doc reviewer: `codex:gpt-6-luna`, effort `high`, read-only
+- Main executor (contract; solo): `claude:sonnet`
+- Parallel executors: `be = claude:sonnet; fe = claude:sonnet`
+- Code reviewer: `codex:gpt-6-luna`, effort `medium`, read-only
+- Review cap: 5 per stage (Full)
+- Finish: `stop before push`
+- GitHub tracking: `yes`
+- Team mode: `solo`
+- Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
+- QA report: `docs/qa/2026-11-23-wo-recommendation-signature.md` (black box AC1–AC35, white box BR1–BR19)
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+
+## GitHub
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: `PENDING`
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:claude-opus-5-5 | `112d244e6` | feature-discovery Definition of Ready | pass | README `## Ready`; BR1–BR19 each have an AC; rejecting BRs (BR3, BR6–BR8, BR16, BR19) have negative ACs |
+| review-DESIGN | r1 | codex:gpt-6-luna (high) | `6a1116ad1` | `codex exec -s read-only` | REVISE, 1 medium | `docs/reviews/2026-11-23-wo-recommendation-signature-design-r1.md` |
+| review-DESIGN | r2 | codex:gpt-6-luna (high) | `f3a9528c3` | `codex exec -s read-only` (delta) | REVISE, 1 medium | `docs/reviews/2026-11-23-wo-recommendation-signature-design-r2.md` |
+| review-DESIGN | r3 | codex:gpt-6-luna (high) | `d616f1e01` | `codex exec -s read-only` (delta) | APPROVED, 0 | `docs/reviews/2026-11-23-wo-recommendation-signature-design-r3.md` |
