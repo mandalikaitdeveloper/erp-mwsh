@@ -102,7 +102,7 @@ module creates `docs/modules/<module>/` and moves the row link there.
 | Procurement | Purchase Order Tracking | `purchase/tracking` | implemented | BE, FE | [Plan](../plans/2026-11-18-purchase-order-tracking.md) · [Module](../modules/purchase/tracking/README.md) |
 | Procurement | Purchase receipt flow (one delivery record, PO Open after QC, destination chosen by QC) | `purchase/receipt-flow` | implemented | - | [Module](../modules/purchase/receipt-flow/README.md), [Plan](../plans/2026-11-21-purchase-receipt-flow.md) |
 | Procurement | Quality control: incoming, issue, handover, attachments | `qc` | implemented; Surat Jalan document at arrival (Tandai Tiba): implemented ([plan](../plans/2026-11-20-arrival-sj-document.md)) | QA | [`arrival-sj-document/`](../modules/qc/arrival-sj-document/README.md) (legacy: `apps/api/docs/application/qc/`) |
-| Procurement | QC count and decision entry (Sesuai or Kurang/Lebih, GOOD = HOLD − REJECT), no recount, attachment preview | `qc/count-decision-ux` | qa | QA | [`count-decision-ux/`](../modules/qc/count-decision-ux/README.md), [plan](../plans/2026-11-23-qc-count-decision-ux.md) |
+| Procurement | QC count and decision entry (Sesuai or Kurang/Lebih, GOOD = HOLD − REJECT), no recount, attachment preview | `qc/count-decision-ux` | implemented | - | [`count-decision-ux/`](../modules/qc/count-decision-ux/README.md), [plan](../plans/2026-11-23-qc-count-decision-ux.md) |
 
 Add a row before the design session starts. Rename nothing after a module folder exists: the
 module name is the key.
