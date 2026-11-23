@@ -285,3 +285,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L255 | 2026-11-23 | frontend | Latch a fetch started from a browser observer in a ref; isFetching state arrives one render late. | IntersectionObserver, fetchNextPage, infinite, latch, sentinel, isFetchingNextPage, cancelRefetch | active |
 | L256 | 2026-11-23 | process | Stage explicit paths in a shared worktree; never run git add -A or git add . | git, add, stage, commit, worktree, coordinator, executor | active |
 | L257 | 2026-11-23 | process | While CI does not run, run the full tsc gate locally before merging to main. | CI, tsc, TS6133, gate, merge, main, baseline, billing | active |
+| L258 | 2026-11-23 | review | Cite a dependency file in a review prompt by its real node_modules/.bun path; Bun keeps no top-level copy. | review, BLOCKED, node_modules, bun, dependency, types, path | active |
