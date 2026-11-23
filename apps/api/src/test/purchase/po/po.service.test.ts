@@ -2159,6 +2159,9 @@ describe("Purchase Order draft lifecycle", () => {
                 cancellations: [],
             }, actorWith("purchase:po:local:order"), ACTOR)).rejects.toMatchObject({ message: "Catatan pembatalan wajib diisi" });
         }
+        // AC2: the PO stays unchanged.
+        expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { status: true, version: true } }))
+            .toEqual({ status: created.status, version: created.version });
     });
 
     test("rejects cancellation on PENDING_APPROVAL without mutation", async () => {
