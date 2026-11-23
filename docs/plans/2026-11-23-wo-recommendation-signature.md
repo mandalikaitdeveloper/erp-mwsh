@@ -143,7 +143,7 @@ No new permission key, so `permission-scopes.ts` is not touched. No new route fi
 - Team mode: `solo`
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-11-23-wo-recommendation-signature.md` (black box AC1–AC35, white box BR1–BR19)
-- Contract SHA: `PENDING`
+- Contract SHA: `5f98885cc`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `ffe7a549b`
 - Environment per track: contract (this worktree) dev `flamboyan_wosig_contract` / test `flamboyan_wosig_contract_test`, REDIS_DB 14 / 10; be dev `flamboyan_wosig_be` / test `flamboyan_wosig_be_test`, REDIS_DB 14 / 12; fe no database. Live QA: API 3000, Vite 3001 in this worktree
@@ -168,3 +168,7 @@ No new permission key, so `permission-scopes.ts` is not touched. No new route fi
 | self-review ARC | – | claude:claude-opus-5-5 | `6c189cf4f` | feature-plan checklist | pass | Owner, REQUIRED SKILL, Rules, Verification on every task; groups in hand-off order with self-review and hand-off rows; no path in two tracks; every endpoint of api.md has a consumer in ui.md; AC → task map N7; Execution mode PENDING |
 | smoke | O3 | claude:sonnet (Claude 2.1.323, Orca 1.4.271) | `ffe7a549b` (throwaway `probe/wosig-sonnet` in child worktree `wosig-probe`) | `orca orchestration worker-start --environment local --spec-file probe.spec --worktree new-child --agent claude --model sonnet` | pass | commits `9d25c6df0`, `f167d1227`; bun 1.3.14, pg_isready, redis-cli PONG; no file left; `worker_done` outcome succeeded |
 | readiness | O3 | orchestrator | `ffe7a549b` | createdb ×4; env files; migrate deploy ×2; prisma generate; api build | pass | Slots: contract dev `flamboyan_wosig_contract` REDIS_DB 14, contract test `flamboyan_wosig_contract_test` REDIS_DB 10; be dev `flamboyan_wosig_be` REDIS_DB 14, be test `flamboyan_wosig_be_test` REDIS_DB 12; fe: Vitest only, no slot. Indexes 10, 12, 14 had dbsize 0 and no `.env` use (L105) |
+| execute | T4 phase A | claude:sonnet (orca) | `3fb63a92c` → uncommitted | worker-start ctx_b07ee7f6cca2 | succeeded (checkpoint) | schema.prisma additions only; `prisma validate` 0; format hunks reverted (L182) |
+| migrate diff | T4 | orchestrator | uncommitted | `prisma migrate diff --from-config-datasource --to-schema` (L085) | 0 | `20261123170808_recommendation_sign_off`; 3 unintended `DROP INDEX` found, removed in phase B |
+| execute | T4 phase B | claude:sonnet (orca) | `3fb63a92c` → `5f98885cc` | worker-start ctx_f412b971013c | succeeded | migrate deploy dev/test 0; test:migration 359 pass; shared gate 1884 pass; check:parity 0; turbo typecheck api+web 0. Orchestrator recheck: no DROP in SQL, checksum file = dev = test (`f3759381…`), `bun test src/forecast/sign-off` 17 pass. Names follow repo convention (`ResponseSignOffSchema`), accepted |
+| hand-off | T6 | orchestrator (ARC) | `5f98885cc` | contract SHA recorded | pass | next BE and FE (Mikael Aditya N) |
