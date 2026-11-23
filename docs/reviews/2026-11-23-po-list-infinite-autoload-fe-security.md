@@ -45,3 +45,10 @@ None. One Low note: see Finding 1 above.
 - Tokens: no Web Storage, no server-side store writes
 - Integrity: no authority fields in requests; no personal data in URLs (`page` and `take` removed from them)
 - Rendering: no dangerouslySetInnerHTML; no print builder touched
+
+## Purchase Catatan wording — FE self-review T12
+
+Scope: T10 and T11 under `apps/web/src/features/purchase/po` and `tracking`.
+Findings: none. This diff changes UI wording only.
+Remediation: not needed.
+Re-review: AC11 grep found no matches (exit 1). No authorization, token, permission, request, or data path changed. Web gate: 0 convention errors, 10 arch tests, typecheck silent, and 3,643 logic tests passed. UI suite: 2,642 tests passed. Security scan pending.
