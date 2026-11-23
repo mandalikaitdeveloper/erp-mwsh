@@ -42,7 +42,8 @@ WO save endpoint of `forecast/rm` clears it when it moves a WO back to DRAFT (BR
 |---|---|---|---|
 | 422 | `VALIDATION_ERROR` | Forecast and Prodev routes (validator default, `apps/api/src/lib/validator.ts:10`): unknown body field (strict schema), month outside 1–12, year outside the planning range, `fingerprint` not 64 hex chars (AB1) | implemented |
 | 400 | `VALIDATION_ERROR` | Candidates approvers route: bad query, as its neighbors (`candidates.route.ts:47`) | implemented |
-| 403 | `FORBIDDEN` | Missing key, or the request runs under act-as (BR16) | implemented |
+| 403 | `FORBIDDEN` | Missing permission key | implemented |
+| 403 | `ACT_AS_BLOCKED` | Sign or revoke under act-as (`forbidActAs`, `apps/api/src/middleware/act-as.ts:11-12`, BR16) | implemented |
 | 404 | `NOT_FOUND` | Projection not found; revoke without an active sign-off (BR7) | implemented |
 | 409 | `SIGN_OFF_EXISTS` | The unit has a valid sign-off (BR6), also when a parallel sign won (AC10) | implemented |
 | 409 | `SIGN_OFF_STALE` | The body fingerprint differs from the server fingerprint (BR19) | implemented |
