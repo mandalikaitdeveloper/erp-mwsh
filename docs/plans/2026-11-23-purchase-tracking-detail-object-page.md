@@ -42,8 +42,14 @@ Runs after [the sheet forms plan](2026-11-23-purchase-tracking-sheet-forms.md) T
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
 | T1 | fe | FE | ui | `apps/web/src/components/layout/object-page.tsx` (new), `apps/web/src/features/purchase/po/components/po-detail-header.tsx`, `apps/web/src/features/purchase/tracking/components/tracking-detail.tsx`, `components/tracking-list.tsx` (page title only), `components/tracking-items-table.tsx` (totals move to KPI tiles), tests `apps/web/src/test/purchase/tracking/tracking-detail.test.tsx` and the PO header tests that exist | `frontend-design`, `frontend-ui`, `frontend-testing` | `bun run --cwd apps/web test:ui src/test/purchase` then `visual: PO tracking detail desktop and 390px` | sheet plan T3 |
-| T2 | fe | FE | ui | `apps/web/src/features/purchase/tracking/components/tracking-data-table.tsx`, `components/tracking-shipments-section.tsx`, `components/tracking-changes-section.tsx`, `components/tracking-items-table.tsx`, `tracking.labels.ts`, tests `tracking-shipments-arrival.test.tsx`, `tracking-detail.test.tsx` | `frontend-ui`, `frontend-testing` | `bun run --cwd apps/web test:ui src/test/purchase/tracking` then `visual: Item PO, Pengiriman, Riwayat Perubahan cards` | T1 |
+| T2 | fe | FE | ui | `apps/web/src/styles.css` (N1), `apps/web/src/features/purchase/tracking/components/tracking-data-table.tsx`, `components/tracking-shipments-section.tsx`, `components/tracking-changes-section.tsx`, `components/tracking-items-table.tsx`, `tracking.labels.ts`, tests `tracking-shipments-arrival.test.tsx`, `tracking-detail.test.tsx` | `frontend-ui`, `frontend-testing` | `bun run --cwd apps/web test:ui src/test/purchase/tracking` then `visual: Item PO, Pengiriman, Riwayat Perubahan cards` | T1 |
 | T3 | fe | FE | ui | `apps/web/src/features/purchase/tracking/tracking-change.ts`, `apps/web/src/test/purchase/tracking/tracking-change.test.ts`, `docs/modules/purchase/tracking/ui.md` (PO tracking detail wireframe). Hand-off: commit, then report to the main session for review and `frontend-verify` | `frontend-testing`, `frontend-ui` | `bun run --cwd apps/web test:logic src/test/purchase/tracking/tracking-change.test.ts` (new cases fail first: no revision line, `23 Nov 2026` date), then `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`, `bun run --cwd apps/web test:ui`, `bun run --cwd apps/web build` | T2 |
+
+N1: an OS in dark mode activates the `dark:` utilities of the shadcn primitives (Tailwind 4 reads
+`prefers-color-scheme` by default), so `Textarea` and the date picker turn grey in a light-only UI. Add
+`@custom-variant dark (&:where(.dark, .dark *));` to `styles.css`. No `.dark` class is set, so every
+screen stays light. This is not dark mode work. User decision 2026-11-23: fix on this branch. Remove the
+`className="bg-background"` workaround on the shipment textarea in the same commit.
 
 ## Execution Context
 
