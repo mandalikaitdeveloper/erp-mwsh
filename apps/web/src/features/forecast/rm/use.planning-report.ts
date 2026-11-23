@@ -8,7 +8,7 @@ import { visibleRmPlanningColumns, renderRmPlanningTableReport } from "./plannin
 import { isMasterRmColumn } from "./master-columns";
 import { printTableReportInHost } from "@/lib/utils/print-host";
 import type { QueryRmSignOffDTO, ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
-import { signOffQueries } from "../sign-off/sign-off.queries";
+import { rmSignOffQueries } from "./sign-off/sign-off.queries";
 
 type ReportOptions = { scope?: "ALL" | "SELECTED"; query: QueryForecastRmDTO; columnIds: readonly string[]; selectedSlugs: readonly string[]; preparedBy?: PrintReportIdentity;
     /** The Recommendation unit of the group. The print reads a fresh sign-off of it right before it opens (BR17). Master RM has none. */
@@ -41,7 +41,7 @@ export function useActionRmPlanningReport() {
         const unit = unitRef.current;
         const [data, signOff] = await Promise.all([
             rmService.report(body),
-            unit ? queryClient.query({ ...signOffQueries.rm(unit), staleTime: 0 }) : Promise.resolve(undefined),
+            unit ? queryClient.query({ ...rmSignOffQueries.view(unit), staleTime: 0 }) : Promise.resolve(undefined),
         ]);
         signOffRef.current = signOff;
         return data;

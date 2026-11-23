@@ -14,7 +14,7 @@ import { printHtmlInHost } from "@/lib/utils/print-host";
 import { downloadTableReportCsv } from "@/lib/utils/table-report";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
-import { signOffQueries } from "../sign-off/sign-off.queries";
+import { discontinueSignOffQueries } from "./sign-off/sign-off.queries";
 import { DISCONTINUE_KEY, discontinueQueries } from "./discontinue.queries";
 import { renderDiscontinuePrintHtml } from "./discontinue-print";
 import * as discontinueService from "./discontinue.service";
@@ -139,7 +139,7 @@ export function useActionDiscontinueMaterialPrint() {
             await printHtmlInHost(async () => {
                 const [materials, signOff] = await Promise.all([
                     qc.query({ ...discontinueQueries.materialList(query), staleTime: 0 }),
-                    qc.query({ ...signOffQueries.discontinue(period), staleTime: 0 }),
+                    qc.query({ ...discontinueSignOffQueries.view(period), staleTime: 0 }),
                 ]);
                 // A search or a longer list than the page: the table holds part of the unit (F2).
                 return renderDiscontinuePrintHtml(materials.items, period, signOff, Boolean(query.search) || materials.total > materials.items.length);

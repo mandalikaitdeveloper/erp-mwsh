@@ -6,7 +6,7 @@ import {
     useActionDiscontinueRevokeSignOff,
     useActionDiscontinueSignOff,
     useDiscontinueSignOff,
-} from "../../sign-off/use.sign-off";
+} from "../sign-off/use.sign-off";
 
 interface Props {
     period: { month: number; year: number };

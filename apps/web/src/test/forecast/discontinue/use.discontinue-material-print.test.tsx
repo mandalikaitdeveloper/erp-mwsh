@@ -19,7 +19,7 @@ vi.mock("@/features/forecast/discontinue/discontinue.service", () => ({
     listFg: vi.fn(), loss: vi.fn(), saveAnchor: vi.fn(), resetAnchor: vi.fn(), saveWorkOrders: vi.fn(), exportMaterialReportCsv: vi.fn(),
     listMaterials: mocks.listMaterials,
 }));
-vi.mock("@/features/forecast/sign-off/sign-off.service", () => ({ getDiscontinue: mocks.getDiscontinue }));
+vi.mock("@/features/forecast/discontinue/sign-off/sign-off.service", () => ({ getDiscontinue: mocks.getDiscontinue }));
 vi.mock("@/lib/utils/print-host", () => ({
     printHtmlInHost: async (load: () => Promise<string>) => { mocks.printInHost(await load()); },
 }));

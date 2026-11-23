@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
     revoke: { mutateAsync: vi.fn(), isPending: false },
     has: vi.fn(),
 }));
-vi.mock("@/features/forecast/sign-off/use.sign-off", () => ({
+vi.mock("@/features/forecast/rm/sign-off/use.sign-off", () => ({
     useRmSignOff: () => mocks.view,
     useActionRmSignOff: () => mocks.sign,
     useActionRmRevokeSignOff: () => mocks.revoke,

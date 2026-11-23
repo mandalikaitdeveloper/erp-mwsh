@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import type { QueryProdevRecommendationDTO } from "@erp/shared/prodev/recommendation.schema";
 import type { QueryProdevSignOffDTO, RequestProdevRevokeDTO, RequestProdevSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
-import { useActionSignOffMutation } from "@/features/forecast/sign-off/use.sign-off";
+import { useActionSignOffMutation } from "@/features/forecast/rm/sign-off/use.sign-off";
 import { printHtmlInHost } from "@/lib/utils/print-host";
 import { errorAtom } from "@/shared/store";
 import { toastMessage } from "../prodev.errors";
