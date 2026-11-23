@@ -65,7 +65,7 @@ async function createRM(suffix: string, isOthers = false) {
 }
 
 describe("recipeService.list", () => {
-  test("hides Discontinue and New Launching FG from every recipe scope and pagination totals", async () => {
+  test("shows Discontinue FG in every recipe scope, hides New Launching, and counts both", async () => {
     const visible = await createFG("STATUS-VISIBLE");
     const discontinued = await createFG("STATUS-DISCONTINUE");
     const discontinuedEmpty = await createFG("STATUS-DISCONTINUE-EMPTY");
@@ -75,6 +75,7 @@ describe("recipeService.list", () => {
     await recipeService.upsert(visible.slug, { items: [{ rm_slug: rm.slug, quantity: 1 }] }, ACTOR);
     await recipeService.upsert(discontinued.slug, { items: [{ rm_slug: rm.slug, quantity: 1 }] }, ACTOR);
     await recipeService.upsert(launching.slug, { items: [{ rm_slug: rm.slug, quantity: 1 }] }, ACTOR);
+    await prisma.finishGood.update({ where: { id: visible.id }, data: { status: "ACTIVE" } });
     await prisma.finishGood.updateMany({
       where: { id: { in: [discontinued.id, discontinuedEmpty.id] } },
       data: { status: "DISCONTINUE" },
@@ -84,15 +85,77 @@ describe("recipeService.list", () => {
       data: { status: "NEW_LAUNCHING" },
     });
 
+    const expected = {
+      all: [visible.code, discontinued.code, discontinuedEmpty.code],
+      with_recipe: [visible.code, discontinued.code],
+      without_recipe: [discontinuedEmpty.code],
+    } as const;
     for (const recipe_state of ["all", "with_recipe", "without_recipe"] as const) {
-      const result = await recipeService.list({ search: `${FG_PREFIX}STATUS-`, recipe_state, take: 1 });
-      expect(result.total).toBe(recipe_state === "without_recipe" ? 0 : 1);
-      expect(result.items.map((row) => row.fg_code)).toEqual(recipe_state === "without_recipe" ? [] : [visible.code]);
+      const result = await recipeService.list({ search: `${FG_PREFIX}STATUS-`, recipe_state, take: 50 });
+      expect(result.total).toBe(expected[recipe_state].length);
+      expect(result.items.map((row) => row.fg_code).sort()).toEqual([...expected[recipe_state]].sort());
     }
-    expect((await recipeService.list({ search: discontinued.code })).total).toBe(0);
-    expect(await prisma.fGRecipeItem.count({ where: { fg_id: discontinued.id } })).toBe(1);
+    // AC1, AC2: a Discontinue FG shows with and without a recipe, each with its items.
+    expect((await recipeService.list({ search: discontinuedEmpty.code })).items.map((row) => row.fg_code)).toEqual([discontinuedEmpty.code]);
+    // The code of one FG is a prefix of the other: pick the row by its full code.
+    const withRecipeRow = (await recipeService.list({ search: discontinued.code })).items.find((row) => row.fg_code === discontinued.code);
+    expect(withRecipeRow?.item_count).toBe(1);
+    expect(withRecipeRow?.items.map((item) => item.rm_slug)).toEqual([rm.slug]);
+    // AC3: New Launching stays hidden and keeps its recipe.
     expect((await recipeService.list({ search: launching.code })).total).toBe(0);
+    expect((await recipeService.list({ search: launchingEmpty.code })).total).toBe(0);
     expect(await prisma.fGRecipeItem.count({ where: { fg_id: launching.id } })).toBe(1);
+  });
+
+  test("hides a deleted Discontinue FG in both tabs", async () => {
+    const deleted = await createFG("DELETED-DISCONTINUE");
+    await prisma.finishGood.update({ where: { id: deleted.id }, data: { status: "DISCONTINUE", deleted_at: new Date() } });
+    for (const recipe_state of ["all", "with_recipe", "without_recipe"] as const) {
+      expect((await recipeService.list({ search: deleted.code, recipe_state })).total).toBe(0);
+    }
+  });
+
+  test("every list row carries its fg_status and the Discontinue row has no BOM amounts", async () => {
+    const active = await createFG("FGSTATUS-ACTIVE");
+    const discontinued = await createFG("FGSTATUS-DISCONTINUE");
+    await prisma.finishGood.update({ where: { id: active.id }, data: { status: "ACTIVE" } });
+    await prisma.finishGood.update({ where: { id: discontinued.id }, data: { status: "DISCONTINUE" } });
+    const rm = await createRM("FGSTATUS");
+    await recipeService.upsert(discontinued.slug, { items: [{ rm_slug: rm.slug, quantity: 1 }] }, ACTOR);
+
+    const result = await recipeService.list({ search: `${FG_PREFIX}FGSTATUS-`, take: 50 });
+    const byCode = new Map(result.items.map((row) => [row.fg_code, row]));
+    expect(result.items.every((row) => row.fg_status !== undefined)).toBe(true);
+    expect(byCode.get(active.code)?.fg_status).toBe("ACTIVE");
+    expect(byCode.get(discontinued.code)?.fg_status).toBe("DISCONTINUE");
+    expect((await recipeService.list({ search: discontinued.code, recipe_state: "without_recipe" })).items).toEqual([]);
+    expect((await recipeService.list({ search: active.code, recipe_state: "without_recipe" })).items[0]?.fg_status).toBe("ACTIVE");
+
+    // AC9 (BR4): the Discontinue row is not BOM eligible, so every amount is "not available".
+    const calculation = byCode.get(discontinued.code)?.calculation;
+    expect(calculation?.eligible).toBe(false);
+    expect(calculation?.history.every((month) => !month.amount.available)).toBe(true);
+    expect(calculation?.forecast.every((month) => !month.amount.available)).toBe(true);
+    expect(calculation?.safety_stock.available).toBe(false);
+    expect(calculation?.ingredients.every((line) => !line.safety_stock.available && line.monthly.every((month) => !month.amount.available))).toBe(true);
+  });
+
+  test("fg_status filter keeps only that status in each recipe scope and total", async () => {
+    const active = await createFG("FILTER-STATUS-ACTIVE");
+    const discontinued = await createFG("FILTER-STATUS-DISCONTINUE");
+    const pending = await createFG("FILTER-STATUS-PENDING");
+    await prisma.finishGood.update({ where: { id: active.id }, data: { status: "ACTIVE" } });
+    await prisma.finishGood.update({ where: { id: discontinued.id }, data: { status: "DISCONTINUE" } });
+    await prisma.finishGood.update({ where: { id: pending.id }, data: { status: "PENDING" } });
+    const search = `${FG_PREFIX}FILTER-STATUS-`;
+
+    const onlyDiscontinue = await recipeService.list({ search, fg_status: "DISCONTINUE", recipe_state: "without_recipe", take: 50 });
+    expect(onlyDiscontinue.total).toBe(1);
+    expect(onlyDiscontinue.items.map((row) => row.fg_code)).toEqual([discontinued.code]);
+    const onlyActive = await recipeService.list({ search, fg_status: "ACTIVE", take: 50 });
+    expect(onlyActive.items.map((row) => row.fg_code)).toEqual([active.code]);
+    const noFilter = await recipeService.list({ search, take: 50 });
+    expect(noFilter.items.map((row) => row.fg_code).sort()).toEqual([active.code, discontinued.code, pending.code].sort());
   });
 
   test("keeps Pending, Active and Favourite FG visible", async () => {
@@ -202,14 +265,20 @@ describe("recipeService.detail", () => {
     await expect(recipeService.detail(fg.slug)).rejects.toThrow("FG tidak ditemukan");
     expect(await prisma.fGRecipeItem.count({ where: { fg_id: fg.id } })).toBe(1);
   });
-  test("hides an existing recipe immediately after its FG becomes Discontinue", async () => {
+  test("keeps an existing recipe readable after its FG becomes Discontinue, with fg_status", async () => {
     const fg = await createFG("DETAIL-DISCONTINUE");
     const rm = await createRM("DETAIL-DISCONTINUE");
     await recipeService.upsert(fg.slug, { items: [{ rm_slug: rm.slug, quantity: 1 }] }, ACTOR);
-    expect((await recipeService.detail(fg.slug)).item_count).toBe(1);
     await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "DISCONTINUE" } });
-    await expect(recipeService.detail(fg.slug)).rejects.toThrow("FG tidak ditemukan");
-    expect(await prisma.fGRecipeItem.count({ where: { fg_id: fg.id } })).toBe(1);
+    const detail = await recipeService.detail(fg.slug);
+    expect(detail.item_count).toBe(1);
+    expect(detail.fg_status).toBe("DISCONTINUE");
+  });
+
+  test("detail row of an Active FG carries fg_status", async () => {
+    const fg = await createFG("DETAIL-ACTIVE");
+    await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "ACTIVE" } });
+    expect((await recipeService.detail(fg.slug)).fg_status).toBe("ACTIVE");
   });
 
   test("requests deterministic item ordering while reading the real database", async () => {

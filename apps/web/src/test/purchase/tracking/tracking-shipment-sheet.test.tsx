@@ -103,7 +103,7 @@ describe("new shipment", () => {
         expect(screen.getByText("Bahan A")).toBeTruthy();
         expect(screen.getByText("Sisa dapat dikirim")).toBeTruthy();
         expect(screen.getByText("60 KG")).toBeTruthy();
-        expect(screen.queryByRole("textbox", { name: /Alasan/ })).toBeNull();
+        expect(screen.queryByRole("textbox", { name: /Catatan/ })).toBeNull();
     });
 
     test("saves method, reference and quantity and leaves an unknown ETA out (AC2, AC22, AC33, AC42)", async () => {
@@ -564,7 +564,7 @@ describe("stale save and explicit reload", () => {
         view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.getByText(STALE_TEXT)).toBeTruthy();
         expect(screen.getByText(UNAVAILABLE)).toBeTruthy();
-        expect(screen.queryByRole("textbox", { name: /Alasan/ })).toBeNull();
+        expect(screen.queryByRole("textbox", { name: /Catatan/ })).toBeNull();
         expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
         expect(input("Kuantitas Bahan A").value).toBe("90");
         fireEvent.submit(form() as HTMLFormElement);
@@ -651,14 +651,14 @@ describe("completed PO correction (AC28, AC29)", () => {
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         fill("ETA", "2026-12-01");
         save();
-        expect(await screen.findByText("Alasan wajib diisi")).toBeTruthy();
+        expect(await screen.findByText("Catatan wajib diisi")).toBeTruthy();
         expect(updateMutate).not.toHaveBeenCalled();
     });
 
     test("saves the corrected date with the reason", async () => {
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         fill("ETA", "2026-12-01");
-        fill(/Alasan/, "Salah input tanggal");
+        fill(/Catatan/, "Salah input tanggal");
         save();
         await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
         expect(updateMutate.mock.calls[0]?.[0]).toMatchObject({ body: { eta_date: "2026-12-01", reason: "Salah input tanggal" } });
@@ -754,10 +754,11 @@ describe("form controls", () => {
         setDetail({ status: "RECEIVED", capabilities: { mode: "CORRECTION", can_write: true } });
         setShipment();
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
-        expect(screen.getByText("Alasan").parentElement?.textContent).toContain("*");
+        expect(screen.getByText("PO sudah selesai. Perubahan membutuhkan catatan koreksi.")).toBeTruthy();
+        expect(screen.getByText("Catatan").parentElement?.textContent).toContain("*");
         fill("ETA", "2026-12-01");
         save();
-        expect(await screen.findByText("Alasan wajib diisi")).toBeTruthy();
+        expect(await screen.findByText("Catatan wajib diisi")).toBeTruthy();
         expect(updateMutate).not.toHaveBeenCalled();
     });
 });

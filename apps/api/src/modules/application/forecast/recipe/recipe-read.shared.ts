@@ -29,13 +29,16 @@ export const mapRecipeResponse = (fg: FGWithRecipe): ResponseFGRecipeDTO => ({
   item_count: fg.recipe?.items.length ?? 0,
   updated_by: fg.recipe?.updated_by ?? null,
   updated_at: fg.recipe?.updated_at ?? fg.updated_at,
+  fg_status: fg.status,
 });
 
 export const recipeWhereSql = (query: QueryFGRecipeDTO): Prisma.Sql => {
   const conditions: Prisma.Sql[] = [
     Prisma.sql`fg.deleted_at IS NULL`,
-    Prisma.sql`fg.status NOT IN ('DISCONTINUE', 'NEW_LAUNCHING')`,
+    // BR1: every live status except NEW_LAUNCHING, which Prodev owns.
+    Prisma.sql`fg.status <> 'NEW_LAUNCHING'`,
   ];
+  if (query.fg_status) conditions.push(Prisma.sql`fg.status = ${query.fg_status}::"FGStatus"`);
   if (query.search) {
     const pattern = `%${query.search}%`;
     // FG code/name plus the recipe's RM name/barcode, so a material lookup lands on its BOM rows.

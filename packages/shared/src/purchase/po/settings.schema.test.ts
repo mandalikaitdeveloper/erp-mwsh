@@ -75,3 +75,13 @@ describe("Purchase approval policy shared contract", () => {
     }).success).toBe(false);
   });
 });
+
+const messagesAt = (result: { success: boolean; error?: { issues: { path: PropertyKey[]; message: string }[] } }, path: string): string[] =>
+  result.success ? [] : (result.error?.issues.filter((issue) => issue.path.join(".") === path).map((issue) => issue.message) ?? []);
+
+describe("Catatan wording (BR4)", () => {
+  test("an empty reason says Catatan perubahan wajib diisi", () => {
+    const request = { po_approval_enabled: false, expected_revision: "inherited:enabled", reason: "  " };
+    expect(messagesAt(RequestPurchaseApprovalPolicySchema.safeParse(request), "reason")).toEqual(["Catatan perubahan wajib diisi"]);
+  });
+});

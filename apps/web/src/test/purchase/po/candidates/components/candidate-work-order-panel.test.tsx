@@ -115,7 +115,7 @@ describe("CandidateWorkOrderPanel", () => {
         apiFetchMock.mockResolvedValueOnce({ quantity: 140, reason: "Buffer", version: 2, updated_by: "a@b.c", updated_at: null });
         renderPanel({ correction: { quantity: 100, reason: null, version: 1, updated_by: null, updated_at: null } });
         fireEvent.change(screen.getByLabelText(/Kuantitas koreksi/), { target: { value: "140" } });
-        fireEvent.change(screen.getByLabelText(/Alasan/), { target: { value: "Buffer" } });
+        fireEvent.change(screen.getByLabelText(/Catatan/), { target: { value: "Buffer" } });
         fireEvent.click(screen.getByRole("button", { name: /Simpan koreksi/ }));
         await waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith(
             "/purchase/po/candidates/general/local/rm-a/correction",

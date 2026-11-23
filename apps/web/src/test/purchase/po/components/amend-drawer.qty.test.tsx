@@ -69,7 +69,7 @@ describe("AmendDrawer ordered quantity", () => {
         render(<AmendDrawer open onOpenChange={vi.fn()} po={{ ...basePo, no_additional_charges: true, vat_exempt: true }} />, { wrapper });
         expect(screen.getByText(/Minimal 6/)).toBeDefined();
         fireEvent.change(screen.getByLabelText("Qty pesan RM-A RM A"), { target: { value: "12" } });
-        fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Supplier tambah" } });
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Supplier tambah" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         await waitFor(() => expect(amendMock).toHaveBeenCalledTimes(1));
         expect(amendMock.mock.calls[0]![1]).toMatchObject({ items: [{ item_slug: "item-1", ordered_qty: 12 }] });
@@ -79,7 +79,7 @@ describe("AmendDrawer ordered quantity", () => {
     test("a quantity below the floor shows the error and does not send", async () => {
         render(<AmendDrawer open onOpenChange={vi.fn()} po={{ ...basePo, no_additional_charges: true, vat_exempt: true }} />, { wrapper });
         fireEvent.change(screen.getByLabelText("Qty pesan RM-A RM A"), { target: { value: "5" } });
-        fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Kurangi" } });
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Kurangi" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         expect(await screen.findByText("Qty minimal 6")).toBeDefined();
         expect(await screen.findByText("Periksa qty item")).toBeDefined();

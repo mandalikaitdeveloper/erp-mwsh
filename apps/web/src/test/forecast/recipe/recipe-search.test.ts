@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RecipePageSearchSchema, recipeTableQuery, patchRecipeTableSearch, resolveRecipePeriod, recipeForecastHandoff } from "@/features/forecast/recipe/recipe-search";
+import { RecipePageSearchSchema, countRecipeFilters, recipeTableQuery, patchRecipeTableSearch, resolveRecipePeriod, recipeForecastHandoff } from "@/features/forecast/recipe/recipe-search";
 
 describe("independent recipe table search", () => {
   it("resolves UTC anchor once and preserves an explicit period", () => {
@@ -43,6 +43,20 @@ describe("independent recipe table search", () => {
     const next = patchRecipeTableSearch(search, "recipes", { category_slug: undefined, size: 30, page: 1 });
     expect(next).toMatchObject({ recipes_size: 30, recipes_page: 1, missing_size: 50 });
     expect(next.recipes_category_slug).toBeUndefined();
+  });
+  it("keeps the FG status filter per tab, counts it, and clears it through a patch", () => {
+    const search = RecipePageSearchSchema.parse({ recipes_fg_status: "DISCONTINUE", missing_fg_status: "ACTIVE" });
+    expect(recipeTableQuery(search, "recipes")).toMatchObject({ fg_status: "DISCONTINUE" });
+    expect(recipeTableQuery(search, "missing")).toMatchObject({ fg_status: "ACTIVE" });
+    const next = patchRecipeTableSearch(search, "recipes", { fg_status: "PENDING", page: 1 });
+    expect(next).toMatchObject({ recipes_fg_status: "PENDING", missing_fg_status: "ACTIVE", recipes_page: 1 });
+    const cleared = patchRecipeTableSearch(next, "missing", { fg_status: undefined });
+    expect(cleared.missing_fg_status).toBeUndefined();
+    expect(cleared.recipes_fg_status).toBe("PENDING");
+    expect(recipeTableQuery(RecipePageSearchSchema.parse({}), "recipes").fg_status).toBeUndefined();
+    expect(countRecipeFilters({ category_slug: "edp", fg_status: "FAVOURITE" })).toBe(2);
+    expect(countRecipeFilters({ fg_status: "DISCONTINUE" })).toBe(1);
+    expect(countRecipeFilters({})).toBe(0);
   });
   it("clears scoped search without restoring legacy fields", () => {
     const initial = RecipePageSearchSchema.parse({ search: "old", missing_search: "B" });

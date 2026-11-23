@@ -1,6 +1,7 @@
 import { createReportRequestSchema, ResponseTableReportSchema } from "../../report/report.schema.js";
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { FGStatusEnumSchema } from "../../enums.js";
 import { isForecastPeriodRangeValid, FORECAST_PERIOD_RANGE_ERROR } from "../forecast-period.js";
 
 const RecipeItemInputSchema = z.object({
@@ -84,6 +85,8 @@ export const ResponseFGRecipeSchema = z.object({
   item_count: z.number().int(),
   updated_by: z.string().nullable(),
   updated_at: zDate,
+  // Optional so the contract lock stays additive; the server always sends it (BR5).
+  fg_status: FGStatusEnumSchema.optional(),
   calculation: ResponseFGRecipeBOMSchema.optional(),
 });
 export type ResponseFGRecipeDTO = z.infer<typeof ResponseFGRecipeSchema>;
@@ -95,9 +98,14 @@ export const ResponseFGRecipeMaterialOptionSchema = z.object({
 });
 export type ResponseFGRecipeMaterialOptionDTO = z.infer<typeof ResponseFGRecipeMaterialOptionSchema>;
 
+// Statuses a recipe filter accepts: every FG status except NEW_LAUNCHING, which Prodev owns (BR6).
+export const RecipeFgStatusSchema = FGStatusEnumSchema.exclude(["NEW_LAUNCHING"]);
+export type RecipeFgStatusDTO = z.infer<typeof RecipeFgStatusSchema>;
+
 // Product filters (Filter dialog); mirror QueryForecastSchema shapes.
 const recipeProductFilterFields = {
   category_slug: z.string({ message: "Kategori tidak valid" }).trim().min(1, "Kategori tidak valid").max(100, "Kategori maksimal 100 karakter").optional(),
+  fg_status: RecipeFgStatusSchema.optional(),
   size: zQueryNumber.pipe(z.number().int("Ukuran wajib bilangan bulat").positive("Ukuran harus lebih besar dari 0")).optional(),
 };
 
@@ -161,6 +169,7 @@ const recipeTableReportQuery = z.object({
   search: QueryFGRecipeSchema.shape.search,
   category_slug: recipeProductFilterFields.category_slug,
   size: z.number().int().positive().optional(),
+  fg_status: recipeProductFilterFields.fg_status,
   recipe_state: QueryFGRecipeSchema.shape.recipe_state,
   sortBy: QueryFGRecipeSchema.shape.sortBy,
   sortOrder: QueryFGRecipeSchema.shape.sortOrder,

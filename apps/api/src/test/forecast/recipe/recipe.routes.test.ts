@@ -129,13 +129,28 @@ describe("GET /api/app/forecast/recipe/:fg_slug", () => {
         });
         expect(res.status).toBe(404);
     });
-    test("404 when opening a Discontinue FG BOM directly", async () => {
+    test("200 with fg_status when opening a Discontinue FG BOM directly (AC6)", async () => {
         const fg = await createFG("DISCONTINUE");
+        const rm = await createRM("DISCONTINUE");
+        await prisma.fGRecipe.create({ data: { fg_id: fg.id } });
+        await prisma.fGRecipeItem.create({ data: { fg_id: fg.id, rm_id: rm.id, quantity: 1 } });
         await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "DISCONTINUE" } });
         const res = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
             headers: { Authorization: `Bearer ${recipeReadToken}` },
         });
-        expect(res.status).toBe(404);
+        expect(res.status).toBe(200);
+        const data = ResponseFGRecipeSchema.parse((await res.json()).data);
+        expect(data.fg_status).toBe("DISCONTINUE");
+        expect(data.item_count).toBe(1);
+    });
+    test("401 and 403 stay for a Discontinue FG BOM (AB2)", async () => {
+        const fg = await createFG("DISCONTINUE-AUTH");
+        await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "DISCONTINUE" } });
+        expect((await app.request(`/api/app/forecast/recipe/${fg.slug}`)).status).toBe(401);
+        const res = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
+            headers: { Authorization: `Bearer ${noPermToken}` },
+        });
+        expect(res.status).toBe(403);
     });
 
     test("read-only actor can open an FG whose slug is materials", async () => {
@@ -338,5 +353,127 @@ describe("POST /api/app/forecast/recipe/report/csv — removed BOM safety keys (
 
     test("200 for a current column list", async () => {
         expect((await post(["fg_code", "fg_name"])).status).toBe(200);
+    });
+});
+
+describe("fg_status filter and Discontinue FG on list, export, and report", () => {
+    const readHeaders = () => ({ Authorization: `Bearer ${recipeReadToken}` });
+    const reportPost = (body: object, headers: Record<string, string> = { Authorization: `Bearer ${recipeReadToken}` }) =>
+        app.request("/api/app/forecast/recipe/report/csv", {
+            method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body),
+        });
+
+    async function seedStatuses() {
+        const active = await createFG("ST-ACTIVE");
+        const discontinued = await createFG("ST-DISCONTINUE");
+        await prisma.finishGood.update({ where: { id: active.id }, data: { status: "ACTIVE" } });
+        await prisma.finishGood.update({ where: { id: discontinued.id }, data: { status: "DISCONTINUE" } });
+        return { active, discontinued };
+    }
+
+    test("GET / lists a Discontinue FG without recipe with its fg_status and filters by it (AC1, AC11, AC12)", async () => {
+        const { active, discontinued } = await seedStatuses();
+        const search = encodeURIComponent(`${FG_PREFIX}ST-`);
+        const all = await app.request(`/api/app/forecast/recipe?search=${search}&recipe_state=without_recipe`, { headers: readHeaders() });
+        expect(all.status).toBe(200);
+        const rows = ResponseFGRecipeSchema.array().parse((await all.json()).data.items);
+        expect(rows.map((row) => [row.fg_code, row.fg_status]).sort()).toEqual([
+            [active.code, "ACTIVE"], [discontinued.code, "DISCONTINUE"],
+        ].sort());
+        const filtered = await app.request(`/api/app/forecast/recipe?search=${search}&fg_status=DISCONTINUE`, { headers: readHeaders() });
+        expect(filtered.status).toBe(200);
+        expect(ResponseFGRecipeSchema.array().parse((await filtered.json()).data.items).map((row) => row.fg_code)).toEqual([discontinued.code]);
+    });
+
+    test.each([
+        ["GET", "/api/app/forecast/recipe?fg_status=NEW_LAUNCHING"],
+        ["GET", "/api/app/forecast/recipe?fg_status=UNKNOWN"],
+        ["GET", "/api/app/forecast/recipe/export/csv?fg_status=NEW_LAUNCHING"],
+        ["GET", "/api/app/forecast/recipe/export/print?fg_status=NEW_LAUNCHING"],
+    ])("rejects fg_status=NEW_LAUNCHING or an unknown value: %s %s (AC13, AB1)", async (method, path) => {
+        const fg = await createFG("NL-HIDDEN");
+        await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "NEW_LAUNCHING" } });
+        const res = await app.request(path, { method, headers: readHeaders() });
+        // The recipe routes use the default validate() status: 422 with code VALIDATION_ERROR.
+        expect(res.status).toBe(422);
+        const body = await res.json();
+        expect(body.code ?? body.error?.code).toBe("VALIDATION_ERROR");
+        expect(JSON.stringify(body)).not.toContain(fg.code);
+    });
+
+    test("POST /report/csv rejects query.fg_status=NEW_LAUNCHING (AC13, AB1)", async () => {
+        const fg = await createFG("NL-REPORT");
+        await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "NEW_LAUNCHING" } });
+        const res = await reportPost({ scope: "ALL", query: { fg_status: "NEW_LAUNCHING" }, columns: ["fg_code"] });
+        expect(res.status).toBe(422);
+        const body = await res.json();
+        expect(body.code ?? body.error?.code).toBe("VALIDATION_ERROR");
+    });
+
+    test("POST /report/csv with query.fg_status=DISCONTINUE returns only Discontinue rows (AC5, AC12)", async () => {
+        const { active, discontinued } = await seedStatuses();
+        const launching = await createFG("ST-NEW-LAUNCHING");
+        await prisma.finishGood.update({ where: { id: launching.id }, data: { status: "NEW_LAUNCHING" } });
+        const query = { search: `${FG_PREFIX}ST-`, recipe_state: "without_recipe" };
+
+        const filtered = await reportPost({ scope: "ALL", query: { ...query, fg_status: "DISCONTINUE" }, columns: ["fg_code"] });
+        expect(filtered.status).toBe(200);
+        const filteredCsv = await filtered.text();
+        expect(filteredCsv).toContain(discontinued.code);
+        expect(filteredCsv).not.toContain(active.code);
+        expect(filteredCsv).not.toContain(launching.code);
+
+        const unfiltered = await reportPost({ scope: "ALL", query, columns: ["fg_code"] });
+        expect(unfiltered.status).toBe(200);
+        const unfilteredCsv = await unfiltered.text();
+        expect(unfilteredCsv).toContain(active.code);
+        expect(unfilteredCsv).toContain(discontinued.code);
+        expect(unfilteredCsv).not.toContain(launching.code);
+    });
+
+    test("GET /export/csv includes a Discontinue FG and 401/403 stay (AC5, AB2)", async () => {
+        const { discontinued } = await seedStatuses();
+        const path = `/api/app/forecast/recipe/export/csv?recipe_state=without_recipe&search=${encodeURIComponent(`${FG_PREFIX}ST-DISCONTINUE`)}`;
+        const res = await app.request(path, { headers: readHeaders() });
+        expect(res.status).toBe(200);
+        expect(await res.text()).toContain(discontinued.code);
+        expect((await app.request(path)).status).toBe(401);
+        expect((await app.request(path, { headers: { Authorization: `Bearer ${noPermToken}` } })).status).toBe(403);
+        const reportPath = "/api/app/forecast/recipe/report/csv";
+        const noToken = await app.request(reportPath, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scope: "ALL", query: {} }) });
+        expect(noToken.status).toBe(401);
+        const noPerm = await reportPost({ scope: "ALL", query: {} }, { Authorization: `Bearer ${noPermToken}` });
+        expect(noPerm.status).toBe(403);
+    });
+});
+
+describe("Recipes to Forecast Discontinue (AC8)", () => {
+    test("saving a recipe with one counted RM for a Discontinue FG lists it on Forecast Discontinue", async () => {
+        const fg = await createFG("V2P");
+        await prisma.finishGood.update({ where: { id: fg.id }, data: { status: "DISCONTINUE" } });
+        const rm = await createRM("V2P");
+        const discontinueToken = await encryptAccess({
+            sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:read"], is_system: false, email: "staff@test.local",
+        });
+        const listDiscontinue = () => app.request(
+            `/api/app/forecast/discontinue/fg?month=3&year=2032&search=${encodeURIComponent(fg.code)}`,
+            { headers: { Authorization: `Bearer ${discontinueToken}` } },
+        );
+        const before = await listDiscontinue();
+        expect(before.status).toBe(200);
+        expect((await before.json()).data.items).toEqual([]);
+
+        const saved = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
+            method: "PUT",
+            headers: { Authorization: `Bearer ${recipeOnlyToken}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ items: [{ rm_slug: rm.slug, quantity: 1 }] }),
+        });
+        expect(saved.status).toBe(200);
+        expect((await saved.json()).data.fg_status).toBe("DISCONTINUE");
+
+        const after = await listDiscontinue();
+        expect(after.status).toBe(200);
+        const items: Array<{ fg_code: string }> = (await after.json()).data.items;
+        expect(items.map((row) => row.fg_code)).toEqual([fg.code]);
     });
 });

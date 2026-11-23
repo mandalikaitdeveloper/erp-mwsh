@@ -7,9 +7,13 @@ import { SelectFilter } from "@/components/ui/form/select";
 import { formatProductSize } from "@/lib/utils/product-size";
 import { useFGCategorySelector } from "@/features/master/fg-category/use.fg-category-picker";
 import { useSizeSelector } from "@/features/master/size/use.size-picker";
+import { FG_STATUS_LABEL } from "@/features/inventory/fg/fg.labels";
+import { RecipeFgStatusSchema } from "@erp/shared/forecast/recipe/recipe.schema";
 import { countRecipeFilters, type RecipeFilterValues } from "../recipe-search";
 
 type Option = { value: string | number; label: string };
+
+const FG_STATUS_OPTIONS: Option[] = RecipeFgStatusSchema.options.map((value) => ({ value, label: FG_STATUS_LABEL[value] }));
 
 function retainSelected(options: Option[], selected?: string, label = selected): Option[] {
     return selected && !options.some((option) => String(option.value) === selected)
@@ -60,7 +64,7 @@ export function RecipeFilterDialog({ title, values, onApply, onReset }: {
                     </div>
                     <div>
                         <DialogTitle className="text-base font-bold text-foreground">Filter Produk</DialogTitle>
-                        <p className="text-[11px] text-muted-foreground">Saring {title} berdasarkan kategori/tipe atau ukuran FG</p>
+                        <p className="text-[11px] text-muted-foreground">Saring {title} berdasarkan kategori/tipe, ukuran, atau status FG</p>
                     </div>
                 </DialogHeader>
 
@@ -104,6 +108,18 @@ export function RecipeFilterDialog({ title, values, onApply, onReset }: {
                                 <Button variant="ghost" size="sm" onClick={() => void sizes.refetch()}>Coba lagi</Button>
                             </div>
                         )}
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                        <label className="text-[10px] font-extrabold uppercase text-muted-foreground">Status FG</label>
+                        <SelectFilter
+                            aria-label="Status FG"
+                            placeholder="Semua status"
+                            className="h-9 w-full text-xs font-bold"
+                            value={draft.fg_status ?? null}
+                            options={FG_STATUS_OPTIONS}
+                            onChange={(value) => setDraft({ ...draft, fg_status: RecipeFgStatusSchema.safeParse(value).data })}
+                            onReset={() => setDraft({ ...draft, fg_status: undefined })}
+                        />
                     </div>
                 </div>
 

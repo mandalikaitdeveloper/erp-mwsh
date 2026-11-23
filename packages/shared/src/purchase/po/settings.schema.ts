@@ -13,7 +13,7 @@ export type PurchaseApprovalPolicyRevisionDTO = z.infer<typeof PurchaseApprovalP
 
 export const RequestPurchaseApprovalPolicySchema = ResponsePurchaseSettingsSchema.extend({
   expected_revision: PurchaseApprovalPolicyRevisionSchema,
-  reason: z.string().trim().min(1, "Alasan perubahan wajib diisi").max(500),
+  reason: z.string().trim().min(1, "Catatan perubahan wajib diisi").max(500),
 });
 export type RequestPurchaseApprovalPolicyDTO = z.input<typeof RequestPurchaseApprovalPolicySchema>;
 

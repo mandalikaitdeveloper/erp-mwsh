@@ -51,6 +51,9 @@ feature. Use the source order in `references/sources.md`. Write each fact as a `
 with its source in `Codebase findings`. A default without a source is `[Guessing]`, and the
 question says so.
 
+A rule can read rows that another screen hides or locks. Then find how a user creates those rows.
+Write that path, or its absence, in `Codebase findings` (L260).
+
 ### 3. Challenge the idea
 
 Before the first question, list the weak points of the request. Look for risky assumptions,

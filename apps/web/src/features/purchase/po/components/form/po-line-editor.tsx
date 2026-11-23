@@ -17,6 +17,9 @@ import { PoCorrectionChip, usePendingCorrection } from "./po-correction-chip";
 import { lineReasonKind } from "./po-line-reason";
 import { lineMasterPrice, linkCurrencyMismatch } from "./po-editor-defaults";
 
+// Stable empty list for "no supplier yet": `rms` is an effect dependency.
+const NO_RMS: ReturnType<typeof useInventoryRMQuery>["data"] = [];
+
 export function PoLineEditor({
     index,
     onRemove,
@@ -63,7 +66,8 @@ export function PoLineEditor({
           }
         : undefined;
     const { data: queriedRms, isLoading, isFetching, isError, refetch } = useInventoryRMQuery(rmQueryParams);
-    const rms = supplierSlug ? queriedRms : [];
+    // A fresh `[]` each render re-ran the supplier effect below (several setValue calls per line per render).
+    const rms = supplierSlug ? queriedRms : NO_RMS;
     const [selectedRmOption, setSelectedRmOption] = useState<{
         supplierSlug: string;
         option: (typeof rms)[number];
@@ -183,6 +187,8 @@ export function PoLineEditor({
     const allocatedCents = allocations.reduce((total, allocation) => total + Math.round(Number(allocation.allocated_qty) * 100), 0);
     const belowAllocation = orderedQty.trim() !== "" && Number.isFinite(numericOrderedQty) && Math.round(numericOrderedQty * 100) < allocatedCents;
     const numericUnitPrice = Number(unitPrice);
+    // An empty price is "not set yet", not zero (a free sample has an explicit "0").
+    const hasUnitPrice = String(unitPrice ?? "").trim() !== "";
     const calculatedSubtotal = Number.isFinite(numericOrderedQty) && Number.isFinite(numericUnitPrice)
         ? numericOrderedQty * numericUnitPrice
         : 0;
@@ -251,9 +257,7 @@ export function PoLineEditor({
                         hideUnresolvedValue={Boolean(rm && !selectedRm)}
                         required
                     />
-                    {errors?.rm_slug && (
-                        <p className="text-xs text-destructive">{errors.rm_slug.message}</p>
-                    )}
+                    {/* The combobox renders the rm_slug error itself. */}
                 </div>
                 {/* One grid cell: the chip must sit under the Qty input, not take the next column. */}
                 <div className="flex flex-col gap-1.5">
@@ -323,7 +327,7 @@ export function PoLineEditor({
                             <div className="min-w-0">
                                 <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Harga Satuan</p>
                                 <p className="truncate text-sm font-bold tabular-nums text-foreground">
-                                    {Number.isFinite(numericUnitPrice) ? formatUnitPrice(numericUnitPrice, currency) : "—"}
+                                    {hasUnitPrice && Number.isFinite(numericUnitPrice) ? formatUnitPrice(numericUnitPrice, currency) : "—"}
                                 </p>
                             </div>
                             <Button
@@ -347,8 +351,8 @@ export function PoLineEditor({
                         <TextareaForm
                             name={`items.${index}.manual_reason`}
                             control={control}
-                            label={reasonKind === "manual" ? "Alasan Kuantitas Manual" : "Alasan qty beda WO"}
-                            placeholder={reasonKind === "wo" ? "Alasan qty PO berbeda dari sisa kuantitas Work Order..." : "Alasan kebutuhan kuantitas manual..."}
+                            label={reasonKind === "manual" ? "Catatan kuantitas manual" : "Catatan qty beda WO"}
+                            placeholder={reasonKind === "wo" ? "Catatan qty PO berbeda dari sisa kuantitas Work Order..." : "Catatan kebutuhan kuantitas manual..."}
                             error={errors?.manual_reason}
                             maxLength={500}
                         />
@@ -357,8 +361,8 @@ export function PoLineEditor({
                         <TextareaForm
                             name={`items.${index}.override_reason`}
                             control={control}
-                            label={isPriceEditing ? "Alasan Override Harga" : "Alasan Override"}
-                            placeholder={isPriceEditing ? "Alasan perubahan harga..." : "Alasan perbedaan harga atau mata uang..."}
+                            label={isPriceEditing ? "Catatan override harga" : "Catatan override"}
+                            placeholder={isPriceEditing ? "Catatan perubahan harga..." : "Catatan perbedaan harga atau mata uang..."}
                             error={errors?.override_reason}
                             maxLength={500}
                         />

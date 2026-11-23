@@ -49,8 +49,8 @@ describe("buildSubmitChecklist (AC10)", () => {
 
     test("adds a row for a reason or a rate only while it is missing", () => {
         const labels = buildSubmitChecklist(["items[poi-a].manual_reason", "items[poi-b].override_reason", "exchange_rate"]).map((row) => row.label);
-        expect(labels).toContain("Alasan qty beda WO");
-        expect(labels).toContain("Alasan override harga");
+        expect(labels).toContain("Catatan qty beda WO");
+        expect(labels).toContain("Catatan override harga");
         expect(labels).toContain("Kurs");
         expect(buildSubmitChecklist([]).map((row) => row.label)).not.toContain("Kurs");
     });
@@ -94,7 +94,7 @@ describe("incompleteKeyToFormPath (AC35)", () => {
 
 describe("incompleteKeyMessage", () => {
     test("is Indonesian and names the missing thing", () => {
-        expect(incompleteKeyMessage("items[poi-a].manual_reason")).toBe("Alasan qty beda WO wajib diisi");
+        expect(incompleteKeyMessage("items[poi-a].manual_reason")).toBe("Catatan qty beda WO wajib diisi");
         expect(incompleteKeyMessage("vat")).toBe("Pilih biaya PPN atau aktifkan Non-PPN");
         expect(incompleteKeyMessage("charges")).toBe("Tambah biaya atau aktifkan Tanpa biaya tambahan");
         expect(incompleteKeyMessage("something_new")).toBe("Data PO belum lengkap");

@@ -52,7 +52,6 @@ export const poQueries = {
             queryFn: ({ pageParam }) => poService.list({ ...query, page: pageParam as number, take: 25 }),
             getNextPageParam: (lastPage) =>
                 lastPage.page * lastPage.take < lastPage.total ? lastPage.page + 1 : undefined,
-            maxPages: 10,
             staleTime: 30_000,
         }),
     lines: (query: QueryPurchaseOrderLineDTO) =>
@@ -68,7 +67,6 @@ export const poQueries = {
             queryFn: ({ pageParam }) => poService.listLines({ ...query, page: pageParam as number, take: PO_LINES_PAGE_SIZE }),
             getNextPageParam: (lastPage) =>
                 lastPage.page * lastPage.take < lastPage.total ? lastPage.page + 1 : undefined,
-            maxPages: 10,
             staleTime: 30_000,
         }),
     approvals: (query: QueryPurchaseOrderApprovalDTO) =>

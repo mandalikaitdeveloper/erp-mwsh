@@ -1138,6 +1138,34 @@ describe("purchase PO boundary and domain errors", () => {
         expect(await prisma.loggingActivity.count({ where: { activity: "UPDATE", description: `Purchase Order di-amend ${ordered.slug}: harga 1 item, termin` } })).toBe(1);
     });
 
+    test("a cancel without a reason, with an empty reason, or with 501 characters returns 400 VALIDATION_ERROR with a Catatan message (AC12)", async () => {
+        const ordered = await createOrdered();
+        const cancel = async (extra: Record<string, unknown>) => {
+            const res = await app.request(`/api/app/purchase/po/${ordered.slug}/cancel`, {
+                method: "PATCH",
+                headers: json(orderToken),
+                body: JSON.stringify({ expected_version: ordered.version, cancellations: [], ...extra }),
+            });
+            return { status: res.status, body: await res.json() as { code?: string; details?: Array<{ path: unknown; message: string }> } };
+        };
+        const detailMessages = (body: { details?: Array<{ message: string }> }) => (body.details ?? []).map((detail) => detail.message);
+
+        const empty = await cancel({ reason: "" });
+        expect(empty.status).toBe(400);
+        expect(empty.body.code).toBe("VALIDATION_ERROR");
+        expect(detailMessages(empty.body)).toContain("Catatan pembatalan wajib diisi");
+
+        const long = await cancel({ reason: "x".repeat(501) });
+        expect(long.status).toBe(400);
+        expect(long.body.code).toBe("VALIDATION_ERROR");
+        expect(detailMessages(long.body)).toContain("Catatan pembatalan maksimal 500 karakter");
+
+        const missing = await cancel({});
+        expect(missing.status).toBe(400);
+        expect(missing.body.code).toBe("VALIDATION_ERROR");
+        expect(detailMessages(missing.body)).toContain("Catatan pembatalan wajib diisi");
+    });
+
     test("cancellation distribution mismatch returns 422", async () => {
         const ordered = await createOrdered();
         const res = await app.request(`/api/app/purchase/po/example/cancel`, {

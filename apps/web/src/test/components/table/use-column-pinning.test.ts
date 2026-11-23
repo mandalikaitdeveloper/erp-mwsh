@@ -157,6 +157,31 @@ describe("pin layout measurement", () => {
         container.remove();
         vi.unstubAllGlobals();
     });
+    test("reads every cell color before it writes any pin property", () => {
+        const container = document.createElement("div");
+        container.innerHTML = '<table><thead><tr><th data-column-id="code"></th><th data-column-id="name"></th></tr></thead><tbody><tr><td data-column-id="code"></td><td data-column-id="name"></td></tr><tr><td data-column-id="code"></td><td data-column-id="name"></td></tr></tbody></table>';
+        document.body.append(container);
+        container.querySelectorAll("th").forEach((cell) => {
+            vi.spyOn(cell, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 100, 30));
+        });
+        const events: string[] = [];
+        const original = window.getComputedStyle.bind(window);
+        vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+            if (element instanceof HTMLTableCellElement) events.push("read");
+            return original(element, pseudo);
+        });
+        const setProperty = CSSStyleDeclaration.prototype.setProperty;
+        vi.spyOn(CSSStyleDeclaration.prototype, "setProperty").mockImplementation(function (this: CSSStyleDeclaration, ...args: Parameters<typeof setProperty>) {
+            if (args[0].startsWith("--column-pin")) events.push("write");
+            return setProperty.apply(this, args);
+        });
+        const hook = renderHook(() => usePinnedColumnLayout({ current: container }, { left: ["code", "name"], right: [] }, "batch"));
+        expect(events.filter((event) => event === "read").length).toBeGreaterThan(1);
+        expect(events.lastIndexOf("read")).toBeLessThan(events.indexOf("write"));
+        hook.unmount();
+        container.remove();
+        vi.restoreAllMocks();
+    });
     test("a group header cell takes the offset of its anchor leaf", () => {
         const container = document.createElement("div");
         container.innerHTML = '<table><thead><tr><th data-column-id="code" data-pin-side="left"></th><th data-column-id="wo" data-pin-side="left" data-pin-anchor="qty"></th></tr><tr><th data-column-id="qty" data-pin-side="left"></th></tr></thead></table>';

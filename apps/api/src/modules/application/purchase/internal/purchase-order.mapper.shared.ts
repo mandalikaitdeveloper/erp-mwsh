@@ -504,20 +504,20 @@ export function mapPurchaseOrderTimeline(
             case "CORRECTION_REQUESTED": {
                 const before = ApprovedBeforeSchema.parse(row.before);
                 const after = CorrectionAfterSchema.parse(row.after);
-                if (!row.reason?.trim()) throw new ValidationError("Timeline CORRECTION_REQUESTED wajib memiliki alasan");
+                if (!row.reason?.trim()) throw new ValidationError("Timeline CORRECTION_REQUESTED wajib memiliki catatan");
                 return { type: "CORRECTION_REQUESTED", reason: row.reason, actor: row.created_by, created_at: row.created_at, before, after };
             }
             case "ORDERED":
                 logger.warn("Skipping unsupported historical PurchaseOrderChange timeline type", { type: row.type, created_by: row.created_by, created_at: row.created_at });
                 return null;
             case "AMENDED": {
-                if (!row.reason?.trim()) throw new ValidationError("Timeline AMENDED wajib memiliki alasan");
+                if (!row.reason?.trim()) throw new ValidationError("Timeline AMENDED wajib memiliki catatan");
                 const before = PersistedAmendPayloadSchema.parse(row.before);
                 const after = PersistedAmendPayloadSchema.parse(row.after);
                 return { type: "AMENDED", reason: row.reason, actor: row.created_by, created_at: row.created_at, before, after };
             }
             case "PAYMENT_TERMS_AMENDED": {
-                if (!row.reason?.trim()) throw new ValidationError("Timeline PAYMENT_TERMS_AMENDED wajib memiliki alasan");
+                if (!row.reason?.trim()) throw new ValidationError("Timeline PAYMENT_TERMS_AMENDED wajib memiliki catatan");
                 const auditTerm = z.object({ slug: z.string().nullable(), percent_of_total: z.number(), due_date: zDate, amount: z.number().nonnegative(), amount_idr: z.number().nonnegative(), status: z.enum(["UNPAID", "PAID"]), paid_at: zDate.nullable(), paid_by: z.string().nullable(), sort_order: z.number().int().nonnegative() });
                 const before = z.object({ version: z.number().int().positive(), term_count: z.number().int().nonnegative().optional(), terms: z.array(auditTerm).optional() }).parse(row.before);
                 const after = z.object({ version: z.number().int().positive(), term_count: z.number().int().nonnegative().optional(), terms: z.array(auditTerm).optional() }).parse(row.after);
@@ -529,7 +529,7 @@ export function mapPurchaseOrderTimeline(
                 return { type: "PAYMENT_TERM_PAID" as const, reason: null, actor: row.created_by, created_at: row.created_at, before, after };
             }
             case "PAYMENT_TERM_UNPAID": {
-                if (!row.reason?.trim()) throw new ValidationError("Timeline PAYMENT_TERM_UNPAID wajib memiliki alasan");
+                if (!row.reason?.trim()) throw new ValidationError("Timeline PAYMENT_TERM_UNPAID wajib memiliki catatan");
                 const before = z.object({ version: z.number().int().positive(), term_slug: z.string(), amount: z.number().nonnegative(), paid_at: zDate, paid_by: z.string() }).parse(row.before);
                 const after = z.object({ version: z.number().int().positive() }).parse(row.after);
                 return { type: "PAYMENT_TERM_UNPAID" as const, reason: row.reason, actor: row.created_by, created_at: row.created_at, before, after };
@@ -544,13 +544,13 @@ export function mapPurchaseOrderTimeline(
                 if (row.type === "PAYMENT_TERM_DOCUMENT_ADDED") {
                     return { type: "PAYMENT_TERM_DOCUMENT_ADDED" as const, reason: null, actor: row.created_by, created_at: row.created_at, before, after };
                 }
-                if (!row.reason?.trim()) throw new ValidationError("Timeline PAYMENT_TERM_DOCUMENT_REMOVED wajib memiliki alasan");
+                if (!row.reason?.trim()) throw new ValidationError("Timeline PAYMENT_TERM_DOCUMENT_REMOVED wajib memiliki catatan");
                 return { type: "PAYMENT_TERM_DOCUMENT_REMOVED" as const, reason: row.reason, actor: row.created_by, created_at: row.created_at, before, after };
             }
             case "REMAINDER_CANCELLED": {
                 const before = CancelledBodySchema.parse(row.before);
                 const after = CancelledBodySchema.parse(row.after);
-                if (!row.reason?.trim()) throw new ValidationError("Timeline REMAINDER_CANCELLED wajib memiliki alasan");
+                if (!row.reason?.trim()) throw new ValidationError("Timeline REMAINDER_CANCELLED wajib memiliki catatan");
                 return { type: "REMAINDER_CANCELLED", reason: row.reason, actor: row.created_by, created_at: row.created_at, before: { version: before.version, status: before.status }, after: { version: after.version, status: after.status } };
             }
             default: {

@@ -18,6 +18,18 @@ describe("recipe export actions", () => {
         expect(service.exportCsv).toHaveBeenCalledWith({ recipe_state: "without_recipe", search: "A", sortBy: "fg_code", sortOrder: "asc" });
         expect(revoke).toHaveBeenCalledWith("blob:recipe");
     });
+    it("passes the FG status filter to the CSV and print services", async () => {
+        vi.mocked(service.exportCsv).mockResolvedValue(new Blob(["csv"]));
+        vi.mocked(service.exportRows).mockResolvedValue([]);
+        vi.stubGlobal("URL", { createObjectURL: vi.fn(() => "blob:recipe"), revokeObjectURL: vi.fn() });
+        vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+        vi.spyOn(window, "open").mockReturnValue({ document: { open: vi.fn(), write: vi.fn(), close: vi.fn() }, close: vi.fn() } as unknown as Window);
+        const { result } = renderHook(() => useActionRecipeExport(), { wrapper });
+        await act(async () => { await result.current.download({ recipe_state: "with_recipe", fg_status: "DISCONTINUE", page: 2 }); });
+        expect(service.exportCsv).toHaveBeenCalledWith(expect.objectContaining({ fg_status: "DISCONTINUE" }));
+        await act(async () => { await result.current.printList({ recipe_state: "with_recipe", fg_status: "DISCONTINUE" }); });
+        expect(service.exportRows).toHaveBeenCalledWith(expect.objectContaining({ fg_status: "DISCONTINUE" }));
+    });
     it("opens synchronously before report fetch and closes on failure", async () => {
         const close = vi.fn(); const open = vi.spyOn(window, "open").mockReturnValue({ close } as unknown as Window);
         vi.mocked(service.exportRows).mockRejectedValue(new Error("offline"));

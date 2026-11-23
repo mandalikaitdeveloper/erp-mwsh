@@ -43,7 +43,7 @@ const AmendPaymentTermSchema = z.object({
 
 export const RequestPurchaseOrderAmendSchema = z.object({
   expected_version: z.number().int().positive(),
-  reason: z.string().trim().min(1, "Alasan amend wajib diisi").max(500),
+  reason: z.string().trim().min(1, "Catatan amend wajib diisi").max(500),
   expected_delivery_date: zDate.nullable().optional(),
   currency: z.enum(SupplierCurrency).optional(),
   // Negotiated rate; without it a currency change takes the master rate it previewed.

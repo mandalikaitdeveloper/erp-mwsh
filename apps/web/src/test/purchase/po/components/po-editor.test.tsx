@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { FormProvider, useForm } from "react-hook-form";
-import type { ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { PurchaseOrderFormSchema, type PurchaseOrderFormValues } from "@/features/purchase/po/components/form/po.form.schema";
 import { ApiClientError } from "@/lib/api";
@@ -87,6 +87,28 @@ function CheckboxHarness() {
             <button type="button" onClick={() => form.setValue("items.0.rm_slug", "")}>Clear RM</button>
             <output aria-label="sync value">{String(syncValue)}</output>
             <PoLineEditor index={0} lineId="line-1" selectedRmSlugs={[]} currency="IDR" supplierSlug="sup-a" />
+        </FormProvider>
+    );
+}
+
+// The `setValue` calls the line editor makes, by field name, while no supplier is chosen.
+const noSupplierSetValueCalls: string[] = [];
+
+function NoSupplierHarness() {
+    const form = useForm<PurchaseOrderFormValues>({ defaultValues: { items: [defaultLine()] } });
+    const [renders, setRenders] = useState(0);
+    // One stable spy: a new `setValue` per harness render would itself re-run the effect under test.
+    const spied = useMemo(() => ({
+        ...form,
+        setValue: ((name: string, ...rest: unknown[]) => {
+            noSupplierSetValueCalls.push(name);
+            return (form.setValue as (...args: unknown[]) => unknown)(name, ...rest);
+        }) as typeof form.setValue,
+    }), [form]);
+    return (
+        <FormProvider {...spied}>
+            <button type="button" onClick={() => setRenders((count) => count + 1)}>Render again ({renders})</button>
+            <PoLineEditor index={0} lineId="line-1" selectedRmSlugs={[]} currency="IDR" supplierSlug={undefined} />
         </FormProvider>
     );
 }
@@ -420,6 +442,15 @@ describe("PurchaseOrderEditor", () => {
         });
     });
 
+    // A new line has no quantity (user decision 2026-11-23): the user types it before a save.
+    const typeOrderedQty = (value = "10") => fireEvent.change(screen.getAllByLabelText(/^qty pesan$/i)[0]!, { target: { value } });
+
+    // An RM without a master price leaves the price empty: open the price editor of the line and type it.
+    const typeUnitPrice = (line: number, value = "100") => {
+        fireEvent.click(screen.getByRole("button", { name: new RegExp(`Edit harga baris ${line}`, "i") }));
+        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value } });
+    };
+
     async function chooseCombobox(name: RegExp, option: RegExp) {
         await waitFor(() => expect(listSuppliersMock).toHaveBeenCalled());
         if (name.source.toLowerCase().includes("rm baris")) {
@@ -465,6 +496,22 @@ describe("PurchaseOrderEditor", () => {
         expect(screen.queryByRole("option", { name: denied })).toBeNull();
     });
 
+    test("with no supplier, a rerender does not call setValue again (the RM list is a stable empty list)", () => {
+        noSupplierSetValueCalls.length = 0;
+        render(<NoSupplierHarness />, { wrapper });
+        const afterMount = noSupplierSetValueCalls.length;
+        for (let again = 0; again < 3; again += 1) fireEvent.click(screen.getByRole("button", { name: /Render again/ }));
+        expect(noSupplierSetValueCalls.length).toBe(afterMount);
+        expect(noSupplierSetValueCalls.filter((name) => name === "items.0.rm_slug").length).toBeLessThanOrEqual(1);
+    });
+
+    test("a new line shows — for an empty price, never a fake 0.01 (user decision 2026-11-23)", () => {
+        render(<CheckboxHarness />, { wrapper });
+
+        expect(screen.getByText("—")).toBeDefined();
+        expect(screen.queryByText(/0,01/)).toBeNull();
+    });
+
     test("shows the selected currency beside Harga Satuan", () => {
         const view = render(
             <CurrencyHarness currency="IDR" />,
@@ -478,7 +525,7 @@ describe("PurchaseOrderEditor", () => {
         );
 
         expect(screen.getByText("$")).toBeDefined();
-        expect((screen.getByLabelText(/^harga satuan$/i) as HTMLInputElement).value).toBe("0.01");
+        expect((screen.getByLabelText(/^harga satuan$/i) as HTMLInputElement).value).toBe("");
     });
 
     test("AC7: an IDR link in a USD PO gives no master default, allows the sync, and tells the link becomes USD (BR7)", async () => {
@@ -486,7 +533,7 @@ describe("PurchaseOrderEditor", () => {
 
         const checkbox = await screen.findByRole("checkbox", { name: /Update harga master supplier baris 1/i });
         expect(await screen.findByText(/Harga master memakai IDR, berbeda dari PO\. Simpan ke harga master \(mata uang menjadi USD\)\./)).toBeDefined();
-        expect((screen.getByLabelText(/^harga satuan$/i) as HTMLInputElement).value).toBe("0.01");
+        expect((screen.getByLabelText(/^harga satuan$/i) as HTMLInputElement).value).toBe("");
         fireEvent.click(checkbox);
         await waitFor(() => expect(screen.getByLabelText("sync value").textContent).toBe("true"));
     });
@@ -511,7 +558,7 @@ describe("PurchaseOrderEditor", () => {
         render(<LinkCurrencyHarness currency="IDR" />, { wrapper });
 
         expect(await screen.findByText(/Harga master memakai USD, berbeda dari PO\. Simpan ke harga master \(mata uang menjadi IDR\)\./)).toBeDefined();
-        expect((screen.getByLabelText(/^harga satuan$/i) as HTMLInputElement).value).toBe("0.01");
+        expect((screen.getByLabelText(/^harga satuan$/i) as HTMLInputElement).value).toBe("");
     });
 
     test("the currency notice no longer says the master sync is disabled", () => {
@@ -535,14 +582,14 @@ describe("PurchaseOrderEditor", () => {
 
         const hiddenPrice = screen.getByLabelText(/^harga satuan$/i);
         const hiddenCheckbox = screen.getByRole("checkbox", { name: /Update harga master supplier baris 1/i });
-        expect(screen.queryByLabelText(/Alasan Override Harga/i)).toBeNull();
+        expect(screen.queryByLabelText(/Catatan override harga/i)).toBeNull();
         expect(hiddenPrice.closest(".hidden")).not.toBeNull();
         expect(hiddenCheckbox.closest(".hidden")).not.toBeNull();
         fireEvent.click(screen.getByRole("button", { name: /Edit harga baris 1/i }));
 
         expect(screen.getByLabelText(/^harga satuan$/i).closest(".hidden")).toBeNull();
         expect(screen.getByRole("checkbox", { name: /Update harga master supplier baris 1/i }).closest(".hidden")).toBeNull();
-        expect(screen.getByLabelText(/Alasan Override Harga/i)).toBeDefined();
+        expect(screen.getByLabelText(/Catatan override harga/i)).toBeDefined();
         expect(screen.getByRole("button", { name: /Batalkan edit harga baris 1/i })).toBeDefined();
     });
 
@@ -552,22 +599,24 @@ describe("PurchaseOrderEditor", () => {
         await waitFor(() => expect((screen.getByLabelText(/^harga satuan$/i) as HTMLInputElement).value).toBe("1250"));
         fireEvent.click(screen.getByRole("button", { name: /Edit harga baris 1/i }));
         fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1500" } });
-        fireEvent.change(screen.getByLabelText(/Alasan Override Harga/i), { target: { value: "Harga urgent" } });
+        fireEvent.change(screen.getByLabelText(/Catatan override harga/i), { target: { value: "Harga urgent" } });
         fireEvent.click(screen.getByRole("checkbox", { name: /Update harga master supplier baris 1/i }));
 
         fireEvent.click(screen.getByRole("button", { name: /Batalkan edit harga baris 1/i }));
 
-        expect(screen.queryByLabelText(/Alasan Override Harga/i)).toBeNull();
+        expect(screen.queryByLabelText(/Catatan override harga/i)).toBeNull();
         expect(screen.getByText(/1\.250/)).toBeDefined();
         fireEvent.click(screen.getByRole("button", { name: /Edit harga baris 1/i }));
         expect((screen.getByLabelText(/^harga satuan$/i) as HTMLInputElement).value).toBe("1250");
-        expect((screen.getByLabelText(/Alasan Override Harga/i) as HTMLTextAreaElement).value).toBe("");
+        expect((screen.getByLabelText(/Catatan override harga/i) as HTMLTextAreaElement).value).toBe("");
         await waitFor(() => expect(screen.getByRole("checkbox", { name: /Update harga master supplier baris 1/i }).getAttribute("aria-checked")).toBe("false"));
     });
 
     test("uses the selected supplier's RM master price for a pristine manual line", async () => {
         render(<PurchaseOrderEditor />, { wrapper });
 
+        // The new line has an empty price (no fake 0.01); the master price of the chosen RM fills it.
+        expect((screen.getByLabelText(/^harga satuan$/i) as HTMLInputElement).value).toBe("");
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
 
         await waitFor(() => expect((screen.getByLabelText(/^harga satuan$/i) as HTMLInputElement).value).toBe("1250"));
@@ -709,6 +758,7 @@ describe("PurchaseOrderEditor", () => {
         expect(screen.queryByRole("combobox", { name: /^gudang tujuan$/i })).toBeNull();
         expect(screen.queryByText(/Gudang Tujuan/i)).toBeNull();
         expect(listWarehousesMock).not.toHaveBeenCalled();
+        typeOrderedQty();
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
         await waitFor(() => expect(createDraftMock).toHaveBeenCalled());
         expect(createDraftMock.mock.calls[0]?.[0]).not.toHaveProperty("destination_warehouse_slug");
@@ -722,6 +772,7 @@ describe("PurchaseOrderEditor", () => {
         fireEvent.click(screen.getByRole("button", { name: /Edit harga baris 1/i }));
         const checkbox = await screen.findByRole("checkbox", { name: /Update harga master supplier baris 1/i });
         fireEvent.click(checkbox);
+        typeOrderedQty();
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
         await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
         const checkedItem = (createDraftMock.mock.calls[0]![0] as {
@@ -735,6 +786,7 @@ describe("PurchaseOrderEditor", () => {
         render(<PurchaseOrderEditor />, { wrapper });
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        typeOrderedQty();
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
         await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
         expect((createDraftMock.mock.calls[0]![0] as { items: Array<{ sync_master_price: boolean }> }).items[0]!.sync_master_price).toBe(false);
@@ -942,7 +994,7 @@ describe("PurchaseOrderEditor", () => {
         fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "10" } });
         fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1250" } });
         fireEvent.click(screen.getByRole("button", { name: /Edit harga baris 1/i }));
-        const overrideReason = screen.getByLabelText(/alasan override/i);
+        const overrideReason = screen.getByLabelText(/catatan override/i);
         fireEvent.change(overrideReason, { target: { value: "Keterangan sementara" } });
         fireEvent.change(overrideReason, { target: { value: "" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
@@ -960,7 +1012,7 @@ describe("PurchaseOrderEditor", () => {
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "10" } });
         fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1250" } });
-        fireEvent.change(screen.getByLabelText(/alasan kuantitas manual/i), {
+        fireEvent.change(screen.getByLabelText(/catatan kuantitas manual/i), {
             target: { value: "Tambahan stok untuk kebutuhan produksi" },
         });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
@@ -979,7 +1031,7 @@ describe("PurchaseOrderEditor", () => {
         fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "10" } });
         fireEvent.click(screen.getByRole("button", { name: /Edit harga baris 1/i }));
         fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "0" } });
-        fireEvent.change(screen.getByLabelText(/alasan override/i), { target: { value: "Sampel gratis" } });
+        fireEvent.change(screen.getByLabelText(/catatan override/i), { target: { value: "Sampel gratis" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
 
         await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
@@ -1197,6 +1249,9 @@ describe("PurchaseOrderEditor", () => {
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         const syncCheckbox = await screen.findByRole("checkbox", { name: /Update harga master supplier baris 1/i });
         fireEvent.click(syncCheckbox);
+        // The save attempt below must fail only on the supplier query, so the line is otherwise complete.
+        typeOrderedQty();
+        typeUnitPrice(1);
         await chooseCombobox(/^supplier$/i, /Supplier B/i);
 
         await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).textContent).not.toMatch(/RM-A/));
@@ -1256,6 +1311,8 @@ describe("PurchaseOrderEditor", () => {
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        typeOrderedQty();
+        typeUnitPrice(1);
         fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
         await chooseCombobox(/^rm baris 2$/i, /RM B/i);
         await chooseCombobox(/^supplier$/i, /Supplier B/i);
@@ -1278,6 +1335,65 @@ describe("PurchaseOrderEditor", () => {
         expect((createDraftMock.mock.calls[0]![0] as { items: Array<{ rm_slug: string }> }).items).toEqual([
             expect.objectContaining({ rm_slug: "rm-a" }),
         ]);
+    });
+
+    test("the supplier-rm-query error survives another field change while the supplier RM list is pending", async () => {
+        listSuppliersMock.mockResolvedValue({
+            items: [{ slug: "sup-a", code: "SUP-A", name: "Supplier A" }, { slug: "sup-b", code: "SUP-B", name: "Supplier B" }],
+            total: 2, page: 1, take: 50, query: {},
+        });
+        listRmMock.mockImplementation((params: { supplier_slug?: string }) => {
+            if (params.supplier_slug === "sup-b") return new Promise(() => {});
+            return Promise.resolve({ items: [{ slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG" }], total: 1, page: 1, take: 50, query: params });
+        });
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        await chooseCombobox(/^supplier$/i, /Supplier B/i);
+        const message = "Tunggu daftar bahan baku supplier selesai dimuat sebelum menyimpan.";
+        expect(await screen.findByText(message)).toBeDefined();
+
+        // A change on another field must not re-validate this manual error away, not even for a moment: check after every tick.
+        // The records list every removed node, also when the error comes back in the next commit of the same flush.
+        let wasRemoved = false;
+        const observer = new MutationObserver((records) => {
+            for (const record of records) record.removedNodes.forEach((node) => { if (node.textContent?.includes(message)) wasRemoved = true; });
+        });
+        observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+        fireEvent.change(screen.getByLabelText("Catatan"), { target: { value: "Kirim pagi" } });
+        expect(screen.queryByText(message)).not.toBeNull();
+        for (let tick = 0; tick < 40; tick += 1) {
+            await act(async () => { await Promise.resolve(); });
+            expect(screen.queryByText(message)).not.toBeNull();
+        }
+        observer.disconnect();
+        expect(wasRemoved).toBe(false);
+    });
+
+    test("a server error on one field survives a change on another field, and clears when its own field changes", async () => {
+        createDraftMock.mockRejectedValueOnce(new ApiClientError(422, "Supplier belum terdaftar", {
+            details: [{ path: ["items", 0, "sync_master_price"], message: "Supplier belum terdaftar untuk RM ini" }],
+        }));
+        render(<PurchaseOrderEditor />, { wrapper });
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.click(await screen.findByRole("checkbox", { name: /Update harga master supplier baris 1/i }));
+        typeOrderedQty();
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
+        const message = "Supplier belum terdaftar untuk RM ini";
+        expect(await screen.findByText(message)).toBeDefined();
+
+        // The schema cannot reproduce a server error: an unrelated change leaves it.
+        fireEvent.change(screen.getAllByLabelText(/^qty pesan$/i)[0]!, { target: { value: "8" } });
+        for (let tick = 0; tick < 40; tick += 1) {
+            await act(async () => { await Promise.resolve(); });
+            expect(screen.queryByText(message)).not.toBeNull();
+        }
+
+        // The user acts on the field itself: the error clears.
+        fireEvent.click(screen.getByRole("checkbox", { name: /Update harga master supplier baris 1/i }));
+        await waitFor(() => expect(screen.queryByText(message)).toBeNull());
     });
 
     test("does not show the previous supplier RM while the new supplier query is pending", async () => {
@@ -1634,7 +1750,7 @@ describe("PurchaseOrderEditor", () => {
     test("create 400 with a mixed mappable/unmappable issue surfaces both the field error and the global message", async () => {
         createDraftMock.mockRejectedValueOnce(new ApiClientError(400, "Validasi gagal", {
             details: [
-                { path: ["items", 0, "override_reason"], message: "Alasan override wajib diisi" },
+                { path: ["items", 0, "override_reason"], message: "Catatan override harga wajib diisi" },
                 { path: [], message: "Minimal satu item diperlukan" },
             ],
         }));
@@ -1646,7 +1762,7 @@ describe("PurchaseOrderEditor", () => {
         fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1250" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
 
-        expect(await screen.findByText("Alasan override wajib diisi")).toBeDefined();
+        expect(await screen.findByText("Catatan override harga wajib diisi")).toBeDefined();
         await waitFor(() => expect(setAtomMock).toHaveBeenCalledWith({ message: "Minimal satu item diperlukan" }));
     });
 
@@ -1691,6 +1807,7 @@ describe("PurchaseOrderEditor", () => {
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         fireEvent.click(await screen.findByRole("checkbox", { name: /Update harga master supplier baris 1/i }));
+        typeOrderedQty();
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
 
         const errorMessage = await screen.findByText("Supplier belum terdaftar untuk RM ini");

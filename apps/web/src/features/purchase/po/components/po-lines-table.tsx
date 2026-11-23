@@ -99,7 +99,7 @@ export function PurchaseOrderLinesTable({
                                 <span>{item.manual_qty}</span>
                                 {extraReason ? (
                                     <span className="block text-[10px] text-muted-foreground">
-                                        {`Alasan: ${extraReason}`}
+                                        {`Catatan qty: ${extraReason}`}
                                     </span>
                                 ) : item.manual_qty > 0 && item.manual_reason && (
                                     <span className="block text-[10px] text-muted-foreground">

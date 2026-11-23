@@ -184,7 +184,7 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload, refreshF
             <SheetContent className="w-full gap-0 overflow-hidden p-0 sm:max-w-2xl">
                 <SheetHeader className="border-b border-border p-4 pr-12">
                     <SheetTitle className="text-base font-bold text-foreground">{readOnly ? "Lihat Pengiriman" : isNew ? "Tambah Pengiriman" : "Ubah Pengiriman"} · {detail.po_number ?? detail.slug}</SheetTitle>
-                    <SheetDescription>{readOnly ? (isNew ? "Pengiriman baru tidak dapat ditambahkan pada PO ini." : "Hanya baca") : isNew ? "Catat pengiriman baru dari supplier." : correction ? "PO sudah selesai. Perubahan membutuhkan alasan koreksi." : "Ubah data pengiriman."}</SheetDescription>
+                    <SheetDescription>{readOnly ? (isNew ? "Pengiriman baru tidak dapat ditambahkan pada PO ini." : "Hanya baca") : isNew ? "Catat pengiriman baru dari supplier." : correction ? "PO sudah selesai. Perubahan membutuhkan catatan koreksi." : "Ubah data pengiriman."}</SheetDescription>
                 </SheetHeader>
 
             {readOnly ? (
@@ -239,7 +239,7 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload, refreshF
                         {correction && <TextareaForm
                             control={form.control}
                             name="reason"
-                            label="Alasan"
+                            label="Catatan"
                             required
                             maxLength={500}
                             placeholder="Wajib diisi untuk perubahan ini"

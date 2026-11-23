@@ -146,7 +146,9 @@ describe("po-print (Purchase Order document print)", () => {
         });
         const html = (await getHtml());
         restore();
-        expect(html).toContain("Alasan: Stok &lt;b&gt;aman&lt;/b&gt; &amp; &quot;tambah&quot;");
+        expect(html).toContain("Catatan qty: Stok &lt;b&gt;aman&lt;/b&gt; &amp; &quot;tambah&quot;");
+        expect(html).toContain("Catatan");
+        expect(html).toContain("Kirim pagi hari");
         expect(html).not.toContain("<b>aman</b>");
         expect(html).not.toContain("Alasan baris lain");
     });
@@ -158,8 +160,8 @@ describe("po-print (Purchase Order document print)", () => {
         await printPurchaseOrder({ ...mockPo, item_extras: null });
         const withoutExtras = (await getHtml());
         restore();
-        expect(withNull).not.toContain("Alasan:");
-        expect(withoutExtras).not.toContain("Alasan:");
+        expect(withNull).not.toContain("Catatan qty:");
+        expect(withoutExtras).not.toContain("Catatan qty:");
     });
 
     // po-discount AC17: the discount line shows a minus amount and TOTAL equals the supplier payable.

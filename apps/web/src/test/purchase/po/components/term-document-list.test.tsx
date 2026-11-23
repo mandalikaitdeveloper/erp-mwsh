@@ -41,4 +41,10 @@ describe("TermDocumentList open", () => {
     expect(downloadMock).toHaveBeenCalledWith({ slug: "po-a", termSlug: "term-a", documentSlug: "potd-1" }, expect.anything());
     expect(tab.opener).toBeNull();
   });
+
+  test("explains that a deleted term document remains in the PO history", () => {
+    render(<TermDocumentList poSlug="po-a" termSlug="term-a" documents={[doc]} canDelete documentPermission="purchase:po:local:document" />);
+    fireEvent.click(screen.getByRole("button", { name: "Hapus dokumen INV-1" }));
+    expect(screen.getByText('"INV-1" disembunyikan dari termin; catatannya disimpan di riwayat PO.')).toBeDefined();
+  });
 });

@@ -34,6 +34,18 @@ describe("recipeColumns", () => {
         expect(screen.getByText("Belum Ada Resep")).toBeDefined();
     });
 
+    it("shows the Discontinue badge in the Nama FG cell only for a DISCONTINUE row", () => {
+        render(<TestTable data={[
+            { ...BASE, fg_slug: "a", fg_name: "FG Mati", fg_status: "DISCONTINUE" },
+            { ...BASE, fg_slug: "b", fg_name: "FG Aktif", fg_status: "ACTIVE" },
+            { ...BASE, fg_slug: "c", fg_name: "FG Tanpa Status" },
+        ]} />);
+        const badges = screen.getAllByText("Discontinue");
+        expect(badges).toHaveLength(1);
+        expect(badges[0]?.closest("td")?.textContent).toContain("FG Mati");
+        expect(badges[0]?.className).toContain("text-destructive");
+    });
+
     it("renders item count badge when item_count > 0", () => {
         render(<TestTable data={[{ ...BASE, item_count: 3 }]} />);
         expect(screen.getByText("3 Baris Bahan")).toBeDefined();
