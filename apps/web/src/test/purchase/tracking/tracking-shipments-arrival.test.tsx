@@ -23,7 +23,6 @@ vi.mock("@/features/purchase/tracking/components/tracking-arrival-sheet", () => 
 
 import { TrackingShipmentsSection } from "@/features/purchase/tracking/components/tracking-shipments-section";
 
-const LIST_SEARCH = { tab: "active", page: 1, take: 25 } as const;
 const OPEN = shipment({ slug: "ship-open", reference: "SJ-OASE-0001" });
 const ARRIVED = shipment({
     slug: "ship-done",
@@ -35,7 +34,7 @@ const ARRIVAL_PERMISSIONS = [...WRITER_PERMISSIONS, PERMISSIONS.qc.incomingCreat
 const onOpenShipment = vi.fn();
 
 const view = (permissions: string[], category: "IMPORT" | "LOCAL" = "IMPORT", canWrite = true) =>
-    render(<TrackingShipmentsSection poSlug="po-a" listSearch={LIST_SEARCH} canWrite={canWrite} category={category} dataAvailable onOpenShipment={onOpenShipment} />, { store: signInWith(permissions) });
+    render(<TrackingShipmentsSection poSlug="po-a" canWrite={canWrite} category={category} dataAvailable onOpenShipment={onOpenShipment} />, { store: signInWith(permissions) });
 
 beforeEach(() => {
     onOpenShipment.mockReset();

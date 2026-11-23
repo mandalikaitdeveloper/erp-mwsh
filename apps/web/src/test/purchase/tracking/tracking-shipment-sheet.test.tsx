@@ -49,7 +49,6 @@ vi.mock("@/features/purchase/tracking/use.tracking", () => ({
 }));
 vi.mock("@tanstack/react-router", () => ({
 }));
-const LIST_SEARCH = { tab: "history", category: "LOCAL", page: 3, take: 25 } as const;
 vi.mock("@/components/ui/form/date-picker", () => import("./date-picker.stub"));
 
 // The permission store is the real one. `writeGrant` decides whether the account holds tracking write; the API
@@ -98,14 +97,14 @@ beforeEach(() => {
 
 describe("new shipment", () => {
     test("lists the PO items with server-provided Sisa Kirim (BR28)", () => {
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         expect(screen.getByRole("heading", { name: /Tambah Pengiriman · PO-202611-0001/ })).toBeTruthy();
         expect(screen.getByText("Bahan A")).toBeTruthy();
-        expect(screen.getByText("60")).toBeTruthy();
+        expect(screen.getByText("60 KG")).toBeTruthy();
     });
 
     test("saves method, reference and quantity and leaves an unknown ETA out (AC2, AC22, AC33, AC42)", async () => {
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fill(/Metode/, "AIR");
         fill("Referensi", "BL-9");
         fill("Tanggal Kirim", "2026-11-12");
@@ -119,7 +118,7 @@ describe("new shipment", () => {
     });
 
     test("needs a method and at least one quantity", async () => {
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fill("Metode", "OTHER");
         save();
         expect(await screen.findByText("Isi metode pengiriman")).toBeTruthy();
@@ -128,7 +127,7 @@ describe("new shipment", () => {
     });
 
     test("rejects an ambiguous quantity such as 1.000 or 0x10 instead of saving another number", async () => {
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fill(/Metode/, "AIR");
         fill("Kuantitas Bahan A", "1.000");
         save();
@@ -137,14 +136,14 @@ describe("new shipment", () => {
     });
 
     test("has no Tanggal Tiba field: the arrival date comes only from Tandai Tiba (Q3)", () => {
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         expect(screen.queryByLabelText(/Tanggal Tiba/)).toBeNull();
         expect(screen.getByLabelText(/Tanggal Kirim/)).toBeTruthy();
     });
 
     test("sends several items of one PO in one shipment (AC11)", async () => {
         setDetail({ items: [trackingItem(), itemB()] });
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fill(/Metode/, "AIR");
         fill("Kuantitas Bahan A", "5");
         fill("Kuantitas Bahan B", "7");
@@ -155,7 +154,7 @@ describe("new shipment", () => {
 
     test("replaces this page with the PO detail, carrying the list search, after saving", async () => {
         createMutate.mockImplementation((_variables, options) => options.onSuccess?.());
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fill(/Metode/, "AIR");
         fill("Kuantitas Bahan A", "5");
         save();
@@ -163,7 +162,7 @@ describe("new shipment", () => {
     });
 
     test("Batal closes the sheet when the draft is unchanged", () => {
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fireEvent.click(screen.getByRole("button", { name: "Batal" }));
         expect(onOpenChangeMock).toHaveBeenCalledWith(false);
         expect(createMutate).not.toHaveBeenCalled();
@@ -173,10 +172,10 @@ describe("new shipment", () => {
 describe("a temporary failure of a background read", () => {
     test("keeps the open draft, shows a retry notice, and retries the failed read without resetting the form", () => {
         setShipment();
-        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         fill("Referensi", "BL-DRAFT");
         detailState = { ...detailState, isError: true, error: new ApiClientError(503, "x") };
-        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         const notice = screen.getByRole("status");
         expect(notice.textContent).toContain("Data terbaru gagal dimuat");
         fireEvent.click(within(notice).getByRole("button", { name: "Coba lagi" }));
@@ -186,26 +185,26 @@ describe("a temporary failure of a background read", () => {
 
     test("retries only the failed reads, each with the running request reused, and disables the action while one runs", () => {
         setShipment();
-        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         // Only the shipment read failed; the detail read is healthy and keeps its data.
         shipmentState = { ...shipmentState, isError: true, error: new ApiClientError(503, "x") };
-        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Coba lagi" }));
         expect(shipmentRefetch.mock.calls).toEqual([[{ cancelRefetch: false }]]);
         expect(detailRefetch).not.toHaveBeenCalled();
 
         shipmentState = { ...shipmentState, isFetching: true } as typeof shipmentState;
-        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect((within(screen.getByRole("status")).getByRole("button", { name: "Coba lagi" }) as HTMLButtonElement).disabled).toBe(true);
     });
 
     test("a pending shipment read does not block the retry of the failed PO read", () => {
         setShipment();
-        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         detailState = { ...detailState, isError: true, error: new ApiClientError(503, "x") };
         // The shipment read is failed too and already being retried; the PO read is failed and idle.
         shipmentState = { ...shipmentState, isError: true, isFetching: true, error: new ApiClientError(503, "x") } as typeof shipmentState;
-        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         const button = within(screen.getByRole("status")).getByRole("button", { name: "Coba lagi" }) as HTMLButtonElement;
         expect(button.disabled).toBe(false);
         fireEvent.click(button);
@@ -214,21 +213,21 @@ describe("a temporary failure of a background read", () => {
     });
 
     test("shows no notice while the reads are healthy", () => {
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         expect(screen.queryByText("Data terbaru gagal dimuat. Data yang tampil bisa sudah berubah.")).toBeNull();
     });
 });
 
 describe("leaving with a changed draft", () => {
     test("an unchanged draft closes without a discard question", () => {
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         expect(screen.queryByText("Buang perubahan?")).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Batal" }));
         expect(onOpenChangeMock).toHaveBeenCalledWith(false);
     });
 
     test("Batal asks to discard after a field changes", () => {
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fill(/Metode/, "AIR");
         fireEvent.click(screen.getByRole("button", { name: "Batal" }));
         expect(screen.getByText("Buang perubahan?")).toBeTruthy();
@@ -236,7 +235,7 @@ describe("leaving with a changed draft", () => {
     });
 
     test("keeps the draft when the user cancels the discard question", () => {
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fill("Referensi", "BL-DRAFT");
         fill("Kuantitas Bahan A", "12");
         fireEvent.click(screen.getByRole("button", { name: "Batal" }));
@@ -248,7 +247,7 @@ describe("leaving with a changed draft", () => {
     });
 
     test("confirming the discard closes the sheet", async () => {
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fill(/Metode/, "AIR");
         fireEvent.click(screen.getByRole("button", { name: "Batal" }));
         fireEvent.click(screen.getByRole("button", { name: "Buang perubahan" }));
@@ -257,7 +256,7 @@ describe("leaving with a changed draft", () => {
 
     test("a successful save leaves without a question", async () => {
         createMutate.mockImplementation((_variables, options) => options.onSuccess?.());
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fill(/Metode/, "SEA");
         fill("Kuantitas Bahan A", "5");
         save();
@@ -268,7 +267,7 @@ describe("leaving with a changed draft", () => {
     test("a read-only form never blocks", () => {
         setDetail({ status: "CANCELLED", capabilities: { mode: "READ_ONLY", can_write: false } });
         setShipment();
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.queryByText("Buang perubahan?")).toBeNull();
     });
 });
@@ -276,11 +275,11 @@ describe("leaving with a changed draft", () => {
 describe("item rows are bound by slug", () => {
     test("a refetch that reorders the items keeps each typed quantity on its own item", async () => {
         setDetail({ items: [trackingItem(), itemB()] });
-        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fill(/Metode/, "SEA");
         fill("Kuantitas Bahan B", "7");
         setDetail({ items: [itemB(), trackingItem()] });
-        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         expect(input("Kuantitas Bahan B").value).toBe("7");
         expect(input("Kuantitas Bahan A").value).toBe("");
         save();
@@ -290,10 +289,10 @@ describe("item rows are bound by slug", () => {
 
     test("opening another shipment starts a new form", () => {
         setShipment();
-        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         fill("Referensi", "Ketikan lama");
         setShipment({ slug: "ship-b", reference: "BL-B" });
-        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-b" listSearch={LIST_SEARCH} />);
+        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-b" />);
         expect(input("Referensi").value).toBe("BL-B");
     });
 });
@@ -301,11 +300,13 @@ describe("item rows are bound by slug", () => {
 describe("API errors", () => {
     const validation = (details: Array<{ path: Array<string | number>; message: string }>) =>
         new ApiClientError(422, "Validasi gagal", { success: false, details });
+    const badRequest = (details: Array<{ path: Array<string | number>; message: string }>) =>
+        new ApiClientError(400, "Permintaan tidak valid", { success: false, details });
 
     test("an item error is shown on the item that was sent, not on the first form row", async () => {
         setDetail({ items: [trackingItem(), itemB()] });
         createMutate.mockImplementation((_variables, options) => options.onError?.(validation([{ path: ["items", 0, "quantity"], message: "Melebihi batas supplier" }])));
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fill(/Metode/, "SEA");
         fill("Kuantitas Bahan B", "7");
         save();
@@ -317,7 +318,7 @@ describe("API errors", () => {
     test("a path without a control is shown as a form message", async () => {
         updateMutate.mockImplementation((_variables, options) => options.onError?.(validation([{ path: ["expected_revision"], message: "Revisi tidak valid" }])));
         setShipment();
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         fill("ETA", "2026-12-01");
         save();
         expect((await screen.findByRole("alert")).textContent).toBe("Revisi tidak valid");
@@ -325,11 +326,31 @@ describe("API errors", () => {
 
     test("a server field error is shown at its field", async () => {
         createMutate.mockImplementation((_variables, options) => options.onError?.(validation([{ path: ["reference"], message: "Referensi sudah dipakai" }])));
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fill(/Metode/, "SEA");
         fill("Kuantitas Bahan A", "5");
         save();
         expect(await screen.findByText("Referensi sudah dipakai")).toBeTruthy();
+    });
+
+    test("a transport method server error is shown at Metode", async () => {
+        createMutate.mockImplementation((_variables, options) => options.onError?.(badRequest([{ path: ["transport_method"], message: "Metode tidak didukung" }])));
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        fill("Kuantitas Bahan A", "5");
+        save();
+        const message = await screen.findByText("Metode tidak didukung");
+        expect(message.closest("form")?.textContent).toContain("Metode");
+        expect(screen.queryByText("Permintaan tidak valid")).toBeNull();
+    });
+
+    test("a client transport method error from the wire schema is shown at Metode", async () => {
+        shipmentState = query({ ...parseShipment(), transport_method: "x".repeat(31) }, shipmentRefetch);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
+        fill("Metode", "SEA");
+        fill("Kuantitas Bahan A", "5");
+        save();
+        expect(await screen.findByText("Metode transportasi maksimal 30 karakter")).toBeTruthy();
+        expect(updateMutate).not.toHaveBeenCalled();
     });
 });
 
@@ -341,7 +362,7 @@ describe("over-shipment reason (AC23, AC24)", () => {
     };
 
     test("warns and requires a reason when confirmed quantity passes net ordered", async () => {
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fillOver();
         expect(await screen.findByText("Melebihi jumlah pesanan. Alasan wajib diisi.")).toBeTruthy();
         save();
@@ -350,7 +371,7 @@ describe("over-shipment reason (AC23, AC24)", () => {
     });
 
     test("saves with the reason", async () => {
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fillOver();
         fill(/Alasan/, "Kelebihan kirim disetujui");
         save();
@@ -359,7 +380,7 @@ describe("over-shipment reason (AC23, AC24)", () => {
     });
 
     test("does not ask for a reason for an unconfirmed shipment", async () => {
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fill(/Metode/, "SEA");
         fill("Kuantitas Bahan A", "75");
         expect(screen.queryByText("Melebihi jumlah pesanan. Alasan wajib diisi.")).toBeNull();
@@ -374,22 +395,23 @@ describe("existing shipment", () => {
     });
 
     test("fills the saved values", () => {
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
-        expect((screen.getByRole("textbox", { name: /METODE LAINNYA/i }) as HTMLInputElement).value).toBe("SEA");
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
+        expect(screen.getByRole("combobox", { name: /Metode/ }).textContent).toContain("Laut (SEA)");
+        expect(screen.queryByRole("textbox", { name: /Metode lainnya/i })).toBeNull();
         expect(input("Referensi").value).toBe("BL-001");
         expect(input("Tanggal Kirim").value).toBe("2026-11-12");
         expect(input("Kuantitas Bahan A").value).toBe("40");
     });
 
     test("refuses a save without a change", async () => {
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         save();
         expect(await screen.findByText("Minimal satu data pengiriman harus diubah")).toBeTruthy();
         expect(updateMutate).not.toHaveBeenCalled();
     });
 
     test("sends only the changed ETA with the base revision (AC19, AC32)", async () => {
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         fill("ETA", "2026-12-01");
         save();
         await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
@@ -398,7 +420,7 @@ describe("existing shipment", () => {
 
     test("retries a failed save with unchanged input as the identical command", async () => {
         updateMutate.mockImplementation((_variables, options) => options.onError?.(new ApiClientError(500, "Gagal")));
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         fill("ETA", "2026-12-01");
         save();
         await screen.findByRole("alert");
@@ -415,12 +437,12 @@ describe("stale save and explicit reload", () => {
     });
 
     const staleSave = async () => {
-        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         fill("ETA", "2026-12-01");
         save();
         await screen.findByText(STALE_TEXT);
         // The query hands the refetched records to the page; the test double does it with a rerender.
-        return { propagate: () => view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />) };
+        return { propagate: () => view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />) };
     };
 
     test("keeps the input and blocks Simpan until the user reloads", async () => {
@@ -430,12 +452,12 @@ describe("stale save and explicit reload", () => {
     });
 
     test("a background refetch with a newer revision neither resets the draft nor clears the conflict", async () => {
-        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         fill("ETA", "2026-12-01");
         save();
         await screen.findByText(STALE_TEXT);
         setShipment({ revision: 5, eta_date: "2026-12-30T00:00:00.000Z" });
-        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(input("ETA").value).toBe("2026-12-01");
         expect(screen.getByText(STALE_TEXT)).toBeTruthy();
         expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
@@ -486,11 +508,11 @@ describe("stale save and explicit reload", () => {
     });
 
     test("keeps the form when a background refetch fails while cached data exists", async () => {
-        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         fill("ETA", "2026-12-01");
         detailState = { ...query(parseDetail(), detailRefetch), isError: true, error: new ApiClientError(500, "Gagal") };
         shipmentState = { ...query(parseShipment(), shipmentRefetch), isError: true, error: new ApiClientError(500, "Gagal") };
-        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.queryByText("Detail PO gagal dimuat")).toBeNull();
         expect(input("ETA").value).toBe("2026-12-01");
         expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
@@ -498,10 +520,10 @@ describe("stale save and explicit reload", () => {
 
     test("a first submit after a background refetch (same revision, changed data) still sends the revision the form opened with", async () => {
         updateMutate.mockReset();
-        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         fill("ETA", "2026-12-01");
         setDetail({ items: [trackingItem({ remaining_to_ship_qty: 55 })] });
-        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         save();
         await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
         expect(updateMutate.mock.calls[0]?.[0]).toMatchObject({ body: { expected_revision: 1, eta_date: "2026-12-01" } });
@@ -510,12 +532,12 @@ describe("stale save and explicit reload", () => {
     test("a newer live revision is a conflict: notice, blocked Simpan, kept draft, and no over-shipment hint from mixed data", async () => {
         updateMutate.mockReset();
         setDetail({ items: [trackingItem({ shipped_qty: 40, net_ordered_qty: 100 })] });
-        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         fill("Kuantitas Bahan A", "90");
         // Another user changed the allocation: the live totals no longer match the baseline allocation of this draft.
         setShipment({ revision: 2 });
         setDetail({ items: [trackingItem({ shipped_qty: 95, net_ordered_qty: 100 })] });
-        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.getByText(STALE_TEXT)).toBeTruthy();
         expect(screen.queryByText("Melebihi jumlah pesanan. Alasan wajib diisi.")).toBeNull();
         expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
@@ -543,7 +565,7 @@ describe("stale save and explicit reload", () => {
 describe("pending save", () => {
     test("locks the fields and Batal while the request runs", () => {
         pending = true;
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         expect((screen.getByRole("combobox") as HTMLButtonElement).disabled).toBe(true);
         expect(input("Kuantitas Bahan A").matches(":disabled")).toBe(true);
         expect((screen.getByRole("button", { name: "Batal" }) as HTMLButtonElement).disabled).toBe(true);
@@ -551,13 +573,13 @@ describe("pending save", () => {
     });
 
     test("does not start a command while one is pending, even with valid data", async () => {
-        const { rerender } = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const { rerender } = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         // A valid form while the fields are still active; the pending state starts afterwards (a command is running).
         fill(/Metode/, "SEA");
         fill("Kuantitas Bahan A", "5");
         pending = true;
         // A new element: the same element object would let React skip the render and the pending flag would not show.
-        rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fireEvent.submit(form() as HTMLFormElement);
         await quietWindow(20); // negative proof: a pending command blocks a second submit
         expect(createMutate).not.toHaveBeenCalled();
@@ -566,7 +588,7 @@ describe("pending save", () => {
     test("two submits of valid data in one render send one create until it settles, so two payloads never make two shipments", async () => {
         let options: MutateOptions = {};
         createMutate.mockImplementation((_variables, received) => { options = received; });
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fill(/Metode/, "SEA");
         fill("Kuantitas Bahan A", "5");
         const formElement = form() as HTMLFormElement;
@@ -583,7 +605,7 @@ describe("pending save", () => {
     });
 
     test("an invalid submit releases the guard", async () => {
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fill("Metode", "OTHER");
         save();
         await screen.findByText("Isi metode pengiriman");
@@ -601,7 +623,7 @@ describe("completed PO correction (AC28, AC29)", () => {
     });
 
     test("requires a reason", async () => {
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         fill("ETA", "2026-12-01");
         save();
         expect(await screen.findByText("Alasan wajib diisi")).toBeTruthy();
@@ -609,7 +631,7 @@ describe("completed PO correction (AC28, AC29)", () => {
     });
 
     test("saves the corrected date with the reason", async () => {
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         fill("ETA", "2026-12-01");
         fill(/Alasan/, "Salah input tanggal");
         save();
@@ -619,7 +641,7 @@ describe("completed PO correction (AC28, AC29)", () => {
 
     test("does not offer a new shipment on a completed PO", () => {
         shipmentState = idle();
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
         expect(screen.getAllByText("Pengiriman baru tidak dapat ditambahkan pada PO ini.").length).toBeGreaterThan(0);
     });
@@ -629,7 +651,7 @@ describe("read-only shipment (AC8, AC34)", () => {
     test("a cancelled PO shows the saved values as text, with no form, no field and no Simpan", () => {
         setDetail({ status: "CANCELLED", capabilities: { mode: "READ_ONLY", can_write: false } });
         setShipment();
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
         expect(screen.queryByLabelText(/Metode/)).toBeNull();
         expect(screen.queryByLabelText("Kuantitas Bahan A")).toBeNull();
@@ -644,7 +666,7 @@ describe("read-only shipment (AC8, AC34)", () => {
     test("a reader of an active PO has no form and no save, although the PO is ORDERED", () => {
         writeGrant = false;
         setShipment();
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
         expect(form()).toBeNull();
         expect(updateMutate).not.toHaveBeenCalled();
@@ -654,19 +676,19 @@ describe("read-only shipment (AC8, AC34)", () => {
     test("a reader gets no edit-conflict warning when the shipment revision changes", () => {
         writeGrant = false;
         setShipment();
-        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         setShipment({ revision: 5 });
-        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.queryByText(STALE_TEXT)).toBeNull();
         expect(screen.queryByRole("button", { name: "Muat ulang" })).toBeNull();
     });
 
     test("the form turns read-only when the PO becomes cancelled while it is open", () => {
         setShipment();
-        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         fill("ETA", "2026-12-01");
         setDetail({ status: "CANCELLED", capabilities: { mode: "READ_ONLY", can_write: false } });
-        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
         expect(screen.queryByLabelText("ETA")).toBeNull();
         expect(form()).toBeNull();
@@ -676,7 +698,7 @@ describe("read-only shipment (AC8, AC34)", () => {
     test("Kembali leaves a read-only shipment for the originating PO detail", () => {
         setDetail({ status: "CANCELLED", capabilities: { mode: "READ_ONLY", can_write: false } });
         setShipment();
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
         expect(onOpenChangeMock).toHaveBeenCalledWith(false);
     });
@@ -684,19 +706,19 @@ describe("read-only shipment (AC8, AC34)", () => {
 
 describe("form controls", () => {
     test("marks the method as required through the wrapper and keeps the optional fields unmarked", () => {
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         expect(screen.getByText("Metode").parentElement?.textContent).toContain("*");
         expect(screen.getByText("Referensi").parentElement?.textContent).not.toContain("*");
     });
 
     test("the Simpan button uses the success variant", () => {
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         expect(screen.getByRole("button", { name: "Simpan" }).className).toContain("bg-success");
     });
 
     test("a cleared ETA is sent as null so the saved date is removed", async () => {
         setShipment();
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         fireEvent.click(screen.getByRole("button", { name: "Hapus ETA" }));
         save();
         await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
@@ -706,7 +728,7 @@ describe("form controls", () => {
     test("requires a reason by marking it and blocking the save without relying on native validation", async () => {
         setDetail({ status: "RECEIVED", capabilities: { mode: "CORRECTION", can_write: true } });
         setShipment();
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.getByText("Alasan").parentElement?.textContent).toContain("*");
         fill("ETA", "2026-12-01");
         save();
@@ -718,14 +740,14 @@ describe("form controls", () => {
 describe("legacy PO without shipment data", () => {
     test("shows a fractional Sisa Kirim without rounding it (AC40)", () => {
         setDetail({ items: [trackingItem({ remaining_to_ship_qty: 0.25 }), itemB({ remaining_to_ship_qty: 0.5 })] });
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
-        expect(screen.getByText("0,25")).toBeTruthy();
-        expect(screen.getByText("0,5")).toBeTruthy();
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        expect(screen.getByText("0,25 KG")).toBeTruthy();
+        expect(screen.getByText("0,5 KG")).toBeTruthy();
     });
 
     test("shows Sisa Kirim as unavailable", () => {
         setDetail({ shipment_data_available: false, items: [trackingItem({ shipped_qty: null, remaining_to_ship_qty: null, excess_shipped_qty: null })] });
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         expect(screen.getByText("Tidak tersedia")).toBeTruthy();
     });
 });
@@ -733,10 +755,10 @@ describe("legacy PO without shipment data", () => {
 describe("terminal errors hide cached content and write controls (BR6, BR12)", () => {
     test.each([401, 403, 404])("a %s refetch of the PO hides the form, the draft and Simpan although the cache holds data", (status) => {
         setShipment();
-        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         fill("ETA", "2026-12-01");
         detailState = { ...query(parseDetail(), detailRefetch), isError: true, error: new ApiClientError(status, "Ditolak") };
-        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.getByText("PO tidak ditemukan atau Anda tidak memiliki akses")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
         expect(document.querySelector("form")).toBeNull();
@@ -745,18 +767,18 @@ describe("terminal errors hide cached content and write controls (BR6, BR12)", (
 
     test("a 404 refetch of the shipment hides the form although the cache holds the shipment", () => {
         setShipment();
-        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         shipmentState = { ...query(parseShipment(), shipmentRefetch), isError: true, error: new ApiClientError(404, "Hilang") };
-        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.getByText("Pengiriman tidak ditemukan atau akses dicabut")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
     });
 
     test("a temporary failure keeps the form, with Simpan", () => {
         setShipment();
-        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         detailState = { ...query(parseDetail(), detailRefetch), isError: true, error: new ApiClientError(503, "Sibuk") };
-        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
     });
 });
@@ -765,13 +787,13 @@ describe("read-only summary shows the latest records (BR28)", () => {
     test("renders the latest shipment and the remaining quantity from the live detail by item slug", () => {
         setDetail({ status: "CANCELLED", capabilities: { mode: "READ_ONLY", can_write: false }, items: [trackingItem({ remaining_to_ship_qty: 60 })] });
         setShipment();
-        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         const items = () => within(screen.getByRole("region", { name: "Item pengiriman" }));
         expect(items().getByRole("columnheader", { name: "Sisa Kirim" })).toBeTruthy();
         expect(items().getByText("60")).toBeTruthy();
         setDetail({ status: "CANCELLED", capabilities: { mode: "READ_ONLY", can_write: false }, items: [trackingItem({ remaining_to_ship_qty: 12.5 })] });
         setShipment({ eta_date: "2026-12-30T00:00:00.000Z", items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 45 }] });
-        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.getByText("30 Des 2026")).toBeTruthy();
         expect(items().getByText("45")).toBeTruthy();
         expect(items().getByText("12,5")).toBeTruthy();
@@ -780,7 +802,7 @@ describe("read-only summary shows the latest records (BR28)", () => {
     test("an unavailable remaining quantity stays unavailable", () => {
         setDetail({ status: "CANCELLED", capabilities: { mode: "READ_ONLY", can_write: false }, items: [trackingItem({ remaining_to_ship_qty: null })] });
         setShipment();
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(within(screen.getByRole("region", { name: "Item pengiriman" })).getByText("Tidak tersedia")).toBeTruthy();
     });
 });
@@ -788,20 +810,20 @@ describe("read-only summary shows the latest records (BR28)", () => {
 describe("load states", () => {
     test("shows a skeleton while loading", () => {
         detailState = { isPending: true, isError: false, refetch: detailRefetch };
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         expect(screen.getByRole("status", { name: "Memuat pengiriman" })).toBeTruthy();
     });
 
     test("explains a missing shipment without a retry", () => {
         shipmentState = { isPending: false, isError: true, error: new ApiClientError(404, "Not found"), refetch: shipmentRefetch };
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="missing" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="missing" />);
         expect(screen.getByText("Pengiriman tidak ditemukan atau akses dicabut")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Coba lagi" })).toBeNull();
     });
 
     test("offers a retry for a load failure", () => {
         detailState = { isPending: false, isError: true, error: new ApiClientError(500, "Boom"), refetch: detailRefetch };
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" listSearch={LIST_SEARCH} />);
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
         expect(detailRefetch).toHaveBeenCalledTimes(1);
     });

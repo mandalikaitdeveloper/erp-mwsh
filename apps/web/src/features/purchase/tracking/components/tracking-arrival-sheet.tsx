@@ -136,6 +136,17 @@ export function TrackingArrivalSheet({ open, onOpenChange, poSlug, shipment }: T
 
                 <Form methods={form} onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
                     <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+                    <section aria-label="Item Pengiriman" className="flex flex-col gap-2">
+                        <h2 className="text-sm font-bold">Item Pengiriman</h2>
+                        <ul className="flex flex-col gap-1 rounded-md border border-border bg-muted/40 p-3 text-xs">
+                            {shipment.items.map((item) => (
+                                <li key={item.po_item_slug}>
+                                    {item.rm_name} · {formatQuantity(item.quantity)}{item.unit ? ` ${item.unit}` : ""}
+                                    {item.arrival_room_qty !== undefined && ` · Dapat tiba ${formatQuantity(item.arrival_room_qty)}${item.unit ? ` ${item.unit}` : ""}`}
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
                     <fieldset disabled={locked} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
                         <DatePickerForm control={form.control} name="arrived_on" label="Tanggal Tiba" required error={form.formState.errors.arrived_on} />
                         <SelectForm
@@ -168,15 +179,6 @@ export function TrackingArrivalSheet({ open, onOpenChange, poSlug, shipment }: T
                         />
                         <TextareaForm control={form.control} name="notes" label="Catatan" maxLength={2000} error={form.formState.errors.notes} />
                     </fieldset>
-
-                    <ul aria-label="Item pengiriman" className="flex flex-col gap-1 rounded-md border border-border bg-muted/40 p-3 text-xs">
-                        {shipment.items.map((item) => (
-                            <li key={item.po_item_slug}>
-                                {item.rm_name} · {formatQuantity(item.quantity)}{item.unit ? ` ${item.unit}` : ""}
-                                {item.arrival_room_qty !== undefined && ` · Dapat tiba ${formatQuantity(item.arrival_room_qty)}${item.unit ? ` ${item.unit}` : ""}`}
-                            </li>
-                        ))}
-                    </ul>
 
                     {form.formState.errors.root && <p role="alert" className="text-sm text-destructive">{form.formState.errors.root.message}</p>}
                     </div>

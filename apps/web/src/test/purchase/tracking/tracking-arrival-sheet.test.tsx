@@ -140,14 +140,15 @@ describe("TrackingArrivalSheet", () => {
         expect(ids[0]).not.toBe(ids[1]);
     });
 
-    test("puts the two file areas after Tanggal SJ and before Catatan, with the item summary read-only (AC7)", () => {
+    test("shows read-only shipment items before the arrival fields and keeps both file areas before Catatan (AC7)", () => {
         view();
         const before = (first: Element, second: Element) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+        const items = screen.getByRole("region", { name: "Item Pengiriman" });
+        expect(before(screen.getByRole("heading", { name: "Item Pengiriman" }), screen.getByLabelText("Tanggal Tiba"))).toBe(true);
         expect(before(screen.getByLabelText(/Tanggal SJ/), sjArea())).toBe(true);
         expect(before(sjArea(), packingArea())).toBe(true);
         expect(before(packingArea(), screen.getByLabelText("Catatan"))).toBe(true);
-        const summary = screen.getByRole("list", { name: "Item pengiriman" });
-        expect(summary.querySelectorAll("input, textarea, select")).toHaveLength(0);
+        expect(items.querySelectorAll("input, textarea, select")).toHaveLength(0);
     });
 
     test("AC2: without a Surat Jalan file it names the Surat Jalan area and sends no request", async () => {

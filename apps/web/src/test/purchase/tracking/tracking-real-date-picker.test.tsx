@@ -33,7 +33,6 @@ vi.mock("@tanstack/react-router", () => ({
 import { TrackingProductionDialog } from "@/features/purchase/tracking/components/tracking-production-dialog";
 import { TrackingShipmentSheet } from "@/features/purchase/tracking/components/tracking-shipment-sheet";
 
-const LIST_SEARCH = { tab: "active", page: 1, take: 25 } as const;
 const refetch = vi.fn();
 
 let store: ReturnType<typeof signInWith>;
@@ -70,7 +69,7 @@ describe("real DatePickerForm", () => {
     });
 
     test("clearing the ETA of a shipment sends null", async () => {
-        render(<TrackingShipmentSheet open onOpenChange={() => {}} poSlug="po-a" shipmentSlug="ship-a" listSearch={LIST_SEARCH} />, { store });
+        render(<TrackingShipmentSheet open onOpenChange={() => {}} poSlug="po-a" shipmentSlug="ship-a" />, { store });
         const eta = screen.getByText("ETA").closest("div") as HTMLElement;
         fireEvent.click(within(eta).getByRole("button", { name: "Hapus tanggal" }));
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));

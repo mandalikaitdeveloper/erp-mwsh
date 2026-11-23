@@ -143,6 +143,13 @@ describe("shipment form defaults", () => {
             other_transport_method: "Ekspedisi khusus",
         });
     });
+
+    it("matches a saved transport code to its preset choice", () => {
+        expect(shipmentFormDefaults(savedShipment({ transport_method: " sea " }), [item()])).toMatchObject({
+            transport_choice: "SEA",
+            other_transport_method: "",
+        });
+    });
 });
 
 describe("shipment form validation", () => {
@@ -275,6 +282,19 @@ describe("shipment update request", () => {
         expect(shipmentFormToUpdateRequest({ ...same, eta_date: "2026-12-01" }, original)).toEqual({ expected_revision: 1, eta_date: "2026-12-01" });
     });
 
+    it("keeps a saved transport code unchanged when another field changes", () => {
+        const saved = savedShipment({ transport_method: "SEA" });
+        const values = shipmentFormDefaults(saved, [item()]);
+        expect(values.transport_choice).toBe("SEA");
+        expect(shipmentFormToUpdateRequest({ ...values, eta_date: "2026-12-01" }, saved)).toEqual({ expected_revision: 1, eta_date: "2026-12-01" });
+    });
+
+    it("sends the preset label when the transport choice changes", () => {
+        const saved = savedShipment({ transport_method: "SEA" });
+        const values = shipmentFormDefaults(saved, [item()]);
+        expect(shipmentFormToUpdateRequest({ ...values, transport_choice: "AIR" }, saved)).toMatchObject({ transport_method: "Udara (AIR)" });
+    });
+
     it("never sends an arrival date, and sends a null to clear an optional field", () => {
         expect(shipmentFormToUpdateRequest({ ...same, arrived_on: "2026-11-24", reference: "" } as ShipmentFormValues, original)).toEqual({
             expected_revision: 1,
@@ -316,11 +336,13 @@ describe("API error path mapping", () => {
         expect(shipmentFieldForApiPath(["items", 1, "po_item_slug"], submitted, rows)).toBe("items.2.quantity");
     });
 
-    it("maps a whole-list error to the item section and known fields to themselves", () => {
+    it("maps a whole-list error and known fields to visible controls", () => {
         expect(shipmentFieldForApiPath(["items"], submitted, rows)).toBe("items");
-        for (const field of ["transport_method", "reference", "shipped_on", "eta_date", "reason"] as const) {
+        for (const field of ["reference", "shipped_on", "eta_date", "reason"] as const) {
             expect(shipmentFieldForApiPath([field], submitted, rows)).toBe(field);
         }
+        expect(shipmentFieldForApiPath(["transport_method"], submitted, rows, "SEA")).toBe("transport_choice");
+        expect(shipmentFieldForApiPath(["transport_method"], submitted, rows, "OTHER")).toBe("other_transport_method");
         expect(shipmentFieldForApiPath(["arrived_on"], submitted, rows)).toBeNull();
     });
 

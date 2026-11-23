@@ -5,7 +5,6 @@ import { useSetAtom } from "jotai";
 import { CircleAlert, RefreshCw } from "lucide-react";
 import {
     PURCHASE_TRACKING_ERROR_CODE,
-    type QueryPurchaseTrackingDTO,
     type ResponsePurchaseTrackingDetailDTO,
     type ResponsePurchaseTrackingShipmentDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
@@ -93,11 +92,18 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload, refreshF
     const isStale = stale || liveConflict;
     const locked = saving || readOnly || reloading;
 
-    const resolver: Resolver<ShipmentFormValues> = (values, context, options) => {
+    const resolver: Resolver<ShipmentFormValues> = async (values, context, options) => {
         // The over-shipment hint mixes live PO totals with the allocation of the base revision. During a conflict the
         // two disagree, so the hint stays off until the reload.
         const requireReason = correction || (!isStale && overShippedItemSlugs(values, detail.items, base.shipment).length > 0);
-        return zodResolver(shipmentFormSchema({ requireReason }))(values, context, options);
+        const result = await zodResolver(shipmentFormSchema({ requireReason }))(values, context, options);
+        const transportError = result.errors.transport_method;
+        if (transportError) {
+            if (values.transport_choice === "OTHER") result.errors.other_transport_method = transportError;
+            else result.errors.transport_choice = transportError;
+            delete result.errors.transport_method;
+        }
+        return result;
     };
     const form = useForm<ShipmentFormValues>({ resolver, defaultValues: shipmentFormDefaults(base.shipment, base.detail.items) });
 
@@ -128,7 +134,7 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload, refreshF
             setStale(true);
             return;
         }
-        applyTrackingApiError(error, form.setError, (path) => shipmentFieldForApiPath(path, submittedSlugs, form.getValues("items")));
+        applyTrackingApiError(error, form.setError, (path) => shipmentFieldForApiPath(path, submittedSlugs, form.getValues("items"), form.getValues("transport_choice")));
     };
 
     const send = (values: ShipmentFormValues) => {
@@ -187,13 +193,10 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload, refreshF
                     <SheetDescription>{readOnly ? (isNew ? "Pengiriman baru tidak dapat ditambahkan pada PO ini." : "Hanya baca") : isNew ? "Catat pengiriman baru dari supplier." : correction ? "PO sudah selesai. Perubahan membutuhkan alasan koreksi." : "Ubah data pengiriman."}</SheetDescription>
                 </SheetHeader>
 
-            {refreshFailed && <TrackingRefreshNotice onRetry={onRetryRefresh} disabled={retrying} />}
-            {/* A reader cannot save, so the conflict notice only applies to a writable form. */}
-            {isStale && !readOnly && <TrackingStaleNotice reloading={reloading} reloadError={reloadError} onReload={() => void reload()} />}
-
             {readOnly ? (
                 <>
                 <div className="min-h-0 flex-1 overflow-y-auto p-4">
+                    {refreshFailed && <TrackingRefreshNotice onRetry={onRetryRefresh} disabled={retrying} />}
                     {isNew ? <p className="text-sm text-muted-foreground">Pengiriman baru tidak dapat ditambahkan pada PO ini.</p> : <TrackingShipmentSummary shipment={shipment} items={detail.items} />}
                 </div>
                 <SheetFooter className="border-t border-border p-4 sm:flex-row sm:justify-end"><Button type="button" variant="outline" onClick={() => requestOpenChange(false)}>Tutup</Button></SheetFooter>
@@ -201,6 +204,9 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload, refreshF
             ) : (
                 <Form methods={form} onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
                     <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
+                    {refreshFailed && <TrackingRefreshNotice onRetry={onRetryRefresh} disabled={retrying} />}
+                    {/* A reader cannot save, so the conflict notice only applies to a writable form. */}
+                    {isStale && <TrackingStaleNotice reloading={reloading} reloadError={reloadError} onReload={() => void reload()} />}
                     <fieldset disabled={locked} className="m-0 min-w-0 space-y-5 border-0 p-0">
                         <div className="grid gap-3 sm:grid-cols-2">
                             <SelectForm control={form.control} name="transport_choice" label="Metode" required disabled={locked} options={TRACKING_TRANSPORT_OPTIONS.map((option) => ({ ...option }))} error={form.formState.errors.transport_choice} />
@@ -221,7 +227,7 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload, refreshF
                             ))}
                         </div>
 
-                        <section aria-label="Item pengiriman" className="flex flex-col gap-2 [&_input]:w-32 [&_input]:text-right">
+                        <section aria-label="Item pengiriman" className="flex flex-col gap-2">
                             <h2 className="text-sm font-bold text-foreground">Item PO</h2>
                             <TrackingShipmentItems
                                 control={form.control}
@@ -287,7 +293,7 @@ function LoadError({ message, onRetry, retrying }: LoadErrorProps) {
     );
 }
 
-export type TrackingShipmentSheetProps = { poSlug: string; shipmentSlug?: string; listSearch: QueryPurchaseTrackingDTO; open: boolean; onOpenChange: (open: boolean) => void };
+export type TrackingShipmentSheetProps = { poSlug: string; shipmentSlug?: string; open: boolean; onOpenChange: (open: boolean) => void };
 
 /** Shipment sheet: new when `shipmentSlug` is missing, otherwise edit, correction or read-only from PO capabilities. */
 export function TrackingShipmentSheet(props: TrackingShipmentSheetProps) {

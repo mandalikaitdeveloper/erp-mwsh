@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import { CircleAlert, RefreshCw } from "lucide-react";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
-import type { QueryPurchaseTrackingDTO, ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
+import type { ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -42,7 +42,6 @@ function ShipmentStatus({ shipment }: ShipmentStatusProps) {
 
 export type TrackingShipmentsSectionProps = {
     poSlug: string;
-    listSearch: QueryPurchaseTrackingDTO;
     canWrite: boolean;
     /** The PO category: "Tandai Tiba" needs its receive key. */
     category: PurchaseOrderCategoryDTO;

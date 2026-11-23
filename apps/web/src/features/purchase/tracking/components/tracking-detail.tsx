@@ -123,7 +123,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
                 <TrackingItemsTable detail={detail} writable={writable} onEditProduction={openEditor} />
             </section>
 
-            <TrackingShipmentsSection poSlug={poSlug} listSearch={listSearch} canWrite={writable} category={detail.category} dataAvailable={detail.shipment_data_available} onOpenShipment={(slug) => setShipmentEditor(slug ? { shipmentSlug: slug } : {})} />
+            <TrackingShipmentsSection poSlug={poSlug} canWrite={writable} category={detail.category} dataAvailable={detail.shipment_data_available} onOpenShipment={(slug) => setShipmentEditor(slug ? { shipmentSlug: slug } : {})} />
             <TrackingChangesSection poSlug={poSlug} labels={changeLabels} />
 
             {editing && (
@@ -138,7 +138,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
                     restoreFocusTo={editing.opener}
                 />
             )}
-            {shipmentEditor && <TrackingShipmentSheet key={`${poSlug}:${shipmentEditor.shipmentSlug ?? "new"}`} poSlug={poSlug} shipmentSlug={shipmentEditor.shipmentSlug} listSearch={listSearch} open onOpenChange={(open) => { if (!open) setShipmentEditor(null); }} />}
+            {shipmentEditor && <TrackingShipmentSheet key={`${poSlug}:${shipmentEditor.shipmentSlug ?? "new"}`} poSlug={poSlug} shipmentSlug={shipmentEditor.shipmentSlug} open onOpenChange={(open) => { if (!open) setShipmentEditor(null); }} />}
         </div>
     );
 }

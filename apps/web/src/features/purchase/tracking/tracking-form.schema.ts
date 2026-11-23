@@ -40,6 +40,10 @@ const optionalTextFrom = (wire: z.ZodType) =>
         for (const issue of parsed.error.issues) ctx.addIssue({ code: "custom", message: issue.message });
     });
 const FormReasonSchema = optionalTextFrom(production.reason);
+const TRANSPORT_CHOICES = TRACKING_TRANSPORT_OPTIONS.map(({ value }) => value) as [
+    (typeof TRACKING_TRANSPORT_OPTIONS)[number]["value"],
+    ...(typeof TRACKING_TRANSPORT_OPTIONS)[number]["value"][],
+];
 
 export const dateInputValue = (date: Date | null): string => (date === null ? "" : date.toISOString().slice(0, 10));
 const orNull = (value: string): string | null => (value === "" ? null : value);
@@ -114,7 +118,7 @@ export function productionFormToRequest(values: ProductionFormValues, expectedRe
 export const shipmentFormSchema = ({ requireReason }: { requireReason: boolean }) =>
     RequestPurchaseTrackingShipmentCreateBaseSchema.omit({ idempotency_key: true })
         .extend({
-            transport_choice: z.enum(["SEA", "AIR", "ROAD", "COURIER", "PICKUP", "OTHER"]),
+            transport_choice: z.enum(TRANSPORT_CHOICES),
             other_transport_method: z.string().trim().max(30, "Maksimal 30 karakter"),
             reference: optionalTextFrom(shipment.reference),
             shipped_on: FormDateSchema,
@@ -166,14 +170,21 @@ export const shipmentFormSchema = ({ requireReason }: { requireReason: boolean }
         });
 export type ShipmentFormValues = z.input<ReturnType<typeof shipmentFormSchema>>;
 
+function matchingTransportOption(method: string) {
+    const normalizedMethod = method.trim().toLowerCase();
+    return TRACKING_TRANSPORT_OPTIONS.find(
+        (option) => option.label.toLowerCase() === normalizedMethod || option.value.toLowerCase() === normalizedMethod,
+    );
+}
+
 export function shipmentFormDefaults(
     saved: ResponsePurchaseTrackingShipmentDTO | null,
     items: readonly ResponsePurchaseTrackingItemDTO[],
 ): ShipmentFormValues {
     const savedMethod = saved?.transport_method ?? "";
-    const matchedMethod = TRACKING_TRANSPORT_OPTIONS.find((option) => option.label === savedMethod);
+    const matchedMethod = matchingTransportOption(savedMethod);
     return {
-        transport_method: matchedMethod?.label ?? (savedMethod || "Laut (SEA)"),
+        transport_method: saved === null ? "Laut (SEA)" : savedMethod,
         transport_choice: matchedMethod?.value ?? (savedMethod ? "OTHER" : "SEA"),
         other_transport_method: matchedMethod ? "" : savedMethod,
         reference: saved?.reference ?? "",
@@ -226,7 +237,8 @@ export function shipmentFormToUpdateRequest(
     saved: ResponsePurchaseTrackingShipmentDTO,
 ): WithoutKey<RequestPurchaseTrackingShipmentUpdateDTO> | null {
     const changes: Partial<WithoutKey<RequestPurchaseTrackingShipmentUpdateDTO>> = {};
-    const transport = transportMethodValue(values);
+    const savedOption = matchingTransportOption(saved.transport_method);
+    const transport = savedOption?.value === values.transport_choice ? saved.transport_method : transportMethodValue(values);
     if (transport !== saved.transport_method) changes.transport_method = transport;
     const reference = trimmed(values.reference);
     if (reference !== saved.reference) changes.reference = reference;
@@ -291,6 +303,7 @@ export function shipmentFieldForApiPath(
     path: ApiPath,
     submittedSlugs: readonly string[],
     rows: ReadonlyArray<{ po_item_slug: string }>,
+    transportChoice: ShipmentFormValues["transport_choice"] = "SEA",
 ): string | null {
     const [head, position] = pathParts(path);
     if (head === "items") {
@@ -299,6 +312,9 @@ export function shipmentFieldForApiPath(
         const slug = submittedSlugs[position];
         const row = slug === undefined ? -1 : rows.findIndex((entry) => entry.po_item_slug === slug);
         return row === -1 ? null : `items.${row}.quantity`;
+    }
+    if (head === "transport_method" && pathParts(path).length === 1) {
+        return transportChoice === "OTHER" ? "other_transport_method" : "transport_choice";
     }
     return typeof head === "string" && SHIPMENT_FIELDS.includes(head) && pathParts(path).length === 1 ? head : null;
 }
