@@ -1,4 +1,4 @@
-# L255 — A bun add left bun.lock failing the frozen install
+# L257 — A bun add left bun.lock failing the frozen install
 
 Date: 2026-11-23 · Area: tooling · Source: verify · Status: active
 Keywords: bun, lockfile, frozen, bun-add, ci, dependency

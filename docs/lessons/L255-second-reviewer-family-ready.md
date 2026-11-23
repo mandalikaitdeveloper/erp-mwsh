@@ -1,4 +1,4 @@
-# L253 — The only cross-family reviewer ran out of quota mid-review
+# L255 — The only cross-family reviewer ran out of quota mid-review
 
 Date: 2026-11-23 · Area: process · Source: execution · Status: active
 Keywords: reviewer, quota, 429, agy, roster, family, probe

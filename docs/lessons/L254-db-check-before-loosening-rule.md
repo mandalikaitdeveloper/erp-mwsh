@@ -1,4 +1,4 @@
-# L252 — A loosened validation rule hit an older database CHECK
+# L254 — A loosened validation rule hit an older database CHECK
 
 Date: 2026-11-23 · Area: database · Source: execution · Status: active
 Keywords: check, constraint, migration, validator, loosen, reason, 23514, discovery
