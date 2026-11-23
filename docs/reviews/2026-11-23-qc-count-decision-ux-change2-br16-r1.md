@@ -8,3 +8,7 @@
 |---|---|---|
 | F1 | medium | accepted: T34 owns the web visibility of BR16; the fallback lot shows through the server-revealed path, with tests |
 | F2 | medium | accepted: T30, T31, and the Execution Context QA scope cover AC24–AC33 and BR12–BR17 |
+
+## Round 2
+
+- Reviewed commit: `762051068` · Reviewer: same · Verdict: APPROVED, no findings.
