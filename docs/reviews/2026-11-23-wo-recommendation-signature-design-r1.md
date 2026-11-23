@@ -44,7 +44,7 @@ Limitations: Ini review DESIGN pada commit `6a1116ad13bbef149fc3af3230c63a057b74
 
 ## Dispositions
 
-- F1: accepted. `rm_recommendation_corrections.reason` and `prodev_recommendation_corrections.reason` exist (`schema.prisma:1039`, `:1205`), and the Recommendation shows the reason. Fix: flow.md line format adds `<reason or null>`; README BR9 names quantity and reason; new AC35.
+- F1: accepted. `rm_recommendation_corrections.reason` and `prodev_recommendation_corrections.reason` exist (`schema.prisma:1038`, `:1205`), and the Recommendation shows the reason. Fix: flow.md line format adds `<reason or null>`; README BR9 names quantity and reason; new AC35.
 
 ## Candidate lessons
 
