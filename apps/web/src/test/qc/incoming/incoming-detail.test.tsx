@@ -283,7 +283,6 @@ describe("IncomingDetailPage correction dialogs", () => {
         correctCountMock.mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", {
             details: [{ path: "count_items.0.over_receipt_reason", message: "Alasan kelebihan terhadap sisa PO wajib diisi" }],
         }));
-        correctCountMock.mockResolvedValueOnce({});
         renderDetail();
 
         fireEvent.click(screen.getByRole("button", { name: /^Koreksi hitung lot LOT-001/ }));
@@ -301,6 +300,7 @@ describe("IncomingDetailPage correction dialogs", () => {
         correctCountMock.mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", {
             details: [{ path: "count_items.0.over_receipt_reason", message: "Alasan kelebihan terhadap sisa PO wajib diisi" }],
         }));
+        correctCountMock.mockResolvedValueOnce({});
         renderDetail();
 
         fireEvent.click(screen.getByRole("button", { name: /^Koreksi hitung lot LOT-001/ }));
