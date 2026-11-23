@@ -78,7 +78,7 @@ const arrival = (): ResponseQCIncomingDTO =>
         attachments: [attachment("att-pl", "Packing List SJ-001")],
     }) as unknown as ResponseQCIncomingDTO;
 
-const withLot = (counted: boolean): ResponseQCIncomingDTO => ({
+const withLot = (counted: boolean, receiveCorrected = false): ResponseQCIncomingDTO => ({
     ...arrival(),
     status: "QUANTITY_CHECK",
     items: [{
@@ -88,7 +88,10 @@ const withLot = (counted: boolean): ResponseQCIncomingDTO => ({
             slug: "lot-1", lot_code: "LOT-001", version: 2, supplier_batch: null, received_qty: 10, accepted_qty: 10,
             counted_at: counted ? "2026-10-17T11:00:00.000Z" : null, hold_qty: counted ? 10 : 0, good_qty: 0, reject_qty: 0,
             allocated_good_qty: 0, free_good_qty: 0, permanent_issue_qty: 0, outstanding_loan_qty: 0, handed_over_qty: 0,
-            counts: [], decisions: [], corrections: [],
+            counts: [], decisions: [], corrections: receiveCorrected ? [{
+                slug: "correction-1", kind: "RECEIVE", source_event_slug: "lot-1", reason: "Koreksi penerimaan",
+                occurred_on: "2026-10-17", created_by: "qc@example.com", created_at: new Date("2026-10-17T11:00:00.000Z"),
+            }] : [],
         }],
     }] as unknown as ResponseQCIncomingDTO["items"],
 });
@@ -197,6 +200,14 @@ describe("IncomingDetailPage count and decision actions", () => {
         heldPermissions.add(poPermission(incoming.po.category, "receive"));
         renderDetail();
         expect(screen.getByRole("button", { name: "Hitung Kuantitas" })).toBeDefined();
+    });
+
+    it("hides Hitung Kuantitas when the only uncounted lot has a RECEIVE correction", () => {
+        incoming = withLot(false, true);
+        heldPermissions.add(PERMISSIONS.qc.incomingCount);
+        heldPermissions.add(poPermission(incoming.po.category, "receive"));
+        renderDetail();
+        expect(screen.queryByRole("button", { name: "Hitung Kuantitas" })).toBeNull();
     });
 
     it("requires the PO category read key before showing Keputusan Kualitas", () => {

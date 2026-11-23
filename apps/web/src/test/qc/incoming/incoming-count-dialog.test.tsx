@@ -22,12 +22,32 @@ vi.mock("@/features/qc/incoming/use.incoming", () => ({
 
 import { IncomingCountDialog } from "@/features/qc/incoming/components/incoming-count-dialog";
 
-const lot = (slug: string, counted: boolean) => ({
+type TestCorrection = {
+  slug: string;
+  kind: "RECEIVE";
+  source_event_slug: string;
+  reason: string;
+  occurred_on: string;
+  created_by: string;
+  created_at: Date;
+};
+
+const lot = (slug: string, counted: boolean, corrections: TestCorrection[] = []) => ({
   slug, lot_code: slug.toUpperCase(), version: 2, supplier_batch: null, receipt_item_slug: `receipt-${slug}`,
   received_qty: 98, accepted_qty: 98, counted_at: counted ? "2026-10-17T11:00:00.000Z" : null,
   good_qty: 0, hold_qty: 0, reject_qty: 0, allocated_good_qty: 0, free_good_qty: 0,
-  permanent_issue_qty: 0, outstanding_loan_qty: 0, handed_over_qty: 0, counts: [], decisions: [], corrections: [],
+  permanent_issue_qty: 0, outstanding_loan_qty: 0, handed_over_qty: 0, counts: [], decisions: [], corrections,
 });
+
+const receiveCorrectedLot = (slug: string) => lot(slug, false, [{
+    slug: `correction-${slug}`,
+    kind: "RECEIVE",
+    source_event_slug: slug,
+    reason: "Koreksi penerimaan",
+    occurred_on: "2026-10-17",
+    created_by: "qc@example.com",
+    created_at: new Date("2026-10-17T11:00:00.000Z"),
+  }]);
 
 const item = (slug: string, lots: ReturnType<typeof lot>[], sjQty = 100) => ({
   slug, po_item_slug: `po-${slug}`, rm: { slug: `rm-${slug}`, code: slug, name: `Bahan ${slug}`, uom: "KG" },
@@ -70,6 +90,14 @@ describe("IncomingCountDialog", () => {
     const dialog = within(screen.getByRole("dialog"));
     expect(dialog.getByText("Semua lot sudah dihitung. Gunakan Koreksi pada riwayat lot untuk mengubah hasil hitung.")).toBeDefined();
     expect(dialog.getByRole("button", { name: "Simpan Hitung" }).hasAttribute("disabled")).toBe(true);
+  });
+
+  it("does not list a lot whose receipt was corrected", () => {
+    const { wrapper } = setupQueryClient();
+    render(<IncomingCountDialog open onOpenChange={vi.fn()} incoming={incoming([receiveCorrectedLot("corrected")])} />, { wrapper });
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.queryByText("CORRECTED")).toBeNull();
+    expect(dialog.getByText("Semua lot sudah dihitung. Gunakan Koreksi pada riwayat lot untuk mengubah hasil hitung.")).toBeDefined();
   });
 
   it("shows the final quantity and over-receipt reason for a difference above the accepted quantity", () => {

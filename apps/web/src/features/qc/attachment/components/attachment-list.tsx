@@ -121,7 +121,24 @@ export function AttachmentList({
                       </IconAction>
                     )}
                     {deletable ? (
-                      <Can allOf={deleteAllOf}>
+                      <Can
+                        allOf={deleteAllOf}
+                        fallback={canDownload ? (
+                          <IconAction label="Unduh lampiran">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-8"
+                              aria-label={`Unduh ${attachment.title}`}
+                              disabled={download.isPending}
+                              onClick={() => downloadAttachment(attachment)}
+                            >
+                              <Download className="size-4" aria-hidden />
+                            </Button>
+                          </IconAction>
+                        ) : null}
+                      >
                         <Tooltip>
                           <DropdownMenu>
                             <TooltipTrigger asChild>

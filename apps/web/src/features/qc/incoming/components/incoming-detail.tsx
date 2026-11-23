@@ -28,6 +28,7 @@ import {
 import { IncomingLots, type IncomingCorrectionTarget } from "./incoming-lots";
 import { IncomingReceiveDialog } from "./incoming-receive-dialog";
 import { IncomingCountDialog } from "./incoming-count-dialog";
+import { isCountableLot } from "../incoming-forms";
 import { IncomingDecisionDialog } from "./incoming-decision-dialog";
 import { IssueDialog } from "@/features/qc/issue/components/issue-dialog";
 
@@ -68,7 +69,7 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
   const received = incoming.status !== "AWAITING_RECEIPT" && incoming.status !== "CANCELLED";
   const canReceive = incoming.status === "AWAITING_RECEIPT" && has(PERMISSIONS.qc.incomingReceive) && categoryReceive;
   const canCancel = incoming.status === "AWAITING_RECEIPT" && has(PERMISSIONS.qc.incomingCancel);
-  const canCount = received && lots.some((lot) => lot.counted_at === null) && has(PERMISSIONS.qc.incomingCount) && categoryReceive;
+  const canCount = received && lots.some(isCountableLot) && has(PERMISSIONS.qc.incomingCount) && categoryReceive;
   const canDecide = received && lots.some((lot) => lot.hold_qty > 0 && lot.counted_at !== null)
     && has(PERMISSIONS.qc.incomingDecide) && categoryRead;
   // Every attachment write also needs the category read key (ui.md → Permission matrix). <Can> checks both keys (FS01).

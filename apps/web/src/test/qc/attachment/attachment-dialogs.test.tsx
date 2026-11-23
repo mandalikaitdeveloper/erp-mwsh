@@ -18,6 +18,7 @@ import { AttachmentDeleteDialog } from "@/features/qc/attachment/components/atta
 import { AttachmentList } from "@/features/qc/attachment/components/attachment-list";
 import { AttachmentUploadDialog } from "@/features/qc/attachment/components/attachment-upload-dialog";
 import { errorAtom } from "@/shared/store";
+import { PERMISSIONS } from "@/shared/permissions";
 import { navigateToAttachment } from "@/features/qc/attachment/components/attachment-download";
 import { defaultQCAttachmentTitle } from "@/features/qc/attachment/qc-attachment-files";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
@@ -405,6 +406,12 @@ describe("AttachmentList", () => {
     it("without delete rights: shows Lihat and Unduh as direct row actions", () => {
         renderList({ canDelete: false, attachments: [packing], incomingStatus: undefined });
         expect(screen.getByRole("button", { name: "Lihat Packing List SJ-001" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Unduh Packing List SJ-001" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Aksi lainnya Packing List SJ-001" })).toBeNull();
+    });
+
+    it("keeps direct Unduh when deletable is true but delete permissions are missing", () => {
+        renderList({ canDelete: true, deleteAllOf: [PERMISSIONS.qc.incomingCreate], attachments: [packing] });
         expect(screen.getByRole("button", { name: "Unduh Packing List SJ-001" })).toBeDefined();
         expect(screen.queryByRole("button", { name: "Aksi lainnya Packing List SJ-001" })).toBeNull();
     });
