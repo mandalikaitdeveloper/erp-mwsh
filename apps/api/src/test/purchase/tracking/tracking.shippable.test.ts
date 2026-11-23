@@ -1,0 +1,194 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import prisma from "../../../config/prisma.js";
+import { lockPurchaseOrder } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
+import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
+import { arriveShipmentOf, cleanupCoverage, countLot, lockWaiters, receivePhysical, seedCountPo, seedCoverageWarehouse } from "../../qc/incoming/incoming.coverage.fixture.js";
+import { TRACKING_WRITER, day, seedShipment, seedTrackingPo, type TrackingPoFixture } from "./tracking.fixture.js";
+
+// bun test --serial src/test/purchase/tracking/tracking.shippable.test.ts
+// Tracking BR31, BR32 and AC44–AC47: a shipment quantity may not exceed the shippable quantity of its PO Item.
+const WRITER = TRACKING_WRITER;
+const MESSAGE = (qty: number): string => `Kuantitas melebihi sisa yang dapat dikirim (${qty})`;
+
+beforeEach(cleanupCoverage);
+afterEach(cleanupCoverage);
+
+const create = (po: TrackingPoFixture, qty: number, over: Record<string, unknown> = {}) =>
+    trackingService.createShipment(po.po_slug, {
+        idempotency_key: crypto.randomUUID(), transport_method: "SEA", items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: qty }], ...over,
+    }, WRITER);
+
+const patch = (po: TrackingPoFixture, shipmentSlug: string, revision: number, over: Record<string, unknown>) =>
+    trackingService.updateShipment(po.po_slug, shipmentSlug, { idempotency_key: crypto.randomUUID(), expected_revision: revision, ...over }, WRITER);
+
+const shippableOf = async (po: TrackingPoFixture): Promise<number | undefined> => (await trackingService.detail(po.po_slug, WRITER)).items[0]?.shippable_qty;
+const shipmentCount = (po: TrackingPoFixture): Promise<number> => prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } });
+
+/**
+ * The PO Item of 100 arrived in full and is received but not counted: the arrival room is 0 (AC44). A count in full would
+ * complete the PO, and a completed PO answers 409 PO_NOT_EDITABLE before the quantity check.
+ */
+const countedInFull = async (): Promise<TrackingPoFixture> => {
+    const po = await seedCountPo(100);
+    const { incomingSlug } = await arriveShipmentOf(po, 100, await seedCoverageWarehouse());
+    await receivePhysical(po, incomingSlug, 100);
+    return po;
+};
+
+const refusal = (path: string, qty: number) => ({
+    statusCode: 422,
+    code: "VALIDATION_ERROR",
+    details: [expect.objectContaining({ path: path.split(".").map((part) => (/^\d+$/.test(part) ? Number(part) : part)), message: MESSAGE(qty) })],
+});
+
+describe("AC44: a shipment above the shippable quantity is refused", () => {
+  test("counted in full: shippable 0, a shipment of 200 is refused at items.0.quantity and nothing is saved", async () => {
+    const po = await countedInFull();
+    const before = await shipmentCount(po);
+
+    await expect(create(po, 200)).rejects.toMatchObject(refusal("items.0.quantity", 0));
+
+    expect(await shipmentCount(po)).toBe(before);
+    expect(await shippableOf(po)).toBe(0);
+  });
+
+  test("the over-shipment reason no longer allows an excess", async () => {
+    const po = await seedCountPo(1000);
+
+    await expect(create(po, 1025, { shipped_on: "2026-01-02", reason: "Bonus supplier" })).rejects.toMatchObject(refusal("items.0.quantity", 1000));
+
+    expect(await shipmentCount(po)).toBe(0);
+  });
+
+  test("every offending row is listed in the details", async () => {
+    const po = await seedTrackingPo({ quantities: [100, 50, 80] });
+
+    await expect(trackingService.createShipment(po.po_slug, {
+      idempotency_key: crypto.randomUUID(),
+      transport_method: "SEA",
+      items: [
+        { po_item_slug: po.po_item_slugs[0]!, quantity: 101 },
+        { po_item_slug: po.po_item_slugs[1]!, quantity: 50 },
+        { po_item_slug: po.po_item_slugs[2]!, quantity: 90 },
+      ],
+    }, WRITER)).rejects.toMatchObject({
+      details: [
+        expect.objectContaining({ path: ["items", 0, "quantity"], message: MESSAGE(100) }),
+        expect.objectContaining({ path: ["items", 2, "quantity"], message: MESSAGE(80) }),
+      ],
+    });
+
+    expect(await prisma.purchaseTrackingShipment.count({ where: { po_id: po.po_id } })).toBe(0);
+  });
+});
+
+describe("AC45: a QC count shortage makes a follow-up shipment fit again", () => {
+  test("counted 98 of 100: 3 is refused (shippable 2) and 2 is saved", async () => {
+    const po = await seedCountPo(100);
+    const { incomingSlug } = await arriveShipmentOf(po, 100, await seedCoverageWarehouse());
+    await receivePhysical(po, incomingSlug, 100);
+    await countLot(incomingSlug, { matches_sj: false, actual_qty: 98, reason: "Kurang 2 saat hitung" });
+    expect(await shippableOf(po)).toBe(2);
+
+    await expect(create(po, 3)).rejects.toMatchObject(refusal("items.0.quantity", 2));
+    const saved = await create(po, 2);
+
+    expect(saved.shipment.items[0]?.quantity).toBe(2);
+  });
+});
+
+describe("AC46: planned shipments that have not arrived count against the room", () => {
+  test("planned 60 not arrived: 50 is refused (shippable 40) and 40 is saved", async () => {
+    const po = await seedCountPo(100);
+    await seedShipment(po, { items: [{ index: 0, qty: 60 }] });
+    expect(await shippableOf(po)).toBe(40);
+
+    await expect(create(po, 50)).rejects.toMatchObject(refusal("items.0.quantity", 40));
+    await create(po, 40);
+
+    expect(await shippableOf(po)).toBe(0);
+  });
+
+  test("a confirmed shipment that has not arrived counts too", async () => {
+    const po = await seedCountPo(100);
+    await seedShipment(po, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 70 }] });
+
+    await expect(create(po, 31, { shipped_on: "2026-01-03" })).rejects.toMatchObject(refusal("items.0.quantity", 30));
+  });
+});
+
+describe("AC47: an old excess shipment stays editable", () => {
+  const seedExcess = async () => {
+    const po = await seedCountPo(100);
+    const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), eta_date: day("2026-01-20"), items: [{ index: 0, qty: 200 }] });
+    return { po, shipment };
+  };
+
+  test("an ETA change and a lower quantity are saved", async () => {
+    const { po, shipment } = await seedExcess();
+
+    const eta = await patch(po, shipment.slug, 1, { eta_date: "2026-01-25" });
+    const lowered = await patch(po, shipment.slug, 2, { items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 150 }] });
+
+    expect(eta.shipment.revision).toBe(2);
+    expect(lowered.shipment.items[0]?.quantity).toBe(150);
+  });
+
+  test("a raised quantity is refused at items.0.quantity and the old quantity stays", async () => {
+    const { po, shipment } = await seedExcess();
+
+    await expect(patch(po, shipment.slug, 1, { items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 201 }] }))
+      .rejects.toMatchObject(refusal("items.0.quantity", 100));
+
+    const row = await prisma.purchaseTrackingShipmentItem.findFirstOrThrow({ where: { shipment_id: shipment.id } });
+    expect(Number(row.quantity)).toBe(200);
+  });
+
+  test("a raise that fits the room is saved; the edited shipment is not counted against itself", async () => {
+    const po = await seedCountPo(100);
+    const shipment = await seedShipment(po, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 40 }] });
+
+    const raised = await patch(po, shipment.slug, 1, { items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 100 }] });
+
+    expect(raised.shipment.items[0]?.quantity).toBe(100);
+    await expect(patch(po, shipment.slug, 2, { items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 101 }] })).rejects.toMatchObject(refusal("items.0.quantity", 100));
+  });
+});
+
+describe("BR32: the detail returns shippable_qty", () => {
+  test("the room minus the shipments that have not arrived, never below 0", async () => {
+    const po = await seedCountPo(100);
+    expect(await shippableOf(po)).toBe(100);
+
+    await seedShipment(po, { items: [{ index: 0, qty: 30 }] });
+    expect(await shippableOf(po)).toBe(70);
+
+    await seedShipment(po, { shipped_on: day("2026-01-02"), items: [{ index: 0, qty: 200 }] });
+    expect(await shippableOf(po)).toBe(0);
+  });
+});
+
+describe("T07: held-lock race on one arrival room", () => {
+  test("two shipments that each fit alone but not together: exactly one succeeds", async () => {
+    const po = await seedCountPo(100);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const holder = prisma.$transaction(async (tx) => {
+      await lockPurchaseOrder(tx, po.po_slug);
+      await gate;
+    }, { timeout: 30_000 });
+    await Bun.sleep(100);
+
+    const attempts = [create(po, 60), create(po, 60)].map((promise) =>
+      promise.then(() => "ok" as const, (error: { statusCode?: number }) => `error-${error.statusCode}`));
+    const deadline = Date.now() + 5_000;
+    while ((await lockWaiters()) < 2 && Date.now() < deadline) await Bun.sleep(25);
+    release();
+    await holder;
+    const outcomes = await Promise.all(attempts);
+
+    expect(outcomes.filter((outcome) => outcome === "ok")).toHaveLength(1);
+    expect(outcomes.filter((outcome) => outcome === "error-422")).toHaveLength(1);
+    expect(await shipmentCount(po)).toBe(1);
+  });
+});
