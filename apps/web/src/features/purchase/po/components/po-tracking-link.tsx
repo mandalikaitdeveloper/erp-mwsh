@@ -10,13 +10,13 @@ import { PURCHASE_TRACKING_STATUS } from "@erp/shared/purchase/tracking/tracking
 export function PoTrackingLink({ po }: { po: ResponsePurchaseOrderDTO }) {
     const { perms, isSuperAdmin } = usePermissions();
 
-    if (!PURCHASE_TRACKING_STATUS.includes(po.status) || !canReadTracking(perms, isSuperAdmin)) return null;
+    if (!PURCHASE_TRACKING_STATUS.some((status) => status === po.status) || !canReadTracking(perms, isSuperAdmin)) return null;
 
     const tab = po.status === "ORDERED" || po.status === "PARTIALLY_RECEIVED" ? "active" : "history";
 
     return (
         <Button asChild size="sm" variant="outline">
-            <Link to="/purchase/tracking/$poSlug" params={{ poSlug: po.slug }} search={{ tab }}>
+            <Link to="/purchase/tracking/$poSlug" params={{ poSlug: po.slug }} search={{ tab, page: 1, take: 25 }}>
                 <Truck className="mr-1.5 h-3.5 w-3.5" aria-hidden />
                 Lihat Pelacakan
             </Link>

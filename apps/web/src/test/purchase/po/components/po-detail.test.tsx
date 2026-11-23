@@ -195,7 +195,7 @@ describe("PurchaseOrderDetail", () => {
         const link = screen.getByRole("link", { name: /lihat pelacakan/i });
         expect(link.getAttribute("data-to")).toBe("/purchase/tracking/$poSlug");
         expect(link.getAttribute("data-params")).toBe(JSON.stringify({ poSlug: "po-a" }));
-        expect(link.getAttribute("data-search")).toBe(JSON.stringify({ tab: "active" }));
+        expect(link.getAttribute("data-search")).toBe(JSON.stringify({ tab: "active", page: 1, take: 25 }));
     });
 
     test("opens tracking history for a RECEIVED PO", () => {
@@ -204,7 +204,7 @@ describe("PurchaseOrderDetail", () => {
         render(<PurchaseOrderDetail po={{ ...po, status: "RECEIVED" }} />, { wrapper });
 
         expect(screen.getByRole("link", { name: /lihat pelacakan/i }).getAttribute("data-search"))
-            .toBe(JSON.stringify({ tab: "history" }));
+            .toBe(JSON.stringify({ tab: "history", page: 1, take: 25 }));
     });
 
     test("opens tracking history for a CANCELLED PO", () => {
@@ -213,7 +213,7 @@ describe("PurchaseOrderDetail", () => {
         render(<PurchaseOrderDetail po={{ ...po, status: "CANCELLED" }} />, { wrapper });
 
         expect(screen.getByRole("link", { name: /lihat pelacakan/i }).getAttribute("data-search"))
-            .toBe(JSON.stringify({ tab: "history" }));
+            .toBe(JSON.stringify({ tab: "history", page: 1, take: 25 }));
     });
 
     test.each(["DRAFT", "PENDING_APPROVAL"] as const)("hides tracking link for %s PO", (status) => {
