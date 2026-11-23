@@ -304,3 +304,4 @@ Reviewers for change 3: DESIGN+PLAN delta — Codex `gpt-6-luna` high; be code (
 | CODE c2+c3 web r3 | T24–T41 | claude opus high (Read,Grep,Glob) | e7822b50e | read-only review | 0 | REVISE 1 medium (useIncomingCorrectCount hook test) 7 low; all accepted; [record](../reviews/2026-11-23-qc-count-decision-ux-change23-code-branch-r3.md) |
 | QA Q7 | T41 | orchestrator browser check (PO-202611-0009) | 79de50ab7 | Orca browser 745 px | 0 | medium: shipment sheet max 672 px (sm:max-w-2xl) and nowrap cells push 'Sisa dapat dikirim' and the 422 message off screen (table 1,068 px); /tmp/qc-count-decision-ux/qa/shots/30-c3-ac44-refused.png; fix to fe Sonnet |
 | Roster change 2 | remaining work | user | 79de50ab7 | Execution Context | 0 | be, fe = Claude Sonnet; reviewers = Codex gpt-6-luna high; this session coordinates |
+| web r3 fixes + Q7 launch | T24–T41 | fe claude:sonnet (orca, ctx_676b275e7067) | 639c7dc6d | worker-start --spec-file fe-c23-r3.md | 0 | running |
