@@ -54,6 +54,10 @@ Format: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| task | T1 | claude:sonnet-5.5 | `126a5ea80` → `a875d5699` | RED: `test:ui -- po-editor.wizard` "2 failed | 19 passed" (supplier step: "expected 1 to be 2"; material step: "expected 3 to be 4", each error text rendered twice). GREEN: `test:ui -- purchase/po` "Tests 611 passed (611)". The editor copies of the supplier_slug and rm_slug errors were removed; the combobox renders them | 0 | `frontend-forms`; no lesson |
+| task | T2 | claude:sonnet-5.5 | `a875d5699` → `03cf4313a` | RED: `test:logic -- po-form-required-messages` "3 failed" (`expected 'Too small: expected string to have >=…' to be 'Supplier wajib dipilih'`, same for RM and trim). GREEN: "Tests 3 passed (3)"; `test:logic -- purchase/po` 597 passed. Override in `po.form.schema.ts` only; `packages/shared` untouched | 0 | `frontend-forms`; no lesson |
+| task | T3 | claude:sonnet-5.5 | `03cf4313a` → `4b1936b3e` | RED: `test:ui -- po-editor.wizard` "1 failed | 23 passed" (`expected <p …(1)></p> to be null`: the price error stayed after the master price fill). GREEN: "Tests 24 passed (24)"; `test:ui -- purchase/po` 614 passed. Option chosen: a `watch` subscription (`use-revalidate-field-errors.ts`) that calls `trigger(name)` only when `getFieldState(name).error?.type` exists. Why: `watch` reports typing and `setValue` (the master price fill); `mode: "onChange"` would show errors before the first Lanjut and ignores `setValue`; `reValidateMode` needs `isSubmitted`, which `trigger` never sets. `trigger` sends no watch event, so no loop; a field-array parent path has no error `type`, so other lines are not validated early. The `supplier-rm-query` custom error still works (existing tests pass; the line effect sets it again while the list is unsettled) | 0 | `frontend-forms`; no lesson |
+| self-review FE | – | claude:sonnet-5.5 | `4b1936b3e` | `frontend-security-review` checklist on the branch diff | PASS | `docs/reviews/2026-11-23-po-list-infinite-autoload-fe-security.md` |
 
 ## Record
 
