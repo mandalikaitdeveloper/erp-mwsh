@@ -244,3 +244,6 @@ Notes:
 | change 2 CODE fe r1 | T27 | claude-2.1.323:opus high | 5753bb4a4 | full fe diff | 0 | REVISE 1 high (over-receipt bound must be previous_qty), 3 medium, 2 low; fix ctx_f0b9b556a5f5 |
 | change 2 CODE be r1–r2 | T25–T26 | codex-0.171.0:gpt-6-luna high | e856ebe75 → 6e86a0988 | full be diff, then delta | 0 | r1 REVISE 1 medium (race tests) → fixed; r2 APPROVED |
 | change 2 CODE fe r2–r3 | T27–T28 | claude-2.1.323:opus high | 51dba6a1e → aa4fd75f7 → cdbbf5d88 | delta | 0 | r2 REVISE 1 medium (revealed over-receipt reason not sent) → fixed; r3 APPROVED, 1 low (mock placement) → fixed |
+| QA run 3 | – | orchestrator (Orca browser) | 81d4587d4 | BB30–BB35 on QCI-202611-00003 | 0 | Koreksi Hitung one step PASS; BR14 at the field PASS; findings Q5 (reason on every positive lot) and Q6 (raw enum label) |
+| BR16, BR17 docs r1–r2 | T33, T34 | codex-0.171.0:gpt-6-luna high | 65e6e8509 → 1de388727 | delta review | 0 | r1 REVISE 2 medium accepted; r2 APPROVED |
+| launch T33, T34 | T33, T34 | be claude:sonnet (ctx_3aef4c819442), fe codex (ctx_e9006f66375e) | 1de388727 | worker-start | 0 | running |
