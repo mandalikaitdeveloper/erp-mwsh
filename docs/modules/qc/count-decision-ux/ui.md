@@ -12,8 +12,8 @@ This change touches dialogs of existing screens. It adds no route and no list sc
 flowchart LR
   detail["/qc/incoming/$slug (object page)"] -->|"Hitung Kuantitas (only when an uncounted lot exists)"| count{{"Hitung Kuantitas dialog"}}
   count -->|"Simpan Hitung"| detail
-  detail -->|"Koreksi (row of a count)"| correct{{"Koreksi Transaksi Lot dialog"}}
-  correct -->|"Simpan Koreksi → lot uncounted again"| detail
+  detail -->|"Koreksi (row of a count)"| correct{{"Koreksi Hitung dialog (change 2)"}}
+  correct -->|"Simpan Koreksi → old count reversed, new count recorded"| detail
   detail -->|"Keputusan Kualitas"| decide{{"Keputusan Kualitas dialog"}}
   decide -->|"Simpan Keputusan"| detail
   owner["Lampiran table (Incoming, Issue, Handover detail)"] -->|"Lihat"| preview{{"Pratinjau Lampiran dialog"}}
@@ -29,7 +29,7 @@ opens the Lampiran table from that detail.
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/qc/incoming/$slug` | Incoming object page | `qc:incoming:read` | Hitung Kuantitas (`qc:incoming:count` + PO category receive), Keputusan Kualitas (`qc:incoming:decide` + PO category read), Koreksi (`qc:incoming:correct` + PO category reverse for COUNT), Lihat and Unduh (`qc:incoming:read` + PO category read) | implemented; changed by this plan |
+| `/qc/incoming/$slug` | Incoming object page | `qc:incoming:read` | Hitung Kuantitas (`qc:incoming:count` + PO category receive), Keputusan Kualitas (`qc:incoming:decide` + PO category read), Koreksi of a count (`qc:incoming:count` + PO category receive, BR15), Koreksi of a receipt (`qc:incoming:correct` + PO category reverse) or a decision (`qc:incoming:correct`), Lihat and Unduh (`qc:incoming:read` + PO category read) | implemented; changed by this plan |
 | `/qc/issue/$slug` | Issue detail, Lampiran table | `qc:issue:read` | Lihat and Unduh (`qc:issue:read` + PO category read of every PO behind the issue) | implemented; changed by this plan |
 | `/qc/handover/$slug` | Handover detail, Lampiran table | `qc:handover:read` | Lihat and Unduh (`qc:handover:read` + PO category read of every PO behind the handover) | implemented; changed by this plan |
 
