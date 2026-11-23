@@ -8,6 +8,7 @@ import {
     countLot,
     coverageOf,
     incomingOf,
+    raceBehindPoLock,
     receivePhysical,
     seedCountPo,
     seedCoverageWarehouse,
@@ -129,6 +130,55 @@ describe("Koreksi Hitung with a replacement on a COUNT incoming (BR12)", () => {
             .rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
         expect(await stateOf(po, incomingSlug)).toEqual(settled);
         expect((await incomingOf(incomingSlug)).items![0]!.lots[0]!.counts).toHaveLength(2);
+    });
+});
+
+describe("Koreksi Hitung races behind the PO lock (T07, T08, D12, D14)", () => {
+    const seedCounted = async () => {
+        const po = await seedCountPo(1000);
+        const warehouse = await seedCoverageWarehouse();
+        const { incomingSlug } = await arriveShipmentOf(po, 600, warehouse);
+        await receivePhysical(po, incomingSlug, 600);
+        const counted = await countLot(incomingSlug, { matches_sj: false, actual_qty: 580, reason: "Kurang 20" });
+        return { po, incomingSlug, counted };
+    };
+
+    test("two identical requests with one key in parallel: one effect, the other returns the stored result", async () => {
+        const { po, incomingSlug, counted } = await seedCounted();
+        const before = await stateOf(po, incomingSlug);
+        const input = correctionWith(counted, { matches_sj: false, actual_qty: 590, reason: "Salah hitung" });
+
+        const [a, b] = await raceBehindPoLock(po.po_id, () => incomingService.correct(incomingSlug, input, SYSTEM_ACTOR), () => incomingService.correct(incomingSlug, input, SYSTEM_ACTOR));
+
+        expect(a.ok && b.ok).toBe(true);
+        const replayed = [a, b].map((outcome) => outcome.ok && outcome.value.replayed);
+        expect(replayed.filter(Boolean)).toHaveLength(1);
+        const after = await stateOf(po, incomingSlug);
+        expect([after.supplier_received, after.open, after.hold]).toEqual([590, 410, 590]);
+        expect(after.counts).toBe(before.counts + 1);
+        expect(after.corrections).toBe(before.corrections + 1);
+        expect(after.coverage_rows).toBe(before.coverage_rows + 2);
+        expect(after.movements).toBe(before.movements + 2);
+        expect(after.po_version).toBe(before.po_version + 1);
+    });
+
+    test("two different requests for the same source count in parallel: one succeeds, the other is refused, state equals the single success", async () => {
+        const { po, incomingSlug, counted } = await seedCounted();
+        const before = await stateOf(po, incomingSlug);
+        const first = correctionWith(counted, { matches_sj: false, actual_qty: 590, reason: "Salah hitung" });
+        const second = correctionWith(counted, { matches_sj: false, actual_qty: 595, reason: "Salah hitung" });
+
+        const [a, b] = await raceBehindPoLock(po.po_id, () => incomingService.correct(incomingSlug, first, SYSTEM_ACTOR), () => incomingService.correct(incomingSlug, second, SYSTEM_ACTOR));
+
+        expect(a.ok).toBe(true);
+        expect(b.ok).toBe(false);
+        if (!b.ok) expect(b.error).toMatchObject({ statusCode: 409, code: "STALE_VERSION" });
+        const after = await stateOf(po, incomingSlug);
+        expect([after.supplier_received, after.open, after.hold]).toEqual([590, 410, 590]);
+        expect(after.counts).toBe(before.counts + 1);
+        expect(after.corrections).toBe(before.corrections + 1);
+        expect(after.coverage_rows).toBe(before.coverage_rows + 2);
+        expect(after.movements).toBe(before.movements + 2);
     });
 });
 
