@@ -12,8 +12,8 @@ import {
   RequestPurchaseRmCandidateCorrectionDeleteSchema,
   RequestPurchaseRmCandidateCorrectionSchema,
   RequestPurchaseRmCandidateDraftActionSchema,
-  QueryApproversSchema,
 } from "./candidates.schema.js";
+import { QueryApproversSchema } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import {
   approversFragranceHandler,
   approversImportHandler,
