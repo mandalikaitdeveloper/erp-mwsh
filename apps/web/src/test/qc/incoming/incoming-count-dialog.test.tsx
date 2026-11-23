@@ -142,6 +142,21 @@ describe("IncomingCountDialog", () => {
     fireEvent.click(dialog.getByRole("radio", { name: "Sesuai SJ" }));
     fireEvent.click(dialog.getByRole("button", { name: "Simpan Hitung" }));
     expect(await dialog.findByText("Alasan kelebihan terhadap sisa PO wajib diisi")).toBeDefined();
+    expect(dialog.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeDefined();
+  });
+
+  it("reveals the over-receipt field when a 422 arrives while the field is hidden", async () => {
+    const { wrapper } = setupQueryClient();
+    countMock.mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", {
+      details: [{ path: "count_items.0.over_receipt_reason", message: "Alasan kelebihan terhadap sisa PO wajib diisi" }],
+    }));
+    render(<IncomingCountDialog open onOpenChange={vi.fn()} incoming={incoming([lot("lot-1", false), lot("lot-2", false)])} />, { wrapper });
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.click(within(dialog.getByRole("group", { name: /one-lot · LOT-1/ })).getByRole("radio", { name: "Sesuai Diterima" }));
+    expect(dialog.queryByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "Simpan Hitung" }));
+    expect(await dialog.findByText("Alasan kelebihan terhadap sisa PO wajib diisi")).toBeDefined();
+    expect(dialog.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeDefined();
   });
 
   it("shows both SJ and received references for a one-lot item", () => {

@@ -4,11 +4,10 @@ import { ClipboardCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { InputForm } from "@/components/ui/form/input";
-import { TextareaForm } from "@/components/ui/form/text.area";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { RequestQCIncomingSchema, validateQCIncomingRequest, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingCorrectCount, useIncomingMutationSession } from "../use.incoming";
-import { buildCountCorrection, canMatchSJ, countFinalQuantity, countPathMapper, validateCountCorrectionReason, validateCountRows, type CountCorrectionRow } from "../incoming-forms";
+import { buildCountCorrection, canMatchSJ, countFinalQuantity, countPathMapper, countReference, isCountAboveAccepted, validateCountCorrectionReason, validateCountRows, type CountCorrectionRow } from "../incoming-forms";
 import { applyQCIssues, showQCApiError } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError, QCQty } from "../../components/qc-ui";
@@ -22,9 +21,9 @@ const CountCheckSchema = RequestQCIncomingSchema
   .required({ count_items: true })
   .superRefine(validateQCIncomingRequest);
 
-const initialRow = (target: CountTarget): CountCorrectionRow => ({
-  lot_slug: target.lot.slug,
-  expected_lot_version: target.lot.version,
+const initialRow = (lotSlug: string, lotVersion: number): CountCorrectionRow => ({
+  lot_slug: lotSlug,
+  expected_lot_version: lotVersion,
   choice: null,
   short_qty: 0,
   over_qty: 0,
@@ -41,23 +40,39 @@ export function IncomingCountCorrectionDialog({ open, onOpenChange, incoming, ta
 }) {
   const sessionId = useIncomingMutationSession(open);
   const correct = useIncomingCorrectCount(incoming.slug, sessionId);
-  const form = useForm<Values>({ defaultValues: { rows: [initialRow(target)] } });
+  const candidate = (incoming.items ?? []).flatMap((item) => item.lots.map((lot) => ({
+    item,
+    lot,
+    count: lot.counts.find((count) => count.slug === target.sourceSlug),
+  }))).find(({ lot, count }) => lot.slug === target.lotSlug && count !== undefined);
+  const current = candidate?.count ? { ...candidate, count: candidate.count } : undefined;
+  const sourceIsValid = current !== undefined && !current.count.reversed;
+  const fallback = initialRow(target.lotSlug, current?.lot.version ?? 0);
+  const form = useForm<Values>({ defaultValues: { rows: [fallback] } });
   const startRequest = useQCDialogSession(open);
   const { errors, isSubmitting } = form.formState;
-  const row = form.watch("rows.0") ?? initialRow(target);
-  const matchSJ = canMatchSJ(target.item);
-  const reference = matchSJ ? target.item.sj_qty : target.lot.received_qty;
+  const row = form.watch("rows.0") ?? fallback;
+  const matchSJ = current ? canMatchSJ(current.item) : false;
+  const reference = current ? countReference(current.item, current.lot) : 0;
   const actual = countFinalQuantity(row, reference);
-  const above = row.choice !== null && actual > target.lot.accepted_qty;
+  const above = isCountAboveAccepted(row, reference, current?.count.previous_qty ?? 0);
 
   useEffect(() => {
-    if (open) form.reset({ rows: [initialRow(target)] });
-  }, [open, target, form]);
+    if (open) form.reset({ rows: [fallback] });
+  }, [open, target.sourceSlug, target.lotSlug, form]);
+
+  useEffect(() => {
+    if (open && !sourceIsValid) form.setError("root", { type: "server", message: "Hitung sumber tidak tersedia atau sudah dikoreksi." });
+  }, [open, sourceIsValid, form]);
 
   const submit = form.handleSubmit(async ({ rows }) => {
-    const current = { ...initialRow(target), ...rows[0], expected_lot_version: target.lot.version };
-    const correctionReason = validateCountCorrectionReason(current.correction_reason);
-    const countIssues = validateCountRows([{ ...current, reason: current.correction_reason }], new Map([[current.lot_slug, reference]]));
+    if (!sourceIsValid || !current) {
+      form.setError("root", { type: "server", message: "Hitung sumber tidak tersedia atau sudah dikoreksi." });
+      return;
+    }
+    const currentRow = { ...fallback, ...rows[0], lot_slug: current.lot.slug, expected_lot_version: current.lot.version };
+    const correctionReason = validateCountCorrectionReason(currentRow.correction_reason);
+    const countIssues = validateCountRows([{ ...currentRow, reason: currentRow.correction_reason }], new Map([[currentRow.lot_slug, reference]]));
     if (correctionReason) form.setError(`rows.0.${correctionReason.field}`, { type: "validate", message: correctionReason.message });
     countIssues.forEach(({ field, message }) => {
       if (field === "root") form.setError("root", { type: "validate", message });
@@ -66,14 +81,14 @@ export function IncomingCountCorrectionDialog({ open, onOpenChange, incoming, ta
     });
     if (correctionReason || countIssues.length > 0) return;
 
-    const { items, wireRows } = buildCountCorrection(current, reference, target.lot.accepted_qty);
-    const mapPath = countPathMapper(wireRows, [current], true);
+    const { items, wireRows } = buildCountCorrection(currentRow, reference, current.count.previous_qty);
+    const mapPath = countPathMapper(wireRows, [currentRow], true);
     const checked = CountCheckSchema.safeParse({ count_items: items });
     if (!checked.success) {
       applyQCIssues(checked.error.issues, form.setError, mapPath);
       return;
     }
-    const reason = current.correction_reason.trim();
+    const reason = currentRow.correction_reason.trim();
     const isCurrent = startRequest();
     try {
       await correct.mutateAsync({
@@ -96,13 +111,13 @@ export function IncomingCountCorrectionDialog({ open, onOpenChange, incoming, ta
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         <QCDialogHeader icon={ClipboardCheck} title="Koreksi Hitung" description="Balik hitung terakhir lot ini dan catat hasil hitung baru." />
         <QCForm methods={form} onSubmit={submit} className="flex flex-col gap-3">
-          <fieldset className="flex flex-col gap-2 rounded-md border border-border p-3">
+          {!sourceIsValid || !current ? null : <fieldset className="flex flex-col gap-2 rounded-md border border-border p-3">
             <legend className="px-1 text-sm font-bold text-foreground">
-              {target.item.rm.name} · <span className="font-mono">{target.lot.lot_code}</span>
+              {current.item.rm.name} · <span className="font-mono">{current.lot.lot_code}</span>
             </legend>
             <p className="text-xs text-muted-foreground">
-              {matchSJ && <>SJ <QCQty value={target.item.sj_qty} uom={target.item.rm.uom} /> · </>}
-              Diterima <QCQty value={target.lot.received_qty} uom={target.item.rm.uom} /> · Hitung sebelumnya <QCQty value={target.count.actual_qty} uom={target.item.rm.uom} />
+              {matchSJ && <>SJ <QCQty value={current.item.sj_qty} uom={current.item.rm.uom} /> · </>}
+              Diterima <QCQty value={current.lot.received_qty} uom={current.item.rm.uom} /> · Hitung sebelumnya <QCQty value={current.count.actual_qty} uom={current.item.rm.uom} />
             </p>
             <ToggleGroup
               type="single"
@@ -112,7 +127,7 @@ export function IncomingCountCorrectionDialog({ open, onOpenChange, incoming, ta
                 form.setValue("rows.0.choice", value ? value as CountCorrectionRow["choice"] : null, { shouldDirty: true });
                 form.clearErrors(["rows.0.short_qty", "rows.0.over_qty", "rows.0.correction_reason"]);
               }}
-              aria-label={`Hasil koreksi hitung ${target.lot.lot_code}`}
+              aria-label={`Hasil koreksi hitung ${current.lot.lot_code}`}
               className="w-full flex-wrap"
             >
               {matchSJ && <ToggleGroupItem value="sj">Sesuai SJ</ToggleGroupItem>}
@@ -125,10 +140,10 @@ export function IncomingCountCorrectionDialog({ open, onOpenChange, incoming, ta
                 <InputForm name="rows.0.over_qty" control={form.control} type="number" step="0.01" min="0" label="Lebih" error={errors.rows?.[0]?.over_qty} />
               </div>
             )}
-            {row.choice !== null && <p className="text-sm font-semibold text-foreground">Jumlah akhir <QCQty value={actual} uom={target.item.rm.uom} /></p>}
-            {above && <InputForm name="rows.0.over_receipt_reason" control={form.control} label="Alasan kelebihan terhadap sisa PO" maxLength={500} error={errors.rows?.[0]?.over_receipt_reason} />}
-            <TextareaForm name="rows.0.correction_reason" control={form.control} label="Alasan koreksi" required maxLength={500} error={errors.rows?.[0]?.correction_reason} />
-          </fieldset>
+            {row.choice !== null && <p className="text-sm font-semibold text-foreground">Jumlah akhir <QCQty value={actual} uom={current.item.rm.uom} /></p>}
+            {(above || Boolean(errors.rows?.[0]?.over_receipt_reason)) && <InputForm name="rows.0.over_receipt_reason" control={form.control} label="Alasan kelebihan terhadap sisa PO" maxLength={500} error={errors.rows?.[0]?.over_receipt_reason} />}
+            <InputForm name="rows.0.correction_reason" control={form.control} label="Alasan koreksi" required maxLength={500} error={errors.rows?.[0]?.correction_reason} />
+          </fieldset>}
           <QCFormError message={errors.root?.message} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>Batal</Button>

@@ -1,7 +1,7 @@
 # Frontend security evidence — QC count and decision UX
 
 Skill: frontend-security-review
-Scope: apps/web/src/features/qc/incoming, apps/web/src/app/(application)/qc/incoming; Change 2 range d891e10bb..c19dad600 (prior Change 1 review retained below)
+Scope: apps/web/src/features/qc/incoming, apps/web/src/app/(application)/qc/incoming; Change 2 initial review d891e10bb..c19dad600; CODE r1 fix based on 5753bb4a4 (prior Change 1 review retained below)
 
 Entry points reviewed:
 
@@ -12,7 +12,7 @@ Entry points reviewed:
 - Incoming, Issue, and Handover detail → `AttachmentList` → `AttachmentPreviewDialog` or row Unduh → `useAttachmentDownload` → `attachment.service.ts` → planned GET `/qc/attachment/:owner_type/:owner_slug/:attachment_slug/download`.
 - Attachment Hapus → `AttachmentDeleteDialog` → `useAttachmentDelete` → `attachment.service.ts` → existing DELETE route.
 
-Findings: 0 high, 0 medium; Change 2: none in FE scope; Change 1: 3 low (1 accepted, 2 fixed); pre-existing bun audit advisories
+Findings: 0 high, 0 medium; Change 2 CODE review r1 findings F1–F6 fixed; Change 1: 3 low (1 accepted, 2 fixed); pre-existing bun audit advisories
 
 ### Findings
 
@@ -79,5 +79,13 @@ Re-review:
 - `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` — exit 0; no hits across 2,044 added lines.
 - `bun run check:parity` — exit 0; 0 errors and 0 warnings.
 - API route permission in base `d891e10bb` still uses `qc:incoming:correct`; verify its BR15 handling after the BE merge. The BE track owns that route.
+
+- Change 2 CODE review r1: F1–F6 are fixed. Koreksi Hitung uses the source count's pre-count quantity as its bound, reveals over-receipt errors, and resolves count data from the current Incoming by source and lot slugs.
+- RED: `bun run --cwd apps/web test:logic src/test/qc/incoming/incoming-forms.test.ts` — exit 1; the new bound and shared-reference helper tests failed before implementation. GREEN: same command — exit 0; 37 tests.
+- RED: `bun run --cwd apps/web test:ui src/test/qc/incoming/incoming-count-dialog.test.tsx src/test/qc/incoming/incoming-detail.test.tsx --reporter=dot` — exit 1; hidden-field 422, pre-count bound, and 409 retry-version cases failed before implementation. GREEN: `bun run --cwd apps/web test:ui src/test/qc` — exit 0; 13 files, 125 tests, including the retry-version and reversed-source cases.
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` — exit 0; 413 files, 3,648 logic tests, 10 arch tests, typecheck passed; 0 convention errors and 2 existing warnings. The first attempt exited 2 on type errors in changed files; fixed before this passing run.
+- `bun run --cwd apps/web test:ui src/test/qc` — exit 0; 13 files, 125 tests.
+- `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` — exit 0; no hits across 2,226 added lines.
+- `bun run check:parity` — exit 0; 0 errors and 0 warnings.
 
 Status: PASS

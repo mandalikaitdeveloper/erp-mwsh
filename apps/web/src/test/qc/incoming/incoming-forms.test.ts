@@ -6,6 +6,8 @@ import {
   buildDecisionItems,
   buildReceiveItems,
   canMatchSJ,
+  countReference,
+  isCountAboveAccepted,
   countResultLabel,
   isCountableLot,
   decisionGoodAfterReject,
@@ -279,6 +281,20 @@ describe("count correction form mapping", () => {
     expect(buildCountCorrection({ ...row, short_qty: 0 }, 30, 27).items[0]).toEqual({
       lot_slug: "lot-1", expected_lot_version: 4, matches_sj: false, actual_qty: 30, over_receipt_reason: "Sisa PO disetujui",
     });
+  });
+
+  test("uses the quantity before the source count as the over-receipt bound", () => {
+    expect(isCountAboveAccepted({ ...row, short_qty: 2 }, 30, 30)).toBe(false);
+    expect(isCountAboveAccepted({ ...row, short_qty: 0, over_qty: 1 }, 30, 30)).toBe(true);
+    expect(buildCountCorrection({ ...row, short_qty: 0, over_qty: 1 }, 30, 30).items[0]).toEqual({
+      lot_slug: "lot-1", expected_lot_version: 4, matches_sj: false, actual_qty: 31,
+      reason: "Hitung ulang setelah pemeriksaan", over_receipt_reason: "Sisa PO disetujui",
+    });
+  });
+
+  test("uses the shared reference mapping from the item and lot", () => {
+    expect(countReference({ lots: [{}], sj_qty: 30 }, { received_qty: 28 })).toBe(30);
+    expect(countReference({ lots: [{}, {}], sj_qty: 30 }, { received_qty: 28 })).toBe(28);
   });
 
   test("requires one correction reason", () => {

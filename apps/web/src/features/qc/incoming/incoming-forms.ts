@@ -89,6 +89,11 @@ export const buildReceiveItems = (rows: readonly ReceiveRow[], allocated: Readon
 // accepts matches_sj only for an item with one lot; several lots need an actual quantity per lot.
 export const canMatchSJ = (item: { lots: readonly unknown[] }): boolean => item.lots.length === 1;
 
+export const countReference = (
+  item: { lots: readonly unknown[]; sj_qty: number },
+  lot: { received_qty: number },
+): number => canMatchSJ(item) ? item.sj_qty : lot.received_qty;
+
 // BR3: The form sends matches_sj=false with actual=expected only for multi-lot "Sesuai Diterima", using received quantity as reference.
 // Direct API or legacy rows with actual equal to SJ also receive this accepted general no-difference label.
 export const countResultLabel = (count: {
@@ -138,6 +143,9 @@ export function validateCountCorrectionReason(reason: string): { field: "correct
 
 export const countFinalQuantity = (row: CountRow, reference: number): number =>
   row.choice === "difference" ? round2(reference - row.short_qty + row.over_qty) : reference;
+
+export const isCountAboveAccepted = (row: CountRow, reference: number, accepted: number): boolean =>
+  row.choice !== null && countFinalQuantity(row, reference) > accepted;
 
 // Only chosen rows become requests. "Sesuai SJ" uses the SJ reference; every other choice sends
 // its actual quantity. The over-receipt reason is sent only when the final count exceeds acceptance.

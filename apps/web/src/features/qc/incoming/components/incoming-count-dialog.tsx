@@ -11,7 +11,7 @@ import {
   type ResponseQCIncomingDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingCount, useIncomingMutationSession } from "../use.incoming";
-import { buildCountItems, canMatchSJ, countFinalQuantity, countPathMapper, isCountableLot, type CountRow, validateCountRows } from "../incoming-forms";
+import { buildCountItems, canMatchSJ, countFinalQuantity, countPathMapper, countReference, isCountAboveAccepted, isCountableLot, type CountRow, validateCountRows } from "../incoming-forms";
 import { applyQCIssues, showQCApiError, syncRows } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError, QCQty } from "../../components/qc-ui";
@@ -49,10 +49,7 @@ const blankRow = (lot_slug: string, version: number): CountRow => ({
   over_receipt_reason: "",
 });
 
-const referencesFor = (rows: LotRow[]): Map<string, number> => new Map(rows.map(({ item, lot }) => [
-  lot.slug,
-  canMatchSJ(item) ? item.sj_qty : lot.received_qty,
-]));
+const referencesFor = (rows: LotRow[]): Map<string, number> => new Map(rows.map(({ item, lot }) => [lot.slug, countReference(item, lot)]));
 
 export function IncomingCountDialog({ open, onOpenChange, incoming }: {
   open: boolean;
@@ -129,7 +126,7 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
             const canMatch = sjLots.has(lot.slug);
             const reference = references.get(lot.slug) ?? 0;
             const actual = countFinalQuantity(row, reference);
-            const above = row.choice !== null && actual > lot.accepted_qty;
+            const above = isCountAboveAccepted(row, reference, lot.accepted_qty);
             return (
               <fieldset key={lot.slug} className="flex flex-col gap-2 rounded-md border border-border p-3">
                 <legend className="px-1 text-sm font-bold text-foreground">
@@ -163,7 +160,7 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
                 {row.choice !== null && (
                   <p className="text-sm font-semibold text-foreground">Jumlah akhir <QCQty value={actual} uom={item.rm.uom} /></p>
                 )}
-                {above && (
+                {(above || Boolean(errors.rows?.[index]?.over_receipt_reason)) && (
                   <InputForm name={`rows.${index}.over_receipt_reason`} control={form.control} label="Alasan kelebihan terhadap sisa PO" maxLength={500} error={errors.rows?.[index]?.over_receipt_reason} />
                 )}
               </fieldset>
