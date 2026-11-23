@@ -26,15 +26,18 @@ function ToggleGroup({ className, variant, size, children, ...props }: ToggleGro
 
 function ToggleGroupItem({ className, children, variant, size, ...props }: ToggleGroupItemProps) {
   const context = React.useContext(ToggleGroupContext);
+  const itemSize = context.size ?? size ?? "default";
+  const minHeight = itemSize === "sm" ? "min-h-8" : itemSize === "lg" ? "min-h-10" : "min-h-9";
   return (
     <ToggleGroupPrimitive.Item
       data-slot="toggle-group-item"
       className={cn(
         toggleVariants({
           variant: context.variant ?? variant,
-          size: context.size ?? size,
+          size: itemSize,
         }),
-        "min-w-0 flex-1 rounded-md px-3 py-2 text-center whitespace-normal",
+        "h-auto flex-1 rounded-md py-2 text-center whitespace-normal",
+        minHeight,
         className,
       )}
       {...props}

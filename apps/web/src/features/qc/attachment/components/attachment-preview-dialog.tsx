@@ -75,7 +75,11 @@ export function AttachmentPreviewDialog({
       <DialogContent className="flex max-h-[90vh] w-full flex-col overflow-hidden sm:max-w-4xl max-sm:fixed max-sm:inset-0 max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none">
         <DialogHeader className="shrink-0 text-left">
           <DialogTitle>Pratinjau Lampiran</DialogTitle>
-          <DialogDescription>{QC_DOCUMENT_TYPE[attachment.document_type]} · {attachment.original_name}</DialogDescription>
+          <DialogDescription>
+            {attachment.title}
+            {ownerType === "INCOMING" && <> · {QC_DOCUMENT_TYPE[attachment.document_type]}</>}
+            {" · "}{attachment.original_name}
+          </DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-auto rounded-md border border-border bg-muted">
           {loading && <Skeleton className="h-[60vh] w-full" />}
@@ -83,7 +87,7 @@ export function AttachmentPreviewDialog({
             <Alert variant="destructive" className="m-3 w-auto">
               <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
                 <span>Lampiran gagal dimuat. Coba lagi.</span>
-                <Button type="button" variant="outline" size="sm" onClick={loadPreview}>Coba Lagi</Button>
+                <Button type="button" variant="outline" size="sm" onClick={loadPreview} disabled={download.isPending}>Coba Lagi</Button>
               </AlertDescription>
             </Alert>
           )}

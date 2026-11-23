@@ -11,7 +11,7 @@ import {
   type ResponseQCIncomingDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingCount, useIncomingMutationSession } from "../use.incoming";
-import { buildCountItems, canMatchSJ, type CountRow, validateCountRows } from "../incoming-forms";
+import { buildCountItems, canMatchSJ, countFinalQuantity, type CountRow, validateCountRows } from "../incoming-forms";
 import { applyQCIssues, showQCApiError, syncRows } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError, QCQty } from "../../components/qc-ui";
@@ -28,10 +28,11 @@ const CountCheckSchema = RequestQCIncomingSchema
 const ROW_FIELDS = ["actual_qty", "reason", "over_receipt_reason"] as const;
 const isRowField = (value: string | undefined): value is (typeof ROW_FIELDS)[number] => ROW_FIELDS.some((field) => field === value);
 
-const pathMapper = (wireRows: readonly number[]) => (path: string): FieldPath<Values> | null => {
+const pathMapper = (wireRows: readonly number[], rows: readonly CountRow[]) => (path: string): FieldPath<Values> | null => {
   const match = /^count_items\.(\d+)\.(\w+)$/.exec(path);
   const row = match ? wireRows[Number(match[1])] : undefined;
   if (!match || row === undefined || !isRowField(match[2])) return null;
+  if ((match[2] === "actual_qty" || match[2] === "reason") && rows[row]?.choice !== "difference") return null;
   return `rows.${row}.${match[2] === "actual_qty" ? "short_qty" : match[2]}`;
 };
 
@@ -63,9 +64,6 @@ const referencesFor = (rows: LotRow[]): Map<string, number> => new Map(rows.map(
   lot.slug,
   canMatchSJ(item) ? item.sj_qty : lot.received_qty,
 ]));
-
-const finalQuantity = (row: CountRow, reference: number): number =>
-  Math.round((reference - (row.choice === "difference" ? row.short_qty : 0) + (row.choice === "difference" ? row.over_qty : 0)) * 100) / 100;
 
 export function IncomingCountDialog({ open, onOpenChange, incoming }: {
   open: boolean;
@@ -113,7 +111,7 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
       return;
     }
     const { items, wireRows } = buildCountItems(current, references, new Map(lots.map(({ lot }) => [lot.slug, lot.accepted_qty])));
-    const mapPath = pathMapper(wireRows);
+    const mapPath = pathMapper(wireRows, current);
     const checked = CountCheckSchema.safeParse({ count_items: items });
     if (!checked.success) {
       applyQCIssues(checked.error.issues, form.setError, mapPath);
@@ -141,14 +139,16 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
             if (!row) return null;
             const canMatch = sjLots.has(lot.slug);
             const reference = references.get(lot.slug) ?? 0;
-            const actual = finalQuantity(row, reference);
+            const actual = countFinalQuantity(row, reference);
             const above = row.choice !== null && actual > lot.accepted_qty;
             return (
               <fieldset key={lot.slug} className="flex flex-col gap-2 rounded-md border border-border p-3">
                 <legend className="px-1 text-sm font-bold text-foreground">
                   {item.rm.name} · <span className="font-mono">{lot.lot_code}</span>
                 </legend>
-                <p className="text-xs text-muted-foreground">{canMatch ? "SJ" : "Diterima"} <QCQty value={reference} uom={item.rm.uom} /></p>
+                <p className="text-xs text-muted-foreground">
+                  {canMatch ? <>SJ <QCQty value={item.sj_qty} uom={item.rm.uom} /> · Diterima <QCQty value={lot.received_qty} uom={item.rm.uom} /></> : <>Diterima <QCQty value={lot.received_qty} uom={item.rm.uom} /></>}
+                </p>
                 <ToggleGroup
                   type="single"
                   value={row.choice ?? ""}

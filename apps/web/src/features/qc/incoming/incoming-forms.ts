@@ -88,28 +88,30 @@ export function validateCountRows(rows: readonly CountRow[], references: Readonl
   rows.forEach((row, index) => {
     if (row.choice !== "difference") return;
     const reference = references.get(row.lot_slug) ?? 0;
+    const hasNegative = row.short_qty < 0 || row.over_qty < 0;
     if (row.short_qty < 0) {
       issues.push({ row: index, field: "short_qty", message: "Jumlah tidak boleh negatif" });
-      return;
     }
     if (row.over_qty < 0) {
       issues.push({ row: index, field: "over_qty", message: "Jumlah tidak boleh negatif" });
-      return;
     }
-    if (row.short_qty > 0 && row.over_qty > 0) {
-      issues.push({ row: index, field: "short_qty", message: "Isi Kurang atau Lebih, tidak keduanya" });
-    } else if (row.short_qty === 0 && row.over_qty === 0) {
-      issues.push({ row: index, field: "short_qty", message: "Isi Kurang atau Lebih" });
-    }
-    if (row.short_qty > reference) {
-      issues.push({ row: index, field: "short_qty", message: `Kurang maksimal ${reference}` });
+    if (!hasNegative) {
+      if (row.short_qty > 0 && row.over_qty > 0) {
+        issues.push({ row: index, field: "short_qty", message: "Isi Kurang atau Lebih, tidak keduanya" });
+      } else if (row.short_qty === 0 && row.over_qty === 0) {
+        issues.push({ row: index, field: "short_qty", message: "Isi Kurang atau Lebih" });
+      }
+      if (row.short_qty > reference) {
+        issues.push({ row: index, field: "short_qty", message: `Kurang maksimal ${reference}` });
+      }
     }
     if (!optionalText(row.reason)) issues.push({ row: index, field: "reason", message: "Alasan selisih wajib diisi" });
   });
   return issues;
 }
 
-const finalCount = (reference: number, shortQty: number, overQty: number): number => round2(reference - shortQty + overQty);
+export const countFinalQuantity = (row: CountRow, reference: number): number =>
+  row.choice === "difference" ? round2(reference - row.short_qty + row.over_qty) : reference;
 
 // Only chosen rows become requests. "Sesuai SJ" uses the SJ reference; every other choice sends
 // its actual quantity. The over-receipt reason is sent only when the final count exceeds acceptance.
@@ -125,7 +127,7 @@ export const buildCountItems = (
   };
   const reference = references.get(row.lot_slug) ?? 0;
   if (row.choice !== "sj") {
-    item.actual_qty = row.choice === "received" ? reference : finalCount(reference, row.short_qty, row.over_qty);
+    item.actual_qty = countFinalQuantity(row, reference);
   }
   if (row.choice === "difference") {
     const reason = optionalText(row.reason);
@@ -155,7 +157,7 @@ export const buildDecisionItems = (rows: readonly DecisionRow[]) =>
   });
 
 export const decisionGoodAfterReject = (hold: number, reject: number | null): number =>
-  Math.max(round2(hold - (reject ?? 0)), 0);
+  Math.max(round2(hold - Math.max(reject ?? 0, 0)), 0);
 
 export const updateDecisionReject = (row: DecisionRow, hold: number, reject: number | null): DecisionRow => ({
   ...row,

@@ -44,6 +44,16 @@ describe("AttachmentPreviewDialog", () => {
     expect(dialog.getByTitle("Pratinjau Surat Jalan SJ-001")).toBeDefined();
     expect(dialog.getByRole("button", { name: "Buka di Tab Baru" })).toBeDefined();
     expect(dialog.getByRole("button", { name: "Unduh" })).toBeDefined();
+    expect(dialog.getByText((_, node) => node?.textContent?.replace(/\s+/g, " ").trim() === "Surat Jalan SJ-001 · Surat Jalan · sj-001.pdf")).toBeDefined();
+  });
+
+  it("omits the document type label outside INCOMING", async () => {
+    vi.mocked(attachmentService.download).mockResolvedValueOnce(inlineLink);
+    const { wrapper } = setupQueryClient();
+    render(<AttachmentPreviewDialog open onOpenChange={vi.fn()} attachment={attachment("application/pdf")} ownerType="ISSUE" ownerSlug="iss-1" />, { wrapper });
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText((_, node) => node?.textContent?.replace(/\s+/g, " ").trim() === "Surat Jalan SJ-001 · sj-001.pdf")).toBeDefined();
+    expect(dialog.queryByText(/Surat Jalan ·/)).toBeNull();
   });
 
   it("shows an image with the attachment title as alt text", async () => {
@@ -54,13 +64,12 @@ describe("AttachmentPreviewDialog", () => {
     expect(image.getAttribute("src")).toBe(inlineLink.url);
   });
 
-  it("shows loading and the retry state, then downloads as an attachment in the same tab", async () => {
+  it("shows loading and the retry state, then downloads through a hidden iframe", async () => {
     let rejectLink: (error: Error) => void = () => undefined;
     vi.mocked(attachmentService.download)
       .mockReturnValueOnce(new Promise((_resolve, reject) => { rejectLink = reject; }))
       .mockResolvedValueOnce(inlineLink)
       .mockResolvedValueOnce({ ...inlineLink, url: "https://files.example.com/att-1?attachment" });
-    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
     const open = vi.spyOn(window, "open").mockImplementation(() => null);
     const { wrapper } = setupQueryClient();
     render(<AttachmentPreviewDialog open onOpenChange={vi.fn()} attachment={attachment("application/pdf")} ownerType="INCOMING" ownerSlug="inc-1" />, { wrapper });
@@ -72,7 +81,9 @@ describe("AttachmentPreviewDialog", () => {
     await screen.findByTitle("Pratinjau Surat Jalan SJ-001");
     fireEvent.click(screen.getByRole("button", { name: "Unduh" }));
     await waitFor(() => expect(vi.mocked(attachmentService.download).mock.calls.at(-1)).toEqual(["INCOMING", "inc-1", "att-1", "attachment"]));
-    expect(click).toHaveBeenCalledTimes(1);
+    const frame = document.querySelector<HTMLIFrameElement>('iframe[src*="attachment"]');
+    expect(frame?.hidden).toBe(true);
+    expect(frame?.src).toBe("https://files.example.com/att-1?attachment");
     expect(open).not.toHaveBeenCalled();
   });
 
@@ -90,5 +101,16 @@ describe("AttachmentPreviewDialog", () => {
     await screen.findByTitle("Pratinjau Surat Jalan SJ-001");
     fireEvent.click(screen.getByRole("button", { name: "Unduh" }));
     await waitFor(() => expect(store.get(errorAtom).message).toBe("Akses ditolak"));
+  });
+
+  it("disables Coba Lagi while the download mutation is pending", async () => {
+    vi.mocked(attachmentService.download)
+      .mockRejectedValueOnce(new ApiClientError(403, "Akses ditolak"))
+      .mockReturnValueOnce(new Promise(() => undefined));
+    const { wrapper } = setupQueryClient();
+    render(<AttachmentPreviewDialog open onOpenChange={vi.fn()} attachment={attachment("application/pdf")} ownerType="INCOMING" ownerSlug="inc-1" />, { wrapper });
+    expect(await screen.findByText("Lampiran gagal dimuat. Coba lagi.")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Unduh" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Coba Lagi" }).hasAttribute("disabled")).toBe(true));
   });
 });

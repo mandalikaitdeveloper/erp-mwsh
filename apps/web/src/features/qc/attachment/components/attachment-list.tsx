@@ -122,15 +122,18 @@ export function AttachmentList({
                     )}
                     {deletable ? (
                       <Can allOf={deleteAllOf}>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Aksi lainnya ${attachment.title}`}>
-                              <MoreHorizontal className="size-4" aria-hidden />
-                            </Button>
-                          </DropdownMenuTrigger>
+                        <Tooltip>
+                          <DropdownMenu>
+                            <TooltipTrigger asChild>
+                              <DropdownMenuTrigger asChild>
+                                <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Aksi lainnya ${attachment.title}`}>
+                                  <MoreHorizontal className="size-4" aria-hidden />
+                                </Button>
+                              </DropdownMenuTrigger>
+                            </TooltipTrigger>
                           <DropdownMenuContent align="end">
                             {canDownload && (
-                              <DropdownMenuItem onSelect={() => downloadAttachment(attachment)}>
+                              <DropdownMenuItem disabled={download.isPending} onSelect={() => downloadAttachment(attachment)}>
                                 <Download aria-hidden /> Unduh
                               </DropdownMenuItem>
                             )}
@@ -146,7 +149,9 @@ export function AttachmentList({
                               </DropdownMenuItem>
                             )}
                           </DropdownMenuContent>
-                        </DropdownMenu>
+                          </DropdownMenu>
+                          <TooltipContent>Aksi lainnya</TooltipContent>
+                        </Tooltip>
                       </Can>
                     ) : canDownload ? (
                       <IconAction label="Unduh lampiran">

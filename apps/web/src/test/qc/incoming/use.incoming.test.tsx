@@ -196,7 +196,65 @@ describe("incoming idempotency and conflicts", () => {
 
         const bodies = vi.mocked(incomingService.count).mock.calls.map(([, body]) => body);
         expect(bodies[1]?.idempotency_key).not.toBe(bodies[0]?.idempotency_key);
-        expect(bodies.every((body) => !("dialog_session_id" in body))).toBe(true);
+        expect(bodies.every((body) => !("sessionId" in body))).toBe(true);
+    });
+
+    it.each([
+        {
+            name: "count",
+            service: incomingService.count,
+            hook: (session: string) => useIncomingCount("inc-1", session),
+            vars: {
+                expected_version: 3,
+                expected_po_version: 5,
+                count_items: [{ lot_slug: "lot-1", expected_lot_version: 2, matches_sj: true }],
+            },
+            changed: {
+                expected_version: 3,
+                expected_po_version: 5,
+                count_items: [{ lot_slug: "lot-1", expected_lot_version: 2, matches_sj: false, actual_qty: 98 }],
+            },
+        },
+        {
+            name: "decision",
+            service: incomingService.decide,
+            hook: (session: string) => useIncomingDecide("inc-1", session),
+            vars: {
+                expected_version: 3,
+                decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, good_qty: 100, reject_qty: 0 }],
+            },
+            changed: {
+                expected_version: 3,
+                decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, good_qty: 95, reject_qty: 5 }],
+            },
+        },
+    ])("$name keeps a retry key and scopes changed payloads, sessions, and successful actions", async ({ service, hook, vars, changed }) => {
+        const { wrapper } = setupQueryClient();
+        let session = "session-1";
+        const { result, rerender } = renderHook(
+            () => hook(session) as unknown as { mutateAsync: (variables: object) => Promise<unknown> },
+            { wrapper },
+        );
+        vi.mocked(service).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+        vi.mocked(service).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+        vi.mocked(service).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+        await act(async () => { await result.current.mutateAsync(vars).catch(() => undefined); });
+        await act(async () => { await result.current.mutateAsync(vars).catch(() => undefined); });
+        await act(async () => { await result.current.mutateAsync(changed).catch(() => undefined); });
+        session = "session-2";
+        rerender();
+        await act(async () => { await result.current.mutateAsync(vars); });
+        await act(async () => { await result.current.mutateAsync(vars); });
+
+        const bodies = vi.mocked(service).mock.calls.map(([, body]) => body);
+        const keys = bodies.map((body) => body.idempotency_key);
+        expect(keys[1]).toBe(keys[0]);
+        expect(keys[2]).not.toBe(keys[0]);
+        expect(keys[3]).not.toBe(keys[0]);
+        expect(keys[4]).not.toBe(keys[3]);
+        expect(bodies.every((body) => !("sessionId" in body))).toBe(true);
+        expect(bodies.map(({ idempotency_key: _key, ...body }) => body)).toEqual([vars, vars, changed, vars, vars]);
     });
 
     it("retries the same payload with the same key and uses a new key for the next action", async () => {

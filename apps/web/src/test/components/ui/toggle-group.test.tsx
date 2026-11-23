@@ -33,4 +33,17 @@ describe("ToggleGroup", () => {
     await waitFor(() => expect(document.activeElement).toBe(selisih));
     expect(sesuai.className).toContain("focus-visible:ring");
   });
+
+  it("lets wrapped labels grow and preserves size-specific spacing", () => {
+    render(
+      <ToggleGroup type="single" value="" onValueChange={() => undefined} size="sm" aria-label="Hasil hitung">
+        <ToggleGroupItem value="received">Sesuai Diterima</ToggleGroupItem>
+      </ToggleGroup>,
+    );
+    const item = screen.getByRole("radio", { name: "Sesuai Diterima" });
+    expect(item.className).toContain("h-auto");
+    expect(item.className).toContain("min-h-8");
+    expect(item.className).toContain("min-w-8");
+    expect(item.className).toContain("px-1.5");
+  });
 });

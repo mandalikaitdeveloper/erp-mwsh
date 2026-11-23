@@ -191,10 +191,26 @@ describe("IncomingDetailPage count and decision actions", () => {
         expect(screen.queryByRole("button", { name: "Hitung Kuantitas" })).toBeNull();
     });
 
+  it("shows Hitung Kuantitas with an uncounted lot and count plus receive keys", () => {
+        incoming = withLot(false);
+        heldPermissions.add(PERMISSIONS.qc.incomingCount);
+        heldPermissions.add(poPermission(incoming.po.category, "receive"));
+        renderDetail();
+        expect(screen.getByRole("button", { name: "Hitung Kuantitas" })).toBeDefined();
+  });
+
     it("requires the PO category read key before showing Keputusan Kualitas", () => {
         incoming = withLot(true);
         heldPermissions.add(PERMISSIONS.qc.incomingDecide);
         renderDetail();
         expect(screen.queryByRole("button", { name: "Keputusan Kualitas" })).toBeNull();
     });
+
+  it("shows Keputusan Kualitas with decide and PO category read keys", () => {
+        incoming = withLot(true);
+        heldPermissions.add(PERMISSIONS.qc.incomingDecide);
+        heldPermissions.add(poPermission(incoming.po.category, "read"));
+        renderDetail();
+        expect(screen.getByRole("button", { name: "Keputusan Kualitas" })).toBeDefined();
+  });
 });

@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ApiClientError } from "@/lib/api";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
 import { wireIncoming } from "@/test/qc/qc.fixtures";
@@ -49,6 +50,7 @@ describe("IncomingCountDialog", () => {
     const dialog = within(screen.getByRole("dialog"));
 
     expect(dialog.getByRole("group", { name: /Bahan one-lot/ })).toBeDefined();
+    expect(dialog.getByText((_, node) => node?.textContent?.replace(/\s+/g, " ").trim() === "Diterima 98 KG")).toBeDefined();
     expect(dialog.queryByText("COUNTED")).toBeNull();
     expect(dialog.getByText("UNCOUNTED")).toBeDefined();
     const option = dialog.getByRole("radio", { name: "Sesuai Diterima" });
@@ -68,5 +70,56 @@ describe("IncomingCountDialog", () => {
     const dialog = within(screen.getByRole("dialog"));
     expect(dialog.getByText("Semua lot sudah dihitung. Gunakan Koreksi pada riwayat lot untuk mengubah hasil hitung.")).toBeDefined();
     expect(dialog.getByRole("button", { name: "Simpan Hitung" }).hasAttribute("disabled")).toBe(true);
+  });
+
+  it("shows the final quantity and over-receipt reason for a difference above the accepted quantity", () => {
+    const { wrapper } = setupQueryClient();
+    render(<IncomingCountDialog open onOpenChange={vi.fn()} incoming={incoming([lot("lot-1", false)])} />, { wrapper });
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.click(dialog.getByRole("radio", { name: "Sesuai SJ" }));
+    expect(dialog.getByText((_, node) => node?.textContent?.replace(/\s+/g, " ").trim() === "Jumlah akhir 100 KG")).toBeDefined();
+    expect(dialog.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeDefined();
+    fireEvent.click(dialog.getByRole("radio", { name: "Ada Selisih" }));
+    fireEvent.change(dialog.getByRole("spinbutton", { name: "Lebih" }), { target: { value: "3" } });
+    expect(dialog.getByText((_, node) => node?.textContent?.replace(/\s+/g, " ").trim() === "Jumlah akhir 103 KG")).toBeDefined();
+    expect(dialog.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeDefined();
+  });
+
+  it("shows the root message and sends no request when no lot has a choice", async () => {
+    const { wrapper } = setupQueryClient();
+    render(<IncomingCountDialog open onOpenChange={vi.fn()} incoming={incoming([lot("lot-1", false)])} />, { wrapper });
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.click(dialog.getByRole("button", { name: "Simpan Hitung" }));
+    expect(await dialog.findByText("Pilih Sesuai atau Ada Selisih pada minimal satu lot")).toBeDefined();
+    expect(countMock).not.toHaveBeenCalled();
+  });
+
+  it("shows the API row error at the root when the selected choice has no difference field", async () => {
+    const { wrapper } = setupQueryClient();
+    countMock.mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", { details: [{ path: ["count_items", "0", "actual_qty"], message: "Jumlah tidak valid" }] }));
+    render(<IncomingCountDialog open onOpenChange={vi.fn()} incoming={incoming([lot("lot-1", false)])} />, { wrapper });
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.click(dialog.getByRole("radio", { name: "Sesuai SJ" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Simpan Hitung" }));
+    expect(await dialog.findByText("Jumlah tidak valid")).toBeDefined();
+  });
+
+  it("shows both SJ and received references for a one-lot item", () => {
+    const { wrapper } = setupQueryClient();
+    render(<IncomingCountDialog open onOpenChange={vi.fn()} incoming={incoming([lot("lot-1", false)])} />, { wrapper });
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText((_, node) => node?.textContent?.replace(/\s+/g, " ").trim() === "SJ 100 KG · Diterima 98 KG")).toBeDefined();
+  });
+
+  it("shows the final quantity for both Kurang and Lebih values", () => {
+    const { wrapper } = setupQueryClient();
+    render(<IncomingCountDialog open onOpenChange={vi.fn()} incoming={incoming([lot("lot-1", false)])} />, { wrapper });
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.click(dialog.getByRole("radio", { name: "Ada Selisih" }));
+    fireEvent.change(dialog.getByRole("spinbutton", { name: "Kurang" }), { target: { value: "5" } });
+    expect(dialog.getByText((_, node) => node?.textContent?.replace(/\s+/g, " ").trim() === "Jumlah akhir 95 KG")).toBeDefined();
+    fireEvent.change(dialog.getByRole("spinbutton", { name: "Kurang" }), { target: { value: "0" } });
+    fireEvent.change(dialog.getByRole("spinbutton", { name: "Lebih" }), { target: { value: "2" } });
+    expect(dialog.getByText((_, node) => node?.textContent?.replace(/\s+/g, " ").trim() === "Jumlah akhir 102 KG")).toBeDefined();
   });
 });

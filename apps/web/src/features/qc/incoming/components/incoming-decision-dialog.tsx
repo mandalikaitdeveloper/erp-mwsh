@@ -12,7 +12,7 @@ import {
 } from "@erp/shared/qc/incoming/incoming.schema";
 import { cn } from "@/lib/utils";
 import { useIncomingDecide, useIncomingMutationSession } from "../use.incoming";
-import { buildDecisionItems, holdAfterDecision, updateDecisionReject, type DecisionRow } from "../incoming-forms";
+import { buildDecisionItems, decisionGoodAfterReject, holdAfterDecision, updateDecisionReject, type DecisionRow } from "../incoming-forms";
 import { applyQCIssues, showQCApiError, syncRows } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError, qty } from "../../components/qc-ui";
@@ -78,9 +78,17 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming }: {
   useEffect(() => {
     if (!open) return;
     const current = form.getValues("rows");
-    const next = syncRows(current, lots.map(({ lot }) => lot.slug), (row) => row.lot_slug, (slug) =>
+    const synced = syncRows(current, lots.map(({ lot }) => lot.slug), (row) => row.lot_slug, (slug) =>
       blankRow(slug, versions.get(slug) ?? 0, holds.get(slug) ?? 0),
     );
+    const next = synced.map((row) => {
+      const hold = holds.get(row.lot_slug) ?? 0;
+      const good_qty = row.good_touched ? row.good_qty : decisionGoodAfterReject(hold, row.reject_qty);
+      const expected_lot_version = versions.get(row.lot_slug) ?? row.expected_lot_version;
+      return row.good_qty === good_qty && row.expected_lot_version === expected_lot_version
+        ? row
+        : { ...row, good_qty, expected_lot_version };
+    });
     if (next !== current) form.setValue("rows", [...next], { shouldDirty: false });
   }, [incoming, open, form]);
 
@@ -125,7 +133,7 @@ export function IncomingDecisionDialog({ open, onOpenChange, incoming }: {
             const index = watched.findIndex((entry) => entry.lot_slug === lot.slug);
             const row = watched[index];
             if (!row) return null;
-            const left = holdAfterDecision(lot.hold_qty, row.good_qty, row.reject_qty);
+            const left = row.include ? holdAfterDecision(lot.hold_qty, row.good_qty, row.reject_qty) : lot.hold_qty;
             return (
               <fieldset key={lot.slug} className="flex flex-col gap-2 rounded-md border border-border p-3">
                 <legend className="px-1 text-sm font-bold text-foreground">

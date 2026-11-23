@@ -1,6 +1,9 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Provider, createStore } from "jotai";
+import { QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 
 vi.mock("@/features/qc/attachment/attachment.service", () => ({
     upload: vi.fn(),
@@ -14,6 +17,8 @@ import * as attachmentService from "@/features/qc/attachment/attachment.service"
 import { AttachmentDeleteDialog } from "@/features/qc/attachment/components/attachment-delete-dialog";
 import { AttachmentList } from "@/features/qc/attachment/components/attachment-list";
 import { AttachmentUploadDialog } from "@/features/qc/attachment/components/attachment-upload-dialog";
+import { errorAtom } from "@/shared/store";
+import { navigateToAttachment } from "@/features/qc/attachment/components/attachment-download";
 import { defaultQCAttachmentTitle } from "@/features/qc/attachment/qc-attachment-files";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
 import { setupQueryClient } from "../qc.render";
@@ -347,6 +352,56 @@ describe("AttachmentList", () => {
         expect(screen.getAllByRole("button", { name: /^Aksi lainnya / }).length).toBeGreaterThan(0);
     });
 
+    it("without canDownload: the menu keeps Hapus and omits Unduh", async () => {
+        renderList({ canDownload: false, attachments: [packing] });
+        const menu = await openActions(packing.title);
+        expect(within(menu).queryByRole("menuitem", { name: /Unduh/ })).toBeNull();
+        expect(within(menu).getByRole("menuitem", { name: /Hapus/ })).toBeDefined();
+    });
+
+    it("opens Pratinjau Lampiran when Lihat is clicked", async () => {
+        vi.mocked(attachmentService.download).mockResolvedValueOnce({ url: "https://files.example.com/preview", expires_at: new Date() });
+        renderList({ canDelete: false, attachments: [packing], incomingStatus: undefined });
+        fireEvent.click(screen.getByRole("button", { name: `Lihat ${packing.title}` }));
+        expect(await screen.findByRole("dialog", { name: "Pratinjau Lampiran" })).toBeDefined();
+    });
+
+    it("downloads from the direct row action and reports a 403", async () => {
+        vi.mocked(attachmentService.download).mockRejectedValueOnce(new ApiClientError(403, "Akses ditolak"));
+        const store = createStore();
+        const { client } = setupQueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => (
+            <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>
+        );
+        render(<AttachmentList attachments={[packing]} ownerType="INCOMING" ownerSlug="inc-1" ownerVersion={3} canDelete={false} incomingStatus={undefined} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: `Unduh ${packing.title}` }));
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Akses ditolak"));
+        expect(attachmentService.download).toHaveBeenCalledWith("INCOMING", "inc-1", packing.slug, "attachment");
+    });
+
+    it("downloads from the menu action with attachment disposition and reports a 403", async () => {
+        vi.mocked(attachmentService.download).mockRejectedValueOnce(new ApiClientError(403, "Akses ditolak"));
+        const store = createStore();
+        const { client } = setupQueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => (
+            <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>
+        );
+        render(<AttachmentList attachments={[packing]} ownerType="INCOMING" ownerSlug="inc-1" ownerVersion={3} canDelete incomingStatus="AWAITING_RECEIPT" />, { wrapper });
+        const menu = await openActions(packing.title);
+        fireEvent.click(within(menu).getByRole("menuitem", { name: /Unduh/ }));
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Akses ditolak"));
+        expect(attachmentService.download).toHaveBeenCalledWith("INCOMING", "inc-1", packing.slug, "attachment");
+    });
+
+    it("shows the menu Unduh action disabled while a download is pending", async () => {
+        vi.mocked(attachmentService.download).mockReturnValueOnce(new Promise(() => undefined));
+        renderList({ attachments: [packing] });
+        const menu = await openActions(packing.title);
+        fireEvent.click(within(menu).getByRole("menuitem", { name: /Unduh/ }));
+        const reopened = await openActions(packing.title);
+        expect(within(reopened).getByRole("menuitem", { name: /Unduh/ }).getAttribute("aria-disabled")).toBe("true");
+    });
+
     it("without delete rights: shows Lihat and Unduh as direct row actions", () => {
         renderList({ canDelete: false, attachments: [packing], incomingStatus: undefined });
         expect(screen.getByRole("button", { name: "Lihat Packing List SJ-001" })).toBeDefined();
@@ -450,6 +505,19 @@ describe("AttachmentList", () => {
         fireEvent.click(within(menu).getByRole("menuitem", { name: /Hapus/ }));
 
         expect(await screen.findByRole("alertdialog")).toBeDefined();
+    });
+});
+
+describe("attachment download navigation", () => {
+    it("uses a hidden iframe for the URL and removes it after the download starts", async () => {
+        vi.useFakeTimers();
+        navigateToAttachment("https://files.example.com/attachment");
+        const iframe = document.querySelector<HTMLIFrameElement>("iframe");
+        expect(iframe?.hidden).toBe(true);
+        expect(iframe?.src).toBe("https://files.example.com/attachment");
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(document.querySelector("iframe")).toBeNull();
+        vi.useRealTimers();
     });
 });
 

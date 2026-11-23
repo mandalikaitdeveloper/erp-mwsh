@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
   buildCountItems,
+  countFinalQuantity,
   buildDecisionItems,
   buildReceiveItems,
   canMatchSJ,
@@ -182,6 +183,21 @@ describe("count decision form mapping", () => {
       { row: null, field: "root", message: "Pilih Sesuai atau Ada Selisih pada minimal satu lot" },
     ]);
   });
+
+  test("reports both negative quantities and the missing difference reason", () => {
+    expect(validateCountRows([
+      { ...blank, lot_slug: "diff-lot", choice: "difference", short_qty: -1, over_qty: -2 },
+    ], refs)).toEqual([
+      { row: 0, field: "short_qty", message: "Jumlah tidak boleh negatif" },
+      { row: 0, field: "over_qty", message: "Jumlah tidak boleh negatif" },
+      { row: 0, field: "reason", message: "Alasan selisih wajib diisi" },
+    ]);
+  });
+
+  test("shares final quantity calculation with the dialog and request mapping", () => {
+    expect(countFinalQuantity({ ...blank, lot_slug: "lot-1", choice: "difference", short_qty: 1.11, over_qty: 0.22 }, 100)).toBe(99.11);
+    expect(countFinalQuantity({ ...blank, lot_slug: "lot-1", choice: "received" }, 98)).toBe(98);
+  });
 });
 
 describe("buildDecisionItems", () => {
@@ -205,6 +221,7 @@ describe("decision form rows", () => {
   test("sends only included lots and follows max(HOLD − REJECT, 0) until GOOD is typed", () => {
     expect(decisionGoodAfterReject(10, 3)).toBe(7);
     expect(decisionGoodAfterReject(2, 5)).toBe(0);
+    expect(decisionGoodAfterReject(98, -5)).toBe(98);
     const untouched = { lot_slug: "on", expected_lot_version: 1, include: true, good_touched: false, good_qty: 10, reject_qty: 0, reason: "", notes: "" };
     expect(updateDecisionReject(untouched, 10, 3).good_qty).toBe(7);
     expect(updateDecisionReject({ ...untouched, good_touched: true, good_qty: 4 }, 10, 3).good_qty).toBe(4);
