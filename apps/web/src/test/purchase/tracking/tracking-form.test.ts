@@ -7,7 +7,6 @@ import {
     ResponsePurchaseTrackingShipmentSchema,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import {
-    overShippedItemSlugs,
     productionFormDefaults,
     productionFormSchema,
     productionFieldForApiPath,
@@ -17,6 +16,7 @@ import {
     shipmentFormSchema,
     shipmentFormToCreateRequest,
     shipmentFormToUpdateRequest,
+    shipmentItemShippableQty,
     type ProductionFormValues,
     type ShipmentFormValues,
 } from "@/features/purchase/tracking/tracking-form.schema";
@@ -265,8 +265,8 @@ describe("shipment create request", () => {
         expect(body.shipped_on).toBe("2026-11-12");
     });
 
-    it("adds the reason when typed", () => {
-        expect(shipmentFormToCreateRequest(shipmentValues({ reason: " Lebih ", items: [{ po_item_slug: "item-a", quantity: "1" }] }))).toMatchObject({ reason: "Lebih" });
+    it("does not include an over-shipment reason in a create request", () => {
+        expect(shipmentFormToCreateRequest(shipmentValues({ reason: "Lebih", items: [{ po_item_slug: "item-a", quantity: "1" }] }))).not.toHaveProperty("reason");
     });
 });
 
@@ -362,37 +362,29 @@ describe("API error path mapping", () => {
     });
 });
 
-describe("over-shipment reason hint (AC23, AC24)", () => {
-    const items = [item({ net_ordered_qty: 1000, shipped_qty: 600 })];
-    const values = (quantity: string, shipped_on = "2026-11-12") => shipmentValues({ shipped_on, items: [{ po_item_slug: "item-a", quantity }] });
-
-    it("flags a confirmed quantity above net ordered", () => {
-        expect(overShippedItemSlugs(values("401"), items, null)).toEqual(["item-a"]);
+describe("shipment item shippable quantity (BR31)", () => {
+    it("uses the live shippable quantity for a new shipment", () => {
+        expect(shipmentItemShippableQty(item({ shippable_qty: 12.5 }), null)).toBe(12.5);
     });
 
-    it("does not flag a quantity that fits the remaining amount", () => {
-        expect(overShippedItemSlugs(values("400"), items, null)).toEqual([]);
+    it("adds this shipment's saved item quantity back when editing", () => {
+        const saved = savedShipment({ items: [{ po_item_slug: "item-a", rm_code: null, rm_name: "A", unit: "KG", quantity: 7.5 }] });
+        expect(shipmentItemShippableQty(item({ shippable_qty: 12.5 }), saved)).toBe(20);
     });
 
-    it("does not count an unconfirmed shipment", () => {
-        expect(overShippedItemSlugs(values("900", ""), items, null)).toEqual([]);
+    it("does not add an arrived shipment's quantity back", () => {
+        const saved = savedShipment({ arrived_on: "2026-11-18T00:00:00.000Z", items: [{ po_item_slug: "item-a", rm_code: null, rm_name: "A", unit: "KG", quantity: 7.5 }] });
+        expect(shipmentItemShippableQty(item({ shippable_qty: 0 }), saved)).toBe(0);
     });
 
-    it("excludes the shipment's own confirmed quantity when it is edited", () => {
-        const own = savedShipment({ items: [{ po_item_slug: "item-a", rm_code: null, rm_name: "A", unit: "KG", quantity: 600 }] });
-        expect(overShippedItemSlugs(values("1000"), items, own)).toEqual([]);
-        expect(overShippedItemSlugs(values("1001"), items, own)).toEqual(["item-a"]);
+    it("adds back a planned shipment's quantity before arrival", () => {
+        const saved = savedShipment({ shipped_on: null, is_shipped: false, items: [{ po_item_slug: "item-a", rm_code: null, rm_name: "A", unit: "KG", quantity: 7.5 }] });
+        expect(shipmentItemShippableQty(item({ shippable_qty: 12.5 }), saved)).toBe(20);
     });
 
-    it("does not ask again for an unchanged confirmed quantity that is already above net ordered", () => {
-        const over = [item({ net_ordered_qty: 1000, shipped_qty: 1025 })];
-        const own = savedShipment({ items: [{ po_item_slug: "item-a", rm_code: null, rm_name: "A", unit: "KG", quantity: 1025 }] });
-        expect(overShippedItemSlugs(values("1025"), over, own)).toEqual([]);
-    });
-
-    it("treats unavailable shipped data as zero shipped", () => {
-        const history = [item({ net_ordered_qty: 100, shipped_qty: null })];
-        expect(overShippedItemSlugs(values("101"), history, null)).toEqual(["item-a"]);
+    it("does not add a saved quantity for another item", () => {
+        const saved = savedShipment({ items: [{ po_item_slug: "item-b", rm_code: null, rm_name: "B", unit: "KG", quantity: 7.5 }] });
+        expect(shipmentItemShippableQty(item({ shippable_qty: 12.5 }), saved)).toBe(12.5);
     });
 });
 

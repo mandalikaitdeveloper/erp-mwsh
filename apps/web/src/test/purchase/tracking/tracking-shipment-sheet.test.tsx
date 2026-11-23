@@ -7,6 +7,7 @@ import {
     ResponsePurchaseTrackingShipmentSchema,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { ApiClientError } from "@/lib/api";
+import { UNAVAILABLE } from "@/features/purchase/tracking/tracking-format";
 import { detail, shipment, trackingItem } from "./fixtures";
 import { quietWindow } from "./quiet-window";
 import { READER_PERMISSIONS, WRITER_PERMISSIONS, render as renderWithStore, signInWith } from "./render-with-store";
@@ -96,11 +97,13 @@ beforeEach(() => {
 });
 
 describe("new shipment", () => {
-    test("lists the PO items with server-provided Sisa Kirim (BR28)", () => {
+    test("lists the PO items with server-provided Sisa dapat dikirim (BR31)", () => {
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         expect(screen.getByRole("heading", { name: /Tambah Pengiriman · PO-202611-0001/ })).toBeTruthy();
         expect(screen.getByText("Bahan A")).toBeTruthy();
+        expect(screen.getByText("Sisa dapat dikirim")).toBeTruthy();
         expect(screen.getByText("60 KG")).toBeTruthy();
+        expect(screen.queryByRole("textbox", { name: /Alasan/ })).toBeNull();
     });
 
     test("saves method, reference and quantity and leaves an unknown ETA out (AC2, AC22, AC33, AC42)", async () => {
@@ -354,38 +357,20 @@ describe("API errors", () => {
     });
 });
 
-describe("over-shipment reason (AC23, AC24)", () => {
-    const fillOver = () => {
-        fill(/Metode/, "SEA");
-        fill("Tanggal Kirim", "2026-11-12");
-        fill("Kuantitas Bahan A", "75");
-    };
-
-    test("warns and requires a reason when confirmed quantity passes net ordered", async () => {
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
-        fillOver();
-        expect(await screen.findByText("Melebihi jumlah pesanan. Alasan wajib diisi.")).toBeTruthy();
-        save();
-        expect(await screen.findByText("Alasan wajib diisi")).toBeTruthy();
-        expect(createMutate).not.toHaveBeenCalled();
-    });
-
-    test("saves with the reason", async () => {
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
-        fillOver();
-        fill(/Alasan/, "Kelebihan kirim disetujui");
-        save();
-        await waitFor(() => expect(createMutate).toHaveBeenCalledTimes(1));
-        expect(createMutate.mock.calls[0]?.[0]).toMatchObject({ body: { reason: "Kelebihan kirim disetujui" } });
-    });
-
-    test("does not ask for a reason for an unconfirmed shipment", async () => {
+describe("server shipment quantity validation (AC48)", () => {
+    test("maps a 422 item quantity issue to that row and keeps submit server-authoritative", async () => {
+        const message = "Kuantitas melebihi sisa yang dapat dikirim (0)";
+        createMutate.mockImplementationOnce((_variables, options) => {
+            options.onError?.(new ApiClientError(422, "Data tidak valid", { code: "VALIDATION_ERROR", details: [{ path: ["items", 0, "quantity"], message }] }));
+        });
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fill(/Metode/, "SEA");
         fill("Kuantitas Bahan A", "75");
-        expect(screen.queryByText("Melebihi jumlah pesanan. Alasan wajib diisi.")).toBeNull();
+        expect(screen.queryByText(message)).toBeNull();
         save();
-        await waitFor(() => expect(createMutate).toHaveBeenCalledTimes(1));
+        expect(await screen.findByText(message)).toBeTruthy();
+        expect(input("Kuantitas Bahan A").getAttribute("aria-invalid")).toBe("true");
+        expect(createMutate).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -401,6 +386,20 @@ describe("existing shipment", () => {
         expect(input("Referensi").value).toBe("BL-001");
         expect(input("Tanggal Kirim").value).toBe("2026-11-12");
         expect(input("Kuantitas Bahan A").value).toBe("40");
+    });
+
+    test("adds the saved allocation back to Sisa dapat dikirim while editing", () => {
+        setDetail({ items: [trackingItem({ shippable_qty: 0 })] });
+        setShipment({ items: [{ po_item_slug: "item-a", rm_code: "RM-A", rm_name: "Bahan A", unit: "KG", quantity: 40 }] });
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
+        expect(screen.getByText("40 KG")).toBeTruthy();
+    });
+
+    test("does not add an arrived shipment's quantity back to Sisa dapat dikirim", () => {
+        setDetail({ items: [trackingItem({ shippable_qty: 0 })] });
+        setShipment({ arrived_on: "2026-11-18T00:00:00.000Z" });
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
+        expect(screen.getByText("0 KG")).toBeTruthy();
     });
 
     test("refuses a save without a change", async () => {
@@ -529,7 +528,7 @@ describe("stale save and explicit reload", () => {
         expect(updateMutate.mock.calls[0]?.[0]).toMatchObject({ body: { expected_revision: 1, eta_date: "2026-12-01" } });
     });
 
-    test("a newer live revision is a conflict: notice, blocked Simpan, kept draft, and no over-shipment hint from mixed data", async () => {
+    test("a newer live revision is a conflict: notice, blocked Simpan and kept draft", async () => {
         updateMutate.mockReset();
         setDetail({ items: [trackingItem({ shipped_qty: 40, net_ordered_qty: 100 })] });
         const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
@@ -539,7 +538,8 @@ describe("stale save and explicit reload", () => {
         setDetail({ items: [trackingItem({ shipped_qty: 95, net_ordered_qty: 100 })] });
         view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         expect(screen.getByText(STALE_TEXT)).toBeTruthy();
-        expect(screen.queryByText("Melebihi jumlah pesanan. Alasan wajib diisi.")).toBeNull();
+        expect(screen.getByText(UNAVAILABLE)).toBeTruthy();
+        expect(screen.queryByRole("textbox", { name: /Alasan/ })).toBeNull();
         expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
         expect(input("Kuantitas Bahan A").value).toBe("90");
         fireEvent.submit(form() as HTMLFormElement);
@@ -738,17 +738,17 @@ describe("form controls", () => {
 });
 
 describe("legacy PO without shipment data", () => {
-    test("shows a fractional Sisa Kirim without rounding it (AC40)", () => {
-        setDetail({ items: [trackingItem({ remaining_to_ship_qty: 0.25 }), itemB({ remaining_to_ship_qty: 0.5 })] });
+    test("shows fractional Sisa dapat dikirim without rounding it", () => {
+        setDetail({ items: [trackingItem({ shippable_qty: 0.25 }), itemB({ shippable_qty: 0.5 })] });
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         expect(screen.getByText("0,25 KG")).toBeTruthy();
         expect(screen.getByText("0,5 KG")).toBeTruthy();
     });
 
-    test("shows Sisa Kirim as unavailable", () => {
-        setDetail({ shipment_data_available: false, items: [trackingItem({ shipped_qty: null, remaining_to_ship_qty: null, excess_shipped_qty: null })] });
+    test("shows zero Sisa dapat dikirim when no quantity remains", () => {
+        setDetail({ shipment_data_available: false, items: [trackingItem({ shippable_qty: 0, shipped_qty: null, remaining_to_ship_qty: null, excess_shipped_qty: null })] });
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
-        expect(screen.getByText("Tidak tersedia")).toBeTruthy();
+        expect(screen.getByText("0 KG")).toBeTruthy();
     });
 });
 
