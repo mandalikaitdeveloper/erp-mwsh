@@ -273,3 +273,5 @@ Reviewers for change 3: DESIGN+PLAN delta — Codex `gpt-6-luna` high; be code (
 | QA run 3 | – | orchestrator (Orca browser) | 81d4587d4 | BB30–BB35 on QCI-202611-00003 | 0 | Koreksi Hitung one step PASS; BR14 at the field PASS; findings Q5 (reason on every positive lot) and Q6 (raw enum label) |
 | BR16, BR17 docs r1–r2 | T33, T34 | codex-0.171.0:gpt-6-luna high | 65e6e8509 → 1de388727 | delta review | 0 | r1 REVISE 2 medium accepted; r2 APPROVED |
 | launch T33, T34 | T33, T34 | be claude:sonnet (ctx_3aef4c819442), fe codex (ctx_e9006f66375e) | 1de388727 | worker-start | 0 | running |
+| BR16 follow-up and reviews | T33, T34 | be claude:sonnet (ctx_337e64b0cbdf), reviewers codex (be) and claude opus (fe) | 39ac6183d (be), 4a141b085 (fe) | CODE r1 | 0 | be APPROVED; fe APPROVED 3 low (incl. issue correction labels) → fix ctx_9199168… |
+| change 3 DESIGN+PLAN r1–r3 | T35–T41 | codex-0.171.0:gpt-6-luna high | 58ed24387 → eb1d6d4ba | delta reviews | 0 | r1 REVISE 2 medium 1 low; r2 REVISE 1 medium (ownership exception); r3 APPROVED |
