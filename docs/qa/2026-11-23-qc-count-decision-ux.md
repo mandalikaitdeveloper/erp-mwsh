@@ -3,7 +3,7 @@
 Date: 2026-11-23 · Branch: `feature/qc-count-decision-ux` · Plan: [2026-11-23-qc-count-decision-ux](../plans/2026-11-23-qc-count-decision-ux.md)
 Modules: [qc/count-decision-ux](../modules/qc/count-decision-ux/README.md), [purchase/receipt-flow](../modules/purchase/receipt-flow/README.md) (data.md recount sentence), [purchase/tracking](../modules/purchase/tracking/README.md) (change 3: BR31, BR32, AC44–AC48)
 Head commit: `a9d6a41ad` (code: changes 1–3, the merge of origin/main, follow-ups FU1–FU4; later commits add only review records, evidence lines, this report, and ledger rows). Browser runs: 1 on `b18a76bfc` (Q1 recheck `59387952c`), 2 and 3 on change 2, 4 on `55df51af2` plus BB43 on `9ed43035b`, follow-ups BB44–BB47 on `a9d6a41ad` · Team mode: solo · QA holder: Mikael Aditya N (solo; run by the orchestrator session)
-Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
+Result: PASS · Sign-off: QA Mikael Aditya N (solo, run by the orchestrator); black box signed by the user 2026-11-24 ("Ya lanjut Push PR")
 
 ## Environment
 
@@ -156,4 +156,4 @@ CODE reviews for change 1 (another model family): be track AGY `gemini-4-neon-hi
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: Mikael Aditya N (solo QA holder, run by the orchestrator), 2026-11-23, after the QA final review r3 APPROVED (`docs/reviews/2026-11-23-qc-count-decision-ux-qa-final-r1.md`). QA final review of the follow-ups APPROVED (`docs/reviews/2026-11-23-qc-count-decision-ux-qa-final-fu-r1.md`). Black box sign-off (solo mode): pending the user.
+QA sign-off: Mikael Aditya N (solo QA holder, run by the orchestrator), 2026-11-23, after the QA final review r3 APPROVED (`docs/reviews/2026-11-23-qc-count-decision-ux-qa-final-r1.md`). QA final review of the follow-ups APPROVED (`docs/reviews/2026-11-23-qc-count-decision-ux-qa-final-fu-r1.md`). Black box sign-off (solo mode): the user, 2026-11-24 ("Ya lanjut Push PR"), after the end stop that listed Q8 as an accepted risk.
