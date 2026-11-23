@@ -237,3 +237,7 @@ Notes:
 | launch contract T24 | T24 | claude:sonnet (orca, ctx_101c1f075ef3) | ea2f50858 | worker-start `--worktree current` | 0 | running |
 | contract T24 | T24 | claude:sonnet (orca, ctx_101c1f075ef3) | 2db5cf703 → d891e10bb | `bun test src/qc`; shared gate; parity; turbo typecheck | 0 | RED 2 fail then 64 pass (orchestrator rerun 64 pass); contract SHA of change 2 |
 | launch change 2 tracks | T25–T28 | be claude:sonnet (ctx_762d7f5be6a8), fe codex:gpt-6-luna high (ctx_29f09f3a17be) | d891e10bb (both worktrees fast-forwarded) | worker-start | 0 | running; N7 sent as an addendum to be (spec script cut it, `head -n -1` on macOS) |
+| be T25, T25b, T26 | T25–T26 | claude:sonnet (orca, ctx_762d7f5be6a8, ctx_384b7bd30613, ctx_5160ca36913a) | d891e10bb → e856ebe75 | qc tests 248 pass; full API suite 7,464 pass 0 fail; gate; parity | 0 | security F5 (medium) → user decision BR15 → fixed; purchase reject-followup fixture got `qc:incoming:correct` (test only) |
+| fe T27, T28 | T27–T28 | codex:gpt-6-luna high (orca, ctx_29f09f3a17be) | d891e10bb → 5753bb4a4 | web gate 3,646 pass; QC UI 117 pass; verify-greps; parity | 0 | Koreksi Hitung dialog, BR15 gating, evidence PASS |
+| change 2 CODE fe r1 | T27 | claude-2.1.323:opus high | 5753bb4a4 | full fe diff | 0 | REVISE 1 high (over-receipt bound must be previous_qty), 3 medium, 2 low; fix ctx_f0b9b556a5f5 |
+| change 2 CODE be r1–r2 | T25–T26 | codex-0.171.0:gpt-6-luna high | e856ebe75 → 6e86a0988 | full be diff, then delta | 0 | r1 REVISE 1 medium (race tests) → fixed; r2 APPROVED |

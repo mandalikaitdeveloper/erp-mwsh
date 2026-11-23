@@ -7,3 +7,7 @@
 | ID | Severity | Disposition |
 |---|---|---|
 | F1 | medium | accepted: parallel race tests (same key; two different corrections of one source count) with a held lock |
+
+## Round 2
+
+- Reviewed commit: `6e86a0988` (delta `e856ebe75..6e86a0988`) · Reviewer: same · Verdict: APPROVED, no findings. The race tests hold the PO lock and assert stored effects (coverage, count, correction, movement, PO version).
