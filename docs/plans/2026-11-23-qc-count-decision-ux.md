@@ -234,3 +234,5 @@ Notes:
 | change 2 DESIGN+PLAN r1–r2 | T24–T32 | codex-0.171.0:gpt-6-luna high | 2d19a459c → 441f804fa | `codex exec -s read-only` | 0 | r1 REVISE (1 high: idempotency hash; 2 medium), all accepted; r2 APPROVED ([record](../reviews/2026-11-23-qc-count-decision-ux-change2-design-plan-r1.md)) |
 | change 2 start | – | user | ea2f50858 | AskUserQuestion | 0 | change 2 approved; same roster; mode 1 |
 | launch contract T24 | T24 | claude:sonnet (orca, ctx_101c1f075ef3) | ea2f50858 | worker-start `--worktree current` | 0 | running |
+| contract T24 | T24 | claude:sonnet (orca, ctx_101c1f075ef3) | 2db5cf703 → d891e10bb | `bun test src/qc`; shared gate; parity; turbo typecheck | 0 | RED 2 fail then 64 pass (orchestrator rerun 64 pass); contract SHA of change 2 |
+| launch change 2 tracks | T25–T28 | be claude:sonnet (ctx_762d7f5be6a8), fe codex:gpt-6-luna high (ctx_29f09f3a17be) | d891e10bb (both worktrees fast-forwarded) | worker-start | 0 | running; N7 sent as an addendum to be (spec script cut it, `head -n -1` on macOS) |
