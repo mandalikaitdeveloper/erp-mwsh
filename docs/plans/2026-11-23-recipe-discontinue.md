@@ -104,8 +104,8 @@ Notes (only decisions a skill template cannot show):
 - Team mode: solo
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-11-23-recipe-discontinue.md`
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
+- Contract SHA: `0cb8f0ee9`
+- Fork SHA (track worktrees start here): `0cb8f0ee9` (be: `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/rd-be`, fe: `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/rd-fe`)
 - Base commit: `42ded6212`
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
   contract = this worktree, no database (shared tests and typecheck only); be = `flamboyan_rd_be`, `flamboyan_rd_be_test`,
@@ -126,3 +126,5 @@ Notes (only decisions a skill template cannot show):
 | review-PLAN | r3 | codex 0.171.0:gpt-6-luna (high) | `d227d2861` | `codex exec -s read-only` (delta) | APPROVED (0 high, 0 medium) | `docs/reviews/2026-11-23-recipe-discontinue-plan-r3.md` |
 | probe worker | – | claude 2.1.323:sonnet (Orca 1.4.269) | child workspace `rd-probe-sonnet` | worker probe spec (`transports.md` §4) | pass | file, `bun --version` 1.3.14, `git status`, `pg_isready`, `redis-cli ping`, commits `e2d3d0e59`, `ed195098a`, `worker_done` received |
 | baseline | – | claude-opus-5-5 | `42ded6212` | `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | 0 | 3 tasks successful |
+| T4 | T4 | claude 2.1.323:sonnet (Orca) | `b49115dab` → `0cb8f0ee9` | `cd packages/shared && bun test src/forecast/recipe`; `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web`; `bun run --cwd apps/api gate` | 0 (9 RED, then 54 pass; shared gate 1858 pass) | worker report `msg_27e6d8acacf1`; orchestrator rerun `bun test src/forecast/recipe` 54 pass; diff only the two shared files. Deviations: one Python edit script instead of Edit, one gate piped then rerun unpiped (L110); no effect on the result |
+| self-review ARC (contract) | T4 | claude-opus-5-5 | `0cb8f0ee9` | diff read against N1, N2 | pass | additive only: optional `fg_status` in response, `RecipeFgStatusSchema` excludes `NEW_LAUNCHING`, report query takes it; nothing under `apps/` changed |
