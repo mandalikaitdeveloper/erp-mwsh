@@ -126,8 +126,8 @@ Q1–Q14 record the user decisions. Source references accompany rules derived fr
 | AC20 | BR6 | Given a user has both tracking read and matching PO category grants, when they open the tracker, then ERP shows authorized rows. | [List](ui.md#pelacakan-po) |
 | AC21 | BR14 | Given an item in each PO category, when Purchasing updates production, then ERP offers the same three production stages. | [PO detail](ui.md#po-tracking-detail) |
 | AC22 | BR15 | Given ready stock and no production update, when Purchasing confirms shipment, then tracking shows it as shipped. | [Shipment](ui.md#shipment-page) |
-| AC23 | BR16 | Given 1,000 net ordered, when Purchasing records 1,025 shipped with a reason, then tracking shows 1,025 shipped. | [PO detail](ui.md#po-tracking-detail) |
-| AC24 | BR16 | Given 1,000 net ordered, when Purchasing records 1,025 shipped without a reason, then ERP rejects the update. | [Shipment](ui.md#shipment-page) |
+| AC23 | BR16 | ~~Given 1,000 net ordered, when Purchasing records 1,025 shipped with a reason, then tracking shows 1,025 shipped.~~ Replaced by BR31 and AC44–AC46: an excess is refused with or without a reason. | [PO detail](ui.md#po-tracking-detail) |
+| AC24 | BR16 | ~~Given 1,000 net ordered, when Purchasing records 1,025 shipped without a reason, then ERP rejects the update.~~ Replaced by BR31: the update is refused with or without a reason. | [Shipment](ui.md#shipment-page) |
 | AC25 | BR17 | Given 1,000 net ordered and 1,025 shipped, when tracking opens, then the excess shipped quantity is 25. | [PO detail](ui.md#po-tracking-detail) |
 | AC26 | BR18 | Given a fully shipped PO awaits physical receipt, when the tracker opens, then the active list includes that PO. | [List](ui.md#pelacakan-po) |
 | AC27 | BR19 | Given a tracked PO completes or is cancelled, when an authorized user opens history, then the tracker shows its recorded progress. | [List](ui.md#pelacakan-po) |

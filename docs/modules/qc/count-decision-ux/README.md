@@ -97,7 +97,7 @@ No new permission key. No permission changes.
 |---|---|---|---|---|
 | QC staff | Count a lot | `qc:incoming:count` and the Purchase category receive key of the PO | PO category grant | implemented (key) |
 | QC staff | Decide a lot | `qc:incoming:decide` and the Purchase category read key of the PO (`incoming.service.ts:1404`) | PO category grant | implemented (key) |
-| QC staff | Correct a count (Koreksi Hitung) | `qc:incoming:count` and the Purchase category receive key of the PO (BR15; change 2) | PO category grant | planned |
+| QC staff | Correct a count (Koreksi Hitung) | `qc:incoming:count` and the Purchase category receive key of the PO (BR15; change 2) | PO category grant | implemented |
 | QC staff | Correct a receipt or a decision | `qc:incoming:correct`; a receipt correction also needs the Purchase category reverse key | PO category grant | implemented (key) |
 | Reader | View and download a QC attachment | the owner read key (`qc:incoming:read`, `qc:issue:read`, or `qc:handover:read`) and the Purchase category read key of every PO behind the owner (`attachment.service.ts:78-82`) | PO category grant | implemented (key) |
 
