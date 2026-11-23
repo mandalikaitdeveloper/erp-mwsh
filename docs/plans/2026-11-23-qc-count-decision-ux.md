@@ -1,0 +1,125 @@
+# Plan: qc-count-decision-ux
+
+Date: 2026-11-23 · Branch: `feature/qc-count-decision-ux` (flow §2.0) · Tier: Full (escalated from `bug-fix`; touches `apps/api` and `apps/web`, L143)
+Modules: [qc/count-decision-ux](../modules/qc/count-decision-ux/README.md) ([ui.md](../modules/qc/count-decision-ux/ui.md), [api.md](../modules/qc/count-decision-ux/api.md), [flow.md](../modules/qc/count-decision-ux/flow.md)); [purchase/receipt-flow data.md](../modules/purchase/receipt-flow/data.md) (recount sentence)
+
+## Change brief
+
+- The count dialog gets a per-lot result choice (ToggleGroup: "Sesuai SJ" or "Sesuai Diterima",
+  and "Ada Selisih" with Kurang or Lebih and a live "Jumlah akhir"). Nothing is pre-selected
+  (README BR1–BR4, ui.md → Hitung Kuantitas dialog).
+- A count reason is required only when the actual quantity differs from the reference quantity.
+  The rule moves from the shared validator to the service (BR5, api.md → Count request rules).
+- `Hitung Kuantitas` shows only for uncounted lots, and the API refuses a count on a counted lot
+  (409 `QC_LOT_ALREADY_COUNTED`). A changed count goes through `Koreksi` (BR6, BR7, flow.md → Lot count
+  lifecycle).
+- The decision dialog gets "Putuskan lot ini" per lot; GOOD = HOLD − REJECT until typed (BR8, BR9).
+- Every QC attachment row gets "Lihat" (preview dialog) and "Unduh"; the download route takes
+  `disposition` = `inline` or `attachment` (BR10, BR11).
+- No Prisma schema change: inspected `QCLot.counted_at`, `QCCount`, `QCAttachment` in
+  `apps/api/prisma/schema.prisma` (flow §6.2 step 1). No permission key change.
+- Non-goals: blind receiving, the receive and issue dialogs, moving the dialogs to pages (DS-F04
+  kept as a known deviation, ui.md), preview of non-QC documents.
+- Codebase findings: module README → Codebase findings.
+
+## Per position
+
+Solo mode: one developer (Mikael Aditya N) holds every position. Hand-off order: SA → ARC → BE / FE → ARC (records) → QA.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N (solo) | T1–T3 | Ready stop passed (2026-11-23); `self-review SA` ledger row | ARC |
+| ARC | Mikael Aditya N (solo) | T4–T6, T18–T19 | Start bundle approved; contract SHA with `packages/shared` gate green; records: module docs `implemented`, PRD row, DESIGN.md inventory, Postman | BE, FE; after T18: QA |
+| BE | Mikael Aditya N (solo) | T7–T10 | `be` tasks in the ledger, affected tests and API typecheck green, security evidence, track CODE review `APPROVED`, merged into the branch | ARC for records |
+| FE | Mikael Aditya N (solo) | T11–T17 | `fe` tasks in the ledger, affected tests and web typecheck green, security evidence, track CODE review `APPROVED`, merged into the branch | ARC for records |
+| QA | Mikael Aditya N (solo) | T20–T23 | CODE branch review `APPROVED`, QA report PASS, no open high or medium finding, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in
+`branch-finish` §2. It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/qc/count-decision-ux/README.md`, `docs/modules/qc/count-decision-ux/ui.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded 2026-11-23 (commit `71f3eb82c`) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR has an AC, rejecting rules have a negative AC, every ui.md element names its source | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note in README `## Ready`; next ARC | T2 |
+| T4 | contract | ARC | shared contract | `packages/shared/src/qc/incoming/incoming.schema.ts`, `packages/shared/src/qc/incoming/incoming.schema.test.ts`, `packages/shared/src/qc/attachment/attachment.schema.ts`, `packages/shared/src/qc/attachment/attachment.schema.test.ts` | `backend-endpoint`, `file-upload` | H01, H06, S06 | One contract-lock commit (L111), see N1 and N2. `cd packages/shared && bun test src/qc` (new cases fail first: a count with `matches_sj: false`, an `actual_qty`, and no reason parses; `disposition` accepts `inline` and `attachment`, defaults to `inline`, and refuses `download`); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist; every endpoint in api.md has a consumer in ui.md | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA recorded in `Execution Context`; next BE and FE | T4, T5 |
+| T7 | be | BE | service | `apps/api/src/modules/application/qc/incoming/incoming.service.ts`, `apps/api/src/modules/application/qc/internal/qc.shared.ts`, `apps/api/src/test/qc/incoming/incoming.count.test.ts`, `apps/api/src/test/qc/incoming/incoming.coverage.test.ts`, every other file under `apps/api/src/test/qc/` that counts a counted lot (see N3) | `backend-database`, `backend-testing` | D12, D13, D14, S10, S13, T07 | `bun run --cwd apps/api test src/test/qc/incoming/` (fails first: AC14 recount refused with 409 `QC_LOT_ALREADY_COUNTED` and no HOLD or coverage change; AC10 422 `VALIDATION_ERROR` on `count_items.0.reason`; AC11 and AC4 201 without a reason; AC15 correction then a new count posts 99; the sequential recount test `incoming.coverage.test.ts:84` rewritten to correction then count; the race test `:286` keeps one success and one 409 `STALE_VERSION`); then `bun run --cwd apps/api test src/test/qc/` | T6 |
+| T8 | be | BE | endpoint | `apps/api/src/modules/application/qc/attachment/attachment.route.ts`, `attachment.controller.ts`, `attachment.service.ts`, `apps/api/src/test/qc/attachment/attachment.routes.test.ts`, `apps/api/src/test/qc/attachment/attachment.service.test.ts` | `backend-endpoint`, `file-upload`, `backend-testing` | A01, S01, S06, S20, N02 | `bun run --cwd apps/api test src/test/qc/attachment/` (fails first: AC21 `disposition=attachment` gives a signed URL whose disposition is `attachment` with the encoded file name; AC20 default and `inline` keep `inline`; AC22 and AB5 `disposition=download` and a CR/LF value give 422 `VALIDATION_ERROR`; 401 and 403 cases stay green for INCOMING, ISSUE, and HANDOVER owners, the PO category read key included (AC23, AB6)); `bun run --cwd apps/api typecheck` | T6 |
+| T9 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; security evidence file `docs/reviews/2026-11-23-qc-count-decision-ux-be-security.md`; ledger row `self-review BE` | T7, T8 |
+| T10 | be | BE | hand-off | – | none (hand-off) | – | Track branch `feature/qc-count-decision-ux-be` settled; track CODE review `APPROVED`; merged with `git merge --no-ff`; next ARC for records | T9 |
+| T11 | fe | FE | ui (primitive) | `apps/web/src/components/ui/toggle-group.tsx`, `apps/web/src/components/ui/toggle.tsx`, `apps/web/package.json`, `bun.lock`, `apps/web/src/test/components/ui/toggle-group.test.tsx` | `frontend-ui`, `frontend-testing` | DS-N04, DS-N05, DS-A02, FU01, FU05, L064 | Add `@radix-ui/react-toggle-group` with a pinned version (L064); `bun run --cwd apps/web test:ui src/test/components/ui/toggle-group.test.tsx` (fails first: single select, a second click clears the value, arrow keys move focus, `focus-visible` ring class present); `bun audit` | T6 |
+| T12 | fe | FE | form | `apps/web/src/features/qc/incoming/incoming-forms.ts`, `apps/web/src/test/qc/incoming/incoming-forms.test.ts` | `frontend-forms`, `frontend-testing` | FF02, FF04, FT02, FQ01 | `bun run --cwd apps/web test:logic src/test/qc/incoming/incoming-forms.test.ts` (fails first: count mapping table of ui.md for Sesuai SJ, Sesuai Diterima, Ada Selisih; final quantity reference − Kurang + Lebih with 2-decimal rounding; the five form checks of ui.md with their messages (AC2, AC5–AC9), negative Kurang or Lebih refused; `over_receipt_reason` sent with Sesuai SJ and Ada Selisih when shown and filled; a lot without a choice is not sent; decision rows send only lots that are on (AC16); GOOD follows max(HOLD − REJECT, 0) until typed (AC17–AC19)) | T6 |
+| T13 | fe | FE | ui | `apps/web/src/features/qc/incoming/components/incoming-count-dialog.tsx`, `incoming-decision-dialog.tsx`, `incoming-detail.tsx`, `apps/web/src/test/qc/incoming/incoming-detail.test.tsx`, `apps/web/src/test/qc/incoming/incoming-count-dialog.test.tsx`, `apps/web/src/test/qc/incoming/incoming-decision-dialog.test.tsx`, `apps/web/src/test/qc/qc-dialog-session.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-testing` | DS-O01, DS-O04, DS-B01, DS-M01, DS-W01, DS-W02, DS-T02, FU04, FU05, FF06, FF07 | `bun run --cwd apps/web test:ui src/test/qc/` (fails first: AC12 no `Hitung Kuantitas` when every lot is counted; AC13 the dialog lists only uncounted lots; AC1 no choice selected on open; AC19 negative remaining HOLD in the destructive color; a 409 `QC_LOT_ALREADY_COUNTED` shows the form message and the reloaded detail drops the lot; both save buttons use the `success` variant); `bun run --cwd apps/web typecheck`; `visual: /qc/incoming/$slug count and decision dialogs at 390 px and desktop` | T11, T12 |
+| T14 | fe | FE | api-client | `apps/web/src/features/qc/attachment/attachment.service.ts`, `apps/web/src/features/qc/attachment/use.attachment.ts`, `apps/web/src/test/qc/attachment/attachment.service.test.ts`, `apps/web/src/test/qc/attachment/use.attachment.test.tsx` | `frontend-api-client`, `file-upload`, `frontend-testing` | FA02, FD01, FQ07 | `bun run --cwd apps/web test:logic src/test/qc/attachment/` (fails first: `download` sends `?disposition=inline` or `?disposition=attachment` with the exact call list; the response parses with `ResponseQCAttachmentDownloadSchema`) | T6 |
+| T15 | fe | FE | ui | `apps/web/src/features/qc/attachment/components/attachment-list.tsx`, `apps/web/src/features/qc/attachment/components/attachment-preview-dialog.tsx`, `apps/web/src/features/qc/attachment/components/index.tsx`, `apps/web/src/test/qc/attachment/attachment-dialogs.test.tsx`, `apps/web/src/test/qc/attachment/attachment-preview-dialog.test.tsx` | `frontend-design`, `frontend-ui`, `file-upload`, `frontend-testing` | DS-N01, DS-N02, DS-A03, DS-A04, DS-B05, DS-L07, FU04, FU05, FS03 | `bun run --cwd apps/web test:ui src/test/qc/attachment/` (fails first: AC20 Lihat opens the dialog with an iframe for PDF and an img for PNG; loading and error states; AC21 Unduh requests `attachment` and does not open a new tab; DS-G04 row actions: Lihat + Unduh without delete rights, Lihat + Aksi lainnya (Unduh, separator, Hapus) with them, the last Surat Jalan keeps Hapus disabled; AC23 no Lihat or Unduh without the read gate); `bun run --cwd apps/web typecheck`; `bun run check:parity`; `visual: Lampiran table and Pratinjau dialog on Incoming, Issue, Handover at 390 px and desktop` | T14 |
+| T16 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and `bun run --cwd apps/web typecheck` green; security evidence file `docs/reviews/2026-11-23-qc-count-decision-ux-fe-security.md`; ledger row `self-review FE` | T13, T15 |
+| T17 | fe | FE | hand-off | – | none (hand-off) | – | Track branch `feature/qc-count-decision-ux-fe` settled; track CODE review `APPROVED`; merged with `git merge --no-ff`; next ARC for records | T16 |
+| T18 | docs | ARC | docs | `docs/modules/qc/count-decision-ux/`, `docs/modules/purchase/receipt-flow/data.md`, `docs/modules/README.md`, `docs/prd/README.md`, `docs/DESIGN.md` (inventory row ToggleGroup; Known Deviations DS-F04 row for the QC dialogs), `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | Links resolve; statuses `implemented`; `bun run --cwd apps/api postman:validate`; committed before the CODE branch review | T10, T17 |
+| T19 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA | T18 |
+| T20 | qa | QA | black box | `docs/qa/2026-11-23-qc-count-decision-ux.md` → Black box | `frontend-testing`, `backend-testing` | – | Per `docs/qa/README.md` → Black box testing: one case per AC1–AC23 with negative, boundary, and permission cases; every row PASS | T19 |
+| T21 | qa | QA | white box | `docs/qa/2026-11-23-qc-count-decision-ux.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR11 with `path:line` and its test; security evidence files PASS; CODE branch review `APPROVED` | T19 |
+| T22 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review round `APPROVED` | T20, T21 |
+| T23 | qa | QA | hand-off | `docs/qa/2026-11-23-qc-count-decision-ux.md` → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish`, end stop to the user | T22 |
+
+Notes (only decisions a skill template cannot show):
+- N1: `validateQCIncomingRequest` drops only the rule "`matches_sj = false` → `reason` required"
+  for `count_items`. The decision rule "`reject_qty > 0` → reason" stays. The service (T7) adds
+  the reason check with the same issue path `count_items.<n>.reason` and the message "Alasan
+  selisih wajib diisi", as a `ValidationError` (422 `VALIDATION_ERROR`) with details, so the status
+  and the web mapping stay the same. The recount refusal is a `ConflictError` (409) with the new
+  code `QC_LOT_ALREADY_COUNTED`, added next to `staleVersion` in
+  `apps/api/src/modules/application/qc/internal/qc.shared.ts` (be track).
+- N2: `QueryQCAttachmentDownloadSchema` = strict object with optional `disposition` enum
+  `inline` | `attachment`, default `inline`. The route validates it with `validate("query", …)`.
+  The service builds the header from the enum value only.
+- N3: before T7 changes behavior, run
+  `rg -n -e recordCounts apps/api/src/test` and list every test that counts a lot twice without a
+  correction between. Each one becomes "correction, then count", or asserts the new 400. The
+  recount guard goes after the lot lock and before the downstream guard (flow.md → order).
+- N4: the count dialog keeps the existing `useQCDialogSession`, idempotency, and 409 reload
+  behavior. Only lots with `counted_at = null` are form rows; a reload that removes every row shows
+  the state text of ui.md → States.
+- N5: "Unduh" navigates a hidden anchor to the signed URL in the same tab; it never calls
+  `window.open`. "Lihat" asks for a new inline URL each time the dialog opens (TTL).
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | Main executor | `feature/qc-count-decision-ux` (this worktree) | `packages/shared/src/qc/incoming/`, `packages/shared/src/qc/attachment/` | `apps/web/`, `apps/api/src/` |
+| be | `be` executor | `feature/qc-count-decision-ux-be` | `apps/api/src/modules/application/qc/incoming/incoming.service.ts`, `apps/api/src/modules/application/qc/internal/qc.shared.ts`, `apps/api/src/modules/application/qc/attachment/`, `apps/api/src/test/qc/`, `docs/reviews/2026-11-23-qc-count-decision-ux-be-security.md` | `apps/web/`, `packages/`, `bun.lock` |
+| fe | `fe` executor | `feature/qc-count-decision-ux-fe` | `apps/web/src/components/ui/toggle-group.tsx`, `apps/web/src/components/ui/toggle.tsx`, `apps/web/package.json`, `bun.lock`, `apps/web/src/features/qc/incoming/`, `apps/web/src/features/qc/attachment/`, `apps/web/src/test/components/ui/toggle-group.test.tsx`, `apps/web/src/test/qc/`, `docs/reviews/2026-11-23-qc-count-decision-ux-fe-security.md` | `apps/api/`, `packages/` |
+| docs | orchestrator (ARC) | `feature/qc-count-decision-ux`, after the tracks merge | `docs/modules/qc/count-decision-ux/`, `docs/modules/purchase/receipt-flow/data.md`, `docs/modules/README.md`, `docs/prd/README.md`, `docs/DESIGN.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json`, the plan ledger | `apps/*/src/`, `packages/` |
+| qa | QA (solo) | `feature/qc-count-decision-ux`, after the records commit | `docs/qa/2026-11-23-qc-count-decision-ux.md`, its review records in `docs/reviews/`, the plan ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `PENDING` (`cli` | `orca`)
+- Orchestrator: Claude Code, Claude Opus 5.5 (this session)
+- Doc author: Claude Code, Claude Opus 5.5 (this session)
+- Doc reviewer: AGY 1.5.14, `gemini-4-neon-high`, effort `high` (reviewer probe pass 2026-11-23, ledger)
+- Main executor (contract; solo: also `be`): Claude, Sonnet (user answer 2026-11-23); budget cap `PENDING` (L038)
+- Parallel executors: `be = Claude, Sonnet (Main executor); fe = Codex 0.169.0, gpt-6-luna, effort high` (user answers 2026-11-23)
+- Code reviewer: AGY 1.5.14, `gemini-4-neon-high`, effort `high` (different family from Claude and GPT builders)
+- Review cap: 5 (Full)
+- Finish: stop before push
+- GitHub tracking: no
+- Team mode: solo
+- Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
+- QA report: `docs/qa/2026-11-23-qc-count-decision-ux.md` (black box AC1–AC23, white box BR1–BR11)
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:opus-5.5 | 71f3eb82c | discovery Definition of Ready | 0 | 11 BR, 23 AC, every rejecting BR has a negative AC (AC2, AC7–AC10, AC14, AC19, AC22), AB1–AB6 |
+| probe reviewer | – | agy-1.5.14:gemini-4-neon-high | 1d10ed5a6 | `agy --mode plan --sandbox` reviewer probe, two runs | 0 | `write_file` auto-denied; `command` auto-denied; no `.pipeline-probe` left; scratch worktree removed |

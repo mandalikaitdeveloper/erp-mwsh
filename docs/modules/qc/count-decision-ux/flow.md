@@ -12,7 +12,7 @@ Source of truth after the change: `apps/api/src/modules/application/qc/incoming/
 stateDiagram-v2
   [*] --> Uncounted: Terima Fisik (receive)
   Uncounted --> Counted: POST …/counts (first count)
-  Counted --> Counted: POST …/counts → 400 QC_STATE_INVALID (planned)
+  Counted --> Counted: POST …/counts → 409 QC_LOT_ALREADY_COUNTED (planned)
   Counted --> Uncounted: COUNT correction of the last active count, no active count left
   Counted --> Counted: COUNT correction when another active count remains (legacy data only)
   Counted --> [*]: decision, issue, loan, handover (correction then blocked by the downstream guard)
@@ -21,7 +21,7 @@ stateDiagram-v2
 | From | Event | To | Guard | Status |
 |---|---|---|---|---|
 | Uncounted | count | Counted | Incoming received; lot and Incoming versions match; reason when actual ≠ reference (BR5); over-receipt guard | implemented; BR5 planned |
-| Counted | count | – | refused: `QC_STATE_INVALID` | planned |
+| Counted | count | – | refused: 409 `QC_LOT_ALREADY_COUNTED` | planned |
 | Counted | COUNT correction | Uncounted | it is the last active count; no downstream transaction; HOLD covers the reversal | implemented |
 
 Order inside the count transaction: lock PO → lock Incoming → version checks → lock lots →
@@ -47,12 +47,12 @@ flowchart TD
   check -->|"fail"| field["Message at the field, no request"]
   check -->|"pass"| post["POST …/counts"]
   post -->|"201"| close["Close, refetch detail"]
-  post -->|"400 / 409"| map["showQCApiError: field or form message"]
+  post -->|"400 / 422 / 409"| map["showQCApiError: field or form message; a 409 also reloads the detail"]
 ```
 
 ## Decision dialog submit (BR8, BR9)
 
-GOOD of a lot that is on = HOLD − REJECT until the user types GOOD. A lot that is off is not
+GOOD of a lot that is on = max(HOLD − REJECT, 0) until the user types GOOD. A lot that is off is not
 sent. The API keeps `STOCK_INSUFFICIENT` for GOOD + REJECT above HOLD.
 
 ## Attachment view and download (BR10, BR11)

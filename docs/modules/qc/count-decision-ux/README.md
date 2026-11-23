@@ -3,7 +3,7 @@
 Status: designed (branch `feature/qc-count-decision-ux`; UI: [ui.md](ui.md), API: [api.md](api.md))
 Owner modules: backend `apps/api/src/modules/application/qc/` (`incoming/`, `attachment/`); contract `packages/shared/src/qc/` (`incoming/`, `attachment/`); frontend `apps/web/src/features/qc/` (`incoming/`, `attachment/`)
 Base path: `/api/app/qc`
-Plans: pending (`feature-plan`)
+Plans: [2026-11-23-qc-count-decision-ux](../../../plans/2026-11-23-qc-count-decision-ux.md)
 
 ## Purpose
 
@@ -21,9 +21,9 @@ way to change a count (Koreksi), and a "Lihat" preview next to "Unduh".
 - Problem: the decision dialog starts with empty GOOD and REJECT. The user types GOOD by hand
   and computes HOLD − REJECT in the head (`incoming-decision-dialog.tsx:44-45`).
 - Problem: `Hitung Kuantitas` stays visible after every lot is counted. A second count posts a
-  recount instead of a correction (`incoming-detail.tsx:68`, `incoming.service.ts:942`).
+  recount instead of a correction (`incoming-detail.tsx:71`, `incoming.service.ts:942`).
 - Problem: the attachment row offers only "Unduh". The user expects to view the file first
-  (`attachment-list.tsx:118-130`).
+  (`attachment-list.tsx:111-125`).
 - Who has it: QC staff (count, decision) and every reader of QC attachments.
 - Outcome: a count or a decision needs one choice per lot and shows its result before save. A
   count changes only through `Koreksi`. A file opens in a preview without a download.
@@ -41,8 +41,8 @@ Exists:
   sesuai SJ" (default off), then `Jumlah aktual` and `Alasan selisih`
   (`incoming-count-dialog.tsx:40-50`, `:118-140`).
 - The API reference quantity of a count is the item SJ quantity when the item has one lot, else
-  the lot received quantity (`apps/api/src/modules/application/qc/incoming/incoming.service.ts:967-977`).
-- `matches_sj` is refused for an item with several lots (`incoming.service.ts:974-976`,
+  the lot received quantity (`apps/api/src/modules/application/qc/incoming/incoming.service.ts:967-980`).
+- `matches_sj` is refused for an item with several lots (`incoming.service.ts:977-979`,
   `QC_QUANTITY_MISMATCH`).
 - The shared validator requires a reason on every count with `matches_sj = false`
   (`packages/shared/src/qc/incoming/incoming.schema.ts:184-186`).
@@ -52,13 +52,18 @@ Exists:
 - A COUNT correction reverses the last active count. When no active count remains, the lot
   returns to uncounted (`counted_at = null`) (`incoming.service.ts:1201`, `:1266`).
 - `canCount` checks only that the Incoming is received and has a lot
-  (`apps/web/src/features/qc/incoming/components/incoming-detail.tsx:68`).
+  (`apps/web/src/features/qc/incoming/components/incoming-detail.tsx:71`).
 - Decision dialog: GOOD and REJECT start null. A lot with GOOD or REJECT above 0 is sent
-  (`incoming-forms.ts:117-118`). The API refuses GOOD + REJECT above HOLD (`STOCK_INSUFFICIENT`).
+  (`incoming-forms.ts:94-95`). The API refuses GOOD + REJECT above HOLD (`STOCK_INSUFFICIENT`).
 - Attachment download: `GET /qc/attachment/:owner_type/:owner_slug/:attachment_slug/download`
   returns a signed URL with `Content-Disposition: inline`
   (`apps/api/src/modules/application/qc/attachment/attachment.service.ts:215-226`). The web list
-  opens it in a new tab with an "Unduh" icon (`apps/web/src/features/qc/attachment/components/attachment-list.tsx:58-77`).
+  opens it in a new tab with an "Unduh" icon (`apps/web/src/features/qc/attachment/components/attachment-list.tsx:63-83`).
+- Every attachment owner (INCOMING, ISSUE, HANDOVER) needs its owner key and the Purchase category
+  read key of every PO behind it (`attachment.service.ts:63-83`).
+- The web QC mutation hook reloads the detail only on a 409 (`apps/web/src/features/qc/incoming/qc-mutation.ts:72-74`);
+  `showQCApiError` only sets form errors (`apps/web/src/features/qc/qc-form.ts:62-85`).
+- `validate(...)` and `ValidationError` answer 422 `VALIDATION_ERROR` (`apps/api/src/lib/errors.ts:39`).
 - One `AttachmentList` serves the owners INCOMING, ISSUE, and HANDOVER.
 - Allowed file types: PDF, JPEG, PNG, WebP (`QC_ATTACHMENT_MIME_TYPES`).
 
@@ -91,9 +96,9 @@ No new permission key. No permission changes.
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
 | QC staff | Count a lot | `qc:incoming:count` and the Purchase category receive key of the PO | PO category grant | implemented (key) |
-| QC staff | Decide a lot | `qc:incoming:decide` | all | implemented (key) |
+| QC staff | Decide a lot | `qc:incoming:decide` and the Purchase category read key of the PO (`incoming.service.ts:1404`) | PO category grant | implemented (key) |
 | QC staff | Correct a count | `qc:incoming:correct` and the Purchase category reverse key of the PO | PO category grant | implemented (key) |
-| Reader | View and download a QC attachment | the owner read key; owner INCOMING also needs the Purchase category read key | owner rules | implemented (key) |
+| Reader | View and download a QC attachment | the owner read key (`qc:incoming:read`, `qc:issue:read`, or `qc:handover:read`) and the Purchase category read key of every PO behind the owner (`attachment.service.ts:78-82`) | PO category grant | implemented (key) |
 
 A system position passes every permission check. Do not use it to show a 403 or a hidden
 control.
@@ -126,9 +131,9 @@ Out of scope:
 | BR4 | "Ada Selisih" takes exactly one of Kurang or Lebih, above 0, and a reason. Final quantity = reference − Kurang + Lebih, shown live and sent as the actual quantity. Kurang is at most the reference quantity | user 2026-11-23 | form | planned |
 | BR5 | A count needs a reason only when its actual quantity differs from the reference quantity | user 2026-11-23 | service (shared validator drops the rule) | planned |
 | BR6 | `Hitung Kuantitas` shows only when a received lot has no active count. The dialog lists only those lots | user 2026-11-23 | page | planned |
-| BR7 | The API refuses a count on a lot that has an active count. A changed count goes through `Koreksi` of the last count; the lot can be counted again when no active count remains | user 2026-11-23; `incoming.service.ts:1266` | service | planned |
+| BR7 | The API refuses a count on a lot that has an active count (409 `QC_LOT_ALREADY_COUNTED`). A changed count goes through `Koreksi` of the last count; the lot can be counted again when no active count remains | user 2026-11-23; `incoming.service.ts:1266` | service | planned |
 | BR8 | In the decision dialog each lot has "Putuskan lot ini", off by default. A lot that is off is not sent and stays HOLD | user 2026-11-23 | form | planned |
-| BR9 | When "Putuskan lot ini" is on, GOOD starts at HOLD and follows HOLD − REJECT until the user types GOOD. Remaining HOLD = HOLD − GOOD − REJECT is shown live. GOOD + REJECT may not exceed HOLD | user 2026-11-23; API `STOCK_INSUFFICIENT` | form, service | planned |
+| BR9 | When "Putuskan lot ini" is on, GOOD starts at HOLD and follows max(HOLD − REJECT, 0) until the user types GOOD. Remaining HOLD = HOLD − GOOD − REJECT is shown live. GOOD + REJECT may not exceed HOLD | user 2026-11-23; API `STOCK_INSUFFICIENT` | form, service | planned |
 | BR10 | Every QC attachment row (owners INCOMING, ISSUE, HANDOVER) has "Lihat" and "Unduh" for a reader. "Lihat" opens a preview dialog; "Unduh" saves the file | user 2026-11-23 | page | planned |
 | BR11 | The download route takes `disposition` = `inline` (default) or `attachment`. The signed URL carries that disposition | user 2026-11-23; MDN | route, service | planned |
 
@@ -145,20 +150,20 @@ Out of scope:
 | AC7 | BR4 | Given "Ada Selisih" with Kurang 2 and Lebih 1, when the user saves, then the field shows "Isi Kurang atau Lebih, tidak keduanya" and no request is sent | `/qc/incoming/$slug` | FE logic test |
 | AC8 | BR4 | Given SJ 100, when the user types Kurang 101, then the field shows "Kurang maksimal 100" and no request is sent | `/qc/incoming/$slug` | FE logic test |
 | AC9 | BR4 | Given "Ada Selisih" with Kurang 0 and Lebih 0 (or both empty), when the user saves, then the field shows "Isi Kurang atau Lebih" and no request is sent | `/qc/incoming/$slug` | FE logic test |
-| AC10 | BR5 | Given SJ 100 on one lot, when a client sends `matches_sj: false`, `actual_qty: 98`, and no reason, then the API returns 400 with the issue "Alasan selisih wajib diisi" on `count_items.0.reason` and nothing changes | - | API test |
+| AC10 | BR5 | Given SJ 100 on one lot, when a client sends `matches_sj: false`, `actual_qty: 98`, and no reason, then the API returns 422 `VALIDATION_ERROR` with the issue "Alasan selisih wajib diisi" on `count_items.0.reason` and nothing changes | - | API test |
 | AC11 | BR5 | Given SJ 100 on one lot, when a client sends `matches_sj: false`, `actual_qty: 100`, and no reason, then the API returns 201 with delta 0 | - | API test |
 | AC12 | BR6 | Given an Incoming whose only lot is counted, when the user opens the detail, then `Hitung Kuantitas` is not shown | `/qc/incoming/$slug` | FE UI test + QA black box |
 | AC13 | BR6 | Given lots B1 (counted) and B2 (not counted), when the user opens `Hitung Kuantitas`, then the dialog lists only B2 | `/qc/incoming/$slug` | FE UI test |
-| AC14 | BR7 | Given a counted lot, when a client posts a count for it, then the API returns 400 `QC_STATE_INVALID` "Lot <kode> sudah dihitung. Koreksi hitung terakhir untuk menghitung ulang." and HOLD and coverage do not change | - | API test |
+| AC14 | BR7 | Given a counted lot, when a client posts a count for it, then the API returns 409 `QC_LOT_ALREADY_COUNTED` "Lot <kode> sudah dihitung. Koreksi hitung terakhir untuk menghitung ulang.", HOLD and coverage do not change, and the web dialog reloads the detail and drops the lot | - | API test |
 | AC15 | BR7 | Given a lot counted once (98 of 100), when the user corrects that count and counts again with Kurang 1, then the button shows again after the correction and the new count posts 99 | `/qc/incoming/$slug` | API test + QA black box |
 | AC16 | BR8 | Given lots with HOLD 30 and HOLD 20, when the user turns on "Putuskan lot ini" only for the first and saves, then the request has one decision item and the second lot stays HOLD 20 | `/qc/incoming/$slug` | FE logic test |
 | AC17 | BR9 | Given HOLD 98, when the user turns on "Putuskan lot ini", then GOOD shows 98; when the user types REJECT 3, then GOOD shows 95 and remaining HOLD 0; the request has GOOD 95, REJECT 3, and the reason | `/qc/incoming/$slug` | FE logic test |
 | AC18 | BR9 | Given HOLD 98 and "Putuskan lot ini" on, when the user types GOOD 50 and then REJECT 3, then GOOD stays 50 and remaining HOLD shows 45 | `/qc/incoming/$slug` | FE logic test |
-| AC19 | BR9 | Given HOLD 98, when the user types GOOD 98 and REJECT 3, then remaining HOLD shows −3 in the destructive color and the save shows "Keputusan lot … melebihi saldo HOLD" | `/qc/incoming/$slug` | FE logic test; API test (existing) |
+| AC19 | BR9 | Given HOLD 98, when the user types GOOD 98, REJECT 3, and a reject reason, then remaining HOLD shows −3 in the destructive color and the save shows "Keputusan lot … melebihi saldo HOLD"; given HOLD 98 and GOOD not typed, when the user types REJECT 100, then GOOD shows 0 and remaining HOLD −2 | `/qc/incoming/$slug` | FE logic test; API test (existing) |
 | AC20 | BR10, BR11 | Given a PDF attachment, when the user clicks "Lihat", then a dialog shows the PDF and the request has `disposition=inline` (or none); given a PNG, then the dialog shows the image | `/qc/incoming/$slug`, `/qc/issue/$slug`, `/qc/handover/$slug` | FE UI test + QA black box |
 | AC21 | BR10, BR11 | Given an attachment, when the user clicks "Unduh", then the request has `disposition=attachment` and the browser saves the file under its original name | same | FE logic test + QA black box |
-| AC22 | BR11 | Given a reader, when a client sends `disposition=download`, then the API returns 400 `VALIDATION_ERROR` | - | API test |
-| AC23 | BR10 | Given an INCOMING reader without the Purchase category read key, when the user opens the detail, then neither "Lihat" nor "Unduh" shows | `/qc/incoming/$slug` | FE UI test (existing gate) |
+| AC22 | BR11 | Given a reader, when a client sends `disposition=download`, then the API returns 422 `VALIDATION_ERROR` | - | API test |
+| AC23 | BR10 | Given an INCOMING reader without the Purchase category read key, when the user opens the detail, then neither "Lihat" nor "Unduh" shows; a direct download call for any owner type gets 403 | `/qc/incoming/$slug` | FE UI test (existing gate) |
 
 QA scope: report needed: black box AC1–AC23, white box BR1–BR11.
 
@@ -166,19 +171,20 @@ QA scope: report needed: black box AC1–AC23, white box BR1–BR11.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Recount around the UI | A client posts a count for a counted lot | 400 `QC_STATE_INVALID`; no HOLD or coverage change | BR7 | API test | planned |
+| AB1 | Recount around the UI | A client posts a count for a counted lot | 409 `QC_LOT_ALREADY_COUNTED`; no HOLD or coverage change | BR7 | API test | planned |
 | AB2 | Double submit | The same count request sent twice, or in parallel | One effect; the replay returns the same result (existing idempotency) | S11 | existing `incoming.count.test.ts:149` | implemented |
-| AB3 | Silent difference | A client sends an actual quantity that differs from the reference without a reason | 400; nothing changes | BR5 | API test | planned |
+| AB3 | Silent difference | A client sends an actual quantity that differs from the reference without a reason | 422 `VALIDATION_ERROR`; nothing changes | BR5 | API test | planned |
 | AB4 | `matches_sj` on a multi-lot item | A client sends `matches_sj: true` for a lot of an item with several lots | 400 `QC_QUANTITY_MISMATCH` (existing) | BR3 | existing `incoming.count.test.ts:407` | implemented |
-| AB5 | Header injection | A client sends a `disposition` value with CR/LF or another word | 400 `VALIDATION_ERROR`; only the enum reaches the header | BR11 | API test | planned |
-| AB6 | Cross-scope file | A reader without the owner scope requests a download | 403/404 as today (owner rules) | S09 | existing attachment route tests | implemented |
+| AB5 | Header injection | A client sends a `disposition` value with CR/LF or another word | 422 `VALIDATION_ERROR`; only the enum reaches the header | BR11 | API test | planned |
+| AB6 | Cross-scope file | A reader without the owner key or a PO category read key requests a download | 403 as today (owner rules, `attachment.service.ts:78-82`) | S09 | existing attachment route tests | implemented |
 
 ## SOP decisions
 
 | Rule | Decision | Reason |
 |---|---|---|
-| D12 | A lot moves uncounted → counted by a count, and counted → uncounted only by the correction of its last active count. A count on a counted lot is refused | One path to change a count keeps the coverage and HOLD history readable (user 2026-11-23) |
-| D14 | The recount guard runs after the lot lock inside the count transaction | Two parallel first counts of one lot: the second sees `counted_at` set and is refused (existing race test `incoming.coverage.test.ts:286` changes its expected error) |
+| D12 | A lot moves uncounted → counted by a count, and counted → uncounted only by the correction of its last active count. A count on a counted lot is a wrong state: 409 `QC_LOT_ALREADY_COUNTED` (new code; the older QC guards keep their 400 `QC_STATE_INVALID`) | One path to change a count keeps the coverage and HOLD history readable (user 2026-11-23); a 409 lets the web hook reload the detail (`qc-mutation.ts:72-74`) |
+| D13 | No database constraint backs "one active count per lot" | "Active" means a count without a correction row in another table; a partial unique index cannot express it, and data written before this change can hold several active counts. The locked check on `counted_at` (D14) enforces it for new data; `counted_at` is set and cleared only inside locked transactions |
+| D14 | The recount guard runs after the lot lock inside the count transaction | A sequential recount with fresh versions reaches the guard (test `incoming.coverage.test.ts:84` changes to the new 409). Two parallel first counts still fail on the lot version first (409 `STALE_VERSION`, test `incoming.coverage.test.ts:286` keeps its expectation) |
 | S10 | The service decides whether a reason is required, from the reference quantity it already loads | The client cannot know the multi-lot reference for sure; the server owns the invariant |
 | FS01 | The hidden `Hitung Kuantitas` button and the uncounted-only dialog are UX; BR7 in the service is the authority | `<Can>` and hidden controls are never authority |
 
@@ -215,7 +221,8 @@ QA scope: report needed: black box AC1–AC23, white box BR1–BR11.
 - ASSUMPTION: GOOD follows HOLD − REJECT until the user types GOOD; after that GOOD stays as typed → BR9
 - ASSUMPTION: the preview dialog shows a PDF in a frame and an image as an image, and always offers "Buka di Tab Baru" and "Unduh" for a browser that cannot show the file inline
 - Q: Control for the per-lot count choice? → A: shadcn `ToggleGroup` (`type="single"`, deselectable) added to `components/ui/` (DS-N04) (user, design)
-- ASSUMPTION: the recount refusal uses the existing `QC_STATE_INVALID` code (400) with the message of AC14
+- Decision (DESIGN r1 F3, D12): the recount refusal uses a new 409 `QC_LOT_ALREADY_COUNTED` with the message of AC14, not the 400 `QC_STATE_INVALID` of the older guards
+- ASSUMPTION: GOOD while untouched is max(HOLD − REJECT, 0); it never goes below 0
 
 ## Ready
 

@@ -29,9 +29,9 @@ opens the Lampiran table from that detail.
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/qc/incoming/$slug` | Incoming object page | `qc:incoming:read` | Hitung Kuantitas (`qc:incoming:count` + PO category receive), Keputusan Kualitas (`qc:incoming:decide`), Koreksi (`qc:incoming:correct` + PO category reverse for COUNT), Lihat and Unduh (`qc:incoming:read` + PO category read) | implemented; changes planned |
-| `/qc/issue/$slug` | Issue detail, Lampiran table | issue read key (today) | Lihat and Unduh | implemented; changes planned |
-| `/qc/handover/$slug` | Handover detail, Lampiran table | handover read key (today) | Lihat and Unduh | implemented; changes planned |
+| `/qc/incoming/$slug` | Incoming object page | `qc:incoming:read` | Hitung Kuantitas (`qc:incoming:count` + PO category receive), Keputusan Kualitas (`qc:incoming:decide` + PO category read), Koreksi (`qc:incoming:correct` + PO category reverse for COUNT), Lihat and Unduh (`qc:incoming:read` + PO category read) | implemented; changes planned |
+| `/qc/issue/$slug` | Issue detail, Lampiran table | `qc:issue:read` | Lihat and Unduh (`qc:issue:read` + PO category read of every PO behind the issue) | implemented; changes planned |
+| `/qc/handover/$slug` | Handover detail, Lampiran table | `qc:handover:read` | Lihat and Unduh (`qc:handover:read` + PO category read of every PO behind the handover) | implemented; changes planned |
 
 ## Elements
 
@@ -54,13 +54,14 @@ Pilih hasil hitung fisik per lot. Lot tanpa pilihan tidak disimpan. @muted
 Bahan A · LOT-0012 @card
 SJ 100 kg · Diterima 98 kg @muted
 [ Sesuai SJ ][ Ada Selisih ] @primary
-Kurang | Lebih
+Kurang
+Lebih
 Alasan selisih
 Jumlah akhir 98 kg @primary
 Bahan B · LOT-0013 (2 lot pada item) @card
 Diterima 30 kg @muted
 [ Sesuai Diterima ][ Ada Selisih ]
-Batal | Simpan Hitung @primary
+Batal | Simpan Hitung @success
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
@@ -71,16 +72,16 @@ Batal | Simpan Hitung @primary
 | Kurang, Lebih (`InputForm`, number, min 0, step 0.01) | shown only for "Ada Selisih" | – | – | AC5–AC9 |
 | Alasan selisih (`InputForm`, max 500) | shown only for "Ada Selisih" | – | – | AC5, AC10 |
 | Jumlah akhir | reference − Kurang + Lebih, `QCQty` with `rm.uom`; shown for every chosen lot | – | – | AC5, AC6 |
-| Alasan kelebihan terhadap sisa PO | shown when Jumlah akhir > `lots[].accepted_qty` (existing rule) | – | – | – |
-| Simpan Hitung | – | `POST /api/app/qc/incoming/:slug/counts` with `count_items`, `expected_version`, `expected_po_version`, `idempotency_key` | `qc:incoming:count` + PO category receive | AC2–AC6, AC14 |
+| Alasan kelebihan terhadap sisa PO (`InputForm`, max 500) | shown for every choice when Jumlah akhir > `lots[].accepted_qty` ("Sesuai SJ" included, for example SJ 100 and accepted 98); sent as `over_receipt_reason` when shown and filled. The API requires it only when the count goes above the PO remainder (existing guard, `incoming.service.ts:1006-1008`) | – | – | – |
+| Simpan Hitung (`Button variant="success"`) | – | `POST /api/app/qc/incoming/:slug/counts` with `count_items`, `expected_version`, `expected_po_version`, `idempotency_key` | `qc:incoming:count` + PO category receive | AC2–AC6, AC14 |
 
 Request mapping per chosen lot:
 
-| Choice | `matches_sj` | `actual_qty` | `reason` |
-|---|---|---|---|
-| Sesuai SJ (item with one lot) | `true` | – | – |
-| Sesuai Diterima (item with several lots) | `false` | `received_qty` | – |
-| Ada Selisih | `false` | reference − Kurang + Lebih | required |
+| Choice | `matches_sj` | `actual_qty` | `reason` | `over_receipt_reason` |
+|---|---|---|---|---|
+| Sesuai SJ (item with one lot) | `true` | – | – | when shown and filled |
+| Sesuai Diterima (item with several lots) | `false` | `received_qty` | – | – (Jumlah akhir equals accepted for an uncounted lot) |
+| Ada Selisih | `false` | reference − Kurang + Lebih | required | when shown and filled |
 
 Form checks before the request (the API checks BR5 and BR7 again):
 
@@ -89,6 +90,7 @@ Form checks before the request (the API checks BR5 and BR7 again):
 | No lot has a choice | "Pilih Sesuai atau Ada Selisih pada minimal satu lot" (form) |
 | Ada Selisih with Kurang and Lebih both above 0 | "Isi Kurang atau Lebih, tidak keduanya" (Kurang) |
 | Ada Selisih with neither above 0 | "Isi Kurang atau Lebih" (Kurang) |
+| Kurang or Lebih below 0 (`QCForm` sets `noValidate`, so `min` does not block) | "Jumlah tidak boleh negatif" (that field) |
 | Kurang above the reference | "Kurang maksimal <reference>" (Kurang) |
 | Ada Selisih without a reason | "Alasan selisih wajib diisi" (Alasan selisih) |
 
@@ -102,7 +104,8 @@ Centang lot yang sudah diperiksa. GOOD mengikuti sisa HOLD dikurangi REJECT. @mu
 Bahan A · LOT-0012 @card
 HOLD 98 kg @muted
 [x] Putuskan lot ini
-GOOD 95 | REJECT 3
+GOOD 95
+REJECT 3
 Alasan reject
 Catatan (opsional)
 Sisa HOLD sesudah keputusan 0 kg @primary
@@ -112,12 +115,12 @@ Batal | Simpan Keputusan @success
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Putuskan lot ini (`CheckboxForm`, off by default) | – | on: GOOD = `lots[].hold_qty`; off: lot not sent | – | AC16, AC17 |
-| GOOD (`InputForm`, number) | starts at `hold_qty`; follows HOLD − REJECT until the user types GOOD | – | – | AC17, AC18 |
+| GOOD (`InputForm`, number) | starts at `hold_qty`; follows max(HOLD − REJECT, 0) until the user types GOOD | – | – | AC17–AC19 |
 | REJECT (`InputForm`, number) | – | – | – | AC17 |
 | Alasan reject | shown when REJECT > 0 (existing) | – | – | – |
 | Catatan (opsional) | existing | – | – | – |
 | Sisa HOLD sesudah keputusan | HOLD − GOOD − REJECT; `text-destructive` below 0 (existing helper `holdAfterDecision`) | – | – | AC17–AC19 |
-| Simpan Keputusan | – | `POST /api/app/qc/incoming/:slug/decisions` (existing) | `qc:incoming:decide` | AC16–AC19 |
+| Simpan Keputusan (`Button variant="success"`) | – | `POST /api/app/qc/incoming/:slug/decisions` (existing) | `qc:incoming:decide` | AC16–AC19 |
 
 Inputs of a lot that is off are hidden. A lot that is off is never sent, even with old values.
 
@@ -127,9 +130,14 @@ Floorplan: table section of the object page (existing `AttachmentList`).
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Lihat (icon button `Eye`, `aria-label="Lihat <title>"`, Tooltip "Lihat lampiran") | – | `GET /api/app/qc/attachment/:owner_type/:owner_slug/:attachment_slug/download?disposition=inline` → Pratinjau dialog | owner read key (INCOMING: + PO category read) | AC20, AC23 |
+| Lihat (icon button `Eye`, `aria-label="Lihat <title>"`, Tooltip "Lihat lampiran"), always a direct button | – | `GET /api/app/qc/attachment/:owner_type/:owner_slug/:attachment_slug/download?disposition=inline` → Pratinjau dialog | owner read key + PO category read of every PO behind the owner | AC20, AC23 |
 | Unduh (icon button `Download`, `aria-label="Unduh <title>"`, Tooltip "Unduh lampiran") | – | same path with `?disposition=attachment` → the browser saves the file in the same tab | same | AC21, AC23 |
-| Hapus | existing | existing | existing | – |
+| Aksi lainnya (`DropdownMenu`, icon `MoreHorizontal`, `aria-label="Aksi lainnya <title>"`) | holds "Unduh", a separator, and "Hapus" (destructive, last) | Hapus → existing delete dialog | existing delete keys | – |
+
+Row actions follow DS-G04 (at most two buttons per row). When the table can delete
+(`canDelete` and the delete keys), each row shows **Lihat** and **Aksi lainnya** (Unduh, separator,
+Hapus). Otherwise each row shows **Lihat** and **Unduh**. The last active Surat Jalan row keeps
+Hapus as a disabled menu item with the text "Minimal satu file Surat Jalan harus ada".
 
 ### Pratinjau Lampiran dialog
 
@@ -162,10 +170,10 @@ opens and for each Unduh; it never caches one.
 |---|---|---|---|
 | see Hitung Kuantitas (`qc:incoming:count` + PO category receive) | allow | deny | deny |
 | save a count | allow | deny | deny |
-| see Keputusan Kualitas and save (`qc:incoming:decide`) | allow | deny | deny |
+| see Keputusan Kualitas and save (`qc:incoming:decide` + PO category read) | allow | deny | deny |
 | Koreksi a count (`qc:incoming:correct` + PO category reverse) | allow | deny | deny |
 | Lihat and Unduh an INCOMING attachment (`qc:incoming:read` + PO category read) | allow | allow | deny |
-| Lihat and Unduh an ISSUE or HANDOVER attachment (owner read key) | allow | allow | allow |
+| Lihat and Unduh an ISSUE or HANDOVER attachment (`qc:issue:read` or `qc:handover:read` + PO category read of every PO behind it) | allow | allow | deny |
 
 ## List loading mode
 
@@ -175,7 +183,7 @@ N/A: this change adds no list screen.
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Hitung Kuantitas | `count_items[]`: `lot_slug`, `expected_lot_version`, `matches_sj`, `actual_qty`, `reason`, `over_receipt_reason`; form-only: `result`, `short_qty`, `over_qty` | 400 details `count_items.<n>.<field>` → row field; `actual_qty` → Kurang; 400 `QC_STATE_INVALID` and 409 `STALE_VERSION` → form message and detail refetch (existing `showQCApiError`) | planned |
+| Hitung Kuantitas | `count_items[]`: `lot_slug`, `expected_lot_version`, `matches_sj`, `actual_qty`, `reason`, `over_receipt_reason`; form-only: `result`, `short_qty`, `over_qty` | 400/422 details `count_items.<n>.<field>` → row field (`showQCApiError`, `qc-form.ts:62-85`); `actual_qty` → Kurang; 409 `QC_LOT_ALREADY_COUNTED` and 409 `STALE_VERSION` → form message, and `useQCMutation` reloads the detail on every 409 (`qc-mutation.ts:72-74`), so the counted lot leaves the dialog | planned |
 | Keputusan Kualitas | `decision_items[]`: `lot_slug`, `expected_lot_version`, `good_qty`, `reject_qty`, `reason`, `notes`; form-only: `include`, `good_touched` | existing mapping | planned |
 
 ## States
@@ -188,6 +196,8 @@ N/A: this change adds no list screen.
   images cannot exist (upload rule), so there is no unsupported state.
 
 ## Known deviations kept
+
+Number pairs in the dialogs (Kurang and Lebih, GOOD and REJECT) stack in one column (DS-O01).
 
 - DS-F04: the count and decision forms hold several lot rows and stay dialogs on the object
   page. Moving them to their own pages is outside this change (README → Scope).
