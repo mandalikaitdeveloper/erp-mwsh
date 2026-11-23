@@ -2146,6 +2146,21 @@ describe("Purchase Order draft lifecycle", () => {
         )).rejects.toMatchObject({ statusCode: 422, message: "Termin Purchase Order tidak dapat dibayar pada status ini" });
     });
 
+    test("cancelling with a blank reason throws Catatan pembatalan wajib diisi (AC2)", async () => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        for (const reason of ["", "   "]) {
+            await expect(cancelPurchaseOrderService(created.slug, {
+                expected_version: created.version,
+                reason,
+                cancellations: [],
+            }, actorWith("purchase:po:local:order"), ACTOR)).rejects.toMatchObject({ message: "Catatan pembatalan wajib diisi" });
+        }
+    });
+
     test("rejects cancellation on PENDING_APPROVAL without mutation", async () => {
         const created = await createDraft({
             supplier_slug: "po-svc-supplier",

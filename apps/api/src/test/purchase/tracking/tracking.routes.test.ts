@@ -334,7 +334,8 @@ describe("PUT /:poSlug/items/:poItemSlug/production", () => {
         expect(await errorBody(rejected)).toMatchObject({ code: "PO_NOT_EDITABLE" });
         const noReason = await send(tokens.writer, "PUT", `/${completed.po_slug}/items/${completed.po_item_slugs[0]}/production`, productionBody({ expected_revision: 1 }));
         expect(noReason.status).toBe(422);
-        expect(await errorBody(noReason)).toMatchObject({ code: "REASON_REQUIRED" });
+        // AC4: the message names "Catatan", not "Alasan".
+        expect(await errorBody(noReason)).toMatchObject({ code: "REASON_REQUIRED", message: "Catatan wajib diisi untuk koreksi pelacakan PO yang sudah selesai" });
         expect((await send(tokens.writer, "PUT", `/${completed.po_slug}/items/${completed.po_item_slugs[0]}/production`, productionBody({ expected_revision: 1, reason: "Koreksi tahap" }))).status).toBe(200);
         // C1: a first progress record on a completed PO is not a correction.
         const first = await send(tokens.writer, "PUT", `/${completed.po_slug}/items/${completed.po_item_slugs[1]}/production`, productionBody({ reason: "Catat tahap" }));
@@ -396,7 +397,8 @@ describe("POST /:poSlug/shipments", () => {
         expect((await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 5, { items: [{ po_item_slug: other.po_item_slugs[0], quantity: 5 }] }))).status).toBe(404);
         const noReason = await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 1025, { shipped_on: "2026-01-02" }));
         expect(noReason.status).toBe(422);
-        expect(await errorBody(noReason)).toMatchObject({ code: "REASON_REQUIRED" });
+        // AC4: shipped above the PO quantity needs "Catatan".
+        expect(await errorBody(noReason)).toMatchObject({ code: "REASON_REQUIRED", message: "Catatan wajib diisi untuk kuantitas dikirim di atas kuantitas PO" });
         expect((await send(tokens.writer, "POST", `/${po.po_slug}/shipments`, shipmentBody(po, 1025, { shipped_on: "2026-01-02", reason: "Bonus supplier" }))).status).toBe(201);
         expect((await send(tokens.writer, "POST", "/missing-po/shipments", shipmentBody(po, 5))).status).toBe(404);
     });
@@ -513,7 +515,7 @@ describe("PATCH /:poSlug/shipments/:shipmentSlug", () => {
 
         const noReason = await send(tokens.writer, "PATCH", `/${completed.po_slug}/shipments/${done.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-01-10" });
         expect(noReason.status).toBe(422);
-        expect(await errorBody(noReason)).toMatchObject({ code: "REASON_REQUIRED" });
+        expect(await errorBody(noReason)).toMatchObject({ code: "REASON_REQUIRED", message: "Catatan wajib diisi untuk koreksi pelacakan PO yang sudah selesai" });
         expect((await send(tokens.writer, "PATCH", `/${completed.po_slug}/shipments/${done.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-01-10", reason: "Salah input" })).status).toBe(200);
         const blocked = await send(tokens.writer, "PATCH", `/${cancelled.po_slug}/shipments/${stopped.slug}`, { idempotency_key: key(), expected_revision: 1, eta_date: "2026-02-01", reason: "x" });
         expect(blocked.status).toBe(409);
