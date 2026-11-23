@@ -241,3 +241,4 @@ Notes:
 | fe T27, T28 | T27–T28 | codex:gpt-6-luna high (orca, ctx_29f09f3a17be) | d891e10bb → 5753bb4a4 | web gate 3,646 pass; QC UI 117 pass; verify-greps; parity | 0 | Koreksi Hitung dialog, BR15 gating, evidence PASS |
 | change 2 CODE fe r1 | T27 | claude-2.1.323:opus high | 5753bb4a4 | full fe diff | 0 | REVISE 1 high (over-receipt bound must be previous_qty), 3 medium, 2 low; fix ctx_f0b9b556a5f5 |
 | change 2 CODE be r1–r2 | T25–T26 | codex-0.171.0:gpt-6-luna high | e856ebe75 → 6e86a0988 | full be diff, then delta | 0 | r1 REVISE 1 medium (race tests) → fixed; r2 APPROVED |
+| change 2 CODE fe r2–r3 | T27–T28 | claude-2.1.323:opus high | 51dba6a1e → aa4fd75f7 → cdbbf5d88 | delta | 0 | r2 REVISE 1 medium (revealed over-receipt reason not sent) → fixed; r3 APPROVED, 1 low (mock placement) → fixed |
