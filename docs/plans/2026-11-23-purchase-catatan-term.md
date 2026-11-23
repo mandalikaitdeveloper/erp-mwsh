@@ -61,23 +61,23 @@ Notes:
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| contract | PENDING | `bugfix/po-list-infinite-autoload` | `packages/shared/src/purchase/po/{amend,term-document,reject-followup}/`, `packages/shared/src/purchase/po/settings.schema.ts`, `settings.schema.test.ts`, `packages/shared/src/purchase/po/po.schema.ts`, `packages/shared/src/purchase/po/po.schema.test.ts` | `apps/`, `packages/shared/src/purchase/po/compat-*/` |
-| be | PENDING | same branch (solo, inline, in turn) | `apps/api/src/modules/application/purchase/po/po.service.ts`, `apps/api/src/modules/application/purchase/tracking/tracking.service.ts`, `apps/api/src/test/purchase/` | `apps/web/`, `packages/` |
-| fe | PENDING | same branch (solo, inline, in turn) | `apps/web/src/features/purchase/`, `apps/web/src/test/purchase/` | `apps/api/`, `packages/`, `apps/web/src/components/` |
+| contract | claude:sonnet-5.5 | `bugfix/po-list-infinite-autoload` | `packages/shared/src/purchase/po/{amend,term-document,reject-followup}/`, `packages/shared/src/purchase/po/settings.schema.ts`, `settings.schema.test.ts`, `packages/shared/src/purchase/po/po.schema.ts`, `packages/shared/src/purchase/po/po.schema.test.ts` | `apps/`, `packages/shared/src/purchase/po/compat-*/` |
+| be | claude:sonnet-5.5 | same branch (solo, inline, in turn) | `apps/api/src/modules/application/purchase/po/po.service.ts`, `apps/api/src/modules/application/purchase/tracking/tracking.service.ts`, `apps/api/src/test/purchase/` | `apps/web/`, `packages/` |
+| fe | codex:gpt-6-luna high | same branch (solo, inline, in turn) | `apps/web/src/features/purchase/`, `apps/web/src/test/purchase/` | `apps/api/`, `packages/`, `apps/web/src/components/` |
 | docs | plan owner (coordinator, claude:opus-5.5) | same branch, after the tracks | `docs/modules/purchase/`, `docs/prd/README.md`, this plan's ledger | `apps/`, `packages/` |
 | qa | coordinator (claude:opus-5.5), user signs black box | same branch, after the records commit | `docs/qa/2026-11-23-po-list-infinite-autoload.md`, `docs/reviews/` | `apps/`, `packages/`, `docs/modules/` |
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: 1 = Full execution (user, start bundle 2026-11-23)
 - Transport: inline (solo; one worktree; tracks run in turn, never two writers at once)
 - Orchestrator: none
 - Doc author: claude:opus-5.5 (this session)
 - Doc reviewer: codex:gpt-6-luna medium (same roster as the branch, user 2026-11-23)
-- Contract executor: PENDING
-- BE executor: PENDING
-- FE executor: PENDING
-- Code reviewer: codex:gpt-6-luna medium
+- Contract executor: claude:sonnet-5.5 (user, 2026-11-23)
+- BE executor: claude:sonnet-5.5 (user, 2026-11-23)
+- FE executor: codex:gpt-6-luna effort high (user, 2026-11-23), CLI `codex exec --dangerously-bypass-approvals-and-sandbox` in this worktree (no `apps/api/.env`), launched with `env -u DATABASE_URL -u REDIS_HOST -u REDIS_PORT -u REDIS_DB`; the user approved the flag for this run on 2026-11-23 (`transports.md` §2 worker row, L092); the §4 worker probe runs first
+- Code reviewer: contract and be tracks: codex:gpt-6-luna medium; fe track (built by Codex): agy:gemini-3.8-flash-high, `agy --mode plan --sandbox` (user, 2026-11-23; AGY 1.5.14, so both write probes run first, L070)
 - Review cap: 5 (Full)
 - Finish: stop before push
 - GitHub tracking: no
