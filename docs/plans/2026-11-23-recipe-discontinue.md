@@ -38,7 +38,7 @@ The full gate runs once on the final commit in `branch-finish` §2. It is not a 
 | T1 | docs | SA | discovery | `docs/modules/forecast/recipe-discontinue/README.md`, `ui.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded 2026-11-23 (commit `df2703090`); design `8eb7407c7` | – |
 | T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR has an AC, rejecting rules have a negative AC (AC3, AC4, AC7, AC13), every ui.md element names its source | T1 |
 | T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note in the ledger: design commit, self-review, next ARC. SA stops | T2 |
-| T4 | contract | ARC | shared contract | `packages/shared/src/forecast/recipe/recipe.schema.ts`, `packages/shared/src/forecast/recipe/recipe.schema.test.ts` | `backend-endpoint`, `backend-testing` | H01, H06, H07, S09 | One contract-lock commit (L111), see N1. `cd packages/shared && bun test src/forecast/recipe` (fails first: `fg_status` accepted for the four values, `NEW_LAUNCHING` and an unknown value rejected on the list, export, and report query; `fg_status` required in the response); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` with errors only in the N2 callers | T5 |
+| T4 | contract | ARC | shared contract | `packages/shared/src/forecast/recipe/recipe.schema.ts`, `packages/shared/src/forecast/recipe/recipe.schema.test.ts`; the N2 caller fixes: `apps/api/src/modules/application/forecast/recipe/recipe-read.shared.ts` (`mapRecipeResponse` only), the six web fixture files of N2 | `backend-endpoint`, `backend-testing` | H01, H06, H07, S09 | One contract-lock commit (L111), see N1. `cd packages/shared && bun test src/forecast/recipe` (fails first: `fg_status` accepted for the four values, `NEW_LAUNCHING` and an unknown value rejected on the list, export, and report query; `fg_status` required in the response); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` all green (solo, flow §6.2 step 4); `bun run --cwd apps/web test:logic src/test/forecast/recipe` and `bun run --cwd apps/web test:ui src/test/forecast/recipe/components` green with the fixture fixes | T5 |
 | T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist; every endpoint in api.md has a ui.md consumer | T3 |
 | T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA in Execution Context; next BE and FE | T4, T5 |
 | T7 | be | BE | service | `apps/api/src/modules/application/forecast/recipe/recipe-read.shared.ts`, `recipe.service.ts`, `apps/api/src/test/forecast/recipe/recipe.service.test.ts`, `apps/api/src/test/forecast/recipe/recipe.export.test.ts` | `backend-endpoint`, `backend-database`, `backend-testing` | A04, D03, D09, H06, S09, T01 | `bun run --cwd apps/api test src/test/forecast/recipe/recipe.service.test.ts src/test/forecast/recipe/recipe.export.test.ts` (fails first, see N3: AC1, AC2, AC3, AC4, AC5, AC9, AC11, AC12, AB3; inverted `c2f50e0c3` cases); then `bun run --cwd apps/api test src/test/forecast/recipe/recipe-bom.shared.test.ts src/test/forecast/recipe/materials.service.test.ts` green unchanged (AC10, BR4); `bun run --cwd apps/api typecheck` | T6 |
@@ -60,11 +60,13 @@ Notes (only decisions a skill template cannot show):
 - N1: one shared value set `RecipeFgStatusSchema` = `FGStatusEnumSchema` without `NEW_LAUNCHING`. It joins
   `recipeProductFilterFields` as optional `fg_status` (list and export query) and `recipeTableReportQuery`
   (report body). `ResponseFGRecipeSchema` gets a required `fg_status` of `FGStatusEnumSchema`.
-- N2: the required response field breaks these callers until their track runs (L121): `apps/api` —
-  `recipe-read.shared.ts` (`mapRecipeResponse`, T7). `apps/web` fixtures — `recipe-print.test.ts`,
-  `recipe.service.test.ts`, `use.recipe.test.tsx`, `use.recipe-export.test.tsx` (T11), `columns.test.tsx`,
-  `components/index.test.tsx` (T12). `packages/shared/src/prodev/prodev.fields.ts:28` reads only
-  `items.element` and is not affected.
+- N2: the required response field breaks these callers (L121). Solo mode: T4 fixes them in the lock commit,
+  so the typecheck stays green (flow §6.2 step 4, `feature-plan` ownership rules). `apps/api` —
+  `recipe-read.shared.ts`: `mapRecipeResponse` returns `fg_status: fg.status`, nothing else. `apps/web`
+  fixtures under `apps/web/src/test/forecast/recipe/` — `recipe-print.test.ts`, `recipe.service.test.ts`,
+  `use.recipe.test.tsx`, `use.recipe-export.test.tsx`, `components/columns.test.tsx`,
+  `components/index.test.tsx`: add `fg_status: "ACTIVE"`, no other change.
+  `packages/shared/src/prodev/prodev.fields.ts:28` reads only `items.element` and is not affected.
 - N3: `recipeWhereSql` keeps `fg.deleted_at IS NULL`, replaces the status condition with
   `fg.status <> 'NEW_LAUNCHING'`, and adds `fg.status = <fg_status>` when the filter is set (tagged
   template). The detail guard becomes `status: { not: "NEW_LAUNCHING" }`. The existing tests of commit
@@ -83,7 +85,7 @@ Notes (only decisions a skill template cannot show):
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| contract | claude:sonnet (main executor) | `bugfix/recipe-show-discontinue` (this worktree) | `packages/shared/src/forecast/recipe/recipe.schema.ts`, `recipe.schema.test.ts` | `apps/web/`, `apps/api/src/` |
+| contract | claude:sonnet (main executor) | `bugfix/recipe-show-discontinue` (this worktree) | `packages/shared/src/forecast/recipe/recipe.schema.ts`, `recipe.schema.test.ts`; until the contract SHA, only the N2 caller fixes in `apps/api/src/modules/application/forecast/recipe/recipe-read.shared.ts` and the six N2 fixture files | any other path under `apps/web/` and `apps/api/src/` |
 | be | claude:sonnet | `bugfix/recipe-show-discontinue-be` | `apps/api/src/modules/application/forecast/recipe/`, `apps/api/src/test/forecast/recipe/` | `apps/web/`, `packages/` |
 | fe | claude:sonnet | `bugfix/recipe-show-discontinue-fe` | `apps/web/src/features/forecast/recipe/`, `apps/web/src/test/forecast/recipe/` | `apps/api/`, `packages/`, `apps/web/src/features/inventory/` |
 | docs | plan owner (this session) | `bugfix/recipe-show-discontinue`, after the tracks merge | `docs/modules/forecast/recipe-discontinue/`, `docs/prd/README.md`, Postman collection, this ledger | `apps/*/src/`, `packages/` |
