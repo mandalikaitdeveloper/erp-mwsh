@@ -68,8 +68,9 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
   const received = incoming.status !== "AWAITING_RECEIPT" && incoming.status !== "CANCELLED";
   const canReceive = incoming.status === "AWAITING_RECEIPT" && has(PERMISSIONS.qc.incomingReceive) && categoryReceive;
   const canCancel = incoming.status === "AWAITING_RECEIPT" && has(PERMISSIONS.qc.incomingCancel);
-  const canCount = received && lots.length > 0 && has(PERMISSIONS.qc.incomingCount) && categoryReceive;
-  const canDecide = received && lots.some((lot) => lot.hold_qty > 0 && lot.counted_at !== null) && has(PERMISSIONS.qc.incomingDecide);
+  const canCount = received && lots.some((lot) => lot.counted_at === null) && has(PERMISSIONS.qc.incomingCount) && categoryReceive;
+  const canDecide = received && lots.some((lot) => lot.hold_qty > 0 && lot.counted_at !== null)
+    && has(PERMISSIONS.qc.incomingDecide) && categoryRead;
   // Every attachment write also needs the category read key (ui.md → Permission matrix). <Can> checks both keys (FS01).
   const attachmentWriteKeys = [PERMISSIONS.qc.incomingCreate, poPermission(category, "read")];
   const attachmentWritable = incoming.status !== "CANCELLED";

@@ -78,6 +78,21 @@ const arrival = (): ResponseQCIncomingDTO =>
         attachments: [attachment("att-pl", "Packing List SJ-001")],
     }) as unknown as ResponseQCIncomingDTO;
 
+const withLot = (counted: boolean): ResponseQCIncomingDTO => ({
+    ...arrival(),
+    status: "QUANTITY_CHECK",
+    items: [{
+        slug: "item-1", po_item_slug: "po-item-1", rm: { slug: "rm-1", code: "RM1", name: "Bahan A", uom: "KG" },
+        sj_qty: 10, allocated_qty: 10, received_qty: 10, accepted_qty: 10, difference_qty: 0,
+        lots: [{
+            slug: "lot-1", lot_code: "LOT-001", version: 2, supplier_batch: null, received_qty: 10, accepted_qty: 10,
+            counted_at: counted ? "2026-10-17T11:00:00.000Z" : null, hold_qty: counted ? 10 : 0, good_qty: 0, reject_qty: 0,
+            allocated_good_qty: 0, free_good_qty: 0, permanent_issue_qty: 0, outstanding_loan_qty: 0, handed_over_qty: 0,
+            counts: [], decisions: [], corrections: [],
+        }],
+    }] as unknown as ResponseQCIncomingDTO["items"],
+});
+
 const renderDetail = () => {
     const { wrapper } = setupQueryClient();
     return render(<IncomingDetailPage slug="inc-1" />, { wrapper });
@@ -163,5 +178,22 @@ describe("IncomingDetailPage Lampiran write controls sit under <Can> (FS01)", ()
 
         expect(screen.queryByRole("button", { name: "Tambah Lampiran" })).toBeNull();
         expect(screen.queryByRole("button", { name: /^Hapus / })).toBeNull();
+    });
+});
+
+describe("IncomingDetailPage count and decision actions", () => {
+    it("hides Hitung Kuantitas when every lot is counted", () => {
+        incoming = withLot(true);
+        heldPermissions.add(PERMISSIONS.qc.incomingCount);
+        heldPermissions.add(poPermission(incoming.po.category, "receive"));
+        renderDetail();
+        expect(screen.queryByRole("button", { name: "Hitung Kuantitas" })).toBeNull();
+    });
+
+    it("requires the PO category read key before showing Keputusan Kualitas", () => {
+        incoming = withLot(true);
+        heldPermissions.add(PERMISSIONS.qc.incomingDecide);
+        renderDetail();
+        expect(screen.queryByRole("button", { name: "Keputusan Kualitas" })).toBeNull();
     });
 });
