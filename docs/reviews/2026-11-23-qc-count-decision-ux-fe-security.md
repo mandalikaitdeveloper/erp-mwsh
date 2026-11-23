@@ -101,3 +101,39 @@ Re-review:
 - T34 re-review: only labels and count-dialog coverage changed. No authorization, transport, or sensitive data handling changed.
 
 Status: PASS
+
+## Change 3 — Purchase tracking
+
+Skill: frontend-security-review
+Scope: apps/web/src/features/purchase/tracking, apps/web/src/app/(application)/purchase/tracking
+Findings: none
+
+Entry points reviewed:
+
+- Tracking detail → `Tambah Pengiriman` → `TrackingShipmentSheet` → `useFormTrackingShipment` → tracking service → `POST /:poSlug/shipments`.
+- Shipment edit → `TrackingShipmentSheet` → `useFormTrackingShipment` → tracking service → `PATCH /:poSlug/shipments/:shipmentSlug`.
+- Both mutation routes require tracking read and write permissions. The API also checks PO category scope.
+- The frontend keeps `Can`, capability mode and PO state checks. The create action also requires an item with `shippable_qty > 0`.
+
+### Review results
+
+- **Authorization (FS01):** The change retains the existing `TRACKING_WRITE` gate and API permissions. It adds no route, permission, or sidebar entry.
+- **Transport and errors (FS06, FS07, FF06):** Mutations still use the feature service and `apiFetch`. A 422 `items.<n>.quantity` detail maps to the submitted item's quantity field.
+- **Client trust (FF05, FS09):** The form does not reject quantities from the hint. It submits them and displays the server validation detail. `shippable_qty` remains display data.
+- **Sensitive data and rendering (FS02, FS03, FS04, FS05, FS11):** The change adds no token, storage, environment, redirect, HTML, or personal-data handling.
+- **Dependencies and request volume:** No dependency changed. The new quantity is read from the detail response; no per-row API calls were added.
+- The BE track owns BR31 enforcement in T36. This FE track relies on the server to reject a quantity above the shippable amount.
+
+Remediation: not needed
+Re-review:
+
+- T38 RED: `bun run --cwd apps/web test:logic src/test/purchase/tracking/tracking-form.test.ts` — exit 1; four new expectations failed before the helper and create-request changes.
+- T38 GREEN: the same logic command — exit 0; 47 tests passed.
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` — exit 0; conventions, 10 arch tests, typecheck, and 3,646 logic tests passed. Conventions reported 2 existing warnings.
+- `bun run --cwd apps/web test:ui src/test/purchase/tracking/` — exit 0; 7 files and 223 tests passed.
+- `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` — exit 0; no hits.
+- `bun run check:parity` — exit 0; 0 errors and 0 warnings.
+- `git diff --check` — exit 0.
+- The API build passed before T38. `check:security` was not run, as directed.
+
+Status: PASS
