@@ -79,6 +79,17 @@ describe("recipeService", () => {
         });
     });
 
+    it("forwards the FG status filter to both export endpoints", async () => {
+        const query = { recipe_state: "with_recipe" as const, fg_status: "DISCONTINUE" as const, sortBy: "updated_at" as const, sortOrder: "desc" as const };
+        const searchParams = { recipe_state: "with_recipe", search: undefined, category_slug: undefined, size: undefined, fg_status: "DISCONTINUE", sortBy: "updated_at", sortOrder: "desc" };
+        apiFetchBlobMock.mockResolvedValueOnce(new Blob(["csv"]));
+        await recipeService.exportCsv(query);
+        expect(apiFetchBlobMock.mock.calls).toEqual([["/forecast/recipe/export/csv", { searchParams, headers: { Accept: "text/csv" } }]]);
+        apiFetchMock.mockResolvedValueOnce([]);
+        await recipeService.exportRows(query);
+        expect(apiFetchMock.mock.calls).toEqual([["/forecast/recipe/export/print", { searchParams }]]);
+    });
+
     it("parses the print report using the shared report schema", async () => {
         apiFetchMock.mockResolvedValueOnce([{
             fg_code: "FG-A", fg_name: "FG A", fg_unit: null, description: null,

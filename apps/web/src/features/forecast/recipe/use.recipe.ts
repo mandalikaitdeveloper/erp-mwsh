@@ -180,7 +180,7 @@ export function useActionRecipeExport() {
     const report = useMutation<ResponseFGRecipeReportDTO[], ApiClientError, QueryFGRecipeExportDTO>({ mutationKey: ["recipe", "print"], mutationFn: query => recipeService.exportRows(query) });
     const detail = useMutation<ResponseFGRecipeDTO, ApiClientError, string>({ mutationKey: ["recipe", "print-single"], mutationFn: slug => recipeService.detail(slug) });
     const fail = useCallback((cause: unknown) => setError({ message: cause instanceof Error ? cause.message : "Gagal menyiapkan laporan." }), [setError]);
-    const params = useCallback((query: QueryFGRecipeDTO) => QueryFGRecipeExportSchema.parse({ recipe_state: query.recipe_state, search: query.search, category_slug: query.category_slug, size: query.size, sortBy: query.sortBy, sortOrder: query.sortOrder }), []);
+    const params = useCallback((query: QueryFGRecipeDTO) => QueryFGRecipeExportSchema.parse({ recipe_state: query.recipe_state, search: query.search, category_slug: query.category_slug, size: query.size, fg_status: query.fg_status, sortBy: query.sortBy, sortOrder: query.sortOrder }), []);
     const download = async (query: QueryFGRecipeDTO) => {
         if (busy.current) return;
         busy.current = true; setPending(true);

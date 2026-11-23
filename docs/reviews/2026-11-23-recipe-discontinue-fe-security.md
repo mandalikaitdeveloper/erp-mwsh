@@ -5,6 +5,7 @@ Scope: apps/web/src/features/forecast/recipe (recipe-search.ts, recipe.service.t
 Findings: none.
 Remediation: not needed.
 Re-review: not needed, because no finding was raised and no fix was applied. Greps on the diff for `dangerouslySetInnerHTML`, `localStorage`, `sessionStorage`, `window.location`, `import.meta.env`, `fetch(`, and `navigate(` found no added line. `frontend-verify` greps 6a–6i: no hit on 168 added lines. The orchestrator runs `bun run check:security` at its O7 step.
+Re-review: CODE review fe r1 F1 fix (BR6): `exportCsv`, `exportRows`, and the `params` callback of `useActionRecipeExport` now forward the enum-validated `fg_status` through `apiFetch` / `apiFetchBlob` only; no new finding.
 Status: PASS
 
 Checked:
