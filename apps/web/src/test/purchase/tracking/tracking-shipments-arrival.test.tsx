@@ -62,6 +62,26 @@ describe("TrackingShipmentsSection arrival (AC1, AC2, AC14)", () => {
         expect(screen.getByText("Tiba · QCI-0003")).toBeTruthy();
     });
 
+    test("uses semantic tones for shipment status, overdue arrival and a missing ETA", () => {
+        shipmentsData = {
+            items: [
+                shipment({ slug: "shipped", is_shipped: true }),
+                shipment({ slug: "arrived", arrived_on: "2026-11-21T00:00:00.000Z" }),
+                shipment({ slug: "overdue", is_shipped: true, overdue_days: 4, missing_eta: true }),
+                shipment({ slug: "not-shipped", is_shipped: false }),
+            ].map((item) => ResponsePurchaseTrackingShipmentSchema.parse(item)),
+            total: 4,
+            page: 1,
+            take: 10,
+        };
+        view(ARRIVAL_PERMISSIONS);
+        expect(screen.getAllByText("Dikirim").some((entry) => entry.className.includes("bg-info/10"))).toBe(true);
+        expect(screen.getAllByText("Tiba")[0]?.className).toContain("bg-success/10");
+        expect(screen.getByText("Terlambat 4 hari").className).toContain("bg-warning/10");
+        expect(screen.getByText("ETA belum diisi").className).toContain("bg-muted");
+        expect(screen.getByText("Belum dikirim").className).toContain("bg-muted");
+    });
+
     test.each([
         ["without the QC create key", [...WRITER_PERMISSIONS, PERMISSIONS.purchase.importReceive]],
         ["without the category receive key", [...WRITER_PERMISSIONS, PERMISSIONS.qc.incomingCreate]],

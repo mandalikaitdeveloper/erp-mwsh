@@ -249,7 +249,6 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload, refreshF
                             maxLength={500}
                             placeholder={reasonRequired ? "Wajib diisi untuk perubahan ini" : "Opsional"}
                             error={form.formState.errors.reason}
-                            className="bg-background"
                         />
                     </fieldset>
 

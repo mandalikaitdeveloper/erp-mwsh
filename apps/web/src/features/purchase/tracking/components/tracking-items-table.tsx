@@ -4,6 +4,7 @@ import { Pencil } from "lucide-react";
 import type { ResponsePurchaseTrackingDetailDTO, ResponsePurchaseTrackingItemDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Can } from "@/components/auth/can";
 import { InfoTile } from "@/components/ui/info-tile";
+import { Card, CardContent } from "@/components/ui/card";
 import { formatQuantity } from "@/lib/utils";
 import { TRACKING_WRITE } from "../tracking-access";
 import { UNAVAILABLE, formatTrackingDate } from "../tracking-format";
@@ -131,6 +132,10 @@ export function TrackingItemsTable({ detail, writable, onEditProduction }: Track
         ];
     }, [writable, mode, onEditProduction]);
     return (
-        <TrackingDataTable tableId="purchase-tracking-items" columns={columns} data={detail.items} getRowId={(row) => row.slug} />
+        <Card className="rounded-md border-border shadow-none">
+            <CardContent className="pt-4">
+                <TrackingDataTable tableId="purchase-tracking-items" columns={columns} data={detail.items} getRowId={(row) => row.slug} />
+            </CardContent>
+        </Card>
     );
 }

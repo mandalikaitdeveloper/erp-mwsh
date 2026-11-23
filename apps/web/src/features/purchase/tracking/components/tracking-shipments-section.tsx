@@ -5,6 +5,7 @@ import { CircleAlert, RefreshCw } from "lucide-react";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { qcIncomingCreatePermissions } from "@/features/purchase/po/po-permissions";
@@ -13,7 +14,7 @@ import { formatQuantity } from "@/lib/utils";
 import { useTrackingShipments } from "../use.tracking";
 import { isTerminalTrackingError } from "../tracking-errors";
 import { formatTrackingDate } from "../tracking-format";
-import { TRACKING_MISSING_ETA_LABEL } from "../tracking.labels";
+import { TRACKING_MISSING_ETA_LABEL, TRACKING_SHIPMENT_STATUS_LABELS, TRACKING_STATUS_PILL_CLASSES } from "../tracking.labels";
 import { TrackingArrivalSheet } from "./tracking-arrival-sheet";
 import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingPager } from "./tracking-pager";
@@ -23,19 +24,20 @@ const TAKE = 10;
 const PILL = "inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest whitespace-nowrap";
 
 function statusOf(shipment: ResponsePurchaseTrackingShipmentDTO): string {
-    if (shipment.arrived_on !== null) return shipment.qc_incoming ? `Tiba · ${shipment.qc_incoming.code}` : "Tiba";
-    return shipment.is_shipped ? "Dikirim" : "Belum dikirim";
+    if (shipment.arrived_on !== null) return shipment.qc_incoming ? `${TRACKING_SHIPMENT_STATUS_LABELS.arrived} · ${shipment.qc_incoming.code}` : TRACKING_SHIPMENT_STATUS_LABELS.arrived;
+    return shipment.is_shipped ? TRACKING_SHIPMENT_STATUS_LABELS.shipped : TRACKING_SHIPMENT_STATUS_LABELS.notShipped;
 }
 
 type ShipmentStatusProps = { shipment: ResponsePurchaseTrackingShipmentDTO };
 
 /** Status of one shipment. The overdue days and the missing ETA come from the server. */
 function ShipmentStatus({ shipment }: ShipmentStatusProps) {
+    const statusTone = shipment.arrived_on !== null ? TRACKING_STATUS_PILL_CLASSES.success : shipment.is_shipped ? TRACKING_STATUS_PILL_CLASSES.info : TRACKING_STATUS_PILL_CLASSES.neutral;
     return (
         <div className="flex flex-col items-start gap-1">
-            <span className={`${PILL} border-border bg-muted text-muted-foreground`}>{statusOf(shipment)}</span>
-            {shipment.overdue_days !== null && <span className={`${PILL} border-warning/25 bg-warning/10 text-warning`}>Terlambat {shipment.overdue_days} hari</span>}
-            {shipment.missing_eta && <span className={`${PILL} border-border bg-muted text-muted-foreground`}>{TRACKING_MISSING_ETA_LABEL}</span>}
+            <span className={`${PILL} ${statusTone}`}>{statusOf(shipment)}</span>
+            {shipment.overdue_days !== null && <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES.warning}`}>Terlambat {shipment.overdue_days} hari</span>}
+            {shipment.missing_eta && <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES.neutral}`}>{TRACKING_MISSING_ETA_LABEL}</span>}
         </div>
     );
 }
@@ -107,7 +109,9 @@ export function TrackingShipmentsSection({ poSlug, canWrite, category, dataAvail
 
     return (
         <section aria-label="Pengiriman" className="flex flex-col gap-3">
-            <h2 className="text-sm font-bold text-foreground">Pengiriman</h2>
+            <Card className="rounded-md border-border shadow-none">
+                <CardHeader><CardTitle className="text-sm font-bold text-foreground">Pengiriman</CardTitle></CardHeader>
+                <CardContent className="flex flex-col gap-3">
             {query.isError && !terminal && query.data !== undefined && <TrackingRefreshNotice disabled={query.isFetching} onRetry={() => { void query.refetch({ cancelRefetch: false }); }} />}
             {terminal || (query.isError && query.data === undefined) ? (
                 <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-4 text-destructive">
@@ -131,6 +135,8 @@ export function TrackingShipmentsSection({ poSlug, canWrite, category, dataAvail
                     <TrackingPager page={page} totalPages={totalPages} onPageChange={setPage} previousLabel="Pengiriman sebelumnya" nextLabel="Pengiriman berikutnya" />
                 </>
             )}
+                </CardContent>
+            </Card>
             {arriving !== null && <TrackingArrivalSheet open onOpenChange={(open) => { if (!open) setArriving(null); }} poSlug={poSlug} shipment={arriving} />}
         </section>
     );
