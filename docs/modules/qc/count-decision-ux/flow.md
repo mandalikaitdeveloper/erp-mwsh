@@ -23,6 +23,7 @@ stateDiagram-v2
 | Uncounted | count | Counted | Incoming received; lot and Incoming versions match; reason when actual ≠ reference (BR5); over-receipt guard | implemented |
 | Counted | count | – | refused: 409 `QC_LOT_ALREADY_COUNTED` | implemented |
 | Counted | COUNT correction | Uncounted | it is the last active count; no downstream transaction; HOLD covers the reversal | implemented |
+| Counted | COUNT correction with a replacement (Koreksi Hitung, BR12) | Counted | as above, then the count checks of the replacement (BR5, BR14, over-receipt guard) after the reversal, in the same transaction; any refusal rolls back both | planned |
 
 Order inside the count transaction: lock PO → lock Incoming → version checks → lock lots →
 **recount guard (new)** → downstream guard → reference quantity → reason check (moved from the

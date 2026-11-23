@@ -12,6 +12,7 @@ database CHECK `qc_counts_reason_check` so it matches BR5 (README → SOP decisi
 | Method | Path | Change | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
 | POST | `/api/app/qc/incoming/:slug/counts` | Refuses a lot with an active count (BR7). Requires a reason only when the actual quantity differs from the reference quantity (BR5) | `qc:incoming:count` + PO category receive (unchanged) | 201 | 409 `QC_LOT_ALREADY_COUNTED` (counted lot, new), 422 `VALIDATION_ERROR` (reason, moved to the service; same status as today), existing 400/401/403/404/409/422 | implemented |
+| POST | `/api/app/qc/incoming/:slug/corrections` | A COUNT correction may carry `count_items` with exactly one replacement count for the lot of the source count (BR12). Reversal and replacement run in one transaction | `qc:incoming:correct` + PO category reverse (unchanged) | 201 | 422 `VALIDATION_ERROR` (replacement for another lot, more than one item, or with RECEIVE or DECISION; a replacement row breaks BR5 or BR14), existing 400/401/403/404/409 | planned |
 | GET | `/api/app/qc/attachment/:owner_type/:owner_slug/:attachment_slug/download` | New query `disposition` (BR11) | owner read key (`qc:incoming:read`, `qc:issue:read`, `qc:handover:read`) + Purchase category read of every PO behind the owner (unchanged) | 200 | 422 `VALIDATION_ERROR` (bad `disposition`, new), existing 401/403/404/422 | implemented |
 
 ## Count request rules
@@ -28,6 +29,23 @@ The recount check runs after the version checks and before the downstream check.
 request still gets 409 `STALE_VERSION` first; a fresh request for a counted lot gets
 `QC_LOT_ALREADY_COUNTED`. Idempotent replay of an earlier accepted request still returns its
 stored result (the replay check runs before the transaction).
+
+## Over-receipt reason (BR14)
+
+The over-receipt guard of a count keeps its 400 `QC_QUANTITY_MISMATCH` for "no remainder" and "over the
+10% tolerance". A missing over-receipt reason becomes 422 `VALIDATION_ERROR` with one detail per positive
+row without a reason: path `count_items.<n>.over_receipt_reason`, message "Alasan kelebihan terhadap sisa PO
+wajib diisi". The same check runs for the replacement of a Koreksi Hitung.
+
+## Koreksi Hitung request (BR12, BR13)
+
+Body of `POST …/corrections` with `correction_kind: COUNT`: the existing fields (`expected_version`,
+`expected_po_version`, `idempotency_key`, `source_event_slug`, `reason`) plus an optional `count_items` of
+exactly one row in the shape of a count row (`lot_slug`, `expected_lot_version`, `matches_sj`, `actual_qty`,
+`reason`, `over_receipt_reason`). The service: lock as today, reverse the source count, then run the count
+checks and postings of `recordCounts` for the replacement on the unlocked-again lot, then one result. Any
+refusal rolls back both steps. The web app sends the replacement `reason` equal to the correction `reason`
+when the result differs from the reference (BR13).
 
 ## Download query
 
@@ -51,6 +69,8 @@ into the signed URL. Only the enum value reaches the header (AB5). The response 
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
+| 2026-11-23 | Correction request: optional `count_items` (one replacement) for `correction_kind` COUNT; refused with other kinds or another lot | no: optional and additive | [plan](../../../plans/2026-11-23-qc-count-decision-ux.md) (change 2) |
+| 2026-11-23 | A missing over-receipt reason on a count: 400 `QC_QUANTITY_MISMATCH` → 422 `VALIDATION_ERROR` with details | behavior change of one error: the only in-repo caller is the web count dialog, which maps the details to the field | [plan](../../../plans/2026-11-23-qc-count-decision-ux.md) (change 2) |
 | 2026-11-23 | `validateQCIncomingRequest` no longer requires `reason` on a count with `matches_sj = false`; the service checks it against the reference quantity | no: it accepts more requests; every request valid before stays valid | [plan](../../../plans/2026-11-23-qc-count-decision-ux.md) |
 | 2026-11-23 | New `QueryQCAttachmentDownloadSchema` with optional `disposition` enum | no: optional, default keeps today's behavior | [plan](../../../plans/2026-11-23-qc-count-decision-ux.md) |
 | 2026-11-23 | `POST …/counts` refuses a counted lot | behavior change, not a shape change: a recount request that passed before now gets 409 `QC_LOT_ALREADY_COUNTED`. The only in-repo caller is the web count dialog, which stops offering counted lots | [plan](../../../plans/2026-11-23-qc-count-decision-ux.md) |

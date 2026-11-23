@@ -1,6 +1,6 @@
 # QC Incoming — count and decision entry, attachment preview
 
-Status: implemented ([plan](../../../plans/2026-11-23-qc-count-decision-ux.md); branch `feature/qc-count-decision-ux`; UI: [ui.md](ui.md), API: [api.md](api.md), flow: [flow.md](flow.md))
+Status: implemented; change 2 planned (Koreksi Hitung, BR12–BR14) ([plan](../../../plans/2026-11-23-qc-count-decision-ux.md); branch `feature/qc-count-decision-ux`; UI: [ui.md](ui.md), API: [api.md](api.md), flow: [flow.md](flow.md))
 Owner modules: backend `apps/api/src/modules/application/qc/` (`incoming/`, `attachment/`); contract `packages/shared/src/qc/` (`incoming/`, `attachment/`); frontend `apps/web/src/features/qc/` (`incoming/`, `attachment/`)
 Base path: `/api/app/qc`
 Plans: [2026-11-23-qc-count-decision-ux](../../../plans/2026-11-23-qc-count-decision-ux.md)
@@ -131,10 +131,13 @@ Out of scope:
 | BR4 | "Ada Selisih" takes exactly one of Kurang or Lebih, above 0, and a reason. Final quantity = reference − Kurang + Lebih, shown live and sent as the actual quantity. Kurang is at most the reference quantity | user 2026-11-23 | form | implemented |
 | BR5 | A count needs a reason only when its actual quantity differs from the reference quantity | user 2026-11-23 | service (shared validator drops the rule) | implemented |
 | BR6 | `Hitung Kuantitas` shows only when a received lot has no active count and no RECEIVE correction. The dialog lists only those lots | user 2026-11-23 | page | implemented |
-| BR7 | The API refuses a count on a lot that has an active count (409 `QC_LOT_ALREADY_COUNTED`). A changed count goes through `Koreksi` of the last count; the lot can be counted again when no active count remains | user 2026-11-23; `incoming.service.ts:1266` | service | implemented |
+| BR7 | The API refuses a count on a lot that has an active count (409 `QC_LOT_ALREADY_COUNTED`). A changed count goes through `Koreksi` of the last count (BR12); the lot can be counted again when no active count remains | user 2026-11-23; `incoming.service.ts:1266` | service | implemented |
 | BR8 | In the decision dialog each lot has "Putuskan lot ini", off by default. A lot that is off is not sent and stays HOLD | user 2026-11-23 | form | implemented |
 | BR9 | When "Putuskan lot ini" is on, GOOD starts at HOLD and follows max(HOLD − REJECT, 0) until the user types GOOD. Remaining HOLD = HOLD − GOOD − REJECT is shown live. GOOD + REJECT may not exceed HOLD | user 2026-11-23; API `STOCK_INSUFFICIENT` | form, service | implemented |
 | BR10 | Every QC attachment row (owners INCOMING, ISSUE, HANDOVER) has "Lihat" and "Unduh" for a reader. "Lihat" opens a preview dialog; "Unduh" saves the file | user 2026-11-23 | page | implemented |
+| BR12 | `Koreksi` of a count takes the new count result in the same step: "Sesuai SJ" or "Sesuai Diterima", or "Ada Selisih" with Kurang or Lebih (BR2–BR4). The API reverses the last count and records the new count in one transaction; when any part fails, nothing changes | user 2026-11-23 (QA run 2) | service, form | planned |
+| BR13 | The Koreksi Hitung dialog has one required reason, "Alasan koreksi". It is the reason of the correction and, when the new result differs from the reference, the reason of the new count | user 2026-11-23 | form | planned |
+| BR14 | A count (or a Koreksi Hitung) above the PO remainder without an over-receipt reason is refused at the field "Alasan kelebihan terhadap sisa PO" with the message "Alasan kelebihan terhadap sisa PO wajib diisi" (422 `VALIDATION_ERROR`, details path `count_items.<n>.over_receipt_reason`) | user 2026-11-23 (QA finding Q4) | service, form | planned |
 | BR11 | The download route takes `disposition` = `inline` (default) or `attachment`. The signed URL carries that disposition | user 2026-11-23; MDN | route, service | implemented |
 
 ## Acceptance criteria
@@ -165,7 +168,15 @@ Out of scope:
 | AC22 | BR11 | Given a reader, when a client sends `disposition=download`, then the API returns 422 `VALIDATION_ERROR` | - | API test |
 | AC23 | BR10 | Given an INCOMING reader without the Purchase category read key, when the user opens the detail, then neither "Lihat" nor "Unduh" shows; a direct download call for any owner type gets 403 | `/qc/incoming/$slug` | FE UI test (existing gate) |
 
-QA scope: report needed: black box AC1–AC23, white box BR1–BR11.
+| AC24 | BR12 | Given a lot counted 27 (received 30, no decision), when the user opens `Koreksi` on that count, chooses "Ada Selisih" with Kurang 2 and a reason, and saves, then one request reverses the 27 and records 28; HOLD becomes 28 and the lot stays counted | `/qc/incoming/$slug` | API test + FE UI test + QA black box |
+| AC25 | BR12 | Given the same lot, when the user chooses "Sesuai Diterima" in `Koreksi`, then the new count is 30 with delta 0 against the reference | `/qc/incoming/$slug` | API test + FE logic test |
+| AC26 | BR12 | Given a Koreksi Hitung whose new count is above the PO remainder without an over-receipt reason, when it is saved, then the API refuses it and neither the reversal nor the new count is recorded (HOLD and coverage unchanged) | `/qc/incoming/$slug` | API test |
+| AC27 | BR12 | Given a client that sends a replacement count for another lot than the source count, or with `correction_kind` RECEIVE or DECISION, then the API returns 422 `VALIDATION_ERROR` and nothing changes | - | shared schema test + API test |
+| AC28 | BR12 | Given a lot whose count has a decision, issue, loan, or handover, when the user opens `Koreksi` on the count, then the API refuses with the existing downstream message and nothing changes | `/qc/incoming/$slug` | API test (existing guard) |
+| AC29 | BR13 | Given the Koreksi Hitung dialog, when the user saves without "Alasan koreksi", then the field shows "Alasan koreksi wajib diisi" and no request is sent; with a difference, the same text is sent as the correction reason and as the count reason | `/qc/incoming/$slug` | FE logic test |
+| AC30 | BR14 | Given a count of one lot whose new quantity is above the PO remainder, when the user saves without "Alasan kelebihan terhadap sisa PO", then that field shows "Alasan kelebihan terhadap sisa PO wajib diisi" (API 422, details path `count_items.0.over_receipt_reason`) | `/qc/incoming/$slug` | API test + FE UI test + QA black box |
+
+QA scope: report needed: black box AC1–AC30, white box BR1–BR14.
 
 ## Abuse cases
 
@@ -176,6 +187,8 @@ QA scope: report needed: black box AC1–AC23, white box BR1–BR11.
 | AB3 | Silent difference | A client sends an actual quantity that differs from the reference without a reason | 422 `VALIDATION_ERROR`; nothing changes | BR5 | API test | implemented |
 | AB4 | `matches_sj` on a multi-lot item | A client sends `matches_sj: true` for a lot of an item with several lots | 400 `QC_QUANTITY_MISMATCH` (existing) | BR3 | existing `incoming.count.test.ts:407` | implemented |
 | AB5 | Header injection | A client sends a `disposition` value with CR/LF or another word | 422 `VALIDATION_ERROR`; only the enum reaches the header | BR11 | API test | implemented |
+| AB7 | Replacement for another lot | A client sends a Koreksi Hitung whose replacement names another lot | 422 `VALIDATION_ERROR`; nothing changes | BR12 | API test | planned |
+| AB8 | Half correction | The replacement count fails a guard after the reversal step | One transaction: the reversal is rolled back; HOLD and coverage unchanged | BR12, D14 | API test | planned |
 | AB6 | Cross-scope file | A reader without the owner key or a PO category read key requests a download | 403 as today (owner rules, `attachment.service.ts:78-82`) | S09 | existing attachment route tests | implemented |
 
 ## SOP decisions
@@ -223,6 +236,10 @@ QA scope: report needed: black box AC1–AC23, white box BR1–BR11.
 - ASSUMPTION: the preview dialog shows a PDF in a frame and an image as an image, and always offers "Buka di Tab Baru" and "Unduh" for a browser that cannot show the file inline
 - Q: Control for the per-lot count choice? → A: shadcn `ToggleGroup` (`type="single"`, deselectable) added to `components/ui/` (DS-N04) (user, design)
 - Decision (DESIGN r1 F3, D12): the recount refusal uses a new 409 `QC_LOT_ALREADY_COUNTED` with the message of AC14, not the 400 `QC_STATE_INVALID` of the older guards
+- Q: Koreksi of a count — reverse only, then count again? → A: one dialog takes the new result; the API reverses and records it atomically (user 2026-11-23, after QA run 2)
+- Q: Reasons in the Koreksi Hitung dialog? → A: one required "Alasan koreksi", used as the correction reason and as the count reason of a difference (user)
+- Q: QA finding Q4 (over-receipt refusal at the form root, English wording)? → A: fix on this branch: 422 with a details path and an Indonesian message (user)
+- ASSUMPTION: the API keeps a correction without a replacement valid (additive contract change, H06); the web app always sends a replacement for a COUNT correction
 - ASSUMPTION: GOOD while untouched is max(HOLD − REJECT, 0); it never goes below 0
 
 ## Ready

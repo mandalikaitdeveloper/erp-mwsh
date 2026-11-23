@@ -106,6 +106,27 @@ Notes (only decisions a skill template cannot show):
   away, also when S3 answers with an error (CODE fe r1 attach F5). It never calls `window.open`.
   "Lihat" asks for a new inline URL each time the dialog opens (TTL).
 
+## Change 2 — Koreksi Hitung with a replacement count, over-receipt reason at the field
+
+Requested by the user after QA run 2 (2026-11-23): the count correction took two steps (Koreksi, then Hitung).
+Decisions: an atomic API, on this branch; QA finding Q4 fixed here (module README → Clarifications, BR12–BR14,
+AC24–AC30, AB7–AB8; api.md → Koreksi Hitung request, Over-receipt reason; ui.md → Koreksi Hitung dialog).
+Same positions, executors, and worktrees as change 1. The contract change is additive (H06).
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T24 | contract | ARC | shared contract | `packages/shared/src/qc/incoming/incoming.schema.ts`, `packages/shared/src/qc/incoming/incoming.schema.test.ts` | `backend-endpoint` | H01, H06 | `cd packages/shared && bun test src/qc` (fails first: a COUNT correction with one `count_items` row parses; two rows, a row with RECEIVE or DECISION, and `count_items` without `correction_kind` fail with 422-path issues; a correction without `count_items` still parses); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | T23 |
+| T25 | be | BE | service | `apps/api/src/modules/application/qc/incoming/incoming.service.ts`, `apps/api/src/modules/application/qc/incoming/incoming.route.ts` (only when the route schema pick needs `count_items`), `apps/api/src/test/qc/incoming/` | `backend-database`, `backend-testing` | D12, D14, S10, S11, T07 | `bun run --cwd apps/api test src/test/qc/incoming/` (fails first: AC24 one request reverses 27 and records 28, HOLD 28, lot counted; AC25 Sesuai Diterima → 30 delta 0; AC26 an over-receipt refusal of the replacement rolls back the reversal, HOLD and coverage unchanged; AC27 replacement for another lot → 422, nothing changes; AC28 downstream → existing refusal; AC30 a count above the remainder without an over-receipt reason → 422 with path `count_items.0.over_receipt_reason`; an idempotent replay of a Koreksi Hitung returns the stored result); then `bun run --cwd apps/api test src/test/qc/`; `bun run --cwd apps/api typecheck`. See N7 | T24 |
+| T26 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and API typecheck green; update `docs/reviews/2026-11-23-qc-count-decision-ux-be-security.md` (Scope, Findings, Remediation, Re-review for change 2) | T25 |
+| T27 | fe | FE | form, ui | `apps/web/src/features/qc/incoming/incoming-forms.ts`, `apps/web/src/features/qc/incoming/components/` (new `incoming-count-correction-dialog.tsx`, `incoming-detail.tsx`, `incoming-lots.tsx`, `incoming-count-dialog.tsx`), `apps/web/src/features/qc/incoming/incoming.service.ts`, `apps/web/src/features/qc/incoming/use.incoming.ts`, `apps/web/src/test/qc/incoming/` | `frontend-design`, `frontend-forms`, `frontend-ui`, `frontend-api-client`, `frontend-testing` | DS-O01, DS-O04, DS-B01, DS-W01, FF06, FS10, FU04, FU05 | `bun run --cwd apps/web test:logic src/test/qc/incoming/` (fails first: Koreksi Hitung request mapping with one replacement row and the shared reason rule of BR13; "Alasan koreksi wajib diisi"; a 422 `count_items.0.over_receipt_reason` maps to that field in both dialogs (BR14)); `bun run --cwd apps/web test:ui src/test/qc/incoming/` (fails first: `Koreksi` on a count row opens the Koreksi Hitung dialog with no choice selected and the previous count shown; RECEIVE and DECISION corrections keep the reason dialog); `bun run --cwd apps/web typecheck` | T24 |
+| T28 | fe | FE | self-review | – | `frontend-security-review` | – | Web gate, QC UI tests, verify-greps, parity green; update `docs/reviews/2026-11-23-qc-count-decision-ux-fe-security.md` for change 2 | T27 |
+| T29 | docs | ARC | docs | `docs/modules/qc/count-decision-ux/`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (corrections body example, counts description) | `module-documentation` | – | Change 2 items `implemented`; `bun run --cwd apps/api postman:validate` | T26, T28 |
+| T30 | qa | QA | black box, white box | `docs/qa/2026-11-23-qc-count-decision-ux.md` (run 3: AC24–AC30, BR12–BR14) | `frontend-testing`, `backend-testing` | – | Browser run on fresh data; every new row PASS | T29 |
+
+Notes:
+- N7: put the count checks and postings of `recordCounts` (reference, BR5 reason, over-receipt guard, count rows, coverage rows, stock posting, lot update, audit) in one internal function that takes the locked context; `recordCounts` and the COUNT correction with a replacement both call it, so the rules cannot drift. The correction calls it after the reversal, inside the same transaction, with the lot re-read after the reversal (`counted_at` null, new `accepted_qty`). The over-receipt guard of BR14 builds one `ValidationError` with a detail per positive row without a reason.
+- Reviewers for change 2 (AGY quota out): DESIGN+PLAN delta — Codex `gpt-6-luna` high (author Claude); be code (Claude Sonnet) — Codex `gpt-6-luna` high; fe code (Codex) — Claude Opus high; branch delta — split by builder family as in O7.
+
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |

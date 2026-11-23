@@ -42,7 +42,7 @@ Floorplan: object page (unchanged).
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Hitung Kuantitas | shows when the Incoming is received and a countable lot exists (`counted_at = null` and no RECEIVE correction) | → Hitung Kuantitas dialog | `qc:incoming:count` + PO category receive | AC12, AC13 |
-| Koreksi (count row in Riwayat lot) | `counts[]` of the lot | → Koreksi dialog → `POST /api/app/qc/incoming/:slug/corrections` (existing) | `qc:incoming:correct` + PO category reverse | AC15 |
+| Koreksi (count row in Riwayat lot) | `counts[]` of the lot | → **Koreksi Hitung dialog** (change 2) → `POST /api/app/qc/incoming/:slug/corrections` with one replacement | `qc:incoming:correct` + PO category reverse | AC15, AC24–AC29 |
 
 ### Hitung Kuantitas dialog
 
@@ -95,6 +95,37 @@ Form checks before the request (the API checks BR5 and BR7 again):
 | Kurang or Lebih below 0 (`QCForm` sets `noValidate`, so `min` does not block) | "Jumlah tidak boleh negatif" (that field) |
 | Kurang above the reference | "Kurang maksimal <reference>" (Kurang) |
 | Ada Selisih without a reason | "Alasan selisih wajib diisi" (Alasan selisih) |
+
+### Koreksi Hitung dialog (change 2, BR12–BR14)
+
+Floorplan: dialog on the object page. Opens from `Koreksi` on a count row of Riwayat lot. RECEIVE and
+DECISION corrections keep the existing reason dialog.
+
+```wireframe
+Koreksi Hitung @primary
+Balik hitung terakhir lot ini dan catat hasil hitung baru. @muted
+Bahan B · LOT-0013 @card
+Diterima 30 PCS · Hitung sebelumnya 27 PCS @muted
+[ Sesuai Diterima ][ Ada Selisih ]
+Kurang
+Lebih
+Jumlah akhir 28 PCS @primary
+Alasan kelebihan terhadap sisa PO
+Alasan koreksi
+Batal | Simpan Koreksi @success
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Header line | `items[].rm.name`, `lots[].lot_code`; reference (SJ for a one-lot item, else Diterima); the active count `actual_qty` as "Hitung sebelumnya" | – | – | AC24 |
+| Result toggle group, Kurang, Lebih, Jumlah akhir | as the Hitung Kuantitas dialog (BR2–BR4); no choice selected on open | – | – | AC24, AC25 |
+| Alasan kelebihan terhadap sisa PO | as the Hitung Kuantitas dialog; a 422 detail lands here (BR14) | – | – | AC30 |
+| Alasan koreksi (`InputForm`, required, max 500) | – | sent as `reason`, and as the replacement `reason` when the result differs from the reference | – | AC29 |
+| Simpan Koreksi (`Button variant="success"`) | – | `POST /api/app/qc/incoming/:slug/corrections` with `correction_kind: COUNT`, `source_event_slug`, `reason`, `expected_version`, `expected_po_version`, `idempotency_key`, `count_items` (one row) | `qc:incoming:correct` + PO category reverse | AC24–AC30 |
+
+Form checks before the request: the five checks of the Hitung Kuantitas dialog for the one lot (a choice is
+required here), and "Alasan koreksi wajib diisi". The dialog keeps one idempotency key per open and reloads
+the detail on a 409, like the other QC dialogs.
 
 ### Keputusan Kualitas dialog
 
