@@ -172,6 +172,7 @@ Reviewers for change 3: DESIGN+PLAN delta — Codex `gpt-6-luna` high; be code (
 ## Execution Context
 
 - Active roster for the remaining work (user, 2026-11-23): all executor roles use Codex `gpt-6-luna` with effort `high`. All pending reviews use AGY `gemini-3.8-flash-high` with effort `high`.
+- Roster change 2 (user, 2026-11-23, after the AGY 429): `be` and `fe` executors use Claude Sonnet; reviewers use Codex `gpt-6-luna` high. Code built by Codex keeps the Claude Opus web review (round 3); Codex reviews only deltas that Sonnet writes. This session (Claude Opus 5.5) is the only coordinator.
 - This roster applies to the pending web CODE review, QA run 4, QA final review, and any resulting work. The entries below record the original roster.
 - Execution mode: `1` (Full execution; user 2026-11-23, start bundle)
 - Transport: `orca` (user 2026-11-23)
@@ -300,3 +301,6 @@ Reviewers for change 3: DESIGN+PLAN delta — Codex `gpt-6-luna` high; be code (
 | QA run 4 evidence launch | T30, T41 | Codex `gpt-6-luna` high (Orca `ctx_ac958bcf2fac`) | aa5bb229f | Browser checks on fresh isolated fixtures and white-box evidence | — | Started. Draft evidence while the FE CODE verdict is pending. |
 | Integration verify result | O7, branch-finish §2 | Codex `gpt-6-luna` high (Orca `ctx_9f7d922960c4`) | 55df51af2 | API, shared, web, security, parity, Postman, frozen install, Bun pin, verify greps, audit | 1 (audit) | API 7,483 pass; migration 342 pass, 3 skipped. Web logic 3,648 and UI 2,666 pass. Build, gates, parity, and security pass (116 files, 2 scopes). API suite resumed after the worker confirmed separate test slots. Audit: 16 findings, identical output on origin/main `e6c787e6e`. Logs: `/tmp/qc-count-decision-ux/baseline-r4/`. No lesson. |
 | QA run 4 browser result | T30, T41 | Codex `gpt-6-luna` high (Orca `ctx_ac958bcf2fac`) | 55df51af2 | ORCA Live right pane, fresh isolated fixtures, BB36–BB42 | 0 | PASS: tracking AC44–AC48 and QC AC32–AC33. Screenshots, sanitized API evidence, and draft report in `.design-board/qa/qc-count-decision-ux/run-4/`. Viewport 745 × 978; Q2 remains open. T31/T41 final review and report update await the FE CODE verdict. |
+| CODE c2+c3 web r3 | T24–T41 | claude opus high (Read,Grep,Glob) | e7822b50e | read-only review | 0 | REVISE 1 medium (useIncomingCorrectCount hook test) 7 low; all accepted; [record](../reviews/2026-11-23-qc-count-decision-ux-change23-code-branch-r3.md) |
+| QA Q7 | T41 | orchestrator browser check (PO-202611-0009) | 79de50ab7 | Orca browser 745 px | 0 | medium: shipment sheet max 672 px (sm:max-w-2xl) and nowrap cells push 'Sisa dapat dikirim' and the 422 message off screen (table 1,068 px); /tmp/qc-count-decision-ux/qa/shots/30-c3-ac44-refused.png; fix to fe Sonnet |
+| Roster change 2 | remaining work | user | 79de50ab7 | Execution Context | 0 | be, fe = Claude Sonnet; reviewers = Codex gpt-6-luna high; this session coordinates |
