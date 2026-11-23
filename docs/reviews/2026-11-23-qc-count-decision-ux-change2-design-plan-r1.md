@@ -11,3 +11,7 @@
 | F3 | medium | accepted: T31 self-review QA and T32 QA hand-off; Execution Context QA scope AC1–AC30, BR1–BR14 |
 
 Candidate lessons: when a request gains a field, check that the idempotency hash covers it (S11).
+
+## Round 2
+
+- Reviewed commit: `441f804fa` (delta `2d19a459c..441f804fa`) · Reviewer: same · Verdict: APPROVED, no findings. F1–F3 verified.
