@@ -7,7 +7,7 @@ import { ResponseSignOffSchema } from "@erp/shared/forecast/sign-off/sign-off.sc
 import { cleanupProdev, createRm as createProdevRm } from "../../prodev/prodev.fixtures.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import {
-  PERIOD, approve, cleanupSignOff, createRm, createSigner, createWorkOrder, deleteSignature, setQuantity, uploadSignature,
+  PERIOD, approve, cleanupSignOff, createExcludedRm, createRm, deleteRm, createSigner, createWorkOrder, deleteSignature, setQuantity, uploadSignature,
 } from "./sign-off.fixtures.js";
 
 spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
@@ -116,6 +116,21 @@ describe("sign (BR1, BR4)", () => {
     const a = await createSigner("PlannerA");
 
     await expect(sign(FFO, a)).rejects.toMatchObject({ statusCode: 422, code: "SIGN_OFF_NO_WORK_ORDER" });
+
+    expect(await activeRows()).toHaveLength(0);
+  });
+
+  test("F2: a unit whose only WO is of an excluded or deleted RM returns 422 and stores nothing", async () => {
+    const a = await createSigner("PlannerA");
+    const excluded = await createExcludedRm();
+    await createWorkOrder(excluded.id, 10);
+    const gone = await createRm("GONE2", "FP_LOCAL");
+    await createWorkOrder(gone.id, 10);
+    await deleteRm(gone.id);
+    const importUnit: SignOffUnit = { scope: "RM_GROUP", group: "FP_IMPORT", ...PERIOD };
+
+    await expect(sign(importUnit, a)).rejects.toMatchObject({ statusCode: 422, code: "SIGN_OFF_NO_WORK_ORDER" });
+    await expect(sign(LOCAL, a)).rejects.toMatchObject({ statusCode: 422, code: "SIGN_OFF_NO_WORK_ORDER" });
 
     expect(await activeRows()).toHaveLength(0);
   });

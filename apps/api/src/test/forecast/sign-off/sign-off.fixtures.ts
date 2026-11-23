@@ -8,17 +8,21 @@ export const PERIOD = { month: 7, year: 2037 };
 export const OTHER_MONTH = { month: 8, year: 2037 };
 export const WOSG = "WOSG-";
 const EMAIL_SUFFIX = "@wosg.test";
+// The Recommendation list hides this barcode (EXCLUDED_FORECAST_RM_BARCODES); the slug keeps cleanup scoped.
+const EXCLUDED_RM_SLUG = "wosg-excluded";
+const EXCLUDED_BARCODE = "FO-ALK";
 
 export type SignerFixture = Awaited<ReturnType<typeof createSigner>>;
 
 /** Deletes sign-offs first: they restrict the signature rows and the Projections. */
 export async function cleanupSignOff(): Promise<void> {
   await prisma.recommendationSignOff.deleteMany({ where: { signer_email: { endsWith: EMAIL_SUFFIX } } });
-  await prisma.rMWorkOrderChange.deleteMany({ where: { rm: { barcode: { startsWith: WOSG } } } });
-  await prisma.rMWorkOrder.deleteMany({ where: { rm: { barcode: { startsWith: WOSG } } } });
-  await prisma.rMRecommendationCorrection.deleteMany({ where: { rm: { barcode: { startsWith: WOSG } } } });
-  await prisma.supplierMaterial.deleteMany({ where: { raw_material: { barcode: { startsWith: WOSG } } } });
-  await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: WOSG } } });
+  const mine = { OR: [{ barcode: { startsWith: WOSG } }, { slug: EXCLUDED_RM_SLUG }] };
+  await prisma.rMWorkOrderChange.deleteMany({ where: { rm: mine } });
+  await prisma.rMWorkOrder.deleteMany({ where: { rm: mine } });
+  await prisma.rMRecommendationCorrection.deleteMany({ where: { rm: mine } });
+  await prisma.supplierMaterial.deleteMany({ where: { raw_material: mine } });
+  await prisma.rawMaterial.deleteMany({ where: { OR: [{ barcode: { startsWith: WOSG } }, { slug: EXCLUDED_RM_SLUG }] } });
   await prisma.supplier.deleteMany({ where: { code: { startsWith: WOSG } } });
   // Work Orders of other fixtures (Prodev) can still point at these signatures: release them first.
   await prisma.rMWorkOrder.updateMany({
@@ -87,6 +91,13 @@ export async function createRm(suffix: string, kind: PreferredKind) {
   await setPreferred(rm.id, kind);
   return rm;
 }
+
+/** An RM with the excluded barcode of the Recommendation list. It has no supplier: the category fallback puts it in FP_IMPORT. */
+export function createExcludedRm() {
+  return prisma.rawMaterial.create({ data: { barcode: EXCLUDED_BARCODE, slug: EXCLUDED_RM_SLUG, name: "RM excluded", is_others: false } });
+}
+
+export const deleteRm = (rmId: string) => prisma.rawMaterial.update({ where: { id: rmId }, data: { deleted_at: new Date() } });
 
 export const ACTOR = "wosg.writer@wosg.test";
 

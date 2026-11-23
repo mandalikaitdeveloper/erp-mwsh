@@ -110,7 +110,8 @@ export const rmCategorySql = (slugs: readonly string[] | undefined): Prisma.Sql 
         ? Prisma.sql`AND rm.raw_mat_categories_id IN (SELECT id FROM raw_mat_categories WHERE slug = ANY(${[...slugs]}::text[]))`
         : Prisma.empty;
 
-const excludedBarcodeSql = EXCLUDED_FORECAST_RM_BARCODES.length > 0
+/** SQL filter of the list scope: drops the excluded barcodes. Alias `rm` is the raw material row. Shared with the sign-off content. */
+export const excludedBarcodeSql = EXCLUDED_FORECAST_RM_BARCODES.length > 0
     ? Prisma.sql`AND rm.barcode NOT IN (${Prisma.join(EXCLUDED_FORECAST_RM_BARCODES)})`
     : Prisma.empty;
 

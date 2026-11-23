@@ -13,7 +13,7 @@ import { cleanupProdev } from "../../prodev/prodev.fixtures.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import { createRm as createProdevRm } from "../../prodev/prodev.fixtures.js";
 import {
-  ACTOR, OTHER_MONTH, PERIOD, approve, cleanupSignOff, clearCorrection, createRm, createSigner, createWorkOrder, setCorrection, setPreferred, setQuantity,
+  ACTOR, OTHER_MONTH, PERIOD, approve, cleanupSignOff, clearCorrection, createExcludedRm, createRm, deleteRm, createSigner, createWorkOrder, setCorrection, setPreferred, setQuantity,
 } from "./sign-off.fixtures.js";
 
 const FFO: SignOffUnit = { scope: "RM_GROUP", group: "FFO", ...PERIOD };
@@ -205,6 +205,36 @@ describe("RM_GROUP content (BR2, BR9, N3)", () => {
     expect(await fingerprint(IMPORT)).not.toBe(importBefore);
     expect((await loadUnitContent(prisma, IMPORT)).workOrderIds).toHaveLength(1);
     expect((await loadUnitContent(prisma, LOCAL)).workOrderIds).toHaveLength(0);
+  });
+
+  test("F2: a WO and a correction of a deleted RM are not in the unit", async () => {
+    const shown = await createRm("SHOWN1", "FFO");
+    const gone = await createRm("GONE1", "FFO");
+    const shownWo = await createWorkOrder(shown.id, 10);
+    const before = await fingerprint(FFO);
+    const goneWo = await createWorkOrder(gone.id, 20);
+    await setCorrection(gone.id, 5, "x");
+    expect((await loadUnitContent(prisma, FFO)).workOrderIds).toEqual([shownWo.id, goneWo.id]);
+
+    await deleteRm(gone.id);
+
+    const content = await loadUnitContent(prisma, FFO);
+    expect(content.workOrderIds).toEqual([shownWo.id]);
+    expect(content.fingerprint).toBe(before);
+  });
+
+  test("F2: a WO and a correction of an RM with an excluded barcode are not in the unit", async () => {
+    const shown = await createRm("SHOWN2", "FP_IMPORT");
+    const shownWo = await createWorkOrder(shown.id, 10);
+    const before = await fingerprint(IMPORT);
+    const excluded = await createExcludedRm();
+
+    await createWorkOrder(excluded.id, 20);
+    await setCorrection(excluded.id, 5, "x");
+
+    const content = await loadUnitContent(prisma, IMPORT);
+    expect(content.workOrderIds).toEqual([shownWo.id]);
+    expect(content.fingerprint).toBe(before);
   });
 
   test("an empty unit has a stable fingerprint and no WO", async () => {

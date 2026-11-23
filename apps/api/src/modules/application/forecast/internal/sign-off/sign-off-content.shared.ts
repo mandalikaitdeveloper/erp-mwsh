@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
-import { fetchPlanningGroupMap } from "../../rm/internal/rm-planning.scope.shared.js";
+import { excludedBarcodeSql, fetchPlanningGroupMap } from "../../rm/internal/rm-planning.scope.shared.js";
 
 /**
  * Unit content and fingerprint of a Recommendation sign-off (docs/modules/forecast/wo-signature/flow.md).
@@ -45,12 +45,18 @@ const WO_COLUMNS = Prisma.sql`'wo' AS kind, wo.id, wo.rm_id, wo.quantity::numeri
 const readRows = (db: Prisma.TransactionClient, unit: SignOffUnit): Promise<ContentRow[]> => {
     if (unit.scope === "RM_GROUP") {
         // The whole month: the group of each RM is decided afterwards, from the same source as the Recommendation list.
+        // Only RMs that the list can show count: not deleted, and not an excluded barcode (same filter as the list scope).
+        // A hidden RM still counts.
         return db.$queryRaw<ContentRow[]>(Prisma.sql`
             SELECT ${WO_COLUMNS} FROM "rm_work_orders" wo
+            JOIN "raw_materials" rm ON rm.id = wo.rm_id
             WHERE wo.source = 'GENERAL' AND wo.month = ${unit.month} AND wo.year = ${unit.year}
+              AND rm.deleted_at IS NULL ${excludedBarcodeSql}
             UNION ALL
             SELECT 'corr', NULL, c.rm_id, c.quantity::numeric(18,2)::text, c.reason FROM "rm_recommendation_corrections" c
+            JOIN "raw_materials" rm ON rm.id = c.rm_id
             WHERE c.month = ${unit.month} AND c.year = ${unit.year}
+              AND rm.deleted_at IS NULL ${excludedBarcodeSql}
         `);
     }
     if (unit.scope === "PRODEV") {
