@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type { ResponseQCAttachmentDTO } from "@erp/shared/qc/attachment/attachment.schema";
@@ -14,6 +14,7 @@ class ResizeObserverMock {
 globalThis.ResizeObserver = ResizeObserverMock;
 
 const heldPermissions = new Set<string>();
+const { correctCountMock } = vi.hoisted(() => ({ correctCountMock: vi.fn() }));
 let incoming: ResponseQCIncomingDTO;
 
 vi.mock("@tanstack/react-router", () => ({
@@ -44,9 +45,11 @@ vi.mock("@/components/auth/can", async (importOriginal) => {
 vi.mock("@/features/qc/incoming/use.incoming", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/features/qc/incoming/use.incoming")>()),
     useIncomingDetail: () => ({ data: incoming, isLoading: false, isError: false, error: null, refetch: vi.fn() }),
+    useIncomingCorrectCount: () => ({ mutateAsync: correctCountMock, isPending: false }),
 }));
 
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
+import { ApiClientError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import { wireIncoming } from "../qc.fixtures";
@@ -88,7 +91,11 @@ const withLot = (counted: boolean, receiveCorrected = false): ResponseQCIncoming
             slug: "lot-1", lot_code: "LOT-001", version: 2, supplier_batch: null, received_qty: 10, accepted_qty: 10,
             counted_at: counted ? "2026-10-17T11:00:00.000Z" : null, hold_qty: counted ? 10 : 0, good_qty: 0, reject_qty: 0,
             allocated_good_qty: 0, free_good_qty: 0, permanent_issue_qty: 0, outstanding_loan_qty: 0, handed_over_qty: 0,
-            counts: [], decisions: [], corrections: receiveCorrected ? [{
+            counts: counted ? [{
+                slug: "count-1", matches_sj: false, expected_qty: 10, previous_qty: 10, actual_qty: 9, delta_qty: -1,
+                reason: "Hitung awal", occurred_on: "2026-10-17", created_by: "qc@example.com",
+                created_at: new Date("2026-10-17T11:00:00.000Z"), reversed: false,
+            }] : [], decisions: [], corrections: receiveCorrected ? [{
                 slug: "correction-1", kind: "RECEIVE", source_event_slug: "lot-1", reason: "Koreksi penerimaan",
                 occurred_on: "2026-10-17", created_by: "qc@example.com", created_at: new Date("2026-10-17T11:00:00.000Z"),
             }] : [],
@@ -104,6 +111,7 @@ const renderDetail = () => {
 afterEach(() => {
     cleanup();
     heldPermissions.clear();
+    correctCountMock.mockReset();
 });
 
 describe("IncomingDetailPage Lampiran permission matrix", () => {
@@ -223,5 +231,61 @@ describe("IncomingDetailPage count and decision actions", () => {
         heldPermissions.add(poPermission(incoming.po.category, "read"));
         renderDetail();
         expect(screen.getByRole("button", { name: "Keputusan Kualitas" })).toBeDefined();
+    });
+});
+
+describe("IncomingDetailPage correction dialogs", () => {
+    const grantCorrection = () => {
+        heldPermissions.add(PERMISSIONS.qc.incomingCorrect);
+        heldPermissions.add(poPermission(incoming.po.category, "reverse"));
+    };
+
+    it("opens Koreksi Hitung with no result selected and the previous count", () => {
+        incoming = withLot(true);
+        grantCorrection();
+        renderDetail();
+
+        fireEvent.click(screen.getByRole("button", { name: /^Koreksi hitung lot LOT-001/ }));
+
+        expect(screen.getByRole("dialog", { name: "Koreksi Hitung" })).toBeDefined();
+        expect(screen.getByText(/Hitung sebelumnya/).textContent).toContain("9");
+        expect(screen.getByRole("radio", { name: "Sesuai SJ" }).getAttribute("data-state")).toBe("off");
+        expect(screen.getByRole("radio", { name: "Ada Selisih" }).getAttribute("data-state")).toBe("off");
+    });
+
+    it("maps a 422 over-receipt error to the field in Koreksi Hitung", async () => {
+        incoming = withLot(true);
+        grantCorrection();
+        correctCountMock.mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", {
+            details: [{ path: "count_items.0.over_receipt_reason", message: "Alasan kelebihan terhadap sisa PO wajib diisi" }],
+        }));
+        renderDetail();
+
+        fireEvent.click(screen.getByRole("button", { name: /^Koreksi hitung lot LOT-001/ }));
+        fireEvent.click(screen.getByRole("radio", { name: "Ada Selisih" }));
+        fireEvent.change(screen.getByRole("spinbutton", { name: "Lebih" }), { target: { value: "1" } });
+        fireEvent.change(screen.getByRole("textbox", { name: /Alasan koreksi/ }), { target: { value: "Hitung ulang" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Koreksi" }));
+
+        expect(await screen.findByText("Alasan kelebihan terhadap sisa PO wajib diisi")).toBeDefined();
+    });
+
+    it.each(["RECEIVE", "DECISION"] as const)("keeps the reason dialog for %s corrections", (kind) => {
+        incoming = withLot(true);
+        if (kind === "DECISION") {
+            incoming.items![0]!.lots[0]!.decisions = [{
+                slug: "decision-1", good_qty: 9, reject_qty: 0, reason: null, notes: null,
+                occurred_on: "2026-10-17", created_by: "qc@example.com", created_at: new Date("2026-10-17T11:00:00.000Z"), reversed: false,
+            }];
+        }
+        grantCorrection();
+        renderDetail();
+
+        const label = kind === "RECEIVE" ? "penerimaan lot LOT-001" : "keputusan lot LOT-001";
+        fireEvent.click(screen.getByRole("button", { name: new RegExp(`^Koreksi ${label}`) }));
+
+        expect(screen.getByRole("alertdialog", { name: "Koreksi Transaksi Lot" })).toBeDefined();
+        expect(screen.getByLabelText("Alasan")).toBeDefined();
+        expect(screen.queryByRole("dialog", { name: "Koreksi Hitung" })).toBeNull();
     });
 });

@@ -132,6 +132,18 @@ describe("IncomingCountDialog", () => {
     expect(await dialog.findByText("Jumlah tidak valid")).toBeDefined();
   });
 
+  it("maps a 422 over-receipt detail to Alasan kelebihan terhadap sisa PO", async () => {
+    const { wrapper } = setupQueryClient();
+    countMock.mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", {
+      details: [{ path: "count_items.0.over_receipt_reason", message: "Alasan kelebihan terhadap sisa PO wajib diisi" }],
+    }));
+    render(<IncomingCountDialog open onOpenChange={vi.fn()} incoming={incoming([lot("lot-1", false)])} />, { wrapper });
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.click(dialog.getByRole("radio", { name: "Sesuai SJ" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Simpan Hitung" }));
+    expect(await dialog.findByText("Alasan kelebihan terhadap sisa PO wajib diisi")).toBeDefined();
+  });
+
   it("shows both SJ and received references for a one-lot item", () => {
     const { wrapper } = setupQueryClient();
     render(<IncomingCountDialog open onOpenChange={vi.fn()} incoming={incoming([lot("lot-1", false)])} />, { wrapper });

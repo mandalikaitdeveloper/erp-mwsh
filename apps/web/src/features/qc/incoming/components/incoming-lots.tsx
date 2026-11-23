@@ -8,12 +8,16 @@ import { countResultLabel } from "../incoming-forms";
 
 type Item = NonNullable<ResponseQCIncomingDTO["items"]>[number];
 type Lot = Item["lots"][number];
-export type IncomingCorrectionTarget = { kind: QCIncomingCorrectionKindDTO; sourceSlug: string; label: string };
+type Count = Lot["counts"][number];
+export type IncomingCorrectionTarget =
+  | { kind: "COUNT"; sourceSlug: string; label: string; item: Item; lot: Lot; count: Count }
+  | { kind: "RECEIVE" | "DECISION"; sourceSlug: string; label: string };
 
 const cell = "border border-border px-2 py-1.5 text-right font-mono text-xs tabular-nums";
 const head = "border border-border bg-muted px-2 py-1.5 text-[9px] uppercase text-muted-foreground";
 
-function LotEvents({ lot, uom, correctable, onCorrect }: {
+function LotEvents({ item, lot, uom, correctable, onCorrect }: {
+  item: Item;
   lot: Lot;
   uom: string | null;
   correctable: (kind: QCIncomingCorrectionKindDTO) => boolean;
@@ -45,7 +49,7 @@ function LotEvents({ lot, uom, correctable, onCorrect }: {
             {count.reason && <> · {count.reason}</>} · {count.created_by}
             {count.reversed && <span className="ml-2 font-semibold text-destructive">(dikoreksi)</span>}
           </span>
-          {action({ kind: "COUNT", sourceSlug: count.slug, label: `hitung lot ${lot.lot_code} ${formatAuditTime(count.created_at)}` }, count.reversed)}
+          {action({ kind: "COUNT", sourceSlug: count.slug, label: `hitung lot ${lot.lot_code} ${formatAuditTime(count.created_at)}`, item, lot, count }, count.reversed)}
         </li>
       ))}
       {lot.decisions.map((decision) => (
@@ -139,7 +143,7 @@ export function IncomingLots({ items, correctable, onCorrect }: {
           {item.lots.map((lot) => (
             <div key={lot.slug} className="flex flex-col gap-1">
               <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Riwayat lot {lot.lot_code}</p>
-              <LotEvents lot={lot} uom={item.rm.uom} correctable={correctable} onCorrect={onCorrect} />
+              <LotEvents item={item} lot={lot} uom={item.rm.uom} correctable={correctable} onCorrect={onCorrect} />
             </div>
           ))}
         </section>

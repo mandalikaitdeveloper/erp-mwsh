@@ -3,6 +3,7 @@ import type {
   QCIncomingDecisionItemInputDTO,
   QCIncomingItemInputDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
+import type { FieldPath } from "react-hook-form";
 import { QC_ATTACHMENT_MAX_BYTES, QC_ATTACHMENT_MIME_TYPES } from "@erp/shared/qc/attachment/attachment.schema";
 import { QC_ARRIVAL_MAX_FILES, QC_ARRIVAL_MAX_PACKING_LIST_FILES, QC_ARRIVAL_MAX_TOTAL_BYTES } from "@erp/shared/qc/incoming/incoming.schema";
 import { keepRows, optionalText } from "../qc-form";
@@ -18,6 +19,7 @@ export type CountRow = {
   reason: string;
   over_receipt_reason: string;
 };
+export type CountCorrectionRow = CountRow & { correction_reason: string };
 export type DecisionRow = {
   lot_slug: string;
   expected_lot_version: number;
@@ -130,6 +132,10 @@ export function validateCountRows(rows: readonly CountRow[], references: Readonl
   return issues;
 }
 
+export function validateCountCorrectionReason(reason: string): { field: "correction_reason"; message: string } | null {
+  return optionalText(reason) ? null : { field: "correction_reason", message: "Alasan koreksi wajib diisi" };
+}
+
 export const countFinalQuantity = (row: CountRow, reference: number): number =>
   row.choice === "difference" ? round2(reference - row.short_qty + row.over_qty) : reference;
 
@@ -158,6 +164,42 @@ export const buildCountItems = (
   if (overReason && actual > (accepted.get(row.lot_slug) ?? 0)) item.over_receipt_reason = overReason;
   return item;
 });
+
+export function buildCountCorrection(
+  row: CountCorrectionRow,
+  reference: number,
+  accepted: number,
+): ReturnType<typeof buildCountItems> {
+  const correctionReason = optionalText(row.correction_reason) ?? "";
+  const replacementReason = row.choice !== null && countFinalQuantity(row, reference) !== reference ? correctionReason : "";
+  return buildCountItems(
+    [{ ...row, reason: replacementReason }],
+    new Map([[row.lot_slug, reference]]),
+    new Map([[row.lot_slug, accepted]]),
+  );
+}
+
+export function countPathMapper<TRow extends CountRow & { correction_reason?: string }>(
+  wireRows: readonly number[],
+  rows: readonly TRow[],
+  correction = false,
+): (path: string | readonly (string | number)[]) => FieldPath<{ rows: TRow[] }> | null {
+  return (input) => {
+    const path = typeof input === "string" ? input : input.map(String).join(".");
+    const match = /^count_items\.(\d+)\.(\w+)$/.exec(path);
+    const row = match ? wireRows[Number(match[1])] : undefined;
+    if (!match || row === undefined) return null;
+    if (match[2] === "over_receipt_reason") return `rows.${row}.over_receipt_reason` as FieldPath<{ rows: TRow[] }>;
+    if (match[2] === "actual_qty" && rows[row]?.choice !== "difference") return null;
+    if (match[2] === "reason") {
+      if (correction) return `rows.${row}.correction_reason` as FieldPath<{ rows: TRow[] }>;
+      if (rows[row]?.choice !== "difference") return null;
+      return `rows.${row}.reason` as FieldPath<{ rows: TRow[] }>;
+    }
+    if (match[2] === "actual_qty") return `rows.${row}.short_qty` as FieldPath<{ rows: TRow[] }>;
+    return null;
+  };
+}
 
 // Decision: GOOD and REJECT from the HOLD balance; the rest stays HOLD.
 export const buildDecisionItems = (rows: readonly DecisionRow[]) =>

@@ -28,6 +28,7 @@ import {
 import { IncomingLots, type IncomingCorrectionTarget } from "./incoming-lots";
 import { IncomingReceiveDialog } from "./incoming-receive-dialog";
 import { IncomingCountDialog } from "./incoming-count-dialog";
+import { IncomingCountCorrectionDialog } from "./incoming-count-correction-dialog";
 import { isCountableLot } from "../incoming-forms";
 import { IncomingDecisionDialog } from "./incoming-decision-dialog";
 import { IssueDialog } from "@/features/qc/issue/components/issue-dialog";
@@ -197,6 +198,9 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
 
       <IncomingReceiveDialog open={dialog === "receive"} onOpenChange={close} incoming={incoming} />
       <IncomingCountDialog open={dialog === "count"} onOpenChange={close} incoming={incoming} />
+      {correction?.kind === "COUNT" && (
+        <IncomingCountCorrectionDialog open onOpenChange={(open) => { if (!open) setCorrection(null); }} incoming={incoming} target={correction} />
+      )}
       <IncomingDecisionDialog open={dialog === "decide"} onOpenChange={close} incoming={incoming} />
       <IssueDialog open={dialog === "issue"} onOpenChange={close} incomingSlug={incoming.slug} />
       <AttachmentUploadDialog open={dialog === "attach"} onOpenChange={close} ownerType="INCOMING" ownerSlug={incoming.slug} ownerVersion={incoming.version} />
@@ -211,23 +215,25 @@ function IncomingDetailView({ incoming }: { incoming: ResponseQCIncomingDTO }) {
         onSubmit={(reason) => cancel.mutateAsync({ expected_version: incoming.version, reason })}
       />
       <QCReasonDialog
-        open={correction !== null}
+        open={correction !== null && correction.kind !== "COUNT"}
         onOpenChange={(open) => {
           if (!open) setCorrection(null);
         }}
         icon={Undo2}
         title="Koreksi Transaksi Lot"
-        description={correction ? `Membalik ${correction.label}. Transaksi turunan aktif harus diselesaikan dahulu.` : ""}
+        description={correction && correction.kind !== "COUNT" ? `Membalik ${correction.label}. Transaksi turunan aktif harus diselesaikan dahulu.` : ""}
         confirmLabel="Simpan Koreksi"
         destructive
-        onSubmit={(reason) => correct.mutateAsync({
-          expected_version: incoming.version,
-          // RECEIVE and COUNT corrections change the PO; the API needs its version for them.
-          expected_po_version: correction?.kind === "DECISION" ? undefined : incoming.po.version,
-          correction_kind: correction?.kind ?? "DECISION",
-          source_event_slug: correction?.sourceSlug ?? "",
-          reason,
-        })}
+        onSubmit={(reason) => {
+          if (!correction || correction.kind === "COUNT") return Promise.resolve();
+          return correct.mutateAsync({
+            expected_version: incoming.version,
+            expected_po_version: correction.kind === "DECISION" ? undefined : incoming.po.version,
+            correction_kind: correction.kind,
+            source_event_slug: correction.sourceSlug,
+            reason,
+          });
+        }}
       />
     </div>
   );

@@ -11,7 +11,7 @@ import {
   type ResponseQCIncomingDTO,
 } from "@erp/shared/qc/incoming/incoming.schema";
 import { useIncomingCount, useIncomingMutationSession } from "../use.incoming";
-import { buildCountItems, canMatchSJ, countFinalQuantity, isCountableLot, type CountRow, validateCountRows } from "../incoming-forms";
+import { buildCountItems, canMatchSJ, countFinalQuantity, countPathMapper, isCountableLot, type CountRow, validateCountRows } from "../incoming-forms";
 import { applyQCIssues, showQCApiError, syncRows } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError, QCQty } from "../../components/qc-ui";
@@ -24,17 +24,6 @@ const CountCheckSchema = RequestQCIncomingSchema
   .pick({ count_items: true })
   .required({ count_items: true })
   .superRefine(validateQCIncomingRequest);
-
-const ROW_FIELDS = ["actual_qty", "reason", "over_receipt_reason"] as const;
-const isRowField = (value: string | undefined): value is (typeof ROW_FIELDS)[number] => ROW_FIELDS.some((field) => field === value);
-
-const pathMapper = (wireRows: readonly number[], rows: readonly CountRow[]) => (path: string): FieldPath<Values> | null => {
-  const match = /^count_items\.(\d+)\.(\w+)$/.exec(path);
-  const row = match ? wireRows[Number(match[1])] : undefined;
-  if (!match || row === undefined || !isRowField(match[2])) return null;
-  if ((match[2] === "actual_qty" || match[2] === "reason") && rows[row]?.choice !== "difference") return null;
-  return `rows.${row}.${match[2] === "actual_qty" ? "short_qty" : match[2]}`;
-};
 
 const lotRows = (incoming: ResponseQCIncomingDTO): LotRow[] =>
   (incoming.items ?? []).flatMap((item) => item.lots.filter(isCountableLot).map((lot) => ({ item, lot })));
@@ -111,7 +100,7 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
       return;
     }
     const { items, wireRows } = buildCountItems(current, references, new Map(lots.map(({ lot }) => [lot.slug, lot.accepted_qty])));
-    const mapPath = pathMapper(wireRows, current);
+    const mapPath = countPathMapper(wireRows, current);
     const checked = CountCheckSchema.safeParse({ count_items: items });
     if (!checked.success) {
       applyQCIssues(checked.error.issues, form.setError, mapPath);
