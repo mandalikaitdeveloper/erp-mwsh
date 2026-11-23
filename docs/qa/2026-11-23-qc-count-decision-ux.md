@@ -40,6 +40,21 @@ Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 | BB20 | DS-G04 | main | Lampiran table after the receive (no delete) | Each row: `Lihat` and `Unduh` only | Two direct buttons per row | PASS | snapshot |
 | BB21 | Q1 | regression | Lot history after BB4 | The Sesuai Diterima count reads "sesuai diterima" | First run: "selisih" (finding Q1); after the fix: "Hitung 23 Nov 2026: sesuai diterima" | PASS (after fix) | `06-detail-after-count.png` (before), `13-history-sesuai-diterima.png` (after) |
 
+### Run 2 — fresh data (user request, 2026-11-23, after the merge of origin/main)
+
+Data: PO-202611-0002 → Incoming `QCI-202611-00002`; item Tuberose one lot `LOT-202611-00004` (SJ 100, received 98); item Holy Sweet two lots `LOT-202611-00005` (30) and `LOT-202611-00006` (20). Screenshots `/tmp/qc-count-decision-ux/qa/shots/r2-*.png`.
+
+| ID | AC | Type | Steps | Expected | Actual | Result | Evidence |
+|---|---|---|---|---|---|---|---|
+| BB22 | AC1, BR1 | main | Count 1: `00004` Ada Selisih Kurang 1, `00005` Sesuai Diterima, `00006` no choice | 201; `00006` stays uncounted; `Hitung Kuantitas` stays | 201; `00004` 99 (delta +1), `00005` 30 (no reason); `00006` "Belum dihitung"; button shown | PASS | `r2-02-filled.png`, `r2-03-after-count1.png` |
+| BB23 | AC13, AC6 | main | Count 2: dialog lists only `00006`; Ada Selisih Lebih 2 | "Jumlah akhir 22 PCS" | Only `00006` listed; 22 shown | PASS | `r2-04-count2.png` |
+| BB24 | over-receipt | negative | Save BB23 without "Alasan kelebihan terhadap sisa PO" (item total 52 above PO 50) | API refuses; nothing saved | 400 "Alasan over-receipt wajib diisi untuk kelebihan hitung" at the form root; no row | PASS (finding Q4) | `r2-06-over-receipt-error.png` |
+| BB25 | AC12 | main | Fill the over-receipt reason, save | 201; every lot counted; button hidden | 201; `00006` 22 (delta +2); no `Hitung Kuantitas` | PASS | `r2-07-all-counted.png` |
+| BB26 | Q1 | regression | Lot history of `00005` | "sesuai diterima" | "sesuai diterima" | PASS | snapshot |
+| BB27 | AC16, AC17 | main | Decision: check `00004` (HOLD 99) REJECT 4, check `00006` untouched, leave `00005` off | GOOD 95 / REJECT 4; `00006` GOOD 22; `00005` HOLD 30 | 201; DB `00004` 95/4, `00006` 22/0, `00005` HOLD 30 | PASS | `r2-09-decision-filled.png`, `r2-10-after-decision.png` |
+| BB28 | AC15 | main | `Koreksi` the count of `00005`, then count Kurang 3 | Button back; only `00005` listed; 27 posted | Correction 201; button back; dialog lists `00005`; count 201; HOLD 27; button hidden again | PASS | `r2-11-correction.png`, `r2-12-recount.png` |
+| BB29 | AC20, AC21 | main | `Lihat` the Surat Jalan PDF, then `Unduh` in the dialog | PDF in the dialog; file saved; page stays | `disposition=inline` then `disposition=attachment`; `SJ QA 7A7F.pdf` saved | PASS | `r2-13-preview.png`, `r2-14-downloaded-SJ-QA-7A7F.pdf` |
+
 Not run in the browser (covered by automated tests, see White box): AC6, AC8, AC9, AC10, AC11, AC19, AC23 (WB10 proof chain), and a receipt-corrected lot (branch review inc-F1). The 390 px layout check (DS-L07) was not possible: the Orca split pane is about 745 px wide. The user checks it before the black box sign-off.
 
 ## White box
@@ -76,6 +91,7 @@ CODE reviews (another model family): be track AGY `gemini-4-neon-high` r2 APPROV
 | Q1 | low | BB21 | The lot history labeled a "Sesuai Diterima" count (no difference) as "selisih" | FE | fixed in `5ca372af5`, verified in the browser |
 | Q2 | low | Environment | The 390 px layout could not be checked in the Orca split pane (about 745 px) | QA | open for the user's black box sign-off |
 | Q3 | low | fe security finding 1 | Issue and Handover show Lihat and Unduh without the PO category read check (DTOs carry no category); the API answers 403 | – | accepted, pre-existing (README → Known gaps) |
+| Q4 | low | BB24 | The over-receipt refusal shows at the form root, not at the "Alasan kelebihan terhadap sisa PO" field, and uses the English word "over-receipt". The API answers 400 `QC_QUANTITY_MISMATCH` without a details path. Pre-existing before this branch (same API and dialog path) | BE (API details path), FE (mapping) | open: user decision (follow-up or fix on this branch) |
 
 ## Sign-off
 
