@@ -40,8 +40,8 @@ erDiagram
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `RecommendationSignOff` (`recommendation_sign_offs`) | One sign-off of one unit; ended rows stay as history (BR2, BR4, BR6, BR7) | One active row per unit: three partial unique indexes on rows with `ended_at IS NULL`, one per scope, like `rm_work_orders_*_period_key` (`schema.prisma:1023-1025`). CHECK on the scope shape (below). FK `user_signature_id` → `user_signatures`, `onDelete: Restrict`. FK `prodev_projection_id` → `prodev_projections`, `onDelete: Restrict` | `(scope, year, month)` for the reads | planned |
-| `RMWorkOrder` (`rm_work_orders`), new columns | `approved_signature_id` (FK → `user_signatures`, `onDelete: Restrict`, nullable) and `approved_by_name` (nullable): the approval snapshot (BR11, BR13) | CHECK: `approved_signature_id` and `approved_by_name` are null when `status = 'DRAFT'` | `(approved_signature_id)` for the FK | planned |
+| `RecommendationSignOff` (`recommendation_sign_offs`) | One sign-off of one unit; ended rows stay as history (BR2, BR4, BR6, BR7) | One active row per unit: three partial unique indexes on rows with `ended_at IS NULL`, one per scope, like `rm_work_orders_*_period_key` (`schema.prisma:1023-1025`). CHECK on the scope shape (below). FK `user_signature_id` → `user_signatures`, `onDelete: Restrict`. FK `prodev_projection_id` → `prodev_projections`, `onDelete: Restrict` | `(scope, year, month)` for the reads | implemented |
+| `RMWorkOrder` (`rm_work_orders`), new columns | `approved_signature_id` (FK → `user_signatures`, `onDelete: Restrict`, nullable) and `approved_by_name` (nullable): the approval snapshot (BR11, BR13) | CHECK: `approved_signature_id` and `approved_by_name` are null when `status = 'DRAFT'` | `(approved_signature_id)` for the FK | implemented |
 
 The `UserSignature` row is the image snapshot. It is never changed after insert, only
 deactivated (`me/signature/signature.service.ts:72-104`), and its S3 object is never deleted
@@ -51,8 +51,8 @@ deactivated (`me/signature/signature.service.ts:72-104`), and its S3 object is n
 
 | Prisma enum | `@erp/shared` export | Values | Status |
 |---|---|---|---|
-| `RecommendationSignOffScope` | in `packages/shared/src/enums.ts` | `RM_GROUP`, `PRODEV`, `DISCONTINUE` | planned |
-| `RecommendationSignOffEndReason` | in `packages/shared/src/enums.ts` | `REVOKED`, `REPLACED_STALE` | planned |
+| `RecommendationSignOffScope` | in `packages/shared/src/enums.ts` | `RM_GROUP`, `PRODEV`, `DISCONTINUE` | implemented |
+| `RecommendationSignOffEndReason` | in `packages/shared/src/enums.ts` | `REVOKED`, `REPLACED_STALE` | implemented |
 
 `bun run check:parity` fails when the two lists differ. The view status (`VALID`, `STALE`,
 `UNSIGNED`) is computed on read and is a `@erp/shared` enum only, not a Prisma enum.

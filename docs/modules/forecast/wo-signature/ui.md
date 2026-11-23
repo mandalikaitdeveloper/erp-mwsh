@@ -35,10 +35,10 @@ revoke dialogs and the RM entry stand for all three Recommendation screens.
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/forecast/rm?group=…` (`app/(application)/forecast/rm.tsx`) | RM Recommendation of one group, read month `start_month`/`start_year` | `forecast:rm:read` | sign, revoke (`forecast:rm:finalize`); print (`forecast:rm:read`) | planned |
-| `/prodev/$id`, tab `rekomendasi` | Prodev Recommendation of one Projection, month "Periode WO" | `prodev:read` | sign, revoke (`prodev:manage`); print (`prodev:read`) | planned |
-| `/forecast/discontinue`, tab `material` | Discontinue Work Orders of one month | `forecast:rm:read` | sign, revoke (`forecast:rm:finalize`); print (`forecast:rm:read`) | planned |
-| `/purchase/po` draft tab, candidates card per category | Kebutuhan dari WO of one month (`wo_month`/`wo_year`) | `purchase:po:<category>:read` | print (existing) | planned |
+| `/forecast/rm?group=…` (`app/(application)/forecast/rm.tsx`) | RM Recommendation of one group, read month `start_month`/`start_year` | `forecast:rm:read` | sign, revoke (`forecast:rm:finalize`); print (`forecast:rm:read`) | implemented |
+| `/prodev/$id`, tab `rekomendasi` | Prodev Recommendation of one Projection, month "Periode WO" | `prodev:read` | sign, revoke (`prodev:manage`); print (`prodev:read`) | implemented |
+| `/forecast/discontinue`, tab `material` | Discontinue Work Orders of one month | `forecast:rm:read` | sign, revoke (`forecast:rm:finalize`); print (`forecast:rm:read`) | implemented |
+| `/purchase/po` draft tab, candidates card per category | Kebutuhan dari WO of one month (`wo_month`/`wo_year`) | `purchase:po:<category>:read` | print (existing) | implemented |
 
 ## Elements
 

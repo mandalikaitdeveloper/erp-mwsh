@@ -185,3 +185,5 @@ No new permission key, so `permission-scopes.ts` is not touched. No new route fi
 | review-CODE be | r2 | codex:gpt-6-luna (medium) | `f49ee311c` | `codex exec -s read-only` (delta) | APPROVED, 0 | `docs/reviews/2026-11-23-wo-recommendation-signature-code-be-r2.md` |
 | hand-off | T14 | orchestrator (BE) | `f49ee311c` | be track settled | pass | CODE track loop APPROVED r2; next ARC records |
 | hand-off | T21 | orchestrator (FE) | `c941ded63` | fe track settled | pass | CODE track loop APPROVED r1 (low fixed in `51a6ab7bd`, covered by the branch review); next ARC records |
+| integrate | O7 | orchestrator | `424e28066` → `83e7cd596` | `git merge --no-ff --no-edit` be, then fe | 0, no conflict | merge commits `5b9e09a96` (be), `83e7cd596` (fe) |
+| execute | T22 | orchestrator (ARC) | `83e7cd596` | module docs implemented, PRD `qa`/QA, Postman +12 requests | postman:validate 0; links 0 broken; diff --check 0; check-parity --strict **1 error** (`features/forecast/sign-off` vs BE `forecast/rm/sign-off` + `forecast/discontinue/sign-off`, L135) → fe fix dispatch | Postman diff additions only (L044) |

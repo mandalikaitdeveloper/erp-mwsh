@@ -18,10 +18,10 @@ stateDiagram-v2
 
 | Transition | Who | Guard | Side effects | Status |
 |---|---|---|---|---|
-| UNSIGNED → VALID | sign key of the unit (BR3), not under act-as (BR16) | unit has a Work Order (BR8); body fingerprint = server fingerprint (BR19); no active row (partial unique) | insert row with the signer snapshot and the active `UserSignature` id (BR4); activity log (BR18) | planned |
-| STALE → VALID | same | same; the active row is stale | end the stale row with `REPLACED_STALE` by a guarded update (`ended_at IS NULL`, count 1), then insert, in one transaction; activity log | planned |
-| VALID or STALE → UNSIGNED | same | an active row exists, else 404 (BR7) | guarded update `ended_at IS NULL` sets `ended_at`, `ended_by`, `REVOKED`; activity log | planned |
-| VALID → STALE | nobody (derived) | read fingerprint ≠ stored fingerprint | none; the row stays active | planned |
+| UNSIGNED → VALID | sign key of the unit (BR3), not under act-as (BR16) | unit has a Work Order (BR8); body fingerprint = server fingerprint (BR19); no active row (partial unique) | insert row with the signer snapshot and the active `UserSignature` id (BR4); activity log (BR18) | implemented |
+| STALE → VALID | same | same; the active row is stale | end the stale row with `REPLACED_STALE` by a guarded update (`ended_at IS NULL`, count 1), then insert, in one transaction; activity log | implemented |
+| VALID or STALE → UNSIGNED | same | an active row exists, else 404 (BR7) | guarded update `ended_at IS NULL` sets `ended_at`, `ended_by`, `REVOKED`; activity log | implemented |
+| VALID → STALE | nobody (derived) | read fingerprint ≠ stored fingerprint | none; the row stays active | implemented |
 
 `STALE → VALID` without a sign happens when a quantity goes back to its signed value: the
 content is the same as signed, so the signature is true again. A reset and re-create gives a new
@@ -99,10 +99,10 @@ candidates list of that category and month shows (`purchase/po/candidates/candid
 
 | Writer | Change | Status |
 |---|---|---|
-| `approveWorkOrderWithClient` (`forecast/rm/internal/rm-work-order.shared.ts:76`) | also sets `approved_signature_id` (the actor's active `UserSignature` id, or null) and `approved_by_name` | planned |
-| `approveWorkOrdersBulk` (`purchase/po/candidates/candidates.service.ts:152`) | reads the actor's active signature once, before the guarded UPDATE, and sets the two columns in the same UPDATE (D09) | planned |
-| `saveWorkOrder` demotion (`forecast/rm/rm-forecast.service.ts:258`) | sets both columns to null with `approved_by` (BR13) | planned |
-| `APPROVED` change rows (both approve paths) | `after` also holds `approved_signature_id` | planned |
+| `approveWorkOrderWithClient` (`forecast/rm/internal/rm-work-order.shared.ts:76`) | also sets `approved_signature_id` (the actor's active `UserSignature` id, or null) and `approved_by_name` | implemented |
+| `approveWorkOrdersBulk` (`purchase/po/candidates/candidates.service.ts:152`) | reads the actor's active signature once, before the guarded UPDATE, and sets the two columns in the same UPDATE (D09) | implemented |
+| `saveWorkOrder` demotion (`forecast/rm/rm-forecast.service.ts:258`) | sets both columns to null with `approved_by` (BR13) | implemented |
+| `APPROVED` change rows (both approve paths) | `after` also holds `approved_signature_id` | implemented |
 
 The approve routes keep `forbidActAs` (`candidates.route.ts:43-64`), so an approval snapshot
 is always the real actor's own signature (BR16).
@@ -118,5 +118,5 @@ Every print goes through `printHtmlInHost` and prints after `load` (BR17).
 
 | Name | Queue | Trigger | Lock / idempotency key | Retry | Status |
 |---|---|---|---|---|---|
-| Unit content helper (fingerprint + approvers) | none (direct call) | every sign and every view read, from `forecast/rm`, `forecast/discontinue`, `prodev`, and `purchase/po/candidates` | none | – | planned |
-| Active signature lookup by account | none (direct call) | sign and both approve paths | none | – | planned |
+| Unit content helper (fingerprint + approvers) | none (direct call) | every sign and every view read, from `forecast/rm`, `forecast/discontinue`, `prodev`, and `purchase/po/candidates` | none | – | implemented |
+| Active signature lookup by account | none (direct call) | sign and both approve paths | none | – | implemented |

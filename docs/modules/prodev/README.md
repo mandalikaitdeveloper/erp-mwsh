@@ -5,7 +5,7 @@ Owner modules: backend `apps/api/src/modules/application/prodev/`, contract `pac
 Base path: `/api/app/prodev`
 Plans: [2026-11-05-prodev-new-launching](../../plans/2026-11-05-prodev-new-launching.md), [2026-11-06-prodev-fg-from-reference](../../plans/2026-11-06-prodev-fg-from-reference.md)
 
-Related: the Prodev Recommendation sign-off and its print are designed in [`../forecast/wo-signature/`](../forecast/wo-signature/README.md) (planned).
+Related: the Prodev Recommendation sign-off and its print are designed in [`../forecast/wo-signature/`](../forecast/wo-signature/README.md) (implemented).
 
 ## Purpose
 

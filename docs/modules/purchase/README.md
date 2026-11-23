@@ -10,7 +10,7 @@ The rest of the purchase module keeps its legacy docs: `docs/App/purchase/PRD.md
 `docs/App/purchase/business-flow.md`, `apps/api/docs/application/purchase/`. This folder holds
 only the approval hierarchy. The legacy files get one cross-link line, no new content.
 
-Related: the Work Order approval signature snapshot and the candidates approver boxes are designed in [`../forecast/wo-signature/`](../forecast/wo-signature/README.md) (planned).
+Related: the Work Order approval signature snapshot and the candidates approver boxes are designed in [`../forecast/wo-signature/`](../forecast/wo-signature/README.md) (implemented).
 
 ## Purpose
 

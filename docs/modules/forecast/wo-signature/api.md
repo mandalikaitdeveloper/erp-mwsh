@@ -9,18 +9,18 @@ response schema changes.
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/api/app/forecast/rm/sign-off?group&month&year` | Sign-off view of one RM unit: status, signer, image URL, time, fingerprint, approvers (BR9, BR10) | `forecast:rm:read` | 200 | 401, 403, 422 | planned |
-| POST | `/api/app/forecast/rm/sign-off` | Sign one RM unit; body: `group`, `month`, `year`, `fingerprint` | `forecast:rm:finalize` + `forbidActAs` | 201 | 401, 403, 409, 422 | planned |
-| POST | `/api/app/forecast/rm/sign-off/revoke` | Revoke the active sign-off of one RM unit; body: `group`, `month`, `year` | `forecast:rm:finalize` + `forbidActAs` | 200 | 401, 403, 422, 404 | planned |
-| GET | `/api/app/forecast/discontinue/sign-off?month&year` | Sign-off view of one Discontinue unit | `forecast:rm:read` | 200 | 401, 403, 422 | planned |
-| POST | `/api/app/forecast/discontinue/sign-off` | Sign one Discontinue unit; body: `month`, `year`, `fingerprint` | `forecast:rm:finalize` + `forbidActAs` | 201 | 401, 403, 409, 422 | planned |
-| POST | `/api/app/forecast/discontinue/sign-off/revoke` | Revoke; body: `month`, `year` | `forecast:rm:finalize` + `forbidActAs` | 200 | 401, 403, 422, 404 | planned |
-| GET | `/api/app/prodev/projections/:id/sign-off?month&year` | Sign-off view of one Prodev unit | `prodev:read` | 200 | 401, 403, 422, 404 | planned |
-| POST | `/api/app/prodev/projections/:id/sign-off` | Sign one Prodev unit; body: `month`, `year`, `fingerprint` | `prodev:manage` + `forbidActAs` | 201 | 401, 403, 404, 409, 422 | planned |
-| POST | `/api/app/prodev/projections/:id/sign-off/revoke` | Revoke; body: `month`, `year` | `prodev:manage` + `forbidActAs` | 200 | 401, 403, 422, 404 | planned |
-| GET | `/api/app/purchase/po/candidates/fragrance/approvers?month&year` | Approver boxes of the fragrance candidates list (BR15) | `purchase:po:fragrance:read` | 200 | 400, 401, 403 | planned |
-| GET | `/api/app/purchase/po/candidates/general/local/approvers?month&year` | Same, local | `purchase:po:local:read` | 200 | 400, 401, 403 | planned |
-| GET | `/api/app/purchase/po/candidates/general/import/approvers?month&year` | Same, import | `purchase:po:import:read` | 200 | 400, 401, 403 | planned |
+| GET | `/api/app/forecast/rm/sign-off?group&month&year` | Sign-off view of one RM unit: status, signer, image URL, time, fingerprint, approvers (BR9, BR10) | `forecast:rm:read` | 200 | 401, 403, 422 | implemented |
+| POST | `/api/app/forecast/rm/sign-off` | Sign one RM unit; body: `group`, `month`, `year`, `fingerprint` | `forecast:rm:finalize` + `forbidActAs` | 201 | 401, 403, 409, 422 | implemented |
+| POST | `/api/app/forecast/rm/sign-off/revoke` | Revoke the active sign-off of one RM unit; body: `group`, `month`, `year` | `forecast:rm:finalize` + `forbidActAs` | 200 | 401, 403, 422, 404 | implemented |
+| GET | `/api/app/forecast/discontinue/sign-off?month&year` | Sign-off view of one Discontinue unit | `forecast:rm:read` | 200 | 401, 403, 422 | implemented |
+| POST | `/api/app/forecast/discontinue/sign-off` | Sign one Discontinue unit; body: `month`, `year`, `fingerprint` | `forecast:rm:finalize` + `forbidActAs` | 201 | 401, 403, 409, 422 | implemented |
+| POST | `/api/app/forecast/discontinue/sign-off/revoke` | Revoke; body: `month`, `year` | `forecast:rm:finalize` + `forbidActAs` | 200 | 401, 403, 422, 404 | implemented |
+| GET | `/api/app/prodev/projections/:id/sign-off?month&year` | Sign-off view of one Prodev unit | `prodev:read` | 200 | 401, 403, 422, 404 | implemented |
+| POST | `/api/app/prodev/projections/:id/sign-off` | Sign one Prodev unit; body: `month`, `year`, `fingerprint` | `prodev:manage` + `forbidActAs` | 201 | 401, 403, 404, 409, 422 | implemented |
+| POST | `/api/app/prodev/projections/:id/sign-off/revoke` | Revoke; body: `month`, `year` | `prodev:manage` + `forbidActAs` | 200 | 401, 403, 422, 404 | implemented |
+| GET | `/api/app/purchase/po/candidates/fragrance/approvers?month&year` | Approver boxes of the fragrance candidates list (BR15) | `purchase:po:fragrance:read` | 200 | 400, 401, 403 | implemented |
+| GET | `/api/app/purchase/po/candidates/general/local/approvers?month&year` | Same, local | `purchase:po:local:read` | 200 | 400, 401, 403 | implemented |
+| GET | `/api/app/purchase/po/candidates/general/import/approvers?month&year` | Same, import | `purchase:po:import:read` | 200 | 400, 401, 403 | implemented |
 
 The three sign-off resources share one contract in `@erp/shared` (one response schema for the
 view, one request schema per unit kind). The approver item has the same shape in the sign-off
@@ -40,13 +40,13 @@ WO save endpoint of `forecast/rm` clears it when it moves a WO back to DRAFT (BR
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 422 | `VALIDATION_ERROR` | Forecast and Prodev routes (validator default, `apps/api/src/lib/validator.ts:10`): unknown body field (strict schema), month outside 1–12, year outside the planning range, `fingerprint` not 64 hex chars (AB1) | planned |
-| 400 | `VALIDATION_ERROR` | Candidates approvers route: bad query, as its neighbors (`candidates.route.ts:47`) | planned |
-| 403 | `FORBIDDEN` | Missing key, or the request runs under act-as (BR16) | planned |
-| 404 | `NOT_FOUND` | Projection not found; revoke without an active sign-off (BR7) | planned |
-| 409 | `SIGN_OFF_EXISTS` | The unit has a valid sign-off (BR6), also when a parallel sign won (AC10) | planned |
-| 409 | `SIGN_OFF_STALE` | The body fingerprint differs from the server fingerprint (BR19) | planned |
-| 422 | `SIGN_OFF_NO_WORK_ORDER` | The unit has no Work Order (BR8) | planned |
+| 422 | `VALIDATION_ERROR` | Forecast and Prodev routes (validator default, `apps/api/src/lib/validator.ts:10`): unknown body field (strict schema), month outside 1–12, year outside the planning range, `fingerprint` not 64 hex chars (AB1) | implemented |
+| 400 | `VALIDATION_ERROR` | Candidates approvers route: bad query, as its neighbors (`candidates.route.ts:47`) | implemented |
+| 403 | `FORBIDDEN` | Missing key, or the request runs under act-as (BR16) | implemented |
+| 404 | `NOT_FOUND` | Projection not found; revoke without an active sign-off (BR7) | implemented |
+| 409 | `SIGN_OFF_EXISTS` | The unit has a valid sign-off (BR6), also when a parallel sign won (AC10) | implemented |
+| 409 | `SIGN_OFF_STALE` | The body fingerprint differs from the server fingerprint (BR19) | implemented |
+| 422 | `SIGN_OFF_NO_WORK_ORDER` | The unit has no Work Order (BR8) | implemented |
 
 ## Contract changes
 
