@@ -131,3 +131,46 @@ describe("DataTable loadMore", () => {
         expect(screen.getByRole("button", { name: "Muat lagi" })).toBeDefined();
     });
 });
+
+describe("DataTable loadMore when the table starts hidden and becomes visible", () => {
+    // A `hidden lg:block` wrapper gives the scroll box no height until the viewport widens.
+    test("keeps one live observer on the same sentinel while the virtualizer switches to windowed rows", () => {
+        let boxHeight = 0;
+        const resizeCallbacks: Array<(entries: unknown[]) => void> = [];
+        // The virtualizer reads `ResizeObserver` from the element's window, so stub it there too.
+        class FakeResizeObserver {
+            constructor(callback: (entries: unknown[]) => void) { resizeCallbacks.push(callback); }
+            observe() {}
+            unobserve() {}
+            disconnect() {}
+        }
+        vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+        vi.stubGlobal("window", Object.assign(window, { ResizeObserver: FakeResizeObserver }));
+        const resize = () => resizeCallbacks.forEach((callback) => callback([]));
+        vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => boxHeight);
+        vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(() => (boxHeight ? 900 : 0));
+        const onLoadMore = vi.fn();
+        const state = { total: 200, hasNextPage: true, isFetchingNextPage: false, onLoadMore };
+        const view = render(
+            <DataTable tableId="hidden-start" columns={columns} data={rowsOf(100)} page={1} pageSize={100} total={100}
+                onPageChange={() => {}} onPageSizeChange={() => {}} enableReorder={false} persistState={false}
+                showPagination={false} loadMore={state} />,
+        );
+        const sentinel = scrollBox().querySelector('div[aria-hidden="true"]');
+        const first = liveObserver()!;
+        boxHeight = 600;
+        act(() => resize());
+        view.rerender(
+            <DataTable tableId="hidden-start" columns={columns} data={rowsOf(100)} page={1} pageSize={100} total={100}
+                onPageChange={() => {}} onPageSizeChange={() => {}} enableReorder={false} persistState={false}
+                showPagination={false} loadMore={{ ...state }} />,
+        );
+        expect(first.disconnected).toBe(false);
+        expect(liveObserver()).toBe(first);
+        expect(first.observed[0]).toBe(sentinel);
+        expect(sentinel?.isConnected).toBe(true);
+        first.fire();
+        expect(onLoadMore).toHaveBeenCalledTimes(1);
+        vi.restoreAllMocks();
+    });
+});
