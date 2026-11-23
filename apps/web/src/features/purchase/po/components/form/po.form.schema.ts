@@ -15,6 +15,8 @@ const sharedItem = RequestPurchaseOrderSchema.shape.items.unwrap().element;
 const sharedAllocation = sharedItem.shape.allocations.element;
 
 export const PurchaseOrderFormItemSchema = sharedItem.extend({
+    // The shared schema has no message here, so Zod's English default would show.
+    rm_slug: z.string().trim().min(1, "Bahan baku wajib dipilih").max(255),
     ordered_qty: numericText("Qty Pesan wajib diisi"),
     manual_qty: numericText("Manual Qty wajib diisi"),
     // A cleared textarea holds ""; toPurchaseOrderRequest sends it as null, so the form must not block that save.
@@ -50,6 +52,7 @@ export const PurchaseOrderFormPaymentTermSchema = PurchaseOrderPaymentTermInputS
 });
 
 export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
+    supplier_slug: z.string().trim().min(1, "Supplier wajib dipilih").max(255).optional(),
     po_date: z.string().min(1, "Tanggal PO wajib diisi"),
     expected_delivery_date: z.string().nullable().optional(),
     exchange_rate: optionalNumericText,
