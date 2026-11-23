@@ -60,7 +60,7 @@ const DecideIncomingSchema = RequestQCIncomingSchema
     .superRefine(validateQCIncomingRequest);
 // RECEIVE and COUNT corrections change the supplier coverage, so they carry the PO version.
 const CorrectIncomingSchema = RequestQCIncomingSchema
-    .pick({ expected_version: true, expected_po_version: true, idempotency_key: true, correction_kind: true, source_event_slug: true, reason: true })
+    .pick({ expected_version: true, expected_po_version: true, idempotency_key: true, correction_kind: true, source_event_slug: true, reason: true, count_items: true })
     .required({ expected_version: true, correction_kind: true, source_event_slug: true, reason: true })
     .superRefine((value, ctx) => {
         validateQCIncomingRequest(value, ctx);

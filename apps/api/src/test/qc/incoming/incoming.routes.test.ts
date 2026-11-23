@@ -182,6 +182,39 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
         expect(await prisma.loggingActivity.count({ where: { description: { contains: "Corrected QC Incoming" } } })).toBe(1);
     });
 
+    test("AC24, AC27: a COUNT correction carries one replacement count; another shape gives 422 and a replay is stable", async () => {
+        const { data } = await receiveOne();
+        const lot = data.items[0]!.lots[0]!;
+        const counted = await send(tokens.local, "POST", `${BASE}/${data.slug}/counts`, {
+            expected_version: data.version, expected_po_version: data.po.version, idempotency_key: crypto.randomUUID(),
+            count_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: false, actual_qty: 98, reason: "Kurang 2" }],
+        });
+        const countedBody = await counted.json() as { data: { version: number; po: { version: number }; items: Array<{ lots: Array<{ slug: string; version: number; counts: Array<{ slug: string }> }> }> } };
+        const countedLot = countedBody.data.items[0]!.lots[0]!;
+        const path = `${BASE}/${data.slug}/corrections`;
+        const body = {
+            expected_version: countedBody.data.version, expected_po_version: countedBody.data.po.version, idempotency_key: crypto.randomUUID(),
+            correction_kind: "COUNT", source_event_slug: countedLot.counts[0]!.slug, reason: "Salah hitung",
+            count_items: [{ lot_slug: countedLot.slug, expected_lot_version: countedLot.version, matches_sj: false, actual_qty: 99, reason: "Salah hitung" }],
+        };
+
+        const twoRows = await send(tokens.local, "POST", path, { ...body, count_items: [body.count_items[0], body.count_items[0]] });
+        expect(twoRows.status).toBe(422);
+        const withReceive = await send(tokens.local, "POST", path, { ...body, correction_kind: "RECEIVE" });
+        expect(withReceive.status).toBe(422);
+        expect(await prisma.qCCount.count({ where: { lot: { slug: lot.slug } } })).toBe(1);
+
+        const corrected = await send(tokens.local, "POST", path, body);
+        expect(corrected.status).toBe(201);
+        const correctedBody = await corrected.json() as { data: { items: Array<{ lots: Array<{ accepted_qty: number; counts: unknown[] }> }> } };
+        expect(correctedBody.data.items[0]!.lots[0]).toMatchObject({ accepted_qty: 99 });
+        expect(correctedBody.data.items[0]!.lots[0]!.counts).toHaveLength(2);
+        expect((await send(tokens.local, "POST", path, body)).status).toBe(200);
+        const conflict = await send(tokens.local, "POST", path, { ...body, count_items: [{ ...body.count_items[0], actual_qty: 97 }] });
+        expect(conflict.status).toBe(409);
+        expect(await conflict.json()).toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+    });
+
     test("401 for a count without a token and with a malformed Bearer token", async () => {
         const { data } = await receiveOne();
         const lot = data.items[0]!.lots[0]!;
