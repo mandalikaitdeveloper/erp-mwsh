@@ -45,6 +45,7 @@ const WO_COLUMNS = Prisma.sql`'wo' AS kind, wo.id, wo.rm_id, wo.quantity::numeri
 const readRows = (db: Prisma.TransactionClient, unit: SignOffUnit): Promise<ContentRow[]> => {
     if (unit.scope === "RM_GROUP") {
         // The whole month: the group of each RM is decided afterwards, from the same source as the Recommendation list.
+        // Corrections count only for RMs that have a General WO of the month (the group filter then keeps the unit's RMs).
         // Only RMs that the list can show count: not deleted, and not an excluded barcode (same filter as the list scope).
         // A hidden RM still counts.
         return db.$queryRaw<ContentRow[]>(Prisma.sql`
@@ -57,6 +58,10 @@ const readRows = (db: Prisma.TransactionClient, unit: SignOffUnit): Promise<Cont
             JOIN "raw_materials" rm ON rm.id = c.rm_id
             WHERE c.month = ${unit.month} AND c.year = ${unit.year}
               AND rm.deleted_at IS NULL ${excludedBarcodeSql}
+              AND c.rm_id IN (
+                  SELECT wo.rm_id FROM "rm_work_orders" wo
+                  WHERE wo.source = 'GENERAL' AND wo.month = ${unit.month} AND wo.year = ${unit.year}
+              )
         `);
     }
     if (unit.scope === "PRODEV") {

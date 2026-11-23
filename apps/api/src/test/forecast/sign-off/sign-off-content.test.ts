@@ -237,6 +237,17 @@ describe("RM_GROUP content (BR2, BR9, N3)", () => {
     expect(content.fingerprint).toBe(before);
   });
 
+  test("be1 F1: a correction of an RM with no WO in the unit does not change the fingerprint", async () => {
+    const withWo = await createRm("CORR1", "FFO");
+    const noWo = await createRm("CORR2", "FFO");
+    await createWorkOrder(withWo.id, 100);
+    const before = await fingerprint(FFO);
+
+    await setCorrection(noWo.id, 50, "no WO");
+
+    expect(await fingerprint(FFO)).toBe(before);
+  });
+
   test("an empty unit has a stable fingerprint and no WO", async () => {
     const content = await loadUnitContent(prisma, FFO);
 
@@ -282,5 +293,18 @@ describe("PRODEV content", () => {
     expect(withCorrection).not.toBe(before);
     expect(await fingerprint(unit)).not.toBe(withCorrection);
     expect(await fingerprint(unit2)).toBe(before2);
+  });
+
+  test("be1 F1: a correction of an RM with no WO of the Projection does not change the fingerprint", async () => {
+    const rm = await createProdevRm("sg3");
+    const rmNoWo = await createProdevRm("sg4");
+    const { projection } = await seedProjection("Sg3", [{ key: "SG3", bom: [{ rm, quantity: 1 }, { rm: rmNoWo, quantity: 1 }] }]);
+    await createProdevWorkOrder({ rmId: rm.id, projectionId: projection.id, quantity: 100 });
+    const unit: SignOffUnit = { scope: "PRODEV", projectionId: projection.id, month: LAUNCH.month, year: LAUNCH.year };
+    const before = await fingerprint(unit);
+
+    await prisma.prodevRecommendationCorrection.create({ data: { projection_id: projection.id, rm_id: rmNoWo.id, quantity: new Prisma.Decimal(9), reason: "r", created_by: ACTOR } });
+
+    expect(await fingerprint(unit)).toBe(before);
   });
 });
