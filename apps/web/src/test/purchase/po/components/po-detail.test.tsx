@@ -605,6 +605,7 @@ describe("PurchaseOrderDetail", () => {
         fireEvent.click(screen.getByRole("button", { name: "Ubah PO" }));
         const reason = await screen.findByLabelText("Catatan perubahan");
         expect(reason).toBeDefined();
+        expect(reason.getAttribute("placeholder")).toBe("Jelaskan catatan perubahan PO...");
         void waitFor;
         void detailMock;
     });

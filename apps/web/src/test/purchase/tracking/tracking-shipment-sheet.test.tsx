@@ -729,6 +729,7 @@ describe("form controls", () => {
         setDetail({ status: "RECEIVED", capabilities: { mode: "CORRECTION", can_write: true } });
         setShipment();
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
+        expect(screen.getByText("PO sudah selesai. Perubahan membutuhkan catatan koreksi.")).toBeTruthy();
         expect(screen.getByText("Catatan").parentElement?.textContent).toContain("*");
         fill("ETA", "2026-12-01");
         save();

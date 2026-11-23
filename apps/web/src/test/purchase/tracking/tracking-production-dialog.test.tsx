@@ -110,6 +110,7 @@ describe("saving", () => {
 
     test("requires a reason on a completed PO (AC29)", async () => {
         renderDialog({ capabilities: { mode: "CORRECTION", can_write: true } });
+        expect(field(/Catatan koreksi/).getAttribute("placeholder")).toBe("PO sudah selesai. Jelaskan catatan koreksi");
         save();
         expect(await screen.findByText("Catatan koreksi wajib diisi")).toBeTruthy();
         expect(mutate).not.toHaveBeenCalled();

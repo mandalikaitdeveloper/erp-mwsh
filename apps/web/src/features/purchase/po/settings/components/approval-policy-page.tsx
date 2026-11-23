@@ -138,7 +138,7 @@ function ApprovalPolicyForm({ policy, refreshing, onRetry }: ApprovalPolicyFormP
                                 ? refreshing
                                     ? "Memuat pengaturan terbaru..."
                                     : "Gagal memuat pengaturan terbaru. Penerapan ditahan sampai pengaturan yang baru berhasil dimuat."
-                                : `Mode tersimpan sekarang: ${approvalModeLabel(policy.po_approval_enabled)}. Tinjau pilihan dan alasan Anda, lalu tekan Terapkan lagi.`}
+                                : `Mode tersimpan sekarang: ${approvalModeLabel(policy.po_approval_enabled)}. Tinjau pilihan dan catatan Anda, lalu tekan Terapkan lagi.`}
                         </span>
                         {stale && !refreshing && <Button type="button" variant="outline" size="sm" onClick={onRetry}>Coba lagi</Button>}
                     </AlertDescription>
@@ -151,7 +151,7 @@ function ApprovalPolicyForm({ policy, refreshing, onRetry }: ApprovalPolicyFormP
                 name="reason"
                 control={form.control}
                 label="Catatan perubahan"
-                placeholder="Jelaskan alasan perubahan ini"
+                placeholder="Jelaskan catatan perubahan ini"
                 maxLength={500}
                 error={form.formState.errors.reason}
                 required

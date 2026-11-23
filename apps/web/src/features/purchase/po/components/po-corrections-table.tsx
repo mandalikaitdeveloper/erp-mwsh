@@ -82,7 +82,7 @@ export function PurchaseOrderCorrectionsTable({ po }: { po: ResponsePurchaseOrde
                 </div>
                 {active.corrections.length > 0
                     ? <PoCorrectionList corrections={active.corrections} currency={po.currency} rows={rows} />
-                    : <p className="text-xs text-muted-foreground">Tidak ada usulan per baris, hanya alasan umum.</p>}
+                    : <p className="text-xs text-muted-foreground">Tidak ada usulan per baris, hanya catatan umum.</p>}
             </CardContent>
         </Card>
     );

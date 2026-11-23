@@ -102,7 +102,7 @@ describe("RequestCorrectionDialog", () => {
 
     test("links a suggestion's validation message to its input via aria-describedby", async () => {
         render(<RequestCorrectionDialog open onOpenChange={() => {}} po={pendingWith(1)} />, { wrapper });
-            fireEvent.change(screen.getByLabelText(/Catatan umum/), { target: { value: "Cek qty" } });
+        fireEvent.change(screen.getByLabelText(/Catatan umum/), { target: { value: "Cek qty" } });
         fireEvent.click(screen.getByRole("button", { name: "Usulkan" }));
         const qty = screen.getByLabelText("Qty usulan");
         expect(qty.getAttribute("aria-describedby")).toBeNull();

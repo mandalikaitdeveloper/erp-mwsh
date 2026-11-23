@@ -74,6 +74,7 @@ describe("Pengaturan System page", () => {
         renderPage();
         expect(screen.getByRole("heading", { name: "Pengaturan System" })).toBeDefined();
         expect(screen.getByText("Mode saat ini: Aktif")).toBeDefined();
+        expect(reason().getAttribute("placeholder")).toBe("Jelaskan catatan perubahan ini");
         expect(mode().value).toBe("ENABLED");
         expect(screen.getAllByRole("button")).toHaveLength(1);
     });
@@ -156,6 +157,7 @@ describe("Pengaturan System page", () => {
         // The hook refetched: another manager already disabled approval and the revision moved on.
         policyState = { ...policyState, policy: { po_approval_enabled: false, revision: "persisted:4" } };
         view.rerender(<Provider store={store}><ApprovalPolicyPage /></Provider>);
+        expect(screen.getByRole("alert").textContent).toContain("Tinjau pilihan dan catatan Anda, lalu tekan Terapkan lagi.");
         expect(screen.getByText("Mode saat ini: Nonaktif")).toBeDefined();
         expect(mode().value).toBe("DISABLED");
         expect(reason().value).toBe("Tim kecil");
