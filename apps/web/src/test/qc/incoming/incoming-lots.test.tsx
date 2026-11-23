@@ -22,6 +22,30 @@ const item = (overrides: Record<string, unknown> = {}) => ({
 
 const render1 = (value: Item) => render(<IncomingLots items={[value]} correctable={() => false} onCorrect={() => undefined} />);
 
+describe("IncomingLots count history", () => {
+    it("labels a no-difference count as sesuai diterima", () => {
+        const lot = {
+            slug: "lot-1", lot_code: "LOT-1", version: 2, supplier_batch: null, receipt_item_slug: "receipt-1",
+            received_qty: 30, accepted_qty: 30, counted_at: new Date("2026-11-23T03:00:00.000Z"),
+            good_qty: 0, hold_qty: 0, reject_qty: 0, allocated_good_qty: 0, free_good_qty: 0,
+            permanent_issue_qty: 0, outstanding_loan_qty: 0, handed_over_qty: 0,
+            counts: [{
+                slug: "count-1", matches_sj: false, expected_qty: 30, previous_qty: 30, actual_qty: 30,
+                delta_qty: 0, reason: null, occurred_on: "2026-11-23", created_by: "qc@example.com",
+                created_at: new Date("2026-11-23T03:00:00.000Z"), reversed: false,
+            }],
+            decisions: [], corrections: [],
+        };
+
+        render1(item({ lots: [lot] }));
+
+        const countHistory = screen.getAllByRole("listitem").find((row) => row.textContent?.includes("aktual 30 KG"));
+        if (!countHistory) throw new Error("count history row not found");
+        expect(countHistory.textContent).toContain("aktual 30 KG · delta 0 KG");
+        expect(countHistory.textContent).not.toContain("selisih");
+    });
+});
+
 describe("IncomingLots PO coverage (AC20, BR15)", () => {
     it("shows Dikirim, Dalam QC, Diterima and Open of the PO item", () => {
         render1(item({ po_coverage: { shipped_qty: 300, in_qc_qty: 40, received_qty: 250, open_qty: 150 } }));
