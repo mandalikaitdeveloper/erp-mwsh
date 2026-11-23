@@ -6,7 +6,7 @@ import { PayloadTooLargeError } from "../../../../lib/errors.js";
 import { getValidated, validate } from "../../../../lib/validator.js";
 import { requireAnyPerm, requirePerm } from "../../../../middleware/permission.js";
 import type { RequestUser } from "../../../../types/index.js";
-import { ParamQCAttachmentSchema, RequestQCAttachmentSchema, type ParamQCAttachmentDTO } from "./attachment.schema.js";
+import { ParamQCAttachmentSchema, QueryQCAttachmentDownloadSchema, RequestQCAttachmentSchema, type ParamQCAttachmentDTO } from "./attachment.schema.js";
 import { downloadHandler, removeHandler, uploadHandler } from "./attachment.controller.js";
 
 const attachmentRoute = new Hono<{ Variables: { user: RequestUser } }>();
@@ -44,6 +44,7 @@ attachmentRoute.get(
     requireAnyPerm(...READ_KEYS),
     validate("param", ParamAttachmentSchema),
     requireOwnerPerm("read"),
+    validate("query", QueryQCAttachmentDownloadSchema),
     downloadHandler,
 );
 attachmentRoute.delete(

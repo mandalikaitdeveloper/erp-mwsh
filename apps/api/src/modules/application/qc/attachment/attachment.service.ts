@@ -28,6 +28,7 @@ import {
 import {
     QC_ATTACHMENT_MAX_ACTIVE,
     ResponseQCAttachmentSchema,
+    type QueryQCAttachmentDownloadDTO,
     type ResponseQCAttachmentDTO,
     type ResponseQCAttachmentDownloadDTO,
 } from "./attachment.schema.js";
@@ -212,7 +213,13 @@ export const upload = async (
     }
 };
 
-export const download = async (type: QCAttachmentOwnerType, ownerSlug: string, attachmentSlug: string, actor: QCActor): Promise<ResponseQCAttachmentDownloadDTO> => {
+export const download = async (
+    type: QCAttachmentOwnerType,
+    ownerSlug: string,
+    attachmentSlug: string,
+    actor: QCActor,
+    disposition: NonNullable<QueryQCAttachmentDownloadDTO["disposition"]> = "inline",
+): Promise<ResponseQCAttachmentDownloadDTO> => {
     const owner = await authorizeOwner(type, ownerSlug, actor, "read");
     const attachment = await prisma.qCAttachment.findFirst({
         where: { slug: attachmentSlug, owner_type: type, ...ownerFk(type, owner.id), deleted_at: null },
@@ -220,8 +227,9 @@ export const download = async (type: QCAttachmentOwnerType, ownerSlug: string, a
     });
     if (!attachment) throw qcNotFound("Lampiran tidak ditemukan");
     const ttl = env.S3_PRESIGNED_TTL_SEC;
-    // RFC 5987 encoding keeps quotes, CR/LF and other control characters in original_name out of the header.
-    const contentDisposition = `inline; filename*=UTF-8''${encodeURIComponent(attachment.original_name || "lampiran")}`;
+    // Only the validated enum value reaches the header (AB5). RFC 5987 encoding keeps quotes, CR/LF and other
+    // control characters in original_name out of it.
+    const contentDisposition = `${disposition}; filename*=UTF-8''${encodeURIComponent(attachment.original_name || "lampiran")}`;
     return { url: presignUrl(attachment.file_key, ttl, { contentDisposition }), expires_at: new Date(Date.now() + ttl * 1000) };
 };
 
