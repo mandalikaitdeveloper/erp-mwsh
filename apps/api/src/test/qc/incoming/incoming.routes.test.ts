@@ -170,11 +170,11 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
             expected_version: countedBody.data.version, expected_po_version: countedBody.data.po.version, idempotency_key: crypto.randomUUID(),
             correction_kind: "COUNT", source_event_slug: countedBody.data.items[0]!.lots[0]!.counts[0]!.slug, reason: "Salah hitung",
         };
-        const noCorrect = await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCount, ...LOCAL_PURCHASE_KEYS]);
-        expect((await send(noCorrect, "POST", correctionPath, correctionBody)).status).toBe(403);
-        // RECEIVE and COUNT corrections also need the Purchase category reverse key.
-        const noReverse = await token([...QC_INCOMING_KEYS, PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReceive]);
-        expect((await send(noReverse, "POST", correctionPath, correctionBody)).status).toBe(403);
+        // BR15: a COUNT correction needs the count keys, not the correct key (the 403 cases are in the AC31 test).
+        const correctWithoutCount = await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCorrect, ...LOCAL_PURCHASE_KEYS]);
+        expect((await send(correctWithoutCount, "POST", correctionPath, correctionBody)).status).toBe(403);
+        const noReceiveKey = await token([...QC_INCOMING_KEYS, PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReverse]);
+        expect((await send(noReceiveKey, "POST", correctionPath, correctionBody)).status).toBe(403);
         expect((await send(tokens.local, "POST", correctionPath, { ...correctionBody, expected_po_version: undefined })).status).toBe(422);
         expect((await send(tokens.local, "POST", correctionPath, { ...correctionBody, correction_kind: "OTHER" })).status).toBe(422);
         const corrected = await send(tokens.local, "POST", correctionPath, correctionBody);
@@ -213,6 +213,45 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
         const conflict = await send(tokens.local, "POST", path, { ...body, count_items: [{ ...body.count_items[0], actual_qty: 97 }] });
         expect(conflict.status).toBe(409);
         expect(await conflict.json()).toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+    });
+
+    test("AC31, BR15: a COUNT correction needs the count keys; RECEIVE and DECISION corrections keep the correct key", async () => {
+        const { data } = await receiveOne();
+        const lot = data.items[0]!.lots[0]!;
+        const counted = await send(tokens.local, "POST", `${BASE}/${data.slug}/counts`, {
+            expected_version: data.version, expected_po_version: data.po.version, idempotency_key: crypto.randomUUID(),
+            count_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: false, actual_qty: 98, reason: "Kurang 2" }],
+        });
+        const countedBody = await counted.json() as { data: { version: number; po: { version: number }; items: Array<{ lots: Array<{ slug: string; version: number; counts: Array<{ slug: string }> }> }> } };
+        const countedLot = countedBody.data.items[0]!.lots[0]!;
+        const path = `${BASE}/${data.slug}/corrections`;
+        const base = { expected_version: countedBody.data.version, expected_po_version: countedBody.data.po.version, reason: "Salah hitung" };
+        const countBody = () => ({
+            ...base, idempotency_key: crypto.randomUUID(), correction_kind: "COUNT", source_event_slug: countedLot.counts[0]!.slug,
+            count_items: [{ lot_slug: countedLot.slug, expected_lot_version: countedLot.version, matches_sj: false, actual_qty: 99, reason: "Salah hitung" }],
+        });
+        const otherBody = (kind: "RECEIVE" | "DECISION") => ({ ...base, idempotency_key: crypto.randomUUID(), correction_kind: kind, source_event_slug: countedLot.slug });
+        const holder = (keys: string[]) => token(keys);
+
+        // 401 stays.
+        expect((await app.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(countBody()) })).status).toBe(401);
+        // A COUNT correction without the count key is 403, even with the correct and reverse keys.
+        const correctOnly = await holder([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCorrect, ...LOCAL_PURCHASE_KEYS]);
+        expect((await send(correctOnly, "POST", path, countBody())).status).toBe(403);
+        // The count key without the category receive key is 403.
+        const noReceive = await holder([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCount, PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReverse]);
+        expect((await send(noReceive, "POST", path, countBody())).status).toBe(403);
+        // RECEIVE and DECISION corrections without the correct key are 403, even with the count keys.
+        const countOnly = await holder([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCount, ...LOCAL_PURCHASE_KEYS]);
+        expect((await send(countOnly, "POST", path, otherBody("RECEIVE"))).status).toBe(403);
+        expect((await send(countOnly, "POST", path, otherBody("DECISION"))).status).toBe(403);
+        expect(await prisma.qCCount.count({ where: { lot: { slug: lot.slug } } })).toBe(1);
+
+        // The count key and the category receive key are enough: no correct key, no reverse key.
+        const countHolder = await holder([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingCount, PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localReceive]);
+        const corrected = await send(countHolder, "POST", path, countBody());
+        expect(corrected.status).toBe(201);
+        expect(await prisma.qCCount.count({ where: { lot: { slug: lot.slug } } })).toBe(2);
     });
 
     test("401 for a count without a token and with a malformed Bearer token", async () => {

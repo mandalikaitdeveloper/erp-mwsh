@@ -1,3 +1,4 @@
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { Prisma, type QCDestinationKind, type QCIncomingCoverageRule, type QCIncomingStatus } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ValidationError } from "../../../../lib/errors.js";
@@ -17,6 +18,7 @@ import { classifyOverReceipt } from "../../purchase/internal/purchase.coverage.u
 import { createRejectFollowups, voidRejectFollowupForDecision } from "../../purchase/internal/reject-followup.shared.js";
 import {
     assertFgWholeQuantities,
+    assertPermission,
     assertPurchaseCategory,
     dateOnly,
     downstreamExists,
@@ -1359,7 +1361,11 @@ export const correct = async (slug: string, data: CorrectIncomingInput, actor: Q
         }),
     };
     const affectsCoverage = data.correction_kind !== "DECISION";
-    const access: ReplayAccess = { actor, action: affectsCoverage ? "reverse" : "read" };
+    // BR15: a COUNT correction needs the keys of a count (count + category receive). RECEIVE and DECISION
+    // corrections need qc:incoming:correct; RECEIVE also needs the category reverse key. The key check runs before any read or write.
+    assertPermission(actor, data.correction_kind === "COUNT" ? PERMISSIONS.qc.incomingCount : PERMISSIONS.qc.incomingCorrect);
+    const categoryAction: PurchaseCategoryAction = data.correction_kind === "COUNT" ? "receive" : data.correction_kind === "RECEIVE" ? "reverse" : "read";
+    const access: ReplayAccess = { actor, action: categoryAction };
     const replay = await storedReplay(idempotency, access);
     if (replay) return replay;
     const occurredOn = serverBusinessDate();
@@ -1368,7 +1374,7 @@ export const correct = async (slug: string, data: CorrectIncomingInput, actor: Q
     return settleMutation(idempotency, access, () => prisma.$transaction(async (tx): Promise<Outcome> => {
         // Every kind takes the PO row lock first (plan N2, D14): a DECISION correction can void a follow-up and reverse its coverage.
         const po = await lockPurchaseOrder(tx, identity.po_id);
-        assertPurchaseCategory(actor, po, affectsCoverage ? "reverse" : "read");
+        assertPurchaseCategory(actor, po, categoryAction);
         const incoming = await lockIncoming(tx, identity.id);
         const concurrent = await findQcReplay(tx, idempotency);
         if (concurrent?.incoming_id) return null;

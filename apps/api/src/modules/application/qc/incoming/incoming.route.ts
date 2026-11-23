@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { validate } from "../../../../lib/validator.js";
-import { requirePerm } from "../../../../middleware/permission.js";
+import { requireAnyPerm, requirePerm } from "../../../../middleware/permission.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {
     ParamQCIncomingSchema,
@@ -114,7 +114,8 @@ incomingRoute.post(
 );
 incomingRoute.post(
     "/:slug/corrections",
-    requirePerm(PERMISSIONS.qc.incomingCorrect),
+    // BR15: the gate is the union; the service checks the key of the correction kind before any write.
+    requireAnyPerm(PERMISSIONS.qc.incomingCorrect, PERMISSIONS.qc.incomingCount),
     validate("param", ParamQCIncomingSchema),
     validate("json", CorrectIncomingSchema),
     correctionHandler,
