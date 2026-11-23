@@ -97,8 +97,8 @@ export function TrackingShipmentsSection({ poSlug, canWrite, category, dataAvail
                                     <Link to="/qc/incoming/$slug" params={{ slug: entry.qc_incoming.slug }} aria-label={`Buka dokumen QC ${entry.qc_incoming.code}`}>{entry.qc_incoming.code}</Link>
                                 </Button>
                             )}
-                            {/* After arrival the items lock: no "Ubah", only the read-only view (AC14). */}
-                            <Button type="button" variant="outline" size="sm" aria-label={`${canWrite && !arrived ? "Ubah" : "Lihat"} pengiriman ${name}`} onClick={() => onOpenShipment(entry.slug)}>{canWrite && !arrived ? "Ubah" : "Lihat"}</Button>
+                            {/* Writers can edit shipment fields after arrival; item quantities stay locked. */}
+                            <Button type="button" variant="outline" size="sm" aria-label={`${canWrite ? "Ubah" : "Lihat"} pengiriman ${name}`} onClick={() => onOpenShipment(entry.slug)}>{canWrite ? "Ubah" : "Lihat"}</Button>
                         </div>
                     );
                 },

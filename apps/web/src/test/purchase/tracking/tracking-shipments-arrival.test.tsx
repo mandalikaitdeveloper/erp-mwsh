@@ -31,6 +31,7 @@ const ARRIVED = shipment({
     qc_incoming: { slug: "qci-3", code: "QCI-0003", status: "AWAITING_RECEIPT" },
 });
 const ARRIVAL_PERMISSIONS = [...WRITER_PERMISSIONS, PERMISSIONS.qc.incomingCreate, PERMISSIONS.purchase.importReceive, PERMISSIONS.qc.incomingRead];
+const READER_PERMISSIONS = [PERMISSIONS.purchase.trackingRead, PERMISSIONS.purchase.importRead];
 const onOpenShipment = vi.fn();
 
 const view = (permissions: string[], category: "IMPORT" | "LOCAL" = "IMPORT", canWrite = true) =>
@@ -42,6 +43,18 @@ beforeEach(() => {
 });
 
 describe("TrackingShipmentsSection arrival (AC1, AC2, AC14)", () => {
+    test("shows Ubah for an arrived shipment when the user can write", () => {
+        view(ARRIVAL_PERMISSIONS);
+
+        expect(screen.getByRole("button", { name: "Ubah pengiriman SJ-OASE-0002" })).toBeTruthy();
+    });
+
+    test("shows Lihat for an arrived shipment when the user can only read", () => {
+        view(READER_PERMISSIONS, "IMPORT", false);
+
+        expect(screen.getByRole("button", { name: "Lihat pengiriman SJ-OASE-0002" })).toBeTruthy();
+    });
+
     test("offers Tandai Tiba only on a shipment that has not arrived, and opens its dialog", () => {
         view(ARRIVAL_PERMISSIONS);
         expect(screen.getAllByRole("button", { name: /Tandai tiba pengiriman/ })).toHaveLength(1);
@@ -53,8 +66,8 @@ describe("TrackingShipmentsSection arrival (AC1, AC2, AC14)", () => {
         view(ARRIVAL_PERMISSIONS);
         fireEvent.click(screen.getByRole("button", { name: "Ubah pengiriman SJ-OASE-0001" }));
         expect(onOpenShipment).toHaveBeenCalledWith("ship-open");
-        expect(screen.queryByRole("button", { name: "Ubah pengiriman SJ-OASE-0002" })).toBeNull();
-        fireEvent.click(screen.getByRole("button", { name: "Lihat pengiriman SJ-OASE-0002" }));
+        expect(screen.getByRole("button", { name: "Ubah pengiriman SJ-OASE-0002" })).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Ubah pengiriman SJ-OASE-0002" }));
         expect(onOpenShipment).toHaveBeenLastCalledWith("ship-done");
         const incoming = screen.getByRole("link", { name: "Buka dokumen QC QCI-0003" });
         expect(incoming.getAttribute("data-to")).toBe("/qc/incoming/$slug");
