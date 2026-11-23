@@ -259,6 +259,20 @@ describe("PurchaseOrderEditor as the four-step wizard", () => {
             expect(errorTexts(container)).toEqual([]);
         });
 
+        test("a duplicate-RM error on line 2 clears when line 1 changes its RM, without a new Lanjut (form-level issue)", async () => {
+            const initial = draft({
+                ...buildPurchaseOrder({ items: [{ rmSlug: "rm-a", name: "RM A", qty: 10, price: 1250 }, { rmSlug: "rm-a", name: "RM A", qty: 5, price: 1250 }] }),
+                slug: "po-edit", version: 1,
+            } as Partial<ResponsePurchaseOrderDTO>);
+            const { container } = render(<Harness initial={initial} start="material" />, { wrapper });
+            fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+            expect(await screen.findByText("Raw Material tidak boleh duplikat dalam satu PO")).toBeDefined();
+
+            await pick(/^rm baris 1$/i, /RM B/i);
+            await waitFor(() => expect(screen.queryByText("Raw Material tidak boleh duplikat dalam satu PO")).toBeNull());
+            expect(errorTexts(container)).toEqual([]);
+        });
+
         test("an error stays while the value is still invalid", async () => {
             await toMaterialStep();
             fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));

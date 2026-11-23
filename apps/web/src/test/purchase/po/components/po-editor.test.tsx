@@ -1337,6 +1337,29 @@ describe("PurchaseOrderEditor", () => {
         ]);
     });
 
+    test("the supplier-rm-query error survives another field change while the supplier RM list is pending", async () => {
+        listSuppliersMock.mockResolvedValue({
+            items: [{ slug: "sup-a", code: "SUP-A", name: "Supplier A" }, { slug: "sup-b", code: "SUP-B", name: "Supplier B" }],
+            total: 2, page: 1, take: 50, query: {},
+        });
+        listRmMock.mockImplementation((params: { supplier_slug?: string }) => {
+            if (params.supplier_slug === "sup-b") return new Promise(() => {});
+            return Promise.resolve({ items: [{ slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG" }], total: 1, page: 1, take: 50, query: params });
+        });
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        await chooseCombobox(/^supplier$/i, /Supplier B/i);
+        const message = "Tunggu daftar bahan baku supplier selesai dimuat sebelum menyimpan.";
+        expect(await screen.findByText(message)).toBeDefined();
+
+        // A change while an error shows re-validates every error path; the schema does not produce this error, so the line effect must set it again.
+        fireEvent.change(screen.getAllByLabelText(/^qty pesan$/i)[0]!, { target: { value: "7" } });
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(screen.getByText(message)).toBeDefined();
+    });
+
     test("does not show the previous supplier RM while the new supplier query is pending", async () => {
         let resolveSupplierB: ((value: {
             items: Array<{ slug: string; barcode: string; name: string; unit: string }>;
