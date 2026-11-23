@@ -21,6 +21,8 @@ import { DataTableGrid } from "./data-table-grid";
 import { normalizePinning, type PinPreference } from "./column-pinning";
 import { useColumnPinning, usePinnedColumnLayout } from "./use-column-pinning";
 import { DataTablePagination } from "./data-table-pagination";
+import { LoadMoreStatus, type LoadMoreState } from "./load-more-status";
+import { useLoadMoreSentinel } from "./use-load-more-sentinel";
 import { useLocalStorage } from "@/hooks/use-local-storage";
 
 interface DataTableProps<TData, TValue> {
@@ -63,6 +65,11 @@ interface DataTableProps<TData, TValue> {
     stickyFirstColumn?: boolean;
     /** Render only the rows inside the scroll viewport (default on). Ignored with `renderSubComponent`. */
     virtualize?: boolean;
+    /**
+     * Infinite list: renders the counter, the busy text and a fallback button as the last row inside
+     * the scroll container, and loads the next page when that row nears the view. Pair with `showPagination={false}`.
+     */
+    loadMore?: LoadMoreState;
 }
 
 /** Row height estimate until the first row is measured; then that height estimates unseen rows. */
@@ -118,9 +125,11 @@ function DataTableView<TData, TValue>({
     showPagination = true,
     stickyFirstColumn = false,
     virtualize = true,
+    loadMore,
 }: DataTableProps<TData, TValue>) {
     const { pinning, isReady: pinningReady, setPinning, reset: resetPinning } = useColumnPinning(tableId, persistState, defaultPinning);
     const containerRef = useRef<HTMLDivElement>(null);
+    const sentinelRef = useRef<HTMLDivElement>(null);
     const [isOverflowing, setIsOverflowing] = useState(false);
     const [internalRowSelection, setInternalRowSelection] = useState<RowSelectionState>({});
     const [expanded, setExpanded] = useState<ExpandedState>({});
@@ -314,6 +323,13 @@ function DataTableView<TData, TValue>({
         onVisibleColumnIdsChange?.(visibleColumnIds);
     }, [visibleColumnSignature, onVisibleColumnIdsChange]);
     usePinnedColumnLayout(containerRef, normalizedPinning, layoutRevision, data);
+    useLoadMoreSentinel({
+        sentinelRef,
+        rootRef: containerRef,
+        enabled: Boolean(loadMore?.hasNextPage) && !loadMore?.isFetchingNextPage,
+        loadedCount: data.length,
+        onLoadMore: loadMore?.onLoadMore ?? (() => {}),
+    });
 
     useEffect(() => {
         if (!containerRef.current) return;
@@ -391,6 +407,10 @@ function DataTableView<TData, TValue>({
                     <DataTableGrid table={table} columnOrder={columnOrder} enableReorder={enableReorder}
                         setColumnOrder={updateColumnOrder} renderSubComponent={renderSubComponent}
                         showFooter={showFooter} stickyFirstColumn={stickyFirstColumn} virtualRows={virtualRows} />
+                    {loadMore && (
+                        <LoadMoreStatus {...loadMore} loaded={data.length} sentinelRef={sentinelRef}
+                            className="sticky left-0 w-full border-t border-border bg-card" />
+                    )}
                 </div>
             </div>
 
