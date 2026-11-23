@@ -539,7 +539,10 @@ describe("QC count decision UX: reason only on a difference, no recount (BR5, BR
             expected_version: received.version, expected_po_version: received.po.version, idempotency_key: crypto.randomUUID(),
             count_items: [{ lot_slug: one!.slug, expected_lot_version: one!.version, matches_sj: false, actual_qty: 40 }],
         }, SYSTEM_ACTOR)).incoming;
-        const lots = counted.items![0]!.lots;
+        // The uncounted lot comes first: the refusal must not depend on the row order.
+        const lots = [...counted.items![0]!.lots].sort((left) => (left.slug === two!.slug ? -1 : 1));
+        expect(lots[0]!.slug).toBe(two!.slug);
+        const countsBefore = await prisma.qCCount.count({ where: { lot: { incoming: { slug: received.slug } } } });
 
         await expect(incomingService.recordCounts(counted.slug, {
             expected_version: counted.version, expected_po_version: counted.po.version, idempotency_key: crypto.randomUUID(),
@@ -547,6 +550,61 @@ describe("QC count decision UX: reason only on a difference, no recount (BR5, BR
         }, SYSTEM_ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "QC_LOT_ALREADY_COUNTED" });
         const second = await prisma.qCLot.findUniqueOrThrow({ where: { slug: two!.slug }, select: { counted_at: true } });
         expect(second.counted_at).toBeNull();
+        expect(await prisma.qCCount.count({ where: { lot: { incoming: { slug: received.slug } } } })).toBe(countsBefore);
+    });
+
+    test("S-F1: a request with two differences and no reasons reports both reason paths in one 422", async () => {
+        const ctx = await seedQcContext({ ordered: [100] });
+        const { incoming: created } = await incomingService.create(createInput(ctx, {
+            items: [{ po_item_slug: ctx.po.po_item_slugs[0]!, sj_qty: 100 }],
+        }), SYSTEM_ACTOR);
+        const received = (await incomingService.receive(created.slug, {
+            expected_version: 1, expected_po_version: 1, idempotency_key: crypto.randomUUID(), received_on: jakartaDate(),
+            items: [
+                { po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: 40, supplier_batch: "B-1" },
+                { po_item_slug: ctx.po.po_item_slugs[0]!, received_qty: 60, supplier_batch: "B-2" },
+            ],
+        }, SYSTEM_ACTOR)).incoming;
+        const lots = received.items![0]!.lots;
+        const countsBefore = await prisma.qCCount.count({ where: { lot: { incoming: { slug: received.slug } } } });
+
+        const failure = await incomingService.recordCounts(received.slug, {
+            expected_version: received.version, expected_po_version: received.po.version, idempotency_key: crypto.randomUUID(),
+            count_items: lots.map((lot) => ({ lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: false, actual_qty: lot.received_qty - 1 })),
+        }, SYSTEM_ACTOR).catch((error: unknown) => error);
+
+        expect(failure).toMatchObject({
+            statusCode: 422,
+            code: "VALIDATION_ERROR",
+            message: "Alasan selisih wajib diisi",
+            details: [
+                { path: ["count_items", 0, "reason"], message: "Alasan selisih wajib diisi" },
+                { path: ["count_items", 1, "reason"], message: "Alasan selisih wajib diisi" },
+            ],
+        });
+        expect(await prisma.qCCount.count({ where: { lot: { incoming: { slug: received.slug } } } })).toBe(countsBefore);
+    });
+
+    test("T-F3: an uncounted lot with a downstream record is refused with QC_DOWNSTREAM_EXISTS and nothing changes", async () => {
+        const ctx = await seedQcContext({ ordered: [100] });
+        const received = await receivedLot(ctx, 100, 100);
+        const counted = (await incomingService.recordCounts(received.slug, countInput(received, { matches_sj: true }), SYSTEM_ACTOR)).incoming;
+        // The issue service refuses an uncounted lot, so this state is built with direct writes: a Goods Issue row on the
+        // counted lot, then counted_at is set back to null. The recount guard then passes and the downstream guard must refuse.
+        const lot = await prisma.qCLot.findUniqueOrThrow({ where: { slug: lotOf(counted).slug } });
+        const issue = await prisma.qCIssue.create({ data: {
+            slug: `qcg-dep-${crypto.randomUUID()}`, issue_number: `QCG-DEP-${crypto.randomUUID().slice(0, 6)}`, type: "CONSUMPTION", purpose: "SAMPLING",
+            qc_warehouse_id: ctx.qcWarehouse.id, occurred_on: new Date(`${jakartaDate()}T00:00:00.000Z`), recipient_name: "Lab", reason: "Sampling",
+            created_by: SYSTEM_ACTOR.email, created_by_id: SYSTEM_ACTOR.id,
+        } });
+        await prisma.qCIssueItem.create({ data: { slug: `qcgi-dep-${crypto.randomUUID()}`, issue_id: issue.id, lot_id: lot.id, qc_warehouse_id: ctx.qcWarehouse.id, source_condition: "HOLD", issued_qty: 2 } });
+        await prisma.qCLot.update({ where: { id: lot.id }, data: { hold_qty: 98, issued_permanent_qty: 2, counted_at: null } });
+        const before = await snapshot(ctx, counted);
+        expect(before.lot.counted_at).toBeNull();
+
+        await expect(incomingService.recordCounts(received.slug, countInput(counted, { matches_sj: false, actual_qty: 97, reason: "Hitung ulang" }, { expected_lot_version: before.lot.version }), SYSTEM_ACTOR))
+            .rejects.toMatchObject({ statusCode: 400, code: "QC_DOWNSTREAM_EXISTS" });
+        expect(await snapshot(ctx, counted)).toEqual(before);
     });
 
     test("AC15: after the correction of the only count the lot is counted again and the new count posts 99", async () => {

@@ -976,6 +976,7 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
             if (lot.counted_at !== null) throw lotAlreadyCounted(lot.lot_code);
         }
 
+        const reasonIssues: Array<{ path: Array<string | number>; message: string }> = [];
         const counts = data.count_items.map((row, index) => {
             const lot = lots.get(row.lot_slug)!;
             // A count needs the whole custody in HOLD; decisions, issues, loans, and handovers block it.
@@ -988,7 +989,7 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
             const actual = row.matches_sj ? expected : new Prisma.Decimal(row.actual_qty ?? 0);
             // BR5: a reason is required only when the actual quantity differs from the reference quantity.
             if (!actual.equals(expected) && !row.reason?.trim()) {
-                throw new ValidationError("Alasan selisih wajib diisi", [{ path: ["count_items", index, "reason"], message: "Alasan selisih wajib diisi" }]);
+                reasonIssues.push({ path: ["count_items", index, "reason"], message: "Alasan selisih wajib diisi" });
             }
             // README BR6: check the resolved actual, so matches_sj cannot post a fractional SJ quantity to an FG lot.
             assertFgWholeQuantities(incoming.destination_kind, [actual]);
@@ -999,6 +1000,8 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
             const coverageDelta = countRule && lot.counted_at === null ? actual : delta;
             return { row, lot, expected, actual, delta, coverageDelta };
         });
+        // One 422 for the whole request, before any write: every row without a reason names its own path.
+        if (reasonIssues.length > 0) throw new ValidationError("Alasan selisih wajib diisi", reasonIssues);
 
         // Positive coverage deltas use the receipt over-receipt guard per PO item (contract §7). The room excludes
         // the received but not counted quantity of the other COUNT lots; the lots of this request convert into coverage.

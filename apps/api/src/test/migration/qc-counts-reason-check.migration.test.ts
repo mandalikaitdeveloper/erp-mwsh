@@ -17,7 +17,7 @@ afterAll(async () => {
 
 type CountRow = { matches_sj: boolean; expected_qty: number; actual_qty: number; reason: string | null };
 
-const insert = async (row: CountRow): Promise<{ code?: string }> => {
+const insert = async (row: CountRow): Promise<{ code?: string; constraint?: string }> => {
     await client.query("BEGIN");
     try {
         await client.query(`CREATE TEMP TABLE qc_counts_probe (LIKE qc_counts INCLUDING CONSTRAINTS INCLUDING DEFAULTS) ON COMMIT DROP`);
@@ -28,7 +28,8 @@ const insert = async (row: CountRow): Promise<{ code?: string }> => {
         );
         return {};
     } catch (error) {
-        return { code: (error as { code?: string }).code ?? "unknown" };
+        const { code, constraint } = error as { code?: string; constraint?: string };
+        return { code: code ?? "unknown", ...(constraint !== undefined && { constraint }) };
     } finally {
         await client.query("ROLLBACK");
     }
@@ -40,7 +41,7 @@ describe("20261123100000_qc_counts_reason_check_relax", () => {
     });
 
     it("refuses matches_sj = false with actual_qty <> expected_qty and no reason (23514)", async () => {
-        expect(await insert({ matches_sj: false, expected_qty: 100, actual_qty: 98, reason: null })).toEqual({ code: "23514" });
+        expect(await insert({ matches_sj: false, expected_qty: 100, actual_qty: 98, reason: null })).toEqual({ code: "23514", constraint: "qc_counts_reason_check" });
     });
 
     it("keeps accepting matches_sj = false with a reason and a difference", async () => {
@@ -48,7 +49,7 @@ describe("20261123100000_qc_counts_reason_check_relax", () => {
     });
 
     it("refuses matches_sj = true with actual_qty <> expected_qty (23514)", async () => {
-        expect(await insert({ matches_sj: true, expected_qty: 100, actual_qty: 98, reason: "Kurang 2" })).toEqual({ code: "23514" });
+        expect(await insert({ matches_sj: true, expected_qty: 100, actual_qty: 98, reason: "Kurang 2" })).toEqual({ code: "23514", constraint: "qc_counts_reason_check" });
     });
 
     it("keeps accepting matches_sj = true with actual_qty = expected_qty", async () => {
