@@ -1,9 +1,9 @@
-# QA: PO list infinite auto-load, PO form defaults, select placeholder
+# QA: PO list infinite auto-load, PO form defaults and field errors, select placeholder, Purchase "Catatan" term
 
-Date: 2026-11-23 · Branch: `bugfix/po-list-infinite-autoload` · Plans: [list](../plans/2026-11-23-po-list-infinite-autoload.md), [form](../plans/2026-11-23-po-form-defaults.md), [placeholder](../plans/2026-11-23-select-placeholder-id.md)
+Date: 2026-11-23 · Branch: `bugfix/po-list-infinite-autoload` · Plans: [list](../plans/2026-11-23-po-list-infinite-autoload.md), [form](../plans/2026-11-23-po-form-defaults.md), [placeholder](../plans/2026-11-23-select-placeholder-id.md), [wizard errors](../plans/2026-11-23-po-wizard-field-errors.md), [Catatan](../plans/2026-11-23-purchase-catatan-term.md)
 Modules: [purchase](../modules/purchase/README.md)
-Head commit: `309ee6c3c` (code as of `d81bd64b8`) · Team mode: solo · QA holder: claude:opus-5.5 (coordinator, user request "coba black box dan whitebox nya Live orca")
-Result: PENDING (user black box sign-off; open finding Q2) · Sign-off: pending
+Head commit: re-run 2026-11-23 on the code of `5b4e78049` (no code change after it; first run on `d81bd64b8`) · Team mode: solo · QA holder: claude:opus-5.5 (coordinator, user request "coba black box dan whitebox nya Live orca")
+Result: PENDING (user black box sign-off; every row PASS or n/a, Q1 and Q2 fixed) · Sign-off: pending
 
 Tier Bug: `docs/qa/README.md` does not require this report; the user asked for it.
 
@@ -28,10 +28,24 @@ Tier Bug: `docs/qa/README.md` does not require this report; the user asked for i
 | BB7 | URL state | main | Search "PT" on Semua, then switch to tab Terbuka | URL keeps no `page`/`take`; each new query starts at page 1 | `?scope=all&category=LOCAL&sort_by=created_at&sort_order=desc&search=PT`, request `page=1`, "Menampilkan 15 dari 15"; Terbuka: `?scope=open…&search=PT`, request `page=1`, empty state "Belum ada item PO berstatus Dipesan" | PASS | request log |
 | BB8 | Form defaults | main | Open `/purchase/po/new?category=LOCAL` | Currency placeholder Indonesian; Tanggal PO is today (WIB) | "Pilih opsi"; "23 November 2026"; no "Select an option" on the page | PASS | `orca eval` |
 | BB9 | Form defaults | main | Pick supplier CV Anugerah Sejahtera, Lanjut to Material | Qty and price empty; price shows "—"; no fake 0.01 | Qty "", price "", "HARGA SATUAN —", "Subtotal: Rp0" | PASS | screenshot of step 2 |
-| BB10 | Form validation | negative | On Material, press Lanjut with an empty line | Indonesian required messages | "Qty Pesan wajib diisi", "Harga Satuan wajib diisi"; RM shows "Too small: expected string to have >=1 characters" (Q1) | PASS (Q1 logged) | `orca eval` |
+| BB10 | Form validation | negative | On Supplier, then on Material, press Lanjut with empty fields | Indonesian required messages, each shown once | Re-run: step 1 "Supplier wajib dipilih" once; step 2 "Bahan baku wajib dipilih", "Qty Pesan wajib diisi", "Harga Satuan wajib diisi" once each (first run: English text twice, Q1) | PASS | `orca eval` |
 | BB11 | Master price | main | Pick RM "KEM-GIF - GIFT CARD" | Empty price is filled from the master price | Price "500" ("Rp500"); after qty 330 the subtotal is "Rp165.000" | PASS | `orca eval` |
-| BB12 | Form validation | negative | After BB10, fill RM, qty, and price | The field errors clear when the values become valid | All three errors stay until the next Lanjut; Lanjut then validates and moves to step 3 (Q2) | FAIL | `orca eval`: qty "330" with "Qty Pesan wajib diisi" still shown |
+| BB12 | Form validation | negative | After BB10, pick a supplier, pick RM, type qty | Each error clears as soon as its field becomes valid; none shows before the first Lanjut | Re-run: no error before Lanjut; supplier pick clears its error; RM pick clears the RM error and the master price fill (Rp500) clears the price error; qty 330 clears the last one; subtotal Rp165.000 (first run: errors stayed, Q2) | PASS | `orca eval` |
 | BB13 | Form defaults | boundary | Open the form between 00:00 and 06:59 WIB | Tanggal PO is the WIB day | n/a live (clock); covered by WB6 | n/a | – |
+
+### "Catatan" term (plan `2026-11-23-purchase-catatan-term.md`, AC1–AC12)
+
+| ID | AC | Type | Steps | Expected | Actual | Result | Evidence |
+|---|---|---|---|---|---|---|---|
+| CT1 | AC1 | negative | PO PRO20260928005 → Aksi lainnya → Batalkan Sisa → Simpan Pembatalan with an empty text | Label and placeholder "Catatan pembatalan"; error "Catatan pembatalan wajib diisi"; no request | As expected; no `/cancel` request in the resource log | PASS | screenshot of the dialog |
+| CT2 | BR1 | main | Same PO → Ubah PO | "Catatan perubahan*", placeholder "Jelaskan catatan perubahan PO..." | As expected; no "alasan" in the drawer | PASS | `orca eval` |
+| CT3 | BR1 | main | Tracking of received PO `legacy-po-pol20260120003` | "PO sudah selesai. Perubahan membutuhkan catatan koreksi." | As expected | PASS | `orca eval` |
+| CT4 | AC6 | main | Draf terhapus list | Card title "Riwayat penghapusan", column "Catatan penghapusan" | As expected; the list is empty in this database, so the detail ("Catatan: …") is covered by WB-CT3 | PASS | `orca eval` |
+| CT5 | AC5, BR2 | main | Buat PO, Material step after picking an RM | Line label "Catatan kuantitas manual" beside the PO header "Catatan" | Labels "CATATAN KUANTITAS MANUAL" and "Catatan"; placeholder "Catatan kebutuhan kuantitas manual..." | PASS | screenshot |
+| CT6 | BR1 | main | PO detail lines table | "Catatan qty: …" | As expected on 7 lines | PASS | `orca eval` |
+| CT7 | AC11 | completion | Visit PO list (Semua, Draf, Terbuka), four PO details, tracking list and detail, the new PO form | No "alasan" in any page text | None found; approvals and system settings need a permission the QA account lacks (redirected) | PASS | `orca eval` per page |
+| CT8 | AC2, AC3, AC4, AC12 | API | – | Server and contract messages | n/a live: the API on :3000 runs another worktree's code; covered by WB-CT1 and WB-CT2 | n/a | – |
+| CT9 | AC7, AC8 | main | Print PO, reject follow-up with a QC reason | "Catatan qty:", "Catatan QC" | n/a live: print opens a system dialog, and no QC reject exists in this database; covered by WB-CT3 | n/a | – |
 
 ## White box
 
@@ -47,6 +61,13 @@ Tier Bug: `docs/qa/README.md` does not require this report; the user asked for i
 | WB8 | Line effect | `po-line-editor.tsx` (module-level empty RM list) | no supplier → no repeated `setValue` | `po-editor.test.tsx` → "with no supplier, a rerender does not call setValue again (the RM list is a stable empty list)" | PASS | |
 | WB9 | Placeholder | `apps/web/src/components/ui/form/select.tsx` | default vs own placeholder | `select-placeholder.test.tsx` (3 tests) | PASS | live: BB8 |
 
+| WB10 | Wizard errors | `apps/web/src/features/purchase/po/components/form/use-revalidate-field-errors.ts` | shown schema errors re-validated on any change; manual types (`server`, `validation`, `supplier-rm-query`) kept on unchanged paths; public `form.subscribe` | `use-revalidate-field-errors.test.tsx` (7 tests), `po-editor.wizard.integration.test.tsx` (duplicate RM cleared from line 1) | PASS | CODE r4–r7 APPROVED |
+| WB11 | Q1 | `po.form.schema.ts` (supplier, RM messages); duplicate render removed in `po-line-editor.tsx`, `po-editor.tsx` | Indonesian required messages, one render | `po-form-required-messages.test.ts`, wizard test "errors render once" | PASS | |
+| WB-CT1 | AC2, AC12 | `apps/api/.../po/po.service.ts:1590`, `po/po.route.ts` (cancel schema, D1) | blank reason in the service; missing, empty, 501 characters at the route (400) | `po.service.test.ts` (PO unchanged after the rejection), `po.routes.test.ts` | PASS | CODE be r1–r3 APPROVED |
+| WB-CT2 | AC3, AC4, BR8 | `packages/shared/src/purchase/po/**` messages; `tracking.service.ts`; timeline mapper (D2) | each message equals ui.md | shared `*.schema.test.ts`, `po.schema.test.ts`, `tracking.routes.test.ts`, `po.service.test.ts` | PASS | |
+| WB-CT3 | AC5–AC8, BR1, BR2 | 24 files in `apps/web/src/features/purchase/**` (T10, T11, T10b) | every ui.md text | 23 test files under `apps/web/src/test/purchase/` (deletion audit, print, receipt flow, line editor, tracking) | PASS | CODE fe r1–r2 APPROVED (AGY) |
+| WB-CT4 | AC10, AC11 | branch diff | only Purchase paths changed; `rg -n -i "alasan"` over Purchase source and non-frozen schemas finds nothing; QC still has "Alasan" | `rg` exit 1; `rg -n "Alasan" apps/web/src/features/qc` finds the QC texts | PASS | |
+
 ## Security review
 
 | Track | Evidence file | High/medium open | Result |
@@ -61,13 +82,13 @@ CODE review (another model family): codex:gpt-6-luna medium, round 3, verdict AP
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
-| Q1 | low | BB10 | Supplier and RM required errors show the default Zod English text "Too small: expected string to have >=1 characters". Same on the `main` build (:3001), so not a regression. | FE | open — fix proposed on this branch |
-| Q2 | medium | BB12 | Field errors from a failed "Lanjut" stay after the values become valid, until the next "Lanjut". The mechanism exists on `main` (the RM error stays after an RM is picked, :3001). This branch makes it reach Qty and Harga too, because they now start empty. | FE | open — fix proposed on this branch |
+| Q1 | low | BB10 | Supplier and RM required errors showed the default Zod English text, rendered twice. Same on the `main` build (:3001). | FE | fixed in `a875d5699`, `03cf4313a` (plan mini 4) |
+| Q2 | medium | BB12 | Field errors from a failed "Lanjut" stayed after the values became valid. The mechanism exists on `main`; this branch widened it to Qty and Harga. | FE | fixed in `4b1936b3e`, `89cb21d81`, `ee55a8c3e`, `b1fffdfc6` (plan mini 4; CODE r7 APPROVED) |
 
 ## Sign-off
 
-- [ ] Every BB and WB row is PASS. (BB12 FAIL; BB6 and BB13 n/a live, covered by WB3 and WB6)
-- [ ] No high or medium finding is open. (Q2 open)
+- [x] Every BB and WB row is PASS or n/a with its white box cover (BB6, BB13, CT8, CT9).
+- [x] No high or medium finding is open (Q1, Q2 fixed).
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
 QA sign-off: pending. Black box sign-off (solo mode): pending (user).
