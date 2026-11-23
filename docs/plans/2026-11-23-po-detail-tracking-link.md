@@ -53,11 +53,15 @@ its hand-off.
 |---|---|---|---|---|---|---|
 | Build | T1 | FE:codex:gpt-6-luna | `ca20c89ac` → `706977ab4` | `bun run --cwd apps/web test:ui src/test/purchase/po/components/po-detail.test.tsx` | 0 | Added tests for ORDERED active, RECEIVED history, CANCELLED history, hidden DRAFT/PENDING_APPROVAL, and hidden without tracking read. |
 | Build | T2 | FE:codex:gpt-6-luna | `706977ab4` → `77b3fd825` | `apps/web gate`; `apps/web test:ui`; `apps/web build` | 0 / 0 / 0 | Gate: 3,625 logic tests passed. UI: 2,602 tests passed. Build completed. |
+| review | CODE r3 | claude:opus | `2342b226a` | diff review + browser :3011 | – | 1 low (search defaults and status list repeated); fixed |
+| fix | r3 | codex:gpt-6-luna | `2342b226a` → `2d43402ba` | PO detail UI test, web gate | 0 | 58 tests passed |
+| qa | Q1 | codex:gpt-6-luna | `2d43402ba` → `248e4ccc8` | tracking UI suite, web gate | 0 | label follows edit access; 2 tests added |
+| verify | all | claude:opus | `248e4ccc8` | `frontend-verify` full gate | 0 | see Record |
 
 ## Record
 
-Fast: the verify output goes here.
+Frontend verification on `248e4ccc8` (claude:opus): `check` 0 errors, 2 warn in untouched files, arch 10 passed, tsc 0; `test:logic` 413 files, 3,625 passed; `test:ui` 271 files, 2,604 passed; `build` passed; route tree clean; `verify-greps --include-ui` no hit (831 added lines); `check-parity --strict` 0 error 0 warn; `check:bun` ok; commit-msg 26 ok; `bun audit` skipped, no dependency change.
 
 QA report: `docs/qa/2026-11-23-purchase-tracking-sheet-forms.md` (black box of the three plans on this branch, user asked for QA)
 
-Lessons: PENDING
+Lessons: none — round 3 and Q1 were label and DRY fixes already covered by DS-W01 and the DRY rule

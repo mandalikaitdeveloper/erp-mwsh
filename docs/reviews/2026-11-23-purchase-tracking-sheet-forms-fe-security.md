@@ -11,5 +11,6 @@ Re-review: Checked the diff from the merge base with origin/main to HEAD (plans 
 - Rendering (FS03): no `dangerouslySetInnerHTML`; change history text renders as React text.
 - Transport (FA02): no new API call; all calls stay in `tracking.service.ts`.
 - `styles.css`: one `@custom-variant dark` line; it scopes `dark:` utilities to a `.dark` class that is never set.
+- PO detail link (`po-tracking-link.tsx`, plan 2026-11-23-po-detail-tracking-link): a router `Link` with fixed params (`po.slug`) and a search built by `QueryPurchaseTrackingSchema`; shown only with `canReadTracking` (UX); the tracking `GET /:poSlug` keeps `requirePerm`. No personal data in the URL (FS11).
 - Scan: `bun run check:security -- --base 5aa776b0c --head HEAD` → `security-quality: PASS (33 changed files, 1 security scope(s))`
 Status: PASS
