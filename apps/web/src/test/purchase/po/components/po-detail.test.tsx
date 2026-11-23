@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+import { QueryPurchaseTrackingSchema } from "@erp/shared/purchase/tracking/tracking.schema";
 
 // Radix measures the amend drawer controls; jsdom has no ResizeObserver.
 class ResizeObserverMock {
@@ -195,7 +196,7 @@ describe("PurchaseOrderDetail", () => {
         const link = screen.getByRole("link", { name: /lihat pelacakan/i });
         expect(link.getAttribute("data-to")).toBe("/purchase/tracking/$poSlug");
         expect(link.getAttribute("data-params")).toBe(JSON.stringify({ poSlug: "po-a" }));
-        expect(link.getAttribute("data-search")).toBe(JSON.stringify({ tab: "active", page: 1, take: 25 }));
+        expect(link.getAttribute("data-search")).toBe(JSON.stringify(QueryPurchaseTrackingSchema.parse({ tab: "active" })));
     });
 
     test("opens tracking history for a RECEIVED PO", () => {
@@ -204,7 +205,7 @@ describe("PurchaseOrderDetail", () => {
         render(<PurchaseOrderDetail po={{ ...po, status: "RECEIVED" }} />, { wrapper });
 
         expect(screen.getByRole("link", { name: /lihat pelacakan/i }).getAttribute("data-search"))
-            .toBe(JSON.stringify({ tab: "history", page: 1, take: 25 }));
+            .toBe(JSON.stringify(QueryPurchaseTrackingSchema.parse({ tab: "history" })));
     });
 
     test("opens tracking history for a CANCELLED PO", () => {
@@ -213,7 +214,7 @@ describe("PurchaseOrderDetail", () => {
         render(<PurchaseOrderDetail po={{ ...po, status: "CANCELLED" }} />, { wrapper });
 
         expect(screen.getByRole("link", { name: /lihat pelacakan/i }).getAttribute("data-search"))
-            .toBe(JSON.stringify({ tab: "history", page: 1, take: 25 }));
+            .toBe(JSON.stringify(QueryPurchaseTrackingSchema.parse({ tab: "history" })));
     });
 
     test.each(["DRAFT", "PENDING_APPROVAL"] as const)("hides tracking link for %s PO", (status) => {
