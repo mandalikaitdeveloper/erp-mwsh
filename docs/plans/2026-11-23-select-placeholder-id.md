@@ -50,7 +50,7 @@ Fast verify (2026-11-23, HEAD `121cd537a`):
 
 - `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`: `check:conventions` "0 error, 2 warn"; `check:arch` "Tests 10 passed (10)"; `tsc` no error; `test:logic` "Test Files 415 passed (415)", "Tests 3642 passed (3642)".
 - `bun run --cwd apps/web test:ui`: "Test Files 274 passed (274)", "Tests 2612 passed (2612)".
-- `bun run check:security`: see `docs/reviews/2026-11-23-po-list-infinite-autoload-fe-security.md` (`Re-review:`).
+- `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD`: `security-quality: PASS (40 changed files, 2 security scope(s))`.
 
 QA report: n/a — Fast wording change
 
