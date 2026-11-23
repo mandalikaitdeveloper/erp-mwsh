@@ -181,7 +181,7 @@ export function IncomingCountDialog({ open, onOpenChange, incoming }: {
                   <p className="text-sm font-semibold text-foreground">Jumlah akhir <QCQty value={actual} uom={item.rm.uom} /></p>
                 )}
                 {showOverReceiptReason && (
-                  <InputForm name={`rows.${index}.over_receipt_reason`} control={form.control} label="Alasan kelebihan terhadap sisa PO" maxLength={500} error={errors.rows?.[index]?.over_receipt_reason} />
+                  <InputForm name={`rows.${index}.over_receipt_reason`} control={form.control} label="Alasan kelebihan terhadap sisa PO" required maxLength={500} error={errors.rows?.[index]?.over_receipt_reason} />
                 )}
               </fieldset>
             );

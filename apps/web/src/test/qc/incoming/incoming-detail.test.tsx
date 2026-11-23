@@ -45,7 +45,7 @@ vi.mock("@/components/auth/can", async (importOriginal) => {
 vi.mock("@/features/qc/incoming/use.incoming", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/features/qc/incoming/use.incoming")>()),
     useIncomingDetail: () => ({ data: incoming, isLoading: false, isError: false, error: null, refetch: vi.fn() }),
-    useIncomingCorrectCount: () => ({ mutateAsync: correctCountMock, isPending: false }),
+    useIncomingCorrect: () => ({ mutateAsync: correctCountMock, isPending: false }),
 }));
 
 import { IncomingDetailPage } from "@/features/qc/incoming/components/incoming-detail";
@@ -307,12 +307,12 @@ describe("IncomingDetailPage correction dialogs", () => {
         fireEvent.click(screen.getByRole("radio", { name: "Ada Selisih" }));
         fireEvent.change(screen.getByRole("spinbutton", { name: "Kurang" }), { target: { value: "1" } });
         fireEvent.change(screen.getByRole("textbox", { name: /Alasan koreksi/ }), { target: { value: "Hitung ulang" } });
-        expect(screen.queryByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeNull();
+        expect(screen.queryByRole("textbox", { name: /Alasan kelebihan terhadap sisa PO/ })).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Simpan Koreksi" }));
 
         expect(await screen.findByText("Alasan kelebihan terhadap sisa PO wajib diisi")).toBeDefined();
-        expect(screen.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeDefined();
-        fireEvent.change(screen.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" }), { target: { value: "Sisa PO disetujui" } });
+        expect(screen.getByRole("textbox", { name: /Alasan kelebihan terhadap sisa PO/ })).toBeDefined();
+        fireEvent.change(screen.getByRole("textbox", { name: /Alasan kelebihan terhadap sisa PO/ }), { target: { value: "Sisa PO disetujui" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Koreksi" }));
         await waitFor(() => expect(correctCountMock.mock.calls).toHaveLength(2));
         expect(correctCountMock.mock.calls[1]![0]).toMatchObject({
@@ -343,12 +343,12 @@ describe("IncomingDetailPage correction dialogs", () => {
         expect(screen.getByText((_, node) => node?.textContent?.replace(/\s+/g, " ").trim() === `Jumlah akhir ${replacement} KG`)).toBeDefined();
         if (visible) {
             fireEvent.change(screen.getByRole("textbox", { name: /Alasan koreksi/ }), { target: { value: "Koreksi hitung" } });
-            fireEvent.change(screen.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" }), { target: { value: "Sisa PO disetujui" } });
+            fireEvent.change(screen.getByRole("textbox", { name: /Alasan kelebihan terhadap sisa PO/ }), { target: { value: "Sisa PO disetujui" } });
             fireEvent.click(screen.getByRole("button", { name: "Simpan Koreksi" }));
             await waitFor(() => expect(correctCountMock.mock.calls[0]![0]).toMatchObject({
                 count_items: [{ actual_qty: replacement, over_receipt_reason: "Sisa PO disetujui" }],
             }));
-        } else expect(screen.queryByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeNull();
+        } else expect(screen.queryByRole("textbox", { name: /Alasan kelebihan terhadap sisa PO/ })).toBeNull();
     });
 
     it("sends the complete trimmed COUNT correction request body", async () => {
@@ -429,6 +429,59 @@ describe("IncomingDetailPage correction dialogs", () => {
         expect(await screen.findByText("Hitung sumber tidak tersedia atau sudah dikoreksi.")).toBeDefined();
         fireEvent.click(screen.getByRole("button", { name: "Simpan Koreksi" }));
         expect(correctCountMock).not.toHaveBeenCalled();
+    });
+
+    it("does not flash the source-unavailable message when the save reverses the source count", async () => {
+        incoming = withLot(true);
+        grantCountCorrection();
+        let result: ReturnType<typeof renderDetail> | undefined;
+        const flashed: boolean[] = [];
+        correctCountMock.mockImplementationOnce(async () => {
+            // The detail refetch marks the source count reversed before the mutation promise resolves.
+            await act(async () => {
+                incoming.items![0]!.lots[0]!.counts[0]!.reversed = true;
+                result?.rerender(<IncomingDetailPage slug="inc-1" />);
+            });
+            flashed.push(screen.queryByText("Hitung sumber tidak tersedia atau sudah dikoreksi.") !== null);
+            return {};
+        });
+        result = renderDetail();
+
+        fireEvent.click(screen.getByRole("button", { name: /^Koreksi hitung lot LOT-001/ }));
+        fireEvent.click(screen.getByRole("radio", { name: "Ada Selisih" }));
+        fireEvent.change(screen.getByRole("spinbutton", { name: "Kurang" }), { target: { value: "1" } });
+        fireEvent.change(screen.getByRole("textbox", { name: /Alasan koreksi/ }), { target: { value: "Hitung ulang" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Koreksi" }));
+
+        await waitFor(() => expect(flashed).toEqual([false]));
+        expect(screen.queryByText("Hitung sumber tidak tersedia atau sudah dikoreksi.")).toBeNull();
+    });
+
+    it("asks for a correction result with a one-lot message when no choice is made", async () => {
+        incoming = withLot(true);
+        grantCountCorrection();
+        renderDetail();
+
+        fireEvent.click(screen.getByRole("button", { name: /^Koreksi hitung lot LOT-001/ }));
+        fireEvent.change(screen.getByRole("textbox", { name: /Alasan koreksi/ }), { target: { value: "Hitung ulang" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Koreksi" }));
+
+        expect(await screen.findByText("Pilih hasil koreksi hitung")).toBeDefined();
+        expect(screen.queryByText(/minimal satu lot/)).toBeNull();
+        expect(correctCountMock).not.toHaveBeenCalled();
+    });
+
+    it("marks the over-receipt reason required when it shows", async () => {
+        incoming = withLot(true);
+        grantCountCorrection();
+        renderDetail();
+
+        fireEvent.click(screen.getByRole("button", { name: /^Koreksi hitung lot LOT-001/ }));
+        fireEvent.click(screen.getByRole("radio", { name: "Ada Selisih" }));
+        fireEvent.change(screen.getByRole("spinbutton", { name: "Lebih" }), { target: { value: "50" } });
+
+        const field = await screen.findByRole("textbox", { name: /Alasan kelebihan terhadap sisa PO/ });
+        expect(field.hasAttribute("required")).toBe(true);
     });
 
     it.each(["RECEIVE", "DECISION"] as const)("keeps the reason dialog for %s corrections", (kind) => {

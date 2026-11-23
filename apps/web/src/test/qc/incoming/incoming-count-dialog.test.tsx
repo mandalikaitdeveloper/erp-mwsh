@@ -106,11 +106,11 @@ describe("IncomingCountDialog", () => {
     const dialog = within(screen.getByRole("dialog"));
     fireEvent.click(dialog.getByRole("radio", { name: "Sesuai SJ" }));
     expect(dialog.getByText((_, node) => node?.textContent?.replace(/\s+/g, " ").trim() === "Jumlah akhir 100 KG")).toBeDefined();
-    expect(dialog.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeDefined();
+    expect(dialog.getByRole("textbox", { name: /Alasan kelebihan terhadap sisa PO/ })).toBeDefined();
     fireEvent.click(dialog.getByRole("radio", { name: "Ada Selisih" }));
     fireEvent.change(dialog.getByRole("spinbutton", { name: "Lebih" }), { target: { value: "3" } });
     expect(dialog.getByText((_, node) => node?.textContent?.replace(/\s+/g, " ").trim() === "Jumlah akhir 103 KG")).toBeDefined();
-    expect(dialog.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeDefined();
+    expect(dialog.getByRole("textbox", { name: /Alasan kelebihan terhadap sisa PO/ }).hasAttribute("required")).toBe(true);
   });
 
   it("shows and sends the over-receipt reason only on the excess lot of a multi-lot item", async () => {
@@ -126,10 +126,10 @@ describe("IncomingCountDialog", () => {
     fireEvent.click(b2.getByRole("radio", { name: "Ada Selisih" }));
     fireEvent.change(b2.getByRole("spinbutton", { name: "Lebih" }), { target: { value: "2" } });
     fireEvent.change(b2.getByRole("textbox", { name: "Alasan selisih" }), { target: { value: "Hitung ulang" } });
-    fireEvent.change(b2.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" }), { target: { value: "Sisa PO disetujui" } });
+    fireEvent.change(b2.getByRole("textbox", { name: /Alasan kelebihan terhadap sisa PO/ }), { target: { value: "Sisa PO disetujui" } });
 
-    expect(b1.queryByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeNull();
-    expect(b2.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeDefined();
+    expect(b1.queryByRole("textbox", { name: /Alasan kelebihan terhadap sisa PO/ })).toBeNull();
+    expect(b2.getByRole("textbox", { name: /Alasan kelebihan terhadap sisa PO/ })).toBeDefined();
     fireEvent.click(dialog.getByRole("button", { name: "Simpan Hitung" }));
 
     await waitFor(() => expect(countMock).toHaveBeenCalledTimes(1));
@@ -168,7 +168,7 @@ describe("IncomingCountDialog", () => {
     fireEvent.click(dialog.getByRole("radio", { name: "Sesuai SJ" }));
     fireEvent.click(dialog.getByRole("button", { name: "Simpan Hitung" }));
     expect(await dialog.findByText("Alasan kelebihan terhadap sisa PO wajib diisi")).toBeDefined();
-    expect(dialog.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeDefined();
+    expect(dialog.getByRole("textbox", { name: /Alasan kelebihan terhadap sisa PO/ })).toBeDefined();
   });
 
   it("reveals the last lot's over-receipt field from a 422 and sends its value on retry", async () => {
@@ -181,12 +181,12 @@ describe("IncomingCountDialog", () => {
     const dialog = within(screen.getByRole("dialog"));
     fireEvent.click(within(dialog.getByRole("group", { name: /one-lot · LOT-1/ })).getByRole("radio", { name: "Sesuai Diterima" }));
     fireEvent.click(within(dialog.getByRole("group", { name: /one-lot · LOT-2/ })).getByRole("radio", { name: "Sesuai Diterima" }));
-    expect(dialog.queryByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeNull();
+    expect(dialog.queryByRole("textbox", { name: /Alasan kelebihan terhadap sisa PO/ })).toBeNull();
     fireEvent.click(dialog.getByRole("button", { name: "Simpan Hitung" }));
     expect(await dialog.findByText("Alasan kelebihan terhadap sisa PO wajib diisi")).toBeDefined();
     const lastLot = within(dialog.getByRole("group", { name: /one-lot · LOT-2/ }));
-    expect(lastLot.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" })).toBeDefined();
-    fireEvent.change(lastLot.getByRole("textbox", { name: "Alasan kelebihan terhadap sisa PO" }), { target: { value: "Sisa PO disetujui" } });
+    expect(lastLot.getByRole("textbox", { name: /Alasan kelebihan terhadap sisa PO/ })).toBeDefined();
+    fireEvent.change(lastLot.getByRole("textbox", { name: /Alasan kelebihan terhadap sisa PO/ }), { target: { value: "Sisa PO disetujui" } });
     fireEvent.click(dialog.getByRole("button", { name: "Simpan Hitung" }));
     await waitFor(() => expect(countMock.mock.calls).toHaveLength(2));
     expect(countMock.mock.calls[1]![0].count_items[0]).not.toHaveProperty("over_receipt_reason");

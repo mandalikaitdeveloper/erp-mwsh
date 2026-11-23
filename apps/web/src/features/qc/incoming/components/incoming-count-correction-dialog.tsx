@@ -6,14 +6,14 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { InputForm } from "@/components/ui/form/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { RequestQCIncomingSchema, validateQCIncomingRequest, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { useIncomingCorrectCount, useIncomingMutationSession } from "../use.incoming";
+import { useIncomingCorrect, useIncomingMutationSession } from "../use.incoming";
 import { buildCountCorrection, canMatchSJ, countFinalQuantity, countPathMapper, countReference, shouldShowCountOverReceiptReason, validateCountCorrectionReason, validateCountRows, type CountCorrectionRow } from "../incoming-forms";
 import { applyQCIssues, showQCApiError } from "../../qc-form";
 import { useQCDialogSession } from "../../use.qc-dialog-session";
 import { QCDialogHeader, QCForm, QCFormError, QCQty } from "../../components/qc-ui";
-import type { IncomingCorrectionTarget } from "./incoming-lots";
+import type { IncomingCountCorrectionTarget } from "./incoming-lots";
 
-type CountTarget = Extract<IncomingCorrectionTarget, { kind: "COUNT" }>;
+type CountTarget = IncomingCountCorrectionTarget;
 type Values = { rows: CountCorrectionRow[] };
 
 const CountCheckSchema = RequestQCIncomingSchema
@@ -39,7 +39,7 @@ export function IncomingCountCorrectionDialog({ open, onOpenChange, incoming, ta
   target: CountTarget;
 }) {
   const sessionId = useIncomingMutationSession(open);
-  const correct = useIncomingCorrectCount(incoming.slug, sessionId);
+  const correct = useIncomingCorrect(incoming.slug, sessionId);
   const [overReceiptReasonRevealed, setOverReceiptReasonRevealed] = useState(false);
   const candidate = (incoming.items ?? []).flatMap((item) => item.lots.map((lot) => ({
     item,
@@ -70,9 +70,10 @@ export function IncomingCountCorrectionDialog({ open, onOpenChange, incoming, ta
     }
   }, [open, target.sourceSlug, target.lotSlug, form]);
 
+  // A save reverses its own source count before the request settles; that is success, not an error.
   useEffect(() => {
-    if (open && !sourceIsValid) form.setError("root", { type: "server", message: "Hitung sumber tidak tersedia atau sudah dikoreksi." });
-  }, [open, sourceIsValid, form]);
+    if (open && !sourceIsValid && !isSubmitting) form.setError("root", { type: "server", message: "Hitung sumber tidak tersedia atau sudah dikoreksi." });
+  }, [open, sourceIsValid, isSubmitting, form]);
 
   const submit = form.handleSubmit(async ({ rows }) => {
     if (!sourceIsValid || !current) {
@@ -84,7 +85,8 @@ export function IncomingCountCorrectionDialog({ open, onOpenChange, incoming, ta
     const countIssues = validateCountRows([{ ...currentRow, reason: currentRow.correction_reason }], new Map([[currentRow.lot_slug, reference]]));
     if (correctionReason) form.setError(`rows.0.${correctionReason.field}`, { type: "validate", message: correctionReason.message });
     countIssues.forEach(({ field, message }) => {
-      if (field === "root") form.setError("root", { type: "validate", message });
+      // The dialog holds one lot, so the shared "at least one lot" message does not apply.
+      if (field === "root") form.setError("root", { type: "validate", message: "Pilih hasil koreksi hitung" });
       else if (field === "reason") form.setError("rows.0.correction_reason", { type: "validate", message: "Alasan koreksi wajib diisi" });
       else form.setError(`rows.0.${field}` as FieldPath<Values>, { type: "validate", message });
     });
@@ -158,7 +160,7 @@ export function IncomingCountCorrectionDialog({ open, onOpenChange, incoming, ta
               </div>
             )}
             {row.choice !== null && <p className="text-sm font-semibold text-foreground">Jumlah akhir <QCQty value={actual} uom={current.item.rm.uom} /></p>}
-            {showOverReceiptReason && <InputForm name="rows.0.over_receipt_reason" control={form.control} label="Alasan kelebihan terhadap sisa PO" maxLength={500} error={errors.rows?.[0]?.over_receipt_reason} />}
+            {showOverReceiptReason && <InputForm name="rows.0.over_receipt_reason" control={form.control} label="Alasan kelebihan terhadap sisa PO" required maxLength={500} error={errors.rows?.[0]?.over_receipt_reason} />}
             <InputForm name="rows.0.correction_reason" control={form.control} label="Alasan koreksi" required maxLength={500} error={errors.rows?.[0]?.correction_reason} />
           </fieldset>}
           <QCFormError message={errors.root?.message} />
