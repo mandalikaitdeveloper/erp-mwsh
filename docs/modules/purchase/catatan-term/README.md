@@ -1,6 +1,6 @@
 # Purchase — "Catatan" replaces "Alasan"
 
-Status: planned (`docs/plans/2026-11-23-purchase-catatan-term.md`) · UI delta: [ui.md](ui.md)
+Status: implemented (`docs/plans/2026-11-23-purchase-catatan-term.md`) · UI delta: [ui.md](ui.md)
 Owner modules: backend `apps/api/src/modules/application/purchase/`, contract `packages/shared/src/purchase/`, frontend `apps/web/src/features/purchase/`
 Base path: `/api/app/purchase`
 Branch: `bugfix/po-list-infinite-autoload` (Standard escalation on the same branch, user decision 2026-11-23)

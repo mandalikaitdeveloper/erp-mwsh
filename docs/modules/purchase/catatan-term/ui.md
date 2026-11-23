@@ -1,6 +1,6 @@
 # Purchase — "Catatan" wording (UI delta)
 
-Status: planned (`docs/plans/2026-11-23-purchase-catatan-term.md`)
+Status: implemented (`docs/plans/2026-11-23-purchase-catatan-term.md`)
 Requirements: [README](README.md) BR1–BR8, AC1–AC12. Text only: no screen, flow, element, action, endpoint, or
 permission changes, so this delta has no Screen flow, wireframe, or permission matrix (`module-documentation` →
 only the files the change needs).

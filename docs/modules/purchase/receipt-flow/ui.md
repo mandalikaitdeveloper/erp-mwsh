@@ -99,7 +99,7 @@ Item PO
 | Material | Dipesan | Dikirim | Dalam QC | Diterima | Open |
 | TS110E-GOR | 500   | 300     | 290      | 290      | 210  |
 Tindak Lanjut REJECT  (shown when a REJECT waits or was followed up)
-| Material | Lot | Qty REJECT | Alasan QC | Status                         | Aksi |
+| Material | Lot | Qty REJECT | Catatan QC | Status                        | Aksi |
 | TS110E-GOR | LOT-…01 | 10  | Cetakan cacat | Menunggu tindak lanjut     | [Tindak lanjut] |
 ```
 
@@ -115,7 +115,7 @@ Tindak Lanjut REJECT  (shown when a REJECT waits or was followed up)
 Tindak lanjut REJECT — LOT-202611-00001 · 10 PCS
 (•) Minta pengganti — 10 PCS kembali menjadi Open
 ( ) Tutup kurang — PO dianggap kurang kirim 10 PCS
-Alasan*   [                                  ]
+Catatan*  [                                  ]
                                    [Batal] [Simpan]
 ```
 
