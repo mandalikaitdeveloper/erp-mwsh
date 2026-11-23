@@ -3,6 +3,7 @@
 Status: planned (plan follows in `docs/plans/2026-11-23-recipe-discontinue.md`)
 Owner modules: backend `apps/api/src/modules/application/forecast/recipe/`, contract `packages/shared/src/forecast/recipe/`, frontend `apps/web/src/features/forecast/recipe/`
 Base path: `/api/app/forecast/recipe`
+Files: [ui](ui.md) · [api](api.md)
 Branch: `bugfix/recipe-show-discontinue` (Bug job escalated to Standard: business rule change and an `@erp/shared` contract change)
 
 ## Purpose
@@ -101,6 +102,15 @@ The change touches a scoped read and an export.
 | AB1 | Hidden status through the filter | A client sends `fg_status=NEW_LAUNCHING` to list or export Prodev FG | 400 `VALIDATION_ERROR`; no `NEW_LAUNCHING` row | BR6, S09 | route test | planned |
 | AB2 | Read without permission | A token without `forecast:recipe:read` requests the list or a `DISCONTINUE` detail | 403 (unchanged guard) | S01 | existing route tests | planned |
 | AB3 | Export size | An export of every status grows the CSV | the existing 50,000-row cap applies (`recipe.service.ts:273`) | S18 | existing export test | planned |
+
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| H06 | Additive contract: `fg_status` joins the response and the query; no field is removed or renamed | Existing clients keep working; the contract lock stays additive (L212) |
+| S01 | No new permission key; the existing `forecast:recipe:read` and `forecast:recipe:write` guards apply | The change widens rows of an existing screen, not an action |
+| S09 | The `fg_status` enum excludes `NEW_LAUNCHING`; the server filter keeps excluding it | A filter value must not reopen rows that Prodev owns (AB1) |
+| FA03 | The web reuses `FG_STATUS_LABEL` from the Inventory FG feature (labels import allowed) | One label per status in the web app |
 
 ## Coverage
 
