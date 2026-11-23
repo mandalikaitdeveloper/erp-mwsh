@@ -146,9 +146,10 @@ describe("RequestQCIncomingSchema", () => {
     expect(countRequest.safeParse({
       ...base, count_items: [{ lot_slug: "lot-a", expected_lot_version: 1, matches_sj: false, actual_qty: 0, reason: "Barang tidak ada" }],
     }).success).toBe(true);
-    expect(issuePaths(countRequest.safeParse({
+    // N1: a count without a reason is valid; the service checks the reason.
+    expect(countRequest.safeParse({
       ...base, count_items: [{ lot_slug: "lot-a", expected_lot_version: 1, matches_sj: false, actual_qty: 98 }],
-    }))).toContain("count_items.0.reason");
+    }).success).toBe(true);
     expect(issuePaths(countRequest.safeParse({
       ...base, count_items: [{ lot_slug: "lot-a", expected_lot_version: 1, matches_sj: false, reason: "Kurang" }],
     }))).toContain("count_items.0.actual_qty");

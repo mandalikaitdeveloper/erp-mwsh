@@ -96,7 +96,8 @@ export const QCIncomingItemInputSchema = z.strictObject({
 });
 export type QCIncomingItemInputDTO = z.input<typeof QCIncomingItemInputSchema>;
 
-// matches_sj true records actual = SJ; false needs actual_qty (zero allowed) and a reason.
+// matches_sj true records actual = SJ; false needs actual_qty (zero allowed).
+// The service checks the reason of a mismatch (issue path count_items.<n>.reason).
 export const QCIncomingCountItemInputSchema = z.strictObject({
   lot_slug: StockSlugSchema,
   expected_lot_version: QCVersionSchema,
@@ -180,9 +181,6 @@ export function validateQCIncomingRequest(value: QCIncomingRequestRules, ctx: z.
     }
     if (!item.matches_sj && item.actual_qty === undefined) {
       ctx.addIssue({ code: "custom", path: ["count_items", index, "actual_qty"], message: "Jumlah aktual wajib diisi jika tidak sesuai SJ" });
-    }
-    if (!item.matches_sj && item.reason === undefined) {
-      ctx.addIssue({ code: "custom", path: ["count_items", index, "reason"], message: "Alasan selisih wajib diisi" });
     }
   });
 
