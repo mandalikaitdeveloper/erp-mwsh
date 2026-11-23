@@ -179,6 +179,8 @@ export const buildItems = (po: TrackingPoRow, facts: TrackingFacts): ResponsePur
             // The other two of the four quantities, from the same coverage row (BR15).
             in_qc_qty: toQty(facts.coverage.get(item.id)?.hold_qty ?? ZERO),
             open_qty: toQty(quantities.open),
+            // Placeholder until T36 computes the BR31 shippable quantity.
+            shippable_qty: 0,
             production: production ? toProduction(item.slug, production) : null,
         };
     });

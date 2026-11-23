@@ -345,6 +345,7 @@ describe("responses", () => {
       excess_shipped_qty: 25,
       received_qty: 0,
       supplier_open_qty: 1000,
+      shippable_qty: 0,
       production,
     }],
     capabilities: { mode: "EDIT", can_write: true },
@@ -402,6 +403,13 @@ describe("responses", () => {
     });
     expect(unavailable.items[0]?.shipped_qty).toBeNull();
     expect(unavailable.items[0]?.production).toBeNull();
+  });
+
+  test("detail item parses shippable_qty 0 and a positive value, refuses a negative one (BR31, BR32)", () => {
+    const withQty = (shippable_qty: number) => ({ ...detail, items: [{ ...detail.items[0], shippable_qty }] });
+    expect(ResponsePurchaseTrackingDetailSchema.parse(withQty(0)).items[0]?.shippable_qty).toBe(0);
+    expect(ResponsePurchaseTrackingDetailSchema.parse(withQty(40)).items[0]?.shippable_qty).toBe(40);
+    expect(ResponsePurchaseTrackingDetailSchema.safeParse(withQty(-1)).success).toBe(false);
   });
 
   test("rejects an unknown follow-up flag and a draft status", () => {
