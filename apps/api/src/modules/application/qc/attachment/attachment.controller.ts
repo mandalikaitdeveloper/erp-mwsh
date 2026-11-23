@@ -4,7 +4,7 @@ import { logActivity } from "../../../../lib/activity-logger.js";
 import { ValidationError } from "../../../../lib/errors.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
-import { RequestQCAttachmentSchema, type ParamQCAttachmentDTO } from "./attachment.schema.js";
+import { RequestQCAttachmentSchema, type ParamQCAttachmentDTO, type QueryQCAttachmentDownloadDTO } from "./attachment.schema.js";
 import * as attachmentService from "./attachment.service.js";
 
 type QCContext = Context<{ Variables: { user: RequestUser } }>;
@@ -38,7 +38,8 @@ export const uploadHandler = async (c: QCContext) => {
 
 export const downloadHandler = async (c: QCContext) => {
     const { owner_type, owner_slug, attachment_slug } = getValidated<AttachmentParam>(c, "param");
-    return sendSuccess(c, await attachmentService.download(owner_type, owner_slug, attachment_slug, c.get("user")), 200);
+    const { disposition } = getValidated<QueryQCAttachmentDownloadDTO>(c, "query");
+    return sendSuccess(c, await attachmentService.download(owner_type, owner_slug, attachment_slug, c.get("user"), disposition), 200);
 };
 
 export const removeHandler = async (c: QCContext) => {

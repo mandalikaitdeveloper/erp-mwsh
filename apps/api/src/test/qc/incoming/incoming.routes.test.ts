@@ -153,7 +153,12 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
         const noCount = await token([PERMISSIONS.qc.incomingRead, PERMISSIONS.qc.incomingReceive, ...LOCAL_PURCHASE_KEYS]);
         expect((await send(noCount, "POST", countPath, countBody)).status).toBe(403);
         expect((await send(tokens.local, "POST", countPath, { ...countBody, count_items: [{ ...countBody.count_items[0], actual_qty: undefined }] })).status).toBe(422);
-        expect((await send(tokens.local, "POST", countPath, { ...countBody, count_items: [{ ...countBody.count_items[0], reason: undefined }] })).status).toBe(422);
+        const noReason = await send(tokens.local, "POST", countPath, { ...countBody, count_items: [{ ...countBody.count_items[0], reason: undefined }] });
+        expect(noReason.status).toBe(422);
+        expect(await noReason.json()).toMatchObject({
+            code: "VALIDATION_ERROR",
+            details: [{ path: ["count_items", 0, "reason"], message: "Alasan selisih wajib diisi" }],
+        });
         const counted = await send(tokens.local, "POST", countPath, countBody);
         expect(counted.status).toBe(201);
         const countedBody = await counted.json() as { data: { version: number; po: { version: number }; items: Array<{ lots: Array<{ counts: Array<{ slug: string }> }> }> } };
@@ -175,6 +180,57 @@ describe("POST /qc/incoming/:slug/counts and /corrections", () => {
         const corrected = await send(tokens.local, "POST", correctionPath, correctionBody);
         expect(corrected.status).toBe(201);
         expect(await prisma.loggingActivity.count({ where: { description: { contains: "Corrected QC Incoming" } } })).toBe(1);
+    });
+
+    test("401 for a count without a token and with a malformed Bearer token", async () => {
+        const { data } = await receiveOne();
+        const lot = data.items[0]!.lots[0]!;
+        const countPath = `${BASE}/${data.slug}/counts`;
+        const body = JSON.stringify({
+            expected_version: data.version, expected_po_version: data.po.version, idempotency_key: crypto.randomUUID(),
+            count_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: true }],
+        });
+
+        expect((await app.request(countPath, { method: "POST", headers: { "content-type": "application/json" }, body })).status).toBe(401);
+        expect((await app.request(countPath, { method: "POST", headers: { Authorization: "Bearer not-a-token", "content-type": "application/json" }, body })).status).toBe(401);
+        expect(await prisma.qCCount.count({ where: { lot: { slug: lot.slug } } })).toBe(0);
+    });
+
+    test("AC11: matches_sj false with the SJ quantity and no reason is 201 with delta 0 and no reason stored", async () => {
+        const { data } = await receiveOne();
+        const lot = data.items[0]!.lots[0]!;
+
+        const counted = await send(tokens.local, "POST", `${BASE}/${data.slug}/counts`, {
+            expected_version: data.version, expected_po_version: data.po.version, idempotency_key: crypto.randomUUID(),
+            count_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: false, actual_qty: 100 }],
+        });
+
+        expect(counted.status).toBe(201);
+        const body = (await counted.json()) as { data: { items: Array<{ lots: Array<{ counts: Array<{ delta_qty: number; reason: string | null }> }> }> } };
+        expect(body.data.items[0]!.lots[0]!.counts[0]).toMatchObject({ delta_qty: 0, reason: null });
+    });
+
+    test("AB1: a second count on a counted lot with fresh versions is 409 QC_LOT_ALREADY_COUNTED and changes nothing", async () => {
+        const { data } = await receiveOne();
+        const lot = data.items[0]!.lots[0]!;
+        const countPath = `${BASE}/${data.slug}/counts`;
+        const first = await send(tokens.local, "POST", countPath, {
+            expected_version: data.version, expected_po_version: data.po.version, idempotency_key: crypto.randomUUID(),
+            count_items: [{ lot_slug: lot.slug, expected_lot_version: lot.version, matches_sj: false, actual_qty: 98, reason: "Kurang 2" }],
+        });
+        expect(first.status).toBe(201);
+        const fresh = (await first.json()) as { data: { version: number; po: { version: number }; items: Array<{ lots: Array<{ version: number }> }> } };
+        const before = await prisma.qCLot.findUniqueOrThrow({ where: { slug: lot.slug }, select: { hold_qty: true, accepted_qty: true, version: true } });
+
+        const second = await send(tokens.local, "POST", countPath, {
+            expected_version: fresh.data.version, expected_po_version: fresh.data.po.version, idempotency_key: crypto.randomUUID(),
+            count_items: [{ lot_slug: lot.slug, expected_lot_version: fresh.data.items[0]!.lots[0]!.version, matches_sj: false, actual_qty: 97, reason: "Hitung ulang" }],
+        });
+
+        expect(second.status).toBe(409);
+        expect(((await second.json()) as { code: string }).code).toBe("QC_LOT_ALREADY_COUNTED");
+        expect(await prisma.qCLot.findUniqueOrThrow({ where: { slug: lot.slug }, select: { hold_qty: true, accepted_qty: true, version: true } })).toEqual(before);
+        expect(await prisma.qCCount.count({ where: { lot: { slug: lot.slug } } })).toBe(1);
     });
 
     test("(Q12R CR-5) the list row of a counted Incoming parses and keeps the summary without the detail sections", async () => {

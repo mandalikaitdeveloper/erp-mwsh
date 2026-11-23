@@ -1,6 +1,6 @@
 import { Prisma, type QCDestinationKind, type QCIncomingCoverageRule, type QCIncomingStatus } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
-import { BadRequestError } from "../../../../lib/errors.js";
+import { BadRequestError, ValidationError } from "../../../../lib/errors.js";
 import { warehouseDestinationKind } from "../../../../lib/warehouse-destination.js";
 import { lockStockWarehouse, postStockEntries } from "../../../../lib/stock-ledger.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
@@ -23,6 +23,7 @@ import {
     hasDownstream,
     insufficientBalance,
     lockLots,
+    lotAlreadyCounted,
     refreshIncomingStatuses,
     serverBusinessDate,
     type LockedLot,
@@ -969,9 +970,16 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
         });
         const sjReference = new Map(sjItems.map((item) => [item.id, item._count.lots === 1 ? item.sj_qty : null]));
 
-        const counts = data.count_items.map((row) => {
+        // BR7: a lot with an active count is never counted again. The user corrects the last count first.
+        for (const row of data.count_items) {
             const lot = lots.get(row.lot_slug)!;
-            // A recount needs the whole custody in HOLD; decisions, issues, loans, and handovers block it.
+            if (lot.counted_at !== null) throw lotAlreadyCounted(lot.lot_code);
+        }
+
+        const reasonIssues: Array<{ path: Array<string | number>; message: string }> = [];
+        const counts = data.count_items.map((row, index) => {
+            const lot = lots.get(row.lot_slug)!;
+            // A count needs the whole custody in HOLD; decisions, issues, loans, and handovers block it.
             if (hasDownstream(lot)) throw downstreamExists(`Lot ${lot.lot_code} sudah memiliki keputusan, pengeluaran, atau penyerahan`);
             const sjQty = sjReference.get(lot.incoming_item_id) ?? null;
             if (row.matches_sj && sjQty === null) {
@@ -979,6 +987,10 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
             }
             const expected = sjQty ?? lot.received_qty;
             const actual = row.matches_sj ? expected : new Prisma.Decimal(row.actual_qty ?? 0);
+            // BR5: a reason is required only when the actual quantity differs from the reference quantity.
+            if (!actual.equals(expected) && !row.reason?.trim()) {
+                reasonIssues.push({ path: ["count_items", index, "reason"], message: "Alasan selisih wajib diisi" });
+            }
             // README BR6: check the resolved actual, so matches_sj cannot post a fractional SJ quantity to an FG lot.
             assertFgWholeQuantities(incoming.destination_kind, [actual]);
             const delta = actual.minus(lot.accepted_qty);
@@ -988,6 +1000,8 @@ export const recordCounts = async (slug: string, data: CountIncomingInput, actor
             const coverageDelta = countRule && lot.counted_at === null ? actual : delta;
             return { row, lot, expected, actual, delta, coverageDelta };
         });
+        // One 422 for the whole request, before any write: every row without a reason names its own path.
+        if (reasonIssues.length > 0) throw new ValidationError("Alasan selisih wajib diisi", reasonIssues);
 
         // Positive coverage deltas use the receipt over-receipt guard per PO item (contract §7). The room excludes
         // the received but not counted quantity of the other COUNT lots; the lots of this request convert into coverage.
