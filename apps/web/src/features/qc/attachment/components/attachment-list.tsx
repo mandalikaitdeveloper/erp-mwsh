@@ -80,6 +80,22 @@ export function AttachmentList({
     );
   };
 
+  const directDownloadAction = (attachment: ResponseQCAttachmentDTO) => canDownload ? (
+    <IconAction label="Unduh lampiran">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="size-8"
+        aria-label={`Unduh ${attachment.title}`}
+        disabled={download.isPending}
+        onClick={() => downloadAttachment(attachment)}
+      >
+        <Download className="size-4" aria-hidden />
+      </Button>
+    </IconAction>
+  ) : null;
+
   if (attachments.length === 0) return <p className="text-xs text-muted-foreground">Tidak ada lampiran</p>;
 
   return (
@@ -123,21 +139,7 @@ export function AttachmentList({
                     {deletable ? (
                       <Can
                         allOf={deleteAllOf}
-                        fallback={canDownload ? (
-                          <IconAction label="Unduh lampiran">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              className="size-8"
-                              aria-label={`Unduh ${attachment.title}`}
-                              disabled={download.isPending}
-                              onClick={() => downloadAttachment(attachment)}
-                            >
-                              <Download className="size-4" aria-hidden />
-                            </Button>
-                          </IconAction>
-                        ) : null}
+                        fallback={directDownloadAction(attachment)}
                       >
                         <Tooltip>
                           <DropdownMenu>
@@ -170,21 +172,7 @@ export function AttachmentList({
                           <TooltipContent>Aksi lainnya</TooltipContent>
                         </Tooltip>
                       </Can>
-                    ) : canDownload ? (
-                      <IconAction label="Unduh lampiran">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="size-8"
-                          aria-label={`Unduh ${attachment.title}`}
-                          disabled={download.isPending}
-                          onClick={() => downloadAttachment(attachment)}
-                        >
-                          <Download className="size-4" aria-hidden />
-                        </Button>
-                      </IconAction>
-                    ) : null}
+                    ) : directDownloadAction(attachment)}
                   </div>
                 </TableCell>
               </TableRow>

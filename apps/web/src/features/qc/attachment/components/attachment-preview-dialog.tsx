@@ -70,20 +70,20 @@ export function AttachmentPreviewDialog({
     );
   };
 
-  const openPreviewInNewTab = () => {
+  const openPreviewInNewTab = async () => {
     const tab = window.open("", "_blank");
     if (!tab) {
       setError({ message: "Browser memblokir jendela baru. Izinkan pop-up untuk membuka dokumen." });
       return;
     }
     tab.opener = null;
-    download.mutate(
-      { attachment_slug: attachment.slug, disposition: "inline" },
-      {
-        onSuccess: ({ url: signedUrl }) => { tab.location.href = signedUrl; },
-        onError: (error) => { tab.close(); setError({ message: error.message }); },
-      },
-    );
+    try {
+      const { url: signedUrl } = await download.mutateAsync({ attachment_slug: attachment.slug, disposition: "inline" });
+      tab.location.href = signedUrl;
+    } catch (error) {
+      tab.close();
+      setError({ message: error instanceof Error ? error.message : "Gagal membuka lampiran." });
+    }
   };
 
   return (
