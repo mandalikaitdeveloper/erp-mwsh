@@ -88,14 +88,13 @@ Open a right-side sheet from the PO tracking detail. Do not change the URL. Use 
 
 Use a select for Metode. Offer `Laut (SEA)`, `Udara (AIR)`, `Darat (Truk ekspedisi)`, `Kurir`, `Diambil sendiri` and `Lainnya`. Show a text input for `Lainnya`. Keep a saved value outside the options as `Lainnya` with its text. Explain Tanggal Kirim and ETA below their fields.
 
-Use the PO Item data for selection. Require the correction reason on a completed PO. Require an over-shipment reason when a write adds or changes confirmed quantity and exceeds net ordered. Ask `Buang perubahan?` before closing a changed draft. Block close while saving. Close after a successful save.
+Use the PO Item data for selection. Require the correction reason on a completed PO. ~~Require an over-shipment reason when a write adds or changes confirmed quantity and exceeds net ordered.~~ Since BR31 the sheet shows "Sisa dapat dikirim" per item (`shippable_qty`, this shipment's saved quantity added back when editing) and a 422 `items.<n>.quantity` lands on that quantity field; there is no over-shipment reason. `Tambah Pengiriman` shows only when an item has `shippable_qty` above 0 (BR32). Ask `Buang perubahan?` before closing a changed draft. Block close while saving. Close after a successful save.
 
 ```wireframe
 Tambah Pengiriman · PO-001
 Metode | Referensi
 Tanggal Kirim | ETA
-Item PO | Kuantitas | Satuan | Sisa Kirim
-Alasan
+Item PO | Kuantitas | Satuan | Sisa dapat dikirim
 [Batal] [Simpan]
 ```
 

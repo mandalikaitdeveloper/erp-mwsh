@@ -82,8 +82,8 @@ Q1–Q14 record the user decisions. Source references accompany rules derived fr
 | BR13 | Enter active PO progress manually in ERP at rollout. | User Q5 |
 | BR14 | Use Waiting, In Production and Ready to Ship for supplier production in all PO categories. The screen names it the supplier's production ([receipt flow BR14](../receipt-flow/README.md#business-rules)). | User Q7 |
 | BR15 | Allow shipment confirmation for ready stock without a production update. | User Q7 |
-| BR16 | Record the actual shipped quantity above net ordered quantity when Purchasing supplies a reason. | User Q8 |
-| BR17 | Show the excess shipped quantity as a discrepancy. A cancelled PO shows no excess shipped quantity. | User Q8; user QA Q7 (2026-11-20) |
+| BR16 | ~~Record the actual shipped quantity above net ordered quantity when Purchasing supplies a reason.~~ Replaced 2026-11-23 by BR31 (user, QC branch `feature/qc-count-decision-ux` change 3): a shipment quantity above the shippable quantity is refused; no reason allows it. | User Q8; replaced by BR31 |
+| BR17 | Show the excess shipped quantity as a discrepancy. A cancelled PO shows no excess shipped quantity. Since BR31 only shipments saved before 2026-11-23 can hold an excess. | User Q8; user QA Q7 (2026-11-20) |
 | BR18 | Show all ordered and partially received POs by default. | User Q9; PO lifecycle, `apps/api/prisma/schema.prisma:51` |
 | BR19 | Keep completed and cancelled POs available in tracking history. | User Q9 |
 | BR20 | Require a reason when authorized Purchasing staff correct tracking on a completed PO. | User Q10 |
@@ -96,6 +96,8 @@ Q1–Q14 record the user decisions. Source references accompany rules derived fr
 | BR27 | Retain tracking records through PO completion and cancellation. | User Q9, Q10, Q12 and Q14; `.agents/skills/backend-dev-flow/references/rules.md:117` |
 | BR28 | Show remaining to ship as net ordered quantity less shipped quantity, with a minimum of zero. | User Q2 and Q8; workbook `IMPORT26!AP10:AQ10` |
 | BR29 | Record supplier production dates and blocker notes per PO Item. | Workbook `IMPORT26!J9:Q9`; user Q7 |
+| BR31 | The quantity of a PO Item on a shipment may not exceed its shippable quantity: the arrival room of the receipt flow (supplier open − active arrivals − received but not counted, receipt flow BR5) minus the quantities of the other shipments of that PO Item that have not arrived, planned or confirmed. A create, or an edit that raises a quantity, above it is refused (422, at the quantity field). An edit that keeps or lowers a quantity is allowed, so a shipment saved before this rule stays editable. A QC count shortage raises the supplier open quantity, so a follow-up shipment fits again | user 2026-11-23 (QA of the QC branch: a shipment of 200 on a PO Item of 100 that had arrived in full) | service, form | planned |
+| BR32 | The tracking detail shows the shippable quantity per PO Item. `Tambah Pengiriman` shows only when a PO Item has a shippable quantity above 0; the shipment sheet shows "Sisa dapat dikirim" per item and has no over-shipment reason | user 2026-11-23 | page, form | planned |
 | BR30 | Record the transport method, shipping confirmation date and tracking reference for each shipment. | Workbook `IMPORT26!R9:Y9`; user Q2 |
 
 ## Acceptance criteria
@@ -145,8 +147,13 @@ Q1–Q14 record the user decisions. Source references accompany rules derived fr
 | AC41 | BR29 | Given a supplier reports a delay, when Purchasing records a revised production date and blocker, then the item shows both. | [PO detail](ui.md#po-tracking-detail) |
 | AC42 | BR30 | Given a carrier confirms a shipment, when Purchasing records the transport method, confirmation date and reference, then the shipment shows those values. | [Shipment](ui.md#shipment-page) |
 | AC43 | BR17 | Given a PO with 1,000 shipped is cancelled, when tracking opens, then the item and unit totals show 0 excess shipped and no follow-up. | [PO detail](ui.md#po-tracking-detail) |
+| AC44 | BR31 | Given PO Item Tuberose 100 that arrived and was counted in full (shippable 0), when Purchasing saves a new shipment of 200 (or any quantity above 0) for it, then the API returns 422 with a detail on that item's quantity: "Kuantitas melebihi sisa yang dapat dikirim (0)", and no shipment is saved | `/purchase/tracking/$poSlug` | API test + FE UI test + QA black box |
+| AC45 | BR31 | Given PO Item 100 counted 98 by QC (supplier open 2), when Purchasing saves a follow-up shipment of 2, then it is saved; a shipment of 3 is refused (shippable 2) | `/purchase/tracking/$poSlug` | API test |
+| AC46 | BR31 | Given PO Item 100 with a planned shipment of 60 not yet arrived, when Purchasing adds a second shipment of 50, then it is refused (shippable 40); 40 is saved | `/purchase/tracking/$poSlug` | API test |
+| AC47 | BR31 | Given a shipment saved before BR31 that holds 200 on a PO Item of 100, when Purchasing changes its ETA or lowers its quantity, then the change is saved; raising its quantity is refused | `/purchase/tracking/$poSlug` | API test |
+| AC48 | BR32 | Given a PO whose every PO Item has a shippable quantity of 0, when Purchasing opens the tracking detail, then `Tambah Pengiriman` is hidden; with one item above 0 it shows, and the sheet shows "Sisa dapat dikirim" per item and no over-shipment reason field | `/purchase/tracking/$poSlug` | FE UI test + QA black box |
 
-QA scope: black box AC1–AC43, white box BR1–BR30 and abuse cases. Apply the Full tier QA report rule in `docs/qa/README.md:7`.
+QA scope: black box AC1–AC48, white box BR1–BR32 and abuse cases. Apply the Full tier QA report rule in `docs/qa/README.md:7`.
 
 ## Abuse cases
 
@@ -176,9 +183,16 @@ QA scope: black box AC1–AC43, white box BR1–BR30 and abuse cases. Apply the 
 | C10 | Non-functional, privacy, compliance | Clear. Q4, Q6, Q10 and Q13 confirm restricted access, audit history and deferred export. Use bounded lists (D10) and preserve records. |
 | C11 | Impact on modules and the contract | Clear. PO Item and QC coverage are input sources per Q2 and Q3. Forecast RM uses the same coverage today. |
 | C12 | Terminology | Clear. The user request names Purchase Order Tracking. Q3 separates actual arrival and physical receipt. |
-| C13 | Completion signal | Clear. Verify AC1–AC43 and the abuse cases in branch QA per `docs/qa/README.md:7`. |
+| C13 | Completion signal | Clear. Verify AC1–AC48 and the abuse cases in branch QA per `docs/qa/README.md:7`. |
 
 ## Clarifications
+
+### Session 2026-11-23 (QC branch change 3)
+
+- Q: Allow a shipment above the ordered quantity (BR16)? → A: no; refuse above the shippable quantity (user, after a shipment of 200 on a fully arrived PO Item of 100 was saved and then could not arrive)
+- Q: Shippable quantity? → A: arrival room minus the other shipments not yet arrived, planned or confirmed; a QC shortage reopens it (user)
+- Q: Shipments that already exceed? → A: keep them; refuse only a create or a raise (user)
+- Q: Over-shipment reason field? → A: remove it from the form; the API refuses above the shippable quantity whatever the reason; the contract field stays optional (user)
 
 ### Session 2026-11-18
 

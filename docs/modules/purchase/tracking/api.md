@@ -12,8 +12,8 @@ Base path `/api/app/purchase/tracking`. Shared contract `packages/shared/src/pur
 | GET | `/:poSlug/shipments/:shipmentSlug` | Read a shipment and its revision. | Tracking read | 200 | 400, 401, 403, 404 | [Shipment form](ui.md#shipment-page) |
 | GET | `/:poSlug/changes` | Read the paged audit journal, including actor, before and after values, and reason. | Tracking read | 200 | 400, 401, 403, 404 | [Change history](ui.md#po-tracking-detail) |
 | PUT | `/:poSlug/items/:poItemSlug/production` | Set the production progress for one PO Item. | Tracking write | 200 | 400, 401, 403, 404, 409, 413, 415, 422 | [Production dialog](ui.md#po-tracking-detail) |
-| POST | `/:poSlug/shipments` | Add a shipment, with confirmation date if already shipped. | Tracking write | 201, 200 on replay | 400, 401, 403, 404, 409, 413, 415, 422 | [New shipment](ui.md#shipment-page) |
-| PATCH | `/:poSlug/shipments/:shipmentSlug` | Update shipment facts or correct a completed PO's shipment. | Tracking write | 200 | 400, 401, 403, 404, 409, 413, 415, 422 | [Existing shipment](ui.md#shipment-page) |
+| POST | `/:poSlug/shipments` | Add a shipment, with confirmation date if already shipped. Refuses a PO Item quantity above its shippable quantity (BR31): 422 `VALIDATION_ERROR`, details path `items.<n>.quantity`, message "Kuantitas melebihi sisa yang dapat dikirim (<qty>)". | Tracking write | 201, 200 on replay | 400, 401, 403, 404, 409, 413, 415, 422 | [New shipment](ui.md#shipment-page) |
+| PATCH | `/:poSlug/shipments/:shipmentSlug` | Update shipment facts or correct a completed PO's shipment. A raised PO Item quantity above its shippable quantity (this shipment excluded) is refused like POST (BR31); a kept or lowered quantity is allowed. | Tracking write | 200 | 400, 401, 403, 404, 409, 413, 415, 422 | [Existing shipment](ui.md#shipment-page) |
 
 ## Access and response boundaries
 
@@ -46,3 +46,9 @@ A PUT or PATCH that changes no stored value returns the current resource. It kee
 A write against a stale revision returns 409 `STALE_VERSION`. A write excluded by the PO lifecycle returns 409. Invalid values, a missing required reason or inconsistent calendar dates return 422. Query and parameter validation use the repository's 400 boundary. Authentication failure returns 401.
 
 See the Purchase → Tracking folder in the repository Postman collection for requests and examples. Use response schemas from the shared contract.
+
+## Change 2026-11-23 (QC branch change 3)
+
+- The tracking detail item adds `shippable_qty` (number, ≥ 0): the BR31 shippable quantity per PO Item. Additive (H06).
+- The over-shipment reason is no longer accepted as a way to ship above the ordered quantity; `reason` stays optional in the contract for the other reason rules (completed PO corrections).
+- The check runs under the PO row lock with the shipment write, so two parallel shipments cannot both use the same room (D14).

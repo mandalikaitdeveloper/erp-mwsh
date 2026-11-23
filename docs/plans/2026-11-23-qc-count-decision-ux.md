@@ -133,6 +133,28 @@ Notes:
   The correction request hash (`incoming.service.ts:1301-1304`) adds the replacement row (AB9, S11).
 - Reviewers for change 2 (AGY quota out): DESIGN+PLAN delta — Codex `gpt-6-luna` high (author Claude); be code (Claude Sonnet) — Codex `gpt-6-luna` high; fe code (Codex) — Claude Opus high; branch delta — split by builder family as in O7.
 
+## Change 3 — Shipments may not exceed the shippable quantity (purchase tracking)
+
+Found by the user in QA (2026-11-23): a shipment of 200 was saved on PO Item Tuberose 100 that had already
+arrived and been counted in full, then Tandai Tiba refused it ("melebihi sisa yang dapat tiba (0)"). Decisions:
+refuse above the shippable quantity on this branch; shippable = arrival room − other shipments not yet arrived;
+keep older shipments, refuse only a create or a raise; remove the over-shipment reason from the form
+([tracking README](../modules/purchase/tracking/README.md) BR16 replaced, BR31, BR32, AC44–AC48, Clarifications
+2026-11-23; [api.md](../modules/purchase/tracking/api.md); [ui.md](../modules/purchase/tracking/ui.md)).
+Cross-module: purchase tracking reads the receipt-flow arrival room (`purchase.coverage.shared.ts` `arrivalRoomQty`).
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T35 | contract | ARC | shared contract | `packages/shared/src/purchase/tracking/tracking.schema.ts`, its `.schema.test.ts` | `backend-endpoint` | H01, H06 | `cd packages/shared && bun test src/purchase/tracking` (fails first: the detail item parses with `shippable_qty` ≥ 0 and refuses a negative one); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | T32 |
+| T36 | be | BE | service | `apps/api/src/modules/application/purchase/tracking/tracking.service.ts` (and its shared read helpers in the module), `apps/api/src/test/purchase/tracking/` | `backend-database`, `backend-testing` | D12, D14, S10, T07 | `bun run --cwd apps/api test src/test/purchase/tracking/` (fails first: AC44 422 at `items.0.quantity` "Kuantitas melebihi sisa yang dapat dikirim (0)" and nothing saved; AC45 follow-up 2 saved, 3 refused; AC46 planned 60 + new 50 refused, 40 saved; AC47 an old excess shipment edits ETA and lowers, a raise is refused; the detail returns `shippable_qty`; a held-lock race of two shipments over one room gives one success; the former BR16 reason tests become refusals); then `bun run --cwd apps/api test src/test/purchase/` and `src/test/qc/`; `bun run --cwd apps/api typecheck` | T35 |
+| T37 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and typecheck green; be security evidence updated for change 3 | T36 |
+| T38 | fe | FE | ui, form | `apps/web/src/features/purchase/tracking/` (detail, shipment sheet, items, form helpers), `apps/web/src/test/purchase/tracking/` | `frontend-ui`, `frontend-forms`, `frontend-testing` | FF06, FU04, DS-O03, DS-O04 | `bun run --cwd apps/web test:logic src/test/purchase/tracking/` and `test:ui src/test/purchase/tracking/` (fails first: AC48 `Tambah Pengiriman` hidden when every item has `shippable_qty` 0 and shown otherwise; the sheet shows "Sisa dapat dikirim" (editing adds back this shipment's saved quantity) and no over-shipment reason field; a 422 `items.<n>.quantity` lands on that field); `bun run --cwd apps/web typecheck` | T35 |
+| T39 | fe | FE | self-review | – | `frontend-security-review` | – | Web gate, tracking tests, verify-greps, parity green; fe security evidence updated for change 3 | T38 |
+| T40 | docs | ARC | docs | `docs/modules/purchase/tracking/`, Postman (shipment create and patch descriptions) | `module-documentation` | – | BR31, BR32 `implemented`; `bun run --cwd apps/api postman:validate` | T37, T39 |
+| T41 | qa | QA | black box, white box, self-review, hand-off | `docs/qa/2026-11-23-qc-count-decision-ux.md` (run 4: tracking AC44–AC48, BR31–BR32; QC AC32–AC33) | `frontend-testing`, `backend-testing` | – | Browser run on fresh data; QA final review APPROVED; sign-off | T40 |
+
+Reviewers for change 3: DESIGN+PLAN delta — Codex `gpt-6-luna` high; be code (Claude Sonnet) — Codex; fe code (Codex) — Claude Opus.
+
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |
@@ -159,7 +181,7 @@ Notes:
 - GitHub tracking: no
 - Team mode: solo
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
-- QA report: `docs/qa/2026-11-23-qc-count-decision-ux.md` (black box AC1–AC33, white box BR1–BR17; change 2 adds AC24–AC33, BR12–BR17)
+- QA report: `docs/qa/2026-11-23-qc-count-decision-ux.md` (black box AC1–AC33, white box BR1–BR17; change 2 adds AC24–AC33, BR12–BR17; change 3 adds purchase tracking AC44–AC48, BR31–BR32)
 - Contract SHA: `5fe11f502400bd2930985739801b2c67af648493` (T4)
 - Fork SHA (track worktrees start here): `5fe11f502` — worktrees `~/orca/workspaces/ERP-FLAMBOYAN/qccdux-be` (`feature/qc-count-decision-ux-be`), `~/orca/workspaces/ERP-FLAMBOYAN/qccdux-fe` (`feature/qc-count-decision-ux-fe`), created with `orca worktree create --base-branch 5fe11f502`
 - Base commit: `70e3053f2` (contract launch)
