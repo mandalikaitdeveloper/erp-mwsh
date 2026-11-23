@@ -32,7 +32,7 @@ way to change a count (Koreksi), and a "Lihat" preview next to "Unduh".
 - Non-goals: blind receiving (the SJ quantity stays visible); a change to the receive or the
   issue dialogs; a change to the PO coverage formula; a preview for non-QC documents.
 - Affected modules and data: `qc` Incoming (count, decision), `qc` attachment (download);
-  tables `qc_counts`, `qc_lots`, `qc_attachments` (no schema change).
+  tables `qc_counts`, `qc_lots`, `qc_attachments` (no `schema.prisma` change; one migration relaxes the CHECK `qc_counts_reason_check`).
 
 ## Codebase findings
 
@@ -185,6 +185,7 @@ QA scope: report needed: black box AC1–AC23, white box BR1–BR11.
 | D12 | A lot moves uncounted → counted by a count, and counted → uncounted only by the correction of its last active count. A count on a counted lot is a wrong state: 409 `QC_LOT_ALREADY_COUNTED` (new code; the older QC guards keep their 400 `QC_STATE_INVALID`) | One path to change a count keeps the coverage and HOLD history readable (user 2026-11-23); a 409 lets the web hook reload the detail (`qc-mutation.ts:72-74`) |
 | D13 | No database constraint backs "one active count per lot" | "Active" means a count without a correction row in another table; a partial unique index cannot express it, and data written before this change can hold several active counts. The locked check on `counted_at` (D14) enforces it for new data; `counted_at` is set and cleared only inside locked transactions |
 | D14 | The recount guard runs after the lot lock inside the count transaction | A sequential recount with fresh versions reaches the guard (test `incoming.coverage.test.ts:84` changes to the new 409). Two parallel first counts still fail on the lot version first (409 `STALE_VERSION`, test `incoming.coverage.test.ts:286` keeps its expectation) |
+| D13 (BR5) | The database CHECK `qc_counts_reason_check` is relaxed to `(matches_sj AND actual_qty = expected_qty) OR (NOT matches_sj AND (reason IS NOT NULL OR actual_qty = expected_qty))` | The old CHECK required a reason on every `matches_sj = false` row, which refuses "Sesuai Diterima" (AC4, AC11). The new CHECK backs BR5 in the database; every existing row stays valid (found at T7, user 2026-11-23) |
 | S10 | The service decides whether a reason is required, from the reference quantity it already loads | The client cannot know the multi-lot reference for sure; the server owns the invariant |
 | FS01 | The hidden `Hitung Kuantitas` button and the uncounted-only dialog are UX; BR7 in the service is the authority | `<Can>` and hidden controls are never authority |
 

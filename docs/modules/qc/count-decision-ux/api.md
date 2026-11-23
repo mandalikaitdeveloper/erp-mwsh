@@ -6,7 +6,8 @@ After the contract lock, the source of truth is `@erp/shared` (`packages/shared/
 endpoints, permissions, and error cases. It does not copy Zod fields. Error envelope and codes:
 `apps/api/docs/ERROR_HANDLING.md`.
 
-No new endpoint. No permission key change. No Prisma change.
+No new endpoint. No permission key change. No `schema.prisma` change. One migration relaxes the
+database CHECK `qc_counts_reason_check` so it matches BR5 (README → SOP decisions).
 
 | Method | Path | Change | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
