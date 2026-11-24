@@ -80,8 +80,9 @@ export function CleanActivityLogDialog({ open, onClose }: Props) {
         setConfirmOpen(true);
     };
 
+    // A second confirm click during the dialog close animation must not send a second clean.
     const confirmClean = () => {
-        if (pendingDays === null) return;
+        if (!confirmOpen || pendingDays === null) return;
         terminalHandled.current = false;
         const payload: RequestActivityLogDTO = { mode: "olderThan", days: pendingDays };
 
