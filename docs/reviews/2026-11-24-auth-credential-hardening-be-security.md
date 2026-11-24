@@ -68,6 +68,30 @@ exit 0 with `1069 pass, 0 fail, 61 files`. Manual re-check after the T12 amend: 
 `$queryRawUnsafe`/`$executeRawUnsafe` in the touched production files, `Prisma.join` produces
 parameter placeholders (`WHERE sid IN ($1,$2)`), and every new statement binds its values.
 
+Code review r1 follow-up (`436a16f5a`, `fix(sso): code review r1 fixes for the reconciler`): three
+findings of slice C are fixed test-first, RED recorded in
+`/tmp/auth-credential-hardening/f1f2f3-red-2.log` (7 fail, 17 pass) and GREEN in
+`/tmp/auth-credential-hardening/f1f2f3-green-3.log` (26 pass, 0 fail).
+1. **F1 (medium) — the bounded run is now tested.** `reconcileSsoSessions` takes an optional
+   `batchSize` (production calls it with no options and keeps `RECONCILE_BATCH`). The test inserts
+   `RECONCILE_MAX_BATCHES + 1` qualifying rows in one tagged `INSERT ... generate_series` statement,
+   lowers only the batch size to 1, and proves the first run ends exactly `RECONCILE_MAX_BATCHES`
+   (10) with 1 row still open, and the second run ends the last row. A second assertion pins the
+   production bound at `RECONCILE_BATCH` 1,000 and `RECONCILE_MAX_BATCHES` 10.
+2. **F2 (low) — a run stops when it loses the lock.** The renewal timer is gone; the pass calls the
+   worker's `renewSsoReconcileLock` before every batch (`keepLock`), so the TTL is refreshed at each
+   batch boundary and the ownership check happens at the same moment. A false answer or a throw stops
+   the pass before the next batch and skips the redelivery phase. The release is now
+   `releaseSsoReconcileLock`, a compare-and-delete, and a test proves it leaves another run's lock in
+   place. Tests: gate false at the start (0 ended), gate false after the second batch (2 ended, 3
+   open, the next run finishes), gate throwing (0 ended), a renewal that answers false in the worker
+   (0 ended), and the release compare-and-delete.
+3. **F3 (low) — the run writes one info line.** `processSsoReconcileJob` logs
+   `SSO session reconcile ended` with `{ ended, redelivered }`, and a skipped run logs
+   `SSO session reconcile skipped: another run holds the lock`, which matches
+   `docs/modules/sso/flow.md` ("ended n (worker log)"). The two claims below that mentioned
+   `attachWorkerLogging` and a renewal timer now state this behavior.
+
 Status: PASS
 
 ## What was checked
@@ -108,9 +132,11 @@ Status: PASS
 ### Jobs and integrations (J04, J06, C04, BSEC005)
 - `processSsoReconcileJob` parses `job.data` with `SsoReconcilePayloadSchema` (`z.strictObject({})`)
   before any work. The repeatable payload carries no data.
-- The run lock is `SET NX` with a per-run token and a TTL, renewed at half the TTL by a compare-and-set
-  on that token while the run works (`45a3d715f`), and released in `finally` through a compare-and-delete
-  script after the renewal timer is cleared. A run cannot release or extend another run's lock.
+- The run lock is `SET NX` with a per-run token and a TTL, renewed before every batch by a
+  compare-and-set on that token while the run works (`45a3d715f`, mechanism changed by the code
+  review r1 follow-up `436a16f5a`), and released in `finally` through a compare-and-delete script. A
+  run cannot release or extend another run's lock, and a renewal that answers false or throws stops
+  the pass before its next batch.
 - The outbound back-channel logout keeps its host allowlist, private-address block, 5 s timeout, and
   `UnrecoverableError` on a permanent refusal; it still runs outside any transaction.
 - The queue handle factory now replaces a closing or closed singleton, so a shutdown hook or a test
@@ -164,7 +190,8 @@ Status: PASS
   revocation, so the state and its time cannot disagree. Gap carried from the ADR: no outbox, so a job
   after a commit can be lost (J02); BR6b and BR6c are the compensating control, and T12 implements it.
 - A09 Logging and alerting: not found — credential bodies now leave the request log entirely (BR1), the
-  key redaction is broader (BR2), and the reconciler logs its result through `attachWorkerLogging`.
+  key redaction is broader (BR2), and the reconciler writes one info line per run with its `ended` and
+  `redelivered` counts, plus a skip line when another run holds the lock (`436a16f5a`).
   Alerting on 5xx and auth failures still has no rule; unchanged by this diff.
 - A10 Exceptional conditions: not found — every service error is an `AppError` subclass or an
   `OAuthError`; the refusal row is written by the controller, not the service (R002). `parseIssuedAt`
