@@ -127,3 +127,111 @@ Job type: chore (test infrastructure). Branch: `chore/api-test-speed` (user, 202
 Ready: 2026-11-24, user.
 
 Superseded next step: design done in ADR 0010 on `chore/api-test-speed`. Earlier note: Next: ARC (no screens). SA hand-off: self-review done (every number in AC1–AC9 checked against the timing run and `bun test --help`). Open for ARC: the template clone step (once per run, before the workers start), the guard change for worker database names, and the measured worker count (A1). Order: design after the WO signature T40 and T41 steps of this branch.
+
+---
+
+# Plan: API test suite speed
+
+Date: 2026-11-24 · Branch: `chore/api-test-speed` (flow §2.0) · Tier: Standard
+Modules: none (platform change). Design: [ADR 0010](../architecture/0010-parallel-api-tests.md).
+
+## Change brief
+
+- Stage 1 shortens the slow tests: a configurable PO draft lock timeout (`PO_DRAFT_LOCK_TIMEOUT_MS`,
+  default 30000, test 2000), `ANALYZE` after large seeds, and a fix per profiled slow file.
+- Stage 2 runs the suite in `bun test --parallel=<N>` workers. Each worker uses a clone of the
+  `.env.test` database and its own index on a test Redis (port 6380). `test:serial` keeps today's run.
+- Why: the serial suite takes 381 s and every fix round waits for it (Discovery → Problem and impact).
+- Non-goals: no test removed or weakened (BR1), no framework change, no server-wide Postgres setting,
+  no new CI job (A3). CI keeps the serial run through `test:serial`.
+- Codebase findings: Discovery → Codebase findings. Added in design: `bun test --help` (1.3.14) lists
+  `--parallel`, `--isolate`, `--parallel-delay`, and `--shard`. The CI job `backend-integration` runs
+  `bun run test` (`.github/workflows/sop-gate.yml:254`); it must switch to `test:serial` (A3).
+  `flushRedis()` runs `FLUSHDB` on the configured index only (`src/test/setup.ts:222-225`).
+  `candidates.service.ts:448` has a second 30 s draft lock (Add To PO); see N1.
+- [Likely] Bun runs the preload in every `--parallel` worker. T9 proves it before T10 and T11 build on it.
+
+## Per position
+
+Hand-off order: SA → ARC → BE → ARC (records) → QA. FE is `n/a` (no web change).
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | T1–T3 | Ready stop passed (2026-11-24) | ARC (Mikael Aditya N) |
+| ARC | Mikael Aditya N | T4–T5, T15–T16 | Start bundle approved, `self-review ARC` row. Records: ADR 0010 `Accepted`, testing docs, agent docs | BE; after T16: QA |
+| BE | Mikael Aditya N | T6–T14 | `be` tasks in the ledger, affected tests and API type check green, security self-review | ARC for records |
+| FE | n/a | – | – | – |
+| QA | Mikael Aditya N | T17–T18 | CODE branch review `APPROVED`, no open high or medium finding | User (end stop) |
+
+The full gate (`backend-verify`) runs once on the final commit in `branch-finish` §2. It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | this plan → `## Discovery` | `feature-discovery` | – | Ready stop recorded 2026-11-24 (done) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`, copied from the Ready note | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Commit `1124eaafe`, next ARC. SA stops | T2 |
+| T4 | docs | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC`: plan checklist; every BR and AC maps to a Verification | T3 |
+| T5 | docs | ARC | hand-off | – | none (hand-off) | – | Approved plan commit, next BE. ARC stops | T4 |
+| T6 | be | BE | config | `apps/api/src/config/env.ts`, `apps/api/src/modules/application/purchase/po/po.service.ts`, `apps/api/src/modules/application/purchase/po/candidates/candidates.service.ts` (N1), `apps/api/src/test/preload.ts`, `apps/api/src/test/purchase/po/po-draft-idempotency.service.test.ts`, `apps/api/src/test/config/env.test.ts` (new) | `backend-dev-flow`, `backend-testing` | A04, T01, T05 | AC3 env default test fails first: `bun run --cwd apps/api test:serial src/test/config/env.test.ts`. AC2: `bun run --cwd apps/api test:serial src/test/purchase/po/po-draft-idempotency.service.test.ts` green, S22 under 5 s in the JUnit output; same pass count as before | T5 |
+| T7 | be | BE | tests | `apps/api/src/test/forecast/discontinue/material-report.service.test.ts`, `apps/api/src/test/reports/forecast-reports.service.test.ts`, `apps/api/src/test/reports/master-reports.service.test.ts`, `apps/api/src/test/reports/stock-issuance-reports.service.test.ts`, the sales analytics 50,000-row test file | `backend-testing`, `backend-database` | T01, D05 | `ANALYZE` after each 50,000-row seed (BR2); each file green with `test:serial`; S18 time recorded before and after in the ledger | T5 |
+| T8 | be | BE | tests | `apps/api/src/test/forecast/settings/forecast-growth.seed.test.ts`, `apps/api/src/test/purchase/tracking/tracking.arrival-files.test.ts`, the code they wait on (only a configurable wait, as T6) | `backend-testing` | T01, A04 | Profile first (A4), cause in the ledger; each file green with `test:serial`, same assertions (BR1), time before and after | T5 |
+| T9 | be | BE | spike | `/tmp/api-test-speed/` only | `backend-testing` | – | Prove that the preload runs in each `--parallel` worker and sees `BUN_TEST_WORKER_ID`; result in the ledger. A negative result stops the run: back to ARC | T5 |
+| T10 | be | BE | tests | `apps/api/src/test/test-environment.ts`, `apps/api/src/test/test-environment.test.ts`, `apps/api/src/test/preload.ts` | `backend-testing`, `backend-security-review` | T05, BSEC | Guard tests fail first: worker name `_w<K>`, Redis port 6380 and index K, refusal of the development database (AC4, AC7); `bun run --cwd apps/api test:serial src/test/test-environment.test.ts` | T9 |
+| T11 | be | BE | script | `apps/api/scripts/test-parallel.ts`, `apps/api/scripts/test-parallel.test.ts` (or under `src/test/scripts/`, glob checked per L120), `apps/api/package.json` (`test`, `test:serial`), `.github/workflows/sop-gate.yml:254` (`test:serial`) | `backend-testing`, `backend-database` | T05, C01 | Unit tests fail first for worker names, refusal before any write (AC7), Redis 6380 missing message (AC5b). Then one run shows: template migrated once, clones fresh (AC6), `SHOW synchronous_commit` off on clones and on on the development database, `fsync` and `full_page_writes` on (AC9) | T10 |
+| T12 | be | BE | tests | `apps/api/src/test/isolation/parallel-isolation.test.ts` (new, two files) | `backend-testing` | T05 | Under `--parallel=4`: each worker sees only its own rows and its own Redis index; 6379 key count unchanged (AC4, AC5) | T11 |
+| T13 | be | BE | measure | ADR 0010 → Worker count line (number only), ledger | `backend-verify` | – | Full runs with N = 2, 4, 6, 8 and one `test:serial` run: wall time, pass count equal to the serial count, no `.skip` or `.only` added (`git diff` grep), peak connections from `pg_stat_activity` under 100 (AC1, AC8, A1). Pick N | T12, T6, T7, T8 |
+| T14 | be | BE | self-review | – | `backend-security-review` | – | Ledger row `self-review BE`: guard changes, destructive targets, `check:security` evidence | T13 |
+| T15 | docs | ARC | docs | `docs/architecture/0010-parallel-api-tests.md` (Accepted, N), `docs/architecture/README.md`, `docs/testing/README.md`, `docs/conventions/testing-policy.md`, `AGENTS.md` → Local setup and Definition of done (test Redis 6380 start command), `docs/ai-development-flow.md` §6.4 if it names the test database per worktree | `module-documentation`, `lessons-learned` | – | Links resolve; the start command in the docs matches the wrapper message (AC5b) | T14 |
+| T16 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit, next QA. ARC stops | T15 |
+| T17 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Cross-family review on the final commit: DESIGN (agent docs, workflow) and CODE, both `APPROVED`; ledger row `self-review QA` | T16 |
+| T18 | qa | QA | hand-off | – | none (hand-off) | – | `branch-finish`, end stop: stop before push | T17 |
+
+Notes:
+- N1: `candidates.service.ts:448` (Add To PO) holds the same kind of draft lock with 30 s. T6 reads it
+  from the same variable only when a test waits for it; otherwise it stays unchanged (surgical change).
+- N2: the clones run one after the other: a template accepts one clone at a time and no open connection.
+- N3: AC1 compares the pass count of the parallel run with the serial run on the same commit. The
+  baseline 7755 is from `dfc0fba0b`; later merges can change it.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| be | `opencode:<deepseek model>` (PENDING, start bundle) | `chore/api-test-speed` | `apps/api/src/config/env.ts`, the two PO lock services of N1, `apps/api/src/test/`, `apps/api/scripts/test-parallel*.ts`, `apps/api/package.json`, `.github/workflows/sop-gate.yml` (line 254 only), `/tmp/api-test-speed/` | `apps/web/`, `packages/`, `apps/api/prisma/`, `docs/` |
+| docs | plan owner (this session, claude:opus-5-5) | `chore/api-test-speed`, after T14 | `docs/architecture/`, `docs/testing/`, `docs/conventions/testing-policy.md`, `AGENTS.md`, `docs/ai-development-flow.md`, `docs/lessons/`, this plan | `apps/`, `packages/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `cli` (a named `be` executor turns the inline run into a pipeline; `orchestrator` runs the worker)
+- Orchestrator: `claude:opus-5-5` (this session)
+- Doc author: `claude:opus-5-5`
+- Doc reviewer: `codex:gpt-6-luna` effort high (one combined DESIGN+PLAN review, Standard)
+- Main executor (only track: `be`): `opencode:deepseek` (user, 2026-11-24); exact model `PENDING`
+- Parallel executors: `be` = Main executor; `fe = none`
+- Code reviewer: `codex:gpt-6-luna` effort high
+- Review cap: PLAN 2, whole-branch CODE 2 (Standard)
+- Finish: stop before push
+- GitHub tracking: `yes`
+- Team mode: `solo`
+- Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=n/a; QA=Mikael Aditya N`
+- QA report: `n/a — solo Standard change with no endpoint, screen, or form change`
+- Contract SHA: `n/a` (no contract lock)
+- Fork SHA: `PENDING`
+- Base commit: `PENDING`
+- Environment per track: `PENDING`
+
+## GitHub
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: `PENDING`
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:opus | – → `1124eaafe` | – | – | Ready note: every number in AC1–AC9 checked against the timing run and `bun test --help` |
+| self-review ARC | – | claude:opus-5-5 | `390385275` → plan commit | – | – | Checklist: BR1→T6–T8, T13; BR2→T6–T8; BR3→T10–T12; BR4→T11; BR5→T10, T11; BR6→T11, T13; BR7→T11. AC1→T13, AC2→T6, AC3→T6, AC4→T10, T12, AC5→T12, AC5b→T11, AC6→T11, AC7→T10, T11, AC8→T13, AC9→T11. No two tracks share a path |
