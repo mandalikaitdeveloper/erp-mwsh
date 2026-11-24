@@ -1,0 +1,51 @@
+# Plan: parallel test run flakes
+
+Date: 2026-11-24 · Branch: `bugfix/forecast-group-load-timeout` (flow §2.0) · Tier: Bug · Job: bugfix
+Modules: `-` (test infrastructure; follow-up of `docs/plans/2026-11-24-api-test-speed.md`, decision D7)
+
+## Brief
+
+- Goal: `bun run --cwd apps/api test` (4 parallel workers, ADR 0011) fails about 3 of 16 full runs on three tests.
+- Expected result: the parallel full run and `test:serial` pass every time, with the same assertions (BR1 of the api-test-speed plan).
+- Non-goals: no production behavior change; no change to the 5 s statement guard of the forecast-group service; no new CI job.
+
+## Design
+
+Evidence: 26 full-run logs in `/tmp/forecast-group-load/evidence/` (2026-11-24, Bun 1.4.5).
+
+1. `integration/forecast-group.service.test.ts` "member caps AC19": `57014` after 8.4 s under the service guard `SET LOCAL statement_timeout = '5s'` (`apps/api/src/modules/integration/forecast-group/forecast-group.service.ts:88`), at 6 workers. Cause [Likely]: the planner reads stale statistics right after the 12,500-row seed, the same mechanism proven for material-report S18 (api-test-speed T7). Fix `aeff62271`: `ANALYZE` in the fixture after the seed. Evidence: alone 5/5, 6 workers 5/5 full runs green.
+2. `forecast/rm/rm-planning.source.test.ts:119` safety 14, expected 18. Cause [Certain]: `resetDatabase()` (`apps/api/src/test/setup.ts`) never resets the singleton `forecast_settings` row; 27 test files write it. A leftover `fg_forecast_active = false` switches the safety source to AVG_SALES (`recipe-bom.shared.ts:45-55`). Repro: the row at `false` → 10 pass, 1 fail, `Expected: 18, Received: 14`; at the default `true` → 11 pass. Serial passes only because the file order resets it by chance.
+3. `purchase/tracking/tracking.write.test.ts:456` P2002 on `purchase_orders_po_number_key`. Cause [Likely]: the receipt fixture builds `po_number` as `PO-<YYYYMM>-<4 hex chars>` (`apps/api/src/test/purchase/receipt/receipt.fixtures.ts:173`, `:240`), 65,536 values per month, so random seeds collide. The column is `VarChar(20)`; 8 hex chars fit (18 chars).
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | be | BE | tests | `apps/api/src/test/setup.ts` (`resetDatabase`: delete the `forecast_settings` row and create it with the schema defaults), `apps/api/src/test/setup.reset.test.ts` | `backend-testing` | New case in `setup.reset.test.ts`: `fg_forecast_active = false` before `resetDatabase()`, the schema default after (fails first); `bun run --cwd apps/api test src/test/setup.reset.test.ts src/test/forecast/rm/rm-planning.source.test.ts` green with the leftover row at `false` | – |
+| T2 | be | BE | tests | `apps/api/src/test/purchase/receipt/receipt.fixtures.ts` (`po_number` uses the 8-char tag in both places) | `backend-testing` | A fixture case: two seeded POs get different `po_number` values of 18 chars with the full tag (fails first); `bun run --cwd apps/api test src/test/purchase/receipt/ src/test/purchase/tracking/` green | – |
+| T3 | be | BE | verify | – (`aeff62271` already on the branch) | `backend-verify` | `bun run --cwd apps/api test --workers=6` 3 runs and `bun run --cwd apps/api test` (4 workers) 5 runs on the final commit, every run 0 fail; `test:serial` once; then the full `backend-verify` | T1, T2 |
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline. When the Main executor is not this session, hand the plan mini to that executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
+- Main executor: PENDING
+- Code reviewer: PENDING
+- Review cap: 5 (Bug)
+- Finish: stop before push
+- Team mode: solo
+- Positions: SA=n/a; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=n/a; QA=Mikael Aditya N
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| carry-over | T3 input | opencode:9inf/deepseek-v4.1-flash-1017 | `5402727c2` → `aeff62271` (cherry-pick onto `main` `4d4e8fcf3`) | 5 alone, 5 full runs at 6 workers (old base) | 0 | `/tmp/forecast-group-load/evidence/t21-green-alone-*.log`, `t21-green-6w-*.log` |
+| repro | T1 | claude:opus-5-5 | `aeff62271` | `bun run --cwd apps/api test src/test/forecast/rm/rm-planning.source.test.ts` with `forecast_settings.fg_forecast_active` false, then true | 1/0 | `/tmp/forecast-group-load/h1-false.log` (`Expected: 18, Received: 14`), `h1-true.log` (11 pass); the row was restored to false |
+
+## Record
+
+QA report: n/a — Bug tier, test infrastructure only
+
+Lessons: PENDING
