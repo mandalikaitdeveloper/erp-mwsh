@@ -38,10 +38,11 @@ observations are handed to the orchestrator. Neither is a 🔴, and neither allo
 gain, or forge a session.
 
 Re-review: `bun run check:security -- --base 4e96687572f8bd873c463d290d4a493fe2db9ca2 --head HEAD`
-→ `security-quality: PASS (0 finding(s), 0 evidence error(s))`. Before the evidence file existed the
-same command reported `0 finding(s), 1 evidence error(s)` (the missing file). Manual re-check after the
-T12 amend: no `$queryRawUnsafe`/`$executeRawUnsafe` in the touched production files, `Prisma.join`
-produces parameter placeholders (`WHERE sid IN ($1,$2)`), and every new statement binds its values.
+printed `security-quality: PASS (50 changed files, 1 security scope(s))`. Before the evidence file
+existed the same command printed `security-quality: FAIL (0 finding(s), 1 evidence error(s))`, the
+missing file being the only error. Manual re-check after the T12 amend: no
+`$queryRawUnsafe`/`$executeRawUnsafe` in the touched production files, `Prisma.join` produces
+parameter placeholders (`WHERE sid IN ($1,$2)`), and every new statement binds its values.
 
 Status: PASS
 
