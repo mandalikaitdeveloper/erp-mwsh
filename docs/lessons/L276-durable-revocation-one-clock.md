@@ -5,11 +5,11 @@ Keywords: revocation, clock, clock_timestamp, iat, created_at, outbox, reconcile
 
 ## Symptom
 
-Security review of `main` 4e966875 (finding F2): the access-token revocation lived only in Redis and was written after the database commit, so a crash or a Redis failure left the old token valid until it expired. DESIGN review r1 (F1, F2) then found that comparing an API-host `Date.now()` with a token `iat` or a Postgres `created_at` can refuse a token issued after the revocation, or keep one issued before it.
+Security review of `main` 4e966875, finding F2: the access-token revocation lived only in Redis. It was written after the database commit. A crash or a Redis failure left the old token valid until it expired. DESIGN review r1 (F1, F2) found a second gap. An API-host `Date.now()` compared with a token `iat` or a Postgres `created_at` can refuse a new token or keep an old one.
 
 ## Cause
 
-Two systems (Postgres and Redis) cannot share one transaction, and the design relied on a client retry (L210) to repair the second write. The compared times came from two clocks: the API host and Postgres.
+Two systems (Postgres and Redis) cannot share one transaction. The design relied on a client retry (L210) to repair the second write. The compared times came from two clocks: the API host and Postgres.
 
 ## Rule
 
@@ -17,7 +17,7 @@ Write a revocation time in the revoking transaction, and take it and every compa
 
 ## Guard
 
-Tests `auth.revocation-time.test.ts` (same-millisecond login and refresh), `auth.access-revocation.test.ts` (revocation holds with Redis down), `session-revocation-time.migration.test.ts` (monotonic triggers), `sso-reconcile.test.ts` (lost end jobs). ADR 0010 supersedes the Redis part of L209 and L210. Owner skill line: none yet (the next lessons fold).
+Tests: `auth.revocation-time.test.ts` (same-millisecond login and refresh); `auth.access-revocation.test.ts` (Redis down); `session-revocation-time.migration.test.ts` (triggers); `sso-reconcile.test.ts` (lost end jobs). ADR 0010 supersedes the Redis part of L209 and L210. Owner skill line: none yet (the next lessons fold).
 
 ## Evidence
 
