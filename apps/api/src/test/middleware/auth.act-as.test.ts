@@ -272,20 +272,24 @@ describe("BR10: the database is checked on every request", () => {
 });
 
 describe("a normal token (no regression)", () => {
-    test("needs no Redis read and no database read", async () => {
+    test("runs one account statement and no Redis read (BR4, BR5)", async () => {
         const token = await encryptAccess({ sub: acc("sari"), role: "r", perms: ["supplier:read"], is_system: false, email: email("sari") });
         const redisGet = spyOn(redisClient, "get");
+        const redisMget = spyOn(redisClient, "mget");
         const queries = spyOn(pg.Client.prototype, "query");
         try {
             const res = await get("/guarded", token);
             expect(res.status).toBe(200);
             expect(redisGet).not.toHaveBeenCalled();
-            expect(queries).not.toHaveBeenCalled();
-            expect(((await (await get("/who", token)).json()) as RequestUser).act).toBeUndefined();
+            expect(redisMget).not.toHaveBeenCalled();
+            // The revocation check is the one statement of `authenticate` (N1).
+            expect(queries.mock.calls.length).toBe(1);
         } finally {
             redisGet.mockRestore();
+            redisMget.mockRestore();
             queries.mockRestore();
         }
+        expect(((await (await get("/who", token)).json()) as RequestUser).act).toBeUndefined();
     });
 });
 
@@ -301,7 +305,7 @@ describe("D09: the act-as check", () => {
             await get("/who", token);
             expect(redisGet).toHaveBeenCalledTimes(2);
             expect(queries.mock.calls.length).toBe(queriesForOne * 2);
-            expect(queriesForOne).toBeLessThanOrEqual(12);
+            expect(queriesForOne).toBeLessThanOrEqual(13);
         } finally {
             redisGet.mockRestore();
             queries.mockRestore();

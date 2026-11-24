@@ -25,24 +25,40 @@ export type SsoCleanupPayload = z.infer<typeof SsoCleanupPayloadSchema>;
 
 export const SSO_CLEANUP_JOB_ID = "sso-session-cleanup-cron";
 
+// The repeatable reconciler job carries no data either (BR6b: the run finds its own work).
+export const SsoReconcilePayloadSchema = z.strictObject({});
+export type SsoReconcilePayload = z.infer<typeof SsoReconcilePayloadSchema>;
+
+export const SSO_RECONCILE_JOB_ID = "sso-session-reconcile-cron";
+
 let endQueue: Queue<EndSsoSessionsPayload> | undefined;
 let logoutQueue: Queue<BackchannelLogoutPayload> | undefined;
 let cleanupQueue: Queue<SsoCleanupPayload> | undefined;
+let reconcileQueue: Queue<SsoReconcilePayload> | undefined;
 
 // Lazy: importing app.ts must not open a BullMQ socket.
+// A shared producer stays a singleton, except a handle that is closing or closed: a shutdown hook or a test teardown
+// releases the socket, and a later caller needs a live one instead of a rejected command.
+const isLive = <T>(queue: Queue<T> | undefined): queue is Queue<T> => queue !== undefined && queue.closing === undefined;
+
 export function getSsoEndQueue(): Queue<EndSsoSessionsPayload> {
-    if (!endQueue) endQueue = new Queue<EndSsoSessionsPayload>(QUEUES.SSO_SESSION_END, { connection: bullConnection });
+    if (!isLive(endQueue)) endQueue = new Queue<EndSsoSessionsPayload>(QUEUES.SSO_SESSION_END, { connection: bullConnection });
     return endQueue;
 }
 
 export function getSsoLogoutQueue(): Queue<BackchannelLogoutPayload> {
-    if (!logoutQueue) logoutQueue = new Queue<BackchannelLogoutPayload>(QUEUES.SSO_BACKCHANNEL_LOGOUT, { connection: bullConnection });
+    if (!isLive(logoutQueue)) logoutQueue = new Queue<BackchannelLogoutPayload>(QUEUES.SSO_BACKCHANNEL_LOGOUT, { connection: bullConnection });
     return logoutQueue;
 }
 
 export function getSsoCleanupQueue(): Queue<SsoCleanupPayload> {
-    if (!cleanupQueue) cleanupQueue = new Queue<SsoCleanupPayload>(QUEUES.SSO_SESSION_CLEANUP, { connection: bullConnection });
+    if (!isLive(cleanupQueue)) cleanupQueue = new Queue<SsoCleanupPayload>(QUEUES.SSO_SESSION_CLEANUP, { connection: bullConnection });
     return cleanupQueue;
+}
+
+export function getSsoReconcileQueue(): Queue<SsoReconcilePayload> {
+    if (!isLive(reconcileQueue)) reconcileQueue = new Queue<SsoReconcilePayload>(QUEUES.SSO_SESSION_RECONCILE, { connection: bullConnection });
+    return reconcileQueue;
 }
 
 const RETENTION = { removeOnComplete: { age: 24 * 3600, count: 1000 }, removeOnFail: { age: 30 * 24 * 3600, count: 1000 } } as const;
@@ -88,5 +104,19 @@ export async function bootstrapSsoSessionCleanup(): Promise<void> {
         backoff: { type: "exponential", delay: 60_000 },
         removeOnComplete: { age: 7 * 24 * 3600, count: 30 },
         removeOnFail: { age: 30 * 24 * 3600, count: 100 },
+    });
+}
+
+/**
+ * Every minute (BR6b). No retry: the next run repeats the work, and the run itself is idempotent (J03).
+ * A fixed job id keeps one schedule across worker restarts (J09). `tz` is set as J09 requires; a pattern
+ * without an hour field ticks the same minute in every time zone.
+ */
+export async function bootstrapSsoSessionReconcile(): Promise<void> {
+    await getSsoReconcileQueue().add("reconcile", {}, {
+        repeat: { pattern: "* * * * *", tz: "Asia/Jakarta" },
+        jobId: SSO_RECONCILE_JOB_ID,
+        removeOnComplete: { age: 3600, count: 60 },
+        removeOnFail: { age: 24 * 3600, count: 60 },
     });
 }

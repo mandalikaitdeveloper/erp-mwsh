@@ -39,6 +39,13 @@ const exchange = (code: string, client: OidcClientFixture | null = drp, patch: F
 const body = async (res: Response) => (await res.json()) as Record<string, unknown>;
 const jwks = async () => (await (await app.request("/api/oidc/jwks")).json()) as never;
 const codeExists = async (code: string) => (await redisClient.exists(authCodeKey(code))) === 1;
+// BR7 tests change the Jabatan of a fixture account: read its Role, then restore it in `finally`.
+const roleOf = async (accountId: string) => {
+    const account = await prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { role_id: true } });
+    return prisma.role.findUniqueOrThrow({ where: { id: account.role_id }, select: { id: true, permissions: true } });
+};
+const setPermissions = (roleId: string, permissions: string[]) =>
+    prisma.role.update({ where: { id: roleId }, data: { permissions } });
 
 beforeAll(async () => {
     user = await createOidcAccount(PREFIX, "user");
@@ -135,11 +142,18 @@ describe("token endpoint: success", () => {
     });
 
     test("AC7/AB4: a token for another app names that app only, and the verifier of DRP refuses it", async () => {
-        const res = await exchange(await issueCode(other.code, user.id), other);
-        const idToken = String((await body(res))["id_token"]);
+        // BR7: the account opens only the apps whose access key its Jabatan holds.
+        const role = await roleOf(user.id);
+        await setPermissions(role.id, [...role.permissions, other.accessKey]);
+        try {
+            const res = await exchange(await issueCode(other.code, user.id), other);
+            const idToken = String((await body(res))["id_token"]);
 
-        await expect(jwtVerify(idToken, createLocalJWKSet(await jwks()), { issuer: env.OIDC_ISSUER, audience: other.code })).resolves.toBeDefined();
-        await expect(jwtVerify(idToken, createLocalJWKSet(await jwks()), { issuer: env.OIDC_ISSUER, audience: drp.code })).rejects.toThrow();
+            await expect(jwtVerify(idToken, createLocalJWKSet(await jwks()), { issuer: env.OIDC_ISSUER, audience: other.code })).resolves.toBeDefined();
+            await expect(jwtVerify(idToken, createLocalJWKSet(await jwks()), { issuer: env.OIDC_ISSUER, audience: drp.code })).rejects.toThrow();
+        } finally {
+            await setPermissions(role.id, role.permissions);
+        }
     });
 
     test("AB8: a token signed by another key does not verify with the JWKS", async () => {
@@ -192,8 +206,14 @@ describe("token endpoint: app_permissions (BR18)", () => {
     test("N2: the catalog belongs to the audience, so another app gets no key of this app", async () => {
         const holder = await createOidcAccount(PREFIX, "holder", false, [drp.accessKey, drp.key("integration:read")]);
         const qcApp = await createOidcClient("qc");
-
-        expect(await claimFor(holder, qcApp)).toEqual([]);
+        // BR7: holder may open the qc app, so this test still measures the catalog rule, not the access rule.
+        const role = await roleOf(holder.id);
+        await setPermissions(role.id, [...role.permissions, qcApp.accessKey]);
+        try {
+            expect(await claimFor(holder, qcApp)).toEqual([]);
+        } finally {
+            await setPermissions(role.id, role.permissions);
+        }
     });
 
     test("T21: finished-goods:read reaches the claim next to another key of the app", async () => {
@@ -377,6 +397,47 @@ describe("token endpoint: the code (BR4)", () => {
         expect(res.status).toBe(400);
         expect(await body(res)).toMatchObject({ error: "invalid_grant" });
         expect(await prisma.ssoSession.count()).toBe(0);
+    });
+});
+
+// BR7, BR8 (docs/plans/2026-11-24-auth-credential-hardening.md): the exchange applies the access rule of its own
+// moment, under the account lock and RBAC_GRANT shared. A refusal answers invalid_grant and writes one audit row.
+describe("token endpoint: the access check at the exchange (BR7, BR8)", () => {
+    test("AC14: a Jabatan without the access key is refused with invalid_grant, no session, and one no_access row", async () => {
+        const role = await roleOf(user.id);
+        const code = await issueCode(drp.code, user.id);
+        await setPermissions(role.id, role.permissions.filter((key) => key !== drp.accessKey));
+
+        try {
+            const res = await exchange(code);
+
+            expect(res.status).toBe(400);
+            expect(await body(res)).toMatchObject({ error: "invalid_grant" });
+            expect(await prisma.ssoSession.count({ where: { subject: user.id } })).toBe(0);
+            const refused = await prisma.loggingActivity.findMany({
+                where: { email: user.email, description: { contains: `SSO ditolak: ${drp.code}, alasan no_access` } },
+            });
+            expect(refused).toHaveLength(1);
+        } finally {
+            await setPermissions(role.id, role.permissions);
+        }
+    });
+
+    test("AC15: an is_system account opens the app without the access key and gets an ID token", async () => {
+        const role = await roleOf(admin.id);
+        const code = await issueCode(drp.code, admin.id);
+        await setPermissions(role.id, []);
+
+        try {
+            const res = await exchange(code);
+
+            expect(res.status).toBe(200);
+            const { payload } = await jwtVerify(String((await body(res))["id_token"]), createLocalJWKSet(await jwks()));
+            expect(payload["erp_is_system"]).toBe(true);
+            expect(await prisma.ssoSession.count({ where: { subject: admin.id } })).toBe(1);
+        } finally {
+            await setPermissions(role.id, role.permissions);
+        }
     });
 });
 
