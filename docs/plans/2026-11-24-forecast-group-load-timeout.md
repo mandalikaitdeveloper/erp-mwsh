@@ -43,6 +43,12 @@ Evidence: 26 full-run logs in `/tmp/forecast-group-load/evidence/` (2026-11-24, 
 |---|---|---|---|---|---|---|
 | carry-over | T3 input | opencode:9inf/deepseek-v4.1-flash-1017 | `5402727c2` → `aeff62271` (cherry-pick onto `main` `4d4e8fcf3`) | 5 alone, 5 full runs at 6 workers (old base) | 0 | `/tmp/forecast-group-load/evidence/t21-green-alone-*.log`, `t21-green-6w-*.log` |
 | repro | T1 | claude:opus-5-5 | `aeff62271` | `bun run --cwd apps/api test src/test/forecast/rm/rm-planning.source.test.ts` with `forecast_settings.fg_forecast_active` false, then true | 1/0 | `/tmp/forecast-group-load/h1-false.log` (`Expected: 18, Received: 14`), `h1-true.log` (11 pass); the row was restored to false |
+| launch | T1–T3 | claude:opus-5-5 | `9744df325` | Orca `worker-start` opencode, dispatch `ctx_c03acee20613`, spec `/tmp/forecast-group-load/spec-exec.md` | – | Orca run `run_8012881c7ca5` |
+| RED | T1 | opencode:9inf/deepseek-v4.1-flash-1017 | `9744df325` | `bun run --cwd apps/api test src/test/setup.reset.test.ts` | 1 | `/tmp/forecast-group-load/t1-red.log` (6 pass, 1 fail) |
+| GREEN | T1 | opencode:9inf/deepseek-v4.1-flash-1017 | `9744df325` → `911f8aa3e` | same; with the row at `false`: setup.reset + rm-planning.source; `src/test/forecast/` | 0 | `t1-green.log`, `t1-leftover-false-green.log` (18 pass), `t1-forecast-serial.log` (1745 pass) |
+| RED | T2 | opencode:9inf/deepseek-v4.1-flash-1017 | `911f8aa3e` | `bun run --cwd apps/api test src/test/purchase/receipt/receipt.fixtures.test.ts` | 1 | `t2-red.log` (received `PO-202611-B062`) |
+| GREEN | T2 | opencode:9inf/deepseek-v4.1-flash-1017 | `911f8aa3e` → `f12b82bd5` | fixture test; `src/test/purchase/receipt/` + `tracking/` | 0 | `t2-green.log`, `t2-receipt-tracking.log` (263 pass) |
+| VERIFY | T3 | opencode:9inf/deepseek-v4.1-flash-1017 | `f12b82bd5` | `test --workers=6` ×3, `test` ×5, `test:serial` ×1, `typecheck:heap`, `check:conventions` | 0 | `t3-w6-{1,2,3}.log`, `t3-w4-{1..5}.log`, `t3-serial-1.log`: 7862 pass, 0 fail each |
 
 ## Record
 
