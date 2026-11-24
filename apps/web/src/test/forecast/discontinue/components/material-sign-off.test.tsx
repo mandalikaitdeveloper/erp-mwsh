@@ -22,9 +22,10 @@ vi.mock("@/features/me/signature/use.signature", () => ({
 }));
 vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: React.ReactNode }) => <a href="/me">{children}</a> }));
 import { MaterialSignOff } from "@/features/forecast/discontinue/components/material-sign-off";
+import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
 
 const FINGERPRINT = "3".repeat(64);
-const stale: ResponseSignOffDTO = { status: "STALE", fingerprint: FINGERPRINT, signer_name: null, signer_email: null, signature_url: null, signed_at: null, approvers: [] };
+const stale: ResponseSignOffDTO = { status: "STALE", fingerprint: FINGERPRINT, signer_name: null, signer_email: null, signature_url: null, signed_at: null, approvers: [], ...WORKFLOW_FIELDS };
 
 beforeEach(() => {
     mocks.view.data = stale;

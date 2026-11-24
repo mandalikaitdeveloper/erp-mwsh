@@ -20,3 +20,10 @@ export const signDiscontinue = (body: RequestDiscontinueSignOffDTO): Promise<Res
 
 export const revokeDiscontinue = (body: RequestDiscontinueRevokeDTO): Promise<ResponseSignOffDTO> =>
     parseView(apiFetch<unknown>(`${BASE}/revoke`, { method: "POST", json: body }));
+
+// Approver sign-off "Diketahui" (BR26).
+export const signDiscontinueApprover = (body: RequestDiscontinueSignOffDTO): Promise<ResponseSignOffDTO> =>
+    parseView(apiFetch<unknown>(`${BASE}/approver`, { method: "POST", json: body }));
+
+export const revokeDiscontinueApprover = (body: RequestDiscontinueRevokeDTO): Promise<ResponseSignOffDTO> =>
+    parseView(apiFetch<unknown>(`${BASE}/approver/revoke`, { method: "POST", json: body }));

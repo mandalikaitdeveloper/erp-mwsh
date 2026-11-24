@@ -217,7 +217,7 @@ describe("PurchaseOrderCandidatesCard", () => {
         fireEvent.click(within(screen.getByRole("group", { name: "Aksi kandidat terpilih" })).getByRole("button", { name: /Cetak terpilih/ }));
         expect(host.printHtmlInHost).toHaveBeenCalledTimes(1);
         const html = await host.printHtmlInHost.mock.calls[0]![0]();
-        expect(html).toBe(renderCandidatesPrintHtml({ category: "LOCAL", period: { month: 8, year: 2026 }, rows: [rows[0]!, rows[1]!], rateSnapshot: undefined, preparedBy: undefined, approvals: { approvers: [], sign_off: { status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null } }, partial: true }));
+        expect(html).toBe(renderCandidatesPrintHtml({ category: "LOCAL", period: { month: 8, year: 2026 }, rows: [rows[0]!, rows[1]!], rateSnapshot: undefined, preparedBy: undefined, approvals: { approvers: [], sign_off: { status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null }, approver_sign_off: null, units: [] }, partial: true }));
         expect(html).not.toContain("RM C");
         expect(html).toContain("Rp30.000");
         expect(html).not.toContain("Rp70.000");

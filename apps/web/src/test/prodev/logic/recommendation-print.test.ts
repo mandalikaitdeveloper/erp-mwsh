@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ResponseProdevRecommendationDTO } from "@erp/shared/prodev/recommendation.schema";
 import type { ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { renderProdevRecommendationPrintHtml } from "@/features/prodev/recommendation-print";
+import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
 
 const signOff: ResponseSignOffDTO = {
     status: "VALID",
@@ -11,6 +12,7 @@ const signOff: ResponseSignOffDTO = {
     signature_url: "https://files.example.com/p.png",
     signed_at: new Date("2026-12-02T03:15:00.000Z"),
     approvers: [{ email: "c@x.id", name: "Nama C", signature_url: null, approved_at: new Date("2026-12-01T03:00:00.000Z") }],
+    ...WORKFLOW_FIELDS,
 };
 const row = (patch: Partial<ResponseProdevRecommendationDTO> = {}): ResponseProdevRecommendationDTO => ({
     rm_slug: "rm-a", rm_code: "RM-A", rm_name: "Botol 100", uom: "pcs", monthly_need: [],

@@ -24,6 +24,7 @@ vi.mock("@/lib/utils/print-host", () => ({
     printHtmlInHost: async (load: () => Promise<string>) => { mocks.printInHost(await load()); },
 }));
 import { useActionDiscontinueMaterialPrint } from "@/features/forecast/discontinue/use.discontinue-material";
+import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
 
 const query = { month: 11, year: 2026, page: 1, take: 20, order: "asc" as const };
 const view: ResponseSignOffDTO = {
@@ -34,6 +35,7 @@ const view: ResponseSignOffDTO = {
     signature_url: null,
     signed_at: new Date("2026-11-23T03:15:00.000Z"),
     approvers: [],
+    ...WORKFLOW_FIELDS,
 };
 
 function setup() {

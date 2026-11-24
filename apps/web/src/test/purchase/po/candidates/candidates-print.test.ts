@@ -168,7 +168,7 @@ describe("candidates print with approver boxes (AC24, AC25)", () => {
     const unsigned = { status: "UNSIGNED" as const, signer_name: null, signature_url: null, signed_at: null };
     const withApprovers = (approvers: ReturnType<typeof approver>[], sign_off: typeof signed | typeof unsigned = signed) =>
         renderCandidatesPrintHtml({
-            category: "IMPORT", period: { month: 10, year: 2026 }, rows: [idrRow], approvals: { approvers, sign_off },
+            category: "IMPORT", period: { month: 10, year: 2026 }, rows: [idrRow], approvals: { approvers, sign_off, approver_sign_off: null, units: [] },
             preparedBy: { fullName: "Budi Santoso", position: "Staff Purchasing", division: "Purchasing" },
         });
 
@@ -215,7 +215,7 @@ describe("candidates print with approver boxes (AC24, AC25)", () => {
 
     test("printCandidates loads the approvers right before the print opens and prints them", async () => {
         host.printHtmlInHost.mockClear();
-        const loadApprovals = vi.fn(async () => ({ approvers: [approver("Nama C")], sign_off: signed }));
+        const loadApprovals = vi.fn(async () => ({ approvers: [approver("Nama C")], sign_off: signed, approver_sign_off: null, units: [] }));
 
         await printCandidates({ category: "IMPORT", period: { month: 10, year: 2026 }, rows: [idrRow] }, loadApprovals);
         expect(loadApprovals).not.toHaveBeenCalled();
@@ -236,7 +236,7 @@ describe("candidates print with approver boxes (AC24, AC25)", () => {
     });
 
     test("F2: a partial print adds the note; a whole print does not", () => {
-        const base = { category: "IMPORT" as const, period: { month: 10, year: 2026 }, rows: [idrRow], approvals: { approvers: [approver("Nama C")], sign_off: signed } };
+        const base = { category: "IMPORT" as const, period: { month: 10, year: 2026 }, rows: [idrRow], approvals: { approvers: [approver("Nama C")], sign_off: signed, approver_sign_off: null, units: [] } };
 
         expect(renderCandidatesPrintHtml({ ...base, partial: true })).toContain("Tanda tangan berlaku untuk seluruh Rekomendasi, bukan hanya baris yang dicetak.");
         expect(renderCandidatesPrintHtml(base)).not.toContain("Tanda tangan berlaku");

@@ -11,6 +11,7 @@ import {
     renderSignedTablePrintHtml,
     safeSignatureSrc,
 } from "@/lib/utils/print-signature";
+import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
 
 const ORIGIN = "https://erp.example.com";
 const FINGERPRINT = "e".repeat(64);
@@ -28,6 +29,7 @@ const view = (patch: Partial<ResponseSignOffDTO>): ResponseSignOffDTO => ({
     signature_url: "https://files.example.com/a.png",
     signed_at: new Date("2026-11-23T03:15:00.000Z"),
     approvers: [],
+    ...WORKFLOW_FIELDS,
     ...patch,
 });
 

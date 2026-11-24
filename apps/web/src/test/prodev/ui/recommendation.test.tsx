@@ -10,6 +10,7 @@ import type { AuthUser } from "@/features/auth/auth.schema";
 import { ApiClientError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import { errorAtom } from "@/shared/store";
+import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
 
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 
@@ -178,7 +179,7 @@ beforeEach(() => {
     hooks.urlState.queryParams = { page: 1, take: 20, search: undefined };
     hooks.urlState.period = { month: MONTH, year: YEAR };
     setRows([rowA, rowB]);
-    hooks.signOff.data = { status: "UNSIGNED", fingerprint: "7".repeat(64), signer_name: null, signer_email: null, signature_url: null, signed_at: null, approvers: [] };
+    hooks.signOff.data = { status: "UNSIGNED", fingerprint: "7".repeat(64), signer_name: null, signer_email: null, signature_url: null, signed_at: null, approvers: [], ...WORKFLOW_FIELDS };
     hooks.sign.mutateAsync.mockResolvedValue(undefined);
     hooks.revoke.mutateAsync.mockResolvedValue(undefined);
     hooks.saveCorrections.mockResolvedValue({ items: [] });
@@ -610,7 +611,7 @@ describe("prodev Rekomendasi RM, signatures and print (AC4, AC6, AC34)", () => {
     });
 
     it("revokes the Periode WO month", async () => {
-        hooks.signOff.data = { status: "VALID", fingerprint: "7".repeat(64), signer_name: "Mika", signer_email: "a@b.com", signature_url: null, signed_at: new Date("2026-11-23T03:15:00.000Z"), approvers: [] };
+        hooks.signOff.data = { status: "VALID", fingerprint: "7".repeat(64), signer_name: "Mika", signer_email: "a@b.com", signature_url: null, signed_at: new Date("2026-11-23T03:15:00.000Z"), approvers: [], ...WORKFLOW_FIELDS };
         renderTab();
 
         fireEvent.click(button("Batalkan tanda tangan"));

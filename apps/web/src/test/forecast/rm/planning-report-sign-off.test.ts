@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ResponseForecastRmReportDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { renderRmPlanningTableReport } from "@/features/forecast/rm/planning-report";
+import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
 
 const FINGERPRINT = "a".repeat(64);
 const signOff: ResponseSignOffDTO = {
@@ -15,6 +16,7 @@ const signOff: ResponseSignOffDTO = {
         { email: "c@x.id", name: "Nama C", signature_url: "https://files.example.com/c.png", approved_at: new Date("2026-11-22T03:00:00.000Z") },
         { email: "d@x.id", name: "Nama D", signature_url: null, approved_at: new Date("2026-11-21T03:00:00.000Z") },
     ],
+    ...WORKFLOW_FIELDS,
 };
 const input = (group?: "FFO"): ResponseForecastRmReportDTO => ({
     title: "Rekomendasi FFO",

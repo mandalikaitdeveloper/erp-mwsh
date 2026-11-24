@@ -20,3 +20,10 @@ export const signRm = (body: RequestRmSignOffDTO): Promise<ResponseSignOffDTO> =
 
 export const revokeRm = (body: RequestRmRevokeDTO): Promise<ResponseSignOffDTO> =>
     parseView(apiFetch<unknown>(`${BASE}/revoke`, { method: "POST", json: body }));
+
+// Approver sign-off "Diketahui" (BR26): same bodies as the maker; the server checks the mapped candidate-approve key.
+export const signRmApprover = (body: RequestRmSignOffDTO): Promise<ResponseSignOffDTO> =>
+    parseView(apiFetch<unknown>(`${BASE}/approver`, { method: "POST", json: body }));
+
+export const revokeRmApprover = (body: RequestRmRevokeDTO): Promise<ResponseSignOffDTO> =>
+    parseView(apiFetch<unknown>(`${BASE}/approver/revoke`, { method: "POST", json: body }));

@@ -1,4 +1,5 @@
 import type { ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
+import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
 
 export const FINGERPRINT = "f".repeat(64);
 
@@ -15,6 +16,7 @@ export const validView: ResponseSignOffDTO = {
     signature_url: "https://files.example.com/a.png",
     signed_at: new Date("2026-11-23T03:15:00.000Z"),
     approvers: approverCD,
+    ...WORKFLOW_FIELDS,
 };
 
 export const unsignedView: ResponseSignOffDTO = {
@@ -25,6 +27,7 @@ export const unsignedView: ResponseSignOffDTO = {
     signature_url: null,
     signed_at: null,
     approvers: [],
+    ...WORKFLOW_FIELDS,
 };
 
 export const staleView: ResponseSignOffDTO = { ...unsignedView, status: "STALE" };

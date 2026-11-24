@@ -21,9 +21,10 @@ vi.mock("@/features/me/signature/use.signature", () => ({
 }));
 vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: React.ReactNode }) => <a href="/me">{children}</a> }));
 import { RmSignOff } from "@/features/forecast/rm/components/rm-sign-off";
+import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
 
 const FINGERPRINT = "9".repeat(64);
-const unsigned: ResponseSignOffDTO = { status: "UNSIGNED", fingerprint: FINGERPRINT, signer_name: null, signer_email: null, signature_url: null, signed_at: null, approvers: [] };
+const unsigned: ResponseSignOffDTO = { status: "UNSIGNED", fingerprint: FINGERPRINT, signer_name: null, signer_email: null, signature_url: null, signed_at: null, approvers: [], ...WORKFLOW_FIELDS };
 const valid: ResponseSignOffDTO = { ...unsigned, status: "VALID", signer_name: "Nama A", signer_email: "a@x.id", signed_at: new Date("2026-11-23T03:15:00.000Z") };
 
 beforeEach(() => {

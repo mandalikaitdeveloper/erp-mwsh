@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { renderDiscontinuePrintHtml } from "@/features/forecast/discontinue/discontinue-print";
 import { materialRow } from "./components/discontinue.fixtures";
+import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
 
 const FINGERPRINT = "1".repeat(64);
 const signOff: ResponseSignOffDTO = {
@@ -12,6 +13,7 @@ const signOff: ResponseSignOffDTO = {
     signature_url: "https://files.example.com/a.png",
     signed_at: new Date("2026-11-23T03:15:00.000Z"),
     approvers: [{ email: "c@x.id", name: "Nama C", signature_url: null, approved_at: new Date("2026-11-22T03:00:00.000Z") }],
+    ...WORKFLOW_FIELDS,
 };
 const period = { month: 11, year: 2026 };
 

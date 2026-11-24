@@ -14,6 +14,7 @@ vi.mock("@/features/forecast/rm/sign-off/sign-off.service", () => ({ getRm: vi.f
 import * as signOffService from "@/features/forecast/rm/sign-off/sign-off.service";
 import { RM_SIGN_OFF_KEY } from "@/features/forecast/rm/sign-off/sign-off.queries";
 import { useActionRmRevokeSignOff, useActionRmSignOff, useRmSignOff } from "@/features/forecast/rm/sign-off/use.sign-off";
+import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
 
 function makeWrapper() {
     const store = createStore();
@@ -36,6 +37,7 @@ const view: ResponseSignOffDTO = {
     signature_url: null,
     signed_at: null,
     approvers: [],
+    ...WORKFLOW_FIELDS,
 };
 const rmQuery = { group: "FFO" as const, month: 11, year: 2026 };
 
