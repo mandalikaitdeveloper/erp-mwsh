@@ -104,6 +104,25 @@ Browser (Orca browser split pane):
 | R2-MINIO | BR4, BR5, BR11, BR17 | Upload signatures for planner and approver to the local MinIO (`http://127.0.0.1:9100`), approve a WO, sign FP_LOCAL 11/2026 through the UI, open the screen and print the RM and candidates documents | images load: dialog preview, panel "Dibuat Oleh" and "Diketahui Oleh", RM print, candidates screen and print (`naturalWidth` 420); "Disetujui Oleh" stays "( Direktur / COO )" | PASS (after the image source rule change Q10) |
 | R2-BR20 | AC36, AC37 (live: local) | approver (purchase keys only) opens and prints local candidates 11/2026 (FP_LOCAL signed by planner) and 10/2026 (FP_LOCAL unsigned) | 11/2026: "Dibuat Oleh" planner with image, "Diketahui Oleh" approver with image, "Disetujui Oleh" ( Direktur / COO ); 10/2026: "Dibuat Oleh" "Belum ditandatangani" | as expected on screen and print (print 11/2026 has 2 images, 10/2026 none). The import scenario of AC37 was not run live: no QA account holds an import key. It is covered by `candidates.approvers.test.ts` → "AC37: an unsigned import unit shows UNSIGNED with no signer and no image" and "AC37: a stale unit shows STALE …"; the live 10/2026 case runs the same unsigned path | PASS (AC36 live; AC37 live for the unsigned path, import by test) |
 
+## Approver signature — end-to-end (user request, 2026-11-24)
+
+Flow: `docs/modules/forecast/wo-signature/flow.md` → "Approver signature (Diketahui Oleh)" (sequence and case table). One row per case of that table, run live in the Orca browser on the QA database with the user's local MinIO (`http://127.0.0.1:9100`). Unit: RM FP_LOCAL and local candidates, December 2026 (four DRAFT WOs at the start: 270, 274, 275, 276). Signature upload goes through `POST /api/app/me/signature`, the endpoint of the profile page, because the Orca browser has no file chooser automation.
+
+| ID | Flow case | Account | Steps (UI unless stated) | Expected | Actual | Result |
+|---|---|---|---|---|---|---|
+| AS0 | Approval does not change the content | planner | sign FP_LOCAL 12/2026 before any approval (it was STALE after three new WOs) | sign-off VALID; "Diketahui Oleh" caption "( Head Dept / Manager )" | VALID 12.37; caption shown | PASS |
+| AS1 | Approve with an active signature | approver (signature A1) | Kandidat WO local 12/2026 → Detail → "Setujui WO" | toast "Work Order disetujui"; WO 274 APPROVED with `approved_signature_id` = A1 and the name; "Diketahui Oleh" approver with image | as expected (DB: snapshot = active A1; image 420 px) | PASS |
+| AS2 | Approve without a signature; several approvers | approver2 (no signature) | same screen, WO 275 → "Setujui WO" | WO 275 APPROVED, `approved_signature_id` null, name stored; box shows approver2 (latest), no image | as expected | PASS |
+| AS3 | Bulk approve with an active signature | approver | RM Recommendation FP_LOCAL 12/2026 → select 2 rows → "Setujui 2 WO" → "Konfirmasi persetujuan Work Order" | toast "2 disetujui, 0 gagal"; WO 270 and 276 store A1; box shows approver with image; sign-off stays VALID | as expected (sign-off still VALID 12.37 after four approvals) | PASS |
+| AS4 | Upload a new signature after approving | approver | upload A2 (profile endpoint) | WO snapshot keeps A1; box image key stays A1 | snapshot key `09894cc8…webp` (A1) before and after; new active `aeeff435…webp`; box shows `09894cc8…` | PASS |
+| AS5 | Delete the signature after approving | approver | Profil → "Hapus" → "Hapus tanda tangan?" → "Hapus" | toast "Berhasil menghapus tanda tangan"; 0 active signatures; box still shows the stored image | as expected (image 420 px) | PASS |
+| AS6 | WO quantity changed after approval | planner | change WO 270 and 276 to 1,200 (WO save endpoint of the WO dialog) | both DRAFT; `approved_by`, `approved_by_name`, `approved_signature_id` cleared; box falls back to the latest remaining approval | as expected; box shows approver2 (WO 275), no image | PASS |
+| AS7 | Approve under act-as | lead acting as approver | start act-as from Manajemen User; open Kandidat WO | approval refused | the act-as session cannot open the PO page ("Akses Pesanan Pembelian (PO) tidak tersedia", act-as scope, behavior before this branch). The API refusal is proven in R2-A: single and bulk approve under a real act-as session → 403 `ACT_AS_BLOCKED`, WO stays DRAFT | PASS (API) |
+| AS8 | Approval before the release | approver | Kandidat WO local 10/2026 | name and date, no image | "Tuan Muda Dani, 31 Okt 2026", no image | PASS |
+| AS9 | Print | approver | Kandidat WO local 11/2026 → "Cetak / PDF" | "Diketahui Oleh" carries the approver image in the print | print HTML has 2 images (Dibuat, Diketahui), both load (420 px); "Disetujui Oleh" ( Direktur / COO ) | PASS |
+
+Covered elsewhere: the RM Recommendation print with the approver image (R2-MINIO), the "Diketahui Oleh" caption without approvals (UI18, AS0), and the automated tests of WB5, WB11, WB13–WB16.
+
 ## White box
 
 | ID | BR | Code location | Path or branch | Test that proves it | Result | Note |
