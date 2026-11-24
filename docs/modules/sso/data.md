@@ -126,14 +126,14 @@ environment (ADR 0006).
 - `SsoSession.ended_at` is set once; a second end is a no-op (`updateMany` with `ended_at: null`
   in the `where`).
 
-## SSO revocation state (change 2026-11-24, planned (`docs/plans/2026-11-24-auth-credential-hardening.md`))
+## SSO revocation state (change 2026-11-24, implemented (`docs/plans/2026-11-24-auth-credential-hardening.md`))
 
 ADR 0010. Discovery rules BR6, BR6a, and BR6b are in the plan.
 
 | Prisma model (table) | Change | Constraints | Index | Status |
 |---|---|---|---|---|
-| `Role` (`roles`) | New nullable column `sso_revoked_at` (timestamp with time zone, millisecond precision) | No default. The value only grows: `BEFORE UPDATE` trigger with `GREATEST(OLD, NEW)` (D13) | None: the reconciler reaches it by primary key through `accounts.role_id` | planned |
-| `Account` (`accounts`) | `sessions_revoked_at` (`docs/modules/auth/data.md`) | | | planned |
+| `Role` (`roles`) | New nullable column `sso_revoked_at` (timestamp with time zone, millisecond precision) | No default. The value only grows: `BEFORE UPDATE` trigger with `GREATEST(OLD, NEW)` (D13) | None: the reconciler reaches it by primary key through `accounts.role_id` | implemented |
+| `Account` (`accounts`) | `sessions_revoked_at` (`docs/modules/auth/data.md`) | | | implemented |
 
 Data rules:
 

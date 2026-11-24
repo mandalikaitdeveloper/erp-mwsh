@@ -167,12 +167,12 @@ The change touches session data. Each row becomes one test (T11).
 | J09 | Fixed `jobId` `refresh-token-cleanup-cron`, pattern `0 4 * * *`, `tz: Asia/Jakarta` | One schedule across worker restarts (BR4) |
 | C05 | Batches of at most 1,000 ids, run one after another; worker `concurrency` 1 | Bounded work on a large first run |
 | A02 | No cross-feature service import: the job touches only `refresh_tokens` | [flow.md](flow.md#jobs-and-cross-module-calls) |
-| D14 | (2026-11-24, planned) Each revocation writes `accounts.sessions_revoked_at` under the account lock in its own transaction; `authenticate` reads it with the family state in one statement | ADR 0010; L168; plan `docs/plans/2026-11-24-auth-credential-hardening.md` BR3–BR5 |
-| S25 | (2026-11-24, planned) No Redis entry for access-token revocation; `lib/auth-revocation.ts` is removed | ADR 0010; one authority, no gap between commit and Redis write |
-| S03, S26 | (2026-11-24, planned) Credential endpoints never log a body; the redaction matches sensitive words of a key | Plan BR1, BR2; OWASP Logging Cheat Sheet |
-| D01 | (2026-11-24, planned) One migration with two additive nullable columns (`accounts.sessions_revoked_at`, `roles.sso_revoked_at`), no backfill; production runs only `migrate deploy` | Data-preserving migration |
-| D13 | (2026-11-24, planned) "The revocation time only grows": a `BEFORE UPDATE` trigger keeps `GREATEST(OLD, NEW)` on `accounts.sessions_revoked_at` and `roles.sso_revoked_at`; the service write uses `GREATEST` too | A CHECK cannot read the old row; DESIGN r1 F5 |
-| D14 | (2026-11-24, planned) Revocation times, SSO session `created_at`, and token `iat` all come from the Postgres clock; `iat` is at least revocation time + 1 ms | DESIGN r1 F1, F2; plan BR4b |
+| D14 | (2026-11-24, implemented) Each revocation writes `accounts.sessions_revoked_at` under the account lock in its own transaction; `authenticate` reads it with the family state in one statement | ADR 0010; L168; plan `docs/plans/2026-11-24-auth-credential-hardening.md` BR3–BR5 |
+| S25 | (2026-11-24, implemented) No Redis entry for access-token revocation; `lib/auth-revocation.ts` is removed | ADR 0010; one authority, no gap between commit and Redis write |
+| S03, S26 | (2026-11-24, implemented) Credential endpoints never log a body; the redaction matches sensitive words of a key | Plan BR1, BR2; OWASP Logging Cheat Sheet |
+| D01 | (2026-11-24, implemented) One migration with two additive nullable columns (`accounts.sessions_revoked_at`, `roles.sso_revoked_at`), no backfill; production runs only `migrate deploy` | Data-preserving migration |
+| D13 | (2026-11-24, implemented) "The revocation time only grows": a `BEFORE UPDATE` trigger keeps `GREATEST(OLD, NEW)` on `accounts.sessions_revoked_at` and `roles.sso_revoked_at`; the service write uses `GREATEST` too | A CHECK cannot read the old row; DESIGN r1 F5 |
+| D14 | (2026-11-24, implemented) Revocation times, SSO session `created_at`, and token `iat` all come from the Postgres clock; `iat` is at least revocation time + 1 ms | DESIGN r1 F1, F2; plan BR4b |
 
 ## Coverage
 

@@ -96,7 +96,7 @@ Cross-module rule (A08): `auth` and `user` do not import an `sso` service. They 
 "End SSO sessions" job through a producer in the shared queue location (ADR 0003). A logout or a
 suspend never waits for a satellite and never fails because of one (BR14). When the enqueue
 fails, the request still succeeds and the error is logged. The satellite session then ends at
-the next SSO session reconciler run (change 2026-11-24, planned), not at its own expiry. The plan names the exact files.
+the next SSO session reconciler run (change 2026-11-24, implemented), not at its own expiry. The plan names the exact files.
 
 ## Catalog upload (change 2026-11-20, BR22–BR28)
 
@@ -136,7 +136,7 @@ sequenceDiagram
 | Release | – | migration moves the DRP keys into data with the same strings; DRP needs no change | BR30 |
 
 
-## SSO session reconciler (change 2026-11-24, planned (`docs/plans/2026-11-24-auth-credential-hardening.md`))
+## SSO session reconciler (change 2026-11-24, implemented (`docs/plans/2026-11-24-auth-credential-hardening.md`))
 
 ADR 0010. Discovery rules BR6, BR6a, and BR6b are in the plan. The end jobs above stay the fast path. The
 reconciler delivers an end that a lost job did not deliver.
@@ -168,12 +168,16 @@ sequenceDiagram
 
 | Name | Queue (`src/config/queue.ts`) | Trigger | Lock / idempotency key | Retry | Status |
 |---|---|---|---|---|---|
-| SSO session reconciler | `SSO_SESSION_RECONCILE` (new, repeatable every minute) | cron (BR6b) | fixed `jobId` `sso-session-reconcile-cron`; Redis `SET NX` lock `sso:reconcile:lock` with a per-run token and a TTL, released in `finally`; `concurrency` 1 | none: the next run repeats the work | planned |
+| SSO session reconciler | `SSO_SESSION_RECONCILE` (new, repeatable every minute) | cron (BR6b) | fixed `jobId` `sso-session-reconcile-cron`; Redis `SET NX` lock `sso:reconcile:lock` with a per-run token and a TTL, released in `finally`; `concurrency` 1 | none: the next run repeats the work | implemented |
+
+The run renews its lock before each batch, before the redelivery statement, and before each enqueue chunk. A failed
+renewal stops the run; the next run continues (code review r1 F2, r2 F4). After a run, the worker writes one info log
+with the ended and redelivered counts, or `skipped`.
 
 The reconciler shares the end-and-enqueue step with `endSessions` (`oidc/queue/sso-session.service.ts:211-232`).
 The step stays in the `oidc` module, and the reconciler makes no cross-module call.
 
-## Access check at the code exchange (change 2026-11-24, planned (`docs/plans/2026-11-24-auth-credential-hardening.md`))
+## Access check at the code exchange (change 2026-11-24, implemented (`docs/plans/2026-11-24-auth-credential-hardening.md`))
 
 Discovery rules BR7 and BR8 are in the plan.
 

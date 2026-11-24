@@ -342,6 +342,38 @@ Notes:
   - Every enqueue after a commit already swallows its error (`sso-session.queue.ts:50-55`). BR5a needs only the
     removal of the 503 path.
 
+## Rollout
+
+The user owns the deploy. These are constraints, not deploy steps.
+
+1. **Migration.** `20261124092525_session_revocation_time` adds two nullable columns and two triggers. It preserves
+   the data, has no backfill, and needs only `prisma migrate deploy`.
+2. **API and worker together.** Deploy every API instance and the worker in one release.
+   - The new API no longer writes the Redis revocation keys.
+   - An old API instance that still runs reads only Redis. It would accept a token that a new instance revoked,
+     until it is replaced.
+   - The old `auth:revoked:*` keys expire by their own TTL. They need no cleanup.
+3. **First reconciler runs.** Expect the first runs to end the open SSO sessions of revoked families and deleted
+   accounts whose end job was lost before the deploy.
+   - The runs are capped at 10 × 1,000 sessions per minute.
+   - Each ended session queues one back-channel logout. A satellite answers an unknown `sid` without harm.
+4. **Not recovered (BR6d).** A Jabatan edit made before the deploy, whose end job was lost, has no stored time.
+   Its satellite sessions end at their own expiry.
+5. **Historical logs (A1, finding F1).** Run this runbook on the server once after the deploy:
+   1. Search the API log files from before the deploy for credential keys in request bodies, for example:
+      `grep -lE '"(current_password|new_password|refreshToken|password)":"[^[]' <log files>`.
+      A value that starts with `[` is already `[REDACTED]`.
+   2. For each match, note the account (the request path and the request id lead to it). Do not copy the value
+      anywhere.
+   3. For a leaked password: an administrator resets the password of that account
+      (`POST /api/app/users/:id/reset-password`). The reset revokes every session of the account (BR3).
+   4. For a leaked refresh token: the same reset ends its family. A refresh token older than
+      `REFRESH_TOKEN_TTL_SEC` has already expired.
+   5. Delete or rotate the log files that held the values, under the log retention of the deployment.
+6. **Follow-up outside this branch (user decision 2026-11-24).** Data retention: the activity log wipe every six
+   months becomes a rolling 365-day retention. The never-ended SSO session rows and the sheet sync failure tables
+   also need retention. Branch `bugfix/data-retention`, notes in `/tmp/data-retention/NOTES.md`.
+
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |
@@ -405,3 +437,5 @@ Notes:
 | CODE r2 | be slice C | codex:gpt-6-luna high | 22af670be | `codex exec -s read-only` (delta) | 0 | APPROVED, F4 low accepted; `...-code-be-r2-C.md` |
 | CODE r2 fix | be | opencode:9inf/deepseek-v4.1-flash-1017#high | 22af670be → 79be31091 | `bun run --cwd apps/api test src/test/oidc/`; typecheck; check:conventions | 0 | RED first; orchestrator recheck 293 pass, check:security PASS |
 | CODE r3 | be slice C | codex:gpt-6-luna high | 79be31091 | `codex exec -s read-only` (delta) | 0 | APPROVED, no finding; `...-code-be-r3-C.md` |
+| merge | be | claude:claude-opus-5-5 | 79be31091 → 139d7ea7b | `git merge --no-ff --no-edit bugfix/auth-credential-hardening-be` | 0 | no conflict |
+| docs | T15 | claude:claude-opus-5-5 | 139d7ea7b → (this commit) | records | – | module docs items `implemented`; ADR 0010 Accepted; Rollout note with the A1 runbook and the BR6d bound; no Postman change (no request or response shape changed) |

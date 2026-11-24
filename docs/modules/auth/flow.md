@@ -65,7 +65,7 @@ No cross-module call. The job reads and deletes only `refresh_tokens`. The produ
 processor, and the service stay in the auth module and the shared queue location (ADR 0003,
 A02). The plan names the exact files.
 
-## Access token check (change 2026-11-24, planned (`docs/plans/2026-11-24-auth-credential-hardening.md`))
+## Access token check (change 2026-11-24, implemented (`docs/plans/2026-11-24-auth-credential-hardening.md`))
 
 ADR 0010. Postgres holds the revocation state. No Redis entry is read or written for it (BR5).
 
@@ -90,11 +90,11 @@ sequenceDiagram
 
 | Revocation site | Writes in its transaction | After the commit | Status |
 |---|---|---|---|
-| Password change (`me`) | password, refresh rows revoked, `sessions_revoked_at` | End job by account (best effort) | planned |
-| Password reset, role change, suspend (`user`) | the change, refresh rows revoked, `sessions_revoked_at` | End job by account (best effort) | planned |
-| Role assignment (`rbac/account`) | role, refresh rows revoked, `sessions_revoked_at` | End job by account (best effort) | planned |
-| Logout, reuse detection, inactive account on refresh (`auth`) | refresh rows of the family revoked | End job by family (best effort) | planned: Redis write removed |
-| OIDC logout (`oidc/logout`) | refresh rows of the family revoked | End job by family (best effort) | planned: Redis write removed |
+| Password change (`me`) | password, refresh rows revoked, `sessions_revoked_at` | End job by account (best effort) | implemented |
+| Password reset, role change, suspend (`user`) | the change, refresh rows revoked, `sessions_revoked_at` | End job by account (best effort) | implemented |
+| Role assignment (`rbac/account`) | role, refresh rows revoked, `sessions_revoked_at` | End job by account (best effort) | implemented |
+| Logout, reuse detection, inactive account on refresh (`auth`) | refresh rows of the family revoked | End job by family (best effort) | implemented: Redis write removed |
+| OIDC logout (`oidc/logout`) | refresh rows of the family revoked | End job by family (best effort) | implemented: Redis write removed |
 
 Login and refresh read `clock_timestamp()` and `sessions_revoked_at` in their transaction, after the account lock,
 and issue `iat` = the larger of the clock and the revocation time + 1 ms (plan BR4b, `auth/data.md`).
@@ -106,7 +106,7 @@ The logout "repair" branch rewrote the Redis entry for a family that was already
 (`auth.service.ts:305-321`). With no Redis entry, the branch has nothing to repair. A stale token of a revoked
 family returns without any write.
 
-## Request log of credential endpoints (change 2026-11-24, planned (`docs/plans/2026-11-24-auth-credential-hardening.md`))
+## Request log of credential endpoints (change 2026-11-24, implemented (`docs/plans/2026-11-24-auth-credential-hardening.md`))
 
 Discovery rules BR1 and BR2 are in the plan.
 

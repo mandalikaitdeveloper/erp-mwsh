@@ -53,13 +53,13 @@ No new model. `RefreshToken` is unchanged.
 - `REFRESH_TOKEN_RETENTION_DAYS` is a positive whole number (README BR3), validated in
   `apps/api/src/config/env.ts` like `STOCK_ATTACHMENT_RETENTION_DAYS`. Status: implemented.
 
-## Session revocation time (change 2026-11-24, planned (`docs/plans/2026-11-24-auth-credential-hardening.md`))
+## Session revocation time (change 2026-11-24, implemented (`docs/plans/2026-11-24-auth-credential-hardening.md`))
 
 ADR 0010. Discovery rules BR3, BR4, BR4a, and BR5 are in the plan.
 
 | Prisma model (table) | Change | Constraints | Index | Status |
 |---|---|---|---|---|
-| `Account` (`accounts`) | New nullable column `sessions_revoked_at` (timestamp with time zone, millisecond precision) | No default; null means "never revoked". No CHECK | None: `authenticate` reads it by primary key | planned |
+| `Account` (`accounts`) | New nullable column `sessions_revoked_at` (timestamp with time zone, millisecond precision) | No default; null means "never revoked". No CHECK | None: `authenticate` reads it by primary key | implemented |
 
 Data rules:
 

@@ -1,6 +1,6 @@
 # 0010 Durable session revocation
 
-Status: Proposed (2026-11-24, branch `bugfix/auth-credential-hardening`; plan
+Status: Accepted (2026-11-24, branch `bugfix/auth-credential-hardening`; built per plan
 `docs/plans/2026-11-24-auth-credential-hardening.md`). Module docs: `docs/modules/auth/`, `docs/modules/sso/`.
 
 ## Context
