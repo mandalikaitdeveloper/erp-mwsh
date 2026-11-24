@@ -11,6 +11,8 @@ interface Props {
     rows: ResponseProdevRecommendationDTO[];
     /** Selection checkboxes and the discard button show only when the user may edit. */
     canEdit: boolean;
+    /** The unit is submitted or released: the discard button is disabled (BR22). */
+    locked: boolean;
     selected: ReadonlySet<string>;
     onToggle: (rmSlug: string) => void;
     onConflict: () => void;
@@ -20,7 +22,7 @@ interface Props {
  * The Prodev Recommendation per RM (BR5, BR7). It has no stock, "Di QC", or Open PO column:
  * stock and PO belong to the General Recommendation (BR6).
  */
-export function RecommendationTable({ id, rows, canEdit, selected, onToggle, onConflict }: Props) {
+export function RecommendationTable({ id, rows, canEdit, locked, selected, onToggle, onConflict }: Props) {
     return (
         <Table>
             <TableHeader>
@@ -78,7 +80,7 @@ export function RecommendationTable({ id, rows, canEdit, selected, onToggle, onC
                                 ))}
                             </ul>
                         </TableCell>
-                        <TableCell>{canEdit && <DiscardDraft id={id} row={row} onConflict={onConflict} />}</TableCell>
+                        <TableCell>{canEdit && <DiscardDraft id={id} row={row} locked={locked} onConflict={onConflict} />}</TableCell>
                     </TableRow>
                 ))}
             </TableBody>

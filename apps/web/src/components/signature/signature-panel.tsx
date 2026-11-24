@@ -1,9 +1,11 @@
-import type { ResponseSignOffDTO, SignOffApproverDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
+import type { ApproverSignOffDTO, ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSignatureImageRetry } from "@/features/me/signature/use.signature";
-import { ACKNOWLEDGER_CAPTION, ACKNOWLEDGER_TITLE, APPROVER_TITLE, DIRECTOR_CAPTION, SIGNER_TITLE, STALE_NOTE, UNSIGNED_NOTE, formatSignatureDate, latestApprover, safeSignatureSrc, type SignerSource } from "@/lib/utils/print-signature";
+import { StagePill } from "./stage-pill";
+import { NOT_ALL_APPROVED_HINT, signatureActions } from "./unit-stage";
+import { ACKNOWLEDGER_CAPTION, ACKNOWLEDGER_TITLE, APPROVER_TITLE, DIRECTOR_CAPTION, SIGNER_TITLE, STALE_NOTE, UNSIGNED_NOTE, formatSignatureDate, safeSignatureSrc, type SignerSource } from "@/lib/utils/print-signature";
 
 interface SignatureBoxProps {
     title: string;
@@ -63,22 +65,23 @@ export function MakerBox({ view, onImageRefetch }: MakerBoxProps) {
 }
 
 interface ApproverBoxesProps {
-    approvers: SignOffApproverDTO[];
+    /** The approver sign-off of the unit (BR15, BR26); null shows the role caption. */
+    approverSignOff: ApproverSignOffDTO | null;
     onImageRefetch: () => void;
 }
 
-/** "Diketahui Oleh" (the latest approver) and "Disetujui Oleh" (fixed text). The candidates card uses this part alone. */
-export function ApproverBoxes({ approvers, onImageRefetch }: ApproverBoxesProps) {
-    const approver = latestApprover(approvers);
+/** "Diketahui Oleh" (the approver sign-off) and "Disetujui Oleh" (fixed text). The candidates card uses this part alone. */
+export function ApproverBoxes({ approverSignOff, onImageRefetch }: ApproverBoxesProps) {
     return (
         <>
-            {approver ? (
+            {approverSignOff ? (
                 <SignatureBox
                     title={ACKNOWLEDGER_TITLE}
-                    name={approver.name}
-                    at={approver.approved_at}
-                    imageUrl={approver.signature_url}
-                    imageKey={approver.email}
+                    name={approverSignOff.signer_name}
+                    at={approverSignOff.signed_at}
+                    imageUrl={approverSignOff.signature_url}
+                    imageKey={`${approverSignOff.signer_name}|${approverSignOff.signed_at.toISOString()}`}
+                    withTime
                     onImageRefetch={onImageRefetch}
                 />
             ) : (
@@ -98,13 +101,21 @@ export interface SignaturePanelProps {
     canSign: boolean;
     onSignClick: () => void;
     onRevokeClick: () => void;
+    /** The user holds a candidate-approve key mapped to the unit (UX only; the backend decides). */
+    canApprove: boolean;
+    onApproverSignClick: () => void;
+    onApproverRevokeClick: () => void;
 }
 
 /** The signer box, the approver boxes, and the sign and revoke buttons of one Recommendation unit (ui.md → Signature panel). */
-export function SignaturePanel({ view, isLoading, isError, onRetry, canSign, onSignClick, onRevokeClick }: SignaturePanelProps) {
+export function SignaturePanel({ view, isLoading, isError, onRetry, canSign, onSignClick, onRevokeClick, canApprove, onApproverSignClick, onApproverRevokeClick }: SignaturePanelProps) {
+    const actions = view ? signatureActions({ stage: view.stage, allApproved: view.all_approved, canSign, canApprove }) : { maker: null, approver: null };
     return (
         <section aria-label="Tanda tangan" className="flex flex-col gap-3">
-            <h3 className="text-sm font-semibold text-foreground">Tanda tangan</h3>
+            <div className="flex items-center gap-2">
+                <h3 className="text-sm font-semibold text-foreground">Tanda tangan</h3>
+                {view && !isLoading && !isError ? <StagePill stage={view.stage} /> : null}
+            </div>
             {isLoading ? (
                 <div aria-label="Memuat tanda tangan" aria-busy="true" className="grid gap-3 sm:grid-cols-3">
                     <Skeleton className="h-28 w-full" />
@@ -122,12 +133,20 @@ export function SignaturePanel({ view, isLoading, isError, onRetry, canSign, onS
                 <>
                     <div className="grid gap-3 sm:grid-cols-3">
                         <MakerBox view={view} onImageRefetch={onRetry} />
-                        <ApproverBoxes approvers={view.approvers} onImageRefetch={onRetry} />
+                        <ApproverBoxes approverSignOff={view.approver_sign_off} onImageRefetch={onRetry} />
                     </div>
-                    {canSign ? (
-                        <div className="flex items-center gap-2">
-                            {view.status !== "VALID" ? <Button type="button" variant="outline" size="sm" onClick={onSignClick}>Tandatangani</Button> : null}
-                            {view.status !== "UNSIGNED" ? <Button type="button" variant="ghost" size="sm" onClick={onRevokeClick}>Batalkan tanda tangan</Button> : null}
+                    {actions.maker || actions.approver ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                            {actions.maker === "sign" ? <Button type="button" variant="outline" size="sm" onClick={onSignClick}>Tandatangani</Button> : null}
+                            {actions.maker === "revoke" ? <Button type="button" variant="ghost" size="sm" onClick={onRevokeClick}>Batalkan tanda tangan</Button> : null}
+                            {actions.approver === "sign" ? <Button type="button" variant="outline" size="sm" onClick={onApproverSignClick}>Tandatangani (Diketahui)</Button> : null}
+                            {actions.approver === "sign-disabled" ? (
+                                <>
+                                    <Button type="button" variant="outline" size="sm" disabled>Tandatangani (Diketahui)</Button>
+                                    <span className="text-xs text-muted-foreground">{NOT_ALL_APPROVED_HINT}</span>
+                                </>
+                            ) : null}
+                            {actions.approver === "revoke" ? <Button type="button" variant="ghost" size="sm" onClick={onApproverRevokeClick}>Batalkan tanda tangan</Button> : null}
                         </div>
                     ) : null}
                 </>

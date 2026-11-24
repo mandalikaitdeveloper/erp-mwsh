@@ -17,6 +17,7 @@ export const validView: ResponseSignOffDTO = {
     signed_at: new Date("2026-11-23T03:15:00.000Z"),
     approvers: approverCD,
     ...WORKFLOW_FIELDS,
+    stage: "DIAJUKAN",
 };
 
 export const unsignedView: ResponseSignOffDTO = {
@@ -31,3 +32,9 @@ export const unsignedView: ResponseSignOffDTO = {
 };
 
 export const staleView: ResponseSignOffDTO = { ...unsignedView, status: "STALE" };
+
+// The approver sign-off "Diketahui" of the unit (BR26). The per-WO approvals in `approvers` are audit data only.
+export const approverSignOff = { signer_name: "Nama E", signature_url: "https://files.example.com/e.png", signed_at: new Date("2026-11-25T03:00:00.000Z") };
+
+export const submittedAllApprovedView: ResponseSignOffDTO = { ...validView, all_approved: true };
+export const releasedView: ResponseSignOffDTO = { ...validView, stage: "DIRILIS", all_approved: true, approver_sign_off: approverSignOff };

@@ -1,8 +1,11 @@
 import { SignOffSection } from "@/components/signature/sign-off-section";
+import { approverSignKeys } from "@/components/signature/unit-stage";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { formatSignOffPeriod } from "@/lib/utils/print-signature";
 import { PERMISSIONS } from "@/shared/permissions";
 import {
+    useActionDiscontinueApproverRevokeSignOff,
+    useActionDiscontinueApproverSignOff,
     useActionDiscontinueRevokeSignOff,
     useActionDiscontinueSignOff,
     useDiscontinueSignOff,
@@ -17,7 +20,11 @@ export function MaterialSignOff({ period }: Props) {
     const view = useDiscontinueSignOff(period);
     const sign = useActionDiscontinueSignOff();
     const revoke = useActionDiscontinueRevokeSignOff();
-    const canSign = usePermissions().has(PERMISSIONS.forecastRm.finalize);
+    const approverSign = useActionDiscontinueApproverSignOff();
+    const approverRevoke = useActionDiscontinueApproverRevokeSignOff();
+    const { has, hasAny } = usePermissions();
+    const canSign = has(PERMISSIONS.forecastRm.finalize);
+    const canApprove = hasAny(approverSignKeys({ kind: "DISCONTINUE" }));
 
     return (
         <SignOffSection
@@ -34,6 +41,15 @@ export function MaterialSignOff({ period }: Props) {
             onResetSign={sign.reset}
             onRevoke={() => revoke.mutateAsync(period)}
             revokePending={revoke.isPending}
+            approver={{
+                canApprove,
+                onSign: (fingerprint) => approverSign.mutateAsync({ ...period, fingerprint }),
+                signPending: approverSign.isPending,
+                signError: approverSign.error,
+                onResetSign: approverSign.reset,
+                onRevoke: () => approverRevoke.mutateAsync(period),
+                revokePending: approverRevoke.isPending,
+            }}
         />
     );
 }

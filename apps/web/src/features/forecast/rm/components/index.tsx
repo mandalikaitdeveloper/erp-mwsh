@@ -35,6 +35,8 @@ import { useActionRmPlanningHorizon, useActionRmPlanningReset, useActionRmPlanni
 import { planningSelectionKey, selectPlanningRows } from "../planning-state";
 import { useActionRmPlanningReport } from "../use.planning-report";
 import { RmSignOff } from "./rm-sign-off";
+import { isUnitLocked } from "@/components/signature/unit-stage";
+import { useRmSignOff } from "../sign-off/use.sign-off";
 import { useSalesHistoryView } from "../../use.sales-history-view";
 import { visibleRmPlanningColumns } from "../planning-report";
 import { PlanningToolbar } from "./planning-toolbar";
@@ -192,6 +194,8 @@ export function ForecastRmList() {
     const recommendationPrintColumns: typeof reportColumnIds = reportColumnIds.filter(id => id !== "current_stock" && id !== "recommendation_correction");
     const netStockIndex = recommendationPrintColumns.indexOf("net_stock");
     recommendationPrintColumns.splice(netStockIndex >= 0 ? netStockIndex + 1 : recommendationPrintColumns.length, 0, "current_stock");
+    // The same query as the signature panel: one request. A submitted or released unit refuses the WO writers (BR22).
+    const unitLocked = isUnitLocked(useRmSignOff(table.group ? { group: table.group, month: table.start_month, year: table.start_year } : null).data?.stage);
     const printReportOptions = {
         ...reportOptions,
         columnIds: table.group ? recommendationPrintColumns : reportColumnIds,
@@ -320,6 +324,7 @@ export function ForecastRmList() {
                 year={table.start_year}
                 onOpenChange={(open) => !open && setWorkOrderRow(null)}
                 onOpenHistory={() => setHistoryRow(workOrderRow)}
+                locked={unitLocked}
             />
             <RecommendationWorkOrderDialog
                 row={forecasts?.find((row) => row.rm_slug === reviewSlug) ?? null}

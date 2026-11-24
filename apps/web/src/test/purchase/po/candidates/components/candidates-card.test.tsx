@@ -28,7 +28,7 @@ function wrapper({ children }: { children: ReactNode }) {
 beforeEach(() => {
     apiFetchMock.mockReset();
     // The approver boxes read their own endpoint after the list; no approver by default.
-    apiFetchMock.mockImplementation((path) => path.endsWith("/approvers") ? Promise.resolve({ approvers: [], sign_off: { status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null } }) : Promise.reject(new Error(`unexpected ${String(path)}`)));
+    apiFetchMock.mockImplementation((path) => path.endsWith("/approvers") ? Promise.resolve({ approvers: [], sign_off: { status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null }, approver_sign_off: null, units: [] }) : Promise.reject(new Error(`unexpected ${String(path)}`)));
     host.printHtmlInHost.mockReset();
     host.printHtmlInHost.mockResolvedValue(undefined);
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -77,7 +77,7 @@ describe("PurchaseOrderCandidatesCard", () => {
                 supplier_slug: "supplier-usd", supplier_name: "Supplier USD", source: "IMPORT", unit_price: 2.5, currency: "USD", min_buy: null,
                 locked_rate: { rates: { USD: 15000, CNY: 2100, EUR: 17000, JPY: 100 }, fetched_at: "2026-10-09T01:00:00.000Z" },
             }])
-            : path === "/purchase/po/candidates/general/local/approvers" ? Promise.resolve({ approvers: [], sign_off: { status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null } })
+            : path === "/purchase/po/candidates/general/local/approvers" ? Promise.resolve({ approvers: [], sign_off: { status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null }, approver_sign_off: null, units: [] })
             : Promise.reject(new Error(`unexpected ${String(path)}`)));
         render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
         await screen.findByText("RM B");
@@ -229,17 +229,17 @@ describe("PurchaseOrderCandidatesCard", () => {
             work_order_id: 1, work_order_version: 1, work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
             supplier_slug: "supplier-local", supplier_name: "Supplier Local", source: "LOCAL", unit_price: 1000, currency: "IDR", min_buy: 10, locked_rate: null,
         };
-        const C = { email: "c@x.id", name: "Nama C", signature_url: "https://files.example.com/c.png", approved_at: "2026-11-22T03:00:00.000Z" };
-        const D = { email: "d@x.id", name: "Nama D", signature_url: null, approved_at: "2026-11-21T03:00:00.000Z" };
+        // The approver sign-off of the main group (BR15, BR20), not a per-WO approval.
+        const C = { signer_name: "Nama C", signature_url: "https://files.example.com/c.png", signed_at: "2026-11-22T03:00:00.000Z" };
         const SIGNED = { status: "VALID", signer_name: "Nama P", signature_url: "https://files.example.com/p.png", signed_at: "2026-11-23T03:15:00.000Z" };
         const UNSIGNED = { status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null };
-        const mockApi = (approvers: unknown[], sign_off: unknown = SIGNED) => apiFetchMock.mockImplementation((path) => path === "/purchase/po/candidates/general/local"
+        const mockApi = (approver_sign_off: unknown, sign_off: unknown = SIGNED) => apiFetchMock.mockImplementation((path) => path === "/purchase/po/candidates/general/local"
             ? Promise.resolve([approvedRow])
-            : path === "/purchase/po/candidates/general/local/approvers" ? Promise.resolve({ approvers, sign_off })
+            : path === "/purchase/po/candidates/general/local/approvers" ? Promise.resolve({ approvers: [], sign_off, approver_sign_off, units: [] })
             : Promise.reject(new Error(`unexpected ${String(path)}`)));
 
-        test("AC36: shows Dibuat Oleh (the main group signer with the image), Diketahui Oleh (the latest approver), and the fixed Disetujui Oleh", async () => {
-            mockApi([C, D]);
+        test("AC36: shows Dibuat Oleh (the main group signer with the image), Diketahui Oleh (the approver sign-off), and the fixed Disetujui Oleh", async () => {
+            mockApi(C);
             render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
 
             const section = await screen.findByRole("region", { name: "Dibuat, diketahui, dan disetujui oleh" });
@@ -248,14 +248,13 @@ describe("PurchaseOrderCandidatesCard", () => {
             expect(within(section).getByText("Nama P")).toBeDefined();
             expect(within(section).getByRole("img", { name: "Tanda tangan Nama P" }).getAttribute("src")).toBe("https://files.example.com/p.png");
             expect(within(section).getByText("Nama C")).toBeDefined();
-            expect(within(section).queryByText("Nama D")).toBeNull();
             expect(within(section).getByText("( Direktur / COO )")).toBeDefined();
             expect(within(section).queryByRole("button")).toBeNull();
             expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/general/local/approvers", { searchParams: { month: 8, year: 2026 } });
         });
 
         test("AC25: shows Diketahui Oleh without a name when no Work Order of the list is approved", async () => {
-            mockApi([], UNSIGNED);
+            mockApi(null, UNSIGNED);
             render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
             await screen.findByText("RM A");
             await vi.waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/general/local/approvers", expect.anything()));
@@ -269,7 +268,7 @@ describe("PurchaseOrderCandidatesCard", () => {
         });
 
         test("AC24: the print reads the approvers again and prints their boxes with the main group sign-off in Dibuat Oleh", async () => {
-            mockApi([C, D]);
+            mockApi(C);
             render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
             await screen.findByRole("region", { name: "Dibuat, diketahui, dan disetujui oleh" });
             const before = apiFetchMock.mock.calls.filter(([path]) => String(path).endsWith("/approvers")).length;
@@ -281,7 +280,6 @@ describe("PurchaseOrderCandidatesCard", () => {
             expect(html).toContain("Dibuat Oleh");
             expect(html).toContain("Nama P");
             expect(html).toContain("Nama C");
-            expect(html).not.toContain("Nama D");
             expect(html).toContain('<img class="sign-img" src="https://files.example.com/c.png"');
         });
 
@@ -300,7 +298,7 @@ describe("PurchaseOrderCandidatesCard", () => {
             apiFetchMock.mockImplementation((path) => {
                 if (path === "/purchase/po/candidates/general/local") return Promise.resolve([approvedRow]);
                 approverCalls += 1;
-                return approverCalls === 1 ? Promise.resolve({ approvers: [C], sign_off: SIGNED }) : Promise.reject(new Error("Tanda tangan gagal"));
+                return approverCalls === 1 ? Promise.resolve({ approvers: [], sign_off: SIGNED, approver_sign_off: C, units: [] }) : Promise.reject(new Error("Tanda tangan gagal"));
             });
             host.printHtmlInHost.mockImplementation(async (load: () => Promise<string>) => { await load(); });
             render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });

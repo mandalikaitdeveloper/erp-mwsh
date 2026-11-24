@@ -48,14 +48,16 @@ interface SignDialogProps {
     /** Rejects on a failed sign, so the dialog stays open. */
     onConfirm: () => Promise<unknown>;
     isPending: boolean;
+    /** The approver signs "Diketahui" (BR26): the title says so. */
+    asApprover?: boolean;
 }
 
-export function SignDialog({ open, onOpenChange, unitLabel, stale, onReload, onConfirm, isPending }: SignDialogProps) {
+export function SignDialog({ open, onOpenChange, unitLabel, stale, onReload, onConfirm, isPending, asApprover = false }: SignDialogProps) {
     return (
         <ConfirmDialog
             open={open}
             onOpenChange={onOpenChange}
-            title={`Tandatangani ${unitLabel}?`}
+            title={`Tandatangani ${unitLabel}?${asApprover ? " sebagai Diketahui" : ""}`}
             description="Nama, waktu, dan tanda tangan Anda tampil di layar dan print."
             confirmLabel="Tandatangani"
             isPending={isPending}

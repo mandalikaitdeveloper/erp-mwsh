@@ -166,7 +166,7 @@ export function renderMaterialForecastPrintPages(
 }
 
 /** Recommendation uses Legacy's compact, continuous table instead of column sheets. */
-/** With `signOff`, the signature area shows the "Dibuat Oleh" box and one "Disetujui Oleh" box per approver. */
+/** With `signOff`, the signature area shows "Dibuat Oleh" (maker), "Diketahui Oleh" (approver sign-off, AC49), and "Disetujui Oleh" (fixed text). */
 export function renderRecommendationPrint(title: string, headers: Cell[], rows: Cell[][], signOff?: ResponseSignOffDTO, partial = false): string {
     const compactStyle = `
 body{padding:16px;font-size:10px;color:#0f172a}

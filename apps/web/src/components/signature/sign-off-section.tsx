@@ -4,6 +4,19 @@ import { apiErrorCode } from "@/lib/api";
 import { RevokeDialog, SignDialog } from "./sign-off-dialogs";
 import { SignaturePanel } from "./signature-panel";
 
+/** The approver side ("Diketahui", BR26): the same dialogs, with its own mutations. */
+export interface ApproverActionsProps {
+    /** The user holds a candidate-approve key mapped to the unit (UX only; the backend decides). */
+    canApprove: boolean;
+    /** Signs with the maker fingerprint of the last view (BR26). */
+    onSign: (fingerprint: string) => Promise<unknown>;
+    signPending: boolean;
+    signError: unknown;
+    onResetSign: () => void;
+    onRevoke: () => Promise<unknown>;
+    revokePending: boolean;
+}
+
 export interface SignOffSectionProps {
     view: ResponseSignOffDTO | undefined;
     isLoading: boolean;
@@ -21,15 +34,19 @@ export interface SignOffSectionProps {
     onResetSign: () => void;
     onRevoke: () => Promise<unknown>;
     revokePending: boolean;
+    approver: ApproverActionsProps;
 }
 
-/** The panel and its two dialogs. Each feature passes the data and its mutation callbacks. */
+/** The panel and its four dialogs. Each feature passes the data and its mutation callbacks. */
 export function SignOffSection({
-    view, isLoading, isError, isRefreshing, onReload, canSign, unitLabel, onSign, signPending, signError, onResetSign, onRevoke, revokePending,
+    view, isLoading, isError, isRefreshing, onReload, canSign, unitLabel, onSign, signPending, signError, onResetSign, onRevoke, revokePending, approver,
 }: SignOffSectionProps) {
     const [signOpen, setSignOpen] = useState(false);
     const [revokeOpen, setRevokeOpen] = useState(false);
+    const [approverSignOpen, setApproverSignOpen] = useState(false);
+    const [approverRevokeOpen, setApproverRevokeOpen] = useState(false);
     const stale = apiErrorCode(signError) === SIGN_OFF_ERROR_CODE.SIGN_OFF_STALE;
+    const approverStale = apiErrorCode(approver.signError) === SIGN_OFF_ERROR_CODE.SIGN_OFF_STALE;
 
     const changeSignOpen = (open: boolean): void => {
         setSignOpen(open);
@@ -37,6 +54,14 @@ export function SignOffSection({
     };
     const reload = (): void => {
         onResetSign();
+        onReload();
+    };
+    const changeApproverSignOpen = (open: boolean): void => {
+        setApproverSignOpen(open);
+        if (!open) approver.onResetSign();
+    };
+    const reloadApprover = (): void => {
+        approver.onResetSign();
         onReload();
     };
 
@@ -50,6 +75,9 @@ export function SignOffSection({
                 canSign={canSign}
                 onSignClick={() => setSignOpen(true)}
                 onRevokeClick={() => setRevokeOpen(true)}
+                canApprove={approver.canApprove}
+                onApproverSignClick={() => setApproverSignOpen(true)}
+                onApproverRevokeClick={() => setApproverRevokeOpen(true)}
             />
             <SignDialog
                 open={signOpen}
@@ -67,6 +95,24 @@ export function SignOffSection({
                 signerName={view?.signer_name ?? null}
                 onConfirm={onRevoke}
                 isPending={revokePending}
+            />
+            <SignDialog
+                open={approverSignOpen}
+                onOpenChange={changeApproverSignOpen}
+                unitLabel={unitLabel}
+                asApprover
+                stale={approverStale}
+                onReload={reloadApprover}
+                onConfirm={() => (view ? approver.onSign(view.fingerprint) : Promise.resolve())}
+                isPending={approver.signPending || isRefreshing}
+            />
+            <RevokeDialog
+                open={approverRevokeOpen}
+                onOpenChange={setApproverRevokeOpen}
+                unitLabel={unitLabel}
+                signerName={view?.approver_sign_off?.signer_name ?? null}
+                onConfirm={approver.onRevoke}
+                isPending={approver.revokePending}
             />
         </>
     );

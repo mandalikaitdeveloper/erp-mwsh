@@ -14,6 +14,7 @@ const signOff: ResponseSignOffDTO = {
     signed_at: new Date("2026-11-23T03:15:00.000Z"),
     approvers: [{ email: "c@x.id", name: "Nama C", signature_url: null, approved_at: new Date("2026-11-22T03:00:00.000Z") }],
     ...WORKFLOW_FIELDS,
+    approver_sign_off: { signer_name: "Nama C", signature_url: null, signed_at: new Date("2026-11-22T03:00:00.000Z") },
 };
 const period = { month: 11, year: 2026 };
 
@@ -38,7 +39,7 @@ describe("Discontinue print (AC34)", () => {
     });
 
     it("prints the empty text and keeps the boxes without rows", () => {
-        const html = renderDiscontinuePrintHtml([], period, { ...signOff, status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null, approvers: [] });
+        const html = renderDiscontinuePrintHtml([], period, { ...signOff, status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null, approver_sign_off: null });
 
         expect(html).toContain("Belum ada kebutuhan material pada periode ini.");
         expect(html).toContain("Belum ditandatangani");
@@ -55,7 +56,7 @@ describe("Discontinue print (AC34)", () => {
     });
 
     it("shows the Head Dept caption and no name without an approver", () => {
-        const html = renderDiscontinuePrintHtml([materialRow()], period, { ...signOff, approvers: [] });
+        const html = renderDiscontinuePrintHtml([materialRow()], period, { ...signOff, approver_sign_off: null });
         const titles = [...html.matchAll(/class="sign-title">([^<]*)</g)].map((m) => m[1]);
 
         expect(titles).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
@@ -64,7 +65,7 @@ describe("Discontinue print (AC34)", () => {
     });
 
     it("never double-wraps the captions, with and without an approver", () => {
-        for (const html of [renderDiscontinuePrintHtml([materialRow()], period, signOff), renderDiscontinuePrintHtml([materialRow()], period, { ...signOff, approvers: [] })]) {
+        for (const html of [renderDiscontinuePrintHtml([materialRow()], period, signOff), renderDiscontinuePrintHtml([materialRow()], period, { ...signOff, approver_sign_off: null })]) {
             expect(html.match(/\( Direktur \/ COO \)/g)).toHaveLength(1);
             expect(html).not.toContain("( (");
         }

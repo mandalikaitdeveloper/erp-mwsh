@@ -12,8 +12,8 @@ interface Props {
 }
 
 /**
- * The three boxes of the shown list: "Dibuat Oleh" (the sign-off of the main RM group of the category, BR20), "Diketahui Oleh" (the latest
- * approver, BR15), and "Disetujui Oleh" (fixed text). No sign action.
+ * The three boxes of the shown list: "Dibuat Oleh" (the sign-off of the main RM group of the category, BR20), "Diketahui Oleh" (the approver
+ * sign-off of the main group, BR15), and "Disetujui Oleh" (fixed text). No sign action.
  */
 export function CandidatesApprovers({ category, period }: Props) {
     const approvers = useQuery(candidatesApproversQueries.list(category, period));
@@ -34,7 +34,7 @@ export function CandidatesApprovers({ category, period }: Props) {
     return (
         <section aria-label="Dibuat, diketahui, dan disetujui oleh" className="grid gap-3 sm:grid-cols-3">
             <MakerBox view={approvers.data.sign_off} onImageRefetch={refetch} />
-            <ApproverBoxes approvers={approvers.data.approvers} onImageRefetch={refetch} />
+            <ApproverBoxes approverSignOff={approvers.data.approver_sign_off} onImageRefetch={refetch} />
         </section>
     );
 }

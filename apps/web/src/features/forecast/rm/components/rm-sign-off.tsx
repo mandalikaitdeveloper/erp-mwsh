@@ -1,9 +1,10 @@
 import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import { SignOffSection } from "@/components/signature/sign-off-section";
+import { approverSignKeys } from "@/components/signature/unit-stage";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { formatSignOffPeriod } from "@/lib/utils/print-signature";
 import { PERMISSIONS } from "@/shared/permissions";
-import { useActionRmRevokeSignOff, useActionRmSignOff, useRmSignOff } from "../sign-off/use.sign-off";
+import { useActionRmApproverRevokeSignOff, useActionRmApproverSignOff, useActionRmRevokeSignOff, useActionRmSignOff, useRmSignOff } from "../sign-off/use.sign-off";
 
 const GROUP_LABELS: Record<RmPlanningGroupDTO, string> = { FFO: "FFO", FP_IMPORT: "FP Import", FP_LOCAL: "FP Local", TESTER: "Kertas Tester" };
 
@@ -20,7 +21,11 @@ export function RmSignOff({ group, month, year }: RmSignOffProps) {
     const view = useRmSignOff(unit);
     const sign = useActionRmSignOff();
     const revoke = useActionRmRevokeSignOff();
-    const canSign = usePermissions().has(PERMISSIONS.forecastRm.finalize);
+    const approverSign = useActionRmApproverSignOff();
+    const approverRevoke = useActionRmApproverRevokeSignOff();
+    const { has, hasAny } = usePermissions();
+    const canSign = has(PERMISSIONS.forecastRm.finalize);
+    const canApprove = hasAny(approverSignKeys({ kind: "RM_GROUP", key: group }));
 
     return (
         <SignOffSection
@@ -37,6 +42,15 @@ export function RmSignOff({ group, month, year }: RmSignOffProps) {
             onResetSign={sign.reset}
             onRevoke={() => revoke.mutateAsync(unit)}
             revokePending={revoke.isPending}
+            approver={{
+                canApprove,
+                onSign: (fingerprint) => approverSign.mutateAsync({ ...unit, fingerprint }),
+                signPending: approverSign.isPending,
+                signError: approverSign.error,
+                onResetSign: approverSign.reset,
+                onRevoke: () => approverRevoke.mutateAsync(unit),
+                revokePending: approverRevoke.isPending,
+            }}
         />
     );
 }
