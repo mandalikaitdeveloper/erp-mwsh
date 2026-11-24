@@ -99,7 +99,7 @@ environment (ADR 0006).
 | `IntegrationClient` | never deleted (existing); `SUSPENDED` stops SSO (BR16) | – | existing rule |
 | `IntegrationSsoSecret` | revoke (`revoked_at`), never deleted | kept for audit | same as API keys |
 | `IntegrationSsoPermission` | an apply that does not list the key sets `retired_at` when a Jabatan holds it, else hard-deletes the row; an apply also hard-deletes every retired row that no Jabatan holds any more; an apply that lists a retired key clears `retired_at` (BR26, Q35) | retired rows while held; the activity log row of the apply records the removed count | the stored set stays bounded: 200 active keys plus retired keys that a Jabatan still holds (review r1 F4) |
-| `SsoSession` | hard delete of rows ended more than 30 days ago, by a daily repeatable job | 30 days after `ended_at` | the row only routes logout; the activity log keeps the login history (BR8) |
+| `SsoSession` | hard delete of rows ended more than 30 days ago, by a daily repeatable job; a session of an expired ERP session gets `ended_at` from the reconciler first (BR31, planned) | 30 days after `ended_at` | the row only routes logout; the activity log keeps the login history (BR8) |
 | `Account` hard delete (existing) | `SsoSession` rows stay (no FK); the 30-day cleanup removes them | 30 days after `ended_at` | the account is `SUSPENDED` first, and its end-session job may still run after the delete (review F2) |
 
 ## Data rules
@@ -150,7 +150,10 @@ Data rules:
      - no `accounts` row matches its `subject` (hard delete; `SsoSession.subject` has no foreign key);
      - its `created_at` is at or before `roles.sso_revoked_at`;
      - its family has at least one refresh row and no row with `revoked_at` null (existing
-       `refresh_tokens(family_id)` index).
+       `refresh_tokens(family_id)` index);
+     - its family has no row with `revoked_at` null and `expires_at` in the future: the ERP session ended
+       by expiry, or the refresh cleanup deleted every row (BR31, planned (`docs/plans/2026-11-24-data-retention.md`)).
+       This cause covers the previous one; the statement keeps one `NOT EXISTS` over `refresh_tokens(family_id)`.
   4. It returns at most 1,000 `sid` values. One run reads at most 10 batches (plan BR6b).
 - Redelivery (plan BR6c): a second statement reads at most 1,000 sessions with `logout_status` `PENDING`,
   `ended_at` older than 10 minutes, and `logout_attempted_at` null or older than 10 minutes. It adds one

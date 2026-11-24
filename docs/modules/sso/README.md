@@ -300,6 +300,7 @@ Out of scope:
 | BR28 | An upload that changes the catalog writes one activity log row with the client and the counts of added, retired, removed, revived, and changed keys. An upload equal to the stored catalog changes nothing and writes no row. Two uploads for one client run one after another, so the catalog always equals one whole manifest. A catalog apply and a Jabatan save run one after another, so a Jabatan save never stores a key that the apply retired or removed in the same moment | S02; D14; design review r1 F3 | service | implemented |
 | BR29 | The Hak Akses editor shows each integration client with an access key as one group, named by the client name: its access key first, then its catalog keys under their manifest group labels. The editor takes the level, the dependencies, and the delegation check of each key from the API list, not from the static registry. A Jabatan save accepts static ERP keys, client access keys, active catalog keys, and retired catalog keys that the Jabatan already holds; it refuses any other key with 422 `VALIDATION_ERROR`. The delegation rule of the editor (#111 BR5) applies to every key | Q23 (2026-11-20); AC26; design refinement 2026-11-20 (the access key is data now); design review r1 F1 | shared + service + FE | implemented |
 | BR30 | The release moves the 8 `drp:*` keys and `sso:drp:access` from the static registry into data: the migration creates the catalog of each client whose access key is `sso:drp:access`, with the same key strings, descriptions, levels, and dependencies as `permissions.ts:198-206`, `permission-levels.ts:187-195`, and `permission-dependencies.ts:163-171`. The migration changes no `Role.permissions` row. For each DRP account, `app_permissions` has the same value before and after the release | Q30 (2026-11-20); production data stays (no reset) | migration | implemented |
+| BR31 | An ERP session also ends by expiry: its refresh family has no row with `expires_at` in the future (no row at all included). The reconciler ends every open SSO session of such a family and sends its back-channel logout token, as for BR13. The 30-day cleanup then deletes the row | data-retention Q3 (2026-11-24); ADR 0011 | job | planned (`docs/plans/2026-11-24-data-retention.md`) |
 
 ## Acceptance criteria
 
@@ -367,8 +368,12 @@ Draft: examples for BR1–BR10. Values (code lifetime, app names) are set in des
 | AC54 | BR28, BR29 | Given `ecommerce:order:refund` is active and Jabatan Supervisor does not hold it, when an apply that drops `ecommerce:order:refund` and a save that adds it to Supervisor run at the same time, then either the save fails with 422 and the key is removed, or the save succeeds first and the key ends retired, held by Supervisor; never removed while Supervisor holds it | - | test (race) |
 | AC55 | BR26 | Given the catalog of AC38, Jabatan CS holds `ecommerce:order:read` only, when a manifest with no keys is uploaded, then the preview shows `ecommerce:order:read` under "Tidak dipakai lagi" and `ecommerce:order:refund` under "Dihapus"; after apply, the catalog holds `ecommerce:order:read` as retired and no `ecommerce:order:refund` row; when CS later drops `ecommerce:order:read` and any manifest is uploaded, then `ecommerce:order:read` is removed | Upload katalog izin dialog | test |
 | AC56 | BR25 | Given client `ecommerce` stores 990 rows (200 active, 790 retired keys still held by Jabatan), when a manifest would add 11 new keys and keep the 790 held keys, then the preview and the apply return 422 that names the cap and lists held retired keys, and the catalog is unchanged; with 10 new keys (1000 rows), the apply succeeds | Upload katalog izin dialog | test |
+| AC57 | BR31 | Given an open SSO session whose family's last refresh row expired 1 minute ago and is not revoked, when the reconciler runs, then the session gets `ended_at` and one back-channel logout job | - | service test |
+| AC58 | BR31 | Given an open SSO session whose family has no refresh row left (deleted by the refresh cleanup), when the reconciler runs, then the session ends and gets one logout job | - | service test |
+| AC59 | BR31 | Given an open SSO session whose family has one row with `expires_at` in the future and `revoked_at` null, when the reconciler runs, then the session stays open | - | service test |
+| AC60 | BR31 | Given a session ended by AC57 31 days ago, when the SSO cleanup runs, then the row is gone | - | service test |
 
-QA scope: report needed: black box AC1–AC22 (with AC9b, AC11b, AC17b, AC17c) and AC23–AC36, white box BR1–BR21. Change 2026-11-20: black box AC9b, AC25, AC36, AC37–AC56; white box BR6, BR18, BR21, BR22–BR30.
+QA scope: report needed: black box AC1–AC22 (with AC9b, AC11b, AC17b, AC17c) and AC23–AC36, white box BR1–BR21. Change 2026-11-20: black box AC9b, AC25, AC36, AC37–AC56; white box BR6, BR18, BR21, BR22–BR30. Change 2026-11-24 (data retention): white box BR31 (AC57–AC60 are automated; no screen).
 
 ## Abuse cases
 
@@ -393,6 +398,7 @@ Required: this change touches permissions and authentication. Rows are drafts un
 | AB15 | Revive a retired grant | A key was retired; an upload lists it again | The Jabatan that still stores it get it back at the next login (user decision Q29); the activity log row counts the revived key | BR26, BR28 | AC44, AC47 | implemented |
 | AB16 | Oversized file | A manifest with thousands of keys or a very large body | 422 above 200 keys; the body limit refuses a large file before parsing | BR25 | AC42 | implemented |
 | AB17 | Upload race | Two admins upload different files at the same time | The catalog equals one whole manifest | BR28 | AC48 | implemented |
+| AB18 | Endless satellite session | A user keeps a satellite session after the ERP refresh session expired | The reconciler ends it within one run and sends the logout | BR31 | AC57, AC58 | planned |
 
 ## SOP decisions
 

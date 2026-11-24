@@ -15,7 +15,7 @@ them in full.
 | `rbac` | implemented | Roles, divisions, positions, accounts, permission keys | legacy: `apps/api/docs/application/rbac/`; new features: [`rbac/`](rbac/README.md) (editor UX and hidden Divisions, implemented) |
 | `user` | implemented | User management | legacy: `apps/api/docs/application/user/` |
 | `me` | implemented | Own profile, address, signature | legacy: `apps/api/docs/application/me/` |
-| `activity-log` | implemented | Activity log of mutations | legacy: `apps/api/docs/application/activity-log/` |
+| `activity-log` | implemented | Activity log of mutations | legacy: `apps/api/docs/application/activity-log/`; new: [`activity-log/`](activity-log/README.md) (365-day retention, manual clean limit: planned) |
 | `act-as` | implemented | A granted account works as a lower-ranked account in the chosen Divisions | [`act-as/`](act-as/README.md) |
 | `sso` | implemented | ERP as OpenID Connect provider for satellite apps (DRP first) | [`sso/`](sso/README.md) |
 | `integration` | implemented | Server-to-server Integration API v1 | legacy: `docs/integration/README.md`; new features: [`integration/stock-document/`](integration/stock-document/README.md) (plan 1 implemented, plan 2 planned), [`integration/purchase-order/`](integration/purchase-order/README.md) (PO read endpoints with a scope per PO category, implemented on branch `feature/integration-purchase-order`) |

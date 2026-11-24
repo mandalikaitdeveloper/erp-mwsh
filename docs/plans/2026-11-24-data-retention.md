@@ -7,6 +7,8 @@ Modules: [activity-log](../../apps/api/docs/application/activity-log/) (legacy d
 
 ## Discovery
 
+Permanent home after design: `docs/modules/activity-log/` (BR1–BR6, AC1–AC11), `docs/modules/sso/` (BR7–BR8 → sso BR31, AC57–AC60), ADR `docs/architecture/0011-data-retention.md` (BR9, AC16). Plan IDs stay the test and QA numbering.
+
 ### Problem and impact
 
 - Problem: the activity log loses its full audit trail twice a year. A repeatable job truncates
@@ -94,7 +96,7 @@ Modules: [activity-log](../../apps/api/docs/application/activity-log/) (legacy d
 | BR2 | A daily job at 03:00 WIB deletes every activity log row older than 365 days, in batches of 1000. It takes `activity-log:clean:lock`; a run that finds the lock held skips | Q2 | ready |
 | BR3 | The daily job writes one `CLEAN` activity log row as `system@system.local` only when it deleted one or more rows | Q2 | ready |
 | BR4 | No job deletes the whole activity log. The code has no wipe, and the worker bootstrap removes the semiannual `wipe` repeatable entry from Redis | user 2026-11-24 | ready |
-| BR5 | The manual clean accepts only `mode: "olderThan"` with `days >= 365`. It refuses `mode: "all"` and `days < 365` with `VALIDATION_ERROR` | Q1 | ready |
+| BR5 | The manual clean accepts only `mode: "olderThan"` with `days >= 365`. It refuses `mode: "all"` and `days < 365` with 422 `VALIDATION_ERROR` (`lib/validator.ts:10`) | Q1 | ready |
 | BR6 | The web clean dialog offers only "older than N days" with N >= 365 | Q1 | ready |
 | BR7 | An ERP session ends by expiry when its refresh family has no row with `expires_at` in the future. The SSO reconciler ends every open SSO session of such a family and sends its back-channel logout token (extends SSO BR13) | Q3 | ready |
 | BR8 | The existing 30-day SSO cleanup then deletes the ended session (no change to `SESSION_RETENTION_DAYS`) | Q3; `docs/modules/sso/data.md:102` | ready |
@@ -111,9 +113,9 @@ Modules: [activity-log](../../apps/api/docs/application/activity-log/) (legacy d
 | AC5 | BR3 | Given 3 rows older than 365 days, when the daily job runs, then one `CLEAN` row by `system@system.local` names 3 deleted rows | processor test |
 | AC6 | BR4 | Given the old `wipe` repeatable entry (`0 3 1 1,7 *`, `Asia/Jakarta`) in Redis, when the worker bootstrap runs, then Redis holds only the daily entry | Redis test |
 | AC7 | BR4 | Given a stale job named `wipe` arrives, when the processor runs, then it deletes no row and fails as an unknown job | processor test |
-| AC8 | BR5 | Given a token with `activity_log:clean`, when it sends `{ mode: "olderThan", days: 365 }`, then the API accepts the job | route test |
-| AC9 | BR5 | Given the same token, when it sends `{ mode: "olderThan", days: 364 }`, then the API answers 400 `VALIDATION_ERROR` | route + shared test |
-| AC10 | BR5 | Given the same token, when it sends `{ mode: "all" }`, then the API answers 400 `VALIDATION_ERROR` | route + shared test |
+| AC8 | BR5 | Given a token with `activity_log:clean`, when it sends `{ mode: "olderThan", days: 365 }`, then the API answers 202 with a `jobId` | route test |
+| AC9 | BR5 | Given the same token, when it sends `{ mode: "olderThan", days: 364 }`, then the API answers 422 `VALIDATION_ERROR` | route + shared test |
+| AC10 | BR5 | Given the same token, when it sends `{ mode: "all" }`, then the API answers 422 `VALIDATION_ERROR` | route + shared test |
 | AC11 | BR6 | Given the clean dialog opens, then it shows no "all" option and its smallest choice is 365 days | UI test / QA black box |
 | AC12 | BR7 | Given an open SSO session whose family's last refresh row expired 1 minute ago and is not revoked, when the reconciler runs, then the session gets `ended_at` and one back-channel logout job | service test |
 | AC13 | BR7 | Given an open SSO session whose family has no refresh row left (deleted by the refresh cleanup), when the reconciler runs, then the session ends and gets one logout job | service test |
@@ -125,8 +127,8 @@ Modules: [activity-log](../../apps/api/docs/application/activity-log/) (legacy d
 
 | ID | Case | Expected |
 |---|---|---|
-| AB1 | A holder of `activity_log:clean` deletes the log of their own recent actions | 400 `VALIDATION_ERROR` (BR5, AC9, AC10) |
-| AB2 | A client bypasses the dialog and posts `days: 1` or `mode: "all"` | 400 from the server schema; the dialog is not the authority (BR5) |
+| AB1 | A holder of `activity_log:clean` deletes the log of their own recent actions | 422 `VALIDATION_ERROR` (BR5, AC9, AC10) |
+| AB2 | A client bypasses the dialog and posts `days: 1` or `mode: "all"` | 422 from the server schema; the dialog is not the authority (BR5) |
 | AB3 | The daily job and a manual clean run at the same time | One holds `activity-log:clean:lock`; the other skips (manual: existing 409 path) (AC3) |
 | AB4 | A stale `wipe` job sits in the queue at deploy | It deletes nothing (AC7) |
 
@@ -159,6 +161,11 @@ Modules: [activity-log](../../apps/api/docs/application/activity-log/) (legacy d
 - Q3 SSO expiry → the reconciler ends the session and sends the back-channel logout; the 30-day cleanup deletes it (user).
 - Q4 Sheet sync failures → delete rows resolved more than 30 days ago; open rows stay (user).
 - `suspicious_activities` has no writer → mention only, no migration on this branch (NOTES item 4).
+
+### Session 2026-11-24 (design)
+
+- D1 Sheet sync failure cleanup → one new queue `QUEUES.SHEET_FAILURE_CLEANUP` with three repeatable jobs (fg, rm, supplier), one owner service call each (user).
+- D2 Clean dialog → presets 365, 730, 1095 hari plus a custom value of at least 365; "Semua log" and the typed confirmation removed (user).
 
 ### Ready
 
