@@ -215,6 +215,7 @@ One row per track. A worker writes only its `May write` paths.
 - Name a new FE feature folder by the BE module path; put `check-parity --strict` in the last `fe` task (L135).
   Give each BE route folder its own FE folder; one FE folder for two BE folders fails parity (L135).
 - Before a plan hooks a side effect onto a write, grep that write repo-wide; list every call site (L167).
+- Before a plan replaces a package script, grep every caller that passes it arguments; keep their meaning (L277).
 
 ## Checklist
 
