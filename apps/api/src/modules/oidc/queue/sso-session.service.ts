@@ -246,10 +246,12 @@ export const RECONCILE_MAX_BATCHES = 10;
 export const REDELIVERY_DELAY_MS = 10 * 60_000;
 
 /**
- * BR6, BR6a, BR6d (docs/modules/sso/data.md → SSO revocation state): the open sessions of one batch with a cause.
- * A cause: no account row (hard delete), an account or role revocation at or before `created_at`, or a family whose
- * rows are all revoked. A naive timestamp column of this schema holds the UTC wall clock, so `AT TIME ZONE 'UTC'`
+ * BR6, BR6a, BR6d (docs/modules/sso/data.md → SSO revocation state), BR31: the open sessions of one batch with a
+ * cause. A cause: no account row (hard delete), an account or role revocation at or before `created_at`, or a family
+ * with no live refresh row. A naive timestamp column of this schema holds the UTC wall clock, so `AT TIME ZONE 'UTC'`
  * turns the revocation time into the same form; the plain cross-type comparison would use the database time zone.
+ * BR31: "no live row" covers a family that was revoked (every row revoked), a family whose rows only expired, and a
+ * family with no row left after the refresh cleanup. A row whose `expires_at` is still in the future keeps the session.
  */
 export const openSessionsWithCauseSql = (take: number): Prisma.Sql => Prisma.sql`
     SELECT s.sid
@@ -261,10 +263,11 @@ export const openSessionsWithCauseSql = (take: number): Prisma.Sql => Prisma.sql
         a.id IS NULL
         OR (a.sessions_revoked_at IS NOT NULL AND s.created_at <= (a.sessions_revoked_at AT TIME ZONE 'UTC'))
         OR (r.sso_revoked_at IS NOT NULL AND s.created_at <= (r.sso_revoked_at AT TIME ZONE 'UTC'))
-        OR EXISTS (
+        OR NOT EXISTS (
           SELECT 1 FROM refresh_tokens rt
           WHERE rt.family_id = s.erp_family_id
-          HAVING COUNT(*) > 0 AND COUNT(rt.revoked_at) = COUNT(*)
+            AND rt.revoked_at IS NULL
+            AND rt.expires_at > (now() AT TIME ZONE 'UTC')
         )
       )
     ORDER BY s.created_at, s.sid
