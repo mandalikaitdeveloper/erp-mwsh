@@ -293,3 +293,7 @@ Historical menu search review replies and ledger rows retain their original iden
 | L263 | 2026-11-23 | shell | Pass every orca message body with --body-file; never put backticks inside a double-quoted --body. | orca, send, body, backtick, substitution, shell, quoting | active |
 | L264 | 2026-11-23 | tooling | After bun add, run bun install --frozen-lockfile before the commit; regenerate the lock when it fails. | bun, lockfile, frozen, bun-add, ci, dependency | active |
 | L265 | 2026-11-23 | tooling | Before you deny a dependency bump as out of scope, trace each advisory with bun pm why. | audit, advisory, dependency, transitive, deny, scope, bun-pm-why, googleapis | active |
+| L266 | 2026-11-24 | backend | Build a content fingerprint from the screen's own row scope and every field it shows, as JSON tuples. | fingerprint, sign-off, stale, scope, reason, serialization, JSON | active |
+| L267 | 2026-11-24 | process | Map each clause of a multi-clause acceptance criterion to its own test case in the plan. | acceptance, AC, clause, or, plan, QA, coverage | active |
+| L268 | 2026-11-24 | tooling | After a scripted API QA run, clear login_attempts keys in the dev REDIS_DB before browser login. | rate | active |
+| L269 | 2026-11-24 | tooling | In Orca browser QA, capture print HTML from the print-host BroadcastChannel; window.print blocks the print tab. | print, window.print, print-host, BroadcastChannel, orca, browser, QA, eval | active |
