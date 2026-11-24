@@ -3,8 +3,8 @@ import { Client } from "pg";
 import {
     assertTestRedis, blockedRunMessage, cloneStatements, DEFAULT_WORKERS, durabilityStatement, lockParallelRun,
     lockRun, maintenanceDatabaseUrl, MAX_WORKERS, parseEnvironmentFile, parseWorkerCount, planParallelRun,
-    redisStartHint, TEST_REDIS_START_COMMAND, testRedisLockKey, unlockParallelRun,
-    unlockRun, workerDatabaseNames,
+    planTestRun, redisStartHint, ScopedRunRefusal, serialTestArguments, TEST_REDIS_START_COMMAND,
+    testRedisLockKey, unlockParallelRun, unlockRun, workerDatabaseNames,
 } from "./test-parallel.js";
 import { TEST_REDIS_PORT } from "../src/test/test-environment.js";
 
@@ -33,6 +33,43 @@ describe("worker count", () => {
         expect(() => parseWorkerCount(["--workers"], {})).toThrow("workers");
         expect(() => parseWorkerCount([], { TEST_PARALLEL_WORKERS: "0" })).toThrow("workers");
         expect(() => parseWorkerCount([`--workers=${MAX_WORKERS + 1}`], {})).toThrow("workers");
+    });
+});
+
+describe("run mode from argv", () => {
+    test("plans one serial run for a path scoped argv (BR6)", () => {
+        expect(planTestRun(["src/test/oidc/"])).toEqual({ mode: "serial", paths: ["src/test/oidc/"] });
+        expect(planTestRun(["src/test/oidc/", "src/test/config/env.test.ts"]))
+            .toEqual({ mode: "serial", paths: ["src/test/oidc/", "src/test/config/env.test.ts"] });
+    });
+
+    test("keeps the parallel full run when argv holds no path (BR6)", () => {
+        expect(planTestRun([])).toEqual({ mode: "parallel" });
+        expect(planTestRun(["--workers=4"])).toEqual({ mode: "parallel" });
+    });
+
+    test("refuses --workers together with a path, because a scoped run is serial (BR6)", () => {
+        expect(() => planTestRun(["--workers=4", "src/test/oidc/"])).toThrow("serial");
+        expect(() => planTestRun(["--workers=4", "src/test/oidc/"])).toThrow("--workers");
+        expect(() => planTestRun(["--workers=4", "src/test/oidc/"])).toThrow(ScopedRunRefusal);
+    });
+
+    test("exits with code 2 when it refuses a scoped run with --workers (BR6)", () => {
+        try {
+            planTestRun(["--workers=4", "src/test/oidc/"]);
+            throw new Error("planTestRun did not refuse");
+        } catch (error) {
+            expect(error).toBeInstanceOf(ScopedRunRefusal);
+            expect((error as ScopedRunRefusal).exitCode).toBe(2);
+            expect((error as ScopedRunRefusal).message).toContain("bun run --cwd apps/api test src/test/oidc/");
+        }
+    });
+
+    test("builds the serial command with the paths and no parallel flag (BR6)", () => {
+        expect(serialTestArguments(["src/test/oidc/"])).toEqual([
+            process.execPath, "test", "--serial", "--timeout", "60000",
+            "--path-ignore-patterns", "**/migration/**", "src/test/oidc/",
+        ]);
     });
 });
 
