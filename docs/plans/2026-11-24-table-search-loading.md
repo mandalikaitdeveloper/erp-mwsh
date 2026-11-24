@@ -10,7 +10,7 @@ Date: 2026-11-24 · Branch: `bugfix/table-search-loading` · Tier: Bug · Job: b
 ## Design
 
 - Supplier search commits the debounced term to the URL. The URL change resets pagination.
-- The [Supplier route](<../../apps/web/src/app/(application)/suppliers/index.tsx>) waits for the search query in its loader.
+- The original [Supplier route](<../../apps/web/src/app/(application)/suppliers/index.tsx>) waits for the search query in its loader.
 - The [router](../../apps/web/src/router.tsx) displays a page skeleton when the loader waits for 300 ms.
 - The scratch probe reproduced that skeleton with a slow response. Non-blocking prefetch kept the input visible and suppressed the page skeleton.
 - Let affected list queries handle loading in the table. Keep route guards and URL search behavior.
@@ -38,6 +38,7 @@ Date: 2026-11-24 · Branch: `bugfix/table-search-loading` · Tier: Bug · Job: b
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| Verify | T1 | Codex | `c98ee282c` | Web gate, UI suite, build, and verification greps | 0 | Architecture 10 passed, logic 3677 passed, UI 2721 passed, build passed |
 
 ## Record
 
@@ -49,3 +50,9 @@ Date: 2026-11-24 · Branch: `bugfix/table-search-loading` · Tier: Bug · Job: b
 - Six loader tests check synchronous return and exact query keys. The scratch probe checks the page skeleton.
 - Other searchable routes still need their own query and error-state checks.
 - Browser verification was not requested.
+
+- Fix commit: `c98ee282c`.
+- Security: security-quality: PASS (12 changed files, 1 security scope(s)).
+- Review: [Claude Haiku approved the final code](../reviews/2026-11-24-table-search-loading-code-branch-r3.md).
+- Lessons: none. The existing FD05 rule and evidence template cover the verification failures.
+- Fold due: 68 active lessons.
