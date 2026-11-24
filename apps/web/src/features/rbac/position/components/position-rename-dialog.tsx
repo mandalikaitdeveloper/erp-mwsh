@@ -75,7 +75,7 @@ export function PositionRenameDialog({ position, open, onOpenChange }: {
                             error={form.formState.errors.name}
                         />
                     </div>
-                    <DialogFooter className="mt-4 gap-2 sm:gap-0">
+                    <DialogFooter className="mt-4">
                         <Button variant="outline" size="sm" type="button" onClick={() => onOpenChange(false)}>Batal</Button>
                         <Button size="sm" type="submit" variant="success" disabled={update.isPending} className="font-bold">
                             {update.isPending ? "Menyimpan..." : "Simpan"}

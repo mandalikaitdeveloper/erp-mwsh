@@ -216,7 +216,7 @@ export function ProjectionFormDialog({ onOpenChange, initialValues, projection, 
                             <StepBom copying={bomCopy.copying} copyErrors={bomCopy.copyErrors} onCopy={(index) => void bomCopy.copyReference(index)} />
                         )}
                         {step === LAST_STEP && <StepPeriod referenceGroupName={referenceGroupName} />}
-                        <DialogFooter className="gap-2 sm:gap-0">
+                        <DialogFooter>
                             <Button type="button" variant="outline" onClick={requestClose}>
                                 Batal
                             </Button>

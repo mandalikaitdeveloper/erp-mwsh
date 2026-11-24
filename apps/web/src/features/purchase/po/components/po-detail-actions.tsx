@@ -203,7 +203,7 @@ export function PurchaseOrderDetailActions({
                             <DialogTitle>Hapus Draf</DialogTitle>
                             <DialogDescription>Draf PO ini akan dihapus dan tidak dapat dikembalikan.</DialogDescription>
                         </DialogHeader>
-                        <DialogFooter className="gap-2 sm:gap-0">
+                        <DialogFooter>
                             <Button variant="outline" size="sm" disabled={isDeletePending} onClick={() => setDeleteOpen(false)}>
                                 Batal
                             </Button>

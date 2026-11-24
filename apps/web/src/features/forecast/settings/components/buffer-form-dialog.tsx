@@ -135,7 +135,7 @@ export function BufferFormDialog({ open, onOpenChange, initialData }: BufferForm
                         </p>
                     )}
 
-                    <DialogFooter className="gap-2 sm:gap-0">
+                    <DialogFooter>
                         <Button type="button" variant="outline" size="sm" onClick={() => handleOpenChange(false)} disabled={isPending}>
                             Batal
                         </Button>

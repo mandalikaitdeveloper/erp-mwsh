@@ -225,7 +225,7 @@ export function SupplierFormDialog({ open, onOpenChange, supplier, onSuccess }: 
                         </div>
                     </div>
 
-                    <DialogFooter className="mt-4 gap-2 sm:gap-0">
+                    <DialogFooter className="mt-4">
                         <Button
                             variant="outline"
                             size="sm"
