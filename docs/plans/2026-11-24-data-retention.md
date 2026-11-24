@@ -204,6 +204,9 @@ Next: SA (clean dialog requirements in `ui.md`), then ARC.
 - Added 2026-11-24 (user decision, against the orchestrator's advice to use a separate `chore/` branch): T23 bumps the
   Bun pin from 1.3.14 to 1.4.5, because the host Bun changed to 1.4.5 during the run. Historical records that name
   1.3.14 (test reports, ADR 0006, probe rows) stay unchanged.
+- Merge of `origin/main` (2026-11-24, `ef572e7a7`): PR #422 (`chore/api-test-speed`) had already pinned Bun 1.4.5
+  with the same lines, so T23 leaves only the Stack heading date. #422 also took ADR 0011; this branch's ADR is
+  now `docs/architecture/0012-data-retention.md` (L280).
 
 ## Per position
 
@@ -360,3 +363,6 @@ Notes:
 | review-QA final | r1 | codex:gpt-6-luna (high) | `e269f332e` | QA final review | REVISE, 2 medium accepted (screen states and permissions; ledger row) | `docs/reviews/2026-11-24-data-retention-qa-final-r1.md` |
 | self-review QA | T21 | claude:claude-opus-5-5 (QA, solo) | `52d432687` | `docs/qa/README.md` checklist | pass | every scoped AC (AC8–AC11) has BB cases with negative, boundary, permission, and state cases (BB1–BB18); every BR (BR1–BR9) has a WB row with code and test; every high or medium finding closed; no secret in evidence; result PENDING until the user signs the black box part |
 | review-QA final | r2 | codex:gpt-6-luna (high) | `a94cdc5f6` | delta round | APPROVED | `docs/reviews/2026-11-24-data-retention-qa-final-r2.md` |
+| merge | main | claude:claude-opus-5-5 | `d1e5d78fe` → `ef572e7a7` | `git merge --no-ff --no-edit origin/main` (#422) | conflict in `docs/architecture/README.md` resolved: main keeps ADR 0011, this ADR renumbered to 0012 with its citations (docs, code comments only) | L280 |
+| lessons | close-out | claude:claude-opus-5-5 | `ef572e7a7` → next | `lessons.ts new` ×2; guards in `worker-spec.md` and `branch-finish` §3; `lessons.ts check` | ok (Fold due: 83 active lessons) | L279 (worker download incident), L280 (ADR collision); no lesson: act-as caller miss (L055 covers it), sed-derived review prompt (one-step slip, rule exists), Vite proxy 404 (pre-existing, QA Q1) |
+| records | T17 | claude:claude-opus-5-5 | – | PRD row `implemented`, `Next: -` (solo, `branch-finish` §3) | – | – |
