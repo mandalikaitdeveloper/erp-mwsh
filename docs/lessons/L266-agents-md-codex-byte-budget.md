@@ -13,7 +13,7 @@ Codex reads at most `project_doc_max_bytes` (default 32768) of project instructi
 
 ## Rule
 
-Keep AGENTS.md at 32768 bytes or less; write tables without alignment padding.
+Keep AGENTS.md at 32768 bytes or less. Write tables without alignment padding.
 
 ## Guard
 

@@ -293,4 +293,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L263 | 2026-11-23 | shell | Pass every orca message body with --body-file; never put backticks inside a double-quoted --body. | orca, send, body, backtick, substitution, shell, quoting | active |
 | L264 | 2026-11-23 | tooling | After bun add, run bun install --frozen-lockfile before the commit; regenerate the lock when it fails. | bun, lockfile, frozen, bun-add, ci, dependency | active |
 | L265 | 2026-11-23 | tooling | Before you deny a dependency bump as out of scope, trace each advisory with bun pm why. | audit, advisory, dependency, transitive, deny, scope, bun-pm-why, googleapis | active |
-| L266 | 2026-11-24 | agent-docs | Keep AGENTS.md at 32768 bytes or less; write tables without alignment padding. | agents-md, codex, project_doc_max_bytes, budget, truncation, markdown-table | active |
+| L266 | 2026-11-24 | agent-docs | Keep AGENTS.md at 32768 bytes or less. Write tables without alignment padding. | agents-md, codex, project_doc_max_bytes, budget, truncation, markdown-table | active |
