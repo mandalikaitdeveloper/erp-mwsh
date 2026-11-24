@@ -44,20 +44,23 @@ export function formatSignOffPeriod(month: number, year: number): string {
 }
 
 /**
- * The absolute URL for an image `src`, or null. Only an `https:` URL or a URL of this origin passes;
- * `javascript:`, `data:`, `blob:`, and a cross-origin `http:` URL do not.
+ * The absolute URL for an image `src`, or null. The single place of the image source rule (FS03):
+ * an `https:` URL always passes; an `http:` URL passes only when the page itself is served over `http:`
+ * (`origin` is the page origin; local development uses MinIO over plain http), never on an `https:` page (no mixed content).
+ * `javascript:`, `data:`, `blob:`, other schemes, a relative URL without an origin, and an unparsable URL do not pass.
  */
 export function safeSignatureSrc(url: string | null | undefined, origin: string = currentOrigin()): string | null {
     if (!url) return null;
     let parsed: URL;
+    let pageProtocol = "";
     try {
         parsed = origin ? new URL(url, origin) : new URL(url);
+        pageProtocol = origin ? new URL(origin).protocol : "";
     } catch {
         return null;
     }
     if (parsed.protocol === "https:") return parsed.href;
-    // A `blob:` URL reports the origin of its creator, so the protocol must be checked as well.
-    if (parsed.protocol === "http:" && origin && parsed.origin === origin) return parsed.href;
+    if (parsed.protocol === "http:" && pageProtocol === "http:") return parsed.href;
     return null;
 }
 

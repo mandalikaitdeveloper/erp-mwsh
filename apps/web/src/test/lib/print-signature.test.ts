@@ -51,6 +51,44 @@ describe("safeSignatureSrc", () => {
         expect(safeSignatureSrc(url, ORIGIN)).toBeNull();
     });
 
+    describe("image source rule by page protocol", () => {
+        const HTTP_PAGE = "http://localhost:3001";
+
+        it("accepts a cross-origin http URL on an http page and returns the absolute href", () => {
+            expect(safeSignatureSrc("http://127.0.0.1:9100/bucket/a.webp?sig=1", HTTP_PAGE)).toBe("http://127.0.0.1:9100/bucket/a.webp?sig=1");
+        });
+
+        it("refuses a cross-origin http URL on an https page (no mixed content)", () => {
+            expect(safeSignatureSrc("http://127.0.0.1:9100/bucket/a.webp", ORIGIN)).toBeNull();
+        });
+
+        it("accepts an https URL on an https page and on an http page", () => {
+            expect(safeSignatureSrc("https://files.example.com/a.png", ORIGIN)).toBe("https://files.example.com/a.png");
+            expect(safeSignatureSrc("https://files.example.com/a.png", HTTP_PAGE)).toBe("https://files.example.com/a.png");
+        });
+
+        it.each([
+            ["javascript:", "javascript:alert(1)"],
+            ["data:", "data:image/svg+xml,<svg onload=alert(1)>"],
+            ["blob:", "blob:http://localhost:3001/1"],
+            ["ftp:", "ftp://files.example.com/a.png"],
+        ])("refuses a %s URL on an http page", (_label, url) => {
+            expect(safeSignatureSrc(url, HTTP_PAGE)).toBeNull();
+        });
+
+        it("refuses a relative URL without an origin and an unparsable URL", () => {
+            expect(safeSignatureSrc("/a.png", "")).toBeNull();
+            expect(safeSignatureSrc("http://", HTTP_PAGE)).toBeNull();
+        });
+
+        it("keeps the attribute escaped for an http image in a print", () => {
+            const html = renderSignatureBlock(recommendationSignatureBoxes(view({ signature_url: `http://127.0.0.1:9100/a.webp?x="onerror="alert(1)` })), HTTP_PAGE);
+
+            expect(html).toContain('src="http://127.0.0.1:9100/a.webp?x=%22onerror=%22alert(1)"');
+            expect(html).not.toContain('"onerror=');
+        });
+    });
+
     it("rejects null and undefined", () => {
         expect(safeSignatureSrc(null, ORIGIN)).toBeNull();
         expect(safeSignatureSrc(undefined, ORIGIN)).toBeNull();
