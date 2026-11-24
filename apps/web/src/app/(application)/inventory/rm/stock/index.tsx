@@ -9,7 +9,8 @@ export const Route = createFileRoute("/(application)/inventory/rm/stock/")({
     validateSearch: (search) => QueryRMStockSchema.parse(search),
     loaderDeps: ({ search }) => ({ search }),
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.inventory.rmStockRead),
-    loader: ({ context, deps }) =>
-        context.queryClient.ensureQueryData(stockQueries.list(deps.search)),
+    loader: ({ context, deps }) => {
+        void context.queryClient.query(stockQueries.list(deps.search)).catch(() => undefined);
+    },
     component: () => <RMStockList />,
 });
