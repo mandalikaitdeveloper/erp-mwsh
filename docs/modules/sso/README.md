@@ -414,6 +414,9 @@ Required: this change touches permissions and authentication. Rows are drafts un
 | H06 (2026-11-20) | `PUT /:code/sso` drops `sso_access_permission` from the request | ERP web is its only caller and changes in the same release; the response keeps the field |
 | S11 (2026-11-20) | Catalog routes: body limit 512 KiB; at most 200 keys and 20 dependencies per key | AB16; BR25 |
 | A08 (2026-11-20) | `role` and `oidc` read the catalog table through their own service queries; no import of the `integration-client` service | No cross-feature service import |
+| J01–J03, J09 | (2026-11-24, planned) SSO session reconciler: repeatable every minute, fixed `jobId`, Redis `SET NX` lock released in `finally`, batches of 1,000 | ADR 0010; plan BR6, BR6a, BR6b |
+| D14 | (2026-11-24, planned) The code exchange takes the account lock, then `RBAC_GRANT` shared, then checks `mayOpenApp`; a Jabatan edit writes `roles.sso_revoked_at` after `RBAC_GRANT` | ADR 0010; plan BR7; L168 |
+| A08 | (2026-11-24, planned) `mayOpenApp` lives in `src/lib/`; `me/sso` and `oidc/token` import it | No cross-feature service import |
 
 ## Coverage
 

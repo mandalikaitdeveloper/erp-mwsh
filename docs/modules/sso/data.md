@@ -125,3 +125,34 @@ environment (ADR 0006).
   `token.test.ts:193,206`) change with it (L137).
 - `SsoSession.ended_at` is set once; a second end is a no-op (`updateMany` with `ended_at: null`
   in the `where`).
+
+## SSO revocation state (change 2026-11-24, planned (`docs/plans/2026-11-24-auth-credential-hardening.md`))
+
+ADR 0010. Discovery rules BR6, BR6a, and BR6b are in the plan.
+
+| Prisma model (table) | Change | Constraints | Index | Status |
+|---|---|---|---|---|
+| `Role` (`roles`) | New nullable column `sso_revoked_at` (timestamp with time zone, millisecond precision) | No default. The value only grows (`GREATEST`) | None: the reconciler reaches it by primary key through `accounts.role_id` | planned |
+| `Account` (`accounts`) | `sessions_revoked_at` (`docs/modules/auth/data.md`) | | | planned |
+
+Data rules:
+
+- A Jabatan edit writes `sso_revoked_at` in its save transaction, after `RBAC_GRANT`. It writes only when the edit
+  adds or removes a satellite key or an `sso:*:access` key (the BR21 rule, `role.service.ts:36-49`). The time is
+  taken after the lock, so it is later than the `created_at` of every session whose exchange read the old keys.
+- The reconciler reads one statement per batch:
+  1. It reads the open sessions (`ended_at` null, existing `@@index([ended_at])`).
+  2. It left-joins `accounts` by `subject` and `roles` by `role_id`.
+  3. It keeps a session when at least one cause holds:
+     - its `created_at` is at or before `accounts.sessions_revoked_at`;
+     - its `created_at` is at or before `roles.sso_revoked_at`;
+     - its family has at least one refresh row and no row with `revoked_at` null (existing
+       `refresh_tokens(family_id)` index).
+  4. It returns at most 1,000 `sid` values.
+- An expired family whose rows are not revoked keeps its sessions. A family whose rows the cleanup job deleted
+  has no row, so the reconciler does not touch its sessions (`docs/modules/auth/README.md` BR1).
+- The end update stays `updateMany` with `ended_at: null` in the `where`. A second end is a no-op.
+- The plan records the `EXPLAIN (ANALYZE, BUFFERS)` of the reconciler statement on the test database seeded with
+  10,000 open sessions.
+- Migration: one additive column on `roles` and one on `accounts`, in one migration. It has no backfill and
+  preserves the data.

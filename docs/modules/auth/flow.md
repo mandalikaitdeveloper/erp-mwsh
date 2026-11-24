@@ -64,3 +64,56 @@ statements.
 No cross-module call. The job reads and deletes only `refresh_tokens`. The producer, the
 processor, and the service stay in the auth module and the shared queue location (ADR 0003,
 A02). The plan names the exact files.
+
+## Access token check (change 2026-11-24, planned (`docs/plans/2026-11-24-auth-credential-hardening.md`))
+
+ADR 0010. Postgres holds the revocation state. No Redis entry is read or written for it (BR5).
+
+```mermaid
+sequenceDiagram
+    participant C as client
+    participant A as authenticate
+    participant D as Postgres
+    participant RA as requireActive
+    C->>A: Bearer access token
+    A->>A: decrypt (PASETO), else 401
+    A->>D: one statement: sessions_revoked_at and status of the token account (actor for act-as), family live (when fid)
+    alt iat at or before sessions_revoked_at, or family not live, or no account
+        A-->>C: 401 Invalid or expired access token
+    else valid
+        A->>A: act-as: resolve the session (ADR 0007, Redis)
+        A->>RA: user, plus the account status when the request account is the token account
+        RA->>RA: reuse the status, or read the target account (act-as)
+        RA-->>C: 403 when not ACTIVE, else the route runs
+    end
+```
+
+| Revocation site | Writes in its transaction | After the commit | Status |
+|---|---|---|---|
+| Password change (`me`) | password, refresh rows revoked, `sessions_revoked_at` | End job by account (best effort) | planned |
+| Password reset, role change, suspend (`user`) | the change, refresh rows revoked, `sessions_revoked_at` | End job by account (best effort) | planned |
+| Role assignment (`rbac/account`) | role, refresh rows revoked, `sessions_revoked_at` | End job by account (best effort) | planned |
+| Logout, reuse detection, inactive account on refresh (`auth`) | refresh rows of the family revoked | End job by family (best effort) | planned: Redis write removed |
+| OIDC logout (`oidc/logout`) | refresh rows of the family revoked | End job by family (best effort) | planned: Redis write removed |
+
+A failed enqueue after the commit writes one `error` log entry. The request keeps its success answer (BR5a). The
+SSO reconciler ends the sessions later (`docs/modules/sso/flow.md` → SSO session reconciler).
+
+The logout "repair" branch rewrote the Redis entry for a family that was already revoked
+(`auth.service.ts:305-321`). With no Redis entry, the branch has nothing to repair. A stale token of a revoked
+family returns without any write.
+
+## Request log of credential endpoints (change 2026-11-24, planned (`docs/plans/2026-11-24-auth-credential-hardening.md`))
+
+Discovery rules BR1 and BR2 are in the plan.
+
+- The request logger never logs the body on these paths, for every method and every status. The decision is
+  made before the route runs (`omitBody`, `request.logger.ts:16-21`):
+  - `/api/auth/*`;
+  - `/api/app/me/password`;
+  - `/api/app/users/:id/reset-password`;
+  - `/api/oidc/*`.
+- The log redaction splits each key into words at `_`, `-`, and a lower-to-upper case change. It hides the
+  value when one word is on the list of BR2, in any case. Examples: `refreshToken`, `current_password`, and
+  `client_secret` are hidden; `author` and `status` stay. The redaction is the second layer for the keys that
+  other paths log.

@@ -118,16 +118,16 @@ Practice:
 | ID | Rule | Source |
 |---|---|---|
 | BR1 | The request log never holds the request body of a credential endpoint. This holds for an accepted, refused, invalid, or unauthenticated request. Credential endpoints: `/api/auth/*`, `PUT/PATCH /api/app/me/password`, `POST /api/app/users/:id/reset-password`, and `/api/oidc/*`. | Audit F1; user Q1; OWASP Logging CS |
-| BR2 | A log value is replaced by `[REDACTED]` when its key contains `password`, `token`, `secret`, `key`, `authorization`, `cookie`, `credential`, `hash`, `customer`, or `code_verifier` at any position, in any case. | User Q1; `logger.ts:6` |
+| BR2 | A log value is replaced by `[REDACTED]` when one word of its key is `password`, `token`, `secret`, `key`, `auth`, `authorization`, `cookie`, `credential`, `hash`, `customer`, or `verifier`, in any case. The key is split into words at `_`, `-`, and a lower-to-upper case change. | User Q1; `logger.ts:6`; design 2026-11-24 (a substring match also hid `author`) |
 | BR3 | A password change, password reset, role change, role assignment, and suspend write the revocation time of the account in the same database transaction as their own write. The time is taken under the account lock (L168). | User Q2; ASVS V3.3.3 |
-| BR4 | Every route that takes an ERP access token answers 401 to a token whose `iat` is at or before the revocation time of its account. For an act-as token, the account is the actor. This holds when the Redis entry is missing. | User Q2; audit F2 |
-| BR4a | Every route that takes an ERP access token with a `fid` claim answers 401 when that family has no refresh row with `revoked_at` null and `expires_at` in the future. This holds when the Redis family entry is missing. The rule covers logout, reuse detection, and OIDC logout. | User Q5; ASVS V3.3.1; same family rule as `sso.service.ts:76-80` |
-| BR5 | The Redis revocation entry stays as the first check. A Redis failure after the commit does not make an old access token valid again. | User Q2; L209, L210 |
-| BR5a | After the commit, a failed Redis revocation write or a failed end-job enqueue does not fail the request. The request answers its normal success, and the failure writes one `error` log entry. | User Q7 |
-| BR6 | An open SSO session of an account whose revocation time is at or after the session's `created_at` ends within one reconciler run. This holds when the end job was never queued. | User Q3; ASVS V3.3.3; outbox practice |
+| BR4 | Every route that takes an ERP access token answers 401 to a token whose `iat` is at or before the revocation time of its account. For an act-as token, the account is the actor. | User Q2; audit F2 |
+| BR4a | Every route that takes an ERP access token with a `fid` claim answers 401 when that family has no refresh row with `revoked_at` null and `expires_at` in the future. The rule covers logout, reuse detection, and OIDC logout. | User Q5; ASVS V3.3.1; same family rule as `sso.service.ts:76-80` |
+| BR5 | The database is the only authority for access token revocation. No Redis entry is written or read for it, so a Redis failure neither ends nor keeps a token. Act-as sessions stay in Redis (ADR 0007). | User D1 (design 2026-11-24); replaces the round-1 "Redis stays the fast path" |
+| BR5a | After the commit, a failed end-job enqueue does not fail the request. The request answers its normal success, and the failure writes one `error` log entry. | User Q7, D1 |
+| BR6 | An open SSO session ends within one reconciler run when one of these holds: the revocation time of its account is at or after the session's `created_at`; or its ERP family has at least one refresh row and no row with `revoked_at` null. This holds when the end job was never queued. A family that only expired keeps its sessions. | User Q3, D3; ASVS V3.3.3; outbox practice |
 | BR6a | A role edit that ends SSO sessions (`role.service.ts:46`) writes the SSO revocation time of the role in the same transaction. The reconciler ends each open SSO session of an account of that role with `created_at` at or before that time. The edit does not revoke ERP access tokens. | User Q6 |
 | BR6b | The reconciler runs every minute. One run at a time: a run that cannot take its Redis lock ends as skipped, and the lock is released in `finally`. | User Q8; ADR 0003; J01–J03 |
-| BR7 | A code exchange creates an SSO session only when the account may open the app at the exchange: `is_system`, or the client's `sso_access_permission` in the role keys. The check runs in the session transaction, under the account lock. | User Q4; NIST SP 800-207 |
+| BR7 | A code exchange creates an SSO session only when the account may open the app at the exchange: `is_system`, or the client's `sso_access_permission` in the role keys. The check runs in the session transaction, under the account lock, and a role edit cannot commit between the check and the session insert. | User Q4; NIST SP 800-207 |
 | BR8 | A refused exchange (BR7) answers `invalid_grant` and writes one activity log row with the reason `no_access`. | User Q4; RFC 6749 §5.2; `sso.service.ts:30-32` (BR8 of `sso`) |
 | BR9 | Login, refresh, logout, reuse detection, act-as, SSO authorize, and the existing tests give the same results as before. | `apps/api/src/test/auth/`, `test/oidc/`, `test/me/` |
 
@@ -139,9 +139,9 @@ Practice:
 | AC2 | BR1 | Given a malformed JSON body to `POST /api/auth/refresh` with `{"refreshToken":"x"}`, which fails validation. When the request ends 4xx. Then the log entry has no `body` field. |
 | AC3 | BR1 | Given `POST /api/app/users/:id/reset-password` with a valid body. When it answers 200 and `LOG_LEVEL=http`. Then the log entry has no `body` field. |
 | AC4 | BR2 | Given a log call with `{ current_password: "a", new_password: "b", refreshToken: "c", client_secret: "d", nested: { accessToken: "e" } }`. Then every value is `[REDACTED]`. |
-| AC5 | BR2 (negative) | Given a log call with `{ status: 401, path: "/x", method: "PUT" }`. Then every value stays as is. |
-| AC6 | BR3, BR4 | Given an account with a live access token A. When the account changes its password and the Redis revocation write fails. Then a request with A to `/api/app/me` answers 401. |
-| AC7 | BR4 | Given an account with access token A and an admin reset of its password. When the Redis entry of the account is deleted (Redis data lost). Then `GET /api/auth/me` with A answers 401. |
+| AC5 | BR2 (negative) | Given a log call with `{ status: 401, path: "/x", method: "PUT", author: "Ani", monkey: 1 }`. Then every value stays as is. |
+| AC6 | BR3, BR4 | Given an account with a live access token A. When the account changes its password while Redis is down. Then a request with A to `/api/app/me` answers 401. |
+| AC7 | BR4 | Given an account with access token A and an admin reset of its password. When the reset commits. Then `GET /api/auth/me` with A answers 401. |
 | AC8 | BR4 (negative) | Given a revocation at T. When the account logs in after T and gets token B. Then a request with B answers 200. |
 | AC9 | BR4 | Given an actor in act-as with token X. When the actor's password is reset. Then a request with X answers 401. |
 | AC10 | BR3 | Given a password reset whose transaction rolls back. Then the revocation time of the account does not change. |
@@ -151,9 +151,12 @@ Practice:
 | AC14 | BR7, BR8 | Given an issued code for app P. When the role loses P's access key and the edit commits, then the app exchanges the code. Then the answer is 400 `invalid_grant`, no `sso_sessions` row exists, and one `no_access` activity row exists. |
 | AC15 | BR7 (negative) | Given an `is_system` account whose role has no access key of P. When the app exchanges its code. Then the answer is 200 with an ID token. |
 | AC16 | BR7 | Given an exchange that holds the account lock and a role edit that waits for it. Then either the ID token was issued before the edit, and the end job ends that session, or the exchange is refused. |
-| AC18 | BR4a | Given a session with access token A (with `fid`). When the user logs out and the Redis family entry is deleted. Then a request with A answers 401. |
+| AC18 | BR4a | Given a session with access token A (with `fid`). When the user logs out. Then a request with A answers 401, with no Redis read. |
 | AC19 | BR4a (negative) | Given a refresh that rotates the family row. When the client uses the new access token of the same family. Then the request answers 200. |
-| AC20 | BR5a | Given a password change where the Redis revocation write throws. Then the answer is 200, one `error` log entry exists, and the old access token answers 401 (BR4). |
+| AC20 | BR5, BR5a | Given Redis is down. When the account changes its password. Then the answer is 200, one `error` log entry exists for the end-job enqueue, and the old access token answers 401. |
+| AC23 | BR5 | Given Redis is down. When a request with a valid, not revoked access token reaches `/api/app/me`. Then the answer is 200, not 503. |
+| AC24 | BR6 | Given an open SSO session S of family F, and a logout that revoked F while the end queue was down. When the reconciler runs. Then S ends and one back-channel logout job is queued. |
+| AC25 | BR6 (negative) | Given an open SSO session whose family rows only expired (no `revoked_at`). When the reconciler runs. Then the session stays open. |
 | AC21 | BR6a | Given an account of role R with an open SSO session S, and a role edit of R that removes an app key while the end queue is down. When the reconciler runs. Then S ends, and the account's ERP access token still answers 200. |
 | AC22 | BR6b | Given a run that holds the reconciler lock. When a second run starts. Then the second run ends as skipped and ends no session. |
 | AC17 | BR9 | The existing suites `test/auth`, `test/oidc`, `test/me`, `test/user`, `test/rbac`, and `test/middleware` pass. |
@@ -163,7 +166,7 @@ Practice:
 | ID | Misuse | Expected result |
 |---|---|---|
 | AB1 | A log reader collects a refresh token from a refused `/api/auth/refresh` request and replays it. | The body is not in the log (BR1). |
-| AB2 | An attacker with a stolen access token blocks or races the Redis write after the victim changes the password. | The database time ends the token (BR4). |
+| AB2 | An attacker with a stolen access token blocks Redis or crashes the API after the victim changes the password. | The database time ends the token (BR4, BR5). |
 | AB3 | A user starts an SSO login, then an admin removes the app access. The user's browser completes the redirect within 60 seconds. | The exchange is refused (BR7). |
 | AB4 | A satellite app replays a code after the refusal. | The code is consumed; the answer stays `invalid_grant` (existing BR4 of `sso`). |
 | AB5 | The SSO end queue is down during a suspend, so the satellite session stays open. | The reconciler ends it (BR6). |
@@ -198,6 +201,8 @@ Practice:
 - Q6 Role edit with a lost SSO end job? → Store the SSO revocation time on the role in the same transaction; the reconciler covers it; no ERP token revocation (BR6a).
 - Q7 Response when the Redis write fails after the commit? → Success, plus an `error` log entry (BR5a).
 - Q8 Reconciler interval? → Every minute. The user asked about the server load. Answer: one indexed query on the open SSO sessions per minute, under a Redis lock. The design must keep the run to one bounded query and record its cost (BR6b).
+- D1 (design) Redis revocation entries once the database check exists? → Remove them; the database is the only authority (BR5 rewritten, BR5a narrowed, AC23 added).
+- D3 (design) Reconciler for a revoked family whose end job was lost? → Yes, same query (BR6 widened, AC24, AC25 added).
 - ASSUMPTION A1: historical logs → a runbook in the Rollout note (log search, password change, session revocation). The user runs it on the server. Default applies unless the user changes it.
 
 ### Ready

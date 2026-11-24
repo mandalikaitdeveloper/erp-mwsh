@@ -95,8 +95,8 @@ enqueue the same job (the plan adds a test that lists the call sites).
 Cross-module rule (A08): `auth` and `user` do not import an `sso` service. They enqueue the
 "End SSO sessions" job through a producer in the shared queue location (ADR 0003). A logout or a
 suspend never waits for a satellite and never fails because of one (BR14). When the enqueue
-fails, the request still succeeds and the error is logged; the satellite session then ends at
-its own expiry. The plan names the exact files.
+fails, the request still succeeds and the error is logged. The satellite session then ends at
+the next SSO session reconciler run (change 2026-11-24, planned), not at its own expiry. The plan names the exact files.
 
 ## Catalog upload (change 2026-11-20, BR22–BR28)
 
@@ -135,3 +135,69 @@ sequenceDiagram
 | Turn SSO on | admin picks a static access key | server sets `sso:<code>:access` once; code must not be an ERP key prefix | BR6, BR23 |
 | Release | – | migration moves the DRP keys into data with the same strings; DRP needs no change | BR30 |
 
+
+## SSO session reconciler (change 2026-11-24, planned (`docs/plans/2026-11-24-auth-credential-hardening.md`))
+
+ADR 0010. Discovery rules BR6, BR6a, and BR6b are in the plan. The end jobs above stay the fast path. The
+reconciler delivers an end that a lost job did not deliver.
+
+```mermaid
+sequenceDiagram
+    participant S as BullMQ scheduler
+    participant W as worker
+    participant R as Redis
+    participant D as Postgres
+    participant Q as SSO_BACKCHANNEL_LOGOUT
+    S->>W: repeatable job, every minute
+    W->>W: parse the empty payload (J06)
+    W->>R: SET lock token NX EX
+    alt lock held
+        W-->>S: skipped
+    else lock taken
+        loop until a batch is smaller than 1,000
+            W->>D: one statement: open sessions with an ended cause (sso/data.md)
+            W->>D: transaction: updateMany ended_at, logout_status PENDING where sid in batch and ended_at null
+            W->>Q: one job per ended sid (jobId = sid)
+        end
+        W->>R: release the lock when it holds this run's token (finally)
+        W-->>S: ended n (worker log)
+    end
+```
+
+| Name | Queue (`src/config/queue.ts`) | Trigger | Lock / idempotency key | Retry | Status |
+|---|---|---|---|---|---|
+| SSO session reconciler | `SSO_SESSION_RECONCILE` (new, repeatable every minute) | cron (BR6b) | fixed `jobId` `sso-session-reconcile-cron`; Redis `SET NX` lock `sso:reconcile:lock` with a per-run token and a TTL, released in `finally`; `concurrency` 1 | none: the next run repeats the work | planned |
+
+The reconciler shares the end-and-enqueue step with `endSessions` (`oidc/queue/sso-session.service.ts:211-232`).
+The step stays in the `oidc` module, and the reconciler makes no cross-module call.
+
+## Access check at the code exchange (change 2026-11-24, planned (`docs/plans/2026-11-24-auth-credential-hardening.md`))
+
+Discovery rules BR7 and BR8 are in the plan.
+
+```mermaid
+sequenceDiagram
+    participant P as satellite
+    participant T as token endpoint
+    participant D as Postgres
+    P->>T: code, verifier, client auth
+    T->>T: client auth, consume code, PKCE (unchanged)
+    T->>D: BEGIN; account lock; RBAC_GRANT shared
+    T->>D: family live? account ACTIVE? mayOpenApp(account, client access key)?
+    alt any check fails
+        T->>D: ROLLBACK
+        T->>D: activity log row "SSO ditolak: <client>, alasan no_access" (access check only)
+        T-->>P: 400 invalid_grant
+    else every check holds
+        T->>D: insert SsoSession; COMMIT
+        T-->>P: 200 ID token
+    end
+```
+
+- `mayOpenApp` moves from `me/sso/sso.service.ts:27-28` to `src/lib/` (A08). `authorize`, `listApps`, and the
+  exchange call the same function.
+- `authenticateClient` also selects the client's `sso_access_permission`.
+- Lock order: account lock, then `RBAC_GRANT` in shared mode (`pg_advisory_xact_lock_shared`). A Jabatan edit
+  holds `RBAC_GRANT` exclusively and takes no account lock, so no deadlock cycle exists.
+- A refused exchange keeps the code consumed (existing rule). The refusal answer for a dead family or an inactive
+  account stays `invalid_grant`, with no new activity row.
