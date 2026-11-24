@@ -71,7 +71,7 @@ New endpoints (approver sign-off "Diketahui"):
 
 Changed responses (all on schemas new in this branch, not deployed, so not breaking, H06):
 - The sign-off view (RM, Discontinue, Prodev) adds `stage` (`DRAFT` | `DIAJUKAN` | `DIRILIS`), `approver_sign_off` (`signer_name`, `signature_url`, `signed_at`, or null), and `all_approved` (boolean). `approvers[]` stays for audit.
-- The candidates approvers response adds `approver_sign_off` of the main RM group and `units[]`: one item per unit that has Work Orders in the shown category and month (main group, Kertas Tester, Prodev Projections, Discontinue): unit kind and key, label, `stage`, `all_approved`, and `can_sign` / `can_revoke` hints for the caller (the server stays the authority). `sign_off` stays the maker sign-off of the main group.
+- The candidates approvers response adds `approver_sign_off` of the main RM group and `units[]`: one item per unit that has Work Orders in the shown category and month (main group, Kertas Tester, Prodev Projections, Discontinue): unit kind and key, label, `stage`, and `wo_count` for every unit; `approved_count`, `all_approved`, and the `can_sign` / `can_revoke` hints only for a DIAJUKAN or DIRILIS unit (a DRAFT unit carries label, stage, and `wo_count` only, BR24; the server stays the authority). `approvers[]` holds only approvals of DIAJUKAN or DIRILIS units and of legacy WOs (BR24, BR30). `sign_off` stays the maker sign-off of the main group.
 - The candidates list (`GET .../candidates/<category>`) keeps its shape and drops the Work Orders of DRAFT units (BR24); legacy Work Orders stay (BR30).
 
 Changed behavior of existing endpoints:
