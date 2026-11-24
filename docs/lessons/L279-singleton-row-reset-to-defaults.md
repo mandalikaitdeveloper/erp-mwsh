@@ -13,11 +13,11 @@ Keywords: resetDatabase, singleton, forecast_settings, parallel, flaky, setup
 
 ## Rule
 
-Reset every singleton settings row in resetDatabase by delete and create with the schema defaults.
+Reset a singleton row whose required fields all have schema defaults in resetDatabase: delete, then create it empty.
 
 ## Guard
 
-`src/test/setup.reset.test.ts` case "puts the singleton forecast settings back to the schema defaults"; the `backend-testing` SKILL.md line on singleton rows. `purchase_order_approval_policies` and `recommendation_release_settings` stay unreset: their required fields have no schema default. The approval policy tests delete and create their row in `beforeEach`; `sign-off.workflow.test.ts:329-333` restores the `released_at` it changes.
+`src/test/setup.reset.test.ts` case "puts the singleton forecast settings back to the schema defaults"; the `backend-testing` SKILL.md line on singleton rows. The rule covers only rows whose required fields all have schema defaults. `purchase_order_approval_policies` (`po_approval_enabled`) and `recommendation_release_settings` (`released_at`) have a required field without a default, so `create({ data: {} })` would fail; they stay out of `resetDatabase()`. The approval policy tests delete and create their row in `beforeEach`; `sign-off.workflow.test.ts:329-333` restores the `released_at` it changes.
 
 ## Evidence
 
