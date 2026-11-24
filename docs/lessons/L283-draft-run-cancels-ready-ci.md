@@ -1,4 +1,4 @@
-# L283 — A late draft run cancelled the ready CI run
+# L283 — Late draft run cancelled CI
 
 Date: 2026-11-24 · Area: tooling · Source: verify · Status: active
 Keywords: CI, concurrency, draft, ready_for_review, edited, cancel, sop-gate

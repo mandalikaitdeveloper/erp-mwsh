@@ -1,9 +1,9 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createElement, type ReactNode } from "react";
+import { createElement, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Provider as JotaiProvider } from "jotai";
+import { createStore, Provider as JotaiProvider } from "jotai";
 import { CleanActivityLogDialog } from "@/features/activity-log/components/clean-dialog";
 
 const { mutateMock, resetJobMock } = vi.hoisted(() => ({
@@ -21,13 +21,14 @@ vi.mock("@/features/activity-log/use.activity-log", () => ({
     useCleanStatus: () => ({ data: undefined }),
 }));
 
-const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-
 function Wrapper({ children }: { children: ReactNode }) {
+    // One fresh client and store per rendered test, kept across re-renders.
+    const [qc] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }));
+    const [store] = useState(() => createStore());
     return createElement(
         QueryClientProvider,
         { client: qc },
-        createElement(JotaiProvider, null, children),
+        createElement(JotaiProvider, { store }, children),
     );
 }
 

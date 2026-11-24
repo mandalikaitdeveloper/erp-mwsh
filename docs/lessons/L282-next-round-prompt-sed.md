@@ -1,4 +1,4 @@
-# L282 — A next-round review prompt was derived with sed twice
+# L282 — Next-round prompt derived with sed
 
 Date: 2026-11-24 · Area: review · Source: verify · Status: active
 Keywords: review, round, prompt, sed, heredoc, codex, spec

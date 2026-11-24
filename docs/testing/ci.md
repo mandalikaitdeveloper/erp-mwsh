@@ -19,8 +19,8 @@ services. The GitHub runner uses service containers, because it has no host serv
 - On a pull request, `changes` runs `scripts/ci-changes.ts` on `git diff <base>...<head>` and
   starts only the heavy jobs that the change needs (§Path filter). `workflow`,
   `positions`, `SECURITY QUALITY`, and `ci-ok` run on every ready PR.
-- Concurrency: one run per PR (or ref). A new push cancels the running PR run; a push to `main`
-  is never cancelled.
+- Concurrency: one group per PR (or ref) and draft state. A new run cancels the running run of its
+  group; a draft run never cancels a ready run (L283). A push to `main` is never cancelled.
 - `ci-ok` must be green on the PR head before a merge. It fails when a needed job failed, was
   cancelled, or was skipped although the filter said it was needed. GitHub Free does not enforce
   it on this private repository; `POLICY.md` → Manual merge rule does.

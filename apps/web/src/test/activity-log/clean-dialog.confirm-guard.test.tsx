@@ -5,9 +5,9 @@
 // accessibility tree, so the queries pass `hidden: true`.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { createElement, type ReactNode } from "react";
+import { createElement, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Provider as JotaiProvider } from "jotai";
+import { createStore, Provider as JotaiProvider } from "jotai";
 import { CleanActivityLogDialog } from "@/features/activity-log/components/clean-dialog";
 
 const { mutateMock } = vi.hoisted(() => ({ mutateMock: vi.fn() }));
@@ -50,10 +50,11 @@ vi.mock("@/components/ui/dialog/dialog.confirm", () => ({
         ),
 }));
 
-const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-
 function Wrapper({ children }: { children: ReactNode }) {
-    return createElement(QueryClientProvider, { client: qc }, createElement(JotaiProvider, null, children));
+    // One fresh client and store per rendered test, kept across re-renders.
+    const [qc] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }));
+    const [store] = useState(() => createStore());
+    return createElement(QueryClientProvider, { client: qc }, createElement(JotaiProvider, { store }, children));
 }
 
 describe("CleanActivityLogDialog confirm guard", () => {
