@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ResponseForecastRmReportDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { renderRmPlanningTableReport } from "@/features/forecast/rm/planning-report";
+import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
 
 const FINGERPRINT = "a".repeat(64);
 const signOff: ResponseSignOffDTO = {
@@ -15,6 +16,8 @@ const signOff: ResponseSignOffDTO = {
         { email: "c@x.id", name: "Nama C", signature_url: "https://files.example.com/c.png", approved_at: new Date("2026-11-22T03:00:00.000Z") },
         { email: "d@x.id", name: "Nama D", signature_url: null, approved_at: new Date("2026-11-21T03:00:00.000Z") },
     ],
+    ...WORKFLOW_FIELDS,
+    approver_sign_off: { signer_name: "Nama C", signature_url: "https://files.example.com/c.png", signed_at: new Date("2026-11-22T03:00:00.000Z") },
 };
 const input = (group?: "FFO"): ResponseForecastRmReportDTO => ({
     title: "Rekomendasi FFO",
@@ -57,7 +60,7 @@ describe("RM Recommendation print with signatures (AC28, AC33)", () => {
     });
 
     it("shows the Head Dept caption and no name without an approver", () => {
-        const html = renderRmPlanningTableReport(input("FFO"), undefined, { ...signOff, approvers: [] });
+        const html = renderRmPlanningTableReport(input("FFO"), undefined, { ...signOff, approver_sign_off: null });
 
         expect([...html.matchAll(/class="sign-title">([^<]*)</g)].map((m) => m[1])).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
         expect(html).toContain("( Direktur / COO )");
@@ -103,7 +106,7 @@ describe("RM Recommendation print, partial note (F2)", () => {
     });
 
     it("shows ( Head Dept / Manager ) and ( Direktur / COO ) once each and no double wrap, without an approver", () => {
-        const html = renderRmPlanningTableReport(input("FFO"), undefined, { ...signOff, approvers: [] });
+        const html = renderRmPlanningTableReport(input("FFO"), undefined, { ...signOff, approver_sign_off: null });
 
         expect(html.match(/\( Head Dept \/ Manager \)/g)).toHaveLength(1);
         expect(html.match(/\( Direktur \/ COO \)/g)).toHaveLength(1);

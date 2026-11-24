@@ -15,6 +15,7 @@ vi.mock("@/lib/utils/print-host", () => ({
     },
 }));
 import { isPartialRmPrint, useActionRmPlanningReport } from "@/features/forecast/rm/use.planning-report";
+import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
 
 const view: ResponseSignOffDTO = {
     status: "VALID",
@@ -24,6 +25,8 @@ const view: ResponseSignOffDTO = {
     signature_url: "https://files.example.com/a.png",
     signed_at: new Date("2026-11-23T03:15:00.000Z"),
     approvers: [{ email: "c@x.id", name: "Nama C", signature_url: null, approved_at: new Date("2026-11-22T03:00:00.000Z") }],
+    ...WORKFLOW_FIELDS,
+    approver_sign_off: { signer_name: "Nama C", signature_url: null, signed_at: new Date("2026-11-22T03:00:00.000Z") },
 };
 const reportData = { title: "Rekomendasi FFO", columns: [{ key: "rm_name", label: "Material" }], rows: [{ rm_name: "Oil" }], total: 1, periods: [], history_periods: [], po_periods: [], group: "FFO" };
 const options = { query: { page: 1, take: 25, group: "FFO" as const, start_month: 11, start_year: 2026 }, columnIds: ["rm_name"], selectedSlugs: [] };

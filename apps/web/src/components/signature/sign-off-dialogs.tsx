@@ -48,21 +48,34 @@ interface SignDialogProps {
     /** Rejects on a failed sign, so the dialog stays open. */
     onConfirm: () => Promise<unknown>;
     isPending: boolean;
+    /** The approver signs "Diketahui" (BR26): the title says so. */
+    asApprover?: boolean;
+    /** The unit view (with the fingerprint) is not loaded: nothing can be signed, the dialog offers a reload. */
+    unavailable?: boolean;
 }
 
-export function SignDialog({ open, onOpenChange, unitLabel, stale, onReload, onConfirm, isPending }: SignDialogProps) {
+export function SignDialog({ open, onOpenChange, unitLabel, stale, onReload, onConfirm, isPending, asApprover = false, unavailable = false }: SignDialogProps) {
     return (
         <ConfirmDialog
             open={open}
             onOpenChange={onOpenChange}
-            title={`Tandatangani ${unitLabel}?`}
+            title={`Tandatangani ${unitLabel}?${asApprover ? " sebagai Diketahui" : ""}`}
             description="Nama, waktu, dan tanda tangan Anda tampil di layar dan print."
             confirmLabel="Tandatangani"
             isPending={isPending}
+            confirmDisabled={unavailable}
             onConfirm={async () => { await onConfirm(); }}
         >
             <div className="flex flex-col gap-3">
                 <OwnSignaturePreview />
+                {unavailable ? (
+                    <Alert variant="destructive">
+                        <AlertDescription className="flex items-center justify-between gap-3">
+                            <span>Data rekomendasi tidak dapat dimuat. Muat ulang, lalu tandatangani lagi.</span>
+                            <Button type="button" variant="outline" size="sm" onClick={onReload}>Muat ulang</Button>
+                        </AlertDescription>
+                    </Alert>
+                ) : null}
                 {stale ? (
                     <Alert variant="destructive">
                         <AlertDescription className="flex items-center justify-between gap-3">

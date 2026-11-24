@@ -7,6 +7,7 @@ import type {
     ResponseSignOffDTO,
 } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import type { ApiClientError } from "@/lib/api";
+import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { RM_SIGN_OFF_KEY, rmSignOffQueries } from "./sign-off.queries";
 import * as signOffService from "./sign-off.service";
@@ -33,11 +34,14 @@ export function useActionSignOffMutation<TRequest>(
         onSuccess: () => {
             setNotif({ title: "Tanda Tangan", message: successMessage });
             void qc.invalidateQueries({ queryKey: [rootKey], type: "all" });
+            // A stage change shows or hides Work Orders and the unit rows of the candidates (BR24).
+            void qc.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" });
         },
         onError: (error) => {
             if (isSignOffStale(error)) return;
             setError({ message: signOffErrorMessage(error) });
             void qc.invalidateQueries({ queryKey: [rootKey], type: "all" });
+            void qc.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" });
         },
     });
 }
@@ -46,3 +50,8 @@ export const useActionRmSignOff = () =>
     useActionSignOffMutation<RequestRmSignOffDTO>(RM_SIGN_OFF_KEY, signOffService.signRm, "Rekomendasi ditandatangani");
 export const useActionRmRevokeSignOff = () =>
     useActionSignOffMutation<RequestRmRevokeDTO>(RM_SIGN_OFF_KEY, signOffService.revokeRm, "Tanda tangan dibatalkan");
+
+export const useActionRmApproverSignOff = () =>
+    useActionSignOffMutation<RequestRmSignOffDTO>(RM_SIGN_OFF_KEY, signOffService.signRmApprover, "Rekomendasi diketahui");
+export const useActionRmApproverRevokeSignOff = () =>
+    useActionSignOffMutation<RequestRmRevokeDTO>(RM_SIGN_OFF_KEY, signOffService.revokeRmApprover, "Tanda tangan approver dibatalkan");

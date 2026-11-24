@@ -4,6 +4,7 @@ vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
 
 import { apiFetch } from "@/lib/api";
 import * as signOffService from "@/features/prodev/sign-off/sign-off.service";
+import { WIRE_WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
 
 const apiFetchMock = vi.mocked(apiFetch);
 const FINGERPRINT = "c".repeat(64);
@@ -16,6 +17,7 @@ const WIRE_VIEW = {
     signature_url: "https://files.example.com/ttd.png",
     signed_at: "2026-11-23T03:15:00.000Z",
     approvers: [{ email: "c@x.id", name: "Nama C", signature_url: null, approved_at: "2026-11-22T03:00:00.000Z" }],
+    ...WIRE_WORKFLOW_FIELDS,
 };
 
 afterEach(() => vi.resetAllMocks());

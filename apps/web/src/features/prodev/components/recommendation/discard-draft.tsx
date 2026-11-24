@@ -11,12 +11,14 @@ import { useActionProdevProjection } from "../../use.projection";
 interface Props {
     id: string;
     row: ResponseProdevRecommendationDTO;
+    /** The unit is submitted or released (BR22); the server answers 409 anyway. */
+    locked: boolean;
     /** A Work Order changed under the user: the caller reloads the list. */
     onConflict: () => void;
 }
 
 /** Discards the `DRAFT` Prodev Work Orders of one RM, each with the version the user read (BR20). */
-export function DiscardDraft({ id, row, onConflict }: Props) {
+export function DiscardDraft({ id, row, locked, onConflict }: Props) {
     const setErrorToast = useSetAtom(errorAtom);
     const { discardWorkOrders } = useActionProdevProjection();
     const drafts = row.work_orders.filter((wo) => wo.status === "DRAFT");
@@ -44,6 +46,7 @@ export function DiscardDraft({ id, row, onConflict }: Props) {
                     size="icon"
                     variant="ghost"
                     className="text-destructive"
+                    disabled={locked}
                     aria-label={`Buang draft ${row.rm_name}`}
                 >
                     <Trash2 className="size-4" aria-hidden="true" />

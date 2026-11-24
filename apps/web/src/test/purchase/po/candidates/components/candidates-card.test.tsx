@@ -28,7 +28,7 @@ function wrapper({ children }: { children: ReactNode }) {
 beforeEach(() => {
     apiFetchMock.mockReset();
     // The approver boxes read their own endpoint after the list; no approver by default.
-    apiFetchMock.mockImplementation((path) => path.endsWith("/approvers") ? Promise.resolve({ approvers: [], sign_off: { status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null } }) : Promise.reject(new Error(`unexpected ${String(path)}`)));
+    apiFetchMock.mockImplementation((path) => path.endsWith("/approvers") ? Promise.resolve({ approvers: [], sign_off: { status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null }, approver_sign_off: null, units: [] }) : Promise.reject(new Error(`unexpected ${String(path)}`)));
     host.printHtmlInHost.mockReset();
     host.printHtmlInHost.mockResolvedValue(undefined);
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -46,7 +46,7 @@ describe("PurchaseOrderCandidatesCard", () => {
                 rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
                 month: 8, year: 2026, approved_qty: 120,
                 work_order_id: 1, work_order_version: 1,
-                work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
+                work_order_released: true, work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
                 supplier_slug: "supplier-local", supplier_name: "Supplier Local", source: "LOCAL",
                 unit_price: 1000, currency: "IDR", min_buy: 10, locked_rate: null,
             },
@@ -73,11 +73,11 @@ describe("PurchaseOrderCandidatesCard", () => {
         apiFetchMock.mockImplementation((path) => path === "/purchase/po/candidates/general/local"
             ? Promise.resolve([{
                 rm_slug: "rm-b", rm_code: "RM-B", rm_name: "RM B", uom: "KG", month: 8, year: 2026, approved_qty: 10,
-                work_order_id: 2, work_order_version: 2, work_order_status: "APPROVED", work_order_quantity: 10, correction: null,
+                work_order_id: 2, work_order_version: 2, work_order_released: true, work_order_status: "APPROVED", work_order_quantity: 10, correction: null,
                 supplier_slug: "supplier-usd", supplier_name: "Supplier USD", source: "IMPORT", unit_price: 2.5, currency: "USD", min_buy: null,
                 locked_rate: { rates: { USD: 15000, CNY: 2100, EUR: 17000, JPY: 100 }, fetched_at: "2026-10-09T01:00:00.000Z" },
             }])
-            : path === "/purchase/po/candidates/general/local/approvers" ? Promise.resolve({ approvers: [], sign_off: { status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null } })
+            : path === "/purchase/po/candidates/general/local/approvers" ? Promise.resolve({ approvers: [], sign_off: { status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null }, approver_sign_off: null, units: [] })
             : Promise.reject(new Error(`unexpected ${String(path)}`)));
         render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
         await screen.findByText("RM B");
@@ -92,7 +92,7 @@ describe("PurchaseOrderCandidatesCard", () => {
     test("shows the print host error under the title when the print cannot start (AC47)", async () => {
         apiFetchMock.mockResolvedValueOnce([{
             rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", month: 8, year: 2026, approved_qty: 120,
-            work_order_id: 1, work_order_version: 1, work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
+            work_order_id: 1, work_order_version: 1, work_order_released: true, work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
             supplier_slug: "supplier-local", supplier_name: "Supplier Local", source: "LOCAL", unit_price: 1000, currency: "IDR", min_buy: 10, locked_rate: null,
         }]);
         host.printHtmlInHost.mockRejectedValue(new Error("Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik tombol cetak lagi."));
@@ -118,7 +118,7 @@ describe("PurchaseOrderCandidatesCard", () => {
                 rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
                 month: 8, year: 2026, approved_qty: 120,
                 work_order_id: 1, work_order_version: 1,
-                work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
+                work_order_released: true, work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
                 supplier_slug: "supplier-local", supplier_name: "Supplier Local", source: "LOCAL",
                 unit_price: 1000, currency: "IDR", min_buy: 10, locked_rate: null,
             },
@@ -174,7 +174,10 @@ describe("PurchaseOrderCandidatesCard", () => {
             await new Promise<void>(resolve => notifyManager.schedule(resolve));
         });
         expect(screen.getByText(/tidak ada bahan baku/i)).toBeDefined();
-        expect(apiFetchMock).toHaveBeenCalledTimes(2);
+        // The list (twice: error, retry) and, once the list loads, the approvers read for the "Status unit" region (AC38):
+        // an empty list can hide DRAFT units, so the unit rows load also then.
+        await vi.waitFor(() => expect(apiFetchMock).toHaveBeenCalledTimes(3));
+        expect(String(apiFetchMock.mock.calls[2]?.[0])).toBe("/purchase/po/candidates/general/local/approvers");
     });
 
     test("queries with the given period instead of an internal current-month default", async () => {
@@ -206,7 +209,7 @@ describe("PurchaseOrderCandidatesCard", () => {
     test("Cetak terpilih prints exactly the selected rows, with their totals only (AC46)", async () => {
         const row = (id: string, qty: number): ResponsePurchaseRmCandidateBucketDTO => ({
             rm_slug: `rm-${id}`, rm_code: `RM-${id}`, rm_name: `RM ${id.toUpperCase()}`, uom: "KG", month: 8, year: 2026, approved_qty: qty,
-            work_order_id: qty, work_order_version: 1, work_order_status: "APPROVED", work_order_quantity: qty, correction: null,
+            work_order_id: qty, work_order_version: 1, work_order_released: true, work_order_status: "APPROVED", work_order_quantity: qty, correction: null,
             supplier_slug: "supplier-local", supplier_name: "Supplier Local", source: "LOCAL", unit_price: 1000, currency: "IDR", min_buy: null, locked_rate: null,
         });
         const rows = [row("a", 10), row("b", 20), row("c", 40)];
@@ -217,7 +220,7 @@ describe("PurchaseOrderCandidatesCard", () => {
         fireEvent.click(within(screen.getByRole("group", { name: "Aksi kandidat terpilih" })).getByRole("button", { name: /Cetak terpilih/ }));
         expect(host.printHtmlInHost).toHaveBeenCalledTimes(1);
         const html = await host.printHtmlInHost.mock.calls[0]![0]();
-        expect(html).toBe(renderCandidatesPrintHtml({ category: "LOCAL", period: { month: 8, year: 2026 }, rows: [rows[0]!, rows[1]!], rateSnapshot: undefined, preparedBy: undefined, approvals: { approvers: [], sign_off: { status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null } }, partial: true }));
+        expect(html).toBe(renderCandidatesPrintHtml({ category: "LOCAL", period: { month: 8, year: 2026 }, rows: [rows[0]!, rows[1]!], rateSnapshot: undefined, preparedBy: undefined, approvals: { approvers: [], sign_off: { status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null }, approver_sign_off: null, units: [] }, partial: true }));
         expect(html).not.toContain("RM C");
         expect(html).toContain("Rp30.000");
         expect(html).not.toContain("Rp70.000");
@@ -226,50 +229,49 @@ describe("PurchaseOrderCandidatesCard", () => {
     describe("approver boxes (BR15)", () => {
         const approvedRow: ResponsePurchaseRmCandidateBucketDTO = {
             rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", month: 8, year: 2026, approved_qty: 120,
-            work_order_id: 1, work_order_version: 1, work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
+            work_order_id: 1, work_order_version: 1, work_order_released: true, work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
             supplier_slug: "supplier-local", supplier_name: "Supplier Local", source: "LOCAL", unit_price: 1000, currency: "IDR", min_buy: 10, locked_rate: null,
         };
-        const C = { email: "c@x.id", name: "Nama C", signature_url: "https://files.example.com/c.png", approved_at: "2026-11-22T03:00:00.000Z" };
-        const D = { email: "d@x.id", name: "Nama D", signature_url: null, approved_at: "2026-11-21T03:00:00.000Z" };
+        // The approver sign-off of the main group (BR15, BR20), not a per-WO approval.
+        const C = { signer_name: "Nama C", signature_url: "https://files.example.com/c.png", signed_at: "2026-11-22T03:00:00.000Z" };
         const SIGNED = { status: "VALID", signer_name: "Nama P", signature_url: "https://files.example.com/p.png", signed_at: "2026-11-23T03:15:00.000Z" };
         const UNSIGNED = { status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null };
-        const mockApi = (approvers: unknown[], sign_off: unknown = SIGNED) => apiFetchMock.mockImplementation((path) => path === "/purchase/po/candidates/general/local"
+        const mockApi = (approver_sign_off: unknown, sign_off: unknown = SIGNED) => apiFetchMock.mockImplementation((path) => path === "/purchase/po/candidates/general/local"
             ? Promise.resolve([approvedRow])
-            : path === "/purchase/po/candidates/general/local/approvers" ? Promise.resolve({ approvers, sign_off })
+            : path === "/purchase/po/candidates/general/local/approvers" ? Promise.resolve({ approvers: [], sign_off, approver_sign_off, units: [] })
             : Promise.reject(new Error(`unexpected ${String(path)}`)));
 
-        test("AC36: shows Dibuat Oleh (the main group signer with the image), Diketahui Oleh (the latest approver), and the fixed Disetujui Oleh", async () => {
-            mockApi([C, D]);
+        test("AC36: shows Dibuat Oleh (the main group signer with the image), Diketahui Oleh (the approver sign-off), and the fixed Disetujui Oleh", async () => {
+            mockApi(C);
             render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
 
             const section = await screen.findByRole("region", { name: "Dibuat, diketahui, dan disetujui oleh" });
 
             expect(within(section).getAllByText(/Oleh$/).map((node) => node.textContent)).toEqual(["Dibuat Oleh", "Diketahui Oleh", "Disetujui Oleh"]);
-            expect(within(section).getByText("Nama P")).toBeDefined();
+            expect(within(section).getByText("Nama P")).toBeTruthy();
             expect(within(section).getByRole("img", { name: "Tanda tangan Nama P" }).getAttribute("src")).toBe("https://files.example.com/p.png");
-            expect(within(section).getByText("Nama C")).toBeDefined();
-            expect(within(section).queryByText("Nama D")).toBeNull();
-            expect(within(section).getByText("( Direktur / COO )")).toBeDefined();
+            expect(within(section).getByText("Nama C")).toBeTruthy();
+            expect(within(section).getByText("( Direktur / COO )")).toBeTruthy();
             expect(within(section).queryByRole("button")).toBeNull();
             expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/general/local/approvers", { searchParams: { month: 8, year: 2026 } });
         });
 
         test("AC25: shows Diketahui Oleh without a name when no Work Order of the list is approved", async () => {
-            mockApi([], UNSIGNED);
+            mockApi(null, UNSIGNED);
             render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
             await screen.findByText("RM A");
             await vi.waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/general/local/approvers", expect.anything()));
 
             const section = await screen.findByRole("region", { name: "Dibuat, diketahui, dan disetujui oleh" });
-            expect(within(section).getByText("( Head Dept / Manager )")).toBeDefined();
-            expect(within(section).getByText("( Direktur / COO )")).toBeDefined();
+            expect(within(section).getByText("( Head Dept / Manager )")).toBeTruthy();
+            expect(within(section).getByText("( Direktur / COO )")).toBeTruthy();
             expect(within(section).queryByText(/Nama/)).toBeNull();
             // AC37: an unsigned main group
-            expect(within(section).getByText("Belum ditandatangani")).toBeDefined();
+            expect(within(section).getByText("Belum ditandatangani")).toBeTruthy();
         });
 
         test("AC24: the print reads the approvers again and prints their boxes with the main group sign-off in Dibuat Oleh", async () => {
-            mockApi([C, D]);
+            mockApi(C);
             render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
             await screen.findByRole("region", { name: "Dibuat, diketahui, dan disetujui oleh" });
             const before = apiFetchMock.mock.calls.filter(([path]) => String(path).endsWith("/approvers")).length;
@@ -281,7 +283,6 @@ describe("PurchaseOrderCandidatesCard", () => {
             expect(html).toContain("Dibuat Oleh");
             expect(html).toContain("Nama P");
             expect(html).toContain("Nama C");
-            expect(html).not.toContain("Nama D");
             expect(html).toContain('<img class="sign-img" src="https://files.example.com/c.png"');
         });
 
@@ -291,8 +292,8 @@ describe("PurchaseOrderCandidatesCard", () => {
                 : Promise.reject(new Error("gagal")));
             render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
 
-            expect(await screen.findByText("Tanda tangan tidak dapat dimuat")).toBeDefined();
-            expect(screen.getByRole("button", { name: "Coba lagi" })).toBeDefined();
+            expect(await screen.findByText("Tanda tangan tidak dapat dimuat")).toBeTruthy();
+            expect(screen.getByRole("button", { name: "Coba lagi" })).toBeTruthy();
         });
 
         test("opens no print and shows the message when the approvers fail", async () => {
@@ -300,7 +301,7 @@ describe("PurchaseOrderCandidatesCard", () => {
             apiFetchMock.mockImplementation((path) => {
                 if (path === "/purchase/po/candidates/general/local") return Promise.resolve([approvedRow]);
                 approverCalls += 1;
-                return approverCalls === 1 ? Promise.resolve({ approvers: [C], sign_off: SIGNED }) : Promise.reject(new Error("Tanda tangan gagal"));
+                return approverCalls === 1 ? Promise.resolve({ approvers: [], sign_off: SIGNED, approver_sign_off: C, units: [] }) : Promise.reject(new Error("Tanda tangan gagal"));
             });
             host.printHtmlInHost.mockImplementation(async (load: () => Promise<string>) => { await load(); });
             render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
@@ -308,14 +309,14 @@ describe("PurchaseOrderCandidatesCard", () => {
 
             fireEvent.click(screen.getByRole("button", { name: /cetak \/ pdf/i }));
 
-            expect(await screen.findByText(/Tanda tangan gagal/)).toBeDefined();
+            expect(await screen.findByText(/Tanda tangan gagal/)).toBeTruthy();
         });
     });
 
     test("F2: Cetak terpilih with part of the list adds the partial note; Cetak / PDF does not", async () => {
         const row = (id: string, qty: number): ResponsePurchaseRmCandidateBucketDTO => ({
             rm_slug: `rm-${id}`, rm_code: `RM-${id}`, rm_name: `RM ${id.toUpperCase()}`, uom: "KG", month: 8, year: 2026, approved_qty: qty,
-            work_order_id: qty, work_order_version: 1, work_order_status: "APPROVED", work_order_quantity: qty, correction: null,
+            work_order_id: qty, work_order_version: 1, work_order_released: true, work_order_status: "APPROVED", work_order_quantity: qty, correction: null,
             supplier_slug: "supplier-local", supplier_name: "Supplier Local", source: "LOCAL", unit_price: 1000, currency: "IDR", min_buy: null, locked_rate: null,
         });
         apiFetchMock.mockResolvedValueOnce([row("a", 10), row("b", 20)]);

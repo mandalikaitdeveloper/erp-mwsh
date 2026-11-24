@@ -72,9 +72,9 @@ const staticSignatureArea = (preparedBy: PrintReportIdentity | undefined): strin
         </div>
     </div>`;
 
-/** "Dibuat Oleh" is the sign-off of the main group of the category (BR20); "Diketahui Oleh" is the latest approver; "Disetujui Oleh" is the fixed text. */
+/** "Dibuat Oleh" is the sign-off of the main group of the category (BR20); "Diketahui Oleh" is the approver sign-off of the main group (BR15, BR20); "Disetujui Oleh" is the fixed text. */
 const approvalSignatureArea = (approvals: ResponseApproversDTO, partial: boolean): string =>
-    renderSignatureBlock(printSignatureBoxes(signerBox(approvals.sign_off), approvals.approvers), undefined, partial);
+    renderSignatureBlock(printSignatureBoxes(signerBox(approvals.sign_off), approvals.approver_sign_off), undefined, partial);
 
 export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot, preparedBy, approvals, partial = false }: CandidatesPrintOptions): string {
     const title = `Kebutuhan dari WO - ${PURCHASE_ORDER_CATEGORY_LABELS[category]}`;

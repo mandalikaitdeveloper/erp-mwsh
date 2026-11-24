@@ -20,6 +20,12 @@ export const useActionProdevSignOff = (id: string) =>
 export const useActionProdevRevokeSignOff = (id: string) =>
     useActionSignOffMutation<RequestProdevRevokeDTO>(PRODEV_SIGN_OFF_KEY, (body) => signOffService.revoke(id, body), "Tanda tangan dibatalkan");
 
+export const useActionProdevApproverSignOff = (id: string) =>
+    useActionSignOffMutation<RequestProdevSignOffDTO>(PRODEV_SIGN_OFF_KEY, (body) => signOffService.signApprover(id, body), "Rekomendasi diketahui");
+
+export const useActionProdevApproverRevokeSignOff = (id: string) =>
+    useActionSignOffMutation<RequestProdevRevokeDTO>(PRODEV_SIGN_OFF_KEY, (body) => signOffService.revokeApprover(id, body), "Tanda tangan approver dibatalkan");
+
 // PRINT — the shown page of the Recommendation and a fresh sign-off, in the noopener print host (N8, L057).
 // Both load together right before the print opens, so the presigned signature URLs are new.
 // The host opens in the click task, before any await.

@@ -22,7 +22,7 @@ const candidate: ResponsePurchaseRmCandidateBucketDTO = {
     rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
     month: 8, year: 2026, approved_qty: 120,
     work_order_id: 1, work_order_version: 1,
-    work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
+    work_order_released: true, work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
     supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
     unit_price: 1500, currency: "IDR", min_buy: null, locked_rate: null,
 };

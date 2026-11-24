@@ -14,6 +14,7 @@ vi.mock("@/features/prodev/sign-off/sign-off.service", () => ({ get: vi.fn(), si
 import * as signOffService from "@/features/prodev/sign-off/sign-off.service";
 import { PRODEV_SIGN_OFF_KEY } from "@/features/prodev/sign-off/sign-off.queries";
 import { useActionProdevRevokeSignOff, useActionProdevSignOff, useProdevSignOff } from "@/features/prodev/sign-off/use.sign-off";
+import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
 
 function makeWrapper() {
     const store = createStore();
@@ -37,6 +38,7 @@ const view: ResponseSignOffDTO = {
     signature_url: null,
     signed_at: null,
     approvers: [],
+    ...WORKFLOW_FIELDS,
 };
 
 afterEach(() => vi.resetAllMocks());

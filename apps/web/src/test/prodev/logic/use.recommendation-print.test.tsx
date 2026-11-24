@@ -20,12 +20,13 @@ vi.mock("@/lib/utils/print-host", () => ({
     printHtmlInHost: async (load: () => Promise<string>) => { mocks.printInHost(await load()); },
 }));
 import { useActionProdevRecommendationPrint } from "@/features/prodev/sign-off/use.sign-off";
+import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
 
 const params = { page: 2, take: 20, search: "botol" };
 const period = { month: 12, year: 2026 };
 const view: ResponseSignOffDTO = {
     status: "VALID", fingerprint: "5".repeat(64), signer_name: "Nama P", signer_email: "p@x.id", signature_url: null,
-    signed_at: new Date("2026-12-02T03:15:00.000Z"), approvers: [],
+    signed_at: new Date("2026-12-02T03:15:00.000Z"), approvers: [], ...WORKFLOW_FIELDS,
 };
 const page = { items: [{
     rm_slug: "rm-a", rm_code: "RM-A", rm_name: "Botol 100", uom: "pcs", monthly_need: [], need_quantity: 100, safety_quantity: 10,

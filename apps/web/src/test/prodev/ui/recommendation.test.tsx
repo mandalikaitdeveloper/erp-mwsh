@@ -10,6 +10,7 @@ import type { AuthUser } from "@/features/auth/auth.schema";
 import { ApiClientError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import { errorAtom } from "@/shared/store";
+import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
 
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 
@@ -40,6 +41,8 @@ const hooks = vi.hoisted(() => ({
     signOff: { data: undefined as unknown, isLoading: false, isError: false, isFetching: false, refetch: vi.fn() },
     sign: { mutateAsync: vi.fn(), isPending: false, error: null as unknown, reset: vi.fn() },
     revoke: { mutateAsync: vi.fn(), isPending: false },
+    approverSign: { mutateAsync: vi.fn(), isPending: false, error: null as unknown, reset: vi.fn() },
+    approverRevoke: { mutateAsync: vi.fn(), isPending: false },
     saveCorrections: vi.fn(),
     discard: vi.fn(),
     upsert: vi.fn(),
@@ -66,6 +69,8 @@ vi.mock("@/features/prodev/sign-off/use.sign-off", () => ({
     useProdevSignOff: () => hooks.signOff,
     useActionProdevSignOff: () => hooks.sign,
     useActionProdevRevokeSignOff: () => hooks.revoke,
+    useActionProdevApproverSignOff: () => hooks.approverSign,
+    useActionProdevApproverRevokeSignOff: () => hooks.approverRevoke,
     useActionProdevRecommendationPrint: () => ({ printPdf: hooks.print, isPending: false }),
 }));
 vi.mock("@/features/me/signature/use.signature", () => ({
@@ -178,9 +183,11 @@ beforeEach(() => {
     hooks.urlState.queryParams = { page: 1, take: 20, search: undefined };
     hooks.urlState.period = { month: MONTH, year: YEAR };
     setRows([rowA, rowB]);
-    hooks.signOff.data = { status: "UNSIGNED", fingerprint: "7".repeat(64), signer_name: null, signer_email: null, signature_url: null, signed_at: null, approvers: [] };
+    hooks.signOff.data = { status: "UNSIGNED", fingerprint: "7".repeat(64), signer_name: null, signer_email: null, signature_url: null, signed_at: null, approvers: [], ...WORKFLOW_FIELDS };
     hooks.sign.mutateAsync.mockResolvedValue(undefined);
     hooks.revoke.mutateAsync.mockResolvedValue(undefined);
+    hooks.approverSign.mutateAsync.mockResolvedValue(undefined);
+    hooks.approverRevoke.mutateAsync.mockResolvedValue(undefined);
     hooks.saveCorrections.mockResolvedValue({ items: [] });
     hooks.discard.mockResolvedValue({ discarded_count: 1, work_order_ids: [7] });
     hooks.upsert.mockResolvedValue({ results: [] });
@@ -610,12 +617,75 @@ describe("prodev Rekomendasi RM, signatures and print (AC4, AC6, AC34)", () => {
     });
 
     it("revokes the Periode WO month", async () => {
-        hooks.signOff.data = { status: "VALID", fingerprint: "7".repeat(64), signer_name: "Mika", signer_email: "a@b.com", signature_url: null, signed_at: new Date("2026-11-23T03:15:00.000Z"), approvers: [] };
+        hooks.signOff.data = { status: "VALID", fingerprint: "7".repeat(64), signer_name: "Mika", signer_email: "a@b.com", signature_url: null, signed_at: new Date("2026-11-23T03:15:00.000Z"), approvers: [], ...WORKFLOW_FIELDS, stage: "DIAJUKAN" };
         renderTab();
 
         fireEvent.click(button("Batalkan tanda tangan"));
         fireEvent.click((await screen.findAllByRole("button", { name: "Batalkan tanda tangan" })).at(-1) as HTMLElement);
 
         await waitFor(() => expect(hooks.revoke.mutateAsync).toHaveBeenCalledWith({ month: MONTH, year: YEAR }));
+    });
+});
+
+const APPROVER = [PERMISSIONS.prodev.read, PERMISSIONS.purchase.localCandidateApprove];
+const submitted = (patch: Record<string, unknown> = {}) => ({
+    status: "VALID", fingerprint: "7".repeat(64), signer_name: "Mika", signer_email: "a@b.com", signature_url: null,
+    signed_at: new Date("2026-11-23T03:15:00.000Z"), approvers: [], ...WORKFLOW_FIELDS, stage: "DIAJUKAN", ...patch,
+});
+
+describe("prodev Rekomendasi RM, workflow stages (AC40, AC43, AC45)", () => {
+    it("shows the stage pill", () => {
+        hooks.signOff.data = submitted();
+        renderTab();
+
+        expect(screen.getByText("Diajukan")).toBeTruthy();
+    });
+
+    it("locks Buat Draft WO and the discard button once the unit is submitted, with the hint", async () => {
+        hooks.signOff.data = submitted();
+        renderTab();
+        await selectRows("Botol 100");
+
+        expect((button("Buat Draft WO") as HTMLButtonElement).disabled).toBe(true);
+        expect((button("Bulk koreksi") as HTMLButtonElement).disabled).toBe(true);
+        expect((button(/Buang draft/) as HTMLButtonElement).disabled).toBe(true);
+        expect(screen.getByText("Rekomendasi sudah diajukan. Batalkan tanda tangan dulu.")).toBeTruthy();
+    });
+
+    it("locks Bulk koreksi when the unit is released (BR22)", async () => {
+        hooks.signOff.data = submitted({ stage: "DIRILIS", all_approved: true });
+        renderTab();
+        await selectRows("Botol 100");
+
+        expect((button("Bulk koreksi") as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("does not lock a DRAFT unit and shows no hint", async () => {
+        renderTab();
+        await selectRows("Botol 100");
+
+        expect((button("Buat Draft WO") as HTMLButtonElement).disabled).toBe(false);
+        expect((button("Bulk koreksi") as HTMLButtonElement).disabled).toBe(false);
+        expect(screen.queryByText("Rekomendasi sudah diajukan. Batalkan tanda tangan dulu.")).toBeNull();
+    });
+
+    it("lets an approver with any candidate-approve key sign Diketahui with the fingerprint of the view", async () => {
+        hooks.signOff.data = submitted({ all_approved: true });
+        renderTab({ permissions: APPROVER, canEdit: false });
+
+        fireEvent.click(button("Tandatangani (Diketahui)"));
+        fireEvent.click((await screen.findAllByRole("button", { name: "Tandatangani" })).at(-1) as HTMLElement);
+
+        await waitFor(() => expect(hooks.approverSign.mutateAsync).toHaveBeenCalledWith({ month: MONTH, year: YEAR, fingerprint: "7".repeat(64) }));
+    });
+
+    it("revokes the approver sign-off of a released unit", async () => {
+        hooks.signOff.data = submitted({ stage: "DIRILIS", all_approved: true, approver_sign_off: { signer_name: "Nama E", signature_url: null, signed_at: new Date("2026-11-25T03:00:00.000Z") } });
+        renderTab({ permissions: APPROVER, canEdit: false });
+
+        fireEvent.click(button("Batalkan tanda tangan"));
+        fireEvent.click((await screen.findAllByRole("button", { name: "Batalkan tanda tangan" })).at(-1) as HTMLElement);
+
+        await waitFor(() => expect(hooks.approverRevoke.mutateAsync).toHaveBeenCalledWith({ month: MONTH, year: YEAR }));
     });
 });

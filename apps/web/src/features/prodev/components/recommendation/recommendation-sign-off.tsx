@@ -1,8 +1,9 @@
 import { SignOffSection } from "@/components/signature/sign-off-section";
+import { approverSignKeys } from "@/components/signature/unit-stage";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { formatSignOffPeriod } from "@/lib/utils/print-signature";
 import { PERMISSIONS } from "@/shared/permissions";
-import { useActionProdevRevokeSignOff, useActionProdevSignOff, useProdevSignOff } from "../../sign-off/use.sign-off";
+import { useActionProdevApproverRevokeSignOff, useActionProdevApproverSignOff, useActionProdevRevokeSignOff, useActionProdevSignOff, useProdevSignOff } from "../../sign-off/use.sign-off";
 
 interface Props {
     id: string;
@@ -18,7 +19,11 @@ export function RecommendationSignOff({ id, period }: Props) {
     const view = useProdevSignOff(id, period);
     const sign = useActionProdevSignOff(id);
     const revoke = useActionProdevRevokeSignOff(id);
-    const canSign = usePermissions().has(PERMISSIONS.prodev.manage);
+    const approverSign = useActionProdevApproverSignOff(id);
+    const approverRevoke = useActionProdevApproverRevokeSignOff(id);
+    const { has, hasAny } = usePermissions();
+    const canSign = has(PERMISSIONS.prodev.manage);
+    const canApprove = hasAny(approverSignKeys({ kind: "PRODEV" }));
 
     return (
         <SignOffSection
@@ -35,6 +40,15 @@ export function RecommendationSignOff({ id, period }: Props) {
             onResetSign={sign.reset}
             onRevoke={() => revoke.mutateAsync(period)}
             revokePending={revoke.isPending}
+            approver={{
+                canApprove,
+                onSign: (fingerprint) => approverSign.mutateAsync({ ...period, fingerprint }),
+                signPending: approverSign.isPending,
+                signError: approverSign.error,
+                onResetSign: approverSign.reset,
+                onRevoke: () => approverRevoke.mutateAsync(period),
+                revokePending: approverRevoke.isPending,
+            }}
         />
     );
 }

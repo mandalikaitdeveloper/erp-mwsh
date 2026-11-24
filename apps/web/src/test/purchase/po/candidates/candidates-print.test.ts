@@ -12,13 +12,13 @@ const idrRow: ResponsePurchaseRmCandidateBucketDTO = {
     rm_slug: "rm-a", rm_code: "RM-A", rm_name: "Bergamot Oil", uom: "ML",
     month: 10, year: 2026, approved_qty: 150_000,
     work_order_id: 1, work_order_version: 1,
-    work_order_status: "APPROVED", work_order_quantity: 150_000, correction: null,
+    work_order_released: true, work_order_status: "APPROVED", work_order_quantity: 150_000, correction: null,
     supplier_slug: "sup-a", supplier_name: "PT Lokal Jaya", source: "LOCAL",
     unit_price: 0.09, currency: "IDR", min_buy: 500, locked_rate: null,
 };
 const usdRow: ResponsePurchaseRmCandidateBucketDTO = {
     ...idrRow, rm_slug: "rm-b", rm_code: null, rm_name: "Musk <Synthetic>", uom: "KG",
-    work_order_status: "DRAFT", work_order_quantity: 10,
+    work_order_released: true, work_order_status: "DRAFT", work_order_quantity: 10,
     correction: { quantity: 12.5, reason: "Buffer", version: 1, updated_by: "a@b.c", updated_at: null },
     supplier_name: "Euro & Co", source: "IMPORT", unit_price: 2.5, currency: "USD", min_buy: null, locked_rate: null,
 };
@@ -163,17 +163,18 @@ describe("printCandidates (wo-single-approval AC47)", () => {
 });
 
 describe("candidates print with approver boxes (AC24, AC25)", () => {
-    const approver = (name: string, url: string | null = null) => ({ email: `${name}@x.id`, name, signature_url: url, approved_at: new Date("2026-11-22T03:00:00.000Z") });
+    // The approver sign-off of the main group (BR15, BR20), not a per-WO approval.
+    const approver = (name: string, url: string | null = null) => ({ signer_name: name, signature_url: url, signed_at: new Date("2026-11-22T03:00:00.000Z") });
     const signed = { status: "VALID" as const, signer_name: "Nama P", signature_url: "https://files.example.com/p.png", signed_at: new Date("2026-11-23T03:15:00.000Z") };
     const unsigned = { status: "UNSIGNED" as const, signer_name: null, signature_url: null, signed_at: null };
-    const withApprovers = (approvers: ReturnType<typeof approver>[], sign_off: typeof signed | typeof unsigned = signed) =>
+    const withApprovers = (approverSignOff: ReturnType<typeof approver> | null, sign_off: typeof signed | typeof unsigned = signed) =>
         renderCandidatesPrintHtml({
-            category: "IMPORT", period: { month: 10, year: 2026 }, rows: [idrRow], approvals: { approvers, sign_off },
+            category: "IMPORT", period: { month: 10, year: 2026 }, rows: [idrRow], approvals: { approvers: [], sign_off, approver_sign_off: approverSignOff, units: [] },
             preparedBy: { fullName: "Budi Santoso", position: "Staff Purchasing", division: "Purchasing" },
         });
 
-    test("AC36: Dibuat Oleh is the sign-off of the main group, Diketahui Oleh the latest approver, Disetujui Oleh the fixed text", () => {
-        const html = withApprovers([approver("Nama C", "https://files.example.com/c.png"), { ...approver("Nama D"), approved_at: new Date("2026-11-20T03:00:00.000Z") }]);
+    test("AC36: Dibuat Oleh is the sign-off of the main group, Diketahui Oleh the approver sign-off (AC49), Disetujui Oleh the fixed text", () => {
+        const html = withApprovers(approver("Nama C", "https://files.example.com/c.png"));
 
         expect(html).toContain("Nama P");
         expect(html).toContain("23 Nov 2026");
@@ -182,15 +183,14 @@ describe("candidates print with approver boxes (AC24, AC25)", () => {
         expect(html).not.toContain("Staff Purchasing");
         expect([...html.matchAll(/class="sign-title">([^<]*)</g)].map((m) => m[1])).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
         expect(html).toContain("Nama C");
-        expect(html).not.toContain("Nama D");
         expect(html).toContain('<img class="sign-img" src="https://files.example.com/c.png"');
         expect(html).toContain("repeat(3");
         expect(html).toContain("( Direktur / COO )");
         expect(html).not.toContain("( Head Dept / Manager )");
     });
 
-    test("AC25: without an approver Diketahui Oleh has the caption and no name", () => {
-        const html = withApprovers([], unsigned);
+    test("AC25: without an approver sign-off Diketahui Oleh has the caption and no name", () => {
+        const html = withApprovers(null, unsigned);
 
         expect(html.match(/Diketahui Oleh/g)).toHaveLength(1);
         expect(html).toContain("( Head Dept / Manager )");
@@ -199,13 +199,13 @@ describe("candidates print with approver boxes (AC24, AC25)", () => {
     });
 
     test("AC37: an unsigned or stale unit shows Belum ditandatangani in Dibuat Oleh", () => {
-        expect(withApprovers([approver("Nama C")], unsigned)).toContain("Belum ditandatangani");
-        expect(withApprovers([approver("Nama C")], { ...unsigned, status: "STALE" as never })).toContain("Belum ditandatangani — isi berubah setelah ditandatangani");
-        expect(withApprovers([approver("Nama C")], unsigned)).not.toContain("Nama P");
+        expect(withApprovers(approver("Nama C"), unsigned)).toContain("Belum ditandatangani");
+        expect(withApprovers(approver("Nama C"), { ...unsigned, status: "STALE" as never })).toContain("Belum ditandatangani — isi berubah setelah ditandatangani");
+        expect(withApprovers(approver("Nama C"), unsigned)).not.toContain("Nama P");
     });
 
     test("escapes the approver names and drops an unsafe image URL", () => {
-        const html = withApprovers([approver("<script>alert(1)</script>", "javascript:alert(1)")], { ...signed, signer_name: "<b>P</b>" });
+        const html = withApprovers(approver("<script>alert(1)</script>", "javascript:alert(1)"), { ...signed, signer_name: "<b>P</b>" });
 
         expect(html).not.toContain("<script>alert(1)");
         expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
@@ -215,7 +215,7 @@ describe("candidates print with approver boxes (AC24, AC25)", () => {
 
     test("printCandidates loads the approvers right before the print opens and prints them", async () => {
         host.printHtmlInHost.mockClear();
-        const loadApprovals = vi.fn(async () => ({ approvers: [approver("Nama C")], sign_off: signed }));
+        const loadApprovals = vi.fn(async () => ({ approvers: [], sign_off: signed, approver_sign_off: approver("Nama C"), units: [] }));
 
         await printCandidates({ category: "IMPORT", period: { month: 10, year: 2026 }, rows: [idrRow] }, loadApprovals);
         expect(loadApprovals).not.toHaveBeenCalled();
@@ -236,7 +236,7 @@ describe("candidates print with approver boxes (AC24, AC25)", () => {
     });
 
     test("F2: a partial print adds the note; a whole print does not", () => {
-        const base = { category: "IMPORT" as const, period: { month: 10, year: 2026 }, rows: [idrRow], approvals: { approvers: [approver("Nama C")], sign_off: signed } };
+        const base = { category: "IMPORT" as const, period: { month: 10, year: 2026 }, rows: [idrRow], approvals: { approvers: [], sign_off: signed, approver_sign_off: approver("Nama C"), units: [] } };
 
         expect(renderCandidatesPrintHtml({ ...base, partial: true })).toContain("Tanda tangan berlaku untuk seluruh Rekomendasi, bukan hanya baris yang dicetak.");
         expect(renderCandidatesPrintHtml(base)).not.toContain("Tanda tangan berlaku");

@@ -35,6 +35,8 @@ import { useActionRmPlanningHorizon, useActionRmPlanningReset, useActionRmPlanni
 import { planningSelectionKey, selectPlanningRows } from "../planning-state";
 import { useActionRmPlanningReport } from "../use.planning-report";
 import { RmSignOff } from "./rm-sign-off";
+import { UNIT_LOCK_HINT, isUnitLocked } from "@/components/signature/unit-stage";
+import { useRmSignOff } from "../sign-off/use.sign-off";
 import { useSalesHistoryView } from "../../use.sales-history-view";
 import { visibleRmPlanningColumns } from "../planning-report";
 import { PlanningToolbar } from "./planning-toolbar";
@@ -192,6 +194,8 @@ export function ForecastRmList() {
     const recommendationPrintColumns: typeof reportColumnIds = reportColumnIds.filter(id => id !== "current_stock" && id !== "recommendation_correction");
     const netStockIndex = recommendationPrintColumns.indexOf("net_stock");
     recommendationPrintColumns.splice(netStockIndex >= 0 ? netStockIndex + 1 : recommendationPrintColumns.length, 0, "current_stock");
+    // The same query as the signature panel: one request. A submitted or released unit refuses the WO writers (BR22).
+    const unitLocked = isUnitLocked(useRmSignOff(table.group ? { group: table.group, month: table.start_month, year: table.start_year } : null).data?.stage);
     const printReportOptions = {
         ...reportOptions,
         columnIds: table.group ? recommendationPrintColumns : reportColumnIds,
@@ -254,14 +258,15 @@ export function ForecastRmList() {
                                             {table.visibility === "HIDDEN" ? "Tampilkan RM" : "Hide RM"}
                                         </Button>
                                     </>}
-                                    {!fgForecastActive && <Button size="sm" variant="outline" className="h-9 border-destructive/25 bg-card text-xs font-bold text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={isLoading || isError || !forecasts?.length} onClick={() => setBulkAction("reset")}><RotateCcw className="size-4" aria-hidden />Bulk Reset</Button>}
+                                    {!fgForecastActive && <Button size="sm" variant="outline" className="h-9 border-destructive/25 bg-card text-xs font-bold text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={unitLocked || isLoading || isError || !forecasts?.length} onClick={() => setBulkAction("reset")}><RotateCcw className="size-4" aria-hidden />Bulk Reset</Button>}
+                                    {!fgForecastActive && unitLocked && <p role="status" className="text-xs text-muted-foreground">{UNIT_LOCK_HINT}</p>}
                                 </Can>
                             </div>
                         </div>}
                     </div>
                 </CardHeader>
                 <CardContent className="min-w-0 space-y-4 px-4 md:px-6">
-                    <PlanningToolbar planningActions={Boolean(table.group)} selectedCount={reportSelection.selectedCount} actionCount={selection.slugs.length} hideCount={selection.hideSlugs.length} unhideCount={selection.unhideSlugs.length} onHorizon={() => setHorizonOpen(true)} onVisibility={changeVisibility} onClear={reportSelection.clearSelection} onReset={!fgForecastActive ? () => setBulkResetOpen(true) : undefined} isPending={visibilityMutation.isPending || horizonMutation.isPending}
+                    <PlanningToolbar planningActions={Boolean(table.group)} selectedCount={reportSelection.selectedCount} actionCount={selection.slugs.length} hideCount={selection.hideSlugs.length} unhideCount={selection.unhideSlugs.length} onHorizon={() => setHorizonOpen(true)} onVisibility={changeVisibility} onClear={reportSelection.clearSelection} onReset={!fgForecastActive ? () => setBulkResetOpen(true) : undefined} resetLocked={unitLocked} isPending={visibilityMutation.isPending || horizonMutation.isPending}
                         approvalAction={table.group ? <BulkApproveDialog key={approvalViewKey} eligible={bulkApprove.eligible} skipped={bulkApprove.skipped} offPageCount={selectedIds.length - selectedRows.length} isPending={bulkApprove.isPending} onApprove={bulkApprove.approve} /> : undefined}
                         reportActions={<GenericReportActions scope="SELECTED" selectedCount={reportSelection.selectedCount} isPending={report.isPending} onCsv={() => void report.exportCsv({ ...reportOptions, scope: "SELECTED", selectedSlugs: reportSelection.selectedIds })} onPrint={() => void report.printPdf({ ...printReportOptions, scope: "SELECTED", selectedSlugs: reportSelection.selectedIds })} />}
                     />
@@ -320,6 +325,7 @@ export function ForecastRmList() {
                 year={table.start_year}
                 onOpenChange={(open) => !open && setWorkOrderRow(null)}
                 onOpenHistory={() => setHistoryRow(workOrderRow)}
+                locked={unitLocked}
             />
             <RecommendationWorkOrderDialog
                 row={forecasts?.find((row) => row.rm_slug === reviewSlug) ?? null}

@@ -7,6 +7,7 @@ import { candidatesQueries } from "../candidates.queries";
 import { printCandidates } from "../candidates-print";
 import { candidatesNeedLiveRate } from "../candidates.totals";
 import { CandidatesApprovers } from "./candidates-approvers";
+import { CandidatesUnits } from "./candidates-units";
 import { RmCandidatesList } from "./candidates-list";
 import { Button } from "@/components/ui/button";
 import { MonthPicker } from "@/components/ui/form/month-picker";
@@ -37,11 +38,13 @@ export function PurchaseOrderCandidatesCard({
     // Locked rows print with their own snapshot; fetch (and wait for) the live rate only when an unlocked foreign row needs it.
     const needsLiveRate = candidatesNeedLiveRate(rows);
     const rateQuery = useQuery({ ...exchangeRateQueries.rates(), enabled: needsLiveRate });
+    // The same query as the signature boxes: one request, after the list loads.
+    const now = new Date();
+    const printPeriod = period ?? { month: now.getMonth() + 1, year: now.getFullYear() };
+    const approvers = useQuery({ ...candidatesApproversQueries.list(category, printPeriod), enabled: query.isSuccess });
 
     if (!has(readPermission)) return null;
 
-    const now = new Date();
-    const printPeriod = period ?? { month: now.getMonth() + 1, year: now.getFullYear() };
     // Starts the print in the click task; a print that cannot start shows its message under the title (AC47).
     // "Cetak / PDF" prints every row; "Cetak terpilih" prints the selection only (AC46).
     const handlePrint = (printRows: typeof rows) => {
@@ -86,6 +89,7 @@ export function PurchaseOrderCandidatesCard({
             createPerm={poPermission(category, "write")}
             detailPerm={readPermission}
             onPrintSelected={handlePrint}
+            unitsSlot={approvers.data ? <CandidatesUnits units={approvers.data.units} period={printPeriod} /> : null}
             approverSlot={<CandidatesApprovers category={category} period={printPeriod} />}
         />
     );

@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/table";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
+import { ActivePoNote } from "./active-po-note";
 import { CandidateRefreshAlert } from "./candidate-refresh-alert";
 import { addToDraftErrorMessage, isAllocationConflict } from "../candidates.errors";
 import { formatPoNumberLabel } from "../../po-number-label";
@@ -70,6 +71,8 @@ export type RmSupplierCompareDialogProps = {
     onOpenChange: (open: boolean) => void;
     onAdded?: (po: ResponsePurchaseOrderDTO) => void; // the persisted draft, to open it
     canDraft?: boolean; // the draft capability of the category; when set it replaces the `createPerm` check (reading alone may compare)
+    /** Why "Tambah ke PO" waits (the unit is not released, BR28); the button is disabled and the text shows. */
+    addBlockedReason?: string | null;
     refreshing?: boolean; // the caller is reloading the WO row; the old confirmation cannot be sent meanwhile
     refreshFailed?: boolean; // the reload of the WO row failed; the caller still holds the old row
     onRefresh?: () => void; // reload the WO row (the retry after a failed refresh)
@@ -94,7 +97,7 @@ export function RmSupplierCompareDialog({
     uom = null,
     month = 8,
     year = 2026,
-    open, onOpenChange, onAdded, canDraft, refreshing = false, refreshFailed = false, onRefresh,
+    open, onOpenChange, onAdded, canDraft, addBlockedReason = null, refreshing = false, refreshFailed = false, onRefresh,
     createPerm = poPermission(scope, "write"),
     estimate,
 }: RmSupplierCompareDialogProps) {
@@ -270,14 +273,8 @@ export function RmSupplierCompareDialog({
                                 </div>
                                 {conflicted && <p role="status" className="text-xs text-warning">Data WO atau harga supplier berubah. Tinjau data terbaru lalu konfirmasi lagi.</p>}
                                 {refreshIncomplete && <CandidateRefreshAlert onRetry={() => onRefresh?.()} />}
-                                {activePo && (
-                                    <p className="text-xs text-warning">
-                                        RM ini sudah ada di {activePo.po_number ?? activePo.slug ?? "PO kategori lain"} ({activePo.status}) bulan ini. Satu RM hanya boleh di satu PO Work Order per bulan (BR-1).{" "}
-                                        {activePo.status === "DRAFT"
-                                            ? "Tambah ke PO hanya ke supplier draft tersebut."
-                                            : "Ubah PO tersebut, atau buat PO MANUAL untuk pembelian tambahan."}
-                                    </p>
-                                )}
+                                {addBlockedReason && <p role="status" className="text-xs text-muted-foreground">{addBlockedReason}</p>}
+                                {activePo && <ActivePoNote activePo={activePo} />}
                                 {remainingQty !== undefined && (
                                     <p className={overRemaining ? "text-xs text-destructive" : "text-[10px] text-muted-foreground"}>
                                         {overRemaining
@@ -369,6 +366,7 @@ export function RmSupplierCompareDialog({
                                                                 variant="success"
                                                                 aria-label={`Tambah ke PO ${supplier.supplier_name}`}
                                                                 disabled={
+                                                                    addBlockedReason !== null ||
                                                                     pendingSupplier === supplier.supplier_slug ||
                                                                     confirmationBlocked ||
                                                                     qty <= 0 ||

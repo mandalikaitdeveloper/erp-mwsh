@@ -8,6 +8,11 @@ const mocks = vi.hoisted(() => ({
     useDiscontinueMaterials: vi.fn(),
     exportCsv: vi.fn(),
     printPdf: vi.fn(),
+    stage: "DRAFT" as "DRAFT" | "DIAJUKAN" | "DIRILIS",
+}));
+// The stage comes from the same query as the signature panel.
+vi.mock("@/features/forecast/discontinue/sign-off/use.sign-off", () => ({
+    useDiscontinueSignOff: () => ({ data: { stage: mocks.stage } }),
 }));
 vi.mock("@/features/forecast/discontinue/use.discontinue-material", () => ({
     useDiscontinueMaterials: mocks.useDiscontinueMaterials,
@@ -47,7 +52,10 @@ function renderTab(permissions: Parameters<typeof withUser>[0]) {
 const READ = [PERMISSIONS.forecastRm.read];
 const WRITE = [PERMISSIONS.forecastRm.read, PERMISSIONS.forecastRm.workOrderWrite];
 
-afterEach(() => vi.resetAllMocks());
+afterEach(() => {
+    vi.resetAllMocks();
+    mocks.stage = "DRAFT";
+});
 
 describe("MaterialTab", () => {
     it("hides the Work Order save button from a user without forecast:rm:workorder-write", () => {
@@ -66,6 +74,25 @@ describe("MaterialTab", () => {
         fireEvent.click(screen.getByRole("button", { name: "Simpan Work Order" }));
 
         expect(await screen.findByText("Simpan Work Order Discontinue?")).toBeTruthy();
+    });
+
+    it.each(["DIAJUKAN", "DIRILIS"] as const)("disables the Work Order save in a %s unit and shows the hint (AC40)", (stage) => {
+        mocks.stage = stage;
+        mocks.useDiscontinueMaterials.mockReturnValue(result([materialRow()]));
+
+        renderTab(WRITE);
+
+        expect((screen.getByRole("button", { name: "Simpan Work Order" }) as HTMLButtonElement).disabled).toBe(true);
+        expect(screen.getByText("Rekomendasi sudah diajukan. Batalkan tanda tangan dulu.")).toBeTruthy();
+    });
+
+    it("keeps the Work Order save enabled in a DRAFT unit without a hint", () => {
+        mocks.useDiscontinueMaterials.mockReturnValue(result([materialRow()]));
+
+        renderTab(WRITE);
+
+        expect((screen.getByRole("button", { name: "Simpan Work Order" }) as HTMLButtonElement).disabled).toBe(false);
+        expect(screen.queryByText("Rekomendasi sudah diajukan. Batalkan tanda tangan dulu.")).toBeNull();
     });
 
     it("hides the CSV buttons from a user without forecast:rm:read", () => {

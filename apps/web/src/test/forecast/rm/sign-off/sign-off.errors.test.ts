@@ -27,3 +27,12 @@ describe("sign-off error mapping", () => {
         expect(isSignOffStale(new Error("x"))).toBe(false);
     });
 });
+
+describe("workflow error mapping", () => {
+    it("maps the workflow codes to the texts of ui.md", () => {
+        expect(signOffErrorMessage(err(422, "RECOMMENDATION_NOT_ALL_APPROVED"))).toBe("Semua WO harus disetujui dulu");
+        expect(signOffErrorMessage(err(409, "RECOMMENDATION_HAS_PO"))).toBe("Sudah ada PO untuk WO unit ini");
+        expect(signOffErrorMessage(err(409, "RECOMMENDATION_LOCKED"))).toBe("Rekomendasi sudah diajukan. Batalkan tanda tangan dulu.");
+        expect(signOffErrorMessage(err(422, "RECOMMENDATION_NOT_RELEASED"))).toBe("WO belum dirilis ke Purchase");
+    });
+});

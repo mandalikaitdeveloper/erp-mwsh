@@ -1,4 +1,4 @@
-import type { ResponseSignOffDTO, SignOffApproverDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
+import type { ApproverSignOffDTO, ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { brand } from "@/lib/brand";
 
 // Signature blocks of the WO signature prints (docs/modules/forecast/wo-signature/ui.md → Print).
@@ -27,7 +27,7 @@ export const escapeHtml = (value: string): string =>
 
 const currentOrigin = (): string => (typeof window === "undefined" ? "" : window.location.origin);
 
-/** Format a sign time in WIB: date and time for the signer, date only for an approver. */
+/** Format a sign time in WIB: date, and the hour when `withTime` (both signed boxes, BR15). */
 export function formatSignatureDate(value: Date, withTime: boolean): string {
     return new Intl.DateTimeFormat("id-ID", {
         timeZone: "Asia/Jakarta",
@@ -91,38 +91,32 @@ export function signerBox(view: SignerSource): PrintSignatureBox {
     return { title: SIGNER_TITLE, name: null, at: null, imageUrl: null, note: view.status === "STALE" ? STALE_NOTE : UNSIGNED_NOTE };
 }
 
-/** The approver of the unit: the item with the latest `approved_at` (ASSUMPTION A5: one approver per unit, not enforced). */
-export const latestApprover = (approvers: SignOffApproverDTO[]): SignOffApproverDTO | null =>
-    approvers.reduce<SignOffApproverDTO | null>((latest, item) => (latest === null || item.approved_at.getTime() > latest.approved_at.getTime() ? item : latest), null);
-
-/** "Diketahui Oleh": the latest approver, or the role caption without a name when there is none. */
-export const acknowledgerBox = (approvers: SignOffApproverDTO[]): PrintSignatureBox => {
-    const approver = latestApprover(approvers);
-    return approver
-        ? { title: ACKNOWLEDGER_TITLE, name: approver.name, at: approver.approved_at, imageUrl: approver.signature_url }
+/** "Diketahui Oleh": the approver sign-off of the unit (BR15, BR26), or the role caption without a name (BR30: a unit without signatures keeps it). */
+export const acknowledgerBox = (approverSignOff: ApproverSignOffDTO | null): PrintSignatureBox =>
+    approverSignOff
+        ? { title: ACKNOWLEDGER_TITLE, name: approverSignOff.signer_name, at: approverSignOff.signed_at, imageUrl: approverSignOff.signature_url }
         : { title: ACKNOWLEDGER_TITLE, name: null, at: null, imageUrl: null, note: ACKNOWLEDGER_CAPTION };
-};
 
 /** "Disetujui Oleh": always the fixed text of a wet signature, no name and no image. */
 export const directorBox = (): PrintSignatureBox => ({ title: APPROVER_TITLE, name: null, at: null, imageUrl: null, note: DIRECTOR_CAPTION });
 
 /**
  * The box list of every print of the WO signature feature: exactly three boxes in one row. "Dibuat Oleh" is the maker,
- * "Diketahui Oleh" is the WO approver, "Disetujui Oleh" is the fixed text "( Direktur / COO )".
+ * "Diketahui Oleh" is the approver sign-off of the unit, "Disetujui Oleh" is the fixed text "( Direktur / COO )".
  */
-export const printSignatureBoxes = (maker: PrintSignatureBox, approvers: SignOffApproverDTO[]): PrintSignatureBox[] => [
+export const printSignatureBoxes = (maker: PrintSignatureBox, approverSignOff: ApproverSignOffDTO | null): PrintSignatureBox[] => [
     maker,
-    acknowledgerBox(approvers),
+    acknowledgerBox(approverSignOff),
     directorBox(),
 ];
 
 /** The Recommendation prints (RM, Prodev, Discontinue): "Dibuat Oleh" holds the sign-off. */
-export const recommendationSignatureBoxes = (view: ResponseSignOffDTO): PrintSignatureBox[] => printSignatureBoxes(signerBox(view), view.approvers);
+export const recommendationSignatureBoxes = (view: ResponseSignOffDTO): PrintSignatureBox[] => printSignatureBoxes(signerBox(view), view.approver_sign_off);
 
 const renderBox = (box: PrintSignatureBox, origin: string): string => {
     const src = safeSignatureSrc(box.imageUrl, origin);
     const image = src ? `<img class="sign-img" src="${escapeHtml(src)}" alt="">` : "";
-    const withTime = box.title === SIGNER_TITLE;
+    const withTime = box.title === SIGNER_TITLE || box.title === ACKNOWLEDGER_TITLE;
     return `<div class="sign-cell"><p class="sign-title">${escapeHtml(box.title)}:</p><div class="sign-image">${image}</div><div class="sign-line"></div>`
         + (box.name ? `<p class="sign-name">${escapeHtml(box.name)}</p>` : "")
         + (box.at ? `<p class="sign-date">${escapeHtml(formatSignatureDate(box.at, withTime))}</p>` : "")

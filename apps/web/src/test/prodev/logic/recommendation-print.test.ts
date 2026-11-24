@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ResponseProdevRecommendationDTO } from "@erp/shared/prodev/recommendation.schema";
 import type { ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { renderProdevRecommendationPrintHtml } from "@/features/prodev/recommendation-print";
+import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
 
 const signOff: ResponseSignOffDTO = {
     status: "VALID",
@@ -11,6 +12,8 @@ const signOff: ResponseSignOffDTO = {
     signature_url: "https://files.example.com/p.png",
     signed_at: new Date("2026-12-02T03:15:00.000Z"),
     approvers: [{ email: "c@x.id", name: "Nama C", signature_url: null, approved_at: new Date("2026-12-01T03:00:00.000Z") }],
+    ...WORKFLOW_FIELDS,
+    approver_sign_off: { signer_name: "Nama C", signature_url: null, signed_at: new Date("2026-12-01T03:00:00.000Z") },
 };
 const row = (patch: Partial<ResponseProdevRecommendationDTO> = {}): ResponseProdevRecommendationDTO => ({
     rm_slug: "rm-a", rm_code: "RM-A", rm_name: "Botol 100", uom: "pcs", monthly_need: [],
@@ -41,7 +44,7 @@ describe("Prodev Recommendation print (AC34)", () => {
     });
 
     it("shows the unsigned note when the unit is not signed", () => {
-        const html = renderProdevRecommendationPrintHtml([row()], period, { ...signOff, status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null, approvers: [] });
+        const html = renderProdevRecommendationPrintHtml([row()], period, { ...signOff, status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null, approver_sign_off: null });
 
         expect(html).toContain("Belum ditandatangani");
         expect(html).not.toContain("Nama P");
@@ -65,7 +68,7 @@ describe("Prodev Recommendation print (AC34)", () => {
     });
 
     it("shows the Head Dept caption and no name without an approver", () => {
-        const html = renderProdevRecommendationPrintHtml([row()], period, { ...signOff, approvers: [] });
+        const html = renderProdevRecommendationPrintHtml([row()], period, { ...signOff, approver_sign_off: null });
         const titles = [...html.matchAll(/class="sign-title">([^<]*)</g)].map((m) => m[1]);
 
         expect(titles).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
@@ -74,7 +77,7 @@ describe("Prodev Recommendation print (AC34)", () => {
     });
 
     it("never double-wraps the captions, with and without an approver", () => {
-        for (const html of [renderProdevRecommendationPrintHtml([row()], period, signOff), renderProdevRecommendationPrintHtml([row()], period, { ...signOff, approvers: [] })]) {
+        for (const html of [renderProdevRecommendationPrintHtml([row()], period, signOff), renderProdevRecommendationPrintHtml([row()], period, { ...signOff, approver_sign_off: null })]) {
             expect(html.match(/\( Direktur \/ COO \)/g)).toHaveLength(1);
             expect(html).not.toContain("( (");
         }
