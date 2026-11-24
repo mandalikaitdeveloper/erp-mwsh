@@ -2,7 +2,7 @@
 
 Date: 2026-11-24 · Branch: `bugfix/auth-credential-hardening` · Plan: [2026-11-24-auth-credential-hardening](../plans/2026-11-24-auth-credential-hardening.md)
 Modules: [auth](../modules/auth/README.md), [sso](../modules/sso/README.md) · ADR: [0010](../architecture/0010-durable-session-revocation.md)
-Head commit: `797cfa274` (code; every later commit changes only `docs/`, checked with `git diff --stat 797cfa274..HEAD -- apps packages scripts` = empty) · Team mode: solo · QA holder: Mikael Aditya N (agent session claude:claude-opus-5-5)
+Head commit: `bb8807e09` (merge of `origin/main` 4f17ec4c6; full verify rerun there: 7,811 pass, 0 fail, `/tmp/auth-credential-hardening/verify2.log`). The black box ran on `797cfa274`; the merge changed no file of this branch except `schema.prisma` (main's models), so the black box result holds · Team mode: solo · QA holder: Mikael Aditya N (agent session claude:claude-opus-5-5)
 Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 
 ## Environment
@@ -60,7 +60,7 @@ No case in this change has a screen, so no loading, error, or empty UI state app
 
 | Track | Evidence file | High/medium open | Result |
 |---|---|---|---|
-| be | `docs/reviews/2026-11-24-auth-credential-hardening-be-security.md` | 0 | PASS (`check:security` PASS, 56 changed files, at `797cfa274`) |
+| be | `docs/reviews/2026-11-24-auth-credential-hardening-be-security.md` | 0 | PASS (`check:security` PASS, 59 changed files, at `bb8807e09`) |
 
 CODE review (another model family): `codex:gpt-6-luna` high. Slices A and B APPROVED in round 1
 (`docs/reviews/2026-11-24-auth-credential-hardening-code-be-r1-A.md`, `-r1-B.md`); slice C APPROVED in round 3
