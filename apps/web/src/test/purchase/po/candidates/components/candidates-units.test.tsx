@@ -48,7 +48,7 @@ const view = { status: "VALID", fingerprint: FINGERPRINT, signer_name: "Nama A",
 
 const draft: ResponseApproversUnitDTO = { kind: "PRODEV", key: "12", label: "Prodev Aurora", stage: "DRAFT", wo_count: 3 };
 const submitted = (patch: Partial<Extract<ResponseApproversUnitDTO, { stage: "DIAJUKAN" | "DIRILIS" }>> = {}): ResponseApproversUnitDTO => ({
-    kind: "RM_GROUP", key: "FFO", label: "FFO", stage: "DIAJUKAN", wo_count: 4, approved_count: 4, all_approved: true, can_sign: true, can_revoke: false, ...patch,
+    kind: "RM_GROUP", key: "FFO", label: "FFO Desember 2026", stage: "DIAJUKAN", wo_count: 4, approved_count: 4, all_approved: true, can_sign: true, can_revoke: false, ...patch,
 });
 
 const region = () => screen.getByRole("region", { name: "Status unit" });
@@ -169,6 +169,14 @@ describe("CandidatesUnits approver actions (AC43, AC44, AC45)", () => {
         await waitFor(() => expect(mocks.discontinueRevoke.mutateAsync).toHaveBeenCalledWith(PERIOD));
     });
 
+    it("names the unit once in the dialog titles: the server label already holds the period", async () => {
+        render(<CandidatesUnits units={[submitted({ key: "FP_LOCAL", label: "FP Local Desember 2026", stage: "DIRILIS", can_sign: false, can_revoke: true })]} period={PERIOD} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Batalkan tanda tangan" }));
+
+        expect(await screen.findByRole("heading", { name: "Batalkan tanda tangan Rekomendasi FP Local Desember 2026?" })).toBeTruthy();
+    });
+
     it("hides the revoke when the server says it cannot (a PO exists)", () => {
         render(<CandidatesUnits units={[submitted({ stage: "DIRILIS", can_sign: false, can_revoke: false })]} period={PERIOD} />);
 
@@ -208,7 +216,7 @@ describe("CandidatesUnits from a server-shaped response (T41 live QA)", () => {
         const button = screen.getByRole("button", { name: "Tandatangani (Diketahui)" }) as HTMLButtonElement;
         expect(button.disabled).toBe(false);
         fireEvent.click(button);
-        expect(await screen.findByRole("heading", { name: /Tandatangani Rekomendasi FP Local Desember 2026/ })).toBeTruthy();
+        expect(await screen.findByRole("heading", { name: "Tandatangani Rekomendasi FP Local Desember 2026? sebagai Diketahui" })).toBeTruthy();
         expect(mocks.rmParams).toHaveBeenCalledWith({ group: "FP_LOCAL", ...PERIOD });
     });
 });
