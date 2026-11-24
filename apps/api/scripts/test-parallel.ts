@@ -19,7 +19,11 @@ import {
 /** The start command of the dedicated test Redis (ADR 0010, AC5b). This script never starts it. */
 export const TEST_REDIS_START_COMMAND = "redis-server --port 6380 --save '' --appendonly no --daemonize yes";
 
-/** Set by T13 (measured fastest count on this machine). */
+/**
+ * The worker count that T13 measured on this machine (Bun 1.4.5, commit `f95561dfa`, full suite of
+ * 7795 tests): 4 and 8 workers tie at 142-147 s, 2 workers take 208 s, serial takes 220 s, and 6
+ * workers failed the load-sensitive forecast-group test. Four keeps 28 fewer connections than eight.
+ */
 export const DEFAULT_WORKERS = 4;
 
 /** The machine has 10 cores; a larger count only adds connections and memory. */
