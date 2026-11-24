@@ -26,6 +26,11 @@ describe("AC16: a PO allocation does not move the fingerprint", () => {
     const wo = await approve((await createWorkOrder(rm.id, 100)).id, approver);
     const signed = (await loadUnitContent(prisma, LOCAL)).fingerprint;
     await signOff(prisma, LOCAL, signed, planner.actor);
+    // BR28: an allocation needs a DIRILIS unit, so the approver row exists (the maker row stays the signer under test).
+    await prisma.recommendationSignOff.create({ data: {
+      scope: "RM_GROUP", month: PERIOD.month, year: PERIOD.year, planning_group: "FP_LOCAL", fingerprint: signed,
+      role: "APPROVER", signer_account_id: approver.actor.id, signer_email: approver.email, signer_name: "ApproverC",
+    } });
     const link = await prisma.supplierMaterial.findFirstOrThrow({ where: { raw_material_id: rm.id, is_preferred: true }, select: { supplier: { select: { slug: true } } } });
 
     const { data: draft } = await addToDraft(

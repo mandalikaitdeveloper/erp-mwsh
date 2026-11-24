@@ -112,3 +112,18 @@ export const lockUnitsOfWorkOrderId = async (tx: Prisma.TransactionClient, workO
     const refs: WorkOrderRef[] = [wo];
     return { refs, units: await lockWorkOrderUnits(tx, refs) };
 };
+
+/** The units of the WOs of a PO draft write (allocation writers), read without a lock, then locked SHARED. Null without WO ids. */
+export const lockUnitsOfWorkOrderIds = async (
+    tx: Prisma.TransactionClient,
+    workOrderIds: readonly number[],
+): Promise<LockedWorkOrderUnits | null> => {
+    const ids = [...new Set(workOrderIds)].sort((a, b) => a - b);
+    if (ids.length === 0) return null;
+    const refs: WorkOrderRef[] = await tx.rMWorkOrder.findMany({
+        where: { id: { in: ids } },
+        orderBy: { id: "asc" },
+        select: { id: true, rm_id: true, month: true, year: true, source: true, prodev_projection_id: true },
+    });
+    return { refs, units: await lockWorkOrderUnits(tx, refs) };
+};

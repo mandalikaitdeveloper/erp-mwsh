@@ -21,6 +21,7 @@ import {
 import type { RMImportPreviewRow } from "../../../modules/application/inventory/rm/import/import.schema.js";
 import { supplierCategoryWaiters, waitUntil } from "../../suppliers/supplier-category-lock.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
+import { cleanupUnitFixtures, releaseUnitsOf } from "../../forecast/sign-off/sign-off.fixtures.js";
 
 describe("mapPurchaseOrderTimeline", () => {
     test("signals skipped legacy timeline entries to the detail response", () => {
@@ -426,6 +427,7 @@ async function cleanupPurchaseFixtures() {
     await prisma.rawMaterial.deleteMany({ where: { id: { in: [RM_ID, RM2_ID] } } });
 }
 
+afterEach(async () => { await cleanupUnitFixtures(); });
 beforeEach(async () => {
     await cleanupPurchaseFixtures();
     const supplier = await prisma.supplier.create({
@@ -448,6 +450,7 @@ beforeEach(async () => {
         data: { rm_id: RM_ID, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
     });
     workOrderId = wo.id;
+    await releaseUnitsOf([wo.id]);
 });
 afterEach(cleanupPurchaseFixtures);
 
