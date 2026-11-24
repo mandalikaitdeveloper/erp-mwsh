@@ -120,18 +120,28 @@ Out of scope:
 | BR6 | A unit has at most one active sign-off. A sign on a unit with a valid sign-off returns 409; the signer revokes first, then signs again. A sign on a unit with a stale sign-off (BR9) ends the stale row and stores the new one. | user 2026-11-23 | service + DB unique | implemented |
 | BR7 | Revoke ends the active sign-off of a unit, valid or stale. It needs the key of BR3. A revoke of a unit without an active sign-off returns 404. | user 2026-11-23 | service | implemented |
 | BR8 | A sign on a unit with no Work Order returns 422 "Belum ada Work Order untuk ditandatangani". | user 2026-11-23 | service | implemented |
-| BR9 | A sign-off stores a fingerprint of the unit content: the Work Orders of the unit (id, RM, quantity) and the corrections of their RMs (quantity and reason). Each read computes the fingerprint again. When the two differ, the sign-off is stale: the screen and the print show "Belum ditandatangani — isi berubah setelah ditandatangani" and no signature. A WO approval and a PO allocation do not change the fingerprint. A planning group change of an RM (for example a new preferred supplier) changes the content of both groups. | user 2026-11-23 (design session) | service (read and sign) | implemented |
+| BR9 | A maker sign-off stores a fingerprint of the unit content: the Work Orders of the unit (id, RM, quantity) and, for a Prodev unit, the Prodev corrections of their RMs (quantity and reason). RM recommendation corrections are approver proposals and are not in the fingerprint. Each read computes the fingerprint again. When the two differ, the sign-off is stale: the screen and the print show "Belum ditandatangani — isi berubah setelah ditandatangani" and no signature. A WO approval and a PO allocation do not change the fingerprint. A planning group change of an RM (for example a new preferred supplier) changes the content of both groups. | user 2026-11-23; changed 2026-11-24 (corrections are proposals, BR29) | service (read and sign) | planned (change) |
 | BR10 | The Recommendation screen and print of each unit show, at the bottom, three boxes in this order: "Dibuat Oleh" (the sign-off: name, signature image when stored, sign-off time), "Diketahui Oleh" (the WO approver of the unit, BR15), and "Disetujui Oleh" with the text "( Direktur / COO )" and no signer (a wet signature for now). An unsigned or stale unit shows "Belum ditandatangani" in the "Dibuat Oleh" box. Screens: RM Recommendation per group, Prodev Recommendation, Discontinue. | user 2026-11-24 (QA round 2) | API data + UI | implemented |
 | BR11 | A WO approval stores the id of the approver's active `UserSignature` row at that time, on the single and the bulk path. An approver without an active signature can approve; the row stores no signature id. | user 2026-11-23 | service | implemented |
-| BR12 | A WO approval never waits for a sign-off. | user 2026-11-23 | service (no change) | implemented |
+| BR12 | A WO approval needs the unit in stage DIAJUKAN (BR21, BR25). | user 2026-11-24 (replaces "never waits for a sign-off") | service | planned (change) |
 | BR13 | A WO back in DRAFT has no approval signature, the same as `approved_by` today. | `forecast/rm/rm-forecast.service.ts:258` | service | implemented |
 | BR14 | A WO approved before the release has no signature image. Its box shows the approver name and the approval time. No backfill. | user 2026-11-23 | migration (none) + UI | implemented |
-| BR15 | The "Diketahui Oleh" box shows one WO approver: the approver of the latest approval among the APPROVED Work Orders of the unit (Recommendation) or of the shown list (candidates), with name, signature image when stored, and approval time. With no APPROVED WO the box shows no name, only the role caption "( Head Dept / Manager )". The candidates screen and print use the same three boxes; their "Dibuat Oleh" is BR20. | user 2026-11-24 (QA round 2); ASSUMPTION A5 | API data + UI | implemented |
+| BR15 | The "Diketahui Oleh" box shows the approver sign-off of the unit (BR26): name, signature image when stored, and time. Without an approver sign-off it shows only the role caption "( Head Dept / Manager )". In the candidates screen and print the box is the approver sign-off of the main RM group of the category (BR20 mapping). The per-WO approval snapshot (BR11) stays as audit data. | user 2026-11-24 (QA round 2, workflow change) | API data + UI | planned (change) |
 | BR16 | Under act-as, sign and revoke return 403. A WO approval under act-as already returns 403 (`forbidActAs`, `purchase/po/candidates/candidates.route.ts:43-64`); this does not change. | user 2026-11-23; code | route (`forbidActAs`) | implemented |
 | BR17 | The print shows the same signatures as the screen. The RM Recommendation print and the candidates print get the signature blocks; the Prodev Recommendation and Discontinue get a new print with the shown table and the blocks. The print starts only after every signature image has loaded or failed. | user 2026-11-23 | UI | implemented |
 | BR18 | Sign and revoke write the activity log with the unit and the signer. | S02, `AGENTS.md` → Backend rules | controller | implemented |
 | BR19 | A sign request carries the fingerprint that the user saw. When the server fingerprint differs, the sign returns 409 "Isi rekomendasi berubah. Muat ulang, lalu tanda tangani lagi." and stores nothing. | design 2026-11-23 (S10, D12) | service | implemented |
 | BR20 | The candidates screen and print show in "Dibuat Oleh" the sign-off of the main RM group of the category for the shown month: local → FP_LOCAL, import → FP_IMPORT, fragrance → FFO. A VALID sign-off shows name, signature image when stored, and time; an unsigned or stale unit shows "Belum ditandatangani". Work Orders of other units in the list (TESTER, Prodev, Discontinue) do not change the box. The candidates read key is enough; no forecast key is needed. | user 2026-11-24 (QA round 2) | API data + UI | implemented |
+| BR21 | A unit has one stage, computed from its sign-offs: DRAFT (no valid maker sign-off), DIAJUKAN (valid maker sign-off, no approver sign-off), DIRILIS (valid maker sign-off and approver sign-off). A stale maker sign-off counts as DRAFT (ASSUMPTION A8). | user 2026-11-24 | service | planned |
+| BR22 | While a unit is DIAJUKAN or DIRILIS, every Work Order writer of that unit refuses create, quantity change, reset, and delete with 409 "Rekomendasi sudah diajukan. Batalkan tanda tangan dulu.": RM WO save and reset, Prodev WO upsert and discard, Prodev corrections, Discontinue save. | user 2026-11-24 ("Kunci + tarik kembali") | service + every WO writer | planned |
+| BR23 | The maker revoke (DIAJUKAN → DRAFT) is refused with 409 while the unit has an approver sign-off. After a maker revoke, the APPROVED WOs stay APPROVED; a WO whose quantity then changes goes back to DRAFT (BR13). | user 2026-11-24 | service | planned |
+| BR24 | The candidates list (Purchase) shows the Work Orders of units in stage DIAJUKAN or DIRILIS only. For each DRAFT unit that has Work Orders in the shown month and category, the screen shows the info "<unit> belum diajukan pembuat". | user 2026-11-24 | API + UI | planned |
+| BR25 | WO approve (single and bulk, from Kandidat WO and RM Recommendation) refuses a Work Order whose unit is not DIAJUKAN with 422 `RECOMMENDATION_NOT_SUBMITTED` (bulk: that row fails with the same code). | user 2026-11-24 | service | planned |
+| BR26 | The approver sign-off ("Diketahui") is allowed when the unit is DIAJUKAN and every Work Order of the unit is APPROVED; otherwise 422 `RECOMMENDATION_NOT_ALL_APPROVED`. It stores the approver and the active signature snapshot (as BR4). Keys: FFO ← `purchase:po:fragrance:candidate-approve`, FP_LOCAL ← local, FP_IMPORT ← import, TESTER ← local or import, Prodev and Discontinue ← any of the three (ASSUMPTION A6). Refused under act-as. Screens: Kandidat WO and Recommendation. | user 2026-11-24 | route + service | planned |
+| BR27 | The approver revoke (DIRILIS → DIAJUKAN) is refused with 409 while any Work Order of the unit has a PO allocation. Same keys as BR26. | user 2026-11-24 | service | planned |
+| BR28 | Purchase release: adding a Work Order to a PO (candidates "Tambah ke PO", supplier compare draft, PO create from forecast) accepts only Work Orders whose unit is DIRILIS; otherwise 422 `RECOMMENDATION_NOT_RELEASED`. | user 2026-11-24 | service (PO writers) | planned |
+| BR29 | A recommendation correction (Kandidat WO) is allowed while the unit is DIAJUKAN; it is a proposal for the maker and does not make the maker sign-off stale. It is refused when the unit is DRAFT or DIRILIS (ASSUMPTION A7). | user 2026-11-24 | service | planned |
+| BR30 | Legacy: a unit that had an APPROVED Work Order or a PO allocation before the release counts as DIRILIS without signatures; its boxes show the old texts. | user 2026-11-24 ("Dianggap DIRILIS") | migration + service | planned |
 
 ## Acceptance criteria
 
@@ -171,12 +181,24 @@ Out of scope:
 | AC35 | BR9 | Given FFO November 2026 signed with a correction of RM X (quantity 50, reason "A"), when the correction reason changes to "B" and the quantity stays 50, then a read shows the unit stale | RM Recommendation FFO | service test |
 | AC36 | BR20 | Given FP_LOCAL November 2026 signed by A, when an approver with only purchase keys opens or prints the local candidates of November 2026, then "Dibuat Oleh" shows A with A's signature and time | Candidates local | route test + UI test + QA black box |
 | AC37 | BR20 | Given FP_IMPORT November 2026 unsigned (or stale), when a reader opens the import candidates of November 2026, then "Dibuat Oleh" shows "Belum ditandatangani" | Candidates import | service test + UI test |
+| AC38 | BR21, BR24 | Given FFO December 2026 with 3 DRAFT WOs and no maker sign-off, when an approver opens the fragrance candidates of December 2026, then the 3 WOs are not listed and the info "FFO Desember 2026 belum diajukan pembuat" shows | Candidates fragrance | route test + QA black box |
+| AC39 | BR25 | Given FFO December 2026 in DRAFT, when an approver calls approve for one of its WOs by API, then 422 `RECOMMENDATION_NOT_SUBMITTED` and the WO stays DRAFT | - | route test |
+| AC40 | BR22 | Given FFO December 2026 DIAJUKAN, when the planner saves a new quantity for one of its WOs, then 409 "Rekomendasi sudah diajukan. Batalkan tanda tangan dulu." and nothing changes (one case per WO writer) | RM Recommendation | service test per writer |
+| AC41 | BR23 | Given FFO December 2026 DIAJUKAN with 2 of 3 WOs APPROVED, when the planner revokes, changes WO 3, and signs again, then WOs 1 and 2 stay APPROVED and WO 3 is DRAFT | RM Recommendation | service test + QA black box |
+| AC42 | BR23 | Given FFO December 2026 DIRILIS, when the planner revokes, then 409 and the stage stays DIRILIS | - | service test |
+| AC43 | BR26 | Given FFO December 2026 DIAJUKAN with 2 of 3 WOs APPROVED, when the approver signs "Diketahui", then 422 `RECOMMENDATION_NOT_ALL_APPROVED`; after the third approval the sign succeeds and the stage is DIRILIS | Candidates fragrance, RM Recommendation | service test + QA black box |
+| AC44 | BR26 | Given an approver with only the local key, when the approver signs FFO, then 403; signing FP_LOCAL is allowed | - | route test |
+| AC45 | BR27 | Given FFO December 2026 DIRILIS and one WO in a PO draft, when the approver revokes, then 409; with no PO allocation the revoke succeeds and the stage is DIAJUKAN | - | service test |
+| AC46 | BR28 | Given FFO December 2026 DIAJUKAN with all WOs APPROVED but no approver sign-off, when Purchase adds one of its WOs to a PO, then 422 `RECOMMENDATION_NOT_RELEASED`; after the approver sign-off it succeeds | Candidates fragrance | service test + QA black box |
+| AC47 | BR29, BR9 | Given FFO December 2026 DIAJUKAN, when the approver saves a correction, then the maker sign-off stays VALID; in DIRILIS the correction is refused | Candidates fragrance | service test |
+| AC48 | BR30 | Given November 2026 units with APPROVED WOs before the release, when Purchase opens the candidates, then those WOs are listed and can be added to a PO without signatures | Candidates | migration test + QA black box |
+| AC49 | BR15 | Given FFO December 2026 DIRILIS with approver sign-off by C, when a reader opens or prints the Recommendation or the candidates, then "Diketahui Oleh" shows C with C's signature and time | RM Recommendation, Candidates | UI test + QA black box |
 | AC31 | BR6 | Given FFO November 2026 with a stale sign-off of A, when B signs with the current fingerprint, then A's row ends and B's sign-off is valid | RM Recommendation FFO | service test |
 | AC32 | BR19 | Given B loaded FFO November 2026 with fingerprint F1, and a planner then changes a WO (F2), when B signs with F1, then 409 and no sign-off is stored | - | service test |
 | AC33 | BR10 | Given FFO November 2026 signed by A with WOs approved by C, when a reader opens or prints the RM Recommendation FFO, then the boxes are "Dibuat Oleh" A, "Diketahui Oleh" C, "Disetujui Oleh" "( Direktur / COO )" | RM Recommendation FFO | UI test + QA black box |
 | AC34 | BR17 | Given Projection P1 December 2026 signed by the Prodev manager, and Discontinue December 2026 signed by A, when a reader prints each screen, then each print shows the table and its "Dibuat Oleh" and "Disetujui Oleh" boxes | Prodev Recommendation, Discontinue | UI test + QA black box |
 
-QA scope: report needed: black box AC1–AC37, white box BR1–BR20.
+QA scope: report needed: black box AC1–AC49, white box BR1–BR30.
 
 ## Abuse cases
 
@@ -188,6 +210,11 @@ QA scope: report needed: black box AC1–AC37, white box BR1–BR20.
 | AB4 | Cross-scope read | A user without the read key of the screen requests the signature data | 403; no presigned URL leaves the server | S05 | route test | implemented |
 | AB5 | Signature under act-as | A superior signs or approves as a subordinate to place the subordinate's signature | Sign 403; approval stores no image | BR16 | route + service test | implemented |
 | AB6 | Image reuse | A reader copies a presigned URL | The URL expires after `S3_PRESIGNED_TTL_SEC`; the URL is not stored in the print data beyond the response | S05 | accepted risk (documented) | implemented |
+| AB7 | Gate bypass by API | Approve, correct, or add to PO a WO of a DRAFT or not-released unit by calling the endpoint directly | 422 `RECOMMENDATION_NOT_SUBMITTED` / `RECOMMENDATION_NOT_RELEASED`; nothing changes | BR25, BR28, S10 | route tests | planned |
+| AB8 | Edit after submit by API | PUT a WO quantity, reset, Prodev upsert or discard, Discontinue save on a DIAJUKAN or DIRILIS unit | 409; nothing changes | BR22 | service test per writer | planned |
+| AB9 | Recall vs approver sign race | The maker revokes while the approver signs "Diketahui" on the same unit | One wins; never DIRILIS without a valid maker sign-off, never a maker revoke under an approver sign-off | BR23, BR26, D12–D14 | held-lock race test | planned |
+| AB10 | Approver sign under act-as or without the mapped key | Sign "Diketahui" as another account, or for a group of another category | 403 (`ACT_AS_BLOCKED` or `FORBIDDEN`) | BR26, BR16 | route tests | planned |
+| AB11 | Release race | Purchase adds a WO to a PO while the approver revokes the release | One wins; never a PO allocation on a unit that is not DIRILIS | BR27, BR28, D14 | held-lock race test | planned |
 
 ## SOP decisions
 
@@ -259,11 +286,29 @@ QA scope: report needed: black box AC1–AC37, white box BR1–BR20.
 - Q: Why do two "Disetujui Oleh" boxes appear on the RM print? → A: the boxes map to roles: "Dibuat Oleh" = the maker (sign-off), "Diketahui Oleh" = the WO approver, "Disetujui Oleh" = the COO or two levels above the maker, a wet signature for now. Screen and print. BR10 and BR15 rewritten; AC24, AC25, AC33 updated. (user)
 - Q: Several approvers in one unit? → A: in practice only one person approves (user).
 - ASSUMPTION A5: the system does not enforce one approver per unit (any holder of `candidate-approve` can approve). When a unit has more than one, "Diketahui Oleh" shows the approver of the latest approval; the others stay in the WO history. → applies.
+
+### Session 2026-11-24 (workflow change, user)
+
+- Q: Order of work? → A: the planner fills all WOs (DRAFT); approver and Purchase cannot see a unit until its maker signs; per Recommendation group (FFO can go first); then the approver checks (correction or approve); when all WOs are APPROVED and maker and approver have signed, the WOs go to Purchase, which groups them into POs as usual. BR21–BR28. (user)
+- Q: Same branch or a new one? → A: same branch (user)
+- Q: Which "category"? → A: the Recommendation groups (FFO, FP Import, FP Local, Kertas Tester), Prodev per Projection, Discontinue per month (user)
+- Q: Approver signature? → A: a separate "Tandatangani" action by the approver after all WOs are APPROVED (BR26) (user)
+- Q: WO change after the maker signs? → A: lock and recall: WOs are locked; the maker revokes, changes, and signs again (BR22, BR23) (user)
+- Q: Corrections? → A: proposals; they do not make the maker sign-off stale (BR9 changed, BR29) (user)
+- Q: Approvals when the maker recalls? → A: they stay, except a WO whose quantity changes (BR23) (user)
+- Q: Data from before the release? → A: counts as DIRILIS (BR30) (user)
+- Q: Approver sign key? → A: the candidates approve key of the mapped category (BR26) (user)
+- Q: Where does the approver sign? → A: Kandidat WO and Recommendation (user)
+- Q: Prodev and Discontinue? → A: same workflow (user)
+- Q: What Purchase sees before the maker signs? → A: hidden, with an info line per unit (BR24) (user)
+- ASSUMPTION A6: Prodev and Discontinue units hold WOs of several supplier categories; any of the three candidate-approve keys may sign "Diketahui" for them; Kertas Tester takes the local or the import key.
+- ASSUMPTION A7: a recommendation correction is refused when the unit is DRAFT or DIRILIS.
+- ASSUMPTION A8: a maker sign-off that turns stale (a planning group change) puts the unit back to DRAFT: hidden from the approver and Purchase until the maker signs again.
 - Q: "Dibuat Oleh" on the candidates screen and print? → A: the sign-off of the main RM group of the category (local → FP Local, import → FP Import, fragrance → FFO); unsigned or stale → "Belum ditandatangani". BR20, AC36, AC37 added. (user)
 
 ## Ready
 
-Ready: 2026-11-23, user — the Definition of Ready holds (`feature-discovery` step 7). ASSUMPTION A1–A3 accepted with the Ready answer. Next: SA (`ui.md` requirements, `feature-design` step 6 part A).
+Ready: 2026-11-23, user (re-opened 2026-11-24 for the workflow change; the Ready stop of the change is pending) — the Definition of Ready holds (`feature-discovery` step 7). ASSUMPTION A1–A3 accepted with the Ready answer. Next: SA (`ui.md` requirements, `feature-design` step 6 part A).
 
 ## Open questions
 
