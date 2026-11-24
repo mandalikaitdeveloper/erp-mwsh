@@ -2,7 +2,7 @@
 
 Date: 2026-11-24 · Branch: `bugfix/data-retention` · Plan: [2026-11-24-data-retention](../plans/2026-11-24-data-retention.md)
 Modules: [activity-log](../modules/activity-log/README.md), [sso](../modules/sso/README.md) (BR31), [ADR 0011](../architecture/0011-data-retention.md)
-Head commit: `7fc03dac9` (code unchanged since `3d7dae33a`, the CODE branch review head) · Team mode: solo · QA holder: Mikael Aditya N (agent: claude-opus-5-5)
+Head commit: see the plan ledger row `self-review QA` (code unchanged since `3d7dae33a`, the CODE branch review head) · Team mode: solo · QA holder: Mikael Aditya N (agent: claude-opus-5-5)
 Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 
 ## Environment
@@ -37,8 +37,12 @@ Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 | BB12 | AC11 | negative, boundary | custom 36501, click "Bersihkan" | "Maksimal 36500 hari", no confirm | as expected | PASS | `bb12-max-36501.png` |
 | BB13 | AC11 | main | preset 730, "Bersihkan" | ConfirmDialog "Hapus log lebih lama dari 730 hari?"; "Batal" closes it and sends nothing | as expected; no request after "Batal" | PASS | `bb13-confirm-730.png` |
 | BB14 | AC8, AC11 | main | preset 730, "Bersihkan", confirm "Bersihkan" | one `POST /clean` 202; status "Selesai — 0 log dihapus." | as expected; one 202 in the API log | PASS | `bb14-completed.png`, `dev.log` |
+| BB15 | AC11 | state (processing) | pause the worktree queue (Redis index 12), confirm a 365-day clean | dialog shows "Memproses pembersihan… (waiting)"; after resume "Selesai" | as expected | PASS | `bb15-processing.png` |
+| BB16 | AC11 | state (error) | hold `activity-log:clean:lock` with another token (index 12), confirm a clean | 409; toast "Pembersihan log sedang berjalan di latar belakang."; the dialog stays open | as expected; one 409 in the API log; lock removed after the case | PASS | `bb16-error-409.png`, `dev.log` |
+| BB17 | AC8 | permission (screen) | `staff-purchasing` (no `activity_log:*`) opens `/activity-log` | route guard sends the user to the Dashboard; no "Log Aktivitas" menu | as expected | PASS | `bb17-permission-staff.png` |
+| BB18 | AC11 | permission (screen) | `staff-purchasing` with `activity_log:read` added for this case only (worktree DB, reverted after) opens `/activity-log` | list visible, no "Bersihkan" button (`ui.md` → Permission matrix, read-only holder) | list shown, 0 "Bersihkan" buttons; role reverted | PASS | `bb18-read-only.png` |
 
-The list screen keeps its legacy loading, empty, and error states; this change did not touch them (`ui.md` → States).
+The list screen keeps its legacy loading, empty, and error states; this change did not touch them (`ui.md` → States). The dialog states (processing, completed, error) are BB14–BB16. QA final review r1 (F1) asked for BB15–BB18.
 
 ## White box
 

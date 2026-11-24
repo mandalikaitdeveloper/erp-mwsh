@@ -80,7 +80,7 @@ always.
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| clean | `days` (the form sends `mode` itself) | 422 → `days`; 409 → toast "Pembersihan log sedang berjalan" | implemented |
+| clean | `days` (the form sends `mode` itself) | 422 → `days`; 409 → toast "Pembersihan log sedang berjalan di latar belakang." | implemented |
 
 ## States
 
