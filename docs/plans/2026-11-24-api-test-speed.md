@@ -1,6 +1,6 @@
 # API test suite speed
 
-Job type: chore (test infrastructure). Branch: `feature/wo-recommendation-signature` (user instruction 2026-11-24: "kerjakan di branch ini saja").
+Job type: chore (test infrastructure). Branch: `chore/api-test-speed` (user, 2026-11-24; the discovery was written on `feature/wo-recommendation-signature` and merged to `main`). Tier: Standard (guard change of a destructive test target, new production configuration value, agent docs). Design: ADR `docs/architecture/0010-parallel-api-tests.md`.
 
 ## Discovery
 
@@ -116,10 +116,14 @@ Job type: chore (test infrastructure). Branch: `feature/wo-recommendation-signat
 - ASSUMPTION A1: the worker count is the fastest measured value that stays inside the current `max_connections` (100) with the development and QA servers running; no server-wide Postgres change.
 - ASSUMPTION A2: the developer starts the test Redis on 6380 (one command in `docs/testing/` and `AGENTS.md` → Local setup); `test` does not start it.
 - ASSUMPTION A3: CI keeps its current job definition in this change; a CI shard or parallel job is a later change.
+- Design D1 Template → the `.env.test` database itself; migrate once, then clone to `<name>_w<K>` (user, 2026-11-24).
+- Design D2 Lock timeout override → `PO_DRAFT_LOCK_TIMEOUT_MS` in `env.ts`, default `30000`; the test preload sets `2000` when empty (user).
+- Design D3 Pool size → keep the defaults; change only when the measured worker count needs it (user).
+- Design D4 Wrapper → `apps/api/scripts/test-parallel.ts`, reusing the guards of `test-environment.ts` (user).
 - ASSUMPTION A4: `forecast-growth.seed.test.ts` (32.7 s) is profiled in stage 1; its fix follows BR1 and BR2.
 
 ### Ready
 
 Ready: 2026-11-24, user.
 
-Next: ARC (no screens). SA hand-off: self-review done (every number in AC1–AC9 checked against the timing run and `bun test --help`). Open for ARC: the template clone step (once per run, before the workers start), the guard change for worker database names, and the measured worker count (A1). Order: design after the WO signature T40 and T41 steps of this branch.
+Superseded next step: design done in ADR 0010 on `chore/api-test-speed`. Earlier note: Next: ARC (no screens). SA hand-off: self-review done (every number in AC1–AC9 checked against the timing run and `bun test --help`). Open for ARC: the template clone step (once per run, before the workers start), the guard change for worker database names, and the measured worker count (A1). Order: design after the WO signature T40 and T41 steps of this branch.
