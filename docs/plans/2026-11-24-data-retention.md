@@ -283,7 +283,7 @@ Notes:
 - Doc author: claude:claude-opus-5-5 (this session)
 - Doc reviewer: codex:gpt-6-luna, effort high (user)
 - Main executor (contract; solo: also `be`): `opencode:9inf/deepseek-v4.1-flash-1017` (user: "Opencode 9inf Deepseek"; the only 9inf DeepSeek id in `opencode models`)
-- Parallel executors: `be = opencode:9inf/deepseek-v4.1-flash-1017; fe = claude:haiku` (user). Risk accepted by the user (2026-11-24): `roster.md` §2 allows Haiku only for presentation-only UI; T14 has form logic and tests. Mitigation: the orchestrator reads every test file it writes; after one failed Verification the orchestrator stops and asks the user for another executor. Budget cap (`--max-budget-usd`): asked before the T14 launch
+- Parallel executors: `be = opencode:9inf/deepseek-v4.1-flash-1017; fe = claude:haiku` (user). Risk accepted by the user (2026-11-24): `roster.md` §2 allows Haiku only for presentation-only UI; T14 has form logic and tests. Mitigation: the orchestrator reads every test file it writes; after one failed Verification the orchestrator stops and asks the user for another executor. Budget cap: `--max-budget-usd 5` (user, 2026-11-24)
 - Code reviewer: codex:gpt-6-luna, effort high (user)
 - Review cap: 5
 - Finish: push + draft PR + CI check (user)
@@ -292,7 +292,7 @@ Notes:
 - Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N
 - QA report: `docs/qa/2026-11-24-data-retention.md` (black box AC8–AC11; white box BR1–BR9)
 - Contract SHA: `110085e59` (T4)
-- Fork SHA: `PENDING`
+- Fork SHA: `93084acf0` (contract SHA `110085e59` plus the plan record)
 - Base commit: `59e347b2e` (origin/main at branch start)
 - Environment per track:
 
@@ -326,3 +326,5 @@ Notes:
 | probe | – | claude 2.1.325:haiku (`claude -p`, `--max-budget-usd 1`) | – | worker probe, throwaway worktree | 0, Outcome succeeded | both commits, every exit 0, no file left (`/tmp/data-retention/probe-haiku.txt`) |
 | O3 | – | claude:claude-opus-5-5 | `32a5491f2` | `createdb` ×4; contract worktree `.env`/`.env.test`; `migrate deploy` dev and test; `prisma generate`; `apps/api build` | 0 | Environment per track table |
 | task | T4 | opencode:9inf/deepseek-v4.1-flash-1017 | `ecccd3bf0` → `110085e59` | `cd packages/shared && bun test src/activity-log`; `bun run --cwd packages/shared gate`; `bun run check:parity`; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck`; `apps/api build`; `apps/web typecheck` | 1 RED → 0; gate 0; parity 0; API typecheck 0 (plain run OOM 134, L067); web 2 (expected, N5 callers only) | `/tmp/data-retention/report-T4.md`; orchestrator rerun `bun test src/activity-log` 6 pass and read the test file; unowned caller `activity-logger.act-as.test.ts:203` → T9 |
+| launch | T7–T13 | opencode:9inf/deepseek-v4.1-flash-1017 (TUI, Orca tab) | `93084acf0` → – | `/tmp/data-retention/spec-be.md` in `data-retention-be` (fork `93084acf0`, test slot `flamboyan_dataret_be_test` / REDIS_DB 10) | running | report `/tmp/data-retention/report-be.md` |
+| launch | T14–T15 | claude:haiku (`claude -p`, `--max-budget-usd 5`, user) | `93084acf0` → – | `/tmp/data-retention/spec-fe.md` in `data-retention-fe` | running | stream `/tmp/data-retention/fe-run.jsonl`, report `/tmp/data-retention/report-fe.md` |
