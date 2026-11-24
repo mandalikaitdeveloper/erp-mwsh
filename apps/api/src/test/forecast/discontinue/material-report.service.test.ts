@@ -38,9 +38,14 @@ async function seedOverCap(): Promise<string[]> {
     SELECT gen_random_uuid()::text, 'fdisc-rm-cap-' || lpad(n::text, 5, '0'), 'FDISC-cap-' || lpad(n::text, 5, '0'),
            'FDISC RM cap-' || lpad(n::text, 5, '0'), ${anchor.unit_id}, ${ACTOR}, now()
     FROM generate_series(0, ${CAP - 1}) AS n`;
+  // BR2: the recipe seed below reads these rows with a regex filter. Without statistics the plan of
+  // that read is chosen from an empty table and the seed takes about 30 s instead of about 1 s.
+  // Analyze the table right after it is seeded, before the next statement reads it.
+  await prisma.$executeRaw`ANALYZE raw_materials`;
   await prisma.$executeRaw`
     INSERT INTO fg_recipe_items (fg_id, rm_id, quantity, updated_at)
     SELECT ${fg.id}, rm.id, 1, now() FROM raw_materials rm WHERE rm.barcode ~ '^FDISC-cap-[0-9]{5}$'`;
+  await prisma.$executeRaw`ANALYZE fg_recipe_items`;
   return Array.from({ length: CAP }, (_, n) => `fdisc-rm-cap-${String(n).padStart(5, "0")}`);
 }
 

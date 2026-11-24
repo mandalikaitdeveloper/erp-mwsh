@@ -17,7 +17,18 @@ afterAll(async () => {
     await rmImportQueue.close();
     await prisma.supplierMaterial.deleteMany({ where: { raw_material: { barcode: { startsWith: "TEST-" } } } });
     await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: "TEST-" } } });
-    await prisma.supplier.deleteMany({ where: { code: { startsWith: "S" }, slug: { startsWith: "sup-" } } });
+    // Every fixture supplier of this file uses one of these slug prefixes. `sup-` alone missed
+    // `othersup-` and `importsup-`, so a killed run handed those rows to the next run.
+    await prisma.supplier.deleteMany({
+        where: {
+            code: { startsWith: "S" },
+            OR: [
+                { slug: { startsWith: "sup-" } },
+                { slug: { startsWith: "othersup-" } },
+                { slug: { startsWith: "importsup-" } },
+            ],
+        },
+    });
     const keys = await redisClient.keys("*rm-import*");
     if (keys.length > 0) await redisClient.del(...keys);
 });

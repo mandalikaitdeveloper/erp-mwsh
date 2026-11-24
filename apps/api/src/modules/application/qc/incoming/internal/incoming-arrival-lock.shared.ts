@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { redisClient } from "../../../../../config/redis.js";
+import { env } from "../../../../../config/env.js";
 import { logger } from "../../../../../lib/logger.js";
 
 /**
@@ -8,12 +9,12 @@ import { logger } from "../../../../../lib/logger.js";
  *
  * TTL: above the 60 s request timeout, so a live request never loses its lock. A crashed request frees it by TTL.
  * Wait bound: a loser polls for the replay for at most `ARRIVAL_LOCK_WAIT_MS`, then answers 409. A client that retries
- * with the same key after that gets the replay of the first request.
+ * with the same key after that gets the replay of the first request. The test preload lowers the bound (BR2).
  * Fail-open: when Redis is down, the command runs without the lock and logs a warning. Fail-closed would stop every
  * arrival while Redis is down, and the transaction already keeps the data correct; the cost is the old duplicate store.
  */
 export const ARRIVAL_LOCK_TTL_MS = 90_000;
-export const ARRIVAL_LOCK_WAIT_MS = 10_000;
+export const ARRIVAL_LOCK_WAIT_MS = env.TRACKING_ARRIVAL_LOCK_WAIT_MS;
 export const ARRIVAL_LOCK_POLL_MS = 100;
 
 /** Redis key of one arrival command: the same identity as the replay lookup (PO, actor, idempotency key). */
