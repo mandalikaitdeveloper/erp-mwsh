@@ -92,6 +92,19 @@ const openOrphans = async (): Promise<number> => {
     return Number(row?.n ?? 0);
 };
 
+/**
+ * F4: ended sessions that await redelivery (11 minutes ago, PENDING, never attempted), inserted in one statement.
+ * The `sid-` prefix keeps them visible to `logoutJobs`.
+ */
+const endedPendingSessions = async (accountId: string, count: number): Promise<void> => {
+    await prisma.$executeRaw`
+        INSERT INTO sso_sessions (id, sid, client_id, subject, erp_family_id, created_at, ended_at, logout_status,
+                                  logout_attempted_at)
+        SELECT 'chunk-' || ${PREFIX} || '-' || g, 'sid-chunk-' || ${PREFIX} || '-' || g, ${drp.clientId}, ${accountId},
+               ${FID_B}, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC' - make_interval(mins => 11), 'PENDING', NULL
+        FROM generate_series(1, ${count}) AS g`;
+};
+
 /** Every delivery job of the test app, in any live state. */
 const logoutJobs = async () => {
     const jobs = [
@@ -465,6 +478,50 @@ describe("a run that loses its lock stops before the next batch (F2)", () => {
         await redisClient.set(SSO_RECONCILE_LOCK_KEY, "this-run", "EX", SSO_RECONCILE_LOCK_TTL_SECONDS);
         expect(await releaseSsoReconcileLock("this-run")).toBe(true);
         expect(await redisClient.get(SSO_RECONCILE_LOCK_KEY)).toBeNull();
+    });
+});
+
+// F4 of the CODE review r2 (slice C), rule J01/J03/S22: the redelivery phase is work too, so it takes the same gate.
+describe("the redelivery phase takes the lock gate (F4)", () => {
+    test("F4: a gate that fails after the open-session loop adds no redelivery job", async () => {
+        const account = await newAccount();
+        const session = await sessionOf(account.id, {
+            ended_at: new Date(Date.now() - 11 * MINUTE_MS), logout_status: "PENDING", logout_attempted_at: null,
+        });
+        let calls = 0;
+        const result = await reconcileSsoSessions({
+            keepLock: () => {
+                calls += 1;
+                return calls <= 1;
+            },
+        });
+
+        // One gate call for the batch loop, one before the redelivery statement.
+        expect(calls).toBe(2);
+        expect(result).toEqual({ ended: 0, redelivered: 0 });
+        expect(await logoutJobs()).toEqual([]);
+
+        // The next run, which owns the lock, delivers it.
+        const next = await processSsoReconcileJob({ id: "after", data: {} });
+        expect(next.redelivered).toBe(1);
+        expect((await logoutJobs()).map((job) => job.id)).toEqual([`sid-${session.sid}`]);
+    });
+
+    test("F4: a gate that fails before the second enqueue chunk keeps the first chunk", async () => {
+        const account = await newAccount();
+        await endedPendingSessions(account.id, 101);
+        let calls = 0;
+        const result = await reconcileSsoSessions({
+            keepLock: () => {
+                calls += 1;
+                return calls <= 3;
+            },
+        });
+
+        // The batch loop, before the statement, the first chunk, then the second chunk refuses.
+        expect(calls).toBe(4);
+        expect(result).toEqual({ ended: 0, redelivered: 100 });
+        expect((await logoutJobs()).length).toBe(100);
     });
 });
 
