@@ -186,3 +186,32 @@ export const getResyncAllStatus = async (): Promise<ResponseResyncAllStatusRMShe
             : { synced: 0, total: 0, percent: 0 };
     return { jobId: RESYNC_ALL_JOB_ID, state, ...progress };
 };
+
+// BR9 (ADR 0011): a row resolved at least 30 days ago is past its window. An open row has no window.
+const SHEET_FAILURE_RETENTION_DAYS = 30;
+const SHEET_FAILURE_PRUNE_BATCH = 1_000;
+const DAY_MS = 86_400_000;
+
+/**
+ * BR9, AC16: deletes the RM sheet failure rows whose `resolved_at` is older than 30 days, in batches of 1000
+ * (D11). The delete repeats the cutoff guard, so a row resolved during the run stays. deleteMany never raises
+ * P2025/P2002 → no try/catch (R007 N/A). The caller (`src/queues/sheet-failure-cleanup.processor.ts`) owns the lock.
+ */
+export const pruneRMSheetFailures = async (now = new Date()): Promise<{ deleted: number }> => {
+    const cutoff = new Date(now.getTime() - SHEET_FAILURE_RETENTION_DAYS * DAY_MS);
+    let deleted = 0;
+    for (;;) {
+        const rows = await prisma.rawMaterialSheetSyncFailure.findMany({
+            where:  { resolved_at: { lt: cutoff } },
+            select: { id: true },
+            take:   SHEET_FAILURE_PRUNE_BATCH,
+        });
+        if (rows.length === 0) break;
+        const result = await prisma.rawMaterialSheetSyncFailure.deleteMany({
+            where: { id: { in: rows.map((row) => row.id) }, resolved_at: { lt: cutoff } },
+        });
+        deleted += result.count;
+        if (rows.length < SHEET_FAILURE_PRUNE_BATCH) break;
+    }
+    return { deleted };
+};
