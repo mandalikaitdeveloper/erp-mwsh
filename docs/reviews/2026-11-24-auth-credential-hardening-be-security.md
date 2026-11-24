@@ -22,25 +22,49 @@ instead: `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logou
 `PATCH /api/app/rbac/accounts/:id/role`, `PATCH /api/app/rbac/roles/:id/permissions`,
 `GET /api/app/me/sso/apps`, `POST /api/app/me/sso/authorize`.
 
-Findings: none at 🔴. Two 🟡 observations:
+Findings: none at 🔴. Two 🟡 observations, both accepted and FIXED in `45a3d715f`
+(`fix(auth): security checkpoint fixes S1 S2`):
 1. `apps/api/src/modules/oidc/queue/sso-reconcile.worker.ts:9` — the Redis run lock `sso:reconcile:lock`
-   expires after 120 s and the run never renews it. A run that lasts longer than 120 s (10 batches of
-   1,000 sessions plus the enqueue chunks, on a slow Redis) loses the lock, and a second run can start
+   expired after 120 s while the run never renewed it. A run that lasted longer than 120 s (10 batches of
+   1,000 sessions plus the enqueue chunks, on a slow Redis) lost the lock, and a second run could start
    beside it. The work is idempotent (the `ended_at IS NULL` guard, the `sid` job id) and each process
-   keeps `concurrency: 1`, so a second run costs duplicate queries, not a wrong state (J07, S22).
-2. `apps/api/src/middleware/auth.ts:97` — `iat` reaches the statement as `${issuedAt ?? null}::timestamptz`.
-   A claim that is not a timestamp makes Postgres raise 22007, which `errorHandler` renders as 500
+   keeps `concurrency: 1`, so a second run cost duplicate queries, not a wrong state (J07, S22).
+2. `apps/api/src/middleware/auth.ts:97` — `iat` reached the statement as `${issuedAt ?? null}::timestamptz`.
+   A claim that was not a timestamp made Postgres raise 22007, which `errorHandler` rendered as 500
    instead of 401. Only this issuer mints a token (PASETO v3.local), and it writes `iat` from a `Date`,
-   so the path needs a forged token that already passes the MAC (A10, E01).
+   so the path needed a forged token that already passed the MAC (A10, E01).
 
-Remediation: none needed in this launch. The worker spec forbids fixing a finding here; both
-observations are handed to the orchestrator. Neither is a 🔴, and neither allows an attacker to keep,
-gain, or forge a session.
+Remediation: 45a3d715f, test-first, RED recorded before each fix
+(`/tmp/auth-credential-hardening/s1-red.log`, `s2-red.log`; missing exports), GREEN after
+(`s1-green.log` 17 pass, `s2-green.log` 4 pass):
+1. **S1 — renewal, not a longer TTL** (under 20 lines, so the renewal option of the plan). The worker now
+   exports `SSO_RECONCILE_LOCK_TTL_SECONDS`, `SSO_RECONCILE_LOCK_RENEW_MS` (TTL / 2) and
+   `renewSsoReconcileLock(token)`, a Lua compare-and-set on this run's token (`pexpire`, only when the value
+   matches). `processSsoReconcileJob` arms `setInterval` at half the TTL, clears it in the inner `finally`,
+   and releases the lock after the clear, so the timer never fires on a released lock. A failed renewal is
+   swallowed: the run still holds the lock unless the TTL ran out, and the next run is idempotent.
+   Two tests: the renewal restores the TTL of this run's token from 1 s to the full TTL and refuses another
+   run's token (compare-and-set); and a real run arms the interval with `SSO_RECONCILE_LOCK_RENEW_MS`
+   (`<` the TTL) and clears it, with the lock gone afterwards.
+2. **S2 — parse in TypeScript before the statement.** `middleware/auth.ts` now exports
+   `parseIssuedAt(iat)`: `undefined` → `null` (the BR4 "no iat" meaning, issued at the epoch), a value that
+   `Date.parse` cannot read → `UnauthorizedError("Invalid or expired access token")`, and a valid value →
+   the same instant as an ISO string, which is the only thing the statement receives.
+   `V3.encrypt` always rewrites `iat` from its own clock (`/tmp/auth-credential-hardening/iat-probe.ts`
+   shows a supplied `iat: "not-a-date"` comes back as a real time), so a token with a bad `iat` cannot be
+   minted through `encryptAccess` or `V3.encrypt`; the helper carries the 401 evidence, and a route test on
+   `/me` behind `authenticate` proves the happy path still answers 200 with the token this issuer writes.
+   The 22007 the guard prevents was reproduced against the test database
+   (`/tmp/auth-credential-hardening/iat-sql-probe2.ts`): `originalCode: "22007"`,
+   `invalid input syntax for type timestamp with time zone: "not-a-date"`.
 
 Re-review: `bun run check:security -- --base 4e96687572f8bd873c463d290d4a493fe2db9ca2 --head HEAD`
-printed `security-quality: PASS (50 changed files, 1 security scope(s))`. Before the evidence file
-existed the same command printed `security-quality: FAIL (0 finding(s), 1 evidence error(s))`, the
-missing file being the only error. Manual re-check after the T12 amend: no
+printed `security-quality: PASS (50 changed files, 1 security scope(s))` before these fixes; per the fix
+spec the orchestrator runs that scan after `45a3d715f` and records it. After the fixes:
+`NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` exit 0,
+`bun run --cwd apps/api check:conventions` `0 error, 0 warn`, and
+`bun run --cwd apps/api test src/test/auth/ src/test/oidc/ src/test/me/ src/test/user/ src/test/rbac/ src/test/middleware/ src/test/lib/logger.test.ts`
+exit 0 with `1069 pass, 0 fail, 61 files`. Manual re-check after the T12 amend: no
 `$queryRawUnsafe`/`$executeRawUnsafe` in the touched production files, `Prisma.join` produces
 parameter placeholders (`WHERE sid IN ($1,$2)`), and every new statement binds its values.
 
@@ -84,8 +108,9 @@ Status: PASS
 ### Jobs and integrations (J04, J06, C04, BSEC005)
 - `processSsoReconcileJob` parses `job.data` with `SsoReconcilePayloadSchema` (`z.strictObject({})`)
   before any work. The repeatable payload carries no data.
-- The run lock is `SET NX` with a per-run token and a TTL, released in `finally` through a
-  compare-and-delete script, so a run cannot release another run's lock.
+- The run lock is `SET NX` with a per-run token and a TTL, renewed at half the TTL by a compare-and-set
+  on that token while the run works (`45a3d715f`), and released in `finally` through a compare-and-delete
+  script after the renewal timer is cleared. A run cannot release or extend another run's lock.
 - The outbound back-channel logout keeps its host allowlist, private-address block, 5 s timeout, and
   `UnrecoverableError` on a permanent refusal; it still runs outside any transaction.
 - The queue handle factory now replaces a closing or closed singleton, so a shutdown hook or a test
@@ -142,9 +167,9 @@ Status: PASS
   key redaction is broader (BR2), and the reconciler logs its result through `attachWorkerLogging`.
   Alerting on 5xx and auth failures still has no rule; unchanged by this diff.
 - A10 Exceptional conditions: not found — every service error is an `AppError` subclass or an
-  `OAuthError`; the refusal row is written by the controller, not the service (R002). The one 500 path
-  is the observation 2 above. A database outage now fails closed with a 500 where a Redis outage used
-  to give 503; the token is still refused.
+  `OAuthError`; the refusal row is written by the controller, not the service (R002). `parseIssuedAt`
+  now turns a claim Postgres cannot read into 401 (`45a3d715f`). A database outage still fails closed
+  with a 500 where a Redis outage used to give 503; the token is still refused.
 - API3 Object properties: not found — no response DTO changed; `me/sso` keeps `ResponseSsoAppDTO` with
   `code`, `name`, `sso_launch_url` only.
 - API4 Resource consumption: not found — the reconciler is bounded at 10 × 1,000 ends and 1,000
