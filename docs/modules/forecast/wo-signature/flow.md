@@ -110,6 +110,48 @@ candidates list of that category and month shows (`purchase/po/candidates/candid
 The approve routes keep `forbidActAs` (`candidates.route.ts:43-64`), so an approval snapshot
 is always the real actor's own signature (BR16).
 
+## Approver signature (Diketahui Oleh)
+
+The approver signature is a snapshot taken when a Work Order is approved. It is never read
+again from the approver's profile, so a later upload or delete changes no approved document
+(BR5, BR11).
+
+```mermaid
+sequenceDiagram
+    actor AP as WO approver
+    participant W as apps/web
+    participant A as apps/api
+    participant D as Postgres
+    participant S as S3
+    AP->>W: Profil, Unggah TTD
+    W->>A: POST /me/signature (refused under act-as)
+    A->>S: put the image as webp
+    A->>D: deactivate the old UserSignature, insert the new active row
+    AP->>W: Kandidat WO "Setujui WO" (one), or "Setujui n WO" (bulk, Kandidat WO or RM Recommendation)
+    W->>A: POST .../work-order/approve or .../approve-bulk (refused under act-as)
+    A->>D: lock, guarded UPDATE status APPROVED, approved_by, approved_by_name, approved_signature_id = the active row or null
+    A->>D: APPROVED change row with approved_signature_id
+    actor R as Reader
+    R->>W: Recommendation or Kandidat WO, screen or print
+    W->>A: GET sign-off view or GET candidates approvers
+    A->>D: APPROVED WOs of the unit or list, latest approval
+    A->>S: presign the stored image (approved_signature_id)
+    A-->>W: approvers[] with name, signature_url, approved_at
+    W-->>R: Diketahui Oleh = latest approver, image, date
+```
+
+| Case | Trigger | Stored on the WO | Shown in "Diketahui Oleh" | Rule |
+|---|---|---|---|---|
+| Approve with an active signature | Setujui WO or bulk approve | `approved_signature_id` = active row, `approved_by_name` | name, image, approval date | BR11 |
+| Approve without a signature | same | `approved_signature_id` = null, name stored | name and date, no image | BR11 |
+| Upload a new signature after approving | Profil upload | unchanged (old row id stays) | the old image | BR5 |
+| Delete the signature after approving | Profil delete | unchanged; the row is only deactivated, the S3 object stays | the old image | BR5 |
+| WO quantity changed after approval | planner saves the WO | back to DRAFT; `approved_by`, `approved_by_name`, `approved_signature_id` cleared | the next latest approver, or the caption "( Head Dept / Manager )" | BR13 |
+| Approve under act-as | any approve | nothing (403 `ACT_AS_BLOCKED`) | unchanged | BR16 |
+| Approval before the release | – | no snapshot (null) | name from the user row (else email) and date, no image | BR14 |
+| Several approvers in one unit | – | each WO keeps its own snapshot | only the approver of the latest approval | BR15, A5 |
+| Approval does not change the content | – | – | the sign-off stays VALID (approval is not in the fingerprint) | BR9, BR12 |
+
 ## Print
 
 The RM Recommendation print stays server-built (`POST /forecast/rm/report/print`). The client
