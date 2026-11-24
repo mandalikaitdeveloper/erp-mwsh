@@ -2,7 +2,7 @@
 
 Date: 2026-11-24 · Branch: `feature/wo-recommendation-signature` · Plan: [2026-11-23-wo-recommendation-signature](../plans/2026-11-23-wo-recommendation-signature.md)
 Modules: [forecast/wo-signature](../modules/forecast/wo-signature/README.md)
-Head commit: `bd58392fe` · Team mode: solo · QA holder: Mikael Aditya N (orchestrator session claude:claude-opus-5-5)
+Head commit: `4dc35ed43` (round 2) · Team mode: solo · QA holder: Mikael Aditya N (orchestrator session claude:claude-opus-5-5)
 Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 
 ## Environment
@@ -65,6 +65,43 @@ API cases ran as accounts of the role named in each step. Screen and print cases
 
 Evidence files (screenshots, print HTML, API logs) are in the QA scratch folder `/tmp/wo-signature/qa/` of this session; the excerpts above hold the facts. No password, token, or cookie is in this report.
 
+
+## Black box — round 2 (user request: every permission, every failure and validation)
+
+Run 2026-11-24 on the same environment. Account `noperm` (no forecast, prodev, or purchase key) was added.
+
+API (scripted, results in the QA scratch folder `/tmp/wo-signature/qa2/`):
+
+| ID | Area | Cases | Result | Note |
+|---|---|---|---|---|
+| R2-A | Permission matrix | 14 endpoints × 10 actors (no token, noperm, reader, planner, planner2, approver, prodev, lead as planner, lead as approver, lead as prodev) = 140 cells, plus 20 state checks around the write cells | PASS (160/160) | Order `requirePerm` → `forbidActAs` → `validate`: 401 without token, 403 `FORBIDDEN` without key, 403 `ACT_AS_BLOCKED` on sign, revoke, and approve under act-as; GET under act-as follows the target's keys. No 401/403 body holds a presigned URL, an email, or a fingerprint |
+| R2-B1 | Validation | 229 cases: month 0, 13, -1, "abc", 1.5; year 1999, 2101, missing; bad or lowercase group; fingerprint 63, 65, uppercase, non-hex, missing on sign, present on revoke; unknown fields; `{}`; array; form body; non-UUID and unknown Projection id; bad approvers query | PASS (229/229) | 422 `VALIDATION_ERROR` (forecast, prodev), 400 (candidates approvers), 404 unknown Projection, 415 for `text/plain` (global sanitizer); no `recommendation_sign_offs` row changed |
+| R2-B2 | Business failures and concurrency | 39 cases: no WO (RM, Discontinue, Prodev, FO-ALK-only unit), valid unit, stale fingerprint, revoke unsigned, revoke stale, sign stale; 5 parallel signs ×3, 3 parallel revokes ×3, sign+revoke pairs ×8, 3 parallel signs on a stale unit ×3 | PASS (38/38, 1 info row) | exactly one winner every round; at most one active row |
+| R2-C | Data integrity | 7 checks | PASS (7/7) | no unit with two active rows; ended rows complete; no DRAFT WO with a snapshot; 52/52 activity rows, email in the email field only |
+
+Browser (Orca browser split pane):
+
+| ID | Screen | Account | Expected | Actual | Result |
+|---|---|---|---|---|---|
+| UI1 | RM | reader | no sign or revoke button on VALID, STALE, UNSIGNED | no button | PASS |
+| UI2 | RM | approver | boxes, no button | as expected | PASS |
+| UI3 | RM TESTER 11/2026 | planner | dialog title, preview, toast "Rekomendasi ditandatangani", panel VALID | as expected (preview "TTD tidak dapat dimuat": S3 limit Q1) | PASS |
+| UI4 | RM FP_LOCAL 12/2026 | planner2 | Alert without signature, link `/me`, name-only sign-off | as expected | PASS |
+| UI5 | RM FP_IMPORT 11/2026 | planner2 | STALE text, both buttons | as expected | PASS |
+| UI6 | RM FP_IMPORT 11/2026 | planner2 | stale conflict keeps the dialog with Alert and "Muat ulang"; sign after reload | as expected; old row `REPLACED_STALE` (WO change simulated in the QA DB while the dialog was open) | PASS |
+| UI7 | RM TESTER 11/2026 | planner | revoke dialog names the signer, destructive button, toast "Tanda tangan dibatalkan" | as expected | PASS |
+| UI8 | RM FFO 12/2026 (no WO) | planner2 | toast "Belum ada Work Order untuk ditandatangani" | as expected; the dialog stays open | PASS |
+| UI9 | RM | lead as planner | toast "Tanda tangan tidak bisa dilakukan saat act-as", no change | as expected (49 → 49 rows) | PASS |
+| UI10 | Prodev P2 12/2026 | prodev | sign and revoke flow | as expected | PASS |
+| UI11 | Prodev | planner | no access | dashboard "Anda tidak punya akses" | PASS |
+| UI12 | Discontinue 12/2026 | planner, reader | planner: revoke button; reader: none; both: "Cetak / PDF" | as expected | PASS |
+| UI13 | RM print | reader | whole unit: no partial note; "Cetak / PDF Terpilih": note | 94 rows no note; 2 rows with note | PASS |
+| UI14 | Candidates 11/2026 | approver | "Cetak terpilih": note; boxes | 2 rows, note, three boxes | PASS |
+| UI15 | 4 screens | noperm | no panel, no signature data | no access states | PASS |
+| UI16 | RM | planner | double click on confirm: one sign-off | 120 ms gap: one request; same-tick synthetic double click: second request answered 409 (Q6) | PASS |
+| UI17 | Discontinue | planner | view error: Alert "Tanda tangan tidak dapat dimuat" + "Coba lagi" | as expected (forced 500) | PASS |
+| UI18 | RM, Prodev, Discontinue, candidates prints and panels | reader, prodev, approver | three boxes in one row: Dibuat Oleh, Diketahui Oleh (latest WO approver), Disetujui Oleh "( Direktur / COO )" (BR10, BR15 as changed by the user) | RM: Planner, Approver2, ( Direktur / COO ); Prodev and Discontinue: Diketahui "( Head Dept / Manager )" without approver; candidates: Diketahui Approver2. No double parentheses | PASS (after fixes Q7, Q8) |
+
 ## White box
 
 | ID | BR | Code location | Path or branch | Test that proves it | Result | Note |
@@ -109,6 +146,11 @@ CODE review (another model family): `codex:gpt-6-luna` (medium). Tracks: fe r1 A
 | Q2 | low | BB16, BB30 | AC30 (preferred-supplier change) and the PO-allocation part of AC16 were not run live; both rely on automated tests. The AC16 allocation test was missing and was added in `8ccef36c1` (QA final review r1 F1) | QA, BE | fixed (test added); AC30 accepted as test-only |
 | Q3 | low | `bun audit` after the main merge | 11 advisories (6 high, 5 moderate: brace-expansion, minimatch via archunit, ts-morph, exceljs; csv-parse <7.0.2) come from `main`; this branch changes no dependency file | user | outside this branch; reported |
 | Q4 | low | README AB1 | README said 400 for an unknown body field; the code and api.md return 422 | ARC | fixed in `bd58392fe` |
+| Q5 | low | R2-B1 | `api.md` does not list the global 415 (sanitizer) and the 400 for malformed JSON | ARC | accepted: global behavior, documented in the global error docs |
+| Q6 | low | UI16 | Two synthetic clicks in the same tick send two sign requests; the second gets 409 and an extra error toast. A human double click (≥ 100 ms) sends one | FE | accepted: data stays correct (unique index) |
+| Q7 | medium | user, QA round 2 | The signed Recommendation prints dropped the existing "Diketahui Oleh" box | FE | fixed in `238bb5d3d`, then superseded by Q8 |
+| Q8 | medium | user, QA round 2 | Box roles were wrong for the business: the user set Dibuat = maker, Diketahui = WO approver, Disetujui = COO (wet signature) on screen and print; the first fix also printed "( ( Direktur / COO ) )" | ARC, FE | rule change in `d2c4ba455`; fixed in `f3a19cb33`, `b0955660e` |
+| Q9 | info | R2-B2 | `PUT /forecast/rm/workorder` accepts a WO for the excluded RM `FO-ALK`; behavior before this branch; sign-off ignores it (422) | – | outside this branch; reported to the user |
 
 ## Sign-off
 

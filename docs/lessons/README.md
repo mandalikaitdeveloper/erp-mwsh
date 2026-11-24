@@ -297,3 +297,5 @@ Historical menu search review replies and ledger rows retain their original iden
 | L267 | 2026-11-24 | process | Map each clause of a multi-clause acceptance criterion to its own test case in the plan. | acceptance, AC, clause, or, plan, QA, coverage | active |
 | L268 | 2026-11-24 | tooling | After a scripted API QA run, clear login_attempts keys in the dev REDIS_DB before browser login. | rate | active |
 | L269 | 2026-11-24 | tooling | In Orca browser QA, capture print HTML from the print-host BroadcastChannel; window.print blocks the print tab. | print, window.print, print-host, BroadcastChannel, orca, browser, QA, eval | active |
+| L270 | 2026-11-24 | tooling | After an Orca worker starts in another worktree, open a live mirror tab in the orchestrator worktree. | orca, worker, worktree, terminal | active |
+| L271 | 2026-11-24 | process | Before a design changes a print, list each existing signature box and name its new role. | print, signature, Dibuat | active |
