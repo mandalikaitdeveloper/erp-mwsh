@@ -365,7 +365,7 @@ export function FGRejectDetailDialog({ open, onOpenChange, slug, onReversed }: P
                     </div>
                 )}
 
-                <DialogFooter className="mt-4 gap-2 sm:gap-0 border-t pt-4">
+                <DialogFooter className="mt-4 border-t pt-4">
                     {isReversable && !isReversing && (
                         <Can perm={PERMISSIONS.inventory.fgStockReverseReject}>
                             <Button
