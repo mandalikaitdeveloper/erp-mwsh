@@ -29,7 +29,7 @@ describe("canonical purchase RM candidate contract", () => {
       rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
       month: 9, year: 2026, approved_qty: 10,
       work_order_id: 1, work_order_version: 1,
-      work_order_status: "APPROVED", work_order_quantity: 10, correction: null,
+      work_order_status: "APPROVED", work_order_quantity: 10, work_order_released: true, correction: null,
       supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
       unit_price: 1500, currency: "IDR", min_buy: null, locked_rate: null,
     }).success).toBe(true);
@@ -38,12 +38,27 @@ describe("canonical purchase RM candidate contract", () => {
     }).success).toBe(true);
   });
 
-  test("bucket remaining_qty is optional and nonnegative (audit #5, #6)", () => {
+  test("bucket work_order_released is a required boolean (BR28, BR30)", () => {
     const row = {
       rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
       month: 9, year: 2026, approved_qty: 10,
       work_order_id: 1, work_order_version: 1,
       work_order_status: "APPROVED", work_order_quantity: 10, correction: null,
+      supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
+      unit_price: 1500, currency: "IDR", min_buy: null, locked_rate: null,
+    };
+    expect(ResponsePurchaseRmCandidateBucketSchema.safeParse(row).success).toBe(false);
+    expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...row, work_order_released: "yes" }).success).toBe(false);
+    expect(ResponsePurchaseRmCandidateBucketSchema.parse({ ...row, work_order_released: true }).work_order_released).toBe(true);
+    expect(ResponsePurchaseRmCandidateBucketSchema.parse({ ...row, work_order_released: false }).work_order_released).toBe(false);
+  });
+
+  test("bucket remaining_qty is optional and nonnegative (audit #5, #6)", () => {
+    const row = {
+      rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
+      month: 9, year: 2026, approved_qty: 10,
+      work_order_id: 1, work_order_version: 1,
+      work_order_status: "APPROVED", work_order_quantity: 10, work_order_released: true, correction: null,
       supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
       unit_price: 1500, currency: "IDR", min_buy: null, locked_rate: null,
     };
@@ -139,7 +154,7 @@ describe("canonical purchase RM candidate contract", () => {
   test("validates bucket supplier fields and source", () => {
     const base = {
       rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", month: 8, year: 2026, approved_qty: 100,
-      work_order_id: 1, work_order_version: 1, work_order_status: "APPROVED" as const, work_order_quantity: 100,
+      work_order_id: 1, work_order_version: 1, work_order_status: "APPROVED" as const, work_order_quantity: 100, work_order_released: true,
       correction: null,
       supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL" as const,
       unit_price: 1500, currency: "IDR" as const, min_buy: 10, locked_rate: null,
@@ -191,7 +206,7 @@ describe("prodev: work_order_source on the bucket (BR11, H06)", () => {
     rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
     month: 9, year: 2026, approved_qty: 10,
     work_order_id: 1, work_order_version: 1,
-    work_order_status: "APPROVED", work_order_quantity: 10, correction: null,
+    work_order_status: "APPROVED", work_order_quantity: 10, work_order_released: true, correction: null,
     supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
     unit_price: 1500, currency: "IDR", min_buy: null, locked_rate: null,
   };
@@ -247,7 +262,7 @@ describe("forecast-discontinue: DISCONTINUE work_order_source (BR11, H06)", () =
     rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
     month: 9, year: 2026, approved_qty: 10,
     work_order_id: 1, work_order_version: 1,
-    work_order_status: "DRAFT", work_order_quantity: 10, correction: null,
+    work_order_status: "DRAFT", work_order_quantity: 10, work_order_released: true, correction: null,
     supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
     unit_price: 1500, currency: "IDR", min_buy: null, locked_rate: null,
   };
@@ -296,8 +311,11 @@ describe("wo-single-approval: bulk WO approve (BR2, AB2)", () => {
     expect(RequestPurchaseRmCandidateBulkApproveSchema.safeParse({ rows: [row(1)], month: 8 }).success).toBe(false);
   });
 
-  test("code enum holds the api.md codes in check order, SELF_APPROVAL last (N9)", () => {
-    expect(PurchaseRmCandidateBulkApproveCode).toEqual(["NOT_FOUND", "RM_PERIOD_FINALIZED", "STALE_RM_WORK_ORDER", "NOT_DRAFT", "SELF_APPROVAL"]);
+  test("code enum holds the api.md codes in check order, SELF_APPROVAL last (N9, BR25)", () => {
+    expect(PurchaseRmCandidateBulkApproveCode).toEqual([
+      "NOT_FOUND", "RM_PERIOD_FINALIZED", "STALE_RM_WORK_ORDER", "NOT_DRAFT", "RECOMMENDATION_NOT_SUBMITTED", "SELF_APPROVAL",
+    ]);
+    expect(PurchaseRmCandidateBulkApproveCodeEnumSchema.safeParse("RECOMMENDATION_NOT_SUBMITTED").success).toBe(true);
     expect(PurchaseRmCandidateBulkApproveCodeEnumSchema.safeParse("CONFLICT").success).toBe(false);
   });
 

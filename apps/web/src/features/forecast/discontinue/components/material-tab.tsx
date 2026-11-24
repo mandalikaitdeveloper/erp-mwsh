@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
-import { Download, Search } from "lucide-react";
+import { Download, Printer, Search } from "lucide-react";
 import type { ResponseDiscontinueMaterialDTO } from "@erp/shared/forecast/discontinue/discontinue.schema";
 import { Can } from "@/components/auth/can";
+import { UnitLockHint } from "@/components/signature/unit-lock-hint";
+import { isUnitLocked } from "@/components/signature/unit-stage";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -12,9 +14,11 @@ import { formatQuantity } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useAuthQuery } from "@/features/auth/use.auth";
 import { toReportColumnIds } from "../discontinue-state";
+import { useDiscontinueSignOff } from "../sign-off/use.sign-off";
 import type { useDiscontinueTableState } from "../use.discontinue";
-import { useActionDiscontinueMaterialReport, useDiscontinueMaterials } from "../use.discontinue-material";
+import { useActionDiscontinueMaterialPrint, useActionDiscontinueMaterialReport, useDiscontinueMaterials } from "../use.discontinue-material";
 import { getDiscontinueMaterialColumns } from "./material-columns";
+import { MaterialSignOff } from "./material-sign-off";
 import { WorkOrderSaveDialog } from "./work-order-save-dialog";
 
 interface Props {
@@ -50,6 +54,9 @@ export function MaterialTab({ table }: Props) {
     const { materialQuery, period } = table;
     const materials = useDiscontinueMaterials(materialQuery);
     const report = useActionDiscontinueMaterialReport();
+    const print = useActionDiscontinueMaterialPrint();
+    // The same query as the signature panel: one request. A submitted or released unit refuses the WO save (BR22).
+    const locked = isUnitLocked(useDiscontinueSignOff(period).data?.stage);
     const [saveOpen, setSaveOpen] = useState(false);
     const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
     const selection = useTableReportSelection({
@@ -90,14 +97,18 @@ export function MaterialTab({ table }: Props) {
                         <Button size="sm" variant="outline" disabled={report.isPending || materials.isLoading} onClick={() => exportCsv("ALL")}>
                             <Download className="mr-2 size-4" aria-hidden />CSV
                         </Button>
+                        <Button size="sm" variant="outline" disabled={print.isPending || materials.isLoading || !materialQuery} onClick={() => materialQuery && void print.printPdf(materialQuery)}>
+                            <Printer className="mr-2 size-4" aria-hidden />Cetak / PDF
+                        </Button>
                     </Can>
                     <Can perm={PERMISSIONS.forecastRm.workOrderWrite}>
-                        <Button size="sm" variant="success" disabled={materials.isLoading} onClick={() => setSaveOpen(true)}>
+                        <Button size="sm" variant="success" disabled={materials.isLoading || locked} onClick={() => setSaveOpen(true)}>
                             Simpan Work Order
                         </Button>
                     </Can>
                 </div>
             </div>
+            <UnitLockHint locked={locked} />
             {materials.isError ? (
                 <div role="alert" className="flex flex-wrap items-center gap-3 rounded border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive">
                     <span>{materials.error.message || "Gagal memuat kebutuhan material"}</span>
@@ -138,6 +149,7 @@ export function MaterialTab({ table }: Props) {
                     )}
                 />
             )}
+            <MaterialSignOff period={period} />
             {saveOpen && <WorkOrderSaveDialog period={period} onClose={() => setSaveOpen(false)} />}
         </div>
     );

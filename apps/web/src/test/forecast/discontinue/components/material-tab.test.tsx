@@ -7,12 +7,23 @@ import { makeTable, materialRow, PERIOD, withUser } from "./discontinue.fixtures
 const mocks = vi.hoisted(() => ({
     useDiscontinueMaterials: vi.fn(),
     exportCsv: vi.fn(),
+    printPdf: vi.fn(),
+    stage: "DRAFT" as "DRAFT" | "DIAJUKAN" | "DIRILIS",
+}));
+// The stage comes from the same query as the signature panel.
+vi.mock("@/features/forecast/discontinue/sign-off/use.sign-off", () => ({
+    useDiscontinueSignOff: () => ({ data: { stage: mocks.stage } }),
 }));
 vi.mock("@/features/forecast/discontinue/use.discontinue-material", () => ({
     useDiscontinueMaterials: mocks.useDiscontinueMaterials,
     useActionDiscontinueMaterialReport: () => ({ exportCsv: mocks.exportCsv, isPending: false }),
+    useActionDiscontinueMaterialPrint: () => ({ printPdf: mocks.printPdf, isPending: false }),
     // The save dialog mounts only after a click; its own test covers it.
     useActionDiscontinueWorkOrderSave: () => ({ mutate: vi.fn(), isPending: false, data: undefined }),
+}));
+// The panel has its own test (material-sign-off.test.tsx); here it shows the period that the tab passes.
+vi.mock("@/features/forecast/discontinue/components/material-sign-off", () => ({
+    MaterialSignOff: ({ period }: { period: { month: number; year: number } }) => <div data-testid="sign-off">{`${period.month}/${period.year}`}</div>,
 }));
 vi.mock("@/features/auth/use.auth", () => ({ useAuthQuery: () => ({ user: { id: "u1" } }) }));
 // The note dialog has its own test; here it shows the period that the tab passes (plan N8).
@@ -41,7 +52,10 @@ function renderTab(permissions: Parameters<typeof withUser>[0]) {
 const READ = [PERMISSIONS.forecastRm.read];
 const WRITE = [PERMISSIONS.forecastRm.read, PERMISSIONS.forecastRm.workOrderWrite];
 
-afterEach(() => vi.resetAllMocks());
+afterEach(() => {
+    vi.resetAllMocks();
+    mocks.stage = "DRAFT";
+});
 
 describe("MaterialTab", () => {
     it("hides the Work Order save button from a user without forecast:rm:workorder-write", () => {
@@ -62,6 +76,25 @@ describe("MaterialTab", () => {
         expect(await screen.findByText("Simpan Work Order Discontinue?")).toBeTruthy();
     });
 
+    it.each(["DIAJUKAN", "DIRILIS"] as const)("disables the Work Order save in a %s unit and shows the hint (AC40)", (stage) => {
+        mocks.stage = stage;
+        mocks.useDiscontinueMaterials.mockReturnValue(result([materialRow()]));
+
+        renderTab(WRITE);
+
+        expect((screen.getByRole("button", { name: "Simpan Work Order" }) as HTMLButtonElement).disabled).toBe(true);
+        expect(screen.getByText("Rekomendasi sudah diajukan. Batalkan tanda tangan dulu.")).toBeTruthy();
+    });
+
+    it("keeps the Work Order save enabled in a DRAFT unit without a hint", () => {
+        mocks.useDiscontinueMaterials.mockReturnValue(result([materialRow()]));
+
+        renderTab(WRITE);
+
+        expect((screen.getByRole("button", { name: "Simpan Work Order" }) as HTMLButtonElement).disabled).toBe(false);
+        expect(screen.queryByText("Rekomendasi sudah diajukan. Batalkan tanda tangan dulu.")).toBeNull();
+    });
+
     it("hides the CSV buttons from a user without forecast:rm:read", () => {
         mocks.useDiscontinueMaterials.mockReturnValue(result([materialRow()]));
 
@@ -78,6 +111,31 @@ describe("MaterialTab", () => {
 
         expect(mocks.exportCsv).toHaveBeenCalledTimes(1);
         expect(mocks.exportCsv.mock.calls[0]?.[0]).toMatchObject({ scope: "ALL", query: MATERIAL_QUERY, selectedSlugs: [] });
+    });
+
+    it("AC34: prints the shown page with Cetak / PDF, for a user with forecast:rm:read", () => {
+        mocks.useDiscontinueMaterials.mockReturnValue(result([materialRow()]));
+
+        renderTab(READ);
+        fireEvent.click(screen.getByRole("button", { name: "Cetak / PDF" }));
+
+        expect(mocks.printPdf.mock.calls).toEqual([[MATERIAL_QUERY]]);
+    });
+
+    it("hides Cetak / PDF from a user without forecast:rm:read", () => {
+        mocks.useDiscontinueMaterials.mockReturnValue(result([materialRow()]));
+
+        renderTab([PERMISSIONS.forecastRm.workOrderWrite]);
+
+        expect(screen.queryByRole("button", { name: "Cetak / PDF" })).toBeNull();
+    });
+
+    it("shows the signature panel of the period after the table, also for an empty list", () => {
+        mocks.useDiscontinueMaterials.mockReturnValue(result([]));
+
+        renderTab(READ);
+
+        expect(screen.getByTestId("sign-off").textContent).toBe(`${PERIOD.month}/${PERIOD.year}`);
     });
 
     it("rm-notes AC10: shows the Catatan of the view's month and opens the editor for that period", () => {

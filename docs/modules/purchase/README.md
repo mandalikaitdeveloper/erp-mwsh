@@ -10,6 +10,8 @@ The rest of the purchase module keeps its legacy docs: `docs/App/purchase/PRD.md
 `docs/App/purchase/business-flow.md`, `apps/api/docs/application/purchase/`. This folder holds
 only the approval hierarchy. The legacy files get one cross-link line, no new content.
 
+Related: the Work Order approval signature snapshot and the candidates approver boxes are designed in [`../forecast/wo-signature/`](../forecast/wo-signature/README.md) (implemented).
+
 ## Purpose
 
 > Replaced on 2026-11-22: the Position hierarchy below no longer applies. [Receipt flow BR11](receipt-flow/README.md#business-rules) decides: any holder of `purchase:po:<category>:approve` except the creator and the submitter ([plan 2026-11-22-po-approval-general](../../plans/2026-11-22-po-approval-general.md)). The text below is the #110 history.

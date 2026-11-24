@@ -15,6 +15,7 @@ import {
 import { InputForm } from "@/components/ui/form/input";
 import { Form } from "@/components/ui/form/main";
 import { Can } from "@/components/auth/can";
+import { UnitLockHint } from "@/components/signature/unit-lock-hint";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { ApiClientError } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
@@ -34,16 +35,19 @@ export function WorkOrderDialog({
     year,
     onOpenChange,
     onOpenHistory,
+    locked = false,
 }: {
     row: ResponseForecastRmDTO | null;
     month: number;
     year: number;
     onOpenChange: (open: boolean) => void;
     onOpenHistory?: () => void;
+    /** The unit is submitted or released: save and delete are disabled (BR22; the server 409 is the authority). */
+    locked?: boolean;
 }) {
     const actions = useActionForecastRmWorkOrder();
     const { has } = usePermissions();
-    const canSave = has(PERMISSIONS.forecastRm.workOrderWrite);
+    const canSave = has(PERMISSIONS.forecastRm.workOrderWrite) && !locked;
     const setErrorToast = useSetAtom(errorAtom);
     const submitting = useRef(false);
     const form = useForm<WorkOrderFormInput, unknown, WorkOrderFormValues>({
@@ -224,13 +228,14 @@ export function WorkOrderDialog({
                         )}
                     </div>
 
+                    <UnitLockHint locked={locked} />
                     <p className="text-xs text-muted-foreground">
                         Hapus Work Order hanya menghapus pesanan kerja periode ini; forecast tetap tersimpan. Work Order yang digunakan PO, termasuk draft, tidak dapat dihapus atau diubah kuantitasnya.
                     </p>
                     <DialogFooter className="border-t border-border pt-4 sm:justify-between">
                         {row.work_order_status && (
                             <Can perm={PERMISSIONS.forecastRm.workOrderWrite}>
-                                <Button type="button" variant="destructive" onClick={reset} disabled={saving || actions.reset.isPending}>
+                                <Button type="button" variant="destructive" onClick={reset} disabled={locked || saving || actions.reset.isPending}>
                                     <Trash2 className="size-4" /> Hapus Work Order
                                 </Button>
                             </Can>
@@ -238,7 +243,7 @@ export function WorkOrderDialog({
                         <div className="flex flex-wrap justify-end gap-2 sm:ml-auto">
                             <Button type="button" variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>Batal</Button>
                             <Can perm={PERMISSIONS.forecastRm.workOrderWrite}>
-                                <Button type="submit" variant="success" disabled={saving || actions.reset.isPending}>
+                                <Button type="submit" variant="success" disabled={locked || saving || actions.reset.isPending}>
                                     {saving ? "Menyimpan…" : "Simpan Draft"}
                                 </Button>
                             </Can>

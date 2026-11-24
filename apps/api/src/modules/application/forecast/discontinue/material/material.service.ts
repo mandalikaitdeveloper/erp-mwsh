@@ -10,6 +10,9 @@ import { loadOperationalRmStock } from "../../internal/forecast.stock.shared.js"
 import { fetchOpenPoQuantityMap } from "../../rm/internal/rm-open-po.shared.js";
 import { readRmNotes } from "../../rm/internal/rm-note.read.shared.js";
 import { lockFinalizedWorkOrderPeriods, workOrderPeriodKey } from "../../rm/internal/rm-work-order.shared.js";
+import { WRITER_GATE } from "../../internal/sign-off/recommendation-gate.shared.js";
+import { assertUnitStage, lockUnits } from "../../internal/sign-off/recommendation-stage.shared.js";
+import type { SignOffUnit } from "../../internal/sign-off/sign-off-content.shared.js";
 import { computeAnchorNeeds, recommendationOf } from "../discontinue.calc.utils.js";
 import {
     ANCHOR_SELECT,
@@ -285,12 +288,17 @@ export const saveWorkOrders = async (body: RequestDiscontinueWorkOrderSaveDTO, a
     if (replay) return replay;
     try {
         return await prisma.$transaction(async (tx): Promise<ResponseDiscontinueWorkOrderSaveDTO> => {
+            // Unit lock SHARED before every other lock (flow.md → Concurrency); the stage is read after the row locks (BR22).
+            const units: SignOffUnit[] = [{ scope: "DISCONTINUE", ...period }];
+            await lockUnits(tx, units, "SHARED");
             await lockDiscontinuePeriod(tx, period.month, period.year);
             // A parallel identical request that held the month lock first has stored its result by now.
             const concurrent = await findReplay(tx, scope, key, requestHash);
             if (concurrent) return concurrent;
             const rows = await loadMaterialRows(tx, period);
-            const plan = planSave(rows, await lockSaveRows(tx, rows, period), period);
+            const locked = await lockSaveRows(tx, rows, period);
+            await assertUnitStage(tx, units, WRITER_GATE);
+            const plan = planSave(rows, locked, period);
             await applySave(tx, plan, period, actor.email);
             const result = { created: plan.creates.length, updated: plan.updates.length, deleted: plan.deletes.length, skipped: plan.skipped, replayed: false };
             await tx.discontinueWorkOrderBatch.create({

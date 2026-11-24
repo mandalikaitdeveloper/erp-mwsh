@@ -35,6 +35,9 @@ export const RETIRED = [
     "writing-plans", "writing-skills",
 ];
 
+/** Codex loads at most this many bytes of AGENTS.md (`project_doc_max_bytes` default) and drops the rest. */
+export const AGENTS_MD_BUDGET = 32768;
+
 /** Agent-facing files outside .agents/ that route work. */
 const AGENT_DOCS = ["AGENTS.md", "CLAUDE.md", "GEMINI.md", ".claude/CLAUDE.md", "POLICY.md", "docs/ai-development-flow.md"];
 
@@ -169,6 +172,12 @@ export async function checkWorkflow(root: string): Promise<string[]> {
         const shown = posix.relative(root, path);
         for (const match of body.matchAll(retired)) errors.push(`Retired skill named in ${shown}: ${match[1]}`);
         if (/`superpowers:[a-z-]+`/.test(body)) errors.push(`Superpowers skill named in ${shown}`);
+    }
+
+    const agents = await text(resolve(root, "AGENTS.md"));
+    const size = agents === undefined ? 0 : Buffer.byteLength(agents, "utf8");
+    if (size > AGENTS_MD_BUDGET) {
+        errors.push(`AGENTS.md is ${size} bytes; the Codex project doc budget is ${AGENTS_MD_BUDGET}`);
     }
 
     return [...new Set(errors)].sort();

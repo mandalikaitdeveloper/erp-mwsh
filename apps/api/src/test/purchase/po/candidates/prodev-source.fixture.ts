@@ -1,5 +1,6 @@
 import prisma from "../../../../config/prisma.js";
 import { ACTOR, cleanupProdev, createRm } from "../../../prodev/prodev.fixtures.js";
+import { cleanupUnitFixtures, submitUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../../prodev/prodev.seed.js";
 
 // Fixtures of the T15 tests: a Prodev Projection, General and Prodev Work Orders of one RM, and PO lines with allocations.
@@ -7,6 +8,7 @@ export const SUPPLIER_PREFIX = "prdv-t15-";
 export { ACTOR, LAUNCH };
 
 export async function cleanupPurchaseProdev(): Promise<void> {
+  await cleanupUnitFixtures();
   await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { supplier: { slug: { startsWith: SUPPLIER_PREFIX } } } } } });
   await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier: { slug: { startsWith: SUPPLIER_PREFIX } } } } });
   await prisma.purchaseOrder.deleteMany({ where: { supplier: { slug: { startsWith: SUPPLIER_PREFIX } } } });
@@ -40,7 +42,7 @@ export async function createCandidateRm(suffix: string, supplierId: number) {
 }
 
 export async function createGeneralWorkOrder(options: { rmId: string; quantity: number; status?: "DRAFT" | "APPROVED"; createdBy?: string; month?: number; year?: number }) {
-  return prisma.rMWorkOrder.create({
+  const created = await prisma.rMWorkOrder.create({
     data: {
       rm_id: options.rmId,
       month: options.month ?? LAUNCH.month,
@@ -51,6 +53,9 @@ export async function createGeneralWorkOrder(options: { rmId: string; quantity: 
       updated_by: options.createdBy ?? ACTOR,
     },
   });
+  // Workflow change: the unit is DIAJUKAN, so the WO is approvable and listed. Each new WO re-signs the unit.
+  await submitUnitsOf([created.id]);
+  return created;
 }
 
 /** An OPEN Projection with one member FG and the given BOM RM. */
@@ -64,10 +69,12 @@ export async function createProdevWo(options: { rmId: string; projectionId: stri
     rmId: options.rmId, projectionId: options.projectionId, quantity: options.quantity, status: options.status ?? "APPROVED",
     ...(options.month !== undefined ? { month: options.month } : {}),
   });
-  return prisma.rMWorkOrder.update({
+  const updated = await prisma.rMWorkOrder.update({
     where: { id: wo.id },
     data: { created_by: options.createdBy ?? "prodev.creator@test.local", updated_by: options.updatedBy ?? options.createdBy ?? "prodev.creator@test.local" },
   });
+  await submitUnitsOf([updated.id]);
+  return updated;
 }
 
 /** A DRAFT PO of `supplierId` with one line of `rmId`; each allocation names a Work Order. */

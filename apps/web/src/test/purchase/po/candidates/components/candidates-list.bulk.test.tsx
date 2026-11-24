@@ -30,7 +30,7 @@ const candidate = (id: number, patch: Partial<ResponsePurchaseRmCandidateBucketD
     rm_slug: `rm-${id}`, rm_code: `RM-${id}`, rm_name: `RM ${id}`, uom: "KG",
     month: 8, year: 2026, approved_qty: 100,
     work_order_id: id, work_order_version: 1,
-    work_order_status: "DRAFT", work_order_quantity: 100, correction: null,
+    work_order_released: true, work_order_status: "DRAFT", work_order_quantity: 100, correction: null,
     supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
     unit_price: 1000, currency: "IDR", min_buy: null, locked_rate: null,
     ...patch,

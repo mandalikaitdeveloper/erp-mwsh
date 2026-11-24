@@ -8,8 +8,9 @@ import { PERMISSIONS } from "@/shared/permissions";
 export const Route = createFileRoute("/(application)/suppliers/")({
     validateSearch: (search) => QuerySupplierSchema.parse(search),
     loaderDeps: ({ search }) => ({ search }),
-    loader: ({ context, deps }) =>
-        context.queryClient.ensureQueryData(supplierQueries.list(deps.search)),
+    loader: ({ context, deps }) => {
+        void context.queryClient.query(supplierQueries.list(deps.search)).catch(() => undefined);
+    },
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.supplier.read),
     component: SupplierListPage,
 });

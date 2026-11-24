@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { RouteError } from "@/components/route-error";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Can } from "@/components/auth/can";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -251,7 +252,9 @@ export function FragranceList() {
                 </CardHeader>
 
                 <CardContent className="p-6 border-t border-border">
-                    {isTableLoading ? (
+                    {isError ? (
+                        <RouteError error={new Error("Gagal memuat data supplier fragrance. Silakan coba lagi.")} reset={() => void refetch()} />
+                    ) : isTableLoading ? (
                         <div className="p-6">
                             <TableSkeleton />
                         </div>

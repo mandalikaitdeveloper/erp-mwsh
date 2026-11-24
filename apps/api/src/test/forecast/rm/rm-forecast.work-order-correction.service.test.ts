@@ -27,9 +27,9 @@ beforeEach(async () => {
 afterEach(cleanup);
 
 const saveCorrection = (body: RequestRmWorkOrderCorrectionDTO) =>
-  prisma.$transaction((tx) => saveCorrectionWithClient(tx, { id: RM_ID }, body, ACTOR));
+  prisma.$transaction((tx) => saveCorrectionWithClient(tx, { id: RM_ID }, body, ACTOR, null));
 const deleteCorrection = (expected_version: number) =>
-  prisma.$transaction((tx) => deleteCorrectionWithClient(tx, { id: RM_ID }, { month: 10, year: 2026, expected_version }, ACTOR));
+  prisma.$transaction((tx) => deleteCorrectionWithClient(tx, { id: RM_ID }, { month: 10, year: 2026, expected_version }, ACTOR, null));
 
 describe("RM recommendation correction and Work Order history", () => {
   test("persists per-period correction without changing the original Work Order and records its history", async () => {
@@ -117,13 +117,13 @@ describe("RM recommendation correction and Work Order history", () => {
     await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: 11, year: 2026, quantity: 90, created_by: ACTOR } });
     const kept = await prisma.rMRecommendationCorrection.findUniqueOrThrow({ where: { rm_id_month_year: { rm_id: RM_ID, month: 11, year: 2026 } } });
     expect(kept.quantity?.toNumber()).toBe(140);
-    await prisma.$transaction((tx) => deleteCorrectionWithClient(tx, { id: RM_ID }, { month: 11, year: 2026, expected_version: 1 }, ACTOR));
+    await prisma.$transaction((tx) => deleteCorrectionWithClient(tx, { id: RM_ID }, { month: 11, year: 2026, expected_version: 1 }, ACTOR, null));
     expect(await prisma.rMRecommendationCorrection.count({ where: { rm_id: RM_ID, month: 11, year: 2026 } })).toBe(0);
   });
 
   test("deletes a correction of a period without a Work Order", async () => {
     await saveCorrection({ month: 12, year: 2026, quantity: 60, expected_version: 0 });
-    await prisma.$transaction((tx) => deleteCorrectionWithClient(tx, { id: RM_ID }, { month: 12, year: 2026, expected_version: 1 }, ACTOR));
+    await prisma.$transaction((tx) => deleteCorrectionWithClient(tx, { id: RM_ID }, { month: 12, year: 2026, expected_version: 1 }, ACTOR, null));
     expect(await prisma.rMRecommendationCorrection.count({ where: { rm_id: RM_ID, month: 12, year: 2026 } })).toBe(0);
   });
 

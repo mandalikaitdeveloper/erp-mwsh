@@ -13,6 +13,7 @@ import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { randomUUID } from "node:crypto";
 import type { PaginatedResponse, RequestUser } from "../../../../types/index.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
+import { ALLOCATION_GATE, assertWorkOrderUnits, lockUnitsOfWorkOrderIds, type LockedWorkOrderUnits } from "../../forecast/internal/sign-off/recommendation-gate.shared.js";
 import { arrivalRoomQty, loadSupplierCoverage, loadSupplierCoverageForItems, summarizeSupplierCoverage, toItemQuantities, type SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, type LockedWorkOrderRow, lockPurchaseOrder, lockWorkOrders, lockAllocatedWorkOrders, lockPurchaseOrderItems, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms, assertChargeChoices, resolveChargeChoices, type ChargeChoices } from "../internal/purchase-order.shared.js";
@@ -1422,6 +1423,12 @@ async function syncMasterPrices(
         WHERE sm.id = v.id
     `);
 }
+type DraftBody = { items: ReadonlyArray<{ allocations?: ReadonlyArray<{ work_order_id: number }> }> };
+const allocationWorkOrderIds = (body: DraftBody): number[] => body.items.flatMap((item) => (item.allocations ?? []).map((allocation) => allocation.work_order_id));
+// BR28, BR30: an allocation needs a DIRILIS unit (or a legacy WO). Read after the WO row locks.
+const assertAllocationStage = async (tx: Prisma.TransactionClient, locked: LockedWorkOrderUnits | null): Promise<void> => {
+    if (locked) await assertWorkOrderUnits(tx, locked.refs, locked.units, ALLOCATION_GATE, { skipLegacy: true });
+};
 // Draft write hooks of Add To PO and the manual create, run inside the draft write transaction: `assert` before
 // any write, `afterWrite` after the PO rows are written (it records the idempotency key with the same commit).
 export type CandidateDraftHooks = {
@@ -1441,6 +1448,8 @@ export const createDraft = async (
     await prisma.$transaction(async (tx) => {
         // First statement (BR18): keeps the supplier category reads of lockDraftResources stable.
         await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
+        // Unit locks (shared, ascending) come before the supplier, RM, and WO row locks (flow.md → Concurrency).
+        const lockedUnits = await lockUnitsOfWorkOrderIds(tx, allocationWorkOrderIds(body));
         const { rmsBySlug, supplierMaterialsByRmId, lockedSupplier } =
             await lockDraftResources(tx, body, { slug: body.supplier_slug });
         if (lockedSupplier.deleted_at !== null) {
@@ -1449,6 +1458,7 @@ export const createDraft = async (
         // D14 order: supplier → RM → WO. The WOs come in id order before the candidate hook locks its WO again
         // (CODE be-s2 F1). A sent destination_warehouse_slug is deprecated and ignored (receipt flow BR7, plan N5).
         await lockWorkOrders(tx, [...new Set(body.items.flatMap((item) => (item.allocations ?? []).map((allocation) => allocation.work_order_id)))]);
+        await assertAllocationStage(tx, lockedUnits);
         await candidateHooks?.assert(tx);
         assertPurchaseOrderPermission(actor, lockedSupplier, "write");
         const poCurrency = body.currency ?? lockedSupplier.currency;
@@ -1811,6 +1821,8 @@ export const replaceDraft = async (
         .$transaction(async (tx) => {
             // First statement (BR18), before the PO and Supplier row lock: the same order as the supplier writers.
             await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
+            // Unit locks (shared, ascending) before the PO row lock (flow.md → Concurrency).
+            const lockedUnits = await lockUnitsOfWorkOrderIds(tx, allocationWorkOrderIds(body));
             const po = await lockPurchaseOrder(tx, slug);
             assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "write");
             if (po.status !== "DRAFT")
@@ -1841,6 +1853,7 @@ export const replaceDraft = async (
             // before the candidate hook, which locks its chosen WO again (already held, so no new wait).
             // The hook first made a merge hold a higher WO before the lower ones (CODE be-s2 F1, D14).
             await lockAllocatedWorkOrders(tx, po.id, body.items.flatMap((item) => (item.allocations ?? []).map((allocation) => allocation.work_order_id)));
+            await assertAllocationStage(tx, lockedUnits);
             await candidateHooks?.assert(tx);
             assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "write");
             const poCurrency = body.currency ?? lockedSupplier.currency;

@@ -147,7 +147,7 @@ describe("AC11: General paths touch only the General row", () => {
   test("a correction is not blocked by an APPROVED Prodev Work Order of the period", async () => {
     const { rm } = await seedBoth("APPROVED");
 
-    const correction = await prisma.$transaction((tx) => saveCorrectionWithClient(tx, rm, { ...PERIOD, quantity: 12, reason: null, expected_version: 0 }, OTHER));
+    const correction = await prisma.$transaction((tx) => saveCorrectionWithClient(tx, rm, { ...PERIOD, quantity: 12, reason: null, expected_version: 0 }, OTHER, null));
 
     expect(correction?.quantity).toBe(12);
   });
@@ -261,7 +261,7 @@ describe("BR10 (Discontinue): General paths never read or change a Discontinue r
     const rm = await createRm("wod");
     await createDiscontinue(rm.id, "APPROVED");
 
-    const correction = await prisma.$transaction((tx) => saveCorrectionWithClient(tx, rm, { ...PERIOD, quantity: 12, reason: null, expected_version: 0 }, OTHER));
+    const correction = await prisma.$transaction((tx) => saveCorrectionWithClient(tx, rm, { ...PERIOD, quantity: 12, reason: null, expected_version: 0 }, OTHER, null));
 
     expect(correction?.quantity).toBe(12);
   });
@@ -298,7 +298,7 @@ describe("BR10, BR21: approve by id and RM", () => {
   const approve = (rmId: string, order: { id: number; version: number }, actorEmail: string) =>
     prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ${rmId} FOR UPDATE`;
-      return approveWorkOrderWithClient(tx, { id: rmId }, { ...PERIOD, work_order_id: order.id, expected_version: order.version }, actorEmail);
+      return approveWorkOrderWithClient(tx, { id: rmId }, { ...PERIOD, work_order_id: order.id, expected_version: order.version }, actorEmail, null);
     });
 
   test("approves the Prodev row by id and leaves the General row DRAFT, then the General row by id", async () => {
@@ -368,7 +368,7 @@ describe("AB8: approve and Prodev upsert of one Work Order (held-lock race)", ()
     const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
     const approver = prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ${rm.id} FOR UPDATE`;
-      const approved = await approveWorkOrderWithClient(tx, { id: rm.id }, { ...PERIOD, work_order_id: prodev.id, expected_version: prodev.version }, APPROVER);
+      const approved = await approveWorkOrderWithClient(tx, { id: rm.id }, { ...PERIOD, work_order_id: prodev.id, expected_version: prodev.version }, APPROVER, null);
       taken();
       await gate;
       return approved;
@@ -404,7 +404,7 @@ describe("AB8: approve and Prodev upsert of one Work Order (held-lock race)", ()
     await lockTaken;
 
     const approving = prisma.$transaction((tx) =>
-      approveWorkOrderWithClient(tx, { id: rm.id }, { ...PERIOD, work_order_id: prodev.id, expected_version: prodev.version }, APPROVER),
+      approveWorkOrderWithClient(tx, { id: rm.id }, { ...PERIOD, work_order_id: prodev.id, expected_version: prodev.version }, APPROVER, null),
     ).then(() => ({ ok: true as const }), (error: { statusCode?: number }) => ({ ok: false as const, status: error.statusCode }));
     await waitUntil(async () => (await lockWaiters()) >= 1);
     release();
@@ -420,7 +420,7 @@ describe("AB8: approve and Prodev upsert of one Work Order (held-lock race)", ()
     const [approve, upsert] = await Promise.allSettled([
       prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM raw_materials WHERE id = ${rm.id} FOR UPDATE`;
-        return approveWorkOrderWithClient(tx, { id: rm.id }, { ...PERIOD, work_order_id: prodev.id, expected_version: prodev.version }, APPROVER);
+        return approveWorkOrderWithClient(tx, { id: rm.id }, { ...PERIOD, work_order_id: prodev.id, expected_version: prodev.version }, APPROVER, null);
       }),
       prodevWorkOrderService.upsert(projection.id, upsertBody(rm.slug, prodev, 55), actor()),
     ]);

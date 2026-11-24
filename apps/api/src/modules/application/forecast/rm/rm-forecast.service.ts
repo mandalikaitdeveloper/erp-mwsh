@@ -46,6 +46,7 @@ import {
 import type { RequestRmPlanningDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import type { RequestRmWorkOrderSaveDTO } from "@erp/shared/forecast/rm/work-order.schema";
 import { assertWorkOrderPeriodOpen, mapWorkOrder } from "./internal/rm-work-order.shared.js";
+import { WRITER_GATE, assertWorkOrderUnits, lockUnitsOfRmPeriod } from "../internal/sign-off/recommendation-gate.shared.js";
 import { GENERAL_WORK_ORDER_WHERE, generalWorkOrderSql } from "./internal/rm-work-order-source.shared.js";
 import type { RmPlanningColumnDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import {
@@ -238,6 +239,7 @@ export const saveWorkOrder = async (
     actorEmail: string,
 ): Promise<ResponseForecastRmWorkOrderDTO> => {
     return prisma.$transaction(async (tx) => {
+        const gate = await lockUnitsOfRmPeriod(tx, body.rm_slug, body.month, body.year);
         const rm = await lockActiveWorkOrderRm(tx, body.rm_slug);
         await assertWorkOrderPeriodOpen(tx, rm.id, body.month, body.year);
         const rows = await tx.$queryRaw<Array<{ id: number; version: number; quantity: Prisma.Decimal; status: "DRAFT" | "APPROVED"; approved_by: string | null; approved_at: Date | null }>>(Prisma.sql`
@@ -245,6 +247,8 @@ export const saveWorkOrder = async (
           WHERE rm_id = ${rm.id} AND month = ${body.month} AND year = ${body.year} AND ${generalWorkOrderSql()} FOR UPDATE
         `);
         const current = rows[0];
+        // BR22: a DIAJUKAN or DIRILIS unit refuses create, change, and reset (after the unit and row locks).
+        if (gate) await assertWorkOrderUnits(tx, gate.refs, gate.units, WRITER_GATE);
         if ((current?.id ?? null) !== body.expected_work_order_id || (current?.version ?? 0) !== body.expected_version) {
             throw new ConflictError("Work Order berubah. Muat ulang sebelum menyimpan", "STALE_RM_WORK_ORDER");
         }
@@ -257,6 +261,8 @@ export const saveWorkOrder = async (
                 quantity: body.work_order_quantity, status: nextStatus, version: { increment: 1 },
                 approved_by: nextStatus === "DRAFT" ? null : current.approved_by,
                 approved_at: nextStatus === "DRAFT" ? null : current.approved_at,
+                // BR13: a demoted Work Order also loses the approval name and signature snapshot.
+                ...(nextStatus === "DRAFT" ? { approved_by_name: null, approved_signature_id: null } : {}),
                 // A demoted Work Order loses its locked snapshot; the next approval locks afresh.
                 ...(nextStatus === "DRAFT" ? { exchange_rate_history_id: null } : {}),
                 updated_by: actorEmail,
@@ -291,6 +297,7 @@ export const resetWorkOrder = async (
     actorEmail: string,
 ): Promise<ResponseForecastRmWorkOrderDTO> => {
     return prisma.$transaction(async (tx) => {
+        const gate = await lockUnitsOfRmPeriod(tx, rm_slug, month, year);
         const rm = await lockActiveWorkOrderRm(tx, rm_slug);
         await assertWorkOrderPeriodOpen(tx, rm.id, month, year);
         const locked = await tx.$queryRaw<
@@ -312,6 +319,7 @@ export const resetWorkOrder = async (
             FOR UPDATE
         `;
         const row = locked[0];
+        if (gate) await assertWorkOrderUnits(tx, gate.refs, gate.units, WRITER_GATE);
         if (!row) throw new NotFoundError("Workorder tidak ditemukan");
         if (row.id !== expectedWorkOrderId || row.version !== expectedVersion) throw new ConflictError("Work Order berubah. Muat ulang sebelum reset", "STALE_RM_WORK_ORDER");
 

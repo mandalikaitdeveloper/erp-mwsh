@@ -12,6 +12,7 @@ import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import type { RequestUser } from "../../../types/index.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { approvePurchaseOrderData, completeDraftForGate, submitCompleteDraft, submitPurchaseOrderData } from "./po-gate.fixture.js";
+import { cleanupUnitFixtures, releaseUnitsOf } from "../../forecast/sign-off/sign-off.fixtures.js";
 
 // T9: the detail read path of the new response fields (N3): item_extras with wo_open_qty (AC28, D09),
 // completeness_missing, amend_choice_changes (AC34), manual_reason kept by the candidate rebuild
@@ -62,6 +63,7 @@ beforeAll(async () => {
     // No PO read key at all: a read key of another category still lists (filtered), so it is not a 403.
     noPermToken = await staff(["warehouse:read"]);
 });
+afterEach(async () => { await cleanupUnitFixtures(); });
 beforeEach(async () => {
     await cleanup();
     workOrderIds.length = 0;
@@ -70,6 +72,7 @@ beforeEach(async () => {
         await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId, barcode: rmId, name: rmId, is_others: false } });
         await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rmId, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
         const wo = await prisma.rMWorkOrder.create({ data: { rm_id: rmId, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
+        await releaseUnitsOf([wo.id]);
         workOrderIds.push(wo.id);
     }
     await prisma.warehouse.create({ data: { slug: SLUG, name: `PDX ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });

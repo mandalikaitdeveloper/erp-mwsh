@@ -10149,6 +10149,189 @@
                   }
                 }
               ]
+            },
+            {
+              "name": "Sign-off",
+              "description": "Recommendation sign-off of one RM planning group and month (docs/modules/forecast/wo-signature/api.md). Sign and revoke need forecast:rm:finalize and refuse act-as.",
+              "item": [
+                {
+                  "name": "View sign-off",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/rm/sign-off?group=FFO&month=11&year=2026",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "rm",
+                        "sign-off"
+                      ],
+                      "query": [
+                        {
+                          "key": "group",
+                          "value": "FFO"
+                        },
+                        {
+                          "key": "month",
+                          "value": "11"
+                        },
+                        {
+                          "key": "year",
+                          "value": "2026"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "name": "Sign",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"group\": \"FFO\",\n  \"month\": 11,\n  \"year\": 2026,\n  \"fingerprint\": \"0000000000000000000000000000000000000000000000000000000000000000\"\n}"
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/rm/sign-off",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "rm",
+                        "sign-off"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "name": "Revoke",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"group\": \"FFO\",\n  \"month\": 11,\n  \"year\": 2026\n}"
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/rm/sign-off/revoke",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "rm",
+                        "sign-off",
+                        "revoke"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "name": "Approver sign (Diketahui)",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"group\": \"FFO\",\n  \"month\": 11,\n  \"year\": 2026,\n  \"fingerprint\": \"0000000000000000000000000000000000000000000000000000000000000000\"\n}"
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/rm/sign-off/approver",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "rm",
+                        "sign-off",
+                        "approver"
+                      ]
+                    },
+                    "description": "Approver sign-off (\"Diketahui\", BR26). Needs a candidate-approve key mapped to the unit (FFO: fragrance; FP_LOCAL: local; FP_IMPORT: import; TESTER: local or import; Prodev and Discontinue: any). Unit DIAJUKAN and every WO APPROVED, else 422 RECOMMENDATION_NOT_ALL_APPROVED. Refused under act-as. Body: the fingerprint from View sign-off."
+                  }
+                },
+                {
+                  "name": "Approver revoke",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"group\": \"FFO\",\n  \"month\": 11,\n  \"year\": 2026\n}"
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/rm/sign-off/approver/revoke",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "rm",
+                        "sign-off",
+                        "approver",
+                        "revoke"
+                      ]
+                    },
+                    "description": "Approver revoke (DIRILIS → DIAJUKAN, BR27). Same keys as Approver sign. 409 while a WO of the unit has a PO allocation. Refused under act-as."
+                  }
+                }
+              ]
             }
           ]
         },
@@ -10647,6 +10830,185 @@
                   }
                 }
               }
+            },
+            {
+              "name": "Sign-off",
+              "description": "Discontinue Recommendation sign-off of one month (docs/modules/forecast/wo-signature/api.md). Sign and revoke need forecast:rm:finalize and refuse act-as.",
+              "item": [
+                {
+                  "name": "View sign-off",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/discontinue/sign-off?month=11&year=2026",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "discontinue",
+                        "sign-off"
+                      ],
+                      "query": [
+                        {
+                          "key": "month",
+                          "value": "11"
+                        },
+                        {
+                          "key": "year",
+                          "value": "2026"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "name": "Sign",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"month\": 11,\n  \"year\": 2026,\n  \"fingerprint\": \"0000000000000000000000000000000000000000000000000000000000000000\"\n}"
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/discontinue/sign-off",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "discontinue",
+                        "sign-off"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "name": "Revoke",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"month\": 11,\n  \"year\": 2026\n}"
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/discontinue/sign-off/revoke",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "discontinue",
+                        "sign-off",
+                        "revoke"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "name": "Approver sign (Diketahui)",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"month\": 11,\n  \"year\": 2026,\n  \"fingerprint\": \"0000000000000000000000000000000000000000000000000000000000000000\"\n}"
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/discontinue/sign-off/approver",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "discontinue",
+                        "sign-off",
+                        "approver"
+                      ]
+                    },
+                    "description": "Approver sign-off (\"Diketahui\", BR26). Needs a candidate-approve key mapped to the unit (FFO: fragrance; FP_LOCAL: local; FP_IMPORT: import; TESTER: local or import; Prodev and Discontinue: any). Unit DIAJUKAN and every WO APPROVED, else 422 RECOMMENDATION_NOT_ALL_APPROVED. Refused under act-as. Body: the fingerprint from View sign-off."
+                  }
+                },
+                {
+                  "name": "Approver revoke",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"month\": 11,\n  \"year\": 2026\n}"
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/discontinue/sign-off/approver/revoke",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "discontinue",
+                        "sign-off",
+                        "approver",
+                        "revoke"
+                      ]
+                    },
+                    "description": "Approver revoke (DIRILIS → DIAJUKAN, BR27). Same keys as Approver sign. 409 while a WO of the unit has a PO allocation. Refused under act-as."
+                  }
+                }
+              ]
             }
           ]
         },
@@ -16620,6 +16982,122 @@
               ]
             },
             {
+              "name": "Candidates \u2014 Approvers (General Import)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/candidates/general/import/approvers?month=11&year=2026",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "candidates",
+                    "general",
+                    "import",
+                    "approvers"
+                  ],
+                  "query": [
+                    {
+                      "key": "month",
+                      "value": "11"
+                    },
+                    {
+                      "key": "year",
+                      "value": "2026"
+                    }
+                  ]
+                },
+                "description": "Approver boxes of the General Import candidates list (purchase:po:import:read). docs/modules/forecast/wo-signature/api.md"
+              }
+            },
+            {
+              "name": "Candidates \u2014 Approvers (General Local)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/candidates/general/local/approvers?month=11&year=2026",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "candidates",
+                    "general",
+                    "local",
+                    "approvers"
+                  ],
+                  "query": [
+                    {
+                      "key": "month",
+                      "value": "11"
+                    },
+                    {
+                      "key": "year",
+                      "value": "2026"
+                    }
+                  ]
+                },
+                "description": "Approver boxes of the General Local candidates list (purchase:po:local:read). docs/modules/forecast/wo-signature/api.md"
+              }
+            },
+            {
+              "name": "Candidates \u2014 Approvers (Fragrance)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/candidates/fragrance/approvers?month=11&year=2026",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "candidates",
+                    "fragrance",
+                    "approvers"
+                  ],
+                  "query": [
+                    {
+                      "key": "month",
+                      "value": "11"
+                    },
+                    {
+                      "key": "year",
+                      "value": "2026"
+                    }
+                  ]
+                },
+                "description": "Approver boxes of the Fragrance candidates list (purchase:po:fragrance:read). docs/modules/forecast/wo-signature/api.md"
+              }
+            },
+            {
               "name": "Forecast Work Orders",
               "request": {
                 "method": "GET",
@@ -17920,6 +18398,220 @@
                 "description": "prodev:manage. DRAFT only; an APPROVED one returns 409 (BR20)."
               },
               "response": []
+            }
+          ]
+        },
+        {
+          "name": "Sign-off",
+          "description": "Prodev Recommendation sign-off of one Projection and month (docs/modules/forecast/wo-signature/api.md). Sign and revoke need prodev:manage and refuse act-as.",
+          "item": [
+            {
+              "name": "View sign-off",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/projections/:id/sign-off?month=12&year=2026",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "projections",
+                    ":id",
+                    "sign-off"
+                  ],
+                  "query": [
+                    {
+                      "key": "month",
+                      "value": "12"
+                    },
+                    {
+                      "key": "year",
+                      "value": "2026"
+                    }
+                  ],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "<projection-id>"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Sign",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"month\": 12,\n  \"year\": 2026,\n  \"fingerprint\": \"0000000000000000000000000000000000000000000000000000000000000000\"\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/projections/:id/sign-off",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "projections",
+                    ":id",
+                    "sign-off"
+                  ],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "<projection-id>"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Revoke",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"month\": 12,\n  \"year\": 2026\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/projections/:id/sign-off/revoke",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "projections",
+                    ":id",
+                    "sign-off",
+                    "revoke"
+                  ],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "<projection-id>"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Approver sign (Diketahui)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"month\": 12,\n  \"year\": 2026,\n  \"fingerprint\": \"0000000000000000000000000000000000000000000000000000000000000000\"\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/projections/:id/sign-off/approver",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "projections",
+                    ":id",
+                    "sign-off",
+                    "approver"
+                  ],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "<projection-id>"
+                    }
+                  ]
+                },
+                "description": "Approver sign-off (\"Diketahui\", BR26). Needs a candidate-approve key mapped to the unit (FFO: fragrance; FP_LOCAL: local; FP_IMPORT: import; TESTER: local or import; Prodev and Discontinue: any). Unit DIAJUKAN and every WO APPROVED, else 422 RECOMMENDATION_NOT_ALL_APPROVED. Refused under act-as. Body: the fingerprint from View sign-off."
+              }
+            },
+            {
+              "name": "Approver revoke",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"month\": 12,\n  \"year\": 2026\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/projections/:id/sign-off/approver/revoke",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "projections",
+                    ":id",
+                    "sign-off",
+                    "approver",
+                    "revoke"
+                  ],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "<projection-id>"
+                    }
+                  ]
+                },
+                "description": "Approver revoke (DIRILIS → DIAJUKAN, BR27). Same keys as Approver sign. 409 while a WO of the unit has a PO allocation. Refused under act-as."
+              }
             }
           ]
         }

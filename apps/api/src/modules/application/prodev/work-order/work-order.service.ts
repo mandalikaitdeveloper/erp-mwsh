@@ -3,6 +3,9 @@ import prisma from "../../../../config/prisma.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import { IDEMPOTENCY_CONFLICT_MESSAGE, assertSameRequest, hashRequest } from "../../../../lib/idempotency.js";
 import { isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
+import { WRITER_GATE } from "../../forecast/internal/sign-off/recommendation-gate.shared.js";
+import { assertUnitStage, lockUnits } from "../../forecast/internal/sign-off/recommendation-stage.shared.js";
+import type { SignOffUnit } from "../../forecast/internal/sign-off/sign-off-content.shared.js";
 import { finishedProjection, lockOpenProjection, lockProjection, staleVersion } from "../internal/prodev.lock.shared.js";
 import {
     ResponseProdevWorkOrderUpsertSchema,
@@ -32,6 +35,10 @@ type LockedOrder = {
     version: number;
     quantity: Prisma.Decimal;
 };
+
+/** The Prodev units of a Projection for some periods (BR21). The period of the request decides it: no group read is needed. */
+const prodevUnits = (projectionId: string, periods: ReadonlyArray<{ month: number; year: number }>): SignOffUnit[] =>
+    periods.map((period) => ({ scope: "PRODEV", projectionId, month: period.month, year: period.year }));
 
 const orderKey = (order: { rm_id: string; year: number; month: number }): string => `${order.rm_id}|${order.year}|${order.month}`;
 const snapshot = (order: { quantity: Prisma.Decimal; status: string; version: number }) => ({
@@ -79,6 +86,9 @@ export const upsert = async (
 
     try {
         return await prisma.$transaction(async (tx): Promise<UpsertOutcome> => {
+            // Unit locks SHARED before the Projection and row locks (flow.md → Concurrency).
+            const units = prodevUnits(projectionId, data.rows);
+            await lockUnits(tx, units, "SHARED");
             const locked = await lockProjection(tx, projectionId);
             // A parallel identical request that held the lock first has stored its result by now.
             const concurrent = await findReplay(tx, scope, data.idempotency_key, requestHash);
@@ -98,6 +108,7 @@ export const upsert = async (
                 WHERE prodev_projection_id = ${projectionId} AND rm_id IN (${Prisma.join(rms.map((rm) => rm.id))})
                 ORDER BY id FOR UPDATE`);
             const orderByKey = new Map(existing.map((order) => [orderKey(order), order]));
+            await assertUnitStage(tx, units, WRITER_GATE);
 
             // Fix B: the RM must be in a member BOM or already have a Prodev Work Order of this Projection.
             const known = new Set(existing.map((order) => order.rm_id));
@@ -223,13 +234,18 @@ export const discard = async (
     actorEmail: string,
 ): Promise<ResponseProdevWorkOrderDiscardDTO> =>
     prisma.$transaction(async (tx) => {
-        await lockOpenProjection(tx, projectionId);
         const ids = data.rows.map((row) => row.work_order_id);
+        // Unit keys come from a read without a lock; the unit locks come before the Projection and row locks.
+        const periods = await tx.rMWorkOrder.findMany({ where: { id: { in: ids }, prodev_projection_id: projectionId }, select: { month: true, year: true } });
+        const units = prodevUnits(projectionId, periods);
+        await lockUnits(tx, units, "SHARED");
+        await lockOpenProjection(tx, projectionId);
         const orders = await tx.$queryRaw<LockedOrder[]>(Prisma.sql`
             SELECT id, rm_id, month, year, status, version, quantity FROM "rm_work_orders"
             WHERE id IN (${Prisma.join(ids)}) AND prodev_projection_id = ${projectionId}
             ORDER BY id FOR UPDATE`);
         if (orders.length !== ids.length) throw new NotFoundError("Work Order Prodev tidak ditemukan");
+        await assertUnitStage(tx, units, WRITER_GATE);
         const orderById = new Map(orders.map((order) => [order.id, order]));
         for (const row of data.rows) {
             const order = orderById.get(row.work_order_id)!;

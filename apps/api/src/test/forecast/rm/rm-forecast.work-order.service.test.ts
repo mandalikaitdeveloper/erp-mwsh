@@ -49,7 +49,7 @@ describe("saveWorkOrder concurrency", () => {
 
     test("editing an approved row returns it to draft and requires reapproval", async () => {
         const draft = await saveWorkOrder({ rm_slug: RM_SLUG, month: 1, year: 2026, work_order_quantity: 10, expected_work_order_id: null, expected_version: 0 }, ACTOR);
-        const approved = await prisma.$transaction((tx) => approveWorkOrderWithClient(tx, { id: RM_ID }, { month: 1, year: 2026, work_order_id: draft.id!, expected_version: draft.version! }, ACTOR));
+        const approved = await prisma.$transaction((tx) => approveWorkOrderWithClient(tx, { id: RM_ID }, { month: 1, year: 2026, work_order_id: draft.id!, expected_version: draft.version! }, ACTOR, null));
         const updated = await saveWorkOrder({ rm_slug: RM_SLUG, month: 1, year: 2026, work_order_quantity: 20, expected_work_order_id: approved.id!, expected_version: approved.version! }, ACTOR);
 
         const row = await prisma.rMWorkOrder.findUniqueOrThrow({
@@ -76,7 +76,7 @@ describe("Work Order on a finalized period", () => {
         await finalize(2, 2026);
 
         await expect(saveWorkOrder({ rm_slug: RM_SLUG, month: 2, year: 2026, work_order_quantity: 20, expected_work_order_id: draft.id!, expected_version: draft.version! }, ACTOR)).rejects.toThrow("sudah di-finalize");
-        await expect(prisma.$transaction((tx) => approveWorkOrderWithClient(tx, { id: RM_ID }, { month: 2, year: 2026, work_order_id: draft.id!, expected_version: draft.version! }, ACTOR))).rejects.toThrow("sudah di-finalize");
+        await expect(prisma.$transaction((tx) => approveWorkOrderWithClient(tx, { id: RM_ID }, { month: 2, year: 2026, work_order_id: draft.id!, expected_version: draft.version! }, ACTOR, null))).rejects.toThrow("sudah di-finalize");
         await expect(resetWorkOrder(RM_SLUG, 2, 2026, draft.id!, draft.version!, ACTOR)).rejects.toThrow("sudah di-finalize");
 
         const row = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: draft.id! } });

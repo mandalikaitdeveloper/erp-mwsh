@@ -16,7 +16,7 @@ export const Route = createFileRoute("/(application)/qc/issue/")({
     loaderDeps: ({ search }) => ({ search }),
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.qc.issueRead),
     // The page shows list errors itself; a failed prefetch does not block it.
-    loader: ({ context, deps }) => context.queryClient.prefetchQuery(issueQueries.list(deps.search)),
+    loader: ({ context, deps }) => { void context.queryClient.query(issueQueries.list(deps.search)).catch(() => undefined); },
     component: IssueListRoute,
 });
 

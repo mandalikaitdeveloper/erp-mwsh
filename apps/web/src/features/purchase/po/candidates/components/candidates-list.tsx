@@ -20,6 +20,7 @@ import { candidateRowKey } from "../candidates.bulk";
 import { candidateRowSourceLabel, isNonGeneralBucket, sourcedRmSlugs } from "../candidates.source";
 import { useDraftBulkApprove } from "../use.candidates";
 import { BulkApproveDialog } from "./bulk-approve-dialog";
+import { workOrderAddBlockedReason } from "../candidates-units";
 import { RmSupplierCompareDialog } from "./rm-supplier-compare-dialog";
 import { RmCandidateColumns } from "./table/columns";
 
@@ -46,6 +47,10 @@ export type RmCandidatesListProps = {
     onPrintSelected?: (rows: RmCandidateRow[]) => void;
     /** Right-aligned control rendered next to the title, e.g. a period filter. */
     headerAction?: ReactNode;
+    /** Rendered after the payment estimate, for example the "Disetujui Oleh" boxes of the list (BR15). */
+    approverSlot?: ReactNode;
+    /** Rendered above the table: the "Status unit" region (BR24). */
+    unitsSlot?: ReactNode;
 };
 
 export function RmCandidatesList({
@@ -62,6 +67,8 @@ export function RmCandidatesList({
     detailPerm,
     onPrintSelected,
     headerAction,
+    approverSlot,
+    unitsSlot,
 }: RmCandidatesListProps) {
     const { has } = usePermissions();
     const candidates = data ?? EMPTY_ROWS;
@@ -130,6 +137,7 @@ export function RmCandidatesList({
                     {headerAction}
                 </CardHeader>
                 <CardContent className="border-t border-border p-4 md:p-6">
+                    {unitsSlot}
                     {isLoading ? (
                         <div className="flex flex-col gap-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /></div>
                     ) : isError ? (
@@ -241,6 +249,7 @@ export function RmCandidatesList({
                                     )}
                                 </dl>
                             </div>
+                            {approverSlot}
                         </div>
                     )}
                 </CardContent>
@@ -263,6 +272,7 @@ export function RmCandidatesList({
                 month={selectedCandidate?.month}
                 year={selectedCandidate?.year}
                 createPerm={createPerm}
+                addBlockedReason={workOrderAddBlockedReason(selectedCandidate)}
                 estimate={selectedCandidate ? { unit_price: selectedCandidate.unit_price, currency: selectedCandidate.currency, supplier_name: selectedCandidate.supplier_name, lockedRate: selectedCandidate.locked_rate } : undefined}
                 open={selectedCandidate !== null}
                 onOpenChange={(open) => { if (!open) setSelectedWorkOrderId(null); }}

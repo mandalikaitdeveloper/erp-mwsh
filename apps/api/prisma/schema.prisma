@@ -333,6 +333,9 @@ model UserSignature {
   deactivated_at DateTime?
   user           User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
+  sign_offs            RecommendationSignOff[]
+  approved_work_orders RMWorkOrder[]
+
   @@unique([user_id], where: raw("deactivated_at IS NULL"), map: "user_signatures_one_active_per_user")
   @@index([user_id, created_at])
   @@map("user_signatures")
@@ -1003,6 +1006,10 @@ model RMWorkOrder {
   version                  Int               @default(1)
   approved_by              String?           @db.VarChar(100)
   approved_at              DateTime?
+  // Approval snapshot (BR11, BR13): approver name and signature image at approval time; null for DRAFT and old rows.
+  // CHECK rm_work_orders_approval_snapshot_check is added by SQL: DRAFT implies both columns are null.
+  approved_by_name         String?           @db.VarChar(200)
+  approved_signature_id    String?
   // Exchange-rate snapshot in force when the Work Order was approved (null for DRAFT / pre-lock rows).
   exchange_rate_history_id String?
   created_by               String            @db.VarChar(100)
@@ -1018,6 +1025,7 @@ model RMWorkOrder {
   rm                    RawMaterial          @relation(fields: [rm_id], references: [id], onDelete: Restrict)
   exchange_rate_history ExchangeRateHistory? @relation(fields: [exchange_rate_history_id], references: [id], onDelete: Restrict)
   prodev_projection     ProdevProjection?    @relation(fields: [prodev_projection_id], references: [id], onDelete: Restrict)
+  approved_signature    UserSignature?       @relation(fields: [approved_signature_id], references: [id], onDelete: Restrict)
 
   po_allocations POWorkOrderAllocation[]
 
@@ -1028,7 +1036,51 @@ model RMWorkOrder {
   @@index([year, month, status])
   @@index([exchange_rate_history_id])
   @@index([prodev_projection_id])
+  @@index([approved_signature_id])
   @@map("rm_work_orders")
+}
+
+// One sign-off of one unit (RM group, Prodev Projection, or Discontinue) of one month. Ended rows stay as history (BR2, BR4, BR6, BR7).
+// CHECKs are added by SQL: recommendation_sign_offs_scope_shape_check, _end_check, _month_check (1-12), _year_check (2000-2100).
+// Docs: docs/modules/forecast/wo-signature/data.md.
+model RecommendationSignOff {
+  id                   String                          @id @default(uuid())
+  scope                RecommendationSignOffScope
+  month                Int                             @db.SmallInt
+  year                 Int                             @db.SmallInt
+  planning_group       RmPlanningGroup?
+  prodev_projection_id String?                         @db.VarChar(36)
+  fingerprint          String                          @db.VarChar(64)
+  signer_account_id    String
+  signer_email         String                          @db.VarChar(100)
+  signer_name          String                          @db.VarChar(200)
+  user_signature_id    String?
+  signed_at            DateTime                        @default(now())
+  ended_at             DateTime?
+  ended_by             String?                         @db.VarChar(100)
+  end_reason           RecommendationSignOffEndReason?
+  role                 RecommendationSignOffRole       @default(MAKER)
+
+  prodev_projection ProdevProjection? @relation(fields: [prodev_projection_id], references: [id], onDelete: Restrict)
+  user_signature    UserSignature?    @relation(fields: [user_signature_id], references: [id], onDelete: Restrict)
+
+  // One active MAKER row and one active APPROVER row per unit.
+  @@unique([planning_group, year, month, role], where: raw("scope = 'RM_GROUP' AND ended_at IS NULL"), map: "recommendation_sign_offs_rm_group_active_key")
+  @@unique([prodev_projection_id, year, month, role], where: raw("scope = 'PRODEV' AND ended_at IS NULL"), map: "recommendation_sign_offs_prodev_active_key")
+  @@unique([year, month, role], where: raw("scope = 'DISCONTINUE' AND ended_at IS NULL"), map: "recommendation_sign_offs_discontinue_active_key")
+  @@index([scope, year, month])
+  @@index([prodev_projection_id])
+  @@index([user_signature_id])
+  @@map("recommendation_sign_offs")
+}
+
+// One-row table (id = 1). The migration inserts the row with NOW(). Legacy rule BR30: a WO approved before released_at counts as released.
+// Docs: docs/modules/forecast/wo-signature/data.md → Workflow change (2026-11-24).
+model RecommendationReleaseSetting {
+  id          Int      @id @default(1)
+  released_at DateTime
+
+  @@map("recommendation_release_settings")
 }
 
 model RMRecommendationCorrection {
@@ -1129,6 +1181,7 @@ model ProdevProjection {
   corrections        ProdevRecommendationCorrection[]
   work_order_batches ProdevWorkOrderBatch[]
   work_orders        RMWorkOrder[]
+  sign_offs          RecommendationSignOff[]
 
   @@index([status, created_at])
   @@index([reference_group_id])
@@ -2544,6 +2597,22 @@ enum RmPlanningGroup {
   FP_IMPORT
   FP_LOCAL
   TESTER
+}
+
+enum RecommendationSignOffScope {
+  RM_GROUP
+  PRODEV
+  DISCONTINUE
+}
+
+enum RecommendationSignOffRole {
+  MAKER
+  APPROVER
+}
+
+enum RecommendationSignOffEndReason {
+  REVOKED
+  REPLACED_STALE
 }
 
 enum RmAnchorRole {
