@@ -154,9 +154,14 @@ No sign action.
 
 ### Print
 
-All four prints put the signature blocks at the end, three boxes per row (DS-P01). "Dibuat
-Oleh" comes first (the Recommendation prints), then one "Disetujui Oleh" box per approver. The
-candidates print keeps its "Dibuat Oleh" text (`preparedBy`). Every box shows the image (when
+All four prints put the signature blocks at the end, three boxes per row (DS-P01), in this
+order: "Dibuat Oleh", then "Diketahui Oleh" with today's text "( Head Dept / Manager )" and no
+signer (README → Out of scope), then one "Disetujui Oleh" box per approver. With no approver,
+the last box is the placeholder "Disetujui Oleh ( Direktur / COO )", as before. In the
+Recommendation prints (RM, Prodev, Discontinue) "Dibuat Oleh" holds the sign-off. The
+candidates print keeps its "Dibuat Oleh" text (`preparedBy`). The screen panel shows no
+"Diketahui Oleh" box (QA round 2, 2026-11-24: the first build dropped it from the
+Recommendation prints). Every box shows the image (when
 present, height 48 px, grayscale not forced), the name, and the date. The prints fetch the
 signature data just before they open, so the presigned URLs are fresh. The print host waits for
 `load` (images included) before `print()` (BR17).
