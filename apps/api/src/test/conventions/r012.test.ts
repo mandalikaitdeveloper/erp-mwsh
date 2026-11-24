@@ -120,3 +120,24 @@ test("R012: flags an unresolvable callee and ignores test files", () => {
     });
     expect(r012.check(p).map((item) => item.file)).toEqual(["/src/modules/application/stock/stock.service.ts"]);
 });
+
+test("R012: flags a callee whose catch rethrows, and an async throw outside a try", () => {
+    const p = project({
+        [QUEUE]:
+            add +
+            "export async function rethrow(n: string): Promise<void> { try { await add(n); } catch (e) { throw e; } }\n" +
+            "export async function guard(n: string): Promise<void> { if (!n) throw new Error('x'); try { await add(n); } catch { /* logged */ } }\n",
+        [CALLER]: 'import { rethrow, guard } from "./stock.queue.js";\nexport const run = () => { void rethrow("a"); void guard("b"); };\n',
+    });
+    expect(r012.check(p)).toHaveLength(2);
+});
+
+test("R012: passes a throw that a try/catch in the same callee covers", () => {
+    const p = project({
+        [QUEUE]:
+            add +
+            "export async function covered(n: string): Promise<void> { try { if (!n) throw new Error('x'); await add(n); } catch { /* logged */ } }\n",
+        [CALLER]: 'import { covered } from "./stock.queue.js";\nexport const run = () => { void covered("a"); };\n',
+    });
+    expect(r012.check(p)).toEqual([]);
+});

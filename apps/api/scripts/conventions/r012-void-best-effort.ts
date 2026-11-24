@@ -72,14 +72,17 @@ interface Hazard {
 }
 
 // The promise-producing expressions of a function body: each `await` operand and each returned expression.
-// Nested functions have their own body and are skipped.
+// In an async function, each `throw` is a rejection too (a rethrow in a `catch` included); it counts as an
+// awaited non-call, so only a `try` with `catch` covers it. Nested functions have their own body and are skipped.
 const hazards = (fn: FunctionLike): Hazard[] => {
     const body = fn.getBody();
     if (body === undefined) return [];
+    const isAsync = Node.isAsyncable(fn) && fn.isAsync();
     const found: Hazard[] = [];
     const visit = (node: Node): void => {
         if (node !== body && isFunctionLike(node)) return;
         if (Node.isAwaitExpression(node)) found.push({ node: node.getExpression(), awaited: true });
+        if (isAsync && Node.isThrowStatement(node)) found.push({ node, awaited: true });
         if (Node.isReturnStatement(node)) {
             const expr = node.getExpression();
             if (expr !== undefined) found.push({ node: expr, awaited: false });

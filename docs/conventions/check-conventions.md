@@ -47,7 +47,8 @@ source text, and its test covers an alias (L075).
 - R012 resolves each callee through the type checker, also across imports and renamed imports. A callee is
   safe when each `await` and each returned call sits in a `try` with `catch`, ends in `.catch(...)`, or calls
   another safe function. A cycle, an unresolvable callee, and an `await` inside the `catch` clause are not safe.
-  It does not check a synchronous `throw` in the callee. Fix a violation with `runBestEffort` (`src/lib/best-effort.ts`).
+  In an async callee, a `throw` outside a `try` with `catch` is not safe, a rethrow in `catch` included. A `throw` in a
+  non-async callee runs at the caller and is not checked. Fix a violation with `runBestEffort` (`src/lib/best-effort.ts`).
 
 ## Frontend mirror
 
