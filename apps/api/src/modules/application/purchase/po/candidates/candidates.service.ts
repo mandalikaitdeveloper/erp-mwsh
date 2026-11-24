@@ -138,6 +138,7 @@ const BULK_APPROVE_MESSAGES: Record<PurchaseRmCandidateBulkApproveCodeEnumDTO, s
   RM_PERIOD_FINALIZED: "Periode sudah di-finalize, reopen dulu",
   STALE_RM_WORK_ORDER: "Work Order berubah. Muat ulang sebelum approve",
   NOT_DRAFT: "Work Order harus DRAFT untuk di-approve",
+  RECOMMENDATION_NOT_SUBMITTED: "Rekomendasi belum diajukan pembuat",
   SELF_APPROVAL: "Work Order Prodev tidak boleh disetujui oleh pembuat atau pengubah terakhirnya",
 };
 type LockedWorkOrderRow = {

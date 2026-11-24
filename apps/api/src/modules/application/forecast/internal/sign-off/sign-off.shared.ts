@@ -96,6 +96,9 @@ export const loadApprovers = async (db: Prisma.TransactionClient, workOrderIds: 
         .sort((a, b) => a.approved_at.getTime() - b.approved_at.getTime() || a.email.localeCompare(b.email));
 };
 
+// Placeholder until the stage computation of T29 replaces it (contract lock follow-up).
+const PENDING_WORKFLOW = { stage: "DRAFT", approver_sign_off: null, all_approved: false } as const;
+
 type ActiveRow = RecommendationSignOff & { user_signature: { file_key: string } | null };
 
 /** The view of a unit: status, the current fingerprint always, the signer and image only when VALID, and the approvers. */
@@ -107,10 +110,10 @@ export const viewSignOff = async (db: Prisma.TransactionClient, unit: SignOffUni
     });
     const approvers = await loadApprovers(db, content.workOrderIds);
     if (!active) {
-        return { status: "UNSIGNED", fingerprint: content.fingerprint, signer_name: null, signer_email: null, signature_url: null, signed_at: null, approvers };
+        return { status: "UNSIGNED", fingerprint: content.fingerprint, signer_name: null, signer_email: null, signature_url: null, signed_at: null, approvers, ...PENDING_WORKFLOW };
     }
     if (active.fingerprint !== content.fingerprint) {
-        return { status: "STALE", fingerprint: content.fingerprint, signer_name: null, signer_email: null, signature_url: null, signed_at: null, approvers };
+        return { status: "STALE", fingerprint: content.fingerprint, signer_name: null, signer_email: null, signature_url: null, signed_at: null, approvers, ...PENDING_WORKFLOW };
     }
     return {
         status: "VALID",
@@ -120,6 +123,7 @@ export const viewSignOff = async (db: Prisma.TransactionClient, unit: SignOffUni
         signature_url: active.user_signature ? presignUrl(active.user_signature.file_key) : null,
         signed_at: active.signed_at,
         approvers,
+        ...PENDING_WORKFLOW,
     };
 };
 

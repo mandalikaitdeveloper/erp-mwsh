@@ -27,5 +27,5 @@ export const listApprovers = async (
   const approvers = await loadApprovers(prisma, openWorkOrders.map((row) => row.id));
   // The same view function as the RM Recommendation. A STALE or UNSIGNED unit already has no signer and no image.
   const view = await viewSignOff(prisma, { scope: "RM_GROUP", group: MAIN_RM_GROUP[category], month: query.month, year: query.year });
-  return { approvers, sign_off: { status: view.status, signer_name: view.signer_name, signature_url: view.signature_url, signed_at: view.signed_at } };
+  return { approvers, sign_off: { status: view.status, signer_name: view.signer_name, signature_url: view.signature_url, signed_at: view.signed_at }, approver_sign_off: null, units: [] };
 };
