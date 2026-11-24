@@ -174,7 +174,10 @@ describe("PurchaseOrderCandidatesCard", () => {
             await new Promise<void>(resolve => notifyManager.schedule(resolve));
         });
         expect(screen.getByText(/tidak ada bahan baku/i)).toBeDefined();
-        expect(apiFetchMock).toHaveBeenCalledTimes(2);
+        // The list (twice: error, retry) and, once the list loads, the approvers read for the "Status unit" region (AC38):
+        // an empty list can hide DRAFT units, so the unit rows load also then.
+        await vi.waitFor(() => expect(apiFetchMock).toHaveBeenCalledTimes(3));
+        expect(String(apiFetchMock.mock.calls[2]?.[0])).toBe("/purchase/po/candidates/general/local/approvers");
     });
 
     test("queries with the given period instead of an internal current-month default", async () => {

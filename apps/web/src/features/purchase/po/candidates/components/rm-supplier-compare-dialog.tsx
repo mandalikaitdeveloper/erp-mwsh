@@ -70,6 +70,8 @@ export type RmSupplierCompareDialogProps = {
     onOpenChange: (open: boolean) => void;
     onAdded?: (po: ResponsePurchaseOrderDTO) => void; // the persisted draft, to open it
     canDraft?: boolean; // the draft capability of the category; when set it replaces the `createPerm` check (reading alone may compare)
+    /** Why "Tambah ke PO" waits (the unit is not released, BR28); the button is disabled and the text shows. */
+    addBlockedReason?: string | null;
     refreshing?: boolean; // the caller is reloading the WO row; the old confirmation cannot be sent meanwhile
     refreshFailed?: boolean; // the reload of the WO row failed; the caller still holds the old row
     onRefresh?: () => void; // reload the WO row (the retry after a failed refresh)
@@ -94,7 +96,7 @@ export function RmSupplierCompareDialog({
     uom = null,
     month = 8,
     year = 2026,
-    open, onOpenChange, onAdded, canDraft, refreshing = false, refreshFailed = false, onRefresh,
+    open, onOpenChange, onAdded, canDraft, addBlockedReason = null, refreshing = false, refreshFailed = false, onRefresh,
     createPerm = poPermission(scope, "write"),
     estimate,
 }: RmSupplierCompareDialogProps) {
@@ -270,6 +272,7 @@ export function RmSupplierCompareDialog({
                                 </div>
                                 {conflicted && <p role="status" className="text-xs text-warning">Data WO atau harga supplier berubah. Tinjau data terbaru lalu konfirmasi lagi.</p>}
                                 {refreshIncomplete && <CandidateRefreshAlert onRetry={() => onRefresh?.()} />}
+                                {addBlockedReason && <p role="status" className="text-xs text-muted-foreground">{addBlockedReason}</p>}
                                 {activePo && (
                                     <p className="text-xs text-warning">
                                         RM ini sudah ada di {activePo.po_number ?? activePo.slug ?? "PO kategori lain"} ({activePo.status}) bulan ini. Satu RM hanya boleh di satu PO Work Order per bulan (BR-1).{" "}
@@ -369,6 +372,7 @@ export function RmSupplierCompareDialog({
                                                                 variant="success"
                                                                 aria-label={`Tambah ke PO ${supplier.supplier_name}`}
                                                                 disabled={
+                                                                    addBlockedReason !== null ||
                                                                     pendingSupplier === supplier.supplier_slug ||
                                                                     confirmationBlocked ||
                                                                     qty <= 0 ||

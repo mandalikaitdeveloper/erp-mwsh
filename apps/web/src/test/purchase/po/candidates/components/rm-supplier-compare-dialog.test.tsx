@@ -131,6 +131,19 @@ describe("RmSupplierCompareDialog", () => {
 
         expect(await screen.findByRole("button", { name: "Tambah ke PO Supplier A" })).toBeDefined();
     });
+    test("disables Tambah ke PO with the release hint while the unit is not released (AC46)", async () => {
+        grantedPermissions = new Set([PERMISSIONS.purchase.fragranceWrite]);
+        apiFetchMock.mockImplementation((path) => {
+            if (path === "/purchase/po/candidates/fragrance/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
+            if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
+            return Promise.reject(new Error(`Unexpected request: ${path}`));
+        });
+        render(<RmSupplierCompareDialog scope="FRAGRANCE" rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} addBlockedReason="Menunggu rilis (TTD approver)" />, { wrapper });
+
+        const add = await screen.findByRole("button", { name: "Tambah ke PO Supplier A" });
+        expect((add as HTMLButtonElement).disabled).toBe(true);
+        expect(screen.getByText("Menunggu rilis (TTD approver)")).toBeDefined();
+    });
     test("notifies a fragrance creator without PO read using plain draft text", async () => {
         grantedPermissions = new Set([PERMISSIONS.purchase.fragranceWrite]);
         apiFetchMock.mockImplementation((path) => {

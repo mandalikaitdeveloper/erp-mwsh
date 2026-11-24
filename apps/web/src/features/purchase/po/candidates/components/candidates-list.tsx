@@ -48,6 +48,10 @@ export type RmCandidatesListProps = {
     headerAction?: ReactNode;
     /** Rendered after the payment estimate, for example the "Disetujui Oleh" boxes of the list (BR15). */
     approverSlot?: ReactNode;
+    /** Rendered above the table: the "Status unit" region (BR24). */
+    unitsSlot?: ReactNode;
+    /** Why "Tambah ke PO" waits while the unit is not released (BR28); null or omitted: enabled. */
+    addBlockedReason?: string | null;
 };
 
 export function RmCandidatesList({
@@ -65,6 +69,8 @@ export function RmCandidatesList({
     onPrintSelected,
     headerAction,
     approverSlot,
+    unitsSlot,
+    addBlockedReason = null,
 }: RmCandidatesListProps) {
     const { has } = usePermissions();
     const candidates = data ?? EMPTY_ROWS;
@@ -133,6 +139,7 @@ export function RmCandidatesList({
                     {headerAction}
                 </CardHeader>
                 <CardContent className="border-t border-border p-4 md:p-6">
+                    {unitsSlot}
                     {isLoading ? (
                         <div className="flex flex-col gap-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /></div>
                     ) : isError ? (
@@ -267,6 +274,7 @@ export function RmCandidatesList({
                 month={selectedCandidate?.month}
                 year={selectedCandidate?.year}
                 createPerm={createPerm}
+                addBlockedReason={addBlockedReason}
                 estimate={selectedCandidate ? { unit_price: selectedCandidate.unit_price, currency: selectedCandidate.currency, supplier_name: selectedCandidate.supplier_name, lockedRate: selectedCandidate.locked_rate } : undefined}
                 open={selectedCandidate !== null}
                 onOpenChange={(open) => { if (!open) setSelectedWorkOrderId(null); }}
