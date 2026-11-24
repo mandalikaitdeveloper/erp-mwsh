@@ -8,7 +8,8 @@ Skill: backend-security-review
 Findings: 0 high, 0 medium, 3 low. F1 (S14): the same account can sign as maker and as approver of one unit; BR26 has no separation rule. F2 (S22): `classifyOpenWorkOrders` reads the content of every unit of the bucket per list call (one read per unit, capped by the 500 WO limit). F3 (D10): the 500-row cap of the list counts WOs of DRAFT units before the BR24 filter, so hidden WOs use capacity.
 Remediation: F3 fixed (commit `d4d9d875e`): the cap applies after the BR24 filter, read in pages of 500 (at most 20 pages) with a test of 510 hidden DRAFT WOs ahead of a DIRILIS WO. F1 decided: RBAC only, no maker/approver separation (BR26 unchanged). F2 accepted: the loop is per unit and per page, never per row. Also fixed after the CODE review: be1 F1 (commit `9c059d430`, `setCorrections` re-reads the unit set after the Projection lock and gives 409 STALE_VERSION when it changed; the other writers derive units from the request or re-derive them in `assertWorkOrderUnits`) and the order-dependent settings test (commit `804638eb3`).
 Re-review: gates and tests at the HEAD of this file's commit are listed in the final report of the launch; no `check:security` finding (`security-quality: PASS`, 193 changed files).
-Status: PASS (F1 decided, F2 accepted, F3 fixed)
+Status: PASS
+Finding status: F1 decided (RBAC only, BR26), F2 accepted, F3 fixed.
 
 ## Gates (T30–T32)
 
