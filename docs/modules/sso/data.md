@@ -154,7 +154,7 @@ Data rules:
   4. It returns at most 1,000 `sid` values. One run reads at most 10 batches (plan BR6b).
 - Redelivery (plan BR6c): a second statement reads at most 1,000 sessions with `logout_status` `PENDING`,
   `ended_at` older than 10 minutes, and `logout_attempted_at` null or older than 10 minutes. It adds one
-  back-channel job per `sid` (job id = `sid`). BullMQ ignores an add when a job with that id still exists, so a
+  back-channel job per `sid` through `enqueueBackchannelLogout` (job id `sid-<sid>`, the same id as the fast path). BullMQ ignores an add when a job with that id still exists, so a
   delivery in progress is not doubled.
 - Scope (plan BR6d): the causes cover revocations committed after the deploy. A Jabatan edit before the deploy
   whose end job was lost has no stored time and is not recovered.

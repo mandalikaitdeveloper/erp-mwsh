@@ -157,10 +157,10 @@ sequenceDiagram
         loop until a batch is smaller than 1,000, at most 10 batches
             W->>D: one statement: open sessions with an ended cause (sso/data.md)
             W->>D: transaction: updateMany ended_at, logout_status PENDING where sid in batch and ended_at null
-            W->>Q: one job per ended sid (jobId = sid)
+            W->>Q: one job per ended sid (enqueueBackchannelLogout, jobId sid-<sid>)
         end
         W->>D: one statement: PENDING sessions ended > 10 min ago, no attempt in 10 min (max 1,000)
-        W->>Q: one job per sid (jobId = sid; an existing job wins)
+        W->>Q: one job per sid (enqueueBackchannelLogout, jobId sid-<sid>; an existing job wins)
         W->>R: release the lock when it holds this run's token (finally)
         W-->>S: ended n (worker log)
     end
