@@ -404,6 +404,35 @@ describe("ForecastRmList", () => {
         }
     });
 
+    // The unit lock never reaches the row "Reset Forecast": the Recommendation (unit) table has no such action, the Master RM table has no unit.
+    test.each(["DRAFT", "DIAJUKAN", "DIRILIS"] as const)("a Recommendation unit table in stage %s has no row Reset Forecast (BR22)", async (stage) => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        planningMocks.stage = stage;
+        const settings = await getGlobalSettings();
+        vi.mocked(getGlobalSettings).mockResolvedValue({ ...settings, fg_forecast_active: false });
+        try {
+            renderList(); await screen.findByText("RM-001");
+            expect(screen.queryByRole("button", { name: "Reset Forecast" })).toBeNull();
+        } finally {
+            planningMocks.stage = undefined;
+            vi.mocked(getGlobalSettings).mockResolvedValue(settings);
+        }
+    });
+
+    test("the Master RM table (no unit, never locked) keeps the row Reset Forecast enabled", async () => {
+        planningMocks.search = { start_month: 1, start_year: 2026 };
+        planningMocks.stage = "DIAJUKAN";
+        const settings = await getGlobalSettings();
+        vi.mocked(getGlobalSettings).mockResolvedValue({ ...settings, fg_forecast_active: false });
+        try {
+            renderList(); await screen.findByText("RM-001");
+            expect((screen.getByRole("button", { name: "Reset Forecast" }) as HTMLButtonElement).disabled).toBe(false);
+        } finally {
+            planningMocks.stage = undefined;
+            vi.mocked(getGlobalSettings).mockResolvedValue(settings);
+        }
+    });
+
     test("shows header and row run buttons when FG forecast is inactive", async () => {
         const settings = await getGlobalSettings();
         vi.mocked(getGlobalSettings).mockResolvedValueOnce({ ...settings, fg_forecast_active: false });
