@@ -170,7 +170,7 @@ export const seedOrderedPo = async (input: {
   const po = await prisma.purchaseOrder.create({
     data: {
       slug: `${RECEIPT_PREFIX}PO-${tag}`.toLowerCase(),
-      po_number: `PO-${periodKey}-${tag.slice(0, 4).toUpperCase()}`,
+      po_number: `PO-${periodKey}-${tag.toUpperCase()}`,
       supplier_id: supplier.id,
       destination_warehouse_id: warehouse.id,
       source: "MANUAL",
@@ -237,7 +237,7 @@ export const seedSecondPoForSameStock = async (
   const po = await prisma.purchaseOrder.create({
     data: {
       slug: `${RECEIPT_PREFIX}PO-${tag}`.toLowerCase(),
-      po_number: `PO-${periodKey}-${tag.slice(0, 4).toUpperCase()}`,
+      po_number: `PO-${periodKey}-${tag.toUpperCase()}`,
       supplier_id: source.supplier_id,
       destination_warehouse_id: base.warehouse_id,
       source: "MANUAL",

@@ -1,4 +1,4 @@
-# L279 — A worker downloaded a binary nobody asked for
+# L281 — A worker downloaded a binary nobody asked for
 
 Date: 2026-11-24 · Area: process · Source: execution · Status: active
 Keywords: worker, spec, download, binary, bun, pin, toolchain, curl
@@ -17,7 +17,7 @@ Forbid downloads and tool installs in every worker spec; report a toolchain mism
 
 ## Guard
 
-`.agents/skills/orchestrator/references/worker-spec.md` → Template → Constraints has the rule line with `(L279)`.
+`.agents/skills/orchestrator/references/worker-spec.md` → Template → Constraints has the rule line with `(L281)`.
 
 ## Evidence
 

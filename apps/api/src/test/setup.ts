@@ -112,6 +112,12 @@ export async function resetDatabase(): Promise<void> {
   await prisma.finishGoodForecastParam.deleteMany();
   await prisma.fGSafetyStock.deleteMany();
   await prisma.forecast.deleteMany();
+  // The forecast settings row is a singleton (id 1) that outlives a per-file reset, and 27 test
+  // files write it. Delete and create it again with no data, so the schema defaults are the one
+  // source of its default state: a leftover `fg_forecast_active = false` switches the BOM safety
+  // source to AVG_SALES and fails the RM planning source test in a full parallel run.
+  await prisma.forecastSetting.deleteMany();
+  await prisma.forecastSetting.create({ data: {} });
   await prisma.fGRecipeItem.deleteMany();
   await prisma.fGRecipe.deleteMany();
   // Anchor group items restrict their raw materials: delete them (and their groups) first.

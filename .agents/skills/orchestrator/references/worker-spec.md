@@ -32,7 +32,7 @@ Constraints:
     Record one failing run for each new logic test before the task commit (L107).
     For a test written after its code: break the behavior, run the test, restore the code.
   - Use Edit, not `sed -i`. Use `git apply -R`, not `git checkout`. Do not pipe a test command (L110).
-  - Download nothing and install no tool. A toolchain mismatch ends the launch with Outcome: checkpoint (L279).
+  - Download nothing and install no tool. A toolchain mismatch ends the launch with Outcome: checkpoint (L281).
     `psql` and `shasum` are not on the worker allow list: the orchestrator runs those checks.
   - Do not launch any reviewer; the orchestrator runs every review (L166).
   - Test slot: Postgres database <name> (contains _test), REDIS_DB <n>. API port <p>, Vite
