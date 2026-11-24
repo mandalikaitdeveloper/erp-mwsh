@@ -128,7 +128,7 @@ For Explain or Question to me, docs, specs, plans, skills, code comments, API de
 
 | Part | Choice |
 | --- | --- |
-| Runtime and tooling | Bun 1.3.14 (pinned), Turborepo 2.x, TypeScript 6 |
+| Runtime and tooling | Bun 1.4.5 (pinned), Turborepo 2.x, TypeScript 6 |
 | HTTP | Hono 4 on Bun (CORS, secure headers, compression, and timeout middleware from `hono/*`); `src/lib/validator.ts` → `validate("json"\|"query"\|"param", schema)` |
 | DB | PostgreSQL + Prisma 7 (`@prisma/adapter-pg`), migrations in `apps/api/prisma/migrations/` |
 | Contract | `@erp/shared` Zod 4 schemas and DTOs; Hono RPC types through `@erp/api/client` (`src/rpc.ts`) |

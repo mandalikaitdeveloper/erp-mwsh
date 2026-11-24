@@ -5,7 +5,7 @@ dependency change (S08). CI installs with `bun install --frozen-lockfile`, so co
 
 ## Root `package.json`
 
-- `packageManager: "bun@1.3.14"`. `bun run check:bun` (`scripts/check-bun-version.ts`) fails on
+- `packageManager: "bun@1.4.5"`. `bun run check:bun` (`scripts/check-bun-version.ts`) fails on
   another Bun version; the API `test` script runs it first.
 - Workspaces: `apps/*`, `packages/*`. Turbo runs the package tasks.
 - Root scripts: `gate` (check:bun + `turbo run gate`), `check`, `test`, `typecheck`, `build`,
