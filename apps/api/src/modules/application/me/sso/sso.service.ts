@@ -6,6 +6,7 @@ import { logActivityFor } from "../../../../lib/activity-logger.js";
 import { logger } from "../../../../lib/logger.js";
 import { countWithinWindow } from "../../../../lib/rate-counter.js";
 import { AUTH_CODE_TTL_SEC, authCodeKey, newAuthCode, type AuthCodePayload } from "../../../../lib/oidc-code.js";
+import { mayOpenApp } from "../../../../lib/sso-access.js";
 import {
     RequestSsoAuthorizeSchema,
     type RequestSsoAuthorizeDTO, type ResponseSsoAppDTO, type ResponseSsoAuthorizeDTO,
@@ -23,9 +24,6 @@ const ACCOUNT_SELECT = {
 type AccountRow = Prisma.AccountGetPayload<{ select: typeof ACCOUNT_SELECT }>;
 
 const invalidRequest = (message: string, details?: unknown) => new ValidationError(message, details, 422, "SSO_INVALID_REQUEST");
-
-const mayOpen = (account: AccountRow, accessPermission: string | null): boolean =>
-    account.role.position.is_system || (accessPermission !== null && account.role.permissions.includes(accessPermission));
 
 // BR8: one row for each refused satellite login. The client code and the reason are fixed values, not user text.
 const logRefusal = (account: AccountRow, clientCode: string, reason: string, ip: string): Promise<void> =>
@@ -81,7 +79,7 @@ export async function authorize(actor: SsoActor, input: RequestSsoAuthorizeDTO, 
     });
     if (!family) throw new UnauthorizedError("Sesi ERP sudah berakhir");
 
-    if (!mayOpen(account, client.sso_access_permission)) {
+    if (!mayOpenApp(account, client.sso_access_permission)) {
         await logRefusal(account, client.code, "no_access", ip);
         throw new ForbiddenError("Anda tidak punya akses ke aplikasi ini", "SSO_ACCESS_DENIED");
     }
@@ -122,7 +120,7 @@ export async function listApps(accountId: string): Promise<ResponseSsoAppDTO[]> 
         take: LIST_APPS_MAX,
     });
     return clients.flatMap((client) =>
-        client.sso_launch_url !== null && mayOpen(account, client.sso_access_permission)
+        client.sso_launch_url !== null && mayOpenApp(account, client.sso_access_permission)
             ? [{ code: client.code, name: client.name, sso_launch_url: client.sso_launch_url }]
             : [],
     );

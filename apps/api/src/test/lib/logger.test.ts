@@ -47,4 +47,51 @@ describe("logger metadata serialization", () => {
             location: { type: "outlet", code: "MKG" },
         });
     });
+
+    // BR2, AC4: one word of the key is on the list, in any case and at any position.
+    test("redacts a credential key whose sensitive word is not the first word (BR2, AC4)", () => {
+        expect(serializeLogValue({
+            current_password: "a",
+            new_password: "b",
+            refreshToken: "c",
+            client_secret: "d",
+            nested: { accessToken: "e" },
+        })).toEqual({
+            current_password: "[REDACTED]",
+            new_password: "[REDACTED]",
+            refreshToken: "[REDACTED]",
+            client_secret: "[REDACTED]",
+            nested: { accessToken: "[REDACTED]" },
+        });
+    });
+
+    // BR2, AC5: a key split into words is redacted only when one word matches; a substring does not count.
+    test("keeps a key whose words are not on the list, such as author and monkey (BR2, AC5)", () => {
+        expect(serializeLogValue({ status: 401, path: "/x", method: "PUT", author: "Ani", monkey: 1 })).toEqual({
+            status: 401,
+            path: "/x",
+            method: "PUT",
+            author: "Ani",
+            monkey: 1,
+        });
+    });
+
+    // BR2: the words split at `_`, `-`, and a lower-to-upper case change.
+    test("splits a key at every separator and case change (BR2)", () => {
+        expect(serializeLogValue({
+            "x-api-key": "1",
+            apiKey: "2",
+            ClientSecret: "3",
+            codeVerifier: "4",
+            author_name: "5",
+            "monkey-business": "6",
+        })).toEqual({
+            "x-api-key": "[REDACTED]",
+            apiKey: "[REDACTED]",
+            ClientSecret: "[REDACTED]",
+            codeVerifier: "[REDACTED]",
+            author_name: "5",
+            "monkey-business": "6",
+        });
+    });
 });

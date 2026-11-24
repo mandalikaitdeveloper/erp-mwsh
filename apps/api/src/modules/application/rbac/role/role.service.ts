@@ -26,22 +26,19 @@ const ENQUEUE_CHUNK = 100;
 
 // BR21: a satellite key is any key with the prefix `<app>:` of a client access key `sso:<app>:access`; an access key counts too.
 // The prefixes come from the clients' access keys in the database: one query, and a retired catalog key still counts.
-async function satelliteKeyMatcher(): Promise<(key: string) => boolean> {
-    const clients = await prisma.integrationClient.findMany({ where: { sso_access_permission: { not: null } }, select: { sso_access_permission: true } });
+async function satelliteKeyMatcher(tx: Prisma.TransactionClient): Promise<(key: string) => boolean> {
+    const clients = await tx.integrationClient.findMany({ where: { sso_access_permission: { not: null } }, select: { sso_access_permission: true } });
     const prefixes = clients.map((client) => appPrefixOf(client.sso_access_permission)).filter((prefix): prefix is string => prefix !== null);
     return (key) => appPrefixOf(key) !== null || prefixes.some((prefix) => key.startsWith(prefix));
 }
 
-// BR21, AC27: after the commit of an edit that adds or removes such a key, end the satellite sessions of every account
+// BR21, AC27, BR6a: after the commit of an edit that adds or removes such a key, end the satellite sessions of every account
 // of the Jabatan. The ERP sessions stay, so no refresh token is revoked here. One account query, no query in a loop (D09).
-async function endSatelliteSessionsOfRole(roleId: string, changedKeys: string[]): Promise<void> {
-    if (changedKeys.length === 0) return;
+// `revokedAt` is the Postgres time the save transaction stamped on the Role (BR6a), so both sides use one clock.
+async function endSatelliteSessionsOfRole(roleId: string, revokedAt: Date): Promise<void> {
     // The edit is committed: a failed read here must not turn it into an error (BR14, like the enqueue itself).
     try {
-        const isSatelliteKey = await satelliteKeyMatcher();
-        if (!changedKeys.some(isSatelliteKey)) return;
         const accounts = await prisma.account.findMany({ where: { role_id: roleId }, select: { id: true } });
-        const revokedAt = new Date();
         for (let start = 0; start < accounts.length; start += ENQUEUE_CHUNK) {
             await Promise.all(accounts.slice(start, start + ENQUEUE_CHUNK).map((account) => enqueueEndSsoSessions({ kind: "account", subject: account.id, revokedAt })));
         }
@@ -197,7 +194,7 @@ export async function updateRolePermissions(id: string, permissions: string[], a
     if (holdsMasterKeyWithoutWarehouseRead(next)) throw new ValidationError("Kelola master gudang butuh cakupan Semua gudang.");
     const warehouseSlugs = next.flatMap((key) => parseWarehouseReadKey(key) ?? []);
 
-    let saved: { dto: ResponseRoleDTO; changedKeys: string[] };
+    let saved: { dto: ResponseRoleDTO; ssoRevokedAt: Date | null };
     try {
         saved = await prisma.$transaction(async (tx) => {
             await takeLock(tx, RBAC_GRANT);
@@ -220,13 +217,21 @@ export async function updateRolePermissions(id: string, permissions: string[], a
             const row = await tx.role.update({ where: { id }, data: { permissions: next }, select: ROLE_SELECT });
             const nextSet = new Set(next);
             const changedKeys = [...next.filter((key) => !previous.has(key)), ...[...previous].filter((key) => !nextSet.has(key))];
-            return { dto: toRoleDTO(row), changedKeys };
+            // BR6a: the SSO revocation time of this Role, in this transaction and after RBAC_GRANT. The reconciler
+            // (BR6) ends the open sessions of its accounts at or before this Postgres time. Another key edit stamps nothing.
+            const endsSsoSessions = changedKeys.length > 0 && changedKeys.some(await satelliteKeyMatcher(tx));
+            if (!endsSsoSessions) return { dto: toRoleDTO(row), ssoRevokedAt: null };
+            const stamped = await tx.$queryRaw<Array<{ sso_revoked_at: Date }>>`
+                UPDATE roles SET sso_revoked_at = GREATEST(sso_revoked_at, clock_timestamp())
+                WHERE id = ${id}
+                RETURNING sso_revoked_at`;
+            return { dto: toRoleDTO(row), ssoRevokedAt: stamped[0]?.sso_revoked_at ?? null };
         });
     } catch (err) {
         if (isPrismaNotFoundError(err)) throw new NotFoundError("Jabatan tidak ditemukan");
         throw err;
     }
-    await endSatelliteSessionsOfRole(id, saved.changedKeys);
+    if (saved.ssoRevokedAt) await endSatelliteSessionsOfRole(id, saved.ssoRevokedAt);
     return saved.dto;
 }
 

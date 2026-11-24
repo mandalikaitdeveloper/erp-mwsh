@@ -1,7 +1,6 @@
 import prisma from "../../../config/prisma.js";
 import { enqueueEndSsoSessions } from "../../../queues/sso-session.queue.js";
-import { lockAccountSessions } from "../../../lib/account-session-lock.js";
-import { revokeAccountAccess } from "../../../lib/auth-revocation.js";
+import { lockAccountSessions, stampAccountRevocation } from "../../../lib/account-session-lock.js";
 import {
     NotFoundError,
     ForbiddenError,
@@ -217,8 +216,6 @@ export async function changeRole(
     try {
         const result = await prisma.$transaction(async (tx) => {
             await lockAccountSessions(tx, id);
-            // Taken under the account lock, so a login or refresh that read the old Role has an `iat` not later than this (L168).
-            const revokedAtMs = Date.now();
             await takeLock(tx, RBAC_GRANT);
             await assertRoleAssignable(tx, { actorId, targetAccountId: id, roleId: data.role_id, via: "user" });
             const account = await tx.account.update({
@@ -227,10 +224,11 @@ export async function changeRole(
                 include: ACCOUNT_INCLUDE,
             });
             await revokeAllTokens(tx, id);
-            return { dto: toUserDTO(account), revokedAtMs };
+            // BR3: the revocation time is written in this transaction, under the lock (L168).
+            const revokedAt = await stampAccountRevocation(tx, id);
+            return { dto: toUserDTO(account), revokedAt };
         });
-        await revokeAccountAccess(id, result.revokedAtMs);
-        await enqueueEndSsoSessions({ kind: "account", subject: id, revokedAt: new Date() });
+        await enqueueEndSsoSessions({ kind: "account", subject: id, revokedAt: result.revokedAt });
         return result.dto;
     } catch (err) {
         if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
@@ -248,8 +246,6 @@ export async function changeStatus(
     try {
         const result = await prisma.$transaction(async (tx) => {
             await lockAccountSessions(tx, id);
-            // Taken under the account lock (L168).
-            const revokedAtMs = Date.now();
             await recheckManageableLocked(tx, id);
 
             const acc = await tx.account.update({
@@ -257,14 +253,18 @@ export async function changeStatus(
                 data: { status: data.status, updated_at: new Date() },
                 include: ACCOUNT_INCLUDE,
             });
+            let revokedAt: Date | null = null;
             if (data.status === "SUSPENDED") {
                 await revokeAllTokens(tx, id);
+                // BR3: a suspend writes the revocation time in this transaction, under the lock (L168).
+                revokedAt = await stampAccountRevocation(tx, id);
             }
-            return { acc, revokedAtMs };
+            return { acc, revokedAt };
         });
         // After the commit; suspend ends every SSO session of the account (BR13).
-        if (data.status === "SUSPENDED") await revokeAccountAccess(id, result.revokedAtMs);
-        if (data.status === "SUSPENDED") await enqueueEndSsoSessions({ kind: "account", subject: id, revokedAt: new Date() });
+        if (result.revokedAt) {
+            await enqueueEndSsoSessions({ kind: "account", subject: id, revokedAt: result.revokedAt });
+        }
         return toUserDTO(result.acc);
     } catch (err) {
         if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
@@ -277,23 +277,21 @@ export async function resetPassword(id: string, newPassword: string, actorId?: s
 
     const hashedPw = await hashPassword(newPassword);
 
-    let revokedAtMs: number;
+    let revokedAt: Date;
     try {
-        revokedAtMs = await prisma.$transaction(async (tx) => {
+        revokedAt = await prisma.$transaction(async (tx) => {
             await lockAccountSessions(tx, id);
-            // Taken under the account lock (L168).
-            const takenAtMs = Date.now();
             await recheckManageableLocked(tx, id);
             await tx.account.update({ where: { id }, data: { password: hashedPw } });
             await revokeAllTokens(tx, id);
-            return takenAtMs;
+            // BR3: the revocation time is written in this transaction, under the lock (L168).
+            return stampAccountRevocation(tx, id);
         });
     } catch (err) {
         if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
         throw err;
     }
-    await revokeAccountAccess(id, revokedAtMs);
-    await enqueueEndSsoSessions({ kind: "account", subject: id, revokedAt: new Date() });
+    await enqueueEndSsoSessions({ kind: "account", subject: id, revokedAt });
 
     return { success: true };
 }

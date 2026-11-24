@@ -9,6 +9,7 @@ import {
     updateRolePermissions,
 } from "../../modules/application/rbac/role/role.service.js";
 import { cleanupRbacFixtures, createAccountFixture, createRoleFixture, type RoleFixture } from "../fixtures/rbac.js";
+import { ssoAccessKeyOf } from "@erp/shared/rbac/satellite";
 import { TEST_SUPERADMIN_ID } from "../setup.js";
 import { softDelete as softDeleteWarehouse } from "../../modules/application/warehouse/warehouse.service.js";
 
@@ -151,6 +152,68 @@ describe("updateRolePermissions", () => {
         await expect(updateRolePermissions(MISSING, [], TEST_SUPERADMIN_ID)).rejects.toThrow(NotFoundError);
     });
 });
+
+// BR6a (plan T11): a save that changes a satellite key or an access key stamps `roles.sso_revoked_at` in the same
+// transaction, after RBAC_GRANT. The reconciler ends the open sessions of that Jabatan at or before the time (T12).
+// A save of another key leaves the column null.
+describe("updateRolePermissions and roles.sso_revoked_at (BR6a)", () => {
+    const CLIENT_CODE = `rsvcsat${Date.now().toString().slice(-6)}`;
+    const ACCESS_KEY = ssoAccessKeyOf(CLIENT_CODE);
+    const SATELLITE_KEY = `${CLIENT_CODE}:order:read`;
+    let clientId = "";
+
+    const ssoRevokedAt = async (roleId: string): Promise<Date | null> =>
+        (await prisma.role.findUniqueOrThrow({ where: { id: roleId }, select: { sso_revoked_at: true } })).sso_revoked_at;
+
+    beforeAll(async () => {
+        const client = await prisma.integrationClient.create({
+            data: {
+                code: CLIENT_CODE, name: "Satelit uji", scopes: [], created_by: "test@test.local",
+                sso_enabled: true, sso_access_permission: ACCESS_KEY, sso_redirect_uris: ["https://rsvcsat.example.test/callback"],
+            },
+            select: { id: true },
+        });
+        clientId = client.id;
+        await prisma.integrationSsoPermission.create({
+            data: { client_id: clientId, key: SATELLITE_KEY, description: "Izin uji", group_label: "Umum", level: "view" },
+        });
+    });
+    afterAll(async () => {
+        await prisma.integrationSsoPermission.deleteMany({ where: { client_id: clientId } });
+        await prisma.integrationClient.deleteMany({ where: { id: clientId } });
+    });
+
+    test("adding and removing the access key stamps the time in the save transaction", async () => {
+        const role = await createRoleFixture(PREFIX, "sso-access", { permissions: [] });
+        expect(await ssoRevokedAt(role.roleId)).toBeNull();
+
+        await updateRolePermissions(role.roleId, [ACCESS_KEY], TEST_SUPERADMIN_ID);
+        const added = await ssoRevokedAt(role.roleId);
+        expect(added).not.toBeNull();
+
+        await updateRolePermissions(role.roleId, [], TEST_SUPERADMIN_ID);
+        const removed = await ssoRevokedAt(role.roleId);
+        expect(removed).not.toBeNull();
+        expect(removed!.getTime()).toBeGreaterThanOrEqual(added!.getTime());
+    });
+
+    test("adding a satellite key of an app stamps the time", async () => {
+        const role = await createRoleFixture(PREFIX, "sso-prefix", { permissions: [ACCESS_KEY] });
+
+        await updateRolePermissions(role.roleId, [ACCESS_KEY, SATELLITE_KEY], TEST_SUPERADMIN_ID);
+
+        expect(await ssoRevokedAt(role.roleId)).not.toBeNull();
+    });
+
+    test("a change of another key leaves the time null", async () => {
+        const role = await createRoleFixture(PREFIX, "sso-none", { permissions: [] });
+
+        await updateRolePermissions(role.roleId, ["supplier:read"], TEST_SUPERADMIN_ID);
+
+        expect(await ssoRevokedAt(role.roleId)).toBeNull();
+    });
+});
+
 
 // Warehouse access scope, plan N2 and T07: the Role save and the Warehouse soft delete share the Warehouse row.
 // The save takes RBAC_GRANT, the Role row, then FOR SHARE on each Warehouse row; the delete takes FOR UPDATE on the

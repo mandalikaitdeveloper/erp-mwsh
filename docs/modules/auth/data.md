@@ -52,3 +52,30 @@ No new model. `RefreshToken` is unchanged.
   only on a row that has not expired (`auth.service.ts:174-193`, `auth.service.ts:296-302`).
 - `REFRESH_TOKEN_RETENTION_DAYS` is a positive whole number (README BR3), validated in
   `apps/api/src/config/env.ts` like `STOCK_ATTACHMENT_RETENTION_DAYS`. Status: implemented.
+
+## Session revocation time (change 2026-11-24, implemented (`docs/plans/2026-11-24-auth-credential-hardening.md`))
+
+ADR 0010. Discovery rules BR3, BR4, BR4a, and BR5 are in the plan.
+
+| Prisma model (table) | Change | Constraints | Index | Status |
+|---|---|---|---|---|
+| `Account` (`accounts`) | New nullable column `sessions_revoked_at` (timestamp with time zone, millisecond precision) | No default; null means "never revoked". No CHECK | None: `authenticate` reads it by primary key | implemented |
+
+Data rules:
+
+- The value only grows. A `BEFORE UPDATE` trigger on `accounts` sets `NEW.sessions_revoked_at` to
+  `GREATEST(OLD.sessions_revoked_at, NEW.sessions_revoked_at)` (D13: a CHECK cannot read the old row). Two
+  revocations that commit in any order keep the later time. The rule matches the `SET_MAX` script it replaces
+  (`lib/auth-revocation.ts:17-26`).
+- Clock source: the time is `clock_timestamp()` of Postgres, read after the account lock. Login and refresh take
+  `iat` from the same clock under the same lock, as `GREATEST(clock_timestamp(), sessions_revoked_at + 1 ms)`
+  (plan BR4b). The API host clock never orders a revocation against a token.
+- The writers take the time under the account lock, in the same transaction as their own write (L168):
+  - password change (`me`);
+  - password reset, role change, and suspend (`user`);
+  - role assignment (`rbac/account`).
+- The family state needs no new column. A family is live when it has a refresh row with `revoked_at` null and
+  `expires_at` in the future. A family is revoked when it has at least one row and no row with `revoked_at`
+  null. The existing `@@index([family_id])` serves both reads.
+- Migration: one additive `ALTER TABLE ... ADD COLUMN`, with no backfill and no default. It preserves the data.
+  Production runs only `migrate deploy`.

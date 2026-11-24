@@ -16,7 +16,7 @@ export const Route = createFileRoute("/(application)/qc/handover/")({
     loaderDeps: ({ search }) => ({ search }),
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.qc.handoverRead),
     // The page shows list errors itself; a failed prefetch does not block it.
-    loader: ({ context, deps }) => context.queryClient.prefetchQuery(handoverQueries.list(deps.search)),
+    loader: ({ context, deps }) => { void context.queryClient.query(handoverQueries.list(deps.search)).catch(() => undefined); },
     component: HandoverListRoute,
 });
 

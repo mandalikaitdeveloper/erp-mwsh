@@ -1,7 +1,6 @@
 import prisma from "../../../config/prisma.js";
 import { enqueueEndSsoSessions } from "../../../queues/sso-session.queue.js";
-import { lockAccountSessions } from "../../../lib/account-session-lock.js";
-import { revokeAccountAccess } from "../../../lib/auth-revocation.js";
+import { lockAccountSessions, stampAccountRevocation } from "../../../lib/account-session-lock.js";
 import {
     UnauthorizedError,
     ValidationError,
@@ -55,8 +54,6 @@ export async function changePassword(
     try {
         const result = await prisma.$transaction(async (tx) => {
             await lockAccountSessions(tx, accountId);
-            // Taken under the account lock (L168).
-            const revokedAtMs = Date.now();
             const account = await tx.account.findUnique({ where: { id: accountId } });
             if (!account) throw new UnauthorizedError("Account not found");
 
@@ -71,12 +68,13 @@ export async function changePassword(
                 where: { account_id: accountId, revoked_at: null },
                 data: { revoked_at: new Date() },
             });
+            // BR3: the revocation time is written in this transaction, under the lock (L168).
+            const revokedAt = await stampAccountRevocation(tx, accountId);
 
-            return { ok: true as const, revokedAtMs };
+            return { ok: true as const, revokedAt };
         });
-        await revokeAccountAccess(accountId, result.revokedAtMs);
         // After the commit: a password change ends the SSO sessions of the account (BR13).
-        await enqueueEndSsoSessions({ kind: "account", subject: accountId, revokedAt: new Date() });
+        await enqueueEndSsoSessions({ kind: "account", subject: accountId, revokedAt: result.revokedAt });
         return { ok: true as const };
     } catch (err) {
         if (err instanceof UnauthorizedError) throw err;

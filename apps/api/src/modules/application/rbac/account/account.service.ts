@@ -1,7 +1,6 @@
 import prisma from "../../../../config/prisma.js";
 import { enqueueEndSsoSessions } from "../../../../queues/sso-session.queue.js";
-import { lockAccountSessions } from "../../../../lib/account-session-lock.js";
-import { revokeAccountAccess } from "../../../../lib/auth-revocation.js";
+import { lockAccountSessions, stampAccountRevocation } from "../../../../lib/account-session-lock.js";
 import { NotFoundError } from "../../../../lib/errors.js";
 import { isPrismaNotFoundError } from "../../../../lib/prisma-errors.js";
 import { RBAC_GRANT, takeLock } from "../../../../lib/rbac/locks.js";
@@ -69,9 +68,6 @@ export async function assignRole(accountId: string, roleId: string, actorId: str
     try {
         const result = await prisma.$transaction(async (tx) => {
             await lockAccountSessions(tx, accountId);
-            // Taken under the account lock: a login or refresh that read the old Role holds the lock before this point,
-            // so its token `iat` is not later than this time (L168).
-            const revokedAtMs = Date.now();
             await takeLock(tx, RBAC_GRANT);
             await assertRoleAssignable(tx, { actorId, targetAccountId: accountId, roleId, via: "rbac" });
             const row = await tx.account.update({ where: { id: accountId }, data: { role_id: roleId }, select: ACCOUNT_SELECT });
@@ -79,12 +75,12 @@ export async function assignRole(accountId: string, roleId: string, actorId: str
                 where: { account_id: accountId, revoked_at: null },
                 data: { revoked_at: new Date() },
             });
-            return { dto: toAccountDTO(row), revokedAtMs };
+            // BR3: the revocation time is written in this transaction, under the lock (L168).
+            const revokedAt = await stampAccountRevocation(tx, accountId);
+            return { dto: toAccountDTO(row), revokedAt };
         });
-        // After the commit: the role change ends the access tokens issued at or before the time taken under the lock.
-        await revokeAccountAccess(accountId, result.revokedAtMs);
         // After the commit: the role change ends the SSO sessions of the account (BR13).
-        await enqueueEndSsoSessions({ kind: "account", subject: accountId, revokedAt: new Date() });
+        await enqueueEndSsoSessions({ kind: "account", subject: accountId, revokedAt: result.revokedAt });
         return result.dto;
     } catch (err) {
         if (isPrismaNotFoundError(err)) throw new NotFoundError("Account tidak ditemukan");
