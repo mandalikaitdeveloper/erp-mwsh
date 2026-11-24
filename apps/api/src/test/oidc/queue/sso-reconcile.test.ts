@@ -141,6 +141,9 @@ const spies: Array<{ mockRestore: () => void }> = [];
 describe("the reconciler ends a session that lost its end job (AC11, AC12, AC24, AC57–AC60, AC27)", () => {
     test("AC11: an account revocation with no end job ends the open session and queues one delivery", async () => {
         const account = await newAccount();
+        // BR31: a live family row, so only the account revocation time can end the session. Without one
+        // the missing family cause ends it (AC58), and this test would no longer guard the revocation.
+        await familyRow(account.id);
         const session = await sessionOf(account.id);
         await stampAccountRevocation(account.id);
 
@@ -267,6 +270,8 @@ describe("the reconciler ends a session that lost its end job (AC11, AC12, AC24,
 describe("one session, one end, one delivery (AC13, AC22)", () => {
     test("AC13: two runs at the same time end each session once and queue one delivery", async () => {
         const account = await newAccount();
+        // BR31: a live family row, so only the account revocation is a cause here.
+        await familyRow(account.id);
         const session = await sessionOf(account.id);
         await stampAccountRevocation(account.id);
 
@@ -278,6 +283,8 @@ describe("one session, one end, one delivery (AC13, AC22)", () => {
 
     test("AC22: a run that cannot take the lock ends as skipped and ends no session", async () => {
         const account = await newAccount();
+        // BR31: a live family row, so the skipped run's "still open" answer is not explained by a missing family.
+        await familyRow(account.id);
         const session = await sessionOf(account.id);
         await stampAccountRevocation(account.id);
         await redisClient.set(SSO_RECONCILE_LOCK_KEY, "other-run", "EX", 120);
@@ -291,6 +298,8 @@ describe("one session, one end, one delivery (AC13, AC22)", () => {
 
     test("the lock is released in finally: an immediate second run does its own work", async () => {
         const account = await newAccount();
+        // BR31: a live family row, so only the account revocation is a cause here.
+        await familyRow(account.id);
         await sessionOf(account.id);
         await stampAccountRevocation(account.id);
 
