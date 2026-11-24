@@ -136,7 +136,7 @@ Scope: BR21–BR30 and AC38–AC50 (stage DRAFT → DIAJUKAN → DIRILIS). Envir
 | WF2 | AC39 | approve WO 270 while the unit is DRAFT | 422 `RECOMMENDATION_NOT_SUBMITTED`, WO stays DRAFT | 422 `RECOMMENDATION_NOT_SUBMITTED`, DRAFT | PASS | API |
 | WF3 | BR21 | planner signs the unit | stage DIAJUKAN | 201, DIAJUKAN | PASS | API |
 | WF4 | AC40 | planner saves WO 276 quantity while DIAJUKAN | 409 "Rekomendasi sudah diajukan. Batalkan tanda tangan dulu.", quantity unchanged | 409 `RECOMMENDATION_LOCKED`, that message, 1200.00 kept | PASS | API |
-| WF5 | AC43 | approver signs "Diketahui" with 3 of 4 approved | 422 `RECOMMENDATION_NOT_ALL_APPROVED`; UI button disabled with "Semua WO harus disetujui dulu" | 422; UI (after fix Q11): "Tandatangani (Diketahui)" disabled + hint | PASS | API + UI |
+| WF5 | AC43 | approver signs "Diketahui" with 3 of 4 approved | 422 `RECOMMENDATION_NOT_ALL_APPROVED`; UI button disabled with "Semua WO harus disetujui dulu" | 422; UI (after fix Q12): "Tandatangani (Diketahui)" disabled + hint | PASS | API + UI |
 | WF6 | AC46 | purchaser opens WO 270 (APPROVED, unit DIAJUKAN) | "Tambah ke PO" disabled with "Menunggu rilis (TTD approver)"; API add 422 `RECOMMENDATION_NOT_RELEASED` | both supplier buttons disabled + hint; API 422 | PASS | UI + API |
 | WF7 | AC48 | purchaser opens legacy WO 274 (12/2026) and the legacy WOs of 11/2026 | "Tambah ke PO" enabled; `work_order_released` true | enabled, no hint; every 11/2026 legacy WO listed with `work_order_released` true | PASS | UI + API |
 | WF8 | AC41 | planner revokes, changes WO 276, signs again | approved WOs stay APPROVED, WO 276 DRAFT | 270 and 274 APPROVED, 276 DRAFT 1300.00, stage DIAJUKAN | PASS | API |
@@ -160,16 +160,16 @@ Scope: BR21–BR30 and AC38–AC50 (stage DRAFT → DIAJUKAN → DIRILIS). Envir
 | WFW6 | BR26 | approver sign, key map, act-as refusal | `sign-off.approver.routes.test.ts` | PASS |
 | WFW7 | BR28 | `po.service.ts` `ALLOCATION_GATE` on `createDraft` and `replaceDraft` | `po.allocation-gate.test.ts` (8) | PASS |
 | WFW8 | BR30 | legacy per WO from `released_at` | `migration/recommendation-workflow.migration.test.ts`, `findLegacyWorkOrderIds` tests | PASS |
-| WFW9 | BR15 | `units[].key` natural key per kind (Q11 fix) | shared schema tests, `candidates.units.test.ts`, web units region test from a server-shaped response | PASS |
+| WFW9 | BR15 | `units[].key` natural key per kind (Q12 fix) | shared schema tests, `candidates.units.test.ts`, web units region test from a server-shaped response | PASS |
 
 ### Findings of this round
 
 | ID | Severity | Where | Finding | Status |
 |---|---|---|---|---|
-| Q11 | high | `units[].key` (API) vs `unit-stage.ts:44`, `candidates-units.tsx:89` (web) | The approver had no "Tandatangani (Diketahui)" in Kandidat WO: the API sent "RM_GROUP:FP_LOCAL:2026-12", the web read "FP_LOCAL" (L274) | fixed `dfcd97646`, `c9fedfdc2`; retested live (WF5) |
-| Q12 | low | `candidates-units.tsx` UnitDialog title | The approver dialog title shows the period twice: "Rekomendasi FP Local Desember 2026 Desember 2026" | fixed `4da1c3d37`; retested live: "Tandatangani Rekomendasi FP Local Desember 2026? sebagai Diketahui" |
-| Q13 | info | `/purchase/candidates/general-local?month=…` (from `main`) | The old redirect forwards `month` and `year`; the strict PO search rejects them, so the page shows an error | outside this branch; reported |
-| Q14 | info | QA harness | The QA login script did not always log out, so step 5 of the Haiku run read the purchaser screen (no approver button); rerun as approver: PASS (WF14) | closed |
+| Q12 | high | `units[].key` (API) vs `unit-stage.ts:44`, `candidates-units.tsx:89` (web) | The approver had no "Tandatangani (Diketahui)" in Kandidat WO: the API sent "RM_GROUP:FP_LOCAL:2026-12", the web read "FP_LOCAL" (L274) | fixed `dfcd97646`, `c9fedfdc2`; retested live (WF5) |
+| Q13 | low | `candidates-units.tsx` UnitDialog title | The approver dialog title shows the period twice: "Rekomendasi FP Local Desember 2026 Desember 2026" | fixed `4da1c3d37`; retested live: "Tandatangani Rekomendasi FP Local Desember 2026? sebagai Diketahui" |
+| Q14 | info | `/purchase/candidates/general-local?month=…` (from `main`) | The old redirect forwards `month` and `year`; the strict PO search rejects them, so the page shows an error | outside this branch; reported |
+| Q15 | info | QA harness | The QA login script did not always log out, so step 5 of the Haiku run read the purchaser screen (no approver button); rerun as approver: PASS (WF14) | closed |
 
 ## White box
 
@@ -230,4 +230,6 @@ CODE review (another model family): `codex:gpt-6-luna` (medium). Tracks: fe r1 A
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: Mikael Aditya N (orchestrator session), 2026-11-24. Black box sign-off (solo mode): pending user.
+- [x] Workflow change (T41): WF1–WF15 and WFW1–WFW9 are PASS; Q12 (high) and Q13 (low) fixed and retested live; the CODE review of the QA fix round is APPROVED (codex gpt-6-luna, Orca worker, `17cd13f84`).
+
+QA sign-off: Mikael Aditya N (orchestrator session), 2026-11-24, including the workflow change (T46). Black box sign-off (solo mode): pending user.
