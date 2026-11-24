@@ -93,7 +93,8 @@ async function waitForLockTaken(lockTaken: Promise<void>, holder: Promise<void>)
 }
 
 /** The invariant of F1: the session holds the old key only while it is live and was created after the end job's cut. */
-async function expectNoLiveSessionWithOldKey(accountId: string, tokenKeys: unknown[]) {    const sessions = await prisma.ssoSession.findMany({ where: { subject: accountId } });
+async function expectNoLiveSessionWithOldKey(accountId: string, tokenKeys: unknown[]) {
+    const sessions = await prisma.ssoSession.findMany({ where: { subject: accountId } });
     expect(sessions).toHaveLength(1);
     if (tokenKeys.includes(KEY)) expect(sessions[0]?.ended_at).not.toBeNull();
 }

@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { Prisma } from "@prisma/client";
 import { UnrecoverableError } from "bullmq";
 import http from "node:http";
 import https from "node:https";
@@ -205,30 +206,99 @@ export const postPinned: PinnedPost = (target) =>
     });
 
 /**
+ * Claims the `sid`s that are still open and queues one delivery for each. Shared by the fast path (`endSessions`) and
+ * the slow path (`reconcileSsoSessions`), never copied.
+ * One statement with the `ended_at IS NULL` guard (AB9): a second end is a no-op and returns no sid, so a run that
+ * loses the row to a concurrent end counts only what it claimed. The value is the UTC wall clock, like every naive
+ * timestamp column that Prisma writes.
+ */
+async function endAndQueue(sids: string[]): Promise<string[]> {
+    if (sids.length === 0) return [];
+    const claimed = await prisma.$queryRaw<Array<{ sid: string }>>`
+        UPDATE sso_sessions
+        SET ended_at = now() AT TIME ZONE 'UTC', logout_status = 'PENDING'
+        WHERE sid IN (${Prisma.join(sids)}) AND ended_at IS NULL
+        RETURNING sid`;
+    const ended = claimed.map((row) => row.sid);
+    // After the commit. The sid job id dedupes a delivery that a parallel end queued as well.
+    // C05: at most ENQUEUE_CHUNK Redis calls at the same time; an account with many sessions cannot spike Redis.
+    for (let start = 0; start < ended.length; start += ENQUEUE_CHUNK) {
+        await Promise.all(ended.slice(start, start + ENQUEUE_CHUNK).map((sid) => enqueueBackchannelLogout(sid)));
+    }
+    return ended;
+}
+
+/**
  * live → ending (flow.md): sets ended_at once and queues one delivery per ended session.
- * The select-then-update runs in one transaction; the where guard on ended_at keeps a second end a no-op.
+ * A session that the user opened after the revocation belongs to a new ERP session: the account target keeps it.
  */
 export async function endSessions(target: EndSsoSessionsPayload): Promise<{ ended: number }> {
     const where = target.kind === "family"
         ? { erp_family_id: target.fid, ended_at: null }
-        // A session that the user opened after the revocation belongs to a new ERP session: keep it.
         : { subject: target.subject, ended_at: null, created_at: { lte: new Date(target.revokedAt) } };
-    const sids = await prisma.$transaction(async (tx) => {
-        const rows = await tx.ssoSession.findMany({ where, select: { sid: true } });
-        if (rows.length === 0) return [];
-        const claimed = rows.map((row) => row.sid);
-        await tx.ssoSession.updateMany({
-            where: { sid: { in: claimed }, ended_at: null },
-            data: { ended_at: new Date(), logout_status: "PENDING" },
-        });
-        return claimed;
-    });
-    // After the commit; the sid job id dedupes a delivery that a parallel end queued as well.
-    // C05: at most ENQUEUE_CHUNK Redis calls at the same time; an account with many sessions cannot spike Redis.
-    for (let start = 0; start < sids.length; start += ENQUEUE_CHUNK) {
-        await Promise.all(sids.slice(start, start + ENQUEUE_CHUNK).map((sid) => enqueueBackchannelLogout(sid)));
+    const sids = (await prisma.ssoSession.findMany({ where, select: { sid: true } })).map((row) => row.sid);
+    return { ended: (await endAndQueue(sids)).length };
+}
+
+export const RECONCILE_BATCH = 1_000;
+export const RECONCILE_MAX_BATCHES = 10;
+// BR6c: a delivery that never reached the queue is retried after this gap, and not before.
+export const REDELIVERY_DELAY_MS = 10 * 60_000;
+
+/**
+ * BR6, BR6a, BR6d (docs/modules/sso/data.md → SSO revocation state): the open sessions of one batch with a cause.
+ * A cause: no account row (hard delete), an account or role revocation at or before `created_at`, or a family whose
+ * rows are all revoked. A naive timestamp column of this schema holds the UTC wall clock, so `AT TIME ZONE 'UTC'`
+ * turns the revocation time into the same form; the plain cross-type comparison would use the database time zone.
+ */
+export const openSessionsWithCauseSql = (take: number): Prisma.Sql => Prisma.sql`
+    SELECT s.sid
+    FROM sso_sessions s
+    LEFT JOIN accounts a ON a.id = s.subject
+    LEFT JOIN roles r ON r.id = a.role_id
+    WHERE s.ended_at IS NULL
+      AND (
+        a.id IS NULL
+        OR (a.sessions_revoked_at IS NOT NULL AND s.created_at <= (a.sessions_revoked_at AT TIME ZONE 'UTC'))
+        OR (r.sso_revoked_at IS NOT NULL AND s.created_at <= (r.sso_revoked_at AT TIME ZONE 'UTC'))
+        OR EXISTS (
+          SELECT 1 FROM refresh_tokens rt
+          WHERE rt.family_id = s.erp_family_id
+          HAVING COUNT(*) > 0 AND COUNT(rt.revoked_at) = COUNT(*)
+        )
+      )
+    ORDER BY s.created_at, s.sid
+    LIMIT ${take}`;
+
+/** BR6c: an ended session whose delivery is still pending and that had no attempt in the last 10 minutes. */
+export const pendingSessionsToRedeliverSql = (take: number): Prisma.Sql => Prisma.sql`
+    SELECT sid
+    FROM sso_sessions
+    WHERE logout_status = 'PENDING'
+      AND ended_at IS NOT NULL
+      AND ended_at < (now() AT TIME ZONE 'UTC') - make_interval(secs => ${REDELIVERY_DELAY_MS / 1_000})
+      AND (logout_attempted_at IS NULL OR logout_attempted_at < (now() AT TIME ZONE 'UTC') - make_interval(secs => ${REDELIVERY_DELAY_MS / 1_000}))
+    ORDER BY ended_at, sid
+    LIMIT ${take}`;
+
+/**
+ * BR6, BR6b: one bounded pass. It ends at most RECONCILE_MAX_BATCHES × RECONCILE_BATCH sessions with a cause, then
+ * re-queues at most one batch of pending deliveries. The next run continues; a second end is a no-op, so the pass is
+ * idempotent and a lost run costs no extra work.
+ */
+export async function reconcileSsoSessions(): Promise<{ ended: number; redelivered: number }> {
+    let ended = 0;
+    for (let batch = 0; batch < RECONCILE_MAX_BATCHES; batch += 1) {
+        const rows = await prisma.$queryRaw<Array<{ sid: string }>>(openSessionsWithCauseSql(RECONCILE_BATCH));
+        if (rows.length === 0) break;
+        ended += (await endAndQueue(rows.map((row) => row.sid))).length;
+        if (rows.length < RECONCILE_BATCH) break;
     }
-    return { ended: sids.length };
+    const pending = await prisma.$queryRaw<Array<{ sid: string }>>(pendingSessionsToRedeliverSql(RECONCILE_BATCH));
+    for (let start = 0; start < pending.length; start += ENQUEUE_CHUNK) {
+        await Promise.all(pending.slice(start, start + ENQUEUE_CHUNK).map((row) => enqueueBackchannelLogout(row.sid)));
+    }
+    return { ended, redelivered: pending.length };
 }
 
 const isDeliverableUrl = (uri: string): boolean => {
