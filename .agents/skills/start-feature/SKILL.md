@@ -175,6 +175,9 @@ design or plan. It is the only place where the run shape is decided. Never pick 
    for c in claude codex agy opencode; do command -v "$c" >/dev/null && "$c" --version; done
    ```
 
+   Also detect the transport (`roster.md` §1 → Transport proposal). In an Orca session, every
+   worker and reviewer launch uses Orca `worker-start`, also on an inline run (L274, L276).
+
 2. Ask in ONE message, as choices with the recommended option first (L052). In Claude Code, use
    `AskUserQuestion`; other CLIs number the options:
 

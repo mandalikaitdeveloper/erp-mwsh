@@ -303,3 +303,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L273 | 2026-11-24 | process | After you forward a branch with a main merge into a track worktree, run bun install there first. | bun | active |
 | L274 | 2026-11-24 | tooling | In an Orca run, start each reviewer as an Orca worker in a separate detached review worktree. | orca, reviewer, codex, worker-start, harness, review-worktree, sandbox | active |
 | L275 | 2026-11-24 | frontend | Build web test fixtures from real server values parsed by the shared schema; never invent a key format. | fixture, contract, key, units, server-shaped, fake, shared-schema | active |
+| L276 | 2026-11-24 | tooling | When Orca runs this session, propose the orca transport; an unset terminal handle is no reason for cli. | orca, transport, cli, background, roster, handle, orca-provider-exec, worker-start, opencode2 | active |

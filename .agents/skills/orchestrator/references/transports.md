@@ -224,8 +224,11 @@ orca orchestration worker-read --dispatch <id> --source auto --json
 orca orchestration worker-release --dispatch <id> --json
 ```
 
-- `run-create` fails with `no_active_sender_terminal` when this session is not an Orca terminal
-  (2026-10-15, this repo). Do not pass another pane's handle. Use the `cli` transport instead.
+- An Orca chat session has no terminal handle, and `worker-start --environment local` still works
+  there (Orca 1.4.271, 2026-11-24, L276). `no_active_sender_terminal` (2026-10-15) applies only
+  outside Orca. Never pass another pane's handle.
+- `opencode2` takes no `--model` and runs the model of its own config. For a named OpenCode
+  model, use `--agent opencode --model <provider/model>` with `--worktree path:<real path>` (L276).
 - Three empty waits in a row → `orca orchestration worker-list --include-remote --json`, then act
   on `projection.nextAction`. An empty wait is not a failure.
 - Orca TUI agents get no CLI flags. They use the project configuration (`.claude/settings.json`,
