@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
-import { ApproverBoxes } from "@/components/signature/signature-panel";
+import { ApproverBoxes, MakerBox } from "@/components/signature/signature-panel";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -11,7 +11,10 @@ interface Props {
     period: { month: number; year: number };
 }
 
-/** The "Diketahui Oleh" and "Disetujui Oleh" boxes of the shown list (BR15). No sign action. */
+/**
+ * The three boxes of the shown list: "Dibuat Oleh" (the sign-off of the main RM group of the category, BR20), "Diketahui Oleh" (the latest
+ * approver, BR15), and "Disetujui Oleh" (fixed text). No sign action.
+ */
 export function CandidatesApprovers({ category, period }: Props) {
     const approvers = useQuery(candidatesApproversQueries.list(category, period));
 
@@ -26,10 +29,12 @@ export function CandidatesApprovers({ category, period }: Props) {
             </Alert>
         );
     }
-    // Two boxes: Diketahui Oleh (the latest approver, or the caption without a name) and Disetujui Oleh (fixed text).
+    if (!approvers.data) return null;
+    const refetch = () => void approvers.refetch();
     return (
-        <section aria-label="Diketahui dan disetujui oleh" className="grid gap-3 sm:grid-cols-3">
-            <ApproverBoxes approvers={approvers.data?.approvers ?? []} onImageRefetch={() => void approvers.refetch()} />
+        <section aria-label="Dibuat, diketahui, dan disetujui oleh" className="grid gap-3 sm:grid-cols-3">
+            <MakerBox view={approvers.data.sign_off} onImageRefetch={refetch} />
+            <ApproverBoxes approvers={approvers.data.approvers} onImageRefetch={refetch} />
         </section>
     );
 }

@@ -1,9 +1,9 @@
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
-import type { SignOffApproverDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
+import type { ResponseApproversDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
-import { SIGNATURE_BLOCK_CSS, printSignatureBoxes, renderSignatureBlock, type PrintSignatureBox } from "@/lib/utils/print-signature";
+import { SIGNATURE_BLOCK_CSS, printSignatureBoxes, renderSignatureBlock, signerBox } from "@/lib/utils/print-signature";
 import { formatIdr } from "@/lib/utils";
 import { brand } from "@/lib/brand";
 import { printHtmlInHost } from "@/lib/utils/print-host";
@@ -25,8 +25,8 @@ export type CandidatesPrintOptions = {
     rows: ResponsePurchaseRmCandidateBucketDTO[];
     rateSnapshot?: ResponseExchangeRateDTO;
     preparedBy?: PrintReportIdentity;
-    /** The approvers of the whole list (BR15). Set: the signature area holds one "Disetujui Oleh" box per approver. */
-    approvers?: SignOffApproverDTO[];
+    /** The fresh response of the approvers read: the approvers of the whole list (BR15) and the sign-off of the main group (BR20). Set: the signature area has the three role boxes. */
+    approvals?: ResponseApproversDTO;
     /** The table holds only part of the list ("Cetak terpilih"): the signature area adds the partial note (F2). */
     partial?: boolean;
 };
@@ -72,20 +72,11 @@ const staticSignatureArea = (preparedBy: PrintReportIdentity | undefined): strin
         </div>
     </div>`;
 
-/** "Dibuat Oleh" keeps the preparedBy text; "Diketahui Oleh" is the latest approver; "Disetujui Oleh" is the fixed text. */
-function approverSignatureArea(preparedBy: PrintReportIdentity | undefined, approvers: SignOffApproverDTO[], partial: boolean): string {
-    const maker: PrintSignatureBox = {
-        title: "Dibuat Oleh",
-        name: preparedBy?.fullName ?? "( Pembelian )",
-        at: null,
-        imageUrl: null,
-        note: preparedBy ? `${preparedBy.position} — ${preparedBy.division}` : undefined,
-    };
-    const boxes = printSignatureBoxes(maker, approvers);
-    return renderSignatureBlock(boxes, undefined, partial);
-}
+/** "Dibuat Oleh" is the sign-off of the main group of the category (BR20); "Diketahui Oleh" is the latest approver; "Disetujui Oleh" is the fixed text. */
+const approvalSignatureArea = (approvals: ResponseApproversDTO, partial: boolean): string =>
+    renderSignatureBlock(printSignatureBoxes(signerBox(approvals.sign_off), approvals.approvers), undefined, partial);
 
-export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot, preparedBy, approvers, partial = false }: CandidatesPrintOptions): string {
+export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot, preparedBy, approvals, partial = false }: CandidatesPrintOptions): string {
     const title = `Kebutuhan dari WO - ${PURCHASE_ORDER_CATEGORY_LABELS[category]}`;
     const periodLabel = formatCandidatePeriod(period);
     const now = new Date().toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" });
@@ -200,7 +191,7 @@ export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot
         .sig-line { border-top: 1px solid #0f172a; margin: 0 auto 4px auto; width: 180px; }
         .sig-role { margin: 0; font-size: 9px; color: #64748b; font-weight: 700; text-transform: uppercase; font-style: italic; }
 
-        ${approvers ? SIGNATURE_BLOCK_CSS : ""}
+        ${approvals ? SIGNATURE_BLOCK_CSS : ""}
         .toolbar { display: flex; gap: 8px; margin-bottom: 16px; }
         .toolbar button { font-family: inherit; font-size: 12px; font-weight: 600; padding: 6px 14px; border: 1px solid #cbd5e1; background: #fff; border-radius: 4px; cursor: pointer; }
         .toolbar button.primary { background: #0f172a; color: #fff; border-color: #0f172a; }
@@ -236,7 +227,7 @@ export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot
 
     ${tableHtml}
 
-    ${approvers ? approverSignatureArea(preparedBy, approvers, partial) : staticSignatureArea(preparedBy)}
+    ${approvals ? approvalSignatureArea(approvals, partial) : staticSignatureArea(preparedBy)}
 
     <script>
         window.addEventListener("load", () => {
@@ -251,7 +242,7 @@ export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot
  * Print the candidate list in the noopener print host: a new tab whose print dialog opens by itself (AC47, L057).
  * Rejects when the print cannot start, for example a blocked popup. Call it in the click task, before any await.
  */
-export function printCandidates(options: CandidatesPrintOptions, loadApprovers?: () => Promise<SignOffApproverDTO[]>): Promise<void> {
-    // The approvers load right before the print opens, so the presigned image URLs are fresh (N8).
-    return printHtmlInHost(async () => renderCandidatesPrintHtml(loadApprovers ? { ...options, approvers: await loadApprovers() } : options));
+export function printCandidates(options: CandidatesPrintOptions, loadApprovals?: () => Promise<ResponseApproversDTO>): Promise<void> {
+    // The approvers and the main group sign-off load right before the print opens, so the presigned image URLs are fresh (N8).
+    return printHtmlInHost(async () => renderCandidatesPrintHtml(loadApprovals ? { ...options, approvals: await loadApprovals() } : options));
 }
