@@ -178,9 +178,40 @@ describe("run lock", () => {
         }
     });
 
-    test("keys the test Redis lock by host and port (BR3)", () => {
-        expect(testRedisLockKey("127.0.0.1")).toBe(`erp-test-redis:127.0.0.1:${TEST_REDIS_PORT}`);
+    test("keys the test Redis lock by the normalised loopback host and port (BR3)", () => {
+        expect(testRedisLockKey("127.0.0.1")).toBe(`erp-test-redis:localhost:${TEST_REDIS_PORT}`);
         expect(testRedisLockKey("localhost", 6381)).toBe("erp-test-redis:localhost:6381");
+    });
+
+    test("gives every loopback spelling of the test Redis one key (BR3)", () => {
+        const key = `erp-test-redis:localhost:${TEST_REDIS_PORT}`;
+        for (const host of ["localhost", "127.0.0.1", "::1", "[::1]"]) {
+            expect(testRedisLockKey(host)).toBe(key);
+        }
+    });
+
+    test("refuses a second run that names the test Redis by another loopback spelling (AC10, BR3)", async () => {
+        const connectionString = maintenanceDatabaseUrl(process.env.DATABASE_URL ?? "");
+        const owner = new Client({ connectionString });
+        const second = new Client({ connectionString });
+        await owner.connect();
+        await second.connect();
+        const suffix = crypto.randomUUID();
+        // The wrapper of this very run holds the real 6380 key, so the test takes its own port.
+        const redisPort = 20000 + (Number.parseInt(suffix.slice(0, 6), 16) % 30000);
+        const ownerTarget = { databaseName: `run-lock-host-a-${suffix}`, redisHost: "localhost", redisPort };
+        const secondTarget = { databaseName: `run-lock-host-b-${suffix}`, redisHost: "127.0.0.1", redisPort };
+        try {
+            expect(await lockParallelRun(owner, ownerTarget)).toBeUndefined();
+            expect(await lockParallelRun(second, secondTarget)).toBe("test-redis");
+
+            await unlockParallelRun(owner, ownerTarget);
+            expect(await lockParallelRun(second, secondTarget)).toBeUndefined();
+            await unlockParallelRun(second, secondTarget);
+        } finally {
+            await owner.end();
+            await second.end();
+        }
     });
 
     test("names the test Redis and the serial escape when a run is refused (AC10)", () => {

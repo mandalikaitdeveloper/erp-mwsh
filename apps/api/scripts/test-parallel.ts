@@ -174,7 +174,15 @@ export async function unlockRun(client: Pick<Client, "query">, databaseName: str
  * run's `flushRedis()` would delete the keys of the other.
  */
 export function testRedisLockKey(host: string, port: number = TEST_REDIS_PORT): string {
-    return `erp-test-redis:${host}:${port}`;
+    return `erp-test-redis:${lockHostName(host)}:${port}`;
+}
+
+/**
+ * One name for every spelling that reaches the same loopback address. Without it `localhost` and
+ * `127.0.0.1` build two keys for one server, and two worktrees both take the lock (BR3).
+ */
+function lockHostName(host: string): string {
+    return ["localhost", "127.0.0.1", "::1", "[::1]"].includes(host) ? "localhost" : host;
 }
 
 export type RunLockTarget = { databaseName: string; redisHost: string; redisPort?: number };
