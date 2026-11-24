@@ -1,9 +1,23 @@
 import winston from "winston";
 import { env } from "../config/env.js";
 
-// `customer` covers customer_ref of stock documents: a personal identifier of the POS customer (S03).
-// `id_token` covers id_token_hint (a signed token of the user); `code_verifier` is the PKCE secret (S03).
-const SENSITIVE_KEY = /^(password|token|secret|key|api_key|authorization|cookie|auth|credential|hash|customer|id_token|code_verifier)/i;
+// A key is redacted when one of its words is on this list (BR2), in any case. `customer` covers customer_ref of
+// stock documents: a personal identifier of the POS customer (S03).
+const SENSITIVE_WORDS = new Set([
+    "password", "token", "secret", "key", "auth", "authorization", "cookie", "credential", "hash", "customer",
+    "verifier",
+]);
+
+// The key splits into words at `_`, `-`, and a lower-to-upper case change (BR2), so `current_password`,
+// `refreshToken`, and `x-api-key` are all covered. A word match, not a prefix match: `author` stays visible (AC5).
+const wordsOf = (key: string): string[] =>
+    key
+        .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+        .split(/[_-]/)
+        .map((word) => word.toLowerCase())
+        .filter(Boolean);
+
+const isSensitiveKey = (key: string): boolean => wordsOf(key).some((word) => SENSITIVE_WORDS.has(word));
 
 export function serializeLogValue(obj: unknown, depth = 0): unknown {
     if (depth > 5 || typeof obj !== "object" || obj === null) return obj;
@@ -11,7 +25,7 @@ export function serializeLogValue(obj: unknown, depth = 0): unknown {
     if (Array.isArray(obj)) return obj.map((v) => serializeLogValue(v, depth + 1));
     return Object.fromEntries(
         Object.entries(obj as Record<string, unknown>).map(([k, v]) => [
-            k, SENSITIVE_KEY.test(k) ? "[REDACTED]" : serializeLogValue(v, depth + 1),
+            k, isSensitiveKey(k) ? "[REDACTED]" : serializeLogValue(v, depth + 1),
         ]),
     );
 }
