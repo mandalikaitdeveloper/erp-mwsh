@@ -8,8 +8,9 @@ import { PERMISSIONS } from "@/shared/permissions";
 export const Route = createFileRoute("/(application)/suppliers/fragrance/")({
     validateSearch: (search) => QueryFragranceSchema.parse(search),
     loaderDeps: ({ search }) => ({ search }),
-    loader: ({ context, deps }) =>
-        context.queryClient.ensureQueryData(fragranceQueries.list(deps.search)),
+    loader: ({ context, deps }) => {
+        void context.queryClient.query(fragranceQueries.list(deps.search)).catch(() => undefined);
+    },
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.supplier.fragranceRead),
     component: FragranceListPage,
 });
