@@ -204,7 +204,8 @@ review file attached is always valid. CODE reviews always use a fresh session.
 
 ## 3. `orca` transport
 
-Needs this session to be an Orca terminal (`ORCA_TERMINAL_HANDLE` set). Use
+Needs an Orca session: an Orca terminal (`ORCA_TERMINAL_HANDLE` set) or an Orca chat (parent
+`orca-provider-exec` and `orca status --json` with `app.running: true`; `roster.md` §1, L276). Use
 `$ORCA_CLI_COMMAND` if it is set, otherwise `orca`. Load Orca's `orchestration` skill once per
 session (`orca skills get orchestration`) and follow its version-matched guide for any command
 not shown here.

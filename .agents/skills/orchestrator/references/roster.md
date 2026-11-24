@@ -11,7 +11,8 @@ Run these and keep the output for the question:
 ```bash
 # Transport
 printf '%s\n' "${ORCA_TERMINAL_HANDLE:-<unset>}"     # set = this session is an Orca terminal
-orca status --json                                    # only when the handle is set
+ps -o command= -p $PPID                               # orca-provider-exec = an Orca chat (L276)
+orca status --json                                    # when the handle is set or the parent is orca-provider-exec
 
 # Installed agent CLIs and versions
 for c in claude codex agy opencode; do command -v "$c" >/dev/null && "$c" --version; done
