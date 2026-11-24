@@ -79,6 +79,32 @@ describe("CleanActivityLogDialog", () => {
                 expect.any(Object),
             );
         });
+        expect(mutateMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends one clean when the confirm is clicked twice in a row", async () => {
+        renderDialog();
+
+        fireEvent.click(screen.getByRole("button", { name: "730 hari" }));
+        fireEvent.click(screen.getByRole("button", { name: "Bersihkan" }));
+
+        const confirm = await screen.findByRole("dialog", {
+            name: "Hapus log lebih lama dari 730 hari?",
+        });
+        const confirmButton = within(confirm).getByRole("button", { name: "Bersihkan" });
+
+        fireEvent.click(confirmButton);
+        fireEvent.click(confirmButton);
+
+        await waitFor(() => {
+            expect(mutateMock).toHaveBeenCalledTimes(1);
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(mutateMock).toHaveBeenCalledTimes(1);
+        expect(mutateMock).toHaveBeenCalledWith(
+            { mode: "olderThan", days: 730 },
+            expect.any(Object),
+        );
     });
 
     it("sends nothing when the confirmation is cancelled with Batal", async () => {
