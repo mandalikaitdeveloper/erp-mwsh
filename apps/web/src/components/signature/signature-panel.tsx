@@ -3,7 +3,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSignatureImageRetry } from "@/features/me/signature/use.signature";
-import { ACKNOWLEDGER_CAPTION, ACKNOWLEDGER_TITLE, APPROVER_TITLE, DIRECTOR_CAPTION, SIGNER_TITLE, STALE_NOTE, UNSIGNED_NOTE, formatSignatureDate, latestApprover, safeSignatureSrc } from "@/lib/utils/print-signature";
+import { ACKNOWLEDGER_CAPTION, ACKNOWLEDGER_TITLE, APPROVER_TITLE, DIRECTOR_CAPTION, SIGNER_TITLE, STALE_NOTE, UNSIGNED_NOTE, formatSignatureDate, latestApprover, safeSignatureSrc, type SignerSource } from "@/lib/utils/print-signature";
 
 interface SignatureBoxProps {
     title: string;
@@ -37,6 +37,29 @@ function SignatureBox({ title, name, at, imageUrl, imageKey, note, withTime, onI
             {note ? <p className="text-xs italic text-muted-foreground">{note}</p> : null}
         </div>
     );
+}
+
+interface MakerBoxProps {
+    view: SignerSource & { signer_email?: string | null };
+    onImageRefetch: () => void;
+}
+
+/** "Dibuat Oleh": the sign-off of the unit (name, image, time), or the unsigned or stale text. Shared by the Recommendation panel and the candidates card. */
+export function MakerBox({ view, onImageRefetch }: MakerBoxProps) {
+    if (view.status === "VALID") {
+        return (
+            <SignatureBox
+                title={SIGNER_TITLE}
+                name={view.signer_name}
+                at={view.signed_at}
+                imageUrl={view.signature_url}
+                imageKey={`${view.signer_email ?? view.signer_name ?? ""}|${view.signed_at?.toISOString() ?? ""}`}
+                withTime
+                onImageRefetch={onImageRefetch}
+            />
+        );
+    }
+    return <SignatureBox title={SIGNER_TITLE} imageKey="unsigned" note={view.status === "STALE" ? STALE_NOTE : UNSIGNED_NOTE} onImageRefetch={onImageRefetch} />;
 }
 
 interface ApproverBoxesProps {
@@ -98,24 +121,7 @@ export function SignaturePanel({ view, isLoading, isError, onRetry, canSign, onS
             ) : (
                 <>
                     <div className="grid gap-3 sm:grid-cols-3">
-                        {view.status === "VALID" ? (
-                            <SignatureBox
-                                title={SIGNER_TITLE}
-                                name={view.signer_name}
-                                at={view.signed_at}
-                                imageUrl={view.signature_url}
-                                imageKey={`${view.signer_email ?? ""}|${view.signed_at?.toISOString() ?? ""}`}
-                                withTime
-                                onImageRefetch={onRetry}
-                            />
-                        ) : (
-                            <SignatureBox
-                                title={SIGNER_TITLE}
-                                imageKey="unsigned"
-                                note={view.status === "STALE" ? STALE_NOTE : UNSIGNED_NOTE}
-                                onImageRefetch={onRetry}
-                            />
-                        )}
+                        <MakerBox view={view} onImageRefetch={onRetry} />
                         <ApproverBoxes approvers={view.approvers} onImageRefetch={onRetry} />
                     </div>
                     {canSign ? (

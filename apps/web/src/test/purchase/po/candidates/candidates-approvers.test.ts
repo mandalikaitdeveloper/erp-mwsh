@@ -18,12 +18,13 @@ describe("candidates approvers service transport", () => {
         ["LOCAL", "/purchase/po/candidates/general/local/approvers"],
         ["IMPORT", "/purchase/po/candidates/general/import/approvers"],
     ] as const)("reads the %s approvers with month and year", async (category, path) => {
-        apiFetchMock.mockResolvedValueOnce({ approvers: [approver] });
+        apiFetchMock.mockResolvedValueOnce({ approvers: [approver], sign_off: { status: "VALID", signer_name: "Nama A", signature_url: null, signed_at: "2026-11-23T03:15:00.000Z" } });
 
         const result = await approversService.listApprovers(category, { month: 11, year: 2026 });
 
         expect(apiFetchMock.mock.calls).toEqual([[path, { searchParams: { month: 11, year: 2026 } }]]);
         expect(result.approvers).toHaveLength(1);
+        expect(result.sign_off).toEqual({ status: "VALID", signer_name: "Nama A", signature_url: null, signed_at: new Date("2026-11-23T03:15:00.000Z") });
         expect(result.approvers[0]?.approved_at).toEqual(new Date("2026-11-22T03:00:00.000Z"));
     });
 });
@@ -41,7 +42,7 @@ describe("candidates approvers query factory", () => {
     });
 
     it("calls the service with the category and the period", async () => {
-        apiFetchMock.mockResolvedValueOnce({ approvers: [] });
+        apiFetchMock.mockResolvedValueOnce({ approvers: [], sign_off: { status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null } });
         const fn = candidatesApproversQueries.list("LOCAL", { month: 11, year: 2026 }).queryFn;
         if (typeof fn !== "function") throw new Error("queryFn is not a function");
 

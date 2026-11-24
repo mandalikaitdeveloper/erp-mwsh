@@ -81,7 +81,10 @@ export const SIGNATURE_BLOCK_CSS = `
 export const PAINTED_PRINT_TRIGGER =
     'window.addEventListener("load",()=>{const print=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>window.print()));document.fonts?document.fonts.ready.then(print,print):print();});';
 
-export function signerBox(view: ResponseSignOffDTO): PrintSignatureBox {
+/** The sign-off fields that the "Dibuat Oleh" box needs: the view of a unit, or the summary of the candidates main group (BR20). */
+export type SignerSource = Pick<ResponseSignOffDTO, "status" | "signer_name" | "signature_url" | "signed_at">;
+
+export function signerBox(view: SignerSource): PrintSignatureBox {
     if (view.status === "VALID") {
         return { title: SIGNER_TITLE, name: view.signer_name, at: view.signed_at, imageUrl: view.signature_url };
     }

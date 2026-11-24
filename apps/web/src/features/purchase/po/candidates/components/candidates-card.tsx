@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAtomValue } from "jotai";
 import { Printer } from "lucide-react";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import { candidatesApproversQueries } from "../candidates-approvers.queries";
@@ -11,7 +10,6 @@ import { CandidatesApprovers } from "./candidates-approvers";
 import { RmCandidatesList } from "./candidates-list";
 import { Button } from "@/components/ui/button";
 import { MonthPicker } from "@/components/ui/form/month-picker";
-import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
 import { poPermission } from "../../po-permissions";
@@ -32,7 +30,6 @@ export function PurchaseOrderCandidatesCard({
     const query = useQuery(candidatesQueries.list(category, period ?? {}));
     const readPermission = poPermission(category, "read");
     const { has } = usePermissions();
-    const user = useAtomValue(currentUserAtom);
     const queryClient = useQueryClient();
     const [printError, setPrintError] = useState<string | null>(null);
     const rows = query.data ?? [];
@@ -45,16 +42,13 @@ export function PurchaseOrderCandidatesCard({
 
     const now = new Date();
     const printPeriod = period ?? { month: now.getMonth() + 1, year: now.getFullYear() };
-    const preparedBy = user
-        ? { fullName: `${user.profile.first_name} ${user.profile.last_name ?? ""}`.trim(), position: user.position?.name ?? user.role, division: user.division?.name ?? "" }
-        : undefined;
     // Starts the print in the click task; a print that cannot start shows its message under the title (AC47).
     // "Cetak / PDF" prints every row; "Cetak terpilih" prints the selection only (AC46).
     const handlePrint = (printRows: typeof rows) => {
         setPrintError(null);
-        // The approvers of the whole list load right before the print opens, so the presigned image URLs are fresh (N8).
-        const loadApprovers = () => queryClient.query({ ...candidatesApproversQueries.list(category, printPeriod), staleTime: 0 }).then((result) => result.approvers);
-        printCandidates({ category, period: printPeriod, rows: printRows, rateSnapshot: rateQuery.data, preparedBy, partial: printRows.length < rows.length }, loadApprovers)
+        // The approvers of the whole list and the main group sign-off load right before the print opens, so the presigned image URLs are fresh (N8).
+        const loadApprovals = () => queryClient.query({ ...candidatesApproversQueries.list(category, printPeriod), staleTime: 0 });
+        printCandidates({ category, period: printPeriod, rows: printRows, rateSnapshot: rateQuery.data, partial: printRows.length < rows.length }, loadApprovals)
             .catch((error: unknown) => setPrintError(printFailureMessage(error)));
     };
 
