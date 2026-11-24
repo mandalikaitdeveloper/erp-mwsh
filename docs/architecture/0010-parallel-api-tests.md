@@ -14,7 +14,7 @@ each file (`src/test/preload.ts`). Two causes make the run long:
   the test time (plan → Codebase findings).
 - One process runs every file. The machine has 10 cores and Postgres allows 100 connections.
 
-Bun 1.3.14 runs test files in N worker processes with `bun test --parallel=<N>`. Each worker gets
+Bun runs test files in N worker processes with `bun test --parallel=<N>`. Each worker gets
 `BUN_TEST_WORKER_ID` (1-based), so that a test can pick its own database
 ([Bun docs](https://bun.com/docs/test/parallel)). Two workers that share one database delete
 the rows of each other in `resetDatabase()`.
@@ -75,6 +75,9 @@ flowchart TD
   passes AC1 inside `max_connections` 100 with the development and QA servers on (ASSUMPTION
   A1). Each worker opens up to 15 connections (pool 10 + advisory-lock pool 5). The pool sizes
   change only when the measured count needs it.
+- **Bun version.** The parallel run needs Bun 1.4.5 or later. `--parallel` implies `--isolate`, and
+  under `--isolate` Bun 1.3.14 never finishes a module with top-level await, such as
+  `src/lib/oidc-signing.ts`. The repo pin moves to 1.4.5 (user, 2026-11-24).
 - **CI.** Unchanged in this decision (ASSUMPTION A3). CI keeps the serial command.
 
 ## Alternatives considered
@@ -100,4 +103,4 @@ flowchart TD
 
 - CI gets a parallel or sharded job (A3).
 - The suite outgrows `max_connections` at the chosen worker count.
-- Bun changes the `--parallel` worker contract (`BUN_TEST_WORKER_ID`, preload per worker).
+- Bun changes the `--parallel` worker contract (`BUN_TEST_WORKER_ID`, preload per test file under `--isolate`).
