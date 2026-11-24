@@ -10,7 +10,6 @@ import { useActionRmApproverRevokeSignOff, useActionRmApproverSignOff, useRmSign
 import { useActionProdevApproverRevokeSignOff, useActionProdevApproverSignOff, useProdevSignOff } from "@/features/prodev/sign-off/use.sign-off";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { apiErrorCode } from "@/lib/api";
-import { formatSignOffPeriod } from "@/lib/utils/print-signature";
 import { unitStatusText } from "../candidates-units";
 
 type Period = { month: number; year: number };
@@ -34,8 +33,9 @@ interface DialogsProps {
 }
 
 /** The sign or revoke dialog of one unit, on top of an adapter (the unit view gives the maker fingerprint, BR26). */
-function UnitDialog({ unit, period, mode, onClose, adapter }: DialogsProps & { adapter: UnitAdapter }) {
-    const unitLabel = `Rekomendasi ${unit.label} ${formatSignOffPeriod(period.month, period.year)}`;
+function UnitDialog({ unit, mode, onClose, adapter }: DialogsProps & { adapter: UnitAdapter }) {
+    // The server label already holds the period ("FP Local Desember 2026"): name the unit once.
+    const unitLabel = `Rekomendasi ${unit.label}`;
     const stale = apiErrorCode(adapter.signError) === SIGN_OFF_ERROR_CODE.SIGN_OFF_STALE;
     const onOpenChange = (open: boolean): void => {
         if (open) return;
