@@ -54,4 +54,12 @@ Evidence: 26 full-run logs in `/tmp/forecast-group-load/evidence/` (2026-11-24, 
 
 QA report: n/a — Bug tier, test infrastructure only
 
-Lessons: PENDING
+Bug: `bun run --cwd apps/api test` (4 parallel workers, ADR 0011) failed about 3 of 16 full runs on three tests; `test:serial` passed.
+Root cause: (1) `resetDatabase()` never reset the singleton `forecast_settings` row, so a leftover `fg_forecast_active = false` changed the RM safety source — evidence: `/tmp/forecast-group-load/h1-false.log` (`Expected: 18, Received: 14`), `h1-true.log` (11 pass) [Certain]. (2) The receipt fixture `po_number` kept only 4 hex chars of its tag, so seeds collided on `purchase_orders_po_number_key` (P2002) [Likely]. (3) Stale planner statistics after the 12,500-row forecast-group seed pushed the AC19 query past the 5 s guard (`57014`) [Likely].
+Fix: `aeff62271` ANALYZE after the forecast-group seed; `911f8aa3e` `resetDatabase()` deletes and creates `forecast_settings` with the schema defaults; `f12b82bd5` fixture `po_number` uses the full 8-char tag (18 chars, `VarChar(20)`).
+Test: `resetDatabase > puts the singleton forecast settings back to the schema defaults` — failed before (`t1-red.log`), passes after; `numbers two seeded POs of one period with the full fixture tag` — failed before (`t2-red.log`, received `PO-202611-B062`), passes after.
+Verification: T3 on `f12b82bd5`: 3 runs at 6 workers, 5 runs at 4 workers, 1 `test:serial`, each 7862 pass, 0 fail (`/tmp/forecast-group-load/t3-*.log`). Full `backend-verify` on `75bbb348c`: bun, prisma, conventions, arch, typecheck, shared (1910 pass), test (7862 pass, 0 fail, 139 s), parity, security ✅; `migrate` and `web` skipped (no schema or contract change; the development database `flamboyan` lacks 18 migrations from `main`). `check:security`: `security-quality: PASS (7 changed files, 0 security scope(s))`.
+Security: none — checked: the diff touches only `apps/api/src/test/` and docs; no production source, route, SQL, or permission change; the reset and the ANALYZE run only against the `_test` clones of the run.
+Review: `docs/reviews/2026-11-24-forecast-group-load-timeout-code-branch-r1.md` — APPROVED (codex:gpt-6-luna high, round 1).
+Related risks: the singletons `purchase_order_approval_policies` and `recommendation_release_settings` are not reset by `resetDatabase()`; their required fields have no schema default, and their tests manage them (L279 Guard).
+Lessons: L279
