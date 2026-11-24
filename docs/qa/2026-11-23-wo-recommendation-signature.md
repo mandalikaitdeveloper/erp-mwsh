@@ -106,7 +106,7 @@ Browser (Orca browser split pane):
 
 ## Approver signature — end-to-end (user request, 2026-11-24)
 
-Flow: `docs/modules/forecast/wo-signature/flow.md` → "Approver signature (Diketahui Oleh)". The table has one row per case of that flow table. All rows ran live in the Orca browser on the QA database. Storage was the user's local MinIO (`http://127.0.0.1:9100`). Unit: RM FP_LOCAL and local candidates, December 2026, with four DRAFT WOs at the start (270, 274, 275, 276). Signature upload used `POST /api/app/me/signature`, the endpoint of the profile page. The Orca browser has no file chooser automation.
+Flow: `docs/modules/forecast/wo-signature/flow.md` → "Approver signature (Diketahui Oleh)". The table has one row per case of that flow table. All rows except AS7 ran live in the Orca browser on the QA database. AS7 is proven by the API (R2-A). Storage was the user's local MinIO (`http://127.0.0.1:9100`). Unit: RM FP_LOCAL and local candidates, December 2026, with four DRAFT WOs at the start (270, 274, 275, 276). Signature upload used `POST /api/app/me/signature`, the endpoint of the profile page. The Orca browser has no file chooser automation.
 
 | ID | Flow case | Account | Steps (UI unless stated) | Expected | Actual | Result |
 |---|---|---|---|---|---|---|
