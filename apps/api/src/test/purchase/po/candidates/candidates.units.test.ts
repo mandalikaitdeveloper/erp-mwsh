@@ -62,7 +62,7 @@ describe("AC38: a DRAFT unit is hidden", () => {
 
     expect(res.status).toBe(200);
     expect(await dataOf<unknown[]>(res)).toHaveLength(0);
-    expect(data.units).toEqual([{ kind: "RM_GROUP", key: `RM_GROUP:FFO:${PERIOD.year}-0${PERIOD.month}`, label: "FFO Juli 2037", stage: "DRAFT", wo_count: 3 }]);
+    expect(data.units).toEqual([{ kind: "RM_GROUP", key: "FFO", label: "FFO Juli 2037", stage: "DRAFT", wo_count: 3 }]);
     expect(data.approvers).toEqual([]);
     expect(data.approver_sign_off).toBeNull();
   });
@@ -144,7 +144,22 @@ describe("units[] per stage", () => {
 
     expect(data.units.map((unit) => unit.kind).sort()).toEqual(["DISCONTINUE", "PRODEV"]);
     expect(data.units.find((unit) => unit.kind === "DISCONTINUE")).toMatchObject({ label: "Discontinue Juli 2037", stage: "DIAJUKAN", wo_count: 1 });
-    expect(data.units.find((unit) => unit.kind === "PRODEV")).toMatchObject({ key: `PRODEV:${projection.id}:${PERIOD.year}-0${PERIOD.month}`, stage: "DIAJUKAN" });
+    expect(data.units.find((unit) => unit.kind === "PRODEV")).toMatchObject({ key: projection.id, stage: "DIAJUKAN" });
+    expect(data.units.find((unit) => unit.kind === "DISCONTINUE")?.key).toBe("DISCONTINUE");
+  });
+});
+
+describe("units[].key is the natural key (api.md)", () => {
+  test("an FP_LOCAL unit of the local category has the key FP_LOCAL, not the internal map key", async () => {
+    const rm = await createRm("UNL", "FP_LOCAL");
+    const wo = await approve((await createWorkOrder(rm.id, 10)).id, legacyApprover);
+    await submitUnitsOf([wo.id]);
+
+    const res = await getJson(`${BASE}/general/local/approvers?${QUERY}`, await tokenFor(reader, ["purchase:po:local:read"]));
+    const data = ResponseApproversSchema.parse(await dataOf(res));
+
+    expect(data.units).toHaveLength(1);
+    expect(data.units[0]).toMatchObject({ kind: "RM_GROUP", key: "FP_LOCAL", label: "FP Local Juli 2037", stage: "DIAJUKAN" });
   });
 });
 

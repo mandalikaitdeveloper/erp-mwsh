@@ -35,6 +35,10 @@ const labelOf = (unit: SignOffUnit, prodevNames: ReadonlyMap<string, string>): s
   return `Discontinue ${periodLabel(unit)}`;
 };
 
+/** The key of the response (api.md): the group code, the Projection id, or "DISCONTINUE". `unitKeyOf` stays the internal map key. */
+const naturalKeyOf = (unit: SignOffUnit): string =>
+  unit.scope === "RM_GROUP" ? unit.group : unit.scope === "PRODEV" ? unit.projectionId : "DISCONTINUE";
+
 const canAct = (actor: RequestUser, unit: SignOffUnit): boolean =>
   actor.is_system || approverKeysFor(unit).some((key) => actor.perms.includes(key));
 
@@ -72,8 +76,8 @@ export const classifyOpenWorkOrders = async (
   const labels = await loadProdevProjectionLabels(db, projectionIds);
   const prodevNames = new Map([...labels].map(([id, label]) => [id, label.name]));
 
-  const units = await Promise.all([...states].map(async ([key, { unit, state }]): Promise<ResponseApproversUnitDTO> => {
-    const base = { kind: unit.scope, key, label: labelOf(unit, prodevNames), wo_count: state.workOrderIds.length };
+  const units = await Promise.all([...states].map(async ([, { unit, state }]): Promise<ResponseApproversUnitDTO> => {
+    const base = { kind: unit.scope, key: naturalKeyOf(unit), label: labelOf(unit, prodevNames), wo_count: state.workOrderIds.length };
     if (state.stage === "DRAFT") return { ...base, stage: "DRAFT" };
     const approvedCount = state.workOrderIds.length === 0 ? 0 : await db.rMWorkOrder.count({ where: { id: { in: state.workOrderIds }, status: "APPROVED" } });
     const allApproved = state.workOrderIds.length > 0 && approvedCount === state.workOrderIds.length;

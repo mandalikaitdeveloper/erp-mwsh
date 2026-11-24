@@ -169,6 +169,7 @@ const approversUnitBase = {
   label: z.string(),
   wo_count: z.number().int().nonnegative(),
 };
+// `key` is the natural key per kind (api.md): the group code for RM_GROUP, the Projection id for PRODEV, "DISCONTINUE" for DISCONTINUE.
 export const ResponseApproversUnitSchema = z.discriminatedUnion("stage", [
   z.strictObject({ ...approversUnitBase, stage: z.literal("DRAFT") }),
   z.object({
@@ -179,7 +180,12 @@ export const ResponseApproversUnitSchema = z.discriminatedUnion("stage", [
     can_sign: z.boolean(),
     can_revoke: z.boolean(),
   }),
-]);
+]).superRefine((unit, context) => {
+  const valid = unit.kind === "RM_GROUP" ? RmPlanningGroupSchema.safeParse(unit.key).success
+    : unit.kind === "PRODEV" ? unit.key.length > 0
+    : unit.key === "DISCONTINUE";
+  if (!valid) context.addIssue({ code: "custom", path: ["key"], message: `Invalid key for kind ${unit.kind}` });
+});
 export type ResponseApproversUnitDTO = z.infer<typeof ResponseApproversUnitSchema>;
 
 export const ResponseApproversSchema = z.object({
