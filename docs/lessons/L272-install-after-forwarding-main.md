@@ -17,7 +17,7 @@ After you forward a branch with a main merge into a track worktree, run bun inst
 
 ## Guard
 
-none yet. The next fold adds the step to `orchestrator` O5 (worktree environment) and to the fix-dispatch preparation: after a forward merge, run `bun install --frozen-lockfile` in the track worktree before the dispatch.
+none yet. The next fold adds the step to `orchestrator` O5 (worktree environment) and to the fix-dispatch preparation. After a forward merge, run `bun install --frozen-lockfile` in the track worktree before the dispatch.
 
 ## Evidence
 
