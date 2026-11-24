@@ -126,11 +126,12 @@ Out of scope:
 | BR12 | A WO approval never waits for a sign-off. | user 2026-11-23 | service (no change) | implemented |
 | BR13 | A WO back in DRAFT has no approval signature, the same as `approved_by` today. | `forecast/rm/rm-forecast.service.ts:258` | service | implemented |
 | BR14 | A WO approved before the release has no signature image. Its box shows the approver name and the approval time. No backfill. | user 2026-11-23 | migration (none) + UI | implemented |
-| BR15 | The "Diketahui Oleh" box shows one WO approver: the approver of the latest approval among the APPROVED Work Orders of the unit (Recommendation) or of the shown list (candidates), with name, signature image when stored, and approval time. With no APPROVED WO the box shows no name, only the role caption "( Head Dept / Manager )". The candidates screen and print use the same three boxes; their "Dibuat Oleh" keeps today's `preparedBy` text. | user 2026-11-24 (QA round 2); ASSUMPTION A5 | API data + UI | implemented |
+| BR15 | The "Diketahui Oleh" box shows one WO approver: the approver of the latest approval among the APPROVED Work Orders of the unit (Recommendation) or of the shown list (candidates), with name, signature image when stored, and approval time. With no APPROVED WO the box shows no name, only the role caption "( Head Dept / Manager )". The candidates screen and print use the same three boxes; their "Dibuat Oleh" is BR20. | user 2026-11-24 (QA round 2); ASSUMPTION A5 | API data + UI | implemented |
 | BR16 | Under act-as, sign and revoke return 403. A WO approval under act-as already returns 403 (`forbidActAs`, `purchase/po/candidates/candidates.route.ts:43-64`); this does not change. | user 2026-11-23; code | route (`forbidActAs`) | implemented |
 | BR17 | The print shows the same signatures as the screen. The RM Recommendation print and the candidates print get the signature blocks; the Prodev Recommendation and Discontinue get a new print with the shown table and the blocks. The print starts only after every signature image has loaded or failed. | user 2026-11-23 | UI | implemented |
 | BR18 | Sign and revoke write the activity log with the unit and the signer. | S02, `AGENTS.md` → Backend rules | controller | implemented |
 | BR19 | A sign request carries the fingerprint that the user saw. When the server fingerprint differs, the sign returns 409 "Isi rekomendasi berubah. Muat ulang, lalu tanda tangani lagi." and stores nothing. | design 2026-11-23 (S10, D12) | service | implemented |
+| BR20 | The candidates screen and print show in "Dibuat Oleh" the sign-off of the main RM group of the category for the shown month: local → FP_LOCAL, import → FP_IMPORT, fragrance → FFO. A VALID sign-off shows name, signature image when stored, and time; an unsigned or stale unit shows "Belum ditandatangani". Work Orders of other units in the list (TESTER, Prodev, Discontinue) do not change the box. The candidates read key is enough; no forecast key is needed. | user 2026-11-24 (QA round 2) | API data + UI | planned |
 
 ## Acceptance criteria
 
@@ -168,12 +169,14 @@ Out of scope:
 
 | AC30 | BR9 | Given RM X in FP_LOCAL with a November 2026 WO, and FP_LOCAL and FP_IMPORT November 2026 both signed, when the preferred supplier of X changes to an IMPORT supplier, then both units read as stale | RM Recommendation | service test |
 | AC35 | BR9 | Given FFO November 2026 signed with a correction of RM X (quantity 50, reason "A"), when the correction reason changes to "B" and the quantity stays 50, then a read shows the unit stale | RM Recommendation FFO | service test |
+| AC36 | BR20 | Given FP_LOCAL November 2026 signed by A, when an approver with only purchase keys opens or prints the local candidates of November 2026, then "Dibuat Oleh" shows A with A's signature and time | Candidates local | route test + UI test + QA black box |
+| AC37 | BR20 | Given FP_IMPORT November 2026 unsigned (or stale), when a reader opens the import candidates of November 2026, then "Dibuat Oleh" shows "Belum ditandatangani" | Candidates import | service test + UI test |
 | AC31 | BR6 | Given FFO November 2026 with a stale sign-off of A, when B signs with the current fingerprint, then A's row ends and B's sign-off is valid | RM Recommendation FFO | service test |
 | AC32 | BR19 | Given B loaded FFO November 2026 with fingerprint F1, and a planner then changes a WO (F2), when B signs with F1, then 409 and no sign-off is stored | - | service test |
 | AC33 | BR10 | Given FFO November 2026 signed by A with WOs approved by C, when a reader opens or prints the RM Recommendation FFO, then the boxes are "Dibuat Oleh" A, "Diketahui Oleh" C, "Disetujui Oleh" "( Direktur / COO )" | RM Recommendation FFO | UI test + QA black box |
 | AC34 | BR17 | Given Projection P1 December 2026 signed by the Prodev manager, and Discontinue December 2026 signed by A, when a reader prints each screen, then each print shows the table and its "Dibuat Oleh" and "Disetujui Oleh" boxes | Prodev Recommendation, Discontinue | UI test + QA black box |
 
-QA scope: report needed: black box AC1–AC35, white box BR1–BR19.
+QA scope: report needed: black box AC1–AC37, white box BR1–BR20.
 
 ## Abuse cases
 
@@ -256,6 +259,7 @@ QA scope: report needed: black box AC1–AC35, white box BR1–BR19.
 - Q: Why do two "Disetujui Oleh" boxes appear on the RM print? → A: the boxes map to roles: "Dibuat Oleh" = the maker (sign-off), "Diketahui Oleh" = the WO approver, "Disetujui Oleh" = the COO or two levels above the maker, a wet signature for now. Screen and print. BR10 and BR15 rewritten; AC24, AC25, AC33 updated. (user)
 - Q: Several approvers in one unit? → A: in practice only one person approves (user).
 - ASSUMPTION A5: the system does not enforce one approver per unit (any holder of `candidate-approve` can approve). When a unit has more than one, "Diketahui Oleh" shows the approver of the latest approval; the others stay in the WO history. → applies.
+- Q: "Dibuat Oleh" on the candidates screen and print? → A: the sign-off of the main RM group of the category (local → FP Local, import → FP Import, fragrance → FFO); unsigned or stale → "Belum ditandatangani". BR20, AC36, AC37 added. (user)
 
 ## Ready
 

@@ -18,13 +18,14 @@ response schema changes.
 | GET | `/api/app/prodev/projections/:id/sign-off?month&year` | Sign-off view of one Prodev unit | `prodev:read` | 200 | 401, 403, 422, 404 | implemented |
 | POST | `/api/app/prodev/projections/:id/sign-off` | Sign one Prodev unit; body: `month`, `year`, `fingerprint` | `prodev:manage` + `forbidActAs` | 201 | 401, 403, 404, 409, 422 | implemented |
 | POST | `/api/app/prodev/projections/:id/sign-off/revoke` | Revoke; body: `month`, `year` | `prodev:manage` + `forbidActAs` | 200 | 401, 403, 422, 404 | implemented |
-| GET | `/api/app/purchase/po/candidates/fragrance/approvers?month&year` | Approver boxes of the fragrance candidates list (BR15) | `purchase:po:fragrance:read` | 200 | 400, 401, 403 | implemented |
-| GET | `/api/app/purchase/po/candidates/general/local/approvers?month&year` | Same, local | `purchase:po:local:read` | 200 | 400, 401, 403 | implemented |
-| GET | `/api/app/purchase/po/candidates/general/import/approvers?month&year` | Same, import | `purchase:po:import:read` | 200 | 400, 401, 403 | implemented |
+| GET | `/api/app/purchase/po/candidates/fragrance/approvers?month&year` | Signature boxes of the fragrance candidates list: approvers (BR15) and the FFO sign-off of the month (BR20) | `purchase:po:fragrance:read` | 200 | 400, 401, 403 | implemented |
+| GET | `/api/app/purchase/po/candidates/general/local/approvers?month&year` | Same, local; sign-off of FP_LOCAL | `purchase:po:local:read` | 200 | 400, 401, 403 | implemented |
+| GET | `/api/app/purchase/po/candidates/general/import/approvers?month&year` | Same, import; sign-off of FP_IMPORT | `purchase:po:import:read` | 200 | 400, 401, 403 | implemented |
 
 The three sign-off resources share one contract in `@erp/shared` (one response schema for the
 view, one request schema per unit kind). The approver item has the same shape in the sign-off
-view and in the candidates approvers response.
+view and in the candidates approvers response. The candidates approvers response also carries
+`sign_off`: the sign-off view fields of the main RM group unit (BR20), without its approvers.
 
 The view always carries the current `fingerprint`, also when the status is `UNSIGNED`, so the
 client can send it with the sign request (BR19). The view never carries the signer or the

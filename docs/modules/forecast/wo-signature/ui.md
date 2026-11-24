@@ -144,12 +144,13 @@ period of the page. New toolbar button "Cetak / PDF" (outline), next to CSV.
 
 ### Candidates card (Purchase)
 
-Floorplan: worklist card (unchanged). The approver part of the panel ("Diketahui Oleh" and "Disetujui Oleh" boxes)
+Floorplan: worklist card (unchanged). The signature panel with the three boxes ("Dibuat Oleh" from BR20, "Diketahui Oleh", "Disetujui Oleh")
 goes after the "Estimasi Pembayaran" block (`features/purchase/po/candidates/components/candidates-list.tsx:207-244`).
 No sign action.
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
+| "Dibuat Oleh" box | `sign_off` of the main RM group (BR20): VALID → `signer_name`, `signature_url`, `signed_at`; else "Belum ditandatangani" | `GET /api/app/purchase/po/candidates/{fragrance,general/local,general/import}/approvers?month&year` | `purchase:po:<category>:read` | AC36, AC37 |
 | "Diketahui Oleh", "Disetujui Oleh" boxes | latest approver of `approvers[]` (A5); "( Direktur / COO )" | `GET /api/app/purchase/po/candidates/{fragrance,general/local,general/import}/approvers?month&year` | `purchase:po:<category>:read` | AC19, AC20, AC23, AC24 |
 | Cetak / PDF, Cetak terpilih (existing) | the rows plus the approver boxes of the whole list | fresh `GET …/approvers` | `purchase:po:<category>:read` | AC24, AC25 |
 
@@ -157,7 +158,7 @@ No sign action.
 
 All four prints and the screen panel show three boxes in one row (DS-P01): "Dibuat Oleh",
 "Diketahui Oleh", "Disetujui Oleh". "Dibuat Oleh" holds the sign-off in the Recommendation
-prints and keeps its `preparedBy` text in the candidates print. "Diketahui Oleh" holds the
+prints, and the sign-off of the main RM group in the candidates print (BR20). "Diketahui Oleh" holds the
 latest WO approver (BR15, A5); without an APPROVED WO it shows no name, only the role caption
 "( Head Dept / Manager )". "Disetujui Oleh" holds the fixed text "( Direktur / COO )" and no
 signer: a wet signature for now (user, QA round 2, 2026-11-24). "Dibuat Oleh" and a filled
