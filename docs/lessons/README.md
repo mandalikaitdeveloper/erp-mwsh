@@ -301,3 +301,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L271 | 2026-11-24 | process | Before a design changes a print, list each existing signature box and name its new role. | print, signature, Dibuat | active |
 | L272 | 2026-11-24 | process | After you forward a branch with a main merge into a track worktree, run bun install there first. | bun | active |
 | L273 | 2026-11-24 | tooling | In an Orca run, start each reviewer as an Orca worker in a separate detached review worktree. | orca, reviewer, codex, worker-start, harness, review-worktree, sandbox | active |
+| L274 | 2026-11-24 | frontend | Build web test fixtures from real server values parsed by the shared schema; never invent a key format. | fixture, contract, key, units, server-shaped, fake, shared-schema | active |

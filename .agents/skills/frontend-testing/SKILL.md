@@ -67,6 +67,7 @@ Mock only the layer below the code under test. Use the real Query, Router, Zod, 
 - After you change the hooks a component calls, grep `apps/web/src/test` for the component and
   run every hit. A test in another folder can still mock the old hook (L074).
 - Never mock shadcn primitives or `fetch` below `apiFetch`.
+- Build a fake response from a value the server really sends, parsed by its `@erp/shared` schema; never invent an id or key format (L274).
 - No casts in fakes outside mock plumbing. If one is needed, write `// reason: ...` (FT01).
 
 ## Query and Router in tests
