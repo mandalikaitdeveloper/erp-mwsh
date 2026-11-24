@@ -647,8 +647,17 @@ describe("prodev Rekomendasi RM, workflow stages (AC40, AC43, AC45)", () => {
         await selectRows("Botol 100");
 
         expect((button("Buat Draft WO") as HTMLButtonElement).disabled).toBe(true);
+        expect((button("Bulk koreksi") as HTMLButtonElement).disabled).toBe(true);
         expect((button(/Buang draft/) as HTMLButtonElement).disabled).toBe(true);
         expect(screen.getByText("Rekomendasi sudah diajukan. Batalkan tanda tangan dulu.")).toBeTruthy();
+    });
+
+    it("locks Bulk koreksi when the unit is released (BR22)", async () => {
+        hooks.signOff.data = submitted({ stage: "DIRILIS", all_approved: true });
+        renderTab();
+        await selectRows("Botol 100");
+
+        expect((button("Bulk koreksi") as HTMLButtonElement).disabled).toBe(true);
     });
 
     it("does not lock a DRAFT unit and shows no hint", async () => {
@@ -656,6 +665,7 @@ describe("prodev Rekomendasi RM, workflow stages (AC40, AC43, AC45)", () => {
         await selectRows("Botol 100");
 
         expect((button("Buat Draft WO") as HTMLButtonElement).disabled).toBe(false);
+        expect((button("Bulk koreksi") as HTMLButtonElement).disabled).toBe(false);
         expect(screen.queryByText("Rekomendasi sudah diajukan. Batalkan tanda tangan dulu.")).toBeNull();
     });
 

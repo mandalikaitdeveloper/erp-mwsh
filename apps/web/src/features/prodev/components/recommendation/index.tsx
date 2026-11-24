@@ -81,7 +81,7 @@ export function RecommendationTab({ id, canEdit }: Props) {
                     <div className="flex flex-wrap items-center gap-2 md:ml-auto">
                         {canEdit && (
                             <>
-                                <Button size="sm" variant="outline" disabled={!hasSelection} onClick={() => setDialog("corrections")}>
+                                <Button size="sm" variant="outline" disabled={!hasSelection || locked} onClick={() => setDialog("corrections")}>
                                     Bulk koreksi
                                 </Button>
                                 <div className="flex items-center gap-2">
