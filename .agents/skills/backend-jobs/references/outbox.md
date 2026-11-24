@@ -16,7 +16,7 @@ Redis and Postgres do not share a transaction:
 | Pattern | Where | Why it is acceptable |
 |---|---|---|
 | Enqueue with no DB change | Import execute, forecast run, activity-log clean | The job is the only effect; the user retries if the enqueue fails (the request fails) |
-| `void enqueue…()` after the write, errors caught and logged inside the enqueue function | Sheet sync on create, update, delete, restore | The sheet is a best-effort mirror. Final failures go to `<X>SheetSyncFailure`; `resync-failed` and `resync-all` repair it (`sheet-sync.md`) |
+| `void enqueue…()` after the write, errors caught and logged inside the enqueue function (`runBestEffort`, `src/lib/best-effort.ts`) | Sheet sync on create, update, delete, restore | The sheet is a best-effort mirror. Final failures go to `<X>SheetSyncFailure`; `resync-failed` and `resync-all` repair it (`sheet-sync.md`) |
 | Enqueue at the end of a worker | Import worker → `enqueue<X>SheetResyncAll()` | Same mirror recovery |
 
 ```ts

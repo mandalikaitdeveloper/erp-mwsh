@@ -22,6 +22,7 @@ Exit code 1 if any `error`-severity violation; `warn` never fails.
 | R009 | error | No Zod-import `z.coerce.*` in any production `src/**/*.{ts,tsx}` file — strict contract; tests and generated files are excluded |
 | R010 | error | Raw SQL writes `NOW() AT TIME ZONE 'UTC'`; no bare `now()`, `CURRENT_TIMESTAMP`, or `LOCALTIMESTAMP` in production string or template literals |
 | R011 | error | Inside a `$transaction` callback, a call passes the callback client to every `TransactionClient` parameter, and never uses the global `prisma` |
+| R012 | error | A `void <call>` in production `src/**` ends in `.catch(...)`, or its callee catches its own errors (G06) |
 
 Each rule lives in `scripts/conventions/<id>-*.ts` and is registered in
 `scripts/conventions/index.ts`. Add a rule: create the file, register it, add
@@ -43,6 +44,10 @@ source text, and its test covers an alias (L075).
   the Prisma client or `src/config/prisma*.ts`), and each local alias of `prisma` through the type checker, also across imports. It checks only the
   calls inside a `$transaction` callback; a helper that forgets to forward `db` stays a review
   item (`docs/architecture/0005-dependency-direction.md`).
+- R012 resolves each callee through the type checker, also across imports and renamed imports. A callee is
+  safe when each `await` and each returned call sits in a `try` with `catch`, ends in `.catch(...)`, or calls
+  another safe function. A cycle, an unresolvable callee, and an `await` inside the `catch` clause are not safe.
+  It does not check a synchronous `throw` in the callee. Fix a violation with `runBestEffort` (`src/lib/best-effort.ts`).
 
 ## Frontend mirror
 
