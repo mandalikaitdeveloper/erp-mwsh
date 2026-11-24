@@ -93,6 +93,18 @@ describe("POST /api/app/activity-logs/clean", () => {
     expect(addMock).not.toHaveBeenCalled();
   });
 
+  test("422 VALIDATION_ERROR on days above the 36500 ceiling, and nothing is enqueued", async () => {
+    const res = await app.request("/api/app/activity-logs/clean", {
+      method: "POST",
+      headers: { ...auth(superToken), "content-type": "application/json" },
+      body: JSON.stringify({ mode: "olderThan", days: 36501 }),
+    });
+    expect(res.status).toBe(422);
+    const body = (await res.json()) as { code?: string };
+    expect(body.code).toBe("VALIDATION_ERROR");
+    expect(addMock).not.toHaveBeenCalled();
+  });
+
   test("AC10: 422 VALIDATION_ERROR on the removed mode all, and nothing is enqueued", async () => {
     const res = await app.request("/api/app/activity-logs/clean", {
       method: "POST",

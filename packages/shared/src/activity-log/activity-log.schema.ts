@@ -24,10 +24,12 @@ export type ResponseActivityLogDTO = z.infer<typeof ResponseActivityLogSchema>;
 
 export const RequestActivityLogSchema = z.object({
   mode: z.literal("olderThan"),
+  // 36500 days is about 100 years: a larger value overflows the cutoff Date and the job fails after the 202.
   days: z
     .number({ message: "days harus berupa angka" })
     .int("days harus bilangan bulat")
-    .min(365, "days minimal 365"),
+    .min(365, "days minimal 365")
+    .max(36500, "days maksimal 36500"),
 });
 export type RequestActivityLogDTO = z.input<typeof RequestActivityLogSchema>;
 

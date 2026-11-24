@@ -16,10 +16,12 @@ import {
 import { z } from "zod";
 
 // BR5: the manual clean deletes only rows older than 365 days. The route refuses less; the queued
-// payload repeats the floor, so a job written before this change cannot delete a newer row.
+// payload repeats the floor and the 36500-day ceiling, so a job written before this change cannot
+// delete a newer row and cannot turn a huge `days` into an Invalid Date cutoff.
+const CLEAN_MAX_DAYS = 36_500;
 const CleanJobPayloadSchema = z.object({
   mode: z.literal("olderThan"),
-  days: z.number().int().min(ACTIVITY_LOG_RETENTION_DAYS),
+  days: z.number().int().min(ACTIVITY_LOG_RETENTION_DAYS).max(CLEAN_MAX_DAYS, "days maksimal 36500"),
   actorEmail: z.string().email(),
   actAsActorEmail: z.string().email().optional(),
 });
