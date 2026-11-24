@@ -31,7 +31,7 @@ describe("pruneRMSheetFailures (AC16, BR9)", () => {
 
         const result = await pruneRMSheetFailures();
 
-        expect(result).toEqual({ deleted: 1 });
+        expect(result).toEqual({ deleted: 1, batches: 1, interrupted: false });
         const left = await prisma.rawMaterialSheetSyncFailure.findMany({ select: { id: true } });
         expect(left.map((row) => row.id).sort()).toEqual([inside.id, open.id].sort());
         expect(left.some((row) => row.id === outside.id)).toBe(false);
@@ -44,7 +44,7 @@ describe("pruneRMSheetFailures (AC16, BR9)", () => {
 
         const result = await pruneRMSheetFailures();
 
-        expect(result).toEqual({ deleted: 2_500 });
+        expect(result).toEqual({ deleted: 2_500, batches: 3, interrupted: false });
         expect(await prisma.rawMaterialSheetSyncFailure.count()).toBe(0);
     });
 
@@ -52,7 +52,7 @@ describe("pruneRMSheetFailures (AC16, BR9)", () => {
         await prisma.rawMaterialSheetSyncFailure.create({ data: failureRow(1) });
         await prisma.rawMaterialSheetSyncFailure.create({ data: failureRow(null) });
 
-        expect(await pruneRMSheetFailures()).toEqual({ deleted: 0 });
+        expect(await pruneRMSheetFailures()).toEqual({ deleted: 0, batches: 0, interrupted: false });
         expect(await prisma.rawMaterialSheetSyncFailure.count()).toBe(2);
     });
 });

@@ -34,7 +34,7 @@ describe("pruneSupplierSheetFailures (AC16, BR9)", () => {
 
         const result = await pruneSupplierSheetFailures();
 
-        expect(result).toEqual({ deleted: 2 });
+        expect(result).toEqual({ deleted: 2, batches: 1, interrupted: false });
         const left = await prisma.supplierSheetSyncFailure.findMany({ select: { id: true } });
         expect(left.map((row) => row.id).sort()).toEqual([inside.id, open.id, openFragrance.id].sort());
         expect(left.some((row) => row.id === outside.id)).toBe(false);
@@ -48,7 +48,7 @@ describe("pruneSupplierSheetFailures (AC16, BR9)", () => {
 
         const result = await pruneSupplierSheetFailures();
 
-        expect(result).toEqual({ deleted: 2_500 });
+        expect(result).toEqual({ deleted: 2_500, batches: 3, interrupted: false });
         expect(await prisma.supplierSheetSyncFailure.count()).toBe(0);
     });
 
@@ -56,7 +56,7 @@ describe("pruneSupplierSheetFailures (AC16, BR9)", () => {
         await prisma.supplierSheetSyncFailure.create({ data: failureRow(1) });
         await prisma.supplierSheetSyncFailure.create({ data: failureRow(null, true) });
 
-        expect(await pruneSupplierSheetFailures()).toEqual({ deleted: 0 });
+        expect(await pruneSupplierSheetFailures()).toEqual({ deleted: 0, batches: 0, interrupted: false });
         expect(await prisma.supplierSheetSyncFailure.count()).toBe(2);
     });
 });

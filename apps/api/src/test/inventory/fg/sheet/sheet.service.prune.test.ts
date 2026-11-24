@@ -31,7 +31,7 @@ describe("pruneFGSheetFailures (AC16, BR9)", () => {
 
         const result = await pruneFGSheetFailures();
 
-        expect(result).toEqual({ deleted: 1 });
+        expect(result).toEqual({ deleted: 1, batches: 1, interrupted: false });
         const left = await prisma.fGSheetSyncFailure.findMany({ select: { id: true } });
         expect(left.map((row) => row.id).sort()).toEqual([inside.id, open.id].sort());
         expect(left.some((row) => row.id === outside.id)).toBe(false);
@@ -44,7 +44,7 @@ describe("pruneFGSheetFailures (AC16, BR9)", () => {
 
         const result = await pruneFGSheetFailures();
 
-        expect(result).toEqual({ deleted: 2_500 });
+        expect(result).toEqual({ deleted: 2_500, batches: 3, interrupted: false });
         expect(await prisma.fGSheetSyncFailure.count()).toBe(0);
     });
 
@@ -52,7 +52,40 @@ describe("pruneFGSheetFailures (AC16, BR9)", () => {
         await prisma.fGSheetSyncFailure.create({ data: failureRow(1) });
         await prisma.fGSheetSyncFailure.create({ data: failureRow(null) });
 
-        expect(await pruneFGSheetFailures()).toEqual({ deleted: 0 });
+        expect(await pruneFGSheetFailures()).toEqual({ deleted: 0, batches: 0, interrupted: false });
+        expect(await prisma.fGSheetSyncFailure.count()).toBe(2);
+    });
+
+    // Finding 2 of the security review: the lock is renewed before every batch, so a lost lock stops the run.
+    test("stops before its next batch when the lock is no longer ours", async () => {
+        await prisma.fGSheetSyncFailure.createMany({
+            data: Array.from({ length: 1_500 }, () => failureRow(31)),
+        });
+        let calls = 0;
+
+        const result = await pruneFGSheetFailures({
+            keepLock: () => {
+                calls += 1;
+                return calls <= 1;
+            },
+        });
+
+        expect(result).toEqual({ deleted: 1_000, batches: 1, interrupted: true });
+        expect(await prisma.fGSheetSyncFailure.count()).toBe(500);
+    });
+
+    test("a gate that throws stops the run instead of failing it", async () => {
+        await prisma.fGSheetSyncFailure.createMany({
+            data: Array.from({ length: 2 }, () => failureRow(31)),
+        });
+
+        const result = await pruneFGSheetFailures({
+            keepLock: () => {
+                throw new Error("renewal failed");
+            },
+        });
+
+        expect(result).toEqual({ deleted: 0, batches: 0, interrupted: true });
         expect(await prisma.fGSheetSyncFailure.count()).toBe(2);
     });
 });

@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { Queue } from "bullmq";
 import { prisma } from "../../config/prisma.js";
 import { bullConnection, QUEUES } from "../../config/queue.js";
@@ -52,7 +52,7 @@ describe("sheetFailureCleanupProcessor (BR9, AC16)", () => {
 
         const result = await sheetFailureCleanupProcessor({ id: "job-fg", name: "fg" });
 
-        expect(result).toEqual({ deleted: 1, skipped: false });
+        expect(result).toEqual({ deleted: 1, batches: 1, interrupted: false, skipped: false });
         expect(await prisma.fGSheetSyncFailure.count()).toBe(0);
         expect(await prisma.rawMaterialSheetSyncFailure.count()).toBe(1);
         expect(await prisma.supplierSheetSyncFailure.count()).toBe(1);
@@ -63,7 +63,7 @@ describe("sheetFailureCleanupProcessor (BR9, AC16)", () => {
 
         const result = await sheetFailureCleanupProcessor({ id: "job-rm", name: "rm" });
 
-        expect(result).toEqual({ deleted: 1, skipped: false });
+        expect(result).toEqual({ deleted: 1, batches: 1, interrupted: false, skipped: false });
         expect(await prisma.rawMaterialSheetSyncFailure.count()).toBe(0);
         expect(await prisma.fGSheetSyncFailure.count()).toBe(1);
         expect(await prisma.supplierSheetSyncFailure.count()).toBe(1);
@@ -77,7 +77,7 @@ describe("sheetFailureCleanupProcessor (BR9, AC16)", () => {
 
         const result = await sheetFailureCleanupProcessor({ id: "job-supplier", name: "supplier" });
 
-        expect(result).toEqual({ deleted: 2, skipped: false });
+        expect(result).toEqual({ deleted: 2, batches: 1, interrupted: false, skipped: false });
         expect(await prisma.supplierSheetSyncFailure.count()).toBe(0);
         expect(await prisma.fGSheetSyncFailure.count()).toBe(1);
     });
@@ -96,9 +96,42 @@ describe("sheetFailureCleanupProcessor (BR9, AC16)", () => {
 
         const result = await sheetFailureCleanupProcessor({ id: "job-fg", name: "fg" });
 
-        expect(result).toEqual({ deleted: 0, skipped: true });
+        expect(result).toEqual({ deleted: 0, batches: 0, interrupted: false, skipped: true });
         expect(await prisma.fGSheetSyncFailure.count()).toBe(1);
         expect(await redisClient.get(sheetFailureLockKey("fg"))).toBe("other-run");
+    });
+
+    // Finding 2 of the security review: the run renews its own lock before every batch. A renewal that no longer
+    // matches the token stops the run, so a lost lock cannot keep deleting.
+    test("a lock taken by another token after the first batch stops the run", async () => {
+        await prisma.fGSheetSyncFailure.createMany({
+            data: Array.from({ length: 1_500 }, () => ({
+                fg_id: crypto.randomUUID(),
+                action: "upsert",
+                error_message: "sheet tidak tersedia",
+                attempt_count: 3,
+                last_attempted_at: new Date(),
+                resolved_at: OLD,
+            })),
+        });
+        // The first renewal succeeds; every later one answers "not ours".
+        let renewals = 0;
+        const evalSpy = spyOn(redisClient, "eval").mockImplementation(
+            (async (script: string) => {
+                if (!String(script).includes("pexpire")) return 0;
+                renewals += 1;
+                return renewals <= 1 ? 1 : 0;
+            }) as never,
+        );
+
+        try {
+            const result = await sheetFailureCleanupProcessor({ id: "job-fg", name: "fg" });
+
+            expect(result).toEqual({ deleted: 1_000, batches: 1, interrupted: true, skipped: false });
+            expect(await prisma.fGSheetSyncFailure.count()).toBe(500);
+        } finally {
+            evalSpy.mockRestore();
+        }
     });
 
     test("the job releases its own lock after the run", async () => {

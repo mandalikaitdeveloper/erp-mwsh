@@ -1,53 +1,46 @@
 import { pruneFGSheetFailures } from "../modules/application/inventory/fg/sheet/sheet.service.js";
 import { pruneRMSheetFailures } from "../modules/application/inventory/rm/sheet/sheet.service.js";
 import { pruneSupplierSheetFailures } from "../modules/application/suppliers/sheet/sheet.service.js";
-import { redisClient } from "../config/redis.js";
 import {
   SHEET_FAILURE_CLEANUP_PATTERN,
   SHEET_FAILURE_CLEANUP_TZ,
   SHEET_FAILURE_JOB_NAMES,
-  SHEET_FAILURE_LOCK_TTL_SECONDS,
+  acquireSheetFailureLock,
   getSheetFailureCleanupQueue,
   isSheetFailureJobName,
+  refreshSheetFailureLock,
+  releaseSheetFailureLock,
   sheetFailureCronJobId,
-  sheetFailureLockKey,
   type SheetFailureJobName,
 } from "./sheet-failure-cleanup.queue.js";
 
 /** One owner function per job name (J06). Only the owning module's service touches its table (A-rules). */
-const OWNER_PRUNE: Record<SheetFailureJobName, () => Promise<{ deleted: number }>> = {
+const OWNER_PRUNE: Record<SheetFailureJobName, (options: { keepLock: () => Promise<boolean> }) => Promise<{ deleted: number; batches: number; interrupted: boolean }>> = {
   fg: pruneFGSheetFailures,
   rm: pruneRMSheetFailures,
   supplier: pruneSupplierSheetFailures,
 };
 
-const RELEASE_LOCK_SCRIPT = `
-  if redis.call("get", KEYS[1]) == ARGV[1] then
-    return redis.call("del", KEYS[1])
-  end
-  return 0
-`;
-
-export type SheetFailureCleanupResult = { deleted: number; skipped: boolean };
+export type SheetFailureCleanupResult = { deleted: number; batches: number; interrupted: boolean; skipped: boolean };
 
 export type SheetFailureCleanupJob = { id?: string | undefined; name: string };
 
 /**
  * BR9: the daily delete of one table. The job name selects the table; an unknown name throws, so a stale job of a
  * removed entry deletes nothing (ADR 0011 rule 3). A lock per table (SET NX) keeps one run per table; another
- * holder makes this run skip.
+ * holder makes this run skip. The lock is renewed before every batch (security review finding 2), so a run that
+ * loses it stops with `interrupted: true` instead of deleting on.
  */
 export async function sheetFailureCleanupProcessor(job: SheetFailureCleanupJob): Promise<SheetFailureCleanupResult> {
   if (!isSheetFailureJobName(job.name)) throw new Error(`Unknown sheet failure cleanup job: ${job.name}`);
-  const key = sheetFailureLockKey(job.name);
-  const token = job.id ?? `sheet-failure-cleanup-${job.name}`;
-  const taken = await redisClient.set(key, token, "EX", SHEET_FAILURE_LOCK_TTL_SECONDS, "NX");
-  if (taken !== "OK") return { deleted: 0, skipped: true };
+  const name = job.name;
+  const token = job.id ?? `sheet-failure-cleanup-${name}`;
+  if (!(await acquireSheetFailureLock(name, token))) return { deleted: 0, batches: 0, interrupted: false, skipped: true };
   try {
-    const { deleted } = await OWNER_PRUNE[job.name]();
-    return { deleted, skipped: false };
+    const result = await OWNER_PRUNE[name]({ keepLock: () => refreshSheetFailureLock(name, token) });
+    return { ...result, skipped: false };
   } finally {
-    await redisClient.eval(RELEASE_LOCK_SCRIPT, 1, key, token);
+    await releaseSheetFailureLock(name, token);
   }
 }
 
