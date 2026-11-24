@@ -178,7 +178,7 @@ argument, which has a size limit; keep their specs short until a stdin form is v
 A Claude worker can also be a native Claude Code subagent of the orchestrator. The spec and the
 ownership rules are the same. The ledger records `claude:subagent` as the agent.
 
-### Reviewers (read-only, always `cli`)
+### Reviewers (read-only; `cli` rows, or an Orca worker on the `orca` transport)
 
 | Agent | Command | Status |
 |---|---|---|
@@ -243,7 +243,13 @@ orca orchestration worker-release --dispatch <id> --json
 - Pass the Claude CLI alias, such as `sonnet`, to `--model`; a roster label such as `sonnet-5.5` fails (L177).
 - After each accepted `worker_done`: `worker-release --dispatch <id>`, then
   `check --ack <delivery_id>`.
-- Reviewers never run through Orca. Use the `cli` reviewer rows.
+- On the `orca` transport, start each reviewer as an Orca worker in a separate detached review worktree (L273):
+  1. Create the review worktree once: `worker-start --worktree new-child --name <topic>-review`.
+  2. Before each review, run `git -C <review wt> checkout --detach <reviewed sha>`.
+  3. Start it: `worker-start --worktree "path:<review wt>" --agent codex --model <model> --effort <effort> --spec-file <spec>`.
+  4. The spec says: read only, no file writes, report the verdict with `worker_done`.
+  5. Run `git status --short` in every run worktree before and after the review. A new change voids the review.
+  Orca has no sandbox flag: the probe of 2026-11-24 gave `danger-full-access`, approval `never`. The `cli` rows stay for the `cli` transport.
 - Under Orca the model matters, not only the agent and CLI version: a model can do the work and
   still skip the `worker_done` command (haiku, 2026-10-19). Probe each new model on `orca`.
 - To reuse a settled worker for a continuation or a fix dispatch, pass `--terminal <handle>` and
