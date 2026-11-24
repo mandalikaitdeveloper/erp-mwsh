@@ -28,8 +28,10 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review, edited]
 
+# A draft run and a ready run use separate groups. An `edited` event of a draft can arrive after
+# `ready_for_review`; in one group its skipped run cancelled the ready run (PR #429, 2026-11-24).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.draft == true && 'draft' || 'ready' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
