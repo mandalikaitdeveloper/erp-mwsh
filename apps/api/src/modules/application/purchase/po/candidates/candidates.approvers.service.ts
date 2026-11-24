@@ -5,6 +5,7 @@ import type { RequestUser } from "../../../../../types/index.js";
 import { loadApprovers, viewSignOff } from "../../../forecast/internal/sign-off/sign-off.shared.js";
 import { assertPurchaseOrderPermission, supplierCategoryFilter } from "../../internal/purchase-order.shared.js";
 import { findOpenWorkOrderIds } from "./candidates.open-work-orders.shared.js";
+import { classifyOpenWorkOrders } from "./candidates.units.shared.js";
 
 type CandidateCategory = "FRAGRANCE" | "LOCAL" | "IMPORT";
 
@@ -24,8 +25,10 @@ export const listApprovers = async (
   assertPurchaseOrderPermission(actor, { is_fragrance: category === "FRAGRANCE", source: category === "IMPORT" ? "IMPORT" : "LOCAL" }, "read");
   const { is_fragrance, source } = supplierCategoryFilter(category);
   const openWorkOrders = await findOpenWorkOrderIds(prisma, { isFragrance: is_fragrance, source: source ?? null }, query.month, query.year);
-  const approvers = await loadApprovers(prisma, openWorkOrders.map((row) => row.id));
+  // BR24, BR30: only the WOs of DIAJUKAN or DIRILIS units and legacy WOs give approvers; a DRAFT unit gives label, stage, and count.
+  const { visibleIds, units } = await classifyOpenWorkOrders(prisma, openWorkOrders.map((row) => row.id), actor);
+  const approvers = await loadApprovers(prisma, visibleIds);
   // The same view function as the RM Recommendation. A STALE or UNSIGNED unit already has no signer and no image.
   const view = await viewSignOff(prisma, { scope: "RM_GROUP", group: MAIN_RM_GROUP[category], month: query.month, year: query.year });
-  return { approvers, sign_off: { status: view.status, signer_name: view.signer_name, signature_url: view.signature_url, signed_at: view.signed_at }, approver_sign_off: null, units: [] };
+  return { approvers, sign_off: { status: view.status, signer_name: view.signer_name, signature_url: view.signature_url, signed_at: view.signed_at }, approver_sign_off: view.approver_sign_off, units };
 };

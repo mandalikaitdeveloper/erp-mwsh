@@ -6,6 +6,7 @@ import { TEST_STAFF_ID } from "../../../setup.js";
 import { approveWorkOrdersBulk, listCandidates } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { ResponsePurchaseRmCandidateBulkApproveSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
+import { submitUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { ACTOR, LAUNCH, cleanupPurchaseProdev, createCandidateRm, createGeneralWorkOrder, createSupplier } from "./prodev-source.fixture.js";
 
 // T3: a Discontinue Work Order is a candidate with its own source, no General correction, and General approval rules (BR11).
@@ -22,13 +23,16 @@ async function seedRm(key: string) {
   return createCandidateRm(`t3-${key}`, supplier.id);
 }
 
-const createDiscontinueWo = (rmId: string, options: { quantity: number; status: "DRAFT" | "APPROVED"; month?: number }) =>
-  prisma.rMWorkOrder.create({
+const createDiscontinueWo = async (rmId: string, options: { quantity: number; status: "DRAFT" | "APPROVED"; month?: number }) => {
+  const created = await prisma.rMWorkOrder.create({
     data: {
       rm_id: rmId, month: options.month ?? period.month, year: period.year, quantity: options.quantity, status: options.status,
       source: "DISCONTINUE", created_by: CREATOR, updated_by: CREATOR,
     },
   });
+  await submitUnitsOf([created.id]); // the unit is DIAJUKAN: the WO is listed and approvable
+  return created;
+};
 
 describe("Discontinue candidate source (BR11)", () => {
   test("lists a Discontinue bucket with kind DISCONTINUE and correction null while a General correction exists", async () => {

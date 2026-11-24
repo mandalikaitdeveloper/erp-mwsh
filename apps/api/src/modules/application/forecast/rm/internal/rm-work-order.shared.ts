@@ -4,6 +4,7 @@ import type { ResponseForecastRmWorkOrderDTO } from "@erp/shared/forecast/rm/rm-
 import type { RequestRmWorkOrderCorrectionDTO, ResponseRmWorkOrderDTO } from "@erp/shared/forecast/rm/work-order.schema";
 import { generalWorkOrderSql } from "./rm-work-order-source.shared.js";
 import { findApproverSnapshot } from "../../internal/sign-off/sign-off.shared.js";
+import { APPROVE_GATE, CORRECTION_GATE, assertWorkOrderUnits, type LockedWorkOrderUnits } from "../../internal/sign-off/recommendation-gate.shared.js";
 
 /**
  * Work Order approval and correction writers shared by Forecast RM and Purchase
@@ -79,6 +80,7 @@ export const approveWorkOrderWithClient = async (
     rm: { id: string },
     body: WorkOrderApproveInput,
     actorEmail: string,
+    locked: LockedWorkOrderUnits | null,
 ): Promise<ResponseForecastRmWorkOrderDTO> => {
     {
         await assertWorkOrderPeriodOpen(tx, rm.id, body.month, body.year);
@@ -90,6 +92,8 @@ export const approveWorkOrderWithClient = async (
         `);
         const current = rows[0];
         if (!current) throw new NotFoundError("Workorder tidak ditemukan");
+        // BR25: only a DIAJUKAN unit approves; a legacy WO passes (BR30). The caller took the unit lock before the RM lock.
+        if (locked) await assertWorkOrderUnits(tx, locked.refs, locked.units, APPROVE_GATE, { skipLegacy: true });
         if (current.version !== body.expected_version) throw new ConflictError("Work Order berubah. Muat ulang sebelum approve", "STALE_RM_WORK_ORDER");
         // BR21, S14: Prodev creates, Purchasing decides. The creator and the last updater never approve a Prodev source.
         if (current.prodev_projection_id !== null && (current.created_by === actorEmail || current.updated_by === actorEmail)) {
@@ -174,7 +178,10 @@ export const saveCorrectionWithClient = async (
   rm: { id: string },
   body: RequestRmWorkOrderCorrectionDTO,
   actorEmail: string,
+  locked: LockedWorkOrderUnits | null,
 ): Promise<ResponseRmWorkOrderDTO["correction"]> => {
+  // BR29, A7: a correction is a proposal while DIAJUKAN; DRAFT is 422, DIRILIS is 409.
+  if (locked) await assertWorkOrderUnits(tx, locked.refs, locked.units, CORRECTION_GATE);
   await lockCorrectableWorkOrder(tx, rm, body);
   const current = await tx.rMRecommendationCorrection.findUnique({
     where: { rm_id_month_year: { rm_id: rm.id, month: body.month, year: body.year } },
@@ -225,7 +232,9 @@ export const deleteCorrectionWithClient = async (
   rm: { id: string },
   body: { month: number; year: number; expected_version: number },
   actorEmail: string,
+  locked: LockedWorkOrderUnits | null,
 ): Promise<void> => {
+  if (locked) await assertWorkOrderUnits(tx, locked.refs, locked.units, CORRECTION_GATE);
   await lockCorrectableWorkOrder(tx, rm, body);
   const current = await tx.rMRecommendationCorrection.findUnique({
     where: { rm_id_month_year: { rm_id: rm.id, month: body.month, year: body.year } },

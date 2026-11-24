@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import prisma from "../../../../config/prisma.js";
 import { addToDraft, listCandidates, listSuppliers } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
 import type { RequestUser } from "../../../../types/index.js";
+import { cleanupUnitFixtures, releaseUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
 
 const prefix = "rm-cand-cur-";
 const actorEmail = "candidates-currency@test.local";
@@ -23,6 +24,7 @@ const clean = async (): Promise<void> => {
   await prisma.supplier.deleteMany({ where: { slug: SUPPLIER_SLUG } });
 };
 
+afterEach(async () => { await cleanupUnitFixtures(); });
 beforeEach(async () => {
   await clean();
   // An IDR supplier quotes one RM in USD and another in IDR.
@@ -32,7 +34,8 @@ beforeEach(async () => {
   for (const [slug, currency, price] of [[USD_RM, "USD", 12.5], [IDR_RM, "IDR", 185000]] as const) {
     const rm = await prisma.rawMaterial.create({ data: { id: slug, slug, name: slug, is_others: false, updated_by: actorEmail } });
     await prisma.supplierMaterial.create({ data: { raw_material_id: rm.id, supplier_id: supplier.id, unit_price: price, currency, min_buy: 1, lead_time: 1, is_preferred: true } });
-    await prisma.rMWorkOrder.create({ data: { rm_id: rm.id, month: 8, year: 2026, quantity: 10, status: "APPROVED", approved_by: actorEmail, approved_at: new Date(), created_by: actorEmail } });
+    const wo = await prisma.rMWorkOrder.create({ data: { rm_id: rm.id, month: 8, year: 2026, quantity: 10, status: "APPROVED", approved_by: actorEmail, approved_at: new Date(), created_by: actorEmail } });
+    await releaseUnitsOf([wo.id]);
   }
 });
 afterEach(clean);

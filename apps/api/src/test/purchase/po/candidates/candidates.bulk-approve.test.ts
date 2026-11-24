@@ -18,6 +18,7 @@ import { submitCompleteDraft } from "../po-gate.fixture.js";
 import { ResponsePurchaseRmCandidateBulkApproveSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import type { RequestUser } from "../../../../types/index.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
+import { cleanupUnitFixtures, submitUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { holdSupplierCategoryLock, runBehindSupplierCategoryLock, supplierCategoryWaiters, waitUntil } from "../../../suppliers/supplier-category-lock.fixture.js";
 
 // T10: bulk WO approval (BR2, flow.md → Bulk WO approval). AC1, AC2, AC3, AC13, AB1, AB2, AC37,
@@ -37,6 +38,7 @@ let importSupplierId = 0;
 let fragranceSupplierId = 0;
 
 async function cleanup(): Promise<void> {
+    await cleanupUnitFixtures();
     await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
     await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
     await prisma.rMForecast.deleteMany({ where: { rm_id: { startsWith: PREFIX } } });
@@ -63,9 +65,12 @@ async function workOrderFor(key: string, supplierId = localSupplierId, status: "
     const rmId = `${PREFIX}${key}`;
     await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId, barcode: rmId, name: rmId, is_others: false } });
     await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: supplierId === importSupplierId ? "USD" : "IDR", raw_material_id: rmId, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
-    return prisma.rMWorkOrder.create({
+    const created = await prisma.rMWorkOrder.create({
         data: { rm_id: rmId, month: MONTH, year: YEAR, quantity: 100, status, created_by: ACTOR, ...(status === "APPROVED" ? { approved_by: ACTOR, approved_at: new Date() } : {}) },
     });
+    // BR25: only a DIAJUKAN unit approves. Each new WO re-signs the unit, so the maker row never goes stale.
+    await submitUnitsOf([created.id]);
+    return created;
 }
 async function forecastFor(rmId: string, status: "DRAFT" | "FINALIZED" = "DRAFT"): Promise<void> {
     await prisma.rMForecast.create({
