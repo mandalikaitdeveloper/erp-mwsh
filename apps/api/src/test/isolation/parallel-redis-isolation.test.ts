@@ -28,10 +28,12 @@ describe("parallel Redis isolation", () => {
     test("keeps the keys of another index of the test Redis after its own flush (AC5)", async () => {
         const ownKey = `${PREFIX}${workerId ?? "serial"}`;
         if (workerId === undefined) {
-            // The serial run shares the Redis on 6379; no index of it may be touched (AC8).
-            await redisClient.set(ownKey, "1");
-            await redisClient.flushdb();
-            expect(await redisClient.dbsize()).toBe(0);
+            // The serial run shares the Redis on 6379 and writes nothing to it: no write and no flush
+            // to prove (AC8). Only the configuration and the absence of a key of this file are checked.
+            expect(redisClient.options.port).toBe(configuredPort);
+            expect(redisClient.options.port).not.toBe(TEST_REDIS_PORT);
+            expect(redisClient.options.db).toBe(configuredDb);
+            expect(await redisClient.keys(`${PREFIX}*`)).toEqual([]);
             return;
         }
 

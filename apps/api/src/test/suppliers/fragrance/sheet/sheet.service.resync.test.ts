@@ -21,11 +21,6 @@ async function createFragrance(over: Record<string, unknown> = {}) {
     });
 }
 
-/** The published data row of one slug. The resync writes every fragrance supplier, ordered by code. */
-function rowOf(rows: string[][], slug: string): string[] | undefined {
-    return rows.find((row) => row[0] === slug);
-}
-
 async function addFailure(supplierId: number, isFragrance: boolean) {
     await prisma.supplierSheetSyncFailure.create({
         data: {
@@ -166,7 +161,7 @@ describe("fragrance processResyncAll", () => {
     test("col A = supplier.slug (fragrance)", async () => {
         await processResyncAll({ updateProgress: async () => {} } as any);
         const [[, dataValues]] = writeRangeSpy.mock.calls.slice(1) as [[string, string[][]]];
-        expect(rowOf(dataValues, s.slug)![0]).toBe(s.slug);
+        expect(dataValues.map((row) => row[0])).toContain(s.slug);
     });
 
     test("resolve open failures is_fragrance:true", async () => {

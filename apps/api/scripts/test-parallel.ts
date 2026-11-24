@@ -1,12 +1,19 @@
 #!/usr/bin/env bun
 /**
- * `bun run test` — the parallel API suite (ADR 0010, T11).
+ * `bun run test` — the test entry of apps/api.
  *
- * Order: guards (no write) -> test Redis on 6380 -> run lock -> `prisma migrate deploy` on the
- * `.env.test` database once -> drop and clone `<name>_w1.._wN` from it -> `bun test --parallel=N`.
- * The preload of each worker then moves that worker to its own clone and its own Redis index.
+ * A path argument selects one scoped serial run (`bun run test src/test/<module>/`), so two tracks
+ * can check their own module at the same time: no clone, no run lock, no test Redis on 6380. It
+ * runs the serial bun test command with the package timeout and the migration ignore pattern, with
+ * NODE_ENV=test on the `.env.test` database and Redis index, and exits with the test exit code.
  *
- * Usage: bun scripts/test-parallel.ts [--workers=<N>]
+ * Without a path argument it runs the parallel full suite (ADR 0010, T11). Order: guards (no
+ * write) -> test Redis on 6380 -> run lock -> `prisma migrate deploy` on the `.env.test` database
+ * once -> drop and clone `<name>_w1.._wN` from it -> `bun test --parallel=N`. The preload of each
+ * worker then moves that worker to its own clone and its own Redis index.
+ *
+ * Usage: bun scripts/test-parallel.ts [--workers=<N>]        parallel full run
+ *        bun scripts/test-parallel.ts <path> [<path>...]     serial run of those paths
  */
 import { Client } from "pg";
 import { Redis } from "ioredis";
@@ -42,6 +49,41 @@ export type ParallelPlan = {
     workers: number;
     childEnvironment: Record<string, string>;
 };
+
+/** The mode that argv selects: a path argument means one serial run of those paths (BR6). */
+export type TestRunPlan = { mode: "parallel" } | { mode: "serial"; paths: string[] };
+
+/** A refused argument combination, with the process exit code main uses for it. */
+export class ScopedRunRefusal extends Error {
+    readonly exitCode = 2;
+}
+
+/** An argument is a test path or file filter when it is not an option (BR6). */
+function isPathArgument(argument: string): boolean {
+    return !argument.startsWith("--");
+}
+
+/**
+ * `--workers` belongs to the full parallel run only. A scoped run is serial, so the combination is
+ * refused instead of silently running the whole suite in parallel (BR6).
+ */
+export function planTestRun(argv: readonly string[]): TestRunPlan {
+    const paths = argv.filter(isPathArgument);
+    if (paths.length === 0) return { mode: "parallel" };
+    const wantsWorkers = argv.some((argument) => argument === "--workers" || argument.startsWith("--workers="));
+    if (wantsWorkers) {
+        throw new ScopedRunRefusal(
+            "--workers applies to the full parallel run only. A scoped run is serial: drop --workers and run " +
+            `\`bun run --cwd apps/api test ${paths.join(" ")}\`.`,
+        );
+    }
+    return { mode: "serial", paths };
+}
+
+/** The serial command of a scoped run: the same flags as `test:serial`, then the paths (BR6). */
+export function serialTestArguments(argv: readonly string[]): string[] {
+    return [process.execPath, "test", "--serial", ...TEST_FLAGS, ...argv];
+}
 
 export function parseWorkerCount(
     argv: readonly string[],
@@ -174,7 +216,15 @@ export async function unlockRun(client: Pick<Client, "query">, databaseName: str
  * run's `flushRedis()` would delete the keys of the other.
  */
 export function testRedisLockKey(host: string, port: number = TEST_REDIS_PORT): string {
-    return `erp-test-redis:${host}:${port}`;
+    return `erp-test-redis:${lockHostName(host)}:${port}`;
+}
+
+/**
+ * One name for every spelling that reaches the same loopback address. Without it `localhost` and
+ * `127.0.0.1` build two keys for one server, and two worktrees both take the lock (BR3).
+ */
+function lockHostName(host: string): string {
+    return ["localhost", "127.0.0.1", "::1", "[::1]"].includes(host) ? "localhost" : host;
 }
 
 export type RunLockTarget = { databaseName: string; redisHost: string; redisPort?: number };
@@ -236,13 +286,30 @@ async function run(command: string[], environment: Record<string, string | undef
 }
 
 async function main(argv: readonly string[]): Promise<number> {
+    let runPlan: TestRunPlan;
+    try {
+        runPlan = planTestRun(argv);
+    } catch (error) {
+        if (error instanceof ScopedRunRefusal) {
+            console.error(error.message);
+            return error.exitCode;
+        }
+        throw error;
+    }
     const envTest = await readEnvironmentFile(ENV_TEST_FILE);
     if (envTest === undefined) {
         console.error("apps/api/.env.test is missing. Create it from .env.example with a _test database.");
         return 1;
     }
+    const testEnvironment = parseEnvironmentFile(envTest);
+    // BR6: a scoped run takes no test Redis, no lock, and no clone. The preload applies the same
+    // guards as the serial run. The parsed `.env.test` values override the `.env` values that Bun
+    // loaded for this wrapper, because an inherited variable would shadow `.env.test` in the child.
+    if (runPlan.mode === "serial") {
+        return await run(serialTestArguments(argv), { ...process.env, ...testEnvironment, NODE_ENV: "test" });
+    }
     const plan = planParallelRun({
-        environment: parseEnvironmentFile(envTest),
+        environment: testEnvironment,
         development: await readEnvironmentFile(ENV_DEVELOPMENT_FILE),
         argv,
     });
