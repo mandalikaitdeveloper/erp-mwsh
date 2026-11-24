@@ -311,3 +311,5 @@ Notes:
 | review-DESIGN | r2 | codex:gpt-6-luna (high) | `b05d2970e` | delta round | REVISE, 1 medium (F2 per batch), accepted | `docs/reviews/2026-11-24-data-retention-design-r2.md` |
 | review-DESIGN | r3 | codex:gpt-6-luna (high) | `de0d146aa` | delta round | APPROVED | `docs/reviews/2026-11-24-data-retention-design-r3.md` |
 | self-review ARC | – | claude:claude-opus-5-5 | `aa9c31e03` | `feature-plan` checklist | pass | every task has Owner, REQUIRED SKILL, Rules, Verification; groups end with self-review and hand-off; no shared path between tracks; N4 maps every BR and AC; QA report scope copied; no `fe` task before T6 |
+| review-PLAN | r1 | codex:gpt-6-luna (high) | `9a8b25f8f` | `.agents/prompt-review.md` PLAN | REVISE, 3 medium, all accepted | `docs/reviews/2026-11-24-data-retention-plan-r1.md` |
+| review-PLAN | r2 | codex:gpt-6-luna (high) | `29c342eef` | delta round | APPROVED | `docs/reviews/2026-11-24-data-retention-plan-r2.md` |
