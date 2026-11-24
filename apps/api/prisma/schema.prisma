@@ -227,16 +227,17 @@ model Position {
 }
 
 model Role {
-  id          String    @id @default(uuid())
-  slug        String    @unique @db.VarChar(200)
-  division_id String
-  division    Division  @relation(fields: [division_id], references: [id])
-  position_id String
-  position    Position  @relation(fields: [position_id], references: [id])
-  permissions String[]
-  accounts    Account[]
-  created_at  DateTime  @default(now())
-  updated_at  DateTime  @updatedAt
+  id             String    @id @default(uuid())
+  slug           String    @unique @db.VarChar(200)
+  division_id    String
+  division       Division  @relation(fields: [division_id], references: [id])
+  position_id    String
+  position       Position  @relation(fields: [position_id], references: [id])
+  permissions    String[]
+  accounts       Account[]
+  created_at     DateTime  @default(now())
+  updated_at     DateTime  @updatedAt
+  sso_revoked_at DateTime? @db.Timestamptz(3)
 
   @@unique([division_id, position_id])
   @@index([division_id])
@@ -253,6 +254,7 @@ model Account {
   role                Role                 @relation(fields: [role_id], references: [id])
   created_at          DateTime             @default(now())
   updated_at          DateTime             @updatedAt
+  sessions_revoked_at DateTime?            @db.Timestamptz(3)
   user                User?
   refreshTokens       RefreshToken[]
   actAsGrantDivisions ActAsGrantDivision[]
