@@ -68,7 +68,7 @@ Plan IDs are kept, so the plan, the tests, and the QA report use one numbering.
 | AC8 | BR5 | Given a token with `activity_log:clean`, when it sends `{ mode: "olderThan", days: 365 }`, then the API answers 202 with a `jobId` | `/activity-log` clean dialog | route test |
 | AC9 | BR5 | Given the same token, when it sends `{ mode: "olderThan", days: 364 }`, then the API answers 422 `VALIDATION_ERROR` | - | route + shared test |
 | AC10 | BR5 | Given the same token, when it sends `{ mode: "all" }`, then the API answers 422 `VALIDATION_ERROR` | - | route + shared test |
-| AC11 | BR6 | Given the clean dialog opens, then it shows no "Semua log" option, presets 365, 730, and 1095 hari, and a custom value below 365 shows "Minimal 365 hari" | `/activity-log` clean dialog | UI test + QA black box |
+| AC11 | BR6 | Given the clean dialog opens, then it shows no "Semua log" option, presets 365, 730, and 1095 hari, and a custom value below 365 shows "Minimal 365 hari"; "Bersihkan" opens a ConfirmDialog "Hapus log lebih lama dari N hari?", and only its confirm sends the request | `/activity-log` clean dialog | UI test + QA black box |
 
 QA scope: report needed: black box AC8–AC11, white box BR1–BR6.
 

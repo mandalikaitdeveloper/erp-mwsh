@@ -10,7 +10,9 @@ Only the clean dialog changes. The list screen keeps its legacy design and is li
 ```mermaid
 flowchart LR
   list["/activity-log list"] -->|"Bersihkan Log (activity_log:clean)"| clean{{"Bersihkan Log Aktivitas dialog"}}
-  clean -->|"Bersihkan"| status{{"same dialog: status of the job"}}
+  clean -->|"Bersihkan"| confirm{{"ConfirmDialog: Hapus log lebih lama dari N hari?"}}
+  confirm -->|"Bersihkan"| status{{"same dialog: status of the job"}}
+  confirm -->|"Batal"| clean
   status -->|"Tutup"| list
 ```
 
@@ -54,8 +56,12 @@ Batal | Bersihkan @destructive
 | Preset buttons 365, 730, 1095 hari | `days` | set `days` | `activity_log:clean` | AC11 |
 | Custom days input | `days` | set `days`; below 365 shows "Minimal 365 hari" | `activity_log:clean` | AC11 |
 | Retention note | fixed text "Log 365 hari terakhir selalu disimpan." | – | – | AC11 |
-| Bersihkan | – | `POST /api/app/activity-logs/clean` with `{ mode: "olderThan", days }` | `activity_log:clean` | AC8 |
+| Bersihkan | – | validates the form, then opens the ConfirmDialog | `activity_log:clean` | AC11 |
+| ConfirmDialog (`components/ui/dialog/dialog.confirm.tsx`, variant destructive): "Hapus log lebih lama dari N hari?", buttons "Batal" and "Bersihkan" | `days` | confirm → `POST /api/app/activity-logs/clean` with `{ mode: "olderThan", days }`; cancel → back to the form, no request | `activity_log:clean` | AC8, AC11 |
 | Status part | `status`, `deleted` | poll `GET /api/app/activity-logs/clean/:jobId` | `activity_log:clean` | AC8 |
+
+The ConfirmDialog step comes from the fe security review (finding 1, 2026-11-24): a bulk delete needs a
+confirmation (DS-M01, FF08). It replaces the removed typed confirmation.
 
 Removed: the mode cards "Lebih lama dari" and "Semua log", the "Purge total" warning, and the
 typed confirmation `PURGE_CONFIRM`. The dialog has one mode, so it sends `mode: "olderThan"`
