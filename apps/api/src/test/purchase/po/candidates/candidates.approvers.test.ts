@@ -2,8 +2,12 @@ import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
 import * as s3Lib from "../../../../lib/s3.js";
 import { ResponseApproversSchema } from "@erp/shared/forecast/sign-off/sign-off.schema";
+import { loadUnitContent, type SignOffUnit } from "../../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
+import { signOff } from "../../../../modules/application/forecast/internal/sign-off/sign-off.shared.js";
+import { cleanupProdev, createRm as createProdevRm } from "../../../prodev/prodev.fixtures.js";
+import { createProdevWorkOrder, seedProjection } from "../../../prodev/prodev.seed.js";
 import {
-  OTHER_MONTH, PERIOD, approve, cleanupSignOff, createRm, createSigner, createWorkOrder, deleteSignature, type PreferredKind, type SignerFixture,
+  OTHER_MONTH, PERIOD, approve, cleanupSignOff, createRm, createSigner, createWorkOrder, deleteSignature, setQuantity, type PreferredKind, type SignerFixture,
 } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { cleanupActivity, codeOf, dataOf, getJson, tokenFor } from "../../../forecast/sign-off/sign-off.route-helpers.js";
 
@@ -24,7 +28,10 @@ let approverC: SignerFixture;
 let approverD: SignerFixture;
 async function cleanup() {
   await cleanupActivity();
+  // A Prodev RM of this test links to a WOSG supplier: unlink it before the supplier cleanup.
+  await prisma.supplierMaterial.deleteMany({ where: { raw_material: { slug: { startsWith: "prdv-" } } } });
   await cleanupSignOff();
+  await cleanupProdev();
 }
 beforeEach(async () => {
   await cleanup();
@@ -140,5 +147,77 @@ describe("approver rule (BR15)", () => {
     const data = ResponseApproversSchema.parse(await dataOf(await call(LOCAL)));
 
     expect(data.approvers.map((a) => a.email)).toEqual([approverD.email]);
+  });
+});
+
+// BR20: "Dibuat Oleh" of the candidates screen is the sign-off of the main RM group of the category.
+describe("sign_off of the main RM group (BR20, AC36, AC37)", () => {
+  const unitOf = (group: "FFO" | "FP_LOCAL" | "FP_IMPORT"): SignOffUnit => ({ scope: "RM_GROUP", group, ...PERIOD });
+  const signUnit = async (group: "FFO" | "FP_LOCAL" | "FP_IMPORT", signer: SignerFixture) =>
+    signOff(prisma, unitOf(group), (await loadUnitContent(prisma, unitOf(group))).fingerprint, signer.actor);
+  const signOffOf = async (category: (typeof CATEGORIES)[number]) => ResponseApproversSchema.parse(await dataOf(await call(category))).sign_off;
+
+  test("AC36: a signed FP_LOCAL unit shows the signer, the image, and the time to a reader with only the local read key", async () => {
+    const signer = await createSigner("SignerA", { signature: true });
+    await workOrder("FP_LOCAL");
+    const view = await signUnit("FP_LOCAL", signer);
+
+    const signOffBox = await signOffOf(LOCAL);
+
+    expect(signOffBox).toEqual({ status: "VALID", signer_name: signer.name, signature_url: `https://cdn.test/${signer.signatureKey}`, signed_at: view.signed_at });
+    expect(signOffBox.signed_at).toBeInstanceOf(Date);
+  });
+
+  test("the response carries no fingerprint and no signer email", async () => {
+    const signer = await createSigner("SignerA", { signature: true });
+    await workOrder("FP_LOCAL");
+    await signUnit("FP_LOCAL", signer);
+
+    const text = JSON.stringify(await (await call(LOCAL)).json());
+
+    expect(text).not.toContain(signer.email);
+    expect(text).not.toContain("fingerprint");
+  });
+
+  test("AC37: an unsigned import unit shows UNSIGNED with no signer and no image", async () => {
+    await workOrder("FP_IMPORT");
+
+    expect(await signOffOf(CATEGORIES[2]!)).toEqual({ status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null });
+  });
+
+  test("AC37: a stale unit shows STALE with no signer and no image", async () => {
+    const signer = await createSigner("SignerA", { signature: true });
+    const wo = await workOrder("FP_IMPORT");
+    await signUnit("FP_IMPORT", signer);
+    await setQuantity(wo.id, 5);
+
+    expect(await signOffOf(CATEGORIES[2]!)).toEqual({ status: "STALE", signer_name: null, signature_url: null, signed_at: null });
+  });
+
+  test("each category reads its own group: fragrance is FFO, local is FP_LOCAL, import is FP_IMPORT", async () => {
+    const signer = await createSigner("SignerA", { signature: true });
+    for (const kind of ["FFO", "FP_LOCAL", "FP_IMPORT"] as const) await workOrder(kind);
+    await signUnit("FFO", signer);
+
+    expect((await signOffOf(CATEGORIES[0]!)).status).toBe("VALID");
+    expect((await signOffOf(LOCAL)).status).toBe("UNSIGNED");
+    expect((await signOffOf(CATEGORIES[2]!)).status).toBe("UNSIGNED");
+  });
+
+  test("a Discontinue or Prodev WO in the list does not change the box", async () => {
+    const signer = await createSigner("SignerA", { signature: true });
+    await workOrder("FP_LOCAL");
+    await signUnit("FP_LOCAL", signer);
+    const before = await signOffOf(LOCAL);
+
+    const dsc = await createRm("SGDSC", "FP_LOCAL");
+    await createWorkOrder(dsc.id, 10, { source: "DISCONTINUE" });
+    const prodevRm = await createProdevRm("sgapp");
+    await prisma.supplierMaterial.create({ data: { supplier_id: (await prisma.supplier.findFirstOrThrow({ where: { code: { startsWith: "WOSG-" } } })).id, currency: "IDR", raw_material_id: prodevRm.id, unit_price: 1, is_preferred: true } });
+    const { projection } = await seedProjection("SgApp", [{ key: "SGAPP", bom: [{ rm: prodevRm, quantity: 1 }] }]);
+    await createProdevWorkOrder({ rmId: prodevRm.id, projectionId: projection.id, quantity: 7, month: PERIOD.month, year: PERIOD.year });
+
+    expect(await signOffOf(LOCAL)).toEqual(before);
+    expect(before.status).toBe("VALID");
   });
 });

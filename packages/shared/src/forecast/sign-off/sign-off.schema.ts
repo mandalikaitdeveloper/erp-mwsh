@@ -121,7 +121,13 @@ export const ResponseSignOffSchema = z.object({
 });
 export type ResponseSignOffDTO = z.infer<typeof ResponseSignOffSchema>;
 
+// BR20: the sign-off of the main RM group of the category, as the candidates "Dibuat Oleh" box needs it. It is the view
+// without the fingerprint, the signer email, and the approvers: the list carries its own approvers.
+export const ResponseSignOffSummarySchema = ResponseSignOffSchema.omit({ approvers: true, fingerprint: true, signer_email: true });
+export type ResponseSignOffSummaryDTO = z.infer<typeof ResponseSignOffSummarySchema>;
+
 export const ResponseApproversSchema = z.object({
   approvers: z.array(SignOffApproverSchema),
+  sign_off: ResponseSignOffSummarySchema,
 });
 export type ResponseApproversDTO = z.infer<typeof ResponseApproversSchema>;
