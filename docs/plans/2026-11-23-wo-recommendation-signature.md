@@ -108,7 +108,7 @@ Notes (only decisions a skill template cannot show):
   T11 (store) and T12 (read); AC19–AC22, AC27 → T11; AC23–AC25 → T12 (and T19 print); AC28, AC34 → T18, T19. Every AC also
   has a BB case in T24.
 - N8 (amended 2026-11-24, user, QA round 2: an `http:` image is also allowed when the app page is `http:`; see ui.md → Print): Print image source: the HTML uses only the `signature_url` from the API response, after
-  a URL check (`https:` or same origin). The print waits for `load` before `print()`
+  a URL check (`https:`, or `http:` only when the app page is `http:`; ui.md → Print). The print waits for `load` before `print()`
   (`paintedPrintTrigger` pattern, `forecast-print.ts:143`). The candidates print and the new
   prints go through `printHtmlInHost`.
 
@@ -216,3 +216,4 @@ No new permission key, so `permission-scopes.ts` is not touched. No new route fi
 | close-out | lessons round 2 | orchestrator | `ad0a64a85` | `lessons.ts check` | 0 (fold warning: 74 active) | L270 (Orca worker visibility, user), L271 (map existing print signature boxes, user) |
 | fix | image source rule (user) | claude:sonnet (orca) | `88da3a9a1` → `85c4763ca` | ctx_d42186c94449 | succeeded | `0bd8a0e02` http image allowed only on an http page; web gate 3799, test:ui 1669, security evidence PASS (FS03 reasoning) |
 | qa MinIO retest | T24 | orchestrator (QA) | `7ca8c71f7` | dev `.env` S3 → user MinIO `http://127.0.0.1:9100`; upload, approve, sign via UI; Orca browser | PASS | images load on screen and print (RM, candidates); Q1 closed, Q10 fixed |
+| review-CODE+DESIGN delta | r7 | codex:gpt-6-luna (high) | `509426476` | `codex exec -s read-only` (delta) | APPROVED, 2 low (text, fixed) | `docs/reviews/2026-11-23-wo-recommendation-signature-r7.md` |
