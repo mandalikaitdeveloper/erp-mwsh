@@ -36,8 +36,8 @@ Two stages. Stage 1 makes the slow tests short. Stage 2 runs the files in parall
 
 ```mermaid
 flowchart TD
-    A["bun run test<br/>scripts/test-parallel.ts"] --> B{"Guards: NODE_ENV=test,<br/>local _test DB, not dev DB,<br/>Redis 6380 reachable"}
-    B -- refuse --> X["Exit before any write<br/>(AC5b, AC7)"]
+    A["bun run test<br/>scripts/test-parallel.ts"] --> B{"Guards: NODE_ENV=test,<br/>local _test DB, not dev DB,<br/>loopback Redis 6380 reachable,<br/>run lock free"}
+    B -- refuse --> X["Exit before any write<br/>(AC5b, AC7, AC10, AC11)"]
     B -- pass --> C["prisma migrate deploy<br/>on the .env.test DB (once)"]
     C --> D["Drop + clone &lt;name&gt;_w1..wN<br/>CREATE DATABASE … TEMPLATE &lt;name&gt;"]
     D --> E["ALTER DATABASE &lt;name&gt;_wN<br/>SET synchronous_commit = off"]
@@ -51,6 +51,9 @@ flowchart TD
   The wrapper runs `prisma migrate deploy` on it once per run, then clones it (BR4, AC6). A
   clone copies files and replays no SQL. The template must have no open connection during the
   clone, so the clones run one after the other, before the workers start.
+- **Run lock.** The wrapper takes a session advisory lock on the `postgres` maintenance
+  database, keyed by the test database name, before the first write. A second run with the same
+  `.env.test` refuses (AC10). The lock ends with the wrapper process.
 - **Worker names.** Worker K uses `<test database name>_w<K>`. The name comes from the
   `.env.test` URL, so a worktree with its own `_test` database gets its own clones. A run first
   drops the worker databases that a crashed run left behind.
@@ -66,7 +69,8 @@ flowchart TD
 - **Guards.** `src/test/test-environment.ts` keeps every check and adds: under a worker id, the
   database name ends with `_w<K>`, and Redis is port 6380 with index K (BR5, AC4, AC7). The
   wrapper reuses `assertTestEnvironment` and `isLocalTestDatabaseUrl`; it does not copy their
-  rules. `scripts/prisma-test-target.sh` stays the guard of `test:setup`.
+  rules. The parallel path also requires a local Postgres URL and a loopback Redis host before
+  any write (AC11). The serial guard keeps its current rules, so CI still passes. `scripts/prisma-test-target.sh` stays the guard of `test:setup`.
 - **Worker count.** The plan measures 2, 4, 6, and 8 workers and keeps the fastest count that
   passes AC1 inside `max_connections` 100 with the development and QA servers on (ASSUMPTION
   A1). Each worker opens up to 15 connections (pool 10 + advisory-lock pool 5). The pool sizes

@@ -66,7 +66,7 @@ Job type: chore (test infrastructure). Branch: `chore/api-test-speed` (user, 202
 
 | AC | BR | Given / When / Then |
 |---|---|---|
-| AC1 | BR1 | Given the suite before and after the change, when both run, then the test count (7755) and the pass count are equal, and no `.skip` or `.only` is added |
+| AC1 | BR1 | Given one commit, when the serial and the parallel suites run, then both report the same test count and every test passes. The tests that existed before this change keep their count (7755 at `dfc0fba0b`, recounted at the base commit); only the new infrastructure tests add to the total. No `.skip` or `.only` is added |
 | AC2 | BR2 | Given the S22 draft lock test with a test lock timeout of 2 s, when a key lock is held past it, then the call is 409 `PURCHASE_PO_DRAFT_LOCK_TIMEOUT` and no PO exists, and the test takes less than 5 s |
 | AC3 | BR2 | Given the production configuration, when the API starts without the test override, then the draft lock timeout is still 30 s |
 | AC4 | BR3 | Given 4 workers, when two files that reset the database run at the same time, then neither sees the rows of the other (each worker database name ends with its worker id) |
@@ -75,6 +75,8 @@ Job type: chore (test infrastructure). Branch: `chore/api-test-speed` (user, 202
 | AC6 | BR4 | Given a new migration, when the parallel suite starts, then the template is migrated once and each worker database is a fresh clone of it |
 | AC7 | BR5 | Given a `.env.test` that names the development database, when the parallel suite starts, then it refuses before the first write (negative case) |
 | AC8 | BR6 | Given the serial command, when it runs, then it uses one database as today and passes |
+| AC10 | BR3, BR5 | Given a parallel run in progress, when a second `test` starts with the same `.env.test`, then the second run refuses before it drops, clones, or flushes anything (negative case) |
+| AC11 | BR5 | Given a `.env.test` with a remote Postgres host or a Redis host that is not loopback, when the parallel suite starts, then it refuses before the first write (negative case) |
 | AC9 | BR7 | Given the parallel setup, when it runs, then each test database shows `synchronous_commit = off`, and the server and the development database keep `fsync`, `full_page_writes`, and `synchronous_commit` = on |
 
 ### Abuse cases
@@ -82,6 +84,8 @@ Job type: chore (test infrastructure). Branch: `chore/api-test-speed` (user, 202
 | Case | Expected |
 |---|---|
 | A misconfigured worker targets the development database | Guard refuses (AC7) |
+| Two parallel runs start with the same `.env.test` | The second refuses (AC10) |
+| `.env.test` names a remote host with a `_test` database | Refused before any write (AC11) |
 | A crashed run leaves worker databases behind | The next run drops and re-clones them; no manual cleanup |
 | A test passes only because a shorter timeout hides a slow path | The test still asserts the 409 code and the absence of rows (AC2) |
 
@@ -120,6 +124,7 @@ Job type: chore (test infrastructure). Branch: `chore/api-test-speed` (user, 202
 - Design D2 Lock timeout override → `PO_DRAFT_LOCK_TIMEOUT_MS` in `env.ts`, default `30000`; the test preload sets `2000` when empty (user).
 - Design D3 Pool size → keep the defaults; change only when the measured worker count needs it (user).
 - Design D4 Wrapper → `apps/api/scripts/test-parallel.ts`, reusing the guards of `test-environment.ts` (user).
+- Review r1 (2026-11-24, codex) → AC1 reworded (F2); AC10 run lock and AC11 local hosts added (F1, F3). They make BR3 and BR5 testable; no rule changed.
 - ASSUMPTION A4: `forecast-growth.seed.test.ts` (32.7 s) is profiled in stage 1; its fix follows BR1 and BR2.
 
 ### Ready
@@ -178,10 +183,10 @@ The full gate (`backend-verify`) runs once on the final commit in `branch-finish
 | T7 | be | BE | tests | `apps/api/src/test/forecast/discontinue/material-report.service.test.ts`, `apps/api/src/test/reports/forecast-reports.service.test.ts`, `apps/api/src/test/reports/master-reports.service.test.ts`, `apps/api/src/test/reports/stock-issuance-reports.service.test.ts`, the sales analytics 50,000-row test file | `backend-testing`, `backend-database` | T01, D05 | `ANALYZE` after each 50,000-row seed (BR2); each file green with `test:serial`; S18 time recorded before and after in the ledger | T5 |
 | T8 | be | BE | tests | `apps/api/src/test/forecast/settings/forecast-growth.seed.test.ts`, `apps/api/src/test/purchase/tracking/tracking.arrival-files.test.ts`, the code they wait on (only a configurable wait, as T6) | `backend-testing` | T01, A04 | Profile first (A4), cause in the ledger; each file green with `test:serial`, same assertions (BR1), time before and after | T5 |
 | T9 | be | BE | spike | `/tmp/api-test-speed/` only | `backend-testing` | – | Prove that the preload runs in each `--parallel` worker and sees `BUN_TEST_WORKER_ID`; result in the ledger. A negative result stops the run: back to ARC | T5 |
-| T10 | be | BE | tests | `apps/api/src/test/test-environment.ts`, `apps/api/src/test/test-environment.test.ts`, `apps/api/src/test/preload.ts` | `backend-testing`, `backend-security-review` | T05, BSEC | Guard tests fail first: worker name `_w<K>`, Redis port 6380 and index K, refusal of the development database (AC4, AC7); `bun run --cwd apps/api test:serial src/test/test-environment.test.ts` | T9 |
-| T11 | be | BE | script | `apps/api/scripts/test-parallel.ts`, `apps/api/scripts/test-parallel.test.ts` (or under `src/test/scripts/`, glob checked per L120), `apps/api/package.json` (`test`, `test:serial`), `.github/workflows/sop-gate.yml:254` (`test:serial`) | `backend-testing`, `backend-database` | T05, C01 | Unit tests fail first for worker names, refusal before any write (AC7), Redis 6380 missing message (AC5b). Then one run shows: template migrated once, clones fresh (AC6), `SHOW synchronous_commit` off on clones and on on the development database, `fsync` and `full_page_writes` on (AC9) | T10 |
+| T10 | be | BE | tests | `apps/api/src/test/test-environment.ts`, `apps/api/src/test/test-environment.test.ts`, `apps/api/src/test/preload.ts` | `backend-testing`, `backend-security-review` | T05, BSEC | Guard tests fail first: worker name `_w<K>`, Redis port 6380 and index K, refusal of the development database (AC4, AC7), refusal of a non-local Postgres URL (`isLocalTestDatabaseUrl`) and a non-loopback Redis host under a worker id (AC11, N4); `bun run --cwd apps/api test:serial src/test/test-environment.test.ts` | T9 |
+| T11 | be | BE | script | `apps/api/scripts/test-parallel.ts`, `apps/api/scripts/test-parallel.test.ts` (or under `src/test/scripts/`, glob checked per L120), `apps/api/package.json` (`test`, `test:serial`), `.github/workflows/sop-gate.yml:254` (`test:serial`) | `backend-testing`, `backend-database` | T05, C01 | Unit tests fail first for worker names, refusal before any write (AC7, AC11), Redis 6380 missing message (AC5b), a second concurrent run refused by the run lock (AC10, N5). Then one run shows: template migrated once, clones fresh (AC6), `SHOW synchronous_commit` off on clones and on on the development database, `fsync` and `full_page_writes` on (AC9) | T10 |
 | T12 | be | BE | tests | `apps/api/src/test/isolation/parallel-isolation.test.ts` (new, two files) | `backend-testing` | T05 | Under `--parallel=4`: each worker sees only its own rows and its own Redis index; 6379 key count unchanged (AC4, AC5) | T11 |
-| T13 | be | BE | measure | ADR 0010 → Worker count line (number only), ledger | `backend-verify` | – | Full runs with N = 2, 4, 6, 8 and one `test:serial` run: wall time, pass count equal to the serial count, no `.skip` or `.only` added (`git diff` grep), peak connections from `pg_stat_activity` under 100 (AC1, AC8, A1). Pick N | T12, T6, T7, T8 |
+| T13 | be | BE | measure | ADR 0010 → Worker count line (number only), ledger | `backend-verify` | – | Full runs with N = 2, 4, 6, 8 and one `test:serial` run on the same commit: wall time, test and pass count equal to the serial run (N3), no `.skip` or `.only` added (`git diff` grep), peak connections from `pg_stat_activity` under 100 (AC1, AC8, A1). Pick N | T12, T6, T7, T8 |
 | T14 | be | BE | self-review | – | `backend-security-review` | – | Ledger row `self-review BE`: guard changes, destructive targets, `check:security` evidence | T13 |
 | T15 | docs | ARC | docs | `docs/architecture/0010-parallel-api-tests.md` (Accepted, N), `docs/architecture/README.md`, `docs/testing/README.md`, `docs/conventions/testing-policy.md`, `AGENTS.md` → Local setup and Definition of done (test Redis 6380 start command), `docs/ai-development-flow.md` §6.4 if it names the test database per worktree | `module-documentation`, `lessons-learned` | – | Links resolve; the start command in the docs matches the wrapper message (AC5b) | T14 |
 | T16 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit, next QA. ARC stops | T15 |
@@ -192,8 +197,13 @@ Notes:
 - N1: `candidates.service.ts:448` (Add To PO) holds the same kind of draft lock with 30 s. T6 reads it
   from the same variable only when a test waits for it; otherwise it stays unchanged (surgical change).
 - N2: the clones run one after the other: a template accepts one clone at a time and no open connection.
-- N3: AC1 compares the pass count of the parallel run with the serial run on the same commit. The
-  baseline 7755 is from `dfc0fba0b`; later merges can change it.
+- N3: AC1 compares the parallel run with the serial run on the same commit. T13 first recounts the
+  tests of the base commit (7755 at `dfc0fba0b`); the new tests of T6, T10, T11, and T12 add to it.
+- N4: the local-host checks apply to the parallel path (wrapper and worker preload). The serial
+  guard keeps its current rules, so the CI service-container URL still passes (review r1 F1).
+- N5: the run lock is a session advisory lock taken by the wrapper on the `postgres` maintenance
+  database, keyed by the test database name. It covers migrate, drop, clone, and the test run, and
+  ends with the wrapper process. `pg_try_advisory_lock` false → refuse (review r1 F3).
 
 ## Ownership
 
@@ -234,4 +244,4 @@ Notes:
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:opus | – → `1124eaafe` | – | – | Ready note: every number in AC1–AC9 checked against the timing run and `bun test --help` |
-| self-review ARC | – | claude:opus-5-5 | `390385275` → plan commit | – | – | Checklist: BR1→T6–T8, T13; BR2→T6–T8; BR3→T10–T12; BR4→T11; BR5→T10, T11; BR6→T11, T13; BR7→T11. AC1→T13, AC2→T6, AC3→T6, AC4→T10, T12, AC5→T12, AC5b→T11, AC6→T11, AC7→T10, T11, AC8→T13, AC9→T11. No two tracks share a path |
+| self-review ARC | – | claude:opus-5-5 | `390385275` → plan commit | – | – | Checklist: BR1→T6–T8, T13; BR2→T6–T8; BR3→T10–T12; BR4→T11; BR5→T10, T11; BR6→T11, T13; BR7→T11. AC10→T11, AC11→T10, T11. AC1→T13, AC2→T6, AC3→T6, AC4→T10, T12, AC5→T12, AC5b→T11, AC6→T11, AC7→T10, T11, AC8→T13, AC9→T11. No two tracks share a path |
