@@ -276,13 +276,14 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Plan approved: user, 2026-11-24 (start bundle: module docs, ADR 0011, plan at `76eb28276`)
+- Execution mode: 1 (user, start bundle)
 - Transport: orca
 - Orchestrator: this session (claude:claude-opus-5-5)
 - Doc author: claude:claude-opus-5-5 (this session)
 - Doc reviewer: codex:gpt-6-luna, effort high (user)
-- Main executor (contract; solo: also `be`): opencode:deepseek (user)
-- Parallel executors: `be = opencode:deepseek; fe = claude:haiku` (user)
+- Main executor (contract; solo: also `be`): `opencode:9inf/deepseek-v4.1-flash-1017` (user: "Opencode 9inf Deepseek"; the only 9inf DeepSeek id in `opencode models`)
+- Parallel executors: `be = opencode:9inf/deepseek-v4.1-flash-1017; fe = claude:haiku` (user)
 - Code reviewer: codex:gpt-6-luna, effort high (user)
 - Review cap: 5
 - Finish: push + draft PR + CI check (user)
