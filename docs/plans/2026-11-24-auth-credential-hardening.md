@@ -447,3 +447,4 @@ The user owns the deploy. These are constraints, not deploy steps.
 | merge main | – | claude:claude-opus-5-5 | 43f31dd8f → bb8807e09 | `git merge --no-edit origin/main` (206 commits, PR #417–#419) | 0 | no conflict; overlap only `apps/api/prisma/schema.prisma`; our migration sorts after main's newest (L138) |
 | verify final | – | claude:claude-opus-5-5 | bb8807e09 | `/tmp/auth-credential-hardening/bin/verify2.sh` (check:bun, api gate, api test, test:migration, check-parity --strict, check:security) | 0 | all exit 0; 7811 pass; migration 395 pass 3 skip; parity 0 error; security PASS (59 files) |
 | lessons | – | claude:claude-opus-5-5 | bb8807e09 | `lessons.ts new` | 0 | L276 durable revocation and one clock (DESIGN r1 F1/F2, audit F2). Other accepted findings: no lesson (one-off test gaps and a QA evidence binding) |
+| end stop | – | user | cfccb0acd | AskUserQuestion | – | black box signed (ya); push + draft PR approved in this session |

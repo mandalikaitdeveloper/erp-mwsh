@@ -3,7 +3,7 @@
 Date: 2026-11-24 · Branch: `bugfix/auth-credential-hardening` · Plan: [2026-11-24-auth-credential-hardening](../plans/2026-11-24-auth-credential-hardening.md)
 Modules: [auth](../modules/auth/README.md), [sso](../modules/sso/README.md) · ADR: [0010](../architecture/0010-durable-session-revocation.md)
 Head commit: `bb8807e09` (merge of `origin/main` 4f17ec4c6; full verify rerun there: 7,811 pass, 0 fail, `/tmp/auth-credential-hardening/verify2.log`). The black box ran on `797cfa274`; the merge changed no file of this branch except `schema.prisma` (main's models), so the black box result holds · Team mode: solo · QA holder: Mikael Aditya N (agent session claude:claude-opus-5-5)
-Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
+Result: PASS · Sign-off: Mikael Aditya N, 2026-11-24
 
 ## Environment
 
@@ -78,4 +78,4 @@ CODE review (another model family): `codex:gpt-6-luna` high. Slices A and B APPR
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: Mikael Aditya N (agent session), 2026-11-24. Black box sign-off (solo mode): pending — user.
+QA sign-off: Mikael Aditya N (agent session), 2026-11-24. Black box sign-off (solo mode): Mikael Aditya N, 2026-11-24 (end stop).
