@@ -3,7 +3,7 @@ import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/e
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import type { SignOffApproverDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
-import { SIGNATURE_BLOCK_CSS, approverBoxes, renderSignatureBlock, type PrintSignatureBox } from "@/lib/utils/print-signature";
+import { SIGNATURE_BLOCK_CSS, printSignatureBoxes, renderSignatureBlock, type PrintSignatureBox } from "@/lib/utils/print-signature";
 import { formatIdr } from "@/lib/utils";
 import { brand } from "@/lib/brand";
 import { printHtmlInHost } from "@/lib/utils/print-host";
@@ -74,17 +74,14 @@ const staticSignatureArea = (preparedBy: PrintReportIdentity | undefined): strin
 
 /** "Dibuat Oleh" keeps the preparedBy text; "Disetujui Oleh" has one box per approver, or a blank box for a signature by hand. */
 function approverSignatureArea(preparedBy: PrintReportIdentity | undefined, approvers: SignOffApproverDTO[], partial: boolean): string {
-    const boxes: PrintSignatureBox[] = [
-        {
-            title: "Dibuat Oleh",
-            name: preparedBy?.fullName ?? "( Pembelian )",
-            at: null,
-            imageUrl: null,
-            note: preparedBy ? `${preparedBy.position} — ${preparedBy.division}` : undefined,
-        },
-        { title: "Diketahui Oleh", name: "( Head Dept / Manager )", at: null, imageUrl: null },
-        ...(approvers.length > 0 ? approverBoxes(approvers) : [{ title: "Disetujui Oleh", name: "( Direktur / COO )", at: null, imageUrl: null }]),
-    ];
+    const maker: PrintSignatureBox = {
+        title: "Dibuat Oleh",
+        name: preparedBy?.fullName ?? "( Pembelian )",
+        at: null,
+        imageUrl: null,
+        note: preparedBy ? `${preparedBy.position} — ${preparedBy.division}` : undefined,
+    };
+    const boxes = printSignatureBoxes(maker, approvers);
     return renderSignatureBlock(boxes, undefined, partial);
 }
 

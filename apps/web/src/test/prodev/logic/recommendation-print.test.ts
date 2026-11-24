@@ -53,4 +53,20 @@ describe("Prodev Recommendation print (AC34)", () => {
         expect(html).toContain("Belum ada rekomendasi RM.");
         expect(html).toContain("Nama P");
     });
+
+    it("orders Dibuat Oleh, Diketahui Oleh, then one Disetujui Oleh per approver", () => {
+        const html = renderProdevRecommendationPrintHtml([row()], period, signOff);
+        const titles = [...html.matchAll(/class="sign-title">([^<]*)</g)].map((m) => m[1]);
+
+        expect(titles).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
+        expect(html).toContain("( Head Dept / Manager )");
+    });
+
+    it("ends with the Direktur placeholder when no approver exists", () => {
+        const html = renderProdevRecommendationPrintHtml([row()], period, { ...signOff, approvers: [] });
+        const titles = [...html.matchAll(/class="sign-title">([^<]*)</g)].map((m) => m[1]);
+
+        expect(titles).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
+        expect(html).toContain("( Direktur / COO )");
+    });
 });

@@ -7,6 +7,10 @@ import { brand } from "@/lib/brand";
 export const SIGNER_TITLE = "Dibuat Oleh";
 export const PARTIAL_PRINT_NOTE = "Tanda tangan berlaku untuk seluruh Rekomendasi, bukan hanya baris yang dicetak.";
 export const APPROVER_TITLE = "Disetujui Oleh";
+export const ACKNOWLEDGER_TITLE = "Diketahui Oleh";
+// Today's printed text of the two roles that have no digital signer.
+export const ACKNOWLEDGER_NAME = "( Head Dept / Manager )";
+export const DIRECTOR_PLACEHOLDER_NAME = "( Direktur / COO )";
 export const UNSIGNED_NOTE = "Belum ditandatangani";
 export const STALE_NOTE = "Belum ditandatangani — isi berubah setelah ditandatangani";
 
@@ -84,8 +88,18 @@ export function signerBox(view: ResponseSignOffDTO): PrintSignatureBox {
 export const approverBoxes = (approvers: SignOffApproverDTO[]): PrintSignatureBox[] =>
     approvers.map((approver) => ({ title: APPROVER_TITLE, name: approver.name, at: approver.approved_at, imageUrl: approver.signature_url }));
 
-/** "Dibuat Oleh" first, then one "Disetujui Oleh" per approver. */
-export const recommendationSignatureBoxes = (view: ResponseSignOffDTO): PrintSignatureBox[] => [signerBox(view), ...approverBoxes(view.approvers)];
+/**
+ * The box list of every print of the WO signature feature, in one order: the "Dibuat Oleh" box, "Diketahui Oleh" with
+ * today's text and no signer, then one "Disetujui Oleh" per approver, or the placeholder "( Direktur / COO )" without one.
+ */
+export const printSignatureBoxes = (maker: PrintSignatureBox, approvers: SignOffApproverDTO[]): PrintSignatureBox[] => [
+    maker,
+    { title: ACKNOWLEDGER_TITLE, name: ACKNOWLEDGER_NAME, at: null, imageUrl: null },
+    ...(approvers.length > 0 ? approverBoxes(approvers) : [{ title: APPROVER_TITLE, name: DIRECTOR_PLACEHOLDER_NAME, at: null, imageUrl: null }]),
+];
+
+/** The Recommendation prints (RM, Prodev, Discontinue): "Dibuat Oleh" holds the sign-off. */
+export const recommendationSignatureBoxes = (view: ResponseSignOffDTO): PrintSignatureBox[] => printSignatureBoxes(signerBox(view), view.approvers);
 
 const renderBox = (box: PrintSignatureBox, origin: string): string => {
     const src = safeSignatureSrc(box.imageUrl, origin);
