@@ -3,6 +3,7 @@ import { redisClient } from "../../config/redis.js";
 import {
   CLEAN_LOCK_KEY,
   acquireCleanLock,
+  claimCleanLock,
   refreshCleanLock,
   releaseCleanLock,
 } from "../../queues/activity-log.queue.js";
@@ -42,5 +43,32 @@ describe("activity log cleanup lock", () => {
     expect(await acquireCleanLock(token)).toBe(true);
     expect(await refreshCleanLock(token)).toBe(true);
     expect(await refreshCleanLock("stale-job")).toBe(false);
+  });
+});
+
+// docs/modules/activity-log/flow.md → Lock ownership: a queued job confirms ownership before it deletes.
+describe("claimCleanLock", () => {
+  beforeEach(async () => {
+    await redisClient.del(CLEAN_LOCK_KEY);
+  });
+
+  test("takes an empty lock for the job and renews it", async () => {
+    expect(await claimCleanLock("queued-job")).toBe("owned");
+    expect(await redisClient.get(CLEAN_LOCK_KEY)).toBe("queued-job");
+  });
+
+  test("keeps and renews a lock that already holds the job id", async () => {
+    await redisClient.set(CLEAN_LOCK_KEY, "queued-job", "EX", 1);
+
+    expect(await claimCleanLock("queued-job")).toBe("owned");
+    const ttl = await redisClient.ttl(CLEAN_LOCK_KEY);
+    expect(ttl).toBeGreaterThan(1);
+  });
+
+  test("reports held_by_other and leaves another owner's lock alone", async () => {
+    await redisClient.set(CLEAN_LOCK_KEY, "other-run", "EX", 600);
+
+    expect(await claimCleanLock("queued-job")).toBe("held_by_other");
+    expect(await redisClient.get(CLEAN_LOCK_KEY)).toBe("other-run");
   });
 });
