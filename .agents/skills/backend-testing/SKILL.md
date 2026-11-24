@@ -58,6 +58,10 @@ tests on in-memory ts-morph projects).
 - `resetDatabase()` (real deletes, children before parents) and `flushRedis()` run before and
   after the run; `resetDatabase()` reseeds the RBAC positions and the accounts `TEST_SUPERADMIN_ID`
   and `TEST_STAFF_ID` (`src/test/setup.ts`).
+- A singleton row (`id @default(1)`) outlives the reset. When every required field has a schema
+  default, `resetDatabase()` deletes it and creates it with no data; add a case in
+  `src/test/setup.reset.test.ts`. When a required field has no default, each test file that writes
+  the row sets it up in `beforeEach` or restores it in `finally`, and says so in a comment (L279).
 - `ARCH_ONLY=1` skips all of it (architecture tests only).
 - Migration tests (`src/test/migration/`) skip the reset and manage their own disposable schema.
 - Validate rewritten transaction boundaries before executing migration SQL inside a rollback test (L154).
