@@ -25,6 +25,14 @@ Entry: the sidebar item "Log Aktivitas" (`activity_log:read`).
 
 ## Elements
 
+### List `/activity-log` (legacy screen, unchanged)
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Table row | `email`, `activity`, `description`, `created_at` | – | `activity_log:read` | – |
+| Filter bar | – | filter → `GET /api/app/activity-logs?search&email&activity&date_from&date_to&page&take` | `activity_log:read` | – |
+| Bersihkan Log | – | → Clean dialog | `activity_log:clean` | AC11 |
+
 ### Clean dialog "Bersihkan Log Aktivitas"
 
 Floorplan: form dialog with one destructive action (`frontend-design`). The dialog keeps its

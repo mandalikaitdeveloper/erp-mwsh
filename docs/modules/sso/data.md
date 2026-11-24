@@ -161,8 +161,9 @@ Data rules:
   delivery in progress is not doubled.
 - Scope (plan BR6d): the causes cover revocations committed after the deploy. A Jabatan edit before the deploy
   whose end job was lost has no stored time and is not recovered.
-- An expired family whose rows are not revoked keeps its sessions. A family whose rows the cleanup job deleted
-  has no row, so the reconciler does not touch its sessions (`docs/modules/auth/README.md` BR1).
+- An expired family (no row with `revoked_at` null and `expires_at` in the future) ends its sessions, also when
+  the refresh cleanup deleted every row (BR31, planned (`docs/plans/2026-11-24-data-retention.md`)). Before this
+  change, such a family kept its sessions open for ever.
 - The end update stays `updateMany` with `ended_at: null` in the `where`. A second end is a no-op.
 - The plan records the `EXPLAIN (ANALYZE, BUFFERS)` of the reconciler statement on the test database seeded with
   10,000 open sessions.

@@ -7,7 +7,7 @@ Queue: `QUEUES.ACTIVITY_LOG` (`activity-log-cleanup`), worker in `src/worker.ts`
 
 | Job name | Trigger | Payload | Lock | Effect | Status |
 |---|---|---|---|---|---|
-| `clean` | `POST /clean` (manual) | `mode: "olderThan"`, `days >= 365`, `actorEmail`, optional `actAsActorEmail` (J04) | the controller takes `activity-log:clean:lock` (job id as token), the processor renews and releases it | deletes rows older than `days`, one `CLEAN` row by the actor | implemented; `mode: "all"` removed (planned) |
+| `clean` | `POST /clean` (manual) | `mode: "olderThan"`, `days >= 365`, `actorEmail`, optional `actAsActorEmail` (J04) | the controller takes `activity-log:clean:lock` (job id as token). The processor confirms ownership before it deletes (see Lock ownership), renews, and releases it | deletes rows older than `days`. Two `CLEAN` rows by the actor: the controller writes "Memulai pembersihan ..." at enqueue, the processor writes "Bersihkan N log ..." at the end | implemented; `mode: "all"` removed and ownership check (planned) |
 | `retention` | repeatable, `0 3 * * *`, `tz: "Asia/Jakarta"`, `jobId: "activity-log-retention-cron"` (J09) | empty | the processor takes `activity-log:clean:lock` with `SET NX`; a held lock → skipped | deletes rows older than 365 days in batches; one `CLEAN` row by `system@system.local` only when deleted > 0 | planned |
 | `wipe` | repeatable `0 3 1 1,7 *` | empty | none | truncated the table | removed (planned) |
 
@@ -37,6 +37,19 @@ sequenceDiagram
         W->>R: release the lock when it holds this token (finally)
     end
 ```
+
+## Lock ownership (planned, design review r1 F2)
+
+The controller lock has a TTL of 600 s. A queued `clean` job can start after the lock expired (worker down for
+more than 10 minutes). Before the first delete, the processor checks the lock:
+
+1. The lock holds the job id → keep it and renew it.
+2. The lock is empty → take it with `SET NX` and the job id.
+3. Another token holds it → delete nothing and return `skipped` (the status endpoint shows `completed` with
+   `deleted: 0`).
+
+The `retention` job uses steps 2 and 3 with its own token. Every delete of both jobs repeats the cutoff guard,
+so even a double run deletes only rows older than 365 days.
 
 ## Worker bootstrap
 

@@ -59,6 +59,7 @@ Plan IDs are kept, so the plan, the tests, and the QA report use one numbering.
 | AC1 | BR1, BR2 | Given rows at now−364 d and now−366 d, when the daily job runs, then the 364-day row stays and the 366-day row is gone | - | service test |
 | AC2 | BR2 | Given 2 500 rows older than 365 days, when the job runs, then it deletes 2 500 rows in 3 batches (1000 + 1000 + 500) | - | service test |
 | AC3 | BR2 | Given another holder of `activity-log:clean:lock`, when the daily job runs, then it deletes no row and reports `skipped` | - | processor test |
+| AC3b | BR2 | Given a queued manual `clean` job whose controller lock expired and another token holds the lock, when the job starts, then it deletes no row and reports `skipped`; with an empty lock, it takes the lock and runs | - | processor test |
 | AC4 | BR3 | Given 0 rows older than 365 days, when the daily job runs, then no `CLEAN` row is written | - | processor test |
 | AC5 | BR3 | Given 3 rows older than 365 days, when the daily job runs, then one `CLEAN` row by `system@system.local` names 3 deleted rows | - | processor test |
 | AC6 | BR4 | Given the old `wipe` repeatable entry (`0 3 1 1,7 *`, `Asia/Jakarta`) and its delayed job in Redis, when the worker bootstrap runs, then Redis holds only the daily entry and no delayed `wipe` job | - | Redis test |
