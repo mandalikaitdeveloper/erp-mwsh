@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/table";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
+import { ActivePoNote } from "./active-po-note";
 import { CandidateRefreshAlert } from "./candidate-refresh-alert";
 import { addToDraftErrorMessage, isAllocationConflict } from "../candidates.errors";
 import { formatPoNumberLabel } from "../../po-number-label";
@@ -273,14 +274,7 @@ export function RmSupplierCompareDialog({
                                 {conflicted && <p role="status" className="text-xs text-warning">Data WO atau harga supplier berubah. Tinjau data terbaru lalu konfirmasi lagi.</p>}
                                 {refreshIncomplete && <CandidateRefreshAlert onRetry={() => onRefresh?.()} />}
                                 {addBlockedReason && <p role="status" className="text-xs text-muted-foreground">{addBlockedReason}</p>}
-                                {activePo && (
-                                    <p className="text-xs text-warning">
-                                        RM ini sudah ada di {activePo.po_number ?? activePo.slug ?? "PO kategori lain"} ({activePo.status}) bulan ini. Satu RM hanya boleh di satu PO Work Order per bulan (BR-1).{" "}
-                                        {activePo.status === "DRAFT"
-                                            ? "Tambah ke PO hanya ke supplier draft tersebut."
-                                            : "Ubah PO tersebut, atau buat PO MANUAL untuk pembelian tambahan."}
-                                    </p>
-                                )}
+                                {activePo && <ActivePoNote activePo={activePo} />}
                                 {remainingQty !== undefined && (
                                     <p className={overRemaining ? "text-xs text-destructive" : "text-[10px] text-muted-foreground"}>
                                         {overRemaining
