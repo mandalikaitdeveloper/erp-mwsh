@@ -15,7 +15,7 @@ Result: PASS · Sign-off: Mikael Aditya N (black box, end stop), 2026-11-24
   uses the system account.
 - Tools: Python harness `.design-board/qa/data-retention/bb.py` (prints status and error codes only); Orca built-in
   browser, split pane. Screenshots in `.design-board/qa/data-retention/`.
-- Web workaround: the Vite dev proxy for `/api` answered 404/406 (TanStack Start answered instead of the API; see Q1).
+- Web workaround (BB10–BB18 run): the Vite dev proxy for `/api` answered 404/406 (TanStack Start answered instead of the API; see Q1, fixed by T24 and retested without the workaround).
   The run used `VITE_API_URL=http://localhost:3000` in the worktree `apps/web/.env` (gitignored). CORS allows
   `http://localhost:3001` (preflight 204 checked).
 
@@ -74,9 +74,9 @@ APPROVED at `3d7dae33a` (`docs/reviews/2026-11-24-data-retention-code-branch-r3.
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
-| Q1 | low | Environment | The Vite dev proxy for `/api` does not forward requests: `POST :3001/api/auth/login` returns 404 from TanStack Start (406 in the browser). No file of this branch touches `vite.config.ts` or web dependencies [Likely pre-existing] | FE | open — pre-existing; user decision 2026-11-24: fix on this branch (plan T24–T26) |
-| Q2 | low | `bun audit` | 11 advisories (6 high, 5 moderate) in `brace-expansion`, `minimatch`, `csv-parse`; `bun.lock` equals `origin/main` | ARC | open — pre-existing; user decision 2026-11-24: fix on this branch (plan T24–T26) |
-| Q3 | low | BB13 | The shared `ConfirmDialog` shows "Batal" and "Bersihkan" with no gap between them (`components/ui/dialog/dialog.confirm.tsx`, not changed here) | FE | open — pre-existing; user decision 2026-11-24: fix on this branch (plan T24–T26) |
+| Q1 | low | Environment | The Vite dev proxy for `/api` does not forward requests: `POST :3001/api/auth/login` returns 404 from TanStack Start (406 in the browser). No file of this branch touches `vite.config.ts` or web dependencies [Likely pre-existing] | FE | fixed — T24 `357e3577c`: nitro `devProxy` for `/api/**`. Retest on the restarted dev server with an empty `VITE_API_URL`: `POST :3001/api/auth/login` 422 JSON (was 404 HTML), login 200 + `REFRESH-TOKEN` cookie (path `/api/auth`, HttpOnly), refresh 200 through :3001, `/api/app/activity-logs` 401 JSON without a token and 200 with one; browser login and BB13 flow through the proxy |
+| Q2 | low | `bun audit` | 11 advisories (6 high, 5 moderate) in `brace-expansion`, `minimatch`, `csv-parse`; `bun.lock` equals `origin/main` | ARC | fixed — T25 `3ae81324c`: `csv-parse` 7.0.3 (813 CSV caller tests pass), `brace-expansion` overrides; `bun run check:audit` 0 (1 ignored: GHSA-g3hv-75wg-m249, dev-only via `archunit`, recorded in `backend-dev-flow/references/dependencies.md`, user decision Q-T25-1, upstream ArchUnitTS #122); `bun audit --production` 0 |
+| Q3 | low | BB13 | The shared `ConfirmDialog` shows "Batal" and "Bersihkan" with no gap between them (`components/ui/dialog/dialog.confirm.tsx`, not changed here) | FE | fixed — T26 `03770510d`, `9fba381aa`: `sm:gap-0` removed from every `DialogFooter` (23 files). Retest: ConfirmDialog "Batal" ↔ "Bersihkan" gap 8 px at viewport 1111 px (`t26-confirm-gap.png`) |
 
 ## Sign-off
 
