@@ -5,6 +5,9 @@ import { runBestEffort } from "../../lib/best-effort.js";
 const errorSpy = spyOn(logger, "error");
 errorSpy.mockImplementation(() => logger);
 
+// winston types `error` with a one-argument overload last, so read the recorded call as (message, meta).
+const firstCall = (): unknown => errorSpy.mock.calls[0];
+
 afterEach(() => errorSpy.mockClear());
 
 describe("runBestEffort", () => {
@@ -13,12 +16,12 @@ describe("runBestEffort", () => {
             runBestEffort("enqueue failed", { jobId: "j1" }, async () => { throw new Error("boom"); }),
         ).resolves.toBeUndefined();
         expect(errorSpy).toHaveBeenCalledTimes(1);
-        expect(errorSpy.mock.calls[0]).toEqual(["enqueue failed", { jobId: "j1", error: "boom" }]);
+        expect(firstCall()).toEqual(["enqueue failed", { jobId: "j1", error: "boom" }]);
     });
 
     test("logs a non-Error rejection as a string", async () => {
         await runBestEffort("enqueue failed", {}, () => Promise.reject("plain text"));
-        expect(errorSpy.mock.calls[0]).toEqual(["enqueue failed", { error: "plain text" }]);
+        expect(firstCall()).toEqual(["enqueue failed", { error: "plain text" }]);
     });
 
     test("runs the work and logs nothing on success", async () => {

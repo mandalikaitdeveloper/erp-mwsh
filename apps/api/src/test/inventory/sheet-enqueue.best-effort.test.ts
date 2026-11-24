@@ -39,7 +39,7 @@ describe("best-effort sheet enqueue (G06)", () => {
         await expect(enqueueRMSheetSync({ action: "upsert", rawMaterialId: "rm-1" })).resolves.toBeUndefined();
         expect(addSpy).toHaveBeenCalledTimes(1);
         expect(errorSpy).toHaveBeenCalledTimes(1);
-        const [, meta] = errorSpy.mock.calls[0] as [string, Record<string, unknown>];
+        const [, meta] = errorSpy.mock.calls[0] as unknown as [string, Record<string, unknown>];
         expect(meta).toMatchObject({
             queue:   QUEUES.RM_SHEET_SYNC,
             jobId:   "upsert-rm-1",
@@ -52,7 +52,7 @@ describe("best-effort sheet enqueue (G06)", () => {
         await expect(enqueueFGSheetSync({ action: "delete", fgId: "fg-1" })).resolves.toBeUndefined();
         expect(addSpy).toHaveBeenCalledTimes(1);
         expect(errorSpy).toHaveBeenCalledTimes(1);
-        const [, meta] = errorSpy.mock.calls[0] as [string, Record<string, unknown>];
+        const [, meta] = errorSpy.mock.calls[0] as unknown as [string, Record<string, unknown>];
         expect(meta).toMatchObject({
             queue:   QUEUES.FG_SHEET_SYNC,
             jobId:   "delete-fg-1",
