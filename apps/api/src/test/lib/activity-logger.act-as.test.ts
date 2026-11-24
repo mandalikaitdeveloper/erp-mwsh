@@ -199,7 +199,7 @@ describe("enqueue paths put the real actor in the payload", () => {
         const app = new Hono<{ Variables: { user: RequestUser } }>();
         app.post("/clean", async (c, next) => { c.set("user", targetUser); await next(); }, validate("json", RequestActivityLogSchema), enqueueCleanHandler);
         try {
-            const res = await app.request("/clean", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode: "all" }) });
+            const res = await app.request("/clean", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode: "olderThan", days: 365 }) });
             expect(res.status).toBe(202);
             expect(add.mock.calls[0]?.[1]).toMatchObject({ actorEmail: TARGET, actAsActorEmail: ACTOR });
         } finally {
