@@ -165,6 +165,11 @@ signer: a wet signature for now (user, QA round 2, 2026-11-24). "Dibuat Oleh" an
 and the date; "Disetujui Oleh" shows only its fixed text. The prints fetch the
 signature data just before they open, so the presigned URLs are fresh. The print host waits for
 `load` (images included) before `print()` (BR17).
+Image source rule (screen and print): an image `src` is only a `signature_url` from the API
+response, and only an `https:` URL, or an `http:` URL when the app page itself is served over
+`http:` (local development with an `http` S3 such as MinIO). `javascript:`, `data:`, and `blob:`
+URLs are refused. Production runs on `https:`, so it accepts only `https:` images (user, QA round 2,
+2026-11-24).
 When the printed table holds only part of the unit ("Cetak terpilih", one page, or a filter),
 the signature area adds the line "Tanda tangan berlaku untuk seluruh Rekomendasi, bukan hanya
 baris yang dicetak." The sign-off covers the fingerprint of the whole unit (fe security review

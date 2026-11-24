@@ -107,7 +107,7 @@ Notes (only decisions a skill template cannot show):
   AC26, AC29, AC33 → T8 (AC18 and AC33 also T18); Discontinue cases → T9; AC4, AC6 → T10; AC8 →
   T11 (store) and T12 (read); AC19–AC22, AC27 → T11; AC23–AC25 → T12 (and T19 print); AC28, AC34 → T18, T19. Every AC also
   has a BB case in T24.
-- N8: Print image source: the HTML uses only the `signature_url` from the API response, after
+- N8 (amended 2026-11-24, user, QA round 2: an `http:` image is also allowed when the app page is `http:`; see ui.md → Print): Print image source: the HTML uses only the `signature_url` from the API response, after
   a URL check (`https:` or same origin). The print waits for `load` before `print()`
   (`paintedPrintTrigger` pattern, `forecast-print.ts:143`). The candidates print and the new
   prints go through `printHtmlInHost`.
