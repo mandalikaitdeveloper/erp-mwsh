@@ -119,4 +119,6 @@ Job type: chore (test infrastructure). Branch: `feature/wo-recommendation-signat
 
 ### Ready
 
-Not ready: Ready stop pending.
+Ready: 2026-11-24, user.
+
+Next: ARC (no screens). SA hand-off: self-review done (every number in AC1–AC9 checked against the timing run and `bun test --help`). Open for ARC: the template clone step (once per run, before the workers start), the guard change for worker database names, and the measured worker count (A1). Order: design after the WO signature T40 and T41 steps of this branch.
