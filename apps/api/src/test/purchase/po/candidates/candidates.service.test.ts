@@ -11,6 +11,7 @@ import {
 import { approveWorkOrderWithClient } from "../../../../modules/application/forecast/rm/internal/rm-work-order.shared.js";
 import { saveWorkOrder } from "../../../../modules/application/forecast/rm/rm-forecast.service.js";
 import type { RequestUser } from "../../../../types/index.js";
+import { cleanupUnitFixtures, submitUnitsOf, withdrawUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
 
 const prefix = "rm-candidates-svc-";
 const actorEmail = "candidates-service@test.local";
@@ -20,6 +21,7 @@ const actorWith = (...perms: string[]): RequestUser => ({
 const systemActor: RequestUser = { ...actorWith(), is_system: true };
 
 const clean = async (): Promise<void> => {
+  await cleanupUnitFixtures();
   await prisma.rMWorkOrderChange.deleteMany({ where: { rm_id: { startsWith: prefix } } });
   await prisma.rMRecommendationCorrection.deleteMany({ where: { rm_id: { startsWith: prefix } } });
   await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { rm: { slug: { startsWith: prefix } } } } });
@@ -383,6 +385,7 @@ describe("purchase PO candidate service", () => {
       where: { rm_id_month_year: { rm_id: rm.id, month: 8, year: 2026 } },
       data: { status: "DRAFT", approved_by: null, approved_at: null, exchange_rate_history_id: null },
     });
+    await submitUnitsOf([workOrder.id]); // BR25: only a DIAJUKAN unit approves
     return { rm, body: { work_order_id: workOrder.id, expected_version: workOrder.version, month: 8, year: 2026 } };
   };
   const seedSnapshot = (data: { usd: number; cny: number; eur: number; jpy: number | null; at: string }) =>
@@ -415,7 +418,7 @@ describe("purchase PO candidate service", () => {
     await prisma.$transaction(async (tx) => {
       await tx.rMWorkOrder.updateMany({ data: { exchange_rate_history_id: null } });
       await tx.exchangeRateHistory.deleteMany({});
-      const approved = await approveWorkOrderWithClient(tx, { id: rm.id }, body, actorEmail);
+      const approved = await approveWorkOrderWithClient(tx, { id: rm.id }, body, actorEmail, null);
       const wo = await tx.rMWorkOrder.findUniqueOrThrow({ where: { id: approved.id ?? body.work_order_id } });
       locked = wo.exchange_rate_history_id; status = wo.status;
       throw ROLLBACK_SENTINEL;
@@ -435,7 +438,10 @@ describe("purchase PO candidate service", () => {
       const approved = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: body.work_order_id } });
       expect(approved.exchange_rate_history_id).toBe(first.id);
 
+      // BR22: the maker revokes before the quantity changes, then signs again.
+      await withdrawUnitsOf([approved.id]);
       await saveWorkOrder({ rm_slug: `${prefix}general-local`, month: 8, year: 2026, work_order_quantity: 2, expected_work_order_id: approved.id, expected_version: approved.version }, actorEmail);
+      await submitUnitsOf([approved.id]);
       const demoted = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: body.work_order_id } });
       expect(demoted).toMatchObject({ status: "DRAFT", exchange_rate_history_id: null });
 

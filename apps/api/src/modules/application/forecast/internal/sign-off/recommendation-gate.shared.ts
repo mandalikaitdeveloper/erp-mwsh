@@ -85,3 +85,30 @@ export const assertWorkOrderUnits = async (
     const checked = current.filter((_unit, index) => !(refs[index]?.id !== undefined && legacy.has(refs[index]!.id as number)));
     await assertUnitStage(tx, checked, gate);
 };
+
+/** Units that a writer locked before its row locks, with the refs they were computed from. */
+export type LockedWorkOrderUnits = { refs: WorkOrderRef[]; units: Array<SignOffUnit | null> };
+
+/** The General WO unit of an RM and month (a Work Order need not exist): used by RM save, reset, and the corrections. */
+export const lockUnitsOfRmPeriod = async (
+    tx: Prisma.TransactionClient,
+    rmSlug: string,
+    month: number,
+    year: number,
+): Promise<LockedWorkOrderUnits | null> => {
+    const rm = await tx.rawMaterial.findFirst({ where: { slug: rmSlug, deleted_at: null }, select: { id: true } });
+    if (!rm) return null;
+    const refs: WorkOrderRef[] = [{ rm_id: rm.id, month, year, source: "GENERAL", prodev_projection_id: null }];
+    return { refs, units: await lockWorkOrderUnits(tx, refs) };
+};
+
+/** The unit of an existing WO, read without a lock, then locked SHARED (approve single). Null when the WO does not exist. */
+export const lockUnitsOfWorkOrderId = async (tx: Prisma.TransactionClient, workOrderId: number): Promise<LockedWorkOrderUnits | null> => {
+    const wo = await tx.rMWorkOrder.findUnique({
+        where: { id: workOrderId },
+        select: { id: true, rm_id: true, month: true, year: true, source: true, prodev_projection_id: true },
+    });
+    if (!wo) return null;
+    const refs: WorkOrderRef[] = [wo];
+    return { refs, units: await lockWorkOrderUnits(tx, refs) };
+};

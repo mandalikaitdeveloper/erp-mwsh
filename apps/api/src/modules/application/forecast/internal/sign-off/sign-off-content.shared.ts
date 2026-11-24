@@ -45,23 +45,14 @@ const WO_COLUMNS = Prisma.sql`'wo' AS kind, wo.id, wo.rm_id, wo.quantity::numeri
 const readRows = (db: Prisma.TransactionClient, unit: SignOffUnit): Promise<ContentRow[]> => {
     if (unit.scope === "RM_GROUP") {
         // The whole month: the group of each RM is decided afterwards, from the same source as the Recommendation list.
-        // Corrections count only for RMs that have a General WO of the month (the group filter then keeps the unit's RMs).
         // Only RMs that the list can show count: not deleted, and not an excluded barcode (same filter as the list scope).
-        // A hidden RM still counts.
+        // A hidden RM still counts. RM corrections are not in the content (A7, BR29): the approver proposes them while the
+        // unit is DIAJUKAN, and the maker sign-off must stay valid. Prodev corrections stay in the content (BR22).
         return db.$queryRaw<ContentRow[]>(Prisma.sql`
             SELECT ${WO_COLUMNS} FROM "rm_work_orders" wo
             JOIN "raw_materials" rm ON rm.id = wo.rm_id
             WHERE wo.source = 'GENERAL' AND wo.month = ${unit.month} AND wo.year = ${unit.year}
               AND rm.deleted_at IS NULL ${excludedBarcodeSql}
-            UNION ALL
-            SELECT 'corr', NULL, c.rm_id, c.quantity::numeric(18,2)::text, c.reason FROM "rm_recommendation_corrections" c
-            JOIN "raw_materials" rm ON rm.id = c.rm_id
-            WHERE c.month = ${unit.month} AND c.year = ${unit.year}
-              AND rm.deleted_at IS NULL ${excludedBarcodeSql}
-              AND c.rm_id IN (
-                  SELECT wo.rm_id FROM "rm_work_orders" wo
-                  WHERE wo.source = 'GENERAL' AND wo.month = ${unit.month} AND wo.year = ${unit.year}
-              )
         `);
     }
     if (unit.scope === "PRODEV") {
@@ -85,7 +76,7 @@ const readRows = (db: Prisma.TransactionClient, unit: SignOffUnit): Promise<Cont
 };
 
 /**
- * Reads the content of one unit and its fingerprint. An RM_GROUP unit takes the General WOs of the month whose
+ * Reads the content of one unit and its fingerprint. An RM_GROUP unit takes the General WOs of the month (no corrections, A7) whose
  * RM planning group now equals the unit group (the same grouping as the list: TESTER, preferred supplier, category
  * fallback); an RM with no group is in no unit. The group map is a batched read, never one query per RM (D09).
  */
