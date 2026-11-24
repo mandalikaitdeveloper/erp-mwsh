@@ -51,7 +51,7 @@ its approver part only.
 
 ```wireframe
 Tanda tangan @primary
-[Dibuat Oleh | image | Nama | 23 Nov 2026 10:15] [Disetujui Oleh | image | Nama C | 22 Nov 2026] [Disetujui Oleh | Nama D | 21 Nov 2026]
+[Dibuat Oleh | image | Nama | 23 Nov 2026 10:15] [Diketahui Oleh | image | Nama C | 22 Nov 2026] [Disetujui Oleh | ( Direktur / COO )]
 Tandatangani @secondary | Batalkan tanda tangan @muted
 ```
 
@@ -61,7 +61,8 @@ Tandatangani @secondary | Batalkan tanda tangan @muted
 | "Dibuat Oleh" box, no image | `signer_name`, `signed_at`, `signature_url = null` | read → `GET <unit>/sign-off` | read key | AC2 |
 | "Dibuat Oleh" box, unsigned | `status = UNSIGNED`: text "Belum ditandatangani" | read → `GET <unit>/sign-off` | read key | AC18 |
 | "Dibuat Oleh" box, stale | `status = STALE`: text "Belum ditandatangani — isi berubah setelah ditandatangani", no name, no image | read → `GET <unit>/sign-off` | read key | AC14, AC15, AC30 |
-| "Disetujui Oleh" box (one per approver) | `approvers[]`: `name`, `signature_url`, `approved_at` | read → `GET <unit>/sign-off` | read key | AC24, AC33 |
+| "Diketahui Oleh" box | the latest approver of `approvers[]` (A5): `name`, `signature_url`, `approved_at`; no name when the list is empty | read → `GET <unit>/sign-off` | read key | AC24, AC33 |
+| "Disetujui Oleh" box | the fixed text "( Direktur / COO )", no name, no image (wet signature) | – | read key | AC33 |
 | Tandatangani (outline button) | shown when `status` is `UNSIGNED` or `STALE` | → Sign dialog | sign key of the unit | AC1, AC31 |
 | Batalkan tanda tangan (ghost button) | shown when `status` is `VALID` or `STALE` | → Revoke dialog | sign key of the unit | AC11 |
 
@@ -143,25 +144,23 @@ period of the page. New toolbar button "Cetak / PDF" (outline), next to CSV.
 
 ### Candidates card (Purchase)
 
-Floorplan: worklist card (unchanged). The approver part of the panel ("Disetujui Oleh" boxes only)
+Floorplan: worklist card (unchanged). The approver part of the panel ("Diketahui Oleh" and "Disetujui Oleh" boxes)
 goes after the "Estimasi Pembayaran" block (`features/purchase/po/candidates/components/candidates-list.tsx:207-244`).
 No sign action.
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| "Disetujui Oleh" boxes | `approvers[]`: `name`, `signature_url`, `approved_at` | `GET /api/app/purchase/po/candidates/{fragrance,general/local,general/import}/approvers?month&year` | `purchase:po:<category>:read` | AC19, AC20, AC23, AC24 |
+| "Diketahui Oleh", "Disetujui Oleh" boxes | latest approver of `approvers[]` (A5); "( Direktur / COO )" | `GET /api/app/purchase/po/candidates/{fragrance,general/local,general/import}/approvers?month&year` | `purchase:po:<category>:read` | AC19, AC20, AC23, AC24 |
 | Cetak / PDF, Cetak terpilih (existing) | the rows plus the approver boxes of the whole list | fresh `GET …/approvers` | `purchase:po:<category>:read` | AC24, AC25 |
 
 ### Print
 
-All four prints put the signature blocks at the end, three boxes per row (DS-P01), in this
-order: "Dibuat Oleh", then "Diketahui Oleh" with today's text "( Head Dept / Manager )" and no
-signer (README → Out of scope), then one "Disetujui Oleh" box per approver. With no approver,
-the last box is the placeholder "Disetujui Oleh ( Direktur / COO )", as before. In the
-Recommendation prints (RM, Prodev, Discontinue) "Dibuat Oleh" holds the sign-off. The
-candidates print keeps its "Dibuat Oleh" text (`preparedBy`). The screen panel shows no
-"Diketahui Oleh" box (QA round 2, 2026-11-24: the first build dropped it from the
-Recommendation prints). Every box shows the image (when
+All four prints and the screen panel show three boxes in one row (DS-P01): "Dibuat Oleh",
+"Diketahui Oleh", "Disetujui Oleh". "Dibuat Oleh" holds the sign-off in the Recommendation
+prints and keeps its `preparedBy` text in the candidates print. "Diketahui Oleh" holds the
+latest WO approver (BR15, A5), or no name without an APPROVED WO. "Disetujui Oleh" holds the
+fixed text "( Direktur / COO )" and no signer: a wet signature for now (user, QA round 2,
+2026-11-24). Every box shows the image (when
 present, height 48 px, grayscale not forced), the name, and the date. The prints fetch the
 signature data just before they open, so the presigned URLs are fresh. The print host waits for
 `load` (images included) before `print()` (BR17).
@@ -188,6 +187,6 @@ The roles are the default holders of each key; a role with several keys gets the
 
 | Region | Loading | Empty | Error | Busy |
 |---|---|---|---|---|
-| Signature panel | skeleton of the boxes | "Belum ditandatangani"; no "Disetujui Oleh" box when no WO is APPROVED | inline `Alert` "Tanda tangan tidak dapat dimuat" with "Coba lagi" | the clicked button only |
+| Signature panel | skeleton of the boxes | "Belum ditandatangani"; "Diketahui Oleh" without a name when no WO is APPROVED | inline `Alert` "Tanda tangan tidak dapat dimuat" with "Coba lagi" | the clicked button only |
 | Sign and revoke dialogs | – | – | see the dialog messages | the confirm button |
 | New prints | button busy while the data loads | prints the empty table text of the screen | toast error, no print window | the print button only |
