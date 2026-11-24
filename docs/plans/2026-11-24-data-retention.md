@@ -179,7 +179,7 @@ Next: SA (clean dialog requirements in `ui.md`), then ARC.
 
 ### Roster (start-feature step 4)
 
-- Transport: orca (named executors turn the run into a pipeline; `orchestrator` loads before the plan)
+- Transport: cli, each agent in a visible Orca tab (`ORCA_TERMINAL_HANDLE` unset, so `orchestration run-create` is not available, `transports.md` §3). OpenCode runs as its TUI with a temp `OPENCODE_CONFIG` (`9inf/deepseek-v4.1-flash-1017#high`); Claude runs `claude -p` with the worker allow list (named executors turn the run into a pipeline; `orchestrator` loads before the plan)
 - Main executor (contract, be): `opencode:deepseek` (user)
 - FE executor: `claude:haiku` (user)
 - Doc reviewer and code reviewer: `codex:gpt-6-luna`, effort `high` (user)
@@ -283,7 +283,7 @@ Notes:
 - Doc author: claude:claude-opus-5-5 (this session)
 - Doc reviewer: codex:gpt-6-luna, effort high (user)
 - Main executor (contract; solo: also `be`): `opencode:9inf/deepseek-v4.1-flash-1017` (user: "Opencode 9inf Deepseek"; the only 9inf DeepSeek id in `opencode models`)
-- Parallel executors: `be = opencode:9inf/deepseek-v4.1-flash-1017; fe = claude:haiku` (user)
+- Parallel executors: `be = opencode:9inf/deepseek-v4.1-flash-1017; fe = claude:haiku` (user). Risk accepted by the user (2026-11-24): `roster.md` §2 allows Haiku only for presentation-only UI; T14 has form logic and tests. Mitigation: the orchestrator reads every test file it writes; after one failed Verification the orchestrator stops and asks the user for another executor. Budget cap (`--max-budget-usd`): asked before the T14 launch
 - Code reviewer: codex:gpt-6-luna, effort high (user)
 - Review cap: 5
 - Finish: push + draft PR + CI check (user)
@@ -293,8 +293,16 @@ Notes:
 - QA report: `docs/qa/2026-11-24-data-retention.md` (black box AC8–AC11; white box BR1–BR9)
 - Contract SHA: `PENDING`
 - Fork SHA: `PENDING`
-- Base commit: `PENDING`
-- Environment per track: `PENDING` (O3)
+- Base commit: `59e347b2e` (origin/main at branch start)
+- Environment per track:
+
+  | Owner | Worktree | Dev database | Test database | REDIS_DB (test) | Scope |
+  |---|---|---|---|---|---|
+  | contract | `abalone` (`bugfix/data-retention`) | `flamboyan_dataret_contract` | `flamboyan_dataret_contract_test` | 8 | T4 |
+  | be | `bugfix/data-retention-be` worktree | `flamboyan_dataret_be` | `flamboyan_dataret_be_test` | 10 | T7–T13; O7 baseline after the track settles |
+  | fe | `bugfix/data-retention-fe` worktree | – | – | – | T14 (Vitest only) |
+
+  Indexes 8 and 10 had `dbsize` 0 and no `REDIS_DB` line in any `apps/api/.env*` (L105, 2026-11-24).
 
 ## GitHub
 
@@ -314,3 +322,6 @@ Notes:
 | self-review ARC | – | claude:claude-opus-5-5 | `aa9c31e03` | `feature-plan` checklist | pass | every task has Owner, REQUIRED SKILL, Rules, Verification; groups end with self-review and hand-off; no shared path between tracks; N4 maps every BR and AC; QA report scope copied; no `fe` task before T6 |
 | review-PLAN | r1 | codex:gpt-6-luna (high) | `9a8b25f8f` | `.agents/prompt-review.md` PLAN | REVISE, 3 medium, all accepted | `docs/reviews/2026-11-24-data-retention-plan-r1.md` |
 | review-PLAN | r2 | codex:gpt-6-luna (high) | `29c342eef` | delta round | APPROVED | `docs/reviews/2026-11-24-data-retention-plan-r2.md` |
+| probe | – | opencode 2.4.1:9inf/deepseek-v4.1-flash-1017 (TUI) | – | worker probe (`transports.md` §4), throwaway worktree | Outcome succeeded | both commits, `bun --version` 1.3.14, Postgres and Redis reachable, no file left (`/tmp/data-retention/probe-opencode.txt`) |
+| probe | – | claude 2.1.325:haiku (`claude -p`, `--max-budget-usd 1`) | – | worker probe, throwaway worktree | 0, Outcome succeeded | both commits, every exit 0, no file left (`/tmp/data-retention/probe-haiku.txt`) |
+| O3 | – | claude:claude-opus-5-5 | `32a5491f2` | `createdb` ×4; contract worktree `.env`/`.env.test`; `migrate deploy` dev and test; `prisma generate`; `apps/api build` | 0 | Environment per track table |
