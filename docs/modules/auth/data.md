@@ -63,9 +63,13 @@ ADR 0010. Discovery rules BR3, BR4, BR4a, and BR5 are in the plan.
 
 Data rules:
 
-- The value only grows. The write takes the larger of the stored value and the new time (`GREATEST`), so two
+- The value only grows. A `BEFORE UPDATE` trigger on `accounts` sets `NEW.sessions_revoked_at` to
+  `GREATEST(OLD.sessions_revoked_at, NEW.sessions_revoked_at)` (D13: a CHECK cannot read the old row). Two
   revocations that commit in any order keep the later time. The rule matches the `SET_MAX` script it replaces
   (`lib/auth-revocation.ts:17-26`).
+- Clock source: the time is `clock_timestamp()` of Postgres, read after the account lock. Login and refresh take
+  `iat` from the same clock under the same lock, as `GREATEST(clock_timestamp(), sessions_revoked_at + 1 ms)`
+  (plan BR4b). The API host clock never orders a revocation against a token.
 - The writers take the time under the account lock, in the same transaction as their own write (L168):
   - password change (`me`);
   - password reset, role change, and suspend (`user`);

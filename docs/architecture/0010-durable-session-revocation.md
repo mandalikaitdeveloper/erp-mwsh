@@ -32,7 +32,10 @@ transaction and deliver it later. Sources:
    1. `accounts.sessions_revoked_at` holds the revocation time of an account.
    2. The refresh-token rows of a family hold the family state.
    3. Each revocation site writes this state in its own transaction, under the account lock (L168).
-   4. No Redis entry is written or read for revocation. `lib/auth-revocation.ts` is removed.
+   4. Every compared time comes from the Postgres clock (`clock_timestamp()`). Login and refresh issue `iat` at
+      least 1 ms after the account's revocation time, so the order never depends on API host clocks. A
+      `BEFORE UPDATE` trigger keeps each revocation time from going down.
+   5. No Redis entry is written or read for revocation. `lib/auth-revocation.ts` is removed.
 2. **`authenticate` reads the state on every request with one SQL statement.** The statement returns the
    account's revocation time, its status, and whether the token's family has a live refresh row. For an act-as
    token, the account is the actor.
@@ -42,8 +45,9 @@ transaction and deliver it later. Sources:
       request keeps its own target read.
 3. **The SSO end is reconciled from the stored state.**
    1. A repeatable job runs every minute and ends the open SSO sessions that the state marks as ended. The
-      marks are the account revocation time, the role SSO revocation time (`roles.sso_revoked_at`), and a
-      revoked family.
+      marks are the account revocation time, a deleted account, the role SSO revocation time
+      (`roles.sso_revoked_at`), and a revoked family. It also queues again the back-channel logout of an ended
+      session that stayed `PENDING`. One run reads at most 10 batches of 1,000.
    2. The existing end jobs stay as the fast path.
    3. The reconciler is the "polling publisher" variant of the outbox. The stored state is the outbox, so no
       separate table exists.
@@ -59,8 +63,9 @@ transaction and deliver it later. Sources:
   `requireActive` read. `GET /api/auth/me` gains one indexed statement.
 - A password change or reset no longer answers 503 `SESSION_REVOKE_FAILED` after its commit.
 - An SSO session stays open at most one reconciler interval after a lost end job, not until its own expiry.
-- The first reconciler run after the deploy ends the open sessions of revoked families whose end job was lost
-  before. They are ended in batches.
+- The first reconciler runs after the deploy end the open sessions of revoked families and deleted accounts
+  whose end job was lost before. They are ended in capped batches. A Jabatan edit before the deploy has no stored
+  time and is not recovered (Rollout note).
 - A code exchange waits while a role edit holds `RBAC_GRANT`. A role edit is a rare admin action.
 - Supersedes the Redis revocation part of issue #387 and lessons L209 and L210. The lessons stay as history.
 

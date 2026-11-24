@@ -171,7 +171,8 @@ The change touches session data. Each row becomes one test (T11).
 | S25 | (2026-11-24, planned) No Redis entry for access-token revocation; `lib/auth-revocation.ts` is removed | ADR 0010; one authority, no gap between commit and Redis write |
 | S03, S26 | (2026-11-24, planned) Credential endpoints never log a body; the redaction matches sensitive words of a key | Plan BR1, BR2; OWASP Logging Cheat Sheet |
 | D01 | (2026-11-24, planned) One migration with two additive nullable columns (`accounts.sessions_revoked_at`, `roles.sso_revoked_at`), no backfill; production runs only `migrate deploy` | Data-preserving migration |
-| D13 | (2026-11-24, planned) "The revocation time only grows" is enforced by the write itself (`GREATEST(column, value)` in one `UPDATE`), not by a CHECK: a CHECK cannot compare a row with its old value | Postgres CHECK constraints see only the new row |
+| D13 | (2026-11-24, planned) "The revocation time only grows": a `BEFORE UPDATE` trigger keeps `GREATEST(OLD, NEW)` on `accounts.sessions_revoked_at` and `roles.sso_revoked_at`; the service write uses `GREATEST` too | A CHECK cannot read the old row; DESIGN r1 F5 |
+| D14 | (2026-11-24, planned) Revocation times, SSO session `created_at`, and token `iat` all come from the Postgres clock; `iat` is at least revocation time + 1 ms | DESIGN r1 F1, F2; plan BR4b |
 
 ## Coverage
 

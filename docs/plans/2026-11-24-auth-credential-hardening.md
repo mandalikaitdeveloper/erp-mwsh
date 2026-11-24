@@ -119,14 +119,17 @@ Practice:
 |---|---|---|
 | BR1 | The request log never holds the request body of a credential endpoint. This holds for an accepted, refused, invalid, or unauthenticated request. Credential endpoints: `/api/auth/*`, `PUT/PATCH /api/app/me/password`, `POST /api/app/users/:id/reset-password`, and `/api/oidc/*`. | Audit F1; user Q1; OWASP Logging CS |
 | BR2 | A log value is replaced by `[REDACTED]` when one word of its key is `password`, `token`, `secret`, `key`, `auth`, `authorization`, `cookie`, `credential`, `hash`, `customer`, or `verifier`, in any case. The key is split into words at `_`, `-`, and a lower-to-upper case change. | User Q1; `logger.ts:6`; design 2026-11-24 (a substring match also hid `author`) |
-| BR3 | A password change, password reset, role change, role assignment, and suspend write the revocation time of the account in the same database transaction as their own write. The time is taken under the account lock (L168). | User Q2; ASVS V3.3.3 |
+| BR3 | A password change, password reset, role change, role assignment, and suspend write the revocation time of the account in the same database transaction as their own write. The time comes from the Postgres clock (`clock_timestamp()`), read under the account lock (L168). | User Q2; ASVS V3.3.3; DESIGN r1 F1, F2 |
 | BR4 | Every route that takes an ERP access token answers 401 to a token whose `iat` is at or before the revocation time of its account. For an act-as token, the account is the actor. | User Q2; audit F2 |
+| BR4b | Login and refresh take `iat` from the Postgres clock under the account lock. The value is at least 1 ms after the account's revocation time, so a token issued after a revocation is never refused, also in the same millisecond or with API host clock skew. | DESIGN r1 F1; L168 |
 | BR4a | Every route that takes an ERP access token with a `fid` claim answers 401 when that family has no refresh row with `revoked_at` null and `expires_at` in the future. The rule covers logout, reuse detection, and OIDC logout. | User Q5; ASVS V3.3.1; same family rule as `sso.service.ts:76-80` |
 | BR5 | The database is the only authority for access token revocation. No Redis entry is written or read for it, so a Redis failure neither ends nor keeps a token. Act-as sessions stay in Redis (ADR 0007). | User D1 (design 2026-11-24); replaces the round-1 "Redis stays the fast path" |
 | BR5a | After the commit, a failed end-job enqueue does not fail the request. The request answers its normal success, and the failure writes one `error` log entry. | User Q7, D1 |
-| BR6 | An open SSO session ends within one reconciler run when one of these holds: the revocation time of its account is at or after the session's `created_at`; or its ERP family has at least one refresh row and no row with `revoked_at` null. This holds when the end job was never queued. A family that only expired keeps its sessions. | User Q3, D3; ASVS V3.3.3; outbox practice |
+| BR6 | An open SSO session ends within one reconciler run when one of these holds: the revocation time of its account is at or after the session's `created_at`; or its account no longer exists; or its ERP family has at least one refresh row and no row with `revoked_at` null. This holds when the end job was never queued. A family that only expired keeps its sessions. | User Q3, D3; ASVS V3.3.3; outbox practice |
 | BR6a | A role edit that ends SSO sessions (`role.service.ts:46`) writes the SSO revocation time of the role in the same transaction. The reconciler ends each open SSO session of an account of that role with `created_at` at or before that time. The edit does not revoke ERP access tokens. | User Q6 |
-| BR6b | The reconciler runs every minute. One run at a time: a run that cannot take its Redis lock ends as skipped, and the lock is released in `finally`. | User Q8; ADR 0003; J01–J03 |
+| BR6b | The reconciler runs every minute. One run at a time: a run that cannot take its Redis lock ends as skipped, and the lock is released in `finally`. One run handles at most 10 batches of 1,000 sessions; the next run continues. | User Q8; ADR 0003; J01–J03; DESIGN r1 F6 |
+| BR6c | An ended SSO session with `logout_status` `PENDING`, `ended_at` more than 10 minutes ago, and no delivery attempt in the last 10 minutes gets its back-channel logout job again (job id = `sid`). | DESIGN r1 F3 follow-up: the delivery enqueue after `endSessions` (`sso-session.service.ts:228-230`) has the same lost-job gap |
+| BR6d | The guarantees of BR6 and BR6a cover revocations committed after the deploy. A role edit before the deploy whose end job was lost is not recovered; the Rollout note says so. | DESIGN r1 F4 |
 | BR7 | A code exchange creates an SSO session only when the account may open the app at the exchange: `is_system`, or the client's `sso_access_permission` in the role keys. The check runs in the session transaction, under the account lock, and a role edit cannot commit between the check and the session insert. | User Q4; NIST SP 800-207 |
 | BR8 | A refused exchange (BR7) answers `invalid_grant` and writes one activity log row with the reason `no_access`. | User Q4; RFC 6749 §5.2; `sso.service.ts:30-32` (BR8 of `sso`) |
 | BR9 | Login, refresh, logout, reuse detection, act-as, SSO authorize, and the existing tests give the same results as before. | `apps/api/src/test/auth/`, `test/oidc/`, `test/me/` |
@@ -159,6 +162,11 @@ Practice:
 | AC25 | BR6 (negative) | Given an open SSO session whose family rows only expired (no `revoked_at`). When the reconciler runs. Then the session stays open. |
 | AC21 | BR6a | Given an account of role R with an open SSO session S, and a role edit of R that removes an app key while the end queue is down. When the reconciler runs. Then S ends, and the account's ERP access token still answers 200. |
 | AC22 | BR6b | Given a run that holds the reconciler lock. When a second run starts. Then the second run ends as skipped and ends no session. |
+| AC26 | BR4b | Given a revocation at T read from the Postgres clock. When a login runs under the account lock in the same millisecond. Then its `iat` is at least T + 1 ms, and its token answers 200. |
+| AC27 | BR6 | Given a suspended account with an open SSO session whose end job was lost. When the account is hard-deleted and the reconciler runs. Then the session ends. |
+| AC28 | BR6c | Given an ended session with `PENDING` status and no delivery job, ended 11 minutes ago. When the reconciler runs. Then one back-channel logout job with id `sid` exists. |
+| AC29 | BR6c (negative) | Given an ended session with `PENDING` status, ended 2 minutes ago. When the reconciler runs. Then no job is added. |
+| AC30 | BR3 (D13) | Given `sessions_revoked_at` = T2. When an `UPDATE` sets it to T1 < T2. Then the stored value stays T2 (database trigger). |
 | AC17 | BR9 | The existing suites `test/auth`, `test/oidc`, `test/me`, `test/user`, `test/rbac`, and `test/middleware` pass. |
 
 ### Abuse cases
@@ -203,6 +211,7 @@ Practice:
 - Q8 Reconciler interval? → Every minute. The user asked about the server load. Answer: one indexed query on the open SSO sessions per minute, under a Redis lock. The design must keep the run to one bounded query and record its cost (BR6b).
 - D1 (design) Redis revocation entries once the database check exists? → Remove them; the database is the only authority (BR5 rewritten, BR5a narrowed, AC23 added).
 - D3 (design) Reconciler for a revoked family whose end job was lost? → Yes, same query (BR6 widened, AC24, AC25 added).
+- DESIGN review r1 (codex gpt-6-luna, `docs/reviews/2026-11-24-auth-credential-hardening-design-r1.md`) → BR3 clock source, BR4b, BR6 account-missing cause, BR6b batch cap, BR6c redelivery, BR6d deploy bound, D13 trigger.
 - ASSUMPTION A1: historical logs → a runbook in the Rollout note (log search, password change, session revocation). The user runs it on the server. Default applies unless the user changes it.
 
 ### Ready

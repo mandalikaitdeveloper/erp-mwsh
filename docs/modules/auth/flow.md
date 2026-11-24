@@ -96,6 +96,9 @@ sequenceDiagram
 | Logout, reuse detection, inactive account on refresh (`auth`) | refresh rows of the family revoked | End job by family (best effort) | planned: Redis write removed |
 | OIDC logout (`oidc/logout`) | refresh rows of the family revoked | End job by family (best effort) | planned: Redis write removed |
 
+Login and refresh read `clock_timestamp()` and `sessions_revoked_at` in their transaction, after the account lock,
+and issue `iat` = the larger of the clock and the revocation time + 1 ms (plan BR4b, `auth/data.md`).
+
 A failed enqueue after the commit writes one `error` log entry. The request keeps its success answer (BR5a). The
 SSO reconciler ends the sessions later (`docs/modules/sso/flow.md` → SSO session reconciler).
 
