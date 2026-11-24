@@ -367,7 +367,7 @@ Notes:
 - Team mode: `solo`
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=n/a; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-11-24-auth-credential-hardening.md` (endpoint behavior changes: 401 on revoked tokens, 200 instead of 503 after a commit, `invalid_grant` at the exchange)
-- Contract SHA: `PENDING` (T4 migration commit)
+- Contract SHA: `b56078d04` (T4 migration commit on `bugfix/auth-credential-hardening-be`)
 - Environment per track: `be` (and `contract`) = worktree `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/ERP-FLAMBOYAN-auth-hardening-be`, branch `bugfix/auth-credential-hardening-be`; dev DB `flamboyan_authhard_be`, test DB `flamboyan_authhard_be_test`; `REDIS_DB` 7 (`.env`) and 8 (`.env.test`), both `dbsize` 0 and unused by any other `.env`; no API or Vite port (no browser QA)
 - Base commit: `5b3c2fa54`
 - Fork SHA: `5b3c2fa54`
@@ -386,3 +386,6 @@ Notes:
 | PLAN r2 | – | codex:gpt-6-luna high | bc39dacdf | `codex exec -s read-only` | 0 | APPROVED; `...-plan-r2.md` |
 | start bundle | – | user | 8be4b51db | AskUserQuestion | – | Docs and plan approved; mode 1; Main executor opencode:9inf/deepseek-v4.1-flash-1017#high |
 | baseline | – | claude:claude-opus-5-5 | 5b3c2fa54 (be worktree) | `bun run --cwd apps/api test src/test/auth/ src/test/oidc/ src/test/me/ src/test/user/ src/test/rbac/ src/test/middleware/ src/test/lib/logger.test.ts` | 0 | 1025 pass, 0 fail, 57 files; env `flamboyan_authhard_be{,_test}`, REDIS_DB 7 / 8 |
+| contract | T4 phase A | opencode:9inf/deepseek-v4.1-flash-1017#high | b0bc41e7f → (uncommitted) | `bunx prisma validate` | 0 | schema.prisma: 2 nullable `Timestamptz(3)` columns; `/tmp/auth-credential-hardening/workers/t4a.out` |
+| contract | T4 SQL | claude:claude-opus-5-5 | – | `bunx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script` | 0 | Generated 2 ADD COLUMN + 3 unintended DROP INDEX (hand-written partial indexes) |
+| contract | T4 phase B | opencode:9inf/deepseek-v4.1-flash-1017#high | b0bc41e7f → b56078d04 | RED new migration test (8 fail, 42703); migrate deploy dev and test; migrate status; prisma generate; `bun run test:migration` | 1 → 0 | 3 DROP INDEX removed; 2 monotonic triggers; 350 pass, 3 skip (pre-existing); orchestrator recheck: checksum 9e3925c1… equals `_prisma_migrations`, rerun 350 pass; no lesson |
