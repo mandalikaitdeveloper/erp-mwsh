@@ -27,7 +27,7 @@ export const escapeHtml = (value: string): string =>
 
 const currentOrigin = (): string => (typeof window === "undefined" ? "" : window.location.origin);
 
-/** Format a sign time in WIB: date and time for the signer, date only for an approver. */
+/** Format a sign time in WIB: date, and the hour when `withTime` (both signed boxes, BR15). */
 export function formatSignatureDate(value: Date, withTime: boolean): string {
     return new Intl.DateTimeFormat("id-ID", {
         timeZone: "Asia/Jakarta",
@@ -116,7 +116,7 @@ export const recommendationSignatureBoxes = (view: ResponseSignOffDTO): PrintSig
 const renderBox = (box: PrintSignatureBox, origin: string): string => {
     const src = safeSignatureSrc(box.imageUrl, origin);
     const image = src ? `<img class="sign-img" src="${escapeHtml(src)}" alt="">` : "";
-    const withTime = box.title === SIGNER_TITLE;
+    const withTime = box.title === SIGNER_TITLE || box.title === ACKNOWLEDGER_TITLE;
     return `<div class="sign-cell"><p class="sign-title">${escapeHtml(box.title)}:</p><div class="sign-image">${image}</div><div class="sign-line"></div>`
         + (box.name ? `<p class="sign-name">${escapeHtml(box.name)}</p>` : "")
         + (box.at ? `<p class="sign-date">${escapeHtml(formatSignatureDate(box.at, withTime))}</p>` : "")

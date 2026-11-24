@@ -277,6 +277,16 @@ describe("Diketahui Oleh comes from the approver sign-off (AC49, BR15, BR30)", (
         expect(boxes[1]).toEqual({ title: "Diketahui Oleh", name: "Nama D", at: new Date("2026-11-25T03:00:00.000Z"), imageUrl: "https://files.example.com/d.png" });
     });
 
+    it("prints the date and the hour in both signed boxes, and no date in Disetujui Oleh (BR15, BR17)", () => {
+        const html = renderSignatureBlock(recommendationSignatureBoxes(view({ approver_sign_off: approver("Nama D", null, "2026-11-25T03:00:00.000Z") })), "https://erp.example.com");
+        const cells = html.split('<div class="sign-cell">').slice(1);
+        const date = (cell: string) => /<p class="sign-date">([^<]*)<\/p>/.exec(cell)?.[1] ?? null;
+
+        expect(date(cells[0] as string)).toMatch(/10[.:]15$/);
+        expect(date(cells[1] as string)).toMatch(/^25 Nov 2026,? 10[.:]00$/);
+        expect(date(cells[2] as string)).toBeNull();
+    });
+
     it("keeps the old box texts for a unit without signatures", () => {
         const boxes = recommendationSignatureBoxes(view({ status: "UNSIGNED", signer_name: null, signer_email: null, signature_url: null, signed_at: null }));
 
