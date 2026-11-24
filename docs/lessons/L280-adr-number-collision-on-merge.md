@@ -13,7 +13,7 @@ Each branch took the next free ADR or lesson number from its own base. Nothing c
 
 ## Rule
 
-Before you merge main, compare new ADR and lesson numbers with origin/main; renumber this branch's file and citations on a collision.
+Before merging main, compare new ADR and lesson numbers with origin/main; on a collision, renumber this branch's file and citations.
 
 ## Guard
 
