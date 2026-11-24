@@ -126,7 +126,7 @@ Out of scope:
 | BR12 | A WO approval never waits for a sign-off. | user 2026-11-23 | service (no change) | implemented |
 | BR13 | A WO back in DRAFT has no approval signature, the same as `approved_by` today. | `forecast/rm/rm-forecast.service.ts:258` | service | implemented |
 | BR14 | A WO approved before the release has no signature image. Its box shows the approver name and the approval time. No backfill. | user 2026-11-23 | migration (none) + UI | implemented |
-| BR15 | The "Diketahui Oleh" box shows one WO approver: the approver of the latest approval among the APPROVED Work Orders of the unit (Recommendation) or of the shown list (candidates), with name, signature image when stored, and approval time. With no APPROVED WO the box shows no name. The candidates screen and print use the same three boxes; their "Dibuat Oleh" keeps today's `preparedBy` text. | user 2026-11-24 (QA round 2); ASSUMPTION A5 | API data + UI | implemented |
+| BR15 | The "Diketahui Oleh" box shows one WO approver: the approver of the latest approval among the APPROVED Work Orders of the unit (Recommendation) or of the shown list (candidates), with name, signature image when stored, and approval time. With no APPROVED WO the box shows no name, only the role caption "( Head Dept / Manager )". The candidates screen and print use the same three boxes; their "Dibuat Oleh" keeps today's `preparedBy` text. | user 2026-11-24 (QA round 2); ASSUMPTION A5 | API data + UI | implemented |
 | BR16 | Under act-as, sign and revoke return 403. A WO approval under act-as already returns 403 (`forbidActAs`, `purchase/po/candidates/candidates.route.ts:43-64`); this does not change. | user 2026-11-23; code | route (`forbidActAs`) | implemented |
 | BR17 | The print shows the same signatures as the screen. The RM Recommendation print and the candidates print get the signature blocks; the Prodev Recommendation and Discontinue get a new print with the shown table and the blocks. The print starts only after every signature image has loaded or failed. | user 2026-11-23 | UI | implemented |
 | BR18 | Sign and revoke write the activity log with the unit and the signer. | S02, `AGENTS.md` → Backend rules | controller | implemented |
@@ -223,7 +223,7 @@ QA scope: report needed: black box AC1–AC35, white box BR1–BR19.
 - Q: Whose signature is at the bottom of the Recommendation? → A: a sign-off per month and group, stored (user)
 - Q: What does "Signature's === true" mean? → A: the user has an active signature in the profile (user)
 - Q: Approver without a signature? → A: the approval proceeds; the box shows name and time (user)
-- Q: Several approvers in one list? → A: one "Disetujui Oleh" box per approver (user)
+- Q: Several approvers in one list? → A: one "Disetujui Oleh" box per approver (user). Superseded on 2026-11-24 by the QA round 2 session below: one "Diketahui Oleh" box with the latest approver (BR15, A5).
 - Q: Who may sign? → A: `forecast:rm:finalize` (user); for Prodev: `prodev:manage` (user)
 - Q: A WO change after the sign-off? → A: the sign-off ends automatically (user)
 - Q: WOs approved before the release? → A: name only, no backfill (user)

@@ -61,7 +61,7 @@ Tandatangani @secondary | Batalkan tanda tangan @muted
 | "Dibuat Oleh" box, no image | `signer_name`, `signed_at`, `signature_url = null` | read → `GET <unit>/sign-off` | read key | AC2 |
 | "Dibuat Oleh" box, unsigned | `status = UNSIGNED`: text "Belum ditandatangani" | read → `GET <unit>/sign-off` | read key | AC18 |
 | "Dibuat Oleh" box, stale | `status = STALE`: text "Belum ditandatangani — isi berubah setelah ditandatangani", no name, no image | read → `GET <unit>/sign-off` | read key | AC14, AC15, AC30 |
-| "Diketahui Oleh" box | the latest approver of `approvers[]` (A5): `name`, `signature_url`, `approved_at`; no name when the list is empty | read → `GET <unit>/sign-off` | read key | AC24, AC33 |
+| "Diketahui Oleh" box | the latest approver of `approvers[]` (A5): `name`, `signature_url`, `approved_at`; with an empty list only the caption "( Head Dept / Manager )" | read → `GET <unit>/sign-off` | read key | AC24, AC33 |
 | "Disetujui Oleh" box | the fixed text "( Direktur / COO )", no name, no image (wet signature) | – | read key | AC33 |
 | Tandatangani (outline button) | shown when `status` is `UNSIGNED` or `STALE` | → Sign dialog | sign key of the unit | AC1, AC31 |
 | Batalkan tanda tangan (ghost button) | shown when `status` is `VALID` or `STALE` | → Revoke dialog | sign key of the unit | AC11 |
@@ -158,10 +158,11 @@ No sign action.
 All four prints and the screen panel show three boxes in one row (DS-P01): "Dibuat Oleh",
 "Diketahui Oleh", "Disetujui Oleh". "Dibuat Oleh" holds the sign-off in the Recommendation
 prints and keeps its `preparedBy` text in the candidates print. "Diketahui Oleh" holds the
-latest WO approver (BR15, A5), or no name without an APPROVED WO. "Disetujui Oleh" holds the
-fixed text "( Direktur / COO )" and no signer: a wet signature for now (user, QA round 2,
-2026-11-24). Every box shows the image (when
-present, height 48 px, grayscale not forced), the name, and the date. The prints fetch the
+latest WO approver (BR15, A5); without an APPROVED WO it shows no name, only the role caption
+"( Head Dept / Manager )". "Disetujui Oleh" holds the fixed text "( Direktur / COO )" and no
+signer: a wet signature for now (user, QA round 2, 2026-11-24). "Dibuat Oleh" and a filled
+"Diketahui Oleh" show the image (when present, height 48 px, grayscale not forced), the name,
+and the date; "Disetujui Oleh" shows only its fixed text. The prints fetch the
 signature data just before they open, so the presigned URLs are fresh. The print host waits for
 `load` (images included) before `print()` (BR17).
 When the printed table holds only part of the unit ("Cetak terpilih", one page, or a filter),
