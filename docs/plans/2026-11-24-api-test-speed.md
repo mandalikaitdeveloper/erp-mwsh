@@ -282,3 +282,4 @@ Notes:
 | incident | – | claude:opus-5-5 | – | worker report | – | The wrapper ignored path arguments; 8 workflow commands pass `src/test/<module>/`. Lesson L277 (`c1844e0ff`) |
 | fix be | BR6 scoped paths | opencode:9inf/deepseek-v4.1-flash-1017 | `7f45960f5` → `ce9c14ac8` | wrapper tests; scoped run; full `test` N=4 | 0 | A path runs today's serial command (no clone, lock, or 6380); `--workers` with a path exits 2; 7805 pass, 0 fail, 144 s |
 | verify orchestrator | BR6 | claude:opus-5-5 | merge of `ce9c14ac8` | `bun run --cwd apps/api test src/test/config/env.test.ts`; `test --workers=4 src/test/oidc/`; `test:serial scripts/test-parallel.test.ts` (Bun 1.4.5) | 0/2/0 | 6 pass, 6380 `dbsize` 0 before and after; refusal exit 2; 26 pass |
+| review CODE r2 | – | codex:gpt-6-luna high (Orca `ctx_34e8f465f65b`) | `8c1ba1839` | delta review, detached review worktree (clean after) | 0 | APPROVED (`docs/reviews/2026-11-24-api-test-speed-code-branch-r2.md`) |
