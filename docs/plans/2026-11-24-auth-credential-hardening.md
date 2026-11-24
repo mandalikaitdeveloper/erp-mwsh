@@ -382,3 +382,5 @@ Notes:
 | DESIGN r3 | – | codex:gpt-6-luna high | bf0e3aac7 | `codex exec -s read-only` | 0 | APPROVED; `...-design-r3.md` |
 | smoke | – | opencode 2.4.1:9inf/deepseek-v4.1-flash-1017#high | e273d16b9 (throwaway branch) | worker probe (`transports.md` §4) | 0 | pass in 16 s: two commits, `bun --version` 1.3.14, `pg_isready` and `redis-cli ping` OK, no file left |
 | self-review ARC | – | claude:claude-opus-5-5 | (plan commit) | feature-plan checklist | 0 | Every task has Owner, REQUIRED SKILL, Rules, Verification; AC1–AC30 and BR1–BR9 (with a–d) map to T4, T7–T13; no two tracks share a path; FE n/a; Execution mode and Main executor PENDING for the start bundle |
+| PLAN r1 | – | codex:gpt-6-luna high | 58420fb99 | `codex exec -s read-only` | 0 | REVISE, 3 findings accepted; `docs/reviews/2026-11-24-auth-credential-hardening-plan-r1.md` |
+| PLAN r2 | – | codex:gpt-6-luna high | bc39dacdf | `codex exec -s read-only` | 0 | APPROVED; `...-plan-r2.md` |
