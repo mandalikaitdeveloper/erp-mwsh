@@ -62,13 +62,12 @@ New endpoints (approver sign-off "Diketahui"):
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| POST | `/api/app/forecast/rm/sign-off/approver` | Approver signs one RM unit; body: `group`, `month`, `year`, `fingerprint` (the maker fingerprint the approver saw) | `requireAnyPerm` of the three `purchase:po:<category>:candidate-approve` keys + `forbidActAs`; the service checks the key mapped to the group (BR26) | 201 | 401, 403, 409, 422 | planned |
-| POST | `/api/app/forecast/rm/sign-off/approver/revoke` | Approver revokes; body: `group`, `month`, `year` | same | 200 | 401, 403, 404, 409, 422 | planned |
-| POST | `/api/app/forecast/discontinue/sign-off/approver` | Same for the Discontinue unit; body: `month`, `year`, `fingerprint` | any of the three keys (A6) + `forbidActAs` | 201 | 401, 403, 409, 422 | planned |
-| POST | `/api/app/forecast/discontinue/sign-off/approver/revoke` | Revoke | same | 200 | 401, 403, 404, 409, 422 | planned |
-| POST | `/api/app/prodev/projections/:id/sign-off/approver` | Same for a Prodev unit; body: `month`, `year`, `fingerprint` | any of the three keys (A6) + `forbidActAs` | 201 | 401, 403, 404, 409, 422 | planned |
-| POST | `/api/app/prodev/projections/:id/sign-off/approver/revoke` | Revoke | same | 200 | 401, 403, 404, 409, 422 | planned |
-
+| POST | `/api/app/forecast/rm/sign-off/approver` | Approver signs one RM unit; body: `group`, `month`, `year`, `fingerprint` (the maker fingerprint the approver saw) | `requireAnyPerm` of the three `purchase:po:<category>:candidate-approve` keys + `forbidActAs`; the service checks the key mapped to the group (BR26) | 201 | 401, 403, 409, 422 | implemented |
+| POST | `/api/app/forecast/rm/sign-off/approver/revoke` | Approver revokes; body: `group`, `month`, `year` | same | 200 | 401, 403, 404, 409, 422 | implemented |
+| POST | `/api/app/forecast/discontinue/sign-off/approver` | Same for the Discontinue unit; body: `month`, `year`, `fingerprint` | any of the three keys (A6) + `forbidActAs` | 201 | 401, 403, 409, 422 | implemented |
+| POST | `/api/app/forecast/discontinue/sign-off/approver/revoke` | Revoke | same | 200 | 401, 403, 404, 409, 422 | implemented |
+| POST | `/api/app/prodev/projections/:id/sign-off/approver` | Same for a Prodev unit; body: `month`, `year`, `fingerprint` | any of the three keys (A6) + `forbidActAs` | 201 | 401, 403, 404, 409, 422 | implemented |
+| POST | `/api/app/prodev/projections/:id/sign-off/approver/revoke` | Revoke | same | 200 | 401, 403, 404, 409, 422 | implemented |
 Changed responses (all on schemas new in this branch, not deployed, so not breaking, H06):
 - The sign-off view (RM, Discontinue, Prodev) adds `stage` (`DRAFT` | `DIAJUKAN` | `DIRILIS`), `approver_sign_off` (`signer_name`, `signature_url`, `signed_at`, or null), and `all_approved` (boolean). `approvers[]` stays for audit.
 - The candidates approvers response adds `approver_sign_off` of the main RM group and `units[]`: one item per unit that has Work Orders in the shown category and month (main group, Kertas Tester, Prodev Projections, Discontinue): unit kind and key, label, `stage`, and `wo_count` for every unit; `approved_count`, `all_approved`, and the `can_sign` / `can_revoke` hints only for a DIAJUKAN or DIRILIS unit (a DRAFT unit carries label, stage, and `wo_count` only, BR24; the server stays the authority). `approvers[]` holds only approvals of DIAJUKAN or DIRILIS units and of legacy WOs (BR24, BR30). `sign_off` stays the maker sign-off of the main group.
@@ -85,10 +84,10 @@ New error codes:
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 409 | `RECOMMENDATION_LOCKED` | A WO writer on a DIAJUKAN or DIRILIS unit | planned |
-| 409 | `RECOMMENDATION_RELEASED` | Maker revoke or a correction on a DIRILIS unit | planned |
-| 409 | `APPROVER_SIGN_OFF_EXISTS` | Approver signs a unit that already has an active approver sign-off | planned |
-| 409 | `RECOMMENDATION_HAS_PO` | Approver revoke while a WO of the unit has a PO allocation | planned |
-| 422 | `RECOMMENDATION_NOT_SUBMITTED` | Approve, correction, or approver sign on a DRAFT unit | planned |
-| 422 | `RECOMMENDATION_NOT_ALL_APPROVED` | Approver sign while a WO of the unit is not APPROVED | planned |
-| 422 | `RECOMMENDATION_NOT_RELEASED` | A PO allocation for a WO of a unit that is not DIRILIS | planned |
+| 409 | `RECOMMENDATION_LOCKED` | A WO writer on a DIAJUKAN or DIRILIS unit | implemented |
+| 409 | `RECOMMENDATION_RELEASED` | Maker revoke or a correction on a DIRILIS unit | implemented |
+| 409 | `APPROVER_SIGN_OFF_EXISTS` | Approver signs a unit that already has an active approver sign-off | implemented |
+| 409 | `RECOMMENDATION_HAS_PO` | Approver revoke while a WO of the unit has a PO allocation | implemented |
+| 422 | `RECOMMENDATION_NOT_SUBMITTED` | Approve, correction, or approver sign on a DRAFT unit | implemented |
+| 422 | `RECOMMENDATION_NOT_ALL_APPROVED` | Approver sign while a WO of the unit is not APPROVED | implemented |
+| 422 | `RECOMMENDATION_NOT_RELEASED` | A PO allocation for a WO of a unit that is not DIRILIS | implemented |

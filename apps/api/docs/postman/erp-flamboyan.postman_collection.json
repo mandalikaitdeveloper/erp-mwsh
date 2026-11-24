@@ -10259,6 +10259,77 @@
                       ]
                     }
                   }
+                },
+                {
+                  "name": "Approver sign (Diketahui)",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"group\": \"FFO\",\n  \"month\": 11,\n  \"year\": 2026,\n  \"fingerprint\": \"0000000000000000000000000000000000000000000000000000000000000000\"\n}"
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/rm/sign-off/approver",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "rm",
+                        "sign-off",
+                        "approver"
+                      ]
+                    },
+                    "description": "Approver sign-off (\"Diketahui\", BR26). Needs a candidate-approve key mapped to the unit (FFO: fragrance; FP_LOCAL: local; FP_IMPORT: import; TESTER: local or import; Prodev and Discontinue: any). Unit DIAJUKAN and every WO APPROVED, else 422 RECOMMENDATION_NOT_ALL_APPROVED. Refused under act-as. Body: the fingerprint from View sign-off."
+                  }
+                },
+                {
+                  "name": "Approver revoke",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"group\": \"FFO\",\n  \"month\": 11,\n  \"year\": 2026\n}"
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/rm/sign-off/approver/revoke",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "rm",
+                        "sign-off",
+                        "approver",
+                        "revoke"
+                      ]
+                    },
+                    "description": "Approver revoke (DIRILIS → DIAJUKAN, BR27). Same keys as Approver sign. 409 while a WO of the unit has a PO allocation. Refused under act-as."
+                  }
                 }
               ]
             }
@@ -10864,6 +10935,77 @@
                         "revoke"
                       ]
                     }
+                  }
+                },
+                {
+                  "name": "Approver sign (Diketahui)",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"month\": 11,\n  \"year\": 2026,\n  \"fingerprint\": \"0000000000000000000000000000000000000000000000000000000000000000\"\n}"
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/discontinue/sign-off/approver",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "discontinue",
+                        "sign-off",
+                        "approver"
+                      ]
+                    },
+                    "description": "Approver sign-off (\"Diketahui\", BR26). Needs a candidate-approve key mapped to the unit (FFO: fragrance; FP_LOCAL: local; FP_IMPORT: import; TESTER: local or import; Prodev and Discontinue: any). Unit DIAJUKAN and every WO APPROVED, else 422 RECOMMENDATION_NOT_ALL_APPROVED. Refused under act-as. Body: the fingerprint from View sign-off."
+                  }
+                },
+                {
+                  "name": "Approver revoke",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"month\": 11,\n  \"year\": 2026\n}"
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/api/app/forecast/discontinue/sign-off/approver/revoke",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "forecast",
+                        "discontinue",
+                        "sign-off",
+                        "approver",
+                        "revoke"
+                      ]
+                    },
+                    "description": "Approver revoke (DIRILIS → DIAJUKAN, BR27). Same keys as Approver sign. 409 while a WO of the unit has a PO allocation. Refused under act-as."
                   }
                 }
               ]
@@ -18384,6 +18526,91 @@
                     }
                   ]
                 }
+              }
+            },
+            {
+              "name": "Approver sign (Diketahui)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"month\": 12,\n  \"year\": 2026,\n  \"fingerprint\": \"0000000000000000000000000000000000000000000000000000000000000000\"\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/projections/:id/sign-off/approver",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "projections",
+                    ":id",
+                    "sign-off",
+                    "approver"
+                  ],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "<projection-id>"
+                    }
+                  ]
+                },
+                "description": "Approver sign-off (\"Diketahui\", BR26). Needs a candidate-approve key mapped to the unit (FFO: fragrance; FP_LOCAL: local; FP_IMPORT: import; TESTER: local or import; Prodev and Discontinue: any). Unit DIAJUKAN and every WO APPROVED, else 422 RECOMMENDATION_NOT_ALL_APPROVED. Refused under act-as. Body: the fingerprint from View sign-off."
+              }
+            },
+            {
+              "name": "Approver revoke",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"month\": 12,\n  \"year\": 2026\n}"
+                },
+                "url": {
+                  "raw": "{{base_url}}/api/app/prodev/projections/:id/sign-off/approver/revoke",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "prodev",
+                    "projections",
+                    ":id",
+                    "sign-off",
+                    "approver",
+                    "revoke"
+                  ],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "<projection-id>"
+                    }
+                  ]
+                },
+                "description": "Approver revoke (DIRILIS → DIAJUKAN, BR27). Same keys as Approver sign. 409 while a WO of the unit has a PO allocation. Refused under act-as."
               }
             }
           ]
