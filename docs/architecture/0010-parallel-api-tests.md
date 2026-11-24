@@ -1,6 +1,6 @@
 # 0010 Parallel API tests with one database per worker
 
-Status: Proposed (2026-11-24, branch `chore/api-test-speed`). Requirements:
+Status: Accepted (2026-11-24, built on branch `chore/api-test-speed`; measured on Bun 1.4.5). Requirements:
 `docs/plans/2026-11-24-api-test-speed.md` → Discovery (BR1–BR7, AC1–AC9). Extends ADR 0002
 (local services).
 
@@ -71,10 +71,11 @@ flowchart TD
   wrapper reuses `assertTestEnvironment` and `isLocalTestDatabaseUrl`; it does not copy their
   rules. The parallel path also requires a local Postgres URL and a loopback Redis host before
   any write (AC11). The serial guard keeps its current rules, so CI still passes. `scripts/prisma-test-target.sh` stays the guard of `test:setup`.
-- **Worker count.** The plan measures 2, 4, 6, and 8 workers and keeps the fastest count that
-  passes AC1 inside `max_connections` 100 with the development and QA servers on (ASSUMPTION
-  A1). Each worker opens up to 15 connections (pool 10 + advisory-lock pool 5). The pool sizes
-  change only when the measured count needs it.
+- **Worker count.** The default is 4 (`scripts/test-parallel.ts`, `--workers=<N>` overrides it).
+  Measured on one commit, full suite of 7795 tests, Bun 1.4.5: N=2 208 s (34 connections), N=4
+  143 s and 145 s (45), N=6 127 s with 1 failure (59), N=8 142 s and 147 s (67 and 73), serial
+  220 s. N=4 ties N=8 with fewer connections. N=6 lost the load-sensitive forecast-group test
+  (`57014`, 5 s statement timeout), so N=4 keeps a margin.
 - **Bun version.** The parallel run needs Bun 1.4.5 or later. `--parallel` implies `--isolate`, and
   under `--isolate` Bun 1.3.14 never finishes a module with top-level await, such as
   `src/lib/oidc-signing.ts`. The repo pin moves to 1.4.5 (user, 2026-11-24).
