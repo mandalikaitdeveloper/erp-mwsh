@@ -39,9 +39,7 @@ export const enqueueCleanHandler = async (c: Context) => {
     await logActivity(
       c,
       "CLEAN",
-      body.mode === "all"
-        ? "Memulai pembersihan semua log aktivitas"
-        : `Memulai pembersihan log lebih lama dari ${body.days} hari`,
+      `Memulai pembersihan log lebih lama dari ${body.days} hari`,
     );
     return sendSuccess(c, { jobId }, 202);
   } catch (e) {

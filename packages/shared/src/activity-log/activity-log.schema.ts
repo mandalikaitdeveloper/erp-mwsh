@@ -22,10 +22,13 @@ export const ResponseActivityLogSchema = z.object({
 });
 export type ResponseActivityLogDTO = z.infer<typeof ResponseActivityLogSchema>;
 
-export const RequestActivityLogSchema = z.discriminatedUnion("mode", [
-  z.object({ mode: z.literal("olderThan"), days: z.number({ message: "days harus berupa angka" }).int().min(1, "days minimal 1") }),
-  z.object({ mode: z.literal("all") }),
-]);
+export const RequestActivityLogSchema = z.object({
+  mode: z.literal("olderThan"),
+  days: z
+    .number({ message: "days harus berupa angka" })
+    .int("days harus bilangan bulat")
+    .min(365, "days minimal 365"),
+});
 export type RequestActivityLogDTO = z.input<typeof RequestActivityLogSchema>;
 
 export const ParamActivityLogSchema = z.object({ jobId: z.string().min(1, "jobId wajib") });
