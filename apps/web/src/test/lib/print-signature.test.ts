@@ -4,7 +4,7 @@ import {
     PAINTED_PRINT_TRIGGER,
     PARTIAL_PRINT_NOTE,
     SIGNATURE_BLOCK_CSS,
-    approverBoxes,
+    latestApprover,
     formatSignOffPeriod,
     recommendationSignatureBoxes,
     renderSignatureBlock,
@@ -14,11 +14,11 @@ import {
 
 const ORIGIN = "https://erp.example.com";
 const FINGERPRINT = "e".repeat(64);
-const approver = (name: string, url: string | null = null): SignOffApproverDTO => ({
+const approver = (name: string, url: string | null = null, at = "2026-11-22T03:00:00.000Z"): SignOffApproverDTO => ({
     email: `${name}@x.id`,
     name,
     signature_url: url,
-    approved_at: new Date("2026-11-22T03:00:00.000Z"),
+    approved_at: new Date(at),
 });
 const view = (patch: Partial<ResponseSignOffDTO>): ResponseSignOffDTO => ({
     status: "VALID",
@@ -63,31 +63,42 @@ describe("safeSignatureSrc", () => {
 
 const titles = (html: string): string[] => [...html.matchAll(/class="sign-title">([^<]*)</g)].map((match) => match[1] ?? "");
 
-describe("recommendationSignatureBoxes", () => {
-    it("(a) orders Dibuat Oleh, Diketahui Oleh, then one Disetujui Oleh per approver", () => {
-        const boxes = recommendationSignatureBoxes(view({ approvers: [approver("Nama C"), approver("Nama D")] }));
+describe("latestApprover", () => {
+    it("picks the item with the latest approved_at, whatever the list order", () => {
+        const early = approver("Awal", null, "2026-11-20T03:00:00.000Z");
+        const late = approver("Akhir", null, "2026-11-23T03:00:00.000Z");
 
-        expect(boxes.map((box) => box.title)).toEqual(["Dibuat Oleh", "Diketahui Oleh", "Disetujui Oleh", "Disetujui Oleh"]);
-        expect(boxes[0]).toMatchObject({ name: "Nama A", imageUrl: "https://files.example.com/a.png" });
+        expect(latestApprover([late, early])).toBe(late);
+        expect(latestApprover([early, late])).toBe(late);
     });
 
-    it("(b) ends with the Direktur placeholder when there is no approver", () => {
+    it("returns null for an empty list", () => {
+        expect(latestApprover([])).toBeNull();
+    });
+});
+
+describe("recommendationSignatureBoxes", () => {
+    it("(a) gives exactly Dibuat, Diketahui (the later approver), and Disetujui (fixed text) for 2 approvers", () => {
+        const boxes = recommendationSignatureBoxes(view({ approvers: [approver("Nama C", "https://files.example.com/c.png", "2026-11-20T03:00:00.000Z"), approver("Nama D", "https://files.example.com/d.png", "2026-11-22T03:00:00.000Z")] }));
+
+        expect(boxes.map((box) => box.title)).toEqual(["Dibuat Oleh", "Diketahui Oleh", "Disetujui Oleh"]);
+        expect(boxes[0]).toMatchObject({ name: "Nama A", imageUrl: "https://files.example.com/a.png" });
+        expect(boxes[1]).toMatchObject({ name: "Nama D", imageUrl: "https://files.example.com/d.png", at: new Date("2026-11-22T03:00:00.000Z") });
+        expect(boxes[2]).toEqual({ title: "Disetujui Oleh", name: null, at: null, imageUrl: null, note: "( Direktur / COO )" });
+    });
+
+    it("(b) shows the Head Dept caption and no name without an approver", () => {
         const boxes = recommendationSignatureBoxes(view({ approvers: [] }));
 
         expect(boxes.map((box) => box.title)).toEqual(["Dibuat Oleh", "Diketahui Oleh", "Disetujui Oleh"]);
-        expect(boxes[2]).toMatchObject({ name: "( Direktur / COO )", imageUrl: null, at: null });
+        expect(boxes[1]).toEqual({ title: "Diketahui Oleh", name: null, at: null, imageUrl: null, note: "( Head Dept / Manager )" });
     });
 
-    it("(c) Diketahui Oleh carries today's text and no signer, image, or time", () => {
-        const boxes = recommendationSignatureBoxes(view({ approvers: [approver("Nama C")] }));
-
-        expect(boxes[1]).toEqual({ title: "Diketahui Oleh", name: "( Head Dept / Manager )", at: null, imageUrl: null });
-    });
-
-    it("keeps Diketahui Oleh and the approvers for an UNSIGNED unit", () => {
+    it("keeps the three boxes for an UNSIGNED unit", () => {
         const boxes = recommendationSignatureBoxes(view({ status: "UNSIGNED", signer_name: null, signer_email: null, signature_url: null, signed_at: null, approvers: [approver("Nama C")] }));
 
         expect(boxes.map((box) => box.title)).toEqual(["Dibuat Oleh", "Diketahui Oleh", "Disetujui Oleh"]);
+        expect(boxes[1]).toMatchObject({ name: "Nama C" });
     });
 
     it("keeps a Dibuat Oleh box with a note when UNSIGNED", () => {
@@ -109,23 +120,25 @@ describe("renderSignatureBlock", () => {
 
         expect(html.match(/class="sign-cell"/g)).toHaveLength(3);
         expect(html).toContain("Dibuat Oleh");
-        expect(html).toContain("Disetujui Oleh");
+        expect(titles(html)).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
         expect(html).toContain("Nama A");
         expect(html).toContain("Nama C");
+        expect(html).toContain("( Direktur / COO )");
         expect(html).toContain("23 Nov 2026");
     });
 
-    it("escapes every name and note", () => {
-        const html = renderSignatureBlock(approverBoxes([approver(`<script>alert(1)</script>"x"`)]), ORIGIN);
+    it("(c) escapes every name and note", () => {
+        const html = renderSignatureBlock(recommendationSignatureBoxes(view({ signer_name: "<b>A</b>", approvers: [approver(`<script>alert(1)</script>"x"`)] })), ORIGIN);
 
         expect(html).not.toContain("<script>");
         expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;&quot;x&quot;");
+        expect(html).toContain("&lt;b&gt;A&lt;/b&gt;");
     });
 
     it("puts only a safe URL into src and drops the image otherwise", () => {
-        const safe = renderSignatureBlock(approverBoxes([approver("Nama C", "https://files.example.com/c.png")]), ORIGIN);
-        const unsafe = renderSignatureBlock(approverBoxes([approver("Nama D", "javascript:alert(1)")]), ORIGIN);
-        const attack = renderSignatureBlock(approverBoxes([approver("Nama E", `https://files.example.com/"onerror="alert(1)`)]), ORIGIN);
+        const safe = renderSignatureBlock(recommendationSignatureBoxes(view({ approvers: [approver("Nama C", "https://files.example.com/c.png")] })).slice(1), ORIGIN);
+        const unsafe = renderSignatureBlock(recommendationSignatureBoxes(view({ approvers: [approver("Nama D", "javascript:alert(1)")] })).slice(1), ORIGIN);
+        const attack = renderSignatureBlock(recommendationSignatureBoxes(view({ approvers: [approver("Nama E", `https://files.example.com/"onerror="alert(1)`)] })).slice(1), ORIGIN);
 
         expect(safe).toContain('<img class="sign-img" src="https://files.example.com/c.png"');
         expect(unsafe).not.toContain("<img");
@@ -177,7 +190,7 @@ describe("renderSignedTablePrintHtml", () => {
         expect(html).toContain('<td class="right">1.200</td>');
         expect(html.match(/class="sign-cell"/g)).toHaveLength(3);
         expect(titles(html)).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
-        expect(html).toContain("( Head Dept / Manager )");
+        expect(html).toContain("( Direktur / COO )");
         expect(html.indexOf("<table")).toBeLessThan(html.indexOf('class="sign-block"'));
     });
 

@@ -8,9 +8,9 @@ export const SIGNER_TITLE = "Dibuat Oleh";
 export const PARTIAL_PRINT_NOTE = "Tanda tangan berlaku untuk seluruh Rekomendasi, bukan hanya baris yang dicetak.";
 export const APPROVER_TITLE = "Disetujui Oleh";
 export const ACKNOWLEDGER_TITLE = "Diketahui Oleh";
-// Today's printed text of the two roles that have no digital signer.
-export const ACKNOWLEDGER_NAME = "( Head Dept / Manager )";
-export const DIRECTOR_PLACEHOLDER_NAME = "( Direktur / COO )";
+// The role captions of the old blank form.
+export const ACKNOWLEDGER_CAPTION = "( Head Dept / Manager )";
+export const DIRECTOR_CAPTION = "( Direktur / COO )";
 export const UNSIGNED_NOTE = "Belum ditandatangani";
 export const STALE_NOTE = "Belum ditandatangani — isi berubah setelah ditandatangani";
 
@@ -85,17 +85,29 @@ export function signerBox(view: ResponseSignOffDTO): PrintSignatureBox {
     return { title: SIGNER_TITLE, name: null, at: null, imageUrl: null, note: view.status === "STALE" ? STALE_NOTE : UNSIGNED_NOTE };
 }
 
-export const approverBoxes = (approvers: SignOffApproverDTO[]): PrintSignatureBox[] =>
-    approvers.map((approver) => ({ title: APPROVER_TITLE, name: approver.name, at: approver.approved_at, imageUrl: approver.signature_url }));
+/** The approver of the unit: the item with the latest `approved_at` (ASSUMPTION A5: one approver per unit, not enforced). */
+export const latestApprover = (approvers: SignOffApproverDTO[]): SignOffApproverDTO | null =>
+    approvers.reduce<SignOffApproverDTO | null>((latest, item) => (latest === null || item.approved_at.getTime() > latest.approved_at.getTime() ? item : latest), null);
+
+/** "Diketahui Oleh": the latest approver, or the role caption without a name when there is none. */
+export const acknowledgerBox = (approvers: SignOffApproverDTO[]): PrintSignatureBox => {
+    const approver = latestApprover(approvers);
+    return approver
+        ? { title: ACKNOWLEDGER_TITLE, name: approver.name, at: approver.approved_at, imageUrl: approver.signature_url }
+        : { title: ACKNOWLEDGER_TITLE, name: null, at: null, imageUrl: null, note: ACKNOWLEDGER_CAPTION };
+};
+
+/** "Disetujui Oleh": always the fixed text of a wet signature, no name and no image. */
+export const directorBox = (): PrintSignatureBox => ({ title: APPROVER_TITLE, name: null, at: null, imageUrl: null, note: DIRECTOR_CAPTION });
 
 /**
- * The box list of every print of the WO signature feature, in one order: the "Dibuat Oleh" box, "Diketahui Oleh" with
- * today's text and no signer, then one "Disetujui Oleh" per approver, or the placeholder "( Direktur / COO )" without one.
+ * The box list of every print of the WO signature feature: exactly three boxes in one row. "Dibuat Oleh" is the maker,
+ * "Diketahui Oleh" is the WO approver, "Disetujui Oleh" is the fixed text "( Direktur / COO )".
  */
 export const printSignatureBoxes = (maker: PrintSignatureBox, approvers: SignOffApproverDTO[]): PrintSignatureBox[] => [
     maker,
-    { title: ACKNOWLEDGER_TITLE, name: ACKNOWLEDGER_NAME, at: null, imageUrl: null },
-    ...(approvers.length > 0 ? approverBoxes(approvers) : [{ title: APPROVER_TITLE, name: DIRECTOR_PLACEHOLDER_NAME, at: null, imageUrl: null }]),
+    acknowledgerBox(approvers),
+    directorBox(),
 ];
 
 /** The Recommendation prints (RM, Prodev, Discontinue): "Dibuat Oleh" holds the sign-off. */

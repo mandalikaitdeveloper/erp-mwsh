@@ -72,7 +72,7 @@ const staticSignatureArea = (preparedBy: PrintReportIdentity | undefined): strin
         </div>
     </div>`;
 
-/** "Dibuat Oleh" keeps the preparedBy text; "Disetujui Oleh" has one box per approver, or a blank box for a signature by hand. */
+/** "Dibuat Oleh" keeps the preparedBy text; "Diketahui Oleh" is the latest approver; "Disetujui Oleh" is the fixed text. */
 function approverSignatureArea(preparedBy: PrintReportIdentity | undefined, approvers: SignOffApproverDTO[], partial: boolean): string {
     const maker: PrintSignatureBox = {
         title: "Dibuat Oleh",

@@ -170,23 +170,25 @@ describe("candidates print with approver boxes (AC24, AC25)", () => {
             preparedBy: { fullName: "Budi Santoso", position: "Staff Purchasing", division: "Purchasing" },
         });
 
-    test("keeps the Dibuat Oleh text and adds one Disetujui Oleh box per approver, three per row", () => {
-        const html = withApprovers([approver("Nama C", "https://files.example.com/c.png"), approver("Nama D")]);
+    test("keeps the Dibuat Oleh text, shows the latest approver in Diketahui Oleh, and ends with the fixed Disetujui Oleh", () => {
+        const html = withApprovers([approver("Nama C", "https://files.example.com/c.png"), { ...approver("Nama D"), approved_at: new Date("2026-11-20T03:00:00.000Z") }]);
 
         expect(html).toContain("Budi Santoso");
         expect(html).toContain("Staff Purchasing — Purchasing");
-        expect(html.match(/Disetujui Oleh/g)).toHaveLength(2);
+        expect([...html.matchAll(/class="sign-title">([^<]*)</g)].map((m) => m[1])).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
         expect(html).toContain("Nama C");
-        expect(html).toContain("Nama D");
+        expect(html).not.toContain("Nama D");
         expect(html).toContain('<img class="sign-img" src="https://files.example.com/c.png"');
         expect(html).toContain("repeat(3");
-        expect(html).not.toContain("( Direktur / COO )");
+        expect(html).toContain("( Direktur / COO )");
+        expect(html).not.toContain("( Head Dept / Manager )");
     });
 
-    test("AC25: without an approver it keeps one blank Disetujui Oleh box and no approver name", () => {
+    test("AC25: without an approver Diketahui Oleh has the caption and no name", () => {
         const html = withApprovers([]);
 
-        expect(html.match(/Disetujui Oleh/g)).toHaveLength(1);
+        expect(html.match(/Diketahui Oleh/g)).toHaveLength(1);
+        expect(html).toContain("( Head Dept / Manager )");
         expect(html).toContain("( Direktur / COO )");
         expect(html).not.toContain("<img");
     });
