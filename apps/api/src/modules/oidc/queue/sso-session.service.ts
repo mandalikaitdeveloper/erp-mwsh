@@ -285,15 +285,41 @@ export const pendingSessionsToRedeliverSql = (take: number): Prisma.Sql => Prism
  * BR6, BR6b: one bounded pass. It ends at most RECONCILE_MAX_BATCHES × RECONCILE_BATCH sessions with a cause, then
  * re-queues at most one batch of pending deliveries. The next run continues; a second end is a no-op, so the pass is
  * idempotent and a lost run costs no extra work.
+ *
+ * `batchSize` exists for a test only: production calls this with no options and keeps RECONCILE_BATCH.
+ * `keepLock` is the worker's ownership gate (CODE review r1 F2): it runs before every batch, and a false answer or a
+ * throw stops the pass before the next batch, with no redelivery phase. The work already done stays committed.
  */
-export async function reconcileSsoSessions(): Promise<{ ended: number; redelivered: number }> {
+export type ReconcileOptions = {
+    batchSize?: number;
+    keepLock?: () => boolean | Promise<boolean>;
+};
+
+/** A gate that throws answers false: a renewal that fails means the run no longer proves it owns the lock. */
+async function ownsLock(gate: () => boolean | Promise<boolean>): Promise<boolean> {
+    try {
+        return await gate();
+    } catch {
+        return false;
+    }
+}
+
+export async function reconcileSsoSessions(options: ReconcileOptions = {}): Promise<{ ended: number; redelivered: number }> {
+    const batchSize = options.batchSize ?? RECONCILE_BATCH;
     let ended = 0;
+    let lostLock = false;
     for (let batch = 0; batch < RECONCILE_MAX_BATCHES; batch += 1) {
-        const rows = await prisma.$queryRaw<Array<{ sid: string }>>(openSessionsWithCauseSql(RECONCILE_BATCH));
+        if (options.keepLock && !(await ownsLock(options.keepLock))) {
+            lostLock = true;
+            break;
+        }
+        const rows = await prisma.$queryRaw<Array<{ sid: string }>>(openSessionsWithCauseSql(batchSize));
         if (rows.length === 0) break;
         ended += (await endAndQueue(rows.map((row) => row.sid))).length;
-        if (rows.length < RECONCILE_BATCH) break;
+        if (rows.length < batchSize) break;
     }
+    // A run without the lock does no further work: the next run redelivers.
+    if (lostLock) return { ended, redelivered: 0 };
     const pending = await prisma.$queryRaw<Array<{ sid: string }>>(pendingSessionsToRedeliverSql(RECONCILE_BATCH));
     for (let start = 0; start < pending.length; start += ENQUEUE_CHUNK) {
         await Promise.all(pending.slice(start, start + ENQUEUE_CHUNK).map((row) => enqueueBackchannelLogout(row.sid)));

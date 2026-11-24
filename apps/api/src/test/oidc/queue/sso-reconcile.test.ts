@@ -4,14 +4,17 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { bullConnection, QUEUES } from "../../../config/queue.js";
 import { redisClient } from "../../../config/redis.js";
+import { logger } from "../../../lib/logger.js";
 import { decryptRefresh } from "../../../lib/paseto.js";
 import { hashPassword } from "../../../lib/password.js";
 import { login } from "../../../modules/auth/auth.service.js";
 import { updateRolePermissions } from "../../../modules/application/rbac/role/role.service.js";
-import { reconcileSsoSessions } from "../../../modules/oidc/queue/sso-session.service.js";
 import {
-    SSO_RECONCILE_LOCK_KEY, SSO_RECONCILE_LOCK_RENEW_MS, SSO_RECONCILE_LOCK_TTL_SECONDS,
-    processSsoReconcileJob, renewSsoReconcileLock,
+    RECONCILE_BATCH, RECONCILE_MAX_BATCHES, reconcileSsoSessions,
+} from "../../../modules/oidc/queue/sso-session.service.js";
+import {
+    SSO_RECONCILE_LOCK_KEY, SSO_RECONCILE_LOCK_TTL_SECONDS,
+    processSsoReconcileJob, releaseSsoReconcileLock, renewSsoReconcileLock,
 } from "../../../modules/oidc/queue/sso-reconcile.worker.js";
 import {
     bootstrapSsoSessionReconcile, getSsoEndQueue, getSsoLogoutQueue, getSsoReconcileQueue, SSO_RECONCILE_JOB_ID,
@@ -68,6 +71,26 @@ const stampAccountRevocation = async (accountId: string, ageMs = 0): Promise<Dat
 };
 
 const isOpen = async (sid: string) => (await prisma.ssoSession.findUniqueOrThrow({ where: { sid }, select: { ended_at: true } })).ended_at === null;
+
+/**
+ * F1, F2: qualifying open sessions with no account row (BR6, the cause "no account row"), inserted in one statement.
+ * The subject names no account, so `openSessionsWithCauseSql` selects every row without any fixture. The client is the
+ * suite's own, so the afterEach of this file deletes the rows.
+ */
+const orphanSessions = async (count: number): Promise<void> => {
+    await prisma.$executeRaw`
+        INSERT INTO sso_sessions (id, sid, client_id, subject, erp_family_id, created_at)
+        SELECT 'orphan-' || ${PREFIX} || '-' || g, 'orphan-' || ${PREFIX} || '-' || g, ${drp.clientId},
+               'ghost-' || ${PREFIX} || '-' || g, ${FID_B}, now() AT TIME ZONE 'UTC'
+        FROM generate_series(1, ${count}) AS g`;
+};
+
+const openOrphans = async (): Promise<number> => {
+    const [row] = await prisma.$queryRaw<Array<{ n: bigint }>>`
+        SELECT count(*) AS n FROM sso_sessions
+        WHERE sid LIKE ${`orphan-${PREFIX}-%`} AND ended_at IS NULL`;
+    return Number(row?.n ?? 0);
+};
 
 /** Every delivery job of the test app, in any live state. */
 const logoutJobs = async () => {
@@ -331,24 +354,147 @@ describe("the run lock covers a long run (S1)", () => {
         await redisClient.del(SSO_RECONCILE_LOCK_KEY);
     });
 
-    test("S1: a run arms the renewal before the TTL ends and clears it before the release", async () => {
-        const account = await newAccount();
-        await sessionOf(account.id);
-        await stampAccountRevocation(account.id);
-        expect(SSO_RECONCILE_LOCK_RENEW_MS).toBeLessThan(SSO_RECONCILE_LOCK_TTL_SECONDS * 1_000);
+    test("S1: a run renews its lock before each batch, so the TTL cannot lapse during the run", async () => {
+        await orphanSessions(1);
+        const evalSpy = spyOn(redisClient, "eval");
+        spies.push(evalSpy);
 
-        const armed = spyOn(globalThis, "setInterval");
-        const cleared = spyOn(globalThis, "clearInterval");
-        try {
-            const result = await processSsoReconcileJob({ id: "armed", data: {} });
-            expect(result).toEqual({ ended: 1, redelivered: 0, skipped: false });
-            expect(armed.mock.calls.some((call) => call[1] === SSO_RECONCILE_LOCK_RENEW_MS)).toBe(true);
-            expect(cleared.mock.calls.length).toBeGreaterThan(0);
-        } finally {
-            armed.mockRestore();
-            cleared.mockRestore();
-        }
-        // The renewal timer never outlives the run, and the lock is still released.
+        const result = await processSsoReconcileJob({ id: "renew", data: {} });
+
+        expect(result).toEqual({ ended: 1, redelivered: 0, skipped: false });
+        const scripts = evalSpy.mock.calls.map((call) => String(call[0]));
+        // The renewal is a compare-and-set on this run's token, and the release follows it.
+        expect(scripts.filter((script) => script.includes("pexpire")).length).toBeGreaterThanOrEqual(1);
+        expect(scripts.some((script) => script.includes("del"))).toBe(true);
         expect(await redisClient.get(SSO_RECONCILE_LOCK_KEY)).toBeNull();
+    });
+});
+
+// F1 of the CODE review r1 (slice C), rule T01/S22/C05: BR6b bounds one run, and the next run continues.
+describe("one run is bounded and the next run continues (F1, BR6b)", () => {
+    test("F1: a run ends at most RECONCILE_MAX_BATCHES x batchSize sessions, and the next run ends the rest", async () => {
+        const total = RECONCILE_MAX_BATCHES + 1;
+        await orphanSessions(total);
+        expect(await openOrphans()).toBe(total);
+
+        // Only the batch size is lowered for this test; production keeps RECONCILE_BATCH, and the batch count stays real.
+        const first = await reconcileSsoSessions({ batchSize: 1 });
+        expect(first.ended).toBe(RECONCILE_MAX_BATCHES);
+        expect(await openOrphans()).toBe(total - RECONCILE_MAX_BATCHES);
+
+        const second = await reconcileSsoSessions({ batchSize: 1 });
+        expect(second.ended).toBe(total - RECONCILE_MAX_BATCHES);
+        expect(await openOrphans()).toBe(0);
+    });
+
+    test("F1: the production bound is the plan's 10 batches of 1,000", () => {
+        expect(RECONCILE_BATCH).toBe(1_000);
+        expect(RECONCILE_MAX_BATCHES).toBe(10);
+    });
+});
+
+// F2 of the CODE review r1 (slice C), rule J01/J03/S22: a run that no longer owns its lock stops before its next batch.
+describe("a run that loses its lock stops before the next batch (F2)", () => {
+    test("F2: a gate that is false at the start ends nothing", async () => {
+        await orphanSessions(2);
+
+        const result = await reconcileSsoSessions({ keepLock: () => false });
+
+        expect(result).toEqual({ ended: 0, redelivered: 0 });
+        expect(await openOrphans()).toBe(2);
+    });
+
+    test("F2: a gate that fails after the second batch stops before the third, and a later run finishes", async () => {
+        await orphanSessions(5);
+        let calls = 0;
+        const result = await reconcileSsoSessions({
+            batchSize: 1,
+            keepLock: () => {
+                calls += 1;
+                return calls <= 2;
+            },
+        });
+
+        expect(calls).toBe(3);
+        expect(result.ended).toBe(2);
+        expect(await openOrphans()).toBe(3);
+
+        const next = await reconcileSsoSessions({ batchSize: 1 });
+        expect(next.ended).toBe(3);
+        expect(await openOrphans()).toBe(0);
+    });
+
+    test("F2: a gate that throws stops the run instead of failing it", async () => {
+        await orphanSessions(1);
+
+        const result = await reconcileSsoSessions({
+            keepLock: () => {
+                throw new Error("renewal failed");
+            },
+        });
+
+        expect(result).toEqual({ ended: 0, redelivered: 0 });
+        expect(await openOrphans()).toBe(1);
+    });
+
+    test("F2: a renewal that answers false stops the worker's run before its first batch", async () => {
+        await orphanSessions(2);
+        // The renewal answers "the lock is not ours"; the release still answers, and the test removes its own key.
+        const evalSpy = spyOn(redisClient, "eval").mockImplementation(
+            (async (script: string) => (String(script).includes("pexpire") ? 0 : 1)) as never,
+        );
+        spies.push(evalSpy);
+        try {
+            const result = await processSsoReconcileJob({ id: "lost", data: {} });
+
+            expect(result).toEqual({ ended: 0, redelivered: 0, skipped: false });
+            expect(await openOrphans()).toBe(2);
+            expect(evalSpy.mock.calls.some((call) => String(call[0]).includes("pexpire"))).toBe(true);
+        } finally {
+            evalSpy.mockRestore();
+            spies.splice(spies.indexOf(evalSpy), 1);
+            await redisClient.del(SSO_RECONCILE_LOCK_KEY);
+        }
+    });
+
+    test("F2: the release removes only this run's lock", async () => {
+        await redisClient.set(SSO_RECONCILE_LOCK_KEY, "other-run", "EX", SSO_RECONCILE_LOCK_TTL_SECONDS);
+        expect(await releaseSsoReconcileLock("this-run")).toBe(false);
+        expect(await redisClient.get(SSO_RECONCILE_LOCK_KEY)).toBe("other-run");
+
+        await redisClient.set(SSO_RECONCILE_LOCK_KEY, "this-run", "EX", SSO_RECONCILE_LOCK_TTL_SECONDS);
+        expect(await releaseSsoReconcileLock("this-run")).toBe(true);
+        expect(await redisClient.get(SSO_RECONCILE_LOCK_KEY)).toBeNull();
+    });
+});
+
+// F3 of the CODE review r1 (slice C), rule J05: one info line per run (docs/modules/sso/flow.md: "ended n (worker log)").
+describe("the run writes one log line with the counts (F3)", () => {
+    test("F3: a completed run logs the ended and redelivered counts", async () => {
+        await orphanSessions(1);
+        const info = spyOn(logger, "info");
+        info.mockClear();
+        spies.push(info);
+
+        const result = await processSsoReconcileJob({ id: "logged", data: {} });
+
+        expect(result).toEqual({ ended: 1, redelivered: 0, skipped: false });
+        const line = info.mock.calls.find((call) => String(call[0]).includes("reconcile"));
+        expect(line).toBeDefined();
+        // winston types `info` with one parameter, so the meta argument is read past the declared tuple.
+        expect((line as unknown[] | undefined)?.[1]).toEqual({ ended: 1, redelivered: 0 });
+    });
+
+    test("F3: a skipped run logs that it skipped", async () => {
+        await redisClient.set(SSO_RECONCILE_LOCK_KEY, "other-run", "EX", SSO_RECONCILE_LOCK_TTL_SECONDS);
+        const info = spyOn(logger, "info");
+        info.mockClear();
+        spies.push(info);
+
+        const result = await processSsoReconcileJob({ id: "skipped", data: {} });
+
+        expect(result.skipped).toBe(true);
+        expect(info.mock.calls.some((call) => /skipped/i.test(String(call[0])))).toBe(true);
+        await redisClient.del(SSO_RECONCILE_LOCK_KEY);
     });
 });
