@@ -2,7 +2,7 @@
 
 Date: 2026-11-24 · Branch: `feature/wo-recommendation-signature` · Plan: [2026-11-23-wo-recommendation-signature](../plans/2026-11-23-wo-recommendation-signature.md)
 Modules: [forecast/wo-signature](../modules/forecast/wo-signature/README.md)
-Head commit: `7ca8c71f7` (round 2, MinIO retest) · Team mode: solo · QA holder: Mikael Aditya N (orchestrator session claude:claude-opus-5-5)
+Head commit: `e9958d1ee` (round 2, MinIO retest, BR20) · Team mode: solo · QA holder: Mikael Aditya N (orchestrator session claude:claude-opus-5-5)
 Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 
 ## Environment
@@ -102,6 +102,7 @@ Browser (Orca browser split pane):
 | UI17 | Discontinue | planner | view error: Alert "Tanda tangan tidak dapat dimuat" + "Coba lagi" | as expected (forced 500) | PASS |
 | UI18 | RM, Prodev, Discontinue, candidates prints and panels | reader, prodev, approver | three boxes in one row: Dibuat Oleh, Diketahui Oleh (latest WO approver), Disetujui Oleh "( Direktur / COO )" (BR10, BR15 as changed by the user) | RM: Planner, Approver2, ( Direktur / COO ); Prodev and Discontinue: Diketahui "( Head Dept / Manager )" without approver; candidates: Diketahui Approver2. No double parentheses | PASS (after fixes Q7, Q8) |
 | R2-MINIO | BR4, BR5, BR11, BR17 | Upload signatures for planner and approver to the local MinIO (`http://127.0.0.1:9100`), approve a WO, sign FP_LOCAL 11/2026 through the UI, open the screen and print the RM and candidates documents | images load: dialog preview, panel "Dibuat Oleh" and "Diketahui Oleh", RM print, candidates screen and print (`naturalWidth` 420); "Disetujui Oleh" stays "( Direktur / COO )" | PASS (after the image source rule change Q10) |
+| R2-BR20 | AC36, AC37 | approver (purchase keys only) opens and prints local candidates 11/2026 (FP_LOCAL signed by planner) and 10/2026 (FP_LOCAL unsigned) | 11/2026: "Dibuat Oleh" planner with image, "Diketahui Oleh" approver with image, "Disetujui Oleh" ( Direktur / COO ); 10/2026: "Dibuat Oleh" "Belum ditandatangani" | as expected on screen and print (print 11/2026 has 2 images, 10/2026 none) | PASS |
 
 ## White box
 
@@ -153,6 +154,7 @@ CODE review (another model family): `codex:gpt-6-luna` (medium). Tracks: fe r1 A
 | Q8 | medium | user, QA round 2 | Box roles were wrong for the business: the user set Dibuat = maker, Diketahui = WO approver, Disetujui = COO (wet signature) on screen and print; the first fix also printed "( ( Direktur / COO ) )" | ARC, FE | rule change in `d2c4ba455`; fixed in `f3a19cb33`, `b0955660e` |
 | Q9 | info | R2-B2 | `PUT /forecast/rm/workorder` accepts a WO for the excluded RM `FO-ALK`; behavior before this branch; sign-off ignores it (422) | – | outside this branch; reported to the user |
 | Q10 | medium | R2-MINIO | Local development serves S3 over `http`; the image source rule accepted only `https:` or same-origin `http:`, so signature images never showed in dev | FE | rule changed by the user (ui.md → Print, Image source rule); fixed in `0bd8a0e02` (http image only on an http page; still refused on https) |
+| Q11 | medium | user, QA round 2 | The candidates screen had no "Dibuat Oleh", and the candidates print showed the printing user, not the Recommendation maker | ARC, BE, FE | rule BR20 added (`601d38034`); fixed in `8abba633d` (API `sign_off`), `5518b898a` (screen and print) |
 
 ## Sign-off
 

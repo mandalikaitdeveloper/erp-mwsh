@@ -299,3 +299,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L269 | 2026-11-24 | tooling | In Orca browser QA, capture print HTML from the print-host BroadcastChannel; window.print blocks the print tab. | print, window.print, print-host, BroadcastChannel, orca, browser, QA, eval | active |
 | L270 | 2026-11-24 | tooling | After an Orca worker starts in another worktree, open a live mirror tab in the orchestrator worktree. | orca, worker, worktree, terminal | active |
 | L271 | 2026-11-24 | process | Before a design changes a print, list each existing signature box and name its new role. | print, signature, Dibuat | active |
+| L272 | 2026-11-24 | process | After you forward a branch with a main merge into a track worktree, run bun install there first. | bun | active |
