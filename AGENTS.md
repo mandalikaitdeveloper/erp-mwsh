@@ -244,7 +244,7 @@ archunit tests in `apps/api/src/test/arch/`. The most important:
 - No explicit `any`, `as any`, `Record<string, any>`, or bare `Function`.
 - Long work (imports, sheet sync, forecast runs) runs in a BullMQ worker registered in
   `src/worker.ts`, with a Redis `SET NX` lock released in `finally`.
-- Tests use a real Postgres and Redis (`bun test --parallel`, one database clone and Redis index per worker; ADR 0010); each endpoint tests 401, and 403
+- Tests use a real Postgres and Redis (`bun test --parallel`, one database clone and Redis index per worker; ADR 0011); each endpoint tests 401, and 403
   when it checks a permission, and its main error paths. That self-service route tests own-row scope
   instead of 403. A global lookup read tests 200 for a token without a permission instead of 403.
 
@@ -316,7 +316,7 @@ All green, run from the repo root, with output seen in this session:
 bun run check:bun                                   # Bun matches the pin
 NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate   # conventions + arch + typecheck (L067)
 bun run --cwd packages/shared gate                  # when the contract changed
-bun run --cwd apps/api test                         # parallel workers (ADR 0010); needs .env.test and test Redis 6380
+bun run --cwd apps/api test                         # parallel workers (ADR 0011); needs .env.test and test Redis 6380
 bun run --cwd apps/api test:migration               # when a migration changed (disposable _test DB)
 bun scripts/check-parity.ts --strict                # Prisma enums ↔ @erp/shared, BE ↔ FE modules (as CI)
 git fetch origin main

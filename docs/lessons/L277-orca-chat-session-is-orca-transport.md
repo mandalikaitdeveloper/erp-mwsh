@@ -1,4 +1,4 @@
-# L276 — An Orca chat session uses the Orca transport
+# L277 — An Orca chat session uses the Orca transport
 
 Date: 2026-11-24 · Area: tooling · Source: user · Status: active
 Keywords: orca, transport, cli, background, roster, handle, orca-provider-exec, worker-start, opencode2
@@ -24,7 +24,7 @@ When Orca runs this session, propose the orca transport; an unset terminal handl
 
 ## Guard
 
-`orchestrator/references/roster.md` §1 → Transport proposal (L276) detects the Orca session by the
+`orchestrator/references/roster.md` §1 → Transport proposal (L277) detects the Orca session by the
 parent process and `orca status`. `transports.md` §3 marks the old `no_active_sender_terminal`
 note as an Orca terminal case only, and records that `opencode2` takes no `--model`.
 `start-feature` step 4 item 1 runs the same detection for an inline run with a named executor.

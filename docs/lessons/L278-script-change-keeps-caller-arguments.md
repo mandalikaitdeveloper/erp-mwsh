@@ -1,4 +1,4 @@
-# L277 — A changed package script keeps the arguments its callers pass
+# L278 — A changed package script keeps the arguments its callers pass
 
 Date: 2026-11-24 · Area: process · Source: execution · Status: active
 Keywords: package.json, script, arguments, callers, wrapper, test, worker-spec, plan-template
@@ -13,7 +13,7 @@ full suite, need the test Redis on 6380, and take the shared lock. Parallel trac
 
 ## Cause
 
-The design (ADR 0010) and the plan listed the script change but did not grep its callers. The
+The design (ADR 0011) and the plan listed the script change but did not grep its callers. The
 plan checked CI (`sop-gate.yml:254`) only, because CI calls the script without arguments.
 
 ## Rule
@@ -22,7 +22,7 @@ Before you replace a package script, grep every caller that passes it arguments,
 
 ## Guard
 
-`feature-plan` → Ownership rules: a script line next to L167 (L277).
+`feature-plan` → Ownership rules: a script line next to L167 (L278).
 The wrapper test `apps/api/scripts/test-parallel.test.ts` now proves that a path argument runs serial.
 
 ## Evidence

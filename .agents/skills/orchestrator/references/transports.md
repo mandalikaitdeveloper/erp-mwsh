@@ -205,7 +205,7 @@ review file attached is always valid. CODE reviews always use a fresh session.
 ## 3. `orca` transport
 
 Needs an Orca session: an Orca terminal (`ORCA_TERMINAL_HANDLE` set) or an Orca chat (parent
-`orca-provider-exec` and `orca status --json` with `app.running: true`; `roster.md` §1, L276). Use
+`orca-provider-exec` and `orca status --json` with `app.running: true`; `roster.md` §1, L277). Use
 `$ORCA_CLI_COMMAND` if it is set, otherwise `orca`. Load Orca's `orchestration` skill once per
 session (`orca skills get orchestration`) and follow its version-matched guide for any command
 not shown here.
@@ -226,10 +226,10 @@ orca orchestration worker-release --dispatch <id> --json
 ```
 
 - An Orca chat session has no terminal handle, and `worker-start --environment local` still works
-  there (Orca 1.4.271, 2026-11-24, L276). `no_active_sender_terminal` (2026-10-15) applies only
+  there (Orca 1.4.271, 2026-11-24, L277). `no_active_sender_terminal` (2026-10-15) applies only
   outside Orca. Never pass another pane's handle.
 - `opencode2` takes no `--model` and runs the model of its own config. For a named OpenCode
-  model, use `--agent opencode --model <provider/model>` with `--worktree path:<real path>` (L276).
+  model, use `--agent opencode --model <provider/model>` with `--worktree path:<real path>` (L277).
 - Three empty waits in a row → `orca orchestration worker-list --include-remote --json`, then act
   on `projection.nextAction`. An empty wait is not a failure.
 - Orca TUI agents get no CLI flags. They use the project configuration (`.claude/settings.json`,

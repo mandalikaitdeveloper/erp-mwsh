@@ -4,14 +4,14 @@ type TestEnvironment = {
     redisDb?: string;
     redisHost?: string;
     redisPort?: string;
-    // Set under `bun test --parallel=<N>` (Bun exposes BUN_TEST_WORKER_ID, 1-based). ADR 0010.
+    // Set under `bun test --parallel=<N>` (Bun exposes BUN_TEST_WORKER_ID, 1-based). ADR 0011.
     workerId?: string;
     developmentDatabaseUrl?: string;
     developmentRedisDb?: string;
 };
 
 /**
- * The dedicated test Redis of a parallel run (ADR 0010, BR3). It holds no persistence, so a flush of
+ * The dedicated test Redis of a parallel run (ADR 0011, BR3). It holds no persistence, so a flush of
  * one worker index never touches the shared Redis on 6379 or the development cache.
  */
 export const TEST_REDIS_PORT = 6380;

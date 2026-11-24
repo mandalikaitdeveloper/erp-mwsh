@@ -48,7 +48,7 @@ bunx turbo run gate                            # conventions + arch + typecheck 
 # backend (apps/api; needs apps/api/.env.test)
 bun run --cwd apps/api test:setup              # migrate flamboyan_test
 NODE_ENV=test bun test --serial src/test/<module>/   # affected module, from apps/api
-bun run --cwd apps/api test                    # full suite, parallel workers (backend-verify; ADR 0010)
+bun run --cwd apps/api test                    # full suite, parallel workers (backend-verify; ADR 0011)
 bun run --cwd apps/api test:serial             # full suite, one database, for debugging
 bun run --cwd apps/api test:migration          # migration contracts and query plans
 bun run --cwd apps/api gate                    # conventions + arch + typecheck

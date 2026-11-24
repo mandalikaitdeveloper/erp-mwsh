@@ -7,7 +7,7 @@
  * runs the serial bun test command with the package timeout and the migration ignore pattern, with
  * NODE_ENV=test on the `.env.test` database and Redis index, and exits with the test exit code.
  *
- * Without a path argument it runs the parallel full suite (ADR 0010, T11). Order: guards (no
+ * Without a path argument it runs the parallel full suite (ADR 0011, T11). Order: guards (no
  * write) -> test Redis on 6380 -> run lock -> `prisma migrate deploy` on the `.env.test` database
  * once -> drop and clone `<name>_w1.._wN` from it -> `bun test --parallel=N`. The preload of each
  * worker then moves that worker to its own clone and its own Redis index.
@@ -23,7 +23,7 @@ import {
     TEST_REDIS_PORT, workerDatabaseName,
 } from "../src/test/test-environment.js";
 
-/** The start command of the dedicated test Redis (ADR 0010, AC5b). This script never starts it. */
+/** The start command of the dedicated test Redis (ADR 0011, AC5b). This script never starts it. */
 export const TEST_REDIS_START_COMMAND = "redis-server --port 6380 --save '' --appendonly no --daemonize yes";
 
 /**

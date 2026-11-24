@@ -11,7 +11,7 @@ Run these and keep the output for the question:
 ```bash
 # Transport
 printf '%s\n' "${ORCA_TERMINAL_HANDLE:-<unset>}"     # set = this session is an Orca terminal
-ps -o command= -p $PPID                               # orca-provider-exec = an Orca chat (L276)
+ps -o command= -p $PPID                               # orca-provider-exec = an Orca chat (L277)
 orca status --json                                    # when the handle is set or the parent is orca-provider-exec
 
 # Installed agent CLIs and versions
@@ -26,7 +26,7 @@ opencode models
 Claude Code takes the aliases `fable`, `opus`, `sonnet`, `haiku`, or a full model ID.
 
 Transport proposal:
-- An Orca session → propose `orca` and launch every worker and reviewer with `worker-start` (L274, L276).
+- An Orca session → propose `orca` and launch every worker and reviewer with `worker-start` (L274, L277).
   It is an Orca session when the handle is set, or when the parent chain shows `orca-provider-exec`
   (an Orca chat) and `orca status --json` shows `app.running: true`. Check the chain with
   `ps -o command= -p $PPID`. An unset handle alone is not a reason for `cli`.

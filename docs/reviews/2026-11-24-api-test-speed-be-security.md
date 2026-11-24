@@ -1,6 +1,6 @@
 # Backend security evidence — API test suite speed (be track, T14)
 
-Skill: backend-security-review (self-review of the `be` track, plan `docs/plans/2026-11-24-api-test-speed.md`, tasks T10–T14 and T19–T20, ADR 0010)
+Skill: backend-security-review (self-review of the `be` track, plan `docs/plans/2026-11-24-api-test-speed.md`, tasks T10–T14 and T19–T20, ADR 0011)
 Scope: apps/api/src/test/test-environment.ts, apps/api/src/test/test-environment.test.ts, apps/api/src/test/preload.ts, apps/api/src/test/isolation/parallel-database-isolation.test.ts, apps/api/src/test/isolation/parallel-redis-isolation.test.ts, apps/api/scripts/test-parallel.ts, apps/api/scripts/test-parallel.test.ts, apps/api/package.json (`test`, `test:serial`), .github/workflows/sop-gate.yml:254, root package.json (`packageManager` only), apps/api/src/test/suppliers/sheet/sheet.service.resync.test.ts, apps/api/src/test/suppliers/fragrance/sheet/sheet.service.resync.test.ts, apps/api/src/test/inventory/rm/import/import.worker.test.ts
 Findings: 5, one high and four low. The high one (F5) is fixed in `2d384eebb` with `86762b7cb`; the four low items are accepted with the reason below. The T19, T20, and T13 commits add none.
 Remediation: not needed for a blocker; the four low items are named with their fix and left in place on purpose (see Findings). The high item is fixed.

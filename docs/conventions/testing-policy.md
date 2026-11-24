@@ -91,7 +91,7 @@ delivery gates.
   environment. Backend tests need `NODE_ENV=test`, a `_test` database, and an isolated
   `REDIS_DB` (`apps/api/.env.test`; `docs/ai-development-flow.md` §6.4). Verify the target
   before any write. The full `test` run clones the `.env.test` database per worker and uses the
-  test Redis on 6380 (ADR 0010); one such run at a time per machine. `test:serial` needs neither.
+  test Redis on 6380 (ADR 0011); one such run at a time per machine. `test:serial` needs neither.
 - Pass the test `DATABASE_URL` inline to every Prisma CLI command for a test database.
   `NODE_ENV=test` alone does not stop `prisma.config.ts` from loading the development `.env`.
   If the resolved target is not the authorized one, stop before the migration.

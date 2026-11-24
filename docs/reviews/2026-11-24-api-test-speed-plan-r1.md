@@ -23,11 +23,11 @@ Findings:
 - id: F3
   severity: medium
   rule: -
-  path: docs/architecture/0010-parallel-api-tests.md:54
+  path: docs/architecture/0011-parallel-api-tests.md:54
   evidence: Nama database pekerja dan indeks Redis ditentukan hanya oleh nama database dasar dan nomor worker. Dua pemanggilan `test` bersamaan dengan `.env.test` yang sama dapat menghapus database pekerja dan mengosongkan indeks Redis yang sedang dipakai pemanggilan lain. Testing policy meminta satu runner per pasangan database dan indeks Redis, tetapi ADR dan task T11 tidak menetapkan atau menegakkan batasan itu.
   fix: Cegah runner bersamaan dengan lock yang melindungi seluruh siklus migrasi, clone, dan tes; atau dokumentasikan batasan satu runner sebagai prasyarat eksekusi dan tambahkan pemeriksaan yang menolak pemanggilan kedua.
 
-Coverage: Membaca `AGENTS.md`, ADR 0010 dan 0002, seluruh plan, testing policy, katalog aturan backend, serta semua sumber yang ditentukan. `HEAD` cocok dengan commit `fb1041494`. Klaim Bun parallel diperiksa pada [dokumentasi Bun](https://bun.com/docs/test/parallel); semantik clone dan pengaturan database diperiksa pada [dokumentasi PostgreSQL](https://www.postgresql.org/docs/18/sql-createdatabase.html).
+Coverage: Membaca `AGENTS.md`, ADR 0011 dan 0002, seluruh plan, testing policy, katalog aturan backend, serta semua sumber yang ditentukan. `HEAD` cocok dengan commit `fb1041494`. Klaim Bun parallel diperiksa pada [dokumentasi Bun](https://bun.com/docs/test/parallel); semantik clone dan pengaturan database diperiksa pada [dokumentasi PostgreSQL](https://www.postgresql.org/docs/18/sql-createdatabase.html).
 Limitations: Tidak menjalankan tes atau gate sesuai instruksi. Tidak memeriksa seluruh 515 berkas tes untuk menemukan kemungkinan berbagi status file atau singleton lain.
 ## Dispositions
 
