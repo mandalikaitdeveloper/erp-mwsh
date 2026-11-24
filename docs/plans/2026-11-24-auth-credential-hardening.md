@@ -442,3 +442,5 @@ The user owns the deploy. These are constraints, not deploy steps.
 | verify baseline | – | claude:claude-opus-5-5 | 797cfa274 | `/tmp/auth-credential-hardening/bin/verify.sh` (check:bun, api gate, api test, test:migration, check-parity --strict, check:security) | 0 | all exit 0; 7555 pass; migration 350 pass 3 skip; parity 0 error; security PASS (56 files) |
 | QA | T17–T19 | claude:claude-opus-5-5 | 797cfa274 | `/tmp/auth-credential-hardening/bin/bb.sh` against API :3107 (worktree dev DB) | 0 | BB1–BB6 live PASS (first run had a script defect, Q1); BB7–BB17 automated; WB1–WB13 PASS; `docs/qa/2026-11-24-auth-credential-hardening.md` |
 | self-review QA | – | claude:claude-opus-5-5 | 797cfa274 | docs/qa/README.md checklist | – | every AC has a BB row, every BR a WB row, no open high or medium, no secret in evidence; black box sign-off pending (user) |
+| QA final r1 | – | codex:gpt-6-luna high | c627b82ae | `codex exec -s read-only` | 0 | REVISE, F1 medium (evidence bound to 797cfa274) accepted; `...-qa-final-r1.md` |
+| QA final r2 | – | codex:gpt-6-luna high | 3a0041619 | `codex exec -s read-only` (delta) | 0 | APPROVED; `...-qa-final-r2.md` |
