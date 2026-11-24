@@ -28,6 +28,7 @@ sequenceDiagram
         W-->>S: skipped
     else lock taken
         loop until a batch is smaller than 1000
+            W->>R: check and renew the lock (stop when this token lost it)
             W->>D: select up to 1000 id where created_at < cutoff
             W->>D: delete where id in batch and created_at < cutoff
         end
@@ -48,8 +49,14 @@ more than 10 minutes). Before the first delete, the processor checks the lock:
 3. Another token holds it → delete nothing and return `skipped` (the status endpoint shows `completed` with
    `deleted: 0`).
 
-The `retention` job uses steps 2 and 3 with its own token. Every delete of both jobs repeats the cutoff guard,
-so even a double run deletes only rows older than 365 days.
+The `retention` job uses steps 2 and 3 with its own token.
+
+During the run (design review r2 F2), the delete runs in batches of 1000 for both jobs. Before each batch, the
+processor checks that the lock still holds its token and renews it (the `refreshCleanLock` result, not a
+fire-and-forget timer). When the check fails or Redis errors, the processor stops before the next batch and
+returns `{ deleted, interrupted: true }`; it writes the `CLEAN` row only for the rows it deleted. The gate follows
+`reconcileSsoSessions` (`modules/oidc/queue/sso-session.service.ts:309-316`). At most one batch can run after a
+lock loss, and every delete repeats the cutoff guard, so a lost lock never deletes a row inside the window.
 
 ## Worker bootstrap
 
