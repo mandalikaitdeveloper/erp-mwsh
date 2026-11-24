@@ -145,6 +145,9 @@ test("RM report preserves Master and group projections and valid 50k Others sele
     expect(group.rows[0]?.need_produce).toBe(legacy.need_produce > 0 ? `Pembelian ${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(Math.round(legacy.need_produce))}` : legacy.need_produce < 0 ? `Sisa ${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(Math.round(Math.abs(legacy.need_produce)))}` : "0");
     const largePrefix = `${PREFIX}large-`;
     await prisma.$executeRaw`INSERT INTO raw_materials(id,slug,barcode,name,is_others,created_at,updated_at) SELECT ${largePrefix} || n::text, ${largePrefix} || n::text, ${largePrefix} || LPAD(n::text,5,'0'), ${largePrefix} || n::text, TRUE, NOW(), NOW() FROM generate_series(1,50000) AS n`;
+    // BR2: analyze the seeded table before the report plans it; a stale n_live_tup of 1 makes the
+    // planner choose a slow plan on 50,000 new rows.
+    await prisma.$executeRaw`ANALYZE raw_materials`;
     const selected = Array.from({ length: 50_000 }, (_, i) => `${largePrefix}${i + 1}`);
     const others = await rmForecast.reportRows({ scope: "SELECTED", selected_ids: selected, query: { ...period, is_others: true, search: largePrefix }, columns: ["rm_code"] });
     expect(others.total).toBe(50_000);

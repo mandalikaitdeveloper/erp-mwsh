@@ -16,7 +16,7 @@ procedure; `docs/ai-development-flow.md` owns the phases and rules.
 
 | Terminal | Transports |
 |---|---|
-| Orca terminal (`ORCA_TERMINAL_HANDLE` is set) | `orca` or `cli` |
+| Orca terminal (`ORCA_TERMINAL_HANDLE` is set) or Orca chat (parent `orca-provider-exec`; `roster.md` §1) | `orca` (proposed; L277) or `cli` |
 | Plain terminal | `cli` only |
 
 The orchestrator is the CLI and model you open this prompt in. Choose it before you paste.

@@ -251,7 +251,7 @@ jobs:
         working-directory: apps/api
 
       - name: Backend integration tests
-        run: bun run test
+        run: bun run test:serial
         working-directory: apps/api
 
   frontend-ui:

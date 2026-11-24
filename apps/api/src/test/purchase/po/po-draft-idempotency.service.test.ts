@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import prisma from "../../../config/prisma.js";
+import { env } from "../../../config/env.js";
 import { hashRequest } from "../../../lib/idempotency.js";
 import { createManualDraft } from "../../../modules/application/purchase/po/po.service.js";
 import { deleteDraft } from "../../../modules/application/purchase/po/deleted-draft/deleted-draft.service.js";
@@ -12,8 +13,9 @@ const fx = makeDiscountFixture("pdis");
 const scope = `po-draft:${fx.system.id}`;
 // One fixed po_date: draftBody() takes new Date() per call, and a replay needs the same body.
 const PO_DATE = new Date(new Date().toISOString().slice(0, 10));
-// The timeout of the createManualDraft lock transaction (po.service.ts).
-const LOCK_TX_TIMEOUT_MS = 30_000;
+// The timeout of the createManualDraft lock transaction (po.service.ts, PO_DRAFT_LOCK_TIMEOUT_MS).
+// The test preload lowers it to 2 s, so S22 proves the timeout path without a 30 s wait (AC2).
+const LOCK_TX_TIMEOUT_MS = env.PO_DRAFT_LOCK_TIMEOUT_MS;
 
 beforeEach(fx.setup);
 afterAll(async () => {
@@ -96,9 +98,10 @@ describe("AC4: parallel creates with one key", () => {
 
 describe("S22: a key lock held past the lock transaction timeout", () => {
     test("is 409 PURCHASE_PO_DRAFT_LOCK_TIMEOUT and creates no PO", async () => {
-        // The Prisma client is a Proxy, so spyOn cannot shorten the 30 s lock timeout; the test waits it out.
+        // The Prisma client is a Proxy, so spyOn cannot shorten the lock timeout; the preload sets it to 2 s.
         const key = randomUUID();
         const holder = await holdRequestKeyLock(key, LOCK_TX_TIMEOUT_MS + 10_000);
+        const startedAt = performance.now();
 
         try {
             const call = create(key).then(() => null, (error: unknown) => error);
@@ -111,6 +114,8 @@ describe("S22: a key lock held past the lock transaction timeout", () => {
             await holder.release();
         }
 
+        // AC2: the configured timeout still proves the 409 conflict, and the wait stays under 5 s.
+        expect(performance.now() - startedAt).toBeLessThan(5_000);
         expect(await poCount()).toBe(0);
         expect(await keyRows(key)).toEqual([]);
     });
