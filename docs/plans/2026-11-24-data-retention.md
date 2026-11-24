@@ -7,7 +7,7 @@ Modules: [activity-log](../../apps/api/docs/application/activity-log/) (legacy d
 
 ## Discovery
 
-Permanent home after design: `docs/modules/activity-log/` (BR1–BR6, AC1–AC11), `docs/modules/sso/` (BR7–BR8 → sso BR31, AC57–AC60), ADR `docs/architecture/0011-data-retention.md` (BR9, AC16). Plan IDs stay the test and QA numbering.
+Permanent home after design: `docs/modules/activity-log/` (BR1–BR6, AC1–AC11), `docs/modules/sso/` (BR7–BR8 → sso BR31, AC57–AC60), ADR `docs/architecture/0012-data-retention.md` (BR9, AC16). Plan IDs stay the test and QA numbering.
 
 ### Problem and impact
 
@@ -195,7 +195,7 @@ Next: SA (clean dialog requirements in `ui.md`), then ARC.
 - SSO: the reconciler also ends the sessions of an expired ERP session (sso BR31,
   [sso/data.md → SSO revocation state](../modules/sso/data.md)).
 - Sheet sync failures: one new queue with three daily jobs deletes rows resolved more than 30 days ago
-  ([ADR 0011](../architecture/0011-data-retention.md)).
+  ([ADR 0012](../architecture/0012-data-retention.md)).
 - No Prisma schema change. Inspected models: `LoggingActivity`, `SsoSession`, `RefreshToken`,
   `FGSheetSyncFailure`, `RawMaterialSheetSyncFailure`, `SupplierSheetSyncFailure` (`schema.prisma`). Existing
   indexes serve every delete (`[created_at]`, `[ended_at]`, `refresh_tokens(family_id)`, `[resolved_at]`).
@@ -240,7 +240,7 @@ The full gate (`backend-verify`, `frontend-verify`) runs once on the final commi
 | T15 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and web typecheck green; security evidence file `docs/reviews/2026-11-24-data-retention-fe-security.md`; ledger row `self-review FE` | T14 |
 | T16 | fe | FE | hand-off | – | none (hand-off) | – | Track branch merged into `bugfix/data-retention` after the CODE track review; next ARC | T15 |
 | T23 | docs | ARC | chore (toolchain) | `package.json` (`packageManager`), `AGENTS.md` (Stack), `apps/api/README.md`, `.agents/skills/backend-dev-flow/references/dependencies.md` | `backend-verify` | – | `bun run check:bun`; `bun install --frozen-lockfile` (no `bun.lock` change); `bun test scripts/__tests__/check-bun-version.test.ts`; the O7 baseline runs every gate on Bun 1.4.5 | – |
-| T17 | docs | ARC | docs | `docs/modules/activity-log/`, `docs/modules/sso/` (BR31 rows), `docs/architecture/0011-data-retention.md` (status Accepted), `docs/architecture/README.md`, `docs/modules/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (clean example 365 days; remove "Clean - Purge All") | `module-documentation` | – | statuses `implemented`; links resolve; `bun run --cwd apps/api postman:validate`; committed before the CODE branch review | T13, T16 |
+| T17 | docs | ARC | docs | `docs/modules/activity-log/`, `docs/modules/sso/` (BR31 rows), `docs/architecture/0012-data-retention.md` (status Accepted), `docs/architecture/README.md`, `docs/modules/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (clean example 365 days; remove "Clean - Purge All") | `module-documentation` | – | statuses `implemented`; links resolve; `bun run --cwd apps/api postman:validate`; committed before the CODE branch review | T13, T16 |
 | T18 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA. ARC stops | T17 |
 | T19 | qa | QA | black box | `docs/qa/2026-11-24-data-retention.md` → Black box | `backend-testing`, `frontend-testing` | – | One case per AC8–AC11 with the negative and permission cases (403 without `activity_log:clean`); every row PASS | T18 |
 | T20 | qa | QA | white box | `docs/qa/2026-11-24-data-retention.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One row per BR1–BR9 with `path:line` and its test; security evidence PASS; CODE branch review `APPROVED` | T18 |
@@ -280,7 +280,7 @@ Notes:
 
 ## Execution Context
 
-- Plan approved: user, 2026-11-24 (start bundle: module docs, ADR 0011, plan at `76eb28276`)
+- Plan approved: user, 2026-11-24 (start bundle: module docs, ADR 0012, plan at `76eb28276`)
 - Execution mode: 1 (user, start bundle)
 - Transport: orca
 - Orchestrator: this session (claude:claude-opus-5-5)
@@ -350,7 +350,7 @@ Notes:
 | fix | be r2 F1 | opencode:9inf/deepseek-v4.1-flash-1017 | `4f2315b8e` → `4da74097d` | `src/test/activity-log/`; typecheck | break 1 → restored 0 (50 pass); 0 | `/tmp/data-retention/report-be-fix2.md` |
 | review-CODE be | r3 | codex:gpt-6-luna (high) | `4da74097d` | delta round | APPROVED | `docs/reviews/2026-11-24-data-retention-code-be-r3.md`; be track settled |
 | merge | O7 | claude:claude-opus-5-5 | `d5b4c2dac` → `15daaf5fd` | `git merge --no-ff --no-edit bugfix/data-retention-be`; same for `-fe` | 0, no conflict | merge commits `c2a98990a`, `15daaf5fd` |
-| task | T17 | claude:claude-opus-5-5 | `15daaf5fd` → next | module docs, sso BR31/AB18, ADR 0011 Accepted, modules index, PRD `qa`/`QA`, Postman (365-day example, "Purge All" removed) | `postman:validate` 0; `git diff --check` clean | records commit |
+| task | T17 | claude:claude-opus-5-5 | `15daaf5fd` → next | module docs, sso BR31/AB18, ADR 0012 Accepted, modules index, PRD `qa`/`QA`, Postman (365-day example, "Purge All" removed) | `postman:validate` 0; `git diff --check` clean | records commit |
 | verify | O7 baseline | claude:claude-opus-5-5 | `e7cece82d` | `backend-verify.ts` (all steps, Bun 1.4.5, slot `flamboyan_dataret_contract_test` / REDIS_DB 8); web check, test:logic, test:ui, build, route tree, verify-greps, `bun audit` | backend 0 (api 7853 pass, shared 1918 pass, arch 33, parity strict 0, security PASS 61 files); web 0 (conventions 0 error 2 warn pre-existing, logic 3859, ui 2823, build ok, greps no hit); audit 1 | `/tmp/data-retention/backend-verify.log`, `/tmp/data-retention/frontend-verify.log`; audit: 11 pre-existing advisories (brace-expansion, minimatch, csv-parse), `bun.lock` equal to origin/main |
 | review-CODE branch | r1 | codex:gpt-6-luna (high), 4 slices | `4b037897f` | `.agents/prompt-review.md` CODE, `git diff 59e347b2e..4b037897f` | 1 APPROVED (2 low accepted); 2 REVISE (1 medium rejected: same as be r1 a-F1); 3 REVISE (1 medium rejected with evidence: jobId dedupe and no natural SSO expiry before 2026-12-16; 1 low accepted risk); 4 APPROVED (3 low accepted) | `docs/reviews/2026-11-24-data-retention-code-branch-r1-{1,2,3,4}.md` |
 | fix | branch r1 S1-F1, S4-F1 | claude:haiku | `c4298c17a` → `b25edb111` | `test:ui clean-dialog.test.tsx`; web gate; `test:ui src/test/activity-log`; verify-greps | RED 1 → 0 (6 pass); 0; 0 (7 pass); 0 | `/tmp/data-retention/report-fe-fix2.md`; orchestrator rerun 7 pass; merged into the plan branch |

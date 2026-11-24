@@ -27,7 +27,7 @@ export type SheetFailureCleanupJob = { id?: string | undefined; name: string };
 
 /**
  * BR9: the daily delete of one table. The job name selects the table; an unknown name throws, so a stale job of a
- * removed entry deletes nothing (ADR 0011 rule 3). A lock per table (SET NX) keeps one run per table; another
+ * removed entry deletes nothing (ADR 0012 rule 3). A lock per table (SET NX) keeps one run per table; another
  * holder makes this run skip. The lock is renewed before every batch (security review finding 2), so a run that
  * loses it stops with `interrupted: true` instead of deleting on.
  */

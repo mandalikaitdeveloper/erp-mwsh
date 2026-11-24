@@ -1,4 +1,26 @@
 import { beforeAll, afterAll } from 'bun:test';
+import { TEST_REDIS_PORT, workerDatabaseUrl } from './test-environment.js';
+
+// ADR 0011 (BR3, AC4, AC5): under `bun test --parallel=<N>` Bun sets BUN_TEST_WORKER_ID before the
+// preload body runs. Worker K then uses its own clone `<name>_w<K>` and index K of the test Redis on
+// port 6380. This rewrite runs before the guard and before any import of src/config/env.ts.
+// Bun evaluates this preload once per test file, so every step below must stay idempotent.
+const workerId = process.env.BUN_TEST_WORKER_ID;
+if (workerId) {
+  const workerUrl = workerDatabaseUrl(process.env.DATABASE_URL ?? '', workerId);
+  if (workerUrl) process.env.DATABASE_URL = workerUrl;
+  process.env.REDIS_PORT = String(TEST_REDIS_PORT);
+  process.env.REDIS_DB = workerId;
+}
+
+// AC2 (BR2): the tests that prove a lock timeout use a short timeout, never the production 30 s.
+// This runs before any test module imports src/config/env.ts. .env.test or the shell can override it.
+if (!process.env.PO_DRAFT_LOCK_TIMEOUT_MS) process.env.PO_DRAFT_LOCK_TIMEOUT_MS = '2000';
+
+// BR2: the same for the arrival lock wait (RW-SF3). A test that holds the lock for another request
+// proves the 409 after 0.8 s instead of the production 10 s.
+if (!process.env.TRACKING_ARRIVAL_LOCK_WAIT_MS) process.env.TRACKING_ARRIVAL_LOCK_WAIT_MS = '800';
+
 
 // Architecture/convention tests (src/test/arch/) are purely structural — they
 // parse source files and must NOT require a database. When ARCH_ONLY=1 we skip

@@ -165,7 +165,18 @@ describe("processResyncAll", () => {
     test("col A row data = supplier.slug", async () => {
         await processResyncAll({ updateProgress: async () => {} } as any);
         const [[, dataValues]] = writeRangeSpy.mock.calls.slice(1) as [[string, string[][]]];
-        expect(dataValues[0]![0]).toBe(s.slug);
+        expect(dataValues.map((row) => row[0])).toContain(s.slug);
+    });
+
+    test("col A row data = supplier.slug, even when another supplier sorts first", async () => {
+        // The resync publishes every supplier ordered by code. A supplier left by another test file
+        // or by a crashed run can hold the first row, so this fixture reads its own row.
+        await prisma.supplier.create({
+            data: { code: "SRS-AAA-0000", name: "Earlier Code", slug: "srs-earlier-code" },
+        });
+        await processResyncAll({ updateProgress: async () => {} } as any);
+        const [[, dataValues]] = writeRangeSpy.mock.calls.slice(1) as [[string, string[][]]];
+        expect(dataValues.map((row) => row[0])).toContain(s.slug);
     });
 
     test("updateProgress last call percent=100", async () => {

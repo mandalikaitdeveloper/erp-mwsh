@@ -244,7 +244,7 @@ archunit tests in `apps/api/src/test/arch/`. The most important:
 - No explicit `any`, `as any`, `Record<string, any>`, or bare `Function`.
 - Long work (imports, sheet sync, forecast runs) runs in a BullMQ worker registered in
   `src/worker.ts`, with a Redis `SET NX` lock released in `finally`.
-- Tests use a real Postgres and Redis (`bun test --serial`); each endpoint tests 401, and 403
+- Tests use a real Postgres and Redis (`bun test --parallel`, one database clone and Redis index per worker; ADR 0011); each endpoint tests 401, and 403
   when it checks a permission, and its main error paths. That self-service route tests own-row scope
   instead of 403. A global lookup read tests 200 for a token without a permission instead of 403.
 
@@ -316,7 +316,7 @@ All green, run from the repo root, with output seen in this session:
 bun run check:bun                                   # Bun matches the pin
 NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate   # conventions + arch + typecheck (L067)
 bun run --cwd packages/shared gate                  # when the contract changed
-bun run --cwd apps/api test                         # serial bun test, needs apps/api/.env.test
+bun run --cwd apps/api test                         # parallel workers (ADR 0011); needs .env.test and test Redis 6380
 bun run --cwd apps/api test:migration               # when a migration changed (disposable _test DB)
 bun scripts/check-parity.ts --strict                # Prisma enums ↔ @erp/shared, BE ↔ FE modules (as CI)
 git fetch origin main
@@ -348,7 +348,8 @@ setup for local work.
 | Service | Local value |
 | --- | --- |
 | Postgres | Development database in `apps/api/.env` → `DATABASE_URL`. Test database `flamboyan_test` in `apps/api/.env.test` (the name must contain `_test`) |
-| Redis | `REDIS_HOST`, `REDIS_PORT`, `REDIS_DB` in `apps/api/.env`. `.env.test` uses a different `REDIS_DB` (for example 2) |
+| Redis | `REDIS_HOST`, `REDIS_PORT`, `REDIS_DB` in `apps/api/.env`. `.env.test` uses a different `REDIS_DB` (for example 2) for `test:serial` |
+| Test Redis | Port 6380 without persistence for `bun run --cwd apps/api test`; worker K uses index K. Start: `redis-server --port 6380 --save '' --appendonly no --daemonize yes` |
 
 ```bash
 bun run check:bun

@@ -4,7 +4,7 @@ import { bullConnection, QUEUES } from "../../config/queue.js";
 import { bootstrapActivityLogCleanup } from "../../queues/activity-log.processor.js";
 import { flushRedis } from "../setup.js";
 
-// AC6, BR4, J09, ADR 0011 rule 2: a changed repeat pattern is a new BullMQ entry, so the old entry
+// AC6, BR4, J09, ADR 0012 rule 2: a changed repeat pattern is a new BullMQ entry, so the old entry
 // stays live until the bootstrap removes it by key. This suite seeds the semiannual wipe entry and
 // proves the bootstrap leaves only the daily retention entry, and no delayed wipe job.
 // docs/modules/activity-log/flow.md → Worker bootstrap.

@@ -2,7 +2,7 @@ import { Queue } from "bullmq";
 import { bullConnection, QUEUES } from "../config/queue.js";
 import { redisClient } from "../config/redis.js";
 
-// BR9, ADR 0011 rules 4 and 5: one queue for the three sheet failure tables. Each job name maps to the
+// BR9, ADR 0012 rules 4 and 5: one queue for the three sheet failure tables. Each job name maps to the
 // service of the module that owns its table (J06), so no service of this file touches Prisma.
 export const SHEET_FAILURE_CLEANUP_QUEUE = QUEUES.SHEET_FAILURE_CLEANUP;
 export const SHEET_FAILURE_LOCK_TTL_SECONDS = 600;

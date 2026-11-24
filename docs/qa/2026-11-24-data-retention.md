@@ -1,7 +1,7 @@
 # QA: data retention
 
 Date: 2026-11-24 · Branch: `bugfix/data-retention` · Plan: [2026-11-24-data-retention](../plans/2026-11-24-data-retention.md)
-Modules: [activity-log](../modules/activity-log/README.md), [sso](../modules/sso/README.md) (BR31), [ADR 0011](../architecture/0011-data-retention.md)
+Modules: [activity-log](../modules/activity-log/README.md), [sso](../modules/sso/README.md) (BR31), [ADR 0012](../architecture/0012-data-retention.md)
 Head commit: see the plan ledger row `self-review QA` (code unchanged since `3d7dae33a`, the CODE branch review head) · Team mode: solo · QA holder: Mikael Aditya N (agent: claude-opus-5-5)
 Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 

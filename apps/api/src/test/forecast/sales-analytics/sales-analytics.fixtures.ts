@@ -71,4 +71,7 @@ export async function insertBulkFg(count: number): Promise<void> {
     INSERT INTO finish_goods (id, code, slug, name, updated_at)
     SELECT gen_random_uuid()::text, 'FSA-BULK-' || g, 'fsa-bulk-' || g, 'FSA Bulk ' || g, now()
     FROM generate_series(1, ${count}::int) AS g`;
+  // BR2 measured: no ANALYZE here. The two cap tests assert the 400 before any row is read, and the
+  // count plan is a sequential scan with or without statistics. ANALYZE on 50,001 rows cost about
+  // 1.2 s per call (3.76 s and 3.79 s with it, 3.02 s and 2.38 s without; 2026-11-24).
 }

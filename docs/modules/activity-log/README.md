@@ -4,7 +4,7 @@ Status: implemented; retention change implemented ([2026-11-24-data-retention](.
 Owner modules: backend `apps/api/src/modules/application/activity-log/` and `apps/api/src/queues/activity-log.*.ts`,
 contract `packages/shared/src/activity-log/`, frontend `apps/web/src/features/activity-log/`
 Base path: `/api/app/activity-logs`
-Decision record: [`0011-data-retention`](../../architecture/0011-data-retention.md)
+Decision record: [`0012-data-retention`](../../architecture/0012-data-retention.md)
 Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md)
 Plans: [2026-11-24-data-retention](../../plans/2026-11-24-data-retention.md)
 Legacy docs (history): `apps/api/docs/application/activity-log/`
@@ -88,7 +88,7 @@ No model of this module belongs to a scope, so the AB4 cross-scope row of the te
 | Rule | Decision | Reason |
 |---|---|---|
 | D11 | Hard delete of rows older than 365 days by a daily repeatable job, batches of 1000 | Rolling window (user); neighbors use the same batch (`auth/cleanup/cleanup.service.ts:4`) |
-| J09 | Repeatable job with a fixed `jobId` and `tz: "Asia/Jakarta"`; the bootstrap removes the legacy `wipe` entry by name | A new pattern is a new entry; the old one stays in Redis (ADR 0011) |
+| J09 | Repeatable job with a fixed `jobId` and `tz: "Asia/Jakarta"`; the bootstrap removes the legacy `wipe` entry by name | A new pattern is a new entry; the old one stays in Redis (ADR 0012) |
 | H06 | Breaking change of `RequestActivityLogSchema`: `mode: "all"` and `days < 365` are refused | Business rule BR5; the web app ships in the same release and is the only client |
 
 ## Coverage

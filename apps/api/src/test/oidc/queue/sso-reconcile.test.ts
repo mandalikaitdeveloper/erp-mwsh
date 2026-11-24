@@ -222,7 +222,7 @@ describe("the reconciler ends a session that lost its end job (AC11, AC12, AC24,
         expect(await logoutJobs()).toEqual([]);
     });
 
-    // BR9, ADR 0011: the SSO cleanup still removes an ended row after its own window, so the reconciler
+    // BR9, ADR 0012: the SSO cleanup still removes an ended row after its own window, so the reconciler
     // leaves no endless row behind.
     test("AC60: the SSO cleanup removes a session ended 31 days ago", async () => {
         const account = await newAccount();

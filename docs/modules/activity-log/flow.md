@@ -62,7 +62,7 @@ lock loss, and every delete repeats the cutoff guard, so a lost lock never delet
 
 1. Read the repeatable entries of the queue (`getRepeatableJobs`).
 2. Remove every entry with the name `wipe` by its key (`removeRepeatableByKey`). This also removes
-   its next delayed job (proved by AC6; see ADR 0011).
+   its next delayed job (proved by AC6; see ADR 0012).
 3. Add the `retention` repeatable job.
 
 The processor refuses an unknown job name, `wipe` included (AC7). A stale delayed `wipe` job

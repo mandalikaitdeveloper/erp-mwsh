@@ -1,4 +1,4 @@
-# 0011 Data retention
+# 0012 Data retention
 
 Status: Accepted (2026-11-24, branch `bugfix/data-retention`; built per plan `docs/plans/2026-11-24-data-retention.md`).
 Module docs: `docs/modules/activity-log/`, `docs/modules/sso/`.

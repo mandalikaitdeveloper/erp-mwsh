@@ -217,7 +217,7 @@ export const getResyncAllStatus = async (): Promise<ResponseSupplierSheetResyncA
     return { jobId: RESYNC_ALL_JOB_ID, state, ...progress };
 };
 
-// BR9 (ADR 0011): a row resolved at least 30 days ago is past its window. An open row has no window.
+// BR9 (ADR 0012): a row resolved at least 30 days ago is past its window. An open row has no window.
 // One table holds the supplier rows and the fragrance rows, so one prune covers both `is_fragrance` values.
 const SHEET_FAILURE_RETENTION_DAYS = 30;
 const SHEET_FAILURE_PRUNE_BATCH = 1_000;

@@ -13,7 +13,7 @@ import {
 } from "../../queues/sheet-failure-cleanup.processor.js";
 import { flushRedis } from "../setup.js";
 
-// BR9, AC16, ADR 0011 rules 4 and 5 (docs/plans/2026-11-24-data-retention.md): one processor, one job name
+// BR9, AC16, ADR 0012 rules 4 and 5 (docs/plans/2026-11-24-data-retention.md): one processor, one job name
 // per owning table, one lock per job name, and a daily bootstrap of three entries at 03:30 Asia/Jakarta.
 const DAY = 86_400_000;
 const OLD = new Date(Date.now() - 31 * DAY);
@@ -143,7 +143,7 @@ describe("sheetFailureCleanupProcessor (BR9, AC16)", () => {
     });
 });
 
-describe("bootstrapSheetFailureCleanup (J09, ADR 0011)", () => {
+describe("bootstrapSheetFailureCleanup (J09, ADR 0012)", () => {
     test("adds one daily entry per table at 03:30 Asia/Jakarta", async () => {
         await bootstrapSheetFailureCleanup();
 

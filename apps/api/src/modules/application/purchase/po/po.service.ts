@@ -1,4 +1,5 @@
 import { advisoryLockPrisma, prisma } from "../../../../config/prisma.js";
+import { env } from "../../../../config/env.js";
 import { hashRequest } from "../../../../lib/idempotency.js";
 import { findDraftRequest, lockDraftRequestKey, mapDraftLockTimeout, storeDraftRequest, type DraftRequestKey } from "../internal/draft-request.shared.js";
 import { Prisma, type POWorkOrderAllocation } from "@prisma/client";
@@ -1584,7 +1585,7 @@ export const createManualDraft = async (
                 afterWrite: (tx, poId) => storeDraftRequest(tx, key, poId),
             }, actorEmail);
             return { data, replayed: false };
-        }, { timeout: 30_000 });
+        }, { timeout: env.PO_DRAFT_LOCK_TIMEOUT_MS });
     } catch (error) {
         // S22: a lock wait past the timeout is a retryable 409, not a generic 500.
         return mapDraftLockTimeout(error, "Draf PO sedang diproses. Tunggu sebentar, lalu simpan lagi.", "PURCHASE_PO_DRAFT_LOCK_TIMEOUT");

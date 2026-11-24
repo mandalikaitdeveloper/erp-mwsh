@@ -90,7 +90,7 @@ async function runRetention(job: ActivityLogJob): Promise<ActivityLogJobResult> 
 }
 
 /**
- * BR4, J09, ADR 0011 rule 2: BullMQ keeps a repeatable entry of another pattern, so the semiannual
+ * BR4, J09, ADR 0012 rule 2: BullMQ keeps a repeatable entry of another pattern, so the semiannual
  * `wipe` entry (and its delayed job) is removed by key before the daily `retention` entry is added.
  * The fixed job id keeps one schedule across worker restarts.
  */
