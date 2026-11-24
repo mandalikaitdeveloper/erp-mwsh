@@ -353,12 +353,12 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, start bundle 2026-11-24)
 - Transport: `cli`
 - Orchestrator: `claude:claude-opus-5-5` (this session)
 - Doc author: `claude:claude-opus-5-5`
 - Doc reviewer: `codex:gpt-6-luna`, effort `high`, `codex exec -s read-only`
-- Main executor (contract + be, solo): `PENDING` (roster answer: `opencode:9inf/deepseek-v4.1-flash-1017#high`; confirm in the start bundle)
+- Main executor (contract + be, solo): `opencode:9inf/deepseek-v4.1-flash-1017#high` (user, start bundle 2026-11-24; OpenCode 2.4.1, `opencode run --auto`)
 - Parallel executors: `be = same as Main executor; fe = none`
 - Code reviewer: `codex:gpt-6-luna`, effort `high`, `codex exec -s read-only`
 - Review cap: `3` per stage
@@ -384,3 +384,4 @@ Notes:
 | self-review ARC | – | claude:claude-opus-5-5 | (plan commit) | feature-plan checklist | 0 | Every task has Owner, REQUIRED SKILL, Rules, Verification; AC1–AC30 and BR1–BR9 (with a–d) map to T4, T7–T13; no two tracks share a path; FE n/a; Execution mode and Main executor PENDING for the start bundle |
 | PLAN r1 | – | codex:gpt-6-luna high | 58420fb99 | `codex exec -s read-only` | 0 | REVISE, 3 findings accepted; `docs/reviews/2026-11-24-auth-credential-hardening-plan-r1.md` |
 | PLAN r2 | – | codex:gpt-6-luna high | bc39dacdf | `codex exec -s read-only` | 0 | APPROVED; `...-plan-r2.md` |
+| start bundle | – | user | 8be4b51db | AskUserQuestion | – | Docs and plan approved; mode 1; Main executor opencode:9inf/deepseek-v4.1-flash-1017#high |
