@@ -19,6 +19,18 @@ export type FgSpec = {
 
 const CHUNK = 2000;
 
+// A seed at or above this size needs fresh planner statistics before the service reads it (BR2).
+const SEED_ROWS_NEEDING_ANALYZE = 500;
+
+// BR2: `resetDatabase()` leaves the statistics of empty tables, and autovacuum has not analyzed the
+// bulk insert yet. The member read then estimates one live FG and scans every finish_good once per
+// group instead of the forecast_group_id index. Measured 2026-11-24 on 25 groups of 500: 906 ms and
+// 1,258,257 buffer hits before ANALYZE, 48 ms and 60,774 after. Under the load of the parallel suite
+// the slow plan passes the 5 s statement guard of the service.
+export async function analyzeForecastGroupFixtures(): Promise<void> {
+    await prisma.$executeRaw`ANALYZE finish_goods, finish_good_forecast_params, forecast_groups`;
+}
+
 export const createGroup = (name: string) =>
     prisma.forecastGroup.create({ data: { name, name_key: name.toLowerCase() } });
 
@@ -46,6 +58,7 @@ export async function createFgs(specs: FgSpec[]): Promise<Map<string, string>> {
             .map((spec) => ({ fg_id: ids.get(spec.code)!, forecast_group_id: spec.groupId ?? null, forecast_role: spec.role ?? null }));
         if (params.length > 0) await prisma.finishGoodForecastParam.createMany({ data: params });
     }
+    if (specs.length >= SEED_ROWS_NEEDING_ANALYZE) await analyzeForecastGroupFixtures();
     return ids;
 }
 
