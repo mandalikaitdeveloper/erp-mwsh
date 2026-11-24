@@ -1057,18 +1057,28 @@ model RecommendationSignOff {
   ended_at             DateTime?
   ended_by             String?                         @db.VarChar(100)
   end_reason           RecommendationSignOffEndReason?
+  role                 RecommendationSignOffRole       @default(MAKER)
 
   prodev_projection ProdevProjection? @relation(fields: [prodev_projection_id], references: [id], onDelete: Restrict)
   user_signature    UserSignature?    @relation(fields: [user_signature_id], references: [id], onDelete: Restrict)
 
-  // One active sign-off per unit.
-  @@unique([planning_group, year, month], where: raw("scope = 'RM_GROUP' AND ended_at IS NULL"), map: "recommendation_sign_offs_rm_group_active_key")
-  @@unique([prodev_projection_id, year, month], where: raw("scope = 'PRODEV' AND ended_at IS NULL"), map: "recommendation_sign_offs_prodev_active_key")
-  @@unique([year, month], where: raw("scope = 'DISCONTINUE' AND ended_at IS NULL"), map: "recommendation_sign_offs_discontinue_active_key")
+  // One active MAKER row and one active APPROVER row per unit.
+  @@unique([planning_group, year, month, role], where: raw("scope = 'RM_GROUP' AND ended_at IS NULL"), map: "recommendation_sign_offs_rm_group_active_key")
+  @@unique([prodev_projection_id, year, month, role], where: raw("scope = 'PRODEV' AND ended_at IS NULL"), map: "recommendation_sign_offs_prodev_active_key")
+  @@unique([year, month, role], where: raw("scope = 'DISCONTINUE' AND ended_at IS NULL"), map: "recommendation_sign_offs_discontinue_active_key")
   @@index([scope, year, month])
   @@index([prodev_projection_id])
   @@index([user_signature_id])
   @@map("recommendation_sign_offs")
+}
+
+// One-row table (id = 1). The migration inserts the row with NOW(). Legacy rule BR30: a WO approved before released_at counts as released.
+// Docs: docs/modules/forecast/wo-signature/data.md → Workflow change (2026-11-24).
+model RecommendationReleaseSetting {
+  id          Int      @id @default(1)
+  released_at DateTime
+
+  @@map("recommendation_release_settings")
 }
 
 model RMRecommendationCorrection {
@@ -2591,6 +2601,11 @@ enum RecommendationSignOffScope {
   RM_GROUP
   PRODEV
   DISCONTINUE
+}
+
+enum RecommendationSignOffRole {
+  MAKER
+  APPROVER
 }
 
 enum RecommendationSignOffEndReason {

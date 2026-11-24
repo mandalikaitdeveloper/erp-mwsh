@@ -91,6 +91,7 @@ describe("20261123170808_recommendation_sign_off", () => {
     );
     expect(rows.map((row) => row.conname)).toEqual([
       "recommendation_sign_offs_end_check",
+      "recommendation_sign_offs_end_reason_role_check",
       "recommendation_sign_offs_month_check",
       "recommendation_sign_offs_scope_shape_check",
       "recommendation_sign_offs_year_check",

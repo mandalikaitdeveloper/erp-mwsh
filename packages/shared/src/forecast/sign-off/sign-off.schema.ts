@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { RECOMMENDATION_SIGN_OFF_SCOPE } from "../../enums.js";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
 import { RmPlanningGroupSchema } from "../rm/rm-planning.schema.js";
 
@@ -17,6 +18,22 @@ export const SIGN_OFF_ERROR_CODE = {
 } as const;
 export type SignOffErrorCode = (typeof SIGN_OFF_ERROR_CODE)[keyof typeof SIGN_OFF_ERROR_CODE];
 
+// Workflow change (api.md → Workflow change). The stage is computed on read, never stored (BR21).
+export const RECOMMENDATION_STAGE = ["DRAFT", "DIAJUKAN", "DIRILIS"] as const;
+export const RecommendationStageSchema = z.enum(RECOMMENDATION_STAGE);
+export type RecommendationStageDTO = z.infer<typeof RecommendationStageSchema>;
+
+export const RECOMMENDATION_ERROR_CODE = {
+  RECOMMENDATION_LOCKED: "RECOMMENDATION_LOCKED",
+  RECOMMENDATION_RELEASED: "RECOMMENDATION_RELEASED",
+  APPROVER_SIGN_OFF_EXISTS: "APPROVER_SIGN_OFF_EXISTS",
+  RECOMMENDATION_HAS_PO: "RECOMMENDATION_HAS_PO",
+  RECOMMENDATION_NOT_SUBMITTED: "RECOMMENDATION_NOT_SUBMITTED",
+  RECOMMENDATION_NOT_ALL_APPROVED: "RECOMMENDATION_NOT_ALL_APPROVED",
+  RECOMMENDATION_NOT_RELEASED: "RECOMMENDATION_NOT_RELEASED",
+} as const;
+export type RecommendationErrorCode = (typeof RECOMMENDATION_ERROR_CODE)[keyof typeof RECOMMENDATION_ERROR_CODE];
+
 // SHA-256 hex of the unit content (flow.md → Unit content and fingerprint).
 const fingerprint = z.string().regex(/^[0-9a-f]{64}$/, "Sidik jari konten tidak valid");
 
@@ -26,6 +43,9 @@ const monthQuery = zQueryNumber.pipe(z.number().int().min(1).max(12));
 const yearQuery = zQueryNumber.pipe(z.number().int().min(2000).max(2100));
 
 // --- Requests (strict: an unknown field is a 422) ---
+// The approver sign ("Diketahui", BR26) and the approver revoke take the same bodies as the maker
+// sign and revoke below: the unit, plus the maker fingerprint the approver saw on sign. The
+// approver routes reuse these schemas; there is no second copy.
 
 export const RequestRmSignOffSchema = z.strictObject({
   group: RmPlanningGroupSchema,
@@ -108,8 +128,17 @@ export const SignOffApproverSchema = z.object({
 });
 export type SignOffApproverDTO = z.infer<typeof SignOffApproverSchema>;
 
+// The approver sign-off of a unit ("Diketahui", BR26): the active APPROVER row.
+export const ApproverSignOffSchema = z.object({
+  signer_name: z.string(),
+  signature_url: z.string().nullable(),
+  signed_at: zDate,
+});
+export type ApproverSignOffDTO = z.infer<typeof ApproverSignOffSchema>;
+
 // The view always carries the current fingerprint, also when UNSIGNED (BR19).
 // Signer fields and the image URL are set only when the status is VALID.
+// `stage` is computed from the maker and approver rows (BR21). `all_approved` is true when every Work Order of the unit is APPROVED.
 export const ResponseSignOffSchema = z.object({
   status: SignOffStatusSchema,
   fingerprint,
@@ -118,16 +147,45 @@ export const ResponseSignOffSchema = z.object({
   signature_url: z.string().nullable(),
   signed_at: zDate.nullable(),
   approvers: z.array(SignOffApproverSchema),
+  stage: RecommendationStageSchema,
+  approver_sign_off: ApproverSignOffSchema.nullable(),
+  all_approved: z.boolean(),
 });
 export type ResponseSignOffDTO = z.infer<typeof ResponseSignOffSchema>;
 
-// BR20: the sign-off of the main RM group of the category, as the candidates "Dibuat Oleh" box needs it. It is the view
-// without the fingerprint, the signer email, and the approvers: the list carries its own approvers.
-export const ResponseSignOffSummarySchema = ResponseSignOffSchema.omit({ approvers: true, fingerprint: true, signer_email: true });
+// BR20: the sign-off of the main RM group of the category, as the candidates "Dibuat Oleh" box needs it. It is the maker view
+// without the fingerprint, the signer email, the approvers, and the workflow fields: the approvers response carries those itself.
+export const ResponseSignOffSummarySchema = ResponseSignOffSchema.omit({
+  approvers: true, fingerprint: true, signer_email: true, stage: true, approver_sign_off: true, all_approved: true,
+});
 export type ResponseSignOffSummaryDTO = z.infer<typeof ResponseSignOffSummarySchema>;
+
+// One unit with Work Orders in the shown category and month (BR24). The union keeps the invariant in the type:
+// a DRAFT unit carries label, stage, and wo_count only (strict: the four extra fields are rejected); a DIAJUKAN or
+// DIRILIS unit carries all four. The server stays the authority for `can_sign` and `can_revoke`.
+const approversUnitBase = {
+  kind: z.enum(RECOMMENDATION_SIGN_OFF_SCOPE),
+  key: z.string(),
+  label: z.string(),
+  wo_count: z.number().int().nonnegative(),
+};
+export const ResponseApproversUnitSchema = z.discriminatedUnion("stage", [
+  z.strictObject({ ...approversUnitBase, stage: z.literal("DRAFT") }),
+  z.object({
+    ...approversUnitBase,
+    stage: z.enum(["DIAJUKAN", "DIRILIS"]),
+    approved_count: z.number().int().nonnegative(),
+    all_approved: z.boolean(),
+    can_sign: z.boolean(),
+    can_revoke: z.boolean(),
+  }),
+]);
+export type ResponseApproversUnitDTO = z.infer<typeof ResponseApproversUnitSchema>;
 
 export const ResponseApproversSchema = z.object({
   approvers: z.array(SignOffApproverSchema),
   sign_off: ResponseSignOffSummarySchema,
+  approver_sign_off: ApproverSignOffSchema.nullable(),
+  units: z.array(ResponseApproversUnitSchema),
 });
 export type ResponseApproversDTO = z.infer<typeof ResponseApproversSchema>;

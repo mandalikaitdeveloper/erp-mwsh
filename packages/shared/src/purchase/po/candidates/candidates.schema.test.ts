@@ -296,8 +296,11 @@ describe("wo-single-approval: bulk WO approve (BR2, AB2)", () => {
     expect(RequestPurchaseRmCandidateBulkApproveSchema.safeParse({ rows: [row(1)], month: 8 }).success).toBe(false);
   });
 
-  test("code enum holds the api.md codes in check order, SELF_APPROVAL last (N9)", () => {
-    expect(PurchaseRmCandidateBulkApproveCode).toEqual(["NOT_FOUND", "RM_PERIOD_FINALIZED", "STALE_RM_WORK_ORDER", "NOT_DRAFT", "SELF_APPROVAL"]);
+  test("code enum holds the api.md codes in check order, SELF_APPROVAL last (N9, BR25)", () => {
+    expect(PurchaseRmCandidateBulkApproveCode).toEqual([
+      "NOT_FOUND", "RM_PERIOD_FINALIZED", "STALE_RM_WORK_ORDER", "NOT_DRAFT", "RECOMMENDATION_NOT_SUBMITTED", "SELF_APPROVAL",
+    ]);
+    expect(PurchaseRmCandidateBulkApproveCodeEnumSchema.safeParse("RECOMMENDATION_NOT_SUBMITTED").success).toBe(true);
     expect(PurchaseRmCandidateBulkApproveCodeEnumSchema.safeParse("CONFLICT").success).toBe(false);
   });
 
