@@ -2,7 +2,7 @@
 
 Date: 2026-11-24 · Branch: `feature/wo-recommendation-signature` · Plan: [2026-11-23-wo-recommendation-signature](../plans/2026-11-23-wo-recommendation-signature.md)
 Modules: [forecast/wo-signature](../modules/forecast/wo-signature/README.md)
-Head commit: `4dc35ed43` (round 2) · Team mode: solo · QA holder: Mikael Aditya N (orchestrator session claude:claude-opus-5-5)
+Head commit: `7ca8c71f7` (round 2, MinIO retest) · Team mode: solo · QA holder: Mikael Aditya N (orchestrator session claude:claude-opus-5-5)
 Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 
 ## Environment
@@ -101,6 +101,7 @@ Browser (Orca browser split pane):
 | UI16 | RM | planner | double click on confirm: one sign-off | 120 ms gap: one request; same-tick synthetic double click: second request answered 409 (Q6) | PASS |
 | UI17 | Discontinue | planner | view error: Alert "Tanda tangan tidak dapat dimuat" + "Coba lagi" | as expected (forced 500) | PASS |
 | UI18 | RM, Prodev, Discontinue, candidates prints and panels | reader, prodev, approver | three boxes in one row: Dibuat Oleh, Diketahui Oleh (latest WO approver), Disetujui Oleh "( Direktur / COO )" (BR10, BR15 as changed by the user) | RM: Planner, Approver2, ( Direktur / COO ); Prodev and Discontinue: Diketahui "( Head Dept / Manager )" without approver; candidates: Diketahui Approver2. No double parentheses | PASS (after fixes Q7, Q8) |
+| R2-MINIO | BR4, BR5, BR11, BR17 | Upload signatures for planner and approver to the local MinIO (`http://127.0.0.1:9100`), approve a WO, sign FP_LOCAL 11/2026 through the UI, open the screen and print the RM and candidates documents | images load: dialog preview, panel "Dibuat Oleh" and "Diketahui Oleh", RM print, candidates screen and print (`naturalWidth` 420); "Disetujui Oleh" stays "( Direktur / COO )" | PASS (after the image source rule change Q10) |
 
 ## White box
 
@@ -142,7 +143,7 @@ CODE review (another model family): `codex:gpt-6-luna` (medium). Tracks: fe r1 A
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
-| Q1 | low | Environment | Development S3 keys are invalid (`InvalidAccessKeyId`); signature upload returns 502 in this environment, so the loaded-image path was not seen live | user (environment) | accepted: covered by automated tests; check on a deployment with valid S3 keys |
+| Q1 | low | Environment | Development S3 keys are invalid (`InvalidAccessKeyId`); the first QA run could not show a loaded image | user (environment) | closed: retested with the local MinIO of the user (R2-MINIO); images load on screen and print |
 | Q2 | low | BB16, BB30 | AC30 (preferred-supplier change) and the PO-allocation part of AC16 were not run live; both rely on automated tests. The AC16 allocation test was missing and was added in `8ccef36c1` (QA final review r1 F1) | QA, BE | fixed (test added); AC30 accepted as test-only |
 | Q3 | low | `bun audit` after the main merge | 11 advisories (6 high, 5 moderate: brace-expansion, minimatch via archunit, ts-morph, exceljs; csv-parse <7.0.2) come from `main`; this branch changes no dependency file | user | outside this branch; reported |
 | Q4 | low | README AB1 | README said 400 for an unknown body field; the code and api.md return 422 | ARC | fixed in `bd58392fe` |
@@ -151,6 +152,7 @@ CODE review (another model family): `codex:gpt-6-luna` (medium). Tracks: fe r1 A
 | Q7 | medium | user, QA round 2 | The signed Recommendation prints dropped the existing "Diketahui Oleh" box | FE | fixed in `238bb5d3d`, then superseded by Q8 |
 | Q8 | medium | user, QA round 2 | Box roles were wrong for the business: the user set Dibuat = maker, Diketahui = WO approver, Disetujui = COO (wet signature) on screen and print; the first fix also printed "( ( Direktur / COO ) )" | ARC, FE | rule change in `d2c4ba455`; fixed in `f3a19cb33`, `b0955660e` |
 | Q9 | info | R2-B2 | `PUT /forecast/rm/workorder` accepts a WO for the excluded RM `FO-ALK`; behavior before this branch; sign-off ignores it (422) | – | outside this branch; reported to the user |
+| Q10 | medium | R2-MINIO | Local development serves S3 over `http`; the image source rule accepted only `https:` or same-origin `http:`, so signature images never showed in dev | FE | rule changed by the user (ui.md → Print, Image source rule); fixed in `0bd8a0e02` (http image only on an http page; still refused on https) |
 
 ## Sign-off
 
