@@ -10,7 +10,7 @@ import { getConnInfo } from "hono/bun";
 import { errorHandler } from "./middleware/error.handler.js";
 import { requestId } from "./middleware/request.js";
 import { sanitizer } from "./middleware/sanitizer.js";
-import { createRequestLogger } from "./middleware/request.logger.js";
+import { createRequestLogger, type RequestLogOmission } from "./middleware/request.logger.js";
 import { rateLimiter } from "./middleware/rate.limit.js";
 import { isVerifiedIntegrationRequest } from "./middleware/integration-auth.js";
 import { logger } from "./lib/logger.js";
@@ -71,7 +71,17 @@ app.use(
 app.use("*", compress());
 // Purchase tracking mutations carry blocker notes, shipment references and correction reasons that belong only in the
 // restricted change journal (S03): their request bodies never reach the request log, accepted or refused.
-app.use("*", createRequestLogger({ omitBody: [{ path: /^\/api\/app\/purchase\/tracking(\/|$)/ }] }));
+// BR1: the body of a credential endpoint never reaches the request log either — `/api/auth/*`, `/api/oidc/*`,
+// the password change, and the admin password reset. The path decides before the route runs, so a refused,
+// invalid, or unauthenticated request is covered alike.
+export const OMIT_BODY: readonly RequestLogOmission[] = [
+    { path: /^\/api\/app\/purchase\/tracking(\/|$)/ },
+    { path: /^\/api\/auth(\/|$)/ },
+    { path: /^\/api\/oidc(\/|$)/ },
+    { path: /^\/api\/app\/me\/password\/?$/ },
+    { path: /^\/api\/app\/users\/[^/]+\/reset-password\/?$/ },
+];
+app.use("*", createRequestLogger({ omitBody: OMIT_BODY }));
 // The OIDC endpoints take signed tokens in the query (id_token_hint): log their path only (S03, S26).
 const OIDC_QUERY = /(\/api\/oidc\/[^\s?]*)\?\S*/;
 app.use(

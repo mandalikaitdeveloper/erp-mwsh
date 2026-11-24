@@ -25,7 +25,8 @@ import { bootstrapStockAttachmentPurge } from './modules/application/inventory/f
 import { createSsoEndWorker } from './modules/oidc/queue/sso-end.worker.js';
 import { createSsoLogoutWorker } from './modules/oidc/queue/sso-logout.worker.js';
 import { createSsoCleanupWorker } from './modules/oidc/queue/sso-cleanup.worker.js';
-import { bootstrapSsoSessionCleanup } from './queues/sso-session.queue.js';
+import { createSsoReconcileWorker } from './modules/oidc/queue/sso-reconcile.worker.js';
+import { bootstrapSsoSessionCleanup, bootstrapSsoSessionReconcile } from './queues/sso-session.queue.js';
 import { createRefreshTokenCleanupWorker } from './modules/auth/cleanup/cleanup.worker.js';
 import { bootstrapRefreshTokenCleanup } from './modules/auth/cleanup/cleanup.queue.js';
 import { createTransferCarryWorker } from './modules/application/warehouse/transfer/carry/queue/carry.worker.js';
@@ -114,8 +115,14 @@ bootstrapTransferCarry().catch((error: unknown) =>
 attachWorkerLogging(QUEUES.SSO_SESSION_END, createSsoEndWorker());
 attachWorkerLogging(QUEUES.SSO_BACKCHANNEL_LOGOUT, createSsoLogoutWorker());
 attachWorkerLogging(QUEUES.SSO_SESSION_CLEANUP, createSsoCleanupWorker());
+attachWorkerLogging(QUEUES.SSO_SESSION_RECONCILE, createSsoReconcileWorker());
 bootstrapSsoSessionCleanup().catch((error: unknown) =>
   logger.error('SSO session cleanup bootstrap failed', {
+    error: error instanceof Error ? error.message : String(error),
+  }),
+);
+bootstrapSsoSessionReconcile().catch((error: unknown) =>
+  logger.error('SSO session reconciler bootstrap failed', {
     error: error instanceof Error ? error.message : String(error),
   }),
 );

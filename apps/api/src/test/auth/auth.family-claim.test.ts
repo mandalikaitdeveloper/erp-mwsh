@@ -44,12 +44,17 @@ describe("access token family claim (fid)", () => {
     test("authenticate puts the family on the request user", async () => {
         const app = new Hono<{ Variables: { user: RequestUser } }>();
         app.get("/who", authenticate, (c) => c.json({ fid: c.get("user").fid ?? null }));
+        // BR4a: the family of the token must still have a live refresh row, so the account and the row are real.
+        const account = await createAccount("fid-auth@example.com");
+        await prisma.refreshToken.create({
+            data: { jti: `fid-auth-${Date.now()}`, family_id: "family-1", account_id: account.id, expires_at: new Date(Date.now() + 60_000) },
+        });
         const token = await encryptAccess({
-            sub: "acc-1",
+            sub: account.id,
             role: "staff",
             perms: [],
             is_system: false,
-            email: "x@example.com",
+            email: "fid-auth@example.com",
             fid: "family-1",
         });
 

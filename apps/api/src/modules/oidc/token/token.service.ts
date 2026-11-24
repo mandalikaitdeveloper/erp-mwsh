@@ -5,6 +5,8 @@ import { redisClient } from "../../../config/redis.js";
 import { hashIntegrationSecret, parseSsoSecret } from "../../../lib/integration-key.js";
 import { logger } from "../../../lib/logger.js";
 import { lockAccountSessions } from "../../../lib/account-session-lock.js";
+import { RBAC_GRANT, takeSharedLock } from "../../../lib/rbac/locks.js";
+import { mayOpenApp } from "../../../lib/sso-access.js";
 import { countWithinWindow } from "../../../lib/rate-counter.js";
 import { authCodeKey, AuthCodePayloadSchema } from "../../../lib/oidc-code.js";
 import { enqueueBackchannelLogout } from "../../../queues/sso-session.queue.js";
@@ -22,6 +24,17 @@ export class OAuthError extends Error {
         public readonly retryAfterSeconds?: number,
     ) {
         super(description);
+    }
+}
+
+// BR8: a refused exchange still answers a normal OAuth error, but it also names the audit row for the controller
+// (R002: only a controller writes an activity row). The refusal keeps the code consumed.
+export class OAuthRefusalError extends OAuthError {
+    constructor(
+        description: string,
+        public readonly audit: { email: string; description: string },
+    ) {
+        super("invalid_grant", description);
     }
 }
 
@@ -44,7 +57,7 @@ const RATE_WINDOW_SEC = 60;
 
 const usedCodeKey = (code: string): string => `${authCodeKey(code)}:used`;
 
-type AuthenticatedClient = { id: string; code: string; secretId: string };
+type AuthenticatedClient = { id: string; code: string; secretId: string; accessPermission: string | null };
 
 const rejectClient = async (ip: string): Promise<never> => {
     const { count, ttl } = await countWithinWindow(`oidc:authfail:${ip}`, RATE_WINDOW_SEC);
@@ -78,7 +91,7 @@ async function authenticateClient(authorization: string | undefined, ip: string)
         where: { secret_hash: hashIntegrationSecret(parsed.secret) },
         select: {
             id: true, secret_prefix: true, revoked_at: true,
-            client: { select: { id: true, code: true, status: true, sso_enabled: true } },
+            client: { select: { id: true, code: true, status: true, sso_enabled: true, sso_access_permission: true } },
         },
     });
     if (
@@ -88,7 +101,7 @@ async function authenticateClient(authorization: string | undefined, ip: string)
         logger.warn("OIDC client authentication rejected", { client: basic.clientId.slice(0, 40), ip });
         return rejectClient(ip);
     }
-    return { id: secret.client.id, code: secret.client.code, secretId: secret.id };
+    return { id: secret.client.id, code: secret.client.code, secretId: secret.id, accessPermission: secret.client.sso_access_permission };
 }
 
 async function assertClientRateLimit(clientCode: string): Promise<void> {
@@ -164,23 +177,38 @@ const SESSION_ACCOUNT_SELECT = {
 } satisfies Prisma.AccountSelect;
 type SessionAccount = Prisma.AccountGetPayload<{ select: typeof SESSION_ACCOUNT_SELECT }>;
 
-// D14 (b5-F1, b7-F1, be r1 F1): the family check, the account read, and the insert run in one transaction under the
-// account lock that every revocation takes. A session is never created after the revocation and its end job.
-// The account read (the claims) comes after the transaction start, and `created_at` is the transaction start, so a
-// session that holds a key from before a Jabatan edit has created_at <= the end job's revokedAt (BR21).
-// Returns null when the family is no longer live or the account is not active.
-async function createSessionOfLiveFamily(sid: string, clientId: string, subject: string, familyId: string): Promise<SessionAccount | null> {
+// N2: the exchange holds the account lock and RBAC_GRANT shared. A Jabatan save holds both RBAC_GRANT (exclusive) and
+// its own commit, so a key change cannot commit between the access check and the session insert.
+export type ExchangeSession =
+    | { kind: "created"; account: SessionAccount }
+    | { kind: "refused"; reason: "session_ended" }
+    | { kind: "refused"; reason: "no_access"; email: string };
+
+// D14 (b5-F1, b7-F1, be r1 F1), BR7: the family check, the account read, the access check, and the insert run in one
+// transaction under the account lock that every revocation takes, then RBAC_GRANT shared. A session is never created
+// after the revocation and its end job. The account read (the claims) comes after the transaction start, and
+// `created_at` is the transaction start, so a session that holds a key from before a Jabatan edit has
+// created_at <= the end job's revokedAt (BR21).
+async function createSessionOfLiveFamily(
+    sid: string,
+    client: AuthenticatedClient,
+    subject: string,
+    familyId: string,
+): Promise<ExchangeSession> {
     return prisma.$transaction(async (tx) => {
         await lockAccountSessions(tx, subject);
+        await takeSharedLock(tx, RBAC_GRANT);
         const family = await tx.refreshToken.findFirst({
             where: { family_id: familyId, account_id: subject, revoked_at: null, expires_at: { gt: new Date() } },
             select: { id: true },
         });
-        if (!family) return null;
+        if (!family) return { kind: "refused", reason: "session_ended" } as const;
         const account = await tx.account.findUnique({ where: { id: subject }, select: SESSION_ACCOUNT_SELECT });
-        if (!account || account.status !== "ACTIVE") return null;
-        await tx.ssoSession.create({ data: { sid, client_id: clientId, subject, erp_family_id: familyId } });
-        return account;
+        if (!account || account.status !== "ACTIVE") return { kind: "refused", reason: "session_ended" } as const;
+        // BR7: the access rule of this moment, not the one of the authorize step (AB3).
+        if (!mayOpenApp(account, client.accessPermission)) return { kind: "refused", reason: "no_access", email: account.email } as const;
+        await tx.ssoSession.create({ data: { sid, client_id: client.id, subject, erp_family_id: familyId } });
+        return { kind: "created", account } as const;
     });
 }
 
@@ -235,8 +263,18 @@ export async function exchangeCode(
         throw new OAuthError("invalid_grant", "The code does not match the request");
     }
 
-    const account = await createSessionOfLiveFamily(sid, client.id, issued.account_id, issued.fid);
-    if (!account) throw new OAuthError("invalid_grant", "The account session is not active");
+    const session = await createSessionOfLiveFamily(sid, client, issued.account_id, issued.fid);
+    if (session.kind === "refused") {
+        // BR8: only the access refusal gets its own row; a dead family or an inactive account stays silent.
+        if (session.reason === "no_access") {
+            throw new OAuthRefusalError("The account has no access to this application", {
+                email: session.email,
+                description: `SSO ditolak: ${client.code}, alasan no_access, ip ${ip}`,
+            });
+        }
+        throw new OAuthError("invalid_grant", "The account session is not active");
+    }
+    const account = session.account;
     await stampSecretUse(client.secretId, client.code);
 
     const name = [account.user?.first_name, account.user?.last_name].filter(Boolean).join(" ") || account.email;
