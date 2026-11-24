@@ -51,6 +51,8 @@ Log 365 hari terakhir selalu disimpan. @muted
 Batal | Bersihkan @destructive
 ```
 
+The input range of the wireframe follows [README BR5](README.md#business-rules); a wireframe block renders no link.
+
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Preset buttons 365, 730, 1095 hari | `days` | set `days` | `activity_log:clean` | AC11 |

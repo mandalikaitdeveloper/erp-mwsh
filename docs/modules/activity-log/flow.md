@@ -7,7 +7,7 @@ Queue: `QUEUES.ACTIVITY_LOG` (`activity-log-cleanup`), worker in `src/worker.ts`
 
 | Job name | Trigger | Payload | Lock | Effect | Status |
 |---|---|---|---|---|---|
-| `clean` | `POST /clean` (manual) | `mode: "olderThan"`, `days` in the range of README BR5, `actorEmail`, optional `actAsActorEmail` (J04) | the controller takes `activity-log:clean:lock` (job id as token). The processor confirms ownership before it deletes (see Lock ownership), renews, and releases it | deletes rows older than `days`. Two `CLEAN` rows by the actor: the controller writes "Memulai pembersihan ..." at enqueue, the processor writes "Bersihkan N log ..." at the end | implemented |
+| `clean` | `POST /clean` (manual) | `mode: "olderThan"`, `days` in the range of [README BR5](README.md#business-rules), `actorEmail`, optional `actAsActorEmail` (J04) | the controller takes `activity-log:clean:lock` (job id as token). The processor confirms ownership before it deletes (see Lock ownership), renews, and releases it | deletes rows older than `days`. Two `CLEAN` rows by the actor: the controller writes "Memulai pembersihan ..." at enqueue, the processor writes "Bersihkan N log ..." at the end | implemented |
 | `retention` | repeatable, `0 3 * * *`, `tz: "Asia/Jakarta"`, `jobId: "activity-log-retention-cron"` (J09) | empty | the processor takes `activity-log:clean:lock` with `SET NX`; a held lock → skipped | deletes rows older than 365 days in batches; one `CLEAN` row by `system@system.local` only when deleted > 0 | implemented |
 | `wipe` | repeatable `0 3 1 1,7 *` | empty | none | truncated the table | removed |
 
