@@ -46,7 +46,7 @@ describe("PurchaseOrderCandidatesCard", () => {
                 rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
                 month: 8, year: 2026, approved_qty: 120,
                 work_order_id: 1, work_order_version: 1,
-                work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
+                work_order_released: true, work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
                 supplier_slug: "supplier-local", supplier_name: "Supplier Local", source: "LOCAL",
                 unit_price: 1000, currency: "IDR", min_buy: 10, locked_rate: null,
             },
@@ -73,7 +73,7 @@ describe("PurchaseOrderCandidatesCard", () => {
         apiFetchMock.mockImplementation((path) => path === "/purchase/po/candidates/general/local"
             ? Promise.resolve([{
                 rm_slug: "rm-b", rm_code: "RM-B", rm_name: "RM B", uom: "KG", month: 8, year: 2026, approved_qty: 10,
-                work_order_id: 2, work_order_version: 2, work_order_status: "APPROVED", work_order_quantity: 10, correction: null,
+                work_order_id: 2, work_order_version: 2, work_order_released: true, work_order_status: "APPROVED", work_order_quantity: 10, correction: null,
                 supplier_slug: "supplier-usd", supplier_name: "Supplier USD", source: "IMPORT", unit_price: 2.5, currency: "USD", min_buy: null,
                 locked_rate: { rates: { USD: 15000, CNY: 2100, EUR: 17000, JPY: 100 }, fetched_at: "2026-10-09T01:00:00.000Z" },
             }])
@@ -92,7 +92,7 @@ describe("PurchaseOrderCandidatesCard", () => {
     test("shows the print host error under the title when the print cannot start (AC47)", async () => {
         apiFetchMock.mockResolvedValueOnce([{
             rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", month: 8, year: 2026, approved_qty: 120,
-            work_order_id: 1, work_order_version: 1, work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
+            work_order_id: 1, work_order_version: 1, work_order_released: true, work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
             supplier_slug: "supplier-local", supplier_name: "Supplier Local", source: "LOCAL", unit_price: 1000, currency: "IDR", min_buy: 10, locked_rate: null,
         }]);
         host.printHtmlInHost.mockRejectedValue(new Error("Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu klik tombol cetak lagi."));
@@ -118,7 +118,7 @@ describe("PurchaseOrderCandidatesCard", () => {
                 rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
                 month: 8, year: 2026, approved_qty: 120,
                 work_order_id: 1, work_order_version: 1,
-                work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
+                work_order_released: true, work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
                 supplier_slug: "supplier-local", supplier_name: "Supplier Local", source: "LOCAL",
                 unit_price: 1000, currency: "IDR", min_buy: 10, locked_rate: null,
             },
@@ -209,7 +209,7 @@ describe("PurchaseOrderCandidatesCard", () => {
     test("Cetak terpilih prints exactly the selected rows, with their totals only (AC46)", async () => {
         const row = (id: string, qty: number): ResponsePurchaseRmCandidateBucketDTO => ({
             rm_slug: `rm-${id}`, rm_code: `RM-${id}`, rm_name: `RM ${id.toUpperCase()}`, uom: "KG", month: 8, year: 2026, approved_qty: qty,
-            work_order_id: qty, work_order_version: 1, work_order_status: "APPROVED", work_order_quantity: qty, correction: null,
+            work_order_id: qty, work_order_version: 1, work_order_released: true, work_order_status: "APPROVED", work_order_quantity: qty, correction: null,
             supplier_slug: "supplier-local", supplier_name: "Supplier Local", source: "LOCAL", unit_price: 1000, currency: "IDR", min_buy: null, locked_rate: null,
         });
         const rows = [row("a", 10), row("b", 20), row("c", 40)];
@@ -229,7 +229,7 @@ describe("PurchaseOrderCandidatesCard", () => {
     describe("approver boxes (BR15)", () => {
         const approvedRow: ResponsePurchaseRmCandidateBucketDTO = {
             rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", month: 8, year: 2026, approved_qty: 120,
-            work_order_id: 1, work_order_version: 1, work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
+            work_order_id: 1, work_order_version: 1, work_order_released: true, work_order_status: "APPROVED", work_order_quantity: 120, correction: null,
             supplier_slug: "supplier-local", supplier_name: "Supplier Local", source: "LOCAL", unit_price: 1000, currency: "IDR", min_buy: 10, locked_rate: null,
         };
         // The approver sign-off of the main group (BR15, BR20), not a per-WO approval.
@@ -316,7 +316,7 @@ describe("PurchaseOrderCandidatesCard", () => {
     test("F2: Cetak terpilih with part of the list adds the partial note; Cetak / PDF does not", async () => {
         const row = (id: string, qty: number): ResponsePurchaseRmCandidateBucketDTO => ({
             rm_slug: `rm-${id}`, rm_code: `RM-${id}`, rm_name: `RM ${id.toUpperCase()}`, uom: "KG", month: 8, year: 2026, approved_qty: qty,
-            work_order_id: qty, work_order_version: 1, work_order_status: "APPROVED", work_order_quantity: qty, correction: null,
+            work_order_id: qty, work_order_version: 1, work_order_released: true, work_order_status: "APPROVED", work_order_quantity: qty, correction: null,
             supplier_slug: "supplier-local", supplier_name: "Supplier Local", source: "LOCAL", unit_price: 1000, currency: "IDR", min_buy: null, locked_rate: null,
         });
         apiFetchMock.mockResolvedValueOnce([row("a", 10), row("b", 20)]);

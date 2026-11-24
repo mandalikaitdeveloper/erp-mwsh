@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ResponseApproversUnitDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { ApiClientError } from "@/lib/api";
 import { addToDraftErrorMessage } from "@/features/purchase/po/candidates/candidates.errors";
-import { ADD_TO_PO_BLOCKED_REASON, addToPoBlockedReason, unitStatusText } from "@/features/purchase/po/candidates/candidates-units";
+import { ADD_TO_PO_BLOCKED_REASON, unitStatusText, workOrderAddBlockedReason } from "@/features/purchase/po/candidates/candidates-units";
 
 const draft: ResponseApproversUnitDTO = { kind: "PRODEV", key: "12", label: "Prodev Aurora", stage: "DRAFT", wo_count: 3 };
 const submitted: ResponseApproversUnitDTO = { kind: "RM_GROUP", key: "FFO", label: "FFO", stage: "DIAJUKAN", wo_count: 4, approved_count: 2, all_approved: false, can_sign: false, can_revoke: false };
@@ -18,17 +18,16 @@ describe("unitStatusText (AC38, BR24)", () => {
     });
 });
 
-describe("addToPoBlockedReason (AC46, BR28)", () => {
-    it("blocks while no unit of the list is released", () => {
-        expect(addToPoBlockedReason([submitted, draft])).toBe("Menunggu rilis (TTD approver)");
+describe("workOrderAddBlockedReason (AC46, AC48, BR28, BR30)", () => {
+    it("blocks a Work Order that is not released and names the wait", () => {
+        expect(workOrderAddBlockedReason({ work_order_released: false })).toBe("Menunggu rilis (TTD approver)");
         expect(ADD_TO_PO_BLOCKED_REASON).toBe("Menunggu rilis (TTD approver)");
     });
-    it("allows once a unit is released; the server checks each Work Order", () => {
-        expect(addToPoBlockedReason([submitted, released])).toBeNull();
+    it("allows a released or legacy Work Order; the server checks again", () => {
+        expect(workOrderAddBlockedReason({ work_order_released: true })).toBeNull();
     });
-    it("does not block a list without units (nothing to wait for)", () => {
-        expect(addToPoBlockedReason([])).toBeNull();
-        expect(addToPoBlockedReason(undefined)).toBeNull();
+    it("does not block when no row is selected", () => {
+        expect(workOrderAddBlockedReason(null)).toBeNull();
     });
 });
 

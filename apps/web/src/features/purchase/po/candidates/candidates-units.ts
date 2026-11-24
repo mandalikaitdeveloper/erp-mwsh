@@ -12,11 +12,9 @@ export function unitStatusText(unit: ResponseApproversUnitDTO): { count: string;
 }
 
 /**
- * The reason "Tambah ke PO" is disabled, or null. The list rows carry no unit stage, so the check is by category:
- * the add waits while units exist and none is released. A legacy Work Order (BR30) can sit in such a list; the
- * server accepts it, so the buyer then adds it after any unit is released, or the server 422 text shows.
+ * The reason "Tambah ke PO" is disabled for one Work Order, or null. The server decides per Work Order
+ * (`work_order_released`: its unit is DIRILIS, or the Work Order is legacy, BR28, BR30). Never decide per category.
  */
-export function addToPoBlockedReason(units: readonly ResponseApproversUnitDTO[] | undefined): string | null {
-    if (!units || units.length === 0) return null;
-    return units.some((unit) => unit.stage === "DIRILIS") ? null : ADD_TO_PO_BLOCKED_REASON;
+export function workOrderAddBlockedReason(row: { work_order_released: boolean } | null): string | null {
+    return row === null || row.work_order_released ? null : ADD_TO_PO_BLOCKED_REASON;
 }

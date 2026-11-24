@@ -20,6 +20,7 @@ import { candidateRowKey } from "../candidates.bulk";
 import { candidateRowSourceLabel, isNonGeneralBucket, sourcedRmSlugs } from "../candidates.source";
 import { useDraftBulkApprove } from "../use.candidates";
 import { BulkApproveDialog } from "./bulk-approve-dialog";
+import { workOrderAddBlockedReason } from "../candidates-units";
 import { RmSupplierCompareDialog } from "./rm-supplier-compare-dialog";
 import { RmCandidateColumns } from "./table/columns";
 
@@ -50,8 +51,6 @@ export type RmCandidatesListProps = {
     approverSlot?: ReactNode;
     /** Rendered above the table: the "Status unit" region (BR24). */
     unitsSlot?: ReactNode;
-    /** Why "Tambah ke PO" waits while the unit is not released (BR28); null or omitted: enabled. */
-    addBlockedReason?: string | null;
 };
 
 export function RmCandidatesList({
@@ -70,7 +69,6 @@ export function RmCandidatesList({
     headerAction,
     approverSlot,
     unitsSlot,
-    addBlockedReason = null,
 }: RmCandidatesListProps) {
     const { has } = usePermissions();
     const candidates = data ?? EMPTY_ROWS;
@@ -274,7 +272,7 @@ export function RmCandidatesList({
                 month={selectedCandidate?.month}
                 year={selectedCandidate?.year}
                 createPerm={createPerm}
-                addBlockedReason={addBlockedReason}
+                addBlockedReason={workOrderAddBlockedReason(selectedCandidate)}
                 estimate={selectedCandidate ? { unit_price: selectedCandidate.unit_price, currency: selectedCandidate.currency, supplier_name: selectedCandidate.supplier_name, lockedRate: selectedCandidate.locked_rate } : undefined}
                 open={selectedCandidate !== null}
                 onOpenChange={(open) => { if (!open) setSelectedWorkOrderId(null); }}

@@ -3,7 +3,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Printer } from "lucide-react";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import { candidatesApproversQueries } from "../candidates-approvers.queries";
-import { addToPoBlockedReason } from "../candidates-units";
 import { candidatesQueries } from "../candidates.queries";
 import { printCandidates } from "../candidates-print";
 import { candidatesNeedLiveRate } from "../candidates.totals";
@@ -39,7 +38,7 @@ export function PurchaseOrderCandidatesCard({
     // Locked rows print with their own snapshot; fetch (and wait for) the live rate only when an unlocked foreign row needs it.
     const needsLiveRate = candidatesNeedLiveRate(rows);
     const rateQuery = useQuery({ ...exchangeRateQueries.rates(), enabled: needsLiveRate });
-    // The same query as the signature boxes: one request, after the list loads. "Tambah ke PO" waits for a released unit (BR28).
+    // The same query as the signature boxes: one request, after the list loads.
     const now = new Date();
     const printPeriod = period ?? { month: now.getMonth() + 1, year: now.getFullYear() };
     const approvers = useQuery({ ...candidatesApproversQueries.list(category, printPeriod), enabled: query.isSuccess });
@@ -91,7 +90,6 @@ export function PurchaseOrderCandidatesCard({
             detailPerm={readPermission}
             onPrintSelected={handlePrint}
             unitsSlot={approvers.data ? <CandidatesUnits units={approvers.data.units} period={printPeriod} /> : null}
-            addBlockedReason={addToPoBlockedReason(approvers.data?.units)}
             approverSlot={<CandidatesApprovers category={category} period={printPeriod} />}
         />
     );
