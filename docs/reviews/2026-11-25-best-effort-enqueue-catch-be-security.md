@@ -7,5 +7,5 @@ Scope: apps/api (`src/lib/best-effort.ts`, `inventory/rm/sheet/sheet.queue.ts`, 
 Skill: backend-security-review
 Findings: 0 high, 0 medium, 0 low. Checked: no new endpoint or `requirePerm` surface (S01); no input parsing or SQL (S02, D04); the log context holds the queue name, the job id (`<action>-<id>`), the payload (action and one id), and the error message, no email, token, or customer data (S03, S26, J04); the winston serializer still redacts sensitive keys; the error text comes from Redis, not from a request (log injection, S25); a failed enqueue keeps the existing recovery path (`resync-failed`, `resync-all`) and no integrity rule depends on the job (J02, C04); the change removes a process-exit path on an unhandled rejection (availability, S22); the convention rule reads source only and runs no external input.
 Remediation: none needed. Known limit, accepted: R012 does not detect a synchronous `throw` inside a callee that has no `await` (documented in `docs/conventions/check-conventions.md`).
-Re-review: PENDING
+Re-review: `check:security` prints `security-quality: PASS (13 changed files, 1 security scope(s))` on commit 6d8fcf2f9; gate and scoped tests green after the test typing fix.
 Status: PASS

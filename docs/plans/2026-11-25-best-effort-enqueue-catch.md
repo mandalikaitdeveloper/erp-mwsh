@@ -47,6 +47,11 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| task | T1 | claude:sonnet | ff979c4a0 → c3e9e2458 (typing fix 6d8fcf2f9) | `bun run --cwd apps/api test src/test/inventory/sheet-enqueue.best-effort.test.ts src/test/lib/best-effort.test.ts src/test/inventory/rm/sheet/ src/test/inventory/fg/sheet/` | 0 | RED: 0 pass, 2 fail (both promises reject). GREEN: 129 pass, 0 fail. No lesson |
+| task | T2 | claude:sonnet | c3e9e2458 → 8ef1ef5f3 | `bun run --cwd apps/api test src/test/conventions/r012.test.ts`; `bun run --cwd apps/api check:conventions --rule R012` | 0 | 10 pass. Branch: 0 error. `origin/main` probe: 16 error (9 RM, 7 FG sites; the conditional at `rm-trash.shared.ts:68` counts once). No lesson |
+| task | T3 | claude:sonnet | 8ef1ef5f3 → b381aba50 | `grep -n "R012" docs/conventions/check-conventions.md .agents/skills/backend-dev-flow/references/rules.md` | 0 | R012 row, G06 gate, outbox note. No lesson |
+| security | track be | claude:sonnet | b381aba50 → 6d8fcf2f9 | `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` | 0 | `docs/reviews/2026-11-25-best-effort-enqueue-catch-be-security.md`: 0 findings; `security-quality: PASS (13 changed files, 1 security scope(s))` |
+| self-review BE | T1-T3 | claude:sonnet | 6d8fcf2f9 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` | 0 | conventions 0 error, arch 33 pass, tsc clean; scoped tests 129 pass, r012 10 pass. Hand-off to CODE review |
 
 ## Record
 
