@@ -1,5 +1,10 @@
 import { beforeAll, afterAll } from 'bun:test';
 
+// AC2 (BR2): the tests that prove a lock timeout use a short timeout, never the production 30 s.
+// This runs before any test module imports src/config/env.ts. .env.test or the shell can override it.
+if (!process.env.PO_DRAFT_LOCK_TIMEOUT_MS) process.env.PO_DRAFT_LOCK_TIMEOUT_MS = '2000';
+
+
 // Architecture/convention tests (src/test/arch/) are purely structural — they
 // parse source files and must NOT require a database. When ARCH_ONLY=1 we skip
 // the DB/Redis preload entirely and, crucially, avoid even importing ./setup.js:

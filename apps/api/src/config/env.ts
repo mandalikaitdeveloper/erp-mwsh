@@ -95,6 +95,10 @@ const _env = cleanEnv(process.env, {
     // Default off: reads and submissions stay operational. Turn it on only after every API instance and the web client use revisions.
     PURCHASE_PO_APPROVAL_POLICY_WRITES_ENABLED: bool({ default: false }),
 
+    // Purchase: how long a draft create waits for another create with the same idempotency key
+    // (po-draft-idempotency S22). The test preload lowers it, so the timeout path costs 2 s, not 30 s.
+    PO_DRAFT_LOCK_TIMEOUT_MS: num({ default: 30000 }),
+
     // Integration API (server-to-server): batas request per client per menit.
     INTEGRATION_RATE_LIMIT_PER_MIN: num({ default: 600 }),
 
