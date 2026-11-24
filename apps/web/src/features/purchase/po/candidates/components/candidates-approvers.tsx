@@ -11,7 +11,7 @@ interface Props {
     period: { month: number; year: number };
 }
 
-/** The "Disetujui Oleh" boxes of the shown list: one per distinct approver of the APPROVED Work Orders (BR15). No sign action. */
+/** The "Diketahui Oleh" and "Disetujui Oleh" boxes of the shown list (BR15). No sign action. */
 export function CandidatesApprovers({ category, period }: Props) {
     const approvers = useQuery(candidatesApproversQueries.list(category, period));
 
@@ -26,12 +26,10 @@ export function CandidatesApprovers({ category, period }: Props) {
             </Alert>
         );
     }
-    const items = approvers.data?.approvers ?? [];
-    // No approved Work Order in the list: no box.
-    if (items.length === 0) return null;
+    // Two boxes: Diketahui Oleh (the latest approver, or the caption without a name) and Disetujui Oleh (fixed text).
     return (
-        <section aria-label="Disetujui Oleh" className="grid gap-3 sm:grid-cols-3">
-            <ApproverBoxes approvers={items} onImageRefetch={() => void approvers.refetch()} />
+        <section aria-label="Diketahui dan disetujui oleh" className="grid gap-3 sm:grid-cols-3">
+            <ApproverBoxes approvers={approvers.data?.approvers ?? []} onImageRefetch={() => void approvers.refetch()} />
         </section>
     );
 }

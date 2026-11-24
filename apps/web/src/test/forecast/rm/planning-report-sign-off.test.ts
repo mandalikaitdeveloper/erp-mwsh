@@ -28,14 +28,15 @@ const input = (group?: "FFO"): ResponseForecastRmReportDTO => ({
 });
 
 describe("RM Recommendation print with signatures (AC28, AC33)", () => {
-    it("orders Dibuat Oleh, Diketahui Oleh, then one Disetujui Oleh box per approver", () => {
+    it("gives exactly Dibuat Oleh, Diketahui Oleh (the latest approver), and Disetujui Oleh", () => {
         const html = renderRmPlanningTableReport(input("FFO"), undefined, signOff);
 
-        expect(html.match(/class="sign-cell"/g)).toHaveLength(4);
-        expect([...html.matchAll(/class="sign-title">([^<]*)</g)].map((m) => m[1])).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:", "Disetujui Oleh:"]);
-        expect(html.match(/Disetujui Oleh/g)).toHaveLength(2);
+        expect(html.match(/class="sign-cell"/g)).toHaveLength(3);
+        expect([...html.matchAll(/class="sign-title">([^<]*)</g)].map((m) => m[1])).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
+        expect(html.match(/Disetujui Oleh/g)).toHaveLength(1);
         expect(html).toContain("Nama C");
-        expect(html).toContain("Nama D");
+        expect(html).not.toContain("Nama D");
+        expect(html).toContain("( Direktur / COO )");
         expect(html).toContain("23 Nov 2026");
     });
 
@@ -46,16 +47,16 @@ describe("RM Recommendation print with signatures (AC28, AC33)", () => {
         expect(html).not.toContain("Nama A <b>");
     });
 
-    it("keeps Diketahui Oleh with today's text and replaces the static area", () => {
+    it("shows the approver in Diketahui Oleh and replaces the static area", () => {
         const html = renderRmPlanningTableReport(input("FFO"), undefined, signOff);
 
         expect(html.match(/Diketahui Oleh/g)).toHaveLength(1);
-        expect(html).toContain("( Head Dept / Manager )");
+        expect(html).not.toContain("( Head Dept / Manager )");
         expect(html).not.toContain("Kepala Bagian / Manager");
         expect(html).toContain(".sign-block{");
     });
 
-    it("ends with the Direktur placeholder when no approver exists", () => {
+    it("shows the Head Dept caption and no name without an approver", () => {
         const html = renderRmPlanningTableReport(input("FFO"), undefined, { ...signOff, approvers: [] });
 
         expect([...html.matchAll(/class="sign-title">([^<]*)</g)].map((m) => m[1])).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);

@@ -236,32 +236,36 @@ describe("PurchaseOrderCandidatesCard", () => {
             : path === "/purchase/po/candidates/general/local/approvers" ? Promise.resolve({ approvers })
             : Promise.reject(new Error(`unexpected ${String(path)}`)));
 
-        test("AC24: shows one Disetujui Oleh box per approver for the shown month, after the payment estimate", async () => {
+        test("AC24: shows Diketahui Oleh with the latest approver and the fixed Disetujui Oleh for the shown month", async () => {
             mockApi([C, D]);
             render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
 
-            const section = await screen.findByRole("region", { name: "Disetujui Oleh" });
+            const section = await screen.findByRole("region", { name: "Diketahui dan disetujui oleh" });
 
-            expect(within(section).getAllByText("Disetujui Oleh")).toHaveLength(2);
+            expect(within(section).getAllByText(/Oleh$/).map((node) => node.textContent)).toEqual(["Diketahui Oleh", "Disetujui Oleh"]);
             expect(within(section).getByText("Nama C")).toBeDefined();
-            expect(within(section).getByText("Nama D")).toBeDefined();
+            expect(within(section).queryByText("Nama D")).toBeNull();
+            expect(within(section).getByText("( Direktur / COO )")).toBeDefined();
             expect(within(section).queryByRole("button")).toBeNull();
             expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/general/local/approvers", { searchParams: { month: 8, year: 2026 } });
         });
 
-        test("AC25: shows no box when no Work Order of the list is approved", async () => {
+        test("AC25: shows Diketahui Oleh without a name when no Work Order of the list is approved", async () => {
             mockApi([]);
             render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
             await screen.findByText("RM A");
             await vi.waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/general/local/approvers", expect.anything()));
 
-            expect(screen.queryByRole("region", { name: "Disetujui Oleh" })).toBeNull();
+            const section = await screen.findByRole("region", { name: "Diketahui dan disetujui oleh" });
+            expect(within(section).getByText("( Head Dept / Manager )")).toBeDefined();
+            expect(within(section).getByText("( Direktur / COO )")).toBeDefined();
+            expect(within(section).queryByText(/Nama/)).toBeNull();
         });
 
         test("AC24: the print reads the approvers again and prints their boxes with the Dibuat Oleh text", async () => {
             mockApi([C, D]);
             render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
-            await screen.findByRole("region", { name: "Disetujui Oleh" });
+            await screen.findByRole("region", { name: "Diketahui dan disetujui oleh" });
             const before = apiFetchMock.mock.calls.filter(([path]) => String(path).endsWith("/approvers")).length;
 
             fireEvent.click(screen.getByRole("button", { name: /cetak \/ pdf/i }));
@@ -270,7 +274,7 @@ describe("PurchaseOrderCandidatesCard", () => {
             expect(apiFetchMock.mock.calls.filter(([path]) => String(path).endsWith("/approvers")).length).toBe(before + 1);
             expect(html).toContain("Dibuat Oleh");
             expect(html).toContain("Nama C");
-            expect(html).toContain("Nama D");
+            expect(html).not.toContain("Nama D");
             expect(html).toContain('<img class="sign-img" src="https://files.example.com/c.png"');
         });
 
@@ -293,7 +297,7 @@ describe("PurchaseOrderCandidatesCard", () => {
             });
             host.printHtmlInHost.mockImplementation(async (load: () => Promise<string>) => { await load(); });
             render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
-            await screen.findByRole("region", { name: "Disetujui Oleh" });
+            await screen.findByRole("region", { name: "Diketahui dan disetujui oleh" });
 
             fireEvent.click(screen.getByRole("button", { name: /cetak \/ pdf/i }));
 

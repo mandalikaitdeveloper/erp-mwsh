@@ -42,19 +42,22 @@ describe("Discontinue print (AC34)", () => {
         expect(html).toContain("Belum ditandatangani");
     });
 
-    it("orders Dibuat Oleh, Diketahui Oleh, then one Disetujui Oleh per approver", () => {
+    it("gives exactly Dibuat Oleh, Diketahui Oleh (the approver), and Disetujui Oleh (fixed text)", () => {
         const html = renderDiscontinuePrintHtml([materialRow()], period, signOff);
         const titles = [...html.matchAll(/class="sign-title">([^<]*)</g)].map((m) => m[1]);
 
         expect(titles).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
-        expect(html).toContain("( Head Dept / Manager )");
+        expect(html).toContain("Nama C");
+        expect(html).not.toContain("( Head Dept / Manager )");
+        expect(html).toContain("( Direktur / COO )");
     });
 
-    it("ends with the Direktur placeholder when no approver exists", () => {
+    it("shows the Head Dept caption and no name without an approver", () => {
         const html = renderDiscontinuePrintHtml([materialRow()], period, { ...signOff, approvers: [] });
         const titles = [...html.matchAll(/class="sign-title">([^<]*)</g)].map((m) => m[1]);
 
         expect(titles).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
+        expect(html).toContain("( Head Dept / Manager )");
         expect(html).toContain("( Direktur / COO )");
     });
 });

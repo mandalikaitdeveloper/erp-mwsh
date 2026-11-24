@@ -3,7 +3,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSignatureImageRetry } from "@/features/me/signature/use.signature";
-import { APPROVER_TITLE, SIGNER_TITLE, STALE_NOTE, UNSIGNED_NOTE, formatSignatureDate, safeSignatureSrc } from "@/lib/utils/print-signature";
+import { ACKNOWLEDGER_CAPTION, ACKNOWLEDGER_TITLE, APPROVER_TITLE, DIRECTOR_CAPTION, SIGNER_TITLE, STALE_NOTE, UNSIGNED_NOTE, formatSignatureDate, latestApprover, safeSignatureSrc } from "@/lib/utils/print-signature";
 
 interface SignatureBoxProps {
     title: string;
@@ -44,19 +44,26 @@ interface ApproverBoxesProps {
     onImageRefetch: () => void;
 }
 
-/** One "Disetujui Oleh" box per approver. The candidates card uses this part alone. */
+/** "Diketahui Oleh" (the latest approver) and "Disetujui Oleh" (fixed text). The candidates card uses this part alone. */
 export function ApproverBoxes({ approvers, onImageRefetch }: ApproverBoxesProps) {
-    return approvers.map((approver) => (
-        <SignatureBox
-            key={approver.email}
-            title={APPROVER_TITLE}
-            name={approver.name}
-            at={approver.approved_at}
-            imageUrl={approver.signature_url}
-            imageKey={approver.email}
-            onImageRefetch={onImageRefetch}
-        />
-    ));
+    const approver = latestApprover(approvers);
+    return (
+        <>
+            {approver ? (
+                <SignatureBox
+                    title={ACKNOWLEDGER_TITLE}
+                    name={approver.name}
+                    at={approver.approved_at}
+                    imageUrl={approver.signature_url}
+                    imageKey={approver.email}
+                    onImageRefetch={onImageRefetch}
+                />
+            ) : (
+                <SignatureBox title={ACKNOWLEDGER_TITLE} imageKey="no-approver" note={ACKNOWLEDGER_CAPTION} onImageRefetch={onImageRefetch} />
+            )}
+            <SignatureBox title={APPROVER_TITLE} imageKey="director" note={DIRECTOR_CAPTION} onImageRefetch={onImageRefetch} />
+        </>
+    );
 }
 
 export interface SignaturePanelProps {
