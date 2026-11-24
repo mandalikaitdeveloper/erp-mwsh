@@ -83,6 +83,19 @@ describe("activityLogProcessor — the manual clean", () => {
     expect(await rowsOf()).toBe(2);
   });
 
+  test("rejects a clean payload above the 36500-day ceiling before deleting", async () => {
+    // BR5, a-F2 of CODE review be r1: a window this large overflows the cutoff Date. The worker refuses the
+    // payload before the lock and before any delete, so the row the job would have removed survives.
+    await seedAged(1, 36_502);
+
+    await expect(
+      activityLogProcessor(fakeJob("clean", { mode: "olderThan", days: 36_501, actorEmail: EMAIL })),
+    ).rejects.toThrow(/days maksimal 36500/);
+
+    expect(await rowsOf()).toBe(1);
+    expect(await prisma.loggingActivity.count({ where: { email: EMAIL, activity: "CLEAN" } })).toBe(0);
+  });
+
   test("rejects a malformed clean payload before deleting", async () => {
     await seedAged(2, 366);
     const malformed = { mode: "invalid", actorEmail: EMAIL } as unknown as CleanJobData;
