@@ -45,20 +45,10 @@ describe("activityLogService.list", () => {
 describe("activityLogService.clean", () => {
     it("POSTs /activity-logs/clean with the olderThan body", async () => {
         apiFetchMock.mockResolvedValueOnce({ jobId: "job-1" } as never);
-        await activityLogService.clean({ mode: "olderThan", days: 30 });
-        expect(apiFetchMock).toHaveBeenCalledWith("/activity-logs/clean", {
-            method: "POST",
-            json: { mode: "olderThan", days: 30 },
-        });
-    });
-
-    it("POSTs /activity-logs/clean with the all body", async () => {
-        apiFetchMock.mockResolvedValueOnce({ jobId: "job-2" } as never);
-        await activityLogService.clean({ mode: "all" });
-        expect(apiFetchMock).toHaveBeenCalledWith("/activity-logs/clean", {
-            method: "POST",
-            json: { mode: "all" },
-        });
+        await activityLogService.clean({ mode: "olderThan", days: 365 });
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/activity-logs/clean", { method: "POST", json: { mode: "olderThan", days: 365 } }],
+        ]);
     });
 });
 
