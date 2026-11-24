@@ -3,7 +3,7 @@
 Date: 2026-11-24 · Branch: `bugfix/data-retention` · Plan: [2026-11-24-data-retention](../plans/2026-11-24-data-retention.md)
 Modules: [activity-log](../modules/activity-log/README.md), [sso](../modules/sso/README.md) (BR31), [ADR 0012](../architecture/0012-data-retention.md)
 Head commit: see the plan ledger row `self-review QA` (code unchanged since `3d7dae33a`, the CODE branch review head) · Team mode: solo · QA holder: Mikael Aditya N (agent: claude-opus-5-5)
-Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
+Result: PASS · Sign-off: Mikael Aditya N (black box, end stop), 2026-11-24
 
 ## Environment
 
@@ -74,9 +74,9 @@ APPROVED at `3d7dae33a` (`docs/reviews/2026-11-24-data-retention-code-branch-r3.
 
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
-| Q1 | low | Environment | The Vite dev proxy for `/api` does not forward requests: `POST :3001/api/auth/login` returns 404 from TanStack Start (406 in the browser). No file of this branch touches `vite.config.ts` or web dependencies [Likely pre-existing] | FE | open — outside this change; user decision |
-| Q2 | low | `bun audit` | 11 advisories (6 high, 5 moderate) in `brace-expansion`, `minimatch`, `csv-parse`; `bun.lock` equals `origin/main` | ARC | open — pre-existing; user decision |
-| Q3 | low | BB13 | The shared `ConfirmDialog` shows "Batal" and "Bersihkan" with no gap between them (`components/ui/dialog/dialog.confirm.tsx`, not changed here) | FE | open — pre-existing; user decision |
+| Q1 | low | Environment | The Vite dev proxy for `/api` does not forward requests: `POST :3001/api/auth/login` returns 404 from TanStack Start (406 in the browser). No file of this branch touches `vite.config.ts` or web dependencies [Likely pre-existing] | FE | open — pre-existing; user decision 2026-11-24: fix on this branch (plan T24–T26) |
+| Q2 | low | `bun audit` | 11 advisories (6 high, 5 moderate) in `brace-expansion`, `minimatch`, `csv-parse`; `bun.lock` equals `origin/main` | ARC | open — pre-existing; user decision 2026-11-24: fix on this branch (plan T24–T26) |
+| Q3 | low | BB13 | The shared `ConfirmDialog` shows "Batal" and "Bersihkan" with no gap between them (`components/ui/dialog/dialog.confirm.tsx`, not changed here) | FE | open — pre-existing; user decision 2026-11-24: fix on this branch (plan T24–T26) |
 
 ## Sign-off
 
@@ -84,4 +84,4 @@ APPROVED at `3d7dae33a` (`docs/reviews/2026-11-24-data-retention-code-branch-r3.
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: Mikael Aditya N (agent claude-opus-5-5), 2026-11-24. Black box sign-off (solo mode): pending — user.
+QA sign-off: Mikael Aditya N (agent claude-opus-5-5), 2026-11-24. Black box sign-off (solo mode): Mikael Aditya N, 2026-11-24 (end stop).
