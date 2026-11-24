@@ -52,10 +52,18 @@ its hand-off.
 | task | T3 | claude:sonnet | 8ef1ef5f3 → b381aba50 | `grep -n "R012" docs/conventions/check-conventions.md .agents/skills/backend-dev-flow/references/rules.md` | 0 | R012 row, G06 gate, outbox note. No lesson |
 | security | track be | claude:sonnet | b381aba50 → 6d8fcf2f9 | `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` | 0 | `docs/reviews/2026-11-25-best-effort-enqueue-catch-be-security.md`: 0 findings; `security-quality: PASS (13 changed files, 1 security scope(s))` |
 | self-review BE | T1-T3 | claude:sonnet | 6d8fcf2f9 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` | 0 | conventions 0 error, arch 33 pass, tsc clean; scoped tests 129 pass, r012 10 pass. Hand-off to CODE review |
+| task | coordinator fix | claude:opus-5.5 | 047ce5235 → 015010555 (evidence commit after it) | `bun run --cwd apps/api test src/test/conventions/r012.test.ts`; `check:conventions --rule R012`; `gate`; `check:security` | 0 | RED: 11 pass, 1 fail (catch rethrow and async throw passed R012). GREEN: 12 pass; branch 0 error; gate green; affected tests 56 pass; `security-quality: PASS (18 changed files, 1 security scope(s))` twice. Also R001–R012 ranges in backend skills, Codex 0.172.0 reviewer probe row |
 
 ## Record
 
-Bug only: the `bug-fix` report goes here at the end.
+Bug: `void enqueueRMSheetSync(...)` / `void enqueueFGSheetSync(...)` after a commit rejects when `queue.add` rejects; the unhandled rejection ends the Bun API process with exit 1, also after the response was sent (#442).
+Root cause: `inventory/rm/sheet/sheet.queue.ts:16-26` and `queues/fg-sheet.queue.ts:18-28` awaited `add` with no `try/catch`, against G06; 16 `void` sites (9 RM, 7 FG) depend on them. G06 was a review-only gate — evidence: R012 reports 16 errors on `origin/main`.
+Fix: `src/lib/best-effort.ts` → `runBestEffort` logs `{ queue, jobId, payload, error }` and never throws; RM and FG enqueue use it (c3e9e2458). Machine gate R012 for every production `void <call>` (8ef1ef5f3, 015010555); docs and skills (b381aba50, 015010555).
+Test: `sheet-enqueue.best-effort.test.ts` — failed before (0 pass, 2 fail: both promises reject), passes after; `best-effort.test.ts`; `r012.test.ts` (12 cases; the rethrow case failed before 015010555).
+Verification: affected tests 129 pass (T1 scope) and 56 pass (conventions + lib + enqueue) after the coordinator fix; API gate green (conventions 0 error, arch 33 pass, tsc clean); `security-quality: PASS (18 changed files, 1 security scope(s))`. The full gate follows in `branch-finish` §2.
+Security: none — checked: no route, permission, input, SQL, or contract change; log context holds only queue, job id, action, and one id; error text comes from Redis; removes a process-exit path (`docs/reviews/2026-11-25-best-effort-enqueue-catch-be-security.md`).
+Review: PENDING
+Related risks: a Redis outage still leaves `add` pending (ioredis offline queue), not rejected; out of scope (#442). R012 does not check a `throw` in a non-async callee (runs at the caller). `projection.service.ts:489` keeps a now-redundant `.catch`.
 
 QA report: n/a — solo mode
 
