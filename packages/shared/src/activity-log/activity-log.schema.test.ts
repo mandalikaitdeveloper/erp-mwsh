@@ -19,6 +19,17 @@ describe("RequestActivityLogSchema (BR5: only olderThan with days >= 365)", () =
     expect(parse({ mode: "olderThan", days: 0 }).success).toBe(false);
   });
 
+  test("accepts olderThan with the maximum of 36500 days", () => {
+    expect(parse({ mode: "olderThan", days: 36500 }).success).toBe(true);
+  });
+
+  test("refuses olderThan with 36501 days and names the maximum", () => {
+    const result = parse({ mode: "olderThan", days: 36501 });
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error.issues[0]?.message).toBe("days maksimal 36500");
+  });
+
   test("refuses mode all", () => {
     expect(parse({ mode: "all" }).success).toBe(false);
   });

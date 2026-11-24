@@ -180,3 +180,58 @@ export const getResyncAllStatus = async (): Promise<ResponseResyncAllStatusFGShe
             : { synced: 0, total: 0, percent: 0 };
     return { jobId: RESYNC_ALL_JOB_ID, state, ...progress };
 };
+
+// BR9 (ADR 0011): a row resolved at least 30 days ago is past its window. An open row has no window.
+const SHEET_FAILURE_RETENTION_DAYS = 30;
+const SHEET_FAILURE_PRUNE_BATCH = 1_000;
+const DAY_MS = 86_400_000;
+
+export type PruneSheetFailuresOptions = {
+    /** Ownership gate, run before every batch. A false answer or a throw stops the run (security review finding 2). */
+    keepLock?: () => boolean | Promise<boolean>;
+};
+
+export type PruneSheetFailuresResult = {
+    deleted: number;
+    batches: number;
+    /** True when the gate refused before a batch, so older rows remain. */
+    interrupted: boolean;
+};
+
+/** A gate that throws answers false: a renewal that failed no longer proves we own the lock. */
+async function gateAllows(gate: () => boolean | Promise<boolean>): Promise<boolean> {
+    try {
+        return await gate();
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * BR9, AC16: deletes the FG sheet failure rows whose `resolved_at` is older than 30 days, in batches of 1000
+ * (D11). The delete repeats the cutoff guard, so a row resolved during the run stays. deleteMany never raises
+ * P2025/P2002 → no try/catch (R007 N/A). The processor (`src/queues/sheet-failure-cleanup.processor.ts`) owns the
+ * lock and passes a `keepLock` gate that renews it before every batch.
+ */
+export const pruneFGSheetFailures = async (options: PruneSheetFailuresOptions = {}): Promise<PruneSheetFailuresResult> => {
+    const cutoff = new Date(Date.now() - SHEET_FAILURE_RETENTION_DAYS * DAY_MS);
+    const { keepLock } = options;
+    let deleted = 0;
+    let batches = 0;
+    for (;;) {
+        if (keepLock && !(await gateAllows(keepLock))) return { deleted, batches, interrupted: true };
+        const rows = await prisma.fGSheetSyncFailure.findMany({
+            where:  { resolved_at: { lt: cutoff } },
+            select: { id: true },
+            take:   SHEET_FAILURE_PRUNE_BATCH,
+        });
+        if (rows.length === 0) break;
+        const result = await prisma.fGSheetSyncFailure.deleteMany({
+            where: { id: { in: rows.map((row) => row.id) }, resolved_at: { lt: cutoff } },
+        });
+        deleted += result.count;
+        batches += 1;
+        if (rows.length < SHEET_FAILURE_PRUNE_BATCH) break;
+    }
+    return { deleted, batches, interrupted: false };
+};

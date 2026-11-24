@@ -10,7 +10,7 @@ import { hashPassword } from "../../../lib/password.js";
 import { login } from "../../../modules/auth/auth.service.js";
 import { updateRolePermissions } from "../../../modules/application/rbac/role/role.service.js";
 import {
-    RECONCILE_BATCH, RECONCILE_MAX_BATCHES, reconcileSsoSessions,
+    RECONCILE_BATCH, RECONCILE_MAX_BATCHES, cleanupSessions, reconcileSsoSessions,
 } from "../../../modules/oidc/queue/sso-session.service.js";
 import {
     SSO_RECONCILE_LOCK_KEY, SSO_RECONCILE_LOCK_TTL_SECONDS,
@@ -26,7 +26,8 @@ import { FID, cleanupOidc, createOidcClient, oidcAccessKey, type OidcClientFixtu
 
 // BR6, BR6a–BR6d (docs/plans/2026-11-24-auth-credential-hardening.md): the reconciler delivers the end of an open SSO
 // session that a lost end job did not deliver. The end jobs stay the fast path; this suite drives the slow path only.
-// AC11, AC12, AC13, AC21, AC22, AC24, AC25, AC27, AC28, AC29.
+// AC11, AC12, AC13, AC21, AC22, AC24, AC25 (superseded by AC57), AC27, AC28, AC29.
+// BR31 (docs/plans/2026-11-24-data-retention.md): AC57–AC60 end a session whose family has no live refresh row.
 const PREFIX = `ssorec${Date.now()}`;
 const PASSWORD = "Password1!";
 const DAY_MS = 86_400_000;
@@ -137,9 +138,12 @@ afterAll(async () => {
 
 const spies: Array<{ mockRestore: () => void }> = [];
 
-describe("the reconciler ends a session that lost its end job (AC11, AC12, AC24, AC25, AC27)", () => {
+describe("the reconciler ends a session that lost its end job (AC11, AC12, AC24, AC57–AC60, AC27)", () => {
     test("AC11: an account revocation with no end job ends the open session and queues one delivery", async () => {
         const account = await newAccount();
+        // BR31: a live family row, so only the account revocation time can end the session. Without one
+        // the missing family cause ends it (AC58), and this test would no longer guard the revocation.
+        await familyRow(account.id);
         const session = await sessionOf(account.id);
         await stampAccountRevocation(account.id);
 
@@ -156,6 +160,9 @@ describe("the reconciler ends a session that lost its end job (AC11, AC12, AC24,
     test("AC12: a session created after the revocation time stays open", async () => {
         const account = await newAccount();
         await stampAccountRevocation(account.id, MINUTE_MS);
+        // BR31: a live family row, so only the account revocation time decides. Without one the family
+        // cause ends the session (AC58), which is a different case.
+        await familyRow(account.id);
         const after = await sessionOf(account.id);
 
         const result = await reconcileSsoSessions();
@@ -177,9 +184,35 @@ describe("the reconciler ends a session that lost its end job (AC11, AC12, AC24,
         expect((await logoutJobs()).map((job) => job.id)).toEqual([`sid-${session.sid}`]);
     });
 
-    test("AC25: a family whose rows only expired keeps its session open", async () => {
+    // BR31, user decision Q3 (2026-11-24 data retention): the family's last refresh row expired a minute
+    // ago and was not revoked, so the ERP session behind the SSO session is gone. AC25 of
+    // 2026-11-24-auth-credential-hardening expected the session to stay open; this plan supersedes it.
+    test("AC25 → AC57: a family whose rows only expired ends the session and queues one delivery", async () => {
         const account = await newAccount();
         await familyRow(account.id, { expires_at: new Date(Date.now() - MINUTE_MS) });
+        const session = await sessionOf(account.id);
+
+        const result = await reconcileSsoSessions();
+
+        expect(result.ended).toBe(1);
+        expect(await isOpen(session.sid)).toBe(false);
+        expect((await logoutJobs()).map((job) => job.id)).toEqual([`sid-${session.sid}`]);
+    });
+
+    test("AC58: a family with no refresh row left ends the session and queues one delivery", async () => {
+        const account = await newAccount();
+        const session = await sessionOf(account.id);
+
+        const result = await reconcileSsoSessions();
+
+        expect(result.ended).toBe(1);
+        expect(await isOpen(session.sid)).toBe(false);
+        expect((await logoutJobs()).map((job) => job.id)).toEqual([`sid-${session.sid}`]);
+    });
+
+    test("AC59: a family with one live refresh row keeps the session open", async () => {
+        const account = await newAccount();
+        await familyRow(account.id);
         const session = await sessionOf(account.id);
 
         const result = await reconcileSsoSessions();
@@ -187,6 +220,27 @@ describe("the reconciler ends a session that lost its end job (AC11, AC12, AC24,
         expect(result.ended).toBe(0);
         expect(await isOpen(session.sid)).toBe(true);
         expect(await logoutJobs()).toEqual([]);
+    });
+
+    // BR9, ADR 0011: the SSO cleanup still removes an ended row after its own window, so the reconciler
+    // leaves no endless row behind.
+    test("AC60: the SSO cleanup removes a session ended 31 days ago", async () => {
+        const account = await newAccount();
+        const session = await prisma.ssoSession.create({
+            data: {
+                sid: `sid-${crypto.randomUUID()}`,
+                client_id: drp.clientId,
+                subject: account.id,
+                erp_family_id: FID,
+                ended_at: new Date(Date.now() - 31 * DAY_MS),
+                logout_status: "SENT",
+            },
+        });
+
+        const result = await cleanupSessions();
+
+        expect(result.deleted).toBeGreaterThanOrEqual(1);
+        expect(await prisma.ssoSession.findUnique({ where: { sid: session.sid } })).toBeNull();
     });
 
     test("AC27: the session of a hard-deleted account ends, because no account row matches its subject", async () => {
@@ -216,6 +270,8 @@ describe("the reconciler ends a session that lost its end job (AC11, AC12, AC24,
 describe("one session, one end, one delivery (AC13, AC22)", () => {
     test("AC13: two runs at the same time end each session once and queue one delivery", async () => {
         const account = await newAccount();
+        // BR31: a live family row, so only the account revocation is a cause here.
+        await familyRow(account.id);
         const session = await sessionOf(account.id);
         await stampAccountRevocation(account.id);
 
@@ -227,6 +283,8 @@ describe("one session, one end, one delivery (AC13, AC22)", () => {
 
     test("AC22: a run that cannot take the lock ends as skipped and ends no session", async () => {
         const account = await newAccount();
+        // BR31: a live family row, so the skipped run's "still open" answer is not explained by a missing family.
+        await familyRow(account.id);
         const session = await sessionOf(account.id);
         await stampAccountRevocation(account.id);
         await redisClient.set(SSO_RECONCILE_LOCK_KEY, "other-run", "EX", 120);
@@ -240,6 +298,8 @@ describe("one session, one end, one delivery (AC13, AC22)", () => {
 
     test("the lock is released in finally: an immediate second run does its own work", async () => {
         const account = await newAccount();
+        // BR31: a live family row, so only the account revocation is a cause here.
+        await familyRow(account.id);
         await sessionOf(account.id);
         await stampAccountRevocation(account.id);
 
