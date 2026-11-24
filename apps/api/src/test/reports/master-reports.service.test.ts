@@ -35,6 +35,9 @@ describe("master report service boundaries", () => {
         name: `${PREFIX}boundary`,
       })) });
     }
+    // BR2: the report plans the 50,001 seeded rows right after this loop; without statistics the
+    // planner sees an empty table and picks a slow plan. ANALYZE before the test measures.
+    await prisma.$executeRaw`ANALYZE suppliers`;
     await expect(supplier.reportRows({ scope: "ALL", query: { search: `${PREFIX}boundary` } })).rejects.toThrow("50.000");
     const selected_ids = Array.from({ length: 50_000 }, (_, i) => `${PREFIX}${String(49_999 - i).padStart(5, "0")}`);
     const report = await supplier.reportRows({ scope: "SELECTED", query: { search: `${PREFIX}boundary`, sortBy: "name", sortOrder: "asc" }, selected_ids, columns: ["slug"] });
