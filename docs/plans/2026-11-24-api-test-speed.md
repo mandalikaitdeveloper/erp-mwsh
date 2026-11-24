@@ -30,6 +30,7 @@ Job type: chore (test infrastructure). Branch: `feature/wo-recommendation-signat
   | 8.9 s, 5.0 s, 3.2–3.8 s | reports and sales analytics 50,000-row cap tests | 50,000-row seeds |
 
   The top 5 files take 46 % of the test time; the top 20 take 68 %.
+- Load-sensitive failure (2026-11-24, branch finish): `integration/forecast-group.service.test.ts` "member caps" (25 groups × 500) failed twice with `57014` statement timeout in one full run (15-minute load average 7.42 after the web gates). The service sets `SET LOCAL statement_timeout = '5s'` (`forecast-group.service.ts:88`). The file passes alone (18 pass, 7.4 s) and in a full rerun (7756 pass). Parallel workers must not make it worse (AC1).
 - Runner: Bun 1.3.14 (pinned) has `--parallel=<N>` (test files in N worker processes, implies `--isolate`), `--shard=<i/n>`, `--concurrent`, and `--max-concurrency` (`bun test --help`).
 - Machine: 10 CPU cores. Local Postgres 18.4: `max_connections` 100; `fsync`, `synchronous_commit`, `full_page_writes` on. Development, QA, and test databases share this server.
 - Connections: each test process opens a `pg` pool (default max 10) and an advisory-lock pool (max 5) (`src/config/prisma.ts:6-8`). Four workers need up to about 60 connections.
