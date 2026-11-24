@@ -98,7 +98,7 @@ deactivated (`me/signature/signature.service.ts:72-104`), and its S3 object is n
 | `recommendation_sign_offs.role` | New enum column `RecommendationSignOffRole` = `MAKER`, `APPROVER`, default `MAKER` for the existing rows. The approver sign-off is a second row of the same unit with `role = APPROVER`. An approver row stores the maker fingerprint it was signed against; the stage check reads the maker row | planned |
 | Partial unique indexes | Each of the three active-row indexes adds `role`: one active MAKER row and one active APPROVER row per unit | planned |
 | CHECK `recommendation_sign_offs_end_reason_role_check` | `REPLACED_STALE` only on a MAKER row | planned |
-| `RecommendationReleaseSetting` (`recommendation_release_settings`) | One row, `released_at` (timestamptz), written by the migration with `NOW()`. Legacy rule BR30 per Work Order: a WO approved before `released_at`, or a WO with a PO allocation created before it, counts as released. No signature is fabricated for legacy data | planned |
+| `RecommendationReleaseSetting` (`recommendation_release_settings`) | One row, `released_at` (`timestamp(3)` in UTC, as every other time column of the schema), written by the migration with `NOW() AT TIME ZONE 'UTC'`. Legacy rule BR30 per Work Order: a WO approved before `released_at`, or a WO with a PO allocation created before it, counts as released. No signature is fabricated for legacy data | planned |
 
 Stage (BR21) is computed, never stored: from the active MAKER row (valid against the current fingerprint) and the active APPROVER row of the unit. Reason: a stored stage would need every WO writer and every group change to update it; the fingerprint already detects changes.
 
