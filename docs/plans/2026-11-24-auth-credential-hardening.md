@@ -222,3 +222,163 @@ SA hand-off (solo): self-review done against `feature-discovery/references/cover
 so no `ui.md` requirements. Open items for `ARC`: the column names and the migration for the revocation times
 (account and role), one merged `accounts` + family read for BR4/BR4a, the reconciler query and its `EXPLAIN` cost
 (BR6b), and the `src/lib/` home of `mayOpen`. Next: ARC.
+
+## Change brief
+
+This change fixes three findings of the security review of `main` 4e966875 (Discovery above):
+
+- **F1:** credential request bodies stay out of the request log. The redaction matches sensitive words of a key
+  (BR1, BR2).
+- **F2:** Postgres becomes the only authority for access-token revocation.
+  - `accounts.sessions_revoked_at` and the live refresh family are checked in `authenticate`.
+  - `iat` and every revocation time come from the Postgres clock.
+  - The Redis revocation entries are removed (BR3–BR5a, ADR 0010).
+- **F2:** a one-minute reconciler ends the SSO sessions that a lost end job left open. It covers a revoked
+  account, a deleted account, a Jabatan SSO revocation time, and a revoked family. It also queues a lost
+  back-channel logout again (BR6–BR6d).
+- **F3:** the code exchange checks `mayOpenApp` under the account lock and `RBAC_GRANT` shared (BR7, BR8).
+
+Design:
+
+- `docs/architecture/0010-durable-session-revocation.md`;
+- `docs/modules/auth/data.md`, `docs/modules/auth/flow.md` (sections "change 2026-11-24");
+- `docs/modules/sso/data.md` → SSO revocation state;
+- `docs/modules/sso/flow.md` → SSO session reconciler, Access check at the code exchange.
+
+Non-goals:
+
+- historical log scrubbing (Rollout note, A1);
+- the token format and TTL;
+- the integration API key flow;
+- any `@erp/shared` or `apps/web` change.
+
+The Postman collection does not change: no request or response shape changes.
+
+## Per position
+
+Hand-off order: SA → ARC → BE → ARC (records) → QA. FE is `n/a` (backend only). Solo mode: every position is held
+by Mikael Aditya N. The executor runs only `contract` and `be` tasks; the orchestrator session runs the
+self-review, hand-off, records, and QA rows.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | T1–T3 | Ready stop passed (eac79e697); SA hand-off note in `### Ready` | ARC |
+| ARC | Mikael Aditya N | T4–T6, T15–T16 | Start bundle approved, `self-review ARC`, migration commit (T4). Records: module docs `implemented`, ADR 0010 `Accepted`, Rollout note | BE; after T16: QA |
+| BE | Mikael Aditya N | T7–T14 | `be` tasks in the ledger, affected tests and API type check green, security evidence, track branch merged into `bugfix/auth-credential-hardening` | ARC for records |
+| FE | n/a | – | – | – |
+| QA | Mikael Aditya N | T17–T20 | CODE branch review `APPROVED`, QA report PASS, sign-off | User (end stop) |
+
+The full gate (`backend-verify`) runs once on the final commit in `branch-finish` §2. It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/plans/2026-11-24-auth-credential-hardening.md` → Discovery | `feature-discovery` | – | Ready stop recorded (eac79e697) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`, copied from the SA hand-off note | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | SA hand-off note in `### Ready`, next ARC. SA stops | T2 |
+| T4 | contract | ARC | migration | `apps/api/prisma/schema.prisma` (`Account.sessions_revoked_at`, `Role.sso_revoked_at`), `apps/api/prisma/migrations/<ts>_session_revocation_time/migration.sql`, `apps/api/src/test/migration/session-revocation-time.migration.test.ts` | `backend-database`, `backend-testing` | D01, D13, D14 | Two phases (`orchestrator` O4, see N5). The migration test fails first (column and trigger absent), then from `apps/api`: `env DATABASE_URL=<be dev db> bunx prisma migrate deploy`; same with `migrate status`; `bunx prisma generate`; `env DATABASE_URL=<be test db> bunx prisma migrate deploy`; `bun run test:migration`. AC30 | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist, every BR and AC mapped | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Migration commit SHA recorded as `Contract SHA`; next BE | T4, T5 |
+| T7 | be | BE | logging | `apps/api/src/lib/logger.ts`, `apps/api/src/app.ts` (`omitBody` list), `apps/api/src/test/lib/logger.test.ts`, `apps/api/src/test/middleware/request.logger.credentials.test.ts` (new) | `backend-security-review`, `backend-testing` | S03, S26 | `bun run --cwd apps/api test src/test/lib/logger.test.ts src/test/middleware/` (new cases fail first). AC1–AC5 | T6 |
+| T8 | be | BE | service | `apps/api/src/modules/application/me/me.service.ts`, `apps/api/src/modules/application/user/user.service.ts`, `apps/api/src/modules/application/rbac/account/account.service.ts`, `apps/api/src/modules/auth/auth.service.ts` (login and refresh `iat`), `apps/api/src/lib/account-session-lock.ts` (one helper that stamps and returns the time, see N3), `apps/api/src/test/auth/auth.revocation-time.test.ts` (new) | `backend-database`, `backend-auth`, `backend-testing` | D14, S25, L167, L168 | `bun run --cwd apps/api test src/test/auth/auth.revocation-time.test.ts` (fails first): each of the 5 account sites stamps in its transaction (AC10 rollback case), AC26 | T6 |
+| T9 | be | BE | auth | `apps/api/src/middleware/auth.ts`, `apps/api/src/middleware/active.ts`, removal of `apps/api/src/lib/auth-revocation.ts` and every caller (N6), `apps/api/src/test/auth/auth.access-revocation.test.ts`, `apps/api/src/test/middleware/auth.act-as.test.ts`, `apps/api/src/test/me/act-as/act-as.service.test.ts`, `apps/api/src/test/oidc/revocation-call-sites.test.ts` | `backend-auth`, `backend-testing` | S01, S25, D14, L167 | `bun run --cwd apps/api test src/test/auth/ src/test/middleware/ src/test/me/ src/test/user/ src/test/rbac/ src/test/oidc/` (new cases fail first). AC6–AC9, AC18–AC20, AC23 | T8 |
+| T10 | be | BE | auth | `apps/api/src/lib/sso-access.ts` (new, `mayOpenApp`), `apps/api/src/lib/rbac/locks.ts` (shared lock helper), `apps/api/src/modules/application/me/sso/sso.service.ts`, `apps/api/src/modules/oidc/token/token.service.ts`, `apps/api/src/modules/oidc/token/token.controller.ts`, `apps/api/src/test/oidc/token.test.ts`, `apps/api/src/test/oidc/role-edit-exchange.race.test.ts` | `backend-auth`, `backend-database`, `backend-testing` | A08, D14, S02, L168 | `bun run --cwd apps/api test src/test/oidc/token.test.ts src/test/oidc/role-edit-exchange.race.test.ts src/test/me/sso/` (new cases fail first). AC14–AC16 | T6 |
+| T11 | be | BE | service | `apps/api/src/modules/application/rbac/role/role.service.ts`, `apps/api/src/test/rbac/role.service.test.ts` | `backend-database`, `backend-testing` | D14, J01 | `bun run --cwd apps/api test src/test/rbac/role.service.test.ts` (fails first): a satellite or access key change stamps `roles.sso_revoked_at` in the save transaction; another key change does not | T10 |
+| T12 | be | BE | jobs | `apps/api/src/config/queue.ts` (`SSO_SESSION_RECONCILE`), `apps/api/src/queues/sso-session.queue.ts` (repeatable registration), `apps/api/src/modules/oidc/queue/sso-session.service.ts` (reconcile and redelivery, see N4), `apps/api/src/modules/oidc/queue/sso-reconcile.worker.ts` (new), `apps/api/src/worker.ts`, `apps/api/src/test/oidc/queue/sso-reconcile.test.ts` (new) | `backend-jobs`, `backend-database`, `backend-testing` | J01–J03, J06, J07, J09, C05, D09 | `bun run --cwd apps/api test src/test/oidc/queue/` (fails first). AC11–AC13, AC21, AC22, AC24, AC25, AC27–AC29. The `EXPLAIN (ANALYZE, BUFFERS)` with 10,000 open sessions goes in the task report | T9, T11 |
+| T13 | be | BE | self-review | – | `backend-security-review` | – | AC17 (BR9): `bun run --cwd apps/api test src/test/auth/ src/test/oidc/ src/test/me/ src/test/user/ src/test/rbac/ src/test/middleware/` and `bun run --cwd apps/api typecheck` green; security evidence file `docs/reviews/2026-11-24-auth-credential-hardening-security.md`; ledger row `self-review BE` | T7, T12 |
+| T14 | be | BE | hand-off | – | none (hand-off) | – | Track branch `bugfix/auth-credential-hardening-be` merged with `--no-ff` after the CODE track review `APPROVED`; next ARC | T13 |
+| T15 | docs | ARC | docs | `docs/modules/auth/`, `docs/modules/sso/`, `docs/architecture/0010-durable-session-revocation.md`, `docs/architecture/README.md`, this plan → `## Rollout` | `module-documentation` | – | Every "change 2026-11-24" item `implemented`; ADR 0010 `Accepted`; Rollout note with the A1 runbook and the BR6d bound; links resolve; committed before the CODE branch review | T14 |
+| T16 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit, next QA | T15 |
+| T17 | qa | QA | black box | `docs/qa/2026-11-24-auth-credential-hardening.md` → Black box | `backend-testing` | – | One BB case per AC1–AC30 via the API (`curl`) or its automated test; AB1–AB5 as misuse cases; every row PASS | T16 |
+| T18 | qa | QA | white box | `docs/qa/2026-11-24-auth-credential-hardening.md` → White box, Security review | `backend-security-review`, `backend-code-review` | – | One WB row per BR with `path:line` and its test; security evidence PASS; CODE branch review `APPROVED` | T16 |
+| T19 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review round `APPROVED` | T17, T18 |
+| T20 | qa | QA | hand-off | `docs/qa/2026-11-24-auth-credential-hardening.md` → Sign-off | none (hand-off) | – | Sign-off (solo: the user signs black box at the end stop), then `branch-finish`; end stop | T19 |
+
+T7 and T10 depend only on the migration and can run before T8 and T9. The single `be` worker runs them in the
+order T7, T8, T9, T10, T11, T12.
+
+Notes:
+
+- **N1: the `authenticate` read** is one tagged `$queryRaw` statement in `middleware/auth.ts`. It reads three
+  values:
+  - `sessions_revoked_at` and `status` of the token account (the actor for act-as);
+  - `EXISTS (refresh_tokens WHERE family_id = fid AND account_id = <same account> AND revoked_at IS NULL AND expires_at > now())`,
+    when `fid` is present.
+
+  `authenticate` refuses with 401 when there is no row, when `iat <= sessions_revoked_at`, or when the family is
+  not live. It then sets `c.var.authAccount = { id, status }`. `requireActive` reuses the status when
+  `authAccount.id === user.id`. Otherwise (act-as), it reads the target as today.
+- **N2: lock order in the exchange:** `lockAccountSessions(tx, subject)`, then
+  `pg_advisory_xact_lock_shared(RBAC_GRANT)`, then the family, the account, and the access checks. The Jabatan save
+  keeps its exclusive `RBAC_GRANT` and reads `clock_timestamp()` after it.
+- **N3: times.**
+  - Each revocation site, after `lockAccountSessions`, runs one
+    `UPDATE accounts SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_timestamp()) WHERE id = $1 RETURNING sessions_revoked_at`.
+  - Login and refresh, after the lock, read `GREATEST(clock_timestamp(), sessions_revoked_at + interval '1 millisecond')`
+    and pass it as `issuedAt` to `encryptAccess`.
+  - One helper in `lib/account-session-lock.ts` serves the revocation sites. It runs only inside a transaction
+    that holds the lock.
+- **N4: reconciler.** The cause statement and the redelivery statement are in `docs/modules/sso/data.md` → SSO
+  revocation state.
+  - The end step reuses the `updateMany` and enqueue code of `endSessions` through one private function, not a
+    copy.
+  - The lock key is `sso:reconcile:lock`, with a TTL of 120 s.
+  - The repeatable `jobId` is `sso-session-reconcile-cron`, pattern `* * * * *`.
+  - The redelivery calls `enqueueBackchannelLogout`.
+- **N5: migration SQL.** It holds two `ADD COLUMN ... TIMESTAMPTZ(3)` statements with no default, and one plpgsql
+  function per table with a `BEFORE UPDATE OF <column>` trigger. The function sets `NEW.<col> := GREATEST(OLD.<col>, NEW.<col>)`.
+  `GREATEST` ignores nulls, so a non-null value never goes back to null.
+  - Phase A: the worker edits `schema.prisma`.
+  - The orchestrator writes the SQL with `prisma migrate diff`. Claude Code is non-interactive (O4, L085).
+  - The worker appends the trigger SQL by hand. Phase B applies it.
+- **N6: removal of `lib/auth-revocation.ts` (L167).**
+  - Callers: `me.service.ts:77`, `user.service.ts:232,266,295`, `account.service.ts:85`,
+    `auth.service.ts:240,258,320,346`, `logout.service.ts:100`, `middleware/auth.ts:5`.
+  - Tests: `auth.access-revocation.test.ts`, `me/act-as/act-as.service.test.ts`.
+  - The logout repair branch (`auth.service.ts:305-321`) loses its Redis rewrite and keeps its database
+    behavior.
+  - `revocation-call-sites.test.ts` keeps checking `enqueueEndSsoSessions`.
+  - Every enqueue after a commit already swallows its error (`sso-session.queue.ts:50-55`). BR5a needs only the
+    removal of the 503 path.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | opencode:9inf/deepseek-v4.1-flash-1017#high (phase A and B); orchestrator writes the generated SQL only | `bugfix/auth-credential-hardening-be` worktree (no frontend track, so no separate lock worktree) | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_session_revocation_time/`, `apps/api/src/test/migration/session-revocation-time.migration.test.ts` | `apps/web/`, `packages/`, `docs/` |
+| be | opencode:9inf/deepseek-v4.1-flash-1017#high | `../ERP-FLAMBOYAN-auth-hardening-be`, branch `bugfix/auth-credential-hardening-be` | Every `apps/api/src/` path in T7–T12 (`config/queue.ts` and `worker.ts` included: §6.3 backend wiring) | `apps/web/`, `packages/`, `docs/`, `apps/api/prisma/` after T4 |
+| docs | orchestrator (this session) | `bugfix/auth-credential-hardening`, after the merge | `docs/modules/auth/`, `docs/modules/sso/`, `docs/architecture/`, the plan, `docs/reviews/` | `apps/`, `packages/` |
+| qa | orchestrator session as QA holder (solo) | `bugfix/auth-credential-hardening`, after the records commit | `docs/qa/2026-11-24-auth-credential-hardening.md`, its review records, the ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `cli`
+- Orchestrator: `claude:claude-opus-5-5` (this session)
+- Doc author: `claude:claude-opus-5-5`
+- Doc reviewer: `codex:gpt-6-luna`, effort `high`, `codex exec -s read-only`
+- Main executor (contract + be, solo): `PENDING` (roster answer: `opencode:9inf/deepseek-v4.1-flash-1017#high`; confirm in the start bundle)
+- Parallel executors: `be = same as Main executor; fe = none`
+- Code reviewer: `codex:gpt-6-luna`, effort `high`, `codex exec -s read-only`
+- Review cap: `3` per stage
+- Finish: `stop before push`
+- GitHub tracking: `no`
+- Team mode: `solo`
+- Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=n/a; QA=Mikael Aditya N`
+- QA report: `docs/qa/2026-11-24-auth-credential-hardening.md` (endpoint behavior changes: 401 on revoked tokens, 200 instead of 503 after a commit, `invalid_grant` at the exchange)
+- Contract SHA: `PENDING` (T4 migration commit)
+- Fork SHA: `PENDING`
+- Base commit: `PENDING`
+- Environment per track: `PENDING` (O3: `flamboyan_authhard_be`, `flamboyan_authhard_be_test`, a free `REDIS_DB` index checked with `dbsize`)
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:claude-opus-5-5 | eac79e697 | coverage.md §2 and §4 | 0 | SA hand-off note in `### Ready` |
+| DESIGN r1 | – | codex:gpt-6-luna high | 3ffdc4ffe | `codex exec -s read-only` | 0 | REVISE, 6 findings accepted; `docs/reviews/2026-11-24-auth-credential-hardening-design-r1.md` |
+| DESIGN r2 | – | codex:gpt-6-luna high | 3fb3d09a6 | `codex exec -s read-only` | 0 | REVISE, 1 finding accepted; `...-design-r2.md` |
+| DESIGN r3 | – | codex:gpt-6-luna high | bf0e3aac7 | `codex exec -s read-only` | 0 | APPROVED; `...-design-r3.md` |
+| smoke | – | opencode 2.4.1:9inf/deepseek-v4.1-flash-1017#high | e273d16b9 (throwaway branch) | worker probe (`transports.md` §4) | 0 | pass in 16 s: two commits, `bun --version` 1.3.14, `pg_isready` and `redis-cli ping` OK, no file left |
+| self-review ARC | – | claude:claude-opus-5-5 | (plan commit) | feature-plan checklist | 0 | Every task has Owner, REQUIRED SKILL, Rules, Verification; AC1–AC30 and BR1–BR9 (with a–d) map to T4, T7–T13; no two tracks share a path; FE n/a; Execution mode and Main executor PENDING for the start bundle |
