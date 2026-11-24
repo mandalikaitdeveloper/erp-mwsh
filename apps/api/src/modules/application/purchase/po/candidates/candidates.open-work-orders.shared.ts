@@ -12,6 +12,7 @@ export const findOpenWorkOrderIds = (
   bucket: { isFragrance: boolean; source: "LOCAL" | "IMPORT" | null },
   month: number,
   year: number,
+  offset = 0,
 ): Promise<Array<{ id: number }>> => db.$queryRaw<Array<{ id: number }>>(Prisma.sql`
     SELECT wo.id FROM "rm_work_orders" wo
     JOIN "raw_materials" rm ON rm.id = wo.rm_id AND rm.deleted_at IS NULL
@@ -29,5 +30,5 @@ export const findOpenWorkOrderIds = (
         WHERE a.work_order_id = wo.id AND po.status <> 'CANCELLED'
       ), 0)
     ORDER BY rm.name ASC, rm.slug ASC, wo.id ASC
-    LIMIT ${MAX_CANDIDATES}
+    LIMIT ${MAX_CANDIDATES} OFFSET ${offset}
   `);

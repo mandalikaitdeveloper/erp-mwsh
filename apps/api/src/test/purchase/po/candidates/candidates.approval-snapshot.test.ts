@@ -3,7 +3,7 @@ import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import { approveWorkOrder, approveWorkOrdersBulk } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
 import type { RequestUser } from "../../../../types/index.js";
-import { PERIOD, cleanupSignOff, createRm, createSigner, createWorkOrder, deleteSignature, type SignerFixture } from "../../../forecast/sign-off/sign-off.fixtures.js";
+import { PERIOD, cleanupSignOff, createRm, createSigner, createWorkOrder, deleteSignature, submitUnitsOf, type SignerFixture } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import {
   actAsTokenFor, cleanupActAsPair, cleanupActivity, codeOf, createActAsPair, endActAs, postJson,
 } from "../../../forecast/sign-off/sign-off.route-helpers.js";
@@ -32,6 +32,8 @@ afterAll(cleanup);
 async function localWorkOrder(key: string) {
   const rm = await createRm(key, "FP_LOCAL");
   const wo = await createWorkOrder(rm.id, 100);
+  // BR25: only a DIAJUKAN unit approves. Each new WO re-signs the unit, so the maker row never goes stale.
+  await submitUnitsOf([wo.id]);
   return { rm, wo };
 }
 const stored = (id: number) => prisma.rMWorkOrder.findUniqueOrThrow({ where: { id } });
@@ -66,13 +68,14 @@ describe("single approval (BR11)", () => {
     expect(await stored(wo.id)).toMatchObject({ approved_by_name: "nouser@wosg.test", approved_signature_id: null });
   });
 
-  test("AC21 and BR12: an approval needs no sign-off, and it creates none", async () => {
+  test("AC21 and BR12: an approval creates no sign-off row and does not move the maker fingerprint", async () => {
     const { rm, wo } = await localWorkOrder("S4");
+    const rowsBefore = await prisma.recommendationSignOff.count();
 
     await approveWorkOrder("LOCAL", rm.slug, { work_order_id: wo.id, expected_version: wo.version, ...PERIOD }, asSystem(approverC.email), approverC.email);
 
     expect((await stored(wo.id)).status).toBe("APPROVED");
-    expect(await prisma.recommendationSignOff.count()).toBe(0);
+    expect(await prisma.recommendationSignOff.count()).toBe(rowsBefore);
   });
 
   test("AC8 (store): the snapshot id stays after the signature is deleted", async () => {

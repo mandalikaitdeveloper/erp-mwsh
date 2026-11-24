@@ -1,5 +1,7 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
+import { loadUnitContent } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
+import { unitsOfWorkOrders } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 
 // Fixtures of the WO signature tests. Every row carries the "WOSG-" barcode prefix or the "@wosg.test" email
 // suffix, so cleanup stays scoped. The period is far from the periods of other test files, because a
@@ -142,3 +144,63 @@ export function setCorrection(rmId: string, quantity: number | null, reason: str
 export function clearCorrection(rmId: string, period = PERIOD) {
   return prisma.rMRecommendationCorrection.deleteMany({ where: { rm_id: rmId, ...period } });
 }
+
+// --- Unit stages for other test files (workflow change) ---
+// A test that approves a Work Order or adds it to a PO needs a DIAJUKAN or DIRILIS unit. These helpers write the maker and
+// approver rows straight into the table, signed against the fingerprint of the unit now. Call them after the last WO of the unit exists:
+// a later change makes the maker row stale (DRAFT). Rows carry the "@wosg.test" suffix, so `cleanupUnitFixtures` removes them.
+const UNIT_FIXTURE_EMAIL = "wosg.unit.fixture@wosg.test";
+
+type UnitFixtureStage = "DIAJUKAN" | "DIRILIS";
+
+async function unitsOfIds(workOrderIds: number[]) {
+  const rows = await prisma.rMWorkOrder.findMany({
+    where: { id: { in: workOrderIds } },
+    select: { id: true, rm_id: true, month: true, year: true, source: true, prodev_projection_id: true },
+  });
+  const units = await unitsOfWorkOrders(prisma, rows);
+  const byKey = new Map<string, NonNullable<(typeof units)[number]>>();
+  for (const unit of units) if (unit) byKey.set(JSON.stringify(unit), unit);
+  return [...byKey.values()];
+}
+
+/** Sets the stage of the units of these WOs: the maker row (DIAJUKAN), plus the approver row (DIRILIS). Replaces any active row. */
+export async function setUnitStage(workOrderIds: number[], stage: UnitFixtureStage): Promise<void> {
+  for (const unit of await unitsOfIds(workOrderIds)) {
+    const content = await loadUnitContent(prisma, unit);
+    const where = {
+      scope: unit.scope, month: unit.month, year: unit.year, ended_at: null,
+      ...(unit.scope === "RM_GROUP" ? { planning_group: unit.group } : {}),
+      ...(unit.scope === "PRODEV" ? { prodev_projection_id: unit.projectionId } : {}),
+    };
+    await prisma.recommendationSignOff.updateMany({ where, data: { ended_at: new Date(), ended_by: UNIT_FIXTURE_EMAIL, end_reason: "REVOKED" } });
+    const base = {
+      scope: unit.scope, month: unit.month, year: unit.year,
+      planning_group: unit.scope === "RM_GROUP" ? unit.group : null,
+      prodev_projection_id: unit.scope === "PRODEV" ? unit.projectionId : null,
+      fingerprint: content.fingerprint, signer_account_id: "wosg-unit-fixture", signer_email: UNIT_FIXTURE_EMAIL, signer_name: "Unit Fixture",
+    };
+    await prisma.recommendationSignOff.create({ data: { ...base, role: "MAKER" } });
+    if (stage === "DIRILIS") await prisma.recommendationSignOff.create({ data: { ...base, role: "APPROVER" } });
+  }
+}
+
+export const submitUnitsOf = (workOrderIds: number[]) => setUnitStage(workOrderIds, "DIAJUKAN");
+export const releaseUnitsOf = (workOrderIds: number[]) => setUnitStage(workOrderIds, "DIRILIS");
+
+/** Ends the active rows of the units of these WOs (back to DRAFT), as a maker revoke after an approver revoke. */
+export async function withdrawUnitsOf(workOrderIds: number[]): Promise<void> {
+  for (const unit of await unitsOfIds(workOrderIds)) {
+    await prisma.recommendationSignOff.updateMany({
+      where: {
+        scope: unit.scope, month: unit.month, year: unit.year, ended_at: null,
+        ...(unit.scope === "RM_GROUP" ? { planning_group: unit.group } : {}),
+        ...(unit.scope === "PRODEV" ? { prodev_projection_id: unit.projectionId } : {}),
+      },
+      data: { ended_at: new Date(), ended_by: UNIT_FIXTURE_EMAIL, end_reason: "REVOKED" },
+    });
+  }
+}
+
+/** Deletes the rows that `setUnitStage` wrote. Call it in beforeEach and afterEach of a file that uses the helpers. */
+export const cleanupUnitFixtures = () => prisma.recommendationSignOff.deleteMany({ where: { signer_email: UNIT_FIXTURE_EMAIL } });

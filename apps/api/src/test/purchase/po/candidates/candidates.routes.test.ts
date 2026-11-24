@@ -3,6 +3,7 @@ import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
+import { cleanupUnitFixtures, releaseUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
 
 const PREFIX = "RM-CAND-RT-";
 const SLUG_PREFIX = "rm-cand-route-";
@@ -95,6 +96,7 @@ beforeEach(async () => {
   });
 });
 
+afterEach(async () => { await cleanupUnitFixtures(); });
 afterEach(cleanup);
 
 describe("removed unscoped GET /purchase/po/candidates", () => {
@@ -140,6 +142,8 @@ describe("GET /purchase/po/candidates/general/local (BR23)", () => {
     await prisma.rMWorkOrder.create({
       data: { rm_id: draftRm.id, month: 8, year: 2026, quantity: 40, status: "DRAFT", created_by: ACTOR },
     });
+    // BR24: the unit must be DIAJUKAN or DIRILIS for the list to show its WOs.
+    await releaseUnitsOf((await prisma.rMWorkOrder.findMany({ where: { rm_id: { startsWith: SLUG_PREFIX } }, select: { id: true } })).map((row) => row.id));
 
     const res = await app.request("/api/app/purchase/po/candidates/general/local?month=8&year=2026", {
       headers: auth(readToken),

@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import { ResponsePurchaseRmCandidateBucketSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { ResponsePurchaseRmSupplierCompareSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
+import { cleanupUnitFixtures, releaseUnitsOf, submitUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
 
 const prefix = "rm-buckets-route-";
 const actor = "candidate-buckets-route@test.local";
@@ -37,6 +38,7 @@ const workOrderFields = async (rmSlug: string) => {
   return { work_order_id: workOrder.id, expected_work_order_version: workOrder.version, month: 8, year: 2026, idempotency_key: randomUUID() };
 };
 const clean = async () => {
+  await cleanupUnitFixtures();
   await prisma.loggingActivity.deleteMany({ where: { email: actor } });
   await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { supplier: { slug: { startsWith: prefix } } } } } });
   await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier: { slug: { startsWith: prefix } } } } });
@@ -128,7 +130,7 @@ describe("fragrance candidate scoped workflow", () => {
     const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: fragranceSupplier } });
     const secondRm = await prisma.rawMaterial.create({ data: { id: secondRmSlug, slug: secondRmSlug, name: "fragrance second", is_others: false, updated_by: actor } });
     await prisma.supplierMaterial.create({ data: { raw_material_id: secondRm.id, supplier_id: supplier.id, currency: supplier.currency, unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: true } });
-    await prisma.rMWorkOrder.create({ data: { rm_id: secondRm.id, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: actor, approved_at: new Date(), created_by: actor } });
+    await releaseUnitsOf([(await prisma.rMWorkOrder.create({ data: { rm_id: secondRm.id, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: actor, approved_at: new Date(), created_by: actor } })).id]);
 
     const responses = await Promise.all([
       add(fragranceRm, body(fragranceSupplier, 2)),
@@ -335,7 +337,7 @@ describe("fragrance candidate scoped workflow", () => {
     const secondRmSlug = `${prefix}fragrance-currency`;
     const secondRm = await prisma.rawMaterial.create({ data: { id: secondRmSlug, slug: secondRmSlug, name: "fragrance currency", is_others: false, updated_by: actor } });
     await prisma.supplierMaterial.create({ data: { raw_material_id: secondRm.id, supplier_id: supplier.id, currency: supplier.currency, unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: true } });
-    await prisma.rMWorkOrder.create({ data: { rm_id: secondRm.id, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: actor, approved_at: new Date(), created_by: actor } });
+    await releaseUnitsOf([(await prisma.rMWorkOrder.create({ data: { rm_id: secondRm.id, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: actor, approved_at: new Date(), created_by: actor } })).id]);
     const otherRm = await add(secondRmSlug, body(fragranceSupplier, 3));
     expect(otherRm.status).toBe(201);
     const second = PoEnvelopeSchema.parse(await otherRm.json()).data;
@@ -447,12 +449,15 @@ describe("fragrance candidate scoped workflow", () => {
 });
 beforeEach(async () => {
   await clean();
+  const workOrderIds: number[] = [];
   for (const [key, isFragrance, source] of [["fragrance", true, "LOCAL"], ["local", false, "LOCAL"], ["import", false, "IMPORT"]] as const) {
     const rm = await prisma.rawMaterial.create({ data: { id: `${prefix}${key}`, slug: `${prefix}${key}`, name: key, is_others: false, updated_by: actor } });
     const supplier = await prisma.supplier.create({ data: { code: `BKT-${key}`, slug: `${prefix}supplier-${key}`, name: key, source, currency: source === "IMPORT" ? "USD" : "IDR", is_fragrance: isFragrance, updated_by: actor } });
     await prisma.supplierMaterial.create({ data: { raw_material_id: rm.id, supplier_id: supplier.id, currency: supplier.currency, unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: true } });
-    await prisma.rMWorkOrder.create({ data: { rm_id: rm.id, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: actor, approved_at: new Date(), created_by: actor } });
+    workOrderIds.push((await prisma.rMWorkOrder.create({ data: { rm_id: rm.id, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: actor, approved_at: new Date(), created_by: actor } })).id);
   }
+  // Workflow change: the units are DIRILIS, so the WOs are listed and can go into a PO (BR24, BR28).
+  await releaseUnitsOf(workOrderIds);
 });
 afterEach(clean);
 
@@ -586,6 +591,7 @@ describe("candidate Work Order approval and correction", () => {
       where: { rm_id_month_year: { rm_id: rm.id, month: 8, year: 2026 } },
       data: { status: "DRAFT", approved_by: null, approved_at: null },
     });
+    await submitUnitsOf([workOrder.id]); // BR25: only a DIAJUKAN unit approves
     return { rm, workOrder, body: { work_order_id: workOrder.id, expected_version: workOrder.version, month: 8, year: 2026 } };
   };
   const post = (path: string, token: string, body: object, method = "POST") => app.request(path, {
@@ -774,7 +780,7 @@ describe("candidate Work Order approval and correction", () => {
     expect(await prisma.rMWorkOrderChange.count({ where: { rm_id: rm.id, month: 8, year: 2026 } })).toBe(historyBefore);
   });
 
-  test("race: a correction without a Work Order waits while a Work Order is created, then lands on the DRAFT", async () => {
+  test("race: a correction without a Work Order waits while a Work Order is created, then is refused because the unit is DRAFT (BR29)", async () => {
     const { rm } = await draftFields(`${prefix}fragrance`);
     const path = `/api/app/purchase/po/candidates/fragrance/${prefix}fragrance/correction`;
     const cleanMonth9 = async () => {
@@ -787,21 +793,20 @@ describe("candidate Work Order approval and correction", () => {
       const correction = await raceBehindRmLock(rm.id, async (tx) => {
         await tx.rMWorkOrder.create({ data: { rm_id: rm.id, month: 9, year: 2026, quantity: new Prisma.Decimal(50), created_by: actor } });
       }, async () => post(path, fragranceCorrectionToken, { month: 9, year: 2026, quantity: 70, reason: null, expected_version: 0 }, "PUT"));
-      expect(correction.status).toBe(200);
-      const kept = await prisma.rMRecommendationCorrection.findUniqueOrThrow({ where: { rm_id_month_year: { rm_id: rm.id, month: 9, year: 2026 } } });
-      expect(kept.quantity?.toNumber()).toBe(70);
+      expect(correction.status).toBe(422);
+      expect(await prisma.rMRecommendationCorrection.count({ where: { rm_id: rm.id, month: 9, year: 2026 } })).toBe(0);
       expect((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { rm_id_month_year: { rm_id: rm.id, month: 9, year: 2026 } } })).status).toBe("DRAFT");
     } finally {
       await cleanMonth9();
     }
   });
 
-  test("correction save and delete work without a Work Order or with a DRAFT one, and stop once it is APPROVED", async () => {
+  test("correction save and delete work with a DRAFT Work Order in a DIAJUKAN unit, stop once it is APPROVED, and a DRAFT unit refuses them (BR29)", async () => {
     const { body, rm } = await draftFields(`${prefix}fragrance`);
     const path = `/api/app/purchase/po/candidates/fragrance/${prefix}fragrance/correction`;
-    // Period 9/2026 has no Work Order: the correction is still allowed.
-    expect((await post(path, fragranceCorrectionToken, { month: 9, year: 2026, quantity: 140, reason: null, expected_version: 0 }, "PUT")).status).toBe(200);
-    expect((await post(path, fragranceCorrectionToken, { month: 9, year: 2026, expected_version: 1 }, "DELETE")).status).toBe(200);
+    // Period 9/2026 has no Work Order and no maker sign-off: the unit is DRAFT, so the correction is refused.
+    expect((await post(path, fragranceCorrectionToken, { month: 9, year: 2026, quantity: 140, reason: null, expected_version: 0 }, "PUT")).status).toBe(422);
+    expect((await post(path, fragranceCorrectionToken, { month: 9, year: 2026, expected_version: 1 }, "DELETE")).status).toBe(422);
     expect((await post(path, fragranceCorrectionToken, { month: 8, year: 2026, quantity: 140, reason: null, expected_version: 0 }, "PUT")).status).toBe(200);
 
     expect((await post(`/api/app/purchase/po/candidates/fragrance/${prefix}fragrance/work-order/approve`, fragranceApproveToken, body)).status).toBe(200);

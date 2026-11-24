@@ -1,8 +1,9 @@
-import type { Prisma, PrismaClient, RecommendationSignOff } from "@prisma/client";
-import { SIGN_OFF_ERROR_CODE, type ResponseSignOffDTO, type SignOffApproverDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
+import type { Prisma, PrismaClient } from "@prisma/client";
+import { RECOMMENDATION_ERROR_CODE, SIGN_OFF_ERROR_CODE, type ResponseSignOffDTO, type SignOffApproverDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { ConflictError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import { presignUrl } from "../../../../../lib/s3.js";
+import { computeUnitStage, lockUnits, unitWhere } from "./recommendation-stage.shared.js";
 import { loadUnitContent, type SignOffUnit } from "./sign-off-content.shared.js";
 
 /**
@@ -19,6 +20,7 @@ const messages = {
     stale: "Isi rekomendasi berubah. Muat ulang, lalu tanda tangani lagi.",
     noWorkOrder: "Belum ada Work Order untuk ditandatangani",
     notFound: "Tanda tangan rekomendasi tidak ditemukan",
+    released: "Rekomendasi sudah dirilis. Batalkan tanda tangan Diketahui lebih dulu.",
 } as const;
 
 const exists = () => new ConflictError(messages.exists, SIGN_OFF_ERROR_CODE.SIGN_OFF_EXISTS);
@@ -54,15 +56,6 @@ export const findApproverSnapshot = async (
     return { name: (fullName(account?.user) || email).slice(0, NAME_MAX), signatureId: account?.user?.signatures[0]?.id ?? null };
 };
 
-const unitWhere = (unit: SignOffUnit): Prisma.RecommendationSignOffWhereInput => ({
-    scope: unit.scope,
-    month: unit.month,
-    year: unit.year,
-    ended_at: null,
-    ...(unit.scope === "RM_GROUP" ? { planning_group: unit.group } : {}),
-    ...(unit.scope === "PRODEV" ? { prodev_projection_id: unit.projectionId } : {}),
-});
-
 /**
  * The approvers of Work Orders (BR10, BR15): one entry per approving account, from its latest approval.
  * The name is the stored snapshot, else the current user name of the email, else the email. The image is the
@@ -96,30 +89,31 @@ export const loadApprovers = async (db: Prisma.TransactionClient, workOrderIds: 
         .sort((a, b) => a.approved_at.getTime() - b.approved_at.getTime() || a.email.localeCompare(b.email));
 };
 
-type ActiveRow = RecommendationSignOff & { user_signature: { file_key: string } | null };
-
-/** The view of a unit: status, the current fingerprint always, the signer and image only when VALID, and the approvers. */
+/** The view of a unit: status, the current fingerprint always, the signer and image only when VALID, the approvers, and the stage (BR21). */
 export const viewSignOff = async (db: Prisma.TransactionClient, unit: SignOffUnit): Promise<ResponseSignOffDTO> => {
-    const content = await loadUnitContent(db, unit);
-    const active: ActiveRow | null = await db.recommendationSignOff.findFirst({
-        where: unitWhere(unit),
-        include: { user_signature: { select: { file_key: true } } },
-    });
-    const approvers = await loadApprovers(db, content.workOrderIds);
-    if (!active) {
-        return { status: "UNSIGNED", fingerprint: content.fingerprint, signer_name: null, signer_email: null, signature_url: null, signed_at: null, approvers };
-    }
-    if (active.fingerprint !== content.fingerprint) {
-        return { status: "STALE", fingerprint: content.fingerprint, signer_name: null, signer_email: null, signature_url: null, signed_at: null, approvers };
-    }
+    const state = await computeUnitStage(db, unit);
+    const approvers = await loadApprovers(db, state.workOrderIds);
+    const approvedCount = state.workOrderIds.length === 0 ? 0 : await db.rMWorkOrder.count({ where: { id: { in: state.workOrderIds }, status: "APPROVED" } });
+    const allApproved = state.workOrderIds.length > 0 && approvedCount === state.workOrderIds.length;
+    const signatureIds = [state.maker?.user_signature_id, state.approver?.user_signature_id].filter((id): id is string => Boolean(id));
+    const signatures = signatureIds.length === 0 ? [] : await db.userSignature.findMany({ where: { id: { in: signatureIds } }, select: { id: true, file_key: true } });
+    const imageOf = (id: string | null | undefined) => {
+        const row = signatures.find((signature) => signature.id === id);
+        return row ? presignUrl(row.file_key) : null;
+    };
+    const approverSignOff = state.stage === "DIRILIS" && state.approver
+        ? { signer_name: state.approver.signer_name, signature_url: imageOf(state.approver.user_signature_id), signed_at: state.approver.signed_at }
+        : null;
+    const base = { fingerprint: state.fingerprint, approvers, stage: state.stage, approver_sign_off: approverSignOff, all_approved: allApproved };
+    if (!state.maker) return { status: "UNSIGNED", signer_name: null, signer_email: null, signature_url: null, signed_at: null, ...base };
+    if (state.maker.fingerprint !== state.fingerprint) return { status: "STALE", signer_name: null, signer_email: null, signature_url: null, signed_at: null, ...base };
     return {
         status: "VALID",
-        fingerprint: content.fingerprint,
-        signer_name: active.signer_name,
-        signer_email: active.signer_email,
-        signature_url: active.user_signature ? presignUrl(active.user_signature.file_key) : null,
-        signed_at: active.signed_at,
-        approvers,
+        signer_name: state.maker.signer_name,
+        signer_email: state.maker.signer_email,
+        signature_url: imageOf(state.maker.user_signature_id),
+        signed_at: state.maker.signed_at,
+        ...base,
     };
 };
 
@@ -127,7 +121,8 @@ export const viewSignOff = async (db: Prisma.TransactionClient, unit: SignOffUni
  * Signs a unit (BR4, BR6, BR8, BR19; plan N4). The fingerprint is computed again inside the transaction.
  * A valid active row is 409 SIGN_OFF_EXISTS. A stale active row ends with a guarded update (count must be 1),
  * then the new row is inserted. The partial unique index decides a parallel sign: P2002 is 409 SIGN_OFF_EXISTS.
- * No advisory lock and no Work Order lock: a WO edit that commits in between leaves a row that reads as stale (AB3).
+ * The unit lock is taken EXCLUSIVE first (AB9): it waits for a running WO writer, approve, or allocation of the unit.
+ * Replacing a stale maker row also ends the approver row of the unit, so a DIRILIS never rests on a replaced maker row.
  */
 export const signOff = async (
     db: PrismaClient,
@@ -137,6 +132,7 @@ export const signOff = async (
 ): Promise<ResponseSignOffDTO> => {
     try {
         await db.$transaction(async (tx) => {
+            await lockUnits(tx, [unit], "EXCLUSIVE");
             const content = await loadUnitContent(tx, unit);
             if (content.workOrderIds.length === 0) {
                 throw new ValidationError(messages.noWorkOrder, undefined, 422, SIGN_OFF_ERROR_CODE.SIGN_OFF_NO_WORK_ORDER);
@@ -146,7 +142,7 @@ export const signOff = async (
             }
             const signature = await findActiveSignature(tx, actor.id);
             const signerName = await resolveAccountName(tx, actor.id, actor.email);
-            const active = await tx.recommendationSignOff.findFirst({ where: unitWhere(unit), select: { id: true, fingerprint: true } });
+            const active = await tx.recommendationSignOff.findFirst({ where: unitWhere(unit, "MAKER"), select: { id: true, fingerprint: true } });
             if (active) {
                 if (active.fingerprint === content.fingerprint) throw exists();
                 const ended = await tx.recommendationSignOff.updateMany({
@@ -154,6 +150,10 @@ export const signOff = async (
                     data: { ended_at: new Date(), ended_by: actor.email, end_reason: "REPLACED_STALE" },
                 });
                 if (ended.count !== 1) throw exists();
+                await tx.recommendationSignOff.updateMany({
+                    where: unitWhere(unit, "APPROVER"),
+                    data: { ended_at: new Date(), ended_by: actor.email, end_reason: "REVOKED" },
+                });
             }
             await tx.recommendationSignOff.create({
                 data: {
@@ -177,16 +177,26 @@ export const signOff = async (
     return viewSignOff(db, unit);
 };
 
-/** Ends the active sign-off of a unit, valid or stale (BR7). A guarded update; no active row is 404, so a replay ends nothing twice. */
+/**
+ * Ends the active maker sign-off of a unit, valid or stale (BR7). 409 RECOMMENDATION_RELEASED while the unit has an
+ * approver sign-off (BR23). The unit lock is EXCLUSIVE, so it cannot run beside an approver sign (AB9).
+ * A guarded update; no active row is 404, so a replay ends nothing twice.
+ */
 export const revokeSignOff = async (
     db: PrismaClient,
     unit: SignOffUnit,
     actor: SignOffActor,
 ): Promise<ResponseSignOffDTO> => {
-    const ended = await db.recommendationSignOff.updateMany({
-        where: unitWhere(unit),
-        data: { ended_at: new Date(), ended_by: actor.email, end_reason: "REVOKED" },
+    await db.$transaction(async (tx) => {
+        await lockUnits(tx, [unit], "EXCLUSIVE");
+        if (await tx.recommendationSignOff.findFirst({ where: unitWhere(unit, "APPROVER"), select: { id: true } })) {
+            throw new ConflictError(messages.released, RECOMMENDATION_ERROR_CODE.RECOMMENDATION_RELEASED);
+        }
+        const ended = await tx.recommendationSignOff.updateMany({
+            where: unitWhere(unit, "MAKER"),
+            data: { ended_at: new Date(), ended_by: actor.email, end_reason: "REVOKED" },
+        });
+        if (ended.count === 0) throw new NotFoundError(messages.notFound);
     });
-    if (ended.count === 0) throw new NotFoundError(messages.notFound);
     return viewSignOff(db, unit);
 };

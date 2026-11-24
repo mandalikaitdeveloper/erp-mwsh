@@ -1,12 +1,14 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
+import { lockUnits } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
+import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import * as recommendationService from "../../../modules/application/prodev/recommendation/recommendation.service.js";
 import {
   ResponseListProdevRecommendationSchema,
   ResponseProdevCorrectionsSchema,
 } from "../../../modules/application/prodev/recommendation/recommendation.schema.js";
 import { ACTOR, cleanupProdev, createRm, pinSalesHistoryMonths } from "../prodev.fixtures.js";
-import { UNKNOWN_ID, createProdevWorkOrder, seedProjection, setForecast } from "../prodev.seed.js";
+import { LAUNCH, UNKNOWN_ID, createProdevWorkOrder, seedProjection, setForecast } from "../prodev.seed.js";
 
 let restoreSetting: () => Promise<void>;
 beforeAll(async () => {
@@ -215,5 +217,24 @@ describe("setCorrections", () => {
 
     await expect(recommendationService.setCorrections(projection.id, { rows: [{ rm_slug: rm.slug, quantity: 1, version: 0 }] }, ACTOR))
       .rejects.toMatchObject({ statusCode: 409 });
+  });
+});
+
+describe("setCorrections: a unit that appears after the unit read (D14, BR22)", () => {
+  test("a WO of a new period that commits while the correction waits for its unit lock gives 409 STALE_VERSION and no correction", async () => {
+    const { rm, projection } = await seedAc4();
+    await createProdevWorkOrder({ rmId: rm.id, projectionId: projection.id, quantity: 10 });
+    const held = await holdLock((tx) => lockUnits(tx, [{ scope: "PRODEV", projectionId: projection.id, month: LAUNCH.month, year: LAUNCH.year }], "EXCLUSIVE"));
+    const outcome = recommendationService
+      .setCorrections(projection.id, { rows: [{ rm_slug: rm.slug, quantity: 150, version: 0 }] }, ACTOR)
+      .then(() => "ok", (error: { code?: string; statusCode?: number }) => `${error.statusCode}:${error.code}`);
+    await waitForLockWaiters(1);
+
+    // The upsert of another period commits before the correction gets any lock; its unit is not in the correction's lock set.
+    await createProdevWorkOrder({ rmId: rm.id, projectionId: projection.id, quantity: 5, month: LAUNCH.month === 12 ? 1 : LAUNCH.month + 1, year: LAUNCH.month === 12 ? LAUNCH.year + 1 : LAUNCH.year });
+    await held.release();
+
+    expect(await outcome).toBe("409:STALE_VERSION");
+    expect(await prisma.prodevRecommendationCorrection.count({ where: { projection_id: projection.id } })).toBe(0);
   });
 });

@@ -143,32 +143,20 @@ describe("RM_GROUP content (BR2, BR9, N3)", () => {
     expect(f3).not.toBe(f0);
   });
 
-  test("AC15: a correction saved or cleared moves the fingerprint, and a correction of another month does not", async () => {
+  test("A7, BR29: an RM correction saved, changed, or cleared leaves the RM_GROUP fingerprint unchanged", async () => {
     const ffo = await createRm("FFO7", "FFO");
     await createWorkOrder(ffo.id, 100);
     const f0 = await fingerprint(FFO);
 
     await setCorrection(ffo.id, 50, "A", OTHER_MONTH);
-    const otherMonth = await fingerprint(FFO);
     await setCorrection(ffo.id, 50, "A");
     const saved = await fingerprint(FFO);
+    await setCorrection(ffo.id, 50, "B");
+    const reasonChanged = await fingerprint(FFO);
     await clearCorrection(ffo.id);
     const cleared = await fingerprint(FFO);
 
-    expect(otherMonth).toBe(f0);
-    expect(saved).not.toBe(f0);
-    expect(cleared).toBe(f0);
-  });
-
-  test("AC35: a changed correction reason moves the fingerprint when the quantity stays", async () => {
-    const ffo = await createRm("FFO8", "FFO");
-    await createWorkOrder(ffo.id, 100);
-    await setCorrection(ffo.id, 50, "A");
-    const withA = await fingerprint(FFO);
-
-    await setCorrection(ffo.id, 50, "B");
-
-    expect(await fingerprint(FFO)).not.toBe(withA);
+    expect([saved, reasonChanged, cleared]).toEqual([f0, f0, f0]);
   });
 
   test("AC16: an approval does not move the fingerprint", async () => {
