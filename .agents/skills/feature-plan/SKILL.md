@@ -213,6 +213,7 @@ One row per track. A worker writes only its `May write` paths.
 - Before a task makes a field required or not null, grep every caller and literal fixture; list each file (L121).
 - Remove a shared schema that both tracks consume only after both tracks merge (L246). Give the removal its own contract-owner task: `ARC` in team mode, the `be` owner in solo mode.
 - Name a new FE feature folder by the BE module path; put `check-parity --strict` in the last `fe` task (L135).
+  Give each BE route folder its own FE folder; one FE folder for two BE folders fails parity (L135).
 - Before a plan hooks a side effect onto a write, grep that write repo-wide; list every call site (L167).
 
 ## Checklist

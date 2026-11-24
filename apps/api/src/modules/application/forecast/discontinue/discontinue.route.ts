@@ -10,10 +10,12 @@ import {
 } from "./discontinue.schema.js";
 import { listFgHandler, lossHandler, resetAnchorHandler, saveAnchorHandler } from "./discontinue.controller.js";
 import materialRoute from "./material/material.route.js";
+import signOffRoute from "./sign-off/sign-off.route.js";
 
 const discontinueRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 discontinueRoute.route("/materials", materialRoute);
+discontinueRoute.route("/sign-off", signOffRoute);
 
 // D4: read with forecast:rm:read; anchor save and reset with forecast:rm:adjust.
 discontinueRoute.get("/fg", requirePerm("forecast:rm:read"), validate("query", QueryDiscontinueFgSchema, 400), listFgHandler);

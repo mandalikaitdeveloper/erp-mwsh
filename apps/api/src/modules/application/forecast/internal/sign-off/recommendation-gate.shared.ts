@@ -1,0 +1,129 @@
+import type { Prisma } from "@prisma/client";
+import { RECOMMENDATION_ERROR_CODE } from "@erp/shared/forecast/sign-off/sign-off.schema";
+import { ConflictError, ValidationError } from "../../../../../lib/errors.js";
+import {
+    assertUnitStage, findLegacyWorkOrderIds, lockUnits, unitKeyOf, unitsOfWorkOrders,
+    type StageGate, type WorkOrderRef,
+} from "./recommendation-stage.shared.js";
+import type { SignOffUnit } from "./sign-off-content.shared.js";
+
+/**
+ * Gates of the unit stages (docs/modules/forecast/wo-signature/flow.md → Gate points, BR22, BR25, BR28, BR29).
+ * Every writer calls `lockWorkOrderUnits` before its row locks, then `assertWorkOrderUnits` after them.
+ */
+const messages = {
+    locked: "Rekomendasi sudah diajukan. Batalkan tanda tangan dulu.",
+    notSubmitted: "Rekomendasi belum diajukan pembuat",
+    released: "Rekomendasi sudah dirilis. Batalkan tanda tangan Diketahui dulu.",
+    notReleased: "Rekomendasi belum dirilis. Tanda tangan Diketahui dulu.",
+    changed: "Rekomendasi berubah. Muat ulang, lalu coba lagi.",
+} as const;
+
+/** WO writers (RM save and reset, Prodev upsert and discard and corrections, Discontinue save): DRAFT only (BR22). */
+export const WRITER_GATE: StageGate = {
+    allow: ["DRAFT"],
+    refuse: () => new ConflictError(messages.locked, RECOMMENDATION_ERROR_CODE.RECOMMENDATION_LOCKED),
+};
+
+/** WO approve, single and bulk: DIAJUKAN only (BR25). */
+export const APPROVE_GATE: StageGate = {
+    allow: ["DIAJUKAN"],
+    refuse: () => new ValidationError(messages.notSubmitted, undefined, 422, RECOMMENDATION_ERROR_CODE.RECOMMENDATION_NOT_SUBMITTED),
+};
+
+/** RM correction save and delete: DIAJUKAN only; DRAFT is 422, DIRILIS is 409 (BR29, A7). */
+export const CORRECTION_GATE: StageGate = {
+    allow: ["DIAJUKAN"],
+    refuse: (stage) => stage === "DIRILIS"
+        ? new ConflictError(messages.released, RECOMMENDATION_ERROR_CODE.RECOMMENDATION_RELEASED)
+        : new ValidationError(messages.notSubmitted, undefined, 422, RECOMMENDATION_ERROR_CODE.RECOMMENDATION_NOT_SUBMITTED),
+};
+
+/** PO allocation writers: DIRILIS only (BR28); a legacy WO passes (BR30). */
+export const ALLOCATION_GATE: StageGate = {
+    allow: ["DIRILIS"],
+    refuse: () => new ValidationError(messages.notReleased, undefined, 422, RECOMMENDATION_ERROR_CODE.RECOMMENDATION_NOT_RELEASED),
+};
+
+export const stageMessages = messages;
+
+/**
+ * Reads the unit of each WO without a lock, then takes the unit locks (SHARED by default, ascending key). Call it before
+ * any row lock of the writer. Returns the units that it locked.
+ */
+export const lockWorkOrderUnits = async (
+    tx: Prisma.TransactionClient,
+    refs: readonly WorkOrderRef[],
+    mode: "SHARED" | "EXCLUSIVE" = "SHARED",
+): Promise<Array<SignOffUnit | null>> => {
+    const units = await unitsOfWorkOrders(tx, refs);
+    await lockUnits(tx, units, mode);
+    return units;
+};
+
+const keyOrNull = (unit: SignOffUnit | null): string | null => (unit ? unitKeyOf(unit) : null);
+
+/**
+ * Reads the stage after the row locks and applies the gate. When the unit of a WO moved since the locks (a planning group
+ * change), the unit locks no longer cover it: the call fails with 409 STALE_RM_WORK_ORDER and the client retries.
+ * `skipLegacy` lets a legacy WO pass the gate (BR30): the approve and allocation gates use it, the writer gates do not.
+ */
+export const assertWorkOrderUnits = async (
+    tx: Prisma.TransactionClient,
+    refs: readonly WorkOrderRef[],
+    lockedUnits: ReadonlyArray<SignOffUnit | null>,
+    gate: StageGate,
+    options: { skipLegacy?: boolean } = {},
+): Promise<void> => {
+    const current = await unitsOfWorkOrders(tx, refs);
+    if (current.some((unit, index) => keyOrNull(unit) !== keyOrNull(lockedUnits[index] ?? null))) {
+        throw new ConflictError(messages.changed, "STALE_RM_WORK_ORDER");
+    }
+    const legacy = options.skipLegacy
+        ? await findLegacyWorkOrderIds(tx, refs.flatMap((ref) => (ref.id === undefined ? [] : [ref.id])))
+        : new Set<number>();
+    const checked = current.filter((_unit, index) => !(refs[index]?.id !== undefined && legacy.has(refs[index]!.id as number)));
+    await assertUnitStage(tx, checked, gate);
+};
+
+/** Units that a writer locked before its row locks, with the refs they were computed from. */
+export type LockedWorkOrderUnits = { refs: WorkOrderRef[]; units: Array<SignOffUnit | null> };
+
+/** The General WO unit of an RM and month (a Work Order need not exist): used by RM save, reset, and the corrections. */
+export const lockUnitsOfRmPeriod = async (
+    tx: Prisma.TransactionClient,
+    rmSlug: string,
+    month: number,
+    year: number,
+): Promise<LockedWorkOrderUnits | null> => {
+    const rm = await tx.rawMaterial.findFirst({ where: { slug: rmSlug, deleted_at: null }, select: { id: true } });
+    if (!rm) return null;
+    const refs: WorkOrderRef[] = [{ rm_id: rm.id, month, year, source: "GENERAL", prodev_projection_id: null }];
+    return { refs, units: await lockWorkOrderUnits(tx, refs) };
+};
+
+/** The unit of an existing WO, read without a lock, then locked SHARED (approve single). Null when the WO does not exist. */
+export const lockUnitsOfWorkOrderId = async (tx: Prisma.TransactionClient, workOrderId: number): Promise<LockedWorkOrderUnits | null> => {
+    const wo = await tx.rMWorkOrder.findUnique({
+        where: { id: workOrderId },
+        select: { id: true, rm_id: true, month: true, year: true, source: true, prodev_projection_id: true },
+    });
+    if (!wo) return null;
+    const refs: WorkOrderRef[] = [wo];
+    return { refs, units: await lockWorkOrderUnits(tx, refs) };
+};
+
+/** The units of the WOs of a PO draft write (allocation writers), read without a lock, then locked SHARED. Null without WO ids. */
+export const lockUnitsOfWorkOrderIds = async (
+    tx: Prisma.TransactionClient,
+    workOrderIds: readonly number[],
+): Promise<LockedWorkOrderUnits | null> => {
+    const ids = [...new Set(workOrderIds)].sort((a, b) => a - b);
+    if (ids.length === 0) return null;
+    const refs: WorkOrderRef[] = await tx.rMWorkOrder.findMany({
+        where: { id: { in: ids } },
+        orderBy: { id: "asc" },
+        select: { id: true, rm_id: true, month: true, year: true, source: true, prodev_projection_id: true },
+    });
+    return { refs, units: await lockWorkOrderUnits(tx, refs) };
+};

@@ -6,6 +6,7 @@ import { addToDraft } from "../../../../modules/application/purchase/po/candidat
 import { cancelPurchaseOrder, createDraft, replaceDraft } from "../../../../modules/application/purchase/po/po.service.js";
 import { approvePurchaseOrderData, submitCompleteDraft } from "../po-gate.fixture.js";
 import type { RequestUser } from "../../../../types/index.js";
+import { cleanupUnitFixtures, releaseUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
 
 // CODE be-s2 r1 F1 (D14, BR12): a candidate add-to-draft that merges into an existing draft locked
 // its chosen WO in the candidate hook before the id-ordered WO lock of replace. With two WOs, a
@@ -41,6 +42,7 @@ async function cleanup(): Promise<void> {
     await prisma.warehouse.deleteMany({ where: { slug: WAREHOUSE } });
 }
 
+afterEach(async () => { await cleanupUnitFixtures(); });
 beforeEach(async () => {
     await cleanup();
     const supplierA = await prisma.supplier.create({ data: { code: `MLA${RUN}`, slug: `${PREFIX}sup-a`, name: "MLO A", source: "LOCAL", currency: "IDR" } });
@@ -58,6 +60,7 @@ beforeEach(async () => {
     });
     woLow = (await make(RM_LOW)).id;
     woHigh = (await make(RM_HIGH)).id;
+    await releaseUnitsOf([woLow, woHigh]);
     expect(woLow).toBeLessThan(woHigh);
 });
 afterEach(cleanup);

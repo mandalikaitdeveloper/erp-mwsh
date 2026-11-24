@@ -26,11 +26,15 @@ import { assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, suppli
 import { findDraftRequest, lockDraftRequestKey, mapDraftLockTimeout, storeDraftRequest, type DraftRequestKey } from "../../internal/draft-request.shared.js";
 import { approveWorkOrderWithClient, deleteCorrectionWithClient, findApprovalRateSnapshot, lockFinalizedWorkOrderPeriods, mapWorkOrder, saveCorrectionWithClient, workOrderPeriodKey } from "../../../forecast/rm/internal/rm-work-order.shared.js";
 
+import { findApproverSnapshot } from "../../../forecast/internal/sign-off/sign-off.shared.js";
+import { lockUnitsOfRmPeriod, lockUnitsOfWorkOrderId } from "../../../forecast/internal/sign-off/recommendation-gate.shared.js";
+import { findLegacyWorkOrderIds, loadStages, lockUnits, stageOf, unitKeyOf, unitsOfWorkOrders } from "../../../forecast/internal/sign-off/recommendation-stage.shared.js";
+import { MAX_CANDIDATES } from "./candidates.open-work-orders.shared.js";
+import { findVisibleOpenWorkOrders } from "./candidates.units.shared.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import { findMergeDrafts, listSuppliersForRmWithClient } from "../suppliers/suppliers.service.js";
 import type { ResponsePurchaseRmSupplierCompareDTO } from "../suppliers/suppliers.schema.js";
 
-const MAX_CANDIDATES = 500; // ponytail: fixed capacity; add pagination when a single bucket can exceed one selection view.
 
 type SnapshotRow = { usd_sell: Prisma.Decimal; cny_sell: Prisma.Decimal; eur_sell: Prisma.Decimal; jpy_sell: Prisma.Decimal | null; fetched_at: Date };
 // Mirrors VALID_SNAPSHOT_WHERE (rm-work-order.shared.ts) for rows locked before the predicate existed.
@@ -126,8 +130,10 @@ export const approveWorkOrder = async (
   return prisma.$transaction(async (tx) => {
     // Bucket scope and the approval share one transaction so the RM cannot
     // move buckets between the check and the write.
+    // The unit lock comes before the RM row lock (flow.md → Concurrency).
+    const locked = await lockUnitsOfWorkOrderId(tx, body.work_order_id);
     const { rmId } = await assertCandidateScope(tx, rmSlug, supplierWhereFor(category), "UPDATE");
-    const approved = await approveWorkOrderWithClient(tx, { id: rmId }, body, actorEmail);
+    const approved = await approveWorkOrderWithClient(tx, { id: rmId }, body, actorEmail, locked);
     return ResponsePurchaseRmCandidateWorkOrderSchema.parse(approved);
   });
 };
@@ -137,6 +143,7 @@ const BULK_APPROVE_MESSAGES: Record<PurchaseRmCandidateBulkApproveCodeEnumDTO, s
   RM_PERIOD_FINALIZED: "Periode sudah di-finalize, reopen dulu",
   STALE_RM_WORK_ORDER: "Work Order berubah. Muat ulang sebelum approve",
   NOT_DRAFT: "Work Order harus DRAFT untuk di-approve",
+  RECOMMENDATION_NOT_SUBMITTED: "Rekomendasi belum diajukan pembuat",
   SELF_APPROVAL: "Work Order Prodev tidak boleh disetujui oleh pembuat atau pengubah terakhirnya",
 };
 type LockedWorkOrderRow = {
@@ -162,7 +169,11 @@ export const approveWorkOrdersBulk = async (
     // 0. BR18: the candidate category cannot change before commit; shared, so bulk calls run together.
     await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
     // 1. Every sent id → its RM and period (plain read).
-    const found = await tx.rMWorkOrder.findMany({ where: { id: { in: ids } }, select: { id: true, rm_id: true, month: true, year: true } });
+    const found = await tx.rMWorkOrder.findMany({ where: { id: { in: ids } }, select: { id: true, rm_id: true, month: true, year: true, source: true, prodev_projection_id: true } });
+    // Unit locks SHARED (ascending key) before the RM row locks (flow.md → Concurrency).
+    const lockedUnits = await unitsOfWorkOrders(tx, found);
+    await lockUnits(tx, lockedUnits, "SHARED");
+    const lockedUnitKey = new Map(found.map((row, index) => [row.id, lockedUnits[index] ? unitKeyOf(lockedUnits[index]!) : null]));
     const rmIds = [...new Set(found.map((row) => row.rm_id))].sort();
     // 2. RM rows FOR UPDATE in id order, as the single-row path.
     const rms = rmIds.length === 0 ? [] : await tx.$queryRaw<Array<{ id: string; deleted_at: Date | null }>>(Prisma.sql`
@@ -187,12 +198,28 @@ export const approveWorkOrdersBulk = async (
       WHERE id IN (${Prisma.join(scopedIds)}) ORDER BY id FOR UPDATE
     `);
     const lockedById = new Map(locked.map((row) => [row.id, row]));
+    // BR25, BR30: only a DIAJUKAN unit approves; a legacy WO passes. The stage is read after the row locks.
+    const foundById = new Map(found.map((row) => [row.id, row]));
+    const lockedRefs = locked.map((row) => foundById.get(row.id)!);
+    const unitsNow = await unitsOfWorkOrders(tx, lockedRefs);
+    const legacy = await findLegacyWorkOrderIds(tx, locked.map((row) => row.id));
+    const stages = await loadStages(tx, unitsNow.filter((unit, index) => unit && !legacy.has(lockedRefs[index]!.id)));
+    const unitNowById = new Map(lockedRefs.map((row, index) => [row.id, unitsNow[index] ?? null]));
+    const stageBlock = (workOrderId: number): "STALE_RM_WORK_ORDER" | "RECOMMENDATION_NOT_SUBMITTED" | null => {
+      if (legacy.has(workOrderId)) return null;
+      const unit = unitNowById.get(workOrderId) ?? null;
+      // The unit moved since the unit lock (a group change): the lock no longer covers it, so the row fails and the client retries.
+      if ((unit ? unitKeyOf(unit) : null) !== (lockedUnitKey.get(workOrderId) ?? null)) return "STALE_RM_WORK_ORDER";
+      return stageOf(stages, unit) === "DIAJUKAN" ? null : "RECOMMENDATION_NOT_SUBMITTED";
+    };
 
     // Classify in the order of flow.md; null means the row may be written.
     const classify = (row: { work_order_id: number; expected_version: number }): PurchaseRmCandidateBulkApproveCodeEnumDTO | null => {
       const current = lockedById.get(row.work_order_id);
       if (!current) return "NOT_FOUND";
       if (finalized.has(workOrderPeriodKey(current.rm_id, current.month, current.year))) return "RM_PERIOD_FINALIZED";
+      const blocked = stageBlock(current.id);
+      if (blocked) return blocked;
       if (current.version !== row.expected_version) return "STALE_RM_WORK_ORDER";
       if (current.status !== "DRAFT") return "NOT_DRAFT";
       // BR21, S14: the creator and the last updater never approve a Prodev Work Order (the single path throws 403).
@@ -204,9 +231,12 @@ export const approveWorkOrdersBulk = async (
 
     // 6. Snapshot; 7. one guarded UPDATE; 8. change rows for the returned ids only.
     const snapshot = writable.length === 0 ? null : await findApprovalRateSnapshot(tx);
+    // BR11, D09: the approver name and active signature id are read once, before the UPDATE, not per row.
+    const approver = writable.length === 0 ? null : await findApproverSnapshot(tx, actorEmail);
     const approved = writable.length === 0 ? [] : await tx.$queryRaw<ApprovedWorkOrderRow[]>(Prisma.sql`
       UPDATE "rm_work_orders" wo
       SET status = 'APPROVED', approved_by = ${actorEmail}, approved_at = NOW() AT TIME ZONE 'UTC', exchange_rate_history_id = ${snapshot?.id ?? null},
+          approved_by_name = ${approver?.name ?? null}, approved_signature_id = ${approver?.signatureId ?? null},
           version = wo.version + 1, updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
       FROM unnest(${writable.map((row) => row.work_order_id)}::int[], ${writable.map((row) => row.expected_version)}::int[]) AS v(id, expected_version)
       WHERE wo.id = v.id AND wo.status = 'DRAFT' AND wo.version = v.expected_version
@@ -222,6 +252,7 @@ export const approveWorkOrdersBulk = async (
           after: {
             quantity: row.quantity.toNumber(), status: row.status, version: row.version,
             approved_by: actorEmail, approved_at: row.approved_at?.toISOString() ?? null,
+            approved_signature_id: approver?.signatureId ?? null,
             exchange_rate_history_id: snapshot?.id ?? null,
             exchange_rate_fetched_at: snapshot?.fetched_at.toISOString() ?? null,
           },
@@ -252,8 +283,9 @@ export const saveCorrection = async (
 ): Promise<ResponsePurchaseRmCandidateCorrectionDTO> => {
   assertCategoryPermission(category, "candidate-correction", actor);
   return prisma.$transaction(async (tx) => {
+    const locked = await lockUnitsOfRmPeriod(tx, rmSlug, body.month, body.year);
     const { rmId } = await assertCandidateScope(tx, rmSlug, supplierWhereFor(category), "UPDATE");
-    return saveCorrectionWithClient(tx, { id: rmId }, body, actorEmail);
+    return saveCorrectionWithClient(tx, { id: rmId }, body, actorEmail, locked);
   });
 };
 
@@ -266,8 +298,9 @@ export const deleteCorrection = async (
 ): Promise<ResponsePurchaseRmCandidateCorrectionDeleteDTO> => {
   assertCategoryPermission(category, "candidate-correction", actor);
   await prisma.$transaction(async (tx) => {
+    const locked = await lockUnitsOfRmPeriod(tx, rmSlug, body.month, body.year);
     const { rmId } = await assertCandidateScope(tx, rmSlug, supplierWhereFor(category), "UPDATE");
-    await deleteCorrectionWithClient(tx, { id: rmId }, body, actorEmail);
+    await deleteCorrectionWithClient(tx, { id: rmId }, body, actorEmail, locked);
   });
   return { message: "Usulan koreksi dihapus" };
 };
@@ -289,29 +322,11 @@ const listCandidatesForSupplierWhere = async (
 
   // Review F1, r2 F4: scope to the bucket, drop fully allocated Work Orders, order, and limit in SQL,
   // so the 500-row cap bounds the ids the database returns.
-  const bucket = supplierSqlFor(supplierWhere);
-  const openWorkOrders = await prisma.$queryRaw<Array<{ id: number }>>(Prisma.sql`
-    SELECT wo.id FROM "rm_work_orders" wo
-    JOIN "raw_materials" rm ON rm.id = wo.rm_id AND rm.deleted_at IS NULL
-    WHERE wo.month = ${month} AND wo.year = ${year} AND wo.status IN ('DRAFT', 'APPROVED')
-      AND EXISTS (
-        SELECT 1 FROM "supplier_materials" sm JOIN "suppliers" s ON s.id = sm.supplier_id
-        WHERE sm.raw_material_id = wo.rm_id AND sm.is_preferred = true AND s.deleted_at IS NULL
-          AND s.is_fragrance = ${bucket.isFragrance} ${bucket.source === null ? Prisma.empty : Prisma.sql`AND s.source = ${bucket.source}::"SupplierSource"`}
-      )
-      AND wo.quantity > COALESCE((
-        SELECT SUM(a.allocated_qty - a.cancelled_qty)
-        FROM "po_work_order_allocations" a
-        JOIN "purchase_order_items" poi ON poi.id = a.po_item_id
-        JOIN "purchase_orders" po ON po.id = poi.po_id
-        WHERE a.work_order_id = wo.id AND po.status <> 'CANCELLED'
-      ), 0)
-    ORDER BY rm.name ASC, rm.slug ASC, wo.id ASC
-    LIMIT ${MAX_CANDIDATES}
-  `);
-  const rows = openWorkOrders.length === 0 ? [] : await prisma.rMWorkOrder.findMany({
+  // BR24, BR30: the Work Orders of a DRAFT unit are not listed; legacy Work Orders stay.
+  const { visibleIds, releasedIds } = await findVisibleOpenWorkOrders(prisma, supplierSqlFor(supplierWhere), month, year, actor);
+  const rows = visibleIds.length === 0 ? [] : await prisma.rMWorkOrder.findMany({
     where: {
-      id: { in: openWorkOrders.map((row) => row.id) },
+      id: { in: visibleIds },
       rm: {
         deleted_at: null,
         supplier_materials: {
@@ -374,6 +389,7 @@ const listCandidatesForSupplierWhere = async (
       work_order_version: row.version,
       work_order_status: row.status,
       work_order_quantity: row.quantity.toNumber(),
+      work_order_released: releasedIds.has(row.id),
       remaining_qty: remainingOf(row).toNumber(),
       active_po: visibleActivePo(activePoByRm.get(row.rm_id), actor),
       work_order_source: workOrderSourceOf(row, labels),

@@ -1,0 +1,125 @@
+# API test suite speed
+
+Job type: chore (test infrastructure). Branch: `feature/wo-recommendation-signature` (user instruction 2026-11-24: "kerjakan di branch ini saja").
+
+## Discovery
+
+### Problem and impact
+
+- Problem: the full `apps/api` suite takes about 6 minutes on one machine. Every fix round of an agent run waits for it once or more.
+- Who: every builder and reviewer that runs `bun run --cwd apps/api test` (agents and the user), and CI when it runs.
+- Outcome: a shorter wall time for the full suite with the same coverage, and no new flaky test.
+- Success signal: the shortest full-suite wall time that the measured worker count gives on this machine, with AC1 green (user: "secepat mungkin"). Baseline: 381 s serial (2026-11-24).
+- Non-goals: no test removed, skipped, or weakened; no change of the test framework (bun test stays); no change to production durability settings.
+- Affected parts: `apps/api/package.json` scripts, `apps/api/src/test/preload.ts`, `src/test/setup.ts`, `src/test/test-environment.ts`, `apps/api/scripts/prisma-test-target.sh`, `src/config/prisma.ts` (pool size), a few slow test files and the lock timeouts they wait for, `docs/testing/`, `docs/conventions/testing-policy.md`.
+
+### Codebase findings
+
+- Command: `test` = `NODE_ENV=test bun test --serial --timeout 60000 --path-ignore-patterns '**/migration/**'` (`apps/api/package.json:27`).
+- Isolation: the preload runs `resetDatabase()` and `flushRedis()` in `beforeAll` and `afterAll` of every file (`src/test/preload.ts:17-28`). All files share one database and one `REDIS_DB` from `.env.test`.
+- Reset cost: `resetDatabase()` runs 97 delete statements (`src/test/setup.ts`). Measured on an empty database, reset plus flush: 48, 29, 27, 26, 24 ms (5 runs, 2026-11-24). Two resets per file × 515 files ≈ 28 s.
+- Timing run 2026-11-24 (JUnit reporter, merged branch `dfc0fba0b`, serial): 7755 pass, 0 fail, wall 381 s. Sum of file times 267 s; the other ≈ 114 s is outside the tests (preload, reset, module load).
+- 478 of 515 files take less than 1 s each (65 s together). The time is in a few files:
+
+  | Time | Test | Cause |
+  |---|---|---|
+  | 38.8 s | `forecast/discontinue/material-report.service.test.ts` S18 50,000 rows | Stale planner statistics after the 50,000-row seed (`n_live_tup` 1); the same test takes 8 s alone (be security evidence, 2026-11-24) |
+  | 31.1 s | `purchase/po/po-draft-idempotency.service.test.ts` S22 lock timeout | Waits the real 30 s lock transaction timeout: "The Prisma client is a Proxy, so spyOn cannot shorten the 30 s lock timeout; the test waits it out" (line 99) |
+  | 32.7 s | `forecast/settings/forecast-growth.seed.test.ts` (2 tests: 21.7 s, 11.0 s) | Not profiled yet |
+  | 10.1 s | `purchase/tracking/tracking.arrival-files.test.ts` bounded lock wait | Waits a real bounded lock wait |
+  | 8.9 s, 5.0 s, 3.2–3.8 s | reports and sales analytics 50,000-row cap tests | 50,000-row seeds |
+
+  The top 5 files take 46 % of the test time; the top 20 take 68 %.
+- Load-sensitive failure (2026-11-24, branch finish): `integration/forecast-group.service.test.ts` "member caps" (25 groups × 500) failed twice with `57014` statement timeout in one full run (15-minute load average 7.42 after the web gates). The service sets `SET LOCAL statement_timeout = '5s'` (`forecast-group.service.ts:88`). The file passes alone (18 pass, 7.4 s) and in a full rerun (7756 pass). Parallel workers must not make it worse (AC1).
+- Runner: Bun 1.3.14 (pinned) has `--parallel=<N>` (test files in N worker processes, implies `--isolate`), `--shard=<i/n>`, `--concurrent`, and `--max-concurrency` (`bun test --help`).
+- Machine: 10 CPU cores. Local Postgres 18.4: `max_connections` 100; `fsync`, `synchronous_commit`, `full_page_writes` on. Development, QA, and test databases share this server.
+- Connections: each test process opens a `pg` pool (default max 10) and an advisory-lock pool (max 5) (`src/config/prisma.ts:6-8`). Four workers need up to about 60 connections.
+- Guards: `scripts/prisma-test-target.sh` accepts only a database named `flamboyan_test` (L091); `test-environment.ts` accepts a name that matches `/_test(?:$|_)/`.
+- Redis: on 2026-11-24, indexes 0, 1, 2, 3, 5, 6, 9, 13, 14, 15 hold keys; `.env` files of the worktrees claim 0, 1, 4, 9, 10, 12, 14; DRP tests use 11 (`redis-cli dbsize`, `.env` grep). Only 7 and 8 are empty and unclaimed.
+- Practice: Bun gives each `--parallel` worker `BUN_TEST_WORKER_ID` (1-based) so that "tests pick a distinct database, port range, or temp directory per worker" ([Bun docs, Parallel & isolated test runs](https://bun.com/docs/test/parallel)).
+- Practice: one database per worker, cloned from a migrated template with `CREATE DATABASE … TEMPLATE`. The clone copies files and replays no SQL. Only one clone of a template can run at a time, and the template must have no open connection ([pgtestdb](https://www.Github.com/peterldowns/pgtestdb), [IntegreSQL](https://www.github.com/allaboutapps/integresql), [Atlas guide](https://atlasgo.io/guides/postgres/schema-test-template-databases), [Deel](https://www.deel.com/blog/database-integrations-tests/)).
+- Practice: Rails parallel tests create one database per worker with a numeric suffix ([Rails discussion](https://discuss.rubyonrails.org/t/why-is-the-database-truncated-when-using-test-parallalization/77632)). Shared singletons such as Redis and files cause flaky failures under parallel runs ([AppSignal](https://dev.to/appsignal/the-perils-of-parallel-testing-in-ruby-on-rails-abd?comments_sort=oldest)).
+- Practice: for test databases, PostgreSQL documents non-durable settings: `synchronous_commit = off` (can be set per database or transaction; a crash loses recent commits, no corruption), `fsync = off` and `full_page_writes = off` (server-wide; a crash can corrupt every database on the server), unlogged tables ([PostgreSQL 18, Non-Durable Settings](https://www.postgresql.org/docs/18/non-durability.html)).
+
+### Weak points
+
+1. Parallel workers alone do not fix the long tail. Three tests wait 31–39 s each. With N workers the wall time cannot go below the slowest file (about 39 s), and timing-based tests get slower under CPU contention. Evidence: timing table above.
+2. A wait-based test is the cheapest win: the S22 test waits a fixed 30 s that a shorter, test-only lock timeout would prove the same way. Evidence: `po-draft-idempotency.service.test.ts:99`.
+3. Redis isolation per worker conflicts with the free indexes on this host: only 7 and 8 are free. Resolved by Q4b: a separate test Redis on port 6380.
+4. `fsync = off` is server-wide: it puts the development and QA databases on the same server at risk after a crash. Only `synchronous_commit` can be scoped to the test databases.
+5. The guards accept fixed names. Per-worker database names (`<name>_w<N>`) need a guard change, which is security-relevant code (destructive test target).
+6. Scope: this change runs on the feature branch by user instruction. It grows the PR and its review; a failure here can hold back the WO signature merge.
+
+### Business rules
+
+| BR | Rule | Source |
+|---|---|---|
+| BR1 | The suite keeps every test and assertion. A faster form must prove the same behavior (same status, code, and data checks). | AGENTS.md → Testing policy ("Never skip, `.skip`, `.only`, or weaken a test") |
+| BR2 | A test that waits for a timeout uses a test-only shorter timeout from configuration, not a real production wait. A large seed is followed by `ANALYZE` of the seeded tables. | User Q1 (stage 1) |
+| BR3 | Under `--parallel`, each worker uses its own Postgres database and its own index on a separate test Redis (port 6380, index = worker id); no two workers share writable state. | User Q1, Q4, Q4b; Bun docs (worker id), Rails per-worker databases |
+| BR4 | Each worker database is a clone of one migrated template database; migrations run once per suite run, not per worker. | pgtestdb, IntegreSQL, Atlas |
+| BR5 | Every destructive target (database and Redis) still passes the guards: local host, a `_test` name, never the development database or index. | `test-environment.ts`, `prisma-test-target.sh`, L091 |
+| BR6 | `test` runs in parallel by default; `test:serial` keeps today's one-database serial run for debugging and for machines with few connections. | User Q1 (option text) |
+| BR7 | Durability shortcuts apply only to test databases: `synchronous_commit = off` per test database (template and clones); never `fsync` or `full_page_writes`, never server-wide. | User Q3; PostgreSQL non-durability docs |
+
+### Acceptance criteria
+
+| AC | BR | Given / When / Then |
+|---|---|---|
+| AC1 | BR1 | Given the suite before and after the change, when both run, then the test count (7755) and the pass count are equal, and no `.skip` or `.only` is added |
+| AC2 | BR2 | Given the S22 draft lock test with a test lock timeout of 2 s, when a key lock is held past it, then the call is 409 `PURCHASE_PO_DRAFT_LOCK_TIMEOUT` and no PO exists, and the test takes less than 5 s |
+| AC3 | BR2 | Given the production configuration, when the API starts without the test override, then the draft lock timeout is still 30 s |
+| AC4 | BR3 | Given 4 workers, when two files that reset the database run at the same time, then neither sees the rows of the other (each worker database name ends with its worker id) |
+| AC5 | BR3 | Given 4 workers on the test Redis (6380), when worker 2 flushes its index 2, then the keys in indexes 1, 3, and 4 stay, and Redis 6379 is not touched |
+| AC5b | BR3 | Given the test Redis on 6380 is not running, when `test` starts, then it stops before the first test with a message that names the start command (negative case) |
+| AC6 | BR4 | Given a new migration, when the parallel suite starts, then the template is migrated once and each worker database is a fresh clone of it |
+| AC7 | BR5 | Given a `.env.test` that names the development database, when the parallel suite starts, then it refuses before the first write (negative case) |
+| AC8 | BR6 | Given the serial command, when it runs, then it uses one database as today and passes |
+| AC9 | BR7 | Given the parallel setup, when it runs, then each test database shows `synchronous_commit = off`, and the server and the development database keep `fsync`, `full_page_writes`, and `synchronous_commit` = on |
+
+### Abuse cases
+
+| Case | Expected |
+|---|---|
+| A misconfigured worker targets the development database | Guard refuses (AC7) |
+| A crashed run leaves worker databases behind | The next run drops and re-clones them; no manual cleanup |
+| A test passes only because a shorter timeout hides a slow path | The test still asserts the 409 code and the absence of rows (AC2) |
+
+### Coverage
+
+| # | Category | Status | Source or question |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | Measured baseline 381 s; target "secepat mungkin" (Q2) |
+| C2 | Actors, permissions, scope | N/A | Developer tooling; no app actor or permission |
+| C3 | Scope and non-goals | Clear | Two stages (Q1); CI unchanged (ASSUMPTION A3) |
+| C4 | Rules and examples | Clear | BR1–BR7, AC1–AC9 |
+| C5 | Data, lifecycle, delete strategy | Clear | Worker databases are disposable clones (BR4) |
+| C6 | States and transitions | N/A | No business state |
+| C7 | UX flow and list mode | N/A | No screen |
+| C8 | Edge, failure, and abuse cases | Clear | Abuse cases above |
+| C9 | Integrations and background work | Clear | Test Redis 6380, index per worker (Q4, Q4b) |
+| C10 | Non-functional, privacy, compliance | Clear | Durability per test DB (Q3); connection budget A1 |
+| C11 | Impact on modules and the contract | Clear | No `@erp/shared` change; test infra and lock timeout config only |
+| C12 | Terminology | Clear | No new domain term |
+| C13 | Completion signal | Clear | AC1–AC9 as automated checks and one timed run |
+
+### Clarifications
+
+#### Session 2026-11-24
+
+- Branch → this branch (user).
+- Q1 Approach → two stages: fix the slow tests first, then `--parallel` with one database per worker from a template; `test` parallel, `test:serial` kept.
+- Q2 Target time → "secepat mungkin": no number; pick the worker count by measurement.
+- Q3 Durability → `synchronous_commit = off` per test database only.
+- Q4 Redis isolation → one index per worker from a list.
+- Q4b Free indexes (only 7 and 8 on 6379) → a separate test Redis on port 6380; worker N uses index N.
+- ASSUMPTION A1: the worker count is the fastest measured value that stays inside the current `max_connections` (100) with the development and QA servers running; no server-wide Postgres change.
+- ASSUMPTION A2: the developer starts the test Redis on 6380 (one command in `docs/testing/` and `AGENTS.md` → Local setup); `test` does not start it.
+- ASSUMPTION A3: CI keeps its current job definition in this change; a CI shard or parallel job is a later change.
+- ASSUMPTION A4: `forecast-growth.seed.test.ts` (32.7 s) is profiled in stage 1; its fix follows BR1 and BR2.
+
+### Ready
+
+Ready: 2026-11-24, user.
+
+Next: ARC (no screens). SA hand-off: self-review done (every number in AC1–AC9 checked against the timing run and `bun test --help`). Open for ARC: the template clone step (once per run, before the workers start), the guard change for worker database names, and the measured worker count (A1). Order: design after the WO signature T40 and T41 steps of this branch.

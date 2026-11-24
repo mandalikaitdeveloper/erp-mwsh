@@ -50,7 +50,7 @@ const bucket = (patch: Partial<ResponsePurchaseRmCandidateBucketDTO>): ResponseP
     rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
     month: 8, year: 2026, approved_qty: 100,
     work_order_id: 11, work_order_version: 2,
-    work_order_status: "DRAFT", work_order_quantity: 100, correction: null,
+    work_order_released: true, work_order_status: "DRAFT", work_order_quantity: 100, correction: null,
     supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
     unit_price: 1000, currency: "IDR", min_buy: null, locked_rate: null,
     ...patch,

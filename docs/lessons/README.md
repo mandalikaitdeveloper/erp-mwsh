@@ -294,3 +294,12 @@ Historical menu search review replies and ledger rows retain their original iden
 | L264 | 2026-11-23 | tooling | After bun add, run bun install --frozen-lockfile before the commit; regenerate the lock when it fails. | bun, lockfile, frozen, bun-add, ci, dependency | active |
 | L265 | 2026-11-23 | tooling | Before you deny a dependency bump as out of scope, trace each advisory with bun pm why. | audit, advisory, dependency, transitive, deny, scope, bun-pm-why, googleapis | active |
 | L266 | 2026-11-24 | docs | Keep AGENTS.md at 32768 bytes or less. Write tables without alignment padding. | agents-md, codex, project_doc_max_bytes, budget, truncation, markdown-table | active |
+| L267 | 2026-11-24 | backend | Build a content fingerprint from the screen's own row scope and every field it shows, as JSON tuples. | fingerprint, sign-off, stale, scope, reason, serialization, JSON | active |
+| L268 | 2026-11-24 | process | Map each clause of a multi-clause acceptance criterion to its own test case in the plan. | acceptance, AC, clause, or, plan, QA, coverage | active |
+| L269 | 2026-11-24 | tooling | After a scripted API QA run, clear login_attempts keys in the dev REDIS_DB before browser login. | rate | active |
+| L270 | 2026-11-24 | tooling | In Orca browser QA, capture print HTML from the print-host BroadcastChannel; window.print blocks the print tab. | print, window.print, print-host, BroadcastChannel, orca, browser, QA, eval | active |
+| L271 | 2026-11-24 | tooling | After an Orca worker starts in another worktree, open a live mirror tab in the orchestrator worktree. | orca, worker, worktree, terminal | active |
+| L272 | 2026-11-24 | process | Before a design changes a print, list each existing signature box and name its new role. | print, signature, Dibuat | active |
+| L273 | 2026-11-24 | process | After you forward a branch with a main merge into a track worktree, run bun install there first. | bun | active |
+| L274 | 2026-11-24 | tooling | In an Orca run, start each reviewer as an Orca worker in a separate detached review worktree. | orca, reviewer, codex, worker-start, harness, review-worktree, sandbox | active |
+| L275 | 2026-11-24 | frontend | Build web test fixtures from real server values parsed by the shared schema; never invent a key format. | fixture, contract, key, units, server-shaped, fake, shared-schema | active |

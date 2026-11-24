@@ -304,7 +304,10 @@ describe("forecast settings group aggregate", () => {
         expect((await prisma.forecastGroup.count({ where: { name_key: { startsWith: PREFIX } } }))).toBe(0);
 
         const group = await createGroup(data, ALL_PERMISSIONS, ACTOR);
-         expect(group.members.map((member) => member.reference_distribution_percentage)).toEqual([35, 0]);
+        // Member order is not part of the contract: compare by FG.
+        const referenceOf = (slug: string) => group.members.find((member) => member.fg_slug === slug)?.reference_distribution_percentage;
+        expect([referenceOf(nullAcuan.slug), referenceOf(zeroAcuan.slug)]).toEqual([35, 0]);
+        expect(group.members).toHaveLength(2);
         // #137: a group from another test file can sort first; this one is newer and outside PREFIX.
         await prisma.forecastGroup.create({
             data: { name: OTHER_GROUP, name_key: OTHER_GROUP.toLowerCase(), updated_at: new Date(Date.now() + 60_000) },
