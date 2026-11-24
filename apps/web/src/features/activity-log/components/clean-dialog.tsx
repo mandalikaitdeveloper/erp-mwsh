@@ -23,6 +23,7 @@ import type { RequestActivityLogDTO } from "../activity-log.schema";
 
 const DAY_PRESETS = [365, 730, 1095];
 const MIN_DAYS = 365;
+const MAX_DAYS = 36500;
 const DEFAULT_DAYS = 365;
 
 type Props = {
@@ -30,12 +31,13 @@ type Props = {
     onClose: () => void;
 };
 
-// Form-only message: the field is replaced, so the shared "days minimal 365" check does not run first.
+// Form-only messages: the field is replaced, so the shared "days minimal/maksimal" checks do not run first.
 const FormSchema = RequestActivityLogSchema.extend({
     days: z
         .number({ message: "Minimal 365 hari" })
         .int("Minimal 365 hari")
-        .min(MIN_DAYS, "Minimal 365 hari"),
+        .min(MIN_DAYS, "Minimal 365 hari")
+        .max(MAX_DAYS, "Maksimal 36500 hari"),
 });
 type FormDTO = z.infer<typeof FormSchema>;
 
@@ -151,6 +153,7 @@ export function CleanActivityLogDialog({ open, onClose }: Props) {
                                 name="days"
                                 type="number"
                                 min={MIN_DAYS}
+                                max={MAX_DAYS}
                                 className="h-9 w-32 text-xs"
                                 error={form.formState.errors.days}
                             />

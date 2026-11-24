@@ -60,6 +60,18 @@ describe("CleanActivityLogDialog", () => {
         expect(mutateMock).not.toHaveBeenCalled();
     });
 
+    it("shows Maksimal 36500 hari and does not clean when the custom value is 36501", async () => {
+        renderDialog();
+
+        fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "36501" } });
+        fireEvent.click(screen.getByRole("button", { name: "Bersihkan" }));
+
+        expect(await screen.findByText("Maksimal 36500 hari")).toBeDefined();
+        expect(screen.queryByText(/Hapus log lebih lama dari 36501 hari/)).toBeNull();
+        expect(mutateMock).not.toHaveBeenCalled();
+        expect(screen.getByRole("spinbutton").getAttribute("max")).toBe("36500");
+    });
+
     it("asks for confirmation first, then sends exactly { mode: olderThan, days: 730 }", async () => {
         renderDialog();
 
