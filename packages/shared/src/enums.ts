@@ -301,3 +301,9 @@ export const REPORT_SCOPE = ["ALL", "SELECTED"] as const;
 export const RM_ANCHOR_ROLES = ["ANCHOR", "MEMBER"] as const;
 // Prisma enum RMWorkOrderSource (forecast-discontinue D1).
 export const RM_WORK_ORDER_SOURCE = ["GENERAL", "PRODEV", "DISCONTINUE"] as const;
+
+// Prisma enums RecommendationSignOffScope and RecommendationSignOffEndReason (wo-signature).
+export const RECOMMENDATION_SIGN_OFF_SCOPE = ["RM_GROUP", "PRODEV", "DISCONTINUE"] as const;
+export const RECOMMENDATION_SIGN_OFF_END_REASON = ["REVOKED", "REPLACED_STALE"] as const;
+// Prisma enum RecommendationSignOffRole (wo-signature workflow change, BR21).
+export const RECOMMENDATION_SIGN_OFF_ROLE = ["MAKER", "APPROVER"] as const;

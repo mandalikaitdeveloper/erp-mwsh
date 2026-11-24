@@ -12,6 +12,8 @@ import type {
   RequestPurchaseRmCandidateCorrectionDTO,
   RequestPurchaseRmCandidateDraftActionDTO,
 } from "./candidates.schema.js";
+import type { QueryApproversDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
+import * as approversService from "./candidates.approvers.service.js";
 import * as candidatesService from "./candidates.service.js";
 
 type PurchaseContext = Context<{ Variables: { user: RequestUser } }>;
@@ -30,6 +32,14 @@ export const listImportHandler = async (c: PurchaseContext) => {
   const query = getValidated<QueryPurchaseRmCandidateDTO>(c, "query");
   return sendSuccess(c, await candidatesService.listCandidates("IMPORT", query, c.get("user")), 200);
 };
+
+const approversHandler = (category: "FRAGRANCE" | "LOCAL" | "IMPORT") => async (c: PurchaseContext) => {
+  const query = getValidated<QueryApproversDTO>(c, "query");
+  return sendSuccess(c, await approversService.listApprovers(category, query, c.get("user")), 200);
+};
+export const approversFragranceHandler = approversHandler("FRAGRANCE");
+export const approversLocalHandler = approversHandler("LOCAL");
+export const approversImportHandler = approversHandler("IMPORT");
 
 const supplierHandler = (category: "FRAGRANCE" | "LOCAL" | "IMPORT") => async (c: PurchaseContext) => {
   const { rm_slug } = getValidated<ParamPurchaseRmCandidateDTO>(c, "param");

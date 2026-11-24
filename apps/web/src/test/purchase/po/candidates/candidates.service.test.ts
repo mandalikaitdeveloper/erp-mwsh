@@ -19,7 +19,7 @@ describe("candidates.service", () => {
         apiFetchMock.mockResolvedValueOnce([
             {
                 rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", month: 8, year: 2026,
-                approved_qty: 100, work_order_id: 1, work_order_version: 1, work_order_status: "APPROVED",
+                approved_qty: 100, work_order_id: 1, work_order_version: 1, work_order_released: true, work_order_status: "APPROVED",
                 work_order_quantity: 100, correction: null, supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
                 unit_price: 1000, currency: "IDR", min_buy: 10, locked_rate: null,
             },
@@ -103,7 +103,7 @@ describe("bucket candidate services", () => {
         approved_qty: 10,
         work_order_id: 1,
         work_order_version: 1,
-        work_order_status: "APPROVED" as const,
+        work_order_released: true, work_order_status: "APPROVED" as const,
         work_order_quantity: 10,
         correction: null,
         supplier_slug: "sup-a",
@@ -160,7 +160,7 @@ describe("bucket candidate services", () => {
             approved_qty: 10,
             work_order_id: 1,
             work_order_version: 1,
-            work_order_status: "APPROVED",
+            work_order_released: true, work_order_status: "APPROVED",
             work_order_quantity: 10,
         }]);
 

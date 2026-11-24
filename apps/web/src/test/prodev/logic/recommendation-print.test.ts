@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import type { ResponseProdevRecommendationDTO } from "@erp/shared/prodev/recommendation.schema";
+import type { ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
+import { renderProdevRecommendationPrintHtml } from "@/features/prodev/recommendation-print";
+import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
+
+const signOff: ResponseSignOffDTO = {
+    status: "VALID",
+    fingerprint: "4".repeat(64),
+    signer_name: "Nama P",
+    signer_email: "p@x.id",
+    signature_url: "https://files.example.com/p.png",
+    signed_at: new Date("2026-12-02T03:15:00.000Z"),
+    approvers: [{ email: "c@x.id", name: "Nama C", signature_url: null, approved_at: new Date("2026-12-01T03:00:00.000Z") }],
+    ...WORKFLOW_FIELDS,
+    approver_sign_off: { signer_name: "Nama C", signature_url: null, signed_at: new Date("2026-12-01T03:00:00.000Z") },
+};
+const row = (patch: Partial<ResponseProdevRecommendationDTO> = {}): ResponseProdevRecommendationDTO => ({
+    rm_slug: "rm-a", rm_code: "RM-A", rm_name: "Botol 100", uom: "pcs", monthly_need: [],
+    need_quantity: 100, safety_quantity: 10, target_quantity: 110, correction: null,
+    approved_quantity: 30, recommendation_quantity: 80, work_orders: [], ...patch,
+});
+const period = { month: 12, year: 2026 };
+
+describe("Prodev Recommendation print (AC34)", () => {
+    it("prints the table columns of the screen, the period, and the sign-off boxes", () => {
+        const html = renderProdevRecommendationPrintHtml([row({ work_orders: [{ id: 7, version: 1, month: 12, year: 2026, status: "DRAFT", quantity: 40 }] })], period, signOff);
+
+        for (const label of ["Kebutuhan Proyeksi", "Safety", "Target", "Sudah dipesan", "Rekomendasi", "WO Prodev"]) expect(html).toContain(label);
+        expect(html).toContain("Botol 100");
+        expect(html).toContain("Des 2026 · 40");
+        expect(html).toContain("Periode: Desember 2026");
+        expect(html.indexOf("Dibuat Oleh")).toBeLessThan(html.indexOf("Disetujui Oleh"));
+        expect(html).toContain("Nama P");
+        expect(html).toContain('<img class="sign-img" src="https://files.example.com/p.png"');
+        expect(html).toContain("Nama C");
+    });
+
+    it("escapes an RM name", () => {
+        const html = renderProdevRecommendationPrintHtml([row({ rm_name: "<script>alert(1)</script>" })], period, signOff);
+
+        expect(html).not.toContain("<script>alert(1)");
+        expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+    });
+
+    it("shows the unsigned note when the unit is not signed", () => {
+        const html = renderProdevRecommendationPrintHtml([row()], period, { ...signOff, status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null, approver_sign_off: null });
+
+        expect(html).toContain("Belum ditandatangani");
+        expect(html).not.toContain("Nama P");
+    });
+
+    it("prints the empty text for no rows and keeps the boxes", () => {
+        const html = renderProdevRecommendationPrintHtml([], period, signOff);
+
+        expect(html).toContain("Belum ada rekomendasi RM.");
+        expect(html).toContain("Nama P");
+    });
+
+    it("gives exactly Dibuat Oleh, Diketahui Oleh (the approver), and Disetujui Oleh (fixed text)", () => {
+        const html = renderProdevRecommendationPrintHtml([row()], period, signOff);
+        const titles = [...html.matchAll(/class="sign-title">([^<]*)</g)].map((m) => m[1]);
+
+        expect(titles).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
+        expect(html).toContain("Nama C");
+        expect(html).not.toContain("( Head Dept / Manager )");
+        expect(html).toContain("( Direktur / COO )");
+    });
+
+    it("shows the Head Dept caption and no name without an approver", () => {
+        const html = renderProdevRecommendationPrintHtml([row()], period, { ...signOff, approver_sign_off: null });
+        const titles = [...html.matchAll(/class="sign-title">([^<]*)</g)].map((m) => m[1]);
+
+        expect(titles).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
+        expect(html).toContain("( Head Dept / Manager )");
+        expect(html).toContain("( Direktur / COO )");
+    });
+
+    it("never double-wraps the captions, with and without an approver", () => {
+        for (const html of [renderProdevRecommendationPrintHtml([row()], period, signOff), renderProdevRecommendationPrintHtml([row()], period, { ...signOff, approver_sign_off: null })]) {
+            expect(html.match(/\( Direktur \/ COO \)/g)).toHaveLength(1);
+            expect(html).not.toContain("( (");
+        }
+    });
+});

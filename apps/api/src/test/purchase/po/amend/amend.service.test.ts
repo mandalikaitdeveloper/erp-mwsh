@@ -8,6 +8,7 @@ import { payPurchaseOrderPaymentTerm } from "../../../../modules/application/pur
 import { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { seedLegacyReceipt } from "../../receipt/receipt.fixtures.js";
+import { cleanupUnitFixtures, releaseUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
 
 const ACTOR = "po-amend@test.local";
 const RM_ID = "rm-po-amend-001";
@@ -44,6 +45,7 @@ async function cleanup() {
     if (snapshotIds.length) { await prisma.exchangeRateHistory.deleteMany({ where: { id: { in: snapshotIds.splice(0) } } }); }
 }
 
+afterEach(async () => { await cleanupUnitFixtures(); });
 beforeEach(async () => {
     await cleanup();
     const supplier = await prisma.supplier.create({ data: { code: "PO-AMD-SUP", slug: "po-amend-supplier", name: "PO Amend Supplier", source: "LOCAL", currency: "IDR", updated_by: ACTOR } });
@@ -659,7 +661,9 @@ describe("amendPurchaseOrder — ordered quantity", () => {
 
     test("a WO line lowers manual quantity first, then its PO allocations from the newest WO; the Work Order itself is unchanged", async () => {
         const woA = await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
+        await releaseUnitsOf([woA.id]);
         const woB = await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: 9, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
+        await releaseUnitsOf([woB.id]);
         const draft = await createDraft({
             supplier_slug: "po-amend-supplier", po_date: poDate,
             items: [{ rm_slug: RM_ID, ordered_qty: 12, manual_qty: 2, manual_reason: "Extra", unit_price: 1000, allocations: [

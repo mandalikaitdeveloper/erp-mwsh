@@ -67,7 +67,7 @@ describe("useActionBulkApproveWorkOrders (AC25)", () => {
 describe("useDraftBulkApprove", () => {
     const candidate = (id: number, patch: Partial<ResponsePurchaseRmCandidateBucketDTO> = {}): ResponsePurchaseRmCandidateBucketDTO => ({
         rm_slug: `rm-${id}`, rm_code: `RM-${id}`, rm_name: `RM ${id}`, uom: "KG", month: 8, year: 2026, approved_qty: 0,
-        work_order_id: id, work_order_version: 1, work_order_status: "DRAFT", work_order_quantity: id * 10, correction: null,
+        work_order_id: id, work_order_version: 1, work_order_released: true, work_order_status: "DRAFT", work_order_quantity: id * 10, correction: null,
         supplier_slug: "sup", supplier_name: "Sup", source: "LOCAL", unit_price: 1, currency: "IDR", min_buy: null, locked_rate: null,
         ...patch,
     });

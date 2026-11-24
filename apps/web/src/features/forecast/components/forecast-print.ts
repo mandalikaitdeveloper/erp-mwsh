@@ -1,6 +1,8 @@
 import type { ResponseTableReportDTO } from "@erp/shared/report/report.schema";
 import { ResponseForecastPrintReportSchema } from "@erp/shared/forecast/forecast.schema";
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
+import { SIGNATURE_BLOCK_CSS, recommendationSignatureBoxes, renderSignatureBlock } from "@/lib/utils/print-signature";
+import type { ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { brand } from "@/lib/brand";
 import { formatForecastModelLabel } from "../model-label";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
@@ -141,7 +143,8 @@ const renderTable = (headers: Cell[], rows: Cell[][]): string => `<table class="
 const delayedPrintTrigger = 'window.addEventListener("load",()=>setTimeout(()=>window.print(),200));';
 // RM prints wait for the fonts and two frames, so a slow PC paints the report before the blocking print dialog.
 const paintedPrintTrigger = 'window.addEventListener("load",()=>{const print=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>window.print()));document.fonts?document.fonts.ready.then(print,print):print();});';
-const render = (title: string, subtitle: string, headers: Cell[], rows: Cell[][], kpis: string[], preparedBy?: PrintReportIdentity, materialReport = false, pages?: PrintReportPage[]): string => `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escape(title)}</title><style>${style}</style></head><body class="print-exact${(title === "Forecast FG" || title === "Forecast Others") ? " fg-report" : materialReport ? " rm-report" : ""}"><div class="toolbar"><button class="primary" onclick="window.print()">Print / Simpan PDF</button><button onclick="window.close()">Tutup</button></div><div class="header"><div><h1>${escape(title)}</h1><div class="muted">${escape(subtitle)}</div></div><div style="text-align:right"><b>Tanggal Cetak</b><br>${escape(new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short" }).format(new Date()))}<br><span class="muted">${escape(`${brand.name} - AUTO GENERATED`)}</span></div></div>${kpis.length > 0 ? `<div class="kpis">${kpis.map((kpi) => `<div class="kpi">${kpi}</div>`).join("")}</div>` : ""}${pages ? pages.map((page) => `<section class="report-sheet">${renderTable(page.headers, page.rows)}</section>`).join("") : renderTable(headers, rows)}<div class="signature-area"><div class="sig-box"><p class="sig-title">Dibuat Oleh:</p><div class="sig-line"></div><span class="sig-role">${escape(preparedBy?.fullName ?? "Staff Produksi & Inventory")}</span>${preparedBy ? `<br><span class="sig-role">${escape(`${preparedBy.position} — ${preparedBy.division}`)}</span>` : ""}</div><div class="sig-box"><p class="sig-title">Diketahui Oleh:</p><div class="sig-line"></div><span class="sig-role">Kepala Bagian / Manager</span></div><div class="sig-box"><p class="sig-title">Disetujui Oleh:</p><div class="sig-line"></div><span class="sig-role">Direktur / COO</span></div></div><script>${materialReport ? paintedPrintTrigger : delayedPrintTrigger}</script></body></html>`;
+const defaultSignatureArea = (preparedBy?: PrintReportIdentity): string => `<div class="signature-area"><div class="sig-box"><p class="sig-title">Dibuat Oleh:</p><div class="sig-line"></div><span class="sig-role">${escape(preparedBy?.fullName ?? "Staff Produksi & Inventory")}</span>${preparedBy ? `<br><span class="sig-role">${escape(`${preparedBy.position} — ${preparedBy.division}`)}</span>` : ""}</div><div class="sig-box"><p class="sig-title">Diketahui Oleh:</p><div class="sig-line"></div><span class="sig-role">Kepala Bagian / Manager</span></div><div class="sig-box"><p class="sig-title">Disetujui Oleh:</p><div class="sig-line"></div><span class="sig-role">Direktur / COO</span></div></div>`;
+const render = (title: string, subtitle: string, headers: Cell[], rows: Cell[][], kpis: string[], preparedBy?: PrintReportIdentity, materialReport = false, pages?: PrintReportPage[], signatureHtml?: string): string => `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escape(title)}</title><style>${style}</style></head><body class="print-exact${(title === "Forecast FG" || title === "Forecast Others") ? " fg-report" : materialReport ? " rm-report" : ""}"><div class="toolbar"><button class="primary" onclick="window.print()">Print / Simpan PDF</button><button onclick="window.close()">Tutup</button></div><div class="header"><div><h1>${escape(title)}</h1><div class="muted">${escape(subtitle)}</div></div><div style="text-align:right"><b>Tanggal Cetak</b><br>${escape(new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short" }).format(new Date()))}<br><span class="muted">${escape(`${brand.name} - AUTO GENERATED`)}</span></div></div>${kpis.length > 0 ? `<div class="kpis">${kpis.map((kpi) => `<div class="kpi">${kpi}</div>`).join("")}</div>` : ""}${pages ? pages.map((page) => `<section class="report-sheet">${renderTable(page.headers, page.rows)}</section>`).join("") : renderTable(headers, rows)}${signatureHtml ?? defaultSignatureArea(preparedBy)}<script>${materialReport ? paintedPrintTrigger : delayedPrintTrigger}</script></body></html>`;
 /** Reuse Forecast FG document framing without opening a window or recomputing quantities. */
 export function renderMaterialForecastPrint(
     title: string,
@@ -163,7 +166,8 @@ export function renderMaterialForecastPrintPages(
 }
 
 /** Recommendation uses Legacy's compact, continuous table instead of column sheets. */
-export function renderRecommendationPrint(title: string, headers: Cell[], rows: Cell[][]): string {
+/** With `signOff`, the signature area shows "Dibuat Oleh" (maker), "Diketahui Oleh" (approver sign-off, AC49), and "Disetujui Oleh" (fixed text). */
+export function renderRecommendationPrint(title: string, headers: Cell[], rows: Cell[][], signOff?: ResponseSignOffDTO, partial = false): string {
     const compactStyle = `
 body{padding:16px;font-size:10px;color:#0f172a}
 .rm-report table{font-size:10px;line-height:1.15;border-color:#cbd5e1}
@@ -200,8 +204,12 @@ body{padding:0}
 .rm-report th{font-weight:700;text-transform:none;text-wrap:balance;padding-block:3px}
 }
 `;
-    return render(title, "Laporan Rekomendasi Pengadaan Material", headers, rows, [], undefined, true)
-        .replace("</style>", `${compactStyle}</style>`)
+    const signatureHtml = signOff ? renderSignatureBlock(recommendationSignatureBoxes(signOff), undefined, partial) : undefined;
+    const html = render(title, "Laporan Rekomendasi Pengadaan Material", headers, rows, [], undefined, true, undefined, signatureHtml)
+        .replace("</style>", `${compactStyle}${signOff ? SIGNATURE_BLOCK_CSS : ""}</style>`);
+    // The legacy captions of the default area only. A signed print writes its own boxes (printSignatureBoxes), already wrapped.
+    if (signOff) return html;
+    return html
         .replace("Staff Produksi &amp; Inventory", "( PPIC )")
         .replace("Kepala Bagian / Manager", "( Head Dept / Manager )")
         .replace("Direktur / COO", "( Direktur / COO )");

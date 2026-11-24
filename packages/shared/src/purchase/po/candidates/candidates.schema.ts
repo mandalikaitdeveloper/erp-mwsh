@@ -45,6 +45,8 @@ export const ResponsePurchaseRmCandidateBucketSchema = z.object({
   month: z.number().int(), year: z.number().int(), approved_qty: z.number(),
   work_order_id: z.number().int().positive(), work_order_version: z.number().int().positive(),
   work_order_status: z.enum(["DRAFT", "APPROVED"]), work_order_quantity: z.number().nonnegative(),
+  // True when the unit of the Work Order is DIRILIS or the Work Order is legacy (BR28, BR30): "Tambah ke PO" is allowed.
+  work_order_released: z.boolean(),
   // Additive: absent on an old server response. A Prodev bucket also has `correction: null`.
   work_order_source: ResponsePurchaseRmCandidateWorkOrderSourceSchema.optional(),
   // Additive: Work Order quantity not yet allocated to a non-cancelled PO; the most add-to-draft accepts.
@@ -88,7 +90,7 @@ export const RequestPurchaseRmCandidateBulkApproveSchema = z.object({
 }).strict();
 export type RequestPurchaseRmCandidateBulkApproveDTO = z.input<typeof RequestPurchaseRmCandidateBulkApproveSchema>;
 // Per-row failure codes, in the order the service checks them (api.md → Bulk contract).
-export const PurchaseRmCandidateBulkApproveCode = ["NOT_FOUND", "RM_PERIOD_FINALIZED", "STALE_RM_WORK_ORDER", "NOT_DRAFT", "SELF_APPROVAL"] as const;
+export const PurchaseRmCandidateBulkApproveCode = ["NOT_FOUND", "RM_PERIOD_FINALIZED", "STALE_RM_WORK_ORDER", "NOT_DRAFT", "RECOMMENDATION_NOT_SUBMITTED", "SELF_APPROVAL"] as const;
 export const PurchaseRmCandidateBulkApproveCodeEnumSchema = z.enum(PurchaseRmCandidateBulkApproveCode);
 export type PurchaseRmCandidateBulkApproveCodeEnumDTO =z.infer<typeof PurchaseRmCandidateBulkApproveCodeEnumSchema>;
 const BulkApproveResultSchema = z.discriminatedUnion("status", [

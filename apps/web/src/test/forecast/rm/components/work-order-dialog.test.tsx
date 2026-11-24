@@ -53,7 +53,7 @@ const row: ResponseForecastRmDTO = {
     work_order_quantity: null,
 };
 
-function renderDialog(rowOverride: Partial<ResponseForecastRmDTO> = {}, onOpenHistory = vi.fn()) {
+function renderDialog(rowOverride: Partial<ResponseForecastRmDTO> = {}, onOpenHistory = vi.fn(), locked = false) {
     const onOpenChange = vi.fn();
     return {
         ...render(
@@ -64,6 +64,7 @@ function renderDialog(rowOverride: Partial<ResponseForecastRmDTO> = {}, onOpenHi
                     year={2026}
                     onOpenChange={onOpenChange}
                     onOpenHistory={onOpenHistory}
+                    locked={locked}
                 />
             </QueryClientProvider>,
         ),
@@ -308,5 +309,36 @@ describe("WorkOrderDialog", () => {
         const historyBtn = screen.getByRole("button", { name: /riwayat/i });
         historyBtn.click();
         expect(onOpenHistory).toHaveBeenCalled();
+    });
+});
+
+describe("WorkOrderDialog lock of a submitted or released unit (AC40)", () => {
+    beforeEach(() => {
+        saveDraft.mockReset().mockResolvedValue(undefined);
+        hasPermission.mockReset().mockReturnValue(true);
+    });
+
+    test("disables save and delete and shows the hint", () => {
+        renderDialog({ work_order_status: "DRAFT", work_order_id: 5, work_order_version: 1, work_order_quantity: 10 }, vi.fn(), true);
+
+        expect((screen.getByRole("button", { name: "Simpan Draft" }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole("button", { name: /Hapus Work Order/ }) as HTMLButtonElement).disabled).toBe(true);
+        expect(quantityInput().readOnly).toBe(true);
+        expect(screen.getByText("Rekomendasi sudah diajukan. Batalkan tanda tangan dulu.")).toBeTruthy();
+    });
+
+    test("does not save on Enter while locked", () => {
+        renderDialog({}, vi.fn(), true);
+
+        submitFromForm();
+
+        expect(saveDraft).not.toHaveBeenCalled();
+    });
+
+    test("an unlocked dialog shows no hint and keeps Simpan Draft enabled", () => {
+        renderDialog();
+
+        expect((screen.getByRole("button", { name: "Simpan Draft" }) as HTMLButtonElement).disabled).toBe(false);
+        expect(screen.queryByText("Rekomendasi sudah diajukan. Batalkan tanda tangan dulu.")).toBeNull();
     });
 });

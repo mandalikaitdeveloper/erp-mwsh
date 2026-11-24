@@ -1,12 +1,18 @@
 import { useState } from "react";
-import { Search } from "lucide-react";
+import { Printer, Search } from "lucide-react";
+import { Can } from "@/components/auth/can";
+import { UnitLockHint } from "@/components/signature/unit-lock-hint";
+import { isUnitLocked } from "@/components/signature/unit-stage";
 import { Button } from "@/components/ui/button";
 import { MonthPicker } from "@/components/ui/form/month-picker";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { DataTablePagination } from "@/components/ui/table/data-table-pagination";
+import { PERMISSIONS } from "@/shared/permissions";
+import { useActionProdevRecommendationPrint, useProdevSignOff } from "../../sign-off/use.sign-off";
 import { useProdevRecommendation, useProdevRecommendationState } from "../../use.projection";
 import { TabState } from "../detail/tab-state";
 import { CorrectionsDialog } from "./corrections-dialog";
+import { RecommendationSignOff } from "./recommendation-sign-off";
 import { RecommendationTable } from "./recommendation-table";
 import { WorkOrderDialog } from "./work-order-dialog";
 
@@ -31,6 +37,9 @@ export function RecommendationTab({ id, canEdit }: Props) {
     const [dialog, setDialog] = useState<Dialog>(null);
 
     const recommendation = useProdevRecommendation(id, queryParams);
+    const print = useActionProdevRecommendationPrint(id);
+    // The same query as the signature panel: one request. A submitted or released unit refuses the WO writers (BR22).
+    const locked = isUnitLocked(useProdevSignOff(id, period).data?.stage);
     const rows = recommendation.data?.items ?? [];
     const total = recommendation.data?.total ?? 0;
     // A selection never outlives its page: only the rows on screen can be edited (S22).
@@ -69,21 +78,31 @@ export function RecommendationTab({ id, canEdit }: Props) {
                             }}
                         />
                     </InputGroup>
-                    {canEdit && (
-                        <div className="flex flex-wrap items-center gap-2 md:ml-auto">
-                            <Button size="sm" variant="outline" disabled={!hasSelection} onClick={() => setDialog("corrections")}>
-                                Bulk koreksi
+                    <div className="flex flex-wrap items-center gap-2 md:ml-auto">
+                        {canEdit && (
+                            <>
+                                <Button size="sm" variant="outline" disabled={!hasSelection || locked} onClick={() => setDialog("corrections")}>
+                                    Bulk koreksi
+                                </Button>
+                                <div className="flex items-center gap-2">
+                                    <span className="text-[10px] font-extrabold uppercase text-muted-foreground">Periode WO</span>
+                                    <MonthPicker value={period} onChange={setPeriod} className="w-44" />
+                                </div>
+                            </>
+                        )}
+                        <Can perm={PERMISSIONS.prodev.read}>
+                            <Button size="sm" variant="outline" disabled={print.isPending || recommendation.isLoading} onClick={() => void print.printPdf(queryParams, period)}>
+                                <Printer className="mr-2 size-4" aria-hidden />Cetak / PDF
                             </Button>
-                            <div className="flex items-center gap-2">
-                                <span className="text-[10px] font-extrabold uppercase text-muted-foreground">Periode WO</span>
-                                <MonthPicker value={period} onChange={setPeriod} className="w-44" />
-                            </div>
-                            <Button size="sm" className="font-bold" disabled={!hasSelection} onClick={() => setDialog("work-order")}>
+                        </Can>
+                        {canEdit && (
+                            <Button size="sm" className="font-bold" disabled={!hasSelection || locked} onClick={() => setDialog("work-order")}>
                                 Buat Draft WO
                             </Button>
-                        </div>
-                    )}
+                        )}
+                    </div>
                 </div>
+                <UnitLockHint locked={locked} />
                 {/* The toolbar stays mounted while a new search loads, so the input keeps its focus. */}
                 <TabState isLoading={recommendation.isLoading} isError={recommendation.isError} onRetry={reload}>
                     {rows.length === 0 ? (
@@ -96,6 +115,7 @@ export function RecommendationTab({ id, canEdit }: Props) {
                                 id={id}
                                 rows={rows}
                                 canEdit={canEdit}
+                                locked={locked}
                                 selected={selected}
                                 onToggle={toggle}
                                 onConflict={reload}
@@ -114,6 +134,7 @@ export function RecommendationTab({ id, canEdit }: Props) {
                         </>
                     )}
                 </TabState>
+                <RecommendationSignOff id={id} period={period} />
             </div>
             {dialog === "corrections" && (
                 <CorrectionsDialog id={id} rows={selectedRows} onClose={closeDialog} onConflict={reload} />

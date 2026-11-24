@@ -6,6 +6,7 @@ import { approvePurchaseOrder, submitPurchaseOrder } from "../../../modules/appl
 import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { completeDraftForGate } from "./po-gate.fixture.js";
+import { cleanupUnitFixtures, releaseUnitsOf } from "../../forecast/sign-off/sign-off.fixtures.js";
 
 // T7: flag-off publish (BR3, BR4, BR16) and decision idempotency (BR13, T08).
 // AC4, AC5, AC16, AC22, AC23, AC29 (service), AC31, AB7.
@@ -48,6 +49,7 @@ async function cleanup(): Promise<void> {
     await prisma.warehouse.deleteMany({ where: { slug: `fop-${RUN}` } });
 }
 
+afterEach(async () => { await cleanupUnitFixtures(); });
 beforeEach(async () => {
     await cleanup();
     setFlag(true);
@@ -55,6 +57,7 @@ beforeEach(async () => {
     await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, barcode: RM_ID, name: RM_ID, is_others: false } });
     await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
     workOrderId = (await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: CREATOR, approved_at: new Date(), created_by: CREATOR } })).id;
+    await releaseUnitsOf([workOrderId]);
     await prisma.warehouse.create({ data: { slug: `fop-${RUN}`, name: `FOP ${RUN}`, type: ["RAW_MATERIAL"], updated_by: CREATOR } });
 });
 afterEach(async () => {
