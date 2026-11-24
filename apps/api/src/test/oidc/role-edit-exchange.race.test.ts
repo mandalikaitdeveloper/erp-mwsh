@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { decodeJwt } from "jose";
 import prisma from "../../config/prisma.js";
 import { lockAccountSessions } from "../../lib/account-session-lock.js";
+import { RBAC_GRANT, takeLock } from "../../lib/rbac/locks.js";
 import { hashPassword } from "../../lib/password.js";
 import { decryptRefresh } from "../../lib/paseto.js";
 import { login } from "../../modules/auth/auth.service.js";
@@ -40,6 +41,8 @@ async function newAccountOfRole(roleId: string) {
 
 const newRole = (permissions: string[]) => createRoleFixture(PREFIX, `role${++counter}`, { permissions });
 const removeKey = (roleId: string) => updateRolePermissions(roleId, [ACCESS], actorId);
+// AC16: the Jabatan loses the app access key itself.
+const removeAccessKey = (roleId: string) => updateRolePermissions(roleId, [], actorId);
 
 const exchange = (code: string) =>
     exchangeCode(basicAuth(drp.code, drp.clientSecret), {
@@ -90,8 +93,7 @@ async function waitForLockTaken(lockTaken: Promise<void>, holder: Promise<void>)
 }
 
 /** The invariant of F1: the session holds the old key only while it is live and was created after the end job's cut. */
-async function expectNoLiveSessionWithOldKey(accountId: string, tokenKeys: unknown[]) {
-    const sessions = await prisma.ssoSession.findMany({ where: { subject: accountId } });
+async function expectNoLiveSessionWithOldKey(accountId: string, tokenKeys: unknown[]) {    const sessions = await prisma.ssoSession.findMany({ where: { subject: accountId } });
     expect(sessions).toHaveLength(1);
     if (tokenKeys.includes(KEY)) expect(sessions[0]?.ended_at).not.toBeNull();
 }
@@ -189,5 +191,82 @@ describe("F1: a Jabatan key edit and a code exchange cannot leave a session with
         await runEndJobs();
 
         for (const [index, account] of accounts.entries()) await expectNoLiveSessionWithOldKey(account.id, keysOf(results[index]!));
+    });
+});
+
+// AC16 (BR7): the exchange holds the account lock and RBAC_GRANT shared; a Jabatan edit holds RBAC_GRANT exclusively.
+const RBAC_GRANT_OBJID = RBAC_GRANT;
+
+/** Waits until `count` backends wait on the RBAC_GRANT advisory lock (one bigint key: classid 0). */
+async function waitForRbacGrantWaiters(count: number): Promise<void> {
+    for (let attempt = 0; attempt < WAIT_ATTEMPTS; attempt += 1) {
+        const [row] = await prisma.$queryRaw<Array<{ waiting: number }>>`
+            SELECT COUNT(*)::int AS waiting FROM pg_locks
+            WHERE locktype = 'advisory' AND NOT granted
+              AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+              AND classid = 0 AND objid = ${RBAC_GRANT_OBJID}`;
+        if ((row?.waiting ?? 0) >= count) return;
+        await Bun.sleep(WAIT_STEP_MS);
+    }
+    throw new Error(`race setup timed out: fewer than ${count} backends wait on RBAC_GRANT`);
+}
+
+/** Holds RBAC_GRANT exclusively until `release()`. The exchange and the edit queue behind it. */
+async function holdRbacGrant(): Promise<{ release: () => void; holder: Promise<void> }> {
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => { release = resolve; });
+    let taken!: () => void;
+    const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
+    const holder = prisma.$transaction(async (tx) => {
+        await takeLock(tx, RBAC_GRANT);
+        taken();
+        await released;
+    }, { timeout: 20_000 });
+    holder.catch(() => undefined);
+    await waitForLockTaken(lockTaken, holder);
+    return { release, holder };
+}
+
+describe("AC16: the lock order of the code exchange and the Jabatan edit", () => {
+    test("the exchange holds both locks first: it commits, and the edit's end job ends its session", async () => {
+        const role = await newRole([ACCESS]);
+        const account = await newAccountOfRole(role.roleId);
+        const code = await issueCode(drp.code, account.id, { fid: account.fid });
+        const held = await holdRbacGrant();
+
+        const exchanged = exchange(code).then((value) => value);
+        exchanged.catch(() => undefined);
+        await waitForRbacGrantWaiters(1);
+        const edited = removeAccessKey(role.roleId);
+        await waitForRbacGrantWaiters(2);
+        held.release();
+        await held.holder;
+        const result = await exchanged;
+        await edited;
+        await runEndJobs();
+
+        expect(result.response.token_type).toBe("Bearer");
+        const sessions = await prisma.ssoSession.findMany({ where: { subject: account.id } });
+        expect(sessions).toHaveLength(1);
+        expect(sessions[0]?.ended_at).not.toBeNull();
+    });
+
+    test("the edit holds RBAC_GRANT first: the exchange waits and is refused with invalid_grant", async () => {
+        const role = await newRole([ACCESS]);
+        const account = await newAccountOfRole(role.roleId);
+        const code = await issueCode(drp.code, account.id, { fid: account.fid });
+        const held = await holdRbacGrant();
+
+        const edited = removeAccessKey(role.roleId);
+        await waitForRbacGrantWaiters(1);
+        const exchanged = exchange(code).then((value) => value);
+        exchanged.catch(() => undefined);
+        await waitForRbacGrantWaiters(2);
+        held.release();
+        await held.holder;
+        await edited;
+
+        await expect(exchanged).rejects.toMatchObject({ error: "invalid_grant" });
+        expect(await prisma.ssoSession.count({ where: { subject: account.id } })).toBe(0);
     });
 });

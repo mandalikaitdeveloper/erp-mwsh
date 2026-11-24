@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import { getConnInfo } from "hono/bun";
 import { logActivityFor } from "../../../lib/activity-logger.js";
 import { NO_STORE_HEADERS, oidcJson } from "../../../lib/oauth.response.js";
-import { OAuthError, exchangeCode } from "./token.service.js";
+import { OAuthError, OAuthRefusalError, exchangeCode } from "./token.service.js";
 
 const clientIp = (c: Context): string => {
     try {
@@ -49,6 +49,7 @@ export const tokenHandler = async (c: Context) => {
         await logActivityFor(audit.email, "LOGIN", audit.description);
         return oidcJson(response, 200, NO_STORE_HEADERS);
     } catch (error) {
+        if (error instanceof OAuthRefusalError) await logActivityFor(error.audit.email, "LOGIN", error.audit.description);
         if (error instanceof OAuthError) return oauthResponse(error);
         throw error;
     }

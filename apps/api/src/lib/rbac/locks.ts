@@ -11,3 +11,12 @@ export type RbacLockKey = typeof DIVISION_TREE | typeof POSITION_ORDER | typeof 
 export async function takeLock(tx: Prisma.TransactionClient, key: RbacLockKey): Promise<void> {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${key}::bigint)`;
 }
+
+/**
+ * Take the lock in shared mode, after the account session lock (plan N2). A shared holder lets other readers in and
+ * waits for an exclusive holder. A code exchange uses it, so a Jabatan save cannot commit between its access check
+ * and its session insert.
+ */
+export async function takeSharedLock(tx: Prisma.TransactionClient, key: RbacLockKey): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(${key}::bigint)`;
+}
