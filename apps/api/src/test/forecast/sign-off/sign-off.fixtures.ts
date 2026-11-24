@@ -18,6 +18,11 @@ export type SignerFixture = Awaited<ReturnType<typeof createSigner>>;
 export async function cleanupSignOff(): Promise<void> {
   await prisma.recommendationSignOff.deleteMany({ where: { signer_email: { endsWith: EMAIL_SUFFIX } } });
   const mine = { OR: [{ barcode: { startsWith: WOSG } }, { slug: EXCLUDED_RM_SLUG }] };
+  // A PO draft made through the candidates path restricts the WO, the RM, and the supplier.
+  const mySupplier = { supplier: { code: { startsWith: WOSG } } };
+  await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: mySupplier } } });
+  await prisma.purchaseOrderItem.deleteMany({ where: { po: mySupplier } });
+  await prisma.purchaseOrder.deleteMany({ where: mySupplier });
   await prisma.rMWorkOrderChange.deleteMany({ where: { rm: mine } });
   await prisma.rMWorkOrder.deleteMany({ where: { rm: mine } });
   await prisma.rMRecommendationCorrection.deleteMany({ where: { rm: mine } });
