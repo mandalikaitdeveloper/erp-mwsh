@@ -83,6 +83,18 @@ async function endExpiredActAs(token: string): Promise<void> {
 }
 
 /**
+ * S2 of docs/reviews/2026-11-24-auth-credential-hardening-be-security.md: `iat` reaches the statement only when it is a
+ * timestamp. A value Postgres cannot read would raise 22007 and turn a forged claim into a 500, so it answers 401 here
+ * instead. `undefined` keeps the BR4 meaning of "no iat": issued at the epoch, so an account revocation ends it.
+ */
+export function parseIssuedAt(iat: string | undefined): string | null {
+    if (iat === undefined) return null;
+    const ms = Date.parse(iat);
+    if (Number.isNaN(ms)) throw new UnauthorizedError("Invalid or expired access token");
+    return new Date(ms).toISOString();
+}
+
+/**
  * BR4, BR4a, BR5 (ADR 0010): one statement answers whether the token may pass. Postgres is the only authority,
  * so no Redis entry takes part and a Redis failure neither ends nor keeps a token. The timestamp crosses the
  * boundary as an ISO string with an explicit cast, so the session time zone of the connection cannot shift it.
@@ -92,10 +104,12 @@ async function endExpiredActAs(token: string): Promise<void> {
  * family still has a row that is neither revoked nor expired. `refresh_tokens.expires_at` is a `timestamp` without
  * time zone and holds the UTC wall clock, so it compares against `now()` in UTC, not in the session time zone.
  */
+
 async function readAuthState(accountId: string, issuedAt: string | undefined, fid: string | undefined): Promise<AuthState | null> {
+    const issued = parseIssuedAt(issuedAt);
     const rows = await prisma.$queryRaw<AuthState[]>`
         SELECT a.status,
-               (COALESCE(${issuedAt ?? null}::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked,
+               (COALESCE(${issued}::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked,
                (${fid ?? null}::text IS NULL OR EXISTS (
                    SELECT 1 FROM refresh_tokens r
                    WHERE r.family_id = ${fid ?? null}::text

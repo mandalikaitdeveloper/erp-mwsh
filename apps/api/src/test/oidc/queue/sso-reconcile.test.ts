@@ -9,7 +9,10 @@ import { hashPassword } from "../../../lib/password.js";
 import { login } from "../../../modules/auth/auth.service.js";
 import { updateRolePermissions } from "../../../modules/application/rbac/role/role.service.js";
 import { reconcileSsoSessions } from "../../../modules/oidc/queue/sso-session.service.js";
-import { SSO_RECONCILE_LOCK_KEY, processSsoReconcileJob } from "../../../modules/oidc/queue/sso-reconcile.worker.js";
+import {
+    SSO_RECONCILE_LOCK_KEY, SSO_RECONCILE_LOCK_RENEW_MS, SSO_RECONCILE_LOCK_TTL_SECONDS,
+    processSsoReconcileJob, renewSsoReconcileLock,
+} from "../../../modules/oidc/queue/sso-reconcile.worker.js";
 import {
     bootstrapSsoSessionReconcile, getSsoEndQueue, getSsoLogoutQueue, getSsoReconcileQueue, SSO_RECONCILE_JOB_ID,
 } from "../../../queues/sso-session.queue.js";
@@ -306,5 +309,46 @@ describe("the job registration and the payload (J06, J09, BR6b)", () => {
 
     test("rejects a payload with data before any read", async () => {
         await expect(processSsoReconcileJob({ id: "bad", data: { x: 1 } })).rejects.toThrow();
+    });
+});
+
+// S1 of docs/reviews/2026-11-24-auth-credential-hardening-be-security.md: a run longer than the lock TTL keeps its lock.
+describe("the run lock covers a long run (S1)", () => {
+    test("S1: the renewal extends this run's lock and leaves another run's lock alone", async () => {
+        const token = "run-1";
+        await redisClient.set(SSO_RECONCILE_LOCK_KEY, token, "EX", SSO_RECONCILE_LOCK_TTL_SECONDS);
+        // A TTL about to expire.
+        await redisClient.pexpire(SSO_RECONCILE_LOCK_KEY, 1_000);
+
+        expect(await renewSsoReconcileLock(token)).toBe(true);
+        const renewed = await redisClient.pttl(SSO_RECONCILE_LOCK_KEY);
+        expect(renewed).toBeGreaterThan(SSO_RECONCILE_LOCK_TTL_SECONDS * 1_000 - 5_000);
+        expect(renewed).toBeLessThanOrEqual(SSO_RECONCILE_LOCK_TTL_SECONDS * 1_000);
+
+        // Compare-and-set: a run never extends the lock that another run holds.
+        expect(await renewSsoReconcileLock("other-run")).toBe(false);
+        expect(await redisClient.pttl(SSO_RECONCILE_LOCK_KEY)).toBeLessThanOrEqual(renewed);
+        await redisClient.del(SSO_RECONCILE_LOCK_KEY);
+    });
+
+    test("S1: a run arms the renewal before the TTL ends and clears it before the release", async () => {
+        const account = await newAccount();
+        await sessionOf(account.id);
+        await stampAccountRevocation(account.id);
+        expect(SSO_RECONCILE_LOCK_RENEW_MS).toBeLessThan(SSO_RECONCILE_LOCK_TTL_SECONDS * 1_000);
+
+        const armed = spyOn(globalThis, "setInterval");
+        const cleared = spyOn(globalThis, "clearInterval");
+        try {
+            const result = await processSsoReconcileJob({ id: "armed", data: {} });
+            expect(result).toEqual({ ended: 1, redelivered: 0, skipped: false });
+            expect(armed.mock.calls.some((call) => call[1] === SSO_RECONCILE_LOCK_RENEW_MS)).toBe(true);
+            expect(cleared.mock.calls.length).toBeGreaterThan(0);
+        } finally {
+            armed.mockRestore();
+            cleared.mockRestore();
+        }
+        // The renewal timer never outlives the run, and the lock is still released.
+        expect(await redisClient.get(SSO_RECONCILE_LOCK_KEY)).toBeNull();
     });
 });
