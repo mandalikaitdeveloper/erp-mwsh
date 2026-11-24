@@ -245,3 +245,5 @@ Notes:
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:opus | – → `1124eaafe` | – | – | Ready note: every number in AC1–AC9 checked against the timing run and `bun test --help` |
 | self-review ARC | – | claude:opus-5-5 | `390385275` → plan commit | – | – | Checklist: BR1→T6–T8, T13; BR2→T6–T8; BR3→T10–T12; BR4→T11; BR5→T10, T11; BR6→T11, T13; BR7→T11. AC10→T11, AC11→T10, T11. AC1→T13, AC2→T6, AC3→T6, AC4→T10, T12, AC5→T12, AC5b→T11, AC6→T11, AC7→T10, T11, AC8→T13, AC9→T11. No two tracks share a path |
+| review DESIGN+PLAN r1 | – | codex:gpt-6-luna high | `fb1041494` | `codex exec -s read-only` | 0 | REVISE: F1 high, F2 and F3 medium, all accepted (`docs/reviews/2026-11-24-api-test-speed-plan-r1.md`) |
+| review DESIGN+PLAN r2 | – | codex:gpt-6-luna high | `afa7c3e43` | `codex exec -s read-only` | 0 | APPROVED (`docs/reviews/2026-11-24-api-test-speed-plan-r2.md`) |
