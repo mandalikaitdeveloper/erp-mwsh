@@ -205,8 +205,11 @@ body{padding:0}
 }
 `;
     const signatureHtml = signOff ? renderSignatureBlock(recommendationSignatureBoxes(signOff), undefined, partial) : undefined;
-    return render(title, "Laporan Rekomendasi Pengadaan Material", headers, rows, [], undefined, true, undefined, signatureHtml)
-        .replace("</style>", `${compactStyle}${signOff ? SIGNATURE_BLOCK_CSS : ""}</style>`)
+    const html = render(title, "Laporan Rekomendasi Pengadaan Material", headers, rows, [], undefined, true, undefined, signatureHtml)
+        .replace("</style>", `${compactStyle}${signOff ? SIGNATURE_BLOCK_CSS : ""}</style>`);
+    // The legacy captions of the default area only. A signed print writes its own boxes (printSignatureBoxes), already wrapped.
+    if (signOff) return html;
+    return html
         .replace("Staff Produksi &amp; Inventory", "( PPIC )")
         .replace("Kepala Bagian / Manager", "( Head Dept / Manager )")
         .replace("Direktur / COO", "( Direktur / COO )");

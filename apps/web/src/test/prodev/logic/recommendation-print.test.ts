@@ -72,4 +72,11 @@ describe("Prodev Recommendation print (AC34)", () => {
         expect(html).toContain("( Head Dept / Manager )");
         expect(html).toContain("( Direktur / COO )");
     });
+
+    it("never double-wraps the captions, with and without an approver", () => {
+        for (const html of [renderProdevRecommendationPrintHtml([row()], period, signOff), renderProdevRecommendationPrintHtml([row()], period, { ...signOff, approvers: [] })]) {
+            expect(html.match(/\( Direktur \/ COO \)/g)).toHaveLength(1);
+            expect(html).not.toContain("( (");
+        }
+    });
 });

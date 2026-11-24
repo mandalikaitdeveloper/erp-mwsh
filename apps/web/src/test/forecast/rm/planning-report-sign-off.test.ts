@@ -93,4 +93,30 @@ describe("RM Recommendation print, partial note (F2)", () => {
     it("adds no note for a whole-unit print", () => {
         expect(renderRmPlanningTableReport(input("FFO"), undefined, signOff)).not.toContain("Tanda tangan berlaku");
     });
+
+    it("shows ( Direktur / COO ) once and never a double wrap, with an approver", () => {
+        const html = renderRmPlanningTableReport(input("FFO"), undefined, signOff);
+
+        expect(html.match(/\( Direktur \/ COO \)/g)).toHaveLength(1);
+        expect(html).not.toContain("( (");
+        expect(html).not.toContain(") )");
+    });
+
+    it("shows ( Head Dept / Manager ) and ( Direktur / COO ) once each and no double wrap, without an approver", () => {
+        const html = renderRmPlanningTableReport(input("FFO"), undefined, { ...signOff, approvers: [] });
+
+        expect(html.match(/\( Head Dept \/ Manager \)/g)).toHaveLength(1);
+        expect(html.match(/\( Direktur \/ COO \)/g)).toHaveLength(1);
+        expect(html).not.toContain("( (");
+        expect(html).not.toContain(") )");
+    });
+
+    it("keeps the legacy captions of the unsigned default area, each wrapped once", () => {
+        const html = renderRmPlanningTableReport(input("FFO"));
+
+        expect(html.match(/\( PPIC \)/g)).toHaveLength(1);
+        expect(html.match(/\( Head Dept \/ Manager \)/g)).toHaveLength(1);
+        expect(html.match(/\( Direktur \/ COO \)/g)).toHaveLength(1);
+        expect(html).not.toContain("( (");
+    });
 });
