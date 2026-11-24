@@ -131,6 +131,33 @@ describe("resetDatabase", () => {
         expect(await prisma.rawMaterial.count({ where: { barcode: "RESET-TRF-RM" } })).toBe(0);
     });
 
+    test("puts the singleton forecast settings back to the schema defaults", async () => {
+        // 27 test files write this singleton row and it outlives a per-file reset. A leftover
+        // `fg_forecast_active = false` switches the BOM safety source to AVG_SALES and fails
+        // `forecast/rm/rm-planning.source.test.ts` in a full parallel run.
+        await prisma.forecastSetting.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} });
+        await prisma.forecastSetting.update({
+            where: { id: 1 },
+            data: {
+                fg_forecast_active: false,
+                sales_history_months: 9,
+                fg_horizon_months: 12,
+                updated_by: "leftover@test.local",
+            },
+        });
+
+        await resetDatabase();
+
+        const setting = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 } });
+        expect(setting).toMatchObject({
+            fg_forecast_active: true,
+            sales_history_months: 3,
+            fg_horizon_months: 4,
+            updated_by: null,
+        });
+        expect(await prisma.forecastSetting.count()).toBe(1);
+    });
+
     test("puts the approval policy back to both switches on at revision 1 with no history", async () => {
         await prisma.stockTransferApprovalPolicy.update({
             where: { id: 1 },
