@@ -1,4 +1,4 @@
-# L270 — Mirror worker terminal in Orca
+# L271 — Mirror worker terminal in Orca
 
 Date: 2026-11-24 · Area: tooling · Source: user · Status: active
 Keywords: orca, worker, worktree, terminal

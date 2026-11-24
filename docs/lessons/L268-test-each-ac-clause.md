@@ -1,4 +1,4 @@
-# L267 — Test each AC clause
+# L268 — Test each AC clause
 
 Date: 2026-11-24 · Area: process · Source: review · Status: active
 Keywords: acceptance, AC, clause, or, plan, QA, coverage

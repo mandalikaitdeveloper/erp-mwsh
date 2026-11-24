@@ -40,7 +40,7 @@ Findings:
   evidence: UI18 mencatat teks `( Head Dept / Manager )` pada kotak “Diketahui Oleh” untuk Prodev dan Discontinue tanpa approver. Caption fallback itu juga disebut di catatan review keamanan FE, tetapi tidak dijelaskan di `ui.md`.
   fix: Dokumentasikan caption fallback di `ui.md`, atau jelaskan bahwa teks tersebut bukan nama approver.
 
-Coverage: Memeriksa delta pada commit `ad0a64a85eee995c8dab3e44cdcd80762d5720be`; BR10, BR15, AC24, AC25, AC33, Clarifications, A5, `flow.md`, semua kemunculan istilah kotak dalam modul, baris QA round 2 dan Q5–Q9, lessons L270–L271 beserta indeks dan bukti, serta ledger plan.
+Coverage: Memeriksa delta pada commit `ad0a64a85eee995c8dab3e44cdcd80762d5720be`; BR10, BR15, AC24, AC25, AC33, Clarifications, A5, `flow.md`, semua kemunculan istilah kotak dalam modul, baris QA round 2 dan Q5–Q9, lessons L271–L272 beserta indeks dan bukti, serta ledger plan.
 
 Limitations: Tidak menjalankan tes atau gate sesuai instruksi. Tidak memeriksa ulang perilaku UI langsung atau kode sumber; review dibatasi pada delta dokumen dan bukti QA yang tercatat.
 

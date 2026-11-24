@@ -1,6 +1,6 @@
 # Final delta review r4 — wo-signature
 
-- Reviewed SHA: 8716db53eb23a73d3e006369e4c071687ebb94a8 (delta from eb410df167df79aa660985e726be8c7025025b97: skill line, lessons L266-L269, PRD, ledger)
+- Reviewed SHA: 8716db53eb23a73d3e006369e4c071687ebb94a8 (delta from eb410df167df79aa660985e726be8c7025025b97: skill line, lessons L267-L270, PRD, ledger)
 - Reviewer: codex:gpt-6-luna, effort high, read-only
 - Date: 2026-11-24
 

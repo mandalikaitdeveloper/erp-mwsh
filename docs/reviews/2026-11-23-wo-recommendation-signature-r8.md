@@ -41,7 +41,7 @@ Findings:
   evidence: The white-box table lists WB1–WB19, then moves to abuse cases at line 131. README line 179 requires white-box coverage through BR20.
   fix: Add a WB20 row with the code location and test evidence, or update the stated QA scope if white-box coverage is intentionally omitted.
 
-Coverage: Compared the BR20 and AC36–AC37 wording in README, the API and UI design, candidates service and screen/print code, QA rows R2-BR20 and Q11, plan ledger entries, and lesson L272 against the lesson template.  
+Coverage: Compared the BR20 and AC36–AC37 wording in README, the API and UI design, candidates service and screen/print code, QA rows R2-BR20 and Q11, plan ledger entries, and lesson L273 against the lesson template.  
 Limitations: Did not run tests or gates, as instructed. I checked recorded QA evidence, not the browser session itself.
 
 ## Dispositions

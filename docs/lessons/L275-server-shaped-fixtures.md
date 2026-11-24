@@ -1,4 +1,4 @@
-# L274 — Web fixtures must use the server key format
+# L275 — Web fixtures must use the server key format
 
 Date: 2026-11-24 · Area: frontend · Source: browser · Status: active
 Keywords: fixture, contract, key, units, server-shaped, fake, shared-schema
@@ -17,7 +17,7 @@ Build web test fixtures from real server values parsed by the shared schema; nev
 
 ## Guard
 
-`frontend-testing` → Boundaries line (L274). The shared schema now types the key per kind and rejects the internal form (`dfcd97646`). A web test renders the units region from a server-shaped response (`c9fedfdc2`). An API route test checks the key per kind.
+`frontend-testing` → Boundaries line (L275). The shared schema now types the key per kind and rejects the internal form (`dfcd97646`). A web test renders the units region from a server-shaped response (`c9fedfdc2`). An API route test checks the key per kind.
 
 ## Evidence
 

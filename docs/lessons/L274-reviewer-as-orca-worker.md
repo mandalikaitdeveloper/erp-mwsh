@@ -1,4 +1,4 @@
-# L273 — Run reviewers as Orca workers in a review worktree
+# L274 — Run reviewers as Orca workers in a review worktree
 
 Date: 2026-11-24 · Area: tooling · Source: user · Status: active
 Keywords: orca, reviewer, codex, worker-start, harness, review-worktree, sandbox
@@ -17,7 +17,7 @@ In an Orca run, start each reviewer as an Orca worker in a separate detached rev
 
 ## Guard
 
-`orchestrator/references/transports.md` → Orca transport, reviewer line (L273): the `worker-start` form, the detached checkout of the reviewed commit, and a `git status --short` check of every run worktree before and after each review. A dirty worktree after a review voids that review. The CLI reviewer rows stay for the `cli` transport.
+`orchestrator/references/transports.md` → Orca transport, reviewer line (L274): the `worker-start` form, the detached checkout of the reviewed commit, and a `git status --short` check of every run worktree before and after each review. A dirty worktree after a review voids that review. The CLI reviewer rows stay for the `cli` transport.
 
 ## Evidence
 

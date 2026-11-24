@@ -41,7 +41,7 @@ Findings:
   evidence: The new tasks T28–T41 are absent from `## Per position`, which still lists only T1–T27. The new task groups also have no explicit hand-off rows. The checklist requires the position table to list every task and each group to end with self-review and hand-off rows (`.agents/skills/feature-plan/SKILL.md:221-224`).
   fix: Update `## Per position` with T28–T41 and add the required self-review and hand-off rows for the new groups.
 
-Coverage: Checked the reviewed commit and full plan; feature-plan rules and checklist; flow §6.2–§6.4; requested module README, data, API, flow, and UI sections; DESIGN review r4; relevant API service files, migration test, package scripts, and Vitest configs. Checked the requested lessons, including L014, L085, L137, L148, L167, L247, and L272. Confirmed T29 names AB9 and T32 names AB11, and traced the listed WO writers, approval paths, PO allocation helper callers, and candidates reads to existing files. Did not run tests.
+Coverage: Checked the reviewed commit and full plan; feature-plan rules and checklist; flow §6.2–§6.4; requested module README, data, API, flow, and UI sections; DESIGN review r4; relevant API service files, migration test, package scripts, and Vitest configs. Checked the requested lessons, including L014, L085, L137, L148, L167, L247, and L273. Confirmed T29 names AB9 and T32 names AB11, and traced the listed WO writers, approval paths, PO allocation helper callers, and candidates reads to existing files. Did not run tests.
 Limitations: Did not execute migrations, tests, type checks, or security gates, as requested.
 
 ## Dispositions

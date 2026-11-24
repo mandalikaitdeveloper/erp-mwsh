@@ -243,7 +243,7 @@ orca orchestration worker-release --dispatch <id> --json
 - Pass the Claude CLI alias, such as `sonnet`, to `--model`; a roster label such as `sonnet-5.5` fails (L177).
 - After each accepted `worker_done`: `worker-release --dispatch <id>`, then
   `check --ack <delivery_id>`.
-- On the `orca` transport, start each reviewer as an Orca worker in a separate detached review worktree (L273):
+- On the `orca` transport, start each reviewer as an Orca worker in a separate detached review worktree (L274):
   1. Create the review worktree once: `worker-start --worktree new-child --name <topic>-review`.
   2. Before each review, run `git -C <review wt> checkout --detach <reviewed sha>`.
   3. Start it: `worker-start --worktree "path:<review wt>" --agent codex --model <model> --effort <effort> --spec-file <spec>`.

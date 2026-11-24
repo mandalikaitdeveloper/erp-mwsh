@@ -1,4 +1,4 @@
-# L268 — Clear login limit before browser QA
+# L269 — Clear login limit before browser QA
 
 Date: 2026-11-24 · Area: tooling · Source: browser · Status: active
 Keywords: rate

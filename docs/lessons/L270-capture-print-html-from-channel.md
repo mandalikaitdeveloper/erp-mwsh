@@ -1,4 +1,4 @@
-# L269 — Capture print HTML from channel
+# L270 — Capture print HTML from channel
 
 Date: 2026-11-24 · Area: tooling · Source: browser · Status: active
 Keywords: print, window.print, print-host, BroadcastChannel, orca, browser, QA, eval

@@ -1,4 +1,4 @@
-# L266 — Fingerprint follows screen scope
+# L267 — Fingerprint follows screen scope
 
 Date: 2026-11-24 · Area: backend · Source: review · Status: active
 Keywords: fingerprint, sign-off, stale, scope, reason, serialization, JSON

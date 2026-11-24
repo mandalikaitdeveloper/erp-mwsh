@@ -2,7 +2,7 @@
 
 Branch: `feature/wo-recommendation-signature` · Plan: `docs/plans/2026-11-23-wo-recommendation-signature.md` → "Workflow change (2026-11-24)" · Reviewer: codex gpt-6-luna, effort medium (another model family than the builders, claude sonnet).
 
-Rounds fe r1 and be r1 ran with `codex exec -s read-only` (CLI). From be r2 on, reviewers ran as Orca workers in the detached review worktree `wosig-review` (L273); `git status --short` of the four run worktrees was equal before and after each of those rounds. The verdicts below are the reviewer replies, copied verbatim; the dispositions are in the plan ledger.
+Rounds fe r1 and be r1 ran with `codex exec -s read-only` (CLI). From be r2 on, reviewers ran as Orca workers in the detached review worktree `wosig-review` (L274); `git status --short` of the four run worktrees was equal before and after each of those rounds. The verdicts below are the reviewer replies, copied verbatim; the dispositions are in the plan ledger.
 
 | Round | Commit | Verdict | Findings | Disposition |
 |---|---|---|---|---|
