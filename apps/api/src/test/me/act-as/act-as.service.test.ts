@@ -3,7 +3,6 @@ import pg from "pg";
 import prisma from "../../../config/prisma.js";
 import { redisClient } from "../../../config/redis.js";
 import app from "../../../app.js";
-import { revokeAccountAccess } from "../../../lib/auth-revocation.js";
 import { decryptAccess, encryptAccess } from "../../../lib/paseto.js";
 import { readActAsSession, startActAsSession } from "../../../lib/rbac/act-as-session.js";
 import {
@@ -20,6 +19,9 @@ const P = `aass-${Date.now()}`;
 let fx: ActAsFixture;
 const actor = (key: string) => ({ id: fx.acc(key), email: fx.email(key) });
 const key = (actorKey: string) => `act-as:session:${fx.acc(actorKey)}`;
+// The account revocation time of the durable model (BR3): the database is the only authority (BR5).
+const revokeNow = (accountId: string) =>
+    prisma.$executeRaw`UPDATE accounts SET sessions_revoked_at = clock_timestamp() WHERE id = ${accountId}`;
 
 beforeAll(async () => { fx = await createActAsFixture(P); });
 afterEach(async () => {
@@ -39,7 +41,7 @@ describe("act-as token issue time (r4-f1-F3, L168)", () => {
 
     test("a start with a token issued before an account revocation gets a token that ends with the revocation", async () => {
         const issuedAt = await authenticatingToken("budi");
-        await revokeAccountAccess(fx.acc("budi"), Date.now());
+        await revokeNow(fx.acc("budi"));
         await Bun.sleep(5);
 
         const { response } = await startSession(actor("budi"), fx.acc("sari"), issuedAt);
@@ -51,7 +53,7 @@ describe("act-as token issue time (r4-f1-F3, L168)", () => {
     test("a resume with a token issued before an account revocation gets a token that ends with the revocation", async () => {
         await startSession(actor("budi"), fx.acc("sari"));
         const issuedAt = await authenticatingToken("budi");
-        await revokeAccountAccess(fx.acc("budi"), Date.now());
+        await revokeNow(fx.acc("budi"));
         await Bun.sleep(5);
 
         const { response } = await resumeSession(actor("budi"), issuedAt);

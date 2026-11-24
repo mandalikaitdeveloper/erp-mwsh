@@ -1,12 +1,16 @@
 import type { MiddlewareHandler } from "hono";
+import type { STATUS } from "@prisma/client";
 import prisma from "../config/prisma.js";
 import { decryptAccess, decryptExpiredActAs, type AccessClaims } from "../lib/paseto.js";
-import { ServiceUnavailableError, UnauthorizedError } from "../lib/errors.js";
-import { isAccessRevoked } from "../lib/auth-revocation.js";
+import { UnauthorizedError } from "../lib/errors.js";
 import { logger } from "../lib/logger.js";
 import { isEligibleTarget } from "../lib/rbac/act-as-scope.js";
 import { endActAsSessionLogged, readActAsSession } from "../lib/rbac/act-as-session.js";
 import type { RequestUser } from "../types/index.js";
+
+/** The token account as read by `authenticate`: the actor for an act-as token (N1). */
+export type AuthAccount = { id: string; status: STATUS };
+type AuthState = { status: STATUS; revoked: boolean | null; family_live: boolean | null };
 
 const actAsEnded = () => new UnauthorizedError("Sesi act-as telah berakhir", "ACT_AS_ENDED");
 
@@ -79,23 +83,33 @@ async function endExpiredActAs(token: string): Promise<void> {
 }
 
 /**
- * A revoked family or account ends the access tokens already issued (issue #387). An act-as token is checked
- * against the real actor's account: the actor's revocation ends the act-as session token too.
- * A Redis failure fails closed.
+ * BR4, BR4a, BR5 (ADR 0010): one statement answers whether the token may pass. Postgres is the only authority,
+ * so no Redis entry takes part and a Redis failure neither ends nor keeps a token. The timestamp crosses the
+ * boundary as an ISO string with an explicit cast, so the session time zone of the connection cannot shift it.
+ *
+ * `revoked` is true when the `iat` of the token is at or before the revocation time of the account, and a token
+ * without `iat` counts as issued at the epoch. `family_live` is true when the token names no family, or when that
+ * family still has a row that is neither revoked nor expired. `refresh_tokens.expires_at` is a `timestamp` without
+ * time zone and holds the UTC wall clock, so it compares against `now()` in UTC, not in the session time zone.
  */
-async function assertNotRevoked(claims: AccessClaims): Promise<void> {
-    let revoked: boolean;
-    try {
-        revoked = await isAccessRevoked({ accountId: claims.act ? claims.act.sub : claims.sub, fid: claims.fid, issuedAt: claims.iat });
-    } catch (error) {
-        logger.error("Access token revocation check failed", { error });
-        throw new ServiceUnavailableError("Sesi tidak dapat diperiksa, coba lagi");
-    }
-    if (revoked) throw new UnauthorizedError("Invalid or expired access token");
+async function readAuthState(accountId: string, issuedAt: string | undefined, fid: string | undefined): Promise<AuthState | null> {
+    const rows = await prisma.$queryRaw<AuthState[]>`
+        SELECT a.status,
+               (COALESCE(${issuedAt ?? null}::timestamptz, 'epoch'::timestamptz) <= a.sessions_revoked_at) AS revoked,
+               (${fid ?? null}::text IS NULL OR EXISTS (
+                   SELECT 1 FROM refresh_tokens r
+                   WHERE r.family_id = ${fid ?? null}::text
+                     AND r.account_id = a.id
+                     AND r.revoked_at IS NULL
+                     AND r.expires_at > (now() AT TIME ZONE 'UTC')
+               )) AS family_live
+        FROM accounts a
+        WHERE a.id = ${accountId}`;
+    return rows[0] ?? null;
 }
 
 export const authenticate: MiddlewareHandler<{
-    Variables: { user: RequestUser };
+    Variables: { user: RequestUser; authAccount: AuthAccount };
 }> = async (c, next) => {
     const authHeader = c.req.header("Authorization");
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -113,7 +127,13 @@ export const authenticate: MiddlewareHandler<{
         throw new UnauthorizedError("Invalid or expired access token");
     }
 
-    await assertNotRevoked(claims);
+    // An act-as token is checked against the real actor, so the actor's revocation ends the act-as token too.
+    const accountId = claims.act ? claims.act.sub : claims.sub;
+    const state = await readAuthState(accountId, claims.iat, claims.fid);
+    if (!state || state.revoked || !state.family_live) {
+        throw new UnauthorizedError("Invalid or expired access token");
+    }
+    c.set("authAccount", { id: accountId, status: state.status });
 
     if (claims.act) {
         c.set("user", { ...(await resolveActAs({ ...claims, act: claims.act })), ...(claims.iat ? { iat: claims.iat } : {}) });

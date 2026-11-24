@@ -14,7 +14,6 @@ import { redisClient } from "../../config/redis.js";
 import { countWithinWindow } from "../../lib/rate-counter.js";
 import { logger } from "../../lib/logger.js";
 import { accountTokenIssuedAt, lockAccountSessions } from "../../lib/account-session-lock.js";
-import { revokeFamilyAccess } from "../../lib/auth-revocation.js";
 import { enqueueEndSsoSessions } from "../../queues/sso-session.queue.js";
 import type { RequestLoginDTO, DeviceMeta } from "./auth.schema.js";
 import type { RefreshClaims } from "../../lib/paseto.js";
@@ -240,7 +239,6 @@ export async function refresh(rawToken: string | undefined, device: DeviceMeta) 
 
     if (reuseDetected) {
         // After the commit: a satellite that holds a session of this ERP session learns of the end (BR13).
-        await revokeFamilyAccess(claims.fid);
         await enqueueEndSsoSessions({ kind: "family", fid: claims.fid });
         throw new UnauthorizedError("Refresh token reuse detected");
     }
@@ -258,7 +256,6 @@ export async function refresh(rawToken: string | undefined, device: DeviceMeta) 
                 data: { revoked_at: new Date() },
             });
         });
-        await revokeFamilyAccess(claims.fid);
         await enqueueEndSsoSessions({ kind: "family", fid: claims.fid });
         throw error;
     }
@@ -307,28 +304,20 @@ export async function logout(rawToken: string | undefined): Promise<string | und
         row.expires_at > new Date();
 
     // The repair condition (r5-g1-F1): the token is authentic, its own row is not expired, and its family has no
-    // active row. Then every row of the family is revoked, whether or not this token was rotated first, and the
-    // Redis entry of the family is written again: an earlier request may have committed the revocation and then
-    // failed on that write. The write is idempotent. A rotated token of a family that still has an active row
-    // changes nothing: a stale token must not end the live session.
+    // active row. Then every row of the family is revoked, whether or not this token was rotated first. The family
+    // has no entry outside the database, so nothing else is written. A rotated token of a family that still has an
+    // active row changes nothing: a stale token must not end the live session.
     // This early read takes no lock and cannot race with a refresh: a refresh needs an active row of the family
     // to rotate, so a family with no active row never gets one again (a token of a revoked family only triggers
-    // reuse detection, which revokes and writes the entry itself). The transaction below decides under the lock.
-    const familyIsRevoked = async (row: NonNullable<TokenRow>): Promise<boolean> =>
-        (await prisma.refreshToken.count({ where: { family_id: row.family_id, account_id: row.account_id, revoked_at: null } })) === 0;
+    // reuse detection, which revokes itself). The transaction below decides under the lock.
     const record = await prisma.refreshToken.findUnique({ where: { jti: payload.jti } });
     if (!record) return;
-    if (!isCurrent(record)) {
-        if (ownsFamily(record) && record.expires_at > new Date() && (await familyIsRevoked(record))) {
-            await revokeFamilyAccess(record.family_id);
-        }
-        return;
-    }
+    if (!isCurrent(record)) return;
 
     // D14 (b6-F1): serialize with refresh and every other revocation of this account, then read the token again.
     // A refresh that committed while this request waited has rotated the token: the logout still applies to its
     // family, because the token was current when the request arrived. A family with no active row left is a no-op
-    // in the database; the Redis entry is written again after the transaction (r5-g1-F1).
+    // in the database (r5-g1-F1).
     const outcome = await prisma.$transaction(async (tx): Promise<{ email?: string; repair: boolean }> => {
         await lockAccountSessions(tx, record.account_id);
         const again = await tx.refreshToken.findUnique({ where: { jti: payload.jti } });
@@ -341,12 +330,11 @@ export async function logout(rawToken: string | undefined): Promise<string | und
             where: { family_id: record.family_id, account_id: record.account_id, revoked_at: null },
             data: { revoked_at: new Date() },
         });
-        // Under the lock, count 0 means the family had no active row: an earlier request revoked it. Only the
-        // Redis entry remains, and the logout is not a second LOGOUT event.
+        // Under the lock, count 0 means the family had no active row: an earlier request revoked it, and the logout
+        // is not a second LOGOUT event.
         return count === 0 ? { repair: true } : { email: account.email, repair: true };
     });
     if (!outcome.repair) return;
-    await revokeFamilyAccess(record.family_id);
     if (outcome.email === undefined) return;
     await enqueueEndSsoSessions({ kind: "family", fid: record.family_id });
     return outcome.email;

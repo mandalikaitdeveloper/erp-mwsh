@@ -1,7 +1,6 @@
 import prisma from "../../../config/prisma.js";
 import { enqueueEndSsoSessions } from "../../../queues/sso-session.queue.js";
 import { lockAccountSessions, stampAccountRevocation } from "../../../lib/account-session-lock.js";
-import { revokeAccountAccess } from "../../../lib/auth-revocation.js";
 import {
     UnauthorizedError,
     ValidationError,
@@ -74,7 +73,6 @@ export async function changePassword(
 
             return { ok: true as const, revokedAt };
         });
-        await revokeAccountAccess(accountId, result.revokedAt.getTime());
         // After the commit: a password change ends the SSO sessions of the account (BR13).
         await enqueueEndSsoSessions({ kind: "account", subject: accountId, revokedAt: result.revokedAt });
         return { ok: true as const };

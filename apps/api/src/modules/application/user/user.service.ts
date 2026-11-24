@@ -1,7 +1,6 @@
 import prisma from "../../../config/prisma.js";
 import { enqueueEndSsoSessions } from "../../../queues/sso-session.queue.js";
 import { lockAccountSessions, stampAccountRevocation } from "../../../lib/account-session-lock.js";
-import { revokeAccountAccess } from "../../../lib/auth-revocation.js";
 import {
     NotFoundError,
     ForbiddenError,
@@ -229,7 +228,6 @@ export async function changeRole(
             const revokedAt = await stampAccountRevocation(tx, id);
             return { dto: toUserDTO(account), revokedAt };
         });
-        await revokeAccountAccess(id, result.revokedAt.getTime());
         await enqueueEndSsoSessions({ kind: "account", subject: id, revokedAt: result.revokedAt });
         return result.dto;
     } catch (err) {
@@ -265,7 +263,6 @@ export async function changeStatus(
         });
         // After the commit; suspend ends every SSO session of the account (BR13).
         if (result.revokedAt) {
-            await revokeAccountAccess(id, result.revokedAt.getTime());
             await enqueueEndSsoSessions({ kind: "account", subject: id, revokedAt: result.revokedAt });
         }
         return toUserDTO(result.acc);
@@ -294,7 +291,6 @@ export async function resetPassword(id: string, newPassword: string, actorId?: s
         if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
         throw err;
     }
-    await revokeAccountAccess(id, revokedAt.getTime());
     await enqueueEndSsoSessions({ kind: "account", subject: id, revokedAt });
 
     return { success: true };
