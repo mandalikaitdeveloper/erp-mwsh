@@ -185,3 +185,125 @@ Next: SA (clean dialog requirements in `ui.md`), then ARC.
 - Doc reviewer and code reviewer: `codex:gpt-6-luna`, effort `high` (user)
 - Review cap: 5 · Finish: push + draft PR + CI check (user) · GitHub tracking: ya
 - Team mode: solo · Positions: SA=ARC=BE=FE=QA=Mikael Aditya N
+
+## Change brief
+
+- Activity log: replace the semiannual truncate with a daily batched retention job (365 days), remove the
+  legacy `wipe` entry from Redis, check lock ownership per batch, and limit the manual clean to
+  `olderThan` with `days >= 365`. Docs: [activity-log README](../modules/activity-log/README.md),
+  [flow.md](../modules/activity-log/flow.md), [ui.md](../modules/activity-log/ui.md).
+- SSO: the reconciler also ends the sessions of an expired ERP session (sso BR31,
+  [sso/data.md → SSO revocation state](../modules/sso/data.md)).
+- Sheet sync failures: one new queue with three daily jobs deletes rows resolved more than 30 days ago
+  ([ADR 0011](../architecture/0011-data-retention.md)).
+- No Prisma schema change. Inspected models: `LoggingActivity`, `SsoSession`, `RefreshToken`,
+  `FGSheetSyncFailure`, `RawMaterialSheetSyncFailure`, `SupplierSheetSyncFailure` (`schema.prisma`). Existing
+  indexes serve every delete (`[created_at]`, `[ended_at]`, `refresh_tokens(family_id)`, `[resolved_at]`).
+- Contract change (H06, breaking): `RequestActivityLogSchema` loses `mode: "all"` and requires `days >= 365`.
+- Non-goals: `suspicious_activities`; archive storage; any change to what the log records.
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA. Solo mode: one holder in every position.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | T1–T3 | Ready stop passed (2026-11-24); SA hand-off note in Discovery → Ready | ARC (Mikael Aditya N) |
+| ARC | Mikael Aditya N | T4–T6, T17–T18 | Start bundle approved, `self-review ARC` row, contract SHA with the shared gate green. Records: module docs `implemented`, PRD row, Postman | BE, FE (Mikael Aditya N); after T17: QA |
+| BE | Mikael Aditya N | T7–T13 | `be` tasks in the ledger, affected tests and API typecheck green, security evidence, CODE track review `APPROVED`, merged into `bugfix/data-retention` | ARC for records |
+| FE | Mikael Aditya N | T14–T16 | `fe` task in the ledger, affected tests and web typecheck green, security evidence, CODE track review `APPROVED`, merged | ARC for records |
+| QA | Mikael Aditya N | T19–T22 | CODE branch review `APPROVED`, QA report PASS, no open high or medium finding, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in `branch-finish` §2.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/plans/2026-11-24-data-retention.md` → Discovery; `docs/modules/activity-log/README.md`, `ui.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded 2026-11-24 (`cb17f891f`) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA` copied from Discovery → Ready | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note in Discovery → Ready; next ARC. SA stops | T2 |
+| T4 | contract | ARC | shared contract | `packages/shared/src/activity-log/activity-log.schema.ts`, new `packages/shared/src/activity-log/activity-log.schema.test.ts`; caller fixes (solo, L115): `apps/api/src/modules/application/activity-log/activity-log.controller.ts` (start description), `apps/api/src/test/activity-log/schema.test.ts`, `apps/web/src/features/activity-log/components/clean-dialog.tsx` (remove the "Semua log" card, the purge branch, and `PURGE_CONFIRM` only), `apps/web/src/test/activity-log/activity-log.schema.test.ts` | `backend-endpoint`, `backend-testing`, `frontend-forms` | H01, H06, H07, AB2 | `cd packages/shared && bun test src/activity-log` (fails first: days 364 and `all` accepted); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bun run --cwd apps/api typecheck`; `bun run --cwd apps/web typecheck`; `bun run --cwd apps/web test:logic src/test/activity-log` | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist, every BR and AC maps to a Verification (see N4) | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA in Execution Context; next BE and FE | T4, T5 |
+| T7 | be | BE | service | `apps/api/src/modules/application/activity-log/activity-log.service.ts`, `apps/api/src/test/activity-log/service.test.ts` | `backend-database`, `backend-testing` | D11, D09, A05 | `bun run --cwd apps/api test src/test/activity-log/service.test.ts` (AC1, AC2 fail first; `wipeAllActivityLogs` and `mode: "all"` gone; see N1) | T6 |
+| T8 | be | BE | jobs | `apps/api/src/queues/activity-log.processor.ts`, `apps/api/src/queues/activity-log.queue.ts`, `apps/api/src/worker.ts` (activity log block only), `apps/api/src/test/activity-log/processor.test.ts`, `apps/api/src/test/activity-log/cleanup-lock.test.ts`, new `apps/api/src/test/activity-log/bootstrap.test.ts` | `backend-jobs`, `backend-testing` | J03, J05, J06, J09, D12, S02 | `bun run --cwd apps/api test src/test/activity-log/` (AC3, AC3b, AC3c, AC4, AC5, AC6, AC7 fail first; AC6 against real Redis; see N2) | T7 |
+| T9 | be | BE | endpoint | `apps/api/src/test/activity-log/route.test.ts` | `backend-endpoint`, `backend-testing`, `backend-auth` | S01, S02, H06 | `bun run --cwd apps/api test src/test/activity-log/route.test.ts` (AC8 202, AC9 and AC10 422; existing 401, 403, 409 kept) | T8 |
+| T10 | be | BE | jobs | `apps/api/src/modules/oidc/queue/sso-session.service.ts` (`openSessionsWithCauseSql`), `apps/api/src/test/oidc/queue/sso-reconcile.test.ts` | `backend-database`, `backend-jobs`, `backend-testing` | D09, D12, J03 | `bun run --cwd apps/api test src/test/oidc/queue/` (AC57, AC58 fail first; AC59, AC60 pass; existing revocation cases kept); `EXPLAIN (ANALYZE, BUFFERS)` of the statement with 10,000 open sessions on the track test database recorded in the ledger (see N3) | T6 |
+| T11 | be | BE | service | `apps/api/src/modules/application/inventory/fg/sheet/sheet.service.ts`, `apps/api/src/modules/application/inventory/rm/sheet/sheet.service.ts`, `apps/api/src/modules/application/suppliers/sheet/sheet.service.ts`, new tests `apps/api/src/test/inventory/fg/sheet/sheet.service.prune.test.ts`, `apps/api/src/test/inventory/rm/sheet/sheet.service.prune.test.ts`, `apps/api/src/test/suppliers/sheet/sheet.service.prune.test.ts` | `backend-database`, `backend-testing`, `sheet-sync` | D11, A05, D09 | `bun run --cwd apps/api test src/test/inventory/fg/sheet/sheet.service.prune.test.ts src/test/inventory/rm/sheet/sheet.service.prune.test.ts src/test/suppliers/sheet/sheet.service.prune.test.ts` (AC16 fails first; the supplier test has rows with both `is_fragrance` values) | T6 |
+| T12 | be | BE | jobs | `apps/api/src/config/queue.ts` (`SHEET_FAILURE_CLEANUP`), new `apps/api/src/queues/sheet-failure-cleanup.queue.ts`, new `apps/api/src/queues/sheet-failure-cleanup.processor.ts`, `apps/api/src/worker.ts` (register and bootstrap), new `apps/api/src/test/sheet-failure-cleanup/processor.test.ts` | `backend-jobs`, `backend-testing`, `sheet-sync` | J01, J03, J05, J06, J07, J09 | `bun run --cwd apps/api test src/test/sheet-failure-cleanup/processor.test.ts` (fails first: each job name calls its owner function once; unknown name throws; held lock skips; bootstrap adds 3 entries); `bun run --cwd apps/api check:arch` | T11 |
+| T13 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; security evidence file `docs/reviews/2026-11-24-data-retention-be-security.md`; ledger row `self-review BE`. No full gate here | T9, T10, T12 |
+| T14 | fe | FE | form, ui | `apps/web/src/features/activity-log/components/clean-dialog.tsx`, new `apps/web/src/test/activity-log/clean-dialog.test.tsx` | `frontend-design`, `frontend-forms`, `frontend-ui`, `frontend-testing` | FF01, FU01, DS-N01, DS-N02, AC11 | `bun run --cwd apps/web test:ui src/test/activity-log/clean-dialog.test.tsx` (fails first: presets 365, 730, 1095; custom 364 shows "Minimal 365 hari"; no "Semua log"; submit sends `{ mode: "olderThan", days }`); `bun run --cwd apps/web typecheck`; `bun run check:parity`; `visual: /activity-log clean dialog` screenshot | T6 |
+| T15 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and web typecheck green; security evidence file `docs/reviews/2026-11-24-data-retention-fe-security.md`; ledger row `self-review FE` | T14 |
+| T16 | fe | FE | hand-off | – | none (hand-off) | – | Track branch merged into `bugfix/data-retention` after the CODE track review; next ARC | T15 |
+| T17 | docs | ARC | docs | `docs/modules/activity-log/`, `docs/modules/sso/` (BR31 rows), `docs/architecture/0011-data-retention.md` (status Accepted), `docs/architecture/README.md`, `docs/modules/README.md`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (clean example 365 days; remove "Clean - Purge All") | `module-documentation` | – | statuses `implemented`; links resolve; `bun run --cwd apps/api postman:validate`; committed before the CODE branch review | T13, T16 |
+| T18 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA. ARC stops | T17 |
+| T19 | qa | QA | black box | `docs/qa/2026-11-24-data-retention.md` → Black box | `backend-testing`, `frontend-testing` | – | One case per AC8–AC11 with the negative and permission cases (403 without `activity_log:clean`); every row PASS | T18 |
+| T20 | qa | QA | white box | `docs/qa/2026-11-24-data-retention.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One row per BR1–BR9 with `path:line` and its test; security evidence PASS; CODE branch review `APPROVED` | T18 |
+| T21 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA` | T19, T20 |
+| T22 | qa | QA | hand-off | `docs/qa/2026-11-24-data-retention.md` → Sign-off | none (hand-off) | – | Sign-off by the user in the end stop (solo), then `branch-finish` | T21 |
+
+Notes:
+- N1 (T7): `pruneActivityLogs({ days, keepLock })` reads at most 1000 `id` values with `created_at < cutoff`, then
+  deletes `where id in (...) and created_at < cutoff`. It calls `keepLock()` before each batch and stops with
+  `interrupted: true` when it returns false (pattern `reconcileSsoSessions`, `sso-session.service.ts:309-316`).
+  The cutoff is computed once per run.
+- N2 (T8): the bootstrap reads `getRepeatableJobs()` and calls `removeRepeatableByKey(key)` for every entry with
+  the name `wipe`, then adds `retention` (`0 3 * * *`, `Asia/Jakarta`, `jobId: "activity-log-retention-cron"`,
+  `attempts: 3`, retention limits of `bootstrapRefreshTokenCleanup`). AC6 seeds the legacy entry with the old
+  `queue.add("wipe", {}, { repeat: { pattern: "0 3 1 1,7 *", tz: "Asia/Jakarta" }, jobId: "activity-log-cleanup-cron" })`
+  and asserts no `wipe` repeatable entry and no delayed `wipe` job remain. The `clean` processor follows
+  flow.md → Lock ownership; the `retention` processor takes the lock with its own token.
+- N3 (T10): one `NOT EXISTS (select 1 from refresh_tokens rt where rt.family_id = s.erp_family_id and
+  rt.revoked_at is null and rt.expires_at > now())` replaces the "all rows revoked" cause; it also covers it.
+  Compare `expires_at` in the same clock form as the existing statement (naive UTC column, `AT TIME ZONE 'UTC'`).
+- N4 (traceability): BR1–BR6 → T4, T7, T8, T9, T14; BR7–BR8 (sso BR31) → T10; BR9 → T11, T12. AC1–AC2 → T7;
+  AC3–AC7 → T8; AC8–AC10 → T4, T9; AC11 → T14; AC12–AC15 (sso AC57–AC60) → T10; AC16 → T11.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | opencode:deepseek (main executor) | `bugfix/data-retention` | the T4 files only | every other path |
+| be | opencode:deepseek | `bugfix/data-retention-be` | `apps/api/src/modules/application/activity-log/`, `apps/api/src/queues/activity-log.*.ts`, `apps/api/src/queues/sheet-failure-cleanup.*.ts`, `apps/api/src/config/queue.ts`, `apps/api/src/worker.ts`, `apps/api/src/modules/oidc/queue/sso-session.service.ts`, the three sheet `sheet.service.ts` files of T11, `apps/api/src/test/activity-log/`, `apps/api/src/test/oidc/queue/sso-reconcile.test.ts`, the T11 and T12 test files, `docs/reviews/2026-11-24-data-retention-be-security.md` | `apps/web/`, `packages/`, `apps/api/prisma/` |
+| fe | claude:haiku | `bugfix/data-retention-fe` | `apps/web/src/features/activity-log/components/clean-dialog.tsx`, `apps/web/src/test/activity-log/clean-dialog.test.tsx`, `docs/reviews/2026-11-24-data-retention-fe-security.md` | `apps/api/`, `packages/` |
+| docs | orchestrator (this session) | `bugfix/data-retention`, after the tracks merge | the T17 files, the plan's ledger | `apps/*/src/`, `packages/` |
+| qa | orchestrator session as QA (solo) | `bugfix/data-retention`, after the records commit | `docs/qa/2026-11-24-data-retention.md`, its review records, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: orca
+- Orchestrator: this session (claude:claude-opus-5-5)
+- Doc author: claude:claude-opus-5-5 (this session)
+- Doc reviewer: codex:gpt-6-luna, effort high (user)
+- Main executor (contract; solo: also `be`): opencode:deepseek (user)
+- Parallel executors: `be = opencode:deepseek; fe = claude:haiku` (user)
+- Code reviewer: codex:gpt-6-luna, effort high (user)
+- Review cap: 5
+- Finish: push + draft PR + CI check (user)
+- GitHub tracking: yes
+- Team mode: solo
+- Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N
+- QA report: `docs/qa/2026-11-24-data-retention.md` (black box AC8–AC11; white box BR1–BR9)
+- Contract SHA: `PENDING`
+- Fork SHA: `PENDING`
+- Base commit: `PENDING`
+- Environment per track: `PENDING` (O3)
+
+## GitHub
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: `PENDING`
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:claude-opus-5-5 | `cb17f891f` | DoR check (`feature-discovery/references/coverage.md` §4) | pass | Discovery → Ready hand-off note |
+| probe | – | codex 0.172.0 gpt-6-luna | – | reviewer probe (`transports.md` §4), `codex exec -s read-only` | 0 | write and `git log --output` refused, no file (`/tmp/data-retention/probe-out.txt`) |
+| review-DESIGN | r1 | codex:gpt-6-luna (high) | `db2dc2b0e` | `.agents/prompt-review.md` DESIGN | REVISE, 2 medium, 2 low, all accepted | `docs/reviews/2026-11-24-data-retention-design-r1.md` |
+| review-DESIGN | r2 | codex:gpt-6-luna (high) | `b05d2970e` | delta round | REVISE, 1 medium (F2 per batch), accepted | `docs/reviews/2026-11-24-data-retention-design-r2.md` |
+| review-DESIGN | r3 | codex:gpt-6-luna (high) | `de0d146aa` | delta round | APPROVED | `docs/reviews/2026-11-24-data-retention-design-r3.md` |
+| self-review ARC | – | claude:claude-opus-5-5 | `PENDING` | `feature-plan` checklist | pass | every task has Owner, REQUIRED SKILL, Rules, Verification; groups end with self-review and hand-off; no shared path between tracks; N4 maps every BR and AC; QA report scope copied; no `fe` task before T6 |
