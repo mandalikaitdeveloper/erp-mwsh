@@ -82,7 +82,7 @@ To add a job:
 What CI does not run:
 
 - `bun run --cwd apps/web build` (the Vite build) and `bun run --cwd apps/api build`.
-- `bun audit`. Run it locally when dependencies change (`chore` job, flow §2.0).
+- `bun run check:audit` (`bun audit` with the recorded ignores). Run it locally when dependencies change (`chore` job, flow §2.0).
 - Any browser or E2E test.
 
 ## After a workflow change

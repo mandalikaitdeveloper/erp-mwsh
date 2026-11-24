@@ -145,7 +145,7 @@ needs `bun run --cwd packages/shared typecheck` and the web typecheck (H06).
 - `bun add <pkg>` inside the workspace that uses it (`apps/api`, `packages/shared`). Never npm,
   yarn, or pnpm.
 - Commit `bun.lock`. CI installs with `bun install --frozen-lockfile`.
-- Run `bun audit` after a dependency change (S08). Say in the PR why an existing dependency or
+- Run `bun run check:audit` after a dependency change (S08). Say in the PR why an existing dependency or
   Bun itself is not enough.
 - `@erp/shared` depends only on `zod`. Never add `@prisma/client` or a server package to it,
   because the frontend imports it.

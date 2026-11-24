@@ -26,7 +26,7 @@ not report tenant isolation as checked; report it as n/a with S09.
 |---|---|---|
 | A01 Broken Access Control (includes SSRF) | S01, S05, S14, S20, S21, FS01, FS04 | Every route has `requirePerm`, except the S01 exceptions (authenticated-only, global lookup read); scope checks return 404; one identity per route group; no fetch of a user-supplied URL; `next` redirect checked. Tenant isolation: n/a (S09) |
 | A02 Security Misconfiguration | S06, S07, S24, FS07, FS08 | Body limits; CORS on `CORS_ORIGINS`; `secureHeaders` unchanged; no debug or documentation route. Gap: `apps/web` sets no CSP or security headers (FS08) |
-| A03 Software Supply Chain Failures | S08, G15 | `bun install --frozen-lockfile`; `bun audit` on a dependency change; the package added only to the workspace that uses it |
+| A03 Software Supply Chain Failures | S08, G15 | `bun install --frozen-lockfile`; `bun run check:audit` on a dependency change; the package added only to the workspace that uses it |
 | A04 Cryptographic Failures | S04, S25, FS02 | Secrets from `env.ts`; `PASETO_LOCAL_KEY` is 64 hex characters; argon2id passwords; hashed integration keys; refresh cookie httpOnly. TLS ends at the proxy (outside this repo) |
 | A05 Injection | D04, D05, S18, S26, FS03 | Tagged-template SQL only (BSEC003); sort from an enum; CSV and sheet formula escaping; no user text in a log message string or a header; no `dangerouslySetInnerHTML`; print HTML escaped |
 | A06 Insecure Design | T11, S10, S12–S14 | Abuse-case walk done; server-computed money, status, and actor; invariants with constraints; separation of duties |

@@ -65,7 +65,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 | G12 | MUST make illegal states unrepresentable: Prisma `enum` + `@erp/shared/enums` array + `z.enum`, discriminated unions for variants; never free-text status | parity + review |
 | G13 | MUST pass `bun run typecheck` (`tsc --noEmit`, strict) with no new error | verify |
 | G14 | MUST write comments in English that explain **why**; a JSDoc line on every exported service function that throws a business error | review |
-| G15 | MUST add a package only to the workspace that uses it (`bun add` in `apps/api` or `packages/shared`), commit `bun.lock`, and give the reason in the PR | verify (`bun audit`) + review |
+| G15 | MUST add a package only to the workspace that uses it (`bun add` in `apps/api` or `packages/shared`), commit `bun.lock`, and give the reason in the PR | verify (`bun run check:audit`) + review |
 
 ## C — Async and concurrency (detail: `rules/typescript-code.md`)
 
@@ -142,7 +142,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 | S05 | MUST check row ownership or scope in the service when a permission alone is not enough (IDOR); out of scope → 404 | test + review |
 | S06 | MUST set `bodyLimit` on every route that accepts a large body, and check upload size before parsing | review |
 | S07 | MUST keep CORS on the `CORS_ORIGINS` list outside development; never reflect any origin in production | review |
-| S08 | MUST pass `bun install --frozen-lockfile` and `bun audit` when dependencies change | verify + CI |
+| S08 | MUST pass `bun install --frozen-lockfile` and `bun run check:audit` when dependencies change | verify + CI |
 | S09 | Tenant isolation: ERP has no tenant (`AGENTS.md` → Open decisions); MUST NOT claim isolation between organizations; scope rules use S05 | review |
 | S10 | MUST compute authority and money fields on the server: prices, totals, status, document numbers, actor (`created_by`, `updated_by`), and timestamps; request schemas carry ids, quantities, and user text | test + review |
 | S11 | MUST require an `idempotency_key` (UUID) on every request that posts stock, money, or a document; store scope + key + `request_hash` with a unique constraint in the same transaction as the effect; replay → first result; other payload → 409 `IDEMPOTENCY_CONFLICT` | test (T08) + review |

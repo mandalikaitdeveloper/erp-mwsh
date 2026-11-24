@@ -6,12 +6,17 @@ dependency change (S08). CI installs with `bun install --frozen-lockfile`, so co
 ## Audit ignores
 
 `bun run check:audit` runs `bun audit` with one `--ignore` per row of this table. Add a row only when
-no fixed version can be installed, the package is dev-only (`bun audit --production` passes), and the
-user accepts the risk. Remove the row when the upstream fix ships.
+all three conditions are true:
+
+1. No fixed version can be installed.
+2. The package is dev-only: `bun audit --production` passes.
+3. The user accepts the risk.
+
+Remove the row when the upstream fix ships.
 
 | Advisory | Package | Path | Reason | Exit condition | Accepted |
 |---|---|---|---|---|---|
-| GHSA-g3hv-75wg-m249 (moderate, DoS) | `minimatch` 10.2.x | `archunit` 2.5.5 (dev) | The fix is `minimatch` 11, which removes `makeRe`; `archunit` calls it, so an override breaks the arch tests. Only static repo glob patterns reach it | `archunit` supports `minimatch` 11 ([ArchUnitTS #122](https://github.com/LukasNiessen/ArchUnitTS/issues/122)) | user, 2026-11-24 (plan `2026-11-24-data-retention` T25) |
+| GHSA-g3hv-75wg-m249 (moderate, DoS) | `minimatch` 10.2.x | `archunit` 2.5.5 (dev) | The fix is `minimatch` 11.0.1 or later, and 11.x removes `makeRe`; `archunit` calls it, so an override breaks the arch tests. Only static repo glob patterns reach it | `archunit` supports `minimatch` 11 ([ArchUnitTS #122](https://github.com/LukasNiessen/ArchUnitTS/issues/122)) | user, 2026-11-24 (plan `2026-11-24-data-retention` T25) |
 
 The root `overrides` pin `brace-expansion` per major line (1.1.21, 2.1.7, 5.0.12) to the fixed
 versions. Remove an override when every dependent range already resolves to a fixed version.

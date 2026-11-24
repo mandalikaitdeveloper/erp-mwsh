@@ -99,7 +99,7 @@ base when main may have advanced. On uncommitted work, read the BSEC rules below
 - [ ] No secrets in code, tests, fixtures, or committed `.env*` files. New variables are in
       `env.ts` (validated) and `.env.example` (placeholder), and in CI `env:` when tests need them.
 - [ ] CORS stays on `CORS_ORIGINS` outside development; `secureHeaders` unchanged.
-- [ ] A new dependency: `bun audit` ran and its result is in the report.
+- [ ] A new dependency: `bun run check:audit` ran and its result is in the report.
 
 ### 6. Jobs and integrations (J04, J06, C04)
 

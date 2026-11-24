@@ -151,7 +151,7 @@ skip reason.
 | step 6g | Radius or white/black utility | `rounded-sm|md|lg|full`; `bg-card`, `text-primary-foreground` (DS-S01, DS-C06) |
 | step 6i | `w-[--x]` compiles to `width: --x` | `style={{ width: "var(--x)" }}` like the shared form components, or `w-(--x)` (L047) |
 | check:security EVIDENCE | No evidence file for the web scope | Run `frontend-security-review`; it writes the file |
-| bun audit | Vulnerable package | Update it; if no fix exists, tell the user and record the risk |
+| check:audit | Vulnerable package | Update it; if no fix exists, tell the user and record the risk (`backend-dev-flow/references/dependencies.md` → Audit ignores) |
 
 Never fix the gate with `// @ts-ignore`, a bare `@ts-expect-error`, a convention exemption
 without a reason, `.skip`, `.only`, removed assertions, a narrowed grep, or relaxed config
