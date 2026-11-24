@@ -1,0 +1,119 @@
+# QA: Signatures on the Recommendation and the Work Order approval
+
+Date: 2026-11-24 · Branch: `feature/wo-recommendation-signature` · Plan: [2026-11-23-wo-recommendation-signature](../plans/2026-11-23-wo-recommendation-signature.md)
+Modules: [forecast/wo-signature](../modules/forecast/wo-signature/README.md)
+Head commit: `bd58392fe` · Team mode: solo · QA holder: Mikael Aditya N (orchestrator session claude:claude-opus-5-5)
+Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
+
+## Environment
+
+- API: `http://localhost:3000` · Web: `http://localhost:3001` (this worktree, `bun run dev`) · Database: `flamboyan_wosig_qa`, a local copy of the local development database `flamboyan` with every migration of this branch applied (never the production database)
+- Accounts per role (QA-only accounts created in `flamboyan_wosig_qa`; Division "QA Sign-off"):
+  - planner, planner2: `forecast:rm:read`, `forecast:rm:finalize`, `forecast:rm:workorder-write`, `purchase:po:local:read`
+  - approver, approver2: `forecast:rm:read`, `purchase:po:local:read`, `purchase:po:local:candidate-approve`, `purchase:po:local:candidate-correction`
+  - prodev: `prodev:read`, `prodev:manage`
+  - reader: `forecast:rm:read`
+  - lead: act-as grant on the QA Division (AC26, AC27)
+- Units: RM FP_LOCAL 11/2026 (39 General WOs; main unit), RM FFO, TESTER, FP_IMPORT 11/2026; Prodev Projection "QA Sign-off P1" and "P2" 12/2026; Discontinue 12/2026 (3 WOs); local candidates 10/2026 (approvals before the release), 11/2026, 1/2027 (DRAFT only)
+- Tools: curl/bun scripts against the API; Orca browser 1.4.271 in the split pane; print HTML captured from the print-host channel
+- Environment limit: the S3 keys of the development `.env` are invalid (`InvalidAccessKeyId`); `POST /api/app/me/signature` returned 502 `S3_UPLOAD_ERROR`. QA signature rows were inserted in the QA database; their objects do not exist, so presigned URLs are signed but images do not load. The image-loaded path is covered by the automated tests (WB5, WB10), not live. No object was written to S3.
+
+## Black box
+
+API cases ran as accounts of the role named in each step. Screen and print cases ran live in the Orca browser.
+
+| ID | AC | Type | Steps | Expected | Actual | Result | Evidence |
+|---|---|---|---|---|---|---|---|
+| BB1 | AC1 | main | planner (signature S1) signs FP_LOCAL 11/2026 with the view fingerprint | 201 VALID, row stores S1 | 201 VALID, `user_signature_id` = S1, 39 WOs | PASS | API |
+| BB2 | AC2 | main | planner2 (no signature) signs FFO 11/2026 | 201, no image | 201 VALID, `signature_url` null, row signature id null | PASS | API |
+| BB3 | AC3 | boundary | sign TESTER next to signed FP_LOCAL | two active rows | FP_LOCAL and TESTER active | PASS | API |
+| BB4 | AC4 | boundary | prodev signs P1 12/2026 | P2 stays UNSIGNED | P1 VALID, P2 UNSIGNED | PASS | API |
+| BB5 | AC5 | permission | reader and approver sign an RM unit | 403, no row | 403 FORBIDDEN, 0 rows | PASS | API |
+| BB6 | AC6 | permission | planner signs Prodev P1 | 403 | 403 FORBIDDEN | PASS | API |
+| BB7 | AC7 | main | planner gets a new active signature after signing | view keeps the first image | view keeps S1 (new upload simulated in DB, S3 blocked) | PASS | API + DB |
+| BB8 | AC8 | main | approver deletes the signature after approving | box keeps S3 | `/me/signature` null, box still S3 | PASS | API |
+| BB9 | AC9 | negative | planner2 signs a VALID unit | 409, first signer stays | 409 `SIGN_OFF_EXISTS` | PASS | API |
+| BB10 | AC10 | race | 2 parallel signs, then 4 rounds of 3 | one 201, rest 409, one row | 201/409(/409) every round, 1 active row | PASS | API |
+| BB11 | AC11 | main | planner2 revokes, then signs | UNSIGNED, then VALID | 200 `REVOKED`, then 201 VALID | PASS | API |
+| BB12 | AC12 | negative | revoke an unsigned unit | 404 | 404 NOT_FOUND | PASS | API |
+| BB13 | AC13 | negative | sign FP_IMPORT 1/2027 (no WO) | 422 | 422 `SIGN_OFF_NO_WORK_ORDER` "Belum ada Work Order untuk ditandatangani" | PASS | API |
+| BB14 | AC14 | main | WO 204 quantity 1000 → 1020, then back | STALE, then VALID | STALE (no signer), back → VALID | PASS | API |
+| BB15 | AC15 | main | create, reset, correction save, correction delete | each makes the unit STALE | STALE each time | PASS | API |
+| BB16 | AC16 | boundary | single and bulk approve in a signed unit | stays VALID, same fingerprint | VALID, fingerprint unchanged | PASS | API (PO allocation part not run: covered by `contentT` AC16 test) |
+| BB17 | AC17 | boundary | change a December WO | November stays VALID | VALID, fingerprint unchanged | PASS | API |
+| BB18 | AC18 | main | reader opens RM TESTER 11/2026 | "Belum ditandatangani", no sign button | panel below the table: DIBUAT OLEH "Belum ditandatangani"; no button for reader | PASS | screenshot `ac18-rm-tester-unsigned.png` |
+| BB19 | AC19 | main | approver (S3) bulk-approves 5 WOs | each stores S3 | 5 APPROVED change rows with S3 | PASS | API + DB |
+| BB20 | AC20 | main | approver2 (no signature) approves | approved, no signature id | APPROVED, id null, name stored | PASS | API |
+| BB21 | AC21 | main | approve in an UNSIGNED unit | 200 | 200 | PASS | API |
+| BB22 | AC22 | main | APPROVED WO with S3 changed to a new quantity | DRAFT, snapshot null | DRAFT, `approved_signature_id` and `approved_by_name` null | PASS | API |
+| BB23 | AC23 | main | approver opens local candidates 10/2026 | old approval: name and time, no image | "DISETUJUI OLEH Tuan Muda Dani 31 Okt 2026", no image, after "Estimasi Pembayaran" | PASS | screenshot `ac23-candidates-local-oct.png` |
+| BB24 | AC24 | main | approver opens and prints local candidates 11/2026 | two approver boxes | screen and print: "Disetujui Oleh" QA Sign-off Approver and Approver2; print keeps "Dibuat Oleh" and "Diketahui Oleh" | PASS | print HTML `ac24-candidates-print.html` |
+| BB25 | AC25 | boundary | approver prints local candidates 1/2027 (DRAFT only) | no named approver box | screen 0 boxes; print keeps the placeholder "( Direktur / COO )" only | PASS | print HTML excerpt |
+| BB26 | AC26 | permission | lead acts as planner and signs, revokes | 403 | 403 `ACT_AS_BLOCKED`, 0 rows | PASS | API (real act-as session) |
+| BB27 | AC27 | permission | lead acts as approver and approves (single, bulk) | 403 | 403 `ACT_AS_BLOCKED`, WO stays DRAFT | PASS | API |
+| BB28 | AC28 | main | reader prints RM FP_LOCAL 11/2026 | print has the sign-off box | "DIBUAT OLEH QA Sign-off Planner 24 Nov 2026 01.41" plus two "DISETUJUI OLEH"; failed images do not stop the print; partial note present (default visibility VISIBLE) | PASS | screenshot `ac28-rm-fplocal-print.png` |
+| BB29 | AC29 | main | sign then revoke TESTER 11/2026 | two activity rows | `#2740 CREATE`, `#2778 DELETE` naming the unit, actor in the email field | PASS | DB |
+| BB30 | AC30 | main | — | — | not run live (needs a preferred-supplier change on shared master data); `contentT` → "AC30: a new preferred supplier moves the RM …" | PASS (test) | automated test |
+| BB31 | AC31 | main | planner signs a STALE unit | old row REPLACED_STALE, new VALID | as expected, 1 active row | PASS | API |
+| BB32 | AC32 | negative | sign with F1 after a change to F2 | 409 stale, nothing stored | 409 `SIGN_OFF_STALE` "Isi rekomendasi berubah. Muat ulang, lalu tanda tangani lagi.", rows 6 → 6 | PASS | API |
+| BB33 | AC33 | main | reader opens RM FP_LOCAL 11/2026 | two "Disetujui Oleh" boxes | Planner, Approver, Approver2 boxes; image shows "TTD tidak dapat dimuat" after one retry (S3 limit) | PASS | screenshot `ac33-rm-fplocal-screen.png` |
+| BB34 | AC34 | main | prodev prints P1 12/2026; reader prints Discontinue 12/2026 | each print: table and boxes | "Rekomendasi Prodev" 2 rows, "Dibuat Oleh QA Sign-off Prodev"; "Rekomendasi Discontinue" 3 rows, "Dibuat Oleh QA Sign-off Planner"; painted print trigger | PASS | print HTML excerpts; screenshots `ac34-prodev-screen.png`, `ac34-discontinue-screen.png` |
+| BB35 | AC35 | main | correction reason "A" → "B", quantity 50 | STALE | STALE | PASS | API |
+| BB36 | AB1 | negative | body with `signer_email`, `signature_id`, bad fingerprint | 422, nothing stored | 422 each | PASS | API |
+| BB37 | AB2 | negative | replay sign; replay revoke | 409; 404 | 409 `SIGN_OFF_EXISTS`; 404 | PASS | API |
+| BB38 | AB4 | permission | reader on approvers; prodev on RM view; no token | 403 no URL; 401 | 403 FORBIDDEN without URL; 401; bad month 400 | PASS | API |
+
+Evidence files (screenshots, print HTML, API logs) are in the QA scratch folder `/tmp/wo-signature/qa/` of this session; the excerpts above hold the facts. No password, token, or cookie is in this report.
+
+## White box
+
+| ID | BR | Code location | Path or branch | Test that proves it | Result | Note |
+|---|---|---|---|---|---|---|
+| WB1 | BR1 | `apps/api/src/modules/application/forecast/internal/sign-off/sign-off.shared.ts:30-34` | active row vs none | `sign-off.test.ts` → "AC1: stores the signer, the time, and the id of the active signature"; "AC2: a signer without a signature …" | PASS | |
+| WB2 | BR2 | `sign-off.shared.ts:57-64`; migration `:42,45,48`, `:63-67` | RM_GROUP / PRODEV / DISCONTINUE | "AC3: two groups of one month keep their own sign-off"; "AC4: a Prodev sign-off of one Projection …"; migration test "RM_GROUP rejects a second active row …" | PASS | |
+| WB3 | BR3 | `forecast/rm/sign-off/sign-off.route.ts:13-14`; `forecast/discontinue/sign-off/sign-off.route.ts:13-14`; `prodev/sign-off/sign-off.route.ts:15-16` | key held vs missing | rm routes "AC5: 403 without forecast:rm:finalize …"; prodev routes "AC6: 403 with forecast:rm:finalize but without prodev:manage …" | PASS | |
+| WB4 | BR4 | `sign-off.shared.ts:147-148,166-169` | signature id set vs null; name fallback | "N5: the signer name falls back to the email …"; rm routes "201: the signer comes from the token …" | PASS | |
+| WB5 | BR5 | `sign-off.shared.ts:120`, `:93`; migration FK RESTRICT `:54,60` | upload or delete after signing | "AC7: a later upload …"; "BR5: deleting the signature of the signer keeps the stored image"; "AC8: a deleted signature of the approver still shows the stored image" | PASS | |
+| WB6 | BR6 | `sign-off.shared.ts:151`, `:152-156`, `:174` | valid / stale / parallel | "AC9 …"; "AC31 …"; "AC10: two parallel signs …" | PASS | |
+| WB7 | BR7 | `sign-off.shared.ts:186-190` | ended vs 404 | "revokes a stale sign-off too"; "AC12 and AB2 …" | PASS | |
+| WB8 | BR8 | `sign-off.shared.ts:141-143` | 0 WOs vs ≥1 | "AC13 …"; "F2: a unit whose only WO is of an excluded or deleted RM returns 422 …" | PASS | |
+| WB9 | BR9 | `forecast/internal/sign-off/sign-off-content.shared.ts:92-102`; `sign-off.shared.ts:112` | fingerprint differs vs equal | "AC14 …"; content test "AC16: an approval does not move the fingerprint"; "AC30 …" | PASS | |
+| WB10 | BR10 | `sign-off.shared.ts:108-123`; `apps/web/src/components/signature/signature-panel.tsx:94-112`; `apps/web/src/lib/utils/print-signature.ts:77-88` | VALID / STALE / UNSIGNED | panel tests "UNSIGNED shows …", "STALE shows …"; print test "puts Dibuat Oleh first …" | PASS | |
+| WB11 | BR11 | `forecast/rm/internal/rm-work-order.shared.ts:103-106`; `purchase/po/candidates/candidates.service.ts:209-213` | single and bulk; with or without signature | approval-snapshot "AC20 …", "AC19: five WOs each store …" | PASS | |
+| WB12 | BR12 | `rm-work-order.shared.ts:94-106` | no sign-off gate | approval-snapshot "AC21 and BR12 …" | PASS | proves an absent check |
+| WB13 | BR13 | `forecast/rm/rm-forecast.service.ts:254-261`; migration CHECK `:80-82` | APPROVED demoted to DRAFT | "AC22: clears approved_by, approved_by_name, and approved_signature_id"; migration "rejects a DRAFT Work Order with a signature id or a name" | PASS | |
+| WB14 | BR14 | migration `:8-9`; `sign-off.shared.ts:92-93` | null snapshot: name from user, else email | "AC23 and BR14 …" | PASS | screen part: BB23 |
+| WB15 | BR15 | `purchase/po/candidates/candidates.approvers.service.ts:15-24`; `sign-off.shared.ts:71-97`; `candidates-approvers.tsx:31-34` | approvers vs none | "AC24: two approvers …"; "AC25: DRAFT WOs give no approver"; card test "AC24: shows one Disetujui Oleh box per approver …" | PASS | |
+| WB16 | BR16 | `forbidActAs` on the 6 sign and revoke routes; candidates approve routes `candidates.route.ts:47-49,59,66,73` | act-as vs normal token | rm routes "AC26 and AB5 …"; `forbid-act-as.routes.test.ts` "%s answers 403 ACT_AS_BLOCKED …" | PASS | |
+| WB17 | BR17 | `print-signature.ts:74-75,160-175`; `forecast-print.ts:145,207`; `candidates-print.ts:86,245-246` | sign-off present or absent; partial print | "waits for load and the painted frames before print()"; "prints after load through the painted trigger"; Prodev print test | PASS | wait checked as text in tests; live: BB28 printed with failed images |
+| WB18 | BR18 | rm controller `:25,33`; discontinue controller `:24,32`; prodev controller `:30,39` | sign / revoke | rm routes "AC12 and AC29 …"; discontinue routes "BR18 …" | PASS | |
+| WB19 | BR19 | `sign-off.shared.ts:144-146`; `sign-off-section.tsx:32,60` | seen = server vs differs | "AC32 …"; section test "keeps the dialog open on a stale conflict …" | PASS | |
+
+Abuse cases: AB1–AB5 each have a route or service test (AB3: held-lock test "the sign takes no WO lock …"); AB6 is an accepted risk without a test (README).
+
+## Security review
+
+| Track | Evidence file | High/medium open | Result |
+|---|---|---|---|
+| be | `docs/reviews/2026-11-23-wo-recommendation-signature-be-security.md` | 0 | PASS |
+| fe | `docs/reviews/2026-11-23-wo-recommendation-signature-fe-security.md` | 0 | PASS |
+
+`check:security` after the main merge: `security-quality: PASS (125 changed files, 2 security scope(s))`.
+CODE review (another model family): `codex:gpt-6-luna` (medium). Tracks: fe r1 APPROVED, be r2 APPROVED. Whole branch: r2 APPROVED, record `docs/reviews/2026-11-23-wo-recommendation-signature-code-branch-r2.md`.
+
+## Findings
+
+| ID | Severity | Found in | Description | Owner position | Status |
+|---|---|---|---|---|---|
+| Q1 | low | Environment | Development S3 keys are invalid (`InvalidAccessKeyId`); signature upload returns 502 in this environment, so the loaded-image path was not seen live | user (environment) | accepted: covered by automated tests; check on a deployment with valid S3 keys |
+| Q2 | low | BB16, BB30 | Live data has no Prodev Projection and no preferred-supplier change; AC30 and the PO-allocation part of AC16 rely on automated tests | QA | accepted |
+| Q3 | low | `bun audit` after the main merge | 11 advisories (6 high, 5 moderate: brace-expansion, minimatch via archunit, ts-morph, exceljs; csv-parse <7.0.2) come from `main`; this branch changes no dependency file | user | outside this branch; reported |
+| Q4 | low | README AB1 | README said 400 for an unknown body field; the code and api.md return 422 | ARC | fixed in `bd58392fe` |
+
+## Sign-off
+
+- [x] Every BB and WB row is PASS.
+- [x] No high or medium finding is open.
+- [x] No password, token, cookie, or reset link appears in the evidence.
+
+QA sign-off: Mikael Aditya N (orchestrator session), 2026-11-24. Black box sign-off (solo mode): pending user.
