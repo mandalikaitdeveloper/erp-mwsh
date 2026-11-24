@@ -186,6 +186,70 @@ Next: SA (clean dialog requirements in `ui.md`), then ARC.
 - Review cap: 5 · Finish: push + draft PR + CI check (user) · GitHub tracking: ya
 - Team mode: solo · Positions: SA=ARC=BE=FE=QA=Mikael Aditya N
 
+## Discovery — T25 dependency conflict (2026-11-24)
+
+### Problem and impact
+
+- Problem: QA Q2 asks for `bun audit` to pass. T25 found a conflict: the last advisory sits in a dependency that
+  cannot take the fixed version.
+- Who: the developer who runs the Definition of Done (`AGENTS.md` → `bun audit` when dependencies change); no end user.
+- Outcome: `bun audit` passes, or the open advisory is recorded with a reason that the user accepts.
+- Non-goals: replacing `archunit`; any change to the production behavior of the CSV import.
+
+### Codebase findings
+
+- With the uncommitted T25 edits (`csv-parse ^7.0.3`, three `brace-expansion` overrides), `bun audit` drops from
+  11 advisories to 1 moderate: `minimatch@10.2.6`, GHSA-g3hv-75wg-m249 (affected `>=7.0.0 <11.0.1`). [Certain]
+- `bun audit --production` prints "No vulnerabilities found (checked 524 packages)": the last advisory is dev-only. [Certain]
+- `archunit@2.5.5` is the only consumer of `minimatch` 10 (`package.json`: `"minimatch": "^10.0.1"`). Its
+  `RegexFactory.globToRegExp` calls `minimatch.makeRe(pattern)` (`archunit/dist/src/common/regex-factory.js:116`). [Certain]
+- `minimatch@11.0.9` has no `makeRe` in any `dist/commonjs/*.js` file. An override to 11 breaks the arch tests:
+  the worker's probe gave `TypeError: minimatch_1.minimatch.makeRe is not a function` in 4 of 5 arch files. [Certain]
+- `archunit` 2.5.5 is the newest release (`bun pm view archunit versions` ends with 2.5.4, 2.5.5). No minimatch line
+  10.2.x release fixes the advisory (the worker's registry check; [Likely]). [Certain for archunit]
+- `archunit` is a devDependency of `apps/api` and `apps/web`; it runs only in the arch tests (4 files import it) with
+  static glob patterns from the repo. [Certain]
+- CI does not run `bun audit` (no hit in `.github/`). The Definition of Done runs it when dependencies change. [Certain]
+- `bun audit` has `--ignore=<GHSA>` and `--production` flags (`bun audit --help`, Bun 1.4.5). [Certain]
+- Practice: the advisory is a denial of service from an input glob pattern: the `globParts` list grows and is compared
+  pairwise ([corgea: GHSA-g3hv-75wg-m249](https://corgea.com/advisories/vulnerabilities/CVE-2026-118764)). A static,
+  repo-owned pattern in a test is not an attacker-controlled input. [Likely]
+
+### Weak points
+
+1. A full `bun audit` pass is not possible today without changing `archunit` itself (patch or replacement).
+   Evidence: findings above.
+2. A patched `archunit` (`bun patch`) that uses another glob-to-regex function can match differently than
+   `minimatch` 10, so an arch rule can silently stop matching. Evidence: the arch tests rely on `globToRegExp` for
+   every `inFolder`/`matchingPattern` rule [Likely]. A patch needs proof that each arch rule still fails on a violation.
+3. The T25 `csv-parse` 6 → 7 bump is a major version for production code (`lib/csv.ts`,
+   `forecast/recipe/import/import-parse.shared.ts`). Its caller tests have not run yet (the worker stopped).
+
+### Business rules
+
+| ID | Rule | Source | Status |
+|---|---|---|---|
+| BR10 | `bun audit --production` passes: no advisory in a production dependency | QA Q2, user 2026-11-24 | ready |
+| BR11 | `bun run check:audit` passes: `bun audit` ignores only the dev-only advisory GHSA-g3hv-75wg-m249, recorded with its reason and exit condition in `backend-dev-flow/references/dependencies.md` → Audit ignores | Q-T25-1 | ready |
+| BR12 | The CSV import behaves the same after `csv-parse` 7 (same rows, same errors) | QA Q2; no behavior change requested | ready |
+
+### Acceptance criteria
+
+| ID | BR | Example | Test |
+|---|---|---|---|
+| AC17 | BR10 | Given the final lockfile, when `bun audit --production` runs, then it exits 0 | verify |
+| AC18 | BR12 | Given the existing CSV import fixtures, when the import and export tests run on `csv-parse` 7, then every assertion passes unchanged | caller tests |
+| AC19 | BR11 | Given the final lockfile, when `bun run check:audit` runs, then it exits 0 with "1 ignored"; the ignore row names ArchUnitTS #122 as its exit condition | verify |
+
+### Clarifications
+
+### Session 2026-11-24 (T25)
+
+- Q-T25-1: handling of the dev-only `minimatch` advisory → option 1: a recorded ignore plus the upstream report (user). The upstream issue already exists ([ArchUnitTS #122](https://github.com/LukasNiessen/ArchUnitTS/issues/122), open since 2026-11-12), so no new issue was filed.
+- Q-T25-2: keep `csv-parse` 7 on this branch → yes, when the caller tests pass (user). No 7.0.0 changelog was found [Guessing on intent]; the caller tests are the proof (AC18).
+
+Ready (T25): 2026-11-24, user.
+
 ## Change brief
 
 - Activity log: replace the semiannual truncate with a daily batched retention job (365 days), remove the
