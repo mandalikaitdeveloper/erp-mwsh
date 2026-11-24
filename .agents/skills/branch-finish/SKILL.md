@@ -113,7 +113,7 @@ Check these. The status edits were made before the last CODE review round (`feat
 - When a merge of `main` conflicts in `docs/lessons/README.md`, renumber this branch's lessons to free ids. Update every citation (L118).
   After the approval this is a change: send the new head to the reviewer, as the end of this section says.
 - Before merging main, compare module README AC and AB ids; renumber this branch's colliding ids and citations (L141).
-- Before merging main, compare new ADR and lesson numbers with `origin/main`; renumber this branch's file and citations on a collision (L280).
+- Before merging main, compare ADR and lesson numbers with `origin/main`; on a collision, renumber this branch's file and citations (L280).
 - `bun .agents/skills/lessons-learned/scripts/lessons.ts check` passes. Every ledger row with a
   failed command, a retry, or an accepted review finding names a lesson or says `no lesson`.
 - Run the `lessons-learned` close-out, also for a docs job without a plan or a code track. The
