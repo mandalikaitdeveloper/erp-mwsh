@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { Client } from "pg";
 import {
-    assertTestRedis, cloneStatements, DEFAULT_WORKERS, durabilityStatement, lockRun,
-    maintenanceDatabaseUrl, MAX_WORKERS, parseEnvironmentFile, parseWorkerCount, planParallelRun,
-    redisStartHint, TEST_REDIS_START_COMMAND, unlockRun, workerDatabaseNames,
+    assertTestRedis, blockedRunMessage, cloneStatements, DEFAULT_WORKERS, durabilityStatement, lockParallelRun,
+    lockRun, maintenanceDatabaseUrl, MAX_WORKERS, parseEnvironmentFile, parseWorkerCount, planParallelRun,
+    redisStartHint, TEST_REDIS_START_COMMAND, testRedisLockKey, unlockParallelRun,
+    unlockRun, workerDatabaseNames,
 } from "./test-parallel.js";
+import { TEST_REDIS_PORT } from "../src/test/test-environment.js";
 
 const testEnvironment = {
     NODE_ENV: "test",
@@ -143,5 +145,50 @@ describe("run lock", () => {
             await owner.end();
             await second.end();
         }
+    });
+
+    test("refuses a second run with a different database that shares the test Redis (AC10, BR3)", async () => {
+        const connectionString = maintenanceDatabaseUrl(process.env.DATABASE_URL ?? "");
+        const owner = new Client({ connectionString });
+        const second = new Client({ connectionString });
+        const other = new Client({ connectionString });
+        await owner.connect();
+        await second.connect();
+        await other.connect();
+        const suffix = crypto.randomUUID();
+        // The wrapper of this very run holds the real 6380 key, so the test takes its own port.
+        const redisPort = 20000 + (Number.parseInt(suffix.slice(0, 6), 16) % 30000);
+        const firstTarget = { databaseName: `run-lock-a-${suffix}`, redisHost: "127.0.0.1", redisPort };
+        const secondTarget = { databaseName: `run-lock-b-${suffix}`, redisHost: "127.0.0.1", redisPort };
+        // A third run on a different Redis target proves the refused key was released.
+        const independentTarget = { databaseName: secondTarget.databaseName, redisHost: "127.0.0.1", redisPort: redisPort + 1 };
+        try {
+            expect(await lockParallelRun(owner, firstTarget)).toBeUndefined();
+            expect(await lockParallelRun(second, secondTarget)).toBe("test-redis");
+            expect(await lockParallelRun(other, independentTarget)).toBeUndefined();
+            await unlockParallelRun(other, independentTarget);
+
+            await unlockParallelRun(owner, firstTarget);
+            expect(await lockParallelRun(second, secondTarget)).toBeUndefined();
+            await unlockParallelRun(second, secondTarget);
+        } finally {
+            await owner.end();
+            await second.end();
+            await other.end();
+        }
+    });
+
+    test("keys the test Redis lock by host and port (BR3)", () => {
+        expect(testRedisLockKey("127.0.0.1")).toBe(`erp-test-redis:127.0.0.1:${TEST_REDIS_PORT}`);
+        expect(testRedisLockKey("localhost", 6381)).toBe("erp-test-redis:localhost:6381");
+    });
+
+    test("names the test Redis and the serial escape when a run is refused (AC10)", () => {
+        const target = { databaseName: "flamboyan_ats_test", redisHost: "127.0.0.1" };
+        const redis = blockedRunMessage("test-redis", target);
+        expect(redis).toContain("test Redis 127.0.0.1:6380");
+        expect(redis).toContain("bun run --cwd apps/api test:serial");
+        expect(blockedRunMessage("database", target)).toContain("flamboyan_ats_test");
+        expect(blockedRunMessage("database", target)).toContain("bun run --cwd apps/api test:serial");
     });
 });

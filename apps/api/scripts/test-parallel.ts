@@ -168,6 +168,50 @@ export async function unlockRun(client: Pick<Client, "query">, databaseName: str
     await client.query("SELECT pg_advisory_unlock(hashtext($1)::bigint)", [databaseName]);
 }
 
+/**
+ * The second run lock, keyed by the shared test Redis target (AC10, BR3). Every worktree points at
+ * the same 6380 server and the same indexes 1..N, so a different test database is not enough: one
+ * run's `flushRedis()` would delete the keys of the other.
+ */
+export function testRedisLockKey(host: string, port: number = TEST_REDIS_PORT): string {
+    return `erp-test-redis:${host}:${port}`;
+}
+
+export type RunLockTarget = { databaseName: string; redisHost: string; redisPort?: number };
+
+/**
+ * Takes both run locks before the first write: the test database and the shared test Redis
+ * (AC10, BR3). Returns the target another run holds, or `undefined` when this run owns both. A
+ * refusal releases whatever this session already took, so the next run is not blocked by it.
+ */
+export async function lockParallelRun(
+    client: Pick<Client, "query">,
+    target: RunLockTarget,
+): Promise<"database" | "test-redis" | undefined> {
+    if (!await lockRun(client, target.databaseName)) return "database";
+    if (!await lockRun(client, testRedisLockKey(target.redisHost, target.redisPort))) {
+        await unlockRun(client, target.databaseName);
+        return "test-redis";
+    }
+    return undefined;
+}
+
+/** Releases both run locks in the reverse order of `lockParallelRun`. */
+export async function unlockParallelRun(client: Pick<Client, "query">, target: RunLockTarget): Promise<void> {
+    await unlockRun(client, testRedisLockKey(target.redisHost, target.redisPort));
+    await unlockRun(client, target.databaseName);
+}
+
+/** The refusal message: names the held target and the command that runs without the test Redis. */
+export function blockedRunMessage(blocker: "database" | "test-redis", target: RunLockTarget): string {
+    const serial = "`bun run --cwd apps/api test:serial` runs without the test Redis and the worker databases.";
+    if (blocker === "test-redis") {
+        return `Another parallel test run uses the test Redis ${target.redisHost}:${target.redisPort ?? TEST_REDIS_PORT} ` +
+            `with the test database ${target.databaseName}. Stop it first. ${serial}`;
+    }
+    return `Another parallel test run holds the lock of ${target.databaseName}. Stop it first. ${serial}`;
+}
+
 /** Minimal `KEY=value` reader: quotes stripped, comments and blank lines skipped. */
 export function parseEnvironmentFile(text: string): Record<string, string> {
     const values: Record<string, string> = {};
@@ -206,13 +250,15 @@ async function main(argv: readonly string[]): Promise<number> {
 
     const client = new Client({ connectionString: maintenanceDatabaseUrl(plan.databaseUrl) });
     await client.connect();
+    const lockTarget = { databaseName: plan.databaseName, redisHost: plan.redisHost, redisPort: plan.redisPort };
     let locked = false;
     try {
-        locked = await lockRun(client, plan.databaseName);
-        if (!locked) {
-            console.error(`Another parallel test run holds the lock of ${plan.databaseName}. Stop it first.`);
+        const blocker = await lockParallelRun(client, lockTarget);
+        if (blocker !== undefined) {
+            console.error(blockedRunMessage(blocker, lockTarget));
             return 1;
         }
+        locked = true;
         // AC6, BR4: the template is migrated once per run, before any clone exists.
         const migrate = await run([process.execPath, "x", "prisma", "migrate", "deploy"], {
             ...process.env, ...plan.childEnvironment, DATABASE_URL: plan.databaseUrl,
@@ -230,7 +276,7 @@ async function main(argv: readonly string[]): Promise<number> {
             ...process.env, ...plan.childEnvironment,
         });
     } finally {
-        if (locked) await unlockRun(client, plan.databaseName);
+        if (locked) await unlockParallelRun(client, lockTarget);
         await client.end();
     }
 }
