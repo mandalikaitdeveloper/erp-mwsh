@@ -23,7 +23,7 @@ Entry: the sidebar item "Log Aktivitas" (`activity_log:read`).
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
 | `/activity-log` (`app/(application)/activity-log/index.tsx`) | List and filter | `activity_log:read` | open the clean dialog (`activity_log:clean`) | implemented |
-| Clean dialog (`features/activity-log/components/clean-dialog.tsx`) | Start a manual clean and watch its job | – | clean (`activity_log:clean`) | changed: implemented |
+| Clean dialog (`features/activity-log/components/clean-dialog.tsx`) | Start a manual clean and watch its job | – | clean (`activity_log:clean`) | implemented |
 
 ## Elements
 
@@ -46,7 +46,7 @@ Pembersihan berjalan asinkron di latar belakang. @muted
 Hapus log lebih lama dari:
 [365 hari] [730 hari] [1095 hari]
 Atau jumlah hari kustom
-Input number (365 to 36500)
+Input number (range: README BR5)
 Log 365 hari terakhir selalu disimpan. @muted
 Batal | Bersihkan @destructive
 ```
@@ -78,7 +78,7 @@ always.
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| clean | `days` (the form sends `mode` itself) | 422 → `days`; 409 → toast "Pembersihan log sedang berjalan" | changed: implemented |
+| clean | `days` (the form sends `mode` itself) | 422 → `days`; 409 → toast "Pembersihan log sedang berjalan" | implemented |
 
 ## States
 

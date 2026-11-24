@@ -11,8 +11,7 @@ Contract: `packages/shared/src/activity-log/activity-log.schema.ts`. Envelope an
 
 ## Change of `POST /clean` (implemented, BR5, H06 breaking)
 
-- `RequestActivityLogSchema` accepts only `mode: "olderThan"` with an integer `days` from 365 to 36500.
-  Messages: "days minimal 365", "days maksimal 36500".
+- `RequestActivityLogSchema` accepts only `mode: "olderThan"` with an integer `days` in the range of README BR5.
 - `mode: "all"` is refused with 422 `VALIDATION_ERROR`.
 - The schema keeps `mode` as a literal, so the body shape of the web app stays the same.
 - Consumers: the clean dialog (`ui.md`). No external caller.

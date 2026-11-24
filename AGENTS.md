@@ -124,7 +124,7 @@ For Explain or Question to me, docs, specs, plans, skills, code comments, API de
 └─ .agents/skills/            # canonical skills (.claude/skills is a symlink)
 ```
 
-## Stack (checked 2026-10-19)
+## Stack (checked 2026-10-19; Bun pin 2026-11-24)
 
 | Part | Choice |
 | --- | --- |
