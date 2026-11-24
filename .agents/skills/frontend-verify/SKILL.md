@@ -67,7 +67,8 @@ bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEA
 #    Under the orchestrator, record it in the ledger and follow orchestrator O7 for differences.
 
 # 8. Dependencies — required when a package.json or bun.lock changed.
-bun audit
+#    bun audit with the ignores recorded in backend-dev-flow/references/dependencies.md.
+bun run check:audit
 ```
 
 Pin every dependency specifier in `package.json` to a version; never commit `latest` (L064).

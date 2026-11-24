@@ -56,7 +56,7 @@ file and reruns the scan after committing that evidence update. Exception: `bug-
 skips `security` on its first verify run, before the security review writes the evidence file.
 
 Also run when they apply:
-- `bun audit` after a dependency change (S08, G15). Pin every dependency specifier to a version; never commit `latest` (L064).
+- `bun run check:audit` (`bun audit` with the recorded ignores, `backend-dev-flow/references/dependencies.md`) after a dependency change (S08, G15). Pin every dependency specifier to a version; never commit `latest` (L064).
 - `migration-test` when a migration or a data migration changed (CI job `backend-migration`).
 
 Race, idempotency, scope, and abuse-case tests (T07, T08, T10 → S05, T11) are normal `bun test`

@@ -44,7 +44,7 @@
         "@prisma/adapter-pg": "7.9.1",
         "@prisma/client": "7.9.1",
         "bullmq": "^5.78.0",
-        "csv-parse": "^6.2.1",
+        "csv-parse": "^7.0.3",
         "envalid": "^8.2.0",
         "exceljs": "^4.4.0",
         "fast-xml-parser": "^5.12.1",
