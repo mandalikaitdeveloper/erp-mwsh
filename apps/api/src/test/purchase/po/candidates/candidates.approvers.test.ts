@@ -7,7 +7,7 @@ import { signOff } from "../../../../modules/application/forecast/internal/sign-
 import { cleanupProdev, createRm as createProdevRm } from "../../../prodev/prodev.fixtures.js";
 import { createProdevWorkOrder, seedProjection } from "../../../prodev/prodev.seed.js";
 import {
-  OTHER_MONTH, PERIOD, approve, cleanupSignOff, createRm, createSigner, createWorkOrder, deleteSignature, setQuantity, type PreferredKind, type SignerFixture,
+  OTHER_MONTH, PERIOD, approve, cleanupSignOff, createRm, createSigner, createWorkOrder, deleteSignature, releaseUnitsOf, cleanupUnitFixtures, setQuantity, type PreferredKind, type SignerFixture,
 } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { cleanupActivity, codeOf, dataOf, getJson, tokenFor } from "../../../forecast/sign-off/sign-off.route-helpers.js";
 
@@ -28,6 +28,7 @@ let approverC: SignerFixture;
 let approverD: SignerFixture;
 async function cleanup() {
   await cleanupActivity();
+  await cleanupUnitFixtures();
   // A Prodev RM of this test links to a WOSG supplier: unlink it before the supplier cleanup.
   await prisma.supplierMaterial.deleteMany({ where: { raw_material: { slug: { startsWith: "prdv-" } } } });
   await cleanupSignOff();
@@ -48,8 +49,18 @@ async function workOrder(kind: PreferredKind, options: { period?: { month: numbe
   const wo = await createWorkOrder(rm.id, 100, options.period ? { period: options.period } : {});
   return options.approver ? approve(wo.id, options.approver) : wo;
 }
-const call = async (category: (typeof CATEGORIES)[number], query = QUERY, perms = [category.read]) =>
+// BR24: the response shows only WOs of DIAJUKAN or DIRILIS units. The rule tests below are about approvers, so each call
+// first signs the units of the fixture WOs against their current content (candidates.units.test.ts covers the DRAFT rules).
+const releaseFixtureUnits = async () => {
+  const rows = await prisma.rMWorkOrder.findMany({ where: { OR: [{ rm: { barcode: { startsWith: "WOSG-" } } }, { rm: { slug: { startsWith: "prdv-" } } }] }, select: { id: true } });
+  if (rows.length > 0) await releaseUnitsOf(rows.map((row) => row.id));
+};
+const rawCall = async (category: (typeof CATEGORIES)[number], query = QUERY, perms = [category.read]) =>
   getJson(`${category.path}?${query}`, await tokenFor(reader, perms));
+const call = async (category: (typeof CATEGORIES)[number], query = QUERY, perms = [category.read]) => {
+  await releaseFixtureUnits();
+  return rawCall(category, query, perms);
+};
 
 describe.each(CATEGORIES)("GET $path", (category) => {
   test("401 without a token", async () => {
@@ -155,7 +166,7 @@ describe("sign_off of the main RM group (BR20, AC36, AC37)", () => {
   const unitOf = (group: "FFO" | "FP_LOCAL" | "FP_IMPORT"): SignOffUnit => ({ scope: "RM_GROUP", group, ...PERIOD });
   const signUnit = async (group: "FFO" | "FP_LOCAL" | "FP_IMPORT", signer: SignerFixture) =>
     signOff(prisma, unitOf(group), (await loadUnitContent(prisma, unitOf(group))).fingerprint, signer.actor);
-  const signOffOf = async (category: (typeof CATEGORIES)[number]) => ResponseApproversSchema.parse(await dataOf(await call(category))).sign_off;
+  const signOffOf = async (category: (typeof CATEGORIES)[number]) => ResponseApproversSchema.parse(await dataOf(await rawCall(category))).sign_off;
 
   test("AC36: a signed FP_LOCAL unit shows the signer, the image, and the time to a reader with only the local read key", async () => {
     const signer = await createSigner("SignerA", { signature: true });
@@ -173,7 +184,7 @@ describe("sign_off of the main RM group (BR20, AC36, AC37)", () => {
     await workOrder("FP_LOCAL");
     await signUnit("FP_LOCAL", signer);
 
-    const text = JSON.stringify(await (await call(LOCAL)).json());
+    const text = JSON.stringify(await (await rawCall(LOCAL)).json());
 
     expect(text).not.toContain(signer.email);
     expect(text).not.toContain("fingerprint");

@@ -5,13 +5,13 @@ import prisma from "../../../../config/prisma.js";
 import {
   addToDraft,
   approveWorkOrder,
-  listCandidates,
+  listCandidates as listCandidatesRaw,
   listSuppliers,
 } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
 import { approveWorkOrderWithClient } from "../../../../modules/application/forecast/rm/internal/rm-work-order.shared.js";
 import { saveWorkOrder } from "../../../../modules/application/forecast/rm/rm-forecast.service.js";
 import type { RequestUser } from "../../../../types/index.js";
-import { cleanupUnitFixtures, submitUnitsOf, withdrawUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
+import { cleanupUnitFixtures, releaseUnitsOf, submitUnitsOf, withdrawUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
 
 const prefix = "rm-candidates-svc-";
 const actorEmail = "candidates-service@test.local";
@@ -19,6 +19,19 @@ const actorWith = (...perms: string[]): RequestUser => ({
   id: `${prefix}actor`, role: "staff", perms, email: actorEmail, is_system: false,
 });
 const systemActor: RequestUser = { ...actorWith(), is_system: true };
+
+// BR24: the list shows only the WOs of DIAJUKAN or DIRILIS units. Every list call of this file first signs the units of the
+// fixture WOs against their current content, one call at a time (the fixture replaces rows).
+let listQueue: Promise<unknown> = Promise.resolve();
+const listCandidates: typeof listCandidatesRaw = (...args) => {
+  const run = listQueue.then(async () => {
+    const ids = (await prisma.rMWorkOrder.findMany({ where: { rm_id: { startsWith: prefix } }, select: { id: true } })).map((row) => row.id);
+    if (ids.length > 0) await releaseUnitsOf(ids);
+    return listCandidatesRaw(...args);
+  });
+  listQueue = run.catch(() => undefined);
+  return run;
+};
 
 const clean = async (): Promise<void> => {
   await cleanupUnitFixtures();
