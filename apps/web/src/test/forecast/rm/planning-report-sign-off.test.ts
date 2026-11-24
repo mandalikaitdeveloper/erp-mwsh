@@ -28,11 +28,11 @@ const input = (group?: "FFO"): ResponseForecastRmReportDTO => ({
 });
 
 describe("RM Recommendation print with signatures (AC28, AC33)", () => {
-    it("puts Dibuat Oleh first and one Disetujui Oleh box per approver", () => {
+    it("orders Dibuat Oleh, Diketahui Oleh, then one Disetujui Oleh box per approver", () => {
         const html = renderRmPlanningTableReport(input("FFO"), undefined, signOff);
 
-        expect(html.match(/class="sign-cell"/g)).toHaveLength(3);
-        expect(html.indexOf("Dibuat Oleh")).toBeLessThan(html.indexOf("Disetujui Oleh"));
+        expect(html.match(/class="sign-cell"/g)).toHaveLength(4);
+        expect([...html.matchAll(/class="sign-title">([^<]*)</g)].map((m) => m[1])).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:", "Disetujui Oleh:"]);
         expect(html.match(/Disetujui Oleh/g)).toHaveLength(2);
         expect(html).toContain("Nama C");
         expect(html).toContain("Nama D");
@@ -46,12 +46,20 @@ describe("RM Recommendation print with signatures (AC28, AC33)", () => {
         expect(html).not.toContain("Nama A <b>");
     });
 
-    it("replaces the static Diketahui Oleh area", () => {
+    it("keeps Diketahui Oleh with today's text and replaces the static area", () => {
         const html = renderRmPlanningTableReport(input("FFO"), undefined, signOff);
 
-        expect(html).not.toContain("Diketahui Oleh");
-        expect(html).not.toContain("( Head Dept / Manager )");
+        expect(html.match(/Diketahui Oleh/g)).toHaveLength(1);
+        expect(html).toContain("( Head Dept / Manager )");
+        expect(html).not.toContain("Kepala Bagian / Manager");
         expect(html).toContain(".sign-block{");
+    });
+
+    it("ends with the Direktur placeholder when no approver exists", () => {
+        const html = renderRmPlanningTableReport(input("FFO"), undefined, { ...signOff, approvers: [] });
+
+        expect([...html.matchAll(/class="sign-title">([^<]*)</g)].map((m) => m[1])).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
+        expect(html).toContain("( Direktur / COO )");
     });
 
     it("keeps the static area without a sign-off", () => {

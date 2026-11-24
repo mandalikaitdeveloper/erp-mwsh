@@ -41,4 +41,20 @@ describe("Discontinue print (AC34)", () => {
         expect(html).toContain("Belum ada kebutuhan material pada periode ini.");
         expect(html).toContain("Belum ditandatangani");
     });
+
+    it("orders Dibuat Oleh, Diketahui Oleh, then one Disetujui Oleh per approver", () => {
+        const html = renderDiscontinuePrintHtml([materialRow()], period, signOff);
+        const titles = [...html.matchAll(/class="sign-title">([^<]*)</g)].map((m) => m[1]);
+
+        expect(titles).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
+        expect(html).toContain("( Head Dept / Manager )");
+    });
+
+    it("ends with the Direktur placeholder when no approver exists", () => {
+        const html = renderDiscontinuePrintHtml([materialRow()], period, { ...signOff, approvers: [] });
+        const titles = [...html.matchAll(/class="sign-title">([^<]*)</g)].map((m) => m[1]);
+
+        expect(titles).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
+        expect(html).toContain("( Direktur / COO )");
+    });
 });
