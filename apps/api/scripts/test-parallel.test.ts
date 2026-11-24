@@ -156,10 +156,12 @@ describe("run lock", () => {
         await second.connect();
         await other.connect();
         const suffix = crypto.randomUUID();
-        const firstTarget = { databaseName: `run-lock-a-${suffix}`, redisHost: "127.0.0.1" };
-        const secondTarget = { databaseName: `run-lock-b-${suffix}`, redisHost: "127.0.0.1" };
+        // The wrapper of this very run holds the real 6380 key, so the test takes its own port.
+        const redisPort = 20000 + (Number.parseInt(suffix.slice(0, 6), 16) % 30000);
+        const firstTarget = { databaseName: `run-lock-a-${suffix}`, redisHost: "127.0.0.1", redisPort };
+        const secondTarget = { databaseName: `run-lock-b-${suffix}`, redisHost: "127.0.0.1", redisPort };
         // A third run on a different Redis target proves the refused key was released.
-        const independentTarget = { databaseName: secondTarget.databaseName, redisHost: "127.0.0.1", redisPort: TEST_REDIS_PORT + 1 };
+        const independentTarget = { databaseName: secondTarget.databaseName, redisHost: "127.0.0.1", redisPort: redisPort + 1 };
         try {
             expect(await lockParallelRun(owner, firstTarget)).toBeUndefined();
             expect(await lockParallelRun(second, secondTarget)).toBe("test-redis");
