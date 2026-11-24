@@ -222,3 +222,4 @@ No new permission key, so `permission-scopes.ts` is not touched. No new route fi
 | qa BR20 | T24 | orchestrator (QA) | `e9958d1ee` | Orca browser, approver | PASS | AC36, AC37 on screen and print |
 | review-CODE+DESIGN delta | r8 | codex:gpt-6-luna (high) | `4d91a81de` | `codex exec -s read-only`, 2 slices | code APPROVED; docs REVISE 3 medium (accepted, fixed `041c9e2df`) | `docs/reviews/2026-11-23-wo-recommendation-signature-r8.md` |
 | review-DESIGN delta | r9 | codex:gpt-6-luna (high) | `041c9e2df` | `codex exec -s read-only` (delta) | APPROVED, 0 | `docs/reviews/2026-11-23-wo-recommendation-signature-r9.md` |
+| verify | after BR20 | orchestrator | `e9958d1ee` | shared gate; api gate; affected api tests; api build; web gate; test:ui; web build; verify-greps; parity --strict; check:security | all 0 | api 1251 pass; web logic 3828, UI 2751; security PASS (145 files); 0 behind main; later commits are docs only |
