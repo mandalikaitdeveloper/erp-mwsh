@@ -1,5 +1,6 @@
 import prisma from "../../../../config/prisma.js";
 import type { SignOffUnit } from "../../forecast/internal/sign-off/sign-off-content.shared.js";
+import { approverRevoke, approverSignOff, type ApproverActor } from "../../forecast/internal/sign-off/sign-off.approver.shared.js";
 import { revokeSignOff, signOff, viewSignOff, type SignOffActor } from "../../forecast/internal/sign-off/sign-off.shared.js";
 import { projectionNotFound } from "../internal/prodev.lock.shared.js";
 import type { QueryProdevSignOffDTO, RequestProdevRevokeDTO, RequestProdevSignOffDTO, ResponseSignOffDTO } from "./sign-off.schema.js";
@@ -28,4 +29,15 @@ export const sign = async (projectionId: string, body: RequestProdevSignOffDTO, 
 export const revoke = async (projectionId: string, body: RequestProdevRevokeDTO, actor: SignOffActor): Promise<ResponseSignOffDTO> => {
     await assertProjectionExists(projectionId);
     return revokeSignOff(prisma, unitOf(projectionId, body), actor);
+};
+
+// Approver "Diketahui" (BR26, BR27, A6): any of the three candidate-approve keys.
+export const approverSign = async (projectionId: string, body: RequestProdevSignOffDTO, actor: ApproverActor): Promise<ResponseSignOffDTO> => {
+    await assertProjectionExists(projectionId);
+    return approverSignOff(prisma, unitOf(projectionId, body), body.fingerprint, actor);
+};
+
+export const approverRevokeUnit = async (projectionId: string, body: RequestProdevRevokeDTO, actor: ApproverActor): Promise<ResponseSignOffDTO> => {
+    await assertProjectionExists(projectionId);
+    return approverRevoke(prisma, unitOf(projectionId, body), actor);
 };

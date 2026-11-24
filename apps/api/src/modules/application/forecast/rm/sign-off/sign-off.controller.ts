@@ -10,6 +10,10 @@ const actorOf = (c: Context) => {
     const user = c.get("user") as RequestUser;
     return { id: user.id, email: user.email };
 };
+const approverOf = (c: Context) => {
+    const user = c.get("user") as RequestUser;
+    return { id: user.id, email: user.email, perms: user.perms, is_system: user.is_system };
+};
 const unitLabel = (input: { group: string; month: number; year: number }) =>
     `${input.group} ${String(input.month).padStart(2, "0")}/${input.year}`;
 
@@ -31,5 +35,19 @@ export const revokeHandler = async (c: Context) => {
     const actor = actorOf(c);
     const data = await signOffService.revoke(body, actor);
     await logActivity(c, "DELETE", `Tanda tangan rekomendasi RM ${unitLabel(body)} dibatalkan`);
+    return sendSuccess(c, data, 200);
+};
+
+export const approverSignHandler = async (c: Context) => {
+    const body = getValidated<RequestRmSignOffDTO>(c, "json");
+    const data = await signOffService.approverSign(body, approverOf(c));
+    await logActivity(c, "CREATE", `Tanda tangan Diketahui rekomendasi RM ${unitLabel(body)}`);
+    return sendSuccess(c, data, 201);
+};
+
+export const approverRevokeHandler = async (c: Context) => {
+    const body = getValidated<RequestRmRevokeDTO>(c, "json");
+    const data = await signOffService.approverRevokeUnit(body, approverOf(c));
+    await logActivity(c, "DELETE", `Tanda tangan Diketahui rekomendasi RM ${unitLabel(body)} dibatalkan`);
     return sendSuccess(c, data, 200);
 };
