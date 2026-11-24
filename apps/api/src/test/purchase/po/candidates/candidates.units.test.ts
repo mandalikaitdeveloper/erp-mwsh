@@ -171,3 +171,22 @@ describe("work_order_released per bucket row (BR28, BR30, AC48)", () => {
     expect(listed.map((row) => [row.work_order_id, row.work_order_released])).toEqual([[legacy.id, true]]);
   });
 });
+
+describe("the 500-row cap counts visible WOs only (D10, BR24)", () => {
+  test("more than 500 hidden DRAFT WOs ahead of a DIRILIS WO: the DIRILIS WO is listed, and no hidden WO is", async () => {
+    const releasedRm = await createRm("CAPZ", "FFO");
+    await prisma.rawMaterial.update({ where: { id: releasedRm.id }, data: { name: "ZZZ last by name" } });
+    const link = await prisma.supplierMaterial.findFirstOrThrow({ where: { raw_material_id: releasedRm.id, is_preferred: true } });
+    const ids = Array.from({ length: 510 }, (_, index) => `wosg-cap-${String(index).padStart(4, "0")}`);
+    await prisma.rawMaterial.createMany({ data: ids.map((id) => ({ id, slug: id, barcode: id.toUpperCase(), name: `AAA ${id}`, is_others: false })) });
+    await prisma.supplierMaterial.createMany({ data: ids.map((id) => ({ raw_material_id: id, supplier_id: link.supplier_id, currency: "IDR" as const, unit_price: 1000, is_preferred: true })) });
+    await prisma.rMWorkOrder.createMany({ data: ids.map((id) => ({ rm_id: id, month: PERIOD.month, year: PERIOD.year, quantity: 1, status: "DRAFT" as const, created_by: "wosg.cap@wosg.test" })) });
+    // The DIRILIS WO belongs to the Discontinue unit, so the 510 General WOs of the FFO unit stay DRAFT.
+    const released = await approve((await createWorkOrder(releasedRm.id, 20, { source: "DISCONTINUE" })).id, legacyApprover);
+    await releaseUnitsOf([released.id]);
+
+    const listed = await dataOf<Array<{ work_order_id: number }>>(await list());
+
+    expect(listed.map((row) => row.work_order_id)).toEqual([released.id]);
+  });
+});

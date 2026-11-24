@@ -7,6 +7,7 @@ import {
   computeUnitStage, findLegacyWorkOrderIds, unitHasPoAllocation, unitKeyOf, unitsOfWorkOrders, type UnitStage,
 } from "../../../forecast/internal/sign-off/recommendation-stage.shared.js";
 import { loadProdevProjectionLabels } from "../../internal/prodev-projection.shared.js";
+import { MAX_CANDIDATES, findOpenWorkOrderIds } from "./candidates.open-work-orders.shared.js";
 
 /**
  * Unit view of the candidates list and the approvers response (BR24, BR30). A Work Order is visible when its unit is
@@ -88,4 +89,36 @@ export const classifyOpenWorkOrders = async (
   }));
   units.sort((left, right) => KIND_ORDER[left.kind] - KIND_ORDER[right.kind] || left.label.localeCompare(right.label));
   return { visibleIds: openIds.filter((id) => visible.has(id)), releasedIds, units };
+};
+
+/** Hard bound of the page scan: 20 pages of MAX_CANDIDATES open Work Orders per bucket and month. */
+const MAX_PAGES = 20;
+
+/**
+ * The open Work Orders of a bucket after the BR24 filter, capped at MAX_CANDIDATES visible ids (D10). The open ids are read
+ * in pages of MAX_CANDIDATES in list order, and each page is classified in a batch, until the visible cap, the end, or
+ * MAX_PAGES. So hidden Work Orders of DRAFT units never push a released or legacy Work Order past the cap. `units` holds
+ * every unit seen in the scanned pages. The loop is per page, never per row.
+ */
+export const findVisibleOpenWorkOrders = async (
+  db: Prisma.TransactionClient,
+  bucket: { isFragrance: boolean; source: "LOCAL" | "IMPORT" | null },
+  month: number,
+  year: number,
+  actor: RequestUser,
+): Promise<OpenWorkOrderUnits> => {
+  const visibleIds: number[] = [];
+  const releasedIds = new Set<number>();
+  const units = new Map<string, ResponseApproversUnitDTO>();
+  for (let page = 0; page < MAX_PAGES && visibleIds.length < MAX_CANDIDATES; page += 1) {
+    const open = await findOpenWorkOrderIds(db, bucket, month, year, page * MAX_CANDIDATES);
+    if (open.length === 0) break;
+    const classified = await classifyOpenWorkOrders(db, open.map((row) => row.id), actor);
+    visibleIds.push(...classified.visibleIds.slice(0, MAX_CANDIDATES - visibleIds.length));
+    for (const id of classified.releasedIds) releasedIds.add(id);
+    for (const unit of classified.units) units.set(unit.key, unit);
+    if (open.length < MAX_CANDIDATES) break;
+  }
+  const sorted = [...units.values()].sort((left, right) => KIND_ORDER[left.kind] - KIND_ORDER[right.kind] || left.label.localeCompare(right.label));
+  return { visibleIds, releasedIds, units: sorted };
 };

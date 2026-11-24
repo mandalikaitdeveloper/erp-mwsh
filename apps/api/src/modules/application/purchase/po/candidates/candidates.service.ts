@@ -29,8 +29,8 @@ import { approveWorkOrderWithClient, deleteCorrectionWithClient, findApprovalRat
 import { findApproverSnapshot } from "../../../forecast/internal/sign-off/sign-off.shared.js";
 import { lockUnitsOfRmPeriod, lockUnitsOfWorkOrderId } from "../../../forecast/internal/sign-off/recommendation-gate.shared.js";
 import { findLegacyWorkOrderIds, loadStages, lockUnits, stageOf, unitKeyOf, unitsOfWorkOrders } from "../../../forecast/internal/sign-off/recommendation-stage.shared.js";
-import { MAX_CANDIDATES, findOpenWorkOrderIds } from "./candidates.open-work-orders.shared.js";
-import { classifyOpenWorkOrders } from "./candidates.units.shared.js";
+import { MAX_CANDIDATES } from "./candidates.open-work-orders.shared.js";
+import { findVisibleOpenWorkOrders } from "./candidates.units.shared.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import { findMergeDrafts, listSuppliersForRmWithClient } from "../suppliers/suppliers.service.js";
 import type { ResponsePurchaseRmSupplierCompareDTO } from "../suppliers/suppliers.schema.js";
@@ -322,9 +322,8 @@ const listCandidatesForSupplierWhere = async (
 
   // Review F1, r2 F4: scope to the bucket, drop fully allocated Work Orders, order, and limit in SQL,
   // so the 500-row cap bounds the ids the database returns.
-  const openWorkOrders = await findOpenWorkOrderIds(prisma, supplierSqlFor(supplierWhere), month, year);
   // BR24, BR30: the Work Orders of a DRAFT unit are not listed; legacy Work Orders stay.
-  const { visibleIds, releasedIds } = await classifyOpenWorkOrders(prisma, openWorkOrders.map((row) => row.id), actor);
+  const { visibleIds, releasedIds } = await findVisibleOpenWorkOrders(prisma, supplierSqlFor(supplierWhere), month, year, actor);
   const rows = visibleIds.length === 0 ? [] : await prisma.rMWorkOrder.findMany({
     where: {
       id: { in: visibleIds },
