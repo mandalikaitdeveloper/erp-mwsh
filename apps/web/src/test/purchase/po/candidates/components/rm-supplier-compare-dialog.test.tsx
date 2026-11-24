@@ -142,7 +142,7 @@ describe("RmSupplierCompareDialog", () => {
 
         const add = await screen.findByRole("button", { name: "Tambah ke PO Supplier A" });
         expect((add as HTMLButtonElement).disabled).toBe(true);
-        expect(screen.getByText("Menunggu rilis (TTD approver)")).toBeDefined();
+        expect(screen.getByText("Menunggu rilis (TTD approver)")).toBeTruthy();
     });
     test("notifies a fragrance creator without PO read using plain draft text", async () => {
         grantedPermissions = new Set([PERMISSIONS.purchase.fragranceWrite]);

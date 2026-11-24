@@ -248,10 +248,10 @@ describe("PurchaseOrderCandidatesCard", () => {
             const section = await screen.findByRole("region", { name: "Dibuat, diketahui, dan disetujui oleh" });
 
             expect(within(section).getAllByText(/Oleh$/).map((node) => node.textContent)).toEqual(["Dibuat Oleh", "Diketahui Oleh", "Disetujui Oleh"]);
-            expect(within(section).getByText("Nama P")).toBeDefined();
+            expect(within(section).getByText("Nama P")).toBeTruthy();
             expect(within(section).getByRole("img", { name: "Tanda tangan Nama P" }).getAttribute("src")).toBe("https://files.example.com/p.png");
-            expect(within(section).getByText("Nama C")).toBeDefined();
-            expect(within(section).getByText("( Direktur / COO )")).toBeDefined();
+            expect(within(section).getByText("Nama C")).toBeTruthy();
+            expect(within(section).getByText("( Direktur / COO )")).toBeTruthy();
             expect(within(section).queryByRole("button")).toBeNull();
             expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/general/local/approvers", { searchParams: { month: 8, year: 2026 } });
         });
@@ -263,11 +263,11 @@ describe("PurchaseOrderCandidatesCard", () => {
             await vi.waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/general/local/approvers", expect.anything()));
 
             const section = await screen.findByRole("region", { name: "Dibuat, diketahui, dan disetujui oleh" });
-            expect(within(section).getByText("( Head Dept / Manager )")).toBeDefined();
-            expect(within(section).getByText("( Direktur / COO )")).toBeDefined();
+            expect(within(section).getByText("( Head Dept / Manager )")).toBeTruthy();
+            expect(within(section).getByText("( Direktur / COO )")).toBeTruthy();
             expect(within(section).queryByText(/Nama/)).toBeNull();
             // AC37: an unsigned main group
-            expect(within(section).getByText("Belum ditandatangani")).toBeDefined();
+            expect(within(section).getByText("Belum ditandatangani")).toBeTruthy();
         });
 
         test("AC24: the print reads the approvers again and prints their boxes with the main group sign-off in Dibuat Oleh", async () => {
@@ -292,8 +292,8 @@ describe("PurchaseOrderCandidatesCard", () => {
                 : Promise.reject(new Error("gagal")));
             render(<PurchaseOrderCandidatesCard category="LOCAL" period={{ month: 8, year: 2026 }} onPeriodChange={vi.fn()} />, { wrapper });
 
-            expect(await screen.findByText("Tanda tangan tidak dapat dimuat")).toBeDefined();
-            expect(screen.getByRole("button", { name: "Coba lagi" })).toBeDefined();
+            expect(await screen.findByText("Tanda tangan tidak dapat dimuat")).toBeTruthy();
+            expect(screen.getByRole("button", { name: "Coba lagi" })).toBeTruthy();
         });
 
         test("opens no print and shows the message when the approvers fail", async () => {
@@ -309,7 +309,7 @@ describe("PurchaseOrderCandidatesCard", () => {
 
             fireEvent.click(screen.getByRole("button", { name: /cetak \/ pdf/i }));
 
-            expect(await screen.findByText(/Tanda tangan gagal/)).toBeDefined();
+            expect(await screen.findByText(/Tanda tangan gagal/)).toBeTruthy();
         });
     });
 

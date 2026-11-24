@@ -61,6 +61,7 @@ beforeEach(() => {
     mocks.rmSign.mutateAsync.mockResolvedValue(undefined);
     mocks.rmRevoke.mutateAsync.mockResolvedValue(undefined);
     mocks.prodevSign.mutateAsync.mockResolvedValue(undefined);
+    mocks.discontinueSign.mutateAsync.mockResolvedValue(undefined);
     mocks.discontinueRevoke.mutateAsync.mockResolvedValue(undefined);
 });
 afterEach(() => {
@@ -124,6 +125,15 @@ describe("CandidatesUnits approver actions (AC43, AC44, AC45)", () => {
 
         await waitFor(() => expect(mocks.prodevSign.mutateAsync).toHaveBeenCalledWith({ ...PERIOD, fingerprint: FINGERPRINT }));
         expect(mocks.prodevParams).toHaveBeenCalledWith("12", PERIOD);
+    });
+
+    it("signs a Discontinue unit with the month and year and the maker fingerprint", async () => {
+        render(<CandidatesUnits units={[submitted({ kind: "DISCONTINUE", key: "2026-12", label: "Discontinue" })]} period={PERIOD} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Tandatangani (Diketahui)" }));
+        fireEvent.click((await screen.findAllByRole("button", { name: "Tandatangani" })).at(-1) as HTMLElement);
+
+        await waitFor(() => expect(mocks.discontinueSign.mutateAsync).toHaveBeenCalledWith({ ...PERIOD, fingerprint: FINGERPRINT }));
     });
 
     it("disables the sign with the hint while a WO is not approved", () => {
