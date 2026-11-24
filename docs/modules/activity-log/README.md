@@ -1,6 +1,6 @@
 # Activity log
 
-Status: implemented (legacy); retention change planned ([2026-11-24-data-retention](../../plans/2026-11-24-data-retention.md), branch `bugfix/data-retention`, Full)
+Status: implemented; retention change implemented ([2026-11-24-data-retention](../../plans/2026-11-24-data-retention.md), branch `bugfix/data-retention`, Full)
 Owner modules: backend `apps/api/src/modules/application/activity-log/` and `apps/api/src/queues/activity-log.*.ts`,
 contract `packages/shared/src/activity-log/`, frontend `apps/web/src/features/activity-log/`
 Base path: `/api/app/activity-logs`
@@ -26,8 +26,8 @@ whole table, and the manual clean can delete any row. Both break the audit trail
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
 | Holder of the read key | Read and filter the log | `activity_log:read` | all rows | implemented |
-| Holder of the clean key | Start a manual clean of rows older than N days (N >= 365) and read its status | `activity_log:clean` | all rows | implemented; N >= 365 planned |
-| Worker (system) | Delete rows older than 365 days daily | – (`system@system.local`) | all rows | planned |
+| Holder of the clean key | Start a manual clean of rows older than N days (N >= 365) and read its status | `activity_log:clean` | all rows | implemented |
+| Worker (system) | Delete rows older than 365 days daily | – (`system@system.local`) | all rows | implemented |
 
 ## Scope
 
@@ -45,12 +45,12 @@ Plan IDs are kept, so the plan, the tests, and the QA report use one numbering.
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | The system keeps every activity log row whose `created_at` is within the last 365 days | user 2026-11-24 | job + shared schema | planned |
-| BR2 | A daily job at 03:00 WIB deletes every activity log row older than 365 days, in batches of 1000. It takes `activity-log:clean:lock`; a run that finds the lock held skips | Q2 | job + service | planned |
-| BR3 | The daily job writes one `CLEAN` row as `system@system.local` only when it deleted one or more rows | Q2 | job | planned |
-| BR4 | No job deletes the whole activity log. The code has no wipe, and the worker bootstrap removes the semiannual `wipe` repeatable entry from Redis | user 2026-11-24 | job bootstrap + processor | planned |
-| BR5 | The manual clean accepts only `mode: "olderThan"` with `days >= 365`; it refuses `mode: "all"` and `days < 365` with 422 `VALIDATION_ERROR` | Q1 | shared schema | planned |
-| BR6 | The clean dialog offers only "older than N days": presets 365, 730, 1095 and a custom value of at least 365 | Q1, D2 | form | planned |
+| BR1 | The system keeps every activity log row whose `created_at` is within the last 365 days | user 2026-11-24 | job + shared schema | implemented |
+| BR2 | A daily job at 03:00 WIB deletes every activity log row older than 365 days, in batches of 1000. It takes `activity-log:clean:lock`; a run that finds the lock held skips | Q2 | job + service | implemented |
+| BR3 | The daily job writes one `CLEAN` row as `system@system.local` only when it deleted one or more rows | Q2 | job | implemented |
+| BR4 | No job deletes the whole activity log. The code has no wipe, and the worker bootstrap removes the semiannual `wipe` repeatable entry from Redis | user 2026-11-24 | job bootstrap + processor | implemented |
+| BR5 | The manual clean accepts only `mode: "olderThan"` with `days >= 365`; it refuses `mode: "all"`, `days < 365`, and `days > 36500` with 422 `VALIDATION_ERROR` (the maximum keeps the cutoff a valid date; CODE review be r1 a-F2) | Q1 | shared schema | implemented |
+| BR6 | The clean dialog offers only "older than N days": presets 365, 730, 1095 and a custom value of at least 365 | Q1, D2 | form | implemented |
 
 ## Acceptance criteria
 
@@ -76,10 +76,10 @@ QA scope: report needed: black box AC8–AC11, white box BR1–BR6.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Erase own trail | A holder of `activity_log:clean` cleans rows of the last days | 422 `VALIDATION_ERROR`; no row deleted | BR5 | AC9 | planned |
-| AB2 | Bypass the dialog | A client posts `{ mode: "all" }` or `days: 1` directly | 422 from the `@erp/shared` schema on the server | BR5 | AC10 | planned |
-| AB3 | Parallel cleans | The daily job and a manual clean run at the same time | One holds the lock; the job skips, the manual clean answers 409 `CONFLICT` | BR2 | AC3 | planned |
-| AB4 | Stale wipe | A delayed `wipe` job is still in the queue at deploy | It deletes nothing | BR4 | AC6, AC7 | planned |
+| AB1 | Erase own trail | A holder of `activity_log:clean` cleans rows of the last days | 422 `VALIDATION_ERROR`; no row deleted | BR5 | AC9 | implemented |
+| AB2 | Bypass the dialog | A client posts `{ mode: "all" }` or `days: 1` directly | 422 from the `@erp/shared` schema on the server | BR5 | AC10 | implemented |
+| AB3 | Parallel cleans | The daily job and a manual clean run at the same time | One holds the lock; the job skips, the manual clean answers 409 `CONFLICT` | BR2 | AC3 | implemented |
+| AB4 | Stale wipe | A delayed `wipe` job is still in the queue at deploy | It deletes nothing | BR4 | AC6, AC7 | implemented |
 
 No model of this module belongs to a scope, so the AB4 cross-scope row of the template does not apply (S09).
 

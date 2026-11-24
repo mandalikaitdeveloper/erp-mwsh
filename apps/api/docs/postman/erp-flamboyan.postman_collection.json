@@ -7343,7 +7343,7 @@
           "response": []
         },
         {
-          "name": "Clean - Older Than 30 Days",
+          "name": "Clean - Older Than 365 Days",
           "event": [
             {
               "listen": "test",
@@ -7384,59 +7384,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"mode\": \"olderThan\",\n  \"days\": 30\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "Clean - Purge All",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const b = pm.response.json();",
-                  "if (b && b.data && b.data.jobId) {",
-                  "  pm.collectionVariables.set(\"activity_log_job_id\", b.data.jobId);",
-                  "}"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{access_token}}"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/api/app/activity-logs/clean",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "app",
-                "activity-logs",
-                "clean"
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"mode\": \"all\"\n}",
+              "raw": "{\n  \"mode\": \"olderThan\",\n  \"days\": 365\n}",
               "options": {
                 "raw": {
                   "language": "json"

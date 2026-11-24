@@ -1,6 +1,6 @@
 # 0011 Data retention
 
-Status: Proposed (2026-11-24, branch `bugfix/data-retention`; plan `docs/plans/2026-11-24-data-retention.md`).
+Status: Accepted (2026-11-24, branch `bugfix/data-retention`; built per plan `docs/plans/2026-11-24-data-retention.md`).
 Module docs: `docs/modules/activity-log/`, `docs/modules/sso/`.
 
 ## Context
@@ -27,12 +27,12 @@ One table of retention windows. Each delete runs in a daily repeatable job with 
 
 | Table | Window | Job (queue) | Owner of the delete | Status |
 |---|---|---|---|---|
-| `logging_activities` | 365 days after `created_at` | `retention`, 03:00 (`QUEUES.ACTIVITY_LOG`) | `activity-log` service | planned |
+| `logging_activities` | 365 days after `created_at` | `retention`, 03:00 (`QUEUES.ACTIVITY_LOG`) | `activity-log` service | implemented |
 | `refresh_tokens` | 30 days after `expires_at` (`REFRESH_TOKEN_RETENTION_DAYS`) | `cleanup`, 04:00 (`QUEUES.REFRESH_TOKEN_CLEANUP`) | `auth/cleanup` | implemented |
-| `sso_sessions` | 30 days after `ended_at`; an ERP session that ended by expiry now gets `ended_at` from the reconciler | `QUEUES.SSO_SESSION_CLEANUP`, `QUEUES.SSO_SESSION_RECONCILE` | `oidc` | cleanup implemented; expiry cause planned |
-| `fg_sheet_sync_failures` | 30 days after `resolved_at`; open rows stay | `fg`, 03:30 (`QUEUES.SHEET_FAILURE_CLEANUP`, new) | `inventory/fg/sheet` service | planned |
-| `raw_material_sheet_sync_failures` | 30 days after `resolved_at`; open rows stay | `rm`, 03:30 (same queue) | `inventory/rm/sheet` service | planned |
-| `supplier_sheet_sync_failures` (supplier and fragrance rows) | 30 days after `resolved_at`; open rows stay | `supplier`, 03:30 (same queue) | `suppliers/sheet` service (one table for both `is_fragrance` values) | planned |
+| `sso_sessions` | 30 days after `ended_at`; an ERP session that ended by expiry now gets `ended_at` from the reconciler | `QUEUES.SSO_SESSION_CLEANUP`, `QUEUES.SSO_SESSION_RECONCILE` | `oidc` | implemented |
+| `fg_sheet_sync_failures` | 30 days after `resolved_at`; open rows stay | `fg`, 03:30 (`QUEUES.SHEET_FAILURE_CLEANUP`, new) | `inventory/fg/sheet` service | implemented |
+| `raw_material_sheet_sync_failures` | 30 days after `resolved_at`; open rows stay | `rm`, 03:30 (same queue) | `inventory/rm/sheet` service | implemented |
+| `supplier_sheet_sync_failures` (supplier and fragrance rows) | 30 days after `resolved_at`; open rows stay | `supplier`, 03:30 (same queue) | `suppliers/sheet` service (one table for both `is_fragrance` values) | implemented |
 
 Rules:
 

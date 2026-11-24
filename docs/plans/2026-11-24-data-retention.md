@@ -349,3 +349,5 @@ Notes:
 | review-CODE be | r2 | codex:gpt-6-luna (high) | `4f2315b8e` | delta round | REVISE, 1 medium accepted (processor test for days 36501); r1 a-F1 rejection accepted | `docs/reviews/2026-11-24-data-retention-code-be-r2.md` |
 | fix | be r2 F1 | opencode:9inf/deepseek-v4.1-flash-1017 | `4f2315b8e` → `4da74097d` | `src/test/activity-log/`; typecheck | break 1 → restored 0 (50 pass); 0 | `/tmp/data-retention/report-be-fix2.md` |
 | review-CODE be | r3 | codex:gpt-6-luna (high) | `4da74097d` | delta round | APPROVED | `docs/reviews/2026-11-24-data-retention-code-be-r3.md`; be track settled |
+| merge | O7 | claude:claude-opus-5-5 | `d5b4c2dac` → `15daaf5fd` | `git merge --no-ff --no-edit bugfix/data-retention-be`; same for `-fe` | 0, no conflict | merge commits `c2a98990a`, `15daaf5fd` |
+| task | T17 | claude:claude-opus-5-5 | `15daaf5fd` → next | module docs, sso BR31/AB18, ADR 0011 Accepted, modules index, PRD `qa`/`QA`, Postman (365-day example, "Purge All" removed) | `postman:validate` 0; `git diff --check` clean | records commit |
