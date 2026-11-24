@@ -212,7 +212,7 @@ The roles are the default holders of each key; a role with several keys gets the
 
 - Above the table: "Status unit" region (one row per unit of the month that has WOs in this category: main group, Kertas Tester, Prodev Projections, Discontinue). A DIAJUKAN or DIRILIS row: label, stage pill, "x dari y WO disetujui", and for an approver the actions "Tandatangani" (Diketahui) or "Batalkan tanda tangan" as in the panel rules. A DRAFT row: label, stage pill, "y WO", and the text "<unit> belum diajukan pembuat"; no approval count and no action (BR24).
 - A DRAFT unit row shows "<unit> belum diajukan pembuat"; its WOs are not in the table (BR24).
-- "Tambah ke PO" and the supplier compare draft action are enabled only for WOs of DIRILIS or legacy units; otherwise disabled with "Menunggu rilis (TTD approver)" (the server 422 is the authority).
+- "Tambah ke PO" and the supplier compare draft action are enabled only for WOs of DIRILIS or legacy units; otherwise disabled with "Menunggu rilis (TTD approver)" (the server 422 is the authority). The check is per Work Order, from the bucket field `work_order_released` (api.md), never per category.
 - The signature panel (three boxes) shows the main group: "Dibuat Oleh" maker sign-off (BR20), "Diketahui Oleh" approver sign-off of the main group (BR15), "Disetujui Oleh" ( Direktur / COO ).
 
 Messages: approver sign success → toast "Rekomendasi diketahui"; approver revoke → toast "Tanda tangan approver dibatalkan"; 422 not all approved → toast "Semua WO harus disetujui dulu"; 409 has PO → toast "Sudah ada PO untuk WO unit ini"; 409 locked → toast "Rekomendasi sudah diajukan. Batalkan tanda tangan dulu."; 422 not released → toast "WO belum dirilis ke Purchase".
