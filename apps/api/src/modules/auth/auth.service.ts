@@ -13,7 +13,7 @@ import { UnauthorizedError, TooManyRequestsError } from "../../lib/errors.js";
 import { redisClient } from "../../config/redis.js";
 import { countWithinWindow } from "../../lib/rate-counter.js";
 import { logger } from "../../lib/logger.js";
-import { lockAccountSessions } from "../../lib/account-session-lock.js";
+import { accountTokenIssuedAt, lockAccountSessions } from "../../lib/account-session-lock.js";
 import { revokeFamilyAccess } from "../../lib/auth-revocation.js";
 import { enqueueEndSsoSessions } from "../../queues/sso-session.queue.js";
 import type { RequestLoginDTO, DeviceMeta } from "./auth.schema.js";
@@ -117,13 +117,14 @@ export async function login(input: RequestLoginDTO, device: DeviceMeta) {
     // the lock takes its revocation time after `issuedAt`, so its revocation entry ends this token.
     const { current, issuedAt } = await prisma.$transaction(async (tx) => {
         await lockAccountSessions(tx, account.id);
-        const issuedAt = new Date();
         const row = await tx.account.findUnique({
             where: { id: account.id },
             include: { role: { select: SESSION_ROLE_SELECT }, user: true },
         });
         assertActiveAccount(row);
         if (row.password !== account.password) throw new UnauthorizedError("Invalid credentials");
+        // BR4b: `iat` comes from the Postgres clock, at least 1 ms after the account revocation time.
+        const issuedAt = (await accountTokenIssuedAt(tx, row.id)) ?? new Date();
         await tx.refreshToken.create({
             data: {
                 jti,
@@ -212,11 +213,13 @@ export async function refresh(rawToken: string | undefined, device: DeviceMeta) 
         }
         // L168: read the Role and take the access token issue time under the account lock. A Role change or suspend
         // that waits for the lock takes its revocation time after `issuedAt`, so its entry ends the token minted here.
-        const issuedAt = new Date();
         const account = await tx.account.findUnique({
             where: { id: record.account_id },
             include: { role: { select: { slug: true, permissions: true, position: { select: { is_system: true } } } } },
         });
+        // BR4b: `iat` comes from the Postgres clock, at least 1 ms after the account revocation time. No account row
+        // means the token is refused below; the issue time then no longer matters.
+        const issuedAt = (await accountTokenIssuedAt(tx, record.account_id)) ?? new Date();
         rotated = { account, issuedAt };
         const created = await tx.refreshToken.create({
             data: {
