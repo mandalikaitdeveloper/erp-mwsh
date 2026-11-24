@@ -88,7 +88,7 @@ export function ForecastAdjustDialog({ id, target, onClose, onConflict }: Props)
                         required
                         error={form.formState.errors.final_forecast}
                     />
-                    <DialogFooter className="gap-2 sm:gap-0">
+                    <DialogFooter>
                         <Button type="button" variant="outline" size="sm" onClick={onClose}>
                             Batal
                         </Button>

@@ -56,6 +56,7 @@ A track worktree that merged another track for module parity (an `fe` branch tha
    after every accepted finding of the round is fixed. Send one round per batch of fixes, never
    one round per finding. DESIGN and PLAN rounds may reuse the reviewer session. CODE rounds
    always use a new session; the delta and the previous review file give it the context.
+   Write the next-round prompt from a quoted heredoc; never derive it with `sed` (L282).
    Low findings never start a new round. Fix the cheap ones with the next batch, or record
    them under "Accepted risks". A round with only low findings open counts as `APPROVED`.
 7. **Cap** (roster line 7, default 5 on Full; Standard and hotfix 2, flow §7). At the cap:

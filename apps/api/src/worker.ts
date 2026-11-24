@@ -7,6 +7,7 @@ import { exchangeRateProcessor, bootstrapExchangeRate } from './queues/exchange-
 import { redisClient } from './config/redis.js';
 import { activityLogProcessor, bootstrapActivityLogCleanup } from './queues/activity-log.processor.js';
 import { ACTIVITY_LOG_QUEUE, releaseCleanLock } from './queues/activity-log.queue.js';
+import { bootstrapSheetFailureCleanup, sheetFailureCleanupProcessor } from './queues/sheet-failure-cleanup.processor.js';
 import { createFGSheetSyncWorker } from './modules/application/inventory/fg/sheet/sheet.worker.js';
 import { createFGImportWorker } from './modules/application/inventory/fg/import/queue/import.worker.js';
 import { createRMImportWorker } from './modules/application/inventory/rm/import/queue/rm-import.worker.js';
@@ -77,6 +78,7 @@ activityLogWorker.on('failed', async (job) => {
   if (job?.name === 'clean' && job.id) await releaseCleanLock(job.id);
 });
 attachWorkerLogging(ACTIVITY_LOG_QUEUE, activityLogWorker);
+registerQueue(QUEUES.SHEET_FAILURE_CLEANUP, sheetFailureCleanupProcessor);
 
 attachWorkerLogging(QUEUES.FG_SHEET_SYNC, createFGSheetSyncWorker());
 attachWorkerLogging(QUEUES.FG_IMPORT, createFGImportWorker());
@@ -129,6 +131,12 @@ bootstrapSsoSessionReconcile().catch((error: unknown) =>
 
 bootstrapActivityLogCleanup().catch((error: unknown) =>
   logger.error('Activity log cleanup bootstrap failed', {
+    error: error instanceof Error ? error.message : String(error),
+  }),
+);
+
+bootstrapSheetFailureCleanup().catch((error: unknown) =>
+  logger.error('Sheet failure cleanup bootstrap failed', {
     error: error instanceof Error ? error.message : String(error),
   }),
 );

@@ -334,7 +334,7 @@ export function FGRejectDialog({ open, onOpenChange, target, onSuccess }: Props)
                         )}
                     </div>
 
-                    <DialogFooter className="mt-4 gap-2 sm:gap-0 border-t pt-4">
+                    <DialogFooter className="mt-4 border-t pt-4">
                         <Button
                             type="button"
                             variant="outline"

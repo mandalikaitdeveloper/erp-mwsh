@@ -148,7 +148,7 @@ planned route in `docs/modules/<module>/api.md` or the plan, and mark the route-
 
 ### 10. Dependencies
 
-- [ ] New packages: `bun audit` has no high or critical advisory. No package duplicates an
+- [ ] New packages: `bun run check:audit` has no high or critical advisory. No package duplicates an
       existing one (UI kits, HTTP clients, date, state, form, or table libraries).
 
 ## Report format

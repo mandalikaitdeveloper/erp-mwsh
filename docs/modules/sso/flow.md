@@ -155,7 +155,7 @@ sequenceDiagram
         W-->>S: skipped
     else lock taken
         loop until a batch is smaller than 1,000, at most 10 batches
-            W->>D: one statement: open sessions with an ended cause (sso/data.md)
+            W->>D: one statement: open sessions with an ended cause, expiry included (sso/data.md, BR31)
             W->>D: transaction: updateMany ended_at, logout_status PENDING where sid in batch and ended_at null
             W->>Q: one job per ended sid (enqueueBackchannelLogout, jobId sid-<sid>)
         end

@@ -1,7 +1,25 @@
 # Dependencies, Type Checking, and Build Config
 
-Add a package only to the workspace that uses it, with `bun add` (G15). Run `bun audit` after a
+Add a package only to the workspace that uses it, with `bun add` (G15). Run `bun run check:audit` after a
 dependency change (S08). CI installs with `bun install --frozen-lockfile`, so commit `bun.lock`.
+
+## Audit ignores
+
+`bun run check:audit` runs `bun audit` with one `--ignore` per row of this table. Add a row only when
+all three conditions are true:
+
+1. No fixed version can be installed.
+2. The package is dev-only: `bun audit --production` passes.
+3. The user accepts the risk.
+
+Remove the row when the upstream fix ships.
+
+| Advisory | Package | Path | Reason | Exit condition | Accepted |
+|---|---|---|---|---|---|
+| GHSA-g3hv-75wg-m249 (moderate, DoS) | `minimatch` 10.2.x | `archunit` 2.5.5 (dev) | The fix is `minimatch` 11.0.1 or later, and 11.x removes `makeRe`; `archunit` calls it, so an override breaks the arch tests. Only static repo glob patterns reach it | `archunit` supports `minimatch` 11 ([ArchUnitTS #122](https://github.com/LukasNiessen/ArchUnitTS/issues/122)) | user, 2026-11-24 (plan `2026-11-24-data-retention` T25) |
+
+The root `overrides` pin `brace-expansion` per major line (1.1.21, 2.1.7, 5.0.12) to the fixed
+versions. Remove an override when every dependent range already resolves to a fixed version.
 
 ## Root `package.json`
 
@@ -9,7 +27,7 @@ dependency change (S08). CI installs with `bun install --frozen-lockfile`, so co
   another Bun version; the API `test` script runs it first.
 - Workspaces: `apps/*`, `packages/*`. Turbo runs the package tasks.
 - Root scripts: `gate` (check:bun + `turbo run gate`), `check`, `test`, `typecheck`, `build`,
-  `check:parity`, `check:workflow`, `check:security`, `test:scripts`, `typecheck:scripts`.
+  `check:parity`, `check:workflow`, `check:security`, `check:audit`, `test:scripts`, `typecheck:scripts`.
 
 ## `apps/api/package.json` — runtime dependencies
 

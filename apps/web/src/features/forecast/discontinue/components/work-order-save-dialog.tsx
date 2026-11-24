@@ -47,7 +47,7 @@ export function WorkOrderSaveDialog({ period, onClose }: Props) {
                         {`Draft Work Order dibuat atau diperbarui untuk setiap RM sesuai rekomendasi ${periodLabel}. Draft dengan rekomendasi 0 dihapus. Work Order yang sudah disetujui atau dialokasikan ke PO tidak diubah.`}
                     </p>
                 )}
-                <DialogFooter className="gap-2 sm:gap-0">
+                <DialogFooter>
                     {result ? (
                         <Button type="button" size="sm" onClick={onClose}>Tutup</Button>
                     ) : (

@@ -67,7 +67,8 @@ bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEA
 #    Under the orchestrator, record it in the ledger and follow orchestrator O7 for differences.
 
 # 8. Dependencies — required when a package.json or bun.lock changed.
-bun audit
+#    bun audit with the ignores recorded in backend-dev-flow/references/dependencies.md.
+bun run check:audit
 ```
 
 Pin every dependency specifier in `package.json` to a version; never commit `latest` (L064).
@@ -150,7 +151,7 @@ skip reason.
 | step 6g | Radius or white/black utility | `rounded-sm|md|lg|full`; `bg-card`, `text-primary-foreground` (DS-S01, DS-C06) |
 | step 6i | `w-[--x]` compiles to `width: --x` | `style={{ width: "var(--x)" }}` like the shared form components, or `w-(--x)` (L047) |
 | check:security EVIDENCE | No evidence file for the web scope | Run `frontend-security-review`; it writes the file |
-| bun audit | Vulnerable package | Update it; if no fix exists, tell the user and record the risk |
+| check:audit | Vulnerable package | Update it; if no fix exists, tell the user and record the risk (`backend-dev-flow/references/dependencies.md` → Audit ignores) |
 
 Never fix the gate with `// @ts-ignore`, a bare `@ts-expect-error`, a convention exemption
 without a reason, `.skip`, `.only`, removed assertions, a narrowed grep, or relaxed config

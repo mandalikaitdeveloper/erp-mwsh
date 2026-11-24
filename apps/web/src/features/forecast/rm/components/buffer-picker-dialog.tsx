@@ -120,7 +120,7 @@ export function BufferPickerDialog({ open, onOpenChange }: BufferPickerDialogPro
                     </Link>
                 </Can>
 
-                <DialogFooter className="gap-2 sm:gap-0">
+                <DialogFooter>
                     <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)} disabled={isSaving}>
                         Batal
                     </Button>

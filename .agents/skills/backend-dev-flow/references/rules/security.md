@@ -108,8 +108,8 @@ HSTS, CSP, `X-Frame-Options: DENY`, and `nosniff`; keep them.
 
 ## S08 — Supply chain
 
-CI installs with `bun install --frozen-lockfile`. After a dependency change, run `bun audit` and
-fix or document each advisory in the PR (G15).
+CI installs with `bun install --frozen-lockfile`. After a dependency change, run `bun run check:audit`
+(`bun audit` with the ignores in `dependencies.md` → Audit ignores). Fix or document each advisory in the PR (G15).
 
 ## Fraud and integrity (S09–S19)
 

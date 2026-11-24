@@ -73,16 +73,20 @@ describe("ResponseActivityLogListSchema", () => {
 });
 
 describe("RequestActivityLogSchema", () => {
-    it("accepts olderThan with positive days", () => {
-        expect(RequestActivityLogSchema.safeParse({ mode: "olderThan", days: 7 }).success).toBe(true);
+    it("accepts olderThan with 365 days", () => {
+        expect(RequestActivityLogSchema.safeParse({ mode: "olderThan", days: 365 }).success).toBe(true);
+    });
+
+    it("rejects olderThan with 364 days", () => {
+        expect(RequestActivityLogSchema.safeParse({ mode: "olderThan", days: 364 }).success).toBe(false);
     });
 
     it("rejects olderThan with days < 1", () => {
         expect(RequestActivityLogSchema.safeParse({ mode: "olderThan", days: 0 }).success).toBe(false);
     });
 
-    it("accepts the all purge", () => {
-        expect(RequestActivityLogSchema.safeParse({ mode: "all" }).success).toBe(true);
+    it("rejects the removed all purge", () => {
+        expect(RequestActivityLogSchema.safeParse({ mode: "all" }).success).toBe(false);
     });
 
     it("rejects an unknown mode", () => {

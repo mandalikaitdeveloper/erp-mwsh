@@ -109,7 +109,7 @@ export function CorrectionsDialog({ id, rows, onClose, onConflict }: Props) {
                             </TableBody>
                         </Table>
                     </div>
-                    <DialogFooter className="gap-2 sm:gap-0">
+                    <DialogFooter>
                         <Button type="button" variant="outline" size="sm" onClick={onClose}>
                             Batal
                         </Button>

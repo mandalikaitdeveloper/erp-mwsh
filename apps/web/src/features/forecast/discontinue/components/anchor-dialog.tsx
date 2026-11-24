@@ -89,7 +89,7 @@ export function AnchorDialog({ row, period, onClose }: Props) {
                     <p className="text-[11px] text-muted-foreground">
                         Setara FG dan kebutuhan RM lain dihitung server setelah anchor disimpan.
                     </p>
-                    <DialogFooter className="gap-2 sm:gap-0">
+                    <DialogFooter>
                         <Button type="button" variant="outline" size="sm" onClick={onClose}>
                             Batal
                         </Button>

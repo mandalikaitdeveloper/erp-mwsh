@@ -20,16 +20,17 @@ test("Query rejects unknown activity enum", () => {
   expect(QueryActivityLogSchema.safeParse({ activity: "NOPE" }).success).toBe(false);
 });
 
-test("Request accepts olderThan with positive days", () => {
-  expect(RequestActivityLogSchema.safeParse({ mode: "olderThan", days: 30 }).success).toBe(true);
+test("Request accepts olderThan with 365 days", () => {
+  expect(RequestActivityLogSchema.safeParse({ mode: "olderThan", days: 365 }).success).toBe(true);
 });
 
-test("Request rejects olderThan with days < 1", () => {
+test("Request rejects olderThan with days < 365", () => {
+  expect(RequestActivityLogSchema.safeParse({ mode: "olderThan", days: 364 }).success).toBe(false);
   expect(RequestActivityLogSchema.safeParse({ mode: "olderThan", days: 0 }).success).toBe(false);
 });
 
-test("Request accepts all without days", () => {
-  expect(RequestActivityLogSchema.safeParse({ mode: "all" }).success).toBe(true);
+test("Request rejects all without days", () => {
+  expect(RequestActivityLogSchema.safeParse({ mode: "all" }).success).toBe(false);
 });
 
 test("Request rejects unknown mode", () => {

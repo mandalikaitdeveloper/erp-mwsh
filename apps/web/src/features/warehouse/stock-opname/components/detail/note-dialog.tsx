@@ -86,7 +86,7 @@ export function StockOpnameReturnDialog({
                             {serverError}
                         </p>
                     )}
-                    <DialogFooter className="gap-2 sm:gap-0">
+                    <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
                             Batal
                         </Button>
@@ -178,7 +178,7 @@ export function StockOpnameCancelDialog({
                             {serverError}
                         </p>
                     )}
-                    <DialogFooter className="gap-2 sm:gap-0">
+                    <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
                             Kembali
                         </Button>
