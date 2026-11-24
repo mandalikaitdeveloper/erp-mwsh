@@ -27,11 +27,11 @@ Evidence: 26 full-run logs in `/tmp/forecast-group-load/evidence/` (2026-11-24, 
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-11-24 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
-- Main executor: PENDING
-- Code reviewer: PENDING
+- Main executor: opencode:9inf/deepseek-v4.1-flash-1017 through Orca `worker-start` in this checkout (user, 2026-11-24; L277)
+- Code reviewer: codex:gpt-6-luna high, Orca worker in a detached review worktree (L274)
 - Review cap: 5 (Bug)
 - Finish: stop before push
 - Team mode: solo
