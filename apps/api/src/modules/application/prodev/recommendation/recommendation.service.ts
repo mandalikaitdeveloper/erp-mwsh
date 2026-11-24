@@ -3,6 +3,9 @@ import prisma from "../../../../config/prisma.js";
 import { NotFoundError } from "../../../../lib/errors.js";
 import { bomDecimalToNumber, decimalProduct } from "../../../../lib/planning/recipe-bom.utils.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
+import { WRITER_GATE } from "../../forecast/internal/sign-off/recommendation-gate.shared.js";
+import { assertUnitStage, lockUnits } from "../../forecast/internal/sign-off/recommendation-stage.shared.js";
+import type { SignOffUnit } from "../../forecast/internal/sign-off/sign-off-content.shared.js";
 import { lockOpenProjection, projectionNotFound, staleVersion } from "../internal/prodev.lock.shared.js";
 import { periodKey, periodsFrom } from "../internal/prodev.period.utils.js";
 import type {
@@ -178,7 +181,13 @@ export const setCorrections = async (
     actorEmail: string,
 ): Promise<ResponseProdevCorrectionsDTO> =>
     prisma.$transaction(async (tx) => {
+        // A correction has no month: it changes the content of every unit of the Projection (flow.md → Unit content).
+        // Unit keys come from a read without a lock; the unit locks come before the Projection lock. DRAFT only (BR22).
+        const periods = await tx.rMWorkOrder.findMany({ where: { prodev_projection_id: projectionId }, distinct: ["month", "year"], select: { month: true, year: true } });
+        const units: SignOffUnit[] = periods.map((period) => ({ scope: "PRODEV", projectionId, month: period.month, year: period.year }));
+        await lockUnits(tx, units, "SHARED");
         await lockOpenProjection(tx, projectionId);
+        await assertUnitStage(tx, units, WRITER_GATE);
         const slugs = data.rows.map((row) => row.rm_slug);
         const rms = await tx.rawMaterial.findMany({
             where: { slug: { in: slugs }, deleted_at: null, is_others: false },
