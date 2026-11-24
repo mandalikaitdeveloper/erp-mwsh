@@ -92,6 +92,8 @@ findings of slice C are fixed test-first, RED recorded in
    `docs/modules/sso/flow.md` ("ended n (worker log)"). The two claims below that mentioned
    `attachWorkerLogging` and a renewal timer now state this behavior.
 
+Code review r2 follow-up (`6f8ed68be`): F4 (low) — the redelivery phase takes the same keep-lock gate before its statement and before every enqueue chunk, and a failing gate stops that phase and reports only the work already done, so a run that lost the lock queues nothing for the next holder. RED `/tmp/auth-credential-hardening/f4-red.log` (2 fail, 26 pass), GREEN `/tmp/auth-credential-hardening/f4-green.log` (28 pass).
+
 Status: PASS
 
 ## What was checked
