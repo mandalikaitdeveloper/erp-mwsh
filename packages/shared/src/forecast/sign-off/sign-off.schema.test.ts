@@ -124,8 +124,20 @@ describe("response schemas", () => {
     expect(parsed.approved_at).toBeInstanceOf(Date);
     expect(SignOffApproverSchema.safeParse({ ...approver, email: undefined }).success).toBe(false);
   });
-  test("approvers response wraps the list", () => {
-    expect(ResponseApproversSchema.parse({ approvers: [approver] }).approvers).toHaveLength(1);
+  test("approvers response wraps the list and the main group sign-off (BR20)", () => {
+    const signOff = { status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null };
+    expect(ResponseApproversSchema.parse({ approvers: [approver], sign_off: signOff }).approvers).toHaveLength(1);
     expect(ResponseApproversSchema.safeParse({}).success).toBe(false);
+  });
+  test("approvers response: sign_off is required and has no fingerprint, email, or approvers", () => {
+    expect(ResponseApproversSchema.safeParse({ approvers: [approver] }).success).toBe(false);
+    const valid = {
+      status: "VALID" as const, signer_name: "Signer", signature_url: "https://files.example.com/sig.png", signed_at: "2026-11-20T10:00:00.000Z",
+    };
+    const parsed = ResponseApproversSchema.parse({
+      approvers: [], sign_off: { ...valid, fingerprint, signer_email: "s@example.com", approvers: [approver] },
+    });
+    expect(parsed.sign_off).toEqual({ ...valid, signed_at: new Date(valid.signed_at) });
+    expect(ResponseApproversSchema.safeParse({ approvers: [], sign_off: { ...valid, status: "DONE" } }).success).toBe(false);
   });
 });
