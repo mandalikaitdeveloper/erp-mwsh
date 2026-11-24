@@ -197,3 +197,32 @@ The roles are the default holders of each key; a role with several keys gets the
 | Signature panel | skeleton of the boxes | "Belum ditandatangani"; "Diketahui Oleh" without a name when no WO is APPROVED | inline `Alert` "Tanda tangan tidak dapat dimuat" with "Coba lagi" | the clicked button only |
 | Sign and revoke dialogs | – | – | see the dialog messages | the confirm button |
 | New prints | button busy while the data loads | prints the empty table text of the screen | toast error, no print window | the print button only |
+
+## Workflow change (2026-11-24, BR21–BR30)
+
+### Signature panel (Recommendation screens)
+
+- A stage pill above the boxes: "Draf" (DRAFT), "Diajukan" (DIAJUKAN), "Dirilis" (DIRILIS).
+- "Dibuat Oleh": maker sign-off as before. "Tandatangani" for the maker key when DRAFT; "Batalkan tanda tangan" when DIAJUKAN; hidden when DIRILIS (the maker revoke is refused, BR23).
+- "Diketahui Oleh": approver sign-off (name, image, time) or the caption "( Head Dept / Manager )". For a user with the mapped candidate-approve key: "Tandatangani" when DIAJUKAN and `all_approved`; when DIAJUKAN and not all approved, the button is disabled with the hint "Semua WO harus disetujui dulu"; "Batalkan tanda tangan" when DIRILIS. The approver sign dialog is the same confirmation dialog as the maker sign ("Tandatangani Rekomendasi <unit>? sebagai Diketahui").
+- "Disetujui Oleh": "( Direktur / COO )" as before.
+- WO dialog and WO actions on the RM Recommendation, Prodev, and Discontinue screens: when the unit is DIAJUKAN or DIRILIS, the save, reset, and discard actions are disabled with the hint "Rekomendasi sudah diajukan. Batalkan tanda tangan dulu." (the server 409 is the authority).
+
+### Kandidat WO (Purchase)
+
+- Above the table: "Status unit" region (one row per unit of the month that has WOs in this category: main group, Kertas Tester, Prodev Projections, Discontinue). Each row: label, stage pill, "x dari y WO disetujui", and for an approver the actions "Tandatangani" (Diketahui) or "Batalkan tanda tangan" as in the panel rules.
+- A DRAFT unit row shows "<unit> belum diajukan pembuat"; its WOs are not in the table (BR24).
+- "Tambah ke PO" and the supplier compare draft action are enabled only for WOs of DIRILIS or legacy units; otherwise disabled with "Menunggu rilis (TTD approver)" (the server 422 is the authority).
+- The signature panel (three boxes) shows the main group: "Dibuat Oleh" maker sign-off (BR20), "Diketahui Oleh" approver sign-off of the main group (BR15), "Disetujui Oleh" ( Direktur / COO ).
+
+Messages: approver sign success → toast "Rekomendasi diketahui"; approver revoke → toast "Tanda tangan approver dibatalkan"; 422 not all approved → toast "Semua WO harus disetujui dulu"; 409 has PO → toast "Sudah ada PO untuk WO unit ini"; 409 locked → toast "Rekomendasi sudah diajukan. Batalkan tanda tangan dulu."; 422 not released → toast "WO belum dirilis ke Purchase".
+
+| Element | Data | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Stage pill | `stage` | read → `GET <unit>/sign-off` or candidates approvers `units[]` | read key | AC38, AC43 |
+| Diketahui "Tandatangani" | `stage`, `all_approved` | `POST <unit>/sign-off/approver` | mapped candidate-approve key | AC43, AC44 |
+| Diketahui "Batalkan tanda tangan" | `stage` | `POST <unit>/sign-off/approver/revoke` | same | AC45 |
+| Status unit region | `units[]` | per-unit approver actions as above | `purchase:po:<category>:read` (+ approve key for actions) | AC38, AC43 |
+| WO lock hint | `stage` | – | – | AC40 |
+
+Permission matrix additions: approver sign and revoke — WO approver (mapped key) allow; RM planner, Prodev manager, reader, purchasing reader without the key deny; under act-as deny.

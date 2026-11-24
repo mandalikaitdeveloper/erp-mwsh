@@ -1,5 +1,34 @@
 # Forecast — Signatures — Flows
 
+## Unit stages (workflow change 2026-11-24, BR21–BR30)
+
+```mermaid
+stateDiagram-v2
+    [*] --> DRAFT
+    DRAFT --> DIAJUKAN: maker signs (forecast rm finalize or prodev manage)
+    DIAJUKAN --> DRAFT: maker revokes (no approver sign-off)
+    DIAJUKAN --> DRAFT: maker sign-off turns stale (group change, A8)
+    DIAJUKAN --> DIRILIS: approver signs (all WOs APPROVED, candidate approve key)
+    DIRILIS --> DIAJUKAN: approver revokes (no PO allocation)
+```
+
+| Stage | Planner (WO writers) | Approver (Kandidat WO) | Purchase (PO writers) |
+|---|---|---|---|
+| DRAFT | create, change, reset, delete | unit hidden in the candidates list, info "<unit> belum diajukan pembuat"; approve and correction refused | refused |
+| DIAJUKAN | refused, 409 `RECOMMENDATION_LOCKED` | view, correction (proposal, not in the fingerprint), approve, approver sign when all APPROVED | refused, 422 `RECOMMENDATION_NOT_RELEASED` |
+| DIRILIS | refused | view; correction refused; approver revoke while no PO allocation | allowed (group into POs as before) |
+| legacy (BR30) | as today | WO listed, approve as today | allowed for WOs approved or allocated before `released_at` |
+
+Gate points (one shared helper `assertUnitStage` in `forecast/internal/sign-off/`; every caller passes the unit of each WO):
+- WO writers: RM save and reset (`forecast/rm/rm-forecast.service.ts`), Prodev upsert and discard (`prodev/work-order/work-order.service.ts`), Prodev corrections (`prodev/recommendation/recommendation.service.ts`), Discontinue save (`forecast/discontinue/material/material.service.ts`) → DRAFT only.
+- Approve single and bulk (`forecast/rm/internal/rm-work-order.shared.ts`, `purchase/po/candidates/candidates.service.ts`) and corrections (`rm-work-order.shared.ts`) → DIAJUKAN only.
+- PO allocation writers (every function that inserts `po_work_order_allocations`; the plan lists them by grep, L167) → DIRILIS or legacy.
+- Candidates list read → DIAJUKAN, DIRILIS, or legacy rows only.
+
+Concurrency (AB9, AB11, D14): a transaction-scoped advisory lock per unit key (namespace `recommendation_unit`, pattern of `forecast/internal/forecast.period-lock.shared.ts`). Maker and approver sign and revoke take it EXCLUSIVE. WO writers, approve, correction, and PO allocation writers take it SHARED for every unit they touch, in ascending key order, after `SUPPLIER_CATEGORY` (still the first statement where it is taken) and before any row lock. So a revoke waits for a running approve or allocation, and an allocation waits for a running revoke; the stage is read after the lock.
+
+Approver sign (BR26): lock the unit exclusive; compute the maker fingerprint; refuse when the unit is not DIAJUKAN (422), when the body fingerprint differs (409 `SIGN_OFF_STALE`), when a WO of the unit is not APPROVED (422), or when an approver row is active (409); check the key mapped to the group (403); insert the APPROVER row with the signature snapshot; activity log.
+
 ## Sign-off lifecycle
 
 The stored row has two states: active (`ended_at` is null) and ended. The view status adds the
@@ -112,7 +141,7 @@ is always the real actor's own signature (BR16).
 
 ## Approver signature (Diketahui Oleh)
 
-The approver signature is a snapshot taken when a Work Order is approved. It is never read
+Since the workflow change (2026-11-24) "Diketahui Oleh" is the approver sign-off of the unit (BR26), signed after every WO is APPROVED. The per-WO approval snapshot below stays as audit data. The approver signature on a WO is a snapshot taken when a Work Order is approved. It is never read
 again from the approver's profile, so a later upload or delete changes no approved document
 (BR5, BR11).
 
@@ -138,7 +167,7 @@ sequenceDiagram
     A->>A: presign a GET URL for the stored image (approved_signature_id), no S3 call
     A-->>W: approvers[] with name, signature_url, approved_at
     W->>S: browser loads the image from signature_url
-    W-->>R: Diketahui Oleh = latest approver, image, date
+    W-->>R: per-WO snapshot shown in the WO history, Diketahui Oleh = approver sign-off of the unit (BR26)
 ```
 
 | Case | Trigger | Stored on the WO | Shown in "Diketahui Oleh" | Rule |
@@ -152,6 +181,7 @@ sequenceDiagram
 | Approval before the release | – | no snapshot (null) | name from the user row (else email) and date, no image | BR14 |
 | Several approvers in one unit | – | each WO keeps its own snapshot | only the approver of the latest approval | BR15, A5 |
 | Approval does not change the content | – | – | the sign-off stays VALID (approval is not in the fingerprint) | BR9, BR12 |
+| Workflow change (2026-11-24) | – | – | "Diketahui Oleh" now shows the approver sign-off of the unit (BR15, BR26), not the latest WO approval; the WO snapshot stays as audit | BR15 |
 
 ## Print
 

@@ -55,3 +55,40 @@ WO save endpoint of `forecast/rm` clears it when it moves a WO back to DRAFT (BR
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
 | 2026-11-23 | New sign-off and approvers endpoints and schemas; new enums for the sign-off scope and end reason | no | [plan](../../../plans/2026-11-23-wo-recommendation-signature.md) |
+
+## Workflow change (2026-11-24, BR21–BR30)
+
+New endpoints (approver sign-off "Diketahui"):
+
+| Method | Path | Purpose | Permission | Success | Errors | Status |
+|---|---|---|---|---|---|---|
+| POST | `/api/app/forecast/rm/sign-off/approver` | Approver signs one RM unit; body: `group`, `month`, `year`, `fingerprint` (the maker fingerprint the approver saw) | `requireAnyPerm` of the three `purchase:po:<category>:candidate-approve` keys + `forbidActAs`; the service checks the key mapped to the group (BR26) | 201 | 401, 403, 409, 422 | planned |
+| POST | `/api/app/forecast/rm/sign-off/approver/revoke` | Approver revokes; body: `group`, `month`, `year` | same | 200 | 401, 403, 404, 409, 422 | planned |
+| POST | `/api/app/forecast/discontinue/sign-off/approver` | Same for the Discontinue unit; body: `month`, `year`, `fingerprint` | any of the three keys (A6) + `forbidActAs` | 201 | 401, 403, 409, 422 | planned |
+| POST | `/api/app/forecast/discontinue/sign-off/approver/revoke` | Revoke | same | 200 | 401, 403, 404, 409, 422 | planned |
+| POST | `/api/app/prodev/projections/:id/sign-off/approver` | Same for a Prodev unit; body: `month`, `year`, `fingerprint` | any of the three keys (A6) + `forbidActAs` | 201 | 401, 403, 404, 409, 422 | planned |
+| POST | `/api/app/prodev/projections/:id/sign-off/approver/revoke` | Revoke | same | 200 | 401, 403, 404, 409, 422 | planned |
+
+Changed responses (all on schemas new in this branch, not deployed, so not breaking, H06):
+- The sign-off view (RM, Discontinue, Prodev) adds `stage` (`DRAFT` | `DIAJUKAN` | `DIRILIS`), `approver_sign_off` (`signer_name`, `signature_url`, `signed_at`, or null), and `all_approved` (boolean). `approvers[]` stays for audit.
+- The candidates approvers response adds `approver_sign_off` of the main RM group and `units[]`: one item per unit that has Work Orders in the shown category and month (main group, Kertas Tester, Prodev Projections, Discontinue): unit kind and key, label, `stage`, `all_approved`, and `can_sign` / `can_revoke` hints for the caller (the server stays the authority). `sign_off` stays the maker sign-off of the main group.
+- The candidates list (`GET .../candidates/<category>`) keeps its shape and drops the Work Orders of DRAFT units (BR24); legacy Work Orders stay (BR30).
+
+Changed behavior of existing endpoints:
+- WO save, reset, Prodev upsert, discard, corrections, Discontinue save: 409 `RECOMMENDATION_LOCKED` when the unit is DIAJUKAN or DIRILIS (BR22).
+- Maker revoke: 409 `RECOMMENDATION_RELEASED` when the unit has an approver sign-off (BR23).
+- WO approve single: 422 `RECOMMENDATION_NOT_SUBMITTED` (BR25). Bulk approve: a new row code `RECOMMENDATION_NOT_SUBMITTED` in `PurchaseRmCandidateBulkApproveCode` (enum change: the web narrowings of that enum are listed in the plan, L115).
+- Recommendation correction save and delete: 422 `RECOMMENDATION_NOT_SUBMITTED` in DRAFT, 409 `RECOMMENDATION_RELEASED` in DIRILIS (BR29, A7).
+- Every PO writer that creates a Work Order allocation: 422 `RECOMMENDATION_NOT_RELEASED` for a Work Order of a unit that is not DIRILIS and not legacy (BR28, BR30).
+
+New error codes:
+
+| Status | `code` | When | Status |
+|---|---|---|---|
+| 409 | `RECOMMENDATION_LOCKED` | A WO writer on a DIAJUKAN or DIRILIS unit | planned |
+| 409 | `RECOMMENDATION_RELEASED` | Maker revoke or a correction on a DIRILIS unit | planned |
+| 409 | `APPROVER_SIGN_OFF_EXISTS` | Approver signs a unit that already has an active approver sign-off | planned |
+| 409 | `RECOMMENDATION_HAS_PO` | Approver revoke while a WO of the unit has a PO allocation | planned |
+| 422 | `RECOMMENDATION_NOT_SUBMITTED` | Approve, correction, or approver sign on a DRAFT unit | planned |
+| 422 | `RECOMMENDATION_NOT_ALL_APPROVED` | Approver sign while a WO of the unit is not APPROVED | planned |
+| 422 | `RECOMMENDATION_NOT_RELEASED` | A PO allocation for a WO of a unit that is not DIRILIS | planned |

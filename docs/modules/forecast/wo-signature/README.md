@@ -308,7 +308,7 @@ QA scope: report needed: black box AC1–AC49, white box BR1–BR30.
 
 ## Ready
 
-Ready: 2026-11-23, user (re-opened 2026-11-24 for the workflow change; the Ready stop of the change is pending) — the Definition of Ready holds (`feature-discovery` step 7). ASSUMPTION A1–A3 accepted with the Ready answer. Next: SA (`ui.md` requirements, `feature-design` step 6 part A).
+Ready: 2026-11-23, user (re-opened 2026-11-24 for the workflow change; Ready again 2026-11-24, user) — the Definition of Ready holds (`feature-discovery` step 7). ASSUMPTION A1–A3 accepted with the Ready answer. Next: SA (`ui.md` requirements, `feature-design` step 6 part A).
 
 ## Open questions
 
