@@ -167,7 +167,7 @@ Scope: BR21–BR30 and AC38–AC50 (stage DRAFT → DIAJUKAN → DIRILIS). Envir
 | ID | Severity | Where | Finding | Status |
 |---|---|---|---|---|
 | Q11 | high | `units[].key` (API) vs `unit-stage.ts:44`, `candidates-units.tsx:89` (web) | The approver had no "Tandatangani (Diketahui)" in Kandidat WO: the API sent "RM_GROUP:FP_LOCAL:2026-12", the web read "FP_LOCAL" (L274) | fixed `dfcd97646`, `c9fedfdc2`; retested live (WF5) |
-| Q12 | low | `candidates-units.tsx` UnitDialog title | The approver dialog title shows the period twice: "Rekomendasi FP Local Desember 2026 Desember 2026" | fix in progress |
+| Q12 | low | `candidates-units.tsx` UnitDialog title | The approver dialog title shows the period twice: "Rekomendasi FP Local Desember 2026 Desember 2026" | fixed `4da1c3d37`; retested live: "Tandatangani Rekomendasi FP Local Desember 2026? sebagai Diketahui" |
 | Q13 | info | `/purchase/candidates/general-local?month=…` (from `main`) | The old redirect forwards `month` and `year`; the strict PO search rejects them, so the page shows an error | outside this branch; reported |
 | Q14 | info | QA harness | The QA login script did not always log out, so step 5 of the Haiku run read the purchaser screen (no approver button); rerun as approver: PASS (WF14) | closed |
 
