@@ -183,7 +183,7 @@ Brief: the user changed the order of work during QA round 2. WOs stay hidden fro
 
 Ownership: as the original table. The web test fixture `apps/web/src/test/purchase/po/candidates/candidates.bulk.service.test.ts` belongs to the contract task T28, not to `fe`. Additions: `be` may write `packages/shared/src/purchase/po/candidates/` after the contract SHA (solo), `apps/api/src/modules/application/purchase/po/po.service.ts` and the other PO writers T32 lists, `apps/api/src/modules/application/prodev/work-order/`, `prodev/recommendation/`, `forecast/discontinue/material/`; `fe` may write `apps/web/src/features/forecast/rm/components/work-order-dialog.tsx`, `features/prodev/components/recommendation/`, `features/forecast/discontinue/components/`. The contract task (T28) also writes the web narrowings of the bulk code enum.
 
-Execution Context (workflow change): Execution mode `PENDING` (start bundle); executors as before (contract `claude:sonnet`, be `claude:sonnet`, fe `claude:sonnet`, chosen by the user 2026-11-23); reviewers as before; QA report as before plus AC38–AC50, BR21–BR30.
+Execution Context (workflow change): Execution mode `1` (start bundle approved by the user 2026-11-24, design + plan); executors as before (contract `claude:sonnet`, be `claude:sonnet`, fe `claude:sonnet`, chosen by the user 2026-11-23); reviewers as before; QA report as before plus AC38–AC50, BR21–BR30.
 
 ## Ledger
 
