@@ -135,8 +135,9 @@ sequenceDiagram
     R->>W: Recommendation or Kandidat WO, screen or print
     W->>A: GET sign-off view or GET candidates approvers
     A->>D: APPROVED WOs of the unit or list, latest approval
-    A->>S: presign the stored image (approved_signature_id)
+    A->>A: presign a GET URL for the stored image (approved_signature_id), no S3 call
     A-->>W: approvers[] with name, signature_url, approved_at
+    W->>S: browser loads the image from signature_url
     W-->>R: Diketahui Oleh = latest approver, image, date
 ```
 
