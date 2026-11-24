@@ -1,6 +1,6 @@
 # L266 — Codex dropped the end of AGENTS.md
 
-Date: 2026-11-24 · Area: agent-docs · Source: incident · Status: active
+Date: 2026-11-24 · Area: docs · Source: user · Status: active
 Keywords: agents-md, codex, project_doc_max_bytes, budget, truncation, markdown-table
 
 ## Symptom
