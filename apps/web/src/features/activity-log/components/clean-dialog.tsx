@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2, Trash2 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { handleApiFormError } from "@/lib/utils/error";
+import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import {
     Dialog,
     DialogContent,
@@ -55,6 +56,8 @@ export function CleanActivityLogDialog({ open, onClose }: Props) {
     const deletedCount = pollData?.deleted ?? 0;
     const isProcessing = jobState === "waiting" || jobState === "active";
     const terminalHandled = useRef(false);
+    const [confirmOpen, setConfirmOpen] = useState(false);
+    const [pendingDays, setPendingDays] = useState<number | null>(null);
 
     useEffect(() => {
         if (!jobId || !jobState || terminalHandled.current) return;
@@ -71,9 +74,16 @@ export function CleanActivityLogDialog({ open, onClose }: Props) {
         onClose();
     };
 
+    // Validation passed: ask for confirmation first. Nothing is sent until the confirm.
     const onSubmit = (data: FormDTO) => {
+        setPendingDays(data.days);
+        setConfirmOpen(true);
+    };
+
+    const confirmClean = () => {
+        if (pendingDays === null) return;
         terminalHandled.current = false;
-        const payload: RequestActivityLogDTO = { mode: "olderThan", days: data.days };
+        const payload: RequestActivityLogDTO = { mode: "olderThan", days: pendingDays };
 
         mutate(payload, {
             onError: (err) => handleApiFormError(err, form.setError),
@@ -164,6 +174,16 @@ export function CleanActivityLogDialog({ open, onClose }: Props) {
                     </DialogFooter>
                 </Form>
             </DialogContent>
+            <ConfirmDialog
+                open={confirmOpen}
+                onOpenChange={setConfirmOpen}
+                title={`Hapus log lebih lama dari ${pendingDays ?? days} hari?`}
+                description="Log yang sudah dihapus tidak dapat dikembalikan."
+                confirmLabel="Bersihkan"
+                cancelLabel="Batal"
+                variant="destructive"
+                onConfirm={confirmClean}
+            />
         </Dialog>
     );
 }

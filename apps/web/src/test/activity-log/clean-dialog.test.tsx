@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
@@ -60,11 +60,18 @@ describe("CleanActivityLogDialog", () => {
         expect(mutateMock).not.toHaveBeenCalled();
     });
 
-    it("sends exactly { mode: olderThan, days: 730 } after choosing the 730 hari preset", async () => {
+    it("asks for confirmation first, then sends exactly { mode: olderThan, days: 730 }", async () => {
         renderDialog();
 
         fireEvent.click(screen.getByRole("button", { name: "730 hari" }));
         fireEvent.click(screen.getByRole("button", { name: "Bersihkan" }));
+
+        const confirm = await screen.findByRole("dialog", {
+            name: "Hapus log lebih lama dari 730 hari?",
+        });
+        expect(mutateMock).not.toHaveBeenCalled();
+
+        fireEvent.click(within(confirm).getByRole("button", { name: "Bersihkan" }));
 
         await waitFor(() => {
             expect(mutateMock).toHaveBeenCalledWith(
@@ -72,5 +79,22 @@ describe("CleanActivityLogDialog", () => {
                 expect.any(Object),
             );
         });
+    });
+
+    it("sends nothing when the confirmation is cancelled with Batal", async () => {
+        renderDialog();
+
+        fireEvent.click(screen.getByRole("button", { name: "365 hari" }));
+        fireEvent.click(screen.getByRole("button", { name: "Bersihkan" }));
+
+        const confirm = await screen.findByRole("dialog", {
+            name: "Hapus log lebih lama dari 365 hari?",
+        });
+        fireEvent.click(within(confirm).getByRole("button", { name: "Batal" }));
+
+        await waitFor(() => {
+            expect(screen.queryByText("Hapus log lebih lama dari 365 hari?")).toBeNull();
+        });
+        expect(mutateMock).not.toHaveBeenCalled();
     });
 });
