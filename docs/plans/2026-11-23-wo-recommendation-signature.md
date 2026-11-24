@@ -152,7 +152,7 @@ No new permission key, so `permission-scopes.ts` is not touched. No new route fi
 ## GitHub
 
 - Milestone: #29
-- Issues: contract #410, be #411, fe #412, docs #413, qa #414
+- Issues: contract #410, be #411, fe #412, docs #413, qa #414; workflow change #416
 - Branch cleanup: `PENDING` (repo setting not verified; asked at `branch-finish`)
 
 ## Workflow change (2026-11-24): DRAFT → DIAJUKAN → DIRILIS
