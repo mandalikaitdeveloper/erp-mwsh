@@ -61,7 +61,7 @@ Tandatangani @secondary | Batalkan tanda tangan @muted
 | "Dibuat Oleh" box, no image | `signer_name`, `signed_at`, `signature_url = null` | read → `GET <unit>/sign-off` | read key | AC2 |
 | "Dibuat Oleh" box, unsigned | `status = UNSIGNED`: text "Belum ditandatangani" | read → `GET <unit>/sign-off` | read key | AC18 |
 | "Dibuat Oleh" box, stale | `status = STALE`: text "Belum ditandatangani — isi berubah setelah ditandatangani", no name, no image | read → `GET <unit>/sign-off` | read key | AC14, AC15, AC30 |
-| "Diketahui Oleh" box | the latest approver of `approvers[]` (A5): `name`, `signature_url`, `approved_at`; with an empty list only the caption "( Head Dept / Manager )" | read → `GET <unit>/sign-off` | read key | AC24, AC33 |
+| "Diketahui Oleh" box | the approver sign-off of the unit (`approver_sign_off`: name, image, time, BR15, BR26); without it only the caption "( Head Dept / Manager )". `approvers[]` is audit data only | read → `GET <unit>/sign-off` | read key | AC24, AC33 |
 | "Disetujui Oleh" box | the fixed text "( Direktur / COO )", no name, no image (wet signature) | – | read key | AC33 |
 | Tandatangani (outline button) | shown when `status` is `UNSIGNED` or `STALE` | → Sign dialog | sign key of the unit | AC1, AC31 |
 | Batalkan tanda tangan (ghost button) | shown when `status` is `VALID` or `STALE` | → Revoke dialog | sign key of the unit | AC11 |
@@ -151,7 +151,7 @@ No sign action.
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | "Dibuat Oleh" box | `sign_off` of the main RM group (BR20): VALID → `signer_name`, `signature_url`, `signed_at`; else "Belum ditandatangani" | `GET /api/app/purchase/po/candidates/{fragrance,general/local,general/import}/approvers?month&year` | `purchase:po:<category>:read` | AC36, AC37 |
-| "Diketahui Oleh", "Disetujui Oleh" boxes | latest approver of `approvers[]` (A5); "( Direktur / COO )" | `GET /api/app/purchase/po/candidates/{fragrance,general/local,general/import}/approvers?month&year` | `purchase:po:<category>:read` | AC19, AC20, AC23, AC24 |
+| "Diketahui Oleh", "Disetujui Oleh" boxes | `approver_sign_off` of the main RM group (BR15); "( Direktur / COO )" | `GET /api/app/purchase/po/candidates/{fragrance,general/local,general/import}/approvers?month&year` | `purchase:po:<category>:read` | AC19, AC20, AC23, AC24 |
 | Cetak / PDF, Cetak terpilih (existing) | the rows plus the approver boxes of the whole list | fresh `GET …/approvers` | `purchase:po:<category>:read` | AC24, AC25 |
 
 ### Print
@@ -159,7 +159,7 @@ No sign action.
 All four prints and the screen panel show three boxes in one row (DS-P01): "Dibuat Oleh",
 "Diketahui Oleh", "Disetujui Oleh". "Dibuat Oleh" holds the sign-off in the Recommendation
 prints, and the sign-off of the main RM group in the candidates print (BR20). "Diketahui Oleh" holds the
-latest WO approver (BR15, A5); without an APPROVED WO it shows no name, only the role caption
+approver sign-off of the unit (BR15, BR26); without it the box shows no name, only the role caption
 "( Head Dept / Manager )". "Disetujui Oleh" holds the fixed text "( Direktur / COO )" and no
 signer: a wet signature for now (user, QA round 2, 2026-11-24). "Dibuat Oleh" and a filled
 "Diketahui Oleh" show the image (when present, height 48 px, grayscale not forced), the name,
