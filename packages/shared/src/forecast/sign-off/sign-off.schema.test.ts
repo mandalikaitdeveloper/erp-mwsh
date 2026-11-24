@@ -239,7 +239,7 @@ describe("approvers response units[] (BR24)", () => {
     const parsed = ResponseApproversSchema.parse(response([
       submitted,
       { ...submitted, kind: "PRODEV", key: "projection-1", label: "Aurora", stage: "DIRILIS", approved_count: 3, all_approved: true, can_revoke: true },
-      { ...submitted, kind: "DISCONTINUE", key: "2026-12", label: "Discontinue" },
+      { ...submitted, kind: "DISCONTINUE", key: "DISCONTINUE", label: "Discontinue" },
     ], approverSignOff));
     expect(parsed.units.map((unit) => unit.stage)).toEqual(["DIAJUKAN", "DIRILIS", "DIAJUKAN"]);
     expect(parsed.approver_sign_off?.signed_at).toBeInstanceOf(Date);
@@ -250,6 +250,21 @@ describe("approvers response units[] (BR24)", () => {
       expect(ResponseApproversSchema.safeParse(response([rest])).success).toBe(false);
       expect(ResponseApproversSchema.safeParse(response([{ ...rest, stage: "DIRILIS" }])).success).toBe(false);
     }
+  });
+  test("the key is the natural key per kind: group code, Projection id, or DISCONTINUE", () => {
+    for (const group of ["FFO", "FP_LOCAL", "FP_IMPORT", "TESTER"]) {
+      expect(ResponseApproversSchema.safeParse(response([{ ...draft, key: group }])).success).toBe(true);
+    }
+    expect(ResponseApproversSchema.safeParse(response([{ ...submitted, kind: "PRODEV", key: "projection-1" }])).success).toBe(true);
+    expect(ResponseApproversSchema.safeParse(response([{ ...draft, kind: "DISCONTINUE", key: "DISCONTINUE" }])).success).toBe(true);
+  });
+  test("rejects the internal map key and a key of the wrong shape for the kind", () => {
+    for (const bad of ["RM_GROUP:FP_LOCAL:2026-12", "NOPE", ""]) {
+      expect(ResponseApproversSchema.safeParse(response([{ ...draft, key: bad }])).success).toBe(false);
+    }
+    expect(ResponseApproversSchema.safeParse(response([{ ...submitted, kind: "PRODEV", key: "" }])).success).toBe(false);
+    expect(ResponseApproversSchema.safeParse(response([{ ...draft, kind: "DISCONTINUE", key: "DISCONTINUE:2026-12" }])).success).toBe(false);
+    expect(ResponseApproversSchema.safeParse(response([{ ...draft, kind: "DISCONTINUE", key: "FFO" }])).success).toBe(false);
   });
   test("rejects an unknown kind, an unknown stage, and a negative count", () => {
     expect(ResponseApproversSchema.safeParse(response([{ ...draft, kind: "OTHER" }])).success).toBe(false);

@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ResponseApproversUnitDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
+import { ResponseApproversSchema, type ResponseApproversUnitDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
 
 const mocks = vi.hoisted(() => ({
@@ -128,7 +128,7 @@ describe("CandidatesUnits approver actions (AC43, AC44, AC45)", () => {
     });
 
     it("signs a Discontinue unit with the month and year and the maker fingerprint", async () => {
-        render(<CandidatesUnits units={[submitted({ kind: "DISCONTINUE", key: "2026-12", label: "Discontinue" })]} period={PERIOD} />);
+        render(<CandidatesUnits units={[submitted({ kind: "DISCONTINUE", key: "DISCONTINUE", label: "Discontinue" })]} period={PERIOD} />);
 
         fireEvent.click(screen.getByRole("button", { name: "Tandatangani (Diketahui)" }));
         fireEvent.click((await screen.findAllByRole("button", { name: "Tandatangani" })).at(-1) as HTMLElement);
@@ -161,7 +161,7 @@ describe("CandidatesUnits approver actions (AC43, AC44, AC45)", () => {
     });
 
     it("revokes a released unit that has no PO", async () => {
-        render(<CandidatesUnits units={[submitted({ kind: "DISCONTINUE", key: "2026-12", label: "Discontinue", stage: "DIRILIS", can_sign: false, can_revoke: true })]} period={PERIOD} />);
+        render(<CandidatesUnits units={[submitted({ kind: "DISCONTINUE", key: "DISCONTINUE", label: "Discontinue", stage: "DIRILIS", can_sign: false, can_revoke: true })]} period={PERIOD} />);
 
         fireEvent.click(screen.getByRole("button", { name: "Batalkan tanda tangan" }));
         fireEvent.click((await screen.findAllByRole("button", { name: "Batalkan tanda tangan" })).at(-1) as HTMLElement);
@@ -180,5 +180,35 @@ describe("CandidatesUnits approver actions (AC43, AC44, AC45)", () => {
         render(<CandidatesUnits units={[submitted()]} period={PERIOD} />);
 
         expect(screen.queryByRole("button")).toBeNull();
+    });
+});
+
+describe("CandidatesUnits from a server-shaped response (T41 live QA)", () => {
+    // The shape the API sends: the natural key per kind, parsed with the shared schema (never a hand-made key).
+    const serverUnits = (unit: Record<string, unknown>) => ResponseApproversSchema.parse({
+        approvers: [],
+        sign_off: { status: "VALID", signer_name: "Nama A", signature_url: null, signed_at: "2026-11-23T03:15:00.000Z" },
+        approver_sign_off: null,
+        units: [{ kind: "RM_GROUP", key: "FP_LOCAL", label: "FP Local Desember 2026", stage: "DIAJUKAN", wo_count: 4, approved_count: 3, all_approved: false, can_sign: false, can_revoke: false, ...unit }],
+    }).units;
+
+    it("FP_LOCAL DIAJUKAN with all_approved false: a disabled sign button and the not-all-approved hint", () => {
+        render(<CandidatesUnits units={serverUnits({})} period={PERIOD} />);
+
+        expect(mocks.hasAny).toHaveBeenCalledWith(["purchase:po:local:candidate-approve"]);
+        const button = screen.getByRole("button", { name: "Tandatangani (Diketahui)" }) as HTMLButtonElement;
+        expect(button.disabled).toBe(true);
+        expect(screen.getByText("Semua WO harus disetujui dulu")).toBeTruthy();
+        expect(screen.getByText("3 dari 4 WO disetujui")).toBeTruthy();
+    });
+
+    it("all_approved true and can_sign true: an enabled sign button that opens the RM dialog for FP_LOCAL", async () => {
+        render(<CandidatesUnits units={serverUnits({ approved_count: 4, all_approved: true, can_sign: true })} period={PERIOD} />);
+
+        const button = screen.getByRole("button", { name: "Tandatangani (Diketahui)" }) as HTMLButtonElement;
+        expect(button.disabled).toBe(false);
+        fireEvent.click(button);
+        expect(await screen.findByRole("heading", { name: /Tandatangani Rekomendasi FP Local Desember 2026/ })).toBeTruthy();
+        expect(mocks.rmParams).toHaveBeenCalledWith({ group: "FP_LOCAL", ...PERIOD });
     });
 });
