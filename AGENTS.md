@@ -321,7 +321,7 @@ bun run --cwd apps/api test:migration               # when a migration changed (
 bun scripts/check-parity.ts --strict                # Prisma enums ↔ @erp/shared, BE ↔ FE modules (as CI)
 git fetch origin main
 bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD  # security scan + evidence file
-bun audit                                           # when dependencies changed
+bun run check:audit                                 # when dependencies changed (bun audit + recorded ignores)
 ```
 
 If a step cannot run (Postgres or Redis down, no `.env.test`), say which step and why. Do not
@@ -337,7 +337,7 @@ bun run --cwd apps/web test:ui     # component tests (CI job frontend-ui)
 bun run --cwd apps/web build       # when routes, config, or dependencies changed
 git fetch origin main
 bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD
-bun audit                          # when dependencies changed
+bun run check:audit                # when dependencies changed (bun audit + recorded ignores)
 ```
 
 ## Local setup
