@@ -97,3 +97,11 @@ test("requires a solo or team mode line", async () => {
     await put(root, "docs/team.md", "# Team\n\nMode: split\n");
     expect(await checkWorkflow(root)).toContain("docs/team.md needs a line `Mode: solo` or `Mode: team`");
 });
+
+test("rejects an AGENTS.md over the Codex project doc budget", async () => {
+    const root = await fixture();
+    await put(root, "AGENTS.md", "a".repeat(32769));
+    expect(await checkWorkflow(root)).toContain("AGENTS.md is 32769 bytes; the Codex project doc budget is 32768");
+    await put(root, "AGENTS.md", "a".repeat(32768));
+    expect(await checkWorkflow(root)).toEqual([]);
+});
