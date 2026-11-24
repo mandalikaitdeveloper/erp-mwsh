@@ -37,6 +37,10 @@ export interface SignOffSectionProps {
     approver: ApproverActionsProps;
 }
 
+/** Signs with the fingerprint of the view. Without a view nothing is signed and the promise rejects, so no dialog closes as if it had signed. */
+const signWithView = (view: ResponseSignOffDTO | undefined, sign: (fingerprint: string) => Promise<unknown>): Promise<unknown> =>
+    view ? sign(view.fingerprint) : Promise.reject(new Error("Data rekomendasi belum dimuat"));
+
 /** The panel and its four dialogs. Each feature passes the data and its mutation callbacks. */
 export function SignOffSection({
     view, isLoading, isError, isRefreshing, onReload, canSign, unitLabel, onSign, signPending, signError, onResetSign, onRevoke, revokePending, approver,
@@ -85,7 +89,8 @@ export function SignOffSection({
                 unitLabel={unitLabel}
                 stale={stale}
                 onReload={reload}
-                onConfirm={() => (view ? onSign(view.fingerprint) : Promise.resolve())}
+                unavailable={!view}
+                onConfirm={() => signWithView(view, onSign)}
                 isPending={signPending || isRefreshing}
             />
             <RevokeDialog
@@ -103,7 +108,8 @@ export function SignOffSection({
                 asApprover
                 stale={approverStale}
                 onReload={reloadApprover}
-                onConfirm={() => (view ? approver.onSign(view.fingerprint) : Promise.resolve())}
+                unavailable={!view}
+                onConfirm={() => signWithView(view, approver.onSign)}
                 isPending={approver.signPending || isRefreshing}
             />
             <RevokeDialog

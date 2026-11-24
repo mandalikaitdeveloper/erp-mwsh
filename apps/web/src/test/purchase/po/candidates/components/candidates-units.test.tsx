@@ -136,6 +136,23 @@ describe("CandidatesUnits approver actions (AC43, AC44, AC45)", () => {
         await waitFor(() => expect(mocks.discontinueSign.mutateAsync).toHaveBeenCalledWith({ ...PERIOD, fingerprint: FINGERPRINT }));
     });
 
+    it("does not close or sign when the unit view failed to load: confirm disabled, error text, reload action (FD03)", async () => {
+        mocks.rmView.data = undefined;
+        (mocks.rmView as { isError?: boolean }).isError = true;
+        render(<CandidatesUnits units={[submitted()]} period={PERIOD} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Tandatangani (Diketahui)" }));
+
+        expect(await screen.findByText("Data rekomendasi tidak dapat dimuat. Muat ulang, lalu tandatangani lagi.")).toBeTruthy();
+        const confirm = screen.getAllByRole("button", { name: "Tandatangani" }).at(-1) as HTMLButtonElement;
+        expect(confirm.disabled).toBe(true);
+        fireEvent.click(confirm);
+        expect(mocks.rmSign.mutateAsync).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
+        expect(mocks.rmView.refetch).toHaveBeenCalledOnce();
+        (mocks.rmView as { isError?: boolean }).isError = false;
+    });
+
     it("disables the sign with the hint while a WO is not approved", () => {
         render(<CandidatesUnits units={[submitted({ approved_count: 3, all_approved: false, can_sign: false })]} period={PERIOD} />);
 

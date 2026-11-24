@@ -21,6 +21,8 @@ interface ConfirmDialogProps {
     cancelLabel?: string;
     variant?: "destructive" | "default";
     isPending?: boolean;
+    /** The confirm cannot be sent yet (a missing input); the label stays, unlike `isPending`. */
+    confirmDisabled?: boolean;
     onConfirm: () => void | Promise<void>;
     /** Optional content between the description and the buttons, for example one option checkbox. */
     children?: React.ReactNode;
@@ -37,6 +39,7 @@ export function ConfirmDialog({
     cancelLabel = "Batal",
     variant = "default",
     isPending,
+    confirmDisabled = false,
     onConfirm,
     children,
 }: ConfirmDialogProps) {
@@ -78,7 +81,7 @@ export function ConfirmDialog({
                         variant={variant === "destructive" ? "destructive" : "default"}
                         size="sm"
                         onClick={handleConfirm}
-                        disabled={loading || isPending}
+                        disabled={loading || isPending || confirmDisabled}
                         className="font-bold"
                     >
                         {loading || isPending ? "Memproses..." : confirmLabel}

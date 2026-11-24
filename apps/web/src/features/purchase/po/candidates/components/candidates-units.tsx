@@ -53,7 +53,8 @@ function UnitDialog({ unit, period, mode, onClose, adapter }: DialogsProps & { a
             unitLabel={unitLabel}
             stale={stale}
             onReload={() => { adapter.resetSign(); void adapter.view.refetch(); }}
-            onConfirm={() => (adapter.view.data ? adapter.sign(adapter.view.data.fingerprint) : Promise.resolve())}
+            unavailable={!adapter.view.data}
+            onConfirm={() => (adapter.view.data ? adapter.sign(adapter.view.data.fingerprint) : Promise.reject(new Error("Data rekomendasi belum dimuat")))}
             isPending={adapter.signPending || adapter.view.isFetching}
         />
     );
