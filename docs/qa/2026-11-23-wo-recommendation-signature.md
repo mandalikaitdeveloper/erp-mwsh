@@ -39,7 +39,7 @@ API cases ran as accounts of the role named in each step. Screen and print cases
 | BB13 | AC13 | negative | sign FP_IMPORT 1/2027 (no WO) | 422 | 422 `SIGN_OFF_NO_WORK_ORDER` "Belum ada Work Order untuk ditandatangani" | PASS | API |
 | BB14 | AC14 | main | WO 204 quantity 1000 → 1020, then back | STALE, then VALID | STALE (no signer), back → VALID | PASS | API |
 | BB15 | AC15 | main | create, reset, correction save, correction delete | each makes the unit STALE | STALE each time | PASS | API |
-| BB16 | AC16 | boundary | single and bulk approve in a signed unit | stays VALID, same fingerprint | VALID, fingerprint unchanged | PASS | API (PO allocation part not run: covered by `contentT` AC16 test) |
+| BB16 | AC16 | boundary | single and bulk approve in a signed unit | stays VALID, same fingerprint | VALID, fingerprint unchanged | PASS | API (approval part); PO allocation part: `sign-off-allocation.test.ts` → real "Tambah ke PO" path keeps the fingerprint and VALID (`8ccef36c1`) |
 | BB17 | AC17 | boundary | change a December WO | November stays VALID | VALID, fingerprint unchanged | PASS | API |
 | BB18 | AC18 | main | reader opens RM TESTER 11/2026 | "Belum ditandatangani", no sign button | panel below the table: DIBUAT OLEH "Belum ditandatangani"; no button for reader | PASS | screenshot `ac18-rm-tester-unsigned.png` |
 | BB19 | AC19 | main | approver (S3) bulk-approves 5 WOs | each stores S3 | 5 APPROVED change rows with S3 | PASS | API + DB |
@@ -106,7 +106,7 @@ CODE review (another model family): `codex:gpt-6-luna` (medium). Tracks: fe r1 A
 | ID | Severity | Found in | Description | Owner position | Status |
 |---|---|---|---|---|---|
 | Q1 | low | Environment | Development S3 keys are invalid (`InvalidAccessKeyId`); signature upload returns 502 in this environment, so the loaded-image path was not seen live | user (environment) | accepted: covered by automated tests; check on a deployment with valid S3 keys |
-| Q2 | low | BB16, BB30 | Live data has no Prodev Projection and no preferred-supplier change; AC30 and the PO-allocation part of AC16 rely on automated tests | QA | accepted |
+| Q2 | low | BB16, BB30 | AC30 (preferred-supplier change) and the PO-allocation part of AC16 were not run live; both rely on automated tests. The AC16 allocation test was missing and was added in `8ccef36c1` (QA final review r1 F1) | QA, BE | fixed (test added); AC30 accepted as test-only |
 | Q3 | low | `bun audit` after the main merge | 11 advisories (6 high, 5 moderate: brace-expansion, minimatch via archunit, ts-morph, exceljs; csv-parse <7.0.2) come from `main`; this branch changes no dependency file | user | outside this branch; reported |
 | Q4 | low | README AB1 | README said 400 for an unknown body field; the code and api.md return 422 | ARC | fixed in `bd58392fe` |
 
