@@ -7,21 +7,26 @@ import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { nitro } from 'nitro/vite'
 
+// Same-origin dev proxy for /api/* → backend Hono. It keeps the refresh cookie
+// (SameSite=Strict) working while the FE (:3001) and the API (:3000) use different ports.
+const apiProxy = { target: 'http://localhost:3000', changeOrigin: true }
+
 const config = defineConfig({
   resolve: { tsconfigPaths: true },
-  // Dev proxy: /api/* → backend Hono. Membuat refresh cookie (SameSite=Strict)
-  // bekerja same-origin saat FE :3001 dan API :3000 beda port.
   server: {
     proxy: {
-      '/api': {
-        target: 'http://localhost:3000',
-        changeOrigin: true,
-      },
+      '/api': apiProxy,
     },
   },
   plugins: [
     devtools(),
-    nitro({ rollupConfig: { external: [/^@sentry\//] } }),
+    nitro({
+      rollupConfig: { external: [/^@sentry\//] },
+      // Nitro registers its dev middleware before Vite installs `server.proxy`, and it
+      // answers every extensionless path itself. The nitro dev proxy takes /api/** first,
+      // so these requests reach the API instead of the TanStack Start renderer.
+      devProxy: { '/api/**': apiProxy },
+    }),
     tailwindcss(),
     tanstackStart({
       router: {
