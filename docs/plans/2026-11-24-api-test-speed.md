@@ -137,7 +137,7 @@ Superseded next step: design done in ADR 0010 on `chore/api-test-speed`. Earlier
 
 # Plan: API test suite speed
 
-Date: 2026-11-24 · Branch: `chore/api-test-speed` (flow §2.0) · Tier: Standard
+Date: 2026-11-24 · Branch: `chore/api-test-speed` (flow §2.0) · Tier: Standard · Approved: 2026-11-24, user (design and plan, start bundle)
 Modules: none (platform change). Design: [ADR 0010](../architecture/0010-parallel-api-tests.md).
 
 ## Change brief
@@ -209,17 +209,17 @@ Notes:
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| be | `opencode:<deepseek model>` (PENDING, start bundle) | `chore/api-test-speed` | `apps/api/src/config/env.ts`, the two PO lock services of N1, `apps/api/src/test/`, `apps/api/scripts/test-parallel*.ts`, `apps/api/package.json`, `.github/workflows/sop-gate.yml` (line 254 only), `/tmp/api-test-speed/` | `apps/web/`, `packages/`, `apps/api/prisma/`, `docs/` |
+| be | `opencode:9inf/deepseek-v4.1-flash-1017` | `chore/api-test-speed` | `apps/api/src/config/env.ts`, the two PO lock services of N1, `apps/api/src/test/`, `apps/api/scripts/test-parallel*.ts`, `apps/api/package.json`, `.github/workflows/sop-gate.yml` (line 254 only), `/tmp/api-test-speed/` | `apps/web/`, `packages/`, `apps/api/prisma/`, `docs/` |
 | docs | plan owner (this session, claude:opus-5-5) | `chore/api-test-speed`, after T14 | `docs/architecture/`, `docs/testing/`, `docs/conventions/testing-policy.md`, `AGENTS.md`, `docs/ai-development-flow.md`, `docs/lessons/`, this plan | `apps/`, `packages/` |
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, 2026-11-24)
 - Transport: `cli` (a named `be` executor turns the inline run into a pipeline; `orchestrator` runs the worker)
 - Orchestrator: `claude:opus-5-5` (this session)
 - Doc author: `claude:opus-5-5`
 - Doc reviewer: `codex:gpt-6-luna` effort high (one combined DESIGN+PLAN review, Standard)
-- Main executor (only track: `be`): `opencode:deepseek` (user, 2026-11-24); exact model `PENDING`
+- Main executor (only track: `be`): `opencode:9inf/deepseek-v4.1-flash-1017` (user, 2026-11-24)
 - Parallel executors: `be` = Main executor; `fe = none`
 - Code reviewer: `codex:gpt-6-luna` effort high
 - Review cap: PLAN 2, whole-branch CODE 2 (Standard)
@@ -235,9 +235,9 @@ Notes:
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #30
+- Issues: be #420 (one track; docs and QA rows tracked in the same issue)
+- Branch cleanup: `PENDING` (repo setting not verified; asked at `branch-finish`)
 
 ## Ledger
 
