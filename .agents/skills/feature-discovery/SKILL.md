@@ -78,6 +78,7 @@ Write the example map (Example Mapping):
   example becomes a wrong test. Plan a 429 acceptance case as QA black box; rateLimiter skips every request under NODE_ENV=test (L190).
   Before an AC names a status code for an existing field, read the route `validate(...)` status for it (L292).
   Check each example against the unique keys of its table, and a float sum example in every addition order (L313).
+  Trace each example input from its source through every rounding step before you claim a float bug (L315).
 - **Question:** each fact that nobody can answer yet → the question list.
 
 A rule with many examples is too big: split it. Many rules mean a big feature: propose a split.

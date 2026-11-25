@@ -25,9 +25,8 @@ R013 reports one setup error when the Prisma client is not generated (BR7).
 - Inspected, no change: `schema.prisma`, the `@erp/shared` wire schemas, endpoints, and permission keys.
   The `period-month.ts` change adds exports to a shared lib file; no wire shape changes. So the plan has
   no contract lock (flow §6.2 step 1).
-- Behavior: no response value changes except `stock_gap` where float drift floored a whole result one
-  unit too low (AC9). T6, T7, and T8 keep their callers' results (characterization tests); T9 and T10
-  are test-first.
+- Behavior: no response value changes. T6, T7, T8, and T9 keep their callers' results (characterization
+  tests); T10 is test-first. T9 is a refactor, not a bug fix: the total requirement is always whole (see N4).
 - Non-goals: as in Discovery → Problem and impact. No change in `prodev/` or in `forecast/` beyond T9.
   No `apps/web` code change.
 
@@ -63,7 +62,7 @@ The full gate (`backend-verify`) runs once on the final commit in `branch-finish
 | T6 | be | BE | lib helper, service | `apps/api/src/lib/utils/chunk.ts` (new), `apps/api/src/test/lib/chunk.test.ts` (new), `apps/api/src/modules/application/suppliers/supplier.service.ts`, `apps/api/src/modules/application/suppliers/fragrance/fragrance.service.ts`, `apps/api/src/modules/application/inventory/fg/fg.service.ts`, `apps/api/src/modules/application/inventory/rm/rm.service.ts` | `backend-dev-flow`, `backend-testing` | A08, G01, BR3, BR8 | `bun run --cwd apps/api test src/test/lib/chunk.test.ts` fails first (no module), then passes: AC5. Then the five callers use `chunk(ids, 1000)`; `bun run --cwd apps/api test src/test/suppliers/ src/test/inventory/fg/ src/test/inventory/rm/` green with no edited expectation. See N1 | T5 |
 | T7 | be | BE | shared lib, service | `packages/shared/src/lib/period-month.ts`, `packages/shared/src/lib/period-month.test.ts`, `apps/api/src/modules/application/inventory/issuance/internal/issuance-period.shared.ts`, `apps/api/src/modules/application/inventory/issuance/fg/issuance.service.ts`, `apps/api/src/modules/application/inventory/issuance/rm/issuance.service.ts` | `backend-dev-flow`, `backend-testing` | A08, H01, G01, BR3, BR8 | New `period-month.test.ts` cases fail first, then pass: AC6 (shift across a year end, inclusive range, empty range). `bun run --cwd packages/shared gate` green; existing `period-month` cases unchanged. `bun run --cwd apps/api test src/test/inventory/issuance/` green with no edited expectation. See N2 | T6 |
 | T8 | be | BE | service | `apps/api/src/modules/application/warehouse/stock-opname/count/count.service.ts`, `apps/api/src/test/warehouse/stock-opname/count.service.test.ts` | `backend-dev-flow`, `backend-database`, `backend-testing` | D07, S12, BR5 | New case AC8 (characterization: it passes before and after). `bun run --cwd apps/api test src/test/warehouse/stock-opname/` green with no edited expectation. See N3 | T7 |
-| T9 | be | BE | service | `apps/api/src/modules/application/forecast/recipe/materials/materials.service.ts`, `apps/api/src/test/forecast/recipe/materials.service.test.ts` | `backend-dev-flow`, `backend-testing` | D07, S12, BR6 | New case AC9 fails first (`stock_gap` 0), then passes (1); new case AC10 passes before and after (−3). `bun run --cwd apps/api test src/test/forecast/recipe/` green with no edited expectation. See N4 | T8 |
+| T9 | be | BE | service | `apps/api/src/modules/application/forecast/recipe/materials/materials.service.ts`, `apps/api/src/test/forecast/recipe/materials.service.test.ts` | `backend-dev-flow`, `backend-testing` | D07, S12, BR6 | New cases AC9 and AC10 pass before and after (characterization; N4 says why no case can fail first). `bun run --cwd apps/api test src/test/forecast/recipe/` green with no edited expectation. See N4 | T8 |
 | T10 | be | BE | tests, tooling | `apps/api/scripts/conventions/r013-decimal-rounding.ts`, `apps/api/src/test/conventions/r013.test.ts` | `backend-dev-flow`, `backend-testing` | D07, G01, L075, BR1, BR2, BR4, BR7 | New `r013.test.ts` cases fail first, then pass: AC1, AC2, AC4, AC7, AC11; the 21 existing cases pass unchanged. AC3: `bun run --cwd apps/api check:conventions --rule R013` 0 errors on the real code. See N5, N6 | T9 |
 | T11 | be | BE | self-review | `docs/reviews/2026-11-26-rounding-guard-widen-security.md` | `backend-security-review` | S12, D07, A08 | Evidence file with `Status: PASS`; AC12: `bun run --cwd apps/api test src/test/forecast/ src/test/lib/ src/test/inventory/ src/test/suppliers/ src/test/warehouse/` green and `git diff --stat origin/main -- apps/api/src/test/forecast` shows only `materials.service.test.ts`; `bun run --cwd apps/api gate`; ledger row `self-review BE` | T10 |
 | T12 | be | BE | hand-off | – | none (hand-off) | – | Track branch `refactor/rounding-guard-widen-be` merged into `refactor/rounding-guard-widen` (`git merge --no-ff`); next ARC for records. BE stops | T11 |
@@ -92,11 +91,12 @@ Notes:
   `qc/issue/issue.service.ts:350`. AC8 reads `stock_opname_items.counted_qty` after a save of 12.34.
 - N4 (stock gap): present code `forecast/recipe/materials/materials.service.ts:81` (`stock` from
   `loadOperationalRmStock`, a `float8` sum), `:109-111` (`totalRequirement` = `bomDecimalToNumber` of a Decimal
-  sum), `:124` (`Math.floor(stock - totalRequirement)`). Change (T9): keep the Decimal sum in a variable, return
-  `total_requirement` from it as today, and compute `stock_gap` as
-  `new Prisma.Decimal(stock).sub(<that sum>).floor()` converted to a number. AC9 seeds GOOD stock 1.13 in one
-  non-QC warehouse and a total requirement of 0.13; check the fixture against the existing tests of
-  `materials.service.test.ts` before you choose the requirement source.
+  sum), `:124` (`Math.floor(stock - totalRequirement)`). Each BOM line is floored before the sum
+  (`src/lib/planning/recipe-bom.utils.ts:60`), so the total requirement is always a whole number, and the float
+  difference floors the same as the Decimal one (correction 2026-11-26, L315). Change (T9): keep the Decimal sum
+  in a variable, return `total_requirement` from it as today, and compute `stock_gap` as
+  `new Prisma.Decimal(stock).sub(<that sum>).floor()` converted to a number. The gap then stays exact if the
+  per-line floor changes. AC9 and AC10 are characterization cases.
 - N5 (R013 scope): present code `apps/api/scripts/conventions/r013-decimal-rounding.ts` (`R013_SCOPES`,
   `R013_EXEMPT`, `makeR013`). Change (T10): `R013_SCOPES` = `["/src/modules/application/"]`; a new
   `R013_EXCLUDED_SCOPES` of `{ folder, reason }` (`forecast/`, `prodev/`, reason "approved planning formulas
@@ -142,7 +142,7 @@ the `be` track owns `period-month.ts` and its test.
 - GitHub tracking: `yes`
 - Team mode: `solo`
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=n/a; QA=Mikael Aditya N`
-- QA report: `n/a — solo run, no endpoint, screen, or form change; response values stay the same except stock_gap (AC9, a service test)`
+- QA report: `n/a — solo run, no endpoint, screen, or form change; response values stay the same (T6–T9 characterization tests)`
 - Contract SHA: `n/a` (no contract lock)
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `597a5fa22` (`origin/main`)
@@ -206,7 +206,9 @@ is the existing `purchase/tracking/tracking.shared.ts:48` exemption, so **40 are
     change today. Neighbors convert through Decimal: `new Prisma.Decimal(item.qty).toFixed(2)`
     (`qc/issue/issue.service.ts:350`).
   - `forecast/recipe/materials/materials.service.ts:124`: `stock_gap: Math.floor(stock - totalRequirement)`.
-    Both are RM fractional quantities as `number`; the float difference is floored.
+    Both are RM fractional quantities as `number`; the float difference is floored. Correction 2026-11-26 (T9
+    preparation, L315): `totalRequirement` is a sum of floored BOM lines (`src/lib/planning/recipe-bom.utils.ts:60`),
+    so it is whole, and the float floor equals the Decimal floor. No result changes today.
   - `forecast/rm/rm-forecast.service.ts:573`: `BigInt(value.toFixed(2).replace(".", ""))` turns a
     float `effective_need` into hundredths for an exact cumulative sum.
 - Outside `src/modules/application/`: `src/lib/outlet-safety-stock.ts:87` (outlet safety stock, BR7),
@@ -230,8 +232,8 @@ is the existing `purchase/tracking/tracking.shared.ts:48` exemption, so **40 are
    large, and a large allowlist is reviewed less (Codebase findings, ESLint docs).
 2. **14 references are approved planning formulas.** ADR 0016 Decision 1 allows float there. A
    scope over all of `src/modules/application/` needs a folder exclusion or 14 more entries.
-3. **Only 3 candidates touch quantities, and only one may change a result today**
-   (`materials.service.ts:124`). The value of the widening is mostly the guard for new code.
+3. **Only 3 candidates touch quantities, and none changes a result today** (`materials.service.ts:124`
+   was thought to; see the correction in Codebase findings). The value of the widening is mostly the guard for new code.
 4. **A fix in a forecast file can change an approved result.** `stock_gap` and the RM
    hundredths sum are forecast outputs; #435 forbids changing approved formula behavior.
 5. **The R013 message depends on a generated Prisma client** (Codebase findings, last bullet).
@@ -263,10 +265,10 @@ is the existing `purchase/tracking/tracking.shared.ts:48` exemption, so **40 are
 | AC6 | BR3 | Given November 2026 shifted by 2 months, when the year-month shift helper runs, then it returns year 2027, month 1; given the range October 2026 to January 2027, the range helper returns 4 months in order; given a start after the end, it returns none | - | `period-month.test.ts` |
 | AC7 | BR4 | Given an `R013_EXEMPT` entry for `Math.round` in `inventory/fg/sheet/sheet.service.ts`, when R013 runs, then that file passes and the same call in `inventory/rm/rm.service.ts` is reported | - | `r013.test.ts` + gate |
 | AC8 | BR5 | Given a count with `counted_qty` 12.34, when the count is saved, then `stock_opname_items.counted_qty` is 12.34 | - | `stock-opname` count service test |
-| AC9 | BR6 | Given operational stock 1.13 and a total requirement 0.13 of one RM, when the materials read runs, then `stock_gap` is 1 (float gives `floor(0.9999999999999999)` = 0) | - | `materials.service.test.ts` |
+| AC9 | BR6 | Given operational stock 1.13 and one FG line of quantity 0.13 with forecast 10 (the line floors 1.3 to a requirement of 1), when the materials read runs, then `total_requirement` is 1 and `stock_gap` is 0, the same as today. Amended 2026-11-26: the first example (requirement 0.13, gap 1) cannot occur, because each BOM line floors (L315) | - | `materials.service.test.ts` |
 | AC10 | BR6 | Given stock 0 and a total requirement 2.5, when the materials read runs, then `stock_gap` is −3 (the same as today) | - | `materials.service.test.ts` |
 | AC11 | BR7 | Given a project in which `Prisma.Decimal` does not resolve, and two `.toFixed(2)` calls in scope, when R013 runs, then it reports exactly one setup violation | - | `r013.test.ts` |
-| AC12 | BR8 | Given the existing tests of every touched module and the forecast tests, when the branch is done, then they pass with no changed expectation (the new AC9 test is the only new forecast expectation) | - | `bun run --cwd apps/api test` |
+| AC12 | BR8 | Given the existing tests of every touched module and the forecast tests, when the branch is done, then they pass with no changed expectation (the new AC9 and AC10 tests are the only new forecast expectations) | - | `bun run --cwd apps/api test` |
 | AC13 | BR10 | Given the records, when the branch is done, then D07 and `check-conventions.md` name the scope, the two excluded folders, and the helpers, and the ADR is `Accepted` | - | doc review |
 
 ### Abuse cases
@@ -301,7 +303,7 @@ is the existing `purchase/tracking/tracking.shared.ts:48` exemption, so **40 are
 
 - Q1 (scope) → "Semua modul, kecuali forecast & prodev": `R013_SCOPES` = `src/modules/application/`, excluded `forecast/`, `prodev/` (BR1, BR2).
 - Q2 (non-business references) → "Helper src/lib + allowlist sisa": chunk and period index helpers in `src/lib/`; progress and time to live as `R013_EXEMPT` entries (BR3, BR4).
-- Q3 (`stock_gap`) → "Ya, hitung di Decimal" (BR6, AC9, AC10).
+- Q3 (`stock_gap`) → "Ya, hitung di Decimal" (BR6, AC9, AC10). Correction 2026-11-26 (T9 preparation): the float bug that Q3 named cannot occur (L315); BR6 stays as the user chose, as a refactor with characterization tests.
 - Q4 (Prisma `any`) → "R013 lapor satu error setup" (BR7, AC11).
 - Q5 (`src/lib/`) → "src/lib di luar scope, celah jadi item review" (BR9, AB2).
 - D1 (design, period helper home) → "Tambah di period-month.ts shared": BR3 and AC6 name the shared period helpers (ADR 0017 Decision 3).
@@ -324,3 +326,5 @@ files in `src/lib/`, the shape of the excluded-folder list, how R013 detects an 
 | self-review ARC | – | claude:opus | `53eda7856` → plan commit | `feature-plan` checklist | 0 | Every task has Owner, REQUIRED SKILL, Rules, Verification. AC1, AC2, AC4, AC7, AC11 → T10; AC3 → T10 (gate); AC5 → T6; AC6 → T7; AC8 → T8; AC9, AC10 → T9; AC12 → T11; AC13 → T13. BR1–BR10 mapped (BR9 → AB2 review). One track, no shared path; QA `n/a` reason recorded |
 | review-PLAN | r1 | codex:gpt-6-luna (high, orca) | `d434fd674` | `.agents/prompt-review.md` stage PLAN, dispatch `ctx_b94f491921b4` | APPROVED | No finding; reviewer checked every in-scope R013 hit against T6–T8, N5, and Decimal receivers; `docs/reviews/2026-11-26-rounding-guard-widen-plan-r1.md` |
 | start bundle | – | user | `26dda2bd7` | design + plan + mode + executor | approved | ADR 0017 and plan approved; mode 1; main executor `claude:haiku` confirmed; GitHub milestone #37, issue #474 |
+| plan-fix | T9 | claude:opus | `f856a59bb` → this commit | read `src/lib/planning/recipe-bom.utils.ts:57-64` before the T9 spec | 0 | AC9 example unreachable: every BOM line floors, so the requirement is whole. AC9, N4, T9 Verification, brief, findings, and ADR 0017 Decision 6 amended; T9 becomes a characterization refactor; BR6 and the user's Q3 answer stay. Lesson L315 |
+| build | T6 | claude:haiku (orca, ctx_13dc16e38c59) | `f856a59bb` → `b0c5bac85` | `bun run --cwd apps/api test src/test/lib/chunk.test.ts src/test/suppliers/ src/test/inventory/fg/ src/test/inventory/rm/` (orchestrator rerun) | 0 | chunk.test.ts RED (no module) then GREEN, 8 cases (AC5 both clauses); callers 1202 pass before and after, 1210 with chunk; `check:conventions` 0 errors; `typecheck` 0 with the 8 GB heap (L067); no lesson |

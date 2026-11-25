@@ -9,7 +9,7 @@ Status: Proposed (2026-11-26, branch `refactor/rounding-guard-widen`; plan
 - ADR 0016 ran R013 on `src/modules/application/purchase/` as a pilot (PR #473, merged `597a5fa22`).
 - R013 over all of `src/modules/application/` finds 40 new references (plan → Discovery → Codebase
   findings): 5 chunk counts, 12 job progress percents, 2 token times to live, 4 period indexes,
-  14 approved planning formulas in `forecast/` and `prodev/`, and 3 D07 candidates.
+  14 approved planning formulas in `forecast/` and `prodev/`, and 3 D07 candidates (none changes a result today).
 - Period arithmetic already lives in `packages/shared/src/lib/period-month.ts` (`addPeriodMonths`,
   `periodMonthRange`, `YYYY-MM` strings; 37 API files import it). No chunk helper exists.
 - Without a generated Prisma client, `Prisma.Decimal` is `any`, and R013 reports every
@@ -38,7 +38,9 @@ Status: Proposed (2026-11-26, branch `refactor/rounding-guard-widen`; plan
 6. **Materials stock gap.** `forecast/recipe/materials/materials.service.ts` computes `stock_gap` as
    `new Prisma.Decimal(stock).sub(<requirement Decimal>).floor()`, then converts it to a number. The
    requirement stays the Decimal sum that `total_requirement` already converts. `forecast/` stays
-   excluded from R013; the change is a D07 fix with a test, not a gate result.
+   excluded from R013. Each BOM line floors (`src/lib/planning/recipe-bom.utils.ts:60`), so the
+   requirement is whole and no result changes today; the Decimal floor keeps the gap exact if that
+   line rule changes (correction 2026-11-26, L315).
 7. **Setup check.** `makeR013` takes a `decimalResolves(project)` check. The default adds an
    in-memory probe file under `apps/api/` that imports `Prisma` from `@prisma/client`, reads the
    type of `Prisma.Decimal`, and removes the file. When the type is `any`, R013 reports one
@@ -64,4 +66,4 @@ Status: Proposed (2026-11-26, branch `refactor/rounding-guard-widen`; plan
 - A new module is in the scope from its first file.
 - Money or fractional quantity code in `forecast/`, `prodev/`, or `src/lib/` stays a review item
   (plan AB1, AB2).
-- `stock_gap` changes only where float drift floored a whole result one unit too low (plan AC9).
+- No response value changes (plan AC9 and AC10 are characterization cases).
