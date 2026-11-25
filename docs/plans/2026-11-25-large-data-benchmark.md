@@ -125,6 +125,9 @@ Notes:
 | review-PLAN | r1 | codex:gpt-6-luna (high, Orca) | `a5d8e03ad` | Orca dispatch `ctx_b16d3c50d1b8` (`BLOCKED`, wrong worktree HEAD, L289), rerun `ctx_c2003fb861b0` | REVISE, 5 medium | `docs/reviews/2026-11-25-large-data-benchmark-plan-r1.md`; F1–F5 accepted and fixed |
 | review-PLAN | r2 | codex:gpt-6-luna (high, Orca) | `5a6391a00` | Orca dispatch `ctx_74ff548217f1` (delta `a5d8e03ad..5a6391a00`) | APPROVED, 0 open | `docs/reviews/2026-11-25-large-data-benchmark-plan-r2.md` |
 | readiness | – | claude:sonnet (Orca 1.4.271, Claude 2.1.325) | `fb01d2c40` | smoke dispatch `ctx_a9c8bae18667` in the `be` worktree: file create/delete, `bun --version`, `git status`, `pg_isready`, `redis-cli -p 6380 -n 15 ping` | 0 (5/5) | `worker_done` received; no file left |
+| launch | T6–T11 | claude:sonnet (Orca) | `fb01d2c40` → `b54e4fd3b` | Orca dispatch `ctx_5c018fb3ccf9`, spec `/tmp/large-data-benchmark/be-t6-t11.spec.md` | checkpoint | Commits `2a6d71752` (T6), `22220b08a` (T7), `3f5a301e2` (T8), `4e9beaeb8` (T9), `f42ec33ff` (T10), `b54e4fd3b` (T11 evidence). Worker: 5 test files 80 pass, `typecheck:heap` 0, `check:conventions` 0, AC14 rg no match, end-to-end smoke at size 1,000 exit 0. Orchestrator checked: commits exist, worktree clean |
+| security disposition | T11 | claude:claude-opus-5-5 | `b54e4fd3b` | read `docs/reviews/2026-11-25-large-data-benchmark-security.md`; checked `test-environment.ts:88`, `fixtures.ts:104`, `benchmark-runner.test.ts:158-167` | – | H1, M1, L1, L4 accepted (fix); L2, L5 accepted risk; L3 deferred to T12 |
+| continuation | T11 | claude:sonnet (Orca) | `b54e4fd3b` → pending | Orca dispatch `ctx_2b65434b6927`, spec `/tmp/large-data-benchmark/be-continuation-1.spec.md` | pending | fixes and final track checks |
 
 ## Discovery
 
