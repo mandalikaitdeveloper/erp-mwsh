@@ -74,6 +74,7 @@ function findPurityViolations(source: string): string[] {
             }
         } else if (
             ts.isImportEqualsDeclaration(node) &&
+            !node.isTypeOnly &&
             ts.isExternalModuleReference(node.moduleReference) &&
             ts.isStringLiteral(node.moduleReference.expression)
         ) {
@@ -128,6 +129,7 @@ describe("P1 detector", () => {
             "mixed type and value specifiers",
             `import { type A, B } from "./a.shared.js";`,
         ],
+        ["import-equals require", `import Foo = require("../config/prisma.js");`],
     ];
     for (const [name, source] of rejects) {
         test(`rejects ${name}`, () => {
@@ -148,6 +150,10 @@ describe("P1 detector", () => {
             `import { type A, type B } from "./a.shared.js";`,
         ],
         ["type re-export", `export type { A } from "./a.shared.js";`],
+        [
+            "type-only import-equals",
+            `import type Foo = require("../config/prisma.js");`,
+        ],
     ];
     for (const [name, source] of allows) {
         test(`allows ${name}`, () => {

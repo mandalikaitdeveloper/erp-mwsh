@@ -1,4 +1,4 @@
-# L296 — An import or call ban in an arch test parses the AST
+# L296 — Arch bans parse the AST
 
 Date: 2026-11-25 · Area: tooling · Source: review · Status: active
 Keywords: arch, archunit, regex, ast, text-scan, comment, false-negative, P1
