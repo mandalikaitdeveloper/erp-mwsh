@@ -6,6 +6,7 @@ Findings: 1. Resolved low FS01 at \`tracking-shipment-outcome.tsx:46\`: resend w
 Remediation: Finding 1 is fixed in commit \`dc44b0437\` by gating resend with \`Can\`; its UI test confirms a read-only user sees no resend action. Finding 2 is fixed in commit \`dc44b0437\` by classifying non-\`ApiClientError\` errors as uncertain; classifier and hook tests confirm the attempt key and payload remain locked after post-send mapping failure.
 Re-review: Finding 2 scenario: the command send resolves, then result mapping throws a \`TypeError\`; previously the hook marked failure, discarded the attempt, and allowed a changed payload. The hook now retains the pending attempt and rejects another payload. O2 and O3 were also resolved in \`dc44b0437\`; approved generic copy is used for uncertain outcomes, and resend uses the success variant. Final check outputs appear below. \`git diff --check\` exited 0.
 Re-review: CODE review r1 fix dispatch. The fixes touch the identity, key, and resend paths, so each was checked again. A pending attempt now reaches only the hook and sheet of its own shipment target, so viewing another shipment can no longer clear it and free a new key. The outcome layer reads the identity through a ref and by value at each send, wraps a stale refresh session as an unknown identity outcome, and never leaves a resendable attempt after an identity change. A refused send returns an explicit result, so no success toast shows without a send. No token, storage, redirect, or permission check changed. Final outputs appear below.
+Re-review: CODE review r2 fix dispatch. The fixes touch the identity, key, and in-flight lock paths. The uncertain lock and the in-flight flag now live in refs, so a `submit` or `resend` reference from an earlier render cannot send a new key. The page owner holds the command attempt from the moment its send starts (phase sending, then uncertain), keeps it when a terminal read removes the sheet, and refuses a discard while a send runs. While an attempt exists, every other shipment sheet is read-only, so no second attempt can be dropped and re-sent with a new key. A post-commit refresh failure never changes a confirmed save. No token, storage, redirect, or permission check changed. Final outputs appear below.
 Status: PASS
 
 ## Entry points reviewed
@@ -58,7 +59,7 @@ O2 was fixed in \`dc44b0437\`: uncertain 5xx responses use the approved generic 
 
 ## Required command output
 
-Captured after the CODE review r1 fix dispatch (commits `4c31b36fa`, `81aa68768`, `bd493fc17`).
+Captured after the CODE review r2 fix dispatch (commits `35d4c02a8`, `a1eda0489`).
 
 ### \`NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate\` — exit 0
 
@@ -77,8 +78,8 @@ $ vitest run --testTimeout 60000 src/test/arch/
 
  Test Files  4 passed (4)
       Tests  10 passed (10)
-   Start at  14:25:48
-   Duration  4.78s (transform 77ms, setup 279ms, import 282ms, tests 4.56s, environment 0ms)
+   Start at  14:50:17
+   Duration  4.79s (transform 73ms, setup 195ms, import 258ms, tests 4.63s, environment 0ms)
 
 $ tsc --noEmit
 $ vitest run --config vitest.logic.config.ts
@@ -86,10 +87,10 @@ $ vitest run --config vitest.logic.config.ts
  RUN  v4.1.12 /Users/mandalikait/orca/workspaces/erp-flamboyan/mutation-outcome-fe/apps/web
 
 
- Test Files  442 passed (442)
-      Tests  3921 passed (3921)
-   Start at  14:26:06
-   Duration  20.00s (transform 25.32s, setup 26.08s, import 98.94s, tests 34.72s, environment 46.83s)
+ Test Files  443 passed (443)
+      Tests  3937 passed (3937)
+   Start at  14:50:35
+   Duration  19.63s (transform 25.75s, setup 24.94s, import 99.00s, tests 35.36s, environment 43.38s)
 ~~~
 
 ### \`bun run --cwd apps/web test:ui src/test/purchase/tracking src/test/components/ui\` — exit 0
@@ -100,16 +101,16 @@ $ vitest run --config vitest.ui.config.ts src/test/purchase/tracking src/test/co
  RUN  v4.1.12 /Users/mandalikait/orca/workspaces/erp-flamboyan/mutation-outcome-fe/apps/web
 
 
- Test Files  15 passed (15)
-      Tests  289 passed (289)
-   Start at  14:26:26
-   Duration  7.79s (transform 3.38s, setup 1.09s, import 10.67s, tests 16.47s, environment 5.62s)
+ Test Files  16 passed (16)
+      Tests  295 passed (295)
+   Start at  14:50:55
+   Duration  7.74s (transform 3.60s, setup 1.15s, import 12.83s, tests 18.29s, environment 5.38s)
 ~~~
 
 ### \`bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui\` — exit 0
 
 ~~~text
-verify-greps: no hit (6a-6i, 3038 added line(s))
+verify-greps: no hit (6a-6i, 3716 added line(s))
 ~~~
 
 ### \`bun run check:parity\` — exit 0
