@@ -1,4 +1,4 @@
-# L286 — Reviewer sent only a summary
+# L291 — Reviewer sent only a summary
 
 Date: 2026-11-25 · Area: review · Source: review · Status: active
 Keywords: orca, codex, reviewer, worker_done, summary, findings, format, review

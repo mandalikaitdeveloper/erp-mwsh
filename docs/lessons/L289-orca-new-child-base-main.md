@@ -1,4 +1,4 @@
-# L284 — Orca new-child starts at main
+# L289 — Orca new-child starts at main
 
 Date: 2026-11-25 · Area: tooling · Source: execution · Status: active
 Keywords: orca, worker-start, new-child, worktree, main, base, review, detach

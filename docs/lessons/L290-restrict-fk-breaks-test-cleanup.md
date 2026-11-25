@@ -1,4 +1,4 @@
-# L285 — Restrict FK breaks test cleanups
+# L290 — Restrict FK breaks test cleanups
 
 Date: 2026-11-25 · Area: database · Source: verify · Status: active
 Keywords: restrict, cascade, foreign

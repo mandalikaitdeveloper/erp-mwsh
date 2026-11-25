@@ -1,4 +1,4 @@
-# L287 — AC status code matches the existing validation
+# L292 — AC status code matches the existing validation
 
 Date: 2026-11-25 · Area: backend · Source: review · Status: active
 Keywords: 400, 422, validate, reason
