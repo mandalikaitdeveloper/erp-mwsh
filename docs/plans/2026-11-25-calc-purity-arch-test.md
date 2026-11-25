@@ -58,6 +58,8 @@ its hand-off.
 | security | – | claude:opus | `452cc8eca` | Fast security check (flow §2.1) | – | n/a: no production source under `apps/api/src/` changed (test and docs only) |
 | review r1 | – | codex:gpt-6-luna high | `48acdb977` | Orca worker, detached review worktree | – | REVISE, F1 medium accepted (`docs/reviews/2026-11-25-calc-purity-code-branch-r1.md`); review worktree clean after the review |
 | fix | F1 | claude:sonnet | `48acdb977` → `3ed3136e5` | `ARCH_ONLY=1 bun test src/test/arch/calc-purity.arch.test.ts`; `bun run check:arch`; `typecheck`; `check:conventions` | 0 | RED regex: 22 pass, 5 fail; GREEN AST: 27 pass; arch 60 pass (rerun by coordinator); mutations `config/prisma` import and `Date()` both fail and name the file; lesson L296 |
+| review r2 | – | codex:gpt-6-luna high | `0550d255a` | new Orca worker, review worktree detached before start | – | APPROVED; F2, F3 low accepted, F4 low rejected (verbatim reviewer reply) (`docs/reviews/2026-11-25-calc-purity-code-branch-r2.md`) |
+| fix | F2, F3 | claude:sonnet | `0550d255a` → `3c4455fe9` | `ARCH_ONLY=1 bun test src/test/arch/calc-purity.arch.test.ts`; coordinator rerun of `check:arch`, `typecheck`, `check:conventions` | 0 | RED: type-only import-equals case fails (28 pass, 1 fail); GREEN 29 pass; arch 62 pass; typecheck and conventions exit 0; no new lesson (F2 is a one-step slip covered by L296) |
 
 ## Record
 
