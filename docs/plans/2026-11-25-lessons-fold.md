@@ -6,14 +6,15 @@ Modules: `-`
 ## Brief
 
 - Goal: `lessons.ts check` warns at 100 active lessons; the fold threshold is 15.
-- Expected result: each active lesson is folded into the skill line where the mistake happens, or retired. `check` passes without the fold warning.
+- Expected result: each active lesson is folded into the skill line where the mistake happens, kept, or retired. `check` passes without the fold warning.
 - Non-goals: none. The six stale skill texts that the fold found joined the branch (user choice, 2026-11-25).
 
 ## Design
 
 Follow `lessons-learned` → Fold, steps 1–8. `lessons.ts audit` lists L198–L297. The fold table (`/private/tmp/claude-501/-Users-mandalika-Documents-Mandalika-ERP-FLAMBOYAN/30bc6a5f-2a58-4b29-8c70-cbe6e4c2236a/scratchpad/fold/fold-table.md`) names one owner file per lesson and the new line with its id. The user approves the table before any file is deleted (Fold step 5).
 
-- 97 Fold: 24 have an owner line already; 73 get a new or changed line.
+- 96 Fold: 23 have an owner line already; 73 get a new or changed line.
+- 1 Keep: L289. Open PRs #462 and #463 edit its entry file (user choice 2026-11-25, L298).
 - 3 Retire: L201 (wrong diagnosis, fix `aeff62271`), L209 and L210 (superseded by ADR 0010).
 - Conflict fixes in the same task: `prompt-review.md` rules 2 and 8 (L286), `orchestrator` Rules and `review-loop.md` intro (L274), flow §6.4 Ports row (L205), and the contract rows of `print-report`, `sheet-sync`, and `file-upload` (L247).
 
@@ -47,6 +48,7 @@ Follow `lessons-learned` → Fold, steps 1–8. `lessons.ts audit` lists L198–
 | fix | r1 | Claude Code (Claude Opus) | `f1fb55d9b` → `d228e8e5a` | `lessons.ts check`; `git diff --check` | 0 | All 8 findings fixed; L235 index row now points to `orchestrator/SKILL.md`. |
 | review-DESIGN | r2 | Codex `gpt-6-luna` high | `d228e8e5a` | read-only delta review | REVISE | 2 medium (partial fixes of S1-F1, S4-F1), 1 low; accepted. [Review](../reviews/2026-11-25-lessons-fold-r1.md). |
 | fix | r2 | Claude Code (Claude Opus) | `d228e8e5a` → `74c200adb` | `lessons.ts check`; `git diff --check`; `ast.parse` of `browser_session.py` | 0 | Script default under `.design-board/qa/`; Orca reviewer line reworded; Record wording fixed. |
+| fix | user | Claude Code (Claude Opus) | `ceb7b43bf` → next | `git merge-tree` against open PRs; `lessons.ts check`; `git diff --check` | 0 | User: "sepertinya terkena conflict". #462 and #463 edit `L289`; L289 restored as Keep; lesson L298 and its Fold step 2 line. |
 | review-DESIGN | r3 (scoped, review-loop step 7) | Codex `gpt-6-luna` high | `74c200adb` | read-only delta review | APPROVED | F1–F3 of r2 closed; 1 low (this ledger placeholder) fixed in the record commit. [Review](../reviews/2026-11-25-lessons-fold-r1.md). |
 
 ## Record
@@ -55,4 +57,4 @@ Fast verify (final, on `74c200adb` plus records): `check:bun` 0; `check:security
 
 QA report: n/a — skill and docs only; no product behavior changes.
 
-Lessons: none — this job folds L198–L297; the review findings were one-edit wording fixes or a twin miss that L005 already covers.
+Lessons: L298 — the fold missed open PRs that edit L289. The review findings were one-edit wording fixes or a twin miss that L005 already covers.

@@ -1,0 +1,29 @@
+# L289 — Orca new-child starts at main
+
+Date: 2026-11-25 · Area: tooling · Source: execution · Status: active
+Keywords: orca, worker-start, new-child, worktree, main, base, review, detach
+
+## Symptom
+
+On `po-number-edit`, `orca orchestration worker-start --worktree new-child --name po-number-edit-review` made a worktree at `dcafb3dde` (`main`), not at the reviewed SHA `b96671efd`. The docs under review were missing until the orchestrator detached it. The three smoke-probe worktrees also started at `dcafb3dde`.
+
+## Cause
+
+The orchestrator assumed that `new-child` branches from the session HEAD. Orca 1.4.271 creates it from the repo default branch. Orca also refuses `--model` for OpenCode with `new-child` (`capability_unsupported`).
+
+## Rule
+
+Create an Orca worker worktree with git worktree add at the needed SHA, then pass --worktree path:.
+
+## Guard
+
+`orchestrator/references/transports.md` §3 → Orca transport: the worker worktree line and reviewer step 1 use `git worktree add` (L289).
+Reviewer step 3 checks the SHA before each start. The first command of each reviewer spec checks it again.
+
+## Evidence
+
+`docs/reviews/2026-11-25-po-number-edit-design-r1.md` (Candidate lessons); plan `docs/plans/2026-11-25-po-number-edit.md` ledger rows `launch smoke` and `launch T7–T13`.
+
+Repeat on 2026-11-25, `chore/calc-purity-arch-test`: reviewer dispatch `ctx_eef8c98f81a0` started at `26a1bc13f` (`main`), not at `48acdb977`.
+The coordinator detached it before the reviewer reported (`docs/reviews/2026-11-25-calc-purity-code-branch-r1.md` → Process note).
+The guard line came from review `docs/reviews/2026-11-25-calc-purity-workflow-docs-r1.md` (W1).
