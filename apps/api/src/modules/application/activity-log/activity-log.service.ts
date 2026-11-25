@@ -1,14 +1,20 @@
 import prisma from "../../../config/prisma.js";
 import { GetPagination } from "../../../lib/utils/pagination.js";
+import { MAX_LIST_WINDOW } from "@erp/shared/lib/boundary";
 import type { Prisma } from "@prisma/client";
 import type {
   QueryActivityLogDTO,
   ResponseActivityLogDTO,
 } from "./activity-log.schema.js";
 
+/**
+ * Lists the activity log newest first. The order ends with the unique `id`, so a page boundary
+ * never repeats or skips a row with an equal `created_at` (BR7, D10).
+ */
 export async function listActivityLogs(query: QueryActivityLogDTO): Promise<{
   items: ResponseActivityLogDTO[];
   total: number;
+  total_capped: boolean;
   page:  number;
   take:  number;
   query: QueryActivityLogDTO;
@@ -31,17 +37,22 @@ export async function listActivityLogs(query: QueryActivityLogDTO): Promise<{
       : {}),
   };
 
-  const [items, total] = await Promise.all([
+  const [items, counted] = await Promise.all([
     prisma.loggingActivity.findMany({
       where,
-      orderBy: { created_at: "desc" },
+      orderBy: [{ created_at: "desc" }, { id: "desc" }],
       skip,
       take,
     }),
-    prisma.loggingActivity.count({ where }),
+    // BR8, BR9: one extra row tells a capped total from an exact one, so Postgres stops at 10,001
+    // rows instead of reading every match. Both queries share `where`, so a filter applies to both (BR12).
+    prisma.loggingActivity.count({ where, take: MAX_LIST_WINDOW + 1 }),
   ]);
 
-  return { items, total, page, take, query };
+  const total_capped = counted > MAX_LIST_WINDOW;
+  const total = Math.min(counted, MAX_LIST_WINDOW);
+
+  return { items, total, total_capped, page, take, query };
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;

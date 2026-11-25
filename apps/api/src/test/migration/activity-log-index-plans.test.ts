@@ -5,6 +5,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { Project, Node } from "ts-morph";
 import { z } from "zod";
 import { GetPagination } from "../../lib/utils/pagination.js";
+import { MAX_LIST_WINDOW } from "@erp/shared/lib/boundary";
 import type { QueryActivityLogDTO } from "../../modules/application/activity-log/activity-log.schema.js";
 import { assertCurrentTestEnvironment, isMigrationTestDatabaseUrl } from "../test-environment.js";
 
@@ -78,6 +79,7 @@ function uses(plan: Plan, original: string): boolean {
 
 // Run the real `listActivityLogs` body (AST slice) on a real Prisma client over the isolated schema.
 // The service imports the application database module, so the test cannot import it (see the header).
+// The slice keeps its module bindings out of scope, so `MAX_LIST_WINDOW` is passed in like `prisma`.
 async function actualList(query: QueryActivityLogDTO) {
   const source = await Bun.file(new URL("../../modules/application/activity-log/activity-log.service.ts", import.meta.url)).text();
   const file = new Project({ useInMemoryFileSystem: true }).createSourceFile("activity-log.service.ts", source);
@@ -85,7 +87,7 @@ async function actualList(query: QueryActivityLogDTO) {
   if (!Node.isFunctionDeclaration(list)) throw new Error("listActivityLogs is no longer a function declaration");
   const js = new Bun.Transpiler({ loader: "ts" }).transformSync(`${list.getText().replace(/^export /, "")}\nreturn listActivityLogs;`);
   const run: (query: QueryActivityLogDTO) => Promise<unknown>
-    = new Function("prisma", "GetPagination", js)(orm, GetPagination);
+    = new Function("prisma", "GetPagination", "MAX_LIST_WINDOW", js)(orm, GetPagination, MAX_LIST_WINDOW);
   return z.object({ items: z.array(z.object({ id: z.number() })), total: z.number() }).parse(await run(query));
 }
 
