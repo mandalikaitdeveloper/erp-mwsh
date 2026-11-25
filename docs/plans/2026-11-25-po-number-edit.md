@@ -145,3 +145,5 @@ exists already, so `check:parity` sees no new folder.
 | review-DESIGN | r2 | codex:gpt-6-luna (high) | `bfe2a443c` | delta `b96671efd..5ccbf4f49` | REVISE, 0H/2M open | `docs/reviews/2026-11-25-po-number-edit-design-r2.md` |
 | review-DESIGN | r3 | codex:gpt-6-luna (high) | `cc099682b` | delta `5ccbf4f49..6d2fbe3a4` | APPROVED, 0H/0M | `docs/reviews/2026-11-25-po-number-edit-design-r3.md` |
 | self-review ARC | – | claude:claude-opus-5-5 | plan commit | `feature-plan` checklist | pass | every task has Owner, skill, rules, Verification; AC1–AC31 and BR1–BR14 mapped (AC30 QA black box); §6.3 `setup.ts` owned by `be`; no shared path between tracks; every `api.md` endpoint has a consumer |
+| review-PLAN | r1 | codex:gpt-6-luna (high) | `198aaf0a8` | `.agents/prompt-review.md` PLAN + docs delta `cc099682b..198aaf0a8` | REVISE, 0H/1M open | `docs/reviews/2026-11-25-po-number-edit-plan-r1.md` |
+| review-PLAN | r2 | codex:gpt-6-luna (high) | `559966efa` | delta `198aaf0a8..d11e28432` | APPROVED, 0H/0M | `docs/reviews/2026-11-25-po-number-edit-plan-r2.md` |
