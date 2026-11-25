@@ -232,3 +232,133 @@ Ready: 2026-11-25, user (solo; this developer holds every position).
 
 SA hand-off: the screens are the tracking shipment sheet and the shipments section of the PO tracking detail. `SA`
 writes the `ui.md` requirements next (`feature-design` step 6 part A). Open items for `ARC`: none.
+
+## Change brief
+
+- **What changes.** An opt-in `apiFetch` flag and a pure classifier type a lost answer (`apps/web/src/lib/`). The
+  tracking key layer moves to `apps/web/src/hooks/use-command-key.ts`; a new outcome layer
+  (`apps/web/src/hooks/use-command-outcome.ts`) holds the uncertain attempt and resends it with the same key and
+  payload. `Alert` gets a `warning` variant, and two shared notices carry the approved text. The tracking shipment
+  sheet and the Pengiriman section of the PO tracking detail are the pilot.
+- **Rules.** FS10 keeps the key while an outcome is uncertain. New FS12 (outcome states) and FQ08 (failure-path tests),
+  gate `frontend-code-review`. `docs/DESIGN.md` adds DS-M07 (uncertain outcome) and "Kirim Ulang" in DS-W01.
+- **Why.** Discovery → Problem and impact, Weak points 1–5.
+- **Design.** [ADR 0013](../architecture/0013-mutation-outcome-states.md);
+  [`ui.md` → PO tracking detail → Saved, refresh failed](../modules/purchase/tracking/ui.md) and
+  [`ui.md` → Shipment sheet → Uncertain save outcome](../modules/purchase/tracking/ui.md).
+- **Inspected contract (flow §6.2 step 1).** No Prisma or `@erp/shared` change. The shipment create and update DTOs in
+  `packages/shared/src/purchase/tracking/tracking.schema.ts` already carry `idempotency_key`. No contract lock.
+- **Non-goals.** Discovery → Non-goals; the other write screens are the Backlog below.
+
+## Per position
+
+Hand-off order: SA → ARC → FE → ARC (records) → QA (`docs/team.md` → Hand-offs). Solo mode: one developer holds every
+position. `BE` is `n/a`: no backend change.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | kujangga | T1–T3 | Ready stop passed (2026-11-25); SA hand-off note in Discovery → Ready | ARC (kujangga) |
+| ARC | kujangga | T4–T6, T15–T16 | Start bundle approved, `self-review ARC` row, rules commit (T5) is the fork SHA. Records: ui.md and ADR status, PRD row | FE (kujangga, executor `codex:gpt-6-luna`); after T15: QA (kujangga) |
+| BE | n/a | – | – | – |
+| FE | kujangga | T7–T14 | `fe` tasks in the ledger, affected tests and web type check green, security evidence file, track merged into `feature/mutation-outcome-states` | ARC (kujangga) for records |
+| QA | kujangga | T17–T20 | CODE branch review `APPROVED`, QA report with white box PASS, black box signed by the user, no open high or medium finding | User (end stop) |
+
+The full gate (`frontend-verify`) runs once on the final commit in `branch-finish` §2. It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/plans/2026-11-25-mutation-outcome-states.md` → Discovery; `docs/modules/purchase/tracking/ui.md` (Screen flow, Elements) | `feature-discovery`, `module-documentation` | – | Ready stop recorded 2026-11-25 (commit 281efdc7e); ui.md delta in 522cf4464 | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR has an AC, every rejecting BR has a negative AC, every Elements row names its data | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note in Discovery → Ready; next ARC (kujangga) | T2 |
+| T4 | docs | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist; every BR and AC maps to a Verification (L007) | T3 |
+| T5 | docs | ARC | docs | `.agents/skills/frontend-dev-flow/references/rules.md`, `.agents/skills/frontend-dev-flow/references/anti-patterns.md`, `.agents/skills/frontend-dev-flow/references/react.md`, `.agents/skills/frontend-api-client/SKILL.md`, `.agents/skills/frontend-api-client/references/client.md`, `.agents/skills/frontend-forms/SKILL.md`, `.agents/skills/frontend-forms/references/form-component.md`, `.agents/skills/frontend-testing/SKILL.md` and its `references/`, `.agents/skills/frontend-code-review/SKILL.md`, `.agents/skills/frontend-security-review/SKILL.md`, `.agents/skills/frontend-design/references/ux-writing.md`, `.agents/skills/frontend-design/references/actions-and-messages.md`, `docs/DESIGN.md`, `docs/design.rules.json` | `frontend-design` (Change a rule), `frontend-dev-flow`, `frontend-api-client`, `frontend-forms`, `frontend-testing`, `frontend-code-review` | FS10, FS12, FQ08, DS-M07, DS-W01 | `bun run check:workflow`; `bun -e "await import('./.design-config.ts')"`; `bun run --cwd apps/web test src/test/arch`; `rg -n -e FS12 -e FQ08 -e DS-M07 .agents/skills docs` shows each rule with its ID, gate, and owning skill (AC19); `rg -n -e "per dialog open" -e "dialog opens" .agents/skills docs/DESIGN.md` hits only text that names the uncertain exception (L005, L126). See N1 | T4 |
+| T6 | docs | ARC | hand-off | – | none (hand-off) | – | T5 commit = Fork SHA; next FE (kujangga, `codex:gpt-6-luna`). Launch the worker after this commit (L013) | T5 |
+| T7 | fe | FE | api-client | `apps/web/src/lib/api.ts`, `apps/web/src/lib/mutation-outcome.ts`, `apps/web/src/test/lib/api.outcome.test.ts`, `apps/web/src/test/lib/mutation-outcome.test.ts` | `frontend-api-client`, `frontend-testing` | FS06, FS12, FT03, FQ01, FQ08 | `bun run --cwd apps/web test:logic src/test/lib/api.outcome.test.ts src/test/lib/mutation-outcome.test.ts` fails first (AC2, AC3, AC5; BR1, BR12); then `bun run --cwd apps/web test:logic src/test/lib` green (AC16). See N2 | T6 |
+| T8 | fe | FE | api-client | `apps/web/src/hooks/use-command-key.ts`, `apps/web/src/features/purchase/tracking/use.tracking.ts`, `apps/web/src/test/hooks/use.command-key.test.tsx` | `frontend-api-client`, `frontend-testing` | FS10, FQ01, FQ07 | `bun run --cwd apps/web test:logic src/test/hooks/use.command-key.test.tsx` fails first; `bun run --cwd apps/web test:logic src/test/purchase/tracking` green with no test edit: production, shipment, and arrival keep their key behavior (L229). See N3 | T6 |
+| T9 | fe | FE | api-client | `apps/web/src/hooks/use-command-outcome.ts`, `apps/web/src/test/hooks/use.command-outcome.test.tsx` | `frontend-api-client`, `frontend-testing` | FS10, FS12, FT05, FT09, FQ01, FQ08 | `bun run --cwd apps/web test:logic src/test/hooks/use.command-outcome.test.tsx` fails first: resend with the same key and payload (AC6), refused changed payload (AB2), one send for two fast resends (AB1), identity change (AC9), 403 on resend (AC10), 422 on resend (AC11), failed refresh keeps the success (AC12, BR10), fresh refresh (AC14). See N4 | T7, T8 |
+| T10 | fe | FE | api-client | `apps/web/src/features/purchase/tracking/tracking.service.ts`, `apps/web/src/features/purchase/tracking/use.tracking.ts`, `apps/web/src/test/purchase/tracking/tracking.service.test.ts`, `apps/web/src/test/purchase/tracking/use.tracking.test.tsx` | `frontend-api-client`, `frontend-testing` | FS10, FS12, FD05, FQ07, FQ08 | `bun run --cwd apps/web test:logic src/test/purchase/tracking/tracking.service.test.ts src/test/purchase/tracking/use.tracking.test.tsx` fails first: exact service calls with the flag (FQ07), server rejection (AC4), commit with lost answer then replay (AC6), refresh failure after commit (AC12), Periksa Data (AC17) | T9 |
+| T11 | fe | FE | ui | `apps/web/src/components/ui/alert.tsx`, `apps/web/src/components/ui/mutation-outcome-notice.tsx`, `apps/web/src/test/components/ui/mutation-outcome-notice.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-testing` | DS-M01, DS-M07, DS-W02, DS-W03, DS-C08, FU01 | `bun run --cwd apps/web test:ui src/test/components/ui/mutation-outcome-notice.test.tsx` fails first (text, role, actions); `bun run --cwd apps/web test src/test/arch` (palette) | T6 |
+| T12 | fe | FE | ui | `apps/web/src/features/purchase/tracking/components/tracking-shipment-sheet.tsx`, `apps/web/src/features/purchase/tracking/components/tracking-detail.tsx`, `apps/web/src/features/purchase/tracking/components/tracking-shipments-section.tsx`, `apps/web/src/test/purchase/tracking/tracking-shipment-sheet.test.tsx`, `apps/web/src/test/purchase/tracking/tracking-detail.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-testing` | DS-B01, DS-B02, DS-M01, DS-M03, DS-M07, DS-W01, DS-W04, FF05, FS12, FQ02, FQ08 | `bun run --cwd apps/web test:ui src/test/purchase/tracking/tracking-shipment-sheet.test.tsx src/test/purchase/tracking/tracking-detail.test.tsx` fails first: AC1, AC7, AC8, AC13, AC15, AC18, D2; `bun run --cwd apps/web typecheck`. See N5 | T10, T11 |
+| T13 | fe | FE | self-review | – | `frontend-security-review` | – | `bun run --cwd apps/web test:logic`; `bun run --cwd apps/web test:ui src/test/purchase/tracking src/test/components/ui`; `bun run --cwd apps/web typecheck`; security evidence file `docs/reviews/2026-11-25-mutation-outcome-states-fe-security.md`; ledger row `self-review FE`. No full gate here | T12 |
+| T14 | fe | FE | hand-off | – | none (hand-off) | – | Track branch `feature/mutation-outcome-states-fe` merged into `feature/mutation-outcome-states` by the orchestrator (O7); next ARC (kujangga) for records | T13 |
+| T15 | docs | ARC | docs | `docs/modules/purchase/tracking/ui.md`, `docs/architecture/0013-mutation-outcome-states.md`, `docs/architecture/README.md`, `docs/prd/README.md` | `module-documentation` | – | Planned items become implemented; ADR 0013 `Accepted`; PRD row `qa`, `Next: QA`; links resolve. No Postman change (no endpoint). Committed before the CODE branch review | T14 |
+| T16 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA (kujangga) | T15 |
+| T17 | qa | QA | black box | `docs/qa/2026-11-25-mutation-outcome-states.md` → Black box | `frontend-testing` | – | One BB case per AC1–AC18 with steps, expected result, and evidence (test name or screenshot under `.design-board/qa/mutation-outcome-states/`); the user signs in the end stop (solo) | T16 |
+| T18 | qa | QA | white box | `docs/qa/2026-11-25-mutation-outcome-states.md` → White box, Security review | `frontend-security-review`, `frontend-code-review` | – | One WB row per BR1–BR13 with `path:line` and its test; security evidence PASS; CODE branch review `APPROVED` | T16 |
+| T19 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: every AC has a BB case, every BR has a WB row, every finding has a status; QA final review round `APPROVED` | T17, T18 |
+| T20 | qa | QA | hand-off | `docs/qa/2026-11-25-mutation-outcome-states.md` → Sign-off | none (hand-off) | – | Sign-off after the user's black box answer, then `branch-finish`; end stop (stop before push) | T19 |
+
+Notes (only decisions a skill template cannot show):
+
+- N1: T5 writes the rules before the code, so the `fe` worker reads the new FS10, FS12, and FQ08 (L013). FS12 names the
+  pilot as the reference implementation and lists the older write screens as Known deviations with the Backlog IDs.
+- N2: The flag is additive in `RequestOptions`. With it, a rejected or aborted `fetch`, an unreadable 2xx body
+  (not 204), and an `assertCurrent` failure after the send throw `ApiOutcomeUnknownError` with a `reason`
+  (`network`, `unreadable`, `identity`). Without it, every path stays as today, including the raw `TypeError` and the
+  `null` data. The classifier reads `ApiClientError.status` and `apiErrorCode`; a 5xx with no code or with
+  `INTERNAL_SERVER_ERROR` is uncertain.
+- N3: The move keeps the `IDEMPOTENCY_CONFLICT` release. The hook takes the release codes as a parameter with the
+  default `["IDEMPOTENCY_CONFLICT"]`, so it imports no feature enum.
+- N4: The refresh runs after `mutateAsync` resolves, never in `onSuccess`, so a rejected refresh cannot turn the
+  mutation into `error` (`@tanstack/query-core` 5.104.0 `src/mutation.ts:346-435`). The hook takes the identity as an
+  input and compares the identity of the send with the current one before a resend.
+- N5: The detail page owns the saved-refresh state; the sheet reports a confirmed commit and its refresh promise
+  through a prop. While the saved notice shows, the page-level `TrackingRefreshNotice` stays hidden (D2). The test at
+  `tracking-shipment-sheet.test.tsx:445` ("retries a failed save with unchanged input as the identical command") uses
+  a 500 without a body; under BR1 that is uncertain, so the test moves to the "Kirim Ulang" path (L174). If the sheet
+  passes 400 lines, extract the uncertain footer into a sibling component (advisory size rule).
+
+## Backlog
+
+Rows for the write screens that keep the old key lifecycle (FS12 Known deviations). Not in this branch.
+
+| ID | Scope | Reason |
+|---|---|---|
+| B1 | Tracking Tandai Tiba (`tracking-arrival-sheet.tsx`, `useFormTrackingArrival`): opt in to the flag and the outcome layer | Fixes F2: a committed arrival with an unreadable body shows "Pengiriman gagal ditandai tiba" |
+| B2 | Tracking production dialog (`useFormTrackingProduction`) | Same tracking module; uncertain state missing |
+| B3 | Family A: FG and RM stock adjust, discontinue WO, prodev WO, FG reject reverse, stock opname | Key renewed on open (F6 A) |
+| B4 | Family B: PO create draft, PO decisions, RM candidates add-to-PO | Key renewed on open (F6 B) |
+| B5 | Family C: warehouse transfer actions, transfer policy, QC `useQCMutation` | No uncertain state (F6 C) |
+| B6 | Family D: FG reject create, PO receipt reversal | Key in dialog state; reject create reuses the key for a changed payload (F6 D) |
+| B7 | Make the `apiFetch` flag the default for non-GET requests | ADR 0013 → Revisit when |
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| docs (rules, T5) | ARC: orchestrator session `claude:claude-opus-5-5` | `feature/mutation-outcome-states`, before the fan-out | The T5 files | `apps/`, `packages/` |
+| fe | FE: `codex:gpt-6-luna` (effort xhigh) | `feature/mutation-outcome-states-fe` | `apps/web/src/lib/api.ts`, `apps/web/src/lib/mutation-outcome.ts`, `apps/web/src/hooks/use-command-key.ts`, `apps/web/src/hooks/use-command-outcome.ts`, `apps/web/src/components/ui/alert.tsx`, `apps/web/src/components/ui/mutation-outcome-notice.tsx`, `apps/web/src/features/purchase/tracking/`, `apps/web/src/test/lib/`, `apps/web/src/test/hooks/`, `apps/web/src/test/components/ui/`, `apps/web/src/test/purchase/tracking/`, `docs/reviews/2026-11-25-mutation-outcome-states-fe-security.md` | `apps/api/`, `packages/`, `.agents/`, `docs/` except its evidence file |
+| docs (records, T15) | ARC: orchestrator session | `feature/mutation-outcome-states`, after the `fe` merge | `docs/modules/purchase/tracking/`, `docs/architecture/`, `docs/prd/README.md`, the plan's ledger | `apps/*/src/`, `packages/` |
+| qa | QA: orchestrator session (read-only on code) | `feature/mutation-outcome-states`, after the records commit | `docs/qa/2026-11-25-mutation-outcome-states.md`, its review records in `docs/reviews/`, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca`
+- Orchestrator: `claude:claude-opus-5-5` (this session)
+- Doc author: `claude:claude-opus-5-5` (this session)
+- Doc reviewer: `codex:gpt-6.1-sol`, effort `high`
+- Main executor (the only track): `fe = codex:gpt-6-luna`, effort `xhigh` (user, start-feature step 4)
+- Parallel executors: `be = none` (no `be` track); `fe` as above
+- Code reviewer: `agy:gemini-4-neon-high` (family google; the executor family is openai)
+- Review cap: DESIGN+PLAN 2 rounds; whole-branch CODE 2 rounds (Standard, flow §7)
+- Finish: `stop before push`
+- GitHub tracking: `no`
+- Team mode: `solo`
+- Positions: `SA=kujangga; ARC=kujangga; BE=n/a; FE=kujangga; QA=kujangga`
+- QA report: `docs/qa/2026-11-25-mutation-outcome-states.md`
+- Contract SHA: `n/a` (no contract change)
+- Fork SHA (track worktrees start here): `PENDING` (the T5 commit)
+- Base commit: `PENDING`
+- Environment per track: `fe` runs Vitest only; no database, no Redis index, no API or Vite port
+- Permissions: `PENDING` (O3: the Codex worker under Orca runs with `danger-full-access` and approval `never`,
+  `orchestrator/references/transports.md` §2; the user approves it in the start bundle)
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | T2 | claude:claude-opus-5-5 | 281efdc7e → 522cf4464 | Discovery and ui.md delta read against `feature-discovery/references/coverage.md` §2 and §4 | 0 | Every BR1–BR14 has an AC; BR1, BR6, BR7, BR11 have negative ACs (AC4, AC5, AC10, AC11, AC15, AC16); every Elements row names its data; C1–C13 Clear or N/A |
+| self-review ARC | T4 | claude:claude-opus-5-5 | 522cf4464 → this commit | `feature-plan` checklist | 0 | Owner, REQUIRED SKILL, Rules, Verification on every task; AC1–AC19 and BR1–BR14 map to T5, T7–T12 Verification; one owner per path; no §6.3 file touched; no contract lock (inspected model in Change brief); undecided fields `PENDING` |
