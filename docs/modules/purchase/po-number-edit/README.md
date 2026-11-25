@@ -1,9 +1,11 @@
 # Purchase — PO month and PO number edit
 
-Status: ready (discovery done 2026-11-25)
+Status: designed (planned: docs/plans/2026-11-25-po-number-edit.md)
 Owner modules: backend `apps/api/src/modules/application/purchase/po/`, contract `packages/shared/src/purchase/po/`, frontend `apps/web/src/features/purchase/po/`
 Base path: `/api/app/purchase/po`
 Plans: pending (`docs/plans/2026-11-25-po-number-edit.md`)
+
+Other files: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md).
 
 ## Purpose
 
@@ -127,7 +129,7 @@ Out of scope:
 
 ## Business rules
 
-Terms: **business day** and **business month** use `Asia/Jakarta`
+Terms: **change action**: the `po_date` and `po_number` fields of the existing amend request (`PATCH /:slug/amend`), entered in the section "Tanggal & Nomor PO" of the "Ubah PO" sheet (design D1). Its reason is the amend reason. **Business day** and **business month** use `Asia/Jakarta`
 (`packages/shared/src/lib/period-month.ts:11`, `currentPeriodMonth`). **WO-locked PO**: a PO
 with at least one WO allocation, where every allocated WO has the same month and year; that
 month is its **WO month**. A PO with WO lines and manual lines is WO-locked when its WOs share one
@@ -147,7 +149,7 @@ two or more months.
 | BR9 | When the PO date month does not change and no manual number is given, the PO number does not change. | derived from Q1 | service | planned |
 | BR10 | A manual PO number matches `PO-YYYYMM-NNNN`, its `YYYYMM` equals the new PO date month, `NNNN` is 0001–9999, and no current or retired PO number has the same value. After the save, the sequence of that month is at least `NNNN + 1`. | user Q2; weak point 2 | service + DB unique | planned |
 | BR11 | A replaced PO number is retired: it is never given again, and the integration API returns the PO with its current number for a retired number. | user Q4; Oracle practice | service + DB | planned |
-| BR12 | The change action needs a reason. The history stores the old and new PO date, the old and new PO number, the reason, the actor, and the time; the activity log records the change. | user Q7; S02 | service + controller | planned |
+| BR12 | The change action needs a reason (the amend reason, max 500). The history stores the old and new PO date, the old and new PO number, the reason, the actor, and the time; the activity log records the change. | user Q7; S02 | service + controller | planned |
 | BR13 | A free PO with WO lines that moves to another month passes the one-active-PO-per-RM check of the new month (BR-1 of the PO module); a manual PO skips it, as today. | user Q8; `po.service.ts:1273-1288` | service | planned |
 | BR14 | The change action needs the current PO version; a stale version gets 409. A request that changes neither the date nor the number is rejected. | D12; amend pattern | service | planned |
 
@@ -157,34 +159,34 @@ Dates assume today = 2026-11-25 (business day), unless the row says otherwise.
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
-| AC1 | BR1 | Given a draft with PO date 2026-10-31 and the October sequence at next value 13, when it is approved, then its number is `PO-202610-0013` | `/purchase/po` | service test |
-| AC2 | BR2 | Given a draft whose only WO is October 2026, when the user saves PO date 2026-11-25, then 422 "Tanggal PO harus di bulan WO (Oktober 2026)" | PO wizard | route test |
-| AC3 | BR2 | Given an `ORDERED` WO-locked PO of October with PO date 2026-10-31, when the change action sets 2026-10-15, then the date is saved and the number stays the same (BR9) | PO detail | service test |
-| AC4 | BR2 | Given a PO with one October WO line and one manual line, when the user saves PO date 2026-11-02, then 422 (WO-locked) | PO wizard | route test |
-| AC5 | BR3 | Given a manual draft, when the user saves PO date 2026-09-10, then it is saved | PO wizard | route test |
-| AC6 | BR3 | Given a manual draft, when the user saves PO date 2026-12-01, then 422 "Tanggal PO tidak boleh di bulan setelah bulan berjalan" | PO wizard | route test |
-| AC7 | BR3 | Given a draft with WOs of October and November, when the user saves PO date 2026-09-30, then it is saved (free PO) | PO wizard | route test |
-| AC8 | BR4 | Given no draft for the supplier, when Add To PO runs for an October 2026 WO, then the new draft has PO date 2026-10-31 | Kandidat | service test |
-| AC9 | BR4 | Given a November 2026 WO, when Add To PO runs, then the PO date is 2026-11-25 | Kandidat | service test |
-| AC10 | BR4 | Given a December 2026 WO, when Add To PO runs, then the PO date is 2026-12-01 | Kandidat | service test |
-| AC11 | BR4 | Given now = 2026-11-30T22:00Z (2026-12-01 05:00 WIB) and a December 2026 WO, when Add To PO runs, then the PO date is 2026-12-01 | Kandidat | service test |
-| AC12 | BR5 | Given a draft of the same supplier and currency with PO date 2026-11-20, when Add To PO runs for an October WO, then a new draft with PO date 2026-10-31 is created and the November draft does not change | Kandidat | service test |
-| AC13 | BR5 | Given a draft of the same supplier and currency with PO date 2026-10-31, when Add To PO runs for another October WO, then the WO joins that draft | Kandidat | service test |
-| AC14 | BR6, BR8 | Given manual `ORDERED` PO `PO-202611-0007` with PO date 2026-11-03, no receipt, and the October sequence at 13, when the change action sets 2026-10-15 with reason "PO Open Oktober", then the number is `PO-202610-0013`, the October sequence is 14, and the November sequence does not change | PO detail | service test |
-| AC15 | BR6 | Given a `PARTIALLY_RECEIVED` PO, when the change action runs, then 422 and nothing changes | PO detail | route test |
-| AC16 | BR6 | Given an `ORDERED` PO with one QC incoming, when the change action runs, then 422 and nothing changes | PO detail | route test |
-| AC17 | BR7 | Given an actor with `purchase:po:local:amend` only, when the change action runs on a fragrance PO, then 403 | PO detail | route test |
-| AC18 | BR3 | Given a manual `ORDERED` PO, when the change action sets 2026-12-02, then 422 | PO detail | route test |
-| AC19 | BR9 | Given manual `PO-202611-0007` with PO date 2026-11-03, when the change action sets 2026-11-20 with no manual number, then the number stays `PO-202611-0007` and no sequence changes | PO detail | service test |
-| AC20 | BR10 | Given the October sequence at 13, when the change action sets PO date 2026-10-15 and manual number `PO-202610-0050`, then the number is saved and the October sequence is 51; the next October approval gets `PO-202610-0051` | PO detail | service test |
-| AC21 | BR10 | Given PO date 2026-10-15, when the manual number is `PO-202611-0050`, then 422 (month differs); when it is `PO-2026-10-50`, then 422 (format) | PO detail | route test |
-| AC22 | BR10 | Given another PO holds `PO-202610-0005`, when the manual number is `PO-202610-0005`, then 409 "Nomor PO sudah dipakai" | PO detail | route test |
+| AC1 | BR1 | Given a draft with PO date 2026-10-31 and the October sequence at next value 13, when it is approved, then its number is `PO-202610-0013` | `/purchase/po/$slug` | service test |
+| AC2 | BR2 | Given a draft whose only WO is October 2026, when the user saves PO date 2026-11-25, then 422 "Tanggal PO harus di bulan WO (Oktober 2026)" | `/purchase/po/new`, `/purchase/po/$slug/edit` | route test |
+| AC3 | BR2 | Given an `ORDERED` WO-locked PO of October with PO date 2026-10-31, when the change action sets 2026-10-15, then the date is saved and the number stays the same (BR9) | `/purchase/po/$slug` Ubah PO | service test |
+| AC4 | BR2 | Given a PO with one October WO line and one manual line, when the user saves PO date 2026-11-02, then 422 (WO-locked) | `/purchase/po/new`, `/purchase/po/$slug/edit` | route test |
+| AC5 | BR3 | Given a manual draft, when the user saves PO date 2026-09-10, then it is saved | `/purchase/po/new`, `/purchase/po/$slug/edit` | route test |
+| AC6 | BR3 | Given a manual draft, when the user saves PO date 2026-12-01, then 422 "Tanggal PO tidak boleh di bulan setelah bulan berjalan" | `/purchase/po/new`, `/purchase/po/$slug/edit` | route test |
+| AC7 | BR3 | Given a draft with WOs of October and November, when the user saves PO date 2026-09-30, then it is saved (free PO) | `/purchase/po/new`, `/purchase/po/$slug/edit` | route test |
+| AC8 | BR4 | Given no draft for the supplier, when Add To PO runs for an October 2026 WO, then the new draft has PO date 2026-10-31 | `/purchase/candidates/*` | service test |
+| AC9 | BR4 | Given a November 2026 WO, when Add To PO runs, then the PO date is 2026-11-25 | `/purchase/candidates/*` | service test |
+| AC10 | BR4 | Given a December 2026 WO, when Add To PO runs, then the PO date is 2026-12-01 | `/purchase/candidates/*` | service test |
+| AC11 | BR4 | Given now = 2026-11-30T22:00Z (2026-12-01 05:00 WIB) and a December 2026 WO, when Add To PO runs, then the PO date is 2026-12-01 | `/purchase/candidates/*` | service test |
+| AC12 | BR5 | Given a draft of the same supplier and currency with PO date 2026-11-20, when Add To PO runs for an October WO, then a new draft with PO date 2026-10-31 is created and the November draft does not change | `/purchase/candidates/*` | service test |
+| AC13 | BR5 | Given a draft of the same supplier and currency with PO date 2026-10-31, when Add To PO runs for another October WO, then the WO joins that draft | `/purchase/candidates/*` | service test |
+| AC14 | BR6, BR8 | Given manual `ORDERED` PO `PO-202611-0007` with PO date 2026-11-03, no receipt, and the October sequence at 13, when the change action sets 2026-10-15 with reason "PO Open Oktober", then the number is `PO-202610-0013`, the October sequence is 14, and the November sequence does not change | `/purchase/po/$slug` Ubah PO | service test |
+| AC15 | BR6 | Given a `PARTIALLY_RECEIVED` PO, when the change action runs, then 422 and nothing changes | `/purchase/po/$slug` Ubah PO | route test |
+| AC16 | BR6 | Given an `ORDERED` PO with one QC incoming, when the change action runs, then 422 and nothing changes | `/purchase/po/$slug` Ubah PO | route test |
+| AC17 | BR7 | Given an actor with `purchase:po:local:amend` only, when the change action runs on a fragrance PO, then 403 | `/purchase/po/$slug` Ubah PO | route test |
+| AC18 | BR3 | Given a manual `ORDERED` PO, when the change action sets 2026-12-02, then 422 | `/purchase/po/$slug` Ubah PO | route test |
+| AC19 | BR9 | Given manual `PO-202611-0007` with PO date 2026-11-03, when the change action sets 2026-11-20 with no manual number, then the number stays `PO-202611-0007` and no sequence changes | `/purchase/po/$slug` Ubah PO | service test |
+| AC20 | BR10 | Given the October sequence at 13, when the change action sets PO date 2026-10-15 and manual number `PO-202610-0050`, then the number is saved and the October sequence is 51; the next October approval gets `PO-202610-0051` | `/purchase/po/$slug` Ubah PO | service test |
+| AC21 | BR10 | Given PO date 2026-10-15, when the manual number is `PO-202611-0050`, then 422 (month differs); when it is `PO-2026-10-50`, then 422 (format) | `/purchase/po/$slug` Ubah PO | route test |
+| AC22 | BR10 | Given another PO holds `PO-202610-0005`, when the manual number is `PO-202610-0005`, then 409 "Nomor PO sudah dipakai" | `/purchase/po/$slug` Ubah PO | route test |
 | AC23 | BR11 | Given AC14 is done, when the QC app calls `GET /po/PO-202611-0007`, then 200 with `po_number` `PO-202610-0013` | - | route test |
-| AC24 | BR11 | Given `PO-202611-0007` is retired, when another PO gets the manual number `PO-202611-0007`, then 409 | PO detail | route test |
-| AC25 | BR12 | Given a valid change, when the reason is empty or only spaces, then 422; when the reason is "PO Open Oktober", then the history shows the old and new values, the reason, the actor, and the time | PO detail | route test + QA black box |
-| AC26 | BR13 | Given a free `ORDERED` PO with RM X from WOs of two months and another active non-manual PO holds RM X in October, when the change action moves it to October, then 422 naming that PO | PO detail | service test |
-| AC27 | BR14 | Given two users read the PO at version 5, when both send the change action, then the first gets 200 and the second gets 409 stale | PO detail | route test |
-| AC28 | BR14 | Given PO date and number as stored, when the change action sends the same values, then 422 "Tidak ada perubahan" | PO detail | route test |
+| AC24 | BR11 | Given `PO-202611-0007` is retired, when another PO gets the manual number `PO-202611-0007`, then 409 | `/purchase/po/$slug` Ubah PO | route test |
+| AC25 | BR12 | Given a valid change, when the reason is empty or only spaces, then 422; when the reason is "PO Open Oktober", then the history shows the old and new values, the reason, the actor, and the time | `/purchase/po/$slug` Ubah PO | route test + QA black box |
+| AC26 | BR13 | Given a free `ORDERED` PO with RM X from WOs of two months and another active non-manual PO holds RM X in October, when the change action moves it to October, then 422 naming that PO | `/purchase/po/$slug` Ubah PO | service test |
+| AC27 | BR14 | Given two users read the PO at version 5, when both send the change action, then the first gets 200 and the second gets 409 stale | `/purchase/po/$slug` Ubah PO | route test |
+| AC28 | BR14 | Given PO date and number as stored, when the change action sends the same values, then 422 "Tidak ada perubahan" | `/purchase/po/$slug` Ubah PO | route test |
 
 QA scope: report needed: black box AC1–AC28, white box BR1–BR14 (endpoint, screen, and form change).
 
@@ -198,6 +200,17 @@ QA scope: report needed: black box AC1–AC28, white box BR1–BR14 (endpoint, s
 | AB4 | Cross-scope edit | An actor without the PO category key sends the change for that PO | 403; nothing changes | BR7, S05 | route test | planned |
 | AB5 | Number in the draft body | A client sends `po_number` in the draft replace body | The field is ignored or rejected; only the change action writes it | BR10, S10 | route test | planned |
 | AB6 | Reuse of a retired number | A user tries a retired number to impersonate an old PO for the QC app | 409 | BR11 | route test | planned |
+
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| D11 | Retired numbers are never deleted; FK `Restrict` | A numbered PO is never deleted; the alias must hold for the QC app |
+| D12 | The change rides on amend: `expected_version` and a `version` bump | One transaction with the other amend fields; existing stale flow |
+| D13 | Lock the sequence rows of the old and new month in `period_key` order before any number write | Retired-number check and manual-number write never race |
+| S02 | Before and after values in the `AMENDED` change row, activity log `UPDATE` | Existing amend audit |
+| S05 | `amend` key per PO category | Q6 |
+| H06 | Every contract change is additive | Integration clients and older web builds keep working |
 
 ## Coverage
 
@@ -241,6 +254,14 @@ QA scope: report needed: black box AC1–AC28, white box BR1–BR14 (endpoint, s
 - Q-mixed-lines PO with WO lines and manual lines → WO rule.
 - Q-mixed-months PO with WOs of several months → manual PO rule. The user expects WO POs and manual POs to get different numbers later (out of scope).
 - Q-where Rules at draft save and submit too → yes: the month rules hold at draft save, submit or publish, and the change action (confirmed at the Ready stop).
+
+### Design session 2026-11-25
+
+- D1 Place of the action → the user: "Ubah PO" already exists; put it there. The date and number become the first section of the "Ubah PO" sheet and ride on the amend request.
+- D2 Eligibility in the UI → the server sends `number_change_block` (`STATUS`, `HAS_RECEIPT`, `HAS_QC_INCOMING`, or null).
+- D3 Wizard date field → the picker allows only the days of the rule, with helper text; the server still rejects.
+- D4 Integration → list and detail add `retired_po_numbers`.
+- D5 Number input → automatic preview with a toggle "Isi nomor manual"; the prefix `PO-YYYYMM-` follows the picked date.
 
 ## Ready
 
