@@ -147,6 +147,9 @@ sequenceDiagram
   opts in.
 - `apiFetch` has two behaviors for a lost answer until every write opts in.
 - The pending attempt lives in memory only. A page reload loses it; the user checks the data. No Web Storage.
+- Accepted risks (CODE review r4, user): a navigation away from the PO detail and an identity round trip (act-as start
+  and end) end the attempt, as BR15 states; the returning user can save the same shipment with a new key (AB5, AB6).
+  Backlog B8 moves the slot to an app-level in-memory store per actor and PO.
 - No backend change. No `@erp/shared` change.
 
 ## Revisit when

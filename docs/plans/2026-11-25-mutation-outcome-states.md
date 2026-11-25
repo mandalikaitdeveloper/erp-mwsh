@@ -197,6 +197,8 @@ QA scope: report needed: black box AC1–AC18 and AC20–AC24, white box BR1–B
 | AB2 | Key rotation by edit | Change a field after an uncertain outcome to get a new key | Fields are read-only; the key and payload stay K and P | FS10, BR3, BR4 | UI test (AC7) | planned |
 | AB3 | Replay as another identity | Sign in as another account, or start act-as, then select "Kirim Ulang" | No send; "Sesi berubah. Muat ulang halaman." | BR6, F11 | logic test (AC9) | planned |
 | AB4 | Close and reopen to resubmit | Close the uncertain sheet and enter the same shipment again | The close asks first (BR5). After "Tutup", a new submit is an explicit user choice; BR32 still caps the quantity on the server | BR5 | QA black box | planned |
+| AB5 | Navigate away during a save | Start a save on PO A, open PO B while the answer is pending or lost, return to A, and save the same shipment again | Accepted risk (user, CODE r4 scope talk): BR15 ends the pending attempt on a navigation away; the second save gets a new key; BR32 caps the quantity on the server. Backlog B8 | BR15 | – | accepted risk |
+| AB6 | Identity round trip during a save | Start a save, start act-as, end act-as, then save the same shipment again as the first account | Accepted risk (user, CODE r4 scope talk): BR15 and AC22 drop the attempt on an identity change; the returning account can save with a new key; BR32 caps the quantity. Backlog B8 | BR15, AC22 | – | accepted risk |
 
 ### Coverage
 
@@ -262,6 +264,8 @@ QA scope: report needed: black box AC1–AC18 and AC20–AC24, white box BR1–B
 - CODE r2 (the Standard cap) left 3 high and 9 medium findings open; all checked and accepted. → A: fix every finding, then one fix-only round r3 by `codex:gpt-6.2-sol` xhigh on the fix delta; a high or medium finding in r3 goes to the user (user exception to flow §7).
 
 - CODE r3 (fix-only) left 2 high and 4 medium findings in the attempt-lock mechanism. → A: replace the per-callback updates with one owner-held state machine (compare-and-set per key, claim before queueing, resend results in the slot, `TrackingDetail` keyed per PO), then a last fix-only round r4; a high finding in r4 stops the feature for a scope talk (user).
+
+- CODE r4 (the last fix-only round) reported every r3 finding fixed and found two high findings that extend BR15 (navigation away, identity round trip) plus 6 medium and 1 low. → A: keep BR15 as approved; record R4-H1 and R4-H2 as accepted risks AB5 and AB6 with backlog B8; fix the medium and low findings; one narrow round r5 on that fix delta only, with the BR15 boundaries out of its scope (user).
 
 #### Roster change 2026-11-25 (during the CODE r1 fix)
 
@@ -372,6 +376,7 @@ Rows for the write screens that keep the old key lifecycle (FS12 Known deviation
 | B5 | Family C: warehouse transfer actions, transfer policy, QC `useQCMutation` | No uncertain state (F6 C) |
 | B6 | Family D: FG reject create, PO receipt reversal | Key in dialog state; reject create reuses the key for a changed payload (F6 D) |
 | B7 | Make the `apiFetch` flag the default for non-GET requests | ADR 0013 → Revisit when |
+| B8 | Move the attempt slot to an app-level in-memory store per actor and PO that survives a navigation away and an act-as round trip; keep the attempt of the first actor hidden while another identity is active | Closes AB5 and AB6 (CODE review r4 R4-H1, R4-H2) |
 
 ## Ownership
 
@@ -450,3 +455,4 @@ Rows for the write screens that keep the old key lifecycle (FS12 Known deviation
 | launch | fix r3 | claude:sonnet (claude-sonnet-5-5, high), dispatch `ctx_9f3779ff7acd` (reopened) | dd0fa9261 | `orca orchestration send` (spec `/tmp/mutation-outcome-states/worker-fe-fix-r3.spec`) | started | State-machine refactor of the attempt slot (R3-H1, H2, M1, M2); fe ownership extended to `apps/web/src/app/(application)/purchase/tracking/$poSlug/index.tsx` for the PO key |
 | task | fix r3 | claude:sonnet (claude-sonnet-5-5, high), dispatch `ctx_9f3779ff7acd` | dd0fa9261 → 4be4083b4 → 8b8aeddc1 → 666f693c2 → c704350b8 | slot refactor test-first; mutation checks (CAS and claim removed: 7 logic + 1 UI red); gate; full `test:ui`; greps; parity; `build`; `check:security` | 0 | R3-H1, H2, M1, M2 fixed (report `/tmp/mutation-outcome-states/fe/fix-r3-report.md`): logic 3960 tests; UI 2870 tests; build ok; security PASS. Deviations: one `sed -i` on a test import; the report says no test was piped, but one dev iteration run (`test:ui … -t` piped to `grep \| head`) was; final gates unpiped |
 | verify | fix r3 acceptance | claude:claude-opus-5-5 | c704350b8 → 4c91be9ed | transcript scan; `git merge --no-ff feature/mutation-outcome-states-fe`; on the merge: `bun run --cwd apps/web gate`; `test:ui`; `build`; route tree status; verify-greps; `check-parity --strict`; `check:security --base d3109b3f4 --head HEAD` | 0 all | logic 445 files, 3960 tests; UI 294 files, 2870 tests; build ok; route tree unchanged; greps no hit (4353 added lines); parity 0 error; `security-quality: PASS (65 changed files, 1 security scope(s))` |
+| review-CODE | r4 | codex:gpt-6.2-sol (xhigh) | a3d009c79 | 3 slices, fix-only, `codex exec -s read-only` | REVISE, a3d009c79, 2 high (BR15 scope) + 6 medium open → user scope decision | `docs/reviews/2026-11-25-mutation-outcome-states-code-branch-r4.md`; R4-H1/H2 → AB5/AB6 accepted risk, B8 |
