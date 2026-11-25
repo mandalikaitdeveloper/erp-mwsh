@@ -208,3 +208,4 @@ exists already, so `check:parity` sees no new folder.
 | fix | O7 flake | opencode:9inf/deepseek-v4.1-flash-1017, orca | `34d75ecbc` → `e2999f2b3` | changed files 5x; `test src/test/purchase src/test/integration`; api gate | 0 | `changeTypes()` orders by `after.version`; `id` tie-breaks in po.service.test.ts; 1665/0; gate 0 |
 | merge | O7 be again | claude:claude-opus-5-5 | `5c443ad6f` → `7543d48d3` | `bun run --cwd apps/api test` | 0 | 7959 pass, 0 fail; other O7 checks unchanged (tests-only delta) |
 | lessons | – | claude:claude-opus-5-5 | `7543d48d3` → lesson commit | `lessons.ts check` | 0 | New: L288 (frozen clock ties JS-filled `created_at`) |
+| launch | CODE whole r1 | codex:gpt-6-luna (high), orca | `89cf9a1c8` | worker `ctx_e856bd078ae5`, diff `/tmp/po-number-edit/review-code-whole-r1.diff` (56 files) | – | whole-branch seam, rules, integrity |
