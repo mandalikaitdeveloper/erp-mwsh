@@ -295,7 +295,9 @@ const snapshotPurchaseOrder = async (poId: string): Promise<unknown> => {
             items: { orderBy: { id: "asc" }, include: { allocations: { orderBy: { id: "asc" } } } },
             charges: { orderBy: { sort_order: "asc" } },
             payment_terms: { orderBy: { sort_order: "asc" } },
-            changes: { orderBy: { created_at: "asc" } },
+            // N5: under the frozen clock every row of one call shares created_at; the id tie-break keeps
+            // the snapshot array identical between two reads of the same rows.
+            changes: { orderBy: [{ created_at: "asc" }, { id: "asc" }] },
         },
     });
     return JSON.parse(JSON.stringify(snapshot));
@@ -2263,7 +2265,8 @@ describe("Purchase Order payment-term unpay", () => {
         expect(term).toMatchObject({ status: "UNPAID", paid_at: null, paid_by: null });
         const change = await prisma.purchaseOrderChange.findFirstOrThrow({
             where: { po_id: fixture.poId, type: "PAYMENT_TERM_UNPAID" },
-            orderBy: { created_at: "desc" },
+            // N5: the frozen clock ties created_at across the rows of one test; the id tie-break keeps the pick stable.
+            orderBy: [{ created_at: "desc" }, { id: "asc" }],
         });
         expect(change.reason).toBe("Duplicate payment mark");
         expect(change.before).toMatchObject({
@@ -2796,7 +2799,7 @@ describe("Purchase Order amend and cancel", () => {
             ],
         }, ACTOR);
 
-        const saved = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug }, include: { payment_terms: { orderBy: { sort_order: "asc" } }, changes: { orderBy: { created_at: "asc" } } } });
+        const saved = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug }, include: { payment_terms: { orderBy: { sort_order: "asc" } }, changes: { orderBy: [{ created_at: "asc" }, { id: "asc" }] } } });
         const etaEvent = saved.changes.find((change) => change.type === "AMENDED");
         const termsEvent = saved.changes.find((change) => change.type === "PAYMENT_TERMS_AMENDED");
         const afterTerms = (termsEvent?.after as { version: number; terms: Array<{ slug: string | null }> }).terms;

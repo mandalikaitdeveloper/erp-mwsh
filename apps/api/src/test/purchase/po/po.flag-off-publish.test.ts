@@ -90,8 +90,17 @@ const submit = (slug: string, version: number, key: string = crypto.randomUUID()
     submitPurchaseOrder(slug, { expected_version: version, idempotency_key: key }, by, by.email);
 const approve = (slug: string, version: number, key: string = crypto.randomUUID(), by: RequestUser = approver) =>
     approvePurchaseOrder(slug, { expected_version: version, idempotency_key: key }, by, by.email);
+// The frozen clock (N5) gives both change rows of one call the same created_at, so the version each
+// row records orders them: the submit row (version + 1) comes before the approve row (version + 2).
+const versionOf = (row: { after: unknown }): number => {
+    const version = (row.after as { version?: unknown }).version;
+    if (typeof version !== "number") throw new Error(`change row without after.version: ${JSON.stringify(row.after)}`);
+    return version;
+};
 const changeTypes = async (slug: string): Promise<string[]> =>
-    (await prisma.purchaseOrderChange.findMany({ where: { po: { slug } }, orderBy: { created_at: "asc" }, select: { type: true } })).map((row) => row.type);
+    (await prisma.purchaseOrderChange.findMany({ where: { po: { slug } }, select: { type: true, after: true } }))
+        .sort((left, right) => versionOf(left) - versionOf(right))
+        .map((row) => row.type);
 const decisionRows = (slug: string) => prisma.purchaseOrderDecisionRequest.findMany({ where: { po: { slug } } });
 
 describe("AC4 / AC29: submit with the flag off publishes the PO", () => {
