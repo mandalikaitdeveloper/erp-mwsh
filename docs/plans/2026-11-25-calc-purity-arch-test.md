@@ -56,6 +56,8 @@ its hand-off.
 | build | T2 | claude:sonnet | `2e985b7e8` → `452cc8eca` | `rg -n -e "A09" -e "P1" <3 files>` | 0 | 6 hits; sentence-length self-check: only table rows flagged, each cell ≤ 25 words; no lesson |
 | verify | T3 | claude:opus | `452cc8eca` | `bun .agents/skills/backend-verify/scripts/backend-verify.ts --skip web` | 0 | bun, prisma, migrate (153, dev + test), conventions, arch 51, typecheck, shared 1978 pass, test 8021 pass 0 fail, parity 0 error, security PASS (0 scope); web skipped: no contract change |
 | security | – | claude:opus | `452cc8eca` | Fast security check (flow §2.1) | – | n/a: no production source under `apps/api/src/` changed (test and docs only) |
+| review r1 | – | codex:gpt-6-luna high | `48acdb977` | Orca worker, detached review worktree | – | REVISE, F1 medium accepted (`docs/reviews/2026-11-25-calc-purity-code-branch-r1.md`); review worktree clean after the review |
+| fix | F1 | claude:sonnet | `48acdb977` → `3ed3136e5` | `ARCH_ONLY=1 bun test src/test/arch/calc-purity.arch.test.ts`; `bun run check:arch`; `typecheck`; `check:conventions` | 0 | RED regex: 22 pass, 5 fail; GREEN AST: 27 pass; arch 60 pass (rerun by coordinator); mutations `config/prisma` import and `Date()` both fail and name the file; lesson L296 |
 
 ## Record
 
