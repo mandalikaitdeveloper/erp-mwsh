@@ -173,3 +173,66 @@ test("R013: ignores a local Math binding that is not the global declaration", ()
         }),
     ).toEqual([]);
 });
+
+test("R013: flags Math with a string literal element access (F1)", () => {
+    expect(
+        found(rule(), {
+            [PILOT]:
+                "declare const x: number;\nexport const a = Math[\"round\"](x);\nexport const b = Math['floor'](x);\n",
+        }),
+    ).toEqual([
+        { rule: "R013", file: PILOT, line: 2 },
+        { rule: "R013", file: PILOT, line: 3 },
+    ]);
+});
+
+test("R013: flags Math.round reached through globalThis (F1)", () => {
+    expect(
+        found(rule(), {
+            [PILOT]: "declare const x: number;\nexport const a = globalThis.Math.round(x);\n",
+        }),
+    ).toEqual([{ rule: "R013", file: PILOT, line: 2 }]);
+});
+
+test("R013: flags Math behind parentheses and a non-null assertion (F1)", () => {
+    expect(
+        found(rule(), {
+            [PILOT]:
+                "declare const x: number;\nexport const a = (Math).round(x);\nexport const b = (Math)!.ceil(x);\n",
+        }),
+    ).toEqual([
+        { rule: "R013", file: PILOT, line: 2 },
+        { rule: "R013", file: PILOT, line: 3 },
+    ]);
+});
+
+test("R013: flags Number.prototype.toFixed through call and apply (F1)", () => {
+    expect(
+        found(rule(), {
+            [PILOT]:
+                "declare const x: number;\nexport const a = Number.prototype.toFixed.call(x, 2);\n" +
+                "export const b = Number.prototype.toFixed.apply(x, [2]);\n",
+        }),
+    ).toEqual([
+        { rule: "R013", file: PILOT, line: 2 },
+        { rule: "R013", file: PILOT, line: 3 },
+    ]);
+});
+
+test("R013: flags toFixed on an any receiver (F1)", () => {
+    expect(
+        found(rule(), {
+            [PILOT]: "declare const v: any;\nexport const a = v.toFixed(2);\n",
+        }),
+    ).toEqual([{ rule: "R013", file: PILOT, line: 2 }]);
+});
+
+test("R013: passes Decimal#toFixed reached through Prisma.Decimal.prototype.call (F1)", () => {
+    expect(
+        found(rule(), {
+            [PILOT]:
+                DECIMAL +
+                "declare const d: Prisma.Decimal;\nexport const a = Prisma.Decimal.prototype.toFixed.call(d, 2);\n",
+        }),
+    ).toEqual([]);
+});

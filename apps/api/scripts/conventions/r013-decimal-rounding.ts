@@ -1,4 +1,10 @@
-import { Node, type Project, type SourceFile } from "ts-morph";
+import {
+    Node,
+    type ElementAccessExpression,
+    type Project,
+    type PropertyAccessExpression,
+    type SourceFile,
+} from "ts-morph";
 import { type ConventionRule, type Violation, productionSourceFiles, violation } from "./_shared.js";
 
 export interface R013Exempt {
@@ -26,19 +32,62 @@ const APP_PREFIX = "/src/modules/application/";
 const RULE_FILE = "scripts/conventions/r013-decimal-rounding.ts";
 const ROUNDING_MEMBERS = new Set(["round", "floor", "ceil", "trunc"]);
 
+// Parentheses and non-null assertions do not change the value, so they are skipped (F1).
+const unwrap = (node: Node): Node => {
+    let current = node;
+    while (Node.isParenthesizedExpression(current) || Node.isNonNullExpression(current)) {
+        current = current.getExpression();
+    }
+    return current;
+};
+
 // `Math` counts only when its declaration is the global one from a TypeScript lib file (N1, L075).
-const isGlobalMath = (node: Node | undefined): boolean => {
-    if (node === undefined || !Node.isIdentifier(node) || node.getText() !== "Math") return false;
+const isGlobalMathIdentifier = (node: Node): boolean => {
+    if (!Node.isIdentifier(node) || node.getText() !== "Math") return false;
     return (node.getSymbol()?.getDeclarations() ?? []).some((decl) => {
         const file = decl.getSourceFile();
         return file.isDeclarationFile() && file.getBaseName().startsWith("lib.");
     });
 };
 
-// A `toFixed` receiver counts only when its type is a number or a number literal (N1).
+// The global Math object: `Math` or `globalThis.Math`, behind any parentheses or `!` (F1).
+const isGlobalMath = (node: Node | undefined): boolean => {
+    if (node === undefined) return false;
+    const target = unwrap(node);
+    if (Node.isPropertyAccessExpression(target)) {
+        return target.getName() === "Math" && unwrap(target.getExpression()).getText() === "globalThis";
+    }
+    return isGlobalMathIdentifier(target);
+};
+
+// The static name of `x.name` or `x["name"]`. A computed key such as `x[key]` has no static name (F1).
+const staticMemberName = (node: PropertyAccessExpression | ElementAccessExpression): string | undefined => {
+    if (Node.isPropertyAccessExpression(node)) return node.getName();
+    const arg = node.getArgumentExpression();
+    return arg !== undefined && Node.isStringLiteral(arg) ? arg.getLiteralValue() : undefined;
+};
+
+// `Math.<member>` or `Math["<member>"]` with a rounding member, on the global Math object (BR5, F1).
+const mathRoundingMember = (node: Node): string | undefined => {
+    if (!Node.isPropertyAccessExpression(node) && !Node.isElementAccessExpression(node)) return undefined;
+    const member = staticMemberName(node);
+    if (member === undefined || !ROUNDING_MEMBERS.has(member)) return undefined;
+    return isGlobalMath(node.getExpression()) ? member : undefined;
+};
+
+// `Number.prototype.toFixed` as a property access. It covers `.call` and `.apply` (F1).
+const isNumberPrototypeToFixed = (node: PropertyAccessExpression): boolean => {
+    if (node.getName() !== "toFixed") return false;
+    const proto = unwrap(node.getExpression());
+    if (!Node.isPropertyAccessExpression(proto) || proto.getName() !== "prototype") return false;
+    const owner = unwrap(proto.getExpression());
+    return Node.isIdentifier(owner) && owner.getText() === "Number";
+};
+
+// A `toFixed` receiver counts when its type is a number, a number literal, or `any` (N1, F1).
 const isNumberReceiver = (node: Node): boolean => {
     const type = node.getType();
-    return type.isNumber() || type.isNumberLiteral();
+    return type.isNumber() || type.isNumberLiteral() || type.isAny();
 };
 
 interface Reference {
@@ -46,16 +95,15 @@ interface Reference {
     member: string;
 }
 
-// The rounding references of one file: `Math.<member>`, a destructured `Math` member, and a `toFixed` call.
+// The rounding references of one file: `Math.<member>` (also `Math["<member>"]`), a destructured `Math` member,
+// `Number.prototype.toFixed` as a reference, and a `toFixed` call.
 const references = (sf: SourceFile): Reference[] => {
     const found: Reference[] = [];
     sf.forEachDescendant((node) => {
-        if (
-            Node.isPropertyAccessExpression(node) &&
-            ROUNDING_MEMBERS.has(node.getName()) &&
-            isGlobalMath(node.getExpression())
-        ) {
-            found.push({ node, member: node.getName() });
+        const mathMember = mathRoundingMember(node);
+        if (mathMember !== undefined) found.push({ node, member: mathMember });
+        if (Node.isPropertyAccessExpression(node) && isNumberPrototypeToFixed(node)) {
+            found.push({ node, member: "toFixed" });
         }
         if (Node.isBindingElement(node)) {
             const pattern = node.getParent();
