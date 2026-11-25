@@ -21,7 +21,7 @@ import { useDebouncedUrlInput } from "@/shared/hooks";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { qcIncomingKeys } from "@/features/qc/incoming/incoming.queries";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
-import { heldPosOf, purchaseTrackingKeys, trackingDeniedKey, trackingListSubject, trackingPoSubject, trackingQueries } from "./tracking.queries";
+import { heldPosOf, purchaseTrackingKeys, trackingDeniedKey, trackingListSubject, trackingPoReadKeys, trackingPoSubject, trackingQueries } from "./tracking.queries";
 import { TRACKING_DENIED_MESSAGE } from "./tracking-errors";
 import { trackingAuthScopeFromStore, useTrackingAuthScope } from "./tracking-scope";
 import { trackingSearchForTab, withRawSearch } from "./tracking-search";
@@ -236,35 +236,49 @@ type TrackingShipmentOutcomeOptions = {
     onRefreshResult?: (fresh: boolean) => void;
 };
 
+/** The shipment an attempt belongs to: no slug for a new shipment, the slug of the edited shipment otherwise. */
+export const trackingShipmentAttemptTarget = (attempt: TrackingShipmentCommandAttempt): { shipmentSlug?: string } =>
+    attempt.payload.kind === "update" ? { shipmentSlug: attempt.payload.variables.shipmentSlug } : {};
+
+const isAttemptOf = (attempt: TrackingShipmentCommandAttempt, poSlug: string, shipmentSlug: string | undefined): boolean =>
+    attempt.payload.variables.poSlug === poSlug && trackingShipmentAttemptTarget(attempt).shipmentSlug === shipmentSlug;
+
 /** Shipment create and update use the shared outcome layer; the detail page owns the pending command attempt. */
 export function useFormTrackingShipment(options: TrackingShipmentOutcomeOptions) {
-    const { scope, current } = useScope();
+    const { current } = useScope();
     const queryClient = useQueryClient();
     const readIdentity = useCallback(
         () => trackingShipmentIdentity(current(), options.poSlug, options.shipmentSlug),
         [current, options.poSlug, options.shipmentSlug],
     );
-    const refreshQueryKeys = useMemo(() => {
-        const shipmentPrefix = [...purchaseTrackingKeys.all, scope, "shipments", options.poSlug] as const;
-        const shipmentKeys = queryClient
-            .getQueryCache()
-            .findAll()
-            .filter((query) =>
-                shipmentPrefix.every((segment, index) => query.queryKey[index] === segment),
-            )
-            .map((query) => query.queryKey);
+    // Read when a commit refreshes, not when this hook renders: a page added to the cache later is still included.
+    const refreshQueryKeys = useCallback(() => {
+        const scope = current();
         return [
-            purchaseTrackingKeys.detail(scope, options.poSlug),
-            ...shipmentKeys,
             ...(options.shipmentSlug ? [purchaseTrackingKeys.shipment(scope, options.poSlug, options.shipmentSlug)] : []),
+            purchaseTrackingKeys.detail(scope, options.poSlug),
+            ...trackingPoReadKeys(queryClient, scope, options.poSlug, ["shipments", "changes"]),
         ];
-    }, [options.poSlug, options.shipmentSlug, queryClient, scope]);
-    const createAttempt = options.pendingAttempt?.payload.kind === "create"
-        ? { ...options.pendingAttempt, payload: options.pendingAttempt.payload }
-        : null;
-    const updateAttempt = options.pendingAttempt?.payload.kind === "update"
-        ? { ...options.pendingAttempt, payload: options.pendingAttempt.payload }
-        : null;
+    }, [current, options.poSlug, options.shipmentSlug, queryClient]);
+    // The reads just refreshed stay as they are. Every other tracking read (the worklist, other pages) turns stale.
+    const markOtherReadsStale = useCallback(() => {
+        void queryClient.invalidateQueries({ queryKey: purchaseTrackingKeys.all, type: "all", refetchType: "none" });
+    }, [queryClient]);
+    // An attempt belongs to its own target: a hook of another shipment neither shows it nor clears it. The narrowed
+    // attempts are memoized: a new object on every render would restart the identity check of the outcome layer.
+    const attempt = options.pendingAttempt;
+    const createAttempt = useMemo(
+        () => attempt?.payload.kind === "create" && isAttemptOf(attempt, options.poSlug, options.shipmentSlug)
+            ? { ...attempt, payload: attempt.payload }
+            : null,
+        [attempt, options.poSlug, options.shipmentSlug],
+    );
+    const updateAttempt = useMemo(
+        () => attempt?.payload.kind === "update" && isAttemptOf(attempt, options.poSlug, options.shipmentSlug)
+            ? { ...attempt, payload: attempt.payload }
+            : null,
+        [attempt, options.poSlug, options.shipmentSlug],
+    );
     const create = useCommandOutcome<TrackingShipmentCreateCommand, ResponsePurchaseTrackingShipmentDTO, string>({
         execute: ({ variables }, key, isCurrent) =>
             trackingService.createShipment(variables.poSlug, { ...variables.body, idempotency_key: key }, isCurrent),
@@ -274,6 +288,7 @@ export function useFormTrackingShipment(options: TrackingShipmentOutcomeOptions)
         postReplayCodes: TRACKING_SHIPMENT_CREATE_POST_REPLAY_CODES,
         refreshQueryKeys,
         onRefreshResult: options.onRefreshResult,
+        onCommit: markOtherReadsStale,
     });
     const update = useCommandOutcome<TrackingShipmentUpdateCommand, ResponsePurchaseTrackingShipmentDTO, string>({
         execute: ({ variables }, key, isCurrent) =>
@@ -289,6 +304,7 @@ export function useFormTrackingShipment(options: TrackingShipmentOutcomeOptions)
         postReplayCodes: TRACKING_SHIPMENT_UPDATE_POST_REPLAY_CODES,
         refreshQueryKeys,
         onRefreshResult: options.onRefreshResult,
+        onCommit: markOtherReadsStale,
     });
 
     return {
