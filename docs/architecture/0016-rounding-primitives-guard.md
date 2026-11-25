@@ -17,7 +17,8 @@ percentages, ratios, and whole-unit counts may use float rounding (plan → Disc
   measured 2026-11-25). The Prisma Decimal default rounding is `ROUND_HALF_UP`.
 - The planning formulas mirror spreadsheet `ROUND(...)` cells (`lib/planning/forecast.formula.utils.ts:38-45`).
   Their results are approved (#314–#317).
-- The repo has no ESLint. `apps/api/scripts/check-conventions.ts` runs ts-morph rules R001–R012.
+- The repo has no ESLint. Before this decision, `apps/api/scripts/check-conventions.ts` ran ts-morph rules
+  R001–R012; Decision 2 adds R013.
   R002 keeps its exemptions in a `Set` in the rule file (`conventions/r002-log-activity.ts:15`).
 
 Sources: PostgreSQL, Numeric Types (<https://www.postgresql.org/docs/current/datatype-numeric.html>):
