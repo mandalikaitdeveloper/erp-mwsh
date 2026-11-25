@@ -1,316 +1,245 @@
-import { formatCurrencyAmount, formatIdr, formatUnitPrice } from "@/lib/utils";
-import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { formatCurrencyAmount, formatExchangeRate, formatIdr, formatUnitPrice } from "@/lib/utils";
+import { printHtmlInHost } from "@/lib/utils/print-host";
+import { escapeHtml } from "@/lib/utils/print-signature";
+import { brand } from "@/lib/brand";
+import type { PurchaseOrderChargeResponseDTO, ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { formatPoNumberLabel } from "../po-number-label";
 import { formatDeduction } from "../po-discount";
 import { purchaseOrderStatusLabel } from "../po.labels";
-import { brand } from "@/lib/brand";
-import { printHtmlInHost } from "@/lib/utils/print-host";
 
-function escapeHtml(s: string | number | null | undefined): string {
-  if (s == null) return "";
-  return String(s)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
+type Currency = ResponsePurchaseOrderDTO["currency"];
 
 function formatPrintDate(value: Date | string | null | undefined): string {
-  if (!value) return "-";
+  if (!value) return "";
   const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return "-";
-  return date.toLocaleDateString("id-ID", { dateStyle: "long" });
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("id-ID", { dateStyle: "long", timeZone: "Asia/Jakarta" });
 }
 
-/**
- * Bangun dokumen PO formal (header + baris item + total + tanda tangan) sebagai
- * HTML siap cetak. BUKAN varian dari renderCanonicalPrintHtml — helper itu
- * renderer list generik (kolom/baris flat, tanpa header metadata / total row)
- * yang dipakai 5+ caller lain; PO detail adalah dokumen, bukan list.
- */
-function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
+function renderFields(fields: ReadonlyArray<readonly [string, string?]>): string {
+  return fields.map(([label, value = ""]) =>
+    `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`,
+  ).join("");
+}
+
+function renderProducts(po: ResponsePurchaseOrderDTO): string {
   const items = po.items ?? [];
-  const showIdr = po.currency !== "IDR";
-  const poLabel = formatPoNumberLabel(po);
-  const now = new Date().toLocaleString("id-ID", {
-    dateStyle: "long",
-    timeStyle: "short",
+  const rows = items.map((item, index) => {
+    const manualReason = po.item_extras?.[item.slug]?.manual_reason;
+    const details = [
+      item.rm.code,
+      formatPrintDate(item.estimated_arrival_date),
+      manualReason ? `Catatan qty: ${manualReason}` : null,
+    ].filter(Boolean).join(" · ");
+    const equivalent = po.currency === "IDR" ? "" : `<small>${escapeHtml(formatIdr(item.line_total_idr))}</small>`;
+    return `<tr>
+      <td class="num">${index + 1}</td>
+      <td>${escapeHtml(item.rm.name)}<small>${escapeHtml(details)}</small></td>
+      <td class="num">${escapeHtml(String(item.ordered_qty))}</td>
+      <td>${escapeHtml(item.rm.uom ?? "")}</td>
+      <td class="num">${escapeHtml(formatUnitPrice(item.unit_price, po.currency))}</td>
+      <td class="num">${escapeHtml(formatCurrencyAmount(item.line_total, po.currency))}${equivalent}</td>
+    </tr>`;
   });
 
-  const infoRows: Array<[string, string]> = [
-    ["No. PO", poLabel],
-    ["Tanggal PO", formatPrintDate(po.po_date)],
-    ["Status", purchaseOrderStatusLabel(po.status)],
-    ["Supplier", `${po.supplier.name} (${po.supplier.code})`],
-    ["Mata Uang", po.currency],
+  return rows.join("") || '<tr><td colspan="6">Belum ada baris PO.</td></tr>';
+}
+
+function renderPaymentTerms(po: ResponsePurchaseOrderDTO): string {
+  return (po.payment_terms ?? []).map((term, index) => `<tr>
+    <th scope="row">${escapeHtml(String(term.percent_of_total))}%</th>
+    <td>Term ${index + 1}<small>${escapeHtml(formatPrintDate(term.due_date))} · ${escapeHtml(term.status)}</small></td>
+    <td class="num">${escapeHtml(formatCurrencyAmount(term.amount, po.currency))}</td>
+  </tr>`).join("");
+}
+
+function renderAmountRow(label: string, value: string, total = false): string {
+  return `<tr${total ? ' class="total-row"' : ""}><th scope="row">${escapeHtml(label)}</th><td class="num">${escapeHtml(value)}</td></tr>`;
+}
+
+function renderFinancialSummary(po: ResponsePurchaseOrderDTO, supplierCharges: PurchaseOrderChargeResponseDTO[]): string {
+  const money = (value: number) => formatCurrencyAmount(value, po.currency);
+  const isFreight = (charge: PurchaseOrderChargeResponseDTO) => charge.category.slug === "freight" && charge.treatment === "LANDED_COST";
+  const discountCharges = supplierCharges.filter((charge) => charge.treatment === "DISCOUNT");
+  const discount = po.charge_discount ?? (discountCharges.length ? {
+    amount: discountCharges.reduce((total, charge) => total + charge.amount, 0),
+    amount_idr: discountCharges.reduce((total, charge) => total + charge.amount_idr, 0),
+  } : undefined);
+  const vat = supplierCharges.filter((charge) => charge.treatment === "INPUT_VAT");
+  const freight = supplierCharges.filter(isFreight);
+  const otherCosts = supplierCharges.filter((charge) =>
+    charge.treatment !== "INPUT_VAT" && charge.treatment !== "DISCOUNT" && !isFreight(charge),
+  );
+  const sum = (charges: PurchaseOrderChargeResponseDTO[]) => charges.reduce((amount, charge) => amount + charge.amount, 0);
+  const rows = [
+    renderAmountRow("Subtotal", money(po.subtotal_amount)),
+    renderAmountRow("Discount", discount ? formatDeduction(discount.amount, po.currency) : ""),
+    renderAmountRow("PPN", vat.length ? money(sum(vat)) : ""),
+    renderAmountRow("Other Cost", otherCosts.length ? money(sum(otherCosts)) : ""),
+    renderAmountRow("Shipping & Handling", freight.length ? money(sum(freight)) : ""),
+    renderAmountRow("Total Amount", money(po.supplier_payable_amount), true),
   ];
-  if (showIdr)
-    infoRows.push(["Kurs", po.exchange_rate.toLocaleString("id-ID")]);
-  if (po.expected_delivery_date)
-    infoRows.push([
-      "Estimasi Kirim",
-      formatPrintDate(po.expected_delivery_date),
-    ]);
-  if (po.notes) infoRows.push(["Catatan", po.notes]);
+  if (po.currency !== "IDR") {
+    if (discount) rows.push(renderAmountRow("Discount (IDR)", formatDeduction(discount.amount_idr, "IDR")));
+    rows.push(renderAmountRow("Total Amount (IDR)", formatIdr(po.supplier_payable_amount_idr), true));
+  }
+  return rows.join("");
+}
 
-  const infoHtml = infoRows
-    .map(
-      ([label, value]) =>
-        `<div class="info-row"><span class="info-label">${escapeHtml(label)}</span><span class="info-value">${escapeHtml(value)}</span></div>`,
-    )
-    .join("");
+function renderCharges(title: string, charges: PurchaseOrderChargeResponseDTO[], currency: Currency, totalLabel?: string): string {
+  if (charges.length === 0) return "";
+  const rows = charges.map((charge) => {
+    const amount = charge.treatment === "DISCOUNT" ? formatDeduction(charge.amount, currency) : formatCurrencyAmount(charge.amount, currency);
+    return `<tr><td>${escapeHtml(charge.label)}</td><td>${escapeHtml(charge.category.name)}</td>
+      <td class="num">${charge.percent_value === null ? "" : escapeHtml(`${charge.percent_value}%`)}</td><td class="num">${escapeHtml(amount)}</td></tr>`;
+  }).join("");
+  const footer = totalLabel ? `<tfoot><tr class="total-row"><th colspan="3" scope="row">${escapeHtml(totalLabel)}</th>
+    <td class="num">${escapeHtml(formatCurrencyAmount(charges.reduce((total, charge) => total + charge.amount, 0), currency))}</td></tr></tfoot>` : "";
+  return `<table class="charges"><thead><tr><th class="bar" colspan="4">${escapeHtml(title)}</th></tr>
+    <tr><th scope="col">Charge</th><th scope="col">Category</th><th scope="col">Rate</th><th scope="col">Amount</th></tr></thead>
+    <tbody>${rows}</tbody>${footer}</table>`;
+}
 
-  const idrHeaderCell = showIdr ? "<th>Subtotal IDR</th>" : "";
-  const tbody = items
-    .map((item, i) => {
-      const idrCell = showIdr
-        ? `<td class="num">${escapeHtml(formatIdr(item.line_total_idr))}</td>`
-        : "";
-      const reason = po.item_extras?.[item.slug]?.manual_reason;
-      const reasonHtml = reason ? `<span class="rm-code">Catatan qty: ${escapeHtml(reason)}</span>` : "";
-      return `<tr>
-                <td class="num">${i + 1}</td>
-                <td>${escapeHtml(item.rm.name)}<span class="rm-code">${escapeHtml(item.rm.code ?? "-")}</span>${reasonHtml}</td>
-                <td>${escapeHtml(item.rm.uom ?? "-")}</td>
-                <td class="num">${escapeHtml(item.ordered_qty)}</td>
-                <td>${escapeHtml(formatPrintDate(item.estimated_arrival_date))}</td>
-                <td class="num">${escapeHtml(formatUnitPrice(item.unit_price, po.currency))}</td>
-                <td class="num">${escapeHtml(formatCurrencyAmount(item.line_total, po.currency))}</td>
-                ${idrCell}
-            </tr>`;
-    })
-    .join("");
-
-  // The PO goes to the supplier: its TOTAL is what the supplier bills. Third-party charges are listed separately.
+function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
+  const poLabel = formatPoNumberLabel(po);
+  const companyName = import.meta.env.VITE_PO_PRINT_COMPANY_NAME?.trim() || brand.name;
+  const companyContact = [
+    import.meta.env.VITE_PO_PRINT_ADDRESS,
+    import.meta.env.VITE_PO_PRINT_PHONE,
+    import.meta.env.VITE_PO_PRINT_EMAIL,
+  ].map((value) => value?.trim()).filter(Boolean).join("\n");
+  const shippingDate = formatPrintDate(po.expected_delivery_date);
+  const arrivalDates = (po.items ?? []).map((item) => formatPrintDate(item.estimated_arrival_date));
+  const [firstArrivalDate] = arrivalDates;
   const supplierCharges = (po.charges ?? []).filter((charge) => charge.billed_by !== "THIRD_PARTY");
   const thirdPartyCharges = (po.charges ?? []).filter((charge) => charge.billed_by === "THIRD_PARTY");
-  const totalIdrCell = showIdr
-    ? `<td class="num">${escapeHtml(formatIdr(po.supplier_payable_amount_idr))}</td>`
-    : "";
-  // A discount amount is positive on the wire; the print shows it as a deduction (po-discount BR2). The sign follows the row treatment.
-  const chargeAmount = (charge: (typeof supplierCharges)[number]) =>
-    charge.treatment === "DISCOUNT" ? formatDeduction(charge.amount, po.currency) : formatCurrencyAmount(charge.amount, po.currency);
-  const chargesHtml = supplierCharges.length > 0
-    ? `<section class="financial-section"><h2>Biaya Tambahan</h2><table><thead><tr><th>Biaya</th><th>Jenis</th><th>Tipe</th><th>Nilai</th><th>Jumlah</th></tr></thead><tbody>${supplierCharges.map((charge) => `<tr><td>${escapeHtml(charge.label)}</td><td>${escapeHtml(charge.category.name)}</td><td>${charge.percent_value === null ? "Nominal" : "Persentase"}</td><td class="num">${escapeHtml(charge.percent_value === null ? chargeAmount(charge) : `${charge.percent_value}%`)}</td><td class="num">${escapeHtml(chargeAmount(charge))}</td></tr>`).join("")}</tbody></table></section>`
-    : "";
-  // `charge_discount` is present only when the PO has a discount row (BR7): list the goods subtotal and the discount before the TOTAL.
-  const discount = po.charge_discount;
-  const idrTd = (text: string) => (showIdr ? `<td class="num">${escapeHtml(text)}</td>` : "");
-  const discountRowsHtml = discount
-    ? `<tr><td colspan="6" class="total-label">SUBTOTAL BARANG</td><td class="num">${escapeHtml(formatCurrencyAmount(po.subtotal_amount, po.currency))}</td>${idrTd(formatIdr(po.subtotal_amount_idr))}</tr>
-            <tr><td colspan="6" class="total-label">DISKON</td><td class="num">${escapeHtml(formatDeduction(discount.amount, po.currency))}</td>${idrTd(formatDeduction(discount.amount_idr, "IDR"))}</tr>`
-    : "";
-  const paymentTermsHtml = (po.payment_terms ?? []).length > 0
-    ? `<section class="financial-section"><h2>Termin Pembayaran</h2><table><thead><tr><th>Termin</th><th>Jatuh Tempo</th><th>Status</th><th>Jumlah</th></tr></thead><tbody>${(po.payment_terms ?? []).map((term, index) => `<tr><td>Termin ${index + 1} (${escapeHtml(term.percent_of_total)}% dari tagihan supplier)</td><td>${escapeHtml(formatPrintDate(term.due_date))}</td><td>${escapeHtml(term.status)}</td><td class="num">${escapeHtml(formatCurrencyAmount(term.amount, po.currency))}</td></tr>`).join("")}</tbody></table></section>`
-    : "";
-  const thirdPartyHtml = thirdPartyCharges.length > 0
-    ? `<section class="financial-section"><h2>Biaya Impor / Pihak Ketiga</h2><table><thead><tr><th>Biaya</th><th>Jenis</th><th>Jumlah</th></tr></thead><tbody>${thirdPartyCharges.map((charge) => `<tr><td>${escapeHtml(charge.label)}</td><td>${escapeHtml(charge.category.name)}</td><td class="num">${escapeHtml(formatCurrencyAmount(charge.amount, po.currency))}</td></tr>`).join("")}</tbody><tfoot><tr class="total-row"><td colspan="2" class="total-label">TOTAL PIHAK KETIGA</td><td class="num">${escapeHtml(formatCurrencyAmount(thirdPartyCharges.reduce((sum, charge) => sum + charge.amount, 0), po.currency))}</td></tr></tfoot></table></section>`
-    : "";
+  const shippingFields = renderFields([
+    ["Shipping Method"],
+    ["Tracking Number"],
+    ["Estimated Arrival Date", arrivalDates.every((date) => date === firstArrivalDate) ? firstArrivalDate : ""],
+  ]);
 
   return `<!doctype html>
-<html lang="id">
+<html lang="en">
 <head>
-    <meta charset="utf-8" />
-    <title>${escapeHtml(poLabel)} - ${escapeHtml(brand.name)}</title>
-    <style>
-        * { box-sizing: border-box; }
-        html, body {
-            margin: 0;
-            padding: 0;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            color: #0f172a;
-            background: #fff;
-        }
-        body { padding: 24px; font-size: 11px; }
-
-        .header {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-            margin-bottom: 20px;
-            padding-bottom: 16px;
-            border-bottom: 2px solid #0f172a;
-        }
-        .header-left h1 {
-            margin: 0 0 4px;
-            font-size: 20px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: -0.025em;
-        }
-        .header-left p.subtitle { margin: 0; font-size: 10px; color: #64748b; font-weight: 500; }
-        .header-right { text-align: right; }
-        .header-right p.print-date { margin: 0 0 2px; font-size: 11px; font-weight: 700; }
-        .header-right p.stamp {
-            margin: 0;
-            font-size: 10px;
-            color: #64748b;
-            text-transform: uppercase;
-            font-weight: 700;
-            letter-spacing: -0.05em;
-        }
-
-        .info-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 4px 24px;
-            margin-bottom: 20px;
-            font-size: 11px;
-        }
-        .info-row { display: flex; justify-content: space-between; border-bottom: 1px dotted #cbd5e1; padding-bottom: 2px; }
-        .info-label { color: #64748b; font-weight: 700; text-transform: uppercase; font-size: 9px; letter-spacing: 0.05em; }
-        .info-value { font-weight: 600; text-align: right; }
-
-        table { width: 100%; border-collapse: collapse; font-size: 11px; border: 1px solid #cbd5e1; }
-        thead th {
-            background: #f1f5f9;
-            color: #0f172a;
-            text-align: left;
-            font-weight: 900;
-            font-size: 9px;
-            letter-spacing: 0.05em;
-            text-transform: uppercase;
-            padding: 6px 8px;
-            border: 1px solid #cbd5e1;
-        }
-        tbody td, tfoot td { padding: 5px 8px; border: 1px solid #cbd5e1; vertical-align: top; }
-        tbody tr:nth-child(even) td { background: #f8fafc; }
-        td.num { text-align: right; font-variant-numeric: tabular-nums; }
-        .rm-code { display: block; font-size: 9px; color: #64748b; }
-        tfoot .total-row td { font-weight: 900; background: #f1f5f9; }
-        .total-label { text-transform: uppercase; font-size: 10px; letter-spacing: 0.05em; }
-        .financial-section { margin-top: 18px; break-inside: avoid; page-break-inside: avoid; }
-        .financial-section h2 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
-
-        .signature-area {
-            margin-top: 32px;
-            width: 100%;
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-            break-inside: avoid;
-            page-break-inside: avoid;
-        }
-        .sig-box { text-align: center; width: 200px; }
-        .sig-title {
-            font-weight: 700;
-            font-size: 10px;
-            margin: 0 0 56px 0;
-            text-transform: uppercase;
-            letter-spacing: 0.1em;
-            color: #1e293b;
-            text-decoration: underline;
-            text-underline-offset: 4px;
-        }
-        .sig-line { border-top: 1px solid #0f172a; margin: 0 auto 4px auto; width: 180px; }
-        .sig-role { margin: 0; font-size: 9px; color: #64748b; font-weight: 700; text-transform: uppercase; font-style: italic; }
-
-        .toolbar { display: flex; gap: 8px; margin-bottom: 16px; }
-        .toolbar button {
-            font-family: inherit;
-            font-size: 12px;
-            font-weight: 600;
-            padding: 6px 14px;
-            border: 1px solid #cbd5e1;
-            background: #fff;
-            border-radius: 4px;
-            cursor: pointer;
-        }
-        .toolbar button.primary { background: #0f172a; color: #fff; border-color: #0f172a; }
-
-        @media print {
-            @page { size: A4 portrait; margin: 15mm 12mm; }
-            body { padding: 0; font-size: 10px; }
-            .toolbar { display: none !important; }
-            thead { display: table-header-group; }
-            tr { break-inside: avoid !important; page-break-inside: avoid !important; }
-            table, th, td {
-                -webkit-print-color-adjust: exact;
-                print-color-adjust: exact;
-                border-collapse: collapse;
-            }
-        }
-    </style>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(poLabel)} - ${escapeHtml(companyName)}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { max-width: 210mm; margin: 0 auto; padding: 12mm; font: 10pt/1.28 Arial, sans-serif; }
+    h1, h2, p, dl, dd { margin: 0; }
+    h1 { margin-bottom: 3mm; font-size: 22pt; text-align: right; }
+    h2 { font-size: 10pt; }
+    small { display: block; font-size: 8pt; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 0.75mm 1.6mm; border: 1px solid; text-align: left; vertical-align: top; }
+    th { font-weight: 700; }
+    dd, td, th, .company, .notes { overflow-wrap: anywhere; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .header, .bill-fields, .summary { display: grid; gap: 3mm; }
+    .header { grid-template-columns: 1fr 1.2fr; align-items: start; margin-bottom: 3mm; }
+    .company { padding-top: 1mm; font-weight: 700; text-transform: uppercase; }
+    .company-contact { margin-bottom: 1mm; font-size: 9pt; white-space: pre-line; overflow-wrap: anywhere; }
+    .metadata { display: grid; grid-template-columns: 1fr 1fr; }
+    .metadata dt, .metadata dd { text-align: center; }
+    .metadata dd { font-weight: 700; }
+    .bar, dt { padding: 0.45mm 1.5mm; font-weight: 700; }
+    .bill, .shipping, .signature-area { border: 1px solid; }
+    .bill > .bar { text-align: center; }
+    .bill-fields { grid-template-columns: 2fr 3fr; gap: 2mm; padding: 2mm; }
+    .bill-fields dl { display: grid; gap: 0.8mm; }
+    dd { min-height: 4.3mm; padding: 0.3mm 1.5mm; border: 1px solid; }
+    .shipping { display: grid; grid-template-columns: 2fr 1.7fr 1.2fr; margin-top: 2mm; }
+    .products { table-layout: fixed; }
+    .products td { height: 4.5mm; }
+    .summary { grid-template-columns: 2fr 3fr; gap: 2mm; margin-top: 2mm; align-items: start; }
+    .notes { padding: 1.4mm; min-height: 9mm; white-space: pre-wrap; border: 1px solid; }
+    .total-row { font-weight: 700; }
+    .charges { margin-top: 2mm; }
+    .signature-area { margin-top: 2mm; table-layout: fixed; }
+    .signature-area th { text-align: center; }
+    .signature-area td { height: 21mm; }
+    .toolbar { display: flex; gap: 2mm; margin-bottom: 5mm; }
+    /* Use the approved company form palette in the preview and PDF. */
+    h1 { color: #123262; }
+    .bar, .metadata dt, .shipping dt, .products th { background: #123262; color: #fff; }
+    .bill-fields, .charges thead { background: #e0eaf5; }
+    dd { background: #fff; }
+    th, td, dd, .bill, .shipping, .notes, .signature-area { border-color: #ccc; }
+    @media print {
+      @page { size: A4 portrait; margin: 10mm; }
+      body { max-width: none; margin: 0; padding: 0; color: #151515; background: #fff;
+        print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      .toolbar { display: none; }
+      thead { display: table-header-group; }
+      tr, .header, .bill, .shipping, .closing, .signature-area { break-inside: avoid; }
+    }
+  </style>
 </head>
 <body>
-    <div class="toolbar">
-        <button class="primary" onclick="window.print()">Cetak / Simpan PDF</button>
-        <button onclick="window.close()">Tutup</button>
+  <div class="toolbar">
+    <button onclick="window.print()">Cetak / Simpan PDF</button>
+    <button onclick="window.close()">Tutup</button>
+  </div>
+  <header class="header">
+    <div><p class="company">${escapeHtml(companyName)}</p>
+      ${companyContact ? `<p class="company-contact">${escapeHtml(companyContact)}</p>` : ""}
+      <small>${escapeHtml(purchaseOrderStatusLabel(po.status))}</small>
+      ${shippingDate ? `<small>Expected Shipping Date: ${escapeHtml(shippingDate)}</small>` : ""}</div>
+    <div><h1>PURCHASE ORDER</h1><dl class="metadata">${renderFields([
+      ["Date", formatPrintDate(po.po_date)], ["PO Number", poLabel],
+    ])}</dl></div>
+  </header>
+  <section class="bill">
+    <h2 class="bar">BILL TO</h2>
+    <div class="bill-fields">
+      <dl>${renderFields([
+        ["Vendor Quotes Ref"], ["Date"], ["Production Time"], ["Expected Finish Date"],
+        ["Currency Rate", po.currency === "IDR" ? po.currency : `${po.currency} / IDR · ${formatExchangeRate(po.exchange_rate)}`],
+      ])}</dl>
+      <dl>${renderFields([
+        ["Company Name", `${po.supplier.name} (${po.supplier.code})`],
+        ["Contact Person"], ["Address"], ["Phone"], ["Email Address"],
+      ])}</dl>
     </div>
-
-    <div class="header">
-        <div class="header-left">
-            <h1>Pesanan Pembelian (PO) - ${escapeHtml(brand.name)}</h1>
-            <p class="subtitle">${escapeHtml(poLabel.toUpperCase())}</p>
-        </div>
-        <div class="header-right">
-            <p class="print-date">Tanggal Cetak: ${escapeHtml(now)}</p>
-            <p class="stamp">${escapeHtml(brand.name)} - AUTO GENERATED</p>
-        </div>
+  </section>
+  <dl class="shipping">${shippingFields}</dl>
+  <table class="products" aria-label="Products">
+    <colgroup><col style="width:7%"><col style="width:38%"><col style="width:11%">
+      <col style="width:8%"><col style="width:17%"><col style="width:19%"></colgroup>
+    <thead><tr><th scope="col">No.</th><th scope="col">Product Description</th>
+      <th scope="col" class="num">Quantity</th><th scope="col">UoM</th>
+      <th scope="col" class="num">Unit Price</th><th scope="col" class="num">Amount</th></tr></thead>
+    <tbody>${renderProducts(po)}</tbody>
+  </table>
+  <div class="closing">
+    <div class="summary">
+      <section aria-label="Payment terms and notes">
+        <table aria-label="Payment Terms">
+          <thead><tr><th class="bar" colspan="3">Payment Terms</th></tr></thead>
+          <tbody>${renderPaymentTerms(po)}</tbody>
+        </table>
+        <h2 class="bar">Notes</h2><p class="notes">${escapeHtml(po.notes ?? "")}</p>
+      </section>
+      <table aria-label="Financial summary"><tbody>${renderFinancialSummary(po, supplierCharges)}</tbody></table>
     </div>
-
-    <div class="info-grid">${infoHtml}</div>
-
-    <table>
-        <thead>
-            <tr>
-                <th style="width:32px">#</th>
-                <th>Bahan Baku</th>
-                <th>Satuan</th>
-                <th>Qty Pesan</th>
-                <th>Estimasi Tiba</th>
-                <th>Harga Satuan</th>
-                <th>Subtotal</th>
-                ${idrHeaderCell}
-            </tr>
-        </thead>
-        <tbody>${tbody}</tbody>
-        <tfoot>
-            ${discountRowsHtml}
-            <tr class="total-row">
-                <td colspan="6" class="total-label">TOTAL TAGIHAN SUPPLIER</td>
-                <td class="num">${escapeHtml(formatCurrencyAmount(po.supplier_payable_amount, po.currency))}</td>
-                ${totalIdrCell}
-            </tr>
-        </tfoot>
+    ${renderCharges("Biaya Tambahan", supplierCharges, po.currency)}
+    ${renderCharges("Biaya Impor / Pihak Ketiga", thirdPartyCharges, po.currency, "Total Pihak Ketiga")}
+    <table class="signature-area" aria-label="Signatures">
+      <thead><tr><th class="bar" scope="col">Sign of Director</th><th class="bar" scope="col">Sign of COO</th><th class="bar" scope="col">Sign of Purchaser</th></tr></thead>
+      <tbody><tr><td></td><td></td><td></td></tr></tbody>
     </table>
-
-    ${chargesHtml}
-    ${paymentTermsHtml}
-    ${thirdPartyHtml}
-
-    <div class="signature-area">
-        <div class="sig-box">
-            <p class="sig-title">Dibuat Oleh:</p>
-            <div class="sig-line"></div>
-            <p class="sig-role">( Pembelian )</p>
-        </div>
-        <div class="sig-box">
-            <p class="sig-title">Diketahui Oleh:</p>
-            <div class="sig-line"></div>
-            <p class="sig-role">( Head Dept / Manager )</p>
-        </div>
-        <div class="sig-box">
-            <p class="sig-title">Disetujui Oleh:</p>
-            <div class="sig-line"></div>
-            <p class="sig-role">( Direktur / COO )</p>
-        </div>
-    </div>
-
-    <script>
-        window.addEventListener("load", () => {
-            setTimeout(() => window.print(), 200);
-        });
-    </script>
+  </div>
+  <script>
+    window.addEventListener("load", () => {
+      setTimeout(() => window.print(), 200);
+    });
+  </script>
 </body>
 </html>`;
 }
 
-/**
- * Print the formal PO document in the noopener print host: a new tab whose print dialog opens by itself
- * (AC47, L057). Rejects when the print cannot start, so the caller can show the message inline.
- */
+/** Open the formal PO document in the shared print host (AC47). */
 export function printPurchaseOrder(po: ResponsePurchaseOrderDTO): Promise<void> {
   return printHtmlInHost(async () => renderPurchaseOrderPrintHtml(po));
 }
