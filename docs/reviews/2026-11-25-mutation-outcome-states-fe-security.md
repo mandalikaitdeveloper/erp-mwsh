@@ -8,6 +8,7 @@ Re-review: Finding 2 scenario: the command send resolves, then result mapping th
 Re-review: CODE review r1 fix dispatch. The fixes touch the identity, key, and resend paths, so each was checked again. A pending attempt now reaches only the hook and sheet of its own shipment target, so viewing another shipment can no longer clear it and free a new key. The outcome layer reads the identity through a ref and by value at each send, wraps a stale refresh session as an unknown identity outcome, and never leaves a resendable attempt after an identity change. A refused send returns an explicit result, so no success toast shows without a send. No token, storage, redirect, or permission check changed. Final outputs appear below.
 Re-review: CODE review r2 fix dispatch. The fixes touch the identity, key, and in-flight lock paths. The uncertain lock and the in-flight flag now live in refs, so a `submit` or `resend` reference from an earlier render cannot send a new key. The page owner holds the command attempt from the moment its send starts (phase sending, then uncertain), keeps it when a terminal read removes the sheet, and refuses a discard while a send runs. While an attempt exists, every other shipment sheet is read-only, so no second attempt can be dropped and re-sent with a new key. A post-commit refresh failure never changes a confirmed save. No token, storage, redirect, or permission check changed. Final outputs appear below.
 Re-review: CODE review r3 refactor. The attempt state machine was replaced, so identity, key, and lock paths were checked again. The page now holds one attempt slot per PO page (`key={poSlug}`); every change of the attempt is a compare-and-set on its key, so a late answer of an old session, another PO, or an unmounted sheet cannot change or release another attempt, and so cannot free a second send with a new key. The send claims the slot by key before it is queued, so a send that waits offline already holds the lock. A resend rejection is stored in the slot with its key: an access block removes Kirim Ulang for every sheet, and a listed post-replay code is shown by the mounted sheet before the command is released. No token, storage, redirect, or permission check changed. Final outputs appear below.
+Re-review: CODE review r4 fix dispatch. The fixes touch the key, identity, and release paths of the attempt slot. A send now leaves only while the slot still holds its claimed key in the phase sending, and it uses exactly that key, so an identity round trip while it waited offline sends nothing under a key the slot does not hold. `acknowledge` takes the key of the shown rejection and releases the slot only for that key and only for a listed post-replay code or a confirmed first-send failure, so a 429, a generic validation error, or a stale key cannot free a second send with a new key. A refresh counts only the fetch it started itself. The accepted risks of BR15 (navigation away, an identity round trip) are unchanged and tracked as AB5 and AB6 with backlog B8. No token, storage, redirect, or permission check changed. Final outputs appear below.
 Status: PASS
 
 ## Entry points reviewed
@@ -60,7 +61,7 @@ O2 was fixed in \`dc44b0437\`: uncertain 5xx responses use the approved generic 
 
 ## Required command output
 
-Captured after the CODE review r3 refactor (commits `4be4083b4`, `8b8aeddc1`, `666f693c2`).
+Captured after the CODE review r4 fix dispatch (commits `c9010d69e`, `6e5567076`).
 
 ### \`NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate\` — exit 0
 
@@ -79,8 +80,8 @@ $ vitest run --testTimeout 60000 src/test/arch/
 
  Test Files  4 passed (4)
       Tests  10 passed (10)
-   Start at  15:30:21
-   Duration  4.77s (transform 68ms, setup 200ms, import 243ms, tests 4.60s, environment 0ms)
+   Start at  15:47:43
+   Duration  4.80s (transform 72ms, setup 195ms, import 274ms, tests 4.61s, environment 0ms)
 
 $ tsc --noEmit
 $ vitest run --config vitest.logic.config.ts
@@ -89,9 +90,9 @@ $ vitest run --config vitest.logic.config.ts
 
 
  Test Files  445 passed (445)
-      Tests  3960 passed (3960)
-   Start at  15:30:39
-   Duration  19.37s (transform 24.34s, setup 24.94s, import 96.47s, tests 35.39s, environment 42.76s)
+      Tests  3964 passed (3964)
+   Start at  15:48:01
+   Duration  19.61s (transform 24.60s, setup 25.58s, import 97.59s, tests 35.70s, environment 43.68s)
 ~~~
 
 ### \`bun run --cwd apps/web test:ui\` — exit 0
@@ -106,15 +107,15 @@ Not implemented: Window's scrollTo() method
 Not implemented: Window's scrollTo() method
 
  Test Files  294 passed (294)
-      Tests  2870 passed (2870)
-   Start at  15:30:59
-   Duration  49.49s (transform 22.17s, setup 16.85s, import 204.30s, tests 299.54s, environment 80.67s)
+      Tests  2872 passed (2872)
+   Start at  15:48:20
+   Duration  50.06s (transform 20.74s, setup 17.82s, import 206.25s, tests 296.85s, environment 82.05s)
 ~~~
 
 ### \`bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui\` — exit 0
 
 ~~~text
-verify-greps: no hit (6a-6i, 4353 added line(s))
+verify-greps: no hit (6a-6i, 4602 added line(s))
 ~~~
 
 ### \`bun run check:parity\` — exit 0
@@ -134,7 +135,7 @@ module-parity: 0 warn
  [38;5;240m  │[0m [38;5;115mHelp[0m: For more information, see https://rolldown.rs/in-depth/directives#other-directives
 [38;5;246m───╯[0m
 
-✓ built in 432ms
+✓ built in 378ms
 ℹ Generated .output/nitro.json
 
 [nitro] ✔ You can preview this build using npx vite preview

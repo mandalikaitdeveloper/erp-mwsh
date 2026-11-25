@@ -71,6 +71,35 @@ describe("refetchQueryTargetsFresh", () => {
     stop();
   });
 
+  it("a target whose fetch a later refresh replaced does not count as fresh for the original refresh (R4-M3)", async () => {
+    const client = makeClient();
+    const resolvers: Record<string, Array<(value: string) => void>> = { a: [], b: [] };
+    const read = (name: "a" | "b") => vi.fn(() => new Promise<string>((resolve) => { resolvers[name]?.push(resolve); }));
+    const readA = read("a");
+    const readB = read("b");
+    const stopA = new QueryObserver(client, { queryKey: ["a"], queryFn: readA }).subscribe(() => undefined);
+    const stopB = new QueryObserver(client, { queryKey: ["b"], queryFn: readB }).subscribe(() => undefined);
+    resolvers.a?.[0]?.("a0");
+    resolvers.b?.[0]?.("b0");
+    await vi.waitFor(() => expect(client.getQueryData(["b"])).toBe("b0"));
+
+    // Refresh 1 starts the fetches of a and b. Refresh 2 cancels them and starts replacements.
+    const original = refetchQueryTargetsFresh(client, [["a"], ["b"]], "all");
+    await vi.waitFor(() => expect(readA).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(readB).toHaveBeenCalledTimes(2));
+    const replacement = refetchQueryTargetsFresh(client, [["a"]], "all");
+    await vi.waitFor(() => expect(readA).toHaveBeenCalledTimes(3));
+    // The replacement of a settles first, with new data. The original refresh still waits for b.
+    resolvers.a?.[2]?.("a-replacement");
+    expect(await replacement).toBe(true);
+    resolvers.b?.[1]?.("b-from-original");
+
+    expect(await original).toBe(false);
+    expect(client.getQueryData(["a"])).toBe("a-replacement");
+    stopA();
+    stopB();
+  });
+
   it("a paused refresh that a second refresh cancels raises no unhandled rejection (R3-M2)", async () => {
     const unhandled = vi.fn();
     process.on("unhandledRejection", unhandled);

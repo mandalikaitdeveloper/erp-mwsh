@@ -46,6 +46,8 @@ let checkDataResult = true;
 // A listed post-replay rejection the mocked outcome hook holds until the sheet acknowledges it (like the page slot does).
 type Rejection = { key: string; error: ApiClientError; attempt: HeldAttempt };
 let heldRejection: Rejection | null = null;
+// A first send rejected for sure: the mocked hook holds it until the sheet acknowledges it, like the slot does.
+let heldFailure: Rejection | null = null;
 
 beforeAll(() => {
     Element.prototype.scrollIntoView = vi.fn();
@@ -80,7 +82,11 @@ const submitLikeOutcome = (
             const codes = command === "create" ? ["PO_NOT_EDITABLE"] : ["STALE_VERSION", "PO_NOT_EDITABLE", "REASON_REQUIRED"];
             const unlock = replay && error instanceof ApiClientError && codes.includes(apiErrorCode(error) ?? "");
             if (unlock) heldRejection = { key: "K", error, attempt: makePendingShipmentAttempt() };
-            finish(replay ? "uncertain" : classifyMutationOutcome(error), error);
+            const outcome = replay ? "uncertain" : classifyMutationOutcome(error);
+            if (outcome === "failure" && error instanceof ApiClientError) {
+                heldFailure = { key: "K", error, attempt: { ...makePendingShipmentAttempt(), payload: { kind: command, variables } as HeldAttempt["payload"] } };
+            }
+            finish(outcome, error);
         },
         onSettled: () => { if (!finished) finish("success"); },
     };
@@ -122,7 +128,8 @@ function useShipmentOutcomeMock(options: { slot?: TrackingShipmentAttemptSlot } 
             attempt: options.slot?.attempt ?? null,
             resending: false,
             postReplayRejection: heldRejection,
-            acknowledge: () => { heldRejection = null; updateStatus = "failure"; createStatus = "failure"; rerender(); },
+            firstSendFailure: heldFailure,
+            acknowledge: () => { heldRejection = null; heldFailure = null; updateStatus = "failure"; createStatus = "failure"; rerender(); return true; },
             isSaving: pending || createStatus === "saving",
             canResend: canResend(createStatus),
             error: createError,
@@ -137,7 +144,8 @@ function useShipmentOutcomeMock(options: { slot?: TrackingShipmentAttemptSlot } 
             attempt: options.slot?.attempt ?? null,
             resending: false,
             postReplayRejection: heldRejection,
-            acknowledge: () => { heldRejection = null; updateStatus = "failure"; createStatus = "failure"; rerender(); },
+            firstSendFailure: heldFailure,
+            acknowledge: () => { heldRejection = null; heldFailure = null; updateStatus = "failure"; createStatus = "failure"; rerender(); return true; },
             isSaving: pending || updateStatus === "saving",
             canResend: updateCanResendOverride ?? canResend(updateStatus),
             error: updateError,
@@ -262,6 +270,7 @@ beforeEach(() => {
     preAttemptFailure = null;
     refusedSend = null;
     heldRejection = null;
+    heldFailure = null;
     refusedBranch.mockReset();
     createLastVariables = undefined;
     updateLastVariables = undefined;

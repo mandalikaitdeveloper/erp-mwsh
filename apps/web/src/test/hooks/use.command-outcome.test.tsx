@@ -222,6 +222,9 @@ describe("useCommandOutcome", () => {
     // The same payload after a discard is a new command: it gets a new key.
     expect(execute.mock.calls[1]?.[1]).not.toBe(execute.mock.calls[0]?.[1]);
     expect(result.current.status).toBe("failure");
+    // The confirmed rejection waits in the slot until a sheet shows it.
+    expect(result.current.pendingAttempt).toMatchObject({ phase: "failed", result: { kind: "failed" } });
+    act(() => { result.current.acknowledge(result.current.firstSendFailure?.key ?? "none"); });
     expect(result.current.pendingAttempt).toBeNull();
   });
 
@@ -461,7 +464,10 @@ describe("useCommandOutcome", () => {
     await act(async () => { first = result.current.submit({ value: 1 }).catch(() => undefined); await Promise.resolve(); });
     await act(async () => { rejectSend(new ApiClientError(422, "Tidak valid", { code: "VALIDATION_ERROR" })); await first; });
 
-    expect(seen).toEqual(["sending", "null"]);
+    // The failure stays in the slot with its key until a sheet has shown it, then the slot is released.
+    expect(seen).toEqual(["sending", "failed"]);
+    act(() => { result.current.acknowledge(result.current.firstSendFailure?.key ?? "none"); });
+    expect(seen).toEqual(["sending", "failed", "null"]);
     expect(result.current.pendingAttempt).toBeNull();
   });
 
@@ -584,7 +590,7 @@ describe("useCommandOutcome", () => {
     expect(result.current.b.canResend).toBe(false);
     expect(result.current.slot.attempt).not.toBeNull();
 
-    act(() => result.current.b.acknowledge());
+    act(() => { result.current.b.acknowledge(result.current.b.postReplayRejection?.key ?? "none"); });
 
     expect(result.current.slot.attempt).toBeNull();
     expect(result.current.b.postReplayRejection).toBeNull();
@@ -593,6 +599,84 @@ describe("useCommandOutcome", () => {
     later.mockResolvedValueOnce({ id: 5 });
     await act(async () => { await result.current.b.submit({ value: 1 }); });
     expect(later.mock.calls[0]?.[1]).not.toBe(sender.mock.calls[0]?.[1]);
+  });
+
+  it("R4-M1: acknowledge releases only the shown key, and only for a listed post-replay code", async () => {
+    const client = makeClient();
+    const identity = { current: "account-a" as Identity };
+    const sender = vi.fn<Execute>()
+      .mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")))
+      .mockRejectedValueOnce(new ApiClientError(429, "Terlalu sering", { code: "TOO_MANY_REQUESTS" }))
+      .mockRejectedValueOnce(new ApiClientError(422, "Tidak valid", { code: "VALIDATION_ERROR" }))
+      .mockRejectedValueOnce(new ApiClientError(422, "Catatan wajib", { code: "REASON_REQUIRED" }));
+    const { result } = renderHook(() => useTwoOnOneSlot({ first: sender, second: vi.fn<Execute>(), identity }), { wrapper: makeWrapper(client) });
+    await act(async () => { await result.current.a.submit({ value: 1 }).catch(() => undefined); });
+    const key = result.current.slot.attempt?.key ?? "none";
+
+    // A 429 and a generic validation error are stored as rejections but are not listed codes: the slot stays.
+    for (let round = 0; round < 2; round += 1) {
+      await act(async () => { await result.current.a.resend().catch(() => undefined); });
+      expect(result.current.slot.attempt?.result).toMatchObject({ kind: "rejected" });
+      act(() => { expect(result.current.b.acknowledge(key)).toBe(false); });
+      expect(result.current.slot.attempt?.key).toBe(key);
+    }
+
+    // A listed code with a stale key does nothing; with the shown key it releases the slot.
+    await act(async () => { await result.current.a.resend().catch(() => undefined); });
+    expect(result.current.b.postReplayRejection?.key).toBe(key);
+    act(() => { expect(result.current.b.acknowledge("an-old-key")).toBe(false); });
+    expect(result.current.slot.attempt?.key).toBe(key);
+    act(() => { expect(result.current.b.acknowledge(key)).toBe(true); });
+    expect(result.current.slot.attempt).toBeNull();
+  });
+
+  it("R4-M2: a confirmed failure of the first send stays in the slot with its key and payload for a mounted hook", async () => {
+    const client = makeClient();
+    const identity = { current: "account-a" as Identity };
+    const sender = vi.fn<Execute>().mockRejectedValueOnce(new ApiClientError(422, "Kuantitas tidak valid", { code: "VALIDATION_ERROR" }));
+    const later = vi.fn<Execute>();
+    const { result } = renderHook(() => useTwoOnOneSlot({ first: sender, second: later, identity }), { wrapper: makeWrapper(client) });
+
+    await act(async () => { await result.current.a.submit({ value: 1 }).catch(() => undefined); });
+
+    const failure = result.current.b.firstSendFailure;
+    expect(failure?.error).toMatchObject({ status: 422 });
+    expect(failure?.attempt).toMatchObject({ key: result.current.slot.attempt?.key, payload: { value: 1 }, phase: "failed" });
+    expect(result.current.b.status).toBe("failure");
+    expect(result.current.b.canResend).toBe(false);
+    // The slot is taken until the failure is shown: nothing else can be sent meanwhile.
+    await act(async () => { expect(await result.current.b.submit({ value: 1 })).toEqual({ sent: false, reason: "blocked" }); });
+    act(() => { expect(result.current.b.acknowledge("an-old-key")).toBe(false); });
+    act(() => { expect(result.current.b.acknowledge(failure?.key ?? "none")).toBe(true); });
+    expect(result.current.slot.attempt).toBeNull();
+    expect(later).not.toHaveBeenCalled();
+  });
+
+  it("R4-M4: an identity A, B, A round trip while the send waits offline sends nothing under a key the slot does not hold", async () => {
+    const client = makeClient();
+    const identity = { current: "account-a" as Identity };
+    const execute = vi.fn<Execute>().mockResolvedValue({ id: 1 });
+    const { result, rerender } = renderHook(() => useOutcomeHarness({ execute, identity }), { wrapper: makeWrapper(client) });
+    onlineManager.setOnline(false);
+
+    let queued: Promise<unknown> | undefined;
+    await act(async () => { queued = result.current.submit({ value: 1 }).catch(() => undefined); await Promise.resolve(); });
+    await waitFor(() => expect(client.getMutationCache().getAll().at(-1)?.state.isPaused).toBe(true));
+    const claimed = result.current.pendingAttempt?.key;
+    expect(claimed).toBeDefined();
+
+    // The session goes A, B, A while the send waits: the page drops the command (the slot is empty again).
+    identity.current = "account-b";
+    rerender();
+    await waitFor(() => expect(result.current.pendingAttempt).toBeNull());
+    identity.current = "account-a";
+    rerender();
+    onlineManager.setOnline(true);
+    await act(async () => { await queued; });
+
+    // The identity matches again, but the slot no longer holds K1: nothing is sent, and certainly not a new key.
+    expect(execute).not.toHaveBeenCalled();
+    expect(result.current.pendingAttempt).toBeNull();
   });
 
   it("M1: a failing commit hook after a confirmed save is a refresh failure, not a save failure", async () => {
@@ -650,7 +734,7 @@ describe("useCommandOutcome", () => {
     expect(result.current.reloadError).toBeNull();
   });
 
-  it("a confirmed 4xx on the first submit unlocks the command with no pending attempt", async () => {
+  it("a confirmed 4xx on the first submit is held with its key until it is shown, then unlocks the command", async () => {
     const client = makeClient();
     const identity = { current: "account-a" as Identity };
     const execute = vi.fn<Execute>().mockRejectedValueOnce(new ApiClientError(422, "Tidak valid", { code: "VALIDATION_ERROR" }));
@@ -661,8 +745,11 @@ describe("useCommandOutcome", () => {
     });
 
     expect(result.current.status).toBe("failure");
-    expect(result.current.pendingAttempt).toBeNull();
     expect(result.current.canResend).toBe(false);
+    expect(result.current.firstSendFailure?.error).toMatchObject({ status: 422 });
+    expect(result.current.firstSendFailure?.attempt.payload).toEqual({ value: 1 });
+    act(() => { result.current.acknowledge(result.current.firstSendFailure?.key ?? "none"); });
+    expect(result.current.pendingAttempt).toBeNull();
   });
 
   it("says explicitly whether a send happened", async () => {
@@ -713,7 +800,7 @@ describe("useCommandOutcome", () => {
     expect(result.current.pendingAttempt?.result).toMatchObject({ kind: "rejected" });
     expect(result.current.postReplayRejection?.error).toMatchObject({ status: 409 });
     expect(result.current.canResend).toBe(false);
-    act(() => result.current.acknowledge());
+    act(() => { result.current.acknowledge(result.current.postReplayRejection?.key ?? "none"); });
     expect(result.current.status).toBe("failure");
     expect(result.current.pendingAttempt).toBeNull();
     expect(result.current.canResend).toBe(false);

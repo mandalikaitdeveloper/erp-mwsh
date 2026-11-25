@@ -50,6 +50,7 @@ vi.mock("@/features/purchase/tracking/use.tracking", () => ({
                 canResend: own !== null,
                 attempt: own,
                 postReplayRejection: null,
+                firstSendFailure: null,
                 error: null,
                 reloadError: null,
                 submit: async (variables: unknown) => {
@@ -65,7 +66,7 @@ vi.mock("@/features/purchase/tracking/use.tracking", () => ({
                     options.onRefreshResult?.(commitRefreshFresh);
                     return { sent: true as const, response: { slug: "ship-a" } };
                 },
-                acknowledge: () => undefined,
+                acknowledge: () => false,
                 checkData: () => checkDataMock(),
                 discard: () => { if (own) options.slot.release(own.key); return true; },
             };
