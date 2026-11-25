@@ -1,6 +1,6 @@
-# L290 — Keep a benchmark data directory out of Spotlight
+# L297 — Keep a benchmark data directory out of Spotlight
 
-Date: 2026-11-25 · Area: testing · Source: incident · Status: active
+Date: 2026-11-25 · Area: tooling · Source: incident · Status: active
 Keywords: benchmark, spotlight, mdworker, noindex, macos, latency, variance, pg-bench
 
 ## Symptom
@@ -13,7 +13,7 @@ The data directory `~/pg-bench/data` was indexed by Spotlight. After each fresh 
 
 ## Rule
 
-On macOS, put a benchmark PostgreSQL data directory in a folder whose name ends in `.noindex`, and start a measured run only when Spotlight is idle.
+On macOS, keep a benchmark data directory in a `*.noindex` folder and measure only while Spotlight is idle.
 
 ## Guard
 

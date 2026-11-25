@@ -1,4 +1,4 @@
-# L291 — Overwrite generated docs output; never delete it recursively
+# L298 — Overwrite generated docs output; never delete it recursively
 
 Date: 2026-11-25 · Area: tooling · Source: blocked command · Status: active
 Keywords: rm -rf, recursive delete, docs, benchmarks, generated report, permission
@@ -13,7 +13,7 @@ The orchestrator ran `rm -rf docs/benchmarks` to clear an uncommitted report bef
 
 ## Rule
 
-To replace a generated report under `docs/`, let the generator overwrite the same paths, or write the new run with `--out /tmp/<topic>/`; never delete the folder.
+Replace a generated report under `docs/` by overwriting it or by writing to `/tmp/<topic>/`; never delete the folder.
 
 ## Guard
 

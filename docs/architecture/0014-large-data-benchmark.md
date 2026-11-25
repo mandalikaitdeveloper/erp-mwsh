@@ -155,6 +155,6 @@ processed rows above 100 × returned rows, adds the flow to the bottleneck candi
 - The loader runs `VACUUM (ANALYZE)` after each size step (`98c87deb9`). With only `ANALYZE`,
   autovacuum overlapped the measurements of the first run.
 - On macOS the data directory must sit in a `*.noindex` folder: Spotlight indexing slowed two
-  1,000,000-row runs 4–7× (L290). Playbook: `docs/testing/large-data-benchmark.md`.
+  1,000,000-row runs 4–7× (L297). Playbook: `docs/testing/large-data-benchmark.md`.
 - First baseline: `docs/benchmarks/2026-11-25-large-data.md` (run r4, with a run-to-run variance
   section).
