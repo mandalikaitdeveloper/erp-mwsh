@@ -270,12 +270,18 @@ describe(MIGRATION, () => {
       expect(state).toBe("23505");
     });
 
-    it("refuses to delete a PO that has registry rows (FK Restrict, 23001)", async () => {
+    it("deletes the current and retired registry rows with their PO and keeps another PO's rows (FK Cascade, N7)", async () => {
       const id = await insertPo("PO-202610-0025");
+      await setNumber(id, "PO-202611-0025");
+      const other = await insertPo("PO-202610-0026");
+      expect(await registryOf(id)).toHaveLength(2);
+      const kept = await registryOf(other);
+      expect(kept).toHaveLength(1);
 
-      const state = await sqlState(() => client.query(`DELETE FROM "purchase_orders" WHERE "id" = $1`, [id]));
+      await client.query(`DELETE FROM "purchase_orders" WHERE "id" = $1`, [id]);
 
-      expect(state).toBe("23001");
+      expect(await registryOf(id)).toHaveLength(0);
+      expect(await registryOf(other)).toEqual(kept);
     });
   });
 });

@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { Client } from "pg";
 import { z } from "zod";
@@ -10,6 +10,7 @@ import { amendPurchaseOrder } from "../../../modules/application/purchase/po/ame
 import { addToDraft } from "../../../modules/application/purchase/po/candidates/candidates.service.js";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import type { RequestUser } from "../../../types/index.js";
+import { addPeriodMonths, currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { approvePurchaseOrderData, completeDraftForGate, submitCompleteDraft, submitPurchaseOrderData } from "./po-gate.fixture.js";
 import { cleanupUnitFixtures, releaseUnitsOf } from "../../forecast/sign-off/sign-off.fixtures.js";
@@ -26,9 +27,15 @@ const ACTOR = "pdx@test.local";
 const APPROVER = "approver@test.local";
 const RM_IDS = [0, 1, 2].map((index) => `rm-pdx-${RUN}-${index}`);
 const system: RequestUser = { id: "system", role: "staff", perms: [], email: ACTOR, is_system: true };
+// CODE be r2 F4 (plan N5): every WO month, period key, and draft date comes from this instant.
+const FIXED_NOW = new Date("2026-11-15T03:00:00.000Z");
+const BUSINESS_PERIOD = currentPeriodMonth(FIXED_NOW);
+const BUSINESS_YEAR = Number(BUSINESS_PERIOD.slice(0, 4));
+const BUSINESS_MONTH = Number(BUSINESS_PERIOD.slice(5, 7));
 const listEnvelope = z.object({ status: z.literal("success"), data: z.object({ items: z.array(ResponsePurchaseOrderSchema) }) });
 const detailEnvelope = z.object({ status: z.literal("success"), data: ResponsePurchaseOrderSchema });
 const workOrderIds: number[] = [];
+let supplierId = 0;
 let readToken = "";
 let writeToken = "";
 let approveToken = "";
@@ -55,6 +62,8 @@ async function cleanup(): Promise<void> {
     await prisma.loggingActivity.deleteMany({ where: { email: { in: [ACTOR, APPROVER] } } });
 }
 
+// CODE be r2 F4 (plan N5): the clock is fixed, never the wall time.
+beforeAll(() => { setSystemTime(FIXED_NOW); });
 beforeAll(async () => {
     const staff = (perms: string[], email = ACTOR) => encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms, is_system: false, email });
     readToken = await staff(["purchase:po:local:read"]);
@@ -68,31 +77,58 @@ beforeEach(async () => {
     await cleanup();
     workOrderIds.length = 0;
     const supplier = await prisma.supplier.create({ data: { code: CODE, slug: SLUG, name: `PDX ${RUN}`, source: "LOCAL", currency: "IDR" } });
+    supplierId = supplier.id;
     for (const rmId of RM_IDS) {
         await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId, barcode: rmId, name: rmId, is_others: false } });
         await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rmId, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
-        const wo = await prisma.rMWorkOrder.create({ data: { rm_id: rmId, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
+        const wo = await prisma.rMWorkOrder.create({ data: { rm_id: rmId, month: BUSINESS_MONTH, year: BUSINESS_YEAR, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
         await releaseUnitsOf([wo.id]);
         workOrderIds.push(wo.id);
     }
     await prisma.warehouse.create({ data: { slug: SLUG, name: `PDX ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
 });
 afterEach(cleanup);
-afterAll(cleanup);
+afterAll(async () => { setSystemTime(); await cleanup(); });
 
-const nextMonth = () => { const date = new Date(); date.setUTCMonth(date.getUTCMonth() + 1, 15); return date; };
+const nextMonth = () => new Date(`${addPeriodMonths(BUSINESS_PERIOD, 1)}-15T00:00:00.000Z`);
 const woLine = (index: number, qty: number, extra: Record<string, unknown> = {}) => ({
     rm_slug: RM_IDS[index]!, ordered_qty: qty, manual_qty: 0, unit_price: 1000,
     allocations: [{ work_order_id: workOrderIds[index]!, allocated_qty: qty }], ...extra,
 });
-const draftOf = (lines: ReturnType<typeof woLine>[], poDate = new Date()) =>
+const draftOf = (lines: ReturnType<typeof woLine>[], poDate = FIXED_NOW) =>
     createDraft({ supplier_slug: SLUG, destination_warehouse_slug: SLUG, po_date: poDate, items: lines } as never, system, undefined, ACTOR);
+/**
+ * Legacy data: a draft that allocates `qty` of the WO but is dated in another month. BR2 (T7) pins a
+ * new Work Order-backed draft to the WO month, so a fixture that needs an earlier allocation of the
+ * same WO in another month writes the rows directly.
+ */
+async function legacyAllocatingDraft(index: number, qty: number, poDate: Date): Promise<string> {
+    const po = await prisma.purchaseOrder.create({
+        data: {
+            slug: `${SLUG}-legacy-${index}`, supplier_id: supplierId, source: "FORECAST_WORK_ORDER",
+            status: "DRAFT", currency: "IDR", exchange_rate: 1, po_date: poDate,
+            total_amount: qty * 1000, total_amount_idr: qty * 1000,
+            supplier_payable_amount: qty * 1000, supplier_payable_amount_idr: qty * 1000,
+            created_by: ACTOR, updated_by: ACTOR,
+        },
+    });
+    const item = await prisma.purchaseOrderItem.create({
+        data: {
+            slug: `${po.slug}-item`, po_id: po.id, rm_id: RM_IDS[index]!,
+            rm_name_snapshot: RM_IDS[index]!, ordered_qty: qty, manual_qty: 0, unit_price: 1000,
+        },
+    });
+    await prisma.pOWorkOrderAllocation.create({
+        data: { work_order_id: workOrderIds[index]!, po_item_id: item.id, allocated_qty: qty, created_by: ACTOR },
+    });
+    return po.slug;
+}
 const json = (token: string) => ({ Authorization: `Bearer ${token}`, "Content-Type": "application/json" });
 
 describe("AC28 / D09: item_extras.wo_open_qty", () => {
     // Hotfix 2026-11-04 (user decision): manual_reason, override_reason, an unset warehouse, and the closed month are temporarily optional.
     test("WO 100 with 30 on another PO gives wo_open_qty 70; the gate does not list the reason for a line of 80", async () => {
-        await draftOf([woLine(0, 30)], nextMonth());
+        await legacyAllocatingDraft(0, 30, nextMonth());
         const at80 = await draftOf([woLine(0, 70)]);
         // 70 + 30 fills the WO; move the line to 80 directly, as a manual quantity of 10 would.
         await prisma.purchaseOrderItem.updateMany({ where: { po: { slug: at80.slug } }, data: { ordered_qty: 80, manual_qty: 10 } });
@@ -105,7 +141,7 @@ describe("AC28 / D09: item_extras.wo_open_qty", () => {
     });
 
     test("a line equal to the open WO quantity has no reason gap", async () => {
-        await draftOf([woLine(0, 30)], nextMonth());
+        await legacyAllocatingDraft(0, 30, nextMonth());
         const at70 = await draftOf([woLine(0, 70)]);
 
         const response = await detail(at70.slug, system);
@@ -178,7 +214,7 @@ describe("AC30: the candidate add-to-draft rebuild keeps manual_reason", () => {
 
         await addToDraft("LOCAL", RM_IDS[1]!, {
             supplier_slug: SLUG, qty: 10, unit_price: 1000, currency: "IDR",
-            work_order_id: wo.id, expected_work_order_version: wo.version, month: 8, year: 2026, idempotency_key: randomUUID(),
+            work_order_id: wo.id, expected_work_order_version: wo.version, month: wo.month, year: wo.year, idempotency_key: randomUUID(),
         }, system, ACTOR);
 
         const response = await detail(draft.slug, system);
@@ -225,7 +261,8 @@ describe("AC20: GET routes", () => {
         // The submitter of po.wo-locks.test.ts, which the seeded approver may decide (hierarchy, SoD).
         await submitCompleteDraft(draft.slug, { expected_version: 1 }, system, "submitter@test.local");
         // Other suites leave pending POs; keep this one first (the inbox sorts submitted_at by updated_at).
-        const later = new Date(Date.now() + 86_400_000);
+        // After any fixture row of this suite, so the inbox lists this PO first (N5: no wall time).
+        const later = new Date("2027-01-15T00:00:00.000Z");
         await prisma.purchaseApproval.updateMany({ where: { purchase_order: { slug: draft.slug } }, data: { submitted_at: later } });
         await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { updated_at: later } });
         expect((await app.request("/api/app/purchase/po/approvals")).status).toBe(401);

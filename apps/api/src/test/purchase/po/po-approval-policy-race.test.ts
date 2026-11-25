@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, setSystemTime } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { env } from "../../../config/env.js";
 import { createDraft } from "../../../modules/application/purchase/po/po.service.js";
@@ -7,6 +7,7 @@ import { updateApprovalPolicy } from "../../../modules/application/purchase/po/s
 import { takeExclusivePolicyLock, takeSharedPolicyLock } from "../../../modules/application/purchase/internal/purchase-approval-policy.shared.js";
 import { PURCHASE_APPROVAL_POLICY_CONFLICT_CODE } from "@erp/shared/purchase/po/settings.schema";
 import type { RequestUser } from "../../../types/index.js";
+import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { completeDraftForGate } from "./po-gate.fixture.js";
 import { cleanupUnitFixtures, releaseUnitsOf } from "../../forecast/sign-off/sign-off.fixtures.js";
 
@@ -30,6 +31,11 @@ const publisher = actor(["purchase:po:local:order", "purchase:po:local:publish"]
 const orderOnly = actor(["purchase:po:local:order"]);
 const manager = actor(["system:settings:manage"], MANAGER);
 const system: RequestUser = { id: "system", role: "staff", perms: [], email: CREATOR, is_system: true };
+// CODE be r2 F4 (plan N5): every WO month, period key, and draft date comes from this instant.
+const FIXED_NOW = new Date("2026-11-15T03:00:00.000Z");
+const BUSINESS_PERIOD = currentPeriodMonth(FIXED_NOW);
+const BUSINESS_YEAR = Number(BUSINESS_PERIOD.slice(0, 4));
+const BUSINESS_MONTH = Number(BUSINESS_PERIOD.slice(5, 7));
 let workOrderId = 0;
 
 async function cleanup(): Promise<void> {
@@ -54,6 +60,9 @@ async function cleanup(): Promise<void> {
     await prisma.purchaseOrderApprovalPolicy.deleteMany();
 }
 
+// CODE be r2 F4 (plan N5): the clock is fixed, never the wall time.
+beforeAll(() => { setSystemTime(FIXED_NOW); });
+afterAll(() => { setSystemTime(); });
 afterEach(async () => { await cleanupUnitFixtures(); });
 beforeEach(async () => {
     await cleanup();
@@ -62,7 +71,7 @@ beforeEach(async () => {
     const supplier = await prisma.supplier.create({ data: { code: CODE, slug: `pap-${RUN}`, name: `PAP ${RUN}`, source: "LOCAL", currency: "IDR" } });
     await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, barcode: RM_ID, name: RM_ID, is_others: false } });
     await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
-    workOrderId = (await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: CREATOR, approved_at: new Date(), created_by: CREATOR } })).id;
+    workOrderId = (await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: BUSINESS_MONTH, year: BUSINESS_YEAR, quantity: 100, status: "APPROVED", approved_by: CREATOR, approved_at: new Date(), created_by: CREATOR } })).id;
     await releaseUnitsOf([workOrderId]);
     await prisma.warehouse.create({ data: { slug: `pap-${RUN}`, name: `PAP ${RUN}`, type: ["RAW_MATERIAL"], updated_by: CREATOR } });
 });
@@ -74,7 +83,7 @@ afterEach(async () => {
 
 async function completeDraft(): Promise<string> {
     const draft = await createDraft({
-        supplier_slug: `pap-${RUN}`, po_date: new Date(), destination_warehouse_slug: `pap-${RUN}`,
+        supplier_slug: `pap-${RUN}`, po_date: FIXED_NOW, destination_warehouse_slug: `pap-${RUN}`,
         items: [{ rm_slug: RM_ID, ordered_qty: 100, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 100 }] }],
     } as never, system, undefined, CREATOR);
     await completeDraftForGate(draft.slug);
@@ -290,7 +299,7 @@ describe("held-lock race (D12, D14)", () => {
     test("concurrent submits share the lock and do not block each other", async () => {
         const first = await completeDraft();
         const second = await createDraft({
-            supplier_slug: `pap-${RUN}`, po_date: new Date(), destination_warehouse_slug: `pap-${RUN}`,
+            supplier_slug: `pap-${RUN}`, po_date: FIXED_NOW, destination_warehouse_slug: `pap-${RUN}`,
             items: [{ rm_slug: RM_ID, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
         } as never, system, undefined, CREATOR);
         await completeDraftForGate(second.slug);
