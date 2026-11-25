@@ -341,6 +341,7 @@ again before its first use here.
 | 2026-11-22 | Claude 2.1.311 (Orca 1.4.268) | orca | worker | sonnet | this repo (Orca child workspace `so-probe-sonnet`) | **pass**: file, `bun --version`, `git status`, `pg_isready`, `redis-cli ping`, two commits, `worker_done` |
 | 2026-11-22 | AGY 1.5.14 (Orca 1.4.268) | orca | worker | gemini-4-neon-high | this repo (Orca child workspace `so-probe-agy`) | **pass** without a CLI flag (Orca passes none): every probe command exit 0, two commits, `worker_done`, no prompt, no file left. A git worktree under `/private/tmp` that Orca did not create gave `selector_not_found`; `--worktree new-child` worked |
 | 2026-11-16 | Claude 2.1.311 | cli | worker | sonnet | this repo | **fail** with `Edit(/<absolute path>)`: every edit denied. **pass** with `Edit(//<absolute path>)`: the edit ran (L172) |
+| 2026-11-25 | Claude 2.1.325 (Orca 1.4.271) | orca | worker | haiku | this repo (track worktree `rounding-guard-be`) | **pass**: readiness smoke, then seven backend launches (T6–T10, a security fix, an evidence fix) ran `worker_done` with strict specs. The first T6 launch exited without `worker_done` at an orchestrator session restart; its files stayed uncommitted and a continuation finished them. One evidence update left stale lines. Backend only; FE not re-proven (`roster.md` §2) |
 
 Known machine facts (2026-11-20): Claude 2.1.311, Codex 0.169.0, AGY 1.5.12, OpenCode 2.0.27,
 Orca 1.4.265, bun 1.3.14. Postgres and Redis run on the host; Docker is not used. The workflow

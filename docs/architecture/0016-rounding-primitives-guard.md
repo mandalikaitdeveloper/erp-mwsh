@@ -1,6 +1,6 @@
 # 0016 Rounding primitives guard
 
-Status: Proposed (2026-11-25, branch `refactor/rounding-primitives-guard`; plan
+Status: Accepted (2026-11-26; proposed 2026-11-25, branch `refactor/rounding-primitives-guard`; plan
 `docs/plans/2026-11-25-rounding-primitives-guard.md`, issue #435).
 
 ## Context
