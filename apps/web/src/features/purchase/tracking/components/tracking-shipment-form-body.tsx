@@ -17,7 +17,7 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 import { setNotificationAtom } from "@/shared/store";
-import { TRACKING_SHIPMENT_CREATE_POST_REPLAY_CODES, TRACKING_SHIPMENT_UPDATE_POST_REPLAY_CODES, useFormTrackingShipment, type TrackingShipmentCommandAttempt } from "../use.tracking";
+import { useFormTrackingShipment, type TrackingShipmentAttemptSlot } from "../use.tracking";
 import { Can } from "@/components/auth/can";
 import { TRACKING_WRITE, useTrackingWriteAccess } from "../tracking-access";
 import { applyTrackingApiError } from "../tracking-form-errors";
@@ -48,10 +48,10 @@ export type Loaded = { detail: ResponsePurchaseTrackingDetailDTO; shipment: Resp
 export type TrackingShipmentFormBodyProps = {
     poSlug: string;
     shipmentSlug?: string;
-    pendingAttempt: TrackingShipmentCommandAttempt | null;
+    /** The attempt slot of the page: the sheet reads its pending command from it and never owns one. */
+    slot: TrackingShipmentAttemptSlot;
     /** Another shipment of this PO holds the pending save: this one is shown read-only and cannot be saved. */
     otherAttemptPending: boolean;
-    onPendingAttemptChange: (attempt: TrackingShipmentCommandAttempt | null) => void;
     onRefreshResult: (fresh: boolean) => void;
     /** Live records. Capabilities and "Sisa dapat dikirim" follow them; the form base does not. */
     detail: ResponsePurchaseTrackingDetailDTO;
@@ -68,8 +68,8 @@ export type TrackingShipmentFormBodyProps = {
     onOpenChange: (open: boolean) => void;
 };
 
-export function TrackingShipmentFormBody({ poSlug, shipmentSlug, pendingAttempt, otherAttemptPending, onPendingAttemptChange, onRefreshResult, detail, shipment, onReload, refreshFailed, onRetryRefresh, retrying, open, onOpenChange }: TrackingShipmentFormBodyProps) {
-    const { create, update } = useFormTrackingShipment({ poSlug, shipmentSlug, pendingAttempt, onPendingAttemptChange, onRefreshResult });
+export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAttemptPending, onRefreshResult, detail, shipment, onReload, refreshFailed, onRetryRefresh, retrying, open, onOpenChange }: TrackingShipmentFormBodyProps) {
+    const { create, update } = useFormTrackingShipment({ poSlug, shipmentSlug, slot, onRefreshResult });
     const submitting = useRef(false);
     // Set when the user chose to leave: after a successful save, or through the discard confirmation.
     const allowClose = useRef(false);
@@ -102,12 +102,15 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, pendingAttempt,
     const isStale = !uncertain && (stale || liveConflict);
     const locked = saving || uncertain || readOnly || reloading;
 
-    // A sheet that was restored with a pending save closes when that save is resolved by the send that was running
-    // elsewhere (success or a proven failure). Its form would otherwise offer the same shipment again with a new key.
-    const restored = useRef(pendingAttempt !== null);
+    // The pending command this sheet was opened on (a restored sheet), read once from the slot of the page.
+    const [restoredAttempt] = useState(() => outcome.attempt);
+    // A restored sheet closes when its own command is confirmed by the send that ran elsewhere. Its form would
+    // otherwise offer the same shipment again with a new key. Only the sheet restored on that key closes.
+    const restoredKey = restoredAttempt?.key ?? null;
+    const committedKey = slot.committedKey;
     useEffect(() => {
-        if (restored.current && pendingAttempt === null && outcome.status === "idle" && !closing.current) onOpenChange(false);
-    }, [pendingAttempt, outcome.status, onOpenChange]);
+        if (restoredKey !== null && committedKey === restoredKey && !closing.current) onOpenChange(false);
+    }, [restoredKey, committedKey, onOpenChange]);
 
     const resolver: Resolver<ShipmentFormValues> = async (values, context, options) => {
         const result = await zodResolver(shipmentFormSchema({ requireReason: correction }))(values, context, options);
@@ -122,7 +125,7 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, pendingAttempt,
     // A restored sheet shows the pending payload. The saved shipment stays the base of the dirty check, so a form that
     // unlocks after a rejected resend still asks before it drops what the user entered.
     const baseValues = shipmentFormDefaults(base.shipment, base.detail.items);
-    const [restoredValues] = useState(() => (pendingAttempt === null ? undefined : shipmentFormWithAttempt(baseValues, pendingAttempt.payload.variables.body)));
+    const [restoredValues] = useState(() => (restoredAttempt === null ? undefined : shipmentFormWithAttempt(baseValues, restoredAttempt.payload.variables.body)));
     const form = useForm<ShipmentFormValues>({
         resolver,
         defaultValues: baseValues,
@@ -200,21 +203,24 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, pendingAttempt,
         try {
             const sent = await outcome.resend();
             if (sent.sent) done(isNew ? "Pengiriman ditambahkan." : "Pengiriman disimpan.");
-        } catch (error) {
-            const replayCodes = isNew ? TRACKING_SHIPMENT_CREATE_POST_REPLAY_CODES : TRACKING_SHIPMENT_UPDATE_POST_REPLAY_CODES;
-            const code = apiErrorCode(error);
-            if (error instanceof ApiClientError && code !== undefined && replayCodes.some((candidate) => candidate === code)) {
-                const submittedSlugs = pendingAttempt?.payload.kind === "create"
-                    ? pendingAttempt.payload.variables.body.items.map((entry) => entry.po_item_slug)
-                    : pendingAttempt?.payload.kind === "update"
-                        ? (pendingAttempt.payload.variables.body.items ?? []).map((entry) => entry.po_item_slug)
-                        : [];
-                fail(error, submittedSlugs);
-            }
+        } catch {
+            // The slot holds the answer: a block hides Kirim Ulang, a listed post-replay code is shown below, and any
+            // other rejection stays uncertain with its message.
         } finally {
             submitting.current = false;
         }
     };
+
+    // A resend answered with a listed post-replay code (here or in a sheet that was closed meanwhile): the sheet that is
+    // mounted shows the failure and unlocks the form with the pending payload as the draft, then the command is over.
+    const rejection = outcome.postReplayRejection;
+    const rejectionKey = rejection?.key;
+    useEffect(() => {
+        if (rejection === null) return;
+        const body = rejection.attempt.payload.variables.body;
+        fail(rejection.error, (body.items ?? []).map((entry) => entry.po_item_slug));
+        outcome.acknowledge();
+    }, [rejectionKey]);
 
     const checkData = async () => {
         setCheckingData(true);

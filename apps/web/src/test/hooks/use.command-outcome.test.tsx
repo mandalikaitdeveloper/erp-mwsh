@@ -2,9 +2,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider, onlineManager, type QueryKey } from "@tanstack/react-query";
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
-import { useCommandOutcome, type CommandAttempt, type CommandOutcomeResult } from "@/hooks/use-command-outcome";
+import { useCommandOutcome, type CommandOutcomeResult } from "@/hooks/use-command-outcome";
+import { useCommandAttemptSlot, type CommandAttemptSlot, type CommandSlotAttempt } from "@/hooks/use-command-attempt-slot";
 
 type Payload = { value: number };
 type Result = { id: number };
@@ -21,6 +22,11 @@ function makeWrapper(client: QueryClient) {
   );
 }
 
+type Target = { slug: string };
+type Slot = CommandAttemptSlot<Payload, Identity, Target>;
+type Attempt = CommandSlotAttempt<Payload, Identity, Target>;
+const POST_REPLAY = ["STALE_VERSION", "PO_NOT_EDITABLE", "REASON_REQUIRED"];
+
 function useOutcomeHarness(args: {
   execute: Execute;
   identity: { current: Identity };
@@ -28,46 +34,54 @@ function useOutcomeHarness(args: {
   checkQueryKeys?: readonly QueryKey[];
   onRefreshResult?: (fresh: boolean) => void;
   onCommit?: () => void;
-  /** Every attempt the owner receives, in order (null = cleared). */
-  onAttempt?: (attempt: CommandAttempt<Payload, Identity> | null) => void;
+  /** Every attempt state the page slot goes through after the first render (null = cleared). */
+  onAttempt?: (attempt: Attempt | null) => void;
+  /** The page slot of another hook in the same render tree. */
+  slot?: Slot;
 }) {
-  const [pendingAttempt, setPendingAttempt] = useState<CommandAttempt<Payload, Identity> | null>(null);
-  const outcome = useCommandOutcome<Payload, Result, Identity>({
+  const ownSlot = useCommandAttemptSlot<Payload, Identity, Target>();
+  const slot = args.slot ?? ownSlot;
+  const seen = useRef<Attempt | null>(slot.attempt);
+  useEffect(() => {
+    if (seen.current === slot.attempt) return;
+    seen.current = slot.attempt;
+    args.onAttempt?.(slot.attempt);
+  });
+  const outcome = useCommandOutcome<Payload, Result, Identity, Target>({
     execute: args.execute,
     readIdentity: () => args.identity.current,
-    pendingAttempt,
-    onPendingAttemptChange: (attempt) => { args.onAttempt?.(attempt); setPendingAttempt(attempt); },
-    postReplayCodes: ["STALE_VERSION", "PO_NOT_EDITABLE", "REASON_REQUIRED"],
+    slot,
+    target: { slug: "ship-a" },
+    postReplayCodes: POST_REPLAY,
     refreshQueryKeys: args.refreshQueryKeys ?? [],
     checkQueryKeys: args.checkQueryKeys,
     onRefreshResult: args.onRefreshResult,
     onCommit: args.onCommit,
   });
-  return { ...outcome, pendingAttempt };
+  return { ...outcome, pendingAttempt: slot.attempt, slot };
 }
 
 function useStableIdentityHarness(args: { execute: Execute; identity: { current: Identity } }) {
-  const [pendingAttempt, setPendingAttempt] = useState<CommandAttempt<Payload, Identity> | null>(null);
+  const slot = useCommandAttemptSlot<Payload, Identity, Target>();
   const readIdentity = useCallback(() => args.identity.current, []);
-  const outcome = useCommandOutcome<Payload, Result, Identity>({
-    execute: args.execute,
-    readIdentity,
-    pendingAttempt,
-    onPendingAttemptChange: setPendingAttempt,
-  });
-  return { ...outcome, pendingAttempt };
+  const outcome = useCommandOutcome<Payload, Result, Identity, Target>({ execute: args.execute, readIdentity, slot, target: { slug: "ship-a" } });
+  return { ...outcome, pendingAttempt: slot.attempt };
 }
 
 function useStateIdentityHarness(execute: Execute) {
   const [identity, setIdentity] = useState<Identity>("account-a");
-  const [pendingAttempt, setPendingAttempt] = useState<CommandAttempt<Payload, Identity> | null>(null);
-  const outcome = useCommandOutcome<Payload, Result, Identity>({
-    execute,
-    readIdentity: () => identity,
-    pendingAttempt,
-    onPendingAttemptChange: setPendingAttempt,
-  });
-  return { ...outcome, pendingAttempt, setIdentity };
+  const slot = useCommandAttemptSlot<Payload, Identity, Target>();
+  const outcome = useCommandOutcome<Payload, Result, Identity, Target>({ execute, readIdentity: () => identity, slot, target: { slug: "ship-a" } });
+  return { ...outcome, pendingAttempt: slot.attempt, setIdentity };
+}
+
+/** Two hook instances (two sheets) on one page slot. */
+function useTwoOnOneSlot(args: { first: Execute; second: Execute; identity: { current: Identity } }) {
+  const slot = useCommandAttemptSlot<Payload, Identity, Target>();
+  const options = { readIdentity: () => args.identity.current, slot, target: { slug: "ship-a" }, postReplayCodes: POST_REPLAY };
+  const a = useCommandOutcome<Payload, Result, Identity, Target>({ ...options, execute: args.first });
+  const b = useCommandOutcome<Payload, Result, Identity, Target>({ ...options, execute: args.second });
+  return { a, b, slot };
 }
 
 afterEach(() => {
@@ -404,7 +418,7 @@ describe("useCommandOutcome", () => {
     const execute = vi.fn<Execute>()
       .mockImplementationOnce(() => new Promise<Result>((_resolve, reject) => { rejectSend = reject; }))
       .mockImplementationOnce(() => new Promise<Result>((resolve) => { resolveReplay = resolve; }));
-    const onAttempt = vi.fn((attempt: CommandAttempt<Payload, Identity> | null) => { seen.push(attempt === null ? "null" : `${attempt.phase}:${attempt.replay}`); });
+    const onAttempt = vi.fn((attempt: Attempt | null) => { seen.push(attempt === null ? "null" : `${attempt.phase}:${attempt.replay}`); });
     const { result } = renderHook(() => useOutcomeHarness({ execute, identity, onAttempt }), { wrapper: makeWrapper(client) });
 
     let first: Promise<unknown> | undefined;
@@ -438,44 +452,147 @@ describe("useCommandOutcome", () => {
     const client = makeClient();
     const identity = { current: "account-a" as Identity };
     const seen: Array<string> = [];
-    const execute = vi.fn<Execute>().mockRejectedValueOnce(new ApiClientError(422, "Tidak valid", { code: "VALIDATION_ERROR" }));
-    const onAttempt = (attempt: CommandAttempt<Payload, Identity> | null) => { seen.push(attempt === null ? "null" : attempt.phase); };
+    let rejectSend: (error: unknown) => void = () => undefined;
+    const execute = vi.fn<Execute>().mockImplementationOnce(() => new Promise<Result>((_resolve, reject) => { rejectSend = reject; }));
+    const onAttempt = (attempt: Attempt | null) => { seen.push(attempt === null ? "null" : attempt.phase); };
     const { result } = renderHook(() => useOutcomeHarness({ execute, identity, onAttempt }), { wrapper: makeWrapper(client) });
 
-    await act(async () => { await result.current.submit({ value: 1 }).catch(() => undefined); });
+    let first: Promise<unknown> | undefined;
+    await act(async () => { first = result.current.submit({ value: 1 }).catch(() => undefined); await Promise.resolve(); });
+    await act(async () => { rejectSend(new ApiClientError(422, "Tidak valid", { code: "VALIDATION_ERROR" })); await first; });
 
     expect(seen).toEqual(["sending", "null"]);
     expect(result.current.pendingAttempt).toBeNull();
   });
 
-  it("H3: a second hook that mounts on a running send cannot send, resend, or discard it", async () => {
+  it("H3: a second hook on the slot of a running send cannot send, resend, or discard it", async () => {
     const client = makeClient();
     const identity = { current: "account-a" as Identity };
-    const execute = vi.fn<Execute>().mockImplementation(() => new Promise<Result>(() => undefined));
-    const sender = renderHook(() => useOutcomeHarness({ execute, identity }), { wrapper: makeWrapper(client) });
-    await act(async () => { void sender.result.current.submit({ value: 1 }); await Promise.resolve(); });
-    const running = sender.result.current.pendingAttempt;
-    expect(running?.phase).toBe("sending");
+    const first = vi.fn<Execute>().mockImplementation(() => new Promise<Result>(() => undefined));
+    const second = vi.fn<Execute>();
+    const { result } = renderHook(() => useTwoOnOneSlot({ first, second, identity }), { wrapper: makeWrapper(client) });
+    await act(async () => { void result.current.a.submit({ value: 1 }); await Promise.resolve(); });
+    expect(result.current.slot.attempt?.phase).toBe("sending");
 
-    const second = renderHook(
-      () => useCommandOutcome<Payload, Result, Identity>({
-        execute,
-        readIdentity: () => identity.current,
-        pendingAttempt: running,
-        onPendingAttemptChange: vi.fn(),
-      }),
-      { wrapper: makeWrapper(client) },
-    );
-
-    expect(second.result.current.status).toBe("saving");
-    expect(second.result.current.isSaving).toBe(true);
-    expect(second.result.current.canResend).toBe(false);
+    expect(result.current.b.status).toBe("saving");
+    expect(result.current.b.isSaving).toBe(true);
+    expect(result.current.b.canResend).toBe(false);
     await act(async () => {
-      expect(await second.result.current.submit({ value: 2 })).toEqual({ sent: false, reason: "blocked" });
-      expect(await second.result.current.resend()).toEqual({ sent: false, reason: "blocked" });
+      expect(await result.current.b.submit({ value: 2 })).toEqual({ sent: false, reason: "blocked" });
+      expect(await result.current.b.resend()).toEqual({ sent: false, reason: "blocked" });
     });
-    act(() => { expect(second.result.current.discard()).toBe(false); });
-    expect(execute).toHaveBeenCalledTimes(1);
+    act(() => { expect(result.current.b.discard()).toBe(false); });
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).not.toHaveBeenCalled();
+  });
+
+  it("R3-H2: an offline-paused submit already holds the claim, so a second hook on the slot queues nothing and one send follows", async () => {
+    const client = makeClient();
+    const identity = { current: "account-a" as Identity };
+    const first = vi.fn<Execute>().mockResolvedValue({ id: 1 });
+    const second = vi.fn<Execute>().mockResolvedValue({ id: 2 });
+    const { result } = renderHook(() => useTwoOnOneSlot({ first, second, identity }), { wrapper: makeWrapper(client) });
+    onlineManager.setOnline(false);
+
+    let queued: Promise<unknown> | undefined;
+    await act(async () => { queued = result.current.a.submit({ value: 1 }); await Promise.resolve(); });
+    // The mutation waits for the network, nothing was sent, and the slot already holds the command with its key.
+    await waitFor(() => expect(client.getMutationCache().getAll().at(-1)?.state.isPaused).toBe(true));
+    expect(first).not.toHaveBeenCalled();
+    expect(result.current.slot.attempt).toMatchObject({ phase: "sending", payload: { value: 1 } });
+
+    await act(async () => { expect(await result.current.b.submit({ value: 1 })).toEqual({ sent: false, reason: "blocked" }); });
+    expect(client.getMutationCache().getAll()).toHaveLength(1);
+
+    onlineManager.setOnline(true);
+    await act(async () => { await queued; });
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).not.toHaveBeenCalled();
+    expect(result.current.slot.attempt).toBeNull();
+  });
+
+  it("R3-H1: a stale continuation of identity A cannot clear or change the attempt of identity B", async () => {
+    const client = makeClient();
+    const identity = { current: "account-a" as Identity };
+    let rejectA: (error: unknown) => void = () => undefined;
+    let resolveB: (value: Result) => void = () => undefined;
+    const first = vi.fn<Execute>().mockImplementation(() => new Promise<Result>((_resolve, reject) => { rejectA = reject; }));
+    const second = vi.fn<Execute>().mockImplementation(() => new Promise<Result>((resolve) => { resolveB = resolve; }));
+    const { result, rerender } = renderHook(() => useTwoOnOneSlot({ first, second, identity }), { wrapper: makeWrapper(client) });
+
+    let sendA: Promise<unknown> | undefined;
+    await act(async () => { sendA = result.current.a.submit({ value: 1 }).catch(() => undefined); await Promise.resolve(); });
+    const keyA = result.current.slot.attempt?.key;
+    // The session changes: attempt A is dropped, and the new session starts its own command B.
+    identity.current = "account-b";
+    rerender();
+    await waitFor(() => expect(result.current.slot.attempt).toBeNull());
+    // The sheet of the old session is gone: the new session starts from a clean hook (a sheet opened after the change).
+    act(() => { result.current.b.discard(); });
+    let sendB: Promise<unknown> | undefined;
+    await act(async () => { sendB = result.current.b.submit({ value: 2 }); await Promise.resolve(); });
+    const keyB = result.current.slot.attempt?.key;
+    expect(keyB).toBeDefined();
+    expect(keyB).not.toBe(keyA);
+
+    // The answer of A arrives late with an identity error: it must not touch B.
+    await act(async () => { rejectA(new ApiOutcomeUnknownError("identity", new Error("session changed"))); await sendA; });
+    expect(result.current.slot.attempt).toMatchObject({ key: keyB, phase: "sending", identity: "account-b" });
+
+    await act(async () => { resolveB({ id: 2 }); await sendB; });
+    expect(result.current.slot.attempt).toBeNull();
+    expect(result.current.slot.committedKey).toBe(keyB);
+  });
+
+  it("R3-M1: a resend rejection is written to the slot, so a hook that mounted later sees it", async () => {
+    const client = makeClient();
+    const identity = { current: "account-a" as Identity };
+    const lost = new ApiOutcomeUnknownError("network", new TypeError("offline"));
+    const sender = vi.fn<Execute>().mockRejectedValueOnce(lost);
+    const later = vi.fn<Execute>();
+    const { result } = renderHook(() => useTwoOnOneSlot({ first: sender, second: later, identity }), { wrapper: makeWrapper(client) });
+    await act(async () => { await result.current.a.submit({ value: 1 }).catch(() => undefined); });
+
+    // A 429 keeps the command uncertain with its message.
+    sender.mockRejectedValueOnce(new ApiClientError(429, "Terlalu sering", { code: "TOO_MANY_REQUESTS" }));
+    await act(async () => { await result.current.a.resend().catch(() => undefined); });
+    expect(result.current.b.error).toMatchObject({ status: 429 });
+    expect(result.current.b.canResend).toBe(true);
+
+    // A 403 blocks every later resend, for the new hook too.
+    sender.mockRejectedValueOnce(new ApiClientError(403, "Ditolak", { code: "FORBIDDEN" }));
+    await act(async () => { await result.current.a.resend().catch(() => undefined); });
+    expect(result.current.slot.attempt?.result).toMatchObject({ kind: "blocked", reason: "access" });
+    expect(result.current.b.canResend).toBe(false);
+    expect(result.current.b.error).toMatchObject({ status: 403 });
+    await act(async () => { expect(await result.current.b.resend()).toEqual({ sent: false, reason: "blocked" }); });
+    expect(later).not.toHaveBeenCalled();
+  });
+
+  it("R3-M1: a listed post-replay code reaches the hook that is mounted now; acknowledging it frees the slot", async () => {
+    const client = makeClient();
+    const identity = { current: "account-a" as Identity };
+    const sender = vi.fn<Execute>()
+      .mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")))
+      .mockRejectedValueOnce(new ApiClientError(422, "Catatan wajib", { code: "REASON_REQUIRED" }));
+    const later = vi.fn<Execute>();
+    const { result } = renderHook(() => useTwoOnOneSlot({ first: sender, second: later, identity }), { wrapper: makeWrapper(client) });
+    await act(async () => { await result.current.a.submit({ value: 1 }).catch(() => undefined); });
+    await act(async () => { await result.current.a.resend().catch(() => undefined); });
+
+    expect(result.current.b.postReplayRejection?.error).toMatchObject({ status: 422 });
+    expect(result.current.b.canResend).toBe(false);
+    expect(result.current.slot.attempt).not.toBeNull();
+
+    act(() => result.current.b.acknowledge());
+
+    expect(result.current.slot.attempt).toBeNull();
+    expect(result.current.b.postReplayRejection).toBeNull();
+    expect(result.current.b.status).toBe("failure");
+    // The command is over: the same payload is a new command with a new key.
+    later.mockResolvedValueOnce({ id: 5 });
+    await act(async () => { await result.current.b.submit({ value: 1 }); });
+    expect(later.mock.calls[0]?.[1]).not.toBe(sender.mock.calls[0]?.[1]);
   });
 
   it("M1: a failing commit hook after a confirmed save is a refresh failure, not a save failure", async () => {
@@ -592,6 +709,11 @@ describe("useCommandOutcome", () => {
       await result.current.resend().catch(() => undefined);
     });
 
+    // The rejection lives in the slot until the sheet that is mounted has shown it.
+    expect(result.current.pendingAttempt?.result).toMatchObject({ kind: "rejected" });
+    expect(result.current.postReplayRejection?.error).toMatchObject({ status: 409 });
+    expect(result.current.canResend).toBe(false);
+    act(() => result.current.acknowledge());
     expect(result.current.status).toBe("failure");
     expect(result.current.pendingAttempt).toBeNull();
     expect(result.current.canResend).toBe(false);

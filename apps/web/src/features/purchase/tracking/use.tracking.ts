@@ -3,7 +3,8 @@ import { skipToken, useMutation, useQuery, useQueryClient, type UseQueryResult }
 import { getRouteApi, useRouter, useRouterState } from "@tanstack/react-router";
 import { useStore } from "jotai";
 import { ApiClientError } from "@/lib/api";
-import { useCommandOutcome, type CommandAttempt } from "@/hooks/use-command-outcome";
+import { useCommandOutcome } from "@/hooks/use-command-outcome";
+import type { CommandAttemptSlot, CommandSlotAttempt } from "@/hooks/use-command-attempt-slot";
 import { useCommandKey } from "@/hooks/use-command-key";
 import {
     type QueryPurchaseTrackingChangeDTO,
@@ -202,8 +203,11 @@ export type TrackingShipmentUpdateVariables = {
 
 type TrackingShipmentCreateCommand = { kind: "create"; variables: TrackingShipmentCreateVariables };
 type TrackingShipmentUpdateCommand = { kind: "update"; variables: TrackingShipmentUpdateVariables };
-type TrackingShipmentCommand = TrackingShipmentCreateCommand | TrackingShipmentUpdateCommand;
-export type TrackingShipmentCommandAttempt = CommandAttempt<TrackingShipmentCommand, string>;
+export type TrackingShipmentCommand = TrackingShipmentCreateCommand | TrackingShipmentUpdateCommand;
+/** The shipment a command belongs to: no slug for a new shipment, the slug of the edited shipment otherwise. */
+export type TrackingShipmentTarget = { shipmentSlug?: string };
+export type TrackingShipmentCommandAttempt = CommandSlotAttempt<TrackingShipmentCommand, string, TrackingShipmentTarget>;
+export type TrackingShipmentAttemptSlot = CommandAttemptSlot<TrackingShipmentCommand, string, TrackingShipmentTarget>;
 export const TRACKING_SHIPMENT_CREATE_POST_REPLAY_CODES = ["PO_NOT_EDITABLE"] as const;
 export const TRACKING_SHIPMENT_UPDATE_POST_REPLAY_CODES = ["STALE_VERSION", "PO_NOT_EDITABLE", "REASON_REQUIRED"] as const;
 
@@ -231,19 +235,15 @@ export function useFormTrackingProduction() {
 type TrackingShipmentOutcomeOptions = {
     poSlug: string;
     shipmentSlug?: string;
-    pendingAttempt: TrackingShipmentCommandAttempt | null;
-    onPendingAttemptChange: (attempt: TrackingShipmentCommandAttempt | null) => void;
+    /** The attempt slot of the detail page: one shipment command at a time for the whole PO. */
+    slot: TrackingShipmentAttemptSlot;
     onRefreshResult?: (fresh: boolean) => void;
 };
 
-/** The shipment an attempt belongs to: no slug for a new shipment, the slug of the edited shipment otherwise. */
-export const trackingShipmentAttemptTarget = (attempt: TrackingShipmentCommandAttempt): { shipmentSlug?: string } =>
-    attempt.payload.kind === "update" ? { shipmentSlug: attempt.payload.variables.shipmentSlug } : {};
-
-const isAttemptOf = (attempt: TrackingShipmentCommandAttempt, poSlug: string, shipmentSlug: string | undefined): boolean =>
-    attempt.payload.variables.poSlug === poSlug && trackingShipmentAttemptTarget(attempt).shipmentSlug === shipmentSlug;
-
-/** Shipment create and update use the shared outcome layer; the detail page owns the pending command attempt. */
+/**
+ * Shipment create and update use the shared outcome layer; the detail page owns the command attempt in its slot. One
+ * outcome serves both commands: the attempt in the slot says which one it is, and belongs to its shipment target.
+ */
 export function useFormTrackingShipment(options: TrackingShipmentOutcomeOptions) {
     const { current } = useScope();
     const queryClient = useQueryClient();
@@ -270,45 +270,27 @@ export function useFormTrackingShipment(options: TrackingShipmentOutcomeOptions)
     const markOtherReadsStale = useCallback(() => {
         void queryClient.invalidateQueries({ queryKey: purchaseTrackingKeys.all, type: "all", refetchType: "none" });
     }, [queryClient]);
-    // An attempt belongs to its own target: a hook of another shipment neither shows it nor clears it. The narrowed
-    // attempts are memoized: a new object on every render would restart the identity check of the outcome layer.
-    const attempt = options.pendingAttempt;
-    const createAttempt = useMemo(
-        () => attempt?.payload.kind === "create" && isAttemptOf(attempt, options.poSlug, options.shipmentSlug)
-            ? { ...attempt, payload: attempt.payload }
-            : null,
-        [attempt, options.poSlug, options.shipmentSlug],
+    const ownsAttempt = useCallback(
+        (attempt: TrackingShipmentCommandAttempt) =>
+            attempt.payload.variables.poSlug === options.poSlug && attempt.target.shipmentSlug === options.shipmentSlug,
+        [options.poSlug, options.shipmentSlug],
     );
-    const updateAttempt = useMemo(
-        () => attempt?.payload.kind === "update" && isAttemptOf(attempt, options.poSlug, options.shipmentSlug)
-            ? { ...attempt, payload: attempt.payload }
-            : null,
-        [attempt, options.poSlug, options.shipmentSlug],
-    );
-    const create = useCommandOutcome<TrackingShipmentCreateCommand, ResponsePurchaseTrackingShipmentDTO, string>({
-        execute: ({ variables }, key, isCurrent) =>
-            trackingService.createShipment(variables.poSlug, { ...variables.body, idempotency_key: key }, isCurrent),
+    const outcome = useCommandOutcome<TrackingShipmentCommand, ResponsePurchaseTrackingShipmentDTO, string, TrackingShipmentTarget>({
+        execute: (command, key, isCurrent) =>
+            command.kind === "create"
+                ? trackingService.createShipment(command.variables.poSlug, { ...command.variables.body, idempotency_key: key }, isCurrent)
+                : trackingService.updateShipment(
+                      command.variables.poSlug,
+                      command.variables.shipmentSlug,
+                      { ...command.variables.body, idempotency_key: key },
+                      isCurrent,
+                  ),
         readIdentity,
-        pendingAttempt: createAttempt,
-        onPendingAttemptChange: options.onPendingAttemptChange,
-        postReplayCodes: TRACKING_SHIPMENT_CREATE_POST_REPLAY_CODES,
-        refreshQueryKeys,
-        checkQueryKeys,
-        onRefreshResult: options.onRefreshResult,
-        onCommit: markOtherReadsStale,
-    });
-    const update = useCommandOutcome<TrackingShipmentUpdateCommand, ResponsePurchaseTrackingShipmentDTO, string>({
-        execute: ({ variables }, key, isCurrent) =>
-            trackingService.updateShipment(
-                variables.poSlug,
-                variables.shipmentSlug,
-                { ...variables.body, idempotency_key: key },
-                isCurrent,
-            ),
-        readIdentity,
-        pendingAttempt: updateAttempt,
-        onPendingAttemptChange: options.onPendingAttemptChange,
-        postReplayCodes: TRACKING_SHIPMENT_UPDATE_POST_REPLAY_CODES,
+        slot: options.slot,
+        target: { shipmentSlug: options.shipmentSlug },
+        ownsAttempt,
+        postReplayCodes: (command) =>
+            command.kind === "create" ? TRACKING_SHIPMENT_CREATE_POST_REPLAY_CODES : TRACKING_SHIPMENT_UPDATE_POST_REPLAY_CODES,
         refreshQueryKeys,
         checkQueryKeys,
         onRefreshResult: options.onRefreshResult,
@@ -317,12 +299,12 @@ export function useFormTrackingShipment(options: TrackingShipmentOutcomeOptions)
 
     return {
         create: {
-            ...create,
-            submit: (variables: TrackingShipmentCreateVariables) => create.submit({ kind: "create", variables }),
+            ...outcome,
+            submit: (variables: TrackingShipmentCreateVariables) => outcome.submit({ kind: "create", variables }),
         },
         update: {
-            ...update,
-            submit: (variables: TrackingShipmentUpdateVariables) => update.submit({ kind: "update", variables }),
+            ...outcome,
+            submit: (variables: TrackingShipmentUpdateVariables) => outcome.submit({ kind: "update", variables }),
         },
     };
 }

@@ -24,6 +24,10 @@ vi.mock("@/features/purchase/tracking/use.tracking", () => ({
         const command = (mutate: typeof updateMutate) => ({
             status: "idle",
             isSaving: false,
+            resending: false,
+            attempt: null,
+            postReplayRejection: null,
+            acknowledge: () => undefined,
             canResend: false,
             error: null,
             reloadError: null,
