@@ -179,3 +179,4 @@ exists already, so `check:parity` sees no new folder.
 | security | T18 | claude:haiku, orca | `0b0b160a9` → `355bcc4eb` | `frontend-security-review`; test:logic purchase 943 pass; test:ui purchase 892 pass; web typecheck; verify-greps | 0 | `docs/reviews/2026-11-25-po-number-edit-frontend-security.md` PASS, 0 findings; track fe settled |
 | review-CODE-fe | r1 | codex:gpt-6-luna (high), orca | `355bcc4eb` | `.agents/prompt-review.md` CODE, diff `0c05c6ed4..355bcc4eb` | REVISE, 0H/1M open | `docs/reviews/2026-11-25-po-number-edit-code-fe-r1.md` |
 | task | fix fe r1 | claude:haiku, orca | `355bcc4eb` → `df3ecc519` | web gate; `test:ui src/test/purchase` 897 pass; verify-greps | 0 | F1 red 3/3 → green; orchestrator rerun 16 pass; trailer Claude Haiku 5.5 |
+| review-CODE-fe | r2 | codex:gpt-6-luna (high), orca | `df3ecc519` | delta `355bcc4eb..df3ecc519` | APPROVED, 0H/0M | `docs/reviews/2026-11-25-po-number-edit-code-fe-r2.md`; track fe code review gate closed |
