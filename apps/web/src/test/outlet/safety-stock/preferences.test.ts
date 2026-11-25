@@ -1,4 +1,6 @@
 import { expect, it } from "vitest";
+import { withListWindow } from "@erp/shared/lib/boundary";
+import { QueryOutletSafetyStockEchoFieldsSchema } from "@erp/shared/outlet/safety-stock/safety-stock.schema";
 import { readPreferences, writePreferences, SAFETY_STOCK_PREFS_KEY, DEFAULT_SAFETY_STOCK_PREFS } from "@/features/outlet/safety-stock/safety-stock-preferences";
 
 const storageWith = (value: string | null) => ({ getItem: () => value, setItem: () => {} });
@@ -25,4 +27,11 @@ it("storage that throws never blocks the page", () => {
     expect(readPreferences(broken)).toEqual(DEFAULT_SAFETY_STOCK_PREFS);
     expect(() => writePreferences(DEFAULT_SAFETY_STOCK_PREFS, broken)).not.toThrow();
     expect(SAFETY_STOCK_PREFS_KEY).toBe("outlet.sales-safety-stock.prefs.v1");
+});
+
+it("derives from the unrefined fields schema, because a window-wrapped schema refuses .pick (ADR 0013)", () => {
+    const wrapped = withListWindow(QueryOutletSafetyStockEchoFieldsSchema);
+    expect(() => wrapped.pick({ service_level: true, status: true })).toThrow();
+    const stored = { service_level: 95, status: ["ACTIVE"], include_others: true };
+    expect(readPreferences(storageWith(JSON.stringify(stored)))).toEqual(stored);
 });
