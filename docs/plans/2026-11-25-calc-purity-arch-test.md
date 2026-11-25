@@ -61,6 +61,8 @@ its hand-off.
 | review r2 | – | codex:gpt-6-luna high | `0550d255a` | new Orca worker, review worktree detached before start | – | APPROVED; F2, F3 low accepted, F4 low rejected (verbatim reviewer reply) (`docs/reviews/2026-11-25-calc-purity-code-branch-r2.md`) |
 | fix | F2, F3 | claude:sonnet | `0550d255a` → `3c4455fe9` | `ARCH_ONLY=1 bun test src/test/arch/calc-purity.arch.test.ts`; coordinator rerun of `check:arch`, `typecheck`, `check:conventions` | 0 | RED: type-only import-equals case fails (28 pass, 1 fail); GREEN 29 pass; arch 62 pass; typecheck and conventions exit 0; no new lesson (F2 is a one-step slip covered by L296) |
 | review r3 | – | codex:gpt-6-luna high | `f8696301f` | new Orca worker, scope-limited fix check (prompt-review rule 5) | – | APPROVED, no findings (`docs/reviews/2026-11-25-calc-purity-code-branch-r3.md`); review loop closed |
+| finish verify | – | claude:opus | `22f4a2b4c` | `backend-verify.ts --skip web`; `--only migration-test`; `check:arch` in the review worktree without env files (L065) | 0 | bun, prisma, migrate, conventions, arch 62, typecheck, shared 1978, test 8032 pass 0 fail, parity 0 error, security PASS (10 files, 0 scope); migration-test 410 pass 0 fail (413 ran); arch without env 62 pass; branch and commit-msg checks exit 0. Supersedes the `## Record` verify line |
+| close-out | – | claude:opus | `22f4a2b4c` | `lessons.ts check` | 0 | Lessons: L296. Incidents: F1 → L296; F2 → covered by L296; review worktree created at `main`, detached before the reviewer read code → L274 guard gap, user decision at the end stop. Fold due: 99 active lessons |
 
 ## Record
 
