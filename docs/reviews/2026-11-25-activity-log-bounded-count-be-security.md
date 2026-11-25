@@ -129,3 +129,13 @@ Re-review: F1 is closed in `fix(activity-log): bound the search and email filter
   `bun test packages/shared/src/activity-log` exit 0; `bun run --cwd packages/shared gate` exit 0;
   `bun run --cwd apps/api test src/test/activity-log/` exit 0; `bun run --cwd apps/api gate` exit 0;
   `bun run check:parity` exit 0. No new finding of any severity; Status: PASS.
+
+## Re-review — T14 decision N5 (count plan for a text filter)
+
+Re-review: N5 is closed in `perf(activity-log): keep the trigram count for text filters`.
+  `listActivityLogs` passes `take: MAX_LIST_WINDOW + 1` only when neither `search` nor `email` is set,
+  so the filtered count keeps the trigram index; `total` and `total_capped` keep their formula.
+  The filtered count is unbounded, as BR8 decides; this is not a new unbounded read class.
+  `env DATABASE_URL=..._test REDIS_DB=10 bun run --cwd apps/api test src/test/activity-log/` exit 0
+  (AC27 as a guard); `bun test --serial src/test/migration/activity-log-index-plans.test.ts` exit 0;
+  `bun run --cwd apps/api gate` exit 0; `bun run check:parity` exit 0. No new finding; Status: PASS.

@@ -207,6 +207,26 @@ describe("listActivityLogs: stable order and bounded count", () => {
     expect(page.total_capped).toBe(false);
   });
 
+  test("AC27: 10,001 matching descriptions report total 10,000 and total_capped true with search", async () => {
+    const email = uniqueEmail("ac27");
+    const needle = `qzalbc27${randomUUID().slice(0, 8)}`;
+    await prisma.loggingActivity.createMany({
+      data: Array.from({ length: MAX_LIST_WINDOW + 1 }, (_unused, index) => ({
+        email,
+        activity: "UPDATE" as const,
+        description: `${needle} note ${index}`,
+        created_at: new Date(Date.now() - index * 1_000),
+      })),
+    });
+
+    const page = await listActivityLogs({ search: needle, take: 20 });
+
+    expect(page.items).toHaveLength(20);
+    expect(page.items.every((item) => item.description.includes(needle))).toBe(true);
+    expect(page.total).toBe(MAX_LIST_WINDOW);
+    expect(page.total_capped).toBe(true);
+  });
+
   test("AC18: no matching row gives empty items, total 0, and total_capped false", async () => {
     const page = await listActivityLogs({ email: uniqueEmail("ac18-empty") });
 
