@@ -2,36 +2,53 @@
 
 Skill: backend-security-review
 Scope: apps/api/scripts/benchmark/ (guard, fixtures, postgresql.vps-profile.conf, runner, flows, stats, explain, explain-types, report, index), apps/api/src/test/scripts/benchmark-*.test.ts, apps/api/package.json (script `bench:large`), tasks T6–T10, diff fb01d2c40..f42ec33ff. No production code under `apps/api/src/modules/`, `apps/api/src/lib/`, `apps/api/prisma/`, or `packages/` changed.
-Findings: one high (H1), one medium (M1), five low (L1–L5). Details and proposed fixes below. No fix is applied in this launch (checkpoint).
-Remediation: none yet. The continuation launch applies H1, M1, L1, and L4 with a failing test first. L2, L3, and L5 are proposed as accepted risks.
-Re-review: not yet. After the fixes, rerun the five `benchmark-*.test.ts` files and `bun run --cwd apps/api typecheck:heap`, then probe `?host=` again (see H1). Results of this launch, on head `f42ec33ff`, run from the repo root:
-- `bun run --cwd apps/api test src/test/scripts/benchmark-guard.test.ts src/test/scripts/benchmark-fixtures.test.ts src/test/scripts/benchmark-runner.test.ts src/test/scripts/benchmark-explain.test.ts src/test/scripts/benchmark-report.test.ts` → exit 0, 80 pass, 0 fail
-- `bun run --cwd apps/api typecheck:heap` → exit 0 (`typecheck` itself aborts with a Node heap error on this machine, L067)
+Findings: one high (H1), one medium (M1), five low (L1–L5). H1, M1, L1, and L4 are fixed. L2 and L5 are accepted risks. L3 is deferred to T12.
+Remediation: commit `b8f49ab6c` (`fix(benchmark): close guard gaps from the security review`), each fix with a test first.
+- H1: `assertBenchTarget` refuses any query parameter other than `schema=public` and refuses a fragment (`guard.ts`). Tests: `?host=`, `?port=`, `?hostaddr=`, `?options=`, `?service=`, `?host=a&schema=public`, a fragment; `?schema=public` and no query accepted.
+- M1: `assertBenchDatabaseName` in `guard.ts`, called by `index.ts`. It refuses a database name without `bench`, unless `BENCH_DATABASE=<name>` equals the URL database. `assertBenchTarget` is unchanged for the unit tests.
+- L1: `LockSampler` keeps the loop error through `.catch`. `stop()` ends the connection and then throws the error (`runner.ts`).
+- L4: `assertBenchTarget` refuses a `REDIS_HOST` outside `localhost`, `127.0.0.1`, `::1`.
+RED → GREEN (the original failing runs were lost, so this launch reverted only the fix lines in `/tmp/large-data-benchmark/red/<ID>.patch`, ran the test file, then restored the fix with `git apply -R`; log files `/tmp/large-data-benchmark/red/<ID>.red.log`):
+- H1: `benchmark-guard.test.ts` → exit 1, 7 fail (the six query cases and the fragment case), 20 pass. Restored → green.
+- L4: `benchmark-guard.test.ts` → exit 1, 1 fail ("refuses a Redis host outside the local host"). Restored → green.
+- M1: `benchmark-guard.test.ts` → exit 1, 2 fail ("refuses the shared flamboyan_test", "accepts another name only when BENCH_DATABASE equals it"). Restored → green.
+- L1: `benchmark-runner.test.ts` → exit 1, 1 fail ("stop() throws the loop error after the connection ends", `error: Connection terminated`). Restored → green.
+- After restore: guard and runner files → exit 0, 50 pass, 0 fail.
+Accepted risks:
+- L2 (`restartPostgres` ignores connection errors during the restart): the path is manual, the data directory check (AB4) runs first, and the handler is removed in `finally`. The window is short.
+- L5 (development target read from `apps/api/.env` only): same as `assertCurrentTestEnvironment`. It affects the AC3 comparison alone. H1, M1, and the `_test` name rule still stop a development database.
+Deferred: L3 (live `pg_ctl restart` and `ps` reader) is deferred to T12, the first live run with the user present (plan note N3).
+Re-review: on head `b8f49ab6c` plus this evidence commit, run from the repo root, 2026-11-25:
+- `bun run --cwd apps/api test src/test/scripts/benchmark-guard.test.ts src/test/scripts/benchmark-fixtures.test.ts src/test/scripts/benchmark-runner.test.ts src/test/scripts/benchmark-explain.test.ts src/test/scripts/benchmark-report.test.ts` → exit 0, 94 pass, 0 fail
+- `bun run --cwd apps/api typecheck:heap` → exit 0
 - `bun run --cwd apps/api check:conventions` → exit 0, 0 error, 0 warn
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api check:arch` → exit 0, 33 pass, 0 fail
+- `bun run check:parity` → exit 0, 0 error, 0 warn
 - `rg -n -e bench -e benchmark .github/workflows apps/api/scripts/test-parallel.ts` → exit 1, no match (AC14)
-- End-to-end smoke of `bench:large -- --size 1000 --reset --out /tmp/large-data-benchmark/smoke --levels 2 --warmup 2 --measured 6` on the test slot → exit 0, report and raw JSON written
-Not run by the worker (by instruction): `check:security`, `check:parity --strict`, `backend-verify`. Not run for lack of an instance: the `pg_ctl restart` path and the `ps` memory reader (`BENCH_PGDATA` unset).
-Status: OPEN (H1 and M1 are not fixed; this is a checkpoint, not a PASS)
+- Probe `/tmp/large-data-benchmark/probe-url.ts` (`?host=db.example.com&port=5432`) → the guard now throws "The benchmark URL allows only the query parameter schema=public (a host or port parameter moves the connection)" at `guard.ts:65`. Before the fix the guard accepted it and `pg` held `db.example.com:5432`. H1 is closed.
+Earlier results on head `f42ec33ff`: the end-to-end smoke of `bench:large -- --size 1000 --reset --out /tmp/large-data-benchmark/smoke --levels 2 --warmup 2 --measured 6` → exit 0. Not run for lack of an instance: the `pg_ctl restart` path and the `ps` memory reader (`BENCH_PGDATA` unset; see L3).
+Not run by the worker (by instruction): `check:security`, `check:parity --strict`, `backend-verify`.
+Status: PASS (no high or medium finding stays open; L2 and L5 accepted, L3 deferred to T12)
 
 Routes reviewed: 0 new routes. The harness adds no endpoint, permission key, or contract change. It calls four existing routes through `app.request`: `GET /api/app/activity-logs` (`activity_log:read`), `GET /api/app/inventory/fg/stock` and `/summary` (`inventory:fg-stock:read`), and `POST /api/app/inventory/fg/stock/adjust` (`inventory:fg-stock:write`). Each keeps its `requirePerm`. The benchmark token holds exactly those three keys and `is_system: false`.
 
 ## Findings
 
-### High (open)
+### High (fixed in b8f49ab6c)
 
 **H1: the guard accepts a `DATABASE_URL` whose query string moves the connection to another host (S04, T11, AB2, BR1).**
 `assertBenchTarget` checks `URL.hostname`. The `pg` driver reads `host`, `port`, and `hostaddr` from the query string, and they replace the URL host. Probe (`/tmp/large-data-benchmark/probe-url.ts`, 2026-11-25): the URL `postgresql://Flamboyan@localhost:5440/flamboyan_bench_test?host=db.example.com&port=5432` passes the guard (`localhost 5440`), and `new Client({ connectionString })` then holds `host = db.example.com`, `port = 5432`.
 Risk: a copied or mistyped URL writes 5,000,000 rows to a remote database whose name has `_test`. This is the abuse case AB2 ("remote host with `_test`"), and the test of AB2 does not cover the query form. The guard also feeds `loadFixtures`, `resetFixtures` (`TRUNCATE … CASCADE`), and the runner, so the bypass reaches every write.
 Proposed fix: in `assertBenchTarget`, refuse any query parameter other than `schema=public`, and refuse a fragment. This is the rule that `isLocalTestDatabaseUrl` already applies (`test-environment.ts`, `!url.search || url.search === "?schema=public"`). Add tests for `?host=`, `?port=`, `?hostaddr=`, `?options=`, and `?service=` that expect a refusal, and rerun the probe.
 
-### Medium (open)
+### Medium (fixed in b8f49ab6c)
 
 **M1: the guard accepts any local `_test` database, including the shared `flamboyan_test` (S04, D13, T11).**
 `bench:large` runs with `NODE_ENV=test`, so Bun loads `apps/api/.env.test` unless the user overrides `DATABASE_URL`. That file points to the shared test database of the worktree. `--reset` runs `TRUNCATE TABLE logging_activities, stock_movements, fg_stocks RESTART IDENTITY CASCADE`. `CASCADE` also empties every table that references them (for example `purchase_receipt_items`). `removeFixtures` deletes rows by the prefix `bench` in accounts, roles, divisions, and logging. A 1,000,000-row load into the shared test database also slows or breaks the tests of other worktrees.
 Risk: a developer who forgets the `DATABASE_URL` override destroys test data in the shared database and blocks other sessions. No production data is at risk, because the guard still needs `_test`.
 Proposed fix: the entry (`index.ts`) requires a name that contains `bench` (the example of AC1 is `flamboyan_bench_test`), or an explicit `BENCH_DATABASE=<name>` that equals the URL database. Keep `assertBenchTarget` as it is, so the unit tests still use the test slot. Add a test for the refusal.
 
-### Low (open)
+### Low (L1 and L4 fixed in b8f49ab6c; L2 and L5 accepted; L3 deferred to T12)
 
 **L1: a failure of the lock sampler loop stays unhandled until `stop()` (C05, T07).**
 `LockSampler.start()` stores the loop promise and nobody awaits it before `stop()`. If a sample query throws (for example, the connection ends), the rejection is unhandled and Bun can end the process in the middle of a level.
