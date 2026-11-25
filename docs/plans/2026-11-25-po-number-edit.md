@@ -222,3 +222,4 @@ exists already, so `check:parity` sees no new folder.
 | task | T21, T22 | claude:claude-opus-5-5 (QA) | `2cc0f951c` → QA commit | WB per BR1–BR14 + data + web; BB per AC1–AC31 | 0 | WB 16/16 PASS; BB rows PENDING (user black box sign-off, solo); 9 findings, all fixed |
 | launch | QA final r1 | codex:gpt-6-luna (high), orca | `df46a0a89` | dispatch `ctx_66fa06e436c0` | – | T23 |
 | review | QA final r1 | codex:gpt-6-luna (high), orca | `df46a0a89` | reply in Orca `ctx_66fa06e436c0` | – | REVISE: F1 low BB11/BB31 "n/a" → PENDING; F2 medium WB rows without exact path:line and test titles; F3 low Postman blocked-PO field path; all accepted and fixed |
+| review | QA final r2 | codex:gpt-6-luna (high), orca | `c8de7b81f` | reply in Orca `ctx_764bc7a1e857` | – | REVISE: F1, F3 fixed; F2 open only on WB15 (unique `current_po_id` line); fixed |
