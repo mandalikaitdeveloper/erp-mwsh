@@ -46,7 +46,7 @@ Use the return value for the rest:
 | Detail path that is not a form field | `mapPath` to the right field, or `onUnmappedIssue` → `errorAtom` toast |
 | 409, 403, 4xx without details | Form message (`serverError` state in a `text-destructive` line) or `errorAtom` toast |
 | 429 | `errorAtom` toast; the legacy `FetchError` uses the text "Anda terlalu sering melakukan permintaan, coba lagi setelah 5 menit" |
-| 5xx, network | `errorAtom` toast; fields untouched. An S11 write on the outcome layer shows the uncertain state instead (FS12, DS-M07) |
+| 5xx, network | `errorAtom` toast; fields untouched. An S11 write on the outcome layer follows `classifyMutationOutcome` instead: a lost answer, a 5xx without a domain code or with `INTERNAL_SERVER_ERROR`, or a non-API error shows the uncertain state (DS-M07); a 5xx with another domain code is a confirmed failure. A "Kirim Ulang" rejection resolves only through the command's post-replay codes (FS12) |
 
 - `errorAtom` and `notificationAtom` live in `@/shared/store`. `ErrorToastProvider` and
   `NotificationToastProvider` (`@/components/providers`) render them with `sonner`. Features

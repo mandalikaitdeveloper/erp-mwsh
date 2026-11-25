@@ -48,7 +48,9 @@ by a retry with the same key and parameters, never with a new key. Stripe, "Idem
    `command.run` raises; the replay check and `command.run` are at `tracking.service.ts:439-441`). A rejection before the replay (429 from the global limiter,
    401, 403, 404), the generic 422 `VALIDATION_ERROR` (the route validator raises it too, `lib/validator.ts:15`), and a
    409 `IDEMPOTENCY_CONFLICT` keep the outcome uncertain.
-8. **Owner of the pending attempt.** The pending attempt (payload, key, identity, post-replay codes) lives in the
+8. **Owner of the pending attempt.** The owner holds the attempt from the moment the send starts (an in-flight lock),
+   so a terminal read during the send cannot reopen a new command. While an attempt exists, the other shipment sheets
+   of the PO are read-only (CODE review r2 H1, H3). The pending attempt (payload, key, identity, post-replay codes) lives in the
    component that stays mounted while the data hides: for the pilot, `TrackingDetail` above its terminal-read switch.
    A terminal read hides the data and the sheet. While an attempt is pending, the page shows a warning `Alert` with
    "Buka Form", and the denial screen shows it without PO data, with "Periksa Akses" (a detail refetch that keeps the
@@ -66,7 +68,7 @@ by a retry with the same key and parameters, never with a new key. Stripe, "Idem
    components. The resend is the primary action in the footer: "Kirim Ulang".
 11. **Rules.** FS10 keeps the key while an outcome is uncertain. FS12 defines the outcome states. FQ08 requires these
    tests per write hook on the outcome layer: a server rejection; a commit whose answer is lost, then a resend with
-   the same key and payload; a rejected resend that stays uncertain; an identity change before a resend, also after
+   the same key and payload that gets the replayed answer and one confirmed success; a rejected resend that stays uncertain; an identity change before a resend, also after
    an offline wait (zero requests); and a commit whose refresh fails or stays paused. A UI test proves the hand-off
    from the closed dialog to the page that stays. The gate is `frontend-code-review`. `docs/DESIGN.md` adds the message rule and the "Kirim Ulang" label.
 

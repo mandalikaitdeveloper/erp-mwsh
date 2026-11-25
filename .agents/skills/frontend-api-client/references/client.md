@@ -353,7 +353,10 @@ implementation: `useFormTrackingShipment` and the tracking shipment sheet.
   data hides (a route component above its terminal-read switch), in React state only. No Web Storage, no local
   server-state cache.
 - **Not sent is not saved.** A hook call that refuses to send (in flight, identity changed) reports that it sent
-  nothing; the caller shows success only after a confirmed send.
+  nothing. The caller shows success only after the server answer confirms the save.
+- **Owner holds the attempt from the send.** The component that stays mounted holds the attempt from the moment the
+  send starts (an in-flight lock), not only after a failure, so an unmount during the send cannot reopen a new
+  command. While an attempt exists, every other write form of the same owner is read-only.
 - Tests: FQ08 (`frontend-testing/references/patterns.md` → Mutation outcome).
 
 ## Update a loaded list after a save

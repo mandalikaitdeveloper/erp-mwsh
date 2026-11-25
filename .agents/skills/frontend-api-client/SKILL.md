@@ -12,7 +12,7 @@ Vite proxy forwards `/api` to `:3000`.
 ```
 packages/shared/src/<path>/<feature>.schema.ts → Request/Response/Query<Feature>Schema + DTO types
 @erp/shared                                    → PaginatedResponse, enums, zQueryNumber / zQueryBool / zDate
-apps/web/src/lib/api.ts                        → apiFetch, apiFetchBlob, ApiClientError, ApiOutcomeUnknownError, setAuthBridge
+apps/web/src/lib/api.ts                        → apiFetch, apiFetchBlob, ApiClientError, ApiOutcomeUnknownError, apiErrorCode, setAuthBridge
 apps/web/src/lib/utils/error.ts                → handleApiFormError (forms), FetchError (legacy)
 src/features/<module>/<feature>.service.ts     → one exported function per endpoint (FA02, FD02)
 src/features/<module>/<feature>.queries.ts     → root key constant + queryOptions factory (FA06)

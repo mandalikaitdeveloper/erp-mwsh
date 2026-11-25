@@ -257,6 +257,10 @@ QA scope: report needed: black box AC1–AC18 and AC20–AC24, white box BR1–B
 - R2-F3, R2-F9: no way back to a kept attempt (no retry on the denial screen; "Tambah Pengiriman" hides at zero `shippable_qty`). → A: a page `Alert` with "Buka Form", and "Periksa Akses" on the denial screen (user; BR15, AC21, AC24).
 - Review cap: the Standard cap of 2 rounds is reached. → A: one fix-only round r3 on the fix delta; a high or medium finding in r3 goes to the user (user exception to flow §7).
 
+#### CODE review cap 2026-11-25
+
+- CODE r2 (the Standard cap) left 3 high and 9 medium findings open; all checked and accepted. → A: fix every finding, then one fix-only round r3 by `codex:gpt-6.2-sol` xhigh on the fix delta; a high or medium finding in r3 goes to the user (user exception to flow §7).
+
 #### Roster change 2026-11-25 (during the CODE r1 fix)
 
 - Implementer → A: `claude:sonnet` (Sonnet 5.5) effort `high` replaces `codex:gpt-6-luna`; it continues from the uncommitted partial fix of the stopped Luna dispatch (user).
@@ -436,3 +440,5 @@ Rows for the write screens that keep the old key lifecycle (FS12 Known deviation
 | launch | – | codex:gpt-6.2-sol (Codex 0.172.0, cli, read-only) | e5eb73a3d | reviewer smoke probe in a detached scratch worktree | 0 | pass: `apply_patch` refused; `git log --output` exit 128; no file left |
 | task | fix r1 | claude:sonnet (Sonnet 5.5, high), dispatch `ctx_62b1b56ccf6d` | 6987eb0a1 → 4c31b36fa → 81aa68768 → bd493fc17 → 403965828 | test-first per finding group; gate; `test:ui src/test/purchase/tracking src/test/components/ui`; verify-greps; parity; `check:security` | 0 | All FE findings of CODE r1 fixed (report `/tmp/mutation-outcome-states/fe/fix-r1-report.md`): gate 3921 logic tests; UI 289 tests; security PASS. Deviations: a pre-send identity error is a visible failure (nothing sent; accepted); one `sed -i` on a test file and two piped dev commands (`typecheck`, `test:logic` with `tail`) against the spec (L110; final gates unpiped; no impact). Known limit: one pending attempt per PO; a second uncertain edit is not stored (revision guard protects edits) |
 | verify | fix r1 acceptance | claude:claude-opus-5-5 | 403965828 → d81bef408 | rerun `test:ui` detail and sheet; transcript scan; `git merge --no-ff feature/mutation-outcome-states-fe`; on the merge: `bun run --cwd apps/web check`; `test:logic src/test/hooks src/test/lib src/test/purchase/tracking`; `test:ui src/test/purchase/tracking src/test/components/ui`; verify-greps; `check:security --base d3109b3f4 --head HEAD` | 0 all | 154 tests; merge clean; check 0 error; logic 33 files, 527 tests; UI 15 files, 289 tests; greps no hit (3038 added lines); `security-quality: PASS (57 changed files, 1 security scope(s))` |
+| review-CODE | r2 | codex:gpt-6.2-sol (xhigh) | 77a7087db | 5 slices, `codex exec -s read-only` (delta) | REVISE, 77a7087db, 3 high + 9 medium open → user decided at the cap | `docs/reviews/2026-11-25-mutation-outcome-states-code-branch-r2.md` |
+| launch | fix r2 | claude:sonnet (claude-sonnet-5-5, effort high), dispatch `ctx_315d4cc39205` (reopened) | 403965828 | `orca orchestration send` (spec `/tmp/mutation-outcome-states/worker-fe-fix-r2.spec`) | started | H1–H3, M1–M5, low a-F7, b-F5, c-F6, c-F7 |

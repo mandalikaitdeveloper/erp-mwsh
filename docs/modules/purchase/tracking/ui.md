@@ -113,7 +113,10 @@ sheet is closed by a terminal read, the detail shows a warning `Alert` at the to
 state, also when `Tambah Pengiriman` is hidden because no `shippable_qty` is left. On the denial screen of a terminal
 read, the same `Alert` shows under the denial text, without PO data, with `Periksa Akses`. `Periksa Akses` refetches
 the PO detail; the page stays mounted, so the pending save stays. The `Alert` goes away when the save resolves, the
-user confirms `Tutup`, or the identity changes.
+user confirms `Tutup`, or the identity changes. The page holds the save from the moment it is sent, so the `Alert`
+also shows while a save is still running after the sheet closed; then `Buka Form` opens the sheet in its saving state
+(`Menyimpan...`, no `Kirim Ulang`, no close-and-drop) until the answer arrives. While a pending save exists,
+`Tambah Pengiriman` stays hidden and every other shipment opens read-only (`Lihat`, footer `Tutup`).
 
 ```wireframe
 ← Kembali ke Daftar
