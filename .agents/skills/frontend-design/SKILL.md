@@ -62,7 +62,7 @@ states the decisions in its change report (DS-F01).
 |---|---|
 | Follows 3 to 8 ordered steps in a long or unfamiliar task | Wizard |
 | Starts by entering or scanning the unique code of a known object | Initial page |
-| Opens an object from a list, edits it, or creates one directly | Object page, or a dialog when the dialog test passes |
+| Opens one object from a list or direct link, edits it, or creates one directly | Object page, or a dialog when the dialog test passes |
 | Processes a small predefined queue | Worklist |
 | Finds objects in a large set and acts on them | List report |
 | Needs a role-based entry across modules | Overview page |
@@ -164,7 +164,7 @@ Short form of the binding rules. The reference files hold the detail.
 | File | Read when |
 |---|---|
 | `references/floorplans.md` | Choosing the page type; laying out a list, object page, wizard, or dashboard |
-| [Dashboard cards and KPI summaries](references/dashboard.md) | Choosing metrics, card order, or drill-down destinations for a dashboard or module wireframe |
+| [references/dashboard.md](references/dashboard.md) | Choosing metrics, card order, or drill-down destinations for a dashboard or module wireframe |
 | `references/list-and-table.md` | Designing or changing filters, tabs, table toolbars, row actions, selection, export, columns, or empty states |
 | `references/object-and-form.md` | Deciding dialog or page; form structure; control choice; validation; save, cancel, delete |
 | `references/actions-and-messages.md` | Placing actions; button emphasis; choosing a message channel; busy states; confirmations |

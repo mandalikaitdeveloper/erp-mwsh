@@ -27,14 +27,14 @@ For an unavailable measure, explain the missing data. An average over an empty p
 ## Show the decision in a wireframe
 
 Use the existing [wireframe syntax](../../design-board/references/wireframe.md) in the module's UI design.
-This illustrative dashboard gives late deliveries priority over pending receipts.
+This example combines Warehouse transfer exceptions and Purchasing deliveries for a receiving lead. The counts are illustrative.
 
 ```wireframe
-Ringkasan gudang
+Ringkasan penerimaan
 Gudang | Periode
-Pengiriman terlambat: 12 | Penerimaan tertunda: 5
-Pengiriman paling terlambat @table
-Lihat 12 pengiriman terlambat
+Pengiriman PO terlambat: 12 | Transfer masuk tertunda: 5
+Transfer masuk dengan selisih @table
+Lihat 12 pengiriman PO terlambat @muted
 ```
 
 In the screen description, identify the destination and filters behind the link.

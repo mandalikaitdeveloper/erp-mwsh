@@ -11,7 +11,7 @@ Ask these questions in order. Stop at the first "yes".
 |---|---|---|
 | 1 | Is the task a long or unfamiliar create or edit, with 3 to 8 ordered steps? | Wizard |
 | 2 | Does the task begin by entering or scanning the unique code of one known object? | Initial page |
-| 3 | Does the user already have the object open, or create one directly? | Object page (or a dialog, see `object-and-form.md`) |
+| 3 | Does the user open one object from a list or direct link, edit it, or create one directly? | Object page (or a dialog, see `object-and-form.md`) |
 | 4 | Does the user process a small, predefined queue of work items? | Worklist |
 | 5 | Does the user find objects in a large set and act on them? | List report |
 | 6 | Does the user need a role-based entry with content from several modules? | Overview page |
@@ -161,7 +161,7 @@ Use it when the user opens exactly one known object by its code or a scan.
 - Show one input with search help in place of a list. Focus it on load.
 - Render the found object below the input. Keep the input visible.
 - Offer manual entry when the scanner is unavailable. For repeated scans, return focus to the identifier after completing the current item.
-- Show a message when nothing matches. Keep the attempted code available for correction and clear actions for the previous result.
+- Show a message when nothing matches. Keep the attempted code available for correction. Clear the previous result and its actions.
 - If the search can return several objects, use a list report.
 
 ## Page layout rules

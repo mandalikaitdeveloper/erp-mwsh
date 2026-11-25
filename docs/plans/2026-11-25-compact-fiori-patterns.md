@@ -31,7 +31,7 @@ Coverage: Overview Page and relevant card guidance from the supplied collection,
 - Execution mode: 1 after approval
 - Transport: inline
 - Main executor: Codex, current session
-- Code reviewer: PENDING, different model family for DESIGN review
+- Code reviewer: AGY CLI, gemini-3.8-flash-high, high (DESIGN review)
 - Review cap: 2
 - Finish: stop before push
 - Team mode: solo
@@ -39,7 +39,7 @@ Coverage: Overview Page and relevant card guidance from the supplied collection,
 
 ## Record
 
-Skill validation passed. Relative reference targets exist. The ERP board renderer generated the warehouse example.
+Skill validation passed. Relative reference targets exist. The ERP board renderer generated the receiving example.
 The overview example mixes counts and a work list. The Safety Stock example keeps metrics inside its module.
 
 QA report: n/a — skill documentation only.
