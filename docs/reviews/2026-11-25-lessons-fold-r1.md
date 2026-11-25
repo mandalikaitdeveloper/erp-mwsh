@@ -46,3 +46,18 @@ The review cap (2) is reached. One scope-limited round on the fix diff closes th
 ## Candidate lessons (round 2)
 
 - None. F1 and F2 were partial fixes of round 1 findings, closed with one edit each.
+
+## Round 3 — `74c200adb`, scope-limited round on the fix diff since `d228e8e5a`
+
+Verdict: **`APPROVED`**. Round 2 findings F1, F2, and F3 are fixed.
+
+| ID | Severity | Finding | Disposition |
+|---|---|---|---|
+| F1 | low | The plan ledger row "fix r2" ended with the placeholder `next`. | Accepted. It now names `74c200adb`. A ledger-only edit keeps the approval valid (`.agents/prompt-review.md` rule 4). |
+
+## Approval per slice
+
+| Slice | Round | Reviewed commit | Later changes |
+|---|---|---|---|
+| S2, S3 | 1 | `f1fb55d9b` | Fixed lows re-reviewed in the r2 delta; approved at r3 |
+| S1, S4, S5 | 1 → 3 | `74c200adb` | Ledger and review record only |
