@@ -7,9 +7,10 @@ Rules: S12, D07, D13, S01, H01, S22, D09, E04, S08
 
 Scope: apps/api (`scripts/conventions/r013-decimal-rounding.ts`, `scripts/conventions/index.ts`, `src/modules/application/inventory/rm/stock/stock.service.ts`, `src/modules/application/master/exchange-rate/exchange-rate.utils.ts` (deleted), tests under `src/test/conventions`, `src/test/inventory/rm/stock`, `src/test/purchase/po`, `src/test/master/exchange-rate` (deleted)) and packages/shared/src (`lib/decimal.ts`, `lib/unit-price.ts`, and the schema files that use `hasMaxDecimals`). 27 files, 545 insertions, 87 deletions.
 Skill: backend-security-review
-Findings: F1 (medium, 🟡): R013 misses five forms of a rounding call: `Math["round"]`, `globalThis.Math.round`, `(Math).round`, `Number.prototype.toFixed.call(x, 2)`, and `toFixed` on an `any` receiver. No high finding remains. [Pasti] for the probe result. [Likely] for the real impact, because no such form exists in the diff.
+Findings: F1 (medium, 🟡, fixed in `c37f8d529`): R013 missed five forms of a rounding call: `Math["round"]`, `globalThis.Math.round`, `(Math).round`, `Number.prototype.toFixed.call(x, 2)`, and `toFixed` on an `any` receiver. No high finding remains. [Pasti] for the probe result. [Likely] for the real impact, because no such form exists in the diff.
 Remediation: F1 is not fixed in this launch, because this launch fixes nothing. Disposition: fix in the continuation launch. Write a failing test for each form first, then extend `references()` in `apps/api/scripts/conventions/r013-decimal-rounding.ts`. Observation O1 (low) needs no fix in this branch.
 Re-review: Step 1, `bun run --cwd apps/api test src/test/forecast/ src/test/lib/`: exit 0, 1945 pass, 0 fail, 7538 expect() calls, 133 files. Step 2, `git diff --stat origin/main -- apps/api/src/test/forecast`: empty, exit 0. Step 3, `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`: exit 0; check:conventions 0 error, 0 warn; check:arch 62 pass, 0 fail; `tsc --noEmit` exit 0. Extra run, `src/test/conventions/ src/test/inventory/rm/stock/ src/test/purchase/po/po.rounding.test.ts`: exit 0, 133 pass, 0 fail. Extra probe of R013 detection, scratch script `/tmp/rounding-primitives-guard/probe-r013.ts`: the baseline reports 1; the five forms in F1 report 0.
+F1 re-review (continuation, fix `c37f8d529`): R013 test file `src/test/conventions/r013.test.ts`: 21 pass, 0 fail (RED before the fix: 5 fail, `/tmp/rounding-primitives-guard/t10fix-red.out`; GREEN after: `/tmp/rounding-primitives-guard/t10fix-green.out`). Probe after the fix, `/tmp/rounding-primitives-guard/probe-r013.ts`: every form reports 1 (`/tmp/rounding-primitives-guard/t10fix-probe.out`). `check:conventions --rule R013`: 0 error. `check:conventions`: 0 error, 0 warn. `gate`: exit 0; arch 62 pass, 0 fail; `tsc --noEmit` exit 0.
 Status: PASS
 
 `Status: PASS` follows the skill rule: no 🔴 (high) finding remains. The 🟡 finding has a disposition.
@@ -88,7 +89,7 @@ Each `hasMaxDecimals(n)` below keeps the decimals and message of the old refine.
   - `v.toFixed(2)` with `v: any`: the receiver type is not a number. Not reported. Probe: 0.
   - Baseline `Math.round(x)`: reported. Probe: 1.
   - Risk: a developer writes one of these forms in purchase money code. R013 reports nothing. BR5 says a reference to `Math.round` is an error. The code review must catch it.
-  - Fix in the continuation launch: add a failing test for each form. Then handle element access with a literal name, unwrap parentheses and `!`, accept `globalThis.Math`, and reject `.call`/`.apply` on `toFixed`.
+  - Fixed in `c37f8d529`. A failing test came first for each form. The fix handles a literal element access, parentheses and `!`, `globalThis.Math`, `Number.prototype.toFixed` through `.call` and `.apply`, and an `any` receiver. `Decimal#toFixed` stays unreported (negative test).
 - AB3 (float arithmetic without a rounding call): no `Number(decimal) * rate` in the changed purchase files. The review row names the limit. [Likely]
 
 ## Checklist
@@ -151,5 +152,11 @@ No mutating endpoint changed. The schema refine changes reach mutating inputs (r
 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` | 0 | conventions 0 error, 0 warn; arch 62 pass, 0 fail; tsc exit 0 |
 | `bun run --cwd apps/api test src/test/conventions/ src/test/inventory/rm/stock/ src/test/purchase/po/po.rounding.test.ts` | 0 | 133 pass, 0 fail (extra) |
 | Probe of R013 (scratch script) | 0 | F1 (extra) |
+| `bun run --cwd apps/api test src/test/conventions/r013.test.ts` (RED, before the fix) | 1 | 16 pass, 5 fail (F1 tests) |
+| `bun run --cwd apps/api test src/test/conventions/r013.test.ts` (GREEN, after the fix) | 0 | 21 pass, 0 fail |
+| `bun /tmp/rounding-primitives-guard/probe-r013.ts` (after the fix) | 0 | every form reports 1 |
+| `bun run --cwd apps/api check:conventions --rule R013` | 0 | 0 error, 0 warn |
+| `bun run --cwd apps/api check:conventions` | 0 | 0 error, 0 warn |
+| `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` | 0 | arch 62 pass, 0 fail; tsc exit 0 |
 
 `bun run check:security` was not run. The orchestrator runs it at O7.
