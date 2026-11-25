@@ -44,9 +44,14 @@ export async function listActivityLogs(query: QueryActivityLogDTO): Promise<{
       skip,
       take,
     }),
-    // BR8, BR9: one extra row tells a capped total from an exact one, so Postgres stops at 10,001
-    // rows instead of reading every match. Both queries share `where`, so a filter applies to both (BR12).
-    prisma.loggingActivity.count({ where, take: MAX_LIST_WINDOW + 1 }),
+    // BR8, BR9: one extra row tells a capped total from an exact one. An unfiltered count takes
+    // 10,001 rows; a `search` or `email` filter counts every match, because Prisma renders `take`
+    // as `ORDER BY id LIMIT` and the planner then scans the primary key instead of the trigram
+    // index (N5). Both queries share `where`, so a filter applies to both (BR12).
+    prisma.loggingActivity.count({
+      where,
+      ...(search || email ? {} : { take: MAX_LIST_WINDOW + 1 }),
+    }),
   ]);
 
   const total_capped = counted > MAX_LIST_WINDOW;
