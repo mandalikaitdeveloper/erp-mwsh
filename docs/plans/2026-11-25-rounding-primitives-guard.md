@@ -5,6 +5,12 @@ module; a new convention rule and skill edits) · Team mode: solo · Issue: #435
 (approved Kertas Tester rounding). Platform change: no module folder; discovery and design go to
 this plan.
 
+## Design
+
+ADR: `docs/architecture/0016-rounding-primitives-guard.md` (D07 scope; R013 with scope, type-checked
+matching, and the `R013_EXEMPT` allowlist; Decimal RM stock balances; dead float helpers removed; one
+`hasMaxDecimals`). Status `Proposed` until the start bundle.
+
 ## Discovery
 
 ### Problem and impact
@@ -119,7 +125,7 @@ this plan.
 | BR2 | Non-business arithmetic stays valid: pagination, chunks, job progress, time and TTL, period index, display text | #435 AC2 | R013 scope and exemption | planned |
 | BR3 | A business calculation keeps its approved intermediate and final rounding; existing formula tests pass with no changed expectation | #435 AC3, constraint (#314–#317) | tests | planned |
 | BR4 | The check complements `Prisma.Decimal`; it never requires integer-only arithmetic | #435 AC4 | R013 design | planned |
-| BR5 | In the enforced scope, a reference to `Math.round`, `Math.floor`, `Math.ceil`, or `Math.trunc`, or a call of `Number#toFixed`, is an error unless its line or the line above has `// R013-exempt: <reason>` with a non-empty reason. R013 checks rounding only; float arithmetic without a rounding call stays a D07 review item | #435 AC1; Q3 | R013 | planned |
+| BR5 | In the enforced scope, a reference to `Math.round`, `Math.floor`, `Math.ceil`, or `Math.trunc`, or a call of `Number#toFixed`, is an error unless an `R013_EXEMPT` entry in the rule file names its file, its member, and a non-empty reason (as `R002_EXEMPT`). An entry that matches no reference is an error. R013 checks rounding only; float arithmetic without a rounding call stays a D07 review item | #435 AC1; Q3; D1 | R013 | planned |
 | BR6 | The enforced scope of R013 is `apps/api/src/modules/application/purchase/**`. A later issue widens it | #435 scope 4; Q2 | R013 | planned |
 | BR7 | Percentages, ratios, and whole-unit FG counts from approved planning formulas may use float rounding. D07 lists them as an exception: forecast formulas, recipe BOM, outlet safety stock, `ss_ratio`, edar and acuan, sales analytics, prodev recommendation. Money, rates, and fractional quantities never do | Q1; PostgreSQL Numeric Types; Fowler Money | D07 text | planned |
 | BR8 | RM stock balances sum fractional quantities with `Prisma.Decimal` and convert to a wire number once, after the sum. The response values stay the same | D07; Q4 | `inventory/rm/stock` tests | planned |
@@ -134,13 +140,13 @@ this plan.
 | AC1 | BR5 | Given a pilot file with `const total = Math.round(amount * 100) / 100`, when `check:conventions` runs, then R013 reports an error at that line and the gate exits non-zero | - | `r013.test.ts` |
 | AC2 | BR5 | Given a pilot file with `Number(value).toFixed(2)`, when R013 runs, then it reports an error | - | `r013.test.ts` |
 | AC3 | BR1, BR5 | Given a pilot file with `new Prisma.Decimal(value).toFixed(2)`, when R013 runs, then it reports no violation | - | `r013.test.ts` |
-| AC4 | BR2, BR5 | Given `tracking.shared.ts:48` with `// R013-exempt: whole days between dates`, when R013 runs, then no violation; given the same line with `// R013-exempt:` and no reason, then an error | - | `r013.test.ts` |
+| AC4 | BR2, BR5 | Given `Math.round` in `purchase/tracking/tracking.shared.ts` and the entry `{ file: "purchase/tracking/tracking.shared.ts", member: "round", reason: "whole days between dates" }`, when R013 runs, then no violation; the same call in another purchase file is an error | - | `r013.test.ts` |
 | AC5 | BR2 | Given `Math.ceil(ids.length / 1000)` in a file outside the enforced scope, when R013 runs, then no violation | - | `r013.test.ts` |
 | AC6 | BR5 | Given `const r = Math.round; r(x)` in a pilot file, when R013 runs, then it reports the reference to `Math.round` | - | `r013.test.ts` |
 | AC7 | BR1, BR3 | Given the Decimal value `1.005`, when `round2` runs, then the result is `1.01` (float `Math.round(1.005 * 100) / 100` gives `1`) | - | purchase calc unit test |
 | AC8 | BR3 | Given the current forecast, recipe, outlet safety stock, and anchor-group tests, when the branch is done, then they pass with no changed expectation | - | `bun run --cwd apps/api test` |
 | AC9 | BR4 | Given R013, when it runs, then it never reports Decimal arithmetic or `Decimal#toFixed` | - | `r013.test.ts` |
-| AC10 | BR6 | Given the current `main` code, when `bun run --cwd apps/api gate` runs on the branch, then R013 reports zero errors; `purchase/tracking/tracking.shared.ts:48` carries an exemption with a reason | - | gate output |
+| AC10 | BR6 | Given the current `main` code, when `bun run --cwd apps/api gate` runs on the branch, then R013 reports zero errors; `purchase/tracking/tracking.shared.ts:48` has its `R013_EXEMPT` entry | - | gate output |
 | AC11 | BR6, BR7 | Given `Math.round` in `lib/planning/forecast.formula.utils.ts:44`, when R013 runs, then no violation (outside the scope; D07 exception) | - | `r013.test.ts` + gate output |
 | AC12 | BR5 | Given `Number(decimal) * rate` with no rounding call in a pilot file, when R013 runs, then no violation; the D07 review row names this limit | - | `r013.test.ts` |
 | AC13 | BR8 | Given RM stock rows GOOD 0.10, 0.20, and 0.30 in one non-QC location, when the stock list runs, then `good_qty`, `available_qty`, and `physical_qty` are `0.6` (a float sum gives `0.6000000000000001`) | - | `inventory/rm/stock` service test |
@@ -153,10 +159,10 @@ this plan.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Silent exemption | A developer adds `// R013-exempt:` with no reason | R013 reports an error | BR5 | `r013.test.ts` | planned |
+| AB1 | Silent exemption | A developer adds an `R013_EXEMPT` entry with an empty reason, or leaves a stale entry after the call is gone | R013 reports an error for the entry | BR5 | `r013.test.ts` | planned |
 | AB2 | Alias bypass | `const r = Math.round` or destructuring `const { round } = Math` | R013 reports the reference | BR5 | `r013.test.ts` | planned |
 | AB3 | Float arithmetic without a rounding call | `Number(decimal) * rate` in the pilot scope | R013 does not report it (Q3). The D07 review row names this limit; the code review checks it | BR1, BR5 | `r013.test.ts` (AC12) + review | planned |
-| AB4 | Exemption out of scope | A developer copies `// R013-exempt:` onto a money line | R013 accepts the comment; the code review reads every new exemption reason | BR5 | review | planned |
+| AB4 | Exemption for money | A developer adds an `R013_EXEMPT` entry for a money file | R013 accepts the entry; the entry shows in the rule file diff, and the code review rejects a money reason | BR5 | review | planned |
 
 ### Coverage
 
@@ -174,7 +180,7 @@ this plan.
 | C10 | Non-functional, privacy, compliance | Clear | S12 money invariant; no personal data |
 | C11 | Impact on modules and the contract | Clear | No wire contract change; callers in Codebase findings |
 | C12 | Terminology | Clear | D07 terms: money, rate, fractional quantity, whole-unit quantity |
-| C13 | Completion signal | Clear | AC1–AC9; `apps/api` gate and tests |
+| C13 | Completion signal | Clear | AC1–AC17; `apps/api` gate and tests |
 
 ### Clarifications
 
@@ -187,8 +193,10 @@ this plan.
   stays a D07 review item (BR5, AB3).
 - Q4 Fixes on this branch → all: `rm/stock` Decimal sum, delete `convertToIdr` and the float
   `roundUnitPrice`, move every max-decimals validator to `hasMaxDecimals` (BR8–BR10).
-- ASSUMPTION A1: the exemption comment form is `// R013-exempt: <reason>` on the line or the line
-  above, as the existing R-rules have no exemption syntax to reuse [Guessing].
+- ~~ASSUMPTION A1~~ (replaced by D1): exemption comment `// R013-exempt: <reason>`.
+- D1 (design) Exemption form → an `R013_EXEMPT` allowlist in the rule file with file, member, and
+  reason, as `R002_EXEMPT` (`apps/api/scripts/conventions/r002-log-activity.ts:15`). A stale or
+  reasonless entry is an error (BR5, AC4, AB1, AB4 updated).
 - ASSUMPTION A2: deleting the `convertToIdr` test does not weaken a gate: the function has no
   production caller.
 - Roster (start-feature step 4): inline run in Orca; doc author `claude:opus` (this session);
