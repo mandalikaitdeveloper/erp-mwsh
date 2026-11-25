@@ -74,6 +74,7 @@ base when main may have advanced. On uncommitted work, read the BSEC rules below
 - [ ] No `await` inside a loop over rows (D09). An N+1 list lets one request with the maximum
       `take` run hundreds of queries: treat it as a DoS vector, 🔴 on list endpoints.
 - [ ] `take` has a hard maximum in the Query schema (D10).
+- [ ] Give every new list read a hard `take` and a fixed order; an argued bound is no cap (S22, D10, L203).
 
 ### 3. Input (H02, H03, S06)
 
@@ -126,6 +127,7 @@ Stock, money, and document status are fraud targets. Apply every check that fits
       constraint, in the same transaction (S11).
 - [ ] Replay returns the first result (200, no second activity log); another payload → 409
       `IDEMPOTENCY_CONFLICT`; a concurrent identical request resolves to the winner (S11, T08).
+- [ ] When a change edits a service, check every mutating endpoint in that service for an idempotency key (S11, L222).
 - [ ] Quantities and amounts are positive unless zero is valid; `CHECK` constraints exist;
       `Decimal` arithmetic, no float (S12, D13).
       Judge a float risk by the spacing of doubles at the maximum amount, not by 2^53 (L108).
@@ -170,6 +172,7 @@ Stock, money, and document status are fraud targets. Apply every check that fits
       `modules/auth/`. A new integration route is in `docs/integration/openapi.v1.json` (S24).
 - [ ] Passwords go through `src/lib/password.ts` (argon2id). Integration keys are stored as a
       hash. A password, key, or role change revokes the account's refresh tokens (S25).
+- [ ] Write a revocation time in the revoking transaction, and take it and every compared time from the Postgres clock (S25, ADR 0010, L276).
 - [ ] User values reach logs as winston metadata, not in the message string. Header values carry
       no raw user text. A redirect goes to a fixed or allowlisted target (S26).
 - [ ] When a change adds a user value to one activity log, strip control characters in every log of that controller (L139).

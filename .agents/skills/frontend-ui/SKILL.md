@@ -35,6 +35,7 @@ React patterns (component skeleton, effects, keys, context, hydration):
   pages; dialogs, sheets, and popovers may limit width (FU03, DS-L01).
 - Light theme only. No `.dark` class, no theme toggle, no `next-themes` until the dark-mode task
   in `docs/DESIGN.md` → Theming is approved.
+- Keep the `dark` custom variant on the `.dark` class in `styles.css`, so OS dark mode never styles a light UI (L253).
 - Display only. Business rules stay in the backend. Data shaping stays in services, query
   factories, feature hooks, or pure helpers (FA01, FA04).
 - Components take typed props and render. They call feature hooks, never a service (FA02).
@@ -101,11 +102,13 @@ belongs to `frontend-route` and `frontend-auth`.
   compare layouts first, render cards with `design-board`.
 - One core, three loading modes. The user picks the mode per screen; `ui.md` records it. Never
   pick one silently (`frontend-dev-flow` preflight).
-  - Mode 1 `paged` (default, every current screen): `DataTable` with its built-in
+  - Mode 1 `paged` (default; the purchase PO lists use mode 3): `DataTable` with its built-in
     `DataTablePagination` (`page`, `take` in the URL).
-  - Mode 2 `infinite`: `DataTable` with `virtualize={false}` plus a "Muat lagi" footer. No such
-    footer exists yet; add it as a shared component (`references/data-table.md`).
+  - Mode 2 `infinite`: `DataTable` with `virtualize={false}` and the `loadMore` prop. `DataTable`
+    auto-loads through `useLoadMoreSentinel` (`use-load-more-sentinel.ts`) and shows a fallback
+    "Muat lagi" button (`references/data-table.md`).
   - Mode 3 `infinite-virtual`: mode 2 with `virtualize` on (the default).
+  - Latch a fetch started from a browser observer in a ref; `isFetching` state arrives one render late (L255).
 - Sorting, filtering, and paging go through the URL to the API (FU06). Sortable headers use
   `SortableHeader` with the `sortBy` / `sortOrder` from the TableState hook.
 - Every header and body cell has row and column borders. Header sticky `bg-muted`,

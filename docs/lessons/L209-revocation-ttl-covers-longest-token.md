@@ -1,6 +1,8 @@
 # L209 — Revocation entry TTL covers the longest token
 
-Date: 2026-11-20 · Area: security · Source: review · Status: active
+Retired: 2026-11-25. ADR 0010 supersedes this lesson: revocation no longer writes Redis entries, and `auth-revocation.ts` with `REVOCATION_TTL_SEC` is gone (L276).
+
+Date: 2026-11-20 · Area: security · Source: review · Status: retired
 Keywords: revocation, ttl, redis, act-as, access-token, logout, S25
 
 ## Symptom

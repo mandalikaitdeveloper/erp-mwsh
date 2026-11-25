@@ -21,7 +21,7 @@ Checked against the code on 2026-10-19. Four mirrors exist:
 
 | Where | Drift | Standard |
 |---|---|---|
-| FG, RM `sheet.queue.ts` | `enqueue…SheetSync` does not catch; callers use `void`, so a Redis error becomes an unhandled rejection | Catch and log inside the enqueue function (G06), as suppliers do |
+| FG, RM `sheet.queue.ts` | None now: `enqueue…SheetSync` catches and logs through `runBestEffort` (`src/lib/best-effort.ts`); R012 checks each `void` caller | Catch and log inside the enqueue function (G06) |
 | FG, RM vs suppliers `enqueue…ResyncAll` | FG/RM remove only `completed`/`failed` jobs; suppliers treat `waiting`/`active`/`delayed` as running and remove any other state | Supplier logic: running = `waiting | active | delayed` |
 | FG, RM vs suppliers per-record `jobId` | FG/RM: `${action}-${id}`; suppliers: `${action}-${slug}` | Both are deterministic (J03). New code uses the id; add the slug to the payload only when the id is an `Int` |
 | FG, RM `sheet.worker.ts` | Worker imports `config/prisma` to write failures | Put failure writes in the service (A04); worker calls the service |

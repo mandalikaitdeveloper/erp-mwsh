@@ -136,7 +136,8 @@ developer holds `ARC`.
    code commit. Split a task that needs two skills
    from different tracks.
 2. **Contract first.** Plan the contract lock as one task with one commit: migrations, enums, shared schemas (L111).
-   Keep the lock additive for `apps/api`: a new response field is optional; the `be` task fills it (L212).
+   Keep the lock additive for `apps/api`: no nullable column change, no new required response field. The lock adds a response field as optional; a `be` task fills it and makes any nullable change with its readers (L212).
+   Every contract lock Verification runs `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247).
    On Full with a frontend track, the `contract` task comes first:
    Prisma model and migration in `apps/api/prisma/` (only when the schema changes; else record
    the inspected model, flow §6.2 step 1). A worker cannot run `bunx prisma migrate dev`, so a
@@ -161,6 +162,8 @@ developer holds `ARC`.
 4. **No code** in the plan. Add a short note under the table only for a decision the skill
    template cannot show, for example a query shape or a lock order. Link it from the task:
    `see N3`.
+   In a note, write the present code with `path:line` first, then the change and its task ID (L227).
+   When a note fixes a shared hook gap, run `codegraph callers` on the hook; list every caller in the note (L229).
 5. **Docs last.** The records task (`ARC`) sets the module docs in `docs/modules/<module>/` to
    `implemented`. It sets the PRD row to `qa` with `Next: QA`. In solo mode, `branch-finish` step 3
    later sets `implemented` (`docs/prd/README.md` → Status values). When endpoints change, it also
@@ -173,6 +176,7 @@ developer holds `ARC`.
    checkpoint".
 7. Before you write a test path into a Verification, check the glob of the package script that runs it (L120).
 8. Never put a pipe character in a task cell; write rg alternatives with -e flags (L159).
+9. Make the last `fe` task Verification check each `ui.md` `Elements` row and permission matrix line against the component (L230).
 
 ## Ownership rules
 
@@ -205,9 +209,11 @@ One row per track. A worker writes only its `May write` paths.
 - `docs` belongs to the plan owner on `<branch>`. Its tasks run after the tracks merge and
   before the last CODE review (flow §7), so the approved commit holds the status edits.
 - Two tracks never share a file. If they must, merge the two tasks into one track.
+- Before the plan commit, grep each file named in one ownership row against the folder rows of the other tracks (L228).
 - Before you write the table, grep tests and screens outside the module for each renamed label or
   removed symbol. Give each hit an owner row (L055).
 - Before a plan changes a read value, grep tests outside the module that assert it; give each an owner row (L174).
+- Before a plan bounds a shared query field, grep `apps/api/src/test` for values above the new bound; list each file (L287).
 - Before you list a component file, check that the component has a caller: `codegraph callers <symbol>` (L103).
 - Before the plan adds a member to an `@erp/shared` union or enum, grep `apps/web` for its narrowings (L115). Solo mode: put each web fix in the contract-lock task. Team mode: `ARC` cannot write the BE- or FE-owned paths of `apps/api` and `apps/web`. `ARC` keeps its own paths there, such as `apps/api/prisma/**` and `apps/api/src/rpc.ts` (`docs/team.md` → Path ownership). List each caller fix in the hand-off with its type error. Make it the first task of the owning track (`fe` or `be`). The lock's Verification is the `packages/shared` gate plus the app type checks, with errors only in the listed callers (flow §6.2 step 4). The first track task's Verification is the type check of its app, green.
 - Before a task makes a field required or not null, grep every caller and literal fixture; list each file (L121).
@@ -215,6 +221,7 @@ One row per track. A worker writes only its `May write` paths.
 - Name a new FE feature folder by the BE module path; put `check-parity --strict` in the last `fe` task (L135).
   Give each BE route folder its own FE folder; one FE folder for two BE folders fails parity (L135).
 - Before a plan hooks a side effect onto a write, grep that write repo-wide; list every call site (L167).
+- When a command becomes a field's only writer, remove that field from every other request schema and service (L216).
 - Before a plan replaces a package script, grep every caller that passes it arguments; keep their meaning (L278).
 
 ## Checklist
@@ -232,6 +239,9 @@ One row per track. A worker writes only its `May write` paths.
 - [ ] Every file in §6.3 that the plan touches has one owner.
 - [ ] No two tracks list the same path.
 - [ ] Every acceptance criterion and every business rule from the module docs maps to a task's `Verification` (L007).
+- [ ] Each screen AC maps to a UI test of its rendered value; an API test alone misses the screen (L217).
+- [ ] Each clause of a multi-clause acceptance criterion maps to its own test case (L268).
+- [ ] When a rework removes tests, list each rule they proved; name its new test in a task Verification (L234).
 - [ ] The records task updates the module docs, the PRD row, and Postman; no new UIT document.
 - [ ] `Execution Context` exists. Roster answers are copied; undecided fields and
       `Execution mode` are `PENDING`.

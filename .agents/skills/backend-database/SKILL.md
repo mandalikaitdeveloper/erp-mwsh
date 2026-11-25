@@ -99,6 +99,7 @@ Never edit a migration that ran anywhere outside your machine. Add a new one.
 - Rename: add the new column → write both → switch reads → drop the old column, across releases.
 - A new enum value: add it in its own migration and update `@erp/shared/enums` in the same change
   (parity). Removing a value needs a data migration first.
+- Before a migration adds a row kind, list the table's `CHECK` constraints and relax each one that refuses it. `schema.prisma` does not show them; read `pg_constraint` (L211).
 - Large tables: build an index with `CREATE INDEX CONCURRENTLY` in its own `--create-only`
   migration; Prisma runs each migration in a transaction, so check the migration notes before you
   rely on `CONCURRENTLY`.

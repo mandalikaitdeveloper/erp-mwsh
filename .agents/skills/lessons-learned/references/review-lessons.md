@@ -34,6 +34,8 @@ What cross-model review rounds taught about the reviewer side. Every prompt that
 - A prompt that asks the reviewer to confirm a failing run before a fix also names the file with that run (L003).
 - Give each input as a commit-pinned path or a copy in `/tmp/<topic>/` (L099). A branch switch in the
   worktree then hides nothing: `git show <sha>:<path> > /tmp/<topic>/<copy>`.
+- Cite a dependency file in a review prompt by its real `node_modules/.bun/` path; Bun keeps no root copy (L258).
+  Find it with `find node_modules/.bun -path '*<pkg>*' -name <file>`.
 
 ## A BLOCKED reply is not an approval (L004)
 

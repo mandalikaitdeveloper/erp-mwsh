@@ -162,6 +162,8 @@ Worktree environment (each `be` worktree here; the feature worktree before O4 wi
    (`flamboyan_<name>_<track>`). Never leave it on the developer's own development database:
    the Prisma CLI reads only `.env` (`apps/api/prisma.config.ts:3`), so a Prisma command in the
    worktree would change that database.
+   Before you reuse a copied `DATABASE_URL`, read its host; build the track URL from a local URL only (L218).
+   The main checkout `.env` pointed at a remote Prisma Postgres host.
 3. In `.env.test`, set `DATABASE_URL` to the track test database
    (`flamboyan_<name>_<track>_test`) and `REDIS_DB` to the track index. The two
    `DATABASE_URL` values must differ: the guard refuses a test target with the same host,
@@ -181,6 +183,8 @@ Worktree environment (each `be` worktree here; the feature worktree before O4 wi
 
 **O6 — tracks.** Each track runs its tasks up to its security checkpoint (after its last task;
 `feature-plan` rule 6), writes the security evidence file, and ends with `Outcome: checkpoint`.
+Launch one large backend task per worker launch, also in mode 1 (L215).
+A launch with four large backend tasks ran out of context after one commit.
 Disposition each finding (accept or reject with evidence), then dispatch the continuation:
 accepted fixes and the final track checks. The worker never runs the code review gate on its
 own code; the CODE review loop below is that gate (flow §7). A track is settled at
@@ -192,6 +196,7 @@ workers never call GitHub.
 
 Check the content of the test files in each report, not only the pass count. A test that only
 checks `typeof` or that mocks the unit under test is a finding (ERP pipeline, 2026-10-19).
+Before a review, match each AC label in a test to the Given and Then of its AC text (L235).
 
 **O7 — integration.** Merge each settled track branch into `<branch>` with
 `git merge --no-ff <track-branch>`, without `-m`. Git writes its default subject
@@ -238,8 +243,7 @@ reviewer (`docs/team.md` → Review rules).
 
 - The orchestrator never edits worker code. It sends a fix dispatch to the owner. An
   orchestrator edit would have no independent reviewer.
-- A reviewer is always launched read-only from the orchestrator shell (`references/transports.md`),
-  whatever the worker transport.
+- Launch every reviewer read-only: a `cli` reviewer row, or on `orca` a detached review worktree (`references/transports.md`, L274).
 - A reviewer's model family differs from the author's model family (`references/roster.md`).
 - Every launch and every review round adds one row to the plan's `## Ledger`
   (`docs/ai-development-flow.md` §7). Only the orchestrator writes it.

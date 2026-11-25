@@ -68,6 +68,7 @@ Mock only the layer below the code under test. Use the real Query, Router, Zod, 
   run every hit. A test in another folder can still mock the old hook (L074).
 - Never mock shadcn primitives or `fetch` below `apiFetch`.
 - Build a fake response from a value the server really sends, parsed by its `@erp/shared` schema; never invent an id or key format (L275).
+- When a component test mocks a mutation hook, test the hook's own `onError` and `onSuccess` paths too (L294).
 - No casts in fakes outside mock plumbing. If one is needed, write `// reason: ...` (FT01).
 
 ## Query and Router in tests
@@ -143,10 +144,13 @@ After a yes:
    (`SEED_TARGET_DB=<dev database name> bun run --cwd apps/api seed`); `python3 -m playwright install chromium` once; credentials
    in `E2E_EMAIL` / `E2E_PASSWORD` (never commit or print them). On a restored production dump,
    start the API with dummy S3 values; `/me` presigns avatars (L058).
-4. Run API on `:3000` and web on `:3001` (`bun run dev` at the root, or in `apps/api` and
-   `apps/web`). Set `VITE_API_URL` to the API origin and serve the web on a `CORS_ORIGINS` port.
+4. Give this worktree its own API port, Vite port, databases, and Redis indexes; never queue browser QA behind another worktree (L205).
+   Start the web with `bunx vite dev --port <port> --strictPort` in this worktree.
+   Set `VITE_API_URL` to this worktree's API origin and serve the web on a `CORS_ORIGINS` port.
    The Vite `/api` proxy does not serve browser calls (L053).
-5. Log in with `scripts/browser_session.py` (`login()` and `shot()`). Before you judge a
+   Before the check, read the cwd of each dev port process (`lsof -p <pid> | grep cwd`); use this worktree's own port when it differs (L252).
+5. After a scripted API QA run, clear the `login_attempts:*` keys in this worktree's dev `REDIS_DB` before browser login (L269).
+   Log in with `scripts/browser_session.py` (`login()` and `shot()`). Before you judge a
    page, wait for one of its elements (`page.wait_for_selector(...)`). Do not wait for
    `networkidle`: it never settles on the Vite dev server.
 6. Run the matrix in one server and browser lifecycle. On failure, capture URL, screenshot,
@@ -154,12 +158,13 @@ After a yes:
    cases. Report a partial run as partial.
    A table layout finding (clipped or hidden column) records `scrollLeft`, `scrollWidth`,
    `clientWidth`, and the pinned column ids before it names a cause (L152).
+   Measure page widths in one same-origin iframe and resize it; parallel iframes race the refresh token (L221).
 7. Landing on `/` instead of the module means the account lacks the permission
    (`requirePermission` redirects). Use a lower-privileged seeded account to check a denial.
    A limited-permission case stays browser-not-run when only a super-admin session ran (L054).
-8. Record evidence with the format in `docs/testing/browser-ui.md`. Screenshots go to
-   `/tmp/erp-browser-evidence/` and are never committed. Afterwards remove only your own
-   scratch: `rm -rf /tmp/erp-browser-evidence`. Never delete under `apps/` (flow §8.1).
+8. Record evidence with the format in `docs/testing/browser-ui.md`. Store screenshots, the
+   harness and its state under `.design-board/qa/<topic>/`, never `/tmp`: a restart deletes `/tmp` (L208).
+   `.design-board/` is gitignored; never commit the evidence. Never delete under `apps/` (flow §8.1).
 
 Optional TestSprite: never a replacement for Vitest or browser evidence. Ask exactly
 `Perlu menjalankan TestSprite untuk scope ini? (yes/no)`. Run it only after a yes plus a

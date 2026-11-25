@@ -1,8 +1,8 @@
 # Review loop
 
 One procedure for every stage: DESIGN (O1), PLAN (O2), CODE per track (O6), CODE whole branch
-(O7). Inline runs use it too. The reviewer runs read-only with a `cli` reviewer row from
-`transports.md`.
+(O7). Inline runs use it too. The reviewer runs read-only: a `cli` reviewer row, or an Orca
+review worktree (`transports.md` §3, L274).
 
 Effort: propose effort `high` for the DESIGN and PLAN reviewers; the roster records the user's choice (Codex
 `-c model_reasoning_effort=high`, AGY `--effort high`; `roster.md` §2). In the 2026-10-20 flow

@@ -67,6 +67,7 @@ The type checker then guides each next step.
   service never sees it.
 - Stock, money, or document POSTs need `idempotency_key: z.string().uuid()` in the body schema and
   the replay flow in the service (S11). The frontend sends one key per form submission.
+- In an S11 endpoint, check the identical replay before each state guard, outside and inside the lock. A later state change must not hide the first result (L232).
 
 ### 5. Example — domain action with a state transition
 
@@ -77,6 +78,7 @@ activity log: `references/domain-action-example.md`.
 
 A new list Query schema is `withListWindow(z.object({...}))` (D10, ADR 0013); the gate test
 fails without it. Derive `.pick`/`.omit`/`.partial` from `Query<Name>FieldsSchema`.
+Export a DTO type with every new exported `@erp/shared` schema, a plain alias too; R005 refuses a schema alone (L285).
 Add the filter to the Query schema in `@erp/shared` (`z.enum(...)` for closed sets,
 `zQueryNumber`/`zQueryBool` for numbers and booleans), then a conditional spread in the service's
 `where` builder. A new sort key goes into the shared `*_SORT_KEYS` array and the code-side map
