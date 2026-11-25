@@ -8,6 +8,8 @@ export type CommandAttemptResult =
   | { kind: 'rejected'; error: unknown }
   /** No resend may follow: the access ended or the session changed. */
   | { kind: 'blocked'; reason: 'access' | 'identity'; error: unknown }
+  /** The first send was answered with a confirmed failure. The slot keeps it until a sheet has shown it. */
+  | { kind: 'failed'; error: unknown }
 
 /** The one command a page keeps from the moment its send starts. `key` names it in every transition. */
 export interface CommandSlotAttempt<TPayload, TIdentity, TTarget> {
@@ -16,8 +18,11 @@ export interface CommandSlotAttempt<TPayload, TIdentity, TTarget> {
   identity: TIdentity
   target: TTarget
   postReplayCodes: readonly string[]
-  /** 'sending': a request is running or queued. 'uncertain': its answer was lost, a resend may follow. */
-  phase: 'sending' | 'uncertain'
+  /**
+   * 'sending': a request is running or queued. 'uncertain': its answer was lost, a resend may follow.
+   * 'failed': the first send was rejected for sure; the slot waits for a sheet to show the failure.
+   */
+  phase: 'sending' | 'uncertain' | 'failed'
   /** True once the answer of a send was lost: a send that runs now is a resend of the same key and payload. */
   replay: boolean
   result: CommandAttemptResult | null
@@ -34,6 +39,7 @@ export type CommandSlotAction<TPayload, TIdentity, TTarget> =
   | { type: 'sending'; key: string }
   | { type: 'uncertain'; key: string; error: unknown }
   | { type: 'rejection'; key: string; error: unknown }
+  | { type: 'failure'; key: string; error: unknown }
   | { type: 'block'; key: string; reason: 'access' | 'identity'; error: unknown }
   | { type: 'release'; key: string; committed: boolean }
 
@@ -65,6 +71,9 @@ export function commandSlotReducer<TPayload, TIdentity, TTarget>(
     case 'rejection':
       if (held.phase !== 'sending') return state
       return { ...state, attempt: { ...held, phase: 'uncertain', replay: true, result: { kind: 'rejected', error: action.error } } }
+    case 'failure':
+      if (held.phase !== 'sending' || held.replay) return state
+      return { ...state, attempt: { ...held, phase: 'failed', result: { kind: 'failed', error: action.error } } }
     case 'block':
       return { ...state, attempt: { ...held, phase: 'uncertain', replay: true, result: { kind: 'blocked', reason: action.reason, error: action.error } } }
     case 'release':
@@ -82,6 +91,8 @@ export interface CommandAttemptSlot<TPayload, TIdentity, TTarget> {
   markSending: (key: string) => boolean
   markUncertain: (key: string, error: unknown) => boolean
   recordResendRejection: (key: string, error: unknown) => boolean
+  /** The first send was rejected for sure: keep the failure with its key until a sheet has shown it. */
+  recordFirstSendFailure: (key: string, error: unknown) => boolean
   block: (key: string, reason: 'access' | 'identity', error: unknown) => boolean
   release: (key: string, committed?: boolean) => boolean
 }
@@ -114,6 +125,7 @@ export function useCommandAttemptSlot<TPayload, TIdentity, TTarget>(): CommandAt
   const markSending = useCallback((key: string) => dispatch({ type: 'sending', key }), [dispatch])
   const markUncertain = useCallback((key: string, error: unknown) => dispatch({ type: 'uncertain', key, error }), [dispatch])
   const recordResendRejection = useCallback((key: string, error: unknown) => dispatch({ type: 'rejection', key, error }), [dispatch])
+  const recordFirstSendFailure = useCallback((key: string, error: unknown) => dispatch({ type: 'failure', key, error }), [dispatch])
   const block = useCallback(
     (key: string, reason: 'access' | 'identity', error: unknown) => dispatch({ type: 'block', key, reason, error }),
     [dispatch],
@@ -121,7 +133,7 @@ export function useCommandAttemptSlot<TPayload, TIdentity, TTarget>(): CommandAt
   const release = useCallback((key: string, committed = false) => dispatch({ type: 'release', key, committed }), [dispatch])
 
   return useMemo(
-    () => ({ attempt: state.attempt, committedKey: state.committedKey, get, claim, markSending, markUncertain, recordResendRejection, block, release }),
-    [state, get, claim, markSending, markUncertain, recordResendRejection, block, release],
+    () => ({ attempt: state.attempt, committedKey: state.committedKey, get, claim, markSending, markUncertain, recordResendRejection, recordFirstSendFailure, block, release }),
+    [state, get, claim, markSending, markUncertain, recordResendRejection, recordFirstSendFailure, block, release],
   )
 }

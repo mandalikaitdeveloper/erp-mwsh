@@ -15,7 +15,6 @@ import { SelectForm } from "@/components/ui/form/select";
 import { Form } from "@/components/ui/form/main";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
-import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 import { setNotificationAtom } from "@/shared/store";
 import { useFormTrackingShipment, type TrackingShipmentAttemptSlot } from "../use.tracking";
 import { Can } from "@/components/auth/can";
@@ -185,13 +184,8 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
         const slug = base.shipment.slug;
         const sent = await update.submit({ poSlug, shipmentSlug: slug, body });
         if (sent.sent) done("Pengiriman disimpan.");
-        } catch (error) {
-            if (classifyMutationOutcome(error) !== "uncertain" && error instanceof ApiClientError) {
-                const submittedSlugs = base.shipment === null
-                    ? shipmentFormToCreateRequest(values).items.map((entry) => entry.po_item_slug)
-                    : (shipmentFormToUpdateRequest(values, base.shipment)?.items ?? []).map((entry) => entry.po_item_slug);
-                fail(error, submittedSlugs);
-            }
+        } catch {
+            // A confirmed rejection is held by the slot and shown below, also when this sheet was closed meanwhile.
         } finally {
             submitting.current = false;
         }
@@ -211,15 +205,16 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
         }
     };
 
-    // A resend answered with a listed post-replay code (here or in a sheet that was closed meanwhile): the sheet that is
-    // mounted shows the failure and unlocks the form with the pending payload as the draft, then the command is over.
-    const rejection = outcome.postReplayRejection;
+    // A confirmed rejection (a resend answered with a listed post-replay code, or the first send rejected for sure), also
+    // one that arrived while this sheet was closed: the sheet that is mounted shows it. Validation details go to the
+    // fields of the draft, other messages to the form, the form unlocks with the pending payload, then the slot is freed.
+    const rejection = outcome.postReplayRejection ?? outcome.firstSendFailure;
     const rejectionKey = rejection?.key;
     useEffect(() => {
         if (rejection === null) return;
         const body = rejection.attempt.payload.variables.body;
         fail(rejection.error, (body.items ?? []).map((entry) => entry.po_item_slug));
-        outcome.acknowledge();
+        outcome.acknowledge(rejection.key);
     }, [rejectionKey]);
 
     const checkData = async () => {
@@ -271,6 +266,8 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
                 <div className="min-h-0 flex-1 overflow-y-auto p-4">
                     {refreshFailed && <TrackingRefreshNotice onRetry={onRetryRefresh} disabled={retrying} />}
                     {isNew ? <p className="text-sm text-muted-foreground">Pengiriman baru tidak dapat ditambahkan pada PO ini.</p> : <TrackingShipmentSummary shipment={shipment} items={detail.items} />}
+                    {/* A confirmed rejection (for example PO_NOT_EDITABLE after the PO became read-only) stays visible here too. */}
+                    {form.formState.errors.root && <p role="alert" className="mt-3 text-sm text-destructive">{form.formState.errors.root.message}</p>}
                 </div>
                 <SheetFooter className="border-t border-border p-4 sm:flex-row sm:justify-end"><Button type="button" variant="outline" onClick={() => requestOpenChange(false)}>Tutup</Button></SheetFooter>
                 </>

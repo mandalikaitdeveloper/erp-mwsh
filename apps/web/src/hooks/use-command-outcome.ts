@@ -32,6 +32,8 @@ interface UseCommandOutcomeOptions<TPayload, TResponse, TIdentity, TTarget> {
 interface MutationVariables<TPayload, TIdentity, TTarget> {
   payload: TPayload
   identity: TIdentity
+  /** The key the slot was claimed with: the only key this send may use. */
+  key: string
   replay?: CommandSlotAttempt<TPayload, TIdentity, TTarget>
   /** Called right before the request goes out: from here on the command may have been committed. */
   onSend: () => void
@@ -89,15 +91,21 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
     ApiClientError | ApiOutcomeUnknownError,
     MutationVariables<TPayload, TIdentity, TTarget>
   >({
-    mutationFn: async ({ payload, identity, replay, onSend }) => {
+    mutationFn: async ({ payload, identity, key, replay, onSend }) => {
       if (!Object.is(readIdentityRef.current(), identity)) throw identityError()
+      // The send may leave only while the slot still holds this command in the phase 'sending'. A send that waited
+      // offline while the identity went A, B, A finds an empty slot and sends nothing (never a key the slot does not hold).
+      const held = slot.get()
+      if (held === null || held.key !== key || held.phase !== 'sending') throw identityError()
 
       if (replay) {
         onSend()
-        return options.execute(replay.payload, replay.key, () => Object.is(readIdentityRef.current(), replay.identity))
+        return options.execute(replay.payload, key, () => Object.is(readIdentityRef.current(), replay.identity))
       }
 
-      return commandKey.send(payload, (key) => {
+      return commandKey.send(payload, (sendKey) => {
+        // The key layer must give back the claimed key: no new key is ever computed here.
+        if (sendKey !== key) throw identityError()
         onSend()
         return options.execute(payload, key, () => Object.is(readIdentityRef.current(), identity))
       })
@@ -171,7 +179,7 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
     let response: TResponse
 
     try {
-      response = await mutation.mutateAsync({ payload, identity, onSend: () => { started = true } })
+      response = await mutation.mutateAsync({ payload, identity, key, onSend: () => { started = true } })
     } catch (caught: unknown) {
       setError(caught)
       if (caught instanceof ApiOutcomeUnknownError && caught.reason === 'identity') {
@@ -184,8 +192,12 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
         // The lock is set before the in-flight flag clears.
         setStatus('uncertain')
         slot.markUncertain(key, caught)
+      } else if (started) {
+        // A confirmed failure of the first send stays in the slot with its key until the mounted sheet shows it.
+        setStatus('failure')
+        slot.recordFirstSendFailure(key, caught)
       } else {
-        if (!started) commandKey.reset()
+        commandKey.reset()
         slot.release(key)
         setStatus('failure')
       }
@@ -199,7 +211,7 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
     inFlight.current = false
     afterCommit()
     return { sent: true, response }
-  }, [afterCommit, commandKey.keyFor, commandKey.reset, mutation.mutateAsync, setStatus, slot.claim, slot.get, slot.markUncertain, slot.release])
+  }, [afterCommit, commandKey.keyFor, commandKey.reset, mutation.mutateAsync, setStatus, slot.claim, slot.get, slot.markUncertain, slot.recordFirstSendFailure, slot.release])
 
   const resend = useCallback(async (): Promise<CommandOutcomeResult<TResponse>> => {
     const attempt = slot.get()
@@ -224,7 +236,7 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
     let response: TResponse
 
     try {
-      response = await mutation.mutateAsync({ payload: attempt.payload, identity: attempt.identity, replay: attempt, onSend: () => undefined })
+      response = await mutation.mutateAsync({ payload: attempt.payload, identity: attempt.identity, key, replay: attempt, onSend: () => undefined })
     } catch (caught: unknown) {
       setError(caught)
       if (caught instanceof ApiOutcomeUnknownError && caught.reason === 'identity') {
@@ -284,15 +296,28 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
       ? { key: owned.key, error: result.error, attempt: owned }
       : null
 
-  // The sheet has shown the post-replay rejection: the command is over, its form unlocks with the draft.
-  const acknowledge = useCallback(() => {
+  // The first send was rejected for sure: the sheet that is mounted maps the failure to its fields, then acknowledges it.
+  const firstSendFailure =
+    owned !== null && result?.kind === 'failed' && result.error instanceof ApiClientError
+      ? { key: owned.key, error: result.error, attempt: owned }
+      : null
+
+  // The sheet has shown the rejection it was given. The slot is released only when it still holds that key and its stored
+  // result is a confirmed failure (a listed post-replay code, or the first send rejected for sure). A stale key, a 429 or
+  // any other rejection never releases it.
+  const acknowledge = useCallback((key: string): boolean => {
     const attempt = slot.get()
-    if (!owns(attempt) || attempt.result?.kind !== 'rejected') return
-    if (slot.release(attempt.key)) {
-      commandKey.reset()
-      setError(null)
-      setStatus('failure')
-    }
+    if (!owns(attempt) || attempt.key !== key) return false
+    const stored = attempt.result
+    const listed = stored?.kind === 'rejected' && stored.error instanceof ApiClientError &&
+      attempt.postReplayCodes.includes(apiErrorCode(stored.error) ?? '')
+    if (!listed && stored?.kind !== 'failed') return false
+    if (!slot.release(key)) return false
+    // A resend rejection ends the command. A rejected first send keeps its key for an unchanged retry.
+    if (listed) commandKey.reset()
+    setError(null)
+    setStatus('failure')
+    return true
   }, [commandKey.reset, setStatus, slot.get, slot.release])
 
   const shownError = result?.error ?? error
@@ -301,15 +326,16 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
   const sending = status === 'saving' || owned?.phase === 'sending'
 
   return {
-    status: sending ? 'saving' as const : owned ? 'uncertain' as const : status,
+    status: sending ? 'saving' as const : owned?.phase === 'failed' ? 'failure' as const : owned ? 'uncertain' as const : status,
     error: shownError,
     reloadError,
     isSaving: sending,
     attempt: owned,
     postReplayRejection,
+    firstSendFailure,
     // A resend that runs now still shows the uncertain state; a first send that runs on another mount does not.
     resending: owned?.phase === 'sending' && owned.replay,
-    canResend: Boolean(owned && identityMatches && !accessError && postReplayRejection === null && (owned.phase === 'uncertain' || owned.replay)),
+    canResend: Boolean(owned && owned.phase !== 'failed' && identityMatches && !accessError && postReplayRejection === null && (owned.phase === 'uncertain' || owned.replay)),
     submit,
     resend,
     checkData,

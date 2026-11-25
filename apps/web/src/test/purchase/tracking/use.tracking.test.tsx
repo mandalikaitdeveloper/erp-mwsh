@@ -729,8 +729,12 @@ describe("useFormTrackingShipment", () => {
         const { result } = renderHook(() => useShipmentHook(), { wrapper });
         const first = { poSlug: "po-a", body: createBody };
         const changed = { poSlug: "po-a", body: { ...createBody, reference: "AWB-2" } };
+        // A confirmed rejection of the first send is held by the slot until a sheet has shown it; the key stays.
+        const showRejection = () => act(() => { const failure = result.current.create.firstSendFailure; expect(result.current.create.acknowledge(failure?.key ?? "none")).toBe(true); });
         await act(async () => { await result.current.create.submit(first).catch(() => undefined); });
+        showRejection();
         await act(async () => { await result.current.create.submit(first).catch(() => undefined); });
+        showRejection();
         await act(async () => { await result.current.create.submit(changed); });
         await act(async () => { await result.current.create.submit(changed); });
 
@@ -874,11 +878,16 @@ describe("useFormTrackingShipment", () => {
         const { result, unmount } = renderHook(() => useShipmentHook("ship-a"), { wrapper });
         await waitFor(() => expect(queryClient.getQueryState(purchaseTrackingKeys.detail(trackingAuthScopeFromStore(store), "po-a"))?.fetchStatus).toBe("paused"));
 
-        // The second check cancels the paused refetch of the first.
-        const first = result.current.update.checkData();
-        const second = result.current.update.checkData();
+        // The first check starts its fetches and ends while they wait for the network: the target reads have no data.
+        const detailKey = purchaseTrackingKeys.detail(trackingAuthScopeFromStore(store), "po-a");
+        await act(async () => { expect(await result.current.update.checkData()).toBe(false); });
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(queryClient.getQueryState(detailKey)).toMatchObject({ fetchStatus: "paused", data: undefined });
+
+        // Only now the second check starts. It cancels the paused fetch of the first, then the device goes online.
+        await act(async () => { expect(await result.current.update.checkData()).toBe(false); });
         onlineManager.setOnline(true);
-        await act(async () => { await Promise.all([first, second]); });
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
         unmount();
         await new Promise((resolve) => setTimeout(resolve, 20));
         process.off("unhandledRejection", unhandled);
@@ -998,7 +1007,7 @@ describe("useFormTrackingShipment", () => {
         // Any other rejection keeps the command uncertain.
         const view = () => (command === "create" ? result.current.create : result.current.update);
         expect(view().postReplayRejection !== null).toBe(unlocks);
-        if (unlocks) act(() => view().acknowledge());
+        if (unlocks) act(() => { view().acknowledge(view().postReplayRejection?.key ?? "none"); });
         expect(view().status).toBe(unlocks ? "failure" : "uncertain");
         expect(result.current.pendingAttempt === null).toBe(unlocks);
     });

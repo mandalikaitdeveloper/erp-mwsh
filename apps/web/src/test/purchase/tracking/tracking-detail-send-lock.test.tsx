@@ -220,17 +220,56 @@ describe("H3: a send that is still running is held by the page", () => {
         expect(screen.queryByText(PENDING_ALERT)).toBeNull();
     });
 
-    test("a proven failure of the first attempt clears the lock and shows the add action again", async () => {
+    const VALIDATION_422 = () => new ApiClientError(422, "Data tidak valid", {
+        success: false,
+        code: "VALIDATION_ERROR",
+        details: [
+            { path: ["items", 0, "quantity"], message: "Kuantitas melebihi sisa" },
+            { path: ["reference"], message: "Referensi terlalu panjang" },
+        ],
+    });
+
+    test("R4-M2: Buka Form while the first POST runs; its 422 reaches the restored sheet's fields and keeps the draft", async () => {
         const post = deferred();
         renderDetail();
         await startSave(post);
         await terminalReadAndBack();
+        fireEvent.click(await screen.findByRole("button", { name: "Buka Form" }));
+        const sheet = await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
+
+        await act(async () => { post.reject(VALIDATION_422()); await post.promise.catch(() => undefined); });
+
+        expect(await within(sheet).findByText("Kuantitas melebihi sisa")).toBeTruthy();
+        expect(within(sheet).getByText("Referensi terlalu panjang")).toBeTruthy();
+        // The draft is intact and editable; the failure was shown once and the slot is free for a corrected save.
+        expect((within(sheet).getByLabelText("Kuantitas Bahan A") as HTMLInputElement).value).toBe("5");
+        expect((within(sheet).getByLabelText("Kuantitas Bahan A").closest("fieldset") as HTMLFieldSetElement).disabled).toBe(false);
+        expect(within(sheet).getByRole("button", { name: "Simpan" })).toBeTruthy();
+        expect(within(sheet).queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+        createShipmentMock.mockResolvedValueOnce(SAVED);
+        fireEvent.change(within(sheet).getByLabelText("Kuantitas Bahan A"), { target: { value: "4" } });
+        fireEvent.click(within(sheet).getByRole("button", { name: "Simpan" }));
+        await waitFor(() => expect(createShipmentMock).toHaveBeenCalledTimes(2));
+        expect(createShipmentMock.mock.calls[1]?.[0]).toBe("po-a");
+    });
+
+    test("R4-M2: a 422 of the first POST while no sheet is open waits in the slot; Buka Form shows it, then the slot is free", async () => {
+        const post = deferred();
+        renderDetail();
+        await startSave(post);
+        await terminalReadAndBack();
+        await act(async () => { post.reject(VALIDATION_422()); await post.promise.catch(() => undefined); });
+
+        // The page keeps the lock: no add action, and the failure is shown by the sheet that opens next.
         expect(screen.queryByRole("button", { name: "Tambah Pengiriman" })).toBeNull();
-
-        await act(async () => { post.reject(new ApiClientError(422, "Kuantitas tidak valid", { success: false, code: "VALIDATION_ERROR" })); await post.promise.catch(() => undefined); });
-
+        fireEvent.click(await screen.findByRole("button", { name: "Buka Form" }));
+        const sheet = await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
+        expect(await within(sheet).findByText("Kuantitas melebihi sisa")).toBeTruthy();
+        expect((within(sheet).getByLabelText("Kuantitas Bahan A") as HTMLInputElement).value).toBe("5");
+        fireEvent.click(within(sheet).getByRole("button", { name: "Batal" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Buang perubahan" }));
         await waitFor(() => expect(screen.getByRole("button", { name: "Tambah Pengiriman" })).toBeTruthy());
-        expect(screen.queryByText(PENDING_ALERT)).toBeNull();
+        expect(createShipmentMock).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -378,6 +417,29 @@ describe("R3: a resend result reaches the sheet that is mounted now", () => {
         expect(within(sheet).getByText("Catatan koreksi wajib diisi")).toBeTruthy();
         expect((within(sheet).getByLabelText("Referensi") as HTMLInputElement).value).toBe("BL-999");
         expect((within(sheet).getByLabelText("Referensi").closest("fieldset") as HTMLFieldSetElement).disabled).toBe(false);
+        expect(within(sheet).queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+        // L1: the unlocked draft is dirty against the saved shipment, so Batal asks before it drops the edits.
+        fireEvent.click(within(sheet).getByRole("button", { name: "Batal" }));
+        expect(await screen.findByText("Buang perubahan?")).toBeTruthy();
+    });
+
+    test("R4-M5: a PO_NOT_EDITABLE rejection stays visible when the PO became read-only meanwhile", async () => {
+        const post = deferred();
+        renderDetail();
+        await startSave(post);
+        await act(async () => { post.reject(new ApiOutcomeUnknownError("network", new TypeError("offline"))); await post.promise.catch(() => undefined); });
+        const uncertain = await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
+
+        // The PO is cancelled meanwhile; Periksa Data brings the read-only capabilities. The resend is still offered.
+        detailMock.mockImplementation(async (slug: string) => ResponsePurchaseTrackingDetailSchema.parse(detail({ slug, capabilities: { mode: "READ_ONLY", can_write: false } })));
+        fireEvent.click(within(uncertain).getByRole("button", { name: "Periksa Data" }));
+        await waitFor(() => expect(detailMock.mock.calls.length).toBeGreaterThanOrEqual(2));
+        createShipmentMock.mockRejectedValueOnce(new ApiClientError(409, "PO sudah tidak dapat diubah", { success: false, code: "PO_NOT_EDITABLE" }));
+        fireEvent.click(await within(screen.getByRole("dialog")).findByRole("button", { name: "Kirim Ulang" }));
+
+        const sheet = await screen.findByRole("dialog", { name: /Lihat Pengiriman/ });
+        expect(await within(sheet).findByText("PO sudah tidak dapat diubah")).toBeTruthy();
+        expect(within(sheet).queryByRole("button", { name: "Simpan" })).toBeNull();
         expect(within(sheet).queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
     });
 });
