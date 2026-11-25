@@ -18,9 +18,12 @@ const ACTOR = "merge-lock-order@test.local";
 const system: RequestUser = { id: "system", role: "staff", perms: [], email: ACTOR, is_system: true };
 const RM_LOW = `${PREFIX}a`;
 const RM_HIGH = `${PREFIX}b`;
+/** Keeps the merge draft a free PO: its WOs come from two months, so no month pins its date (BR2). */
+const RM_OTHER = `${PREFIX}c`;
 const WAREHOUSE = `${PREFIX}wh`;
 let woLow = 0;
 let woHigh = 0;
+let woOther = 0;
 
 async function cleanup(): Promise<void> {
     const pos = await prisma.purchaseOrder.findMany({ where: { supplier: { slug: { startsWith: PREFIX } } }, select: { id: true } });
@@ -49,7 +52,7 @@ beforeEach(async () => {
     const supplierB = await prisma.supplier.create({ data: { code: `MLB${RUN}`, slug: `${PREFIX}sup-b`, name: "MLO B", source: "LOCAL", currency: "IDR" } });
     await prisma.warehouse.create({ data: { slug: WAREHOUSE, name: WAREHOUSE, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
     const now = new Date();
-    for (const rmId of [RM_LOW, RM_HIGH]) {
+    for (const rmId of [RM_LOW, RM_HIGH, RM_OTHER]) {
         await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId, barcode: rmId, name: rmId, is_others: false } });
         // Supplier A is the preferred supplier (the LOCAL candidate bucket); B also sells both RMs.
         await prisma.supplierMaterial.create({ data: { supplier_id: supplierA.id, currency: supplierA.currency, raw_material_id: rmId, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
@@ -65,7 +68,8 @@ beforeEach(async () => {
     };
     woLow = (await make(RM_LOW, -1)).id;
     woHigh = (await make(RM_HIGH, 0)).id;
-    await releaseUnitsOf([woLow, woHigh]);
+    woOther = (await make(RM_OTHER, 0)).id;
+    await releaseUnitsOf([woLow, woHigh, woOther]);
     expect(woLow).toBeLessThan(woHigh);
 });
 afterEach(cleanup);
@@ -149,11 +153,15 @@ async function runOrdered(
 
 describe("CODE be-s2 F1: candidate merge and cancel on two WOs, no deadlock", () => {
     test("a merge that adds the higher WO and a cancel of a PO that holds both WOs both finish", async () => {
-        const previousMonth = new Date(); previousMonth.setUTCMonth(previousMonth.getUTCMonth() - 1, 15);
-        // Draft A of supplier A (the lower WO month) holds the lower WO; the candidate merge adds the higher WO.
-        const draftA = await createDraft(draftBody("sup-a", [line(RM_LOW, woLow, 10)], previousMonth) as never, system, undefined, ACTOR);
-        // PO B of supplier B (this month, so the one-active-PO-per-month rule allows it) holds both WOs.
-        const draftB = await createDraft(draftBody("sup-b", [line(RM_LOW, woLow, 10), line(RM_HIGH, woHigh, 10)], new Date()) as never, system, undefined, ACTOR);
+        const now = new Date();
+        // Two months back: past, so a free PO may take it (BR3), and no month of the other PO collides.
+        const twoMonthsBack = new Date(); twoMonthsBack.setUTCMonth(twoMonthsBack.getUTCMonth() - 2, 15);
+        // Draft A of supplier A holds the lower WO plus a WO of this month, so it is a free PO dated this month
+        // (BR2). It is the merge target of the higher WO (BR5: same month as the date BR4 gives).
+        const draftA = await createDraft(draftBody("sup-a", [line(RM_LOW, woLow, 10), line(RM_OTHER, woOther, 10)], now) as never, system, undefined, ACTOR);
+        // PO B of supplier B holds both WOs of the deadlock; its two WO months make it free, so it sits in an
+        // earlier month and the one-active-PO-per-month rule leaves the higher RM to draft A.
+        const draftB = await createDraft(draftBody("sup-b", [line(RM_LOW, woLow, 10), line(RM_HIGH, woHigh, 10)], twoMonthsBack) as never, system, undefined, ACTOR);
         const pending = await submitCompleteDraft(draftB.slug, { expected_version: draftB.version, idempotency_key: randomUUID() }, system, "submitter@test.local");
         const ordered = await approvePurchaseOrderData(draftB.slug, { expected_version: pending.version, idempotency_key: randomUUID() }, system, "approver@test.local");
         const items = ordered.items ?? [];
@@ -195,7 +203,7 @@ describe("CODE be-s2 F1: candidate merge and cancel on two WOs, no deadlock", ()
 
         expect(outcomes.filter(isDeadlock)).toEqual([]);
         expect(outcomes.map((outcome) => outcome.status)).toEqual(["fulfilled", "fulfilled"]);
-        expect((await prisma.purchaseOrderItem.count({ where: { po: { slug: draftA.slug } } }))).toBe(2);
+        expect((await prisma.purchaseOrderItem.count({ where: { po: { slug: draftA.slug } } }))).toBe(3);
     });
 });
 
