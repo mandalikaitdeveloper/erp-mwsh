@@ -42,10 +42,7 @@ function renderProducts(po: ResponsePurchaseOrderDTO): string {
     </tr>`;
   });
 
-  const blankRows = Array.from({ length: Math.max(0, 10 - items.length) }, () =>
-    '<tr aria-hidden="true"><td></td><td></td><td></td><td></td><td></td><td></td></tr>',
-  );
-  return rows.concat(blankRows).join("");
+  return rows.join("") || '<tr><td colspan="6">Belum ada baris PO.</td></tr>';
 }
 
 function renderPaymentTerms(po: ResponsePurchaseOrderDTO): string {
