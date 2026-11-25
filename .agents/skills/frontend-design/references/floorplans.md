@@ -10,14 +10,17 @@ Ask these questions in order. Stop at the first "yes".
 | # | Question | Floorplan |
 |---|---|---|
 | 1 | Is the task a long or unfamiliar create or edit, with 3 to 8 ordered steps? | Wizard |
-| 2 | Does the user work on one object: display, create, or edit it? | Object page (or a dialog, see `object-and-form.md`) |
-| 3 | Does the user process a small, predefined queue of work items? | Worklist |
-| 4 | Does the user find objects in a large set and act on them? | List report |
-| 5 | Does the user need a role-based entry with content from several modules? | Overview page |
-| 6 | Does the user open exactly one known object by its code or a scan? | Initial page |
+| 2 | Does the task begin by entering or scanning the unique code of one known object? | Initial page |
+| 3 | Does the user already have the object open, or create one directly? | Object page (or a dialog, see `object-and-form.md`) |
+| 4 | Does the user process a small, predefined queue of work items? | Worklist |
+| 5 | Does the user find objects in a large set and act on them? | List report |
+| 6 | Does the user need a role-based entry with content from several modules? | Overview page |
 
 An analytical list page (chart and table linked, drilldown, KPI impact) is out of scope for v1.
 Use a list report when drilldown is rare. Ask the user before you design one.
+
+Choose from the task at entry. A screen title such as “Persetujuan PO” can describe either a search page or a queue.
+The [SAP floorplan guide](https://learning.sap.com/courses/ui-development-with-sap-fiori/working-with-sap-fiori-design-guidelines_ab11c169-54de-4f51-87b9-f61c8a5198be) explains the underlying patterns.
 
 ## List report
 
@@ -39,6 +42,8 @@ Table: column headings, rows, paging
   (`<Can>`). Place it beside the title, not in the filter row.
 - Apply a filter change at once. Keep search, filters, tab, and sort in the URL. The `paged`
   mode also keeps `page` and `take` there (FD04, FU06).
+- Choose filters from how users locate records. For purchase approvals, users can search by PO number or supplier and narrow by category.
+- In a wireframe, show the identifier and the facts that distinguish similar results on a phone.
 - Use tabs for predefined views such as lifecycle status. Show a count per tab when the API gives it.
 - Remove a filter from the filter row when a tab already applies it.
 - Show the reset action only while a filter is active.
@@ -62,6 +67,8 @@ Table: toolbar, header, rows
 
 - A worklist has no filter row. If the user needs several filters, the screen is a list report.
 - Tabs are categories over one dataset: "Semua", "Menunggu", "Selesai". Show the count on each tab.
+- Show the evidence needed to choose the next item. Use due dates or priority only when the workflow supplies them.
+- For approval, show the amount or quantity under review with its currency or unit. Group mixed currencies separately when showing totals.
 - After the user processes an item, return to the list. Remove the item or move it to its tab.
   Confirm with a toast.
 - Keep the list small. A long worklist needs filters, so it becomes a list report.
@@ -88,6 +95,7 @@ Header:
 - The title is the object name or code. Add the type when it is unclear: "PO: PO-0012".
 - A new object shows "\<Objek\> Baru" until it has a name.
 - Show the status as a pill beside the title.
+- Lead with the fact that determines the next decision. For PO review, show the order total with its currency before supporting details.
 - Keep key facts essential. Show at most 5 label and value pairs per group.
 - Use text buttons for business actions. Put the most important action first. One primary at most.
 - Show at most one page-level message strip, between the title and the key facts.
@@ -127,6 +135,7 @@ Use it for a long or unfamiliar create or edit task. ERP primitive: `Stepper`
 - Validate the fields of a step before the user leaves it. Validate everything again on submit.
 - End with a read-only summary. Give each summary section an edit action. Submit only there.
 - Label the last step button "Tinjau". Label the submit button with the real action.
+- Keep valid entries when users revisit a step. On return to review, show the effects of their edits on dependent values.
 - Mark a skippable step "(Opsional)".
 - Warn before a change in an early step deletes the data of later steps.
 - Confirm "Batal" with "Buang \<objek\> ini?" when the user entered data.
@@ -139,6 +148,7 @@ Use it as a role-based entry that combines content from several modules. The das
 ERP overview page.
 
 - Use it only with 3 or more cards from 2 or more modules. Otherwise use the module's list page.
+- For metric scope and navigation, use [Dashboard cards and KPI summaries](dashboard.md).
 - Order the cards by importance for the role. Mix card types: KPI, list, chart.
 - Keep cards read-only. A card may offer a quick action and a link to its list.
 - Keep a card title on one line, two at most.
@@ -150,7 +160,8 @@ Use it when the user opens exactly one known object by its code or a scan.
 
 - Show one input with search help in place of a list. Focus it on load.
 - Render the found object below the input. Keep the input visible.
-- Show a message when nothing matches.
+- Offer manual entry when the scanner is unavailable. For repeated scans, return focus to the identifier after completing the current item.
+- Show a message when nothing matches. Keep the attempted code available for correction and clear actions for the previous result.
 - If the search can return several objects, use a list report.
 
 ## Page layout rules

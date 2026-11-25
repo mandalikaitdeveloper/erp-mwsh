@@ -39,7 +39,7 @@ Do these in order. State each decision in one line in the module `ui.md` or the 
 2. **Choose the floorplan** (`references/floorplans.md`). One floorplan per screen (DS-F01).
 3. **Create or edit: dialog or page?** Use the dialog test in `references/object-and-form.md`
    (DS-F04).
-4. **Lay out the regions** in the order of the floorplan. For a list, ask the loading mode
+4. **Lay out the regions** around the facts the user needs for the next decision. Follow the selected floorplan. For a list, ask the loading mode
    (`AGENTS.md` → Open decisions).
 5. **Place the actions** and choose at most one primary action (DS-B01–B05).
    For list filters, toolbars, and row actions, read `references/list-and-table.md`.
@@ -61,11 +61,11 @@ states the decisions in its change report (DS-F01).
 | The user... | Floorplan |
 |---|---|
 | Follows 3 to 8 ordered steps in a long or unfamiliar task | Wizard |
-| Works on one object: display, create, edit | Object page, or a dialog when the dialog test passes |
+| Starts by entering or scanning the unique code of a known object | Initial page |
+| Opens an object from a list, edits it, or creates one directly | Object page, or a dialog when the dialog test passes |
 | Processes a small predefined queue | Worklist |
 | Finds objects in a large set and acts on them | List report |
 | Needs a role-based entry across modules | Overview page |
-| Opens one known object by code or scan | Initial page |
 
 Regions, behaviors, and limits: `references/floorplans.md`.
 

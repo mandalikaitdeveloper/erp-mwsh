@@ -23,6 +23,7 @@ Coverage: Overview Page and relevant card guidance from the supplied collection,
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
 | T1 | docs | FE | skill | `.agents/skills/frontend-design/SKILL.md`, `.agents/skills/frontend-design/references/dashboard.md` | skill-creator | Validate the skill and relative links. Check a role dashboard and a Safety Stock summary against the existing floorplan rules. Hand off for DESIGN review. | – |
+| T2 | docs | FE | skill | `.agents/skills/frontend-design/SKILL.md`, `.agents/skills/frontend-design/references/floorplans.md` | skill-creator | Compare all six screen types with SAP guidance, ERP rules, and purchase examples. Validate local references and skill metadata. | T1 |
 
 ## Execution Context
 
@@ -42,3 +43,11 @@ Skill validation passed. Relative reference targets exist. The ERP board rendere
 The overview example mixes counts and a work list. The Safety Stock example keeps metrics inside its module.
 
 QA report: n/a — skill documentation only.
+
+### Page context extension
+
+The user requested research and implementation for the other ERP screen types.
+The SAP floorplan guidance distinguishes entering a known identifier from managing an open object.
+The earlier first-match decision table tested generic object handling before identifier entry.
+PurchaseApprovalFilterBar demonstrates a searchable approval view. PurchaseOrderDetailSummary presents the total with its currency.
+The floorplan reference now covers these decisions, queue evidence, wizard corrections, and repeated identifier entry.
