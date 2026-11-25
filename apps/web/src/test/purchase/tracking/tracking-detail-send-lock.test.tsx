@@ -253,6 +253,42 @@ describe("H3: a send that is still running is held by the page", () => {
         expect(createShipmentMock.mock.calls[1]?.[0]).toBe("po-a");
     });
 
+    const REJECTED_ALERT = "Penyimpanan pengiriman ditolak. Buka form untuk melihat alasannya.";
+
+    test("a confirmed first-send failure that no sheet has shown shows the rejected text on the page, not the uncertain one", async () => {
+        const post = deferred();
+        renderDetail();
+        await startSave(post);
+        await terminalReadAndBack();
+        // While the POST runs the page still says the status is not certain.
+        expect(screen.getAllByRole("alert").some((alert) => alert.textContent?.includes(PENDING_ALERT))).toBe(true);
+
+        await act(async () => { post.reject(VALIDATION_422()); await post.promise.catch(() => undefined); });
+
+        const alert = await screen.findByText(REJECTED_ALERT);
+        expect(within(alert.closest("[role=alert]") as HTMLElement).getByRole("button", { name: "Buka Form" })).toBeTruthy();
+        expect(screen.queryByText(PENDING_ALERT)).toBeNull();
+    });
+
+    test("a confirmed first-send failure that no sheet has shown shows the rejected text on the denial screen, with Periksa Akses", async () => {
+        const post = deferred();
+        renderDetail();
+        await startSave(post);
+        await terminalReadAndBack();
+        await act(async () => { post.reject(VALIDATION_422()); await post.promise.catch(() => undefined); });
+        await screen.findByText(REJECTED_ALERT);
+
+        // A new terminal read hides the PO again; the failure is still held.
+        detailMock.mockImplementation(async () => { throw new ApiClientError(403, "Ditolak"); });
+        await refetchDetail();
+
+        await screen.findByText("PO tidak ditemukan atau Anda tidak memiliki akses");
+        const alert = screen.getByText(REJECTED_ALERT).closest("[role=alert]") as HTMLElement;
+        expect(within(alert).getByRole("button", { name: "Periksa Akses" })).toBeTruthy();
+        expect(screen.queryByText(PENDING_ALERT)).toBeNull();
+        expect(screen.queryByText("PO-202611-0001")).toBeNull();
+    });
+
     test("R4-M2: a 422 of the first POST while no sheet is open waits in the slot; Buka Form shows it, then the slot is free", async () => {
         const post = deferred();
         renderDetail();

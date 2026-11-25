@@ -33,6 +33,12 @@ import { TrackingRefreshNotice } from "./tracking-refresh-notice";
 import { TrackingShipmentsSection } from "./tracking-shipments-section";
 import { TrackingShipmentSheet } from "./tracking-shipment-sheet";
 
+/** A send that is running or lost its answer is not certain; a confirmed first-send failure no sheet has shown yet is. */
+const pendingShipmentNoticeTitle = (attempt: TrackingShipmentCommandAttempt): string =>
+    attempt.phase === "failed"
+        ? "Penyimpanan pengiriman ditolak. Buka form untuk melihat alasannya."
+        : "Status penyimpanan pengiriman belum pasti.";
+
 type BackToListProps = { listSearch: QueryPurchaseTrackingDTO };
 
 /** "Kembali ke daftar": the list with the tab, filters and page that were validated when this PO was opened. */
@@ -93,7 +99,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
     return (
         <div className="flex w-full flex-col gap-5">
             {refreshFailed && !savedRefreshFailed && <TrackingRefreshNotice onRetry={onRetry} disabled={retrying} />}
-            {pendingShipment && shipmentEditor === null && <MutationOutcomeNotice title="Status penyimpanan pengiriman belum pasti." actionLabel="Buka Form" onAction={() => onShipmentEditorChange({ ...pendingShipment.target })} />}
+            {pendingShipment && shipmentEditor === null && <MutationOutcomeNotice title={pendingShipmentNoticeTitle(pendingShipment)} actionLabel="Buka Form" onAction={() => onShipmentEditorChange({ ...pendingShipment.target })} />}
 
             <ObjectPageHeader
                 backLink={<BackToList listSearch={listSearch} />}
@@ -220,7 +226,7 @@ export function TrackingDetail({ poSlug, listSearch }: TrackingDetailProps) {
                         </div>
                     </div>
                 </div>
-                {terminal && activePendingShipment && <MutationOutcomeNotice title="Status penyimpanan pengiriman belum pasti." actionLabel="Periksa Akses" onAction={() => { void query.refetch({ cancelRefetch: false }); }} disabled={query.isFetching} />}
+                {terminal && activePendingShipment && <MutationOutcomeNotice title={pendingShipmentNoticeTitle(activePendingShipment)} actionLabel="Periksa Akses" onAction={() => { void query.refetch({ cancelRefetch: false }); }} disabled={query.isFetching} />}
             </div>
         );
     }
