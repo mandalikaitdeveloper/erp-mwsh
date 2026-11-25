@@ -1,12 +1,12 @@
 # Activity log
 
-Status: implemented; retention change implemented ([2026-11-24-data-retention](../../plans/2026-11-24-data-retention.md), branch `bugfix/data-retention`, Full)
+Status: implemented; retention change implemented ([2026-11-24-data-retention](../../plans/2026-11-24-data-retention.md), branch `bugfix/data-retention`, Full); bounded list count planned ([2026-11-25-activity-log-bounded-count](../../plans/2026-11-25-activity-log-bounded-count.md), branch `feature/activity-log-bounded-count`, Full)
 Owner modules: backend `apps/api/src/modules/application/activity-log/` and `apps/api/src/queues/activity-log.*.ts`,
 contract `packages/shared/src/activity-log/`, frontend `apps/web/src/features/activity-log/`
 Base path: `/api/app/activity-logs`
 Decision record: [`0012-data-retention`](../../architecture/0012-data-retention.md)
 Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md)
-Plans: [2026-11-24-data-retention](../../plans/2026-11-24-data-retention.md)
+Plans: [2026-11-24-data-retention](../../plans/2026-11-24-data-retention.md), [2026-11-25-activity-log-bounded-count](../../plans/2026-11-25-activity-log-bounded-count.md)
 Legacy docs (history): `apps/api/docs/application/activity-log/`
 
 ## Purpose
@@ -20,6 +20,10 @@ job deletes older rows, and no job or user can delete newer rows.
 The plan holds the discovery record: [plan → Discovery](../../plans/2026-11-24-data-retention.md#discovery)
 (problem, findings with sources, weak points, coverage). In short: a semiannual job truncates the
 whole table, and the manual clean can delete any row. Both break the audit trail.
+
+Bounded list count (#441): [plan → Discovery](../../plans/2026-11-25-activity-log-bounded-count.md#discovery). In short: every list request
+counts all matching rows (5,000,000 rows → list p95 729.9 ms at concurrency 25,
+`docs/benchmarks/2026-11-25-large-data.md`), and the list order has no tie-breaker.
 
 ## Actors and permissions
 
@@ -51,6 +55,12 @@ Plan IDs are kept, so the plan, the tests, and the QA report use one numbering.
 | BR4 | No job deletes the whole activity log. The code has no wipe, and the worker bootstrap removes the semiannual `wipe` repeatable entry from Redis | user 2026-11-24 | job bootstrap + processor | implemented |
 | BR5 | The manual clean accepts only `mode: "olderThan"` with `days >= 365`; it refuses `mode: "all"`, `days < 365`, and `days > 36500` with 422 `VALIDATION_ERROR` (the maximum keeps the cutoff a valid date; CODE review be r1 a-F2) | Q1 | shared schema | implemented |
 | BR6 | The clean dialog offers only "older than N days": presets 365, 730, 1095 and a custom value of at least 365 | Q1, D2 | form | implemented |
+| BR7 | The activity log list orders rows by `created_at` newest first, then by `id` highest first | #441; D10 | service | planned |
+| BR8 | One list request counts at most `MAX_LIST_WINDOW + 1` (10,001) matching rows | #441; Q2 2026-11-25; ADR 0013 | service | planned |
+| BR9 | When more than 10,000 rows match, the response marks the total as capped. At 10,000 rows or fewer, the total is exact and not capped | Q2 2026-11-25 | service + `@erp/shared` | planned |
+| BR10 | A capped list shows "10.000+" as its total and keeps the window info text. An exact total shows as before | Q2 2026-11-25 | web list | planned |
+| BR11 | The list stays paged: the user can open any page inside the window | Q3 2026-11-25 | web list | planned |
+| BR12 | Every filter applies to the rows and to the count in the same way | #441 | service | planned |
 
 ## Acceptance criteria
 
@@ -70,7 +80,21 @@ Plan IDs are kept, so the plan, the tests, and the QA report use one numbering.
 | AC10 | BR5 | Given the same token, when it sends `{ mode: "all" }`, then the API answers 422 `VALIDATION_ERROR` | - | route + shared test |
 | AC11 | BR6 | Given the clean dialog opens, then it shows no "Semua log" option, presets 365, 730, and 1095 hari, and a custom value below 365 shows "Minimal 365 hari"; "Bersihkan" opens a ConfirmDialog "Hapus log lebih lama dari N hari?", and only its confirm sends the request | `/activity-log` clean dialog | UI test + QA black box |
 
-QA scope: report needed: black box AC8–AC11, white box BR1–BR6.
+| AC12 | BR7 | Given rows id 10, 11, 12 with the same `created_at` and `take=2`, when page 1 and page 2 load, then page 1 is [12, 11] and page 2 is [10] | - | service test |
+| AC13 | BR7 | Given 5 rows and `take=2`, when page 3 loads, then it holds 1 row; when page 4 loads, then it holds 0 rows and the total is 5 | - | service test |
+| AC14 | BR7 | Given page 1 loaded with `take=2` over rows [12, 11, 10], when row 13 is written and page 2 loads, then page 2 is [11, 10]: row 11 at the page edge repeats (offset paging; no row is skipped by an insert) | - | service test |
+| AC15 | BR7 | Given page 1 loaded with `take=2` over rows [12, 11, 10, 9], when the retention job deletes row 9 and page 2 loads, then page 2 is [10] | - | service test |
+| AC16 | BR8, BR9 | Given 10,001 rows match, when the list loads, then `total` is 10,000 and `total_capped` is true | - | service test |
+| AC17 | BR9 | Given exactly 10,000 rows match, when the list loads, then `total` is 10,000 and `total_capped` is false | - | service test |
+| AC18 | BR9 | Given no row matches, when the list loads, then `items` is empty, `total` is 0, and `total_capped` is false | - | service test |
+| AC19 | BR12 | Given 20,000 rows where 30 have `activity = LOGIN`, when the list loads with `activity=LOGIN`, then `total` is 30 and `total_capped` is false | - | service test |
+| AC20 | BR8 | Given 5,000,000 rows in the `bench:large` fixture, when the activity log flow runs, then the count statement processes at most 10,001 rows, on the same data, filters, and hardware as the baseline | - | benchmark rerun |
+| AC21 | BR10, BR11 | Given a capped response with `take=20`, when the list renders, then the footer reads "Menampilkan 1-20 dari 10.000+", the window info text shows, and "Halaman terakhir" opens page 500 | `/activity-log` | UI test + QA black box |
+| AC22 | BR10 | Given an exact total of 25 with `take=20`, when the list renders, then the footer reads "Menampilkan 1-20 dari 25" and no window info text shows | `/activity-log` | UI test |
+| AC23 | - | Given no token, the list answers 401; given a token without `activity_log:read`, it answers 403 | - | route test |
+
+QA scope (retention): report needed: black box AC8–AC11, white box BR1–BR6.
+QA scope (bounded count): report needed: black box AC21–AC23, white box BR7–BR12.
 
 ## Abuse cases
 
@@ -80,6 +104,8 @@ QA scope: report needed: black box AC8–AC11, white box BR1–BR6.
 | AB2 | Bypass the dialog | A client posts `{ mode: "all" }` or `days: 1` directly | 422 from the `@erp/shared` schema on the server | BR5 | AC10 | implemented |
 | AB3 | Parallel cleans | The daily job and a manual clean run at the same time | One holds the lock; the job skips, the manual clean answers 409 `CONFLICT` | BR2 | AC3 | implemented |
 | AB4 | Stale wipe | A delayed `wipe` job is still in the queue at deploy | It deletes nothing | BR4 | AC6, AC7 | implemented |
+| AB5 | Count flood | Many parallel list requests without a filter on a large table | Each request counts at most 10,001 rows | BR8 | AC20 | planned |
+| AB6 | Deep page | `page × take` above 10,000 | 422 `VALIDATION_ERROR` (ADR 0013) | – | shared window test | implemented |
 
 No model of this module belongs to a scope, so the AB4 cross-scope row of the template does not apply (S09).
 
@@ -90,6 +116,9 @@ No model of this module belongs to a scope, so the AB4 cross-scope row of the te
 | D11 | Hard delete of rows older than 365 days by a daily repeatable job, batches of 1000 | Rolling window (user); neighbors use the same batch (`auth/cleanup/cleanup.service.ts:4`) |
 | J09 | Repeatable job with a fixed `jobId` and `tz: "Asia/Jakarta"`; the bootstrap removes the legacy `wipe` entry by name | A new pattern is a new entry; the old one stays in Redis (ADR 0012) |
 | H06 | Breaking change of `RequestActivityLogSchema`: `mode: "all"` and `days < 365` are refused | Business rule BR5; the web app ships in the same release and is the only client |
+| H06 | Additive field `total_capped` in `ResponseActivityLogListSchema`; `total` keeps its type and is at most 10,000 | Design Q-D1 2026-11-25; the schema is not `.strict()`, and the web app is the only client |
+| D10 | Stable order `created_at desc, id desc`; count bounded by the list window | #441; ADR 0013 |
+| D02 | No new index: the `[created_at]` and `[activity, created_at]` indexes serve the new order with an Incremental Sort on `id`. AC20 records the plan; an index is added only if the plan shows a full Sort | #441 constraint "do not add indexes without the query plan" |
 
 ## Coverage
 
@@ -100,6 +129,10 @@ See [plan → Discovery → Coverage](../../plans/2026-11-24-data-retention.md#c
 See [plan → Discovery → Clarifications](../../plans/2026-11-24-data-retention.md#clarifications).
 Design session 2026-11-24: D2 → presets 365, 730, 1095 hari and a custom value of at least 365 (user).
 
+Bounded list count: [plan → Discovery → Clarifications](../../plans/2026-11-25-activity-log-bounded-count.md#clarifications) (Q1–Q5, ASSUMPTION A1).
+Design session 2026-11-25: Q-D1 → the response keeps `total` (at most 10,000) and adds `total_capped: boolean` (user).
+
 ## Ready
 
 Ready: 2026-11-24, user (plan → Discovery → Ready).
+Ready (bounded list count): 2026-11-25, user ([plan → Discovery → Ready](../../plans/2026-11-25-activity-log-bounded-count.md#ready)).

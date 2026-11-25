@@ -102,10 +102,10 @@ The numbering continues the module README (BR1–BR6 are the retention rules).
 | AC13 | BR7 | Given 5 rows and `take=2`, when page 3 loads, then it holds 1 row; when page 4 loads, then it holds 0 rows and the total is 5 | - | service test |
 | AC14 | BR7 | Given page 1 loaded with `take=2` over rows [12, 11, 10], when row 13 is written and page 2 loads, then page 2 is [11, 10]: row 11 at the page edge repeats (offset paging; no row is skipped by an insert) | - | service test |
 | AC15 | BR7 | Given page 1 loaded with `take=2` over rows [12, 11, 10, 9], when the retention job deletes row 9 and page 2 loads, then page 2 is [10] | - | service test |
-| AC16 | BR8, BR9 | Given 10,001 rows match, when the list loads, then the response marks the total capped | - | service test |
-| AC17 | BR9 | Given exactly 10,000 rows match, when the list loads, then the total is 10,000 and not capped | - | service test |
-| AC18 | BR9 | Given no row matches, when the list loads, then items are empty, the total is 0, and it is not capped | - | service test |
-| AC19 | BR12 | Given 20,000 rows where 30 have `activity = LOGIN`, when the list loads with `activity=LOGIN`, then the total is 30 and not capped | - | service test |
+| AC16 | BR8, BR9 | Given 10,001 rows match, when the list loads, then `total` is 10,000 and `total_capped` is true | - | service test |
+| AC17 | BR9 | Given exactly 10,000 rows match, when the list loads, then `total` is 10,000 and `total_capped` is false | - | service test |
+| AC18 | BR9 | Given no row matches, when the list loads, then `items` is empty, `total` is 0, and `total_capped` is false | - | service test |
+| AC19 | BR12 | Given 20,000 rows where 30 have `activity = LOGIN`, when the list loads with `activity=LOGIN`, then `total` is 30 and `total_capped` is false | - | service test |
 | AC20 | BR8 | Given 5,000,000 rows in the `bench:large` fixture, when the activity log flow runs, then the count statement processes at most 10,001 rows, on the same data, filters, and hardware as the baseline | - | benchmark rerun |
 | AC21 | BR10, BR11 | Given a capped response with `take=20`, when the list renders, then the footer reads "Menampilkan 1-20 dari 10.000+", the window info text shows, and "Halaman terakhir" opens page 500 | `/activity-log` | UI test + QA black box |
 | AC22 | BR10 | Given an exact total of 25 with `take=20`, when the list renders, then the footer reads "Menampilkan 1-20 dari 25" and no window info text shows | `/activity-log` | UI test |
@@ -150,6 +150,11 @@ The numbering continues the module README (BR1–BR6 are the retention rules).
 - ASSUMPTION A1: the production table can reach 1,000,000 rows or more within the 365-day
   retention. If the real volume is low, the count change gives little gain; BR7 is needed at any
   volume. Default applied: build BR8–BR10.
+
+#### Design session 2026-11-25
+
+- Q-D1 Contract of a capped total? → `total` (at most 10,000) plus a new `total_capped: boolean`;
+  the shared `DataTablePagination` gets an optional capped flag (user).
 
 ### Ready
 

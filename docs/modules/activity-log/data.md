@@ -24,3 +24,9 @@ Latest migration: `20261125103308_logging_activities_trgm` adds the two GIN trig
   `auth/cleanup/cleanup.service.ts:11-25`).
 - The cutoff is computed once per run: `now − 365 days`. A row written during the run is newer than the cutoff.
 - The `id` sequence is never reset. A gap in `id` shows deleted rows.
+
+## List read rules (planned, [2026-11-25-activity-log-bounded-count](../../plans/2026-11-25-activity-log-bounded-count.md))
+
+- Order: `created_at desc, id desc`. `id` is the unique tie-breaker (D10).
+- Count: `count` with the same `where` as the rows and `take: MAX_LIST_WINDOW + 1`. Postgres reads at most 10,001 matching rows.
+- No new index. `[created_at]` and `[activity, created_at]` give `created_at` order; the planner adds an Incremental Sort on `id` inside each equal `created_at` group. The benchmark rerun (README AC20) records the plan before this holds.
