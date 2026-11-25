@@ -314,4 +314,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L284 | 2026-11-25 | tooling | Create an Orca worker worktree with git worktree add at the needed SHA, then pass --worktree path:. | orca, worker-start, new-child, worktree, main, base, review, detach | active |
 | L285 | 2026-11-25 | database | Before a design adds a Restrict FK to an existing table, grep test and script deletes of that table. | restrict, cascade, foreign | active |
 | L286 | 2026-11-25 | review | Tell an Orca reviewer to put the complete formatted reply in the worker_done body. | orca, codex, reviewer, worker_done, summary, findings, format, review | active |
-| L287 | 2026-11-25 | api | Before an AC names a status code for an existing field, read the route validate status for it. | 400, 422, validate, reason, ac, status | active |
+| L287 | 2026-11-25 | backend | Before an AC names a status code for an existing field, read the route validate status for it. | 400, 422, validate, reason, ac, status | active |

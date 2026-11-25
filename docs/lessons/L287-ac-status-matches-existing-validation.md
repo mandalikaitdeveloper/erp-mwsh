@@ -1,6 +1,6 @@
 # L287 — AC status code matches the existing validation
 
-Date: 2026-11-25 · Area: api · Source: review · Status: active
+Date: 2026-11-25 · Area: backend · Source: review · Status: active
 Keywords: 400, 422, validate, reason
 
 ## Symptom
@@ -13,7 +13,7 @@ AC25 in the module README said 422 for an empty reason. The existing amend route
 
 ## Rule
 
-Before an AC names a status code for an existing field, read the route `validate(...)` status for it.
+Before an AC names a status code for an existing field, read the route validate status for it.
 
 ## Guard
 
