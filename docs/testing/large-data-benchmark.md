@@ -13,7 +13,7 @@ target, and a remote Redis host.
 ## Instance setup (once)
 
 Use a separate PostgreSQL instance with the VPS profile. On macOS, put the data directory in a
-folder whose name ends in `.noindex`, so Spotlight does not index it during a run (L297).
+folder whose name ends in `.noindex`, so Spotlight does not index it during a run (L298).
 
 ```bash
 PGBIN=/opt/homebrew/opt/postgresql@18/bin
@@ -44,7 +44,7 @@ shows `1GB`.
 
 Options: `--levels 1,10,25`, `--warmup <n>`, `--measured <n>`, `--no-explain`,
 `--profile local-vps-profile|staging-vps`, `--out <dir>`, `--date <YYYY-MM-DD>`. Give `--out` an absolute
-path: `bun run --cwd apps/api` resolves a relative path from `apps/api`. Write a trial run to `--out /tmp/<topic>/`. Never delete `docs/benchmarks/` to clear a run (L298).
+path: `bun run --cwd apps/api` resolves a relative path from `apps/api`. Write a trial run to `--out /tmp/<topic>/`. Never delete `docs/benchmarks/` to clear a run (L299).
 `BENCH_PGDATA` turns on the `pg-cold` restart; the guard first checks that the directory belongs to
 the benchmark port and holds the profile include.
 

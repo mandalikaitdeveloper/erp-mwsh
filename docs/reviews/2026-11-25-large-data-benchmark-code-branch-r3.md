@@ -20,3 +20,5 @@ Limitations: Did not run tests or gates, as instructed; relied on the supplied o
 ## Dispositions
 
 None needed. Approval now covers `449e168f0`; later commits add only review records and ledger rows.
+
+Note (after the second main merge): origin/main added L296 and L297. This branch's lessons were renumbered again: L296 → dropped as a duplicate of main's L289 (this incident is recorded there as a repeat), L297 → L298, L298 → L299. The verbatim reply above keeps the ids it reviewed.

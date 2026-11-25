@@ -2,7 +2,7 @@
 
 Reviewed commit: `a5d8e03ad` · Reviewer: Codex (Orca worker) `gpt-6-luna`, effort `high` ·
 Dispatch: `ctx_c2003fb861b0` (rerun of `ctx_b16d3c50d1b8`, which returned `BLOCKED` on a wrong
-worktree HEAD; L296) · Author: Claude Code `claude-opus-5-5`
+worktree HEAD; L289) · Author: Claude Code `claude-opus-5-5`
 
 ## Reply (verbatim)
 
@@ -55,4 +55,4 @@ Limitations: The worktree had no `.codegraph` index, so I used direct read-only 
 - F4 — accepted. Fix: ADR §6 (`ROLLBACK` and client release in `finally`); AC12b; T9 Verification.
 - F5 — accepted. Fix: T12 runs after the track merge and before T13; the whole-branch CODE review covers harness, report, and records (N3).
 
-Candidate lessons: L296 (review worktree HEAD race), written in the fix commit.
+Candidate lessons: L289 (review worktree HEAD race), written in the fix commit.
