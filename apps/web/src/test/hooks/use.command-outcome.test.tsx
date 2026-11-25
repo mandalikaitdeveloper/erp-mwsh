@@ -652,6 +652,48 @@ describe("useCommandOutcome", () => {
     expect(later).not.toHaveBeenCalled();
   });
 
+  it("R5-M2: the hook that shows a first-send failure keeps its key: an identical retry reuses it, a changed payload gets a new one", async () => {
+    const client = makeClient();
+    const identity = { current: "account-a" as Identity };
+    const sender = vi.fn<Execute>().mockRejectedValueOnce(new ApiClientError(422, "Kuantitas tidak valid", { code: "VALIDATION_ERROR" }));
+    const later = vi.fn<Execute>()
+      .mockRejectedValueOnce(new ApiClientError(422, "Kuantitas tidak valid", { code: "VALIDATION_ERROR" }))
+      .mockResolvedValue({ id: 2 });
+    const { result } = renderHook(() => useTwoOnOneSlot({ first: sender, second: later, identity }), { wrapper: makeWrapper(client) });
+    await act(async () => { await result.current.a.submit({ value: 1 }).catch(() => undefined); });
+    const firstKey = result.current.slot.attempt?.key;
+    expect(firstKey).toBeDefined();
+
+    // The restored hook (b) shows the failure and acknowledges it. Its key layer has never seen this command.
+    act(() => { expect(result.current.b.acknowledge(firstKey ?? "none")).toBe(true); });
+    expect(result.current.slot.attempt).toBeNull();
+
+    await act(async () => { await result.current.b.submit({ value: 1 }).catch(() => undefined); });
+    expect(later).toHaveBeenCalledTimes(1);
+    expect(later.mock.calls[0]?.[1]).toBe(firstKey);
+
+    // Rejected again and shown again: still the first key. A changed payload is another command with a new key.
+    act(() => { expect(result.current.b.acknowledge(firstKey ?? "none")).toBe(true); });
+    await act(async () => { await result.current.b.submit({ value: 2 }); });
+    expect(later).toHaveBeenCalledTimes(2);
+    expect(later.mock.calls[1]?.[1]).not.toBe(firstKey);
+  });
+
+  it("R5-M2: a first send answered with a release code is not adopted: the retry gets a new key", async () => {
+    const client = makeClient();
+    const identity = { current: "account-a" as Identity };
+    const sender = vi.fn<Execute>().mockRejectedValueOnce(new ApiClientError(409, "Kunci dipakai", { code: "IDEMPOTENCY_CONFLICT" }));
+    const later = vi.fn<Execute>().mockResolvedValue({ id: 2 });
+    const { result } = renderHook(() => useTwoOnOneSlot({ first: sender, second: later, identity }), { wrapper: makeWrapper(client) });
+    await act(async () => { await result.current.a.submit({ value: 1 }).catch(() => undefined); });
+    const firstKey = result.current.slot.attempt?.key;
+
+    act(() => { expect(result.current.b.acknowledge(firstKey ?? "none")).toBe(true); });
+    await act(async () => { await result.current.b.submit({ value: 1 }); });
+
+    expect(later.mock.calls[0]?.[1]).not.toBe(firstKey);
+  });
+
   it("R4-M4: an identity A, B, A round trip while the send waits offline sends nothing under a key the slot does not hold", async () => {
     const client = makeClient();
     const identity = { current: "account-a" as Identity };
