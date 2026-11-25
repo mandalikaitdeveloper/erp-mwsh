@@ -2,7 +2,7 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useState } from "react";
-import { QueryClient, QueryClientProvider, type QueryFunctionContext } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, onlineManager, type QueryFunctionContext } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import type { QueryPurchaseTrackingDTO } from "@erp/shared/purchase/tracking/tracking.schema";
@@ -72,8 +72,10 @@ beforeEach(() => {
     detailMock.mockResolvedValue({ slug: "po-a" });
     shipmentsMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 10 });
     shipmentMock.mockResolvedValue({ slug: "ship-a" });
+    changesMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25 });
 });
 afterEach(() => {
+    onlineManager.setOnline(true);
     vi.restoreAllMocks();
 });
 
@@ -693,9 +695,20 @@ describe("useFormTrackingShipment", () => {
     const useShipmentHook = (shipmentSlug?: string) => {
         useTrackingDetail("po-a");
         useTrackingShipments("po-a", { page: 1, take: 10 });
+        useTrackingChanges("po-a", { page: 1, take: 25 });
         useTrackingShipment("po-a", shipmentSlug);
         const [pendingAttempt, onPendingAttemptChange] = useState<TrackingShipmentCommandAttempt | null>(null);
-        return useFormTrackingShipment({ poSlug: "po-a", shipmentSlug, pendingAttempt, onPendingAttemptChange });
+        return { ...useFormTrackingShipment({ poSlug: "po-a", shipmentSlug, pendingAttempt, onPendingAttemptChange }), pendingAttempt };
+    };
+
+    const actAsPayload = {
+        user: user("target"),
+        token: "act-as-token",
+        session: {
+            target: { id: "123e4567-e89b-12d3-a456-426614174000", email: "target@test.local", name: "Target" },
+            started_at: new Date("2026-11-25T00:00:00Z"),
+            expires_at: new Date("2026-11-25T01:00:00Z"),
+        },
     };
 
     test("a bodyful validation rejection is a confirmed failure", async () => {
@@ -704,6 +717,161 @@ describe("useFormTrackingShipment", () => {
         await act(async () => { await result.current.create.submit({ poSlug: "po-a", body: createBody }).catch(() => undefined); });
         expect(result.current.create.status).toBe("failure");
         expect(result.current.create.canResend).toBe(false);
+    });
+
+    test("reuses a key after a confirmed failure, rotates for changed input, and resets it after success", async () => {
+        createShipmentMock
+            .mockRejectedValueOnce(new ApiClientError(422, "Kuantitas tidak valid", { code: "VALIDATION_ERROR" }))
+            .mockRejectedValueOnce(new ApiClientError(422, "Kuantitas tidak valid", { code: "VALIDATION_ERROR" }))
+            .mockResolvedValueOnce({ slug: "ship-a" })
+            .mockResolvedValueOnce({ slug: "ship-b" });
+        const { result } = renderHook(() => useShipmentHook(), { wrapper });
+        const first = { poSlug: "po-a", body: createBody };
+        const changed = { poSlug: "po-a", body: { ...createBody, reference: "AWB-2" } };
+        await act(async () => { await result.current.create.submit(first).catch(() => undefined); });
+        await act(async () => { await result.current.create.submit(first).catch(() => undefined); });
+        await act(async () => { await result.current.create.submit(changed); });
+        await act(async () => { await result.current.create.submit(changed); });
+
+        const keys = keysOf(createShipmentMock, 1);
+        expect(keys[0]).toBe(keys[1]);
+        expect(keys[2]).not.toBe(keys[1]);
+        expect(keys[3]).not.toBe(keys[2]);
+    });
+
+    test("does not refetch tracking reads after a confirmed STALE_VERSION failure", async () => {
+        const { result } = renderHook(() => useShipmentHook("ship-a"), { wrapper });
+        await waitFor(() => expect(detailMock).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(shipmentsMock).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(changesMock).toHaveBeenCalledTimes(1));
+        updateShipmentMock.mockRejectedValueOnce(new ApiClientError(409, "Data sudah berubah", { code: "STALE_VERSION" }));
+        await act(async () => { await result.current.update.submit(updateVars).catch(() => undefined); });
+
+        expect(updateShipmentMock).toHaveBeenCalledTimes(1);
+        expect(detailMock).toHaveBeenCalledTimes(1);
+        expect(shipmentsMock).toHaveBeenCalledTimes(1);
+        expect(changesMock).toHaveBeenCalledTimes(1);
+    });
+
+    test("reads shipment refresh targets at commit time and invalidates other tracking queries without refetching them", async () => {
+        listMock.mockResolvedValue(page("po-a"));
+        const list = renderHook(() => useTrackingList(ACTIVE), { wrapper });
+        const shipmentHook = renderHook(() => useShipmentHook("ship-a"), { wrapper });
+        await waitFor(() => expect(list.result.current.isSuccess).toBe(true));
+        await waitFor(() => expect(detailMock).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(shipmentsMock).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(changesMock).toHaveBeenCalledTimes(1));
+        const laterPage = renderHook(() => useTrackingShipments("po-a", { page: 2, take: 10 }), { wrapper });
+        await waitFor(() => expect(laterPage.result.current.isSuccess).toBe(true));
+        updateShipmentMock.mockResolvedValueOnce({ slug: "ship-a", revision: 2 });
+
+        await act(async () => { await shipmentHook.result.current.update.submit(updateVars); });
+        await waitFor(() => expect(shipmentHook.result.current.update.status).toBe("success"));
+
+        expect(changesMock).toHaveBeenCalledTimes(2);
+        expect(shipmentsMock).toHaveBeenCalledTimes(4);
+        expect(listMock).toHaveBeenCalledTimes(1);
+        expect(queryClient.getQueryState(purchaseTrackingKeys.list(trackingAuthScopeFromStore(store), ACTIVE))?.isInvalidated).toBe(true);
+    });
+
+    test("a current-user identity change before resend drops the pilot attempt without another service call", async () => {
+        createShipmentMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
+        const { result } = renderHook(() => useShipmentHook(), { wrapper });
+        await act(async () => { await result.current.create.submit({ poSlug: "po-a", body: createBody }).catch(() => undefined); });
+        expect(result.current.pendingAttempt).not.toBeNull();
+
+        act(() => store.set(currentUserAtom, user("b")));
+        await waitFor(() => expect(result.current.pendingAttempt).toBeNull());
+        await act(async () => { await result.current.create.resend(); });
+
+        expect(createShipmentMock).toHaveBeenCalledTimes(1);
+        expect(result.current.create.canResend).toBe(false);
+    });
+
+    test("an act-as identity change while resend is paused offline sends no second command", async () => {
+        updateShipmentMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
+        const { result } = renderHook(() => useShipmentHook("ship-a"), { wrapper });
+        await act(async () => { await result.current.update.submit(updateVars).catch(() => undefined); });
+        onlineManager.setOnline(false);
+        let resend: Promise<unknown> | undefined;
+        await act(async () => { resend = result.current.update.resend(); await Promise.resolve(); });
+        act(() => store.set(beginActAsAtom, actAsPayload));
+        onlineManager.setOnline(true);
+        await act(async () => { await resend?.catch(() => undefined); });
+
+        expect(updateShipmentMock).toHaveBeenCalledTimes(1);
+        expect(result.current.pendingAttempt).toBeNull();
+    });
+
+    test("a 429 resend keeps a changed payload blocked in the tracking pilot", async () => {
+        createShipmentMock
+            .mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")))
+            .mockRejectedValueOnce(new ApiClientError(429, "Terlalu banyak permintaan", { code: "TOO_MANY_REQUESTS" }));
+        const { result } = renderHook(() => useShipmentHook(), { wrapper });
+        await act(async () => { await result.current.create.submit({ poSlug: "po-a", body: createBody }).catch(() => undefined); });
+        await act(async () => { await result.current.create.resend().catch(() => undefined); });
+        const changed = { poSlug: "po-a", body: { ...createBody, reference: "AWB-2" } };
+        await act(async () => { expect(await result.current.create.submit(changed)).toMatchObject({ sent: false }); });
+
+        expect(result.current.create.status).toBe("uncertain");
+        expect(createShipmentMock).toHaveBeenCalledTimes(2);
+    });
+
+    test("a confirmed save whose refresh is paused offline reports refresh-failed", async () => {
+        createShipmentMock.mockImplementationOnce(async () => {
+            onlineManager.setOnline(false);
+            return { slug: "ship-a" };
+        });
+        const { result } = renderHook(() => useShipmentHook(), { wrapper });
+
+        await act(async () => { await result.current.create.submit({ poSlug: "po-a", body: createBody }); });
+        await waitFor(() => expect(result.current.create.status).toBe("refresh-failed"));
+        expect(result.current.pendingAttempt).toBeNull();
+        onlineManager.setOnline(true);
+    });
+
+    describe("an attempt belongs to its own shipment target", () => {
+        const createAttempt = (): TrackingShipmentCommandAttempt => ({
+            payload: { kind: "create", variables: { poSlug: "po-a", body: createBody } },
+            key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f",
+            identity: JSON.stringify([trackingAuthScopeFromStore(store), "po-a", null]),
+            postReplayCodes: ["PO_NOT_EDITABLE"],
+        });
+        const updateAttempt = (): TrackingShipmentCommandAttempt => ({
+            payload: { kind: "update", variables: updateVars },
+            key: "9d1c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f",
+            identity: JSON.stringify([trackingAuthScopeFromStore(store), "po-a", "ship-a"]),
+            postReplayCodes: ["STALE_VERSION"],
+        });
+
+        test.each([
+            ["a new-shipment attempt on the form of an existing shipment", createAttempt, "ship-b"],
+            ["a shipment attempt on the form of another shipment", updateAttempt, "ship-b"],
+            ["a shipment attempt on the form of a new shipment", updateAttempt, undefined],
+        ])("%s is neither shown nor cleared", async (_name, makeAttempt, shipmentSlug) => {
+            const onPendingAttemptChange = vi.fn();
+            const attempt = makeAttempt();
+            const { result } = renderHook(
+                () => useFormTrackingShipment({ poSlug: "po-a", shipmentSlug, pendingAttempt: attempt, onPendingAttemptChange }),
+                { wrapper },
+            );
+            await act(async () => { await Promise.resolve(); });
+
+            expect(result.current.create.canResend).toBe(false);
+            expect(result.current.update.canResend).toBe(false);
+            expect(result.current.create.status).toBe("idle");
+            expect(result.current.update.status).toBe("idle");
+            expect(onPendingAttemptChange).not.toHaveBeenCalled();
+        });
+
+        test("an attempt of the same shipment is offered for resend", () => {
+            const { result } = renderHook(
+                () => useFormTrackingShipment({ poSlug: "po-a", shipmentSlug: "ship-a", pendingAttempt: updateAttempt(), onPendingAttemptChange: vi.fn() }),
+                { wrapper },
+            );
+            expect(result.current.update.canResend).toBe(true);
+            expect(result.current.update.status).toBe("uncertain");
+        });
     });
 
     test("a committed create with a lost answer replays the same payload and key", async () => {

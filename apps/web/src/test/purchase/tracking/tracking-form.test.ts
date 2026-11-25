@@ -16,6 +16,7 @@ import {
     shipmentFormSchema,
     shipmentFormToCreateRequest,
     shipmentFormToUpdateRequest,
+    shipmentFormWithAttempt,
     shipmentItemShippableQty,
     type ProductionFormValues,
     type ShipmentFormValues,
@@ -316,6 +317,42 @@ describe("shipment update request", () => {
     it("adds the typed reason to a changed request but never makes it a change on its own", () => {
         expect(shipmentFormToUpdateRequest({ ...same, reason: "Koreksi" }, original)).toBeNull();
         expect(shipmentFormToUpdateRequest({ ...same, eta_date: "2026-12-01", reason: "Koreksi" }, original)).toMatchObject({ reason: "Koreksi" });
+    });
+});
+
+describe("shipment form restored from a pending attempt", () => {
+    const items = [item(), item({ slug: "item-b", rm: { slug: "rm-b", code: "RM-B", name: "Bahan B", uom: "KG" } })];
+
+    it("puts the pending create body on the empty defaults", () => {
+        const values = shipmentFormWithAttempt(shipmentFormDefaults(null, items), {
+            transport_method: "Udara (AIR)",
+            reference: "AWB-999",
+            eta_date: "2026-12-01",
+            items: [{ po_item_slug: "item-b", quantity: 10 }],
+        });
+        expect(values).toMatchObject({ transport_choice: "AIR", other_transport_method: "", reference: "AWB-999", eta_date: "2026-12-01", shipped_on: "" });
+        expect(values.items).toEqual([{ po_item_slug: "item-a", quantity: "" }, { po_item_slug: "item-b", quantity: "10" }]);
+        expect(shipmentFormToCreateRequest(values)).toEqual({
+            transport_method: "Udara (AIR)", reference: "AWB-999", eta_date: "2026-12-01", items: [{ po_item_slug: "item-b", quantity: 10 }],
+        });
+    });
+
+    it("keeps the saved values for fields the pending update did not change", () => {
+        const saved = savedShipment({ reference: "BL-001" });
+        const values = shipmentFormWithAttempt(shipmentFormDefaults(saved, items), {
+            expected_revision: saved.revision,
+            eta_date: null,
+            reason: "Koreksi jadwal",
+        });
+        expect(values.reference).toBe("BL-001");
+        expect(values.eta_date).toBe("");
+        expect(values.reason).toBe("Koreksi jadwal");
+        expect(values.items).toEqual(shipmentFormDefaults(saved, items).items);
+    });
+
+    it("shows a transport method outside the options as Lainnya", () => {
+        const values = shipmentFormWithAttempt(shipmentFormDefaults(null, items), { transport_method: "Kurir lokal", items: [{ po_item_slug: "item-a", quantity: 1 }] });
+        expect(values).toMatchObject({ transport_choice: "OTHER", other_transport_method: "Kurir lokal" });
     });
 });
 

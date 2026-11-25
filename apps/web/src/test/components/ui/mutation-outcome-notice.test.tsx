@@ -36,4 +36,11 @@ describe("MutationOutcomeNotice", () => {
         expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull();
         expect(screen.getByRole("button", { name: "Muat Ulang" }).hasAttribute("disabled")).toBe(true);
     });
+
+    test("merges a caller className onto the alert", () => {
+        render(<MutationOutcomeNotice className="mt-4 rounded-lg" actionLabel="Periksa Data" onAction={vi.fn()} />);
+        expect(screen.getByRole("alert").className).toContain("mt-4");
+        expect(screen.getByRole("alert").className).toContain("rounded-lg");
+        expect(screen.getByRole("alert").className).not.toContain("rounded-md");
+    });
 });

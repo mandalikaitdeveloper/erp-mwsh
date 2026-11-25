@@ -1,4 +1,4 @@
-import { hashKey, queryOptions, skipToken, type QueryClient, type Query, type QueryFunctionContext } from "@tanstack/react-query";
+import { hashKey, queryOptions, skipToken, type QueryClient, type QueryKey, type Query, type QueryFunctionContext } from "@tanstack/react-query";
 import { ApiClientError } from "@/lib/api";
 import { isTerminalTrackingError } from "./tracking-errors";
 import type {
@@ -78,6 +78,31 @@ export const trackingPoSubject = (poSlug: string): Subject => ({ kind: "po", poS
 export const TRACKING_RESPONSE_DISCARDED_MESSAGE = "Respons diabaikan karena akses berubah. Coba lagi.";
 
 const PO_KINDS: readonly unknown[] = ["detail", "shipments", "shipment", "changes"];
+
+export type TrackingPoReadKind = "detail" | "shipments" | "shipment" | "changes";
+
+/**
+ * The cached reads of one PO that a refresh after a write must bring up to date. Only the listed kinds and only the
+ * given activity type are returned, so a disabled read (a `skipToken` entry such as the empty shipment key of a new
+ * shipment) is never a refresh target. The keys are read when called, not when a hook renders.
+ */
+export function trackingPoReadKeys(
+    client: QueryClient,
+    scope: string,
+    poSlug: string,
+    kinds: readonly TrackingPoReadKind[],
+    type: "active" | "all" = "active",
+): QueryKey[] {
+    return client
+        .getQueryCache()
+        .findAll({ queryKey: [...purchaseTrackingKeys.all, scope], type })
+        .filter((query) => {
+            const [root, queryScope, kind, queryPoSlug] = query.queryKey;
+            return root === purchaseTrackingKeys.all[0] && queryScope === scope && queryPoSlug === poSlug &&
+                kinds.some((candidate) => candidate === kind) && !query.isDisabled();
+        })
+        .map((query) => query.queryKey);
+}
 
 const accessOf = (client: QueryClient, scope: string, subject: Subject): AccessState =>
     client.getQueryData<AccessState>(trackingDeniedKey(scope, subject)) ?? { denied: false, suspect: false, epoch: 0 };

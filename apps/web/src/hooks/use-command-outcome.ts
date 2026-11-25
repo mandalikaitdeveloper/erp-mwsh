@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { ApiClientError, ApiOutcomeUnknownError, apiErrorCode } from '@/lib/api'
 import { classifyMutationOutcome } from '@/lib/mutation-outcome'
+import { refetchQueryTargetsFresh } from '@/lib/query-refresh'
 import { useCommandKey } from '@/hooks/use-command-key'
 
 export type CommandOutcomeStatus = 'idle' | 'saving' | 'success' | 'failure' | 'uncertain' | 'refresh-failed'
@@ -20,8 +21,9 @@ interface UseCommandOutcomeOptions<TPayload, TResponse, TIdentity> {
   onPendingAttemptChange: (attempt: CommandAttempt<TPayload, TIdentity> | null) => void
   postReplayCodes?: readonly string[]
   releaseCodes?: readonly string[]
-  refreshQueryKeys?: readonly QueryKey[]
+  refreshQueryKeys?: readonly QueryKey[] | (() => readonly QueryKey[])
   onRefreshResult?: (fresh: boolean) => void
+  onCommit?: () => void
 }
 
 interface MutationVariables<TPayload, TIdentity> {
@@ -31,39 +33,13 @@ interface MutationVariables<TPayload, TIdentity> {
   onAttemptCreated?: (attempt: CommandAttempt<TPayload, TIdentity>) => void
 }
 
-async function refetchTargets(
-  queryClient: ReturnType<typeof useQueryClient>,
-  queryKeys: readonly QueryKey[],
-): Promise<boolean> {
-  if (queryKeys.length === 0) return true
-
-  const before = queryKeys.flatMap((queryKey) =>
-    queryClient.getQueryCache().findAll({ queryKey, exact: true }).map((query) => ({
-      query,
-      dataUpdatedAt: query.state.dataUpdatedAt,
-      dataUpdateCount: query.state.dataUpdateCount,
-    })),
-  )
-  if (before.length === 0) return false
-
-  const refreshResults = await Promise.allSettled(
-    queryKeys.map((queryKey) =>
-      queryClient.refetchQueries({ queryKey, exact: true, type: 'all' }, { throwOnError: true }),
-    ),
-  )
-  if (refreshResults.some((result) => result.status === 'rejected')) return false
-
-  // TanStack timestamps have millisecond precision; the update count proves a new value even within one millisecond.
-  return before.every(({ query, dataUpdatedAt, dataUpdateCount }) =>
-    query.state.status === 'success' &&
-    query.state.fetchStatus === 'idle' &&
-    query.state.dataUpdatedAt >= dataUpdatedAt && query.state.dataUpdateCount > dataUpdateCount,
-  )
-}
-
 function identityError(): ApiOutcomeUnknownError {
   return new ApiOutcomeUnknownError('identity', new Error('The command identity changed before the send.'))
 }
+
+export type CommandOutcomeResult<TResponse> =
+  | { sent: true; response: TResponse }
+  | { sent: false; reason: 'blocked' | 'identity-changed' }
 
 /** Keep write outcome separate from refresh state and let the caller own an uncertain command attempt. */
 export function useCommandOutcome<TPayload, TResponse, TIdentity>(
@@ -75,6 +51,9 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity>(
   const [status, setStatus] = useState<CommandOutcomeStatus>('idle')
   const [error, setError] = useState<unknown>(null)
   const [reloadError, setReloadError] = useState<unknown>(null)
+  const readIdentityRef = useRef(options.readIdentity)
+  readIdentityRef.current = options.readIdentity
+  const currentIdentity = readIdentityRef.current()
 
   const mutation = useMutation<
     TResponse,
@@ -82,11 +61,11 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity>(
     MutationVariables<TPayload, TIdentity>
   >({
     mutationFn: async ({ payload, identity, replayAttempt, onAttemptCreated }) => {
-      if (!Object.is(options.readIdentity(), identity)) throw identityError()
+      if (!Object.is(readIdentityRef.current(), identity)) throw identityError()
 
       if (replayAttempt) {
         return options.execute(replayAttempt.payload, replayAttempt.key, () =>
-          Object.is(options.readIdentity(), replayAttempt.identity),
+          Object.is(readIdentityRef.current(), replayAttempt.identity),
         )
       }
 
@@ -97,37 +76,39 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity>(
           identity,
           postReplayCodes: [...(options.postReplayCodes ?? [])],
         })
-        return options.execute(payload, key, () => Object.is(options.readIdentity(), identity))
+        return options.execute(payload, key, () => Object.is(readIdentityRef.current(), identity))
       })
     },
     retry: 0,
     networkMode: 'online',
   })
 
-  const refreshTargets = useCallback(async (): Promise<boolean> => {
-    const fresh = await refetchTargets(queryClient, options.refreshQueryKeys ?? [])
-    options.onRefreshResult?.(fresh)
-    return fresh
-  }, [options.onRefreshResult, options.refreshQueryKeys, queryClient])
+  const refreshTargets = useCallback(async (): Promise<boolean> =>
+    refetchQueryTargetsFresh(
+      queryClient,
+      typeof options.refreshQueryKeys === 'function' ? options.refreshQueryKeys() : options.refreshQueryKeys ?? [],
+    ),
+  [options.refreshQueryKeys, queryClient])
 
   const refreshAfterCommit = useCallback(() => {
     void refreshTargets().then((fresh) => {
+      options.onRefreshResult?.(fresh)
       if (!fresh) setStatus('refresh-failed')
     })
-  }, [refreshTargets])
+  }, [options.onRefreshResult, refreshTargets])
 
   useEffect(() => {
     const attempt = options.pendingAttempt
-    if (!attempt || Object.is(options.readIdentity(), attempt.identity)) return
+    if (!attempt || Object.is(currentIdentity, attempt.identity)) return
 
     options.onPendingAttemptChange(null)
     commandKey.reset()
     setError(identityError())
     setStatus('uncertain')
-  }, [commandKey.reset, options.onPendingAttemptChange, options.pendingAttempt, options.readIdentity])
+  }, [commandKey.reset, currentIdentity, options.onPendingAttemptChange, options.pendingAttempt])
 
-  const submit = useCallback(async (payload: TPayload): Promise<TResponse | undefined> => {
-    if (inFlight.current || options.pendingAttempt !== null) return undefined
+  const submit = useCallback(async (payload: TPayload): Promise<CommandOutcomeResult<TResponse>> => {
+    if (inFlight.current || options.pendingAttempt !== null || status === 'uncertain') return { sent: false, reason: 'blocked' }
 
     inFlight.current = true
     setError(null)
@@ -138,7 +119,7 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity>(
     try {
       const response = await mutation.mutateAsync({
         payload,
-        identity: options.readIdentity(),
+        identity: readIdentityRef.current(),
         onAttemptCreated: (attempt) => {
           createdAttempt = attempt
         },
@@ -146,11 +127,18 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity>(
       commandKey.reset()
       options.onPendingAttemptChange(null)
       setStatus('success')
+      options.onCommit?.()
       refreshAfterCommit()
-      return response
+      return { sent: true, response }
     } catch (caught: unknown) {
       setError(caught)
-      if (createdAttempt && classifyMutationOutcome(caught) === 'uncertain') {
+      if (caught instanceof ApiOutcomeUnknownError && caught.reason === 'identity') {
+        // The session changed. A send that already left may have committed, so it stays uncertain without a resend;
+        // a check that stopped the send is a plain failure: nothing went out.
+        options.onPendingAttemptChange(null)
+        commandKey.reset()
+        setStatus(createdAttempt ? 'uncertain' : 'failure')
+      } else if (createdAttempt && classifyMutationOutcome(caught) === 'uncertain') {
         options.onPendingAttemptChange(createdAttempt)
         setStatus('uncertain')
       } else {
@@ -160,18 +148,18 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity>(
     } finally {
       inFlight.current = false
     }
-  }, [commandKey.reset, mutation.mutateAsync, options.onPendingAttemptChange, options.pendingAttempt, options.readIdentity, refreshAfterCommit])
+  }, [commandKey.reset, mutation.mutateAsync, options.onCommit, options.onPendingAttemptChange, options.pendingAttempt, refreshAfterCommit, status])
 
-  const resend = useCallback(async (): Promise<TResponse | undefined> => {
+  const resend = useCallback(async (): Promise<CommandOutcomeResult<TResponse>> => {
     const attempt = options.pendingAttempt
-    if (!attempt || inFlight.current) return undefined
+    if (!attempt || inFlight.current) return { sent: false, reason: 'blocked' }
 
-    if (!Object.is(options.readIdentity(), attempt.identity)) {
+    if (!Object.is(readIdentityRef.current(), attempt.identity)) {
       options.onPendingAttemptChange(null)
       commandKey.reset()
       setError(identityError())
       setStatus('uncertain')
-      return undefined
+      return { sent: false, reason: 'identity-changed' }
     }
 
     inFlight.current = true
@@ -188,8 +176,9 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity>(
       options.onPendingAttemptChange(null)
       commandKey.reset()
       setStatus('success')
+      options.onCommit?.()
       refreshAfterCommit()
-      return response
+      return { sent: true, response }
     } catch (caught: unknown) {
       setError(caught)
       if (caught instanceof ApiClientError && attempt.postReplayCodes.includes(apiErrorCode(caught) ?? '')) {
@@ -207,7 +196,7 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity>(
     } finally {
       inFlight.current = false
     }
-  }, [commandKey.reset, mutation.mutateAsync, options.onPendingAttemptChange, options.pendingAttempt, options.readIdentity, refreshAfterCommit])
+  }, [commandKey.reset, mutation.mutateAsync, options.onCommit, options.onPendingAttemptChange, options.pendingAttempt, refreshAfterCommit])
 
   const checkData = useCallback(async (): Promise<boolean> => {
     const fresh = await refreshTargets()
@@ -225,9 +214,9 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity>(
     setStatus('idle')
   }, [commandKey.reset, options.onPendingAttemptChange])
 
-  const accessError = error instanceof ApiClientError && [401, 403, 404].includes(error.status)
-  const identityMatches = options.pendingAttempt !== null &&
-    Object.is(options.readIdentity(), options.pendingAttempt.identity)
+  const accessError = (error instanceof ApiClientError && [401, 403, 404].includes(error.status)) ||
+    (error instanceof ApiOutcomeUnknownError && error.reason === 'identity')
+  const identityMatches = options.pendingAttempt !== null && Object.is(currentIdentity, options.pendingAttempt.identity)
 
   return {
     status: status === 'saving' ? status : options.pendingAttempt ? 'uncertain' : status,

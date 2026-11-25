@@ -123,6 +123,19 @@ describe("tracking.service writes", () => {
         expect(result.revision).toBe(2);
     });
 
+    test("the shipment writes pass the identity guard and opt in to unknown outcomes", async () => {
+        const guard = () => true;
+        apiFetchMock.mockResolvedValueOnce(shipment()).mockResolvedValueOnce(shipment({ revision: 2 }));
+        const createBody = { idempotency_key: KEY, transport_method: "SEA", items: [{ po_item_slug: "item-a", quantity: 40 }] };
+        const updateBody = { idempotency_key: KEY, expected_revision: 1, eta_date: "2026-12-01" };
+        await trackingService.createShipment("po-a", createBody, guard);
+        await trackingService.updateShipment("po-a", "ship-a", updateBody, guard);
+        expect(calls()).toEqual([
+            ["/purchase/tracking/po-a/shipments", { method: "POST", json: createBody, throwOnUnknownOutcome: true, isCurrent: guard }],
+            ["/purchase/tracking/po-a/shipments/ship-a", { method: "PATCH", json: updateBody, throwOnUnknownOutcome: true, isCurrent: guard }],
+        ]);
+    });
+
     test.each([
         ["a contract-breaking body", { slug: "x" }],
         ["an empty body", null],

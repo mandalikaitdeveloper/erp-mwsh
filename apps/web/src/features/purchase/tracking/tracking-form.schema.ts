@@ -198,6 +198,35 @@ export function shipmentFormDefaults(
     };
 }
 
+/**
+ * The form of a restored pending attempt: the defaults with the fields the attempt sent put on top. A restored sheet
+ * shows what a resend will send, and a form that unlocks after a rejected resend keeps the user's edits.
+ */
+export function shipmentFormWithAttempt(
+    defaults: ShipmentFormValues,
+    body: WithoutKey<RequestPurchaseTrackingShipmentCreateDTO> | WithoutKey<RequestPurchaseTrackingShipmentUpdateDTO>,
+): ShipmentFormValues {
+    const values: ShipmentFormValues = { ...defaults };
+    if (body.transport_method !== undefined) {
+        const option = matchingTransportOption(body.transport_method);
+        values.transport_method = body.transport_method;
+        values.transport_choice = option?.value ?? "OTHER";
+        values.other_transport_method = option ? "" : body.transport_method;
+    }
+    if (body.reference !== undefined) values.reference = body.reference ?? "";
+    if (body.shipped_on !== undefined) values.shipped_on = body.shipped_on ?? "";
+    if (body.eta_date !== undefined) values.eta_date = body.eta_date ?? "";
+    if (body.reason !== undefined) values.reason = body.reason;
+    const allocations = body.items;
+    if (allocations !== undefined) {
+        values.items = defaults.items.map((entry) => {
+            const sent = allocations.find((allocation) => allocation.po_item_slug === entry.po_item_slug);
+            return { po_item_slug: entry.po_item_slug, quantity: sent === undefined ? "" : String(sent.quantity) };
+        });
+    }
+    return values;
+}
+
 function filledAllocations(values: ShipmentFormValues): Allocation[] {
     return values.items.flatMap((entry) => {
         const quantity = parseQuantity(entry.quantity);

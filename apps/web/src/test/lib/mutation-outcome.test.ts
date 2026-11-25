@@ -17,6 +17,7 @@ describe("classifyMutationOutcome", () => {
   );
 
   it.each([
+    [400, null],
     [500, null],
     [502, { message: "Bad gateway" }],
     [500, { code: "INTERNAL_SERVER_ERROR", message: "Server error" }],

@@ -6,7 +6,8 @@ import {
     ResponsePurchaseTrackingDetailSchema,
     ResponsePurchaseTrackingShipmentSchema,
 } from "@erp/shared/purchase/tracking/tracking.schema";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError, apiErrorCode } from "@/lib/api";
+import { notificationAtom } from "@/shared/store";
 import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 import type { TrackingShipmentCommandAttempt } from "@/features/purchase/tracking/use.tracking";
 import { UNAVAILABLE } from "@/features/purchase/tracking/tracking-format";
@@ -15,7 +16,7 @@ import { quietWindow } from "./quiet-window";
 import { READER_PERMISSIONS, WRITER_PERMISSIONS, render as renderWithStore, signInWith } from "./render-with-store";
 
 type Query = { data?: unknown; isPending: boolean; isError: boolean; error?: unknown; refetch: ReturnType<typeof vi.fn> };
-type MutateOptions = { onSuccess?: () => void; onError?: (error: ApiClientError) => void; onSettled?: () => void };
+type MutateOptions = { onSuccess?: () => void; onError?: (error: unknown) => void; onSettled?: () => void };
 type OutcomeStatus = "idle" | "saving" | "success" | "failure" | "uncertain" | "refresh-failed";
 const createMutate = vi.fn<(variables: unknown, options: MutateOptions) => void>();
 const updateMutate = vi.fn<(variables: unknown, options: MutateOptions) => void>();
@@ -31,6 +32,12 @@ let createError: unknown = null;
 let updateError: unknown = null;
 let createReloadError: unknown = null;
 let updateReloadError: unknown = null;
+let createCanResendOverride: boolean | undefined;
+let updateCanResendOverride: boolean | undefined;
+let preAttemptFailure: unknown = null;
+// A send the outcome layer refused (a blocked submit, or a resend after an identity change): nothing went out.
+let refusedSend: { sent: false; reason: "blocked" | "identity-changed" } | null = null;
+let lastStore: ReturnType<typeof signInWith>;
 let createLastVariables: unknown;
 let updateLastVariables: unknown;
 let checkDataResult = true;
@@ -40,17 +47,6 @@ beforeAll(() => {
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 });
 const onOpenChangeMock = vi.fn();
-
-// Like TanStack Query: when a request ends in success or error, `onSettled` runs after it.
-const settleLikeQuery = (mutate: typeof createMutate) => (variables: unknown, options: MutateOptions) => {
-    let finished = false;
-    mutate(variables, {
-        ...options,
-        onSuccess: () => { finished = true; options.onSuccess?.(); },
-        onError: (error) => { finished = true; options.onError?.(error); },
-    });
-    if (finished) options.onSettled?.();
-};
 
 const submitLikeOutcome = (
     mutate: typeof createMutate,
@@ -71,11 +67,15 @@ const submitLikeOutcome = (
         finished = true;
         setStatus(status, error);
         if (status === "failure" || status === "uncertain") reject(error);
-        else resolve({ slug: "ship-a" });
+        else resolve({ sent: true as const, response: { slug: "ship-a" } });
     };
     const options: MutateOptions = {
         onSuccess: () => finish("success"),
-        onError: (error) => finish(replay ? "uncertain" : classifyMutationOutcome(error), error),
+        onError: (error) => {
+            const codes = command === "create" ? ["PO_NOT_EDITABLE"] : ["STALE_VERSION", "PO_NOT_EDITABLE", "REASON_REQUIRED"];
+            const unlock = replay && error instanceof ApiClientError && codes.includes(apiErrorCode(error) ?? "");
+            finish(replay ? (unlock ? "failure" : "uncertain") : classifyMutationOutcome(error), error);
+        },
         onSettled: () => { if (!finished) finish("success"); },
     };
     mutate(variables, options);
@@ -87,10 +87,26 @@ function useShipmentOutcomeMock(options: { pendingAttempt?: TrackingShipmentComm
     const rerender = () => setRender((value) => value + 1);
     const canResend = (status: OutcomeStatus) => status === "uncertain" || (status === "saving" && options.pendingAttempt != null);
     const submitCreate = (variables: unknown) => {
+        if (refusedSend !== null) return Promise.resolve(refusedSend);
+        if (preAttemptFailure !== null) {
+            const error = preAttemptFailure;
+            createStatus = "failure";
+            createError = error;
+            rerender();
+            return Promise.reject(error);
+        }
         createLastVariables = variables;
         return submitLikeOutcome(createMutate, variables, "create", rerender);
     };
     const submitUpdate = (variables: unknown) => {
+        if (refusedSend !== null) return Promise.resolve(refusedSend);
+        if (preAttemptFailure !== null) {
+            const error = preAttemptFailure;
+            updateStatus = "failure";
+            updateError = error;
+            rerender();
+            return Promise.reject(error);
+        }
         updateLastVariables = variables;
         return submitLikeOutcome(updateMutate, variables, "update", rerender);
     };
@@ -98,33 +114,31 @@ function useShipmentOutcomeMock(options: { pendingAttempt?: TrackingShipmentComm
         create: {
             status: createStatus,
             isSaving: pending || createStatus === "saving",
-            canResend: canResend(createStatus),
+            canResend: createCanResendOverride ?? canResend(createStatus),
             error: createError,
             reloadError: createReloadError,
             submit: submitCreate,
-            resend: () => submitLikeOutcome(createMutate, createLastVariables, "create", rerender, true),
+            resend: () => (refusedSend !== null ? Promise.resolve(refusedSend) : submitLikeOutcome(createMutate, createLastVariables, "create", rerender, true)),
             checkData: async () => { createReloadError = checkDataResult ? null : new Error("Data terbaru gagal dimuat. Coba lagi."); rerender(); return checkDataResult; },
             discard: () => { createStatus = "idle"; createError = null; rerender(); },
-            mutate: settleLikeQuery(createMutate),
-            isPending: pending,
         },
         update: {
             status: updateStatus,
             isSaving: pending || updateStatus === "saving",
-            canResend: canResend(updateStatus),
+            canResend: updateCanResendOverride ?? canResend(updateStatus),
             error: updateError,
             reloadError: updateReloadError,
             submit: submitUpdate,
-            resend: () => submitLikeOutcome(updateMutate, updateLastVariables, "update", rerender, true),
+            resend: () => (refusedSend !== null ? Promise.resolve(refusedSend) : submitLikeOutcome(updateMutate, updateLastVariables, "update", rerender, true)),
             checkData: async () => { updateReloadError = checkDataResult ? null : new Error("Data terbaru gagal dimuat. Coba lagi."); rerender(); return checkDataResult; },
             discard: () => { updateStatus = "idle"; updateError = null; rerender(); },
-            mutate: settleLikeQuery(updateMutate),
-            isPending: pending,
         },
     };
 }
 
 vi.mock("@/features/purchase/tracking/use.tracking", () => ({
+    TRACKING_SHIPMENT_CREATE_POST_REPLAY_CODES: ["PO_NOT_EDITABLE"],
+    TRACKING_SHIPMENT_UPDATE_POST_REPLAY_CODES: ["STALE_VERSION", "PO_NOT_EDITABLE", "REASON_REQUIRED"],
     useTrackingDetail: () => detailState,
     useTrackingShipment: () => shipmentState,
     useFormTrackingShipment: useShipmentOutcomeMock,
@@ -136,7 +150,8 @@ vi.mock("@/components/ui/form/date-picker", () => import("./date-picker.stub"));
 // The permission store is the real one. `writeGrant` decides whether the account holds tracking write; the API
 // capability is writable in both cases, so only the right permission key opens the controls.
 const render = (ui: ReactElement) => {
-    return renderWithStore(ui, { store: signInWith(writeGrant ? WRITER_PERMISSIONS : READER_PERMISSIONS) });
+    lastStore = signInWith(writeGrant ? WRITER_PERMISSIONS : READER_PERMISSIONS);
+    return renderWithStore(ui, { store: lastStore });
 };
 
 import { TrackingShipmentSheet } from "@/features/purchase/tracking/components/tracking-shipment-sheet";
@@ -178,18 +193,28 @@ function makePendingShipmentAttempt(): TrackingShipmentCommandAttempt {
     };
 }
 
-function renderUncertainShipment(error: unknown, canWrite = true) {
+function renderUncertainShipment(
+    error: unknown,
+    canWrite = true,
+    attempt: TrackingShipmentCommandAttempt = makePendingShipmentAttempt(),
+    shipmentSlug: string | null = "ship-a",
+) {
     setShipment();
     writeGrant = canWrite;
-    updateStatus = "uncertain";
-    updateError = error;
+    if (attempt.payload.kind === "create") {
+        createStatus = "uncertain";
+        createError = error;
+    } else {
+        updateStatus = "uncertain";
+        updateError = error;
+    }
     return render(
         <TrackingShipmentSheet
             open
             onOpenChange={onOpenChangeMock}
             poSlug="po-a"
-            shipmentSlug="ship-a"
-            pendingAttempt={makePendingShipmentAttempt()}
+            shipmentSlug={shipmentSlug ?? undefined}
+            pendingAttempt={attempt}
             onPendingAttemptChange={vi.fn()}
         />,
     );
@@ -205,6 +230,10 @@ beforeEach(() => {
     updateError = null;
     createReloadError = null;
     updateReloadError = null;
+    createCanResendOverride = undefined;
+    updateCanResendOverride = undefined;
+    preAttemptFailure = null;
+    refusedSend = null;
     createLastVariables = undefined;
     updateLastVariables = undefined;
     checkDataResult = true;
@@ -1050,6 +1079,120 @@ describe("uncertain shipment outcome presentation", () => {
     test("uses the success variant for Kirim Ulang", () => {
         renderUncertainShipment(new ApiClientError(500, "Request gagal"));
         expect(screen.getByRole("button", { name: "Kirim Ulang" }).className).toContain("bg-success");
+    });
+
+    test("restores the pending create payload into its read-only form", () => {
+        const attempt: TrackingShipmentCommandAttempt = {
+            payload: { kind: "create", variables: { poSlug: "po-a", body: {
+                transport_method: "AIR",
+                reference: "AWB-999",
+                items: [{ po_item_slug: "item-a", quantity: 10 }],
+            } } },
+            key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f",
+            identity: "test-identity",
+            postReplayCodes: ["PO_NOT_EDITABLE"],
+        };
+        renderUncertainShipment(new ApiOutcomeUnknownError("network", new TypeError("offline")), true, attempt, null);
+
+        expect(input("Referensi").value).toBe("AWB-999");
+        expect(screen.getByRole("combobox").textContent).toContain("Udara (AIR)");
+        expect(input("Kuantitas Bahan A").value).toBe("10");
+        expect(input("Referensi").closest("fieldset")?.disabled).toBe(true);
+    });
+
+    test("hides the stale notice and reload while the save outcome is uncertain", () => {
+        const view = renderUncertainShipment(new ApiOutcomeUnknownError("network", new TypeError("offline")));
+        setShipment({ revision: 5, eta_date: "2026-12-30T00:00:00.000Z" });
+        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" pendingAttempt={makePendingShipmentAttempt()} />);
+        expect(screen.queryByText(STALE_TEXT)).toBeNull();
+        expect(screen.queryByRole("button", { name: "Muat ulang" })).toBeNull();
+        expect(shipmentRefetch).not.toHaveBeenCalled();
+    });
+
+    test("shows the identity message and removes Kirim Ulang when resend identity changed", () => {
+        updateCanResendOverride = false;
+        renderUncertainShipment(new ApiOutcomeUnknownError("identity", new Error("session changed")));
+        expect(screen.getByText("Sesi berubah. Muat ulang halaman.")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+    });
+
+    test("shows the access denial and removes Kirim Ulang after a 403 resend", () => {
+        updateCanResendOverride = false;
+        renderUncertainShipment(new ApiClientError(403, "Forbidden"));
+        expect(screen.getByText("PO tidak ditemukan atau Anda tidak memiliki akses")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+    });
+
+    test("unlocks the form for a listed stale-version replay response", async () => {
+        updateMutate.mockImplementationOnce((_variables, options) => options.onError?.(new ApiOutcomeUnknownError("network", new TypeError("offline"))));
+        updateMutate.mockImplementationOnce((_variables, options) => options.onError?.(STALE));
+        setShipment();
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
+        fill("ETA", "2026-12-01");
+        save();
+        await screen.findByText("Status penyimpanan belum pasti");
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+
+        expect(await screen.findByText(STALE_TEXT)).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+    });
+
+    test("a refused resend shows no success toast and keeps the sheet open", async () => {
+        renderUncertainShipment(new ApiOutcomeUnknownError("network", new TypeError("offline")));
+        refusedSend = { sent: false, reason: "identity-changed" };
+
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await quietWindow(50);
+
+        expect(onOpenChangeMock).not.toHaveBeenCalled();
+        expect(lastStore.get(notificationAtom).message).toBe("");
+        expect(screen.getByText("Status penyimpanan belum pasti")).toBeTruthy();
+    });
+
+    test("a refused first save shows no success toast and keeps the sheet open", async () => {
+        refusedSend = { sent: false, reason: "blocked" };
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        fill("Kuantitas Bahan A", "5");
+        save();
+        await quietWindow(50);
+
+        expect(onOpenChangeMock).not.toHaveBeenCalled();
+        expect(lastStore.get(notificationAtom).message).toBe("");
+    });
+
+    test("shows Tutup and keeps the close confirmation when resend is unavailable", () => {
+        updateCanResendOverride = false;
+        renderUncertainShipment(new ApiOutcomeUnknownError("identity", new Error("session changed")));
+        fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
+        expect(screen.getByText("Tutup tanpa memastikan status?")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Tutup" })).toBeTruthy();
+        expect(onOpenChangeMock).not.toHaveBeenCalled();
+    });
+
+    test("surfaces an unexpected error that happened before the first attempt", async () => {
+        preAttemptFailure = new TypeError("client setup failed");
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        fill(/Metode/, "SEA");
+        fill("Kuantitas Bahan A", "5");
+        save();
+
+        expect(await screen.findByText("Permintaan pengiriman gagal. Coba lagi.")).toBeTruthy();
+        expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull();
+        expect(onOpenChangeMock).not.toHaveBeenCalled();
+    });
+
+    test.each([
+        ["identity", new ApiOutcomeUnknownError("identity", new Error("session changed")), "Sesi berubah. Muat ulang halaman."],
+        ["unexpected", new TypeError("identity check failed"), "Permintaan pengiriman gagal. Coba lagi."],
+    ])("shows a visible message for a pre-attempt %s failure", async (_name, error, message) => {
+        preAttemptFailure = error;
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        fill(/Metode/, "SEA");
+        fill("Kuantitas Bahan A", "5");
+        save();
+        expect(await screen.findByText(message)).toBeTruthy();
+        expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull();
     });
 
     test.each([

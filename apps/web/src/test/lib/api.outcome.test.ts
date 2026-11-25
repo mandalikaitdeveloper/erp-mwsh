@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ApiClientError,
   ApiOutcomeUnknownError,
+  StaleSessionError,
   apiFetch,
   setAuthBridge,
   type AuthBridge,
@@ -61,6 +62,18 @@ describe("apiFetch mutation outcome option", () => {
     expect(error).toBeInstanceOf(ApiOutcomeUnknownError);
     expect(error).toMatchObject({ reason: "identity", cause: expect.any(ApiClientError) });
     expect((error as ApiOutcomeUnknownError).cause).toMatchObject({ status: 401 });
+  });
+
+  it("wraps a stale refresh session as an unknown identity outcome for opted-in writes", async () => {
+    const onAuthFail = vi.fn();
+    setAuthBridge(makeBridge({ getToken: () => "access-token", refresh: async () => { throw new StaleSessionError(); }, onAuthFail }));
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(jsonResponse(401, { success: false, code: "UNAUTHORIZED", message: "Sesi berubah" }));
+
+    const error = await apiFetch("/shipments", { method: "POST", throwOnUnknownOutcome: true }).catch((value: unknown) => value);
+
+    expect(error).toBeInstanceOf(ApiOutcomeUnknownError);
+    expect(error).toMatchObject({ reason: "identity", cause: { status: 401 } });
+    expect(onAuthFail).not.toHaveBeenCalled();
   });
 
   it("keeps rejected fetches and unreadable successful bodies unchanged without the option", async () => {
