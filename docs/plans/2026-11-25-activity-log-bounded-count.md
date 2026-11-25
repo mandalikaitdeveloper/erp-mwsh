@@ -91,6 +91,14 @@ Notes:
   (solo mode). The fe fix dispatch sets `maxLength={100}` on both filter inputs in
   `apps/web/src/features/activity-log/components/filter-bar.tsx` with a UI test.
 
+- N5 (T14 decision, user 2026-11-25, hybrid): the bench rerun showed that Prisma renders `count({ take })` as
+  `SELECT COUNT(*) FROM (SELECT id … ORDER BY id ASC LIMIT 10001)`. With an `email` filter at 5M rows the planner
+  then scans the primary key (262 ms, 1,136,870 rows) instead of the trigram index (156 ms unbounded). Fix (be fix
+  dispatch): `apps/api/src/modules/application/activity-log/activity-log.service.ts` passes `take: MAX_LIST_WINDOW + 1`
+  only when neither `search` nor `email` is set; `total` and `total_capped` keep their formula. Tests: AC27 (capped with
+  `search`), AC16–AC19 and AC26 stay green, and `activity-log-index-plans.test.ts` stays green. Then T14 reruns the
+  activity log flow and records the count plans (AC20 as amended).
+
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |
@@ -255,7 +263,8 @@ The numbering continues the module README (BR1–BR6 are the retention rules).
 | AC18 | BR9 | Given no row matches, when the list loads, then `items` is empty, `total` is 0, and `total_capped` is false | - | service test |
 | AC19 | BR12 | Given 20,000 rows where 30 have `activity = LOGIN`, when the list loads with `activity=LOGIN`, then `total` is 30 and `total_capped` is false | - | service test |
 | AC26 | BR12 | Given 20,000 rows where 30 match each filter, when the list loads with `search`, then with `email`, then with `date_from` and `date_to`, then for each filter `total` is 30, `total_capped` is false, and every returned row matches it | - | service test (one case per filter) |
-| AC20 | BR8 | Given 5,000,000 rows in the `bench:large` fixture, when the activity log flow runs, then the count statement processes at most 10,001 rows, on the same data, filters, and hardware as the baseline | - | benchmark rerun |
+| AC20 | BR8 | Given 5,000,000 rows in the `bench:large` fixture, when the activity log flow runs without a text filter, then the count statement processes at most 10,001 rows; with `search` or `email`, the count plan uses the trigram index (Bitmap Index Scan), not the primary key; on the same data, filters, and hardware as the baseline | - | benchmark rerun |
+| AC27 | BR8, BR9 | Given 10,001 rows whose `description` contains one needle, when the list loads with `search` = that needle, then `total` is 10,000 and `total_capped` is true | - | service test |
 | AC21 | BR10, BR11 | Given a capped response with `take=20`, when the list renders, then the footer reads "Menampilkan 1-20 dari 10.000+", the window info text shows, and "Halaman terakhir" opens page 500 | `/activity-log` | UI test + QA black box |
 | AC22 | BR10 | Given an exact total of 25 with `take=20`, when the list renders, then the footer reads "Menampilkan 1-20 dari 25" and no window info text shows | `/activity-log` | UI test |
 | AC23 | - | Given no token, the list answers 401; given a token without `activity_log:read`, it answers 403 | - | route test (existing; keep) |
