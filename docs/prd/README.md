@@ -55,7 +55,7 @@ module creates `docs/modules/<module>/` and moves the row link there.
 | Platform | User management | `user` | implemented | - | — (legacy: `apps/api/docs/application/user/`) |
 | Platform | Own profile, address, signature | `me` | implemented | - | — (legacy: `apps/api/docs/application/me/`) |
 | Platform | Activity log | `activity-log` | implemented | - | — (legacy: `apps/api/docs/application/activity-log/`) |
-| Platform | Activity log bounded list count and stable order (#441) | `activity-log` | designed | USER | [`2026-11-25-activity-log-bounded-count`](../plans/2026-11-25-activity-log-bounded-count.md) |
+| Platform | Activity log bounded list count and stable order (#441) | `activity-log` | planned | ARC | [`2026-11-25-activity-log-bounded-count`](../plans/2026-11-25-activity-log-bounded-count.md) |
 | Platform | Integration API v1 (server-to-server) | `integration` | implemented | - | — (legacy: `docs/integration/README.md`) |
 | Platform | Integration clients and keys | `integration-client` | implemented | - | — (legacy: `docs/integration/README.md`) |
 | Platform | Stock documents from integration clients (POS first): FG movements at outlets | `integration` | implemented | - | [`2026-10-24-pos-stock-documents`](../plans/2026-10-24-pos-stock-documents.md) (plan 1 implemented on branch `feature/pos-stock-documents`); plan 2: [`2026-10-26-pos-stock-documents-plan2`](../plans/2026-10-26-pos-stock-documents-plan2.md) (implemented on branch `feature/pos-stock-documents-plan2`) ([`docs/modules/integration/stock-document/`](../modules/integration/stock-document/README.md)) |
