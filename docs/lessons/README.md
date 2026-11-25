@@ -324,3 +324,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L294 | 2026-11-25 | frontend | When a component test mocks a mutation hook, test the hook's own onError and onSuccess paths too. | mock, hook, onError, 409, reset, live, mutation | active |
 | L295 | 2026-11-25 | frontend | Render a short PO with supplier charges and third-party charges before approving A4 pagination. | print, pdf, pagination, signatures, purchase order, third-party charges | active |
 | L296 | 2026-11-25 | tooling | Detect forbidden imports and calls with the TypeScript AST; a regex scan misses comment and string syntax. | arch, archunit, regex, ast, text-scan, comment, false-negative, P1 | active |
+| L297 | 2026-11-25 | shell | Never pipe a check that guards a commit; a pipe returns the exit code of its last command. | pipe, tail, exit-code, pipefail, lessons-check, commit, guard | active |

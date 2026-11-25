@@ -55,7 +55,8 @@ reports the lesson it would write as a finding; the author writes it.
    `rules.md` row, a template, or a `verify-greps` pattern. The lesson file keeps the story and
    points there.
 5. Author only: run `lessons.ts check || exit 1` in the same command as `git commit`, so a
-   failed check stops the commit. Commit the lesson with its fix
+   failed check stops the commit. Do not pipe the check into `tail` or `grep`: the pipe
+   returns their exit code (L297). Commit the lesson with its fix
    (`docs(lessons): L0NN <title>` when it is alone).
 
 ## Close-out once per job
