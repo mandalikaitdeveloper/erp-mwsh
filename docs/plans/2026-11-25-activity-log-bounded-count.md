@@ -1,9 +1,129 @@
-# Activity log bounded list count (#441)
+# Plan: Activity log bounded list count (#441)
 
-Branch: `feature/activity-log-bounded-count` · Tier: Full (be and fe tracks, `@erp/shared` response
-change) · Team mode: solo · Issue: #441 · Evidence: #433 (PR #463,
+Date: 2026-11-25 · Branch: `feature/activity-log-bounded-count` (flow §2.0) · Tier: Full (be and fe
+tracks, `@erp/shared` response change) · Team mode: solo · Issue: #441 · Evidence: #433 (PR #463,
 `docs/benchmarks/2026-11-25-large-data.md`) · Related: #443 (PR #450, ADR 0013 list window).
-Module: `activity-log` (`docs/modules/activity-log/`).
+Modules: [activity-log](../modules/activity-log/README.md)
+
+## Change brief
+
+- The activity log list counts at most 10,001 matching rows and returns `total` (at most 10,000)
+  with a new `total_capped` flag ([README BR8, BR9](../modules/activity-log/README.md#business-rules),
+  [api.md → Change of `GET /`](../modules/activity-log/api.md)).
+- The list orders by `created_at desc, id desc` (BR7, D10).
+- The list footer shows "10.000+" for a capped total; other lists keep the raw total (BR10,
+  [ui.md → List](../modules/activity-log/ui.md)).
+- Why: the exact count reads every matching row; at 5M rows the list p95 is 729.9 ms at
+  concurrency 25 (benchmark). Page depth is not the cost (ADR 0013 window).
+- No Prisma schema change and no migration. Inspected model: `LoggingActivity`
+  (`apps/api/prisma/schema.prisma:385-398`); no new index (README SOP D02, `data.md` → List read rules).
+- Non-goals: see Discovery → Problem and impact.
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA. Solo mode: one developer holds every
+position; the executors in `Execution Context` run the `contract`, `be`, and `fe` tasks.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | T1–T3 | Ready stop passed (2026-11-25); `self-review SA` row | ARC (Mikael Aditya N) |
+| ARC | Mikael Aditya N | T4–T6, T15–T17 | Start bundle approved, `self-review ARC` row, contract SHA with `packages/shared gate` green. Records: benchmark rerun, module docs `implemented`, PRD row, Postman | BE, FE; after T17: QA |
+| BE | Mikael Aditya N | T7–T9 | T7 in the ledger, affected tests and API type check green, security evidence, track merged into `feature/activity-log-bounded-count` | ARC for records |
+| FE | Mikael Aditya N | T10–T13 | T10–T11 in the ledger, affected tests and web type check green, security evidence, track merged | ARC for records |
+| QA | Mikael Aditya N | T18–T21 | CODE branch review `APPROVED`, QA report PASS, no open high or medium finding, user sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in
+`branch-finish` §2. It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | this plan → Discovery; `docs/modules/activity-log/README.md`, `docs/modules/activity-log/ui.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded 2026-11-25 (commit `64fef5b9e`) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR7–BR12 has an AC, AC13/AC17/AC18 are boundary cases, the footer element names its source (`total`, `total_capped`) | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Design commit `6be2cb763`, next ARC. SA stops | T2 |
+| T4 | contract | ARC | shared contract | `packages/shared/src/activity-log/activity-log.schema.ts`, `packages/shared/src/activity-log/activity-log.schema.test.ts` | `backend-endpoint`, `backend-testing` | H01, H06 | Contract lock (L111): `ResponseActivityLogListSchema` gets `total_capped` as an optional boolean (see N1). `bun test packages/shared/src/activity-log` fails first (a list with `total_capped: true` keeps the flag; a non-boolean is refused); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247) | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist; every BR and AC maps to a Verification; the one endpoint has its consumer | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA in `Execution Context`; next BE and FE. ARC stops until T9 and T13 | T4 |
+| T7 | be | BE | service, endpoint | `apps/api/src/modules/application/activity-log/activity-log.service.ts`, `packages/shared/src/activity-log/activity-log.schema.ts` (make `total_capped` required, N1), `packages/shared/src/activity-log/activity-log.schema.test.ts`, `apps/api/src/test/activity-log/service.test.ts`, `apps/api/src/test/activity-log/route.test.ts` | `backend-database`, `backend-endpoint`, `backend-testing` | D09, D10, H06, T01, T02, T04, T06, T09 | `bun run --cwd apps/api test src/test/activity-log/service.test.ts src/test/activity-log/route.test.ts` fails first: AC12, AC13, AC14, AC15, AC16, AC17, AC18, AC19 each as its own case (see N2); route: 200 body has `total_capped`, AC23 401 and 403 kept. Then `bun test packages/shared/src/activity-log`; `bun run --cwd apps/api typecheck` | T6 |
+| T8 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and API type check green; evidence file `docs/reviews/2026-11-25-activity-log-bounded-count-be-security.md`; ledger row `self-review BE`. No full gate here | T7 |
+| T9 | be | BE | hand-off | – | none (hand-off) | – | Track branch `feature/activity-log-bounded-count-be` settled, CODE track review `APPROVED`, merged; next ARC for records. BE stops | T8 |
+| T10 | fe | FE | ui | `apps/web/src/components/ui/table/data-table-pagination.tsx`, `apps/web/src/components/ui/table/data.tsx`, `apps/web/src/test/components/table/data-table-pagination.test.tsx` | `frontend-ui`, `frontend-testing` | FU01, FT01, FD09 | `bun run --cwd apps/web test:ui src/test/components/table/data-table-pagination.test.tsx` fails first: with `totalCapped` the footer reads "Menampilkan 1-20 dari 10.000+", the info text shows, and "Halaman terakhir" calls page 500 at `take=20` and page 333 at `take=30`; without the prop every existing case keeps its text (see N3) | T6 |
+| T11 | fe | FE | ui | `apps/web/src/features/activity-log/components/index.tsx`, `apps/web/src/test/activity-log/activity-log-total.test.tsx` (new) | `frontend-ui`, `frontend-api-client`, `frontend-testing` | FT01, FT02, FD02, FD04 | `bun run --cwd apps/web test:ui src/test/activity-log/activity-log-total.test.tsx` fails first: AC21 (capped response → "dari 10.000+" and the info text) and AC22 (total 25 → "dari 25", no info text), with a mocked `useActivityLogs`. Then check each `ui.md` Elements row of the list and the permission matrix against the component (L230); `bun run check:parity --strict` | T10 |
+| T12 | fe | FE | self-review | – | `frontend-security-review` | – | `bun run --cwd apps/web typecheck` and the T10/T11 tests green; evidence file `docs/reviews/2026-11-25-activity-log-bounded-count-fe-security.md`; ledger row `self-review FE`. No full gate here | T11 |
+| T13 | fe | FE | hand-off | – | none (hand-off) | – | Track branch `feature/activity-log-bounded-count-fe` settled, CODE track review `APPROVED`, merged; next ARC. FE stops | T12 |
+| T14 | docs | ARC | benchmark | `docs/benchmarks/2026-11-25-activity-log-bounded-count/` (report and raw JSON) | `backend-database` | D02, D10 | After T9 and T13 merge: `bun run --cwd apps/api bench:large -- --size 5000000 --out <abs path of the folder>` on the existing 5M fixture (no `--reset`; `docs/testing/large-data-benchmark.md`). AC20: the activity log count statement processes at most 10,001 rows; the row query plan has no full Sort over the table (README SOP D02). Record p95 before (PR #463 report) and after as evidence, no threshold (Q5) | T9, T13 |
+| T15 | docs | ARC | docs | `docs/modules/activity-log/`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | Links resolve; module doc rows `implemented`; PRD row `qa`, `Next: QA`; Postman list example shows `total_capped`; `bun run --cwd apps/api postman:validate`; committed before the CODE branch review | T14 |
+| T16 | docs | ARC | self-review | – | `module-documentation` | – | Records match the merged code: every `planned` row of this change is `implemented` | T15 |
+| T17 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit, next QA. ARC stops | T16 |
+| T18 | qa | QA | black box | `docs/qa/2026-11-25-activity-log-bounded-count.md` → Black box | `frontend-testing`, `backend-testing` | – | One BB case per AC21, AC22, AC23 on a seeded track database (more than 10,000 rows for one filter), plus a page-edge case for AC12; every row PASS | T17 |
+| T19 | qa | QA | white box | `docs/qa/2026-11-25-activity-log-bounded-count.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR7–BR12 with `path:line` and its test; both security evidence files PASS; CODE branch review `APPROVED` | T17 |
+| T20 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review round `APPROVED` | T18, T19 |
+| T21 | qa | QA | hand-off | `docs/qa/2026-11-25-activity-log-bounded-count.md` → Sign-off | none (hand-off) | – | Solo: the user signs the black box part in the end stop; then `branch-finish`. QA stops | T20 |
+
+Notes:
+- N1: `packages/shared/src/activity-log/activity-log.schema.ts:41-48` has no capped flag. T4 adds
+  `total_capped` as an optional boolean, so the lock is additive for `apps/api` (L212). T7 makes it
+  required in the same commit as the service that fills it. `apps/web` reads it as
+  `total_capped ?? false` until then. After the lock, `be` owns `packages/shared/src/activity-log/`.
+- N2: `apps/api/src/modules/application/activity-log/activity-log.service.ts:34-42` runs `findMany`
+  ordered by `created_at` only and an unbounded `count({ where })`. T7 orders by
+  `[{ created_at: "desc" }, { id: "desc" }]` and counts with `take: MAX_LIST_WINDOW + 1`
+  (`LoggingActivityCountArgs` accepts `take`). `total_capped = counted > MAX_LIST_WINDOW`;
+  `total = Math.min(counted, MAX_LIST_WINDOW)`. Both queries keep the same `where` (BR12) and run
+  in one `Promise.all` (D09). Tests isolate rows by a unique `email` per case, because other suites
+  write activity rows to the same test database. AC16 and AC17 insert with one `createMany`.
+- N3: `apps/web/src/components/ui/table/data-table-pagination.tsx:31-35` derives `capped` from
+  `isListWindowCapped(total, take)` and prints the raw `total`. T10 adds an optional `totalCapped`
+  prop (default `false`): when true, the total text is `formatNumber(MAX_LIST_WINDOW)` + "+" and
+  the info text shows. `capped` becomes `totalCapped || isListWindowCapped(total, take)`.
+  `listPageCount(10000, take)` already gives the last page inside the window. `DataTable`
+  (`apps/web/src/components/ui/table/data.tsx:29-35,422-425`) passes the prop through. Other
+  `DataTable` callers pass nothing and keep their output.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | Main executor | `feature/activity-log-bounded-count` | `packages/shared/src/activity-log/activity-log.schema.ts`, `packages/shared/src/activity-log/activity-log.schema.test.ts` | `apps/`, other `packages/` paths |
+| be | Main executor | `feature/activity-log-bounded-count-be` | `apps/api/src/modules/application/activity-log/`, `apps/api/src/test/activity-log/`, `packages/shared/src/activity-log/` (after the lock) | `apps/web/`, `apps/api/prisma/`, other `packages/` paths |
+| fe | fe executor | `feature/activity-log-bounded-count-fe` | `apps/web/src/components/ui/table/data-table-pagination.tsx`, `apps/web/src/components/ui/table/data.tsx`, `apps/web/src/test/components/table/data-table-pagination.test.tsx`, `apps/web/src/features/activity-log/`, `apps/web/src/test/activity-log/` | `apps/api/`, `packages/` |
+| docs | Orchestrator (`ARC`) | `feature/activity-log-bounded-count`, after the tracks merge | `docs/benchmarks/2026-11-25-activity-log-bounded-count/`, `docs/modules/activity-log/`, `docs/prd/README.md`, the Postman collection, this plan's ledger | `apps/*/src/`, `packages/` |
+| qa | Orchestrator (`QA`, new session) | `feature/activity-log-bounded-count`, after the records commit | `docs/qa/2026-11-25-activity-log-bounded-count.md`, its review records in `docs/reviews/`, this plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca` (Orca 1.4.271; this session is an Orca terminal)
+- Orchestrator: `claude:claude-opus-5-5` (this session)
+- Doc author: `claude:claude-opus-5-5` (this session)
+- Doc reviewer: `codex:gpt-6-luna`, effort `high`
+- Main executor (contract and `be`): `opencode:9inf/deepseek-v4.1-flash-1017` (user 2026-11-25)
+- Parallel executors: `be = Main executor; fe = agy:gemini-3.8-flash-high` with `--dangerously-skip-permissions` (user 2026-11-25; under Orca the agent id is `antigravity` and Orca passes no CLI flag)
+- Code reviewer: `codex:gpt-6-luna`, effort `medium`; fallback `claude:sonnet`, effort `high`
+- Review cap: 5 per stage (Full)
+- Finish: `push + draft PR + CI check`
+- GitHub tracking: `yes`
+- Team mode: `solo`
+- Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
+- QA report: `docs/qa/2026-11-25-activity-log-bounded-count.md` (black box AC21–AC23, white box BR7–BR12; README QA scope)
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+
+## GitHub
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: `PENDING`
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:claude-opus-5-5 | `64fef5b9e` | Definition of Ready checklist (`feature-discovery` coverage §4) | 0 | BR7–BR12 each have an AC; A1 recorded; Q1–Q5, Q-D1 answered |
+| review-DESIGN | r1 | codex:gpt-6-luna (high, Orca `ctx_b46ec2e99e66`) | `6be2cb763` | `.agents/prompt-review.md` stage DESIGN | running | `docs/reviews/2026-11-25-activity-log-bounded-count-design-r1.md` |
 
 ## Discovery
 
