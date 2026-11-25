@@ -1,11 +1,12 @@
 /** @vitest-environment jsdom */
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { QueryClient, QueryClientProvider, type QueryFunctionContext } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import type { QueryPurchaseTrackingDTO } from "@erp/shared/purchase/tracking/tracking.schema";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { beginActAsAtom, currentUserAtom, endActAsAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 
@@ -41,6 +42,7 @@ import {
     useTrackingShipment,
     useTrackingShipments,
 } from "@/features/purchase/tracking/use.tracking";
+import type { TrackingShipmentCommandAttempt } from "@/features/purchase/tracking/use.tracking";
 
 const user = (id: string, permissions = ["purchase:tracking:read", "purchase:po:import:read"]): AuthUser => ({
     id,
@@ -67,6 +69,9 @@ beforeEach(() => {
     store = createStore();
     store.set(currentUserAtom, user("a"));
     for (const mock of [listMock, detailMock, shipmentsMock, shipmentMock, changesMock, setProductionMock, createShipmentMock, updateShipmentMock]) mock.mockReset();
+    detailMock.mockResolvedValue({ slug: "po-a" });
+    shipmentsMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 10 });
+    shipmentMock.mockResolvedValue({ slug: "ship-a" });
 });
 afterEach(() => {
     vi.restoreAllMocks();
@@ -685,108 +690,88 @@ describe("useFormTrackingShipment", () => {
     const createBody = { transport_method: "SEA", items: [{ po_item_slug: "item-a", quantity: 5 }] };
     const updateVars = { poSlug: "po-a", shipmentSlug: "ship-a", body: { expected_revision: 1, eta_date: "2026-12-01" } };
 
-    test("create sends a key and invalidates tracking queries", async () => {
-        createShipmentMock.mockResolvedValueOnce({ slug: "ship-a" });
-        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
-        const { result } = renderHook(() => useFormTrackingShipment(), { wrapper });
-        await act(() => result.current.create.mutateAsync({ poSlug: "po-a", body: createBody }));
-        expect(createShipmentMock.mock.calls).toEqual([["po-a", { ...createBody, idempotency_key: expect.stringMatching(KEY_PATTERN) }]]);
-        expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchaseTrackingKeys.all }));
+    const useShipmentHook = (shipmentSlug?: string) => {
+        useTrackingDetail("po-a");
+        useTrackingShipments("po-a", { page: 1, take: 10 });
+        useTrackingShipment("po-a", shipmentSlug);
+        const [pendingAttempt, onPendingAttemptChange] = useState<TrackingShipmentCommandAttempt | null>(null);
+        return useFormTrackingShipment({ poSlug: "po-a", shipmentSlug, pendingAttempt, onPendingAttemptChange });
+    };
+
+    test("a bodyful validation rejection is a confirmed failure", async () => {
+        createShipmentMock.mockRejectedValueOnce(new ApiClientError(422, "Kuantitas tidak valid", { success: false, code: "VALIDATION_ERROR" }));
+        const { result } = renderHook(() => useShipmentHook(), { wrapper });
+        await act(async () => { await result.current.create.submit({ poSlug: "po-a", body: createBody }).catch(() => undefined); });
+        expect(result.current.create.status).toBe("failure");
+        expect(result.current.create.canResend).toBe(false);
     });
 
-    test("create reuses the key for a retry, rotates it after success and after a changed payload", async () => {
-        createShipmentMock.mockRejectedValueOnce(new ApiClientError(0, "Network"));
+    test("a committed create with a lost answer replays the same payload and key", async () => {
+        createShipmentMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
         createShipmentMock.mockResolvedValueOnce({ slug: "ship-a" });
-        createShipmentMock.mockResolvedValueOnce({ slug: "ship-b" });
-        createShipmentMock.mockResolvedValueOnce({ slug: "ship-c" });
-        const { result } = renderHook(() => useFormTrackingShipment(), { wrapper });
-        const vars = { poSlug: "po-a", body: createBody };
-        await act(async () => { await result.current.create.mutateAsync(vars).catch(() => undefined); });
-        await act(() => result.current.create.mutateAsync(vars));
-        await act(() => result.current.create.mutateAsync(vars));
-        await act(() => result.current.create.mutateAsync({ poSlug: "po-a", body: { ...createBody, reference: "BL-2" } }));
-        const keys = keysOf(createShipmentMock, 1);
-        expect(keys[0]).toBe(keys[1]);
-        expect(keys[2]).not.toBe(keys[1]);
-        expect(keys[3]).not.toBe(keys[2]);
+        const { result } = renderHook(() => useShipmentHook(), { wrapper });
+        await waitFor(() => expect(shipmentsMock).toHaveBeenCalledTimes(1));
+        const variables = { poSlug: "po-a", body: createBody };
+        await act(async () => { await result.current.create.submit(variables).catch(() => undefined); });
+        expect(result.current.create.status).toBe("uncertain");
+        await act(() => result.current.create.resend());
+        expect(createShipmentMock.mock.calls).toHaveLength(2);
+        expect(createShipmentMock.mock.calls[0]?.slice(0, 2)).toEqual(createShipmentMock.mock.calls[1]?.slice(0, 2));
+        expect(createShipmentMock.mock.calls[0]?.[2]).toEqual(expect.any(Function));
+        expect(keysOf(createShipmentMock, 1)[0]).toMatch(KEY_PATTERN);
+        expect(result.current.create.status).toBe("success");
     });
 
-    test("update sends the revision and a key, reuses it for a retry and renews it after success", async () => {
-        updateShipmentMock.mockRejectedValueOnce(new ApiClientError(500, "Gagal"));
+    test.each([
+        ["create", "PO_NOT_EDITABLE", true],
+        ["create", "STALE_VERSION", false],
+        ["create", "REASON_REQUIRED", false],
+        ["update", "PO_NOT_EDITABLE", true],
+        ["update", "REASON_REQUIRED", true],
+        ["update", "STALE_VERSION", true],
+        ["update", "VALIDATION_ERROR", false],
+    ] as const)("resend code %s %s unlocks only when allowed", async (command, code, unlocks) => {
+        const mock = command === "create" ? createShipmentMock : updateShipmentMock;
+        mock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
+        mock.mockRejectedValueOnce(new ApiClientError(code === "VALIDATION_ERROR" ? 422 : code === "REASON_REQUIRED" ? 422 : 409, "Ditolak", { success: false, code }));
+        const { result } = renderHook(() => useShipmentHook(command === "update" ? "ship-a" : undefined), { wrapper });
+        await act(async () => {
+            await (command === "create"
+                ? result.current.create.submit({ poSlug: "po-a", body: createBody })
+                : result.current.update.submit(updateVars)).catch(() => undefined);
+        });
+        await act(async () => {
+            await (command === "create" ? result.current.create.resend() : result.current.update.resend()).catch(() => undefined);
+        });
+        expect(command === "create" ? result.current.create.status : result.current.update.status).toBe(unlocks ? "failure" : "uncertain");
+    });
+
+    test("a confirmed update followed by failed tracking refresh reports saved but stale", async () => {
+        detailMock.mockResolvedValue({ slug: "po-a" });
+        shipmentsMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 10 });
+        const { result } = renderHook(() => useShipmentHook("ship-a"), { wrapper });
+        await waitFor(() => expect(detailMock).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(shipmentsMock).toHaveBeenCalledTimes(1));
+        detailMock.mockRejectedValueOnce(new ApiClientError(500, "Gagal memuat data"));
         updateShipmentMock.mockResolvedValueOnce({ slug: "ship-a", revision: 2 });
-        updateShipmentMock.mockResolvedValueOnce({ slug: "ship-a", revision: 3 });
-        const { result } = renderHook(() => useFormTrackingShipment(), { wrapper });
-        await act(async () => { await result.current.update.mutateAsync(updateVars).catch(() => undefined); });
-        await act(() => result.current.update.mutateAsync(updateVars));
-        await act(() => result.current.update.mutateAsync(updateVars));
-        expect(updateShipmentMock.mock.calls[0]).toEqual(["po-a", "ship-a", { expected_revision: 1, eta_date: "2026-12-01", idempotency_key: expect.stringMatching(KEY_PATTERN) }]);
-        const keys = keysOf(updateShipmentMock, 2);
-        expect(keys[0]).toBe(keys[1]);
-        expect(keys[2]).not.toBe(keys[1]);
+        await act(() => result.current.update.submit(updateVars));
+        await waitFor(() => expect(result.current.update.status).toBe("refresh-failed"));
     });
 
-    describe("after a timeout", () => {
-        const TIMEOUT = () => new ApiClientError(0, "Timeout");
-
-        test("create resends the identical command with the same key when the input is unchanged, and uses a new key for a changed payload", async () => {
-            createShipmentMock.mockRejectedValueOnce(TIMEOUT());
-            createShipmentMock.mockRejectedValueOnce(TIMEOUT());
-            createShipmentMock.mockResolvedValueOnce({ slug: "ship-a" });
-            const { result } = renderHook(() => useFormTrackingShipment(), { wrapper });
-            const same = { poSlug: "po-a", body: createBody };
-            const changed = { poSlug: "po-a", body: { ...createBody, reference: "BL-2" } };
-            await act(async () => { await result.current.create.mutateAsync(same).catch(() => undefined); });
-            await act(async () => { await result.current.create.mutateAsync(same).catch(() => undefined); });
-            await act(() => result.current.create.mutateAsync(changed));
-
-            const key = (index: number) => (createShipmentMock.mock.calls[index]?.[1] as { idempotency_key: string }).idempotency_key;
-            expect(createShipmentMock.mock.calls).toEqual([
-                ["po-a", { ...createBody, idempotency_key: key(0) }],
-                ["po-a", { ...createBody, idempotency_key: key(0) }],
-                ["po-a", { ...createBody, reference: "BL-2", idempotency_key: key(2) }],
-            ]);
-            expect(key(0)).toMatch(KEY_PATTERN);
-            expect(key(2)).toMatch(KEY_PATTERN);
-            expect(key(2)).not.toBe(key(0));
-        });
-
-        test("update resends the identical command with the same key when the input is unchanged, and uses a new key for a changed payload", async () => {
-            updateShipmentMock.mockRejectedValueOnce(TIMEOUT());
-            updateShipmentMock.mockRejectedValueOnce(TIMEOUT());
-            updateShipmentMock.mockResolvedValueOnce({ slug: "ship-a", revision: 2 });
-            const { result } = renderHook(() => useFormTrackingShipment(), { wrapper });
-            const changed = { ...updateVars, body: { expected_revision: 1, eta_date: "2026-12-05" } };
-            await act(async () => { await result.current.update.mutateAsync(updateVars).catch(() => undefined); });
-            await act(async () => { await result.current.update.mutateAsync(updateVars).catch(() => undefined); });
-            await act(() => result.current.update.mutateAsync(changed));
-
-            const key = (index: number) => (updateShipmentMock.mock.calls[index]?.[2] as { idempotency_key: string }).idempotency_key;
-            expect(updateShipmentMock.mock.calls).toEqual([
-                ["po-a", "ship-a", { ...updateVars.body, idempotency_key: key(0) }],
-                ["po-a", "ship-a", { ...updateVars.body, idempotency_key: key(0) }],
-                ["po-a", "ship-a", { ...changed.body, idempotency_key: key(2) }],
-            ]);
-            expect(key(0)).toMatch(KEY_PATTERN);
-            expect(key(2)).toMatch(KEY_PATTERN);
-            expect(key(2)).not.toBe(key(0));
-        });
-    });
-
-    test("update and create keep separate keys", async () => {
-        createShipmentMock.mockRejectedValue(new ApiClientError(500, "Gagal"));
-        updateShipmentMock.mockRejectedValue(new ApiClientError(500, "Gagal"));
-        const { result } = renderHook(() => useFormTrackingShipment(), { wrapper });
-        await act(async () => { await result.current.create.mutateAsync({ poSlug: "po-a", body: createBody }).catch(() => undefined); });
-        await act(async () => { await result.current.update.mutateAsync(updateVars).catch(() => undefined); });
-        expect(keysOf(createShipmentMock, 1)[0]).not.toBe(keysOf(updateShipmentMock, 2)[0]);
-    });
-
-    test("update keeps the cache on STALE_VERSION", async () => {
-        updateShipmentMock.mockRejectedValueOnce(new ApiClientError(409, "Stale", { success: false, code: "STALE_VERSION" }));
-        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
-        const { result } = renderHook(() => useFormTrackingShipment(), { wrapper });
-        await act(async () => { await result.current.update.mutateAsync(updateVars).catch(() => undefined); });
-        expect(invalidate).not.toHaveBeenCalled();
+    test("Periksa Data refetches detail, the shipment list, and the edited shipment", async () => {
+        detailMock.mockResolvedValue({ slug: "po-a" });
+        shipmentsMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 10 });
+        shipmentMock.mockResolvedValue({ slug: "ship-a" });
+        const { result } = renderHook(() => useShipmentHook("ship-a"), { wrapper });
+        await waitFor(() => expect(detailMock).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(shipmentsMock).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(shipmentMock).toHaveBeenCalledTimes(1));
+        updateShipmentMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
+        await act(async () => { await result.current.update.submit(updateVars).catch(() => undefined); });
+        await act(() => result.current.update.checkData());
+        expect(detailMock).toHaveBeenCalledTimes(2);
+        expect(shipmentsMock).toHaveBeenCalledTimes(2);
+        expect(shipmentMock).toHaveBeenCalledTimes(2);
     });
 });
 
