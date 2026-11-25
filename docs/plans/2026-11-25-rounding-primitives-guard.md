@@ -11,6 +11,127 @@ ADR: `docs/architecture/0016-rounding-primitives-guard.md` (D07 scope; R013 with
 matching, and the `R013_EXEMPT` allowlist; Decimal RM stock balances; dead float helpers removed; one
 `hasMaxDecimals`). Status `Proposed` until the start bundle.
 
+## Change brief
+
+Add the ts-morph convention rule R013 (ADR 0016). In `modules/application/purchase/**` it fails a
+`Math.round|floor|ceil|trunc` reference or a `Number#toFixed` call, with a reviewed `R013_EXEMPT`
+allowlist. Write the D07 scope: float rounding only for percentages, ratios, and whole-unit FG
+counts of approved planning formulas (BR7). Fix the confirmed bypasses on this branch: RM stock
+balances sum in `Prisma.Decimal` (BR8), the dead float helpers go (BR9), and every `@erp/shared`
+max-decimals validator uses `hasMaxDecimals` (BR10).
+
+- Inspected, no change: `schema.prisma` (no model or migration), the `@erp/shared` wire shapes
+  (BR10 changes only private validator helpers; parse results and messages stay), endpoints, and
+  permission keys. So the plan has no contract lock (flow §6.2 step 1).
+- Behavior: no response value changes. T7 and T8 add characterization tests that pass before and
+  after (testing policy: a refactor keeps its tests green); T6 is test-first.
+- Non-goals: as in Discovery → Problem and impact. No `apps/web` code change.
+
+## Per position
+
+Hand-off order: SA → ARC → BE → ARC (records) → QA. Solo mode: one holder in every position. FE is
+`n/a` (no frontend track).
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | T1–T3 | Ready stop passed (`5e98e2896`); SA hand-off note in `### Ready` | ARC (Mikael Aditya N) |
+| ARC | Mikael Aditya N | T4–T5, T12–T13 | Start bundle approved, `self-review ARC` row, approved plan commit as hand-off SHA. Records: D07 and R013 docs, ADR 0016 `Accepted`, PRD row | BE (Mikael Aditya N); after T13: QA |
+| BE | Mikael Aditya N | T6–T11 | `be` tasks in the ledger, affected tests, `check:conventions`, and API type check green, security self-review, track merged into `refactor/rounding-primitives-guard` | ARC (Mikael Aditya N) for records |
+| QA | Mikael Aditya N | T14–T15 | CODE branch review `APPROVED`, no open high or medium finding, sign-off in the end stop | User (end stop) |
+
+The full gate (`backend-verify`) runs once on the final commit in `branch-finish` §2.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | this plan → `## Discovery` | `feature-discovery` | – | Ready stop recorded 2026-11-25 (commit `5e98e2896`) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA` copied from the `### Ready` hand-off note | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note in `### Ready`, next ARC. SA stops | T2 |
+| T4 | docs | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist; every BR and AC maps to a Verification | T3 |
+| T5 | docs | ARC | hand-off | – | none (hand-off) | – | Approved plan commit is the hand-off SHA (no contract lock); next BE. ARC stops until T11 | T4 |
+| T6 | be | BE | tests, tooling | `apps/api/scripts/conventions/r013-decimal-rounding.ts`, `apps/api/scripts/conventions/index.ts`, `apps/api/src/test/conventions/r013.test.ts` | `backend-dev-flow`, `backend-testing` | D07, S12, G01 | `bun run --cwd apps/api test src/test/conventions/r013.test.ts` fails first, then passes: AC1, AC2, AC3, AC4, AC5, AC6, AC9, AC11, AC12, AB1 (empty reason and stale entry), AB2 (alias and destructuring). Then `bun run --cwd apps/api check:conventions --rule R013` exits 0 on the branch (AC10); `bun run --cwd apps/api typecheck`. See N1, N2 | T5 |
+| T7 | be | BE | service | `apps/api/src/modules/application/inventory/rm/stock/stock.service.ts`, `apps/api/src/test/inventory/rm/stock/stock.service.test.ts` | `backend-dev-flow`, `backend-database`, `backend-testing` | D07, S12, A04 | New cases AC13 and AC14 in `stock.service.test.ts` (characterization: they pass before and after). `bun run --cwd apps/api test src/test/inventory/rm/stock/` green before and after the change with no edited expectation; `rg -n -e "Math.round" -e "round2" apps/api/src/modules/application/inventory/rm/stock/stock.service.ts` finds none. See N3 | T6 |
+| T8 | be | BE | service, tests | `apps/api/src/modules/application/master/exchange-rate/exchange-rate.utils.ts` (delete), `apps/api/src/test/master/exchange-rate/utils.test.ts` (delete), `packages/shared/src/lib/unit-price.ts`, `apps/api/src/test/purchase/po/po.rounding.test.ts` (new) | `backend-dev-flow`, `backend-testing` | D07, S12, G01 | `bun run --cwd apps/api test src/test/purchase/po/po.rounding.test.ts` passes: AC7 (`round2(1.005)` = `1.01`, `round2(-1.005)` = `-1.01`, `roundUnitPrice(0.00005)` = `0.0001`). `rg -n -e convertToIdr -e "roundUnitPrice" apps/api/src packages/shared/src apps/web/src` shows only the Decimal `roundUnitPrice` in `purchase-order.shared.ts` and its callers (AC15); `bun run --cwd packages/shared gate`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web`. See N4 | T7 |
+| T9 | be | BE | shared validators | `packages/shared/src/forecast/discontinue/discontinue.schema.ts`, `packages/shared/src/forecast/rm/anchor-group.schema.ts`, `packages/shared/src/forecast/rm/buffer.schema.ts`, `packages/shared/src/inventory/stock-condition/stock-condition.schema.ts`, `packages/shared/src/forecast/recipe/recipe.schema.ts`, `packages/shared/src/inventory/fg/builder/builder.schema.ts` | `backend-dev-flow`, `backend-testing` | H01, G01 | `bun run --cwd packages/shared gate` green with no edited test expectation (AC16); `rg -n -e "const hasMaxDecimals" -e "hasTwoDecimals" -e "toFixed\(" packages/shared/src --glob "!*.test.ts"` shows only `lib/decimal.ts`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web`. See N5 | T8 |
+| T10 | be | BE | self-review | `docs/reviews/2026-11-25-rounding-primitives-guard-security.md` | `backend-security-review` | S12, D07 | Evidence file with `Status: PASS`; AC8: `bun run --cwd apps/api test src/test/forecast/ src/test/lib/` green and `git diff --stat origin/main -- apps/api/src/test/forecast` empty; `bun run --cwd apps/api gate`; ledger row `self-review BE` | T9 |
+| T11 | be | BE | hand-off | – | none (hand-off) | – | Track branch `refactor/rounding-primitives-guard-be` merged into `refactor/rounding-primitives-guard` (`git merge --no-ff`); next ARC for records. BE stops | T10 |
+| T12 | docs | ARC | docs, skills | `.agents/skills/backend-dev-flow/references/rules.md` (D07, S12 rows), `.agents/skills/backend-dev-flow/references/rules/data.md` (D07 section), `.agents/skills/backend-dev-flow/references/anti-patterns.md`, `.agents/skills/backend-dev-flow/references/bootstrap.md`, `.agents/skills/backend-verify/SKILL.md`, `.agents/skills/backend-verify/scripts/backend-verify.ts`, `.agents/skills/backend-code-review/SKILL.md`, `.agents/skills/frontend-dev-flow/references/rules.md` (FA10), `docs/conventions/check-conventions.md`, `docs/architecture/0016-rounding-primitives-guard.md` (`Accepted`), `docs/architecture/README.md`, `docs/prd/README.md` | `module-documentation`, `backend-dev-flow` | – | AC17: D07 names R013, the pilot scope, the BR7 exception list, and the AB3 limit; `rg -n "R001–R012" .agents docs/conventions` finds none; FA10 says display rounding is allowed and formulas stay in the backend; links resolve; PRD row `qa`, `Next: QA`. See N6 | T11 |
+| T13 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA. ARC stops | T12 |
+| T14 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: QA report `n/a` reason holds; every AC has a covering test or check; CODE review `APPROVED` | T13 |
+| T15 | qa | QA | hand-off | – | none (hand-off) | – | Sign-off in the end stop; `branch-finish`. QA stops | T14 |
+
+Notes:
+- N1 (R013 matching): follow `conventions/r012-void-best-effort.ts` for symbol resolution (L075).
+  `Math` counts only when its symbol is the global `Math` declaration, so a local `Math` binding
+  does not count. `toFixed` counts when the receiver type is `number` or a number literal; a
+  `Prisma.Decimal` receiver never counts (AC3, AC9). The rule reads only files under
+  `R013_SCOPES` = `/src/modules/application/purchase/` of `productionSourceFiles`.
+- N2 (R013 allowlist): `R013_EXEMPT` entries are `{ file, member, reason }`, `file` relative to
+  `src/modules/application/`. The first entry: `purchase/tracking/tracking.shared.ts`, `round`,
+  "whole days between dates" (`tracking.shared.ts:48`). An empty reason, or an entry with no
+  matching reference, is a violation at the rule file (AB1). Severity `error`.
+- N3 (RM stock): present code `stock.service.ts:29` (`ConditionBalances` of numbers), `:43`
+  (`round2`), `:46-56` (`addBalance`), `:297` and `:396` (`Number(r.qty)`). Change: an internal
+  balance type of `Prisma.Decimal` fields, `.add()` in `addBalance`, and one conversion per value
+  where the response is built, with `Number(value.toFixed(2)) + 0` as `qc.shared.ts:251` does.
+  Keep `StockRow.qty` as `Prisma.Decimal` from the query. The response type stays
+  `ResponseRMStockDTO`.
+- N4 (dead helpers): `convertToIdr` has no production caller (only `utils.test.ts:2`); deleting the
+  pair removes no rule proof (L234): BR9 replaces it. `exchange-rate.utils.ts` holds only
+  `convertToIdr` and its local `SupportedCurrency` type (no other importer, checked 2026-11-25), so the
+  whole file goes. In `unit-price.ts`, delete `roundUnitPrice` and `UNIT_PRICE_SCALE`, and change the `UnitPriceSchema` refine (`unit-price.ts:11-12`) to `hasMaxDecimals(UNIT_PRICE_DECIMALS)` with the same message (BR10).
+- N5 (validators): the shared helper is curried, `hasMaxDecimals(n)(value)`
+  (`packages/shared/src/lib/decimal.ts:3`). Replace each local helper and inline
+  `Number(value.toFixed(n)) === value` with `.refine(hasMaxDecimals(n), <same message>)`. Keep
+  `packages/shared/src/forecast/settings/percentage.schema.ts:21` unchanged: it compares
+  `Math.round(value * 100) / 100` and is a percentage (BR7).
+- N6 (skill edits): the records task edits `.agents/skills/`. Workers and reviewers launched after
+  that commit read the new text (L013). The CODE reviewer gets the commit after T12.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| be | `claude:haiku` (Orca worker; BE = Mikael Aditya N) | `refactor/rounding-primitives-guard-be` | `apps/api/scripts/conventions/`, `apps/api/src/test/conventions/r013.test.ts`, `apps/api/src/modules/application/inventory/rm/stock/`, `apps/api/src/test/inventory/rm/stock/`, `apps/api/src/modules/application/master/exchange-rate/exchange-rate.utils.ts`, `apps/api/src/test/master/exchange-rate/utils.test.ts`, `apps/api/src/test/purchase/po/po.rounding.test.ts`, `apps/api/src/modules/application/purchase/` (only if R013 finds a site beyond N2), `packages/shared/src/lib/unit-price.ts`, the six schema files of T9, `docs/reviews/2026-11-25-rounding-primitives-guard-security.md` | `apps/web/`, `.agents/`, `docs/` except its evidence file, `apps/api/prisma/` |
+| docs | plan owner (`ARC`; orchestrator session `claude:opus`) | `refactor/rounding-primitives-guard`, after the track merges | the T12 files, the plan's ledger | `apps/*/src/`, `packages/` |
+
+`packages/shared` has no contract track here: BR10 changes no wire shape (inspected), so the `be`
+track owns the seven `packages/shared` files above.
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca`
+- Orchestrator: `claude:opus` (this session)
+- Doc author: `claude:opus` (this session)
+- Doc reviewer: `codex:gpt-6-luna`, effort `high` (one combined DESIGN+PLAN review)
+- Main executor (contract, or the only track; solo: may also run `be`): `claude:haiku` (user choice, start-feature step 4)
+- Parallel executors: `be = main executor; fe = none`
+- Code reviewer: `codex:gpt-6-luna`, effort `medium` (whole branch)
+- Review cap: PLAN 2, CODE 2
+- Finish: push + draft PR + CI check
+- GitHub tracking: `yes`
+- Team mode: `solo`
+- Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=n/a; QA=Mikael Aditya N`
+- QA report: `n/a — solo run, no endpoint, screen, or form change; response values stay the same (T7 characterization tests)`
+- Contract SHA: `n/a` (no contract lock)
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+
+## GitHub
+
+- Milestone: `PENDING`
+- Issues: `PENDING` (#435 exists; `github-tracking` decides whether it is the track issue)
+- Branch cleanup: `PENDING`
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:opus | `5e98e2896` | Definition of Ready (`feature-discovery/references/coverage.md` §4) | 0 | Copied from `### Ready`: every BR has an AC; AB1–AB4 exist; no open question |
+
 ## Discovery
 
 ### Problem and impact
@@ -213,3 +334,4 @@ SA hand-off (no screens): self-review against the Definition of Ready passed. Ev
 AC11; BR7: AC11; BR8: AC13, AC14; BR9: AC15; BR10: AC16; BR11: AC17). AB1–AB4 exist. Open items for
 ARC: the R013 exemption syntax (A1), the Decimal accumulator shape in `rm/stock`, and the order of
 the shared `hasMaxDecimals` move against the web imports. Next: ARC (design and plan in this file).
+| self-review ARC | – | claude:opus | `401e610b3` → plan commit | `feature-plan` checklist | 0 | Every task has Owner, REQUIRED SKILL, Rules, Verification; AC1–AC6, AC9–AC12 → T6; AC7, AC15 → T8; AC8 → T10; AC13–AC14 → T7; AC16 → T9; AC17 → T12; BR1–BR11 mapped; AB1–AB2 → T6, AB3 → T6 (AC12) + CODE review, AB4 → CODE review; one track, no shared path; QA `n/a` reason recorded |
