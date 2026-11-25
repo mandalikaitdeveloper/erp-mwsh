@@ -315,3 +315,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L285 | 2026-11-25 | database | Before a design adds a Restrict FK to an existing table, grep test and script deletes of that table. | restrict, cascade, foreign | active |
 | L286 | 2026-11-25 | review | Tell an Orca reviewer to put the complete formatted reply in the worker_done body. | orca, codex, reviewer, worker_done, summary, findings, format, review | active |
 | L287 | 2026-11-25 | backend | Before an AC names a status code for an existing field, read the route validate status for it. | 400, 422, validate, reason, ac, status | active |
+| L288 | 2026-11-25 | testing | When a test freezes the clock, order rows by a value that encodes the order, not by a JS-filled timestamp. | setSystemTime, frozen, created_at, orderBy, flaky, prisma, now | active |
