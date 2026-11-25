@@ -122,9 +122,9 @@ track owns the ten `packages/shared` files above.
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=n/a; QA=Mikael Aditya N`
 - QA report: `n/a — solo run, no endpoint, screen, or form change; response values stay the same (T7 characterization tests)`
 - Contract SHA: `n/a` (no contract lock)
-- Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Fork SHA (track worktrees start here): `9c332cd7f`
+- Base commit: `9af948f83` (`origin/main`)
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `be` → worktree `/Users/mandalika/orca/workspaces/ERP-FLAMBOYAN/rounding-guard-be`, dev `flamboyan_rounding_be` (`.env` `REDIS_DB=1`, no server runs), test `flamboyan_rounding_be_test` (`.env.test` `REDIS_DB=10` on 6379, `dbsize` 0 at setup), no API or Vite port; both databases migrated, `prisma generate` and `apps/api` build done
 
 ## GitHub
 
@@ -346,3 +346,4 @@ the shared `hasMaxDecimals` move against the web imports. Next: ARC (design and 
 | review-PLAN | r1 | codex:gpt-6-luna (high, orca) | `fc489e93c` | `.agents/prompt-review.md` stage PLAN | REVISE, 1 medium | `docs/reviews/2026-11-25-rounding-primitives-guard-plan-r1.md`; F1 accepted and fixed |
 | review-PLAN | r2 | codex:gpt-6-luna (high, orca) | `2df18dfa2` | `.agents/prompt-review.md` stage PLAN, delta | APPROVED, 0 open | `docs/reviews/2026-11-25-rounding-primitives-guard-plan-r2.md` |
 | start bundle | – | user | `6268e0edb` | design + plan + mode + executor | approved | Mode 1; main executor `claude:haiku` confirmed after the `roster.md` §2 warning; milestone #36, issue #472 |
+| readiness | – | claude:haiku (orca 1.4.271, Claude 2.1.325) | `9c332cd7f` → probe `41ae6d084` (throwaway branch, deleted) | `transports.md` §4 worker probe | pass | Every command exit 0, two commits, `worker_done` ran |
