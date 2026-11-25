@@ -10,7 +10,7 @@ ADR: `docs/architecture/0017-rounding-guard-widening.md` (scope over `src/module
 excluded folders `forecast/` and `prodev/`; `chunk` helper; `YearMonth` helpers in `@erp/shared`
 `period-month`; exemptions for job progress and token time to live; Decimal stock opname count and
 `stock_gap`; setup check for an unresolved `Prisma.Decimal`). It supersedes ADR 0016 Decision 3.
-Approved with the plan in the start bundle. ADR status becomes `Accepted` in T13.
+Approved with the plan in the start bundle (user, 2026-11-26; PLAN review r1 `APPROVED`). ADR status becomes `Accepted` in T13.
 
 ## Change brief
 
@@ -49,7 +49,13 @@ The full gate (`backend-verify`) runs once on the final commit in `branch-finish
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|---|
-| T1 | docs | SA | discovery | this plan → `## Discovery` | `feature-discovery` | – | Ready stop recorded 2026-11-26 (commit `b35ded500`) | – |
+| T1 | docs | SA | discovery | this plan → `## GitHub
+
+- Milestone: #37
+- Issues: be #474 (backlog issue #435)
+- Branch cleanup: ask after merge (`delete_branch_on_merge` is off, `POLICY.md:41`)
+
+## Discovery` | `feature-discovery` | – | Ready stop recorded 2026-11-26 (commit `b35ded500`) | – |
 | T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA` copied from the `### Ready` hand-off note | T1 |
 | T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note in `### Ready`, next ARC. SA stops | T2 |
 | T4 | docs | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist; every BR and AC maps to a Verification | T3 |
@@ -123,12 +129,12 @@ the `be` track owns `period-month.ts` and its test.
 
 ## Execution Context
 
-- Execution mode: `PENDING` (start bundle)
+- Execution mode: `1` (Full execution; user, start bundle 2026-11-26)
 - Transport: `orca`
 - Orchestrator: `claude:opus` (this session)
 - Doc author: `claude:opus` (this session)
 - Doc reviewer: `codex:gpt-6-luna`, effort `high` (one combined DESIGN+PLAN review)
-- Main executor (contract, or the only track; solo: may also run `be`): `claude:haiku` (user choice, start-feature step 4; the option text carried the `roster.md` §2 warning)
+- Main executor (contract, or the only track; solo: may also run `be`): `claude:haiku` (user choice, start-feature step 4; confirmed in the start bundle 2026-11-26 after the `roster.md` §2 warning: the orchestrator reads every test file and checks every commit itself)
 - Parallel executors: `be = main executor; fe = none`
 - Code reviewer: `codex:gpt-6-luna`, effort `medium` (whole branch)
 - Review cap: PLAN 2, CODE 2
@@ -317,3 +323,4 @@ files in `src/lib/`, the shape of the excluded-folder list, how R013 detects an 
 | self-review SA | – | claude:opus | `b35ded500` | Definition of Ready (`feature-discovery/references/coverage.md` §4) | 0 | Copied from `### Ready`: every BR has an AC or a review row; AB1–AB3 exist; no open question |
 | self-review ARC | – | claude:opus | `53eda7856` → plan commit | `feature-plan` checklist | 0 | Every task has Owner, REQUIRED SKILL, Rules, Verification. AC1, AC2, AC4, AC7, AC11 → T10; AC3 → T10 (gate); AC5 → T6; AC6 → T7; AC8 → T8; AC9, AC10 → T9; AC12 → T11; AC13 → T13. BR1–BR10 mapped (BR9 → AB2 review). One track, no shared path; QA `n/a` reason recorded |
 | review-PLAN | r1 | codex:gpt-6-luna (high, orca) | `d434fd674` | `.agents/prompt-review.md` stage PLAN, dispatch `ctx_b94f491921b4` | APPROVED | No finding; reviewer checked every in-scope R013 hit against T6–T8, N5, and Decimal receivers; `docs/reviews/2026-11-26-rounding-guard-widen-plan-r1.md` |
+| start bundle | – | user | `26dda2bd7` | design + plan + mode + executor | approved | ADR 0017 and plan approved; mode 1; main executor `claude:haiku` confirmed; GitHub milestone #37, issue #474 |
