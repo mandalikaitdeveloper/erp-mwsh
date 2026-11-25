@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { LEGACY_CHARGE_CATEGORY_SLUG } from "../../setup.js";
 import { Prisma } from "@prisma/client";
 import { ZodError } from "zod";
@@ -191,13 +191,10 @@ describe("mapPurchaseOrderTimeline", () => {
     });
 });
 
-// Fixture dates are relative to "now" (not hardcoded to a fixed month) so this
-// file doesn't start failing assertPoDateIsNotInClosedMonth once the wall
-// clock rolls past whatever month it was written in. monthOffset 0 = the
-// month these fixtures treat as "current"; 1 = the following month.
-const NOW = new Date();
-// CODE be r1 F4: the fixture clock is the Asia/Jakarta business month, not the UTC month (T06, plan N5).
-const BUSINESS_PERIOD = currentPeriodMonth(NOW);
+// CODE be r2 F4 (plan N5): the clock is fixed, never the wall time. monthOffset 0 = the
+// business month of FIXED_NOW; 1 = the following month.
+const FIXED_NOW = new Date("2026-11-15T03:00:00.000Z");
+const BUSINESS_PERIOD = currentPeriodMonth(FIXED_NOW);
 const BUSINESS_YEAR = Number(BUSINESS_PERIOD.slice(0, 4));
 const BUSINESS_MONTH_INDEX = Number(BUSINESS_PERIOD.slice(5, 7)) - 1;
 const inMonth = (monthOffset: number, day: number): Date =>
@@ -432,6 +429,9 @@ async function cleanupPurchaseFixtures() {
     await prisma.rawMaterial.deleteMany({ where: { id: { in: [RM_ID, RM2_ID] } } });
 }
 
+// CODE be r2 F4 (plan N5): the clock is fixed, never the wall time.
+beforeAll(() => { setSystemTime(FIXED_NOW); });
+afterAll(() => { setSystemTime(); });
 afterEach(async () => { await cleanupUnitFixtures(); });
 beforeEach(async () => {
     await cleanupPurchaseFixtures();
@@ -2828,8 +2828,11 @@ describe("Purchase Order amend and cancel", () => {
         }, ACTOR);
         expect(cleared.expected_delivery_date).toBeNull();
         const poRow = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug } });
-        const changes = await prisma.purchaseOrderChange.findMany({ where: { po_id: poRow.id, type: "AMENDED" }, orderBy: { created_at: "asc" } });
-        expect(changes.map((change) => [change.before, change.after])).toEqual([
+        // The frozen clock gives every row of one test the same created_at, so order by the version snapshot.
+        const changes = await prisma.purchaseOrderChange.findMany({ where: { po_id: poRow.id, type: "AMENDED" } });
+        const versionOf = (change: { before: unknown }) => (change.before as { version: number }).version;
+        const ordered = changes.slice().sort((left, right) => versionOf(left) - versionOf(right));
+        expect(ordered.map((change) => [change.before, change.after])).toEqual([
             [{ version: po.version, expected_delivery_date: null }, { version: po.version + 1, expected_delivery_date: new Date(firstDate).toISOString() }],
             [{ version: po.version + 1, expected_delivery_date: new Date(firstDate).toISOString() }, { version: po.version + 2, expected_delivery_date: new Date(secondDate).toISOString() }],
             [{ version: po.version + 2, expected_delivery_date: new Date(secondDate).toISOString() }, { version: po.version + 3, expected_delivery_date: null }],

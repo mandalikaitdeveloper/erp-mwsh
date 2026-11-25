@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, setSystemTime } from "bun:test";
 import { z } from "zod";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
@@ -22,8 +22,9 @@ const CODE = `PCI${RUN}`;
 const ACTOR = "pci-staff@test.local";
 const APPROVER = "pci-approver@test.local";
 const system: RequestUser = { id: "system", role: "staff", perms: [], email: ACTOR, is_system: true };
-// CODE be r1 F4: a fixture Work Order follows the Asia/Jakarta business month, not the UTC month.
-const BUSINESS_PERIOD = currentPeriodMonth();
+// CODE be r2 F4 (plan N5): every WO month, period key, and draft date comes from this instant.
+const FIXED_NOW = new Date("2026-11-15T03:00:00.000Z");
+const BUSINESS_PERIOD = currentPeriodMonth(FIXED_NOW);
 const BUSINESS_YEAR = Number(BUSINESS_PERIOD.slice(0, 4));
 const BUSINESS_MONTH = Number(BUSINESS_PERIOD.slice(5, 7));
 const approver: RequestUser = { id: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:approve"], email: APPROVER, is_system: false };
@@ -57,6 +58,8 @@ async function cleanup(): Promise<void> {
     await prisma.purchaseOrderApprovalPolicy.deleteMany();
 }
 
+// CODE be r2 F4 (plan N5): the clock is fixed, never the wall time.
+beforeAll(() => { setSystemTime(FIXED_NOW); });
 beforeAll(async () => {
     orderToken = await staff(["purchase:po:local:read", "purchase:po:local:order"], ACTOR);
     approveToken = await staff(["purchase:po:local:approve"], APPROVER);
@@ -73,11 +76,12 @@ beforeEach(async () => {
     await prisma.warehouse.create({ data: { slug: `pci-${RUN}`, name: `PCI ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
 });
 afterEach(cleanup);
+afterAll(() => { setSystemTime(); });
 
 /** A PO in PENDING_APPROVAL at version 2, submitted by ACTOR. */
 async function pendingPo(): Promise<string> {
     const created = await createDraft({
-        supplier_slug: `pci-${RUN}`, po_date: new Date(), destination_warehouse_slug: `pci-${RUN}`,
+        supplier_slug: `pci-${RUN}`, po_date: FIXED_NOW, destination_warehouse_slug: `pci-${RUN}`,
         items: [{ rm_slug: RM_ID, ordered_qty: 100, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 100 }] }],
     }, system, undefined, ACTOR);
     await completeDraftForGate(created.slug);

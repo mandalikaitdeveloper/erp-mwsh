@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { Client } from "pg";
 import prisma from "../../../../config/prisma.js";
@@ -25,6 +25,9 @@ const WAREHOUSE = `${PREFIX}wh`;
 let woLow = 0;
 let woHigh = 0;
 let woOther = 0;
+// CODE be r2 F4 (plan N5): every WO month and PO date comes from this instant.
+const FIXED_NOW = new Date("2026-11-15T03:00:00.000Z");
+const BUSINESS_PERIOD = currentPeriodMonth(FIXED_NOW);
 
 async function cleanup(): Promise<void> {
     const pos = await prisma.purchaseOrder.findMany({ where: { supplier: { slug: { startsWith: PREFIX } } }, select: { id: true } });
@@ -46,13 +49,15 @@ async function cleanup(): Promise<void> {
     await prisma.warehouse.deleteMany({ where: { slug: WAREHOUSE } });
 }
 
+// CODE be r2 F4 (plan N5): the clock is fixed, never the wall time.
+beforeAll(() => { setSystemTime(FIXED_NOW); });
 afterEach(async () => { await cleanupUnitFixtures(); });
 beforeEach(async () => {
     await cleanup();
     const supplierA = await prisma.supplier.create({ data: { code: `MLA${RUN}`, slug: `${PREFIX}sup-a`, name: "MLO A", source: "LOCAL", currency: "IDR" } });
     const supplierB = await prisma.supplier.create({ data: { code: `MLB${RUN}`, slug: `${PREFIX}sup-b`, name: "MLO B", source: "LOCAL", currency: "IDR" } });
     await prisma.warehouse.create({ data: { slug: WAREHOUSE, name: WAREHOUSE, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
-    const now = new Date();
+    const now = FIXED_NOW;
     for (const rmId of [RM_LOW, RM_HIGH, RM_OTHER]) {
         await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId, barcode: rmId, name: rmId, is_others: false } });
         // Supplier A is the preferred supplier (the LOCAL candidate bucket); B also sells both RMs.
@@ -75,7 +80,7 @@ beforeEach(async () => {
     expect(woLow).toBeLessThan(woHigh);
 });
 afterEach(cleanup);
-afterAll(cleanup);
+afterAll(async () => { setSystemTime(); await cleanup(); });
 
 const line = (rmId: string, workOrderId: number, qty: number) => ({
     rm_slug: rmId, ordered_qty: qty, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: qty }],
@@ -155,9 +160,9 @@ async function runOrdered(
 
 describe("CODE be-s2 F1: candidate merge and cancel on two WOs, no deadlock", () => {
     test("a merge that adds the higher WO and a cancel of a PO that holds both WOs both finish", async () => {
-        const now = new Date();
+        const now = FIXED_NOW;
         // Two months back: past, so a free PO may take it (BR3), and no month of the other PO collides.
-        const twoMonthsBack = new Date(); twoMonthsBack.setUTCMonth(twoMonthsBack.getUTCMonth() - 2, 15);
+        const twoMonthsBack = new Date(`${addPeriodMonths(BUSINESS_PERIOD, -2)}-15T00:00:00.000Z`);
         // Draft A of supplier A holds the lower WO plus a WO of this month, so it is a free PO dated this month
         // (BR2). It is the merge target of the higher WO (BR5: same month as the date BR4 gives).
         const draftA = await createDraft(draftBody("sup-a", [line(RM_LOW, woLow, 10), line(RM_OTHER, woOther, 10)], now) as never, system, undefined, ACTOR);
@@ -214,7 +219,7 @@ describe("CODE be r2 F1: draft create locks the warehouse before the WO, as repl
     // Replace of supplier B holds the warehouse and needs that WO. With the WO locked before the warehouse,
     // create held the WO and waited for the warehouse while replace held the warehouse and waited for the WO.
     test("a create with a WO of another RM and a replace on the same warehouse and WO do not deadlock", async () => {
-        const draftB = await createDraft(draftBody("sup-b", [line(RM_HIGH, woHigh, 10)], new Date()) as never, system, undefined, ACTOR);
+        const draftB = await createDraft(draftBody("sup-b", [line(RM_HIGH, woHigh, 10)], FIXED_NOW) as never, system, undefined, ACTOR);
         // Fixed order (CODE be r3 F1). One holder on the WO.
         // 1. Create A starts and waits on the WO. Old order: it holds no warehouse yet. New order: it holds the warehouse.
         // 2. Replace B starts. Old order: it takes the free warehouse and queues on the WO behind create. New order: it
@@ -229,11 +234,11 @@ describe("CODE be r2 F1: draft create locks the warehouse before the WO, as repl
         try {
             outcomes = await runOrdered([woHolder], [
                 async () => {
-                    writers.push(createDraft(draftBody("sup-a", [line(RM_LOW, woHigh, 5)], new Date()) as never, system, undefined, ACTOR));
+                    writers.push(createDraft(draftBody("sup-a", [line(RM_LOW, woHigh, 5)], FIXED_NOW) as never, system, undefined, ACTOR));
                     await waitForWaitersOn(observer, woHolder.pid, 1);
                 },
                 async () => {
-                    writers.push(replaceDraft(draftB.slug, { ...draftBody("sup-b", [line(RM_HIGH, woHigh, 10)], new Date()), expected_version: draftB.version } as never, system, undefined, ACTOR));
+                    writers.push(replaceDraft(draftB.slug, { ...draftBody("sup-b", [line(RM_HIGH, woHigh, 10)], FIXED_NOW), expected_version: draftB.version } as never, system, undefined, ACTOR));
                     await waitForAnyBlocked(observer, 2);
                 },
             ], writers, async () => undefined);

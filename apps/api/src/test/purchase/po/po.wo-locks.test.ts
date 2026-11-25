@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, setSystemTime } from "bun:test";
 import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import { cancelPurchaseOrder, createDraft, detail, list, listApprovals, replaceDraft } from "../../../modules/application/purchase/po/po.service.js";
@@ -16,8 +16,9 @@ const RUN = Date.now().toString(36).slice(-6);
 const RM_ID = `rm-wol-${RUN}`;
 const ACTOR = "wo-locks@test.local";
 const system: RequestUser = { id: "system", role: "staff", perms: [], email: ACTOR, is_system: true };
-// CODE be r1 F4: a fixture Work Order follows the Asia/Jakarta business month, not the UTC month.
-const BUSINESS_PERIOD = currentPeriodMonth();
+// CODE be r2 F4 (plan N5): every WO month, period key, and draft date comes from this instant.
+const FIXED_NOW = new Date("2026-11-15T03:00:00.000Z");
+const BUSINESS_PERIOD = currentPeriodMonth(FIXED_NOW);
 const BUSINESS_YEAR = Number(BUSINESS_PERIOD.slice(0, 4));
 const BUSINESS_MONTH = Number(BUSINESS_PERIOD.slice(5, 7));
 let supplierId = 0;
@@ -43,6 +44,9 @@ async function cleanup(): Promise<void> {
     await prisma.warehouse.deleteMany({ where: { slug: `wol-${RUN}` } });
 }
 
+// CODE be r2 F4 (plan N5): the clock is fixed, never the wall time.
+beforeAll(() => { setSystemTime(FIXED_NOW); });
+afterAll(() => { setSystemTime(); });
 afterEach(async () => { await cleanupUnitFixtures(); });
 beforeEach(async () => {
     await cleanup();
@@ -59,11 +63,11 @@ beforeEach(async () => {
 afterEach(cleanup);
 
 const woDraft = (qty = 60) => ({
-    supplier_slug: `wol-${RUN}`, po_date: new Date(), destination_warehouse_slug: `wol-${RUN}`,
+    supplier_slug: `wol-${RUN}`, po_date: FIXED_NOW, destination_warehouse_slug: `wol-${RUN}`,
     items: [{ rm_slug: RM_ID, ordered_qty: qty, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: qty }] }],
 });
 const manualDraft = () => ({
-    supplier_slug: `wol-${RUN}`, po_date: new Date(), destination_warehouse_slug: `wol-${RUN}`,
+    supplier_slug: `wol-${RUN}`, po_date: FIXED_NOW, destination_warehouse_slug: `wol-${RUN}`,
     items: [{ rm_slug: RM_ID, ordered_qty: 5, manual_qty: 5, manual_reason: "Stok cadangan", unit_price: 1000, allocations: [] }],
 });
 

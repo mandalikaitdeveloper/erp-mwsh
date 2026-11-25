@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { Client } from "pg";
 import { z } from "zod";
@@ -10,7 +10,7 @@ import { amendPurchaseOrder } from "../../../modules/application/purchase/po/ame
 import { addToDraft } from "../../../modules/application/purchase/po/candidates/candidates.service.js";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import type { RequestUser } from "../../../types/index.js";
-import { currentPeriodMonth } from "@erp/shared/lib/period-month";
+import { addPeriodMonths, currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { approvePurchaseOrderData, completeDraftForGate, submitCompleteDraft, submitPurchaseOrderData } from "./po-gate.fixture.js";
 import { cleanupUnitFixtures, releaseUnitsOf } from "../../forecast/sign-off/sign-off.fixtures.js";
@@ -27,8 +27,9 @@ const ACTOR = "pdx@test.local";
 const APPROVER = "approver@test.local";
 const RM_IDS = [0, 1, 2].map((index) => `rm-pdx-${RUN}-${index}`);
 const system: RequestUser = { id: "system", role: "staff", perms: [], email: ACTOR, is_system: true };
-// CODE be r1 F4: a fixture Work Order follows the Asia/Jakarta business month, not the UTC month.
-const BUSINESS_PERIOD = currentPeriodMonth();
+// CODE be r2 F4 (plan N5): every WO month, period key, and draft date comes from this instant.
+const FIXED_NOW = new Date("2026-11-15T03:00:00.000Z");
+const BUSINESS_PERIOD = currentPeriodMonth(FIXED_NOW);
 const BUSINESS_YEAR = Number(BUSINESS_PERIOD.slice(0, 4));
 const BUSINESS_MONTH = Number(BUSINESS_PERIOD.slice(5, 7));
 const listEnvelope = z.object({ status: z.literal("success"), data: z.object({ items: z.array(ResponsePurchaseOrderSchema) }) });
@@ -61,6 +62,8 @@ async function cleanup(): Promise<void> {
     await prisma.loggingActivity.deleteMany({ where: { email: { in: [ACTOR, APPROVER] } } });
 }
 
+// CODE be r2 F4 (plan N5): the clock is fixed, never the wall time.
+beforeAll(() => { setSystemTime(FIXED_NOW); });
 beforeAll(async () => {
     const staff = (perms: string[], email = ACTOR) => encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms, is_system: false, email });
     readToken = await staff(["purchase:po:local:read"]);
@@ -85,14 +88,14 @@ beforeEach(async () => {
     await prisma.warehouse.create({ data: { slug: SLUG, name: `PDX ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
 });
 afterEach(cleanup);
-afterAll(cleanup);
+afterAll(async () => { setSystemTime(); await cleanup(); });
 
-const nextMonth = () => { const date = new Date(); date.setUTCMonth(date.getUTCMonth() + 1, 15); return date; };
+const nextMonth = () => new Date(`${addPeriodMonths(BUSINESS_PERIOD, 1)}-15T00:00:00.000Z`);
 const woLine = (index: number, qty: number, extra: Record<string, unknown> = {}) => ({
     rm_slug: RM_IDS[index]!, ordered_qty: qty, manual_qty: 0, unit_price: 1000,
     allocations: [{ work_order_id: workOrderIds[index]!, allocated_qty: qty }], ...extra,
 });
-const draftOf = (lines: ReturnType<typeof woLine>[], poDate = new Date()) =>
+const draftOf = (lines: ReturnType<typeof woLine>[], poDate = FIXED_NOW) =>
     createDraft({ supplier_slug: SLUG, destination_warehouse_slug: SLUG, po_date: poDate, items: lines } as never, system, undefined, ACTOR);
 /**
  * Legacy data: a draft that allocates `qty` of the WO but is dated in another month. BR2 (T7) pins a
@@ -258,7 +261,8 @@ describe("AC20: GET routes", () => {
         // The submitter of po.wo-locks.test.ts, which the seeded approver may decide (hierarchy, SoD).
         await submitCompleteDraft(draft.slug, { expected_version: 1 }, system, "submitter@test.local");
         // Other suites leave pending POs; keep this one first (the inbox sorts submitted_at by updated_at).
-        const later = new Date(Date.now() + 86_400_000);
+        // After any fixture row of this suite, so the inbox lists this PO first (N5: no wall time).
+        const later = new Date("2027-01-15T00:00:00.000Z");
         await prisma.purchaseApproval.updateMany({ where: { purchase_order: { slug: draft.slug } }, data: { submitted_at: later } });
         await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { updated_at: later } });
         expect((await app.request("/api/app/purchase/po/approvals")).status).toBe(401);

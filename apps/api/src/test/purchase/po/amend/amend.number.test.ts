@@ -160,6 +160,23 @@ describe("amendPurchaseOrder — PO date rule (BR2, BR3)", () => {
         expect(await sequenceOf("202612")).toBeUndefined();
     });
 
+    test("CODE be r2 F5: a legacy WO-locked PO refuses a number-only change on po_date", async () => {
+        const po = await orderedPo(isoDate("2026-10-31"), [woLine(RM_OCT, woOct)]);
+        // Legacy data: the stored date is not in the WO month, and the request sends no po_date.
+        await prisma.purchaseOrder.update({ where: { id: po.id }, data: { po_date: isoDate("2026-11-05") } });
+
+        const error = await amend(po.slug, { expected_version: po.version, reason: "Nomor kantor", po_number: "PO-202611-0007" })
+            .then(() => null, (reason: unknown) => reason as { statusCode: number; message: string; details: unknown });
+
+        expect(error?.statusCode).toBe(422);
+        expect(error?.message).toBe("Tanggal PO harus di bulan WO (Oktober 2026)");
+        expect(error?.details).toEqual([{ path: ["po_date"], message: "Tanggal PO harus di bulan WO (Oktober 2026)" }]);
+        const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, select: { po_date: true, po_number: true, version: true } });
+        expect([dayOf(stored.po_date), stored.po_number, stored.version]).toEqual(["2026-11-05", "PO-202610-0001", po.version]);
+        expect(await sequenceOf("202611")).toBeUndefined();
+        expect(await sequenceOf("202610")).toBe(2);
+    });
+
     test("AC26: a free PO moved to a month where another PO holds the RM is refused on po_date", async () => {
         // PO B is WO-locked to October and holds RM_MIX there.
         const otherPo = await orderedPo(isoDate("2026-10-31"), [woLine(RM_MIX, woMixOct)]);
