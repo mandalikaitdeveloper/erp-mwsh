@@ -90,7 +90,7 @@ ADR: `docs/architecture/0013-list-offset-window.md` (approach A: window in each 
 - Practice: OWASP API4:2023 asks for a server-side limit on the parameter that sets the number
   of records per page —
   <https://owasp.org/API-Security/editions/2023/en/0xa4-unrestricted-resource-consumption/>.
-  It names page size, not page number; a bound on the offset window is the same idea **[Likely]**.
+  It names page size, not page number; a bound on the list window is the same idea **[Likely]**.
 
 ### Weak points
 
@@ -107,8 +107,10 @@ ADR: `docs/architecture/0013-list-offset-window.md` (approach A: window in each 
 
 ### Business rules
 
-- **BR1** — A list query with `page` and `take` is rejected when its offset window
-  `page × take` exceeds `MAX_LIST_WINDOW = 10000`. The rule applies to the application list
+- **BR1** — A list query with `page` and `take` is rejected when its list window
+  `page × take` exceeds `MAX_LIST_WINDOW = 10000`. The list window is the end row of the page:
+  the offset `(page - 1) × take` plus the `take` rows the page reads. It equals Elasticsearch
+  `from + size`. So page 1 counts its own rows: `page=1, take=500` uses 500 of the window. The rule applies to the application list
   queries and to the integration API queries. Source: Q1, Q2, Q4; issue #443; Elasticsearch
   `max_result_window`.
 - **BR2** — Inside the bound, a list query keeps its current defaults, limits, and messages.
@@ -135,7 +137,9 @@ ADR: `docs/architecture/0013-list-offset-window.md` (approach A: window in each 
 
 _The numbers below use `MAX_LIST_WINDOW = 10000` and the window `page × take` (Q1, Q2)._
 
-- **AC1 (BR1)** — Given `take=20`, when `page=500`, then the query passes (window 10,000).
+- **AC0 (BR1)** — Given `take=500`, when `page=1`, then the query passes (window 500, offset 0).
+- **AC1 (BR1)** — Given `take=20`, when `page=500`, then the query passes (window 10,000;
+  offset 9,980, the page reads rows 9,981–10,000).
 - **AC2 (BR1, negative)** — Given `take=20`, when `page=501`, then the query fails (window 10,020).
 - **AC3 (BR1)** — Given `take=500`, when `page=20`, then it passes (10,000). When `page=21`,
   then it fails (10,500).
@@ -180,7 +184,7 @@ _The numbers below use `MAX_LIST_WINDOW = 10000` and the window `page × take` (
 | C1 | Problem and outcome | Clear | Issue #443; this section |
 | C2 | Actors, permissions, scope | Clear | Any account with a list permission; no permission change |
 | C3 | Scope and non-goals | Clear | Q4 (integration API in); non-goals above |
-| C4 | Rules and examples | Clear | Q1, Q2; AC1–AC13 |
+| C4 | Rules and examples | Clear | Q1, Q2; AC0–AC15 |
 | C5 | Data, lifecycle, delete | N/A | No data change |
 | C6 | States and transitions | N/A | No state |
 | C7 | UX flow and list mode | Clear | Q3, Q6, Q7; BR5, BR7 |
@@ -188,8 +192,8 @@ _The numbers below use `MAX_LIST_WINDOW = 10000` and the window `page × take` (
 | C9 | Integrations and jobs | Clear | Q4: DRP reads FG per transaction, no full walk |
 | C10 | Non-functional | Clear | Q1, Q5; BR1, BR6 |
 | C11 | Impact on modules and contract | Clear | Codebase findings (56 query files, `.pick/.omit/.partial` callers) |
-| C12 | Terminology | Clear | "offset window" = `page × take`, defined in BR1 |
-| C13 | Completion signal | Clear | AC1–AC10 as schema, route, and convention tests; AC11–AC14 as web logic and UI tests; AC15 as a plan check |
+| C12 | Terminology | Clear | "list window" = end row = `page × take` = offset + `take`, defined in BR1 |
+| C13 | Completion signal | Clear | AC0–AC10 as schema, route, and convention tests; AC11–AC14 as web logic and UI tests; AC15 as a plan check |
 
 ### Clarifications
 

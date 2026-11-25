@@ -1,8 +1,8 @@
-# 0013 List offset window
+# 0013 List window (end row)
 
 Status: Proposed (2026-11-25, branch `bugfix/bound-list-page-offset`; plan
 `docs/plans/2026-11-25-bound-list-page-offset.md`, issue #443).
-Module docs: none (platform change). Requirements: the plan → `## Discovery` (BR1–BR7, AC1–AC15).
+Module docs: none (platform change). Requirements: the plan → `## Discovery` (BR1–BR7, AC0–AC15).
 
 ## Context
 
@@ -35,11 +35,14 @@ Facts that shape the decision (2026-11-25):
 
 ## Decision
 
-One offset window for every list query, owned by `packages/shared/src/lib/boundary.ts`.
+One list window for every list query, owned by `packages/shared/src/lib/boundary.ts`. The list
+window is the end row of a page: `page × take` = the offset `(page - 1) × take` plus the `take`
+rows the page reads. It is the Elasticsearch `from + size`. The bound caps the rows Postgres
+computes for one request (skipped plus returned), not the offset alone.
 
 | Name in `boundary.ts` | Meaning |
 |---|---|
-| `MAX_LIST_WINDOW = 10_000` | The largest `page × take` a list query accepts (BR1) |
+| `MAX_LIST_WINDOW = 10_000` | The largest end row `page × take` a list query accepts (BR1) |
 | `LIST_WINDOW_MESSAGE = "Halaman melebihi batas data"` | The issue message, path `["page"]` (BR4) |
 | `withListWindow(schema, { defaultTake? })` | Adds the window check to an object schema. It reads `(page ?? 1) × (take ?? defaultTake)`. A schema with optional `take` passes the service default |
 | `maxListPage(take)` | `max(1, floor(MAX_LIST_WINDOW / take))` |
