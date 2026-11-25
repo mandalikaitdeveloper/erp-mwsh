@@ -209,3 +209,5 @@ exists already, so `check:parity` sees no new folder.
 | merge | O7 be again | claude:claude-opus-5-5 | `5c443ad6f` → `7543d48d3` | `bun run --cwd apps/api test` | 0 | 7959 pass, 0 fail; other O7 checks unchanged (tests-only delta) |
 | lessons | – | claude:claude-opus-5-5 | `7543d48d3` → lesson commit | `lessons.ts check` | 0 | New: L288 (frozen clock ties JS-filled `created_at`) |
 | launch | CODE whole r1 | codex:gpt-6-luna (high), orca | `89cf9a1c8` | worker `ctx_e856bd078ae5`, diff `/tmp/po-number-edit/review-code-whole-r1.diff` (56 files) | – | whole-branch seam, rules, integrity |
+| review | CODE whole r1 | codex:gpt-6-luna (high), orca | `89cf9a1c8` | `docs/reviews/2026-11-25-po-number-edit-code-whole-r1.md` | – | REVISE: F1 high D14, RM rows locked in item order (helper from `3819387ef0`, new amend caller); accepted |
+| launch | CODE whole r1 fix | opencode:9inf/deepseek-v4.1-flash-1017, orca | `e2999f2b3` | dispatch `ctx_6b50b1ac6f97` (spec /tmp/po-number-edit/be-fix-whole-r1.md) | – | sort ids + ORDER BY id; held-lock race test |
