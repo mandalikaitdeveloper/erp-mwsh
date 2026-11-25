@@ -117,6 +117,10 @@ user confirms `Tutup`, or the identity changes. The page holds the save from the
 also shows while a save is still running after the sheet closed; then `Buka Form` opens the sheet in its saving state
 (`Menyimpan...`, no `Kirim Ulang`, no close-and-drop) until the answer arrives. While a pending save exists,
 `Tambah Pengiriman` stays hidden and every other shipment opens read-only (`Lihat`, footer `Tutup`).
+When the server rejected the first send with a confirmed failure (for example 422) while no sheet was open, the page
+`Alert` shows `Penyimpanan pengiriman ditolak. Buka form untuk melihat alasannya.` with `Buka Form` instead; the
+opened sheet shows the failure at its fields or at form level and releases the save. The denial screen shows the same
+text without PO data, with `Periksa Akses` (user, CODE review r4 follow-up).
 
 ```wireframe
 ← Kembali ke Daftar
