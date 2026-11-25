@@ -52,6 +52,31 @@ export const poNumberPrefix = (poDate: string): string => `PO-${poDate.slice(0, 
 /** The manual PO number: the prefix of the picked month plus the typed digits (BR10). */
 export const buildManualPoNumber = (poDate: string, digits: string): string => `${poNumberPrefix(poDate)}${digits}`;
 
+/** The server answer for a manual number another PO or a retired number holds (BR10, BR11). */
+export const PO_NUMBER_TAKEN = "Nomor PO sudah dipakai";
+
+/** A 409 that means the manual number is taken: by its message, or by a `po_number` detail path. */
+export function isPoNumberTakenError(error: { message: string; body?: unknown }): boolean {
+    if (error.message === PO_NUMBER_TAKEN) return true;
+    const body = error.body;
+    if (typeof body !== "object" || body === null || !("details" in body) || !Array.isArray(body.details)) return false;
+    return body.details.some((detail: unknown) => typeof detail === "object" && detail !== null && "path" in detail
+        && Array.isArray(detail.path) && detail.path[0] === "po_number");
+}
+
+/** The PO number change the save makes: the manual number, or the automatic number of a new month (BR8, BR10). */
+export type PoNumberChange = { from: string; to: string; automatic: boolean } | null;
+
+export function poNumberChange(state: Pick<AmendState, "poDate" | "poNumber" | "manualDigits">): PoNumberChange {
+    if (state.manualDigits !== null) {
+        const to = buildManualPoNumber(state.poDate, state.manualDigits);
+        return to === state.poNumber ? null : { from: state.poNumber, to, automatic: false };
+    }
+    if (state.poNumber.startsWith(poNumberPrefix(state.poDate))) return null;
+    // The sequence number of the new month is known only after the save (BR8).
+    return { from: state.poNumber, to: `${poNumberPrefix(state.poDate)}…`, automatic: true };
+}
+
 export function amendStateFromDetail(po: ResponsePurchaseOrderDTO): AmendState {
     return {
         expectedDeliveryDate: day(po.expected_delivery_date),

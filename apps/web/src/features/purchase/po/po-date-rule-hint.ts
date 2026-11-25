@@ -1,4 +1,4 @@
-import { resolvePurchaseOrderDateRule } from "@erp/shared/purchase/po/po-date-rule";
+import { resolvePurchaseOrderDateRule, type PurchaseOrderDateRule } from "@erp/shared/purchase/po/po-date-rule";
 
 // Picker range and helper text of the PO date field (BR2, BR3). The rule itself is the shared function.
 export type PoDateRuleHint = { min?: string; max: string; helper: string };
@@ -18,7 +18,11 @@ const monthLabel = (year: number, month: number): string =>
  * One WO month locks the range to that month (WO_MONTH). Any other case allows past months up to the current month.
  */
 export function poDateRuleHint(woMonths: readonly string[], currentPeriod: string): PoDateRuleHint {
-    const rule = resolvePurchaseOrderDateRule(woMonths, currentPeriod);
+    return hintForRule(resolvePurchaseOrderDateRule(woMonths, currentPeriod));
+}
+
+/** The range and helper text of a rule the server already resolved (the PO detail `po_date_rule`). */
+export function hintForRule(rule: PurchaseOrderDateRule): PoDateRuleHint {
     const max = `${rule.year}-${pad(rule.month)}-${pad(lastDay(rule.year, rule.month))}`;
     if (rule.kind === "WO_MONTH") {
         return {
