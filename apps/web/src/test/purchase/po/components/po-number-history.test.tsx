@@ -44,7 +44,9 @@ describe("PO number history (BR11, BR12)", () => {
         expect(screen.getByText("PO Diubah")).toBeDefined();
         expect(screen.getByText("Tanggal PO: 03 Nov 2026 → 31 Okt 2026")).toBeDefined();
         expect(screen.getByText("Nomor PO: PO-202611-0007 → PO-202610-0013")).toBeDefined();
-        expect(screen.getByText(/PO Open Oktober/)).toBeDefined();
+        // The entry shows who made the change and when (created_at), with the reason.
+        expect(screen.getByText("Oleh Staff A · PO Open Oktober")).toBeDefined();
+        expect(screen.getByText(new Date("2026-11-25T04:00:00.000Z").toLocaleString("id-ID"))).toBeDefined();
     });
 
     test("the PO Diubah entry shows no date row when the PO date did not change", () => {

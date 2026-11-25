@@ -93,6 +93,8 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
         setChargeError(null);
         form.clearErrors();
         if (!reason.trim()) return form.setError("reason", { type: "required", message: "Catatan amend wajib diisi" });
+        // F1 (DS-O04): a manual number needs exactly four digits; the message goes on the field, not in the generic error.
+        if (state.manualDigits !== null && !/^\d{4}$/.test(state.manualDigits)) return setFieldErrors({ po_number: "Isi 4 digit nomor PO" });
         if (pricesMissing) return setFormError("Semua harga wajib diisi");
         if (qtyErrors.some((error) => error !== null)) return setFormError("Periksa qty item");
         if (categoriesMissing) return setFormError("Semua biaya wajib memilih jenis");

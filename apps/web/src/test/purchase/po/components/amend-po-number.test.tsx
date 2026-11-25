@@ -100,10 +100,15 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
         expect(section.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
-    test("shows the blocked note with the receipt text and hides the date and number controls, while the other sections stay active (AC15, AC16)", () => {
-        render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo({ number_change_block: "HAS_RECEIPT" })} />, { wrapper });
+    // AC15, AC16 (BR6): each block shows its own note, hides the date and number controls, and keeps the other sections active.
+    test.each([
+        ["STATUS", "Tanggal dan nomor PO hanya bisa diubah saat status Ordered."],
+        ["HAS_RECEIPT", "Tanggal dan nomor PO tidak bisa diubah: PO sudah punya penerimaan."],
+        ["HAS_QC_INCOMING", "Tanggal dan nomor PO tidak bisa diubah: PO sudah masuk QC incoming."],
+    ] as const)("blocked %s shows its note, hides the date and number controls, and keeps Catatan perubahan enabled", (block, text) => {
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo({ number_change_block: block })} />, { wrapper });
 
-        expect(screen.getByText("Tanggal dan nomor PO tidak bisa diubah: PO sudah punya penerimaan.")).toBeDefined();
+        expect(screen.getByText(text)).toBeDefined();
         expect(screen.queryByRole("button", { name: "Tanggal PO" })).toBeNull();
         expect(screen.queryByRole("checkbox", { name: "Isi nomor manual" })).toBeNull();
         expect(screen.getByLabelText("Catatan perubahan")).toHaveProperty("disabled", false);
@@ -140,6 +145,22 @@ describe("AmendDrawer section Tanggal & Nomor PO", () => {
 
         await waitFor(() => expect(amendMock).toHaveBeenCalledTimes(1));
         expect(amendMock.mock.calls[0]![1]).toMatchObject({ po_date: "2026-10-31", po_number: "PO-202610-0050" });
+    });
+
+    // F1 (DS-O04): a manual number that is not exactly four digits is a field error, and the amend is not sent.
+    test.each(["", "1", "123"])("the manual toggle with %j digits shows Isi 4 digit nomor PO on the field and sends nothing", async (digits) => {
+        render(<AmendDrawer open onOpenChange={vi.fn()} po={numberedPo()} />, { wrapper });
+
+        pickDay("2026-10-31");
+        fireEvent.click(screen.getByRole("checkbox", { name: "Isi nomor manual" }));
+        if (digits !== "") fireEvent.change(screen.getByLabelText("Empat digit nomor PO"), { target: { value: digits } });
+        fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "PO Open Oktober" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+
+        const field = screen.getByLabelText("Empat digit nomor PO").parentElement;
+        expect(await within(field!).findByText("Isi 4 digit nomor PO")).toBeDefined();
+        expect(screen.queryByText("Periksa data amend")).toBeNull();
+        expect(amendMock).not.toHaveBeenCalled();
     });
 
     test("a taken manual number shows Nomor PO sudah dipakai on the number field, not a stale notice (AC22)", async () => {
