@@ -201,6 +201,45 @@ describe("bottleneckCandidates (BR8, AC15)", () => {
         expect(equal).toEqual([]);
     });
 
+    const onTable = (relation: string, rows: number): PlanSummary => plan({
+        statement: `SELECT * FROM ${relation} WHERE id = $1`, processed_rows: rows,
+        scans: [{ node_type: "Index Scan", relation, index: `${relation}_pkey`, actual_rows: rows, loops: 1, rows_removed: 0, processed_rows: rows }],
+        seq_scans: [], node_types: ["Index Scan"],
+    });
+
+    test("AC17: a write case at 359 processed for 1 returned is not a candidate; a read case at 1,001,562 for 20 is", () => {
+        const write = bottleneckCandidates(withPlan(1_000_000, "stock-write:hot-item", [onTable("fg_stocks", 359)], 1));
+        const read = bottleneckCandidates(withPlan(1_000_000, "fg-stock:list-last", [onTable("fg_stocks", 1_001_562)], 20));
+
+        expect(write).toEqual([]);
+        expect(read.map((c) => c.case)).toEqual(["fg-stock:list-last"]);
+        expect(read[0]?.reasons.join(" ")).toContain("1,001,562");
+    });
+
+    test("AC18: a read case whose large ratio comes only from the auth statement is not a candidate", () => {
+        const auth = [onTable("accounts", 5_000), onTable("refresh_tokens", 5_000)];
+        const only = bottleneckCandidates(withPlan(1_000, "activity-log:page-1", auth, 20));
+        const mixed = bottleneckCandidates(withPlan(1_000, "activity-log:page-1", [...auth, onTable("logging_activities", 2_001)], 20));
+
+        expect(only).toEqual([]);
+        expect(mixed.map((c) => c.case)).toEqual(["activity-log:page-1"]);
+        expect(mixed[0]?.reasons.join(" ")).toContain("2,001 rows");
+    });
+
+    test("the Seq Scan trigger still applies to a write case", () => {
+        const found = bottleneckCandidates(withPlan(1_000_000, "stock-write:hot-item", [seq("stock_movements", 1_000_000)], 1));
+
+        expect(found.map((c) => c.case)).toEqual(["stock-write:hot-item"]);
+    });
+
+    test("the report text says the ratio covers read cases without auth statements", () => {
+        const text = renderReport([makeRun(1_000)]);
+
+        expect(text).toContain("read case");
+        expect(text).toContain("accounts");
+        expect(text).toContain("refresh_tokens");
+    });
+
     test("a case whose EXPLAIN failed is listed as unexplained, not as a candidate", () => {
         const record = makeRun(1_000_000, { explain: () => ({ error: "boom" }) });
 
