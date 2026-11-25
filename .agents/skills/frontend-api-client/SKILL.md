@@ -12,7 +12,7 @@ Vite proxy forwards `/api` to `:3000`.
 ```
 packages/shared/src/<path>/<feature>.schema.ts → Request/Response/Query<Feature>Schema + DTO types
 @erp/shared                                    → PaginatedResponse, enums, zQueryNumber / zQueryBool / zDate
-apps/web/src/lib/api.ts                        → apiFetch, apiFetchBlob, ApiClientError, setAuthBridge
+apps/web/src/lib/api.ts                        → apiFetch, apiFetchBlob, ApiClientError, ApiOutcomeUnknownError, apiErrorCode, setAuthBridge
 apps/web/src/lib/utils/error.ts                → handleApiFormError (forms), FetchError (legacy)
 src/features/<module>/<feature>.service.ts     → one exported function per endpoint (FA02, FD02)
 src/features/<module>/<feature>.queries.ts     → root key constant + queryOptions factory (FA06)
@@ -52,7 +52,8 @@ transport (flow §6.2).
 - Non-2xx throws `ApiClientError(status, message, body)` (FD03).
 - SSR: `forwardedCookieHeader()` forwards the incoming `Cookie` header (`@/lib/ssr`).
 - Options: `json` (stringified body), `formData` (upload, no manual `Content-Type`),
-  `searchParams` (null / undefined skipped), plus `method` and other `RequestInit` fields.
+  `searchParams` (null / undefined skipped), `isCurrent` (identity guard), `throwOnUnknownOutcome`
+  (S11 writes, FS12), plus `method` and other `RequestInit` fields.
 - `apiFetchBlob` uses the same auth pipeline and returns a `Blob` (CSV / Excel exports).
 
 ## 3. Services — `<feature>.service.ts`
@@ -146,8 +147,13 @@ Strict split (FD10). A hook that calls `useMutation` is named `useForm*` or `use
 | 404, 409, other 4xx | `ApiClientError` with the backend message | Toast (`errorAtom`) or form message |
 | 429 | `ApiClientError` 429 | Toast; never a logout |
 | 5xx, unparsable body | `ApiClientError` with `Request gagal (<status>)` or the backend message | Toast or `RouteError` (FS06) |
+| Rejected `fetch`, unreadable 2xx body, session change after the send — only with `throwOnUnknownOutcome: true` | `ApiOutcomeUnknownError` (without the flag: a raw `TypeError`, `null` data, or a 401) | Outcome layer: uncertain state, "Kirim Ulang" (FS12) |
 
-- Catch as `unknown`, then narrow with `instanceof ApiClientError` (FT03).
+- Catch as `unknown`, then narrow with `instanceof ApiClientError` (FT03). An S11 write narrows through
+  `classifyMutationOutcome` (`@/lib/mutation-outcome`) and `instanceof ApiOutcomeUnknownError` instead.
+- An S11 write (shared request schema with `idempotency_key`) uses the outcome layer and `throwOnUnknownOutcome`.
+  Only a 4xx with a body or a 5xx with a domain code other than `INTERNAL_SERVER_ERROR` is a failure; every other
+  error after the send is uncertain (FS12, `references/client.md` → Mutation outcome states).
 - `FetchError` / `ResponseError` (`@/lib/utils/error`) keep a legacy axios shape. Do not use
   them in new code.
 

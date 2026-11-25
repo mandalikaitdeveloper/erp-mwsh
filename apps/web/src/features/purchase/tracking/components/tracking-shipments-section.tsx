@@ -19,6 +19,7 @@ import { TrackingArrivalSheet } from "./tracking-arrival-sheet";
 import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingPager } from "./tracking-pager";
 import { TrackingRefreshNotice } from "./tracking-refresh-notice";
+import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 
 const TAKE = 10;
 const PILL = "inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest whitespace-nowrap";
@@ -50,9 +51,12 @@ export type TrackingShipmentsSectionProps = {
     /** False when the PO has no shipment record (`shipment_data_available`). */
     dataAvailable: boolean;
     onOpenShipment: (shipmentSlug?: string) => void;
+    savedRefreshFailed?: boolean;
+    savedRefreshRetrying?: boolean;
+    onRetrySavedRefresh?: () => void;
 };
 
-export function TrackingShipmentsSection({ poSlug, canWrite, category, dataAvailable, onOpenShipment }: TrackingShipmentsSectionProps) {
+export function TrackingShipmentsSection({ poSlug, canWrite, category, dataAvailable, onOpenShipment, savedRefreshFailed = false, savedRefreshRetrying = false, onRetrySavedRefresh }: TrackingShipmentsSectionProps) {
     const [page, setPage] = useState(1);
     const [arriving, setArriving] = useState<ResponsePurchaseTrackingShipmentDTO | null>(null);
     const { hasAll, has } = usePermissions();
@@ -112,7 +116,8 @@ export function TrackingShipmentsSection({ poSlug, canWrite, category, dataAvail
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader><h2 className="text-sm font-bold text-foreground">Pengiriman</h2></CardHeader>
                 <CardContent className="flex flex-col gap-3">
-            {query.isError && !terminal && query.data !== undefined && <TrackingRefreshNotice disabled={query.isFetching} onRetry={() => { void query.refetch({ cancelRefetch: false }); }} />}
+            {savedRefreshFailed && onRetrySavedRefresh && <MutationOutcomeNotice description="Pengiriman tersimpan. Data terbaru gagal dimuat." actionLabel="Muat Ulang" onAction={onRetrySavedRefresh} disabled={savedRefreshRetrying} />}
+            {!savedRefreshFailed && query.isError && !terminal && query.data !== undefined && <TrackingRefreshNotice disabled={query.isFetching} onRetry={() => { void query.refetch({ cancelRefetch: false }); }} />}
             {terminal || (query.isError && query.data === undefined) ? (
                 <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-4 text-destructive">
                     <CircleAlert className="size-5 shrink-0" aria-hidden="true" />

@@ -1,26 +1,78 @@
 // @vitest-environment jsdom
-import { describe, test, expect, vi, beforeEach } from "vitest";
-import { screen, fireEvent, within } from "@testing-library/react";
+import { describe, test, expect, vi, beforeEach, beforeAll, afterEach } from "vitest";
+import { act, screen, fireEvent, waitFor, within, render as baseRender } from "@testing-library/react";
+import { QueryClient, QueryClientProvider, QueryObserver, onlineManager, skipToken } from "@tanstack/react-query";
+import { Provider } from "jotai";
 import type { ReactElement, ReactNode } from "react";
 import {
     ResponsePurchaseTrackingChangeSchema,
     ResponsePurchaseTrackingDetailSchema,
     ResponsePurchaseTrackingShipmentSchema,
 } from "@erp/shared/purchase/tracking/tracking.schema";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import type { TrackingShipmentAttemptSlot, TrackingShipmentCommandAttempt } from "@/features/purchase/tracking/use.tracking";
+import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
+import { purchaseTrackingKeys } from "@/features/purchase/tracking/tracking.queries";
+import { errorAtom, notificationAtom } from "@/shared/store";
 import { change, detail, shipment, total, trackingItem } from "./fixtures";
-import { READER_PERMISSIONS, WRITER_PERMISSIONS, render as renderWithStore, signInWith } from "./render-with-store";
+import { READER_PERMISSIONS, WRITER_PERMISSIONS, signInWith } from "./render-with-store";
 
 type Query = { data?: unknown; isPending: boolean; isError: boolean; isFetching?: boolean; error?: unknown; refetch: (options?: unknown) => void };
 const refetch = vi.fn();
 let detailState: Query;
 let shipmentsState: Query;
 let changesState: Query;
+let shipmentState: Query;
+const resendMock = vi.fn<(attempt?: TrackingShipmentCommandAttempt) => Promise<unknown>>();
+const submitMock = vi.fn<(variables: unknown) => Promise<unknown>>();
+// What the mocked outcome hook reports to the page after a commit: `true` = the follow-up refresh was fresh.
+let commitRefreshFresh = false;
+const checkDataMock = vi.fn<() => Promise<boolean>>();
 
 vi.mock("@/features/purchase/tracking/use.tracking", () => ({
+    trackingShipmentIdentity: (scope: string, poSlug: string, shipmentSlug?: string) => JSON.stringify([scope, poSlug, shipmentSlug ?? null]),
     useTrackingDetail: () => detailState,
     useTrackingShipments: () => shipmentsState,
+    useTrackingShipment: () => shipmentState,
     useTrackingChanges: () => changesState,
+    useFormTrackingShipment: (options: {
+        slot: TrackingShipmentAttemptSlot;
+        onRefreshResult?: (fresh: boolean) => void;
+    }) => {
+        // Like the real hook: the attempt in the slot of the page decides the state, the slot gets the transitions.
+        const attempt = options.slot.attempt;
+        const command = (kind: "create" | "update") => {
+            const own = attempt?.payload.kind === kind ? attempt : null;
+            return {
+                status: own ? "uncertain" as const : "idle" as const,
+                isSaving: false,
+                resending: false,
+                canResend: own !== null,
+                attempt: own,
+                postReplayRejection: null,
+                firstSendFailure: null,
+                error: null,
+                reloadError: null,
+                submit: async (variables: unknown) => {
+                    if (options.slot.get() !== null) return { sent: false as const, reason: "blocked" as const };
+                    await submitMock(variables);
+                    options.onRefreshResult?.(commitRefreshFresh);
+                    return { sent: true as const, response: { slug: "ship-a" } };
+                },
+                resend: async () => {
+                    if (!own) return { sent: false as const, reason: "blocked" as const };
+                    await resendMock(own);
+                    options.slot.release(own.key, true);
+                    options.onRefreshResult?.(commitRefreshFresh);
+                    return { sent: true as const, response: { slug: "ship-a" } };
+                },
+                acknowledge: () => false,
+                checkData: () => checkDataMock(),
+                discard: () => { if (own) options.slot.release(own.key); return true; },
+            };
+        };
+        return { create: command("create"), update: command("update") };
+    },
 }));
 vi.mock("@tanstack/react-router", () => ({
     Link: ({ children, to, params, search, ...rest }: { children: ReactNode; to?: string; params?: Record<string, string>; search?: unknown } & Record<string, unknown>) => (
@@ -29,7 +81,15 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 const LIST_SEARCH = { tab: "history", category: "LOCAL", page: 3, take: 25 } as const;
 const reloadSpy = vi.fn();
-const shipmentSheetProps = vi.hoisted(() => ({ open: false, shipmentSlug: undefined as string | undefined }));
+const shipmentSheetProps = vi.hoisted(() => ({
+    open: false,
+    shipmentSlug: undefined as string | undefined,
+    slot: undefined as TrackingShipmentAttemptSlot | undefined,
+    otherAttemptPending: false,
+    onRefreshResult: undefined as ((fresh: boolean) => void) | undefined,
+    onOpenChange: undefined as ((open: boolean) => void) | undefined,
+}));
+const realSheetMode = vi.hoisted(() => ({ enabled: false }));
 vi.mock("@/features/purchase/tracking/components/tracking-production-dialog", () => ({
     TrackingProductionDialog: ({ item, liveItem, capabilities, onReload }: { item: { slug: string; rm: { name: string } }; liveItem: { slug: string } | null; capabilities: { mode: string }; onReload: (slug: string) => Promise<unknown> }) => (
         <div role="dialog" aria-label="Progres Produksi" data-live-item={liveItem?.slug ?? "none"}>
@@ -38,27 +98,80 @@ vi.mock("@/features/purchase/tracking/components/tracking-production-dialog", ()
         </div>
     ),
 }));
-vi.mock("@/features/purchase/tracking/components/tracking-shipment-sheet", () => ({
-    TrackingShipmentSheet: ({ open, shipmentSlug }: { open: boolean; shipmentSlug?: string }) => {
+vi.mock("@/features/purchase/tracking/components/tracking-shipment-sheet", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/features/purchase/tracking/components/tracking-shipment-sheet")>();
+    return {
+    ...actual,
+    TrackingShipmentSheet: (props: {
+        open: boolean;
+        poSlug: string;
+        shipmentSlug?: string;
+        slot?: TrackingShipmentAttemptSlot;
+        otherAttemptPending?: boolean;
+        onRefreshResult?: (fresh: boolean) => void;
+        onOpenChange: (open: boolean) => void;
+    }) => {
+        const { open, shipmentSlug } = props;
         shipmentSheetProps.open = open;
         shipmentSheetProps.shipmentSlug = shipmentSlug;
+        shipmentSheetProps.slot = props.slot;
+        shipmentSheetProps.otherAttemptPending = props.otherAttemptPending ?? false;
+        shipmentSheetProps.onRefreshResult = props.onRefreshResult;
+        shipmentSheetProps.onOpenChange = props.onOpenChange;
+        if (realSheetMode.enabled) return <actual.TrackingShipmentSheet {...props} />;
         return open ? <div role="dialog" aria-label="Form Pengiriman" /> : null;
     },
-}));
+    };
+});
+vi.mock("@/components/ui/form/date-picker", () => import("./date-picker.stub"));
 let writeGrant = true;
 
 // The permission store is the real one. `writeGrant` decides whether the account holds tracking write; the API
 // capability is writable in both cases, so only the right permission key opens the controls.
 const render = (ui: ReactElement) => {
-    return renderWithStore(ui, { store: signInWith(writeGrant ? WRITER_PERMISSIONS : READER_PERMISSIONS) });
+    const store = signInWith(writeGrant ? WRITER_PERMISSIONS : READER_PERMISSIONS);
+    return renderWithStore(ui, { store });
 };
+
+function renderWithStore(ui: ReactElement, options: { store?: ReturnType<typeof signInWith>; queryClient?: QueryClient } = {}) {
+    const store = options.store ?? signInWith(writeGrant ? WRITER_PERMISSIONS : READER_PERMISSIONS);
+    const queryClient = options.queryClient ?? new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const Wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}><Provider store={store}>{children}</Provider></QueryClientProvider>;
+    return { ...baseRender(ui, { wrapper: Wrapper }), queryClient };
+}
 
 import { TrackingDetail } from "@/features/purchase/tracking/components/tracking-detail";
 
+beforeAll(() => {
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+});
+
 const ok = (data: unknown): Query => ({ data, isPending: false, isError: false, refetch });
 const parseDetail = (overrides: Record<string, unknown> = {}) => ResponsePurchaseTrackingDetailSchema.parse(detail(overrides));
+const parseShipment = (overrides: Record<string, unknown> = {}) => ResponsePurchaseTrackingShipmentSchema.parse(shipment(overrides));
 const shipments = (items: Record<string, unknown>[], totalCount = items.length) =>
     ok({ items: items.map((item) => ResponsePurchaseTrackingShipmentSchema.parse(item)), total: totalCount, page: 1, take: 10 });
+
+type HeldAttempt = Pick<TrackingShipmentCommandAttempt, "key" | "payload" | "identity" | "target" | "postReplayCodes">;
+function makeCreateAttempt(store: ReturnType<typeof signInWith>): HeldAttempt {
+    return {
+        payload: { kind: "create", variables: { poSlug: "po-a", body: { transport_method: "SEA", items: [{ po_item_slug: "item-a", quantity: 5 }] } } },
+        key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f",
+        identity: JSON.stringify([trackingAuthScopeFromStore(store), "po-a", null]),
+        target: {},
+        postReplayCodes: ["PO_NOT_EDITABLE"],
+    };
+}
+/** The page slot (captured from the sheet) takes the attempt as the outcome hook would: claimed, then answer lost. */
+function holdUncertainAttempt(held: HeldAttempt) {
+    const slot = shipmentSheetProps.slot;
+    if (!slot) throw new Error("the sheet has not rendered a slot");
+    act(() => {
+        slot.claim(held);
+        slot.markUncertain(held.key, new ApiOutcomeUnknownError("network", new TypeError("offline")));
+    });
+}
 
 beforeEach(() => {
     refetch.mockReset();
@@ -67,6 +180,18 @@ beforeEach(() => {
     detailState = ok(parseDetail());
     shipmentsState = shipments([shipment()]);
     changesState = ok({ items: [], total: 0, page: 1, take: 10 });
+    shipmentState = { data: undefined, isPending: false, isError: false, refetch };
+    resendMock.mockReset();
+    submitMock.mockReset();
+    checkDataMock.mockReset();
+    commitRefreshFresh = false;
+    shipmentSheetProps.open = false;
+    shipmentSheetProps.shipmentSlug = undefined;
+    shipmentSheetProps.slot = undefined;
+    shipmentSheetProps.otherAttemptPending = false;
+    shipmentSheetProps.onRefreshResult = undefined;
+    shipmentSheetProps.onOpenChange = undefined;
+    realSheetMode.enabled = false;
 });
 
 describe("TrackingDetail header and actions", () => {
@@ -132,6 +257,276 @@ describe("TrackingDetail header and actions", () => {
         fireEvent.click(screen.getByRole("button", { name: /Ubah pengiriman/ }));
         expect(shipmentSheetProps.open).toBe(true);
         expect(shipmentSheetProps.shipmentSlug).toBe("ship-a");
+    });
+});
+
+describe("pending shipment outcome", () => {
+    test("AC6, AC21: keeps an uncertain attempt through a terminal read, restores it through Periksa Akses, and Kirim Ulang resends it with one success toast", async () => {
+        realSheetMode.enabled = true;
+        const store = signInWith(WRITER_PERMISSIONS);
+        const view = renderWithStore(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />, { store });
+        fireEvent.click(screen.getByRole("button", { name: "Tambah Pengiriman" }));
+        await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
+
+        const attempt = makeCreateAttempt(store);
+        holdUncertainAttempt(attempt);
+        detailState = { ...ok(parseDetail()), isError: true, error: new ApiClientError(403, "Ditolak") };
+        view.rerender(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const alerts = screen.getAllByRole("alert");
+        const deniedNotice = alerts.find((alert) => alert.textContent?.includes("PO tidak ditemukan atau Anda tidak memiliki akses"));
+        const pendingNotice = alerts.find((alert) => alert.textContent?.includes("Status penyimpanan pengiriman belum pasti."));
+        expect(deniedNotice?.textContent).toContain("PO tidak ditemukan atau Anda tidak memiliki akses");
+        expect(pendingNotice).toBeTruthy();
+        expect(within(pendingNotice as HTMLElement).getByRole("button", { name: "Periksa Akses" })).toBeTruthy();
+        expect(screen.queryByText("PO-202611-0001")).toBeNull();
+        expect(screen.queryByRole("dialog", { name: /Tambah Pengiriman/ })).toBeNull();
+
+        fireEvent.click(within(pendingNotice as HTMLElement).getByRole("button", { name: "Periksa Akses" }));
+        expect(refetch).toHaveBeenCalledTimes(1);
+        detailState = ok(parseDetail());
+        view.rerender(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const restoredNotice = screen.getByRole("alert");
+        expect(within(restoredNotice).getByRole("button", { name: "Buka Form" })).toBeTruthy();
+        expect(screen.getByRole("link", { name: "Kembali ke Daftar" }).getAttribute("data-to")).toBe("/purchase/tracking");
+        fireEvent.click(within(restoredNotice).getByRole("button", { name: "Buka Form" }));
+
+        const sheet = await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
+        expect(shipmentSheetProps.slot?.attempt).toMatchObject({ key: attempt.key, payload: attempt.payload });
+
+        // AC21: the resend of the restored sheet sends the same key and payload; one success toast, then the sheet closes.
+        const toasts = vi.fn();
+        store.sub(notificationAtom, () => toasts(store.get(notificationAtom)));
+        fireEvent.click(within(sheet).getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: /Tambah Pengiriman/ })).toBeNull());
+        expect(resendMock).toHaveBeenCalledTimes(1);
+        expect(resendMock.mock.calls[0]?.[0]).toMatchObject({ key: attempt.key, payload: attempt.payload });
+        expect(toasts.mock.calls).toEqual([[{ title: "Pelacakan PO", message: "Pengiriman ditambahkan." }]]);
+        expect(store.get(errorAtom).message).toBe("");
+    });
+
+    test("H1: while a save is pending another shipment opens read-only and cannot save, and the pending attempt stays restorable", async () => {
+        realSheetMode.enabled = true;
+        const store = signInWith(WRITER_PERMISSIONS);
+        const view = renderWithStore(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />, { store });
+        fireEvent.click(screen.getByRole("button", { name: "Tambah Pengiriman" }));
+        await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
+        const attempt = makeCreateAttempt(store);
+        holdUncertainAttempt(attempt);
+
+        detailState = { ...ok(parseDetail()), isError: true, error: new ApiClientError(403, "Ditolak") };
+        view.rerender(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fireEvent.click(screen.getByRole("button", { name: "Periksa Akses" }));
+        detailState = ok(parseDetail());
+        view.rerender(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+
+        shipmentState = ok(parseShipment());
+        view.rerender(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fireEvent.click(screen.getByRole("button", { name: "Lihat pengiriman BL-001" }));
+        const other = await screen.findByRole("dialog", { name: /Lihat Pengiriman/ });
+        expect(shipmentSheetProps.shipmentSlug).toBe("ship-a");
+        expect(shipmentSheetProps.otherAttemptPending).toBe(true);
+        expect(within(other).queryByRole("button", { name: "Simpan" })).toBeNull();
+        expect(within(other).queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+        expect(submitMock).not.toHaveBeenCalled();
+        expect(resendMock).not.toHaveBeenCalled();
+        fireEvent.click(within(other).getByRole("button", { name: "Tutup" }));
+
+        await waitFor(() => expect(screen.getByRole("button", { name: "Buka Form" })).toBeTruthy());
+        fireEvent.click(screen.getByRole("button", { name: "Buka Form" }));
+        const restored = await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
+        expect(within(restored).getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+        expect(shipmentSheetProps.slot?.attempt).toMatchObject({ key: attempt.key, payload: attempt.payload });
+    });
+
+    test("shows saved-but-stale notice in Pengiriman and hides the page refresh notice", () => {
+        detailState = { ...ok(parseDetail()), isError: true, error: new ApiClientError(503, "Gagal") };
+        render(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        fireEvent.click(screen.getByRole("button", { name: "Tambah Pengiriman" }));
+        act(() => shipmentSheetProps.onRefreshResult?.(false));
+        act(() => shipmentSheetProps.onOpenChange?.(false));
+        const section = within(screen.getByRole("region", { name: "Pengiriman" }));
+        expect(section.getByText("Pengiriman tersimpan. Data terbaru gagal dimuat.")).toBeTruthy();
+        expect(section.getByRole("button", { name: "Muat Ulang" })).toBeTruthy();
+        expect(screen.queryByText("Data terbaru gagal dimuat. Data yang tampil bisa sudah berubah.")).toBeNull();
+    });
+
+    test("shows Buka Form even when no new shipment can be added", async () => {
+        realSheetMode.enabled = true;
+        const store = signInWith(WRITER_PERMISSIONS);
+        const view = renderWithStore(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />, { store });
+        fireEvent.click(screen.getByRole("button", { name: "Tambah Pengiriman" }));
+        const attempt = makeCreateAttempt(store);
+        holdUncertainAttempt(attempt);
+        detailState = { ...ok(parseDetail()), isError: true, error: new ApiClientError(403, "Ditolak") };
+        view.rerender(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        detailState = ok(parseDetail({ items: [trackingItem({ shippable_qty: 0 })] }));
+        view.rerender(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.queryByRole("button", { name: "Tambah Pengiriman" })).toBeNull();
+        expect(screen.getAllByRole("alert").some((alert) => alert.textContent?.includes("Status penyimpanan pengiriman belum pasti."))).toBe(true);
+        fireEvent.click(screen.getByRole("button", { name: "Buka Form" }));
+        const sheet = await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
+        expect(within(sheet).getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Tambah Pengiriman" })).toBeNull();
+    });
+});
+
+const SAVED_STALE_TEXT = "Pengiriman tersimpan. Data terbaru gagal dimuat.";
+
+/** Saves a new shipment through the real sheet and the mocked outcome hook; resolves when the sheet has closed. */
+async function saveNewShipment(store: ReturnType<typeof signInWith>) {
+    const toasts = vi.fn();
+    store.sub(notificationAtom, () => toasts(store.get(notificationAtom)));
+    fireEvent.click(screen.getByRole("button", { name: "Tambah Pengiriman" }));
+    await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
+    fireEvent.change(screen.getByLabelText("Kuantitas Bahan A"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /Tambah Pengiriman/ })).toBeNull());
+    return toasts;
+}
+
+describe("shipment save hand-off between the page and the real sheet", () => {
+    test("a save with a fresh refresh shows one success toast, no error, and closes the sheet", async () => {
+        realSheetMode.enabled = true;
+        commitRefreshFresh = true;
+        const store = signInWith(WRITER_PERMISSIONS);
+        renderWithStore(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />, { store });
+
+        const toasts = await saveNewShipment(store);
+
+        expect(submitMock).toHaveBeenCalledTimes(1);
+        expect(submitMock.mock.calls[0]?.[0]).toMatchObject({ poSlug: "po-a", body: { items: [{ po_item_slug: "item-a", quantity: 5 }] } });
+        expect(toasts.mock.calls).toEqual([[{ title: "Pelacakan PO", message: "Pengiriman ditambahkan." }]]);
+        expect(store.get(errorAtom).message).toBe("");
+        expect(screen.queryByText(SAVED_STALE_TEXT)).toBeNull();
+    });
+
+    test("AC12: a save whose refresh failed shows one success toast and the saved-but-stale notice after the sheet is gone", async () => {
+        realSheetMode.enabled = true;
+        commitRefreshFresh = false;
+        const store = signInWith(WRITER_PERMISSIONS);
+        renderWithStore(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />, { store });
+
+        const toasts = await saveNewShipment(store);
+
+        expect(toasts.mock.calls).toEqual([[{ title: "Pelacakan PO", message: "Pengiriman ditambahkan." }]]);
+        expect(store.get(errorAtom).message).toBe("");
+        const section = within(screen.getByRole("region", { name: "Pengiriman" }));
+        expect(section.getByText(SAVED_STALE_TEXT)).toBeTruthy();
+        expect(section.getByRole("button", { name: "Muat Ulang" })).toBeTruthy();
+    });
+
+    test("a failed Periksa Data of an uncertain save never reports a saved shipment and keeps the page notice", async () => {
+        realSheetMode.enabled = true;
+        checkDataMock.mockResolvedValue(false);
+        detailState = { ...ok(parseDetail()), isError: true, error: new ApiClientError(503, "Gagal") };
+        const store = signInWith(WRITER_PERMISSIONS);
+        renderWithStore(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />, { store });
+        fireEvent.click(screen.getByRole("button", { name: "Tambah Pengiriman" }));
+        await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
+        holdUncertainAttempt(makeCreateAttempt(store));
+
+        fireEvent.click(await screen.findByRole("button", { name: "Periksa Data" }));
+        await waitFor(() => expect(checkDataMock).toHaveBeenCalledTimes(1));
+        fireEvent.keyDown(document, { key: "Escape" });
+        fireEvent.click(await screen.findByRole("button", { name: "Tutup" }));
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: /Tambah Pengiriman/ })).toBeNull());
+
+        expect(screen.queryByText(SAVED_STALE_TEXT)).toBeNull();
+        expect(screen.getByText("Data terbaru gagal dimuat. Data yang tampil bisa sudah berubah.")).toBeTruthy();
+    });
+});
+
+describe("AC13: Muat Ulang of the saved-but-stale notice", () => {
+    type ReadMode = "ok" | "fail";
+    let mode: ReadMode;
+    let queryClient: QueryClient;
+    let unsubscribe: Array<() => void>;
+    const reads = { detail: vi.fn<() => void>(), shipments: vi.fn<() => void>(), changes: vi.fn<() => void>() };
+
+    const read = (counter: typeof reads.detail) => async () => {
+        counter();
+        if (mode === "fail") throw new Error("read failed");
+        return { n: counter.mock.calls.length };
+    };
+
+    /** The reads a PO page keeps active, plus the disabled empty-slug shipment entry the sheet of a new shipment leaves. */
+    async function seedPoReads(store: ReturnType<typeof signInWith>) {
+        const scope = trackingAuthScopeFromStore(store);
+        const keys: Array<{ queryKey: readonly unknown[]; queryFn: (() => Promise<{ n: number }>) | typeof skipToken }> = [
+            { queryKey: purchaseTrackingKeys.detail(scope, "po-a"), queryFn: read(reads.detail) },
+            { queryKey: purchaseTrackingKeys.shipments(scope, "po-a", { page: 1, take: 10 }), queryFn: read(reads.shipments) },
+            { queryKey: purchaseTrackingKeys.changes(scope, "po-a", { page: 1, take: 25 }), queryFn: read(reads.changes) },
+            { queryKey: purchaseTrackingKeys.shipment(scope, "po-a", undefined), queryFn: skipToken },
+        ];
+        for (const options of keys) {
+            const observer = new QueryObserver(queryClient, { ...options, retry: false });
+            unsubscribe.push(observer.subscribe(() => {}));
+        }
+        // The observers start their own fetch; wait until all three real reads hold data.
+        await waitFor(() => expect(queryClient.getQueryCache().findAll({ type: "active" }).filter((query) => query.state.status === "success")).toHaveLength(3));
+    }
+    const counts = () => [reads.detail, reads.shipments, reads.changes].map((counter) => counter.mock.calls.length);
+
+    async function showSavedStaleNotice(store: ReturnType<typeof signInWith>) {
+        renderWithStoreAndClient(store);
+        fireEvent.click(screen.getByRole("button", { name: "Tambah Pengiriman" }));
+        act(() => shipmentSheetProps.onRefreshResult?.(false));
+        act(() => shipmentSheetProps.onOpenChange?.(false));
+        return within(screen.getByRole("region", { name: "Pengiriman" }));
+    }
+    const renderWithStoreAndClient = (store: ReturnType<typeof signInWith>) =>
+        renderWithStore(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />, { store, queryClient });
+
+    beforeEach(() => {
+        mode = "ok";
+        queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        unsubscribe = [];
+        for (const counter of Object.values(reads)) counter.mockReset();
+    });
+    afterEach(() => {
+        for (const stop of unsubscribe) stop();
+        onlineManager.setOnline(true);
+    });
+
+    test("a fresh retry of every active PO read clears the notice, also with a disabled empty shipment entry cached", async () => {
+        const store = signInWith(WRITER_PERMISSIONS);
+        await seedPoReads(store);
+        const section = await showSavedStaleNotice(store);
+        expect(section.getByText(SAVED_STALE_TEXT)).toBeTruthy();
+        const before = counts();
+
+        fireEvent.click(section.getByRole("button", { name: "Muat Ulang" }));
+
+        await waitFor(() => expect(screen.queryByText(SAVED_STALE_TEXT)).toBeNull());
+        expect(counts()).toEqual(before.map((count) => count + 1));
+    });
+
+    test("a failed retry keeps the notice and re-enables the action", async () => {
+        const store = signInWith(WRITER_PERMISSIONS);
+        await seedPoReads(store);
+        const section = await showSavedStaleNotice(store);
+        const before = counts();
+        mode = "fail";
+
+        fireEvent.click(section.getByRole("button", { name: "Muat Ulang" }));
+
+        await waitFor(() => expect(counts()).toEqual(before.map((count) => count + 1)));
+        expect(screen.getByText(SAVED_STALE_TEXT)).toBeTruthy();
+        await waitFor(() => expect(section.getByRole("button", { name: "Muat Ulang" }).hasAttribute("disabled")).toBe(false));
+    });
+
+    test("a retry that stays paused offline keeps the notice", async () => {
+        const store = signInWith(WRITER_PERMISSIONS);
+        await seedPoReads(store);
+        const section = await showSavedStaleNotice(store);
+        const before = counts();
+        onlineManager.setOnline(false);
+
+        fireEvent.click(section.getByRole("button", { name: "Muat Ulang" }));
+
+        await waitFor(() => expect(section.getByRole("button", { name: "Muat Ulang" }).hasAttribute("disabled")).toBe(false));
+        expect(screen.getByText(SAVED_STALE_TEXT)).toBeTruthy();
+        expect(counts()).toEqual(before);
     });
 });
 

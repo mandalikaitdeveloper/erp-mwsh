@@ -5,7 +5,7 @@ example is taken from the real files. Read those files before you copy a pattern
 
 | File | Owns |
 |---|---|
-| `src/lib/api.ts` | `apiFetch`, `apiFetchBlob`, `ApiClientError`, `ApiEnvelope`, `AuthBridge`, `setAuthBridge`, `RequestOptions` |
+| `src/lib/api.ts` | `apiFetch`, `apiFetchBlob`, `ApiClientError`, `ApiOutcomeUnknownError`, `apiErrorCode`, `ApiEnvelope`, `AuthBridge`, `setAuthBridge`, `RequestOptions` |
 | `src/lib/ssr.ts` | `isServer`, `backendOrigin()`, `forwardedCookieHeader` (isomorphic) |
 | `src/lib/query.ts` | `MakeQueryClient()` defaults |
 | `src/lib/api-client.ts` | `api = hc<AppType>("/")` typed Hono client (available; no feature uses it yet) |
@@ -26,6 +26,7 @@ Owned elsewhere: the auth bridge and session (`frontend-auth`), route loaders an
 - [Option lists and pickers](#option-lists-and-pickers)
 - [Infinite query](#infinite-query)
 - [Idempotency key (FS10)](#idempotency-key-fs10)
+- [Mutation outcome states (FS12)](#mutation-outcome-states-fs12)
 - [Update a loaded list after a save](#update-a-loaded-list-after-a-save)
 - [Cross-feature invalidation](#cross-feature-invalidation)
 - [Tests outline](#tests-outline)
@@ -87,6 +88,8 @@ export interface RequestOptions extends Omit<RequestInit, "body"> {
     json?: unknown;                 // stringified; sets Content-Type
     formData?: FormData;            // upload; the browser sets the boundary
     searchParams?: Record<string, string | number | boolean | null | undefined>;
+    isCurrent?: () => boolean;      // identity guard: false once the identity that asked is gone
+    throwOnUnknownOutcome?: boolean; // S11 writes: a lost answer throws ApiOutcomeUnknownError (FS12)
 }
 
 export async function apiFetch<T>(path: string, options?: RequestOptions): Promise<T>;
@@ -319,6 +322,44 @@ When the shared request schema has `idempotency_key`, the WRITE hook owns the ke
    `idempotency_key`). A retry of the same payload reuses the key.
 4. A new key after success.
 5. The key goes in the JSON body as `idempotency_key`, as the shared schema declares.
+6. Exception (FS12): while an outcome is uncertain, steps 2 and 3 do not apply. The pending key and payload stay
+   until the outcome resolves or the user confirms the close. New code takes the key layer from
+   `@/hooks/use-command-key` (key per payload, released on success or 409 `IDEMPOTENCY_CONFLICT`) instead of a copy.
+
+## Mutation outcome states (FS12)
+
+A write can commit while the answer is lost. Treat that answer as uncertain, never as a failure (ADR 0015). Reference
+implementation: `useFormTrackingShipment` and the tracking shipment sheet.
+
+| Piece | Where | Rule |
+|---|---|---|
+| Lost-answer error | `apiFetch` opt-in flag `throwOnUnknownOutcome: true` in `RequestOptions` (`@/lib/api`) | The service of an S11 write passes it. A rejected or aborted `fetch`, an unreadable 2xx body, or a session check that fails after the send throws `ApiOutcomeUnknownError` |
+| Classifier | `@/lib/mutation-outcome` | Fail-safe. Confirmed failure: only a 4xx with a body, or a 5xx with a domain code other than `INTERNAL_SERVER_ERROR`. Uncertain: everything else after the send (`ApiOutcomeUnknownError`, a 5xx without the envelope or with `INTERNAL_SERVER_ERROR`, a 4xx without a body, any non-`ApiClientError`) |
+| Key layer | `@/hooks/use-command-key` | Key per payload; the same payload reuses it; release on success or `IDEMPOTENCY_CONFLICT` |
+| Outcome layer | `@/hooks/use-command-outcome` | States, "Kirim Ulang" with the same key and payload, a refused changed payload while uncertain |
+
+- **Identity at the send.** Pass an identity reader. The hook reads it inside `mutationFn`, right before `apiFetch`,
+  and passes `isCurrent`. A mutation that waited offline (`networkMode` `online`) must not go out as another account:
+  the backend scopes the key per actor, so it would run as a new command.
+- **Resend rejections.** List per command the error codes that the server raises after its replay check and nothing
+  before it. Only those unlock the form. A 429, a 401/403/404, the generic 422 `VALIDATION_ERROR` (the route validator
+  raises it too), a 409 `IDEMPOTENCY_CONFLICT`, and a 5xx keep the outcome uncertain. Prove each listed code by its
+  throw sites, not by a module-wide grep (review r3 F10 of the reference plan).
+- **Refresh after the commit.** Never return or await a refresh in `onSuccess`: a rejected `onSuccess` promise turns
+  the committed mutation into `error`. Refresh after `mutateAsync` resolves. A refresh is fresh only when each target
+  query ends in `success` with new data; `refetchQueries` resolves for a paused query, so a paused read counts as
+  failed. A failed refresh shows the saved-but-stale notice on the screen that stays.
+- **Owner of the pending attempt.** Keep the pending payload and key in the component that stays mounted while the
+  data hides (a route component above its terminal-read switch), in React state only. No Web Storage, no local
+  server-state cache.
+- **Not sent is not saved.** A hook call that refuses to send (in flight, identity changed) reports that it sent
+  nothing. The caller shows success only after the server answer confirms the save.
+- **Owner holds the attempt from the send.** The component that stays mounted holds the attempt from the moment the
+  send starts (an in-flight lock), not only after a failure, so an unmount during the send cannot reopen a new
+  command. Claim the slot with the key before the mutation is queued; every slot transition names the attempt key and
+  applies only when the slot still holds it. While an attempt exists, the write forms that share the slot are
+  read-only (pilot: the other shipment sheets of the PO).
+- Tests: FQ08 (`frontend-testing/references/patterns.md` → Mutation outcome).
 
 ## Update a loaded list after a save
 

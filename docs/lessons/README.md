@@ -332,3 +332,9 @@ Historical menu search review replies and ledger rows retain their original iden
 | L302 | 2026-11-25 | database | Before you bound a Prisma count with take, EXPLAIN it with each indexed text filter of that list. | prisma, count, take, ORDER | active |
 | L303 | 2026-11-25 | review | In a review spec, quote a gitignored file into /tmp/<topic>/; a fresh review worktree lacks it. | review, spec, node_modules, gitignored, worktree, BLOCKED, orca, prisma | active |
 | L304 | 2026-11-25 | process | Forbid git stash in a worker spec; record RED by running the new test before the code edit. | git | active |
+| L305 | 2026-11-25 | frontend | Unlock a resent write only for codes raised exclusively after the server's replay check, listed per command. | idempotency, resend, replay, post-replay, 429, VALIDATION_ERROR, FS12, uncertain | active |
+| L306 | 2026-11-25 | frontend | Count a refresh as fresh only when every target got new data from a fetch this refresh started. | tanstack, refetchQueries, paused, refresh, fresh, cancel, replacement, saved-but-stale | active |
+| L307 | 2026-11-25 | frontend | Hold a pending write in one owner slot, claimed before queueing; apply every transition by its attempt key. | pending, attempt, slot, compare-and-set, claim, unmount, in-flight, FS12, BR15 | active |
+| L308 | 2026-11-25 | frontend | Classify any error after a write's send as uncertain unless the server confirmed the rejection. | classifier, TypeError, uncertain, lost-answer, FS12, mutation-outcome, failure | active |
+| L309 | 2026-11-25 | frontend | Return an explicit sent result from a write hook; show success only after the server confirms it. | sent, undefined, success-toast, submit, resend, refused, hook, FS12 | active |
+| L310 | 2026-11-25 | tooling | When Orca removed a settled new-child worktree, merge its commits and start a new worker; send fails. | orca, new-child, worker, send, workspace-removed, follow-up, worktree | active |

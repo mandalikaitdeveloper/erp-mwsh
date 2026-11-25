@@ -14,7 +14,7 @@ Fast tier: the same checklist runs as the Fast security check (`docs/ai-developm
 finding.
 
 Position in the flow: route + forms + UI + auth → **security review** → tests completed → code
-review → verify. Rules: FS01–FS11, FA02, FA07, FD03, FF05, FF07, FF08
+review → verify. Rules: FS01–FS12, FA02, FA07, FD03, FF05, FF07, FF08
 (`../frontend-dev-flow/references/rules.md`).
 
 The backend is the authorization boundary (`requirePerm` on every route, `backend-auth`). S01
@@ -118,7 +118,7 @@ planned route in `docs/modules/<module>/api.md` or the plan, and mark the route-
 - [ ] Error toasts show `ApiClientError.message` (backend text) or a generic message, never an
       internal object dump.
 
-### 8. Client trust and integrity (FF05, FS09, FS10, FS11)
+### 8. Client trust and integrity (FF05, FS09, FS10, FS11, FS12)
 
 - [ ] Form validation is UX only. Every mutation still handles its error response (FF05).
 - [ ] No owner, role, permission, approval status, or computed total goes to the API as an
@@ -127,9 +127,14 @@ planned route in `docs/modules/<module>/api.md` or the plan, and mark the route-
       value the user may not change is not in the request body.
 - [ ] Every mutation whose shared request schema has `idempotency_key` sends one: a new key per
       dialog open, a new key when the payload changes, a reset after success
-      (`useFormFGStockAdjust`). A key per click or per `mutate` call is a finding. Build the
+      (`useFormFGStockAdjust`); while an outcome is uncertain the key stays (FS12). A key per click or per
+      `mutate` call is a finding. Build the
       body from user input and fixed values only, never `new Date()` per render (L035).
 - [ ] A disabled submit button is not double-submit protection. The backend check is.
+- [ ] A write on the outcome layer (FS12) never sends a new key for a command whose first attempt may have
+      committed: the form stays read-only while uncertain; a resend reuses the key and payload; only the listed
+      post-replay codes unlock the form. The identity is read at each send, so a resend never goes out as
+      another account (the backend scopes the key per actor). A refresh failure never shows as a failed save.
 - [ ] Search params, path segments, and query keys hold ids, slugs, filters, sort, and paging
       only. No names, phone numbers, emails, or addresses in a URL (FS11).
 - [ ] Destructive actions go through `ConfirmDialog` and an action hook (FF08). Posted or
@@ -169,7 +174,8 @@ Entry points reviewed: N
 ### Coverage (owasp.md)
 <the report block from `../backend-dev-flow/references/rules/owasp.md`, every line filled.
 For the frontend: under Idempotency and Race conditions, report double submit (one
-`idempotency_key` per dialog open, FS10; a disabled button alone is not the guard); under N+1,
+`idempotency_key` per dialog open, FS10; a disabled button alone is not the guard) and the lost-answer
+path (the uncertain state keeps the key and payload, FS12); under N+1,
 report HTTP N+1 (no API call per row or in a loop, FD06; exact call assertions, FQ07)>
 
 ### ✅ Checked, no issue

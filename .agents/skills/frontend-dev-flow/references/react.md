@@ -87,7 +87,8 @@ Accepted effects in this codebase:
   `useDebouncedUrlInput(urlValue, onCommit)`, which also handles back/forward navigation.
 - `form.reset(...)` when a form dialog opens with loaded data
   (`charge-category-form-dialog.tsx`).
-- A new idempotency key when a dialog opens (`useFormFGStockAdjust`, FS10).
+- A new idempotency key when a dialog opens (`useFormFGStockAdjust`, FS10), except while an outcome is uncertain
+  (FS12): the pending key and payload stay.
 - Window listeners with a cleanup (the `⌘B` sidebar toggle in `(application)/route.tsx`).
 
 ## Keys

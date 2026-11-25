@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CircleAlert, Info, Plus, RefreshCw } from "lucide-react";
 import type {
@@ -8,6 +9,7 @@ import type {
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
+import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePageTitle } from "@/components/providers/page-title";
 import { ObjectPageBackLink, ObjectPageHeader, ObjectPageSection } from "@/components/layout/object-page";
@@ -15,7 +17,11 @@ import { TRACKING_DENIED_MESSAGE, isTerminalTrackingError } from "../tracking-er
 import { PURCHASE_ORDER_CATEGORY_LABELS } from "@/features/purchase/po/po.labels";
 import { PurchaseOrderPaymentStatusBadge } from "@/features/purchase/po/components/po-payment-status-badge";
 import { PurchaseOrderStatusBadge } from "@/features/purchase/po/components/po-status-badge";
-import { useTrackingDetail, useTrackingShipments } from "../use.tracking";
+import { refetchQueryTargetsFresh } from "@/lib/query-refresh";
+import { trackingPoReadKeys } from "../tracking.queries";
+import { useTrackingAuthScope } from "../tracking-scope";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import { useTrackingDetail, useTrackingShipments, type TrackingShipmentAttemptSlot, type TrackingShipmentCommand, type TrackingShipmentCommandAttempt, type TrackingShipmentTarget, trackingShipmentIdentity } from "../use.tracking";
 import type { TrackingChangeLabels } from "../tracking-change";
 import { TRACKING_WRITE, useTrackingWriteAccess } from "../tracking-access";
 import { TRACKING_UNAVAILABLE_LABEL } from "../tracking.labels";
@@ -26,6 +32,12 @@ import { TrackingProductionDialog } from "./tracking-production-dialog";
 import { TrackingRefreshNotice } from "./tracking-refresh-notice";
 import { TrackingShipmentsSection } from "./tracking-shipments-section";
 import { TrackingShipmentSheet } from "./tracking-shipment-sheet";
+
+/** A send that is running or lost its answer is not certain; a confirmed first-send failure no sheet has shown yet is. */
+const pendingShipmentNoticeTitle = (attempt: TrackingShipmentCommandAttempt): string =>
+    attempt.phase === "failed"
+        ? "Penyimpanan pengiriman ditolak. Buka form untuk melihat alasannya."
+        : "Status penyimpanan pengiriman belum pasti.";
 
 type BackToListProps = { listSearch: QueryPurchaseTrackingDTO };
 
@@ -45,12 +57,22 @@ type DetailBodyProps = {
     onRetry: () => void;
     /** The retry is running: the action stays disabled and one request serves every click. */
     retrying: boolean;
+    shipmentEditor: TrackingShipmentTarget | null;
+    onShipmentEditorChange: (target: TrackingShipmentTarget | null) => void;
+    /** Closes this editor only; a late close of an editor that was replaced meanwhile changes nothing. */
+    onShipmentEditorClose: (editor: TrackingShipmentTarget) => void;
+    /** The attempt slot of this page and what it holds now. */
+    slot: TrackingShipmentAttemptSlot;
+    pendingShipment: TrackingShipmentCommandAttempt | null;
+    onShipmentRefreshResult: (target: { shipmentSlug?: string }, fresh: boolean) => void;
+    savedRefreshFailed: boolean;
+    savedRefreshRetrying: boolean;
+    onRetrySavedRefresh: () => void;
 };
 
-function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed, onRetry, retrying }: DetailBodyProps) {
+function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed, onRetry, retrying, shipmentEditor, onShipmentEditorChange, onShipmentEditorClose, slot, pendingShipment, onShipmentRefreshResult, savedRefreshFailed, savedRefreshRetrying, onRetrySavedRefresh }: DetailBodyProps) {
     // The item as it was when the dialog opened (the dialog keeps it as its base until it reloads) and the button that opened it.
     const [editing, setEditing] = useState<{ item: ResponsePurchaseTrackingItemDTO; opener: HTMLElement } | null>(null);
-    const [shipmentEditor, setShipmentEditor] = useState<{ shipmentSlug?: string } | null>(null);
     const writable = useTrackingWriteAccess(detail.capabilities);
     const mode = detail.capabilities.mode;
     const openEditor = useCallback((item: ResponsePurchaseTrackingItemDTO, opener: HTMLElement) => setEditing({ item, opener }), []);
@@ -66,6 +88,9 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
         [detail.items, shipmentRows],
     );
 
+    // The attempt belongs to one target. The sheet of another shipment cannot save while it exists.
+    const attemptOpen = pendingShipment !== null && shipmentEditor !== null && pendingShipment.target.shipmentSlug === shipmentEditor.shipmentSlug;
+
     const reloadItem = async (itemSlug: string): Promise<ResponsePurchaseTrackingItemDTO | null> => {
         const fresh = await reload();
         return fresh.items.find((item) => item.slug === itemSlug) ?? null;
@@ -73,7 +98,8 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
 
     return (
         <div className="flex w-full flex-col gap-5">
-            {refreshFailed && <TrackingRefreshNotice onRetry={onRetry} disabled={retrying} />}
+            {refreshFailed && !savedRefreshFailed && <TrackingRefreshNotice onRetry={onRetry} disabled={retrying} />}
+            {pendingShipment && shipmentEditor === null && <MutationOutcomeNotice title={pendingShipmentNoticeTitle(pendingShipment)} actionLabel="Buka Form" onAction={() => onShipmentEditorChange({ ...pendingShipment.target })} />}
 
             <ObjectPageHeader
                 backLink={<BackToList listSearch={listSearch} />}
@@ -83,7 +109,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
                 statuses={<><PurchaseOrderStatusBadge status={detail.status} /><PurchaseOrderPaymentStatusBadge status={detail.payment_status} /></>}
                 subtitle={<><span className="font-bold text-foreground">{detail.supplier.name}</span><span> · </span><span>{PURCHASE_ORDER_CATEGORY_LABELS[detail.category]}</span></>}
                 note={!writable ? <p className="text-xs text-muted-foreground">Hanya baca</p> : mode === "CORRECTION" ? <p className="text-xs text-muted-foreground">PO sudah selesai. Perubahan membutuhkan catatan koreksi.</p> : undefined}
-                actions={mode === "EDIT" && writable && detail.items.some((item) => item.shippable_qty > 0) ? <Can perm={TRACKING_WRITE}><Button onClick={() => setShipmentEditor({})}><Plus className="size-4" />Tambah Pengiriman</Button></Can> : undefined}
+                actions={mode === "EDIT" && writable && pendingShipment === null && detail.items.some((item) => item.shippable_qty > 0) ? <Can perm={TRACKING_WRITE}><Button onClick={() => onShipmentEditorChange({})}><Plus className="size-4" />Tambah Pengiriman</Button></Can> : undefined}
                 sections={[{ id: "tracking-items", label: "Item PO" }, { id: "tracking-shipments", label: "Pengiriman" }, { id: "tracking-changes", label: "Riwayat Perubahan" }]}
                 navigationLabel="Bagian Pelacakan PO"
             />
@@ -113,7 +139,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
                 <TrackingItemsTable detail={detail} writable={writable} onEditProduction={openEditor} />
             </ObjectPageSection>
 
-            <ObjectPageSection id="tracking-shipments" label="Pengiriman"><TrackingShipmentsSection poSlug={poSlug} canWrite={writable} category={detail.category} dataAvailable={detail.shipment_data_available} onOpenShipment={(slug) => setShipmentEditor(slug ? { shipmentSlug: slug } : {})} /></ObjectPageSection>
+            <ObjectPageSection id="tracking-shipments" label="Pengiriman"><TrackingShipmentsSection poSlug={poSlug} canWrite={writable && pendingShipment === null} category={detail.category} dataAvailable={detail.shipment_data_available} onOpenShipment={(slug) => onShipmentEditorChange(slug ? { shipmentSlug: slug } : {})} savedRefreshFailed={savedRefreshFailed} savedRefreshRetrying={savedRefreshRetrying} onRetrySavedRefresh={onRetrySavedRefresh} /></ObjectPageSection>
             <ObjectPageSection id="tracking-changes" label="Riwayat Perubahan"><TrackingChangesSection poSlug={poSlug} labels={changeLabels} /></ObjectPageSection>
 
             {editing && (
@@ -128,7 +154,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
                     restoreFocusTo={editing.opener}
                 />
             )}
-            {shipmentEditor && <TrackingShipmentSheet key={`${poSlug}:${shipmentEditor.shipmentSlug ?? "new"}`} poSlug={poSlug} shipmentSlug={shipmentEditor.shipmentSlug} open onOpenChange={(open) => { if (!open) setShipmentEditor(null); }} />}
+            {shipmentEditor && <TrackingShipmentSheet key={`${poSlug}:${shipmentEditor.shipmentSlug ?? "new"}`} poSlug={poSlug} shipmentSlug={shipmentEditor.shipmentSlug} open slot={slot} otherAttemptPending={pendingShipment !== null && !attemptOpen} onRefreshResult={(fresh) => onShipmentRefreshResult(shipmentEditor, fresh)} onOpenChange={(open) => { if (!open) onShipmentEditorClose(shipmentEditor); }} />}
         </div>
     );
 }
@@ -138,22 +164,69 @@ export type TrackingDetailProps = { poSlug: string; listSearch: QueryPurchaseTra
 export function TrackingDetail({ poSlug, listSearch }: TrackingDetailProps) {
     usePageTitle("Pelacakan PO");
     const query = useTrackingDetail(poSlug);
+    const scope = useTrackingAuthScope();
+    const queryClient = useQueryClient();
+    const [shipmentEditor, setShipmentEditor] = useState<TrackingShipmentTarget | null>(null);
+    // One slot for the PO: the page holds the shipment command from the moment its send starts, in React state only.
+    const slot = useCommandAttemptSlot<TrackingShipmentCommand, string, TrackingShipmentTarget>();
+    const attempt = slot.attempt;
+    const [savedRefresh, setSavedRefresh] = useState<{ identity: string; target: TrackingShipmentTarget } | null>(null);
+    const [savedRefreshRetrying, setSavedRefreshRetrying] = useState(false);
+    const attemptIdentity = attempt ? trackingShipmentIdentity(scope, poSlug, attempt.target.shipmentSlug) : null;
+    const activePendingShipment = attempt && attempt.identity === attemptIdentity && attempt.payload.variables.poSlug === poSlug ? attempt : null;
+    const savedIdentity = savedRefresh ? trackingShipmentIdentity(scope, poSlug, savedRefresh.target.shipmentSlug) : null;
+    const savedRefreshFailed = savedRefresh !== null && savedRefresh.identity === savedIdentity;
+
+    // An attempt of another identity or PO is dropped by its key: a change of identity ends the command of the old one.
+    useEffect(() => {
+        if (attempt && (attempt.identity !== trackingShipmentIdentity(scope, poSlug, attempt.target.shipmentSlug) || attempt.payload.variables.poSlug !== poSlug)) {
+            slot.release(attempt.key);
+            setShipmentEditor(null);
+        }
+        if (savedRefresh && savedRefresh.identity !== trackingShipmentIdentity(scope, poSlug, savedRefresh.target.shipmentSlug)) setSavedRefresh(null);
+    }, [poSlug, scope, attempt, savedRefresh, slot.release]);
+
+    // A late close (the end of a send whose sheet is gone) closes only the editor it belongs to.
+    const closeShipmentEditor = useCallback((editor: TrackingShipmentTarget) => setShipmentEditor((current) => (current === editor ? null : current)), []);
+
+    const onShipmentRefreshResult = (target: TrackingShipmentTarget, fresh: boolean) => {
+        if (fresh) { setSavedRefresh(null); return; }
+        setSavedRefresh({ identity: trackingShipmentIdentity(scope, poSlug, target.shipmentSlug), target });
+    };
+
+    // Only the PO reads that are on screen are refreshed. A disabled read (the empty key of a new shipment) is not one.
+    const retrySavedRefresh = async () => {
+        if (savedRefresh === null || savedRefreshRetrying) return;
+        setSavedRefreshRetrying(true);
+        try {
+            const keys = trackingPoReadKeys(queryClient, scope, poSlug, ["detail", "shipments", "changes"], "active");
+            if (await refetchQueryTargetsFresh(queryClient, keys, "active") && keys.length > 0) setSavedRefresh(null);
+        } finally {
+            setSavedRefreshRetrying(false);
+        }
+    };
 
     // A 401, 403 or 404 ends access: the cached PO and every control leave the screen, whatever the cache still holds.
     // A temporary failure keeps the cached detail and an open form, with a retry notice.
     const terminal = query.isError && isTerminalTrackingError(query.error);
+    useEffect(() => {
+        if (terminal) setShipmentEditor(null);
+    }, [terminal]);
     if (terminal || query.data === undefined) {
         if (!terminal && !query.isError) return <div role="status" aria-label="Memuat detail PO" className="flex flex-col gap-3"><Skeleton className="h-10 w-64" /><Skeleton className="h-40 w-full" /></div>;
         return (
-            <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-4 text-destructive">
-                <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
-                <div className="flex flex-col items-start gap-2">
-                    <p className="text-sm font-bold">{terminal ? TRACKING_DENIED_MESSAGE : "Detail PO gagal dimuat"}</p>
-                    <div className="flex gap-2">
-                        {!terminal && <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => { void query.refetch({ cancelRefetch: false }); }}><RefreshCw className="size-4" />Coba lagi</Button>}
-                        <Button asChild variant="outline" size="sm"><Link to="/purchase/tracking" search={listSearch}>Kembali ke daftar</Link></Button>
+            <div className="flex flex-col gap-3">
+                <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-4 text-destructive">
+                    <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
+                    <div className="flex flex-col items-start gap-2">
+                        <p className="text-sm font-bold">{terminal ? TRACKING_DENIED_MESSAGE : "Detail PO gagal dimuat"}</p>
+                        <div className="flex gap-2">
+                            {!terminal && <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => { void query.refetch({ cancelRefetch: false }); }}><RefreshCw className="size-4" />Coba lagi</Button>}
+                            <Button asChild variant="outline" size="sm"><Link to="/purchase/tracking" search={listSearch}>Kembali ke daftar</Link></Button>
+                        </div>
                     </div>
                 </div>
+                {terminal && activePendingShipment && <MutationOutcomeNotice title={pendingShipmentNoticeTitle(activePendingShipment)} actionLabel="Periksa Akses" onAction={() => { void query.refetch({ cancelRefetch: false }); }} disabled={query.isFetching} />}
             </div>
         );
     }
@@ -173,6 +246,15 @@ export function TrackingDetail({ poSlug, listSearch }: TrackingDetailProps) {
             refreshFailed={query.isError}
             onRetry={() => { void query.refetch({ cancelRefetch: false }); }}
             retrying={query.isFetching}
+            shipmentEditor={shipmentEditor}
+            onShipmentEditorChange={setShipmentEditor}
+            onShipmentEditorClose={closeShipmentEditor}
+            slot={slot}
+            pendingShipment={activePendingShipment}
+            onShipmentRefreshResult={onShipmentRefreshResult}
+            savedRefreshFailed={savedRefreshFailed}
+            savedRefreshRetrying={savedRefreshRetrying}
+            onRetrySavedRefresh={() => { void retrySavedRefresh(); }}
         />
     );
 }

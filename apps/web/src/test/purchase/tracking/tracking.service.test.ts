@@ -112,15 +112,28 @@ describe("tracking.service writes", () => {
         apiFetchMock.mockResolvedValueOnce(shipment());
         const body = { idempotency_key: KEY, transport_method: "SEA", items: [{ po_item_slug: "item-a", quantity: 40 }] };
         await trackingService.createShipment("po-a", body);
-        expect(calls()).toEqual([["/purchase/tracking/po-a/shipments", { method: "POST", json: body }]]);
+        expect(calls()).toEqual([["/purchase/tracking/po-a/shipments", { method: "POST", json: body, throwOnUnknownOutcome: true }]]);
     });
 
     test("updateShipment PATCHes only the given body", async () => {
         apiFetchMock.mockResolvedValueOnce(shipment({ revision: 2 }));
         const body = { idempotency_key: KEY, expected_revision: 1, eta_date: "2026-12-01" };
         const result = await trackingService.updateShipment("po-a", "ship-a", body);
-        expect(calls()).toEqual([["/purchase/tracking/po-a/shipments/ship-a", { method: "PATCH", json: body }]]);
+        expect(calls()).toEqual([["/purchase/tracking/po-a/shipments/ship-a", { method: "PATCH", json: body, throwOnUnknownOutcome: true }]]);
         expect(result.revision).toBe(2);
+    });
+
+    test("the shipment writes pass the identity guard and opt in to unknown outcomes", async () => {
+        const guard = () => true;
+        apiFetchMock.mockResolvedValueOnce(shipment()).mockResolvedValueOnce(shipment({ revision: 2 }));
+        const createBody = { idempotency_key: KEY, transport_method: "SEA", items: [{ po_item_slug: "item-a", quantity: 40 }] };
+        const updateBody = { idempotency_key: KEY, expected_revision: 1, eta_date: "2026-12-01" };
+        await trackingService.createShipment("po-a", createBody, guard);
+        await trackingService.updateShipment("po-a", "ship-a", updateBody, guard);
+        expect(calls()).toEqual([
+            ["/purchase/tracking/po-a/shipments", { method: "POST", json: createBody, throwOnUnknownOutcome: true, isCurrent: guard }],
+            ["/purchase/tracking/po-a/shipments/ship-a", { method: "PATCH", json: updateBody, throwOnUnknownOutcome: true, isCurrent: guard }],
+        ]);
     });
 
     test.each([
@@ -149,7 +162,7 @@ describe("tracking.service writes", () => {
         expect(calls()).toHaveLength(1);
         const [path, init] = calls()[0] as [string, { method: string; json: unknown }];
         expect(path).toBe("/purchase/tracking/po-a/shipments/ship-a");
-        expect(Object.keys(init).sort()).toEqual(["json", "method"]);
+        expect(Object.keys(init).sort()).toEqual(["json", "method", "throwOnUnknownOutcome"]);
         expect(init.method).toBe("PATCH");
         expect(JSON.parse(JSON.stringify(init.json))).toEqual({ idempotency_key: KEY, expected_revision: 1, eta_date: null });
     });

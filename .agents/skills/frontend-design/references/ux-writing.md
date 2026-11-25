@@ -47,6 +47,7 @@ Use the label for its meaning only. Do not use two labels for one meaning.
 | Simpan | The user saves changes to an existing object. A create form finishes with its create verb instead: "Tambah" or "Buat" | Buat, Tambah, Ajukan, Terapkan |
 | Ajukan | The object enters an approval flow | Simpan, Kirim |
 | Kirim | The system sends something to a person or another system | Ajukan |
+| Kirim Ulang | The user sends the same save again, with the same key and payload, after an uncertain outcome (DS-M07) | Simpan, Kirim |
 | Setujui / Tolak | The user grants or refuses an approval | Terima |
 | Hapus | The action destroys a saved object | Keluarkan, Buang |
 | Keluarkan | The action removes only a link, an assignment, or an unsaved line | Hapus |
@@ -98,6 +99,10 @@ Use the label for its meaning only. Do not use two labels for one meaning.
 | Bulk confirmation | Verb + count + object + "?" | "Hapus 3 PO yang dipilih?" |
 | Warning with a decision | Consequence, then the question | "Stok menjadi minus. Lanjutkan penyesuaian?" |
 | Wait text | Verb with "me-" + ellipsis | "Menyimpan..." |
+| Uncertain save (DS-M07) | Title, then what happened and what to do | "Status penyimpanan belum pasti" — "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali." |
+| Close while uncertain | Question, then the risk | "Tutup tanpa memastikan status?" — "Periksa daftar \<objek\> sebelum menyimpan lagi agar tidak ganda." |
+| Saved, refresh failed (DS-M07) | Object + saved, then the failed load | "Pengiriman tersimpan. Data terbaru gagal dimuat." with "Muat Ulang" |
+| Session changed while uncertain | What happened. What to do. | "Sesi berubah. Muat ulang halaman." |
 
 - Avoid "berhasil" in a success toast. The passive verb already says it. Existing uses are old debt.
 - Never write "Apakah Anda yakin". Ask the action as the question.

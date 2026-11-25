@@ -118,17 +118,32 @@ export const setProduction = async (
 export const createShipment = async (
     poSlug: string,
     body: RequestPurchaseTrackingShipmentCreateDTO,
+    guard?: ReadGuard,
 ): Promise<ResponsePurchaseTrackingShipmentDTO> =>
-    readResponse(ResponsePurchaseTrackingShipmentSchema, await apiFetch<unknown>(`${poPath(poSlug)}/shipments`, { method: "POST", json: body }));
+    readResponse(
+        ResponsePurchaseTrackingShipmentSchema,
+        await apiFetch<unknown>(`${poPath(poSlug)}/shipments`, {
+            method: "POST",
+            json: body,
+            throwOnUnknownOutcome: true,
+            ...(guard ? { isCurrent: guard } : {}),
+        }),
+    );
 
 export const updateShipment = async (
     poSlug: string,
     shipmentSlug: string,
     body: RequestPurchaseTrackingShipmentUpdateDTO,
+    guard?: ReadGuard,
 ): Promise<ResponsePurchaseTrackingShipmentDTO> =>
     readResponse(
         ResponsePurchaseTrackingShipmentSchema,
-        await apiFetch<unknown>(`${poPath(poSlug)}/shipments/${encodeURIComponent(shipmentSlug)}`, { method: "PATCH", json: body }),
+        await apiFetch<unknown>(`${poPath(poSlug)}/shipments/${encodeURIComponent(shipmentSlug)}`, {
+            method: "PATCH",
+            json: body,
+            throwOnUnknownOutcome: true,
+            ...(guard ? { isCurrent: guard } : {}),
+        }),
     );
 
 /**

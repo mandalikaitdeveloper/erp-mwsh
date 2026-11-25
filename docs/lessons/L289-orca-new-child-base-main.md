@@ -29,3 +29,6 @@ The coordinator detached it before the reviewer reported (`docs/reviews/2026-11-
 The guard line came from review `docs/reviews/2026-11-25-calc-purity-workflow-docs-r1.md` (W1).
 
 Repeat on 2026-11-25, `feature/large-data-benchmark`: PLAN reviewer dispatch `ctx_b16d3c50d1b8` started at `fe483b6b0` (`main`), not at `a5d8e03ad`, and answered BLOCKED. Rerun as `ctx_c2003fb861b0` after the detach (`docs/reviews/2026-11-25-large-data-benchmark-plan-r1.md`).
+
+Repeat on 2026-11-25, `feature/mutation-outcome-states` (Orca 1.4.274): the probe worktree started at `d3109b3f4` (`main`).
+The real launch with `--base-branch feature/mutation-outcome-states` started at `aacaf4f41`, that branch's HEAD (`docs/plans/2026-11-25-mutation-outcome-states.md` ledger).

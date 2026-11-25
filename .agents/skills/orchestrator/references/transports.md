@@ -247,6 +247,8 @@ orca orchestration worker-release --dispatch <id> --json
   Orca 1.4.268 (2026-11-22) gave `selector_not_found` for a git worktree under `/private/tmp` even with
   the real path. Create a worker worktree outside `/tmp` with `git worktree add <path> -b <branch> <fork SHA>`,
   then pass `--worktree path:<path>` (L175). Do not use `new-child`: Orca creates it from `main` (L289).
+- After a `new-child` worker settles, Orca can remove its worktree; a later `send` then fails with "workspace … was
+  removed". Merge its commits first, then start a new worker for the next dispatch (L310).
 - Pass the Claude CLI alias, such as `sonnet`, to `--model`; a roster label such as `sonnet-5.5` fails (L177).
 - After each accepted `worker_done`: `worker-release --dispatch <id>`, then
   `check --ack <delivery_id>`.
@@ -269,8 +271,8 @@ orca orchestration worker-release --dispatch <id> --json
   Orca has no sandbox flag: the probe of 2026-11-24 gave `danger-full-access`, approval `never`. The `cli` rows stay for the `cli` transport.
 - Under Orca the model matters, not only the agent and CLI version: a model can do the work and
   still skip the `worker_done` command (haiku, 2026-10-19). Probe each new model on `orca`.
-- To reuse a settled worker for a continuation or a fix dispatch, pass `--terminal <handle>` and
-  `--worktree "path:$WT"` to `worker-start`. `worker-stop` and `worker-release` do not close a
+- To reuse a settled worker for a continuation or a fix dispatch, check first that its worktree still exists (L301),
+  then pass `--terminal <handle>` and `--worktree "path:$WT"` to `worker-start`. `worker-stop` and `worker-release` do not close a
   terminal that Orca marks `user_owned` or `external_terminal`. After `git worktree remove`, those
   terminals were gone from `orca terminal list` (2026-10-19) [Likely: Orca closed them with the
   worktree]. Otherwise close them with `orca terminal close --terminal <handle> --tab`.

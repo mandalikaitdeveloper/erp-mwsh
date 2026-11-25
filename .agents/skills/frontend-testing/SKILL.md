@@ -15,7 +15,8 @@ much to rerun. This skill says how to write and run the test.
 | Services (`<feature>.service.ts`) | Test-first: exact path, method, `searchParams`, and body per call (FQ01, FQ07) |
 | Query factories (`<feature>.queries.ts`) | Test-first: keys nest under the feature root key; filters split keys; infinite `getNextPageParam` (FD05) |
 | Feature hooks (`use.<feature>.ts`) | Test-first: READ calls the service with the params; `skipToken` blocks the inactive query; WRITE / ACTION invalidate `[FEATURE_KEY]` with `type: "all"` and set the toast atom (FD05, FD10) |
-| Mutations with `idempotency_key` | Test-first: valid UUID, one key per dialog open, new key on a changed payload, reset after success (FS10, FQ07) |
+| Mutations with `idempotency_key` | Test-first: valid UUID, one key per dialog open, new key on a changed payload, reset after success; the key stays while an outcome is uncertain (FS10, FS12, FQ07) |
+| Write hooks on the outcome layer (FS12) | Test-first: server rejection, commit with a lost answer then a resend with the same key and payload, a rejected resend that stays uncertain, an identity change with zero requests, a refresh failure after the commit (FQ08, `references/patterns.md` → Mutation outcome) |
 | FE schemas and converters (`*-form.schema.ts`, `toXRequest`) | Test-first: valid input, limits, Indonesian messages, converted wire body (FF02, FF04) |
 | Permission gating | Test-first: `requirePermission` throws without the key, passes with it, skips before the user loads; sidebar filter hides the entry (FQ04, `frontend-auth/references/tests.md`) |
 | Pure helpers (`@/lib/utils`, report selection, print builders) | Test-first: edge cases, empty input, escaping (FD08, FS03) |

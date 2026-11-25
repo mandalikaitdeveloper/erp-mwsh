@@ -20,10 +20,25 @@ vi.mock("@/features/purchase/tracking/use.tracking", () => ({
     useFormTrackingProduction: () => ({ mutate: productionMutate, isPending: false }),
     useTrackingDetail: () => detailState,
     useTrackingShipment: () => shipmentState,
-    useFormTrackingShipment: () => ({
-        create: { mutate: vi.fn(), isPending: false },
-        update: { mutate: updateMutate, isPending: false },
-    }),
+    useFormTrackingShipment: () => {
+        const command = (mutate: typeof updateMutate) => ({
+            status: "idle",
+            isSaving: false,
+            resending: false,
+            attempt: null,
+            postReplayRejection: null,
+            firstSendFailure: null,
+            acknowledge: () => false,
+            canResend: false,
+            error: null,
+            reloadError: null,
+            submit: async (variables: unknown) => { mutate(variables, {}); return { sent: true as const, response: { slug: "ship-a" } }; },
+            resend: async () => ({ sent: false as const, reason: "blocked" as const }),
+            checkData: async () => true,
+            discard: () => {},
+        });
+        return { create: command(vi.fn()), update: command(updateMutate) };
+    },
 }));
 vi.mock("@tanstack/react-router", () => ({
     useNavigate: () => vi.fn(),
