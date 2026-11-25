@@ -110,9 +110,9 @@ Notes:
 - Team mode: `solo`
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-11-25-activity-log-bounded-count.md` (black box AC21–AC25, white box BR7–BR12; README QA scope)
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
+- Contract SHA: `9082afb6d`
+- Fork SHA (track worktrees start here): `9082afb6d`
+- Base commit: `bdcb181af`
 - Environment per track (O3, 2026-11-25; Redis `127.0.0.1:6379`, indexes 8 and 10 had `dbsize` 0):
 
   | Owner | Development database | Test database | `REDIS_DB` (.env / .env.test) | Command scope |
@@ -302,3 +302,5 @@ The numbering continues the module README (BR1–BR6 are the retention rules).
 
 Ready: 2026-11-25, user. Screens change (`/activity-log` footer), so `Next: SA` writes the `ui.md`
 requirements in `feature-design` step 6 part A.
+| contract | T4 | opencode:9inf/deepseek-v4.1-flash-1017 (Orca `ctx_00558a3351af`) | `bdcb181af` → `9082afb6d` | `bun test packages/shared/src/activity-log`; `bun run --cwd packages/shared gate`; `bun run check:parity`; `NODE_OPTIONS=--max-old-space-size=8192 bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | 0 | RED 9 pass/2 fail → GREEN 11 pass; shared gate 1981 pass; parity 0 error; typecheck 3/3 (the default heap ran out, exit 137, L067). Orchestrator check: commit exists, only the two contract files changed, test content checked, rerun 11 pass |
+| hand-off ARC | T6 | claude:claude-opus-5-5 | `9082afb6d` | contract SHA recorded | 0 | Next BE and FE (Mikael Aditya N) |
