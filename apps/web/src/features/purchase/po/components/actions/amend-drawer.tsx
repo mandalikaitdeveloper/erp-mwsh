@@ -24,7 +24,9 @@ import { DISCOUNT_EXCEEDS_MESSAGE, isDiscountExceedsError } from "../../po-disco
 import { hasInactiveChargeCategory } from "../../po-charge-preview";
 import { PoConflictNotice } from "../form/po-conflict-notice";
 import { useConflictReload } from "./use-conflict-reload";
-import { amendFieldPath, amendSnapshotId, amendStateFromDetail, snapshotFromState, type AmendFormValues } from "./amend-form";
+import { amendFieldPath, amendSnapshotId, amendStateFromDetail, isPoNumberTakenError, PO_NUMBER_TAKEN, poNumberChange, snapshotFromState, type AmendFormValues } from "./amend-form";
+import { AmendPoNumber } from "./amend-po-number";
+import { hintForRule } from "../../po-date-rule-hint";
 import { useAmendDrawerState } from "./use-amend-drawer-state";
 import { AmendPriceLines } from "./amend-price-lines";
 import { AmendPaymentTerms } from "./amend-payment-terms";
@@ -69,6 +71,8 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
     // resets and automatic remainder. The hook remains the payload source.
     useEffect(() => {
         form.setValue("expectedDeliveryDate", state.expectedDeliveryDate);
+        form.setValue("poDate", state.poDate);
+        form.setValue("manualDigits", state.manualDigits);
         form.setValue("currency", state.currency);
         form.setValue("exchangeRate", state.exchangeRate);
         form.setValue("lines", state.lines);
@@ -89,6 +93,8 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
         setChargeError(null);
         form.clearErrors();
         if (!reason.trim()) return form.setError("reason", { type: "required", message: "Catatan amend wajib diisi" });
+        // F1 (DS-O04): a manual number needs exactly four digits; the message goes on the field, not in the generic error.
+        if (state.manualDigits !== null && !/^\d{4}$/.test(state.manualDigits)) return setFieldErrors({ po_number: "Isi 4 digit nomor PO" });
         if (pricesMissing) return setFormError("Semua harga wajib diisi");
         if (qtyErrors.some((error) => error !== null)) return setFormError("Periksa qty item");
         if (categoriesMissing) return setFormError("Semua biaya wajib memilih jenis");
@@ -111,6 +117,8 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
         amend.mutate({ slug: po.slug, body }, {
             onSuccess: () => onOpenChange(false),
             onError: (error) => {
+                // A taken manual number is a field error (BR10, AC22); any other 409 is a stale version (BR14).
+                if (error.status === 409 && isPoNumberTakenError(error)) return setFieldErrors((current) => ({ ...current, po_number: PO_NUMBER_TAKEN }));
                 if (error.status === 409) return markStale();
                 if (isDiscountExceedsError(error)) return setChargeError(DISCOUNT_EXCEEDS_MESSAGE);
                 const handled = handleApiFormError<Record<string, string>>(
@@ -141,6 +149,9 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
             <Form methods={form} onSubmit={form.handleSubmit(submit)} className="flex min-h-0 flex-1 flex-col">
                 <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 md:p-6">
                     {isStale && <PoConflictNotice reloading={isReloading} onReload={() => void reload().then((fresh) => { if (fresh) reset(fresh); }).catch(() => undefined)} />}
+                    <AmendPoNumber control={form.control} block={source.number_change_block} rule={source.po_date_rule ? hintForRule(source.po_date_rule) : undefined}
+                        poDate={state.poDate} poNumber={state.poNumber} manualDigits={state.manualDigits} fieldErrors={fieldErrors}
+                        onPoDate={(poDate) => patch({ poDate })} onManualDigits={(manualDigits) => patch({ manualDigits })} />
                     <Alert role="note" className="rounded-md border-info/25 bg-info/10 text-info">
                         <Info aria-hidden="true" />
                         <AlertDescription className="text-xs text-info">Qty tidak bisa diubah — gunakan Batalkan Sisa untuk pengurangan.</AlertDescription>
@@ -171,7 +182,8 @@ export function AmendDrawer({ open, onOpenChange, po }: { open: boolean; onOpenC
                     <AmendCharges charges={state.charges} currencyChanged={currencyChanged} picker={picker} fieldErrors={fieldErrors}
                         currency={state.currency} rowAmounts={chargeRows} inactiveCategoryNotice={hasInactiveChargeCategory(state.charges, masters, !mastersLoading && mastersError === null)} sectionError={chargeError ?? (after.discountExceedsSubtotal ? DISCOUNT_EXCEEDS_MESSAGE : null)}
                         onChange={(charges) => patch({ charges, flags: reconcileChargeFlags(state.flags, charges) })} />
-                    <AmendSummary before={before} after={after} beforeCurrency={initial.currency} afterCurrency={state.currency} />
+                    <AmendSummary before={before} after={after} beforeCurrency={initial.currency} afterCurrency={state.currency}
+                        dateChange={state.poDate !== initial.poDate ? { from: initial.poDate, to: state.poDate } : null} numberChange={poNumberChange(state)} />
                     {rateChanged && !currencyChanged && <p className="text-[11px] text-muted-foreground">Kurs berubah: nominal IDR baris, biaya, dan termin ikut dihitung ulang.</p>}
                     <AmendPaymentTerms terms={state.terms} percentages={termSummary.percentages} currency={state.currency} error={termSummary.error}
                         onChange={(index, next) => updateTerms((terms) => terms.map((term, i) => (i === index ? { ...term, ...next } : term)))}
