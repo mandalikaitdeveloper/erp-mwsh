@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-    assertBenchTarget, assertPgDataDirectory, VPS_PROFILE_FILE, type GuardInput,
+    assertBenchDatabaseName, assertBenchTarget, assertPgDataDirectory, VPS_PROFILE_FILE, type GuardInput,
 } from "../../../scripts/benchmark/guard.js";
 
 // The guard runs before any write (BR1). These tests never open a database connection.
@@ -61,6 +61,52 @@ describe("assertBenchTarget", () => {
     test("refuses a missing or invalid URL", () => {
         expect(() => assertBenchTarget(input({ databaseUrl: undefined }))).toThrow("valid test database");
         expect(() => assertBenchTarget(input({ databaseUrl: "not a url" }))).toThrow("valid test database");
+    });
+});
+
+describe("H1: connection string parameters", () => {
+    const base = "postgresql://Flamboyan@localhost:5440/flamboyan_bench_test";
+
+    for (const query of ["host=db.example.com", "port=5432", "hostaddr=10.0.0.1", "options=-c%20search_path%3Dx", "service=prod", "host=a&schema=public"]) {
+        test(`refuses ?${query}`, () => {
+            expect(() => assertBenchTarget(input({ databaseUrl: `${base}?${query}` }))).toThrow("query parameter");
+        });
+    }
+
+    test("refuses a fragment", () => {
+        expect(() => assertBenchTarget(input({ databaseUrl: `${base}#x` }))).toThrow("fragment");
+    });
+
+    test("accepts ?schema=public and no query", () => {
+        expect(assertBenchTarget(input({ databaseUrl: `${base}?schema=public` })).port).toBe(5440);
+        expect(assertBenchTarget(input({ databaseUrl: base })).port).toBe(5440);
+    });
+});
+
+describe("L4: Redis host", () => {
+    test("refuses a Redis host outside the local host", () => {
+        expect(() => assertBenchTarget(input({ redisHost: "redis.example.com" }))).toThrow("Redis host");
+    });
+
+    test("accepts localhost, 127.0.0.1, and ::1", () => {
+        for (const redisHost of ["localhost", "127.0.0.1", "::1"]) expect(assertBenchTarget(input({ redisHost })).redisDb).toBe(15);
+    });
+});
+
+describe("M1: assertBenchDatabaseName (entry check)", () => {
+    const named = (name: string) => assertBenchTarget(input({ databaseUrl: `postgresql://u@localhost:5440/${name}` }));
+
+    test("refuses the shared flamboyan_test", () => {
+        expect(() => assertBenchDatabaseName(named("flamboyan_test"))).toThrow("bench");
+    });
+
+    test("accepts flamboyan_bench_test", () => {
+        expect(() => assertBenchDatabaseName(named("flamboyan_bench_test"))).not.toThrow();
+    });
+
+    test("accepts another name only when BENCH_DATABASE equals it", () => {
+        expect(() => assertBenchDatabaseName(named("flamboyan_test"), "flamboyan_test")).not.toThrow();
+        expect(() => assertBenchDatabaseName(named("flamboyan_test"), "other_test")).toThrow("BENCH_DATABASE");
     });
 });
 

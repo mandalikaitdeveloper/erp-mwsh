@@ -64,6 +64,27 @@ describe("runBoundedPool (C05)", () => {
     });
 });
 
+describe("L1: sampler failure", () => {
+    test("stop() throws the loop error after the connection ends", async () => {
+        const unhandled: unknown[] = [];
+        const record = (reason: unknown): void => { unhandled.push(reason); };
+        process.on("unhandledRejection", record);
+        const sampler = new LockSampler(target, 5);
+        await sampler.start();
+        // Close the sampler's own connection so the next sample throws.
+        await (sampler as unknown as { client: Client }).client.end();
+        await Bun.sleep(60);
+
+        try {
+            await expect(sampler.stop()).rejects.toThrow();
+            expect(sampler.running).toBe(false);
+            expect(unhandled).toEqual([]);
+        } finally {
+            process.off("unhandledRejection", record);
+        }
+    });
+});
+
 describe("LockSampler", () => {
     let fixtures: LoadResult;
     beforeAll(async () => { fixtures = await loadFixtures(target, { size: 1_000, finishGoods: FG_COUNT, locations: 12, warehouses: 2 }); });

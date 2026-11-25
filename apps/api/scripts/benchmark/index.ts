@@ -12,9 +12,9 @@
  *   --levels 1,10,25  concurrency levels. --warmup <n>  --measured <n>
  *   --no-explain      skip the EXPLAIN step.
  *   --date <YYYY-MM-DD>  date of the report file (default: today).
- * Env: DATABASE_URL (a local _test database), BENCH_PGDATA (data directory of the benchmark instance, for pg-cold).
+ * Env: DATABASE_URL (a local _test database whose name contains bench, or BENCH_DATABASE=<name>), BENCH_PGDATA (data directory of the benchmark instance, for pg-cold).
  */
-import { guardFromEnvironment, assertPgDataDirectory } from "./guard.js";
+import { assertBenchDatabaseName, assertPgDataDirectory, guardFromEnvironment } from "./guard.js";
 
 type Options = {
     size: number; reset: boolean; out: string; profile: "local-vps-profile" | "staging-vps";
@@ -49,6 +49,7 @@ function parseArguments(argv: string[]): Options {
 try {
     const options = parseArguments(process.argv.slice(2));
     const target = await guardFromEnvironment();
+    assertBenchDatabaseName(target, process.env.BENCH_DATABASE);
     const pgdata = process.env.BENCH_PGDATA;
     // AB4: check the data directory before any restart and before any write.
     if (pgdata) assertPgDataDirectory(pgdata, target);

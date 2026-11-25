@@ -60,6 +60,15 @@ export function assertBenchTarget(input: GuardInput): BenchTarget {
     });
     // assertTestEnvironment accepted the URL, so it parses.
     const database = new URL(input.databaseUrl ?? "");
+    // H1: the pg driver lets `?host=`, `?port=`, and `?hostaddr=` replace the URL host. Same rule as isLocalTestDatabaseUrl.
+    if (database.search && database.search !== "?schema=public") {
+        throw new Error("The benchmark URL allows only the query parameter schema=public (a host or port parameter moves the connection)");
+    }
+    if (database.hash) throw new Error("The benchmark URL must not have a fragment");
+    // L4: the app opens its Redis client at import.
+    if (input.redisHost !== undefined && !LOCAL_HOSTS.has(input.redisHost)) {
+        throw new Error(`The benchmark requires a local Redis host, not ${input.redisHost}`);
+    }
     // The WHATWG parser keeps the brackets of an IPv6 host.
     const host = database.hostname.replace(/^\[(.*)\]$/, "$1");
     if (!LOCAL_HOSTS.has(host)) {
@@ -76,6 +85,20 @@ export function assertBenchTarget(input: GuardInput): BenchTarget {
     } as BenchTarget;
     issued.add(target);
     return target;
+}
+
+/**
+ * M1: the entry accepts only a database named with `bench`, so the shared `flamboyan_test` is safe.
+ * `BENCH_DATABASE=<name>` overrides this when it equals the URL database name.
+ */
+export function assertBenchDatabaseName(target: BenchTarget, override?: string): void {
+    if (override !== undefined && override !== "") {
+        if (override !== target.database) throw new Error(`BENCH_DATABASE (${override}) does not equal the URL database (${target.database})`);
+        return;
+    }
+    if (!target.database.includes("bench")) {
+        throw new Error(`The benchmark database name must contain bench (for example flamboyan_bench_test), not ${target.database}. Set BENCH_DATABASE=${target.database} to use it anyway`);
+    }
 }
 
 /** Reads the process environment and `apps/api/.env`, then runs `assertBenchTarget`. */

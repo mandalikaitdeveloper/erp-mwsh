@@ -134,6 +134,7 @@ export class LockSampler {
     running = false;
     private client: Client | null = null;
     private loop: Promise<void> | null = null;
+    private failure: unknown = null;
     private stats: LockStats = { samples: 0, samples_with_wait: 0, peak_waiting_sessions: 0, peak_runner_rss_mb: 0, peak_server_rss_mb: null };
 
     constructor(
@@ -148,7 +149,11 @@ export class LockSampler {
         this.client = new Client({ connectionString: this.target.databaseUrl });
         await this.client.connect();
         this.running = true;
-        this.loop = this.sampleUntilStopped();
+        // L1: keep a loop error instead of leaving an unhandled rejection; stop() throws it.
+        this.loop = this.sampleUntilStopped().catch((error: unknown) => {
+            this.failure = error;
+            this.running = false;
+        });
     }
 
     private async sampleOnce(): Promise<void> {
@@ -179,9 +184,11 @@ export class LockSampler {
             await this.loop;
         } finally {
             this.loop = null;
-            await this.client?.end();
+            const client = this.client;
             this.client = null;
+            await client?.end().catch(() => undefined);
         }
+        if (this.failure !== null) throw this.failure;
         return { ...this.stats };
     }
 }
