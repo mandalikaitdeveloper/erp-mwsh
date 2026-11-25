@@ -13,6 +13,11 @@ export type AmendLine = {
 };
 export type AmendState = {
     expectedDeliveryDate: string;
+    // PO number edit (BR8–BR10): the PO date as YYYY-MM-DD, the stored number, and the typed four digits of the
+    // manual number (null while the "Isi nomor manual" toggle is off).
+    poDate: string;
+    poNumber: string;
+    manualDigits: string | null;
     currency: SupplierCurrencyDTO;
     // Negotiated rate as typed (IDR: "1"); defaults to the PO rate, or to master after a currency change.
     exchangeRate: string;
@@ -41,9 +46,31 @@ export function amendQtyError(text: string, minQty: number): string | null {
 
 const day = (value: Date | string | null | undefined): string => (value ? new Date(value).toISOString().slice(0, 10) : "");
 
+/** The fixed prefix `PO-YYYYMM-` of the picked PO date month (D5). */
+export const poNumberPrefix = (poDate: string): string => `PO-${poDate.slice(0, 4)}${poDate.slice(5, 7)}-`;
+
+/** The manual PO number: the prefix of the picked month plus the typed digits (BR10). */
+export const buildManualPoNumber = (poDate: string, digits: string): string => `${poNumberPrefix(poDate)}${digits}`;
+
+/** The PO number change the save makes: the manual number, or the automatic number of a new month (BR8, BR10). */
+export type PoNumberChange = { from: string; to: string; automatic: boolean } | null;
+
+export function poNumberChange(state: Pick<AmendState, "poDate" | "poNumber" | "manualDigits">): PoNumberChange {
+    if (state.manualDigits !== null) {
+        const to = buildManualPoNumber(state.poDate, state.manualDigits);
+        return to === state.poNumber ? null : { from: state.poNumber, to, automatic: false };
+    }
+    if (state.poNumber.startsWith(poNumberPrefix(state.poDate))) return null;
+    // The sequence number of the new month is known only after the save (BR8).
+    return { from: state.poNumber, to: `${poNumberPrefix(state.poDate)}…`, automatic: true };
+}
+
 export function amendStateFromDetail(po: ResponsePurchaseOrderDTO): AmendState {
     return {
         expectedDeliveryDate: day(po.expected_delivery_date),
+        poDate: day(po.po_date),
+        poNumber: po.po_number ?? "",
+        manualDigits: null,
         currency: po.currency,
         exchangeRate: String(po.exchange_rate),
         lines: (po.items ?? []).map((item) => ({
@@ -91,6 +118,9 @@ export function previewAmendCharges(initial: AmendState, current: AmendState, ma
 export function snapshotFromState(state: AmendState, exchangeRateHistoryId: string | null): AmendSnapshot {
     return {
         expectedDeliveryDate: state.expectedDeliveryDate,
+        poDate: state.poDate,
+        poNumber: state.poNumber,
+        manualPoNumber: state.manualDigits === null ? null : buildManualPoNumber(state.poDate, state.manualDigits),
         currency: state.currency,
         exchangeRate: state.currency === "IDR" ? 1 : Number(state.exchangeRate),
         exchangeRateHistoryId,
@@ -107,7 +137,7 @@ export function amendSnapshotId(input: { currencyChanged: boolean; targetCurrenc
     return input.targetCurrency === "IDR" ? null : input.ratesId;
 }
 
-const RENDERED_FIELD = /^(reason|items\.\d+\.(item_slug|unit_price|ordered_qty|sync_master_price)|charges\.\d+\.(label|category_slug|percent_value|fixed_amount))$/;
+const RENDERED_FIELD = /^(reason|po_date|po_number|items\.\d+\.(item_slug|unit_price|ordered_qty|sync_master_price)|charges\.\d+\.(label|category_slug|percent_value|fixed_amount))$/;
 
 // Only paths the drawer renders become field errors; everything else must surface as a global message.
 // The server reports `items.<payload index>`; the payload only carries changed rows, so map back by slug.

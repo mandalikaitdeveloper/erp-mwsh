@@ -133,3 +133,37 @@ describe("Catatan wording (BR4)", () => {
     expect(messagesAt(RequestPurchaseOrderAmendSchema.safeParse({ ...base, reason: "  " }), "reason")).toEqual(["Catatan amend wajib diisi"]);
   });
 });
+
+describe("PO date and PO number amend fields (T4: BR2, BR3, BR10, BR14)", () => {
+  test("accepts a request with only po_date", () => {
+    const parsed = RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_date: "2026-10-15" });
+
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) throw new Error("Expected po_date to parse");
+    expect(parsed.data.po_date).toEqual(new Date("2026-10-15"));
+  });
+
+  test("accepts a request with only po_number", () => {
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_number: "PO-202610-0050" }).success).toBe(true);
+  });
+
+  test("accepts po_date and po_number together", () => {
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_date: "2026-10-15", po_number: "PO-202610-0050" }).success).toBe(true);
+  });
+
+  test("AC21: rejects a manual number in the wrong format", () => {
+    const parsed = RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_number: "PO-2026-10-50" });
+
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]).toMatchObject({ path: ["po_number"], message: "Format nomor PO: PO-YYYYMM-NNNN" });
+  });
+
+  test("rejects an invalid po_date", () => {
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_date: "2026-02-31" }).success).toBe(false);
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, po_date: null }).success).toBe(false);
+  });
+
+  test("still requires one change when po_date and po_number are absent", () => {
+    expect(RequestPurchaseOrderAmendSchema.safeParse(base).error?.issues[0]?.message).toBe("Minimal satu perubahan wajib diisi");
+  });
+});

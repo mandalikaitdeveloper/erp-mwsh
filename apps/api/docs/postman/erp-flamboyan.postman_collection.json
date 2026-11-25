@@ -16307,6 +16307,44 @@
               "response": []
             },
             {
+              "name": "Amend PO (PO date and number)",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/amend",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "{{purchase_po_slug}}",
+                    "amend"
+                  ]
+                },
+                "description": "Change the PO date and the PO number of an ORDERED PO (section \"Tanggal & Nomor PO\" of Ubah PO, po-number-edit). Prerequisite: an ORDERED free PO with no receipt and no QC incoming (purchase_po_slug, purchase_po_version). Requires purchase:po:<category>:amend. po_date (YYYY-MM-DD) must pass the PO date rule: a WO-locked PO stays in its WO month; a free PO takes a past month or the current business month (Asia/Jakarta). A month change without po_number gives the next sequence number of the new month; same month without po_number keeps the number. po_number (optional) is a manual PO-YYYYMM-NNNN whose YYYYMM equals the po_date month; it raises the month sequence to at least NNNN + 1. The old number is retired and still resolves in the integration PO lookup. 400 when reason is blank (field reason); 422 on po_date for the date rule; 422 on po_date or po_number for a blocked PO (status, receipt, QC incoming), on the field the request changes (po_number when only the number changes); 422 on po_number for a month mismatch or format; 409 PURCHASE_ORDER_NUMBER_TAKEN on po_number when any current or retired PO used the number; 409 STALE_PURCHASE_ORDER_VERSION.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"reason\": \"PO Open Oktober\",\n  \"po_date\": \"2026-10-15\",\n  \"po_number\": \"PO-202610-0050\"\n}"
+                }
+              },
+              "response": []
+            },
+            {
               "name": "Cancel PO",
               "request": {
                 "method": "PATCH",

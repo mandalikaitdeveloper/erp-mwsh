@@ -1,4 +1,4 @@
-# L289 — Print with all charge sections
+# L295 — Print with all charge sections
 
 Date: 2026-11-25 · Area: frontend · Source: browser · Status: active
 Keywords: print, pdf, pagination, signatures, purchase order, third-party charges

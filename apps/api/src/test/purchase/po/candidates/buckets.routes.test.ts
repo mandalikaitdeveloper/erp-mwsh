@@ -433,7 +433,8 @@ describe("fragrance candidate scoped workflow", () => {
       data: {
         id: `${prefix}mixed-po`, slug: `${prefix}mixed-po`, supplier_id: fragranceSupplierRow.id,
         status: "DRAFT", source: "MANUAL", currency: "IDR", exchange_rate: 1, version: 1,
-        po_date: new Date(), total_amount: 1, total_amount_idr: 1, supplier_payable_amount: 1, supplier_payable_amount_idr: 1, created_by: actor, updated_by: actor,
+        // BR2 (T7): the merge target must sit in the WO month of the line that joins it.
+        po_date: new Date(Date.UTC(2026, 7, 31)), total_amount: 1, total_amount_idr: 1, supplier_payable_amount: 1, supplier_payable_amount_idr: 1, created_by: actor, updated_by: actor,
         items: { create: { id: `${prefix}mixed-item`, slug: `${prefix}mixed-item`, rm_id: generalRmRow.id, rm_name_snapshot: generalRmRow.name, ordered_qty: 1, manual_qty: 1, unit_price: 1 } },
       },
     });

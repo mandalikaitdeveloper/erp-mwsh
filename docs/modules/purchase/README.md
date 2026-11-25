@@ -12,6 +12,8 @@ only the approval hierarchy. The legacy files get one cross-link line, no new co
 
 Related: the Work Order approval signature snapshot and the candidates approver boxes are designed in [`../forecast/wo-signature/`](../forecast/wo-signature/README.md) (implemented).
 
+Related: the PO date rule (WO month or free month) and the change of the PO date and the PO number of an ordered PO are in [`po-number-edit/`](po-number-edit/README.md) (implemented on the feature branch).
+
 ## Purpose
 
 > Replaced on 2026-11-22: the Position hierarchy below no longer applies. [Receipt flow BR11](receipt-flow/README.md#business-rules) decides: any holder of `purchase:po:<category>:approve` except the creator and the submitter ([plan 2026-11-22-po-approval-general](../../plans/2026-11-22-po-approval-general.md)). The text below is the #110 history.

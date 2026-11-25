@@ -46,8 +46,10 @@ const addBody = (wo: { id: number; version: number }, supplierSlug: string) => (
 });
 const allocations = (woId: number) => prisma.pOWorkOrderAllocation.count({ where: { work_order_id: woId } });
 
+// BR2 (T7): a Work Order-backed PO keeps the WO month, and these fixtures work in PERIOD.
+const periodDate = (day: number) => new Date(Date.UTC(PERIOD.year, PERIOD.month - 1, day));
 const draftBody = (supplierSlug: string, rmSlug: string, woId: number) => ({
-  supplier_slug: supplierSlug, po_date: new Date(),
+  supplier_slug: supplierSlug, po_date: periodDate(15),
   items: [{ rm_slug: rmSlug, ordered_qty: 30, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: woId, allocated_qty: 30 }] }],
 });
 
@@ -115,7 +117,7 @@ describe("draft create and replace (AC46, AB7)", () => {
     const draft = await createDraft(draftBody(first.supplierSlug, first.rm.slug, first.wo.id), system, undefined, EMAIL);
     const second = await prisma.rMWorkOrder.create({ data: { rm_id: first.rm.id, month: 9, year: PERIOD.year, quantity: 50, status: "APPROVED", approved_by: EMAIL, approved_at: new Date(), created_by: EMAIL } });
     const body = {
-      supplier_slug: first.supplierSlug, po_date: new Date(), expected_version: draft.version,
+      supplier_slug: first.supplierSlug, po_date: periodDate(15), expected_version: draft.version,
       items: [{ rm_slug: first.rm.slug, ordered_qty: 80, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: first.wo.id, allocated_qty: 30 }, { work_order_id: second.id, allocated_qty: 50 }] }],
     };
 

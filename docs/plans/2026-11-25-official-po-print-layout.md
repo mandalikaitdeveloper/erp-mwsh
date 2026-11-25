@@ -56,4 +56,4 @@ QA report: n/a for Fast tier. The Orca black-box results are below.
 - Visual retest: PASS for the requested blue fills and all five letterhead lines. The user acknowledged the result and asked to continue.
 - Known differences: the renderer uses actual product rows, role-based signatures, and separate charge detail tables. Column and signature widths also differ.
 - Set the public PO print environment values before building the Mandalika deployment. See `apps/web/.env.example`.
-- Lessons: `L289` covers short print fixtures with both charge sections. `L038` covers executor selection.
+- Lessons: `L295` covers short print fixtures with both charge sections. `L038` covers executor selection.

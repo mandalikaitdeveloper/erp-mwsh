@@ -84,3 +84,35 @@ describe("buildPurchaseOrderAmendPayload ordered quantity", () => {
         expect(() => buildPurchaseOrderAmendPayload({ expectedVersion: 4, reason: "x", initial: withQty, current: withQty })).toThrow("Tidak ada perubahan pada PO");
     });
 });
+
+// PO number edit (BR8, BR9, BR10): po_date and po_number travel only when they change.
+describe("buildPurchaseOrderAmendPayload PO date and number", () => {
+    const dated: AmendSnapshot = { ...initial, poDate: "2026-11-03", poNumber: "PO-202611-0007" };
+    const buildDated = (current: Partial<AmendSnapshot>) =>
+        buildPurchaseOrderAmendPayload({ expectedVersion: 4, reason: "PO Open Oktober", initial: dated, current: { ...dated, ...current } });
+
+    it("sends po_date only when the PO date changed", () => {
+        expect(buildDated({ poDate: "2026-10-15" })).toEqual({ expected_version: 4, reason: "PO Open Oktober", po_date: "2026-10-15" });
+    });
+    it("omits po_date when only the ETA changed", () => {
+        const payload = buildDated({ expectedDeliveryDate: "2026-11-05" });
+        expect(payload).toEqual({ expected_version: 4, reason: "PO Open Oktober", expected_delivery_date: "2026-11-05" });
+        expect("po_date" in payload).toBe(false);
+    });
+    it("sends the manual po_number with the changed date when the toggle is on", () => {
+        expect(buildDated({ poDate: "2026-10-15", manualPoNumber: "PO-202610-0050" })).toEqual({
+            expected_version: 4, reason: "PO Open Oktober", po_date: "2026-10-15", po_number: "PO-202610-0050",
+        });
+    });
+    it("omits po_number when the toggle is off, even when the date moved", () => {
+        const payload = buildDated({ poDate: "2026-10-15", manualPoNumber: null });
+        expect(payload).toEqual({ expected_version: 4, reason: "PO Open Oktober", po_date: "2026-10-15" });
+        expect("po_number" in payload).toBe(false);
+    });
+    it("omits po_number when the manual value equals the stored number", () => {
+        expect(() => buildDated({ manualPoNumber: "PO-202611-0007" })).toThrow("Tidak ada perubahan pada PO");
+    });
+    it("sends neither po_date nor po_number when both are unchanged", () => {
+        expect(() => buildDated({})).toThrow("Tidak ada perubahan pada PO");
+    });
+});

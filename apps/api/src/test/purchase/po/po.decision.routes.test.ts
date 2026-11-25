@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, setSystemTime } from "bun:test";
 import { z } from "zod";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
@@ -6,6 +6,7 @@ import { env } from "../../../config/env.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { createDraft } from "../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../types/index.js";
+import { addPeriodMonths, currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { completeDraftForGate } from "./po-gate.fixture.js";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
@@ -20,6 +21,13 @@ const CODE = `PDR${RUN}`;
 const ACTOR = "pdr-staff@test.local";
 const APPROVER = "approver@po-route.test";
 const system: RequestUser = { id: "system", role: "staff", perms: [], email: ACTOR, is_system: true };
+// CODE be r2 F4 (plan N5): every WO month, period key, and draft date comes from this instant.
+const FIXED_NOW = new Date("2026-11-15T03:00:00.000Z");
+const BUSINESS_PERIOD = currentPeriodMonth(FIXED_NOW);
+const BUSINESS_YEAR = Number(BUSINESS_PERIOD.slice(0, 4));
+const BUSINESS_MONTH = Number(BUSINESS_PERIOD.slice(5, 7));
+// The closed month sits one month back, whatever the fixed day is.
+const PREVIOUS_MONTH_DATE = new Date(`${addPeriodMonths(BUSINESS_PERIOD, -1)}-15T00:00:00.000Z`);
 const envelope = z.object({ status: z.literal("success"), data: ResponsePurchaseOrderSchema });
 const setFlag = (enabled: boolean): void => {
     (env as { PURCHASE_PO_APPROVAL_ENABLED: boolean }).PURCHASE_PO_APPROVAL_ENABLED = enabled;
@@ -54,6 +62,8 @@ async function cleanup(): Promise<void> {
     await prisma.purchaseOrderApprovalPolicy.deleteMany();
 }
 
+// CODE be r2 F4 (plan N5): the clock is fixed, never the wall time.
+beforeAll(() => { setSystemTime(FIXED_NOW); });
 beforeAll(async () => {
     orderToken = await staff(["purchase:po:local:read", "purchase:po:local:order"]);
     publishToken = await staff(["purchase:po:local:read", "purchase:po:local:order", "purchase:po:local:publish"]);
@@ -68,7 +78,7 @@ beforeEach(async () => {
     const supplier = await prisma.supplier.create({ data: { code: CODE, slug: `pdr-${RUN}`, name: `PDR ${RUN}`, source: "LOCAL", currency: "IDR" } });
     await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, barcode: RM_ID, name: RM_ID, is_others: false } });
     await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
-    workOrderId = (await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } })).id;
+    workOrderId = (await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: BUSINESS_MONTH, year: BUSINESS_YEAR, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } })).id;
     await releaseUnitsOf([workOrderId]);
     await prisma.warehouse.create({ data: { slug: `pdr-${RUN}`, name: `PDR ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
 });
@@ -76,11 +86,11 @@ afterEach(async () => {
     setFlag(true);
     await cleanup();
 });
-afterAll(() => setFlag(true));
+afterAll(() => { setSystemTime(); setFlag(true); });
 
 async function draft(complete = true): Promise<string> {
     const created = await createDraft({
-        supplier_slug: `pdr-${RUN}`, po_date: new Date(), destination_warehouse_slug: `pdr-${RUN}`,
+        supplier_slug: `pdr-${RUN}`, po_date: FIXED_NOW, destination_warehouse_slug: `pdr-${RUN}`,
         items: [{ rm_slug: RM_ID, ordered_qty: 100, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 100 }] }],
     }, system, undefined, ACTOR);
     if (complete) await completeDraftForGate(created.slug);
@@ -215,10 +225,14 @@ describe("POST /:slug/submit (AC20)", () => {
 
     // Hotfix 2026-11-04 (user decision): manual_reason, override_reason, an unset warehouse, and the closed month are temporarily optional.
     test("200 for a PO date in a closed month", async () => {
-        const slug = await draft();
-        await prisma.purchaseOrder.update({ where: { slug }, data: { po_date: new Date(Date.now() - 40 * 86_400_000) } });
+        // BR3 (T7): a free PO may sit in a past month; only a WO month locks the date.
+        const created = await createDraft({
+            supplier_slug: `pdr-${RUN}`, po_date: PREVIOUS_MONTH_DATE, destination_warehouse_slug: `pdr-${RUN}`,
+            items: [{ rm_slug: RM_ID, ordered_qty: 10, manual_qty: 10, manual_reason: "Stok cadangan", unit_price: 1000, allocations: [] }],
+        }, system, undefined, ACTOR);
+        await completeDraftForGate(created.slug);
 
-        const res = await post(orderToken, slug, "submit", keyed(1));
+        const res = await post(orderToken, created.slug, "submit", keyed(1));
 
         expect(res.status).toBe(200);
     });

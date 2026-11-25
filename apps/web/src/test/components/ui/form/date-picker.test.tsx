@@ -6,10 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DatePickerForm, DateRangePickerFilter } from "@/components/ui/form/date-picker";
 
 vi.mock("@/components/ui/calendar", () => ({
-    Calendar: ({ selected, mode, onSelect }: {
+    Calendar: ({ selected, mode, onSelect, disabled }: {
         selected?: Date;
         mode?: string;
         onSelect?: (value: Date | { from?: Date; to?: Date }) => void;
+        disabled?: (date: Date) => boolean;
     }) => (
         <>
             <output data-testid="selected-date">
@@ -20,6 +21,15 @@ vi.mock("@/components/ui/calendar", () => ({
             {mode === "single" && (
                 <button type="button" onClick={() => onSelect?.(new Date(2026, 8, 20))}>
                     Select date
+                </button>
+            )}
+            {mode === "single" && (
+                <button
+                    type="button"
+                    disabled={disabled?.(new Date(2026, 7, 10)) ?? false}
+                    onClick={() => onSelect?.(new Date(2026, 7, 10))}
+                >
+                    Select 10 Agustus
                 </button>
             )}
             {mode === "range" && (
@@ -106,6 +116,41 @@ describe("DatePickerForm", () => {
         await waitFor(() => expect(screen.queryByRole("button", { name: "Select date" })).toBeNull());
         expect(screen.getByTestId("date-value").textContent).toBe("2026-09-20");
         expect(screen.getByRole("button", { name: "Tanggal" }).textContent).toContain("20 September 2026");
+    });
+
+    it("disables a day that isDateDisabled rejects and does not pick it", () => {
+        function BlockedHarness() {
+            const form = useForm<FormValues>({ defaultValues: { date: "2026-08-27" } });
+            const date = useWatch({ control: form.control, name: "date" });
+            return (
+                <FormProvider {...form}>
+                    <DatePickerForm
+                        name="date"
+                        control={form.control}
+                        label="Tanggal"
+                        isDateDisabled={(day) => day.getMonth() === 7 && day.getDate() === 10}
+                    />
+                    <output data-testid="date-value">{date ?? "undefined"}</output>
+                </FormProvider>
+            );
+        }
+        render(<BlockedHarness />);
+        fireEvent.click(screen.getByRole("button", { name: "Tanggal" }));
+
+        const blockedDay = screen.getByRole("button", { name: "Select 10 Agustus" });
+        expect(blockedDay).toHaveProperty("disabled", true);
+        fireEvent.click(blockedDay);
+        expect(screen.getByTestId("date-value").textContent).toBe("2026-08-27");
+    });
+
+    it("keeps every day enabled when isDateDisabled is absent", () => {
+        render(<Harness />);
+        fireEvent.click(screen.getByRole("button", { name: "Tanggal" }));
+
+        const day = screen.getByRole("button", { name: "Select 10 Agustus" });
+        expect(day).toHaveProperty("disabled", false);
+        fireEvent.click(day);
+        expect(screen.getByTestId("date-value").textContent).toBe("2026-08-10");
     });
 
     it("notifies onClear when the inline clear button empties the field", () => {

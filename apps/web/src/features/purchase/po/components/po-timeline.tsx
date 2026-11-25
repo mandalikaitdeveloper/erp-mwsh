@@ -1,3 +1,5 @@
+import { format, parseISO } from "date-fns";
+import { id } from "date-fns/locale";
 import { formatExchangeRate } from "@/lib/utils";
 import { formatCurrencyAmount, formatUnitPrice } from "@/lib/utils/currency";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
@@ -29,6 +31,10 @@ const formatEta = (value: Date | string | null): string =>
 
 const PUBLISHED_WITHOUT_APPROVAL_LABEL = "Terbit tanpa approval";
 
+// The calendar day of a PO date (YYYY-MM-DD), read by its UTC parts like the stored DATE (BR2).
+const poDay = (value: Date | string): string => (typeof value === "string" ? value.slice(0, 10) : value.toISOString().slice(0, 10));
+const formatPoDay = (value: Date | string): string => format(parseISO(poDay(value)), "dd MMM yyyy", { locale: id });
+
 export function PurchaseOrderTimeline({ timeline, legacySkipped = false, currency = "IDR", publishedWithoutApproval = false }: { timeline: ResponsePurchaseOrderDTO["timeline"]; legacySkipped?: boolean; currency?: ResponsePurchaseOrderDTO["currency"]; publishedWithoutApproval?: boolean }) {
     if ((timeline ?? []).length === 0) {
         return <p className="text-xs text-muted-foreground">{legacySkipped ? "Riwayat lama tidak ditampilkan." : "Belum ada riwayat perubahan."}</p>;
@@ -58,6 +64,8 @@ export function PurchaseOrderTimeline({ timeline, legacySkipped = false, currenc
                     {entry.type === "AMENDED" && (
                         <div className="mt-1 flex flex-col gap-0.5 text-xs text-muted-foreground">
                             {formatEta(entry.before.expected_delivery_date) !== formatEta(entry.after.expected_delivery_date) && <p>Estimasi Tiba: {formatEta(entry.before.expected_delivery_date)} → {formatEta(entry.after.expected_delivery_date)}</p>}
+                            {entry.before.po_date !== undefined && entry.after.po_date !== undefined && poDay(entry.before.po_date) !== poDay(entry.after.po_date) && <p>{`Tanggal PO: ${formatPoDay(entry.before.po_date)} → ${formatPoDay(entry.after.po_date)}`}</p>}
+                            {entry.after.po_number !== undefined && entry.before.po_number !== entry.after.po_number && <p>{`Nomor PO: ${entry.before.po_number ?? "—"} → ${entry.after.po_number}`}</p>}
                             {entry.after.currency !== undefined && entry.before.currency !== entry.after.currency && <p>Mata uang: {entry.before.currency} → {entry.after.currency} (kurs {entry.before.exchange_rate === undefined ? "—" : formatExchangeRate(entry.before.exchange_rate)} → {entry.after.exchange_rate === undefined ? "—" : formatExchangeRate(entry.after.exchange_rate)})</p>}
                             {entry.after.exchange_rate !== undefined && entry.before.currency === entry.after.currency && entry.before.exchange_rate !== entry.after.exchange_rate && <p>{`Kurs: ${entry.before.exchange_rate === undefined ? "—" : formatExchangeRate(entry.before.exchange_rate)} → ${formatExchangeRate(entry.after.exchange_rate)}`}</p>}
                             {(entry.after.items ?? []).map((item) => {
