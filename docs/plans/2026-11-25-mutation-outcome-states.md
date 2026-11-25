@@ -388,8 +388,8 @@ Rows for the write screens that keep the old key lifecycle (FS12 Known deviation
 - Positions: `SA=kujangga; ARC=kujangga; BE=n/a; FE=kujangga; QA=kujangga`
 - QA report: `docs/qa/2026-11-25-mutation-outcome-states.md`
 - Contract SHA: `n/a` (no contract change)
-- Fork SHA (track worktrees start here): `PENDING` (the T5 commit)
-- Base commit: `PENDING`
+- Fork SHA (track worktrees start here): the branch HEAD at fan-out (T5 `fe963f9e8` plus ledger-only commits); the exact SHA is in the `launch` row
+- Base commit: `d3109b3f4` (`origin/main` merge base; the CODE branch review diffs from here)
 - Environment per track: `fe` runs Vitest only; no database, no Redis index, no API or Vite port
 - Permissions: approved by the user in the start bundle (2026-11-25): the `fe` Codex worker runs under Orca with
   `danger-full-access` and approval `never` (`orchestrator/references/transports.md` §3, L092). Its worktree has no
@@ -407,3 +407,6 @@ Rows for the write screens that keep the old key lifecycle (FS12 Known deviation
 | review-PLAN | r3 | codex:gpt-6.1-sol (high) | 5f4ee9e42 | `codex exec -s read-only` (fix-only delta, user exception) | APPROVED, 5f4ee9e42, 0 high/medium open (1 low accepted) | `docs/reviews/2026-11-25-mutation-outcome-states-plan-r3.md` |
 | approval | – | user | 0366a236d → this commit | start bundle | ya | Docs and plan approved; mode 1; Codex worker under Orca without sandbox approved; executors as recorded |
 | task | T5 | claude:claude-opus-5-5 | a7f42dbae → T5 commit | `bun run check:workflow`; `bun -e "await import('./.design-config.ts')"`; `bun run --cwd apps/web test src/test/arch`; `rg -n -e FS12 -e FQ08 -e DS-M07 .agents/skills docs`; `rg -n -e "per dialog open" -e "dialog opens" .agents/skills docs/DESIGN.md` | 0 / 0 / 0 (4 files, 10 tests) / hits in 16 rule files / remaining hits unrelated (FT05, react.md:88, object-and-form.md:31, forms description) or carry the FS12 exception | FS10 amended; FS12, FQ08, DS-M07 added; Kirim Ulang in DS-W01; Known Deviations row. Plan Files corrected: `frontend-design/SKILL.md` and `owasp.md` (L005 every hit). `bun run check:bun` fails: Bun 1.3.14 installed, pin 1.4.5 (environment, not this change). No lesson |
+| verify | – | claude:claude-opus-5-5 | – | Bun installed 1.4.5 with the user's approval (`curl -fsSL https://bun.sh/install`, `bun-v1.4.5`); `bun run check:bun`; `bun install` | 0 | `Bun 1.4.5: sesuai packageManager`; lockfile unchanged |
+| launch | – | agy:gemini-4-neon-high (AGY 1.5.16, cli, `--mode plan --sandbox`) | fe963f9e8 | reviewer smoke probe in a detached scratch worktree (`transports.md` §4) | 0 | pass: `write_file` auto-denied, the run stopped at the first denial, no file left |
+| verify | baseline fe | claude:claude-opus-5-5 | fe963f9e8 | `bunx prisma generate`; `bun run --cwd apps/api build`; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; `bun run --cwd apps/web test:ui src/test/purchase/tracking src/test/components/ui`; `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` | 0 / 0 / 0 / 0 / 0 | gate: 438 files, 3859 tests; UI: 14 files, 256 tests; greps: no hit |
