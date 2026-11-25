@@ -1,0 +1,392 @@
+/**
+ * Runner of the large-data benchmark (ADR 0014 §5, BR4, BR5, BR9–BR11).
+ *
+ * One Bun process imports the Hono `app` and sends requests with `app.request` and a minted access
+ * token. The load generator and the API share the process; the report says so. A bounded worker
+ * pool sends the requests (plan note N2, C05). A separate `pg` connection samples lock waits and
+ * stops in `finally`.
+ */
+import { Client, Pool } from "pg";
+import {
+    BENCH_PERMISSIONS, countFixtureRows, FIXTURE_ID_LIMIT, type FixtureCounts, type LoadResult,
+} from "./fixtures.js";
+import { buildCases, DEEPEST_ACTIVITY_PAGE, TAKE, type FlowCase, type FlowId, type PlannedRequest } from "./flows.js";
+import { requireGuardedTarget, type BenchTarget } from "./guard.js";
+import { summarizeLatencies } from "./stats.js";
+
+export const DEFAULT_LEVELS = [1, 10, 25];
+export const DEFAULT_WARMUP = 20;
+export const DEFAULT_MEASURED = 200;
+const SAMPLE_INTERVAL_MS = 50;
+
+export type LockStats = {
+    samples: number;
+    samples_with_wait: number;
+    peak_waiting_sessions: number;
+    peak_runner_rss_mb: number;
+    peak_server_rss_mb: number | null;
+};
+
+export type LevelResult = {
+    concurrency: number;
+    warmup: number;
+    warmup_ok: number;
+    measured: number;
+    ok: number;
+    errors: number;
+    error_rate: number;
+    p50_ms: number;
+    p95_ms: number;
+    p99_ms: number;
+    min_ms: number;
+    max_ms: number;
+    mean_ms: number;
+    lock_waits: { samples: number; samples_with_wait: number; peak_waiting_sessions: number };
+    deadlocks: number;
+    peak_runner_rss_mb: number;
+    peak_server_rss_mb: number | null;
+};
+
+export type CheckResult = { id: string; description: string; ok: boolean; detail: string };
+
+export type CaseResult = {
+    flow: FlowId;
+    case: string;
+    title: string;
+    kind: "read" | "write";
+    request: PlannedRequest;
+    returned_rows: number | null;
+    cold_ms: number | null;
+    cold_note: string | null;
+    warmup_ok: number;
+    /** Movement rows that the whole case created (writes and the replay setup). Null for reads. */
+    new_movements: number | null;
+    levels: LevelResult[];
+};
+
+export type IntegrityResult = {
+    postings: number;
+    ok: number;
+    errors: number;
+    balance_before: number;
+    balance_after: number;
+    new_movements: number;
+};
+
+export type RunResult = {
+    size: number;
+    started_at: string;
+    finished_at: string;
+    target: { host: string; port: number; database: string };
+    load_generator: string;
+    stored: FixtureCounts;
+    parents: LoadResult["parents"];
+    hot: LoadResult["hot"];
+    current_month: string;
+    levels: number[];
+    warmup: number;
+    measured: number;
+    cases: CaseResult[];
+    checks: CheckResult[];
+    integrity: IntegrityResult;
+    server_memory_note: string;
+    peak_runner_rss_mb: number;
+};
+
+export type RunOptions = {
+    levels?: number[];
+    warmup?: number;
+    measured?: number;
+    /** Parallel postings of the integrity run on the hot item (AC7). */
+    integrityPostings?: number;
+    /** Restarts PostgreSQL before a read case (`pg-cold`). Absent: the report says why cold is `n/a`. */
+    coldStart?: () => Promise<void>;
+    /** Resident memory of the local PostgreSQL processes in MB, or null. */
+    serverMemory?: () => Promise<number | null>;
+    /** Replaces the four flows. Used by tests that need a failing request. */
+    cases?: FlowCase[];
+};
+
+/**
+ * Runs `total` tasks with at most `limit` in flight (C05). A task gets its index 0..total-1.
+ * A task that throws stops the pool and the error reaches the caller.
+ */
+export async function runBoundedPool(total: number, limit: number, task: (index: number) => Promise<void>): Promise<void> {
+    let next = 0;
+    const worker = async (): Promise<void> => {
+        while (next < total) {
+            const index = next;
+            next += 1;
+            await task(index);
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(limit, total) }, worker));
+}
+
+const mb = (bytes: number): number => Math.round((bytes / 1_048_576) * 10) / 10;
+
+/**
+ * Samples `pg_stat_activity` on its own connection every `intervalMs` and counts sessions with
+ * `wait_event_type = 'Lock'`. It also tracks the peak RSS of the runner (and of PostgreSQL when a
+ * `serverMemory` function exists). `stop()` ends the connection; callers call it in `finally`.
+ */
+export class LockSampler {
+    running = false;
+    private client: Client | null = null;
+    private loop: Promise<void> | null = null;
+    private stats: LockStats = { samples: 0, samples_with_wait: 0, peak_waiting_sessions: 0, peak_runner_rss_mb: 0, peak_server_rss_mb: null };
+
+    constructor(
+        private readonly target: BenchTarget,
+        private readonly intervalMs: number = SAMPLE_INTERVAL_MS,
+        private readonly serverMemory?: () => Promise<number | null>,
+    ) {
+        requireGuardedTarget(target);
+    }
+
+    async start(): Promise<void> {
+        this.client = new Client({ connectionString: this.target.databaseUrl });
+        await this.client.connect();
+        this.running = true;
+        this.loop = this.sampleUntilStopped();
+    }
+
+    private async sampleOnce(): Promise<void> {
+        const client = this.client;
+        if (!client) return;
+        const result = await client.query<{ n: number }>(
+            "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+        );
+        const waiting = result.rows[0]?.n ?? 0;
+        this.stats.samples += 1;
+        if (waiting > 0) this.stats.samples_with_wait += 1;
+        this.stats.peak_waiting_sessions = Math.max(this.stats.peak_waiting_sessions, waiting);
+        this.stats.peak_runner_rss_mb = Math.max(this.stats.peak_runner_rss_mb, mb(process.memoryUsage.rss()));
+        const server = this.serverMemory ? await this.serverMemory() : null;
+        if (server !== null) this.stats.peak_server_rss_mb = Math.max(this.stats.peak_server_rss_mb ?? 0, server);
+    }
+
+    private async sampleUntilStopped(): Promise<void> {
+        while (this.running) {
+            await this.sampleOnce();
+            await Bun.sleep(this.intervalMs);
+        }
+    }
+
+    async stop(): Promise<LockStats> {
+        this.running = false;
+        try {
+            await this.loop;
+        } finally {
+            this.loop = null;
+            await this.client?.end();
+            this.client = null;
+        }
+        return { ...this.stats };
+    }
+}
+
+type Sent = { status: number; ms: number; text: string };
+type AppLike = { request: (path: string, init: RequestInit) => Response | Promise<Response> };
+
+const isSuccess = (status: number): boolean => status >= 200 && status < 300;
+
+function parseData(sent: Sent): Record<string, unknown> | null {
+    try {
+        const body = JSON.parse(sent.text) as { data?: Record<string, unknown> };
+        return body.data ?? null;
+    } catch {
+        return null;
+    }
+}
+
+export async function runBenchmark(target: BenchTarget, fixtures: LoadResult, options: RunOptions = {}): Promise<RunResult> {
+    requireGuardedTarget(target);
+    if (process.env.DATABASE_URL !== target.databaseUrl) {
+        throw new Error("DATABASE_URL differs from the guarded target; the app would use another database");
+    }
+    const levels = options.levels ?? DEFAULT_LEVELS;
+    const warmup = options.warmup ?? DEFAULT_WARMUP;
+    const measured = options.measured ?? DEFAULT_MEASURED;
+    const { default: app } = (await import("../../src/app.js")) as { default: AppLike };
+    const { encryptAccess } = await import("../../src/lib/paseto.js");
+    const token = await encryptAccess({
+        sub: fixtures.account_id, role: "bench-reader", perms: [...BENCH_PERMISSIONS], is_system: false, email: fixtures.account_email,
+    });
+    const pool = new Pool({ connectionString: target.databaseUrl, max: 2 });
+    const checks: CheckResult[] = [];
+    const startedAt = new Date();
+    let peakRunnerRss = 0;
+    const movementScope = `FG_STOCK_ADJUST:${fixtures.account_id}`;
+
+    const send = async (planned: PlannedRequest): Promise<Sent> => {
+        const started = performance.now();
+        const response = await app.request(planned.path, {
+            method: planned.method,
+            headers: { Authorization: `Bearer ${token}`, ...(planned.body ? { "content-type": "application/json" } : {}) },
+            ...(planned.body ? { body: JSON.stringify(planned.body) } : {}),
+        });
+        const text = await response.text();
+        return { status: response.status, ms: performance.now() - started, text };
+    };
+    const balance = async (): Promise<number> => Number((await pool.query<{ qty: number }>(
+        `SELECT qty FROM fg_stocks WHERE fg_id = $1 AND location_id = $2 AND stock_condition = 'GOOD' AND period_month = $3`,
+        [fixtures.hot.fg_id, fixtures.hot.location_id, `${fixtures.current_month}-01`],
+    )).rows[0]?.qty ?? 0);
+    const movements = async (): Promise<number> => Number((await pool.query<{ n: string }>(
+        "SELECT count(*) AS n FROM stock_movements WHERE id >= $1 AND idempotency_scope = $2", [FIXTURE_ID_LIMIT, movementScope],
+    )).rows[0]?.n ?? 0);
+    const deadlocks = async (): Promise<number> => Number((await pool.query<{ n: string }>(
+        "SELECT deadlocks AS n FROM pg_stat_database WHERE datname = current_database()",
+    )).rows[0]?.n ?? 0);
+    const addCheck = (id: string, description: string, ok: boolean, detail: string): void => {
+        checks.push({ id, description, ok, detail });
+    };
+
+    const runLevel = async (flowCase: FlowCase, concurrency: number): Promise<LevelResult> => {
+        let warmupOk = 0;
+        await runBoundedPool(warmup, concurrency, async (index) => {
+            const sent = await send(flowCase.request(index));
+            if (isSuccess(sent.status)) warmupOk += 1;
+        });
+        const sampler = new LockSampler(target, SAMPLE_INTERVAL_MS, options.serverMemory);
+        const deadlocksBefore = await deadlocks();
+        const latencies: number[] = [];
+        let errors = 0;
+        await sampler.start();
+        let lock: LockStats;
+        try {
+            await runBoundedPool(measured, concurrency, async (index) => {
+                const sent = await send(flowCase.request(warmup + index));
+                latencies.push(sent.ms);
+                if (!isSuccess(sent.status)) errors += 1;
+            });
+        } finally {
+            lock = await sampler.stop();
+        }
+        const summary = summarizeLatencies(latencies);
+        peakRunnerRss = Math.max(peakRunnerRss, lock.peak_runner_rss_mb);
+        return {
+            concurrency, warmup, warmup_ok: warmupOk, measured, ok: measured - errors, errors, error_rate: errors / measured,
+            p50_ms: summary.p50, p95_ms: summary.p95, p99_ms: summary.p99, min_ms: summary.min, max_ms: summary.max, mean_ms: summary.mean,
+            lock_waits: { samples: lock.samples, samples_with_wait: lock.samples_with_wait, peak_waiting_sessions: lock.peak_waiting_sessions },
+            deadlocks: (await deadlocks()) - deadlocksBefore,
+            peak_runner_rss_mb: lock.peak_runner_rss_mb, peak_server_rss_mb: lock.peak_server_rss_mb,
+        };
+    };
+
+    const runCase = async (flowCase: FlowCase): Promise<CaseResult> => {
+        const movementsBefore = flowCase.kind === "write" ? await movements() : null;
+        let first: Record<string, unknown> | null = null;
+        if (flowCase.setup) {
+            const setup = await send(flowCase.setup);
+            if (!isSuccess(setup.status)) throw new Error(`Setup of ${flowCase.id} returned ${setup.status}: ${setup.text.slice(0, 200)}`);
+            first = parseData(setup);
+        }
+        let coldMs: number | null = null;
+        let coldNote: string | null = null;
+        let returned: number | null = null;
+        let sample: Sent | null = null;
+        if (flowCase.kind === "read") {
+            if (options.coldStart) await options.coldStart();
+            else coldNote = "n/a: BENCH_PGDATA is not set, so PostgreSQL is not restarted";
+            sample = await send(flowCase.request(0));
+            if (!isSuccess(sample.status)) throw new Error(`Sample of ${flowCase.id} returned ${sample.status}: ${sample.text.slice(0, 200)}`);
+            if (options.coldStart) coldMs = sample.ms;
+            const items = parseData(sample)?.items;
+            returned = Array.isArray(items) ? items.length : null;
+        } else {
+            returned = 1;
+        }
+        const hotCase = flowCase.id === "stock-write:hot-item";
+        const balanceBefore = hotCase ? await balance() : null;
+        const results: LevelResult[] = [];
+        for (const concurrency of levels) results.push(await runLevel(flowCase, concurrency));
+        const warmupOk = results.reduce((sum, level) => sum + level.warmup_ok, 0);
+        const okTotal = results.reduce((sum, level) => sum + level.ok, 0);
+        const created = movementsBefore === null ? null : (await movements()) - movementsBefore;
+
+        if (hotCase && balanceBefore !== null) {
+            const after = await balance();
+            const posted = warmupOk + okTotal;
+            addCheck("AC7-hot-balance-case", "Hot item balance = start + posted quantities (qty 1 each)", after - balanceBefore === posted,
+                `start ${balanceBefore}, posted ${posted}, end ${after}`);
+        }
+        if (flowCase.kind === "write" && flowCase.id !== "idempotency-replay:replay") {
+            addCheck(`AC7b-keys-${flowCase.id}`, "One new movement per posting: every posting used its own key", created === warmupOk + okTotal,
+                `postings ${warmupOk + okTotal}, new movements ${created}`);
+        }
+        if (flowCase.id === "idempotency-replay:replay") {
+            const again = await send(flowCase.request(0));
+            const replayed = parseData(again);
+            addCheck("replay-first-result", "The replay returns the first result and only the setup posting created a movement",
+                isSuccess(again.status) && replayed?.replayed === true && replayed.movement_id === first?.movement_id && replayed.qty === first?.qty && created === 1,
+                `status ${again.status}, first movement ${String(first?.movement_id)}, replay movement ${String(replayed?.movement_id)}, new movements ${created}`);
+        }
+        if (sample && flowCase.id === "fg-stock:list-last") {
+            const items = (parseData(sample)?.items ?? []) as { total?: number; locations?: unknown[] }[];
+            const withStock = items.filter((item) => (item.locations?.length ?? 0) > 0 && (item.total ?? 0) > 0).length;
+            addCheck("AC6b-list-values", "FG stock list, last page: rows with stock values", withStock > 0, `${withStock} of ${items.length} rows have stock`);
+        }
+        if (sample && flowCase.id === "fg-stock:summary-last") {
+            const items = (parseData(sample)?.items ?? []) as { months?: { total_qty?: number }[] }[];
+            const withStock = items.filter((item) => item.months?.some((month) => (month.total_qty ?? 0) > 0)).length;
+            addCheck("AC6b-summary-values", "FG stock summary, last page: rows with stock values", withStock > 0, `${withStock} of ${items.length} rows have stock`);
+        }
+        return {
+            flow: flowCase.flow, case: flowCase.id, title: flowCase.title, kind: flowCase.kind, request: flowCase.request(0),
+            returned_rows: returned, cold_ms: coldMs, cold_note: coldNote, warmup_ok: warmupOk, new_movements: created, levels: results,
+        };
+    };
+
+    try {
+        const cases = options.cases ?? buildCases({ fg_count: fixtures.fg_count, hot: fixtures.hot, current_month: fixtures.current_month });
+        const stored = await countFixtureRows(pool);
+
+        const deepest = await send({ method: "GET", path: `/api/app/activity-logs?take=${TAKE}&page=${DEEPEST_ACTIVITY_PAGE}` });
+        const beyond = await send({ method: "GET", path: `/api/app/activity-logs?take=${TAKE}&page=${DEEPEST_ACTIVITY_PAGE + 1}` });
+        addCheck("AC6-window", `Page ${DEEPEST_ACTIVITY_PAGE} at take=${TAKE} returns 200 and page ${DEEPEST_ACTIVITY_PAGE + 1} returns 422`,
+            deepest.status === 200 && beyond.status === 422, `page ${DEEPEST_ACTIVITY_PAGE}: ${deepest.status}, page ${DEEPEST_ACTIVITY_PAGE + 1}: ${beyond.status}`);
+
+        // AC7: parallel postings on the hot item, each with its own key.
+        const hotRequest = cases.find((c) => c.id === "stock-write:hot-item");
+        const postings = options.integrityPostings ?? 20;
+        const integrityBefore = { balance: await balance(), movements: await movements() };
+        let integrityOk = 0;
+        await runBoundedPool(postings, postings, async (index) => {
+            const sent = await send((hotRequest ?? cases[0] as FlowCase).request(index));
+            if (isSuccess(sent.status)) integrityOk += 1;
+        });
+        const integrity: IntegrityResult = {
+            postings, ok: integrityOk, errors: postings - integrityOk,
+            balance_before: integrityBefore.balance, balance_after: await balance(),
+            new_movements: (await movements()) - integrityBefore.movements,
+        };
+        addCheck("AC7-hot-balance", `${postings} parallel postings on one item: balance = start + posted`,
+            integrity.balance_after - integrity.balance_before === integrity.ok && integrity.errors === 0,
+            `start ${integrity.balance_before}, posted ${integrity.ok}, end ${integrity.balance_after}, errors ${integrity.errors}`);
+        addCheck("AC7b-unique-keys", "Parallel postings with their own keys create one movement each", integrity.new_movements === integrity.ok,
+            `postings ${integrity.ok}, new movements ${integrity.new_movements}`);
+
+        const caseResults: CaseResult[] = [];
+        for (const flowCase of cases) caseResults.push(await runCase(flowCase));
+
+        const negative = Number((await pool.query<{ n: string }>(
+            "SELECT count(*) AS n FROM fg_stocks WHERE updated_at >= $1 AND qty < 0", [startedAt],
+        )).rows[0]?.n ?? 0);
+        addCheck("AB3-no-negative", "No balance written by this run is negative", negative === 0, `${negative} negative balances`);
+
+        const sizes = Object.values(stored);
+        return {
+            size: Math.max(...sizes), started_at: startedAt.toISOString(), finished_at: new Date().toISOString(),
+            target: { host: target.host, port: target.port, database: target.database },
+            load_generator: "same Bun process as the API (app.request)",
+            stored, parents: fixtures.parents, hot: fixtures.hot, current_month: fixtures.current_month,
+            levels, warmup, measured, cases: caseResults, checks, integrity,
+            server_memory_note: options.serverMemory ? "PostgreSQL processes of the local instance (ps, sum of rss)" : "n/a: BENCH_PGDATA is not set, so the PostgreSQL pid is unknown",
+            peak_runner_rss_mb: Math.max(peakRunnerRss, mb(process.memoryUsage.rss())),
+        };
+    } finally {
+        await pool.end();
+    }
+}
