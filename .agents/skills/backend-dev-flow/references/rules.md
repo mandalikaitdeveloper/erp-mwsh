@@ -36,6 +36,7 @@ catalog, so a checker message and a review finding name the same rule. In findin
 | C1, C2 no import cycles in modules / lib | arch | A03 |
 | N1 approved file suffix; N2, N2b canonical layer files only in modules, no repository layer | arch | A01, A05 |
 | S1 no cross-feature service import | arch | A02 |
+| P1 pure calculation files import no DB, Redis, queue, HTTP, UI, service, or shared module, and read no clock | arch | A09 |
 | Q1–Q4 queue files use `bullConnection`; no ioredis in queue, worker, processor files | arch | J07 |
 | SEC-QC-03 legacy receipt writer only inside its service | arch | A02 |
 | BSEC001 explicit `requirePerm`/`requireAnyPerm` on every application route | sec | S01 |
@@ -89,6 +90,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 | A06 | MUST create singletons only in `src/config/` (`prisma`, `redisClient`, `bullConnection`, `env`) and mount routes only in the parent route; no DI container, no second `PrismaClient` | review |
 | A07 | MUST NOT create a class or interface with one implementation, or a static-class service; external IO stays in a small `src/lib/` module that tests can `spyOn` | review |
 | A08 | MUST keep `src/lib/**` business-agnostic: it never imports `src/modules/**` | arch (B1) |
+| A09 | MUST keep the pure calculation files (`*.calc.utils.ts` and the P1 list) free of I/O imports and clock reads; pass dates and values as arguments | arch (P1) |
 
 ## E — Errors (detail: `rules/architecture.md`)
 
