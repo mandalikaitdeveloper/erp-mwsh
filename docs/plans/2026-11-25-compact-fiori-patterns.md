@@ -1,0 +1,41 @@
+# Plan: Compact Fiori dashboard guidance for ERP
+
+Date: 2026-11-25 · Branch: `docs/compact-fiori-patterns` · Tier: Fast · Job: docs
+
+## Brief
+
+Give dashboard designers the relevant Fiori decisions through the existing ERP screen design skill.
+Use the supplied Fiori v1.154 collection as editorial input. Keep the resulting guidance portable.
+
+## Design
+
+Use the ERP floorplan guide to distinguish a role dashboard from a module list with summary metrics.
+Map shared topics such as action placement, forms, and message channels to their existing ERP references.
+Add one optional dashboard reference for choices the existing guidance leaves open.
+Select the card type from the user's question. Preserve the metric scope when navigating to the underlying records.
+For example, a pending count opens the same filtered list. A failed request shows a local error. A successful empty count shows zero.
+Choose chart text, units, comparison periods, and reading order that preserve meaning on a narrow screen.
+Use ERP components, tokens, permissions, and design records throughout.
+Coverage: Overview Page and relevant card guidance from the supplied collection, adapted to the ERP dashboard and module summaries.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | docs | FE | skill | `.agents/skills/frontend-design/SKILL.md`, `.agents/skills/frontend-design/references/dashboard.md` | skill-creator | Validate the skill and relative links. Check a role dashboard and a Safety Stock summary against the existing floorplan rules. Hand off for DESIGN review. | – |
+
+## Execution Context
+
+- Plan approved: user, 2026-11-25
+- Execution mode: 1 after approval
+- Transport: inline
+- Main executor: Codex, current session
+- Code reviewer: PENDING, different model family for DESIGN review
+- Review cap: 2
+- Finish: stop before push
+- Team mode: solo
+- Positions: SA=n/a; ARC=n/a; BE=n/a; FE=solo; QA=n/a
+
+## Record
+
+QA report: n/a — skill documentation only.
