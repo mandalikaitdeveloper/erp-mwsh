@@ -104,6 +104,8 @@ Biaya dan Termin | Riwayat Perubahan
 
 The implemented `Cetak PDF` layout follows the company PO form in A4 portrait. It shows PO identity, supplier, products, payment terms, notes, totals, and signatures. Fields without a source stay blank. The final total is the supplier payable. Third-party charges appear separately. See the [print layout plan](../../../plans/2026-11-25-official-po-print-layout.md).
 
+Set the public `VITE_PO_PRINT_*` values before building the web app to add the company letterhead. An empty company name uses the deployment brand. The [environment template](../../../../apps/web/.env.example) lists the fields.
+
 Use current category and destination information in the arrival form. Refresh PO coverage after a saved arrival. Preserve the same submission key after an unknown response to replay the same request. Issue a new key after a confirmed policy conflict and a new confirmation. Link server completeness errors to the relevant wizard step.
 
 ### Pengaturan System

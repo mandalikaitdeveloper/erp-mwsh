@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { printPurchaseOrder } from "@/features/purchase/po/components/po-print";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { buildPurchaseOrder, WO_SINGLE_APPROVAL_FIELDS } from "../fixtures";
@@ -90,6 +90,17 @@ function mockPopup() {
 }
 
 describe("po-print (Purchase Order document print)", () => {
+    beforeEach(() => {
+        vi.stubEnv("VITE_PO_PRINT_COMPANY_NAME", "");
+        vi.stubEnv("VITE_PO_PRINT_ADDRESS", "");
+        vi.stubEnv("VITE_PO_PRINT_PHONE", "");
+        vi.stubEnv("VITE_PO_PRINT_EMAIL", "");
+    });
+
+    afterEach(() => {
+        vi.unstubAllEnvs();
+    });
+
     test("sends the document to the noopener print host, never a sized popup (AC47)", async () => {
         await printPurchaseOrder(mockPo);
         expect(host.printHtmlInHost).toHaveBeenCalledTimes(1);
@@ -125,6 +136,20 @@ describe("po-print (Purchase Order document print)", () => {
         expect(html).toContain("Sign of Purchaser");
 
         restore();
+    });
+
+    test("prints the configured company letterhead with escaped contact details", async () => {
+        vi.stubEnv("VITE_PO_PRINT_COMPANY_NAME", "  Company <Sample>  ");
+        vi.stubEnv("VITE_PO_PRINT_ADDRESS", "Line 1 & 2\nSecond line");
+        vi.stubEnv("VITE_PO_PRINT_PHONE", "+62 123");
+        vi.stubEnv("VITE_PO_PRINT_EMAIL", "purchase@example.test");
+        const { getHtml } = mockPopup();
+        await printPurchaseOrder(mockPo);
+        const html = await getHtml();
+        expect(html).toContain('<p class="company">Company &lt;Sample&gt;</p>');
+        expect(html).toContain("Line 1 &amp; 2\nSecond line");
+        expect(html).toContain("+62 123");
+        expect(html).toContain("purchase@example.test");
     });
 
     test("keeps the shipping date separate when the lines have different arrival dates", async () => {

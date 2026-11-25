@@ -102,6 +102,12 @@ function renderCharges(title: string, charges: PurchaseOrderChargeResponseDTO[],
 
 function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
   const poLabel = formatPoNumberLabel(po);
+  const companyName = import.meta.env.VITE_PO_PRINT_COMPANY_NAME?.trim() || brand.name;
+  const companyContact = [
+    import.meta.env.VITE_PO_PRINT_ADDRESS,
+    import.meta.env.VITE_PO_PRINT_PHONE,
+    import.meta.env.VITE_PO_PRINT_EMAIL,
+  ].map((value) => value?.trim()).filter(Boolean).join("\n");
   const shippingDate = formatPrintDate(po.expected_delivery_date);
   const arrivalDates = (po.items ?? []).map((item) => formatPrintDate(item.estimated_arrival_date));
   const [firstArrivalDate] = arrivalDates;
@@ -117,7 +123,7 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>${escapeHtml(poLabel)} - ${escapeHtml(brand.name)}</title>
+  <title>${escapeHtml(poLabel)} - ${escapeHtml(companyName)}</title>
   <style>
     * { box-sizing: border-box; }
     body { max-width: 210mm; margin: 0 auto; padding: 12mm; font: 10pt/1.28 Arial, sans-serif; }
@@ -133,6 +139,7 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
     .header, .bill-fields, .summary { display: grid; gap: 3mm; }
     .header { grid-template-columns: 1fr 1.2fr; align-items: start; margin-bottom: 3mm; }
     .company { padding-top: 1mm; font-weight: 700; text-transform: uppercase; }
+    .company-contact { margin-bottom: 1mm; font-size: 9pt; white-space: pre-line; overflow-wrap: anywhere; }
     .metadata { display: grid; grid-template-columns: 1fr 1fr; }
     .metadata dt, .metadata dd { text-align: center; }
     .metadata dd { font-weight: 700; }
@@ -175,7 +182,9 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
     <button onclick="window.close()">Tutup</button>
   </div>
   <header class="header">
-    <div><p class="company">${escapeHtml(brand.name)}</p><small>${escapeHtml(purchaseOrderStatusLabel(po.status))}</small>
+    <div><p class="company">${escapeHtml(companyName)}</p>
+      ${companyContact ? `<p class="company-contact">${escapeHtml(companyContact)}</p>` : ""}
+      <small>${escapeHtml(purchaseOrderStatusLabel(po.status))}</small>
       ${shippingDate ? `<small>Expected Shipping Date: ${escapeHtml(shippingDate)}</small>` : ""}</div>
     <div><h1>PURCHASE ORDER</h1><dl class="metadata">${renderFields([
       ["Date", formatPrintDate(po.po_date)], ["PO Number", poLabel],

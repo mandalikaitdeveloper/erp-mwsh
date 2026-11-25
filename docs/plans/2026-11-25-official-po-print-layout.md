@@ -13,7 +13,7 @@ Modules: [Purchase](../modules/purchase/README.md)
 
 Findings: [PO Detail](../../apps/web/src/features/purchase/po/components/po-detail.tsx) calls the [renderer](../../apps/web/src/features/purchase/po/components/po-print.ts). The [PO response](../../packages/shared/src/purchase/po/po.schema.ts) lacks vendor quote, production, supplier contact, and shipment fields.
 Keep the current `Cetak PDF` action and print host. Use `Untitled spreadsheet - POI.pdf` as the A4 portrait reference.
-Place the deployment name beside the document title, PO number, and date.
+Place the configured company name, address, phone, and email beside the document title, PO number, and date.
 Place the supplier and shipping blocks above the six-column product table.
 Place actual payment terms and notes beside the financial summary.
 Use the supplier payable for the final total. Keep third-party costs separate.
@@ -55,4 +55,5 @@ QA report: n/a for Fast tier. The Orca black-box results are below.
 - Orca exported the delivered print document. The QA host intercepted the native print dialog, which remains unverified.
 - Visual comparison with the company reference: FAIL. The company contact block, column widths, and signature proportions differ. The short print has no reserved product rows. The charge detail tables have no corresponding sections in the reference. Keep the branch at the end stop until the visual differences are resolved.
 - Color correction: the template now uses the palette from the confirmed Orca preview. A generated A4 PDF contains both blue fills. The other visual differences remain open.
+- Letterhead correction: the public deployment values supply the printed company name and contact lines. Set the values in `apps/web/.env.example` for each target deployment.
 - Lessons: `L289` covers short print fixtures with both charge sections. `L038` covers executor selection.
