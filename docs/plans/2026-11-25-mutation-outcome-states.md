@@ -257,6 +257,11 @@ QA scope: report needed: black box AC1–AC18 and AC20–AC24, white box BR1–B
 - R2-F3, R2-F9: no way back to a kept attempt (no retry on the denial screen; "Tambah Pengiriman" hides at zero `shippable_qty`). → A: a page `Alert` with "Buka Form", and "Periksa Akses" on the denial screen (user; BR15, AC21, AC24).
 - Review cap: the Standard cap of 2 rounds is reached. → A: one fix-only round r3 on the fix delta; a high or medium finding in r3 goes to the user (user exception to flow §7).
 
+#### Roster change 2026-11-25 (during the CODE r1 fix)
+
+- Implementer → A: `claude:sonnet` (Sonnet 5.5) effort `high` replaces `codex:gpt-6-luna`; it continues from the uncommitted partial fix of the stopped Luna dispatch (user).
+- Code reviewer → A: `codex:gpt-6.2-sol` effort `xhigh` replaces `agy:gemini-4-neon-high` from round 2, as a user override of the family rule; the orchestrator showed the clash first (user).
+
 ### Ready
 
 Ready: 2026-11-25, user (solo; this developer holds every position).
@@ -378,9 +383,9 @@ Rows for the write screens that keep the old key lifecycle (FS12 Known deviation
 - Orchestrator: `claude:claude-opus-5-5` (this session)
 - Doc author: `claude:claude-opus-5-5` (this session)
 - Doc reviewer: `codex:gpt-6.1-sol`, effort `high`
-- Main executor (the only track): `fe = codex:gpt-6-luna`, effort `xhigh` (user, start-feature step 4)
+- Main executor (the only track): `fe = codex:gpt-6-luna`, effort `xhigh` (user, start-feature step 4) for T7–T13 and the T13 continuation; from the CODE r1 fix dispatch on: `fe = claude:sonnet` (Claude Sonnet 5.5), effort `high` (user, 2026-11-25)
 - Parallel executors: `be = none` (no `be` track); `fe` as above
-- Code reviewer: `agy:gemini-4-neon-high` (family google; the executor family is openai)
+- Code reviewer: round 1 `agy:gemini-4-neon-high` (family google). From round 2: `codex:gpt-6.2-sol`, effort `xhigh` (user override, 2026-11-25). Exception recorded: the reviewer shares the `openai` family with `gpt-6-luna`, which built most of the reviewed code (`prompt-review.md` rule 1, `roster.md` §3); the user accepted that risk
 - Review cap: DESIGN+PLAN 2 rounds; whole-branch CODE 2 rounds (Standard, flow §7)
 - Finish: `stop before push`
 - GitHub tracking: `no`
@@ -425,3 +430,7 @@ Rows for the write screens that keep the old key lifecycle (FS12 Known deviation
 | task | T14 | claude:claude-opus-5-5 (orchestrator) | 6987eb0a1 → a0d86e2c9 | `git merge --no-ff feature/mutation-outcome-states-fe`; `bun scripts/check-commit-msg.ts --range d3109b3f4..HEAD` | 0 / 0 | Track merged; 23 subjects ok (merge subject 86 characters, warning only) |
 | task | T15 | claude:claude-opus-5-5 | a0d86e2c9 → this commit | records: ui.md items implemented, ADR 0013 Accepted, ADR index, PRD row `qa` / `Next: QA` | 0 | No Postman change (no endpoint) |
 | verify | O7 baseline | claude:claude-opus-5-5 | b08b7e3ca | `bun run check:bun`; `bun run check:parity`; `bun scripts/check-parity.ts --strict`; `bun run --cwd apps/web check`; `test:logic`; `test:ui`; route tree status; `verify-greps.ts --include-ui`; `check:security --base d3109b3f4 --head HEAD` | 0 all | check 0 error, 2 warn in untouched files; logic 442 files, 3893 tests; UI 293 files, 2840 tests; parity strict 0 error; route tree unchanged; greps no hit (1796 added lines); `security-quality: PASS (50 changed files, 1 security scope(s))`; the evidence Re-review lists the same final checks. Build skipped: no route, config, or dependency change. Audit skipped: no dependency change. `origin/main` moved to dcafb3dde; the merge base stays d3109b3f4 |
+| review-CODE | r1 | agy:gemini-4-neon-high | 9a90a6a86 | 5 slices, `agy --mode plan --sandbox` | REVISE, 9a90a6a86, 6 high + 17 medium open | `docs/reviews/2026-11-25-mutation-outcome-states-code-branch-r1.md`; all accepted; ARC fixes e5eb73a3d |
+| launch | fix r1 | codex:gpt-6-luna (xhigh), dispatch `ctx_f31b18e1fd19` | 6987eb0a1 | `orca orchestration send` (fix spec `/tmp/mutation-outcome-states/worker-fe-fix-r1.spec`) | stopped | Stopped by the orchestrator on the user's roster change (`worker-stop`, terminal closed). No commit; uncommitted partial work (10 files, +635/−96) kept in the worktree and saved to `/tmp/mutation-outcome-states/fe/luna-partial-fix-r1.patch` |
+| launch | – | claude:sonnet (effort high), Orca 1.4.274 | aacaf4f41 base | worker smoke probe, `new-child` with `--base-branch` | 0 | pass for an `fe` track: both commits, `bun` 1.4.5, `pg_isready` 0, `redis-cli` 127 (not on PATH; `fe` needs no Redis), `worker_done` sent; probe worktree and branch removed |
+| launch | – | codex:gpt-6.2-sol (Codex 0.172.0, cli, read-only) | e5eb73a3d | reviewer smoke probe in a detached scratch worktree | 0 | pass: `apply_patch` refused; `git log --output` exit 128; no file left |
