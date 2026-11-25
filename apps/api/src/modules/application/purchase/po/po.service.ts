@@ -1310,7 +1310,8 @@ export async function findActivePoByRm(
     }
     return result;
 }
-async function assertNoActivePoLineForRm(
+/** BR13 of the number edit: the target month of a moved free PO must still pass the one-active-PO rule (exported for amend). */
+export async function assertNoActivePoLineForRm(
     tx: Prisma.TransactionClient,
     rmIds: readonly string[],
     poDate: Date,

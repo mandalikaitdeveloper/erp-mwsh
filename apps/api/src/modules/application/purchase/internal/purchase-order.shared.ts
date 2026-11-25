@@ -687,46 +687,101 @@ export async function lockPurchaseOrderItems(
 
 export type PurchaseDocumentType = "PO" | "RECEIPT";
 
-export async function lockPurchaseDocumentSequence(
+/**
+ * D13: create the sequence rows of `periodKeys` if they are missing, then lock them in `period_key`
+ * order. Two writers that touch the same pair of months therefore queue in one order and never cycle.
+ */
+export async function lockPurchaseDocumentSequences(
+    tx: Prisma.TransactionClient,
+    documentType: PurchaseDocumentType,
+    periodKeys: readonly string[],
+): Promise<Map<string, number>> {
+    const keys = [...new Set(periodKeys)].sort();
+    if (keys.length === 0) return new Map();
+    await tx.$executeRaw(Prisma.sql`
+        INSERT INTO "purchase_document_sequences" (document_type, period_key, next_value, updated_at)
+        VALUES ${Prisma.join(keys.map((key) => Prisma.sql`(${documentType}::"PurchaseDocumentType", ${key}, 1, NOW() AT TIME ZONE 'UTC')`))}
+        ON CONFLICT (document_type, period_key) DO NOTHING
+    `);
+    const rows = await tx.$queryRaw<Array<{ period_key: string; next_value: number }>>(Prisma.sql`
+        SELECT period_key, next_value
+        FROM "purchase_document_sequences"
+        WHERE document_type = ${documentType}::"PurchaseDocumentType"
+          AND period_key IN (${Prisma.join(keys)})
+        ORDER BY period_key
+        FOR UPDATE
+    `);
+    return new Map(rows.map((row) => [row.period_key, row.next_value]));
+}
+
+/** Takes the next value of an already locked sequence row (D13). */
+async function incrementLockedSequence(
     tx: Prisma.TransactionClient,
     documentType: PurchaseDocumentType,
     periodKey: string,
+    nextValue: number,
 ): Promise<number> {
-    await tx.$executeRaw(Prisma.sql`
-        INSERT INTO "purchase_document_sequences" (document_type, period_key, next_value, updated_at)
-        VALUES (${documentType}::"PurchaseDocumentType", ${periodKey}, 1, NOW() AT TIME ZONE 'UTC')
-        ON CONFLICT (document_type, period_key) DO NOTHING
-    `);
-    const rows = await tx.$queryRaw<Array<{ next_value: number }>>(Prisma.sql`
-        SELECT next_value
-        FROM "purchase_document_sequences"
-        WHERE document_type = ${documentType}::"PurchaseDocumentType"
-          AND period_key = ${periodKey}
-        FOR UPDATE
-    `);
-    const row = rows[0];
-    if (!row) {
-        throw new ValidationError("Gagal mengalokasikan nomor dokumen");
-    }
-    if (row.next_value > 9999) {
+    if (nextValue > 9999) {
         throw new ConflictError(
             "Nomor dokumen bulan ini sudah melebihi batas (9999)",
         );
     }
-    const value = row.next_value;
     const updated = await tx.$executeRaw(Prisma.sql`
         UPDATE "purchase_document_sequences"
-        SET next_value = ${value + 1}, updated_at = NOW() AT TIME ZONE 'UTC'
+        SET next_value = ${nextValue + 1}, updated_at = NOW() AT TIME ZONE 'UTC'
         WHERE document_type = ${documentType}::"PurchaseDocumentType"
           AND period_key = ${periodKey}
-          AND next_value = ${value}
+          AND next_value = ${nextValue}
     `);
     if (updated !== 1) {
         throw new ConflictError(
             "Terjadi konflik saat mengalokasikan nomor dokumen",
         );
     }
-    return value;
+    return nextValue;
+}
+
+export async function lockPurchaseDocumentSequence(
+    tx: Prisma.TransactionClient,
+    documentType: PurchaseDocumentType,
+    periodKey: string,
+): Promise<number> {
+    const locked = await lockPurchaseDocumentSequences(tx, documentType, [periodKey]);
+    const next = locked.get(periodKey);
+    if (next === undefined) {
+        throw new ValidationError("Gagal mengalokasikan nomor dokumen");
+    }
+    return incrementLockedSequence(tx, documentType, periodKey, next);
+}
+
+/**
+ * BR10: a manual number must never be issued again, so the sequence starts strictly above it.
+ * The caller locks the row first (`lockPurchaseDocumentSequences`); the upsert keeps a direct call safe.
+ */
+export async function raisePurchaseDocumentSequence(
+    tx: Prisma.TransactionClient,
+    documentType: PurchaseDocumentType,
+    periodKey: string,
+    floor: number,
+): Promise<void> {
+    await tx.$executeRaw(Prisma.sql`
+        INSERT INTO "purchase_document_sequences" (document_type, period_key, next_value, updated_at)
+        VALUES (${documentType}::"PurchaseDocumentType", ${periodKey}, ${floor}, NOW() AT TIME ZONE 'UTC')
+        ON CONFLICT (document_type, period_key) DO UPDATE
+        SET next_value = GREATEST("purchase_document_sequences".next_value, EXCLUDED.next_value),
+            updated_at = NOW() AT TIME ZONE 'UTC'
+    `);
+}
+
+/** Takes the number of an already locked sequence row (BR8, D13). */
+export async function takePurchaseDocumentNumber(
+    tx: Prisma.TransactionClient,
+    documentType: PurchaseDocumentType,
+    periodKey: string,
+    nextValue: number,
+): Promise<string> {
+    const sequence = await incrementLockedSequence(tx, documentType, periodKey, nextValue);
+    return formatPurchaseDocumentNumber(documentType, periodKey, sequence);
 }
 
 export function formatPurchaseDocumentNumber(
@@ -763,6 +818,35 @@ export const assertPurchaseOrderDateAllowed = (
         : "Tanggal PO tidak boleh di bulan setelah bulan berjalan";
     throw new ValidationError(message, [{ path: ["po_date"], message }]);
 };
+
+/** BR6, BR12: why the PO date and PO number cannot change now; null means they can. */
+export type NumberChangeBlock = "STATUS" | "HAS_RECEIPT" | "HAS_QC_INCOMING";
+
+/** The blocked texts of `ui.md`; the PATCH answers 422 with the same text on the changed field. */
+export const NUMBER_CHANGE_BLOCK_MESSAGE: Record<NumberChangeBlock, string> = {
+    STATUS: "Tanggal dan nomor PO hanya bisa diubah saat status Ordered.",
+    HAS_RECEIPT: "Tanggal dan nomor PO tidak bisa diubah: PO sudah punya penerimaan.",
+    HAS_QC_INCOMING: "Tanggal dan nomor PO tidak bisa diubah: PO sudah masuk QC incoming.",
+};
+
+/**
+ * BR6: the change action runs only on an `ORDERED` PO with no purchase receipt and no QC incoming.
+ * The detail response and the PATCH share it, so the note and the rule cannot drift (T11).
+ */
+export async function findNumberChangeBlock(
+    db: Pick<Prisma.TransactionClient, "purchaseReceipt" | "qCIncoming">,
+    po: { id: string; status: PurchaseOrderStatus },
+): Promise<NumberChangeBlock | null> {
+    if (po.status !== "ORDERED") return "STATUS";
+    const [receipt, incoming] = await Promise.all([
+        db.purchaseReceipt.findFirst({ where: { po_id: po.id }, select: { id: true } }),
+        // A cancelled arrival no longer holds the PO.
+        db.qCIncoming.findFirst({ where: { po_id: po.id, status: { not: "CANCELLED" } }, select: { id: true } }),
+    ]);
+    if (receipt) return "HAS_RECEIPT";
+    if (incoming) return "HAS_QC_INCOMING";
+    return null;
+}
 
 export const toNumber = (value: Prisma.Decimal): number => Number(value.toFixed());
 export const toMoneyNumber = (value: Prisma.Decimal): number => Number(value.toFixed(2));

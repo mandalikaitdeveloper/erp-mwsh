@@ -11,14 +11,24 @@ import { resolveDetail, storedChargeChoices } from "../po.service.js";
 import { assertChargeChoices, resolveChargeChoices, type ChargeChoices } from "../../internal/purchase-order.shared.js";
 import { assertPurchaseOrderPermission, assertPurchaseTotalsWithinBounds, calculatePurchaseOrderTotals, chargeInputsFromRows, lineSnapshot, lockPurchaseOrder, lockPurchaseOrderItems, recalculatePaymentStatus, resolveChargeCategories, stalePurchaseOrder, supplierFromLockedPo, type ChargeInput } from "../../internal/purchase-order.shared.js";
 import { planAmendLineQuantity, resolveAmendPaymentTerms, type AmendQtyPlan, type ResolvedAmendTerm } from "./amend.utils.js";
-import { loadSupplierCoverageForItems } from "../../internal/purchase.coverage.shared.js";
-import { derivePurchaseOrderStatusFromDb, lockAllocatedWorkOrders } from "../../internal/purchase-order.shared.js";
+import { loadSupplierCoverageForItems, purchasePeriodKey } from "../../internal/purchase.coverage.shared.js";
+import { derivePurchaseOrderStatusFromDb, lockAllocatedWorkOrders, assertPurchaseOrderDateAllowed, findNumberChangeBlock, lockPurchaseDocumentSequences, NUMBER_CHANGE_BLOCK_MESSAGE, raisePurchaseDocumentSequence, takePurchaseDocumentNumber, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
+import { assertManualNumberMonth, manualNumberSequence } from "./amend.utils.js";
+import { assertNoActivePoLineForRm } from "../po.service.js";
 
 export type AmendPurchaseOrderResult = { data: ResponsePurchaseOrderDTO; activity: string };
 
 const CHOICE_LABELS = { no_additional_charges: "Tanpa biaya tambahan", vat_exempt: "Non-PPN" } as const;
 const iso = (value: Date | null): string | null => value?.toISOString() ?? null;
 const sameDay = (left: Date | null, right: Date | null): boolean => (left?.getTime() ?? null) === (right?.getTime() ?? null);
+const numberTakenError = (): ConflictError =>
+    new ConflictError("Nomor PO sudah dipakai", "PURCHASE_ORDER_NUMBER_TAKEN", [{ path: ["po_number"], message: "Nomor PO sudah dipakai" }]);
+// BR10, D13: the registry primary key is the last guard. The trigger raises 23505 inside the PO update
+// when a parallel writer took the manual number between our read and our write.
+const isNumberTakenError = (error: unknown): boolean =>
+    error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002"
+        ? String(error.meta?.target ?? "").includes("po_number") || String(error.meta?.modelName ?? "") === "PurchaseOrderNumber"
+        : /purchase_order_numbers_pkey/.test(error instanceof Error ? error.message : String(error));
 
 export const amendPurchaseOrder = async (
     slug: string,
@@ -35,6 +45,64 @@ export const amendPurchaseOrder = async (
         if (po.version !== body.expected_version) stalePurchaseOrder();
 
         const items = await lockPurchaseOrderItems(tx, po.id);
+        // BR6, BR8-BR14: the date and number change (the "Tanggal & Nomor PO" section of Ubah PO).
+        const requestedPoDate = body.po_date === undefined ? null : new Date(body.po_date);
+        const poDateChanged = requestedPoDate !== null && !sameDay(po.po_date, requestedPoDate);
+        const requestedNumber = body.po_number !== undefined && body.po_number !== po.po_number ? body.po_number : null;
+        let nextPoDate = po.po_date;
+        let nextPoNumber: string | null = po.po_number;
+        if (poDateChanged || requestedNumber !== null) {
+            // BR6: only an ORDERED PO without a receipt or a QC incoming may change them.
+            const block = await findNumberChangeBlock(tx, po);
+            if (block !== null) {
+                const message = NUMBER_CHANGE_BLOCK_MESSAGE[block];
+                throw new ValidationError(message, [{ path: [poDateChanged ? "po_date" : "po_number"], message }]);
+            }
+            const previousPeriodKey = purchasePeriodKey(po.po_date);
+            if (requestedPoDate !== null) {
+                // BR2, BR3: the same rule as a draft save, from the WO months of the PO lines.
+                const woMonths = (await tx.pOWorkOrderAllocation.findMany({
+                    where: { po_item: { po_id: po.id } },
+                    select: { work_order: { select: { month: true, year: true } } },
+                })).map((row) => workOrderMonthKey(row.work_order.month, row.work_order.year));
+                assertPurchaseOrderDateAllowed(woMonths, requestedPoDate);
+                nextPoDate = requestedPoDate;
+            }
+            const targetPeriodKey = purchasePeriodKey(nextPoDate);
+            if (targetPeriodKey !== previousPeriodKey && po.source !== "MANUAL") {
+                // BR13: a moved free PO still passes the one-active-PO rule of the new month.
+                try {
+                    await assertNoActivePoLineForRm(tx, items.map((item) => item.rm_id), nextPoDate, po.id);
+                } catch (error) {
+                    if (error instanceof ValidationError) {
+                        throw new ValidationError(error.message, [{ path: ["po_date"], message: error.message }]);
+                    }
+                    throw error;
+                }
+            }
+            const numberWillChange = requestedNumber !== null || targetPeriodKey !== previousPeriodKey;
+            if (numberWillChange) {
+                if (requestedNumber !== null) {
+                    // BR10: the manual number carries the new month and no PO ever used it.
+                    assertManualNumberMonth(requestedNumber, nextPoDate);
+                    if (await tx.purchaseOrderNumber.findUnique({ where: { po_number: requestedNumber }, select: { po_number: true } })) {
+                        throw numberTakenError();
+                    }
+                }
+                // D13: lock the sequence rows of the old and the new month in period_key order, then write.
+                const lockedSequence = await lockPurchaseDocumentSequences(tx, "PO", [previousPeriodKey, targetPeriodKey]);
+                if (requestedNumber !== null) {
+                    await raisePurchaseDocumentSequence(tx, "PO", targetPeriodKey, manualNumberSequence(requestedNumber) + 1);
+                    nextPoNumber = requestedNumber;
+                } else {
+                    const nextValue = lockedSequence.get(targetPeriodKey);
+                    if (nextValue === undefined) throw new ValidationError("Gagal mengalokasikan nomor dokumen");
+                    nextPoNumber = await takePurchaseDocumentNumber(tx, "PO", targetPeriodKey, nextValue);
+                }
+            }
+        }
+        const poNumberChanged = nextPoNumber !== po.po_number;
+        const poDateOrNumberChanged = poDateChanged || poNumberChanged;
         const existingTerms = await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } });
         const nextCurrency = body.currency ?? po.currency;
         const currencyChanged = nextCurrency !== po.currency;
@@ -219,7 +287,8 @@ export const amendPurchaseOrder = async (
             : body.expected_delivery_date === null ? null : new Date(body.expected_delivery_date);
         const etaChanged = !sameDay(po.expected_delivery_date, nextEta);
 
-        if (!etaChanged && !rateChanged && pricedLines.length === 0 && qtyLines.length === 0 && !chargesChanged && !termsChanged && choiceChanges.length === 0) {
+        if (!etaChanged && !rateChanged && pricedLines.length === 0 && qtyLines.length === 0 && !chargesChanged && !termsChanged
+            && choiceChanges.length === 0 && !poDateOrNumberChanged) {
             throw new ValidationError("Tidak ada perubahan pada PO");
         }
 
@@ -301,21 +370,27 @@ export const amendPurchaseOrder = async (
             nextPaymentStatus = recalculatePaymentStatus(resolvedTerms.filter((term) => term.status === "PAID").length, resolvedTerms.length);
         }
 
-        const updated = await tx.purchaseOrder.updateMany({
-            where: { id: po.id, version: po.version },
-            data: {
-                expected_delivery_date: nextEta, currency: nextCurrency, exchange_rate: rate,
-                exchange_rate_date: rateDate, exchange_rate_history_id: historyId,
-                subtotal_amount: amounts.subtotalAmount, subtotal_amount_idr: amounts.subtotalAmountIdr,
-                total_amount: amounts.totalAmount, total_amount_idr: amounts.totalAmountIdr,
-                supplier_payable_amount: amounts.supplierPayableAmount, supplier_payable_amount_idr: amounts.supplierPayableAmountIdr,
-                payment_status: nextPaymentStatus, status: nextStatus, version: po.version + 1, updated_by: actorEmail,
-                ...choices,
-            },
-        });
-        if (updated.count !== 1) stalePurchaseOrder();
+        try {
+            const updated = await tx.purchaseOrder.updateMany({
+                where: { id: po.id, version: po.version },
+                data: {
+                    expected_delivery_date: nextEta, currency: nextCurrency, exchange_rate: rate,
+                    exchange_rate_date: rateDate, exchange_rate_history_id: historyId,
+                    subtotal_amount: amounts.subtotalAmount, subtotal_amount_idr: amounts.subtotalAmountIdr,
+                    total_amount: amounts.totalAmount, total_amount_idr: amounts.totalAmountIdr,
+                    supplier_payable_amount: amounts.supplierPayableAmount, supplier_payable_amount_idr: amounts.supplierPayableAmountIdr,
+                    payment_status: nextPaymentStatus, status: nextStatus, version: po.version + 1, updated_by: actorEmail,
+                    ...(poDateOrNumberChanged ? { po_date: nextPoDate, po_number: nextPoNumber } : {}),
+                    ...choices,
+                },
+            });
+            if (updated.count !== 1) stalePurchaseOrder();
+        } catch (error) {
+            if (isNumberTakenError(error)) throw numberTakenError();
+            throw error;
+        }
 
-        const auditChanged = etaChanged || rateChanged || changedLines.length > 0 || chargesChanged || choiceChanges.length > 0;
+        const auditChanged = etaChanged || rateChanged || changedLines.length > 0 || chargesChanged || choiceChanges.length > 0 || poDateOrNumberChanged;
         // BR17: a changed flag goes into both sides of the AMENDED row; the detail reads it back.
         const choiceSide = (values: ChargeChoices) => Object.fromEntries(choiceChanges.map((field) => [field, values[field]]));
         const hasMoney = changedLines.length > 0 || chargesChanged || totalChanged || supplierPayableChanged;
@@ -325,6 +400,11 @@ export const amendPurchaseOrder = async (
                 .map((row) => [row.id, row.name]));
             const names = new Map((await tx.purchaseOrderItem.findMany({ where: { id: { in: changedLines.map((line) => line.item.id) } }, select: { id: true, rm_name_snapshot: true } }))
                 .map((row) => [row.id, row.rm_name_snapshot]));
+            // BR12: a side carries the PO date and number only when the amend changed them.
+            const dateNumberSide = (poDate: Date, poNumber: string | null) => ({
+                ...(poDateChanged ? { po_date: poDate.toISOString() } : {}),
+                ...(poNumberChanged && poNumber !== null ? { po_number: poNumber } : {}),
+            });
             const side = (version: number, eta: Date | null, currency: string, exchangeRate: Prisma.Decimal, snapshot: string | null,
                 price: (line: (typeof nextLines)[number]) => Prisma.Decimal,
                 qty: (line: (typeof nextLines)[number]) => Prisma.Decimal,
@@ -346,14 +426,20 @@ export const amendPurchaseOrder = async (
             });
             await tx.purchaseOrderChange.create({ data: {
                 po_id: po.id, type: "AMENDED", reason: body.reason, created_by: actorEmail,
-                before: side(po.version, po.expected_delivery_date, po.currency, po.exchange_rate, po.exchange_rate_history_id, (line) => line.item.unit_price, (line) => line.item.ordered_qty,
-                    chargeRows.map((row) => ({ label: row.label, charge_type: row.charge_type, percent_value: row.percent_value?.toNumber() ?? null, amount: row.amount.toNumber(),
-                        category_name: categoryNames.get(row.category_id) ?? "", treatment: row.treatment, billed_by: row.billed_by })),
-                    { subtotal: po.subtotal_amount, total: po.total_amount, totalIdr: po.total_amount_idr, supplierPayable: po.supplier_payable_amount, supplierPayableIdr: po.supplier_payable_amount_idr }),
-                after: side(po.version + 1, nextEta, nextCurrency, rate, historyId, (line) => line.unitPrice, (line) => line.orderedQty,
-                    amounts.resolvedCharges.map((charge) => ({ label: charge.label, charge_type: charge.chargeType, percent_value: charge.percentValue?.toNumber() ?? null, amount: charge.amount.toNumber(),
-                        category_name: categoryNames.get(charge.categoryId) ?? "", treatment: charge.treatment, billed_by: charge.billedBy })),
-                    { subtotal: amounts.subtotalAmount, total: amounts.totalAmount, totalIdr: amounts.totalAmountIdr, supplierPayable: amounts.supplierPayableAmount, supplierPayableIdr: amounts.supplierPayableAmountIdr }),
+                before: {
+                    ...side(po.version, po.expected_delivery_date, po.currency, po.exchange_rate, po.exchange_rate_history_id, (line) => line.item.unit_price, (line) => line.item.ordered_qty,
+                        chargeRows.map((row) => ({ label: row.label, charge_type: row.charge_type, percent_value: row.percent_value?.toNumber() ?? null, amount: row.amount.toNumber(),
+                            category_name: categoryNames.get(row.category_id) ?? "", treatment: row.treatment, billed_by: row.billed_by })),
+                        { subtotal: po.subtotal_amount, total: po.total_amount, totalIdr: po.total_amount_idr, supplierPayable: po.supplier_payable_amount, supplierPayableIdr: po.supplier_payable_amount_idr }),
+                    ...dateNumberSide(po.po_date, po.po_number),
+                },
+                after: {
+                    ...side(po.version + 1, nextEta, nextCurrency, rate, historyId, (line) => line.unitPrice, (line) => line.orderedQty,
+                        amounts.resolvedCharges.map((charge) => ({ label: charge.label, charge_type: charge.chargeType, percent_value: charge.percentValue?.toNumber() ?? null, amount: charge.amount.toNumber(),
+                            category_name: categoryNames.get(charge.categoryId) ?? "", treatment: charge.treatment, billed_by: charge.billedBy })),
+                        { subtotal: amounts.subtotalAmount, total: amounts.totalAmount, totalIdr: amounts.totalAmountIdr, supplierPayable: amounts.supplierPayableAmount, supplierPayableIdr: amounts.supplierPayableAmountIdr }),
+                    ...dateNumberSide(nextPoDate, nextPoNumber),
+                },
             } });
         }
         if (termsChanged && resolvedTerms) {
@@ -374,6 +460,8 @@ export const amendPurchaseOrder = async (
 
         const parts = [
             etaChanged ? "ETA" : null,
+            poDateChanged ? `tanggal ${po.po_date.toISOString().slice(0, 10)}→${nextPoDate.toISOString().slice(0, 10)}` : null,
+            poNumberChanged ? `nomor ${po.po_number ?? "-"}→${nextPoNumber ?? "-"}` : null,
             currencyChanged ? `mata uang ${po.currency}→${nextCurrency}` : null,
             !currencyChanged && rateChanged ? `kurs ${po.exchange_rate.toNumber()}→${rate.toNumber()}` : null,
             pricedLines.length > 0 ? `harga ${pricedLines.length} item` : null,
