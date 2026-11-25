@@ -60,7 +60,7 @@ Rules:
    - OpenCode: never a reviewer (its plan agent still wrote a file in the probe).
    At the CODE stage, and for a workflow-docs review, the author writes the diff to
    `/tmp/<topic>/review-<sha>.diff` and passes that path. The reviewer reads the file and does
-   not run `git`.
+   not run `git` (`cli` transport; an Orca reviewer may run read-only `git`, L286).
 3. Code review always uses a new session. Design and plan review may resume the same reviewer
    session across rounds.
 4. Bind each review to a commit. A review covers only the commit it names. A later change to
@@ -81,7 +81,7 @@ Rules:
    - Name only the two or three reference files that the slice needs.
    - Name every source file that a reviewed claim must match. For a docs review, these are the
      code, config, and migrations that the document describes.
-   - Tell the reviewer to read one file per command, 150 lines at a time.
+   - Tell the reviewer to read one file per command, 150 lines at a time (`cli` reviewers; an Orca reviewer: L286).
    - List deleted files apart from the files to open.
    - Name only records and diffs that exist at the reviewed commit.
    - Treat a `BLOCKED` reply as unread. Fix the cause on the author side and run the slice again.

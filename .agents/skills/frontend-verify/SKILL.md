@@ -72,6 +72,7 @@ bun run check:audit
 ```
 
 Pin every dependency specifier in `package.json` to a version; never commit `latest` (L064).
+After `bun add`, run `bun install --frozen-lockfile` before the commit; regenerate the lock when it fails (L264).
 
 `bun run --cwd apps/web gate` runs steps 1 and the logic tests in one call (`check` +
 `test:logic`). CI (`.github/workflows/sop-gate.yml`) runs the `gate` through Turbo and

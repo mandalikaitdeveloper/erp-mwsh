@@ -113,6 +113,7 @@ Take tasks in `Depends` order. For each task:
    correction, an accepted review finding)? Then write the lesson now (`lessons-learned`): `find`
    first, then `new` or an update. The ledger row names the lesson or says `no lesson` (L032).
 7. Commit: `<type>(<module>): <T#> <summary>`. One task, one commit. A lesson of the task goes into this commit.
+   Stage explicit paths in a shared worktree; never run `git add -A` or `git add .` (L256).
 8. Add a ledger row to the plan (format: `docs/ai-development-flow.md` §7). Commit the row with
    the next task commit, or alone as `docs(<module>): ledger`. The plan's ledger is always
    writable for the plan owner, outside every task's `Files`. A subagent does not write the

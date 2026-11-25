@@ -18,8 +18,9 @@ What cross-model review rounds taught about the reviewer side. Every prompt that
   100+ files, or one 46-file slice, ended in `BLOCKED` with "output truncated".
 - Split the change into slices of at most 10 files, grouped by layer (backend module, backend
   shared, backend tests and migrations, frontend features, docs and skills).
-- Tell the reviewer: open one file per command, at most 150 lines per command. Finish the slice
-  files before the context files. A truncated read does not count as read.
+- Tell a `cli` reviewer: open one file per command, at most 150 lines per command. An Orca
+  reviewer may read several files (L286). Finish the slice files before the context files. A
+  truncated read does not count as read.
 - Run the slices in parallel. Each slice gets its own output file and its own record section.
 - Give a CODE reviewer the list of files to open. Say that truncated output is no reason to stop (L101).
   Give the read order too: the earlier dispositions, the diff, each changed file, then the callers.
@@ -34,6 +35,8 @@ What cross-model review rounds taught about the reviewer side. Every prompt that
 - A prompt that asks the reviewer to confirm a failing run before a fix also names the file with that run (L003).
 - Give each input as a commit-pinned path or a copy in `/tmp/<topic>/` (L099). A branch switch in the
   worktree then hides nothing: `git show <sha>:<path> > /tmp/<topic>/<copy>`.
+- Cite a dependency file in a review prompt by its real `node_modules/.bun/` path; Bun keeps no root copy (L258).
+  Find it with `find node_modules/.bun -path '*<pkg>*' -name <file>`.
 
 ## A BLOCKED reply is not an approval (L004)
 

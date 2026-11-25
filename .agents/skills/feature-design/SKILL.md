@@ -75,6 +75,10 @@ scope. A `product` scope writes one module folder per module in one pass. It ask
 all modules, grouped by module, with at most 5 questions per module.
 
 Before a design adds a database invariant, grep its columns in `scripts/`, seeds, and test fixtures (L137).
+Before a design loosens or moves a validation rule, grep the migrations for CHECK constraints on its columns. `schema.prisma` does not show CHECK constraints (L261).
+Before a design adds a Restrict FK to an existing table, grep test and script deletes of that table (L290).
+Before a design adds a stock location, name what writes its balance row in each new month. Every stock read uses the rows of its exact month (L238).
+Before moving static registry keys to data, grep every helper import and key parser; name each in the design (L202).
 
 ### 2. Ask the design choices
 
@@ -85,6 +89,7 @@ so. Each question has a recommended default with its source. The user can answer
 Ask each question as a choice of 2–4 options, recommended first, with the CLI choice tool when
 it exists (Claude Code `AskUserQuestion`); otherwise number the options (L052). Record each
 answer in `Clarifications`.
+When an answer names where a feature lives, apply it to the module, routes, menu, and permission keys (L237).
 
 A design choice that changes a rule or an example reopens it. Go back to `feature-discovery`
 step 6 for that item, and ask the Ready stop again.
@@ -170,9 +175,14 @@ Part A — requirement files (`SA` in team mode; `README.md` and the `ui.md` req
 Part B — technical files and the whole folder (`ARC` in team mode; after part A):
 
 - [ ] Permission keys, delete strategy, and contract compatibility are decided.
+- [ ] `data.md` names the database constraint of each new invariant; a flag column scopes it for old rows (L223).
+- [ ] Grep each permission key and status name in the module folder; every hit agrees (L224).
 - [ ] With screens: the Consumer rule (`module-documentation` rule 2) holds. Every
       `Elements` data name has a source in `data.md` or `api.md`.
 - [ ] `SOP decisions` lists every choice with its rule ID.
+- [ ] Build a content fingerprint from the screen's own row scope and every field it shows, as JSON tuples. A text delimiter on free text cannot tell `null` from the text "null" (L267).
+- [ ] For each rule ID the docs cite, read its rule row; the docs cover each of its clauses (L226).
+- [ ] State the lock of each check before a side effect; without a lock, name the cleanup and plan its test (L233).
 - [ ] The design part of the `module-documentation` checklist passes.
 
 ### 7. Commit and review

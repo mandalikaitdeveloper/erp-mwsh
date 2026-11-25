@@ -20,7 +20,7 @@ committed skill asset must not carry a working login. Export them in your shell
     export E2E_PASSWORD='...'
     export E2E_BASE_URL='http://localhost:3001'   # optional, this is the default
 
-Usage: keep your automation script in a scratch folder (for example /tmp/erp-browser/).
+Usage: keep your automation script in .design-board/qa/<topic>/, never /tmp (L208).
 Run it with PYTHONPATH=.agents/skills/frontend-testing/scripts. `python3 -I` ignores
 PYTHONPATH and does not put the script folder on sys.path. Under -I, the caller adds
 this folder to sys.path itself before the import:
@@ -50,7 +50,9 @@ from contextlib import contextmanager
 from playwright.sync_api import sync_playwright
 
 BASE_URL = os.environ.get("E2E_BASE_URL", "http://localhost:3001")
-SHOT_DIR = pathlib.Path(os.environ.get("E2E_SHOT_DIR", "/tmp/erp-browser-evidence"))
+# Default under the repo root, never /tmp: a restart deletes /tmp (L208).
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[4]
+SHOT_DIR = pathlib.Path(os.environ.get("E2E_SHOT_DIR", REPO_ROOT / ".design-board/qa/browser-evidence"))
 TIMEOUT_MS = int(os.environ.get("E2E_TIMEOUT_MS", "120000"))
 
 

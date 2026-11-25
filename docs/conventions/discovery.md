@@ -49,7 +49,7 @@ Answer these with evidence (`path:line`) before you ask the user anything:
    (`apps/api/src/lib/errors.ts`), and `@erp/shared` schemas and DTOs
    (`packages/shared/src/<module>/`) exist that the change must follow.
    For access, read `docs/modules/rbac/README.md`, `permission-levels.ts`, and
-   `permission-dependencies.ts`, and the latest approval rule. Propose registry keys first (L243).
+   `permission-dependencies.ts`, and the latest approval rule. Before an access question, propose registry keys with their RBAC levels (L243).
    A write that posts stock, money, or a document gets the S11 stored key, not a status guard (L245).
 4. Which other modules call the code you will change (blast radius). For a Prisma compound key,
    check the model of each call: models share key names. Also search the table name for raw SQL (L082).

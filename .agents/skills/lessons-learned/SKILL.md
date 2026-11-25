@@ -99,6 +99,7 @@ Use its own branch `docs/lessons-fold-YYYY-MM-DD` (job type `docs`, flow §2.0).
 2. Read each entry file, then decide:
    - **Fold**: one owner file is clear, and the lesson's branch is not still open.
    - **Keep**: its branch or review is still open, or no owner file fits yet.
+     Before you decide, run `git fetch origin --prune`. Keep each lesson whose file an open PR changes (L298).
    - **Retire**: the tool or the rule changed and the lesson is now wrong.
 3. Find the owner: the file the agent reads at the moment of the mistake.
    - `backend`, `database`, `security` (API): a backend layer skill or a row in `backend-dev-flow/references/rules.md`.
