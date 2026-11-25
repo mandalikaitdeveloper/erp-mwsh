@@ -39,6 +39,8 @@ export type ParamActivityLogDTO = z.infer<typeof ParamActivityLogSchema>;
 export const ResponseActivityLogListSchema = z.object({
   items: z.array(ResponseActivityLogSchema),
   total: z.number().int().nonnegative(),
+  // BR9: true when more than MAX_LIST_WINDOW rows match. Optional keeps the change additive (H06).
+  total_capped: z.boolean().optional(),
   page: z.number().int().positive(),
   take: z.number().int().positive(),
   query: QueryActivityLogSchema,
