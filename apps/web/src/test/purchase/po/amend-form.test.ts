@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { amendSnapshotId, amendFieldPath, amendLineMinQty, amendQtyError, buildManualPoNumber, chargesFromState, isPoNumberTakenError, poNumberChange, poNumberPrefix, previewAmendCharges, snapshotFromState, type AmendState } from "@/features/purchase/po/components/actions/amend-form";
+import { amendSnapshotId, amendFieldPath, amendLineMinQty, amendQtyError, buildManualPoNumber, chargesFromState, poNumberChange, poNumberPrefix, previewAmendCharges, snapshotFromState, type AmendState } from "@/features/purchase/po/components/actions/amend-form";
+import { isPoNumberTakenError } from "@/features/purchase/po/po-amend-payload";
 
 describe("previewAmendCharges (po-discount BR8, BR9)", () => {
     const masters = new Map([["diskon", { treatment: "DISCOUNT" as const, billed_by: "SUPPLIER" as const }], ["freight", { treatment: "LANDED_COST" as const, billed_by: "THIRD_PARTY" as const }]]);
