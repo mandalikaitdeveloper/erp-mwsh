@@ -113,6 +113,7 @@ const ordered = await db.$queryRaw<Array<{ slug: string }>>(Prisma.sql`
 - `Prisma.raw` only for code constants (a table name from a whitelist object).
 - Never `$queryRawUnsafe` or `$executeRawUnsafe` (`check:security` BSEC003).
 - Multi-statement raw work runs inside `$transaction`.
+- Add `OFFSET 0` to a `LATERAL` subquery that must probe an index. Otherwise the planner makes it a join (L199).
 
 ## Batch reads (D09)
 

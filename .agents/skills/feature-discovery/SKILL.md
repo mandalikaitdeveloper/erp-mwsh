@@ -53,6 +53,8 @@ question says so.
 
 A rule can read rows that another screen hides or locks. Then find how a user creates those rows.
 Write that path, or its absence, in `Codebase findings` (L260).
+Inventory a UI term rename with a case-insensitive search; lowercase uses inside sentences count too (L259).
+Before a design changes a print, list each existing signature box and name its new role (L272).
 
 ### 3. Challenge the idea
 
@@ -74,6 +76,7 @@ Write the example map (Example Mapping):
   `BRn`. Add a negative example for each rule that rejects something. QA runs these rows as
   black-box cases. Before Ready, compute every number in an example against its rule; a wrong
   example becomes a wrong test. Plan a 429 acceptance case as QA black box; rateLimiter skips every request under NODE_ENV=test (L190).
+  Before an AC names a status code for an existing field, read the route `validate(...)` status for it (L292).
 - **Question:** each fact that nobody can answer yet → the question list.
 
 A rule with many examples is too big: split it. Many rules mean a big feature: propose a split.

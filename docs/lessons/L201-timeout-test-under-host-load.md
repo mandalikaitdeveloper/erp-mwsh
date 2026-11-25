@@ -1,6 +1,8 @@
 # L201 — A statement-timeout test fails under host load
 
-Date: 2026-11-20 · Area: backend · Source: verify · Status: active
+Retired: 2026-11-25. Plan `docs/plans/2026-11-24-forecast-group-load-timeout.md` traced the 57014 failure to stale planner statistics after a large seed ([Likely]). Its fix `aeff62271` (`ANALYZE` after the seed) passed 5 of 5 full runs at 6 workers. A rerun after the load drops would hide that cause.
+
+Date: 2026-11-20 · Area: backend · Source: verify · Status: retired
 Keywords: statement_timeout, 57014, load, flaky, forecast-group, member caps, parallel sessions, full gate
 
 ## Symptom

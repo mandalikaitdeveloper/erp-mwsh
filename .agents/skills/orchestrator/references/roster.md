@@ -64,6 +64,9 @@ Lines 4 and 5 have no default (flow §5 → Executor rule). Ask them as choices,
 with the agent's choice tool when it has one. Show a proposal only as a recommendation. Each
 needs its own answer; a blanket "ok" leaves them `PENDING`, and a `PENDING` one blocks O4.
 
+On Full, ask a fallback code reviewer whose family differs from line 6 and every executor; probe it in O3 (L262).
+The only cross-family reviewer once hit its quota in the middle of a review.
+
 In `team` mode (`docs/team.md`), add line 10 and name the holder first on lines 2, 4, and 5,
 then the agent under them:
 
