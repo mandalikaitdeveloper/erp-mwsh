@@ -170,4 +170,12 @@ describe("GET /api/app/activity-logs/clean/:jobId", () => {
     expect(body.data.status).toBe("completed");
     expect(body.data.deleted).toBe(7);
   });
+  test("401 without a token", async () => {
+    const res = await app.request("/api/app/activity-logs/clean/known-job");
+    expect(res.status).toBe(401);
+  });
+  test("403 without activity_log:clean", async () => {
+    const res = await app.request("/api/app/activity-logs/clean/known-job", { headers: auth(noPermToken) });
+    expect(res.status).toBe(403);
+  });
 });
