@@ -48,13 +48,17 @@ by a retry with the same key and parameters, never with a new key. Stripe, "Idem
    `command.run` raises; the replay check and `command.run` are at `tracking.service.ts:439-441`). A rejection before the replay (429 from the global limiter,
    401, 403, 404), the generic 422 `VALIDATION_ERROR` (the route validator raises it too, `lib/validator.ts:15`), and a
    409 `IDEMPOTENCY_CONFLICT` keep the outcome uncertain.
-8. **Owner of the pending attempt.** The owner holds the attempt from the moment the send starts (an in-flight lock),
-   so a terminal read during the send cannot reopen a new command. While an attempt exists, the other shipment sheets
-   of the PO are read-only (CODE review r2 H1, H3). The pending attempt (payload, key, identity, post-replay codes) lives in the
-   component that stays mounted while the data hides: for the pilot, `TrackingDetail` above its terminal-read switch.
-   A terminal read hides the data and the sheet. While an attempt is pending, the page shows a warning `Alert` with
+8. **Owner of the attempt slot.** One attempt slot per owner, held by the component that stays mounted while the data
+   hides (for the pilot, `TrackingDetail` above its terminal-read switch, keyed per PO). The slot is a small state
+   machine: the hook claims it with the key and payload before the mutation is queued (phase `sending`); a lost
+   answer moves it to `uncertain`; a resend rejection or a block reason is stored in it; a confirmed outcome, an
+   identity change, or a confirmed close releases it. Every transition names the attempt key and applies only when
+   the slot still holds that key, so a stale continuation cannot change another attempt (CODE review r2 H3, r3 H1,
+   H2). While the slot is taken, the other shipment sheets of the PO are read-only and "Tambah Pengiriman" is hidden.
+   A terminal read hides the data and the sheet. While the slot is taken, the page shows a warning `Alert` with
    "Buka Form", and the denial screen shows it without PO data, with "Periksa Akses" (a detail refetch that keeps the
-   page mounted). "Buka Form" opens the sheet in the uncertain state, independent of "Tambah Pengiriman".
+   page mounted). "Buka Form" opens the sheet in the state of the slot: `Menyimpan...` while `sending`, the uncertain
+   state with "Kirim Ulang" (unless blocked) while `uncertain`, independent of "Tambah Pengiriman".
    The attempt lives in React state only and ends with a confirmed close, a resolved outcome, a navigation away, a
    page reload, or an identity change.
 9. **Refresh after commit.** The refresh starts after the commit resolves, outside the mutation. Its result goes to
@@ -111,13 +115,14 @@ sequenceDiagram
   participant Dt as TrackingDetail
   U->>Sh: Simpan (payload P)
   Sh->>O: submit(P)
-  O->>O: key K for P; read identity I1 in mutationFn
+  O->>Dt: claim slot (K, P, I1), phase sending
+  O->>O: read identity I1 again in mutationFn
   O->>A: POST with K, isCurrent(I1)
   A->>B: request
   B-->>B: commit, store response for (actor, K)
   B--xA: answer lost
   A-->>O: ApiOutcomeUnknownError
-  O-->>Dt: pending attempt (P, K, I1)
+  O-->>Dt: slot K: phase uncertain
   Sh-->>U: Alert "Status penyimpanan belum pasti", fields read-only
   U->>Sh: Kirim Ulang
   O->>O: identity now == I1? else stop (no send)
@@ -125,7 +130,7 @@ sequenceDiagram
   A->>B: request
   B-->>A: 200 stored response (replay)
   A-->>O: success
-  O-->>Dt: clear pending attempt
+  O-->>Dt: release slot K (compare-and-set on K)
   Sh-->>U: toast, sheet closes
   Dt->>Dt: refresh tracking reads (outside the mutation)
   alt every read fresh

@@ -356,7 +356,9 @@ implementation: `useFormTrackingShipment` and the tracking shipment sheet.
   nothing. The caller shows success only after the server answer confirms the save.
 - **Owner holds the attempt from the send.** The component that stays mounted holds the attempt from the moment the
   send starts (an in-flight lock), not only after a failure, so an unmount during the send cannot reopen a new
-  command. While an attempt exists, every other write form of the same owner is read-only.
+  command. Claim the slot with the key before the mutation is queued; every slot transition names the attempt key and
+  applies only when the slot still holds it. While an attempt exists, the write forms that share the slot are
+  read-only (pilot: the other shipment sheets of the PO).
 - Tests: FQ08 (`frontend-testing/references/patterns.md` → Mutation outcome).
 
 ## Update a loaded list after a save
