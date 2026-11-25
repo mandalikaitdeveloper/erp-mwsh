@@ -97,7 +97,7 @@ is the existing `purchase/tracking/tracking.shared.ts:48` exemption, so **40 are
 |---|---|---|---|---|
 | BR1 | R013 checks every file in `src/modules/application/`, except the approved planning folders `forecast/` and `prodev/` | Q1; ADR 0016 Decision 1 | R013 | planned |
 | BR2 | The excluded folders live in one list in the rule file. An excluded folder that matches no file is an error | Q1; R013 stale-entry rule (ADR 0016 Decision 4) | R013 | planned |
-| BR3 | A non-business pattern that repeats moves to a business-agnostic helper in `src/lib/`: the 1,000-row chunk (5 uses) and the period index to year and month (4 uses). Each caller keeps its result | Q2; `AGENTS.md` Coding guideline 3 (DRY), A08 | test | planned |
+| BR3 | A non-business pattern that repeats moves to a business-agnostic helper: the 1,000-row chunk (5 uses) to `src/lib/`, and the period index to year and month (3 uses in scope) to the existing period helpers of `packages/shared/src/lib/period-month.ts`. Each caller keeps its result | Q2, D1; `AGENTS.md` Coding guideline 3 (DRY), A08 | test | planned |
 | BR4 | Each other non-business reference in scope (job progress percent, token time to live) gets an `R013_EXEMPT` entry with a reason | Q2; ADR 0016 Decision 4 | R013 | planned |
 | BR5 | `warehouse/stock-opname/count` converts `counted_qty` through `Prisma.Decimal` before SQL. The stored value does not change | #435 Q4 ("fix all bypasses"); `qc/issue/issue.service.ts:350` | R013 + test | planned |
 | BR6 | `forecast/recipe/materials` computes `stock_gap` as the floor of `stock − total_requirement` in `Prisma.Decimal` | Q3; D07 | test | planned |
@@ -115,7 +115,7 @@ is the existing `purchase/tracking/tracking.shared.ts:48` exemption, so **40 are
 | AC3 | BR1, BR4 | Given the real code after this branch, when `check:conventions` runs, then R013 has 0 errors | - | gate output |
 | AC4 | BR2 | Given an excluded folder `reports/` that has no file, when R013 runs, then it reports the stale exclusion on the rule file | - | `r013.test.ts` |
 | AC5 | BR3 | Given 2,500 ids and a chunk size of 1,000, when the chunk helper runs, then it returns batches of 1,000, 1,000, and 500; given 0 ids, it returns no batch | - | helper unit test |
-| AC6 | BR3 | Given the period index of November 2026 (`2026 × 12 + 11 − 1` = 24,322), when the period helper runs, then it returns year 2026, month 11 | - | helper unit test |
+| AC6 | BR3 | Given November 2026 shifted by 2 months, when the year-month shift helper runs, then it returns year 2027, month 1; given the range October 2026 to January 2027, the range helper returns 4 months in order; given a start after the end, it returns none | - | `period-month.test.ts` |
 | AC7 | BR4 | Given an `R013_EXEMPT` entry for `Math.round` in `inventory/fg/sheet/sheet.service.ts`, when R013 runs, then that file passes and the same call in `inventory/rm/rm.service.ts` is reported | - | `r013.test.ts` + gate |
 | AC8 | BR5 | Given a count with `counted_qty` 12.34, when the count is saved, then `stock_opname_items.counted_qty` is 12.34 | - | `stock-opname` count service test |
 | AC9 | BR6 | Given operational stock 1.13 and a total requirement 0.13 of one RM, when the materials read runs, then `stock_gap` is 1 (float gives `floor(0.9999999999999999)` = 0) | - | `materials.service.test.ts` |
@@ -159,6 +159,7 @@ is the existing `purchase/tracking/tracking.shared.ts:48` exemption, so **40 are
 - Q3 (`stock_gap`) → "Ya, hitung di Decimal" (BR6, AC9, AC10).
 - Q4 (Prisma `any`) → "R013 lapor satu error setup" (BR7, AC11).
 - Q5 (`src/lib/`) → "src/lib di luar scope, celah jadi item review" (BR9, AB2).
+- D1 (design, period helper home) → "Tambah di period-month.ts shared": BR3 and AC6 name the shared period helpers (ADR 0017 Decision 3).
 
 ### Ready
 
