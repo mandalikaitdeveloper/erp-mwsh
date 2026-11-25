@@ -316,3 +316,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L286 | 2026-11-25 | process | Allow read-only git and multi-file reads in an Orca CODE review spec; a no-git spec leaves no verdict. | reviewer, spec, codex, orca, git, read-only, verdict, turn | active |
 | L287 | 2026-11-25 | backend | Before you bound a shared query field, grep apps/api/src/test for values above the new bound; list each file. | window, bound, page, MAX_SAFE_INTEGER, service, test, grep, plan | active |
 | L288 | 2026-11-25 | tooling | When you override a package that has a companion package, pin the companion to the same version. | override, seroval, seroval-plugins, bun.lock, frozen-lockfile, build, companion, peer | active |
+| L289 | 2026-11-25 | tooling | Detach the review worktree at the reviewed commit before the `worker-start` that carries the review spec. | orca, reviewer, review-worktree, new-child, worker-start, detach, blocked, sha | active |

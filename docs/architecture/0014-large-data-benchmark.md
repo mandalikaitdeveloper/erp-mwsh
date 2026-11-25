@@ -94,13 +94,22 @@ The report records every value above, and the profile name `local-vps-profile` o
   1. `GET /api/app/activity-logs`: page 1 and page 500 at `take=20`, a `description` search, and
      an `email` search.
   2. `POST /api/app/inventory/fg/stock/adjust`: parallel postings on one hot item, and on
-     distinct items.
-  3. `GET /api/app/inventory/fg/stock` and `/summary`: page 1 and the deepest page in the window.
-  4. Idempotency replay: the same adjust request with the same key, sent again.
+     distinct items. Every posting has its own new UUID `idempotency_key` (S11), so no measured
+     posting is a replay. The run checks one new movement row per posting.
+  3. `GET /api/app/inventory/fg/stock` and `/summary` with `take=20`, `period_month` = the
+     latest loaded month, and the default sort: page 1 and the last non-empty page. The service
+     pages finish goods first (`stock.service.ts:271-302`), so with 2,000 finish goods the last
+     non-empty page is page 100, inside the window. The runner asserts that this page returns
+     rows with stock values, so the `fg_stocks` read runs.
+  4. Idempotency replay: one adjust request is posted once, then sent again with the same key.
+     Only this flow reuses a key.
 - Load: concurrency 1, 10, and 25; 20 warm-up and 200 measured requests per level (BR11).
   Latency percentiles use the nearest-rank method. A non-2xx response counts as an error.
 - Cold and warm: when `BENCH_PGDATA` is set, the runner runs `pg_ctl restart` before the first
-  request of a flow. The OS file cache stays warm, so the report calls it `pg-cold`.
+  request of a flow. The OS file cache stays warm, so the report calls it `pg-cold`. Before any
+  restart the guard checks the data directory: its `postmaster.pid` port equals the port of the
+  benchmark URL, the port differs from the development URL port, and its `postgresql.conf`
+  includes `postgresql.vps-profile.conf`. A mismatch stops the run before the restart.
 - Locks: a separate connection samples `pg_stat_activity` every 50 ms and counts sessions with
   `wait_event_type = 'Lock'`. The runner also records the `pg_stat_database.deadlocks` delta.
 - Integrity: after the write flow, the runner checks that the final balance equals the start
@@ -112,8 +121,9 @@ The report records every value above, and the profile name `local-vps-profile` o
 
 The explainer captures each flow's SQL from the Prisma query event, as
 `purchase-index-plans.test.ts` does, and reuses its plan parser. It runs reads with
-`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)`. It runs a write inside `BEGIN … ROLLBACK`, and it
-checks that the `stock_movements` row count is unchanged (AC12). The plans never feed the
+`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)`. It runs a write on one dedicated `pg` client inside `BEGIN … ROLLBACK`.
+The `ROLLBACK` and the client release run in `finally`, also when `EXPLAIN` throws. It checks
+that the `stock_movements` row count is unchanged (AC12). The plans never feed the
 latency numbers.
 
 ### 7. Report
