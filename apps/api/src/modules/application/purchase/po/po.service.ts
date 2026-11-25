@@ -1330,13 +1330,16 @@ export async function assertNoActivePoLineForRm(
     poDate: Date,
     excludePoId?: string,
 ): Promise<void> {
-    const ids = [...new Set(rmIds)];
+    // D14: every caller locks these rows in id order, so two transactions with overlapping RM sets
+    // cannot take the same rows in opposite orders and deadlock.
+    const ids = [...new Set(rmIds)].sort();
     if (ids.length === 0) return;
 
     await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
         SELECT id
         FROM "raw_materials"
         WHERE id IN (${Prisma.join(ids)})
+        ORDER BY id
         FOR UPDATE
     `);
 

@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
+import { Client } from "pg";
 import prisma from "../../../../config/prisma.js";
 import { createDraft, replaceDraft } from "../../../../modules/application/purchase/po/po.service.js";
 import { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
@@ -442,4 +443,74 @@ describe("amendPurchaseOrder — abuse cases (AB1, AB3, AB5)", () => {
         expect(dayOf(replaced.po_date)).toBe("2026-11-04");
         expect(await prisma.purchaseOrderNumber.findUnique({ where: { po_number: "PO-202611-0099" } })).toBeNull();
     });
+});
+
+// D14 (CODE whole r1 F1): the BR13 lock of the raw material rows must follow one order, so two amends with
+// overlapping RM sets cannot deadlock. The ids sort A < B; B is inserted first, so a plain scan meets B first.
+describe("amendPurchaseOrder — raw material lock order (D14)", () => {
+    const withTimeout = <T>(promise: Promise<T>, milliseconds = 5_000): Promise<T> =>
+        Promise.race([
+            promise,
+            new Promise<never>((_, reject) => setTimeout(() => reject(new Error("test timeout")), milliseconds)),
+        ]);
+
+    /** Wait until a backend of this database waits on a lock: the amend has reached the raw material rows. */
+    const waitForLockWaiter = async (observer: Client): Promise<void> => {
+        for (let attempt = 0; attempt < 100; attempt += 1) {
+            const result = await observer.query<{ waiting: boolean }>(
+                `SELECT EXISTS (
+                    SELECT 1 FROM pg_stat_activity
+                    WHERE datname = current_database()
+                      AND pid <> pg_backend_pid()
+                      AND wait_event_type = 'Lock'
+                ) AS waiting`,
+            );
+            if (result.rows[0]?.waiting) return;
+            await Bun.sleep(20);
+        }
+        throw new Error("the amend never waited on a lock");
+    };
+
+    test("the amend waits on the lowest RM id first, so a second holder takes the other RM at once", async () => {
+        const rmB = `${PREFIX}z-lock-b`;
+        const rmA = `${PREFIX}a-lock-a`;
+        const seedRm = async (id: string, month: number): Promise<number> => {
+            await prisma.rawMaterial.create({ data: { id, slug: id, barcode: id, name: `RM ${id}`, is_others: false } });
+            await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: "IDR", raw_material_id: id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
+            return (await prisma.rMWorkOrder.create({
+                data: { rm_id: id, month, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
+            })).id;
+        };
+        // Two WO months keep the PO date free (BR3) and the source off MANUAL, so a move to October reaches BR13.
+        const woB = await seedRm(rmB, 11);
+        const woA = await seedRm(rmA, 10);
+        await releaseUnitsOf([woB, woA]);
+        const po = await orderedPo(isoDate("2026-11-03"), [woLine(rmB, woB), woLine(rmA, woA)]);
+        expect(rmA < rmB).toBe(true);
+
+        const holder = new Client({ connectionString: process.env.DATABASE_URL });
+        await holder.connect();
+        let held = true;
+        let pending: Promise<{ data: { po_date: Date | null; po_number: string | null } }> | null = null;
+        try {
+            await holder.query("BEGIN");
+            await holder.query('SELECT id FROM "raw_materials" WHERE id = $1 FOR UPDATE', [rmA]);
+            pending = amend(po.slug, { expected_version: po.version, reason: "PO Open Oktober", po_date: "2026-10-15" });
+            await waitForLockWaiter(holder);
+
+            // The amend holds nothing on B: it waits on A first and only then asks for B.
+            await holder.query("SET LOCAL lock_timeout = '2s'");
+            await withTimeout(holder.query('SELECT id FROM "raw_materials" WHERE id = $1 FOR UPDATE', [rmB]));
+            await holder.query("COMMIT");
+            held = false;
+
+            const result = await pending;
+            expect(dayOf(result.data.po_date)).toBe("2026-10-15");
+            expect(result.data.po_number).toMatch(/^PO-202610-\d{4}$/);
+        } finally {
+            if (held) await holder.query("ROLLBACK").catch(() => undefined);
+            await holder.end().catch(() => undefined);
+            await pending?.catch(() => undefined);
+        }
+    }, 15_000);
 });
