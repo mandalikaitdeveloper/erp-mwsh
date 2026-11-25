@@ -66,7 +66,7 @@ Notes:
   `total_capped` as an optional boolean, and it stays optional: the lock is additive (L212), and a
   required field would break the fe-owned fixture `apps/web/src/test/activity-log/activity-log.schema.test.ts:64-70`
   after the merge. T7 always sends it. `apps/web` reads `total_capped ?? false`. No task changes
-  `packages/shared` after the lock.
+  `packages/shared` after the lock, except the CODE be r1 F1 fix (N4).
 - N2: `apps/api/src/modules/application/activity-log/activity-log.service.ts:34-42` runs `findMany`
   ordered by `created_at` only and an unbounded `count({ where })`. T7 orders by
   `[{ created_at: "desc" }, { id: "desc" }]` and counts with `take: MAX_LIST_WINDOW + 1`
@@ -83,6 +83,13 @@ Notes:
   `listPageCount(10000, take)` already gives the last page inside the window. `DataTable`
   (`apps/web/src/components/ui/table/data.tsx:29-35,422-425`) passes the prop through. Other
   `DataTable` callers pass nothing and keep their output.
+
+- N4 (CODE review be r1 F1, user 2026-11-25): `packages/shared/src/activity-log/activity-log.schema.ts:6-7`
+  has `search` and `email` without a length bound (S22). The be fix dispatch adds
+  `.max(100, "Pencarian maksimal 100 karakter")` to `search` and a matching bound with its own message to `email`,
+  with contract tests (100 accepted, 101 refused). The be track owns `packages/shared/src/activity-log/` for this fix
+  (solo mode). The fe fix dispatch sets `maxLength={100}` on both filter inputs in
+  `apps/web/src/features/activity-log/components/filter-bar.tsx` with a UI test.
 
 ## Ownership
 
@@ -304,3 +311,11 @@ Ready: 2026-11-25, user. Screens change (`/activity-log` footer), so `Next: SA` 
 requirements in `feature-design` step 6 part A.
 | contract | T4 | opencode:9inf/deepseek-v4.1-flash-1017 (Orca `ctx_00558a3351af`) | `bdcb181af` → `9082afb6d` | `bun test packages/shared/src/activity-log`; `bun run --cwd packages/shared gate`; `bun run check:parity`; `NODE_OPTIONS=--max-old-space-size=8192 bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | 0 | RED 9 pass/2 fail → GREEN 11 pass; shared gate 1981 pass; parity 0 error; typecheck 3/3 (the default heap ran out, exit 137, L067). Orchestrator check: commit exists, only the two contract files changed, test content checked, rerun 11 pass |
 | hand-off ARC | T6 | claude:claude-opus-5-5 | `9082afb6d` | contract SHA recorded | 0 | Next BE and FE (Mikael Aditya N) |
+| executor change | fe | user | – | AGY `agy -p` fe launch | 3 | AGY quota reached (`RESOURCE_EXHAUSTED 429`, reset in about 135 h); fe worktree untouched. User chose `claude:sonnet` (Orca) for fe. The fallback code reviewer `claude:sonnet` does not apply to the fe track (same family as its executor) |
+| be | T7 | opencode:9inf/deepseek-v4.1-flash-1017 (Orca `ctx_40a101a76bed`) | `9082afb6d` → `839974ef9` | service and route tests; `activity-log-index-plans.test.ts`; `bun run --cwd apps/api typecheck` (8 GB heap) | 0 | AC12–AC19 one case each, AC26 three cases; RED 11 fail → GREEN 32 pass; index-plan test 3 pass (harness gets `MAX_LIST_WINDOW`, no assertion changed; count shows `LIMIT 10001` on the trigram index). Orchestrator check: diff read, test bodies match AC Given/Then, rerun 32 pass on `flamboyan_albc_be_test`; reflog shows `reset: moving to HEAD` (a stash during RED), stash stack empty after; no transcript (OpenCode) |
+| self-review BE | T8 | opencode:9inf/deepseek-v4.1-flash-1017 | `839974ef9` → `b95541eb5` | `bun run --cwd apps/api gate`; T7 tests; `bun run check:parity` | 0 | `docs/reviews/2026-11-25-activity-log-bounded-count-be-security.md`, Status: PASS, 0 findings; no continuation needed |
+| review-CODE be | r1 | codex:gpt-6-luna (medium, Orca `ctx_d583d87640b4`) | `b95541eb5` | stage CODE, track be | REVISE; 1 medium (S22: `search`, `email` without `.max()`, existing gap) | `docs/reviews/2026-11-25-activity-log-bounded-count-code-be-r1.md` |
+| fe | T10 | claude:sonnet (Orca `ctx_66632d8c9db8`) | `9082afb6d` → `b83386bd9` | `bun run --cwd apps/web test:ui src/test/components/table/data-table-pagination.test.tsx` | 0 | RED 3/10 fail → GREEN 10/10; last page 500, 333, 20; no-prop case keeps raw total. Deviation: one `sed -i` in `data.tsx` (spec said Edit); the edit is two correct pass-through lines |
+| fe | T11 | claude:sonnet | `b83386bd9` → `5b867457d` | `bun run --cwd apps/web test:ui src/test/activity-log/activity-log-total.test.tsx`; web gate (8 GB); verify-greps; `check:parity --strict` | 0 | AC21, AC24, AC25 RED → GREEN; AC22 regression guard; gate 3900 tests pass; Elements and permission matrix checked (L230). Orchestrator check: diff read, assertions on rendered text and page numbers, rerun 23 pass |
+| self-review FE | T12 | claude:sonnet | `5b867457d` → `f15c0edcf` | web typecheck | 0 | `docs/reviews/2026-11-25-activity-log-bounded-count-fe-security.md`, Status: PASS, 0 findings |
+| review-CODE fe | r1 | codex:gpt-6-luna (medium, Orca `ctx_e8cc0ba7cb73`) | `f15c0edcf` | stage CODE, track fe | running | `docs/reviews/2026-11-25-activity-log-bounded-count-code-fe-r1.md` |
