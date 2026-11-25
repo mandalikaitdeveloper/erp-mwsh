@@ -39,17 +39,23 @@ Frontend (`apps/web/src/`):
 - **F1 — Network failure is untyped.** `doFetch` is not wrapped (`lib/api.ts:199`). A rejected `fetch` reaches the
   caller as a raw `TypeError`. About 118 sites show `err.message`, so the user reads "Failed to fetch"
   (`features/forecast/use.forecast.ts:200`, `features/purchase/tracking/tracking-form-errors.ts:19`).
-- **F2 — A 2xx with an unreadable body is a silent success.** `res.json().catch(() => null)` (`lib/api.ts:285`) and
-  `return payload as T` (`lib/api.ts:292-295`) return `null` as data. Example:
-  `features/purchase/tracking/components/tracking-arrival-sheet.tsx:76-80` reads `result.qc_incoming.code`, throws, and
-  shows "Pengiriman gagal ditandai tiba. Coba lagi." for a committed arrival.
+- **F2 — A 2xx with an unreadable body is not a success.** `res.json().catch(() => null)` (`lib/api.ts:285`) and
+  `return payload as T` (`lib/api.ts:292-295`) return `null` as data. The tracking services then reject it in
+  `readResponse` with `ApiClientError(500, INVALID_RESPONSE_MESSAGE)` (`features/purchase/tracking/tracking.service.ts:44-48`).
+  The arrival sheet shows that message at form level for a committed arrival
+  (`features/purchase/tracking/components/tracking-arrival-sheet.tsx:79-86`). The user reads a failure and can save
+  again. (Corrected in review r1, F7.)
 - **F3 — A committed 2xx can come back as a 401.** `assertCurrent` runs after the response and after the body read
   (`lib/api.ts:241,288`). A session change in that window throws `ApiClientError(401, STALE_IDENTITY_MESSAGE)`.
 - **F4 — No mutation defaults.** `lib/query.ts:3-19` sets query defaults only. No `MutationCache`, no `networkMode`,
   no `onlineManager` in `src/`. TanStack Query v5 defaults apply: mutation `retry` 0, `networkMode` `online`.
-- **F5 — Refresh failure after success is invisible.** About 124 `onSuccess` handlers call `void invalidateQueries`;
-  about 23 await it. `invalidateQueries` does not reject by default. No screen shows a message for a failed refetch
-  after a committed save. The existing reload-failed texts belong to the 409 path:
+- **F5 — Refresh failure after success is not tied to the save.** About 124 `onSuccess` handlers call
+  `void invalidateQueries`; about 23 await it. `invalidateQueries` does not reject by default. The tracking detail
+  already shows a generic read-failure notice at page level and in the Pengiriman section
+  (`features/purchase/tracking/components/tracking-detail.tsx:76`, `tracking-shipments-section.tsx:115`), also after an
+  invalidation. No screen tells the user that the save itself was confirmed. A `refetchQueries(..., { throwOnError: true })`
+  resolves for a `paused` query (`@tanstack/query-core` 5.104.0 `src/queryClient.ts:523-525`), so a reload while offline
+  looks like a success (review r1, F5, F7). The other reload-failed texts belong to the 409 path:
   `TRACKING_RELOAD_FAILED_MESSAGE` (`features/purchase/tracking/components/tracking-stale-notice.tsx:4`),
   `PoConflictNotice` (`features/purchase/po/components/form/po-conflict-notice.tsx:18`).
 - **F6 — Four key lifecycles exist, copied per feature.** (A) `useState` key with open and payload reset: FG and RM
@@ -84,6 +90,12 @@ Backend (`apps/api/src/`), read as input only:
 - **F14 — A 5xx can follow a commit.** `errorHandler` answers 500 `INTERNAL_SERVER_ERROR`
   (`middleware/error.handler.ts:64-67`). `ServiceUnavailableError` answers 503 with a domain code before execution
   (`lib/errors.ts:77-87`). PR #444 (best-effort enqueue catch) fixed one post-commit failure path.
+- **F15 — Tracking checks access and rate before the replay, and the domain rules after it.** The global rate limiter
+  runs before every route (`apps/api/src/app.ts:93-98`). `executeCommand` checks the write grant (403), the PO scope
+  and category (404), locks the PO, reads the stored response, and only then runs `command.run` with the revision
+  (409 `STALE_VERSION`) and quantity (422) checks (`modules/application/purchase/tracking/tracking.service.ts:420-438`).
+  A rejection raised in `command.run` proves that this actor and key have no stored command. A rejection before the
+  replay (429, 401, 403, 404) proves nothing about an earlier attempt (review r1, F1).
 
 Practice:
 
@@ -135,15 +147,16 @@ tracking shipment sheet.
 | BR3 | An uncertain outcome keeps the sheet open and the fields read-only. A warning `Alert` shows the title "Status penyimpanan belum pasti", the body of Q9, and the actions "Periksa Data" and "Kirim Ulang" | User Q2, Q7 (Set A), Q9; DS-M01, DS-W03 | sheet | planned |
 | BR4 | "Kirim Ulang" sends the same idempotency key and the same payload as the attempt that became uncertain | User Q2; Stripe; S11 (F9) | primitive | planned |
 | BR5 | Closing the sheet while the outcome is uncertain asks "Tutup tanpa memastikan status?" first. "Tutup" discards the pending command; "Batal" keeps the sheet | User Q2, Q7; DS-M03, DS-W04 | sheet | planned |
-| BR6 | When the session identity changes, or "Kirim Ulang" gets 401, 403, or 404, the sheet stops offering "Kirim Ulang". The outcome stays uncertain. Only "Periksa Data" and "Tutup" remain | User Q6; F3, F11 | primitive + sheet | planned |
-| BR7 | When "Kirim Ulang" gets a confirmed failure, the outcome is known: no command applied. The form unlocks and shows the failure as for a first attempt | F9, F10 | primitive | planned |
+| BR6 | When the session identity changes, or "Kirim Ulang" gets 401, 403, or 404, the sheet stops offering "Kirim Ulang". The outcome stays uncertain. Only "Periksa Data" and "Tutup" remain. The identity is compared at the moment of each network send, also for a send that waited offline | User Q6; F3, F11; review r1 F2 | primitive + sheet | planned |
+| BR7 | A rejection of "Kirim Ulang" proves that no command applied only when its code is one that the server raises after its replay check; the caller lists these codes (tracking: the codes of `command.run`, F15). Then the form unlocks and shows the failure as for a first attempt. Every other rejection (429, 400, 409 `IDEMPOTENCY_CONFLICT`, 5xx) keeps the outcome uncertain and the form locked. After a 429 the `Alert` shows the server message and "Kirim Ulang" stays | F9, F10, F15; user, review r1 F1 | primitive + sheet | planned |
 | BR8 | A confirmed success shows the success toast, closes the sheet, releases the key, and starts the refresh of the affected data | `ui.md:93`; F6 | primitive + sheet | planned |
-| BR9 | When the refresh after a confirmed success fails, the affected section shows "Pengiriman tersimpan. Data terbaru gagal dimuat." with "Muat Ulang". No error toast shows and no save is offered again. A successful reload removes the message | User Q3, Q7 | primitive + tracking detail | planned |
+| BR9 | When the refresh after a confirmed success fails, the affected section shows "Pengiriman tersimpan. Data terbaru gagal dimuat." with "Muat Ulang". No error toast shows and no save is offered again. A successful reload removes the message. A refresh succeeds only when every target read finished with fresh data; a paused, cancelled, or skipped read counts as failed | User Q3, Q7; F5; review r1 F5 | primitive + tracking detail | planned |
 | BR10 | A refresh result never changes the outcome of the write: a failed refresh never turns a confirmed success into a failure | TanStack `mutation.ts:346-435` | primitive | planned |
 | BR11 | A confirmed failure keeps today's behavior: field errors at the field, 409 `STALE_VERSION` shows the stale notice, an unchanged retry reuses the key, a changed payload gets a new key | `ui.md:83`; `use.tracking.ts:182-216` | primitive + sheet | planned |
 | BR12 | Only calls that opt in get the typed "outcome unknown" error from `apiFetch`. Other calls behave as today | User Q4 | `lib/api.ts` | planned |
-| BR13 | "Periksa Data" reloads the PO detail and the shipments. The sheet stays open and locked. A failed reload shows its error and keeps the actions | User Q2; F13 | sheet | planned |
-| BR14 | The skills carry the rule: FS10 keeps the key while an outcome is uncertain; a new FS rule defines the outcome states; a new FT rule requires the two failure-path tests. The gate is review (`frontend-code-review`). Older screens are Known deviations with backlog rows | User Q8; request "Dev-flow follow-up" | skills, `docs/DESIGN.md` | planned |
+| BR13 | "Periksa Data" reloads the PO detail and the shipment list (`GET /:poSlug`, `GET /:poSlug/shipments`; an edit also reloads `GET /:poSlug/shipments/:shipmentSlug`). The sheet stays open and locked. A failed reload (BR9 definition) shows its error and keeps the actions | User Q2; F13; review r1 F4 | sheet | planned |
+| BR14 | The skills carry the rule: FS10 keeps the key while an outcome is uncertain; a new FS rule (FS12) defines the outcome states; a new FQ rule (FQ08) requires the failure-path tests. The gate is review (`frontend-code-review`). Older screens are Known deviations with backlog rows | User Q8; request "Dev-flow follow-up" | skills, `docs/DESIGN.md` | planned |
+| BR15 | The PO tracking detail page owns the pending attempt of its shipment sheet. A terminal read (401, 403, 404) hides the data and the sheet as today, but the pending attempt stays in memory. When access returns and the user opens the same sheet (new shipment, or the same shipment), it opens in the uncertain state with the same key and payload. The pending attempt ends only through a confirmed "Tutup" (BR5), a resolved outcome, a navigation away from the PO detail or a page reload, or an identity change | User, review r1 F3; `tracking-detail.tsx:142-144` | tracking detail + primitive | planned |
 
 ### Acceptance criteria
 
@@ -157,19 +170,22 @@ tracking shipment sheet.
 | AC6 | BR4, BR8 | Given the first "Simpan" committed but `fetch` rejected (key K, payload P), when the user selects "Kirim Ulang" and the server replays 200, then the service gets exactly one more call with K and P, one success toast shows, and the sheet closes | same | logic + UI test (commit with lost response) |
 | AC7 | BR3, BR4 | Given an uncertain outcome, when the user tries to edit a field, then the field does not accept input and the next send still uses K and P | same | UI test |
 | AC8 | BR5 | Given an uncertain outcome, when the user closes the sheet, then "Tutup tanpa memastikan status?" shows. "Batal" keeps the sheet and its state. "Tutup" closes it, and the next open starts a new draft with a new key | same | UI test |
-| AC9 | BR6 | Given an uncertain outcome, when the session identity changes, then "Kirim Ulang" is gone and "Sesi berubah. Muat ulang halaman." shows | same | logic test |
+| AC9 | BR6 | Given an uncertain outcome, when the session identity changes, then "Kirim Ulang" is gone and "Sesi berubah. Muat ulang halaman." shows. Given a "Kirim Ulang" that waits offline, when the identity changes and the device goes online, then no request is sent | same | logic test |
 | AC10 | BR6 | Given an uncertain outcome, when "Kirim Ulang" gets 403, then "Kirim Ulang" is gone, the denial message shows, and only "Periksa Data" and "Tutup" remain | same | logic test |
-| AC11 | BR7 | Given an uncertain outcome, when "Kirim Ulang" gets 422, then the form unlocks and the messages show at their fields | same | logic test |
+| AC11 | BR7 | Given an uncertain outcome, when "Kirim Ulang" gets 422 or 409 `STALE_VERSION` from `command.run`, then the form unlocks and the messages show as for a first save | same | logic test |
 | AC12 | BR8, BR9, BR10 | Given "Simpan" succeeds with 201, when the refetch of the tracking queries fails, then one success toast shows, the sheet closes, no error toast shows, and the shipments section shows "Pengiriman tersimpan. Data terbaru gagal dimuat." with "Muat Ulang" | same | logic + UI test (commit then refresh failure) |
-| AC13 | BR9 | Given AC12, when "Muat Ulang" succeeds, then the message is gone. When it fails, the message stays | same | UI test |
-| AC14 | BR9 | Given "Simpan" succeeds and the refetch succeeds, then no refresh message shows | same | logic test |
+| AC13 | BR9 | Given AC12, when "Muat Ulang" succeeds, then the message is gone. When it fails, or a read stays paused offline, the message stays | same | UI test + logic test |
+| AC14 | BR9 | Given "Simpan" succeeds and the refetch succeeds, then no refresh message shows. Given "Simpan" succeeds while the refetch is paused offline, then the message shows | same | logic test |
 | AC15 | BR11 | Given a shipment edit, when the server answers 409 `STALE_VERSION`, then the stale notice shows as today and the draft stays | same | existing test (regression) |
 | AC16 | BR12 | Given a call without the option, when `fetch` rejects or a 2xx body is unreadable, then `apiFetch` behaves as today | `-` | `apiFetch` unit test (regression) |
-| AC17 | BR13 | Given an uncertain outcome, when the user selects "Periksa Data", then the tracking queries refetch and the sheet stays locked. When the reload fails, its error shows and both actions stay | same | logic test |
+| AC17 | BR13 | Given an uncertain outcome of a new shipment, when the user selects "Periksa Data", then `GET /:poSlug` and `GET /:poSlug/shipments` refetch and the sheet stays locked. When the reload fails or stays paused, its error shows and both actions stay | same | logic test |
 | AC18 | BR2 | Given a save in flight, when the user closes the sheet or submits again, then nothing happens | same | existing test (regression) |
-| AC19 | BR14 | Given the branch, when the doc reviewer reads the skills, then FS10, the new FS rule, and the new FT rule each have an ID, a gate, and an owning skill | `-` | DESIGN+PLAN review |
+| AC19 | BR14 | Given the branch, when the reviewer reads the skills, then FS10, FS12, and FQ08 each have an ID, a gate, and an owning skill | `-` | CODE branch review |
+| AC20 | BR7 | Given the first "Simpan" committed and its answer was lost, when "Kirim Ulang" gets 429, then the outcome stays uncertain, the fields stay read-only, the server message shows, and "Kirim Ulang" stays; a submit with another payload sends nothing | same | logic test |
+| AC21 | BR15 | Given an uncertain new shipment (K, P), when "Periksa Data" gets 403 and the detail hides the PO, and later a reload restores access, then "Tambah Pengiriman" opens the sheet in the uncertain state, and "Kirim Ulang" sends K and P | same | UI test (detail with the real sheet) |
+| AC22 | BR15 | Given AC21 before access returns, when the session identity changes, then the pending attempt is dropped, and the next open starts a new draft | same | logic test |
 
-QA scope: report needed: black box AC1–AC18, white box BR1–BR13 (`docs/qa/2026-11-25-mutation-outcome-states.md`).
+QA scope: report needed: black box AC1–AC18 and AC20–AC22, white box BR1–BR13 and BR15 (`docs/qa/2026-11-25-mutation-outcome-states.md`).
 
 ### Abuse cases
 
@@ -187,11 +203,11 @@ QA scope: report needed: black box AC1–AC18, white box BR1–BR13 (`docs/qa/20
 | C1 | Problem and outcome | Clear | Request; user Q1–Q4 |
 | C2 | Actors, permissions, scope | Clear | No new permission. The pilot uses tracking write + tracking read + category read (`docs/modules/purchase/tracking/ui.md:104-106`) |
 | C3 | Scope and non-goals | Clear | Problem and impact → Non-goals; user Q1, Q4, Q8 |
-| C4 | Rules and examples | Clear | BR1–BR14, AC1–AC19 |
+| C4 | Rules and examples | Clear | BR1–BR15, AC1–AC22 |
 | C5 | Data, lifecycle, delete strategy | N/A | No persisted data. The pending command lives in memory only (constraint: no local server-state cache; FS02) |
-| C6 | States and transitions | Clear | BR1–BR10: idle, saving, confirmed success, confirmed failure, uncertain, refresh failed after success |
+| C6 | States and transitions | Clear | BR1–BR10, BR15: idle, saving, confirmed success, confirmed failure, uncertain, refresh failed after success; the pending attempt lives with the detail page |
 | C7 | UX flow and list mode | Clear | Shipment sheet and shipments section; no new list (user Q2, Q3, Q7) |
-| C8 | Edge, failure, and abuse cases | Clear | AB1–AB4; F3, F11 |
+| C8 | Edge, failure, and abuse cases | Clear | AB1–AB4; F3, F11, F15; review r1 F1–F3 |
 | C9 | Integrations and background work | N/A | No integration and no job |
 | C10 | Non-functional, privacy, compliance | Clear | The key is never rendered and never in the URL (FS10). No personal data added |
 | C11 | Impact on modules and the contract | Clear | Problem and impact → Affected; no `@erp/shared` change; no backend change |
@@ -225,6 +241,13 @@ QA scope: report needed: black box AC1–AC18, white box BR1–BR13 (`docs/qa/20
 - D3: Shared primitive and the tracking `useCommandKey`? → A: move the key layer to `src/hooks/` and use it in the three tracking write hooks with no behavior change; the outcome layer serves the shipment sheet only (user).
 - Design decision: a failed "Periksa Data" shows "Data terbaru gagal dimuat. Coba lagi." in the uncertain `Alert` (existing tracking read-failure wording, `ui.md` → Uncertain save outcome).
 - Design decision: `Alert` gets a `warning` variant; three local warning notices already repeat the warning classes (DRY, ADR 0013 item 7).
+
+#### Review r1 session 2026-11-25 (DESIGN+PLAN, `codex:gpt-6.1-sol`)
+
+- R1-F1: A rejection of "Kirim Ulang" before the replay check (429) proves nothing about the first attempt. Which rejections unlock the form? → A: only the codes that the server raises after its replay check, listed per caller; every other rejection keeps the outcome uncertain (user; BR7 rewritten, AC11 and AC20).
+- R1-F3: A terminal read unmounts the detail body and the sheet and drops the pending key. Keep it? → A: the PO tracking detail page owns the pending attempt and restores it when the same sheet opens again (user; BR15, AC21, AC22).
+- R1-F2 (accepted, no rule change): the identity check runs at the network send, also after an offline wait (BR6 text, AC9).
+- R1-F4, F5 (accepted): `Periksa Data` reads the shipment list for a new shipment; a paused read is not a fresh read (BR9, BR13, AC13, AC14, AC17).
 
 ### Ready
 
@@ -277,10 +300,10 @@ The full gate (`frontend-verify`) runs once on the final commit in `branch-finis
 | T6 | docs | ARC | hand-off | – | none (hand-off) | – | T5 commit = Fork SHA; next FE (kujangga, `codex:gpt-6-luna`). Launch the worker after this commit (L013) | T5 |
 | T7 | fe | FE | api-client | `apps/web/src/lib/api.ts`, `apps/web/src/lib/mutation-outcome.ts`, `apps/web/src/test/lib/api.outcome.test.ts`, `apps/web/src/test/lib/mutation-outcome.test.ts` | `frontend-api-client`, `frontend-testing` | FS06, FS12, FT03, FQ01, FQ08 | `bun run --cwd apps/web test:logic src/test/lib/api.outcome.test.ts src/test/lib/mutation-outcome.test.ts` fails first (AC2, AC3, AC5; BR1, BR12); then `bun run --cwd apps/web test:logic src/test/lib` green (AC16). See N2 | T6 |
 | T8 | fe | FE | api-client | `apps/web/src/hooks/use-command-key.ts`, `apps/web/src/features/purchase/tracking/use.tracking.ts`, `apps/web/src/test/hooks/use.command-key.test.tsx` | `frontend-api-client`, `frontend-testing` | FS10, FQ01, FQ07 | `bun run --cwd apps/web test:logic src/test/hooks/use.command-key.test.tsx` fails first; `bun run --cwd apps/web test:logic src/test/purchase/tracking` green with no test edit: production, shipment, and arrival keep their key behavior (L229). See N3 | T6 |
-| T9 | fe | FE | api-client | `apps/web/src/hooks/use-command-outcome.ts`, `apps/web/src/test/hooks/use.command-outcome.test.tsx` | `frontend-api-client`, `frontend-testing` | FS10, FS12, FT05, FT09, FQ01, FQ08 | `bun run --cwd apps/web test:logic src/test/hooks/use.command-outcome.test.tsx` fails first: resend with the same key and payload (AC6), refused changed payload (AB2), one send for two fast resends (AB1), identity change (AC9), 403 on resend (AC10), 422 on resend (AC11), failed refresh keeps the success (AC12, BR10), fresh refresh (AC14). See N4 | T7, T8 |
-| T10 | fe | FE | api-client | `apps/web/src/features/purchase/tracking/tracking.service.ts`, `apps/web/src/features/purchase/tracking/use.tracking.ts`, `apps/web/src/test/purchase/tracking/tracking.service.test.ts`, `apps/web/src/test/purchase/tracking/use.tracking.test.tsx` | `frontend-api-client`, `frontend-testing` | FS10, FS12, FD05, FQ07, FQ08 | `bun run --cwd apps/web test:logic src/test/purchase/tracking/tracking.service.test.ts src/test/purchase/tracking/use.tracking.test.tsx` fails first: exact service calls with the flag (FQ07), server rejection (AC4), commit with lost answer then replay (AC6), refresh failure after commit (AC12), Periksa Data (AC17) | T9 |
+| T9 | fe | FE | api-client | `apps/web/src/hooks/use-command-outcome.ts`, `apps/web/src/test/hooks/use.command-outcome.test.tsx` | `frontend-api-client`, `frontend-testing` | FS10, FS12, FT05, FT09, FQ01, FQ08 | `bun run --cwd apps/web test:logic src/test/hooks/use.command-outcome.test.tsx` fails first: resend with the same key and payload (AC6), refused changed payload (AB2), one send for two fast resends (AB1), identity change and the offline-wait identity change with zero requests (AC9), 403 on resend (AC10), a listed post-replay code on resend (AC11), 429 on resend (AC20), failed refresh keeps the success (AC12, BR10), fresh refresh and a paused refresh (AC14), the pending attempt held outside the hook and dropped on an identity change (AC22). See N4 | T7, T8 |
+| T10 | fe | FE | api-client | `apps/web/src/features/purchase/tracking/tracking.service.ts`, `apps/web/src/features/purchase/tracking/use.tracking.ts`, `apps/web/src/test/purchase/tracking/tracking.service.test.ts`, `apps/web/src/test/purchase/tracking/use.tracking.test.tsx` | `frontend-api-client`, `frontend-testing` | FS10, FS12, FD05, FQ07, FQ08 | `bun run --cwd apps/web test:logic src/test/purchase/tracking/tracking.service.test.ts src/test/purchase/tracking/use.tracking.test.tsx` fails first: exact service calls with the flag (FQ07), server rejection (AC4), commit with lost answer then replay (AC6), the tracking post-replay codes (AC11, AC20), refresh failure after commit (AC12), Periksa Data reads the detail and the shipment list (AC17) | T9 |
 | T11 | fe | FE | ui | `apps/web/src/components/ui/alert.tsx`, `apps/web/src/components/ui/mutation-outcome-notice.tsx`, `apps/web/src/test/components/ui/mutation-outcome-notice.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-testing` | DS-M01, DS-M07, DS-W02, DS-W03, DS-C08, FU01 | `bun run --cwd apps/web test:ui src/test/components/ui/mutation-outcome-notice.test.tsx` fails first (text, role, actions); `bun run --cwd apps/web test src/test/arch` (palette) | T6 |
-| T12 | fe | FE | ui | `apps/web/src/features/purchase/tracking/components/tracking-shipment-sheet.tsx`, `apps/web/src/features/purchase/tracking/components/tracking-detail.tsx`, `apps/web/src/features/purchase/tracking/components/tracking-shipments-section.tsx`, `apps/web/src/test/purchase/tracking/tracking-shipment-sheet.test.tsx`, `apps/web/src/test/purchase/tracking/tracking-detail.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-testing` | DS-B01, DS-B02, DS-M01, DS-M03, DS-M07, DS-W01, DS-W04, FF05, FS12, FQ02, FQ08 | `bun run --cwd apps/web test:ui src/test/purchase/tracking/tracking-shipment-sheet.test.tsx src/test/purchase/tracking/tracking-detail.test.tsx` fails first: AC1, AC7, AC8, AC13, AC15, AC18, D2; `bun run --cwd apps/web typecheck`. See N5 | T10, T11 |
+| T12 | fe | FE | ui | `apps/web/src/features/purchase/tracking/components/tracking-shipment-sheet.tsx`, `apps/web/src/features/purchase/tracking/components/tracking-detail.tsx`, `apps/web/src/features/purchase/tracking/components/tracking-shipments-section.tsx`, `apps/web/src/test/purchase/tracking/tracking-shipment-sheet.test.tsx`, `apps/web/src/test/purchase/tracking/tracking-detail.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-testing` | DS-B01, DS-B02, DS-M01, DS-M03, DS-M07, DS-W01, DS-W04, FF05, FS12, FQ02, FQ08 | `bun run --cwd apps/web test:ui src/test/purchase/tracking/tracking-shipment-sheet.test.tsx src/test/purchase/tracking/tracking-detail.test.tsx` fails first: AC1, AC7, AC8, AC13, AC15, AC18, D2; with the detail and the real sheet rendered together (hooks mocked): AC6 (one toast, sheet closed), AC12 (notice in the Pengiriman section after the sheet unmounted), AC21 (restore after a terminal read), and "Kirim Ulang" against a close in the same event turn (one of them wins, never both); `bun run --cwd apps/web typecheck`. See N5 | T10, T11 |
 | T13 | fe | FE | self-review | – | `frontend-security-review` | – | `bun run --cwd apps/web test:logic`; `bun run --cwd apps/web test:ui src/test/purchase/tracking src/test/components/ui`; `bun run --cwd apps/web typecheck`; security evidence file `docs/reviews/2026-11-25-mutation-outcome-states-fe-security.md`; ledger row `self-review FE`. No full gate here | T12 |
 | T14 | fe | FE | hand-off | – | none (hand-off) | – | Track branch `feature/mutation-outcome-states-fe` merged into `feature/mutation-outcome-states` by the orchestrator (O7); next ARC (kujangga) for records | T13 |
 | T15 | docs | ARC | docs | `docs/modules/purchase/tracking/ui.md`, `docs/architecture/0013-mutation-outcome-states.md`, `docs/architecture/README.md`, `docs/prd/README.md` | `module-documentation` | – | Planned items become implemented; ADR 0013 `Accepted`; PRD row `qa`, `Next: QA`; links resolve. No Postman change (no endpoint). Committed before the CODE branch review | T14 |
@@ -302,10 +325,17 @@ Notes (only decisions a skill template cannot show):
 - N3: The move keeps the `IDEMPOTENCY_CONFLICT` release. The hook takes the release codes as a parameter with the
   default `["IDEMPOTENCY_CONFLICT"]`, so it imports no feature enum.
 - N4: The refresh runs after `mutateAsync` resolves, never in `onSuccess`, so a rejected refresh cannot turn the
-  mutation into `error` (`@tanstack/query-core` 5.104.0 `src/mutation.ts:346-435`). The hook takes the identity as an
-  input and compares the identity of the send with the current one before a resend.
-- N5: The detail page owns the saved-refresh state; the sheet reports a confirmed commit and its refresh promise
-  through a prop. While the saved notice shows, the page-level `TrackingRefreshNotice` stays hidden (D2). The test at
+  mutation into `error` (`@tanstack/query-core` 5.104.0 `src/mutation.ts:346-435`). A refresh is fresh only when
+  every target query ends with `status` `success`, `fetchStatus` `idle`, and a `dataUpdatedAt` after the call; a
+  paused query resolves `refetchQueries` (`queryClient.ts:523-525`), so it counts as failed. The hook takes the
+  identity as a reader function. It reads it inside `mutationFn`, immediately before `apiFetch`, and passes
+  `isCurrent` to `apiFetch`, so a send that waited offline under `networkMode` `online`
+  (`query-core/src/retryer.ts:249-255`: a mutation that cannot start pauses, then runs `mutationFn` later) never goes out under another identity. The pending attempt (payload, key,
+  identity, post-replay codes) is a value the caller stores (BR15); the hook reads and writes it through the caller.
+- N5: The detail page (`TrackingDetail`, above its terminal-read switch, `tracking-detail.tsx:142-144`) owns two
+  values: the saved-refresh state and the pending attempt of the shipment sheet (BR15). Both live in React state of
+  that component, in memory only, keyed by the sheet target (new, or the shipment slug) and dropped on an identity
+  change. The sheet reports a confirmed commit and its refresh promise through a prop. While the saved notice shows, the page-level `TrackingRefreshNotice` stays hidden (D2). The test at
   `tracking-shipment-sheet.test.tsx:445` ("retries a failed save with unchanged input as the identical command") uses
   a 500 without a body; under BR1 that is uncertain, so the test moves to the "Kirim Ulang" path (L174). If the sheet
   passes 400 lines, extract the uncertain footer into a sibling component (advisory size rule).

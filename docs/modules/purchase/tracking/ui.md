@@ -143,13 +143,21 @@ new and existing shipments.
 - **Kirim Ulang** sends the first payload with the first idempotency key. The backend replays a committed save or runs
   the save once. A confirmed success closes the sheet as a normal save. A confirmed failure unlocks the form and shows
   the failure as for a first save. A new uncertain answer keeps this state. `Menyimpan...` shows while it runs.
-- **Periksa Data** refetches the PO detail and the shipments. The sheet stays open and read-only. A failed refetch
+- **Periksa Data** refetches the PO detail and the shipment list (`GET /:poSlug`, `GET /:poSlug/shipments`); an edit
+  also refetches the shipment. The sheet stays open and read-only. A failed refetch, or one that stays paused offline,
   shows `Data terbaru gagal dimuat. Coba lagi.` in the `Alert` and keeps both actions.
 - **Identity changed.** When the session identity changes after the send, the `Alert` body becomes
   `Sesi berubah. Muat ulang halaman.` and `Kirim Ulang` leaves the footer. A replay under another identity would run
   as a new save (the key is scoped per actor).
 - **Access lost.** When `Kirim Ulang` gets 401, 403, or 404, the `Alert` body shows the answer (`PO tidak ditemukan atau
   Anda tidak memiliki akses` for 403 and 404) and `Kirim Ulang` leaves the footer.
+- **Other rejections of Kirim Ulang.** Only a code that the server raises after its replay check (the revision and
+  quantity checks of the command) unlocks the form, as a failed first save does. A 429 shows the server message and
+  keeps `Kirim Ulang`. Any other rejection keeps the uncertain state.
+- **Terminal read while uncertain.** When a read of the detail gets 401, 403, or 404, the detail hides the PO and the
+  sheet as today. The PO tracking detail keeps the pending save in memory. When access returns and the user opens the
+  same sheet again (`Tambah Pengiriman`, or the same shipment), the sheet opens in the uncertain state with the first
+  payload. A navigation away, a page reload, or an identity change drops it.
 - **Close.** `Batal`, the close button, and Escape ask `Tutup tanpa memastikan status?` with
   `Periksa daftar pengiriman sebelum menyimpan lagi agar tidak ganda.` and `[Batal] [Tutup]`. `Tutup` closes the sheet
   and drops the pending save. The next open starts a new draft with a new key. This dialog replaces `Buang perubahan?`
@@ -174,8 +182,9 @@ Item PO | Kuantitas | Satuan | Sisa dapat dikirim (read-only)
 
 | Element | Shows or sends | Action | Endpoint | Permission | AC |
 | --- | --- | --- | --- | --- | --- |
-| Uncertain notice | Fixed title and body, or the identity or access text | `Periksa Data` | `GET /:poSlug` and `GET /:poSlug/shipments/:shipmentSlug` | Tracking read + category read | MO-AC1–MO-AC3, MO-AC9–MO-AC10, MO-AC17 |
-| Resend | The first payload and the first `idempotency_key`, unchanged | `Kirim Ulang` | `POST /:poSlug/shipments` or `PATCH /:poSlug/shipments/:shipmentSlug` | Tracking write + tracking read + category read | MO-AC6–MO-AC7, MO-AC11 |
+| Uncertain notice | Fixed title and body, or the identity, access, or 429 text | `Periksa Data` | `GET /:poSlug` and `GET /:poSlug/shipments`; an edit also `GET /:poSlug/shipments/:shipmentSlug` | Tracking read + category read | MO-AC1–MO-AC3, MO-AC9–MO-AC10, MO-AC17 |
+| Resend | The first payload and the first `idempotency_key`, unchanged | `Kirim Ulang` | `POST /:poSlug/shipments` or `PATCH /:poSlug/shipments/:shipmentSlug` | Tracking write + tracking read + category read | MO-AC6–MO-AC7, MO-AC11, MO-AC20 |
+| Restored sheet | The pending payload and key held by the PO tracking detail | Open `Tambah Pengiriman` or the same shipment | — | Tracking write + tracking read + category read | MO-AC21–MO-AC22 |
 | Close confirmation | `Tutup tanpa memastikan status?` | `Tutup` or `Batal` | — | — | MO-AC8 |
 
 ## Permission matrix

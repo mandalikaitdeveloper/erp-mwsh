@@ -36,19 +36,96 @@ by a retry with the same key and parameters, never with a new key. Stripe, "Idem
    the key is created at the first send, the same payload reuses it, another payload gets a new key, and a success or
    a 409 `IDEMPOTENCY_CONFLICT` releases it. The three tracking write hooks use it with no behavior change.
 5. **Outcome layer.** `apps/web/src/hooks/use-command-outcome.ts` sits on the key layer and `useMutation`
-   (`retry: 0`, no refresh in the mutation callbacks). It holds the uncertain attempt: payload, key, and the identity
-   that sent it. It exposes "resend" with that payload and key, "discard", and the reasons that stop a resend: an
-   identity change, or a 401, 403, or 404 answer to a resend. While an attempt is uncertain, a submit with another
-   payload is refused. The caller passes the identity; the hook never imports a feature.
-6. **Refresh after commit.** The refresh starts after the commit resolves, outside the mutation. Its result goes to
+   (`retry: 0`, no refresh in the mutation callbacks). It exposes "resend" with the payload and key of the uncertain
+   attempt, "discard", and the reasons that stop a resend: an identity change, or a 401, 403, or 404 answer to a
+   resend. While an attempt is uncertain, a submit with another payload is refused. The caller passes an identity
+   reader; the hook never imports a feature.
+6. **Identity at the send.** The hook reads the identity inside `mutationFn`, immediately before `apiFetch`, and
+   passes `isCurrent` to `apiFetch`. A send that waited offline (`networkMode` `online`) therefore never goes out
+   under another identity: the key is scoped per actor, so that send would run as a new command.
+7. **A resend rejection.** A rejection of a resend resolves the outcome only when its code is one that the server
+   raises after its replay check. The caller lists these codes (tracking: the codes of `command.run`,
+   `tracking.service.ts:420-438`). A rejection before the replay (429 from the global limiter, 401, 403, 404) or a
+   409 `IDEMPOTENCY_CONFLICT` keeps the outcome uncertain.
+8. **Owner of the pending attempt.** The pending attempt (payload, key, identity, post-replay codes) lives in the
+   component that stays mounted while the data hides: for the pilot, `TrackingDetail` above its terminal-read switch.
+   A terminal read hides the data and the sheet; when access returns, the same sheet opens in the uncertain state.
+   The attempt lives in React state only and ends with a confirmed close, a resolved outcome, a navigation away, a
+   page reload, or an identity change.
+9. **Refresh after commit.** The refresh starts after the commit resolves, outside the mutation. Its result goes to
    the screen that stays open, not to the dialog that closes. A failed refresh never changes the outcome of the write.
-7. **UI blocks.** `Alert` gets a `warning` variant. `apps/web/src/components/ui/` gets two notices with the approved
+   A refresh is fresh only when every target query ends in `success` with new data; a paused query counts as failed
+   (`refetchQueries` resolves for it, `query-core/src/queryClient.ts:523-525`).
+10. **UI blocks.** `Alert` gets a `warning` variant. `apps/web/src/components/ui/` gets two notices with the approved
    text: the uncertain notice (title, body, "Periksa Data") and the saved-but-stale notice
    ("<Objek> tersimpan. Data terbaru gagal dimuat." with "Muat Ulang"). The resend is the primary action in the
    footer: "Kirim Ulang".
-8. **Rules.** FS10 keeps the key while an outcome is uncertain. FS12 defines the outcome states. FQ08 requires two
+11. **Rules.** FS10 keeps the key while an outcome is uncertain. FS12 defines the outcome states. FQ08 requires two
    tests per write hook that uses the primitive: a server rejection, and a commit whose answer is lost. The gate is
    `frontend-code-review`. `docs/DESIGN.md` adds the message rule and the "Kirim Ulang" label.
+
+### Dependencies
+
+```mermaid
+flowchart TB
+  subgraph pilot["features/purchase/tracking"]
+    D["TrackingDetail<br/>owns pending attempt + saved-refresh state"]
+    S["TrackingShipmentSheet"]
+    H["useFormTrackingShipment"]
+    SV["tracking.service.ts<br/>createShipment / updateShipment"]
+  end
+  subgraph shared["shared web layers"]
+    O["hooks/use-command-outcome.ts"]
+    K["hooks/use-command-key.ts"]
+    C["lib/mutation-outcome.ts<br/>classifier"]
+    A["lib/api.ts<br/>apiFetch + opt-in flag<br/>ApiOutcomeUnknownError"]
+    N["components/ui/mutation-outcome-notice.tsx<br/>+ Alert warning"]
+  end
+  D --> S --> H --> O --> K
+  O --> C --> A
+  H --> SV --> A
+  S --> N
+  D --> N
+```
+
+`hooks/` and `lib/` never import `features/`. The tracking identity reader and the post-replay codes enter as
+arguments.
+
+### Request flow: lost answer, resend, refresh
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant Sh as Shipment sheet
+  participant O as Outcome layer
+  participant A as apiFetch (flag on)
+  participant B as Backend
+  participant Dt as TrackingDetail
+  U->>Sh: Simpan (payload P)
+  Sh->>O: submit(P)
+  O->>O: key K for P; read identity I1 in mutationFn
+  O->>A: POST with K, isCurrent(I1)
+  A->>B: request
+  B-->>B: commit, store response for (actor, K)
+  B--xA: answer lost
+  A-->>O: ApiOutcomeUnknownError
+  O-->>Dt: pending attempt (P, K, I1)
+  Sh-->>U: Alert "Status penyimpanan belum pasti", fields read-only
+  U->>Sh: Kirim Ulang
+  O->>O: identity now == I1? else stop (no send)
+  O->>A: POST with K, same P
+  A->>B: request
+  B-->>A: 200 stored response (replay)
+  A-->>O: success
+  O-->>Dt: clear pending attempt
+  Sh-->>U: toast, sheet closes
+  Dt->>Dt: refresh tracking reads (outside the mutation)
+  alt every read fresh
+    Dt-->>U: updated section
+  else a read failed or paused
+    Dt-->>U: Alert "Pengiriman tersimpan. Data terbaru gagal dimuat." + Muat Ulang
+  end
+```
 
 ## Consequences
 
