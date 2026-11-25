@@ -2,7 +2,12 @@ import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
 export type QueryRefreshType = "active" | "all";
 
-/** Refetch exact cached targets and report fresh only when every target updated successfully. */
+/**
+ * Refetch the exact cached targets and report fresh only when every target updated successfully.
+ * Every available target is refetched. A target that is missing or disabled only makes the overall result not fresh.
+ * A fetch that is already running is cancelled first, so the refetch always sends a new request: a read that started
+ * before the write cannot pass for a read of the state after it.
+ */
 export async function refetchQueryTargetsFresh(
     queryClient: QueryClient,
     queryKeys: readonly QueryKey[],
@@ -13,19 +18,21 @@ export async function refetchQueryTargetsFresh(
     const queriesByKey = queryKeys.map((queryKey) =>
         queryClient.getQueryCache().findAll({ queryKey, exact: true, type }).filter((query) => !query.isDisabled()),
     );
-    if (queriesByKey.some((queries) => queries.length === 0)) return false;
+    const complete = queriesByKey.every((queries) => queries.length > 0);
+    const availableKeys = queryKeys.filter((_, index) => (queriesByKey[index]?.length ?? 0) > 0);
 
+    await Promise.allSettled(availableKeys.map((queryKey) => queryClient.cancelQueries({ queryKey, exact: true, type })));
     const before = queriesByKey.flat().map((query) => ({
         query,
         dataUpdatedAt: query.state.dataUpdatedAt,
         dataUpdateCount: query.state.dataUpdateCount,
     }));
     const refreshResults = await Promise.allSettled(
-        queryKeys.map((queryKey) =>
+        availableKeys.map((queryKey) =>
             queryClient.refetchQueries({ queryKey, exact: true, type }, { throwOnError: true }),
         ),
     );
-    if (refreshResults.some((result) => result.status === "rejected")) return false;
+    if (!complete || refreshResults.some((result) => result.status === "rejected")) return false;
 
     // TanStack timestamps have millisecond precision; the update count proves a new value within one millisecond.
     return before.every(({ query, dataUpdatedAt, dataUpdateCount }) =>

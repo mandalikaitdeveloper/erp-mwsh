@@ -251,15 +251,21 @@ export function useFormTrackingShipment(options: TrackingShipmentOutcomeOptions)
         () => trackingShipmentIdentity(current(), options.poSlug, options.shipmentSlug),
         [current, options.poSlug, options.shipmentSlug],
     );
-    // Read when a commit refreshes, not when this hook renders: a page added to the cache later is still included.
-    const refreshQueryKeys = useCallback(() => {
+    // Read when they are used, not when this hook renders: a page added to the cache later is still included.
+    // "Periksa Data" reads the PO detail, the shipment list, and the shipment on edit (BR13).
+    const checkQueryKeys = useCallback(() => {
         const scope = current();
         return [
             ...(options.shipmentSlug ? [purchaseTrackingKeys.shipment(scope, options.poSlug, options.shipmentSlug)] : []),
             purchaseTrackingKeys.detail(scope, options.poSlug),
-            ...trackingPoReadKeys(queryClient, scope, options.poSlug, ["shipments", "changes"]),
+            ...trackingPoReadKeys(queryClient, scope, options.poSlug, ["shipments"]),
         ];
     }, [current, options.poSlug, options.shipmentSlug, queryClient]);
+    // A confirmed save also refreshes the change history of the PO.
+    const refreshQueryKeys = useCallback(
+        () => [...checkQueryKeys(), ...trackingPoReadKeys(queryClient, current(), options.poSlug, ["changes"])],
+        [checkQueryKeys, current, options.poSlug, queryClient],
+    );
     // The reads just refreshed stay as they are. Every other tracking read (the worklist, other pages) turns stale.
     const markOtherReadsStale = useCallback(() => {
         void queryClient.invalidateQueries({ queryKey: purchaseTrackingKeys.all, type: "all", refetchType: "none" });
@@ -287,6 +293,7 @@ export function useFormTrackingShipment(options: TrackingShipmentOutcomeOptions)
         onPendingAttemptChange: options.onPendingAttemptChange,
         postReplayCodes: TRACKING_SHIPMENT_CREATE_POST_REPLAY_CODES,
         refreshQueryKeys,
+        checkQueryKeys,
         onRefreshResult: options.onRefreshResult,
         onCommit: markOtherReadsStale,
     });
@@ -303,6 +310,7 @@ export function useFormTrackingShipment(options: TrackingShipmentOutcomeOptions)
         onPendingAttemptChange: options.onPendingAttemptChange,
         postReplayCodes: TRACKING_SHIPMENT_UPDATE_POST_REPLAY_CODES,
         refreshQueryKeys,
+        checkQueryKeys,
         onRefreshResult: options.onRefreshResult,
         onCommit: markOtherReadsStale,
     });
