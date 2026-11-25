@@ -197,3 +197,4 @@ exists already, so `check:parity` sees no new folder.
 | launch | CODE be r2 | codex:gpt-6-luna (high), orca | `9a586963b` | dispatch `ctx_41d33398f5ed`, delta `/tmp/po-number-edit/review-code-be-r2.diff` | – | delta round |
 | review | CODE be r2 | codex:gpt-6-luna (high), orca | `9a586963b` | `docs/reviews/2026-11-25-po-number-edit-code-be-r2.md` | – | REVISE: F1–F3 fixed; F4 open (fixed clock, N5) and F5 low (legacy WO-locked number-only test); both accepted |
 | launch | CODE be r2 fix | opencode:9inf/deepseek-v4.1-flash-1017, orca | `9a586963b` | dispatch `ctx_299b91274e28` (spec /tmp/po-number-edit/be-fix-r2.md) | – | F4–F5, tests only |
+| fix | CODE be r2 F4–F5 | opencode:9inf/deepseek-v4.1-flash-1017, orca | `9a586963b` → `34d75ecbc` | api gate; `test src/test/purchase src/test/integration` | 0 | tests only; F5 RED 18/2 → GREEN; 1665/0; ETA snapshot test orders by version under the frozen clock (same rows) |
