@@ -213,3 +213,5 @@ exists already, so `check:parity` sees no new folder.
 | launch | CODE whole r1 fix | opencode:9inf/deepseek-v4.1-flash-1017, orca | `e2999f2b3` | dispatch `ctx_6b50b1ac6f97` (spec /tmp/po-number-edit/be-fix-whole-r1.md) | – | sort ids + ORDER BY id; held-lock race test |
 | fix | CODE whole r1 F1 | opencode:9inf/deepseek-v4.1-flash-1017, orca | `e2999f2b3` → `5430dcf74` (merge) → `ea1d178db` | new test 5x; `test src/test/purchase src/test/integration`; api gate; `check:security` | 0 | RED deadlock 40P01 → GREEN; 1666/0; gate 0; security PASS (83 files); merged into feature at `3561118c0` |
 | launch | CODE whole r2 | codex:gpt-6-luna (high), orca | `3561118c0` | dispatch `ctx_0b3972ac940b`, delta `/tmp/po-number-edit/review-code-whole-r2.diff` | – | F1 delta |
+| review | CODE whole r2 | codex:gpt-6-luna (high), orca | `3561118c0` | `docs/reviews/2026-11-25-po-number-edit-code-whole-r2.md` | – | REVISE: F1 fixed; F2 medium T07 (lock waiter not tied to the holder pid); accepted |
+| launch | CODE whole r2 fix | opencode:9inf/deepseek-v4.1-flash-1017, orca | `ea1d178db` | dispatch `ctx_b3b9fbebd3b6` | – | tests only |
