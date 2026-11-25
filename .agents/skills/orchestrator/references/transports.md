@@ -242,17 +242,20 @@ orca orchestration worker-release --dispatch <id> --json
   `worktree action: reused` (verified 2026-10-17).
 - Pass the real path to `--worktree`, such as `/private/tmp/...`; a `/tmp` path gives `selector_not_found` (L175).
   Orca 1.4.268 (2026-11-22) gave `selector_not_found` for a git worktree under `/private/tmp` even with
-  the real path. Create a worker worktree with `worker-start --worktree new-child --name <n>`, then
-  check out the track branch in it (L175).
+  the real path. Create a worker worktree outside `/tmp` with `git worktree add <path> -b <branch> <fork SHA>`,
+  then pass `--worktree path:<path>` (L175). Do not use `new-child`: Orca creates it from `main` (L289).
 - Pass the Claude CLI alias, such as `sonnet`, to `--model`; a roster label such as `sonnet-5.5` fails (L177).
 - After each accepted `worker_done`: `worker-release --dispatch <id>`, then
   `check --ack <delivery_id>`.
 - On the `orca` transport, start each reviewer as an Orca worker in a separate detached review worktree (L274):
-  1. Create the review worktree once: `worker-start --worktree new-child --name <topic>-review`.
-  2. Before each review, run `git -C <review wt> checkout --detach <reviewed sha>`.
-  3. Start it: `worker-start --worktree "path:<review wt>" --agent codex --model <model> --effort <effort> --spec-file <spec>`.
-  4. The spec says: read only, no file writes, report the verdict with `worker_done`.
-  5. Run `git status --short` in every run worktree before and after the review. A new change voids the review.
+  1. Create the review worktree once with git, at the reviewed SHA: `git worktree add --detach <review wt> <reviewed sha>`.
+     Do not use `worker-start --worktree new-child`: Orca creates it from `main` and starts the agent at once (L289).
+  2. Before each later review, close the last reviewer terminal. Then run `git -C <review wt> checkout --detach <reviewed sha>`.
+  3. Before each start, check that `git -C <review wt> rev-parse --short HEAD` prints the reviewed SHA.
+  4. Start it: `worker-start --worktree "path:<review wt>" --agent codex --model <model> --effort <effort> --spec-file <spec>`.
+  5. The spec says: read only, no file writes, report the verdict with `worker_done`.
+     Its first command is `git rev-parse --short HEAD`; on another SHA, the reviewer answers BLOCKED (`review-loop.md` step 3).
+  6. Run `git status --short` in every run worktree before and after the review. A new change voids the review.
   Orca has no sandbox flag: the probe of 2026-11-24 gave `danger-full-access`, approval `never`. The `cli` rows stay for the `cli` transport.
 - Under Orca the model matters, not only the agent and CLI version: a model can do the work and
   still skip the `worker_done` command (haiku, 2026-10-19). Probe each new model on `orca`.
