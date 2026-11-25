@@ -33,9 +33,10 @@ One transaction, in this order:
    - automatic: `lockPurchaseDocumentSequence(tx, "PO", newPeriod)` gives the next number;
    - manual: check that the registry `purchase_order_numbers` has no row with it, then raise
      `next_value` to at least `NNNN + 1`.
-6. When the number changes: set `retired_at` and `retired_by` on the current registry row, insert
-   the new registry row, then update `purchase_orders.po_number`. The registry primary key is the
-   database guard (P2002 → 409, D13).
+6. When the number changes, in this order (`data.md` → Reference check): set
+   `purchase_orders.po_number` to null, retire the old registry row, insert the new current row,
+   set `purchase_orders.po_number` to the new number. The registry primary key is the database
+   guard for a used number (P2002 → 409, D13).
 7. Run the existing amend steps for the other fields, write the `AMENDED` change row with
    `po_date` and `po_number` on both sides, bump `version`.
 8. The controller writes the activity log `UPDATE` (existing amend path).

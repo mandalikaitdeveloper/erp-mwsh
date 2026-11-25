@@ -210,7 +210,7 @@ QA scope: report needed: black box AC1–AC31, white box BR1–BR14 (endpoint, s
 |---|---|---|
 | D11 | Retired numbers are never deleted; FK `Restrict` | A numbered PO is never deleted; the alias must hold for the QC app |
 | D12 | The change rides on amend: `expected_version` and a `version` bump | One transaction with the other amend fields; existing stale flow |
-| D13 | Registry `purchase_order_numbers`: primary key on `po_number` (a number is given once, ever), partial unique on `po_id` for the current row; lock the sequence rows of the old and new month in `period_key` order before any number write | Database constraint for the invariant (design r1 F1); retired-number check and manual-number write never race |
+| D13 | Registry `purchase_order_numbers`: primary key on `po_number` (a number is given once, ever), unique `current_po_id` + CHECKs for the current row, composite FK from `purchase_orders` to the current row; lock the sequence rows of the old and new month in `period_key` order before any number write | Database constraint for the invariant (design r1 F1); retired-number check and manual-number write never race |
 | S02 | Before and after values in the `AMENDED` change row, activity log `UPDATE` | Existing amend audit |
 | S05 | `amend` key per PO category | Q6 |
 | H06 | Every contract change is additive | Integration clients and older web builds keep working |
