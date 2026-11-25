@@ -17,7 +17,7 @@ import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/e
 import { ALLOCATION_GATE, assertWorkOrderUnits, lockUnitsOfWorkOrderIds, type LockedWorkOrderUnits } from "../../forecast/internal/sign-off/recommendation-gate.shared.js";
 import { arrivalRoomQty, loadSupplierCoverage, loadSupplierCoverageForItems, summarizeSupplierCoverage, toItemQuantities, type SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
-import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, type LockedWorkOrderRow, lockPurchaseOrder, lockWorkOrders, lockAllocatedWorkOrders, lockPurchaseOrderItems, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms, assertChargeChoices, resolveChargeChoices, type ChargeChoices } from "../internal/purchase-order.shared.js";
+import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, type LockedWorkOrderRow, lockPurchaseOrder, lockWorkOrders, lockAllocatedWorkOrders, lockPurchaseOrderItems, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms, assertChargeChoices, resolveChargeChoices, assertPurchaseOrderDateAllowed, workOrderMonthKey, findNumberChangeBlock, purchaseOrderDateRule, type ChargeChoices } from "../internal/purchase-order.shared.js";
 import { type PurchaseOrderItemPayload, type ReceiptItemPayload, type ReceiptSummaryPayload, type PurchaseOrderDetailPayload, mapPurchaseOrderDetail, mapPurchaseOrderListRow, publishedWithoutApproval, hasSkippedPurchaseOrderTimeline, mapPurchaseOrderTimeline, mapAmendChoiceChanges } from "../internal/purchase-order.mapper.shared.js";
 import { findMissingFields } from "./approval/completeness.utils.js";
 import { loadRejectFollowups } from "../internal/reject-followup.shared.js";
@@ -305,6 +305,16 @@ export async function resolveDetail(
         where: { po_id: po.id, deleted_at: null },
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
     });
+    // BR6, BR11 (T11): one read each, never per row (D09). The block reuses the PATCH rule, so the
+    // detail note and the amend answer cannot drift. Retired numbers keep their retirement order.
+    const [numberChangeBlock, retiredNumbers] = await Promise.all([
+        findNumberChangeBlock(db, po),
+        db.purchaseOrderNumber.findMany({
+            where: { po_id: po.id, current_po_id: null },
+            orderBy: [{ retired_at: "asc" }, { po_number: "asc" }],
+            select: { po_number: true },
+        }),
+    ]);
     // The gate function read-only, without locks, for DRAFT and PENDING_APPROVAL (flow.md); submit decides.
     const completenessMissing = po.status === "DRAFT" || po.status === "PENDING_APPROVAL"
         ? findMissingFields(await readCompletenessInput(db, po, po.items, {
@@ -331,6 +341,9 @@ export async function resolveDetail(
         approvals: po.approvals,
         completeness_missing: completenessMissing,
         amend_choice_changes: mapAmendChoiceChanges(po.changes),
+        number_change_block: numberChangeBlock,
+        po_date_rule: purchaseOrderDateRule(po.items.flatMap((item) => item.allocations.map((allocation) => workOrderMonthKey(allocation.work_order.month, allocation.work_order.year)))),
+        retired_po_numbers: retiredNumbers.map((row) => row.po_number),
     };
     return { ...mapPurchaseOrderDetail(payload), viewer_can_decide: viewerCanDecide(po, actor) };
 }
@@ -1143,7 +1156,7 @@ async function lockDraftResources(
 async function collectWorkOrders(
     tx: Prisma.TransactionClient,
     items: Array<{ allocations: Array<{ work_order_id: number }> }>,
-): Promise<Map<number, { rm_id: string; quantity: Prisma.Decimal }>> {
+): Promise<Map<number, { rm_id: string; quantity: Prisma.Decimal; month: number; year: number }>> {
     const ids = [
         ...new Set(
             items.flatMap((item) =>
@@ -1161,7 +1174,7 @@ async function collectWorkOrders(
     return new Map(
         locked.map((row) => [
             row.id,
-            { rm_id: row.rm_id, quantity: row.quantity },
+            { rm_id: row.rm_id, quantity: row.quantity, month: row.month, year: row.year },
         ]),
     );
 }
@@ -1310,19 +1323,23 @@ export async function findActivePoByRm(
     }
     return result;
 }
-async function assertNoActivePoLineForRm(
+/** BR13 of the number edit: the target month of a moved free PO must still pass the one-active-PO rule (exported for amend). */
+export async function assertNoActivePoLineForRm(
     tx: Prisma.TransactionClient,
     rmIds: readonly string[],
     poDate: Date,
     excludePoId?: string,
 ): Promise<void> {
-    const ids = [...new Set(rmIds)];
+    // D14: every caller locks these rows in id order, so two transactions with overlapping RM sets
+    // cannot take the same rows in opposite orders and deadlock.
+    const ids = [...new Set(rmIds)].sort();
     if (ids.length === 0) return;
 
     await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
         SELECT id
         FROM "raw_materials"
         WHERE id IN (${Prisma.join(ids)})
+        ORDER BY id
         FOR UPDATE
     `);
 
@@ -1485,6 +1502,11 @@ export const createDraft = async (
                     )
                     .toFixed(),
             })),
+        );
+        // BR2, BR3 (T7): the PO date must fit the WO months before any other rule of the new draft.
+        assertPurchaseOrderDateAllowed(
+            [...workOrderInfos.values()].map((info) => workOrderMonthKey(info.month, info.year)),
+            body.po_date,
         );
         if (source !== "MANUAL") {
             await assertNoActivePoLineForRm(
@@ -1881,6 +1903,11 @@ export const replaceDraft = async (
                         )
                         .toFixed(),
                 })),
+            );
+            // BR2, BR3 (T7): the PO date must fit the WO months before any other rule of the new draft.
+            assertPurchaseOrderDateAllowed(
+                [...workOrderInfos.values()].map((info) => workOrderMonthKey(info.month, info.year)),
+                body.po_date,
             );
             if (source !== "MANUAL") {
                 await assertNoActivePoLineForRm(

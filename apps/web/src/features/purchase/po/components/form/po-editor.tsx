@@ -21,6 +21,8 @@ import { toPurchaseOrderRequest } from "./po-form-payload";
 import { purchaseOrderFormPath } from "./po-form-path";
 import { parseIncompleteKeys } from "@/features/purchase/po/po-incomplete";
 import { buildDefaultValues, defaultLine } from "./po-editor-defaults";
+import { isOutsidePoDateRange, poDateRuleHint, woMonthsFor } from "../../po-date-rule-hint";
+import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { useSupplierCurrencySync } from "./use-supplier-currency-sync";
 import { PoLineEditor } from "./po-line-editor";
 import { POChargesEditor } from "./po-charges-editor";
@@ -117,6 +119,11 @@ export function PurchaseOrderEditor({
         onReloaded: (fresh) => { setKnownVersion(fresh.version); setConflict(false); },
     });
     const items = form.watch("items");
+    // PO date rule (BR2, BR3): WO months come from the allocations the form still holds, read from the PO detail.
+    const poDateHint = poDateRuleHint(
+        woMonthsFor(items.flatMap((item) => item.allocations.map((allocation) => allocation.work_order_id)), (initial?.items ?? []).flatMap((item) => item.allocations)),
+        currentPeriodMonth(new Date()),
+    );
     // form.watch() returns the same array mutated in place, so a memo keyed on it never refreshes.
     // The editor already re-renders on every change; snapshot the rows each render instead.
     const correctionSlice = { items: items.map((item) => ({ ...item })) };
@@ -265,7 +272,7 @@ export function PurchaseOrderEditor({
                                 <EnhancedCreatableCombobox name="supplier_slug" label="Supplier" placeholder="Pilih supplier dari master data" options={supplierOptions} isLoading={suppliersLoading} isError={suppliersError} refetch={refetchSuppliers} onSearchChange={setSupplierSearch} allowCreate={false} disabled={Boolean(initial)} required />
                             </div>
                             <PoCurrencySelect control={form.control} supplierCurrency={supplierCurrency} currency={currency} onUserChange={clearRateForNewCurrency} />
-                            <div><DatePickerForm name="po_date" control={form.control} label="Tanggal PO" error={form.formState.errors.po_date} required /></div>
+                            <div><DatePickerForm name="po_date" control={form.control} label="Tanggal PO" description={poDateHint.helper} isDateDisabled={(day) => isOutsidePoDateRange(poDateHint, day)} error={form.formState.errors.po_date} required /></div>
                             <div><DatePickerForm name="expected_delivery_date" control={form.control} label="Perkiraan Pengiriman" placeholder="Pilih tanggal (opsional)" clearable error={form.formState.errors.expected_delivery_date} /></div>
                         </div>
 

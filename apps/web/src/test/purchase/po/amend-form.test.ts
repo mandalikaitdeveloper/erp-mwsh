@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { amendSnapshotId, amendFieldPath, amendLineMinQty, amendQtyError, chargesFromState, previewAmendCharges, type AmendState } from "@/features/purchase/po/components/actions/amend-form";
+import { amendSnapshotId, amendFieldPath, amendLineMinQty, amendQtyError, buildManualPoNumber, chargesFromState, poNumberChange, poNumberPrefix, previewAmendCharges, snapshotFromState, type AmendState } from "@/features/purchase/po/components/actions/amend-form";
+import { isPoNumberTakenError } from "@/features/purchase/po/po-amend-payload";
 
 describe("previewAmendCharges (po-discount BR8, BR9)", () => {
     const masters = new Map([["diskon", { treatment: "DISCOUNT" as const, billed_by: "SUPPLIER" as const }], ["freight", { treatment: "LANDED_COST" as const, billed_by: "THIRD_PARTY" as const }]]);
@@ -77,5 +78,69 @@ describe("amendLineMinQty and amendQtyError", () => {
         expect(amendQtyError("0", 0)).toBe("Qty harus lebih dari 0");
         expect(amendQtyError("9", 10)).toBe("Qty minimal 10");
         expect(amendQtyError("10", 10)).toBeNull();
+    });
+});
+
+// PO number edit (BR10, D5): the manual number is the prefix of the picked PO date month plus the typed digits.
+describe("manual PO number (BR10, D5)", () => {
+    const base = {
+        currency: "IDR", exchangeRate: "1", expectedDeliveryDate: "", poDate: "2026-10-15", poNumber: "PO-202611-0007",
+        charges: [], lines: [], terms: [], flags: { noAdditionalCharges: false, vatExempt: false },
+    };
+    it("shows the prefix of the picked PO date month", () => {
+        expect(poNumberPrefix("2026-10-15")).toBe("PO-202610-");
+    });
+    it("joins the prefix and the four typed digits", () => {
+        expect(buildManualPoNumber("2026-10-15", "0050")).toBe("PO-202610-0050");
+    });
+    it("sends the manual number in the snapshot only when the toggle is on", () => {
+        expect(snapshotFromState({ ...base, manualDigits: "0050" } as AmendState, null).manualPoNumber).toBe("PO-202610-0050");
+        expect(snapshotFromState({ ...base, manualDigits: null } as AmendState, null).manualPoNumber).toBeNull();
+    });
+    it("carries the picked PO date and the stored number into the snapshot", () => {
+        const snapshot = snapshotFromState({ ...base, manualDigits: null } as AmendState, null);
+        expect(snapshot.poDate).toBe("2026-10-15");
+        expect(snapshot.poNumber).toBe("PO-202611-0007");
+    });
+});
+
+describe("amendFieldPath for the PO date and number", () => {
+    it("maps po_date and po_number to the fields of the sheet", () => {
+        expect(amendFieldPath(["po_date"])).toBe("po_date");
+        expect(amendFieldPath(["po_number"])).toBe("po_number");
+    });
+});
+
+// PO number edit (BR8, BR10, BR11): the number change of the sheet and the 409 that means a taken number.
+describe("poNumberChange", () => {
+    const stored = { poNumber: "PO-202611-0007" };
+    it("is null while the PO date stays in its month and the toggle is off", () => {
+        expect(poNumberChange({ ...stored, poDate: "2026-11-20", manualDigits: null })).toBeNull();
+    });
+    it("is the automatic number of the new month when the PO date moves to another month", () => {
+        expect(poNumberChange({ ...stored, poDate: "2026-10-31", manualDigits: null })).toEqual({
+            from: "PO-202611-0007", to: "PO-202610-…", automatic: true,
+        });
+    });
+    it("is the manual number when the toggle is on and the number differs", () => {
+        expect(poNumberChange({ ...stored, poDate: "2026-10-31", manualDigits: "0050" })).toEqual({
+            from: "PO-202611-0007", to: "PO-202610-0050", automatic: false,
+        });
+    });
+    it("is null when the manual number equals the stored number", () => {
+        expect(poNumberChange({ ...stored, poDate: "2026-11-03", manualDigits: "0007" })).toBeNull();
+    });
+});
+
+describe("isPoNumberTakenError", () => {
+    it("reads the taken message of a 409", () => {
+        expect(isPoNumberTakenError({ message: "Nomor PO sudah dipakai" })).toBe(true);
+    });
+    it("reads a po_number detail path of a 409", () => {
+        expect(isPoNumberTakenError({ message: "Konflik", body: { details: [{ path: ["po_number"], message: "x" }] } })).toBe(true);
+    });
+    it("does not take a stale-version 409 for a taken number", () => {
+        expect(isPoNumberTakenError({ message: "Versi PO sudah berubah", body: { details: [{ path: ["reason"], message: "x" }] } })).toBe(false);
+        expect(isPoNumberTakenError({ message: "Versi PO sudah berubah" })).toBe(false);
     });
 });

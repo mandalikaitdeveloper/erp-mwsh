@@ -22,3 +22,5 @@ None yet. Candidate checklist line for `feature-design` step 6 part B at the nex
 ## Evidence
 
 `docs/reviews/2026-11-20-arrival-sj-document-design-r1.md`.
+
+Repeat 2026-11-25: DESIGN review r1 F1 of `po-number-edit` found the same gap (retired numbers kept by a service check only); `docs/reviews/2026-11-25-po-number-edit-design-r1.md`.

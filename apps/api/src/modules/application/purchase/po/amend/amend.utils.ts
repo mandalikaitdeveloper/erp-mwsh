@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
-import { BadRequestError } from "../../../../../lib/errors.js";
+import { BadRequestError, ValidationError } from "../../../../../lib/errors.js";
+import { purchaseOrderNumberYyyymm, PurchaseOrderNumberSchema } from "@erp/shared/purchase/po/po-date-rule";
 import { round2 } from "../../internal/purchase-order.shared.js";
 
 const ZERO = new Prisma.Decimal(0);
@@ -97,6 +98,22 @@ export function resolveAmendPaymentTerms(input: {
         paidBy: row.old?.paid_by ?? null,
     }));
 }
+
+/** BR10: the manual PO number must carry the month of the new PO date (its `YYYYMM` part). */
+export function assertManualNumberMonth(poNumber: string, poDate: Date): void {
+    // The route validates the format; a direct caller gets the same 422 on po_number instead of a cast.
+    if (!PurchaseOrderNumberSchema.safeParse(poNumber).success) {
+        const message = "Format nomor PO: PO-YYYYMM-NNNN";
+        throw new ValidationError(message, [{ path: ["po_number"], message }]);
+    }
+    const period = `${poDate.getUTCFullYear()}${String(poDate.getUTCMonth() + 1).padStart(2, "0")}`;
+    if (purchaseOrderNumberYyyymm(poNumber) === period) return;
+    const message = "Bulan nomor PO harus sama dengan bulan Tanggal PO";
+    throw new ValidationError(message, [{ path: ["po_number"], message }]);
+}
+
+/** The `NNNN` of a valid `PO-YYYYMM-NNNN` number, the sequence floor after a manual entry (BR10). */
+export const manualNumberSequence = (poNumber: string): number => Number(poNumber.slice(10));
 
 export type AmendQtyAllocation = {
     id: string;

@@ -31,6 +31,8 @@ interface DatePickerFormProps<
     onChange?: (date: string) => void;
     /** Fired when a clearable field is emptied by its inline clear button. */
     onClear?: () => void;
+    /** Days for which this returns true are disabled in the calendar and cannot be picked. */
+    isDateDisabled?: (date: Date) => boolean;
 }
 
 export function DatePickerForm<
@@ -49,6 +51,7 @@ export function DatePickerForm<
     className,
     onChange,
     onClear,
+    isDateDisabled,
 }: DatePickerFormProps<TFieldValues, TName>) {
     const [open, setOpen] = React.useState(false);
     return (
@@ -126,6 +129,7 @@ export function DatePickerForm<
                                         }
                                     }}
                                     locale={id}
+                                    disabled={isDateDisabled}
                                     autoFocus
                                 />
                             </PopoverContent>
