@@ -33,10 +33,10 @@ One transaction, in this order:
    - automatic: `lockPurchaseDocumentSequence(tx, "PO", newPeriod)` gives the next number;
    - manual: check that the registry `purchase_order_numbers` has no row with it, then raise
      `next_value` to at least `NNNN + 1`.
-6. When the number changes, in this order (`data.md` → Reference check): set
-   `purchase_orders.po_number` to null, retire the old registry row, insert the new current row,
-   set `purchase_orders.po_number` to the new number. The registry primary key is the database
-   guard for a used number (P2002 → 409, D13).
+6. When the number changes: update `purchase_orders.po_number`. The trigger
+   `purchase_orders_number_registry` retires the old registry row and inserts the new one in the
+   same statement (`data.md`). The registry primary key is the database guard for a used number
+   (`23505` → 409, D13).
 7. Run the existing amend steps for the other fields, write the `AMENDED` change row with
    `po_date` and `po_number` on both sides, bump `version`.
 8. The controller writes the activity log `UPDATE` (existing amend path).
@@ -68,7 +68,7 @@ off (hotfix 2026-11-04).
 | `purchase/po/amend` | `purchase/internal/purchase-order.shared` (`lockPurchaseDocumentSequence`, `formatPurchaseDocumentNumber`) | Reuse; add a "raise sequence" helper and a retired-number check in the same internal file |
 | `purchase/po/candidates` | `purchase/po` draft create, `findMergeDrafts` | Date and merge month from the WO (BR4, BR5) |
 | `integration/purchase-order` | Prisma read of `purchase_order_numbers` → `purchase_orders` | Lookup by any registry number; the v1 response is unchanged |
-| `purchase/po/approval` | registry insert | The allocation at `ORDERED` inserts the current registry row in the same transaction |
+| `purchase/po/approval` | none | The allocation at `ORDERED` sets `po_number` as today; the trigger writes the registry row |
 | `qc`, `forecast` RM, tracking, print | read `po.po_number` by relation | No change |
 
 No BullMQ job.

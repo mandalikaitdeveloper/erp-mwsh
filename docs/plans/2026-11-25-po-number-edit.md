@@ -1,0 +1,147 @@
+# Plan: po-number-edit
+
+Date: 2026-11-25 · Branch: `feature/po-number-edit` (flow §2.0) · Tier: Full
+Modules: [purchase/po-number-edit](../modules/purchase/po-number-edit/README.md)
+
+## Change brief
+
+A PO number takes its month from `po_date` at `ORDERED` (BR1, already true). The gaps are three.
+Add To PO dates a draft "today", not in the WO month. No rule ties the PO date to the WO month.
+A numbered PO cannot get a new date or number. This change adds the month rule at every draft
+save, submit, and publish (BR2, BR3). Add To PO takes its date and merge month from the WO
+(BR4, BR5). The "Ubah PO" sheet gets a "Tanggal & Nomor PO" section on the amend request
+(BR6–BR14). A registry table with a trigger keeps every PO number unique for all time, and the
+integration v1 lookup finds a PO by a retired number with its response shape unchanged (BR11).
+Docs: [README](../modules/purchase/po-number-edit/README.md) (BR, AC, abuse cases),
+[ui.md](../modules/purchase/po-number-edit/ui.md), [api.md](../modules/purchase/po-number-edit/api.md),
+[data.md](../modules/purchase/po-number-edit/data.md), [flow.md](../modules/purchase/po-number-edit/flow.md).
+Non-goals: a separate number prefix for WO and manual POs, receipt numbers, a period close, edits
+after a receipt.
+
+Plan finding (changed `data.md` after DESIGN r3): 19 test files create numbered POs directly
+(`apps/api/src/test/forecast/**`, `integration/purchase-order.*`, `migration/purchase-index-plans.test.ts`,
+`purchase/po/**`, `purchase/receipt/receipt.fixtures.ts`, `purchase/tracking/tracking.read.test.ts`).
+The DESIGN r3 composite FK would force a registry insert in each of them and a strict write order
+in approve. The trigger `purchase_orders_number_registry` replaces that FK. The registry primary
+key stays the D13 constraint, and the 19 fixtures need no change. The PLAN review checks this delta.
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA. Solo: one holder in every position.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | T1–T3 | Ready stop passed (2026-11-25, `ab83bc81d`) | ARC (Mikael Aditya N) |
+| ARC | Mikael Aditya N | T4–T6, T19–T20 | Start bundle approved, `self-review ARC` row, contract SHA with the shared gate green; records: module docs `implemented`, PRD row, Postman | BE, FE; after T19: QA |
+| BE | Mikael Aditya N | T7–T13 | `be` tasks in the ledger, affected tests and API type check green, security evidence file, track merged into `feature/po-number-edit` | ARC for records |
+| FE | Mikael Aditya N | T14–T18 | `fe` tasks in the ledger, affected tests and web type check green, security evidence file, track merged | ARC for records |
+| QA | Mikael Aditya N | T21–T24 | CODE branch review `APPROVED`, QA report PASS (solo: user black box sign-off at the end stop) | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit (`orchestrator`
+O7 baseline, reused by `branch-finish` §2 when only metadata commits follow). It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/purchase/po-number-edit/README.md`, `ui.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded (`ab83bc81d`, done before this plan) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR has an AC, every rejecting BR has a negative AC, every screen element names its source | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Solo: SA continues as ARC (same holder); design commits `b96671efd` … `0d829a9b2` | T2 |
+| T4 | contract | ARC | migration, shared contract | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/<ts>_purchase_order_numbers/migration.sql`, `apps/api/src/test/migration/purchase-order-numbers.migration.test.ts`, `packages/shared/src/purchase/po/po-date-rule.ts`, `po-date-rule.test.ts`, `packages/shared/src/purchase/po/po.schema.ts`, `po.schema.test.ts`, `packages/shared/src/purchase/po/amend/amend.schema.ts`, `amend.schema.test.ts` | `backend-database`, `backend-endpoint`, `backend-testing` | D01, D11, D13, H01, H06, H07, L212 | One contract-lock commit (L111), two phases (`orchestrator` O4, see N1): schema edit → main session `migrate diff` SQL → worker adds backfill and trigger SQL, reviews it (no unintended `DROP`). From `apps/api`: `env DATABASE_URL=<contract dev db> bunx prisma migrate deploy`; `env DATABASE_URL=<contract dev db> bunx prisma migrate status`; `bunx prisma generate`; `env DATABASE_URL=<contract test db> bunx prisma migrate deploy`; `bun run test:migration` (new test fails first: backfill row per numbered PO, trigger retires and inserts, a retired number back on the same PO is refused, a used number on another PO is refused). Then `cd packages/shared && bun test src/purchase/po` (fails first: date rule AC2–AC11 and AC31 boundaries, number format AC21, amend touched-check with only `po_date`); `bun run --cwd packages/shared gate`; `bun run check:parity`; `NODE_OPTIONS=--max-old-space-size=8192 bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist; every endpoint in `api.md` has a consumer (web sheet, wizard, Kandidat, QC app) | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA recorded in Execution Context; fork SHA = contract SHA; next BE and FE (same holder) | T4, T5 |
+| T7 | be | BE | service | `apps/api/src/modules/application/purchase/po/po.service.ts`, `apps/api/src/modules/application/purchase/po/approval/approval.service.ts`, `apps/api/src/modules/application/purchase/internal/purchase-order.shared.ts`, `apps/api/src/test/purchase/po/po.date-rule.test.ts` | `backend-endpoint`, `backend-testing` | A04, D12, H07, BR2, BR3 | `bun run --cwd apps/api test src/test/purchase/po/po.date-rule.test.ts` fails first (AC2, AC4–AC7, AC29, AC31 with a fixed clock; AC1 approve of an October-dated draft gives `PO-202610-…` and its registry row), then green; `bun run --cwd apps/api test src/test/purchase/po` green | T6 |
+| T8 | be | BE | service | `apps/api/src/modules/application/purchase/po/candidates/candidates.service.ts`, `apps/api/src/modules/application/purchase/po/suppliers/suppliers.service.ts`, `apps/api/src/test/purchase/po/candidates/candidates.po-date.test.ts` | `backend-endpoint`, `backend-testing` | D09, D14, BR4, BR5 | `bun run --cwd apps/api test src/test/purchase/po/candidates/candidates.po-date.test.ts` fails first (AC8–AC13, fixed clock), then green; `bun run --cwd apps/api test src/test/purchase/po/candidates` green (merge lock order test included) | T7 |
+| T9 | be | BE | service | `apps/api/src/modules/application/purchase/po/amend/amend.service.ts`, `amend.utils.ts`, `apps/api/src/modules/application/purchase/internal/purchase-order.shared.ts`, `apps/api/src/test/setup.ts`, `apps/api/src/test/purchase/po/amend/amend.number.test.ts` | `backend-database`, `backend-testing` | D12, D13, D14, S02, S11, BR6–BR14 | `bun run --cwd apps/api test src/test/purchase/po/amend/amend.number.test.ts` fails first: AC3, AC14–AC16, AC18–AC22, AC24, AC26, AC28; AB1, AB3 (two POs move to October in parallel, distinct numbers), AB5, AB6; the `AMENDED` row holds old and new date and number (AC25 data); then green; `bun run --cwd apps/api test src/test/purchase/po/amend` and `src/test/setup.reset.test.ts` green (N2, N3) | T8 |
+| T10 | be | BE | endpoint | `apps/api/src/modules/application/purchase/po/amend/amend.route.ts`, `amend.controller.ts`, `apps/api/src/test/purchase/po/amend/amend.number.routes.test.ts` | `backend-endpoint`, `backend-auth`, `backend-testing` | A01, S01, S02, S05, H03, BR7, BR12, BR14 | `bun run --cwd apps/api test src/test/purchase/po/amend/amend.number.routes.test.ts` fails first: 401, AC17 403 (other category key), AC22 409 field `po_number`, AC25 empty reason 422 and activity log row, AC27 parallel stale 409 (AB2); then green | T9 |
+| T11 | be | BE | endpoint | `apps/api/src/modules/application/purchase/po/po.service.ts`, `apps/api/src/modules/application/purchase/internal/purchase-order.mapper.shared.ts`, `apps/api/src/test/purchase/po/po.detail-number.test.ts` | `backend-endpoint`, `backend-testing` | D09, H06, BR2, BR3, BR6, BR11 | `bun run --cwd apps/api test src/test/purchase/po/po.detail-number.test.ts` fails first: `number_change_block` per state (STATUS, HAS_RECEIPT, HAS_QC_INCOMING, null), `po_date_rule` WO_MONTH and UP_TO_MONTH, `retired_po_numbers` oldest first, timeline `AMENDED` with date and number; no per-row query (one batched read, D09); then green | T10 |
+| T12 | be | BE | endpoint | `apps/api/src/modules/integration/purchase-order/purchase-order.service.ts`, `apps/api/src/test/integration/purchase-order.routes.test.ts` | `backend-endpoint`, `backend-testing` | H06, S05, BR11 | `bun run --cwd apps/api test src/test/integration/purchase-order.routes.test.ts` fails first: AC23 (retired number → 200 with the current `po_number`), a retired number of another category → 404, the v1 response parses with `ResponseIntegrationPurchaseOrderSchema` (strict) unchanged; then green | T11 |
+| T13 | be | BE | self-review | – | `backend-security-review` | – | `bun run --cwd apps/api test src/test/purchase src/test/integration src/test/forecast src/test/qc` green; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` green; `docs/reviews/2026-11-25-po-number-edit-backend-security.md`; ledger row `self-review BE`. Then track merge (orchestrator O6/O7), next ARC | T12 |
+| T14 | fe | FE | api-client | `apps/web/src/features/purchase/po/po-amend-payload.ts`, `apps/web/src/features/purchase/po/components/actions/amend-form.ts`, `apps/web/src/test/purchase/po/po-amend-payload.test.ts`, `apps/web/src/test/purchase/po/amend-form.test.ts` | `frontend-api-client`, `frontend-forms`, `frontend-testing` | FA02, FF03, FT02, BR8–BR10 | `bun run --cwd apps/web test:logic src/test/purchase/po/po-amend-payload.test.ts src/test/purchase/po/amend-form.test.ts` fails first: `po_date` sent only when changed, `po_number` only with the manual toggle (prefix from the picked month + 4 digits), neither when unchanged; then green | T6 |
+| T15 | fe | FE | form | `apps/web/src/features/purchase/po/components/form/po-editor.tsx`, `apps/web/src/features/purchase/po/po-date-rule-hint.ts`, `apps/web/src/test/purchase/po/po-date-rule-hint.test.ts`, `apps/web/src/test/purchase/po/form/po-editor-date.test.tsx` | `frontend-forms`, `frontend-design`, `frontend-ui`, `frontend-testing` | FF03, FU01, DS-N01, BR2, BR3 | `bun run --cwd apps/web test:logic src/test/purchase/po/po-date-rule-hint.test.ts` fails first (WO months of the form → rule from `@erp/shared` → min, max, helper text "Mengikuti bulan WO: Oktober 2026" or "Boleh bulan lalu s.d. November 2026"); `bun run --cwd apps/web test:ui src/test/purchase/po/form/po-editor-date.test.tsx` (days outside the range disabled, server 422 on `po_date` shown on the field, AC2, AC6) | T14 |
+| T16 | fe | FE | ui | `apps/web/src/features/purchase/po/components/actions/amend-po-number.tsx` (new), `amend-drawer.tsx`, `use-amend-drawer-state.ts`, `amend-summary.tsx`, `apps/web/src/test/purchase/po/components/amend-po-number.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-testing` | FU01, FF04, FS10, DS-N01–N04, BR6–BR14 | `bun run --cwd apps/web test:ui src/test/purchase/po/components/amend-po-number.test.tsx` fails first: the section is first in the sheet; blocked note per `number_change_block` with the other sections active (AC15, AC16); automatic preview "PO-202610-…" when the month changes (AC14) and the current number when not (AC19); manual toggle with the fixed prefix (AC20); 409 shows "Nomor PO sudah dipakai" on the field (AC22); the summary shows date and number rows; then green | T15 |
+| T17 | fe | FE | ui | `apps/web/src/features/purchase/po/components/po-detail-header.tsx`, `po-timeline.tsx`, `apps/web/src/test/purchase/po/components/po-number-history.test.tsx` | `frontend-ui`, `frontend-testing` | FU01, DS-N02, BR11, BR12 | `bun run --cwd apps/web test:ui src/test/purchase/po/components/po-number-history.test.tsx` fails first: header line "Nomor lama: …" from `retired_po_numbers`; timeline "PO Diubah" shows "Tanggal PO" and "Nomor PO" old → new with the reason (AC25); then green; `bun run check:parity` | T16 |
+| T18 | fe | FE | self-review | – | `frontend-security-review` | – | `bun run --cwd apps/web test:logic src/test/purchase` and `bun run --cwd apps/web test:ui src/test/purchase` green; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web typecheck` green; `docs/reviews/2026-11-25-po-number-edit-frontend-security.md`; ledger row `self-review FE`. Then track merge, next ARC | T17 |
+| T19 | docs | ARC | docs | `docs/modules/purchase/po-number-edit/`, `docs/modules/purchase/README.md` (link row), `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json`, `docs/lessons/` (N4) | `module-documentation`, `lessons-learned` | – | Links resolve; items `implemented`; PRD row `qa`, `Next: QA`; Postman amend request with `po_date` and `po_number`; `bun run --cwd apps/api postman:validate`; committed before the CODE branch review | T13, T18 |
+| T20 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit SHA; next QA (same holder) | T19 |
+| T21 | qa | QA | black box | `docs/qa/2026-11-25-po-number-edit.md` → Black box | `frontend-testing`, `backend-testing` | – | One BB case per AC1–AC31 with negative, boundary, and permission cases (`docs/qa/README.md`); solo: rows `PENDING (user black box sign-off)` allowed until the end stop | T20 |
+| T22 | qa | QA | white box | `docs/qa/2026-11-25-po-number-edit.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR14 with `path:line` and its test; both security evidence files PASS; CODE branch review `APPROVED` | T20 |
+| T23 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review round by the code reviewer `APPROVED` | T21, T22 |
+| T24 | qa | QA | hand-off | `docs/qa/2026-11-25-po-number-edit.md` → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish`; end stop to the user | T23 |
+
+Notes:
+- N1 (T4 migration). The worker edits `schema.prisma` (model `PurchaseOrderNumber`, relation to
+  `PurchaseOrder`) and stops with `Outcome: checkpoint`. A Claude Code session is
+  non-interactive, so the main session writes the folder with
+  `cd apps/api && env DATABASE_URL=<contract dev db> bunx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script > prisma/migrations/<ts>_purchase_order_numbers/migration.sql`
+  (L085). The worker appends, in this order: the two named CHECKs, the backfill `INSERT … SELECT`
+  of every numbered PO, the trigger function and the trigger (`data.md` → Trigger). It checks that
+  Prisma did not add a `DROP`, and that a later `migrate diff` shows no drift for the CHECKs
+  (Prisma ignores CHECKs and triggers; L072).
+- N2 (T9 lock order). Lock the PO, then the sequence rows of the old and the new month in
+  ascending `period_key`, then write (`flow.md` → Main flow). A manual number raises the sequence
+  with `GREATEST(next_value, NNNN + 1)` (upsert when the month has no row). Map SQLSTATE `23505`
+  from the trigger to 409 `po_number` "Nomor PO sudah dipakai"; T9 proves how Prisma surfaces it
+  (P2002 or P2010) with a test.
+- N3 (T9 reset). `resetDatabase()` in `apps/api/src/test/setup.ts` deletes
+  `purchaseOrderNumber` rows before `purchaseOrder` rows (design r2 F5). It is a §6.3 file; `be`
+  owns it in this plan.
+- N4 (T19 lessons). The plan gate blocked `docs/lessons/` before the approval. T19 writes the
+  lessons of this branch's incidents: the Orca `new-child` review worktree started at `main`
+  (design r1 record); the "repo has no trigger" claim (design r2 record); the D13 constraint for a
+  cross-table invariant (design r1 F1, r2 F1).
+- N5 (T7 clock). The date rule reads the business month through `currentPeriodMonth(now)` with an
+  injected `now`; tests fix the clock, never the wall time (`po.service.test.ts:194` comment).
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | `claude:sonnet` | `feature/po-number-edit` (this worktree) | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `apps/api/src/test/migration/purchase-order-numbers.migration.test.ts`, `packages/shared/src/purchase/po/` | `apps/web/`, `apps/api/src/modules/`, other `apps/api/src/test/` |
+| be | `opencode:9inf/deepseek-v4.1-flash-1017` | `feature/po-number-edit-be` | `apps/api/src/modules/application/purchase/`, `apps/api/src/modules/integration/purchase-order/`, `apps/api/src/test/purchase/`, `apps/api/src/test/integration/purchase-order.routes.test.ts`, `apps/api/src/test/setup.ts`; after the lock: the contract paths (a change pauses `fe`) | `apps/web/`, `docs/` |
+| fe | `claude:haiku` | `feature/po-number-edit-fe` | `apps/web/src/features/purchase/po/`, `apps/web/src/test/purchase/po/` | `apps/api/`, `packages/`, `docs/` |
+| docs | orchestrator `claude:claude-opus-5-5` | `feature/po-number-edit`, after the tracks merge | `docs/modules/purchase/`, `docs/prd/README.md`, Postman collection, `docs/lessons/`, the plan's ledger | `apps/*/src/`, `packages/` |
+| qa | orchestrator session as QA (solo) | `feature/po-number-edit`, after the records commit | `docs/qa/2026-11-25-po-number-edit.md`, its review records in `docs/reviews/`, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+No route file and no permission key change, so `apps/api/src/modules/application/app.routes.ts`,
+`apps/web/src/routeTree.gen.ts`, and `permission-scopes.ts` stay untouched. The web feature folder
+exists already, so `check:parity` sees no new folder.
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca`
+- Orchestrator: `claude:claude-opus-5-5` (this Orca chat)
+- Doc author: `claude:claude-opus-5-5`
+- Doc reviewer: `codex:gpt-6-luna`, effort `high`
+- Main executor (contract): `claude:sonnet`
+- Parallel executors: `be = opencode:9inf/deepseek-v4.1-flash-1017; fe = claude:haiku`
+- Code reviewer: `codex:gpt-6-luna`, effort `high`
+- Review cap: `5` per stage (Full)
+- Finish: `push + draft PR + CI check`
+- GitHub tracking: `yes`
+- Team mode: `solo`
+- Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
+- QA report: `docs/qa/2026-11-25-po-number-edit.md`
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+- Roster risks recorded at O0: `fe = claude:haiku` kept after the warning (2026-10-19 Haiku FE failure: placeholder tests, TS errors); the orchestrator reads every test file it writes. `be = opencode` DeepSeek has no passing smoke test; O3 probes it before launch.
+
+## GitHub
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: `PENDING`
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:claude-opus-5-5 | `ab83bc81d` | Definition of Ready (`feature-discovery/references/coverage.md` §4) | pass | 14 BR, 28 AC (31 after design r1), 6 AB, 0 ASSUMPTION; Q-where confirmed at Ready |
+| launch | DESIGN | codex:gpt-6-luna (high), orca | `b96671efd` | Orca worker `ctx_5d58d6662a56`, CLI codex 0.172.0, Orca 1.4.271 | 0 | review worktree `po-number-edit-review` |
+| review-DESIGN | r1 | codex:gpt-6-luna (high) | `b96671efd` | `.agents/prompt-review.md` DESIGN | REVISE, 0H/3M open | `docs/reviews/2026-11-25-po-number-edit-design-r1.md` |
+| review-DESIGN | r2 | codex:gpt-6-luna (high) | `bfe2a443c` | delta `b96671efd..5ccbf4f49` | REVISE, 0H/2M open | `docs/reviews/2026-11-25-po-number-edit-design-r2.md` |
+| review-DESIGN | r3 | codex:gpt-6-luna (high) | `cc099682b` | delta `5ccbf4f49..6d2fbe3a4` | APPROVED, 0H/0M | `docs/reviews/2026-11-25-po-number-edit-design-r3.md` |
+| self-review ARC | – | claude:claude-opus-5-5 | plan commit | `feature-plan` checklist | pass | every task has Owner, skill, rules, Verification; AC1–AC31 and BR1–BR14 mapped (AC30 QA black box); §6.3 `setup.ts` owned by `be`; no shared path between tracks; every `api.md` endpoint has a consumer |
