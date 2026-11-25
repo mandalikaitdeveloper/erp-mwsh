@@ -22,7 +22,7 @@ Follow `lessons-learned` → Fold, steps 1–8. `lessons.ts audit` lists L198–
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | docs | ARC | skills | owner files from the fold table, `docs/lessons/README.md`, `docs/lessons/L198…L297` | `lessons-learned` | `lessons.ts check` passes with 0 active and no fold warning; `bun test ./.agents/skills/lessons-learned/scripts/lessons.test.ts` passes; `bun scripts/check-workflow.ts` passes; `git diff --check` is clean | – |
+| T1 | docs | ARC | skills | owner files from the fold table, `docs/lessons/README.md`, `docs/lessons/L198…L297` | `lessons-learned` | `lessons.ts check` passes with no fold warning (2 active: L289 kept, L298 new); `bun test ./.agents/skills/lessons-learned/scripts/lessons.test.ts` passes; `bun scripts/check-workflow.ts` passes; `git diff --check` is clean | – |
 | T2 | docs | ARC | review | `docs/reviews/2026-11-25-lessons-fold-r1.md` | `.agents/prompt-review.md` (stage DESIGN, workflow docs) | Reviewer verdict `APPROVED` | T1 |
 
 ## Execution Context
@@ -48,7 +48,8 @@ Follow `lessons-learned` → Fold, steps 1–8. `lessons.ts audit` lists L198–
 | fix | r1 | Claude Code (Claude Opus) | `f1fb55d9b` → `d228e8e5a` | `lessons.ts check`; `git diff --check` | 0 | All 8 findings fixed; L235 index row now points to `orchestrator/SKILL.md`. |
 | review-DESIGN | r2 | Codex `gpt-6-luna` high | `d228e8e5a` | read-only delta review | REVISE | 2 medium (partial fixes of S1-F1, S4-F1), 1 low; accepted. [Review](../reviews/2026-11-25-lessons-fold-r1.md). |
 | fix | r2 | Claude Code (Claude Opus) | `d228e8e5a` → `74c200adb` | `lessons.ts check`; `git diff --check`; `ast.parse` of `browser_session.py` | 0 | Script default under `.design-board/qa/`; Orca reviewer line reworded; Record wording fixed. |
-| fix | user | Claude Code (Claude Opus) | `ceb7b43bf` → next | `git merge-tree` against open PRs; `lessons.ts check`; `git diff --check` | 0 | User: "sepertinya terkena conflict". #462 and #463 edit `L289`; L289 restored as Keep; lesson L298 and its Fold step 2 line. |
+| fix | user | Claude Code (Claude Opus) | `ceb7b43bf` → `751bd90b2` | `git merge-tree` against open PRs; `lessons.ts check`; `git diff --check` | 0 | User: "sepertinya terkena conflict". #462 and #463 edit `L289`; L289 restored as Keep; lesson L298 and its Fold step 2 line. |
+| review-DESIGN | r4 (scoped, user change) | Codex `gpt-6-luna` high | `751bd90b2` | read-only delta review | APPROVED | 1 low (T1 Verification said 0 active) fixed in the record commit. [Review](../reviews/2026-11-25-lessons-fold-r1.md). |
 | review-DESIGN | r3 (scoped, review-loop step 7) | Codex `gpt-6-luna` high | `74c200adb` | read-only delta review | APPROVED | F1–F3 of r2 closed; 1 low (this ledger placeholder) fixed in the record commit. [Review](../reviews/2026-11-25-lessons-fold-r1.md). |
 
 ## Record

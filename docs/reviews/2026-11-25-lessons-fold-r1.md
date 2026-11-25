@@ -61,3 +61,12 @@ Verdict: **`APPROVED`**. Round 2 findings F1, F2, and F3 are fixed.
 |---|---|---|---|
 | S2, S3 | 1 | `f1fb55d9b` | Fixed lows re-reviewed in the r2 delta; approved at r3 |
 | S1, S4, S5 | 1 → 3 | `74c200adb` | Ledger and review record only |
+
+## Round 4 — `751bd90b2`, scope-limited round on a user-requested change since `ceb7b43bf`
+
+Change: open PRs #462 and #463 edit `L289`. The user chose Keep: the entry file is restored from `main`, and lesson L298 adds its guard to `lessons-learned` → Fold step 2.
+Verdict: **`APPROVED`**.
+
+| ID | Severity | Finding | Disposition |
+|---|---|---|---|
+| F1 | low | Plan T1 Verification still expected 0 active lessons; the check now reports 2 (L289, L298). | Accepted. T1 now expects no fold warning with 2 active lessons. A plan-only edit keeps the approval valid. |
