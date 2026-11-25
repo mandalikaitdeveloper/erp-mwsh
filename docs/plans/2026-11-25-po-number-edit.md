@@ -126,7 +126,7 @@ exists already, so `check:parity` sees no new folder.
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-11-25-po-number-edit.md`
 - Contract SHA: `03b49dc85`
-- Fork SHA (track worktrees start here): `PENDING`
+- Fork SHA (track worktrees start here): `0c05c6ed4`
 - Base commit: `160670705`
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
 
@@ -162,3 +162,5 @@ exists already, so `check:parity` sees no new folder.
 | launch | smoke | claude:haiku, orca | `159fb497a` → `1e58c637a` | probe spec | pass | same checks; `worker_done` received (the 2026-10-19 failure did not repeat) |
 | launch | smoke | opencode:9inf/deepseek-v4.1-flash-1017, orca (OpenCode 2.4.1) | `f71e89aa9` → `aea1dedf3` | probe spec; `--worktree path:` (Orca refuses a model with `new-child`) | pass | same checks; first passing OpenCode DeepSeek row in this repo |
 | task | T4 | claude:sonnet, orca (ctx_847674d26468 phase A, ctx_ef380da80079 phase B) | `1e9021fe3` → `03b49dc85` | migrate deploy dev+test, `test:migration`, `bun test src/purchase/po`, shared gate, `check:parity`, turbo typecheck api+web | 0 | worker: migration test 15 and po-date-rule 25 red → green; test:migration 410 pass; shared gate 1954 pass; orchestrator rerun `bun test src/purchase/po` 269 pass; SQL reviewed (3 unintended `DROP INDEX` removed, CHECKs, backfill, trigger match `data.md`); `prisma format` revert by `git checkout` on the worker-owned file (user allowed) |
+| launch | T7–T13 | opencode:9inf/deepseek-v4.1-flash-1017, orca | `0c05c6ed4` | worker `ctx_2daed3e629f5` in `ERP-FLAMBOYAN-pne-be` | – | spec `/tmp/po-number-edit/be-spec.md` |
+| launch | T14–T18 | claude:haiku, orca | `0c05c6ed4` | worker `ctx_6b3772f0fb0f` in `ERP-FLAMBOYAN-pne-fe` | – | spec `/tmp/po-number-edit/fe-spec.md` |
