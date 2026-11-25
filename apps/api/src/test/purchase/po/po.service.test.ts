@@ -447,7 +447,8 @@ beforeEach(async () => {
         ],
     });
     const wo = await prisma.rMWorkOrder.create({
-        data: { rm_id: RM_ID, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
+        // BR2 (T7): a Work Order-backed PO keeps the WO month, so the fixture WO follows the fixture clock.
+        data: { rm_id: RM_ID, month: NOW.getUTCMonth() + 1, year: NOW.getUTCFullYear(), quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
     });
     workOrderId = wo.id;
     await releaseUnitsOf([wo.id]);
@@ -627,7 +628,8 @@ describe("Purchase Order draft lifecycle", () => {
             }, ACTOR, localWriteActor),
             createDraft({
                 supplier_slug: "po-svc-supplier",
-                po_date: inMonth(1, 11),
+                // BR3 (T7): a free PO accepts any month up to the current one, never a later month.
+                po_date: inMonth(-1, 11),
                 items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1600, override_reason: "Harga baru dua", sync_master_price: true, allocations: [] }],
             }, ACTOR, localWriteActor),
         ]))).resolves.toHaveLength(2);
@@ -1493,10 +1495,13 @@ describe("Purchase Order draft lifecycle", () => {
         warehouseId = warehouse.id;
         await prisma.purchaseOrder.update({ where: { slug: first.slug }, data: { destination_warehouse_id: warehouse.id } });
         await submitPurchaseOrder(first.slug, { expected_version: first.version }, ACTOR);
+        // BR2 (T7) pins a Work Order-backed PO to the WO month, so the earlier-period PO is legacy data now.
+        // The cap counts it, while the one-active-PO-per-month rule does not see it.
+        await prisma.purchaseOrder.update({ where: { slug: first.slug }, data: { po_date: inMonth(-1, 11) } });
 
         await expect(createDraft({
             supplier_slug: "po-svc-supplier",
-            po_date: inMonth(1, 11),
+            po_date: inMonth(0, 11),
             items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 50 }] }],
         }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "WORK_ORDER_ALLOCATION_OVERFLOW" });
     });
@@ -1511,7 +1516,7 @@ describe("Purchase Order draft lifecycle", () => {
 
         await expect(createDraft({
             supplier_slug: "po-svc-supplier",
-            po_date: inMonth(1, 11),
+            po_date: inMonth(0, 11),
             items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 50 }] }],
         }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "WORK_ORDER_ALLOCATION_OVERFLOW" });
     });
@@ -1573,10 +1578,13 @@ describe("Purchase Order draft lifecycle", () => {
             reason: "Perlu koreksi sebelum approval",
         }, "approver@test.local");
         expect(corrected).toMatchObject({ status: "DRAFT", version: 3 });
+        // BR2 (T7) pins a Work Order-backed PO to the WO month; move it back as legacy data, so the cap is the
+        // first rule the new draft meets instead of the one-active-PO-per-month guard.
+        await prisma.purchaseOrder.update({ where: { slug: pending.slug }, data: { po_date: inMonth(-1, 11) } });
 
         await expect(createDraft({
             supplier_slug: "po-svc-supplier",
-            po_date: inMonth(1, 11),
+            po_date: inMonth(0, 11),
             items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 50 }] }],
         }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "WORK_ORDER_ALLOCATION_OVERFLOW" });
     });

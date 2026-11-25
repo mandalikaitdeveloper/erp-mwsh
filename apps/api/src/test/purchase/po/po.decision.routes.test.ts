@@ -68,7 +68,7 @@ beforeEach(async () => {
     const supplier = await prisma.supplier.create({ data: { code: CODE, slug: `pdr-${RUN}`, name: `PDR ${RUN}`, source: "LOCAL", currency: "IDR" } });
     await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, barcode: RM_ID, name: RM_ID, is_others: false } });
     await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
-    workOrderId = (await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } })).id;
+    workOrderId = (await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: new Date().getUTCMonth() + 1, year: new Date().getUTCFullYear(), quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } })).id;
     await releaseUnitsOf([workOrderId]);
     await prisma.warehouse.create({ data: { slug: `pdr-${RUN}`, name: `PDR ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
 });
@@ -215,10 +215,14 @@ describe("POST /:slug/submit (AC20)", () => {
 
     // Hotfix 2026-11-04 (user decision): manual_reason, override_reason, an unset warehouse, and the closed month are temporarily optional.
     test("200 for a PO date in a closed month", async () => {
-        const slug = await draft();
-        await prisma.purchaseOrder.update({ where: { slug }, data: { po_date: new Date(Date.now() - 40 * 86_400_000) } });
+        // BR3 (T7): a free PO may sit in a past month; only a WO month locks the date.
+        const created = await createDraft({
+            supplier_slug: `pdr-${RUN}`, po_date: new Date(Date.now() - 40 * 86_400_000), destination_warehouse_slug: `pdr-${RUN}`,
+            items: [{ rm_slug: RM_ID, ordered_qty: 10, manual_qty: 10, manual_reason: "Stok cadangan", unit_price: 1000, allocations: [] }],
+        }, system, undefined, ACTOR);
+        await completeDraftForGate(created.slug);
 
-        const res = await post(orderToken, slug, "submit", keyed(1));
+        const res = await post(orderToken, created.slug, "submit", keyed(1));
 
         expect(res.status).toBe(200);
     });

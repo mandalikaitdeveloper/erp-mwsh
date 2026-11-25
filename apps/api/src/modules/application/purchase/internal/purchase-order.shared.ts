@@ -2,6 +2,8 @@ import { Prisma, type PurchaseChargeBilledBy, type PurchaseChargeTreatment } fro
 import { PurchaseOrderChangeType, PurchaseOrderSource, PurchaseOrderStatus, SupplierCurrency } from "@erp/shared/enums";
 import { z } from "zod";
 import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
+import { isPurchaseOrderDateAllowed, resolvePurchaseOrderDateRule } from "@erp/shared/purchase/po/po-date-rule";
+import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { PURCHASE_ORDER_ERROR_CODE, type PurchaseOrderChargeBreakdownDTO, type PurchaseOrderChargeInputSchema } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { PERMISSIONS, type PermissionKey } from "@erp/shared/rbac/permissions";
@@ -735,6 +737,32 @@ export function formatPurchaseDocumentNumber(
     const prefix = documentType === "PO" ? "PO" : "RCV";
     return `${prefix}-${periodKey}-${String(sequence).padStart(4, "0")}`;
 }
+
+const PO_MONTH_LABELS = [
+    "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+    "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+];
+
+/** The `YYYY-MM` month of a WO row, the period form the shared PO date rule reads (BR2, BR4). */
+export const workOrderMonthKey = (month: number, year: number): string =>
+    `${year}-${String(month).padStart(2, "0")}`;
+
+/**
+ * BR2, BR3: a WO-locked PO keeps its WO month; a free PO accepts any month up to the current
+ * business month. The error goes on `po_date`, the field the form marks (AC2, AC6, AC29).
+ */
+export const assertPurchaseOrderDateAllowed = (
+    woMonths: readonly string[],
+    poDate: Date,
+    now: Date = new Date(),
+): void => {
+    const rule = resolvePurchaseOrderDateRule(woMonths, currentPeriodMonth(now));
+    if (isPurchaseOrderDateAllowed(rule, poDate)) return;
+    const message = rule.kind === "WO_MONTH"
+        ? `Tanggal PO harus di bulan WO (${PO_MONTH_LABELS[rule.month - 1]} ${rule.year})`
+        : "Tanggal PO tidak boleh di bulan setelah bulan berjalan";
+    throw new ValidationError(message, [{ path: ["po_date"], message }]);
+};
 
 export const toNumber = (value: Prisma.Decimal): number => Number(value.toFixed());
 export const toMoneyNumber = (value: Prisma.Decimal): number => Number(value.toFixed(2));

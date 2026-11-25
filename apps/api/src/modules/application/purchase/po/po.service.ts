@@ -17,7 +17,7 @@ import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/e
 import { ALLOCATION_GATE, assertWorkOrderUnits, lockUnitsOfWorkOrderIds, type LockedWorkOrderUnits } from "../../forecast/internal/sign-off/recommendation-gate.shared.js";
 import { arrivalRoomQty, loadSupplierCoverage, loadSupplierCoverageForItems, summarizeSupplierCoverage, toItemQuantities, type SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
-import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, type LockedWorkOrderRow, lockPurchaseOrder, lockWorkOrders, lockAllocatedWorkOrders, lockPurchaseOrderItems, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms, assertChargeChoices, resolveChargeChoices, type ChargeChoices } from "../internal/purchase-order.shared.js";
+import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, type LockedWorkOrderRow, lockPurchaseOrder, lockWorkOrders, lockAllocatedWorkOrders, lockPurchaseOrderItems, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms, assertChargeChoices, resolveChargeChoices, assertPurchaseOrderDateAllowed, workOrderMonthKey, type ChargeChoices } from "../internal/purchase-order.shared.js";
 import { type PurchaseOrderItemPayload, type ReceiptItemPayload, type ReceiptSummaryPayload, type PurchaseOrderDetailPayload, mapPurchaseOrderDetail, mapPurchaseOrderListRow, publishedWithoutApproval, hasSkippedPurchaseOrderTimeline, mapPurchaseOrderTimeline, mapAmendChoiceChanges } from "../internal/purchase-order.mapper.shared.js";
 import { findMissingFields } from "./approval/completeness.utils.js";
 import { loadRejectFollowups } from "../internal/reject-followup.shared.js";
@@ -1143,7 +1143,7 @@ async function lockDraftResources(
 async function collectWorkOrders(
     tx: Prisma.TransactionClient,
     items: Array<{ allocations: Array<{ work_order_id: number }> }>,
-): Promise<Map<number, { rm_id: string; quantity: Prisma.Decimal }>> {
+): Promise<Map<number, { rm_id: string; quantity: Prisma.Decimal; month: number; year: number }>> {
     const ids = [
         ...new Set(
             items.flatMap((item) =>
@@ -1161,7 +1161,7 @@ async function collectWorkOrders(
     return new Map(
         locked.map((row) => [
             row.id,
-            { rm_id: row.rm_id, quantity: row.quantity },
+            { rm_id: row.rm_id, quantity: row.quantity, month: row.month, year: row.year },
         ]),
     );
 }
@@ -1485,6 +1485,11 @@ export const createDraft = async (
                     )
                     .toFixed(),
             })),
+        );
+        // BR2, BR3 (T7): the PO date must fit the WO months before any other rule of the new draft.
+        assertPurchaseOrderDateAllowed(
+            [...workOrderInfos.values()].map((info) => workOrderMonthKey(info.month, info.year)),
+            body.po_date,
         );
         if (source !== "MANUAL") {
             await assertNoActivePoLineForRm(
@@ -1881,6 +1886,11 @@ export const replaceDraft = async (
                         )
                         .toFixed(),
                 })),
+            );
+            // BR2, BR3 (T7): the PO date must fit the WO months before any other rule of the new draft.
+            assertPurchaseOrderDateAllowed(
+                [...workOrderInfos.values()].map((info) => workOrderMonthKey(info.month, info.year)),
+                body.po_date,
             );
             if (source !== "MANUAL") {
                 await assertNoActivePoLineForRm(

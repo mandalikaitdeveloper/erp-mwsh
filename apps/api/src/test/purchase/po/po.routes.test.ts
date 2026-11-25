@@ -425,11 +425,12 @@ describe("purchase PO HTTP lifecycle", () => {
         });
         const fragrance = await app.request("/api/app/purchase/po", {
             method: "POST", headers: json(bothCreateToken),
-            body: JSON.stringify(fragranceBody([FRAGRANCE_RM_ID], undefined, "2026-10-11")),
+            // BR3 (T7): a free PO accepts any month up to the current one, so the drafts share the fixture month.
+            body: JSON.stringify(fragranceBody([FRAGRANCE_RM_ID], undefined, "2026-09-11")),
         });
         const mixed = await app.request("/api/app/purchase/po", {
             method: "POST", headers: json(bothCreateToken),
-            body: JSON.stringify(fragranceBody([RM_SLUG, FRAGRANCE_RM_ID], undefined, "2026-11-11")),
+            body: JSON.stringify(fragranceBody([RM_SLUG, FRAGRANCE_RM_ID], undefined, "2026-09-11")),
         });
         expect([general.status, fragrance.status, mixed.status]).toEqual([201, 201, 201]);
     });

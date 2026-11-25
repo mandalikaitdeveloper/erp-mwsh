@@ -45,7 +45,7 @@ beforeEach(async () => {
     fgId = fg.id;
     await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, barcode: RM_ID, name: RM_ID, is_others: false, unit_id: await givePairUnit(fg.id), paired_fg_id: fg.id } });
     await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
-    workOrderId = (await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } })).id;
+    workOrderId = (await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: new Date().getUTCMonth() + 1, year: new Date().getUTCFullYear(), quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } })).id;
     await releaseUnitsOf([workOrderId]);
     await prisma.warehouse.create({ data: { slug: `pra-rm-${RUN}`, name: `PRA RM ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
     await prisma.warehouse.create({ data: { slug: `pra-fg-${RUN}`, name: `PRA FG ${RUN}`, type: ["FINISH_GOODS"], updated_by: ACTOR } });
@@ -59,6 +59,16 @@ const draftOf = (qty: number, warehouse: "rm" | "fg" = "rm") => createDraft({
 const submit = (slug: string, version: number) => submitPurchaseOrder(slug, { expected_version: version }, system, "submitter@test.local");
 const approve = (slug: string, version: number) => approvePurchaseOrder(slug, { expected_version: version }, system, "approver@test.local");
 const versionOf = async (slug: string): Promise<number> => (await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug }, select: { version: true } })).version;
+
+/** A free PO (no WO) dated `poDate`, so a past month is allowed (BR3, T7). */
+async function manualDraftOf(poDate: Date): Promise<string> {
+    const draft = await createDraft({
+        supplier_slug: `pra-${RUN}`, po_date: poDate, destination_warehouse_slug: `pra-rm-${RUN}`,
+        items: [{ rm_slug: RM_ID, ordered_qty: 10, manual_qty: 10, manual_reason: "Stok cadangan", unit_price: 1000, allocations: [] }],
+    }, system, undefined, ACTOR);
+    await completeDraftForGate(draft.slug);
+    return draft.slug;
+}
 
 /** A complete draft whose WO line has no reason, so the gate result depends on the open WO quantity. */
 async function gateReadyDraft(qty: number, warehouse: "rm" | "fg" = "rm"): Promise<string> {
@@ -174,10 +184,12 @@ describe("AC15: submit and approve wait on the WO lock and read the reservation 
 });
 
 describe("AC38: the closed month at submit and approve", () => {
+    // BR3 (T7): a free PO can sit in the closed month, so the closed-month rule is what these tests observe.
+    const closedMonth = () => new Date(Date.now() - 40 * 86_400_000);
+
     test("a PO submitted in month M and still pending after M closes is approved", async () => {
-        const slug = await gateReadyDraft(100);
+        const slug = await manualDraftOf(closedMonth());
         const submitted = await submit(slug, 1);
-        await prisma.purchaseOrder.update({ where: { slug }, data: { po_date: new Date(Date.now() - 40 * 86_400_000) } });
 
         const ordered = await approve(slug, submitted.version);
 
@@ -187,8 +199,7 @@ describe("AC38: the closed month at submit and approve", () => {
 
     // Hotfix 2026-11-04 (user decision): the closed-month rule is off at submit too.
     test("a DRAFT dated in a closed month is submitted", async () => {
-        const slug = await gateReadyDraft(100);
-        await prisma.purchaseOrder.update({ where: { slug }, data: { po_date: new Date(Date.now() - 40 * 86_400_000) } });
+        const slug = await manualDraftOf(closedMonth());
 
         const submitted = await submit(slug, 1);
 

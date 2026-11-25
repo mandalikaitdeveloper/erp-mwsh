@@ -46,7 +46,8 @@ beforeEach(async () => {
         await prisma.rawMaterial.create({ data: { id, slug: id, barcode: id, name: id, is_others: false } });
         await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: supplier.currency, raw_material_id: id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
     }
-    const wo = await prisma.rMWorkOrder.create({ data: { rm_id: RM_A, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
+    // BR2 (T7): a Work Order-backed PO keeps the WO month, so the fixture WO follows the fixture PO date.
+    const wo = await prisma.rMWorkOrder.create({ data: { rm_id: RM_A, month: new Date().getUTCMonth() + 1, year: new Date().getUTCFullYear(), quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
     await releaseUnitsOf([wo.id]);
     workOrderId = wo.id;
     await prisma.warehouse.create({ data: { slug: `gt-${RUN}`, name: `GT ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
@@ -115,7 +116,7 @@ describe("completeness gate at submit", () => {
                 supplierId = supplier.id;
                 await prisma.rawMaterial.create({ data: { id: RM_A, slug: RM_A, barcode: RM_A, name: RM_A, is_others: false } });
                 await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: supplier.currency, raw_material_id: RM_A, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
-                workOrderId = (await prisma.rMWorkOrder.create({ data: { rm_id: RM_A, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } })).id;
+                workOrderId = (await prisma.rMWorkOrder.create({ data: { rm_id: RM_A, month: new Date().getUTCMonth() + 1, year: new Date().getUTCFullYear(), quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } })).id;
                 await releaseUnitsOf([workOrderId]);
                 await prisma.warehouse.create({ data: { slug: `gt-${RUN}`, name: `GT ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
             });
@@ -181,7 +182,7 @@ describe("completeness gate at submit", () => {
 describe("item keys and the route (AC35, AB3)", () => {
     // Hotfix 2026-11-04 (user decision): manual_reason, override_reason, an unset warehouse, and the closed month are temporarily optional.
     test("AC35: only the line with a zero price is named, by its slug", async () => {
-        const woB = await prisma.rMWorkOrder.create({ data: { rm_id: RM_B, month: 8, year: 2026, quantity: 50, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
+        const woB = await prisma.rMWorkOrder.create({ data: { rm_id: RM_B, month: new Date().getUTCMonth() + 1, year: new Date().getUTCFullYear(), quantity: 50, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
         await releaseUnitsOf([woB.id]);
         const draft = await draftOf([
             woLine(80),
