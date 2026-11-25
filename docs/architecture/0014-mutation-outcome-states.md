@@ -1,4 +1,4 @@
-# 0013 Mutation outcome states
+# 0014 Mutation outcome states
 
 Status: Accepted (2026-11-25, branch `feature/mutation-outcome-states`; built per plan
 `docs/plans/2026-11-25-mutation-outcome-states.md`). Pilot: `docs/modules/purchase/tracking/ui.md` → Shipment sheet.

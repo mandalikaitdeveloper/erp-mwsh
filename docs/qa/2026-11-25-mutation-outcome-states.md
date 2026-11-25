@@ -1,7 +1,7 @@
 # QA: mutation-outcome-states
 
 Date: 2026-11-25 · Branch: `feature/mutation-outcome-states` · Plan: [2026-11-25-mutation-outcome-states](../plans/2026-11-25-mutation-outcome-states.md)
-Modules: [purchase/tracking](../modules/purchase/tracking/ui.md) (pilot), platform ADR [0013](../architecture/0013-mutation-outcome-states.md)
+Modules: [purchase/tracking](../modules/purchase/tracking/ui.md) (pilot), platform ADR [0014](../architecture/0014-mutation-outcome-states.md)
 Head commit: `faa94aaad` · Team mode: solo · QA holder: kujangga (QA session: `claude:claude-opus-5-5`, read-only on code)
 Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 

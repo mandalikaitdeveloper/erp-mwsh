@@ -244,7 +244,7 @@ QA scope: report needed: black box AC1–AC18 and AC20–AC24, white box BR1–B
 - D2: The saved-but-stale notice and the page-level refresh notice for one failure? → A: the saved notice replaces the page notice while it shows (user).
 - D3: Shared primitive and the tracking `useCommandKey`? → A: move the key layer to `src/hooks/` and use it in the three tracking write hooks with no behavior change; the outcome layer serves the shipment sheet only (user).
 - Design decision: a failed "Periksa Data" shows "Data terbaru gagal dimuat. Coba lagi." in the uncertain `Alert` (existing tracking read-failure wording, `ui.md` → Uncertain save outcome).
-- Design decision: `Alert` gets a `warning` variant; three local warning notices already repeat the warning classes (DRY, ADR 0013 item 7).
+- Design decision: `Alert` gets a `warning` variant; three local warning notices already repeat the warning classes (DRY, ADR 0014 item 7).
 
 #### Review r1 session 2026-11-25 (DESIGN+PLAN, `codex:gpt-6.1-sol`)
 
@@ -297,7 +297,7 @@ writes the `ui.md` requirements next (`feature-design` step 6 part A). Open item
 - **Rules.** FS10 keeps the key while an outcome is uncertain. New FS12 (outcome states) and FQ08 (failure-path tests),
   gate `frontend-code-review`. `docs/DESIGN.md` adds DS-M07 (uncertain outcome) and "Kirim Ulang" in DS-W01.
 - **Why.** Discovery → Problem and impact, Weak points 1–5.
-- **Design.** [ADR 0013](../architecture/0013-mutation-outcome-states.md);
+- **Design.** [ADR 0014](../architecture/0014-mutation-outcome-states.md);
   [`ui.md` → PO tracking detail → Saved, refresh failed](../modules/purchase/tracking/ui.md) and
   [`ui.md` → Shipment sheet → Uncertain save outcome](../modules/purchase/tracking/ui.md).
 - **Inspected contract (flow §6.2 step 1).** No Prisma or `@erp/shared` change. The shipment create and update DTOs in
@@ -337,7 +337,7 @@ The full gate (`frontend-verify`) runs once on the final commit in `branch-finis
 | T12 | fe | FE | ui | `apps/web/src/features/purchase/tracking/components/tracking-shipment-sheet.tsx`, `apps/web/src/features/purchase/tracking/components/tracking-detail.tsx`, `apps/web/src/features/purchase/tracking/components/tracking-shipments-section.tsx`, `apps/web/src/test/purchase/tracking/tracking-shipment-sheet.test.tsx`, `apps/web/src/test/purchase/tracking/tracking-detail.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-testing` | DS-B01, DS-B02, DS-M01, DS-M03, DS-M07, DS-W01, DS-W04, FF05, FS12, FQ02, FQ08 | `bun run --cwd apps/web test:ui src/test/purchase/tracking/tracking-shipment-sheet.test.tsx src/test/purchase/tracking/tracking-detail.test.tsx` fails first: AC1, AC7, AC8, AC13, AC15, AC18, D2; with the detail and the real sheet rendered together (hooks mocked): AC6 (one toast, sheet closed), AC12 (notice in the Pengiriman section after the sheet unmounted), AC21 (restore through "Periksa Akses" and "Buka Form" after a terminal read, no navigation), AC24 ("Buka Form" with "Tambah Pengiriman" hidden), and "Kirim Ulang" against a close in the same event turn (one of them wins, never both); `bun run --cwd apps/web typecheck`. See N5 | T10, T11 |
 | T13 | fe | FE | self-review | – | `frontend-security-review` | – | `bun run --cwd apps/web test:logic`; `bun run --cwd apps/web test:ui src/test/purchase/tracking src/test/components/ui`; `bun run --cwd apps/web typecheck`; security evidence file `docs/reviews/2026-11-25-mutation-outcome-states-fe-security.md`; ledger row `self-review FE`. No full gate here | T12 |
 | T14 | fe | FE | hand-off | – | none (hand-off) | – | Track branch `feature/mutation-outcome-states-fe` merged into `feature/mutation-outcome-states` by the orchestrator (O7); next ARC (kujangga) for records | T13 |
-| T15 | docs | ARC | docs | `docs/modules/purchase/tracking/ui.md`, `docs/architecture/0013-mutation-outcome-states.md`, `docs/architecture/README.md`, `docs/prd/README.md` | `module-documentation` | – | Planned items become implemented; ADR 0013 `Accepted`; PRD row `qa`, `Next: QA`; links resolve. No Postman change (no endpoint). Committed before the CODE branch review | T14 |
+| T15 | docs | ARC | docs | `docs/modules/purchase/tracking/ui.md`, `docs/architecture/0014-mutation-outcome-states.md`, `docs/architecture/README.md`, `docs/prd/README.md` | `module-documentation` | – | Planned items become implemented; ADR 0014 `Accepted`; PRD row `qa`, `Next: QA`; links resolve. No Postman change (no endpoint). Committed before the CODE branch review | T14 |
 | T16 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA (kujangga) | T15 |
 | T17 | qa | QA | black box | `docs/qa/2026-11-25-mutation-outcome-states.md` → Black box | `frontend-testing` | – | One BB case per AC1–AC18 with steps, expected result, and evidence (test name or screenshot under `.design-board/qa/mutation-outcome-states/`); the user signs in the end stop (solo) | T16 |
 | T18 | qa | QA | white box | `docs/qa/2026-11-25-mutation-outcome-states.md` → White box, Security review | `frontend-security-review`, `frontend-code-review` | – | One WB row per BR1–BR13 with `path:line` and its test; security evidence PASS; CODE branch review `APPROVED` | T16 |
@@ -383,7 +383,7 @@ Rows for the write screens that keep the old key lifecycle (FS12 Known deviation
 | B4 | Family B: PO create draft, PO decisions, RM candidates add-to-PO | Key renewed on open (F6 B) |
 | B5 | Family C: warehouse transfer actions, transfer policy, QC `useQCMutation` | No uncertain state (F6 C) |
 | B6 | Family D: FG reject create, PO receipt reversal | Key in dialog state; reject create reuses the key for a changed payload (F6 D) |
-| B7 | Make the `apiFetch` flag the default for non-GET requests | ADR 0013 → Revisit when |
+| B7 | Make the `apiFetch` flag the default for non-GET requests | ADR 0014 → Revisit when |
 | B8 | Move the attempt slot to an app-level in-memory store per actor and PO that survives a navigation away and an act-as round trip; keep the attempt of the first actor hidden while another identity is active | Closes AB5 and AB6 (CODE review r4 R4-H1, R4-H2) |
 | B9 | Bind refresh freshness to the retryer promise each refresh starts (R6-M1, R6-M2); add a close action to the load error of another shipment's sheet (R6-M3); fix the comment and the weak assertion (R6-L1, R6-L2) | Accepted risks of CODE review r6 |
 
