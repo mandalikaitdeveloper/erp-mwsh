@@ -120,7 +120,11 @@ also shows while a save is still running after the sheet closed; then `Buka Form
 When the server rejected the first send with a confirmed failure (for example 422) while no sheet was open, the page
 `Alert` shows `Penyimpanan pengiriman ditolak. Buka form untuk melihat alasannya.` with `Buka Form` instead; the
 opened sheet shows the failure at its fields or at form level and releases the save. The denial screen shows the same
-text without PO data, with `Periksa Akses` (user, CODE review r4 follow-up).
+text without PO data, with `Periksa Akses` (user, CODE review r4 follow-up). When the opened sheet cannot load the
+shipment data (its load error shows, for example a shipment read 404), it shows
+`Penyimpanan pengiriman ditolak. Alasannya tidak dapat ditampilkan karena data pengiriman belum dapat dimuat.` with
+`Tutup`, which releases the save so the page does not stay locked (user, CODE review r5). A field rejection on a sheet
+that renders read-only shows at form level.
 
 ```wireframe
 ← Kembali ke Daftar
