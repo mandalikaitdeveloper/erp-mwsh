@@ -107,6 +107,33 @@ Pengiriman
 | --- | --- | --- | --- | --- | --- |
 | Saved, refresh failed notice (planned) | The fixed text; the saved shipment is not named | `Muat Ulang` refetches the active tracking reads | `GET /:poSlug`, `GET /:poSlug/shipments`, `GET /:poSlug/changes` | Tracking read + category read | MO-AC12–MO-AC14 |
 
+**Pending save (planned, MO-BR15).** While the shipment sheet has a pending save with an uncertain outcome and the
+sheet is closed by a terminal read, the detail shows a warning `Alert` at the top of the page:
+`Status penyimpanan pengiriman belum pasti.` with `Buka Form`. `Buka Form` opens the shipment sheet in the uncertain
+state, also when `Tambah Pengiriman` is hidden because no `shippable_qty` is left. On the denial screen of a terminal
+read, the same `Alert` shows under the denial text, without PO data, with `Periksa Akses`. `Periksa Akses` refetches
+the PO detail; the page stays mounted, so the pending save stays. The `Alert` goes away when the save resolves, the
+user confirms `Tutup`, or the identity changes.
+
+```wireframe
+← Kembali ke Daftar
+┌ Alert (warning) ──────────────────────────────────────────────┐
+│ Status penyimpanan pengiriman belum pasti.     [Buka Form]    │
+└───────────────────────────────────────────────────────────────┘
+PO-001 | Status PO | Status Pembayaran
+...
+
+Denial screen (terminal read):
+PO tidak ditemukan atau Anda tidak memiliki akses   [Kembali ke daftar]
+┌ Alert (warning) ──────────────────────────────────────────────┐
+│ Status penyimpanan pengiriman belum pasti.   [Periksa Akses]  │
+└───────────────────────────────────────────────────────────────┘
+```
+
+| Element | Shows or sends | Action | Endpoint | Permission | AC |
+| --- | --- | --- | --- | --- | --- |
+| Pending save notice (planned) | The fixed text; no PO data on the denial screen | `Buka Form` opens the sheet; `Periksa Akses` refetches the detail | `GET /:poSlug` | Tracking read + category read | MO-AC21, MO-AC24 |
+
 ## Shipment sheet
 
 Open a right-side sheet from the PO tracking detail. Do not change the URL. Use one layout for new, edit, correction and read-only modes. Keep the header and footer visible. Scroll the form body. Use `Simpan` in the footer in writable modes and `Tutup` in read-only mode.
@@ -151,13 +178,14 @@ new and existing shipments.
   as a new save (the key is scoped per actor).
 - **Access lost.** When `Kirim Ulang` gets 401, 403, or 404, the `Alert` body shows the answer (`PO tidak ditemukan atau
   Anda tidak memiliki akses` for 403 and 404) and `Kirim Ulang` leaves the footer.
-- **Other rejections of Kirim Ulang.** Only a code that the server raises after its replay check (the revision and
-  quantity checks of the command) unlocks the form, as a failed first save does. A 429 shows the server message and
-  keeps `Kirim Ulang`. Any other rejection keeps the uncertain state.
+- **Other rejections of Kirim Ulang.** Only a tracking code that the command alone raises after its replay check
+  (for example `STALE_VERSION`) unlocks the form, as a failed first save does. The generic 422 `VALIDATION_ERROR` does
+  not unlock it: the route validator raises the same code before the replay check. A 429 shows the server message and
+  keeps `Kirim Ulang`. Any other rejection shows its message in the `Alert` and keeps the uncertain state.
 - **Terminal read while uncertain.** When a read of the detail gets 401, 403, or 404, the detail hides the PO and the
-  sheet as today. The PO tracking detail keeps the pending save in memory. When access returns and the user opens the
-  same sheet again (`Tambah Pengiriman`, or the same shipment), the sheet opens in the uncertain state with the first
-  payload. A navigation away, a page reload, or an identity change drops it.
+  sheet as today. The PO tracking detail keeps the pending save in memory and shows the pending-save `Alert` (below)
+  on the denial screen, without PO data, with `Periksa Akses`. A navigation away, a page reload, or an identity change
+  drops the pending save.
 - **Close.** `Batal`, the close button, and Escape ask `Tutup tanpa memastikan status?` with
   `Periksa daftar pengiriman sebelum menyimpan lagi agar tidak ganda.` and `[Batal] [Tutup]`. `Tutup` closes the sheet
   and drops the pending save. The next open starts a new draft with a new key. This dialog replaces `Buang perubahan?`
@@ -184,7 +212,7 @@ Item PO | Kuantitas | Satuan | Sisa dapat dikirim (read-only)
 | --- | --- | --- | --- | --- | --- |
 | Uncertain notice | Fixed title and body, or the identity, access, or 429 text | `Periksa Data` | `GET /:poSlug` and `GET /:poSlug/shipments`; an edit also `GET /:poSlug/shipments/:shipmentSlug` | Tracking read + category read | MO-AC1–MO-AC3, MO-AC9–MO-AC10, MO-AC17 |
 | Resend | The first payload and the first `idempotency_key`, unchanged | `Kirim Ulang` | `POST /:poSlug/shipments` or `PATCH /:poSlug/shipments/:shipmentSlug` | Tracking write + tracking read + category read | MO-AC6–MO-AC7, MO-AC11, MO-AC20 |
-| Restored sheet | The pending payload and key held by the PO tracking detail | Open `Tambah Pengiriman` or the same shipment | — | Tracking write + tracking read + category read | MO-AC21–MO-AC22 |
+| Restored sheet | The pending payload and key held by the PO tracking detail | `Buka Form` in the pending save notice | — | Tracking write + tracking read + category read | MO-AC21–MO-AC22, MO-AC24 |
 | Close confirmation | `Tutup tanpa memastikan status?` | `Tutup` or `Batal` | — | — | MO-AC8 |
 
 ## Permission matrix

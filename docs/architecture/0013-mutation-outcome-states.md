@@ -43,13 +43,16 @@ by a retry with the same key and parameters, never with a new key. Stripe, "Idem
 6. **Identity at the send.** The hook reads the identity inside `mutationFn`, immediately before `apiFetch`, and
    passes `isCurrent` to `apiFetch`. A send that waited offline (`networkMode` `online`) therefore never goes out
    under another identity: the key is scoped per actor, so that send would run as a new command.
-7. **A resend rejection.** A rejection of a resend resolves the outcome only when its code is one that the server
-   raises after its replay check. The caller lists these codes (tracking: the codes of `command.run`,
-   `tracking.service.ts:420-438`). A rejection before the replay (429 from the global limiter, 401, 403, 404) or a
-   409 `IDEMPOTENCY_CONFLICT` keeps the outcome uncertain.
+7. **A resend rejection.** A rejection of a resend resolves the outcome only when its code is raised after the
+   replay check and by nothing before it. The caller lists these exclusive codes (tracking: the codes that only
+   `command.run` raises, `tracking.service.ts:420-438`). A rejection before the replay (429 from the global limiter,
+   401, 403, 404), the generic 422 `VALIDATION_ERROR` (the route validator raises it too, `lib/validator.ts:15`), and a
+   409 `IDEMPOTENCY_CONFLICT` keep the outcome uncertain.
 8. **Owner of the pending attempt.** The pending attempt (payload, key, identity, post-replay codes) lives in the
    component that stays mounted while the data hides: for the pilot, `TrackingDetail` above its terminal-read switch.
-   A terminal read hides the data and the sheet; when access returns, the same sheet opens in the uncertain state.
+   A terminal read hides the data and the sheet. While an attempt is pending, the page shows a warning `Alert` with
+   "Buka Form", and the denial screen shows it without PO data, with "Periksa Akses" (a detail refetch that keeps the
+   page mounted). "Buka Form" opens the sheet in the uncertain state, independent of "Tambah Pengiriman".
    The attempt lives in React state only and ends with a confirmed close, a resolved outcome, a navigation away, a
    page reload, or an identity change.
 9. **Refresh after commit.** The refresh starts after the commit resolves, outside the mutation. Its result goes to
