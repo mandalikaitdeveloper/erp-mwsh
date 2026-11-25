@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { hasMaxDecimals } from "../../lib/decimal.js";
 import {
   PurchaseOrderCategory,
   PurchaseOrderStatus,
@@ -28,14 +29,13 @@ export type QCVersionDTO = z.infer<typeof QCVersionSchema>;
 export const QCIdempotencyKeySchema = z.uuid("Idempotency key harus UUID");
 export type QCIdempotencyKeyDTO = z.infer<typeof QCIdempotencyKeySchema>;
 
-const hasTwoDecimals = (value: number): boolean => Number(value.toFixed(2)) === value;
 // Signed response quantity (count delta, count adjustment, difference to SJ).
 export const QCSignedQuantitySchema = z
   .number()
   .finite()
   .min(-Number.MAX_SAFE_INTEGER)
   .max(Number.MAX_SAFE_INTEGER)
-  .refine(hasTwoDecimals, "Maksimal 2 angka desimal");
+  .refine(hasMaxDecimals(2), "Maksimal 2 angka desimal");
 export type QCSignedQuantityDTO = z.infer<typeof QCSignedQuantitySchema>;
 
 export const QCWarehouseReferenceSchema = z.object({ slug: z.string(), name: z.string() });

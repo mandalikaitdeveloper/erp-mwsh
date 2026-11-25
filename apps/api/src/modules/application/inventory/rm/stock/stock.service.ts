@@ -27,32 +27,42 @@ type RMWithStock = ResponseRMStockDTO;
 
 type RMStockCondition = NonNullable<QueryRMStockDTO["stock_condition"]>;
 type ConditionBalances = Pick<ResponseRMStockDTO, "good_qty" | "hold_qty" | "reject_qty" | "physical_qty" | "available_qty">;
+// Internal sums stay Decimal until the response is built (BR8).
+type DecimalBalances = Record<keyof ConditionBalances, Prisma.Decimal>;
 
 // Balance of one RM, location, and condition in the period month.
 type StockRow = {
     rm_id: string;
     location_id: string;
     stock_condition: RMStockCondition;
-    qty: number;
+    qty: Prisma.Decimal;
     updated_at: Date;
 };
 
-const emptyBalances = (): ConditionBalances => ({ good_qty: 0, hold_qty: 0, reject_qty: 0, physical_qty: 0, available_qty: 0 });
+const ZERO = new Prisma.Decimal(0);
+const emptyBalances = (): DecimalBalances => ({ good_qty: ZERO, hold_qty: ZERO, reject_qty: ZERO, physical_qty: ZERO, available_qty: ZERO });
 
-// RM keeps two decimals; summing in floating point must not leak drift into the response.
-const round2 = (value: number) => Math.round(value * 100) / 100;
+// The wire value is rounded once, after the Decimal sum (BR8). "+ 0" turns a negative zero into 0 (qc.shared.ts toQty).
+const toWireQty = (value: Prisma.Decimal): number => Number(value.toFixed(2)) + 0;
+const toWireBalances = (balances: DecimalBalances): ConditionBalances => ({
+    good_qty: toWireQty(balances.good_qty),
+    hold_qty: toWireQty(balances.hold_qty),
+    reject_qty: toWireQty(balances.reject_qty),
+    physical_qty: toWireQty(balances.physical_qty),
+    available_qty: toWireQty(balances.available_qty),
+});
 
 // physical = GOOD + HOLD + REJECT. available = GOOD outside QC_INCOMING warehouses (contract §3).
-function addBalance(target: ConditionBalances, condition: RMStockCondition, qty: number, operational: boolean): void {
+function addBalance(target: DecimalBalances, condition: RMStockCondition, qty: Prisma.Decimal, operational: boolean): void {
     if (condition === "GOOD") {
-        target.good_qty = round2(target.good_qty + qty);
-        if (operational) target.available_qty = round2(target.available_qty + qty);
+        target.good_qty = target.good_qty.add(qty);
+        if (operational) target.available_qty = target.available_qty.add(qty);
     } else if (condition === "HOLD") {
-        target.hold_qty = round2(target.hold_qty + qty);
+        target.hold_qty = target.hold_qty.add(qty);
     } else {
-        target.reject_qty = round2(target.reject_qty + qty);
+        target.reject_qty = target.reject_qty.add(qty);
     }
-    target.physical_qty = round2(target.physical_qty + qty);
+    target.physical_qty = target.physical_qty.add(qty);
 }
 
 async function qcWarehouseIds(): Promise<Set<string>> {
@@ -131,7 +141,7 @@ const pivotStocks = (
             : rmStocks;
 
         const totals = emptyBalances();
-        const byLocation = new Map<string, ConditionBalances>();
+        const byLocation = new Map<string, DecimalBalances>();
         for (const s of filtered) {
             const operational = !qcIds.has(s.location_id);
             const balances = byLocation.get(s.location_id) ?? emptyBalances();
@@ -139,19 +149,23 @@ const pivotStocks = (
             addBalance(totals, s.stock_condition, s.qty, operational);
             byLocation.set(s.location_id, balances);
         }
-        const locations = [...byLocation].map(([locationId, balances]) => ({
-            location_code: locationMap.get(locationId)?.code ?? "",
-            location_name: locationMap.get(locationId)?.name ?? "",
-            qty: balances.physical_qty,
-            ...balances,
-        }));
+        const locations = [...byLocation].map(([locationId, balances]) => {
+            const wire = toWireBalances(balances);
+            return {
+                location_code: locationMap.get(locationId)?.code ?? "",
+                location_name: locationMap.get(locationId)?.name ?? "",
+                qty: wire.physical_qty,
+                ...wire,
+            };
+        });
+        const totalWire = toWireBalances(totals);
 
         return {
             slug: rm.slug,
             barcode: rm.barcode,
             name: rm.name,
-            total: totals.physical_qty,
-            ...totals,
+            total: totalWire.physical_qty,
+            ...totalWire,
             locations,
             updated_at:
                 rmStocks.length > 0
@@ -294,7 +308,7 @@ export const list = async (
               AND rm_id IN (${Prisma.join(rmIds)})
               ${locationFilter}
         `;
-        stocks = raw.map((r) => ({ ...r, qty: Number(r.qty) }));
+        stocks = raw;
     }
     const counted = new Set(stocks.map((s) => s.rm_id));
     const lastBalances = await loadLastBalances(rmIds.filter((id) => !counted.has(id)), periodMonth, locationFilter);
@@ -390,10 +404,10 @@ export const summary = async (
     ]);
 
     const balancesByRm = perMonth.map((rows) => {
-        const map = new Map<string, ConditionBalances>();
+        const map = new Map<string, DecimalBalances>();
         for (const r of rows) {
             const balances = map.get(r.rm_id) ?? emptyBalances();
-            addBalance(balances, r.stock_condition, Number(r.qty), !qcIds.has(r.location_id));
+            addBalance(balances, r.stock_condition, r.qty, !qcIds.has(r.location_id));
             map.set(r.rm_id, balances);
         }
         return map;
@@ -404,7 +418,7 @@ export const summary = async (
         barcode: rm.barcode,
         name: rm.name,
         months: months.map((m, i) => {
-            const balances = balancesByRm[i]!.get(rm.id) ?? emptyBalances();
+            const balances = toWireBalances(balancesByRm[i]!.get(rm.id) ?? emptyBalances());
             return { period_month: formatPeriodMonth(m), total_qty: balances.physical_qty, ...balances };
         }),
     }));

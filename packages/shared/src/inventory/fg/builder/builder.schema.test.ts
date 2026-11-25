@@ -201,3 +201,13 @@ describe("FG builder supplier limits (rm-supplier-limit README BR2, BR3)", () =>
     expect(result.error?.issues.map((issue) => issue.message)).toEqual(["Total supplier dalam satu produk maksimal 100"]);
   });
 });
+
+describe("FG builder quantity decimal message (BR10, AC16)", () => {
+  test("refuses one decimal too many with the same message and accepts six decimals", () => {
+    const withQuantity = (quantity: number) => RequestFGBuilderSchema.safeParse({
+      fg, create_paired_rm: false, recipe: { items: [{ ...existingItem, quantity }] },
+    });
+    expect(withQuantity(1.0000001).error?.issues.map((issue) => issue.message)).toContain("Kuantitas maksimal 6 angka desimal");
+    expect(withQuantity(1.123456).success).toBe(true);
+  });
+});

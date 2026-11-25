@@ -730,3 +730,57 @@ describe("stockService.list — last balance of a month without a stock count (r
         expect(result.items.every((row) => ResponseRMStockSchema.safeParse(row).success)).toBe(true);
     });
 });
+
+describe("stockService.list — decimal sums (rm-stock BR8, ADR 0016 Decision 6)", () => {
+    const DEC_ACTOR = "rm-stock-dec.test@test.local";
+
+    async function cleanupDecimal() {
+        await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: "STK-TEST-DEC" } } } });
+        await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: "STK-TEST-DEC" } } });
+        await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "stk-dec-" } } });
+    }
+
+    const makeWarehouse = (slug: string) =>
+        prisma.warehouse.create({ data: { slug, name: `Dec ${slug}`, type: ["RAW_MATERIAL"], updated_by: DEC_ACTOR } });
+
+    beforeEach(async () => {
+        await cleanupDecimal();
+    });
+    afterEach(cleanupDecimal);
+
+    test("sums GOOD 0.10 three times in three non-QC locations to exactly 0.3", async () => {
+        const rm = await prisma.rawMaterial.create({ data: { barcode: "STK-TEST-DEC-A", slug: "stk-test-dec-a", name: "Dec RM A" } });
+        const w1 = await makeWarehouse("stk-dec-1");
+        const w2 = await makeWarehouse("stk-dec-2");
+        const w3 = await makeWarehouse("stk-dec-3");
+        await prisma.rMStock.createMany({ data: [
+            { rm_id: rm.id, location_id: w1.id, stock_condition: "GOOD", period_month: periodMonth, qty: 0.1 },
+            { rm_id: rm.id, location_id: w2.id, stock_condition: "GOOD", period_month: periodMonth, qty: 0.1 },
+            { rm_id: rm.id, location_id: w3.id, stock_condition: "GOOD", period_month: periodMonth, qty: 0.1 },
+        ] });
+
+        const result = await stockService.list(QueryRMStockSchema.parse({ search: "STK-TEST-DEC-A" }));
+        const item = result.items.find((row) => row.slug === "stk-test-dec-a")!;
+        expect(item.good_qty).toBe(0.3);
+        expect(item.available_qty).toBe(0.3);
+        expect(item.physical_qty).toBe(0.3);
+    });
+
+    test("keeps GOOD 1.25, HOLD 0.75, and REJECT 0.5 per condition and sums physical to 2.5", async () => {
+        const rm = await prisma.rawMaterial.create({ data: { barcode: "STK-TEST-DEC-B", slug: "stk-test-dec-b", name: "Dec RM B" } });
+        const wh = await makeWarehouse("stk-dec-4");
+        await prisma.rMStock.createMany({ data: [
+            { rm_id: rm.id, location_id: wh.id, stock_condition: "GOOD", period_month: periodMonth, qty: 1.25 },
+            { rm_id: rm.id, location_id: wh.id, stock_condition: "HOLD", period_month: periodMonth, qty: 0.75 },
+            { rm_id: rm.id, location_id: wh.id, stock_condition: "REJECT", period_month: periodMonth, qty: 0.5 },
+        ] });
+
+        const result = await stockService.list(QueryRMStockSchema.parse({ search: "STK-TEST-DEC-B" }));
+        const item = result.items.find((row) => row.slug === "stk-test-dec-b")!;
+        expect(item.good_qty).toBe(1.25);
+        expect(item.hold_qty).toBe(0.75);
+        expect(item.reject_qty).toBe(0.5);
+        expect(item.physical_qty).toBe(2.5);
+        expect(item.available_qty).toBe(1.25);
+    });
+});

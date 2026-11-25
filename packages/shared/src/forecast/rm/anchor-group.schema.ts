@@ -1,12 +1,11 @@
 import { z } from "zod";
 import { RM_ANCHOR_ROLES } from "../../enums.js";
 import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { hasMaxDecimals } from "../../lib/decimal.js";
 
 // Bounds mirror the CHECK constraints of migration 20261021050812_rm_anchor_groups.
 const MAX_MEMBERS = 200;
 const MAX_BOUND = 1_000_000;
-
-const hasMaxDecimals = (value: number, decimals: number) => Number(value.toFixed(decimals)) === value;
 
 const rmSlug = z.string().trim().min(1, "RM wajib diisi").max(150, "Slug RM maksimal 150 karakter");
 
@@ -14,7 +13,7 @@ const yieldPerAnchorUnit = z.number("Yield harus berupa angka")
   .finite("Yield harus berupa angka")
   .gt(0, "Yield harus lebih dari 0")
   .max(MAX_BOUND, "Yield maksimal 1.000.000")
-  .refine((value) => hasMaxDecimals(value, 6), "Yield maksimal 6 angka desimal");
+  .refine(hasMaxDecimals(6), "Yield maksimal 6 angka desimal");
 
 // Bounds mirror the CHECKs of migration 20261021161122_rm_anchor_group_reference.
 const MAX_PACKS = 100_000;
@@ -29,7 +28,7 @@ const referenceStockQuantity = z.number("Berat harus berupa angka")
   .finite("Berat harus berupa angka")
   .gt(0, "Berat harus lebih dari 0")
   .max(MAX_REFERENCE_STOCK, "Berat maksimal 100.000.000.000")
-  .refine((value) => hasMaxDecimals(value, 9), "Berat maksimal 9 angka desimal");
+  .refine(hasMaxDecimals(9), "Berat maksimal 9 angka desimal");
 
 const minimumOrderPacks = z.number("Minimum beli harus berupa angka")
   .int("Minimum beli harus bilangan bulat")
@@ -44,7 +43,7 @@ const safetyPercentage = z.number("Safety harus berupa angka")
   .finite("Safety harus berupa angka")
   .min(0, "Safety minimal 0")
   .max(MAX_SAFETY_PERCENTAGE, "Safety maksimal 200")
-  .refine((value) => hasMaxDecimals(value, 2), "Safety maksimal 2 angka desimal");
+  .refine(hasMaxDecimals(2), "Safety maksimal 2 angka desimal");
 
 export const RmAnchorRoleSchema =z.enum(RM_ANCHOR_ROLES);
 export type RmAnchorRoleDTO = z.infer<typeof RmAnchorRoleSchema>;

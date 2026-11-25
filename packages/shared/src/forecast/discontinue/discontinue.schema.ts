@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { hasMaxDecimals } from "../../lib/decimal.js";
 import { createReportRequestSchema } from "../../report/report.schema.js";
 import { ResponseRmNoteSchema } from "../rm/note.schema.js";
 
@@ -7,8 +8,6 @@ import { ResponseRmNoteSchema } from "../rm/note.schema.js";
 // A JSON number holds about 15 significant digits: 9 integer digits + 6 decimals (N10).
 const MAX_ANCHOR_QUANTITY = 999_999_999;
 const ANCHOR_QUANTITY_DECIMALS = 6;
-
-const hasMaxDecimals = (value: number, decimals: number) => Number(value.toFixed(decimals)) === value;
 
 const fgSlug = z.string().trim().min(1, "FG wajib diisi").max(150, "Slug FG maksimal 150 karakter");
 const rmSlug = z.string().trim().min(1, "RM wajib diisi").max(255, "Slug RM maksimal 255 karakter");
@@ -86,7 +85,7 @@ export const RequestDiscontinueAnchorSaveSchema = z.object({
     .finite("Kuantitas harus berupa angka")
     .gt(0, "Kuantitas harus lebih dari 0")
     .max(MAX_ANCHOR_QUANTITY, "Kuantitas maksimal 999.999.999")
-    .refine((value) => hasMaxDecimals(value, ANCHOR_QUANTITY_DECIMALS), "Kuantitas maksimal 6 angka desimal"),
+    .refine(hasMaxDecimals(ANCHOR_QUANTITY_DECIMALS), "Kuantitas maksimal 6 angka desimal"),
 }).strict();
 export type RequestDiscontinueAnchorSaveDTO = z.input<typeof RequestDiscontinueAnchorSaveSchema>;
 
