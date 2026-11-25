@@ -1,6 +1,6 @@
 # L288 — Frozen clock ties JS-filled timestamps
 
-Date: 2026-11-25 · Area: testing · Source: verify · Status: active
+Date: 2026-11-25 · Area: backend · Source: verify · Status: active
 Keywords: setSystemTime, frozen, created_at, orderBy, flaky
 
 ## Symptom
@@ -9,7 +9,7 @@ The O7 baseline of `po-number-edit` gave 7958 pass, 1 fail: `po.flag-off-publish
 
 ## Cause
 
-The CODE be r2 fix froze the JS clock with `setSystemTime(FIXED_NOW)`. `PurchaseOrderChange.created_at` is `@default(now())`, which Prisma 7 fills on the JS side. Rows written in one call shared one `created_at`, so `orderBy: { created_at }` returned tied rows in any order. The r3 reviewer flagged the class (F6) at a raw SQL `NOW()` write, which the Postgres clock fills, so that instance was wrong and the real one was missed.
+The CODE be r2 fix froze the JS clock with `setSystemTime(FIXED_NOW)`. `PurchaseOrderChange.created_at` is `@default(now())`, which Prisma 7 fills on the JS side. Rows written in one call shared one `created_at`, so `orderBy: { created_at }` returned tied rows in any order. The r3 reviewer flagged this class (F6) at the wrong place. That write is raw SQL `NOW()`, so the Postgres clock fills it. The real instance was missed.
 
 ## Rule
 
