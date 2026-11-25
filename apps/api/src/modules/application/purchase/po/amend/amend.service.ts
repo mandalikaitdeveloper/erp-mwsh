@@ -36,6 +36,11 @@ export const amendPurchaseOrder = async (
     actor: RequestUser,
     actorEmail: string,
 ): Promise<AmendPurchaseOrderResult> => {
+    // BR12: the reason is required; an empty or blank value is 422 on the field, before any read.
+    if (body.reason.length === 0) {
+        const message = "Catatan amend wajib diisi";
+        throw new ValidationError(message, [{ path: ["reason"], message }]);
+    }
     const result = await prisma.$transaction(async (tx) => {
         const po = await lockPurchaseOrder(tx, slug);
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "amend");
