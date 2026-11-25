@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryBool, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { hasMaxDecimals } from "../../lib/decimal.js";
 import {
   MovementEntityTypeEnumSchema,
   StockOpnameDecisionTypeEnumSchema,
@@ -46,8 +47,6 @@ export function validateStockOpnamePeriod(
     ctx.addIssue({ code: "custom", path: ["stock_period"], message: "Periode stok harus bulan jadwal atau bulan berikutnya" });
   }
 }
-
-const hasTwoDecimals = (value: number): boolean => Number(value.toFixed(2)) === value;
 
 // ─── Request ────────────────────────────────────────────────────────────
 export const RequestCreateStockOpnameSchema = z
@@ -118,7 +117,7 @@ export const RequestStockOpnameToleranceSchema = z.strictObject({
     .finite()
     .min(0, "Toleransi minimal 0")
     .max(100, "Toleransi maksimal 100")
-    .refine(hasTwoDecimals, "Maksimal 2 angka desimal"),
+    .refine(hasMaxDecimals(2), "Maksimal 2 angka desimal"),
 });
 export type RequestStockOpnameToleranceDTO = z.infer<typeof RequestStockOpnameToleranceSchema>;
 

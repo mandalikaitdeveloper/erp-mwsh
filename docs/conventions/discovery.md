@@ -130,6 +130,7 @@ even when two features have the same lines.
   today (no file breaks it now); review checks it. A feature never imports another feature's
   `.service.ts` (FA03, conventions FS1).
 - A pattern that appears a second time moves into the shared place. One use stays local.
+- Before a DRY move, search every variant name and the body pattern of the helper, not only its first name (L311).
 
 ## 5. Output: "Codebase findings"
 

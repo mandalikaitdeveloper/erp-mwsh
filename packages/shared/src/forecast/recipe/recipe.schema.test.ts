@@ -302,3 +302,11 @@ describe("recipe fg_status contract", () => {
     expect(ResponseFGRecipeSchema.safeParse({ ...responseBase, fg_status: "UNKNOWN" }).success).toBe(false);
   });
 });
+
+describe("RequestFGRecipeSchema quantity decimal message (BR10, AC16)", () => {
+  test("refuses one decimal too many with the same message and accepts six decimals", () => {
+    const tooLong = RequestFGRecipeSchema.safeParse({ items: [{ rm_slug: "rm-a", quantity: 1.0000001 }] });
+    expect(tooLong.error?.issues.map((issue) => issue.message)).toContain("Kuantitas maksimal 6 angka desimal");
+    expect(RequestFGRecipeSchema.safeParse({ items: [{ rm_slug: "rm-a", quantity: 1.123456 }] }).success).toBe(true);
+  });
+});

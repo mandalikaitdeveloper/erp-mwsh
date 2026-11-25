@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { PurchaseExchangeRateSchema, PurchaseNonnegativeDecimalSchema, PurchaseQuantitySchema } from "./po.schema.js";
 import {
   ParamPurchaseOrderSchema,
   ParamPurchaseOrderPaymentTermSchema,
@@ -1276,5 +1277,17 @@ describe("PO number edit additions (T4: BR2, BR3, BR6, BR11, BR12)", () => {
 
   test("the amend audit side still parses without po_date and po_number", () => {
     expect(PurchaseOrderAmendAuditSchema.safeParse({ version: 2, expected_delivery_date: null }).success).toBe(true);
+  });
+});
+
+describe("PO decimal messages (BR10, AC16)", () => {
+  test("quantity, rate, money, percent, and coverage refuse one decimal too many with the same messages", () => {
+    const messagesOf = (result: { error?: { issues: { message: string }[] } }): string[] => result.error?.issues.map((issue) => issue.message) ?? [];
+    expect(messagesOf(PurchaseQuantitySchema.safeParse(1.234))).toContain("Maksimal 2 angka desimal");
+    expect(messagesOf(PurchaseExchangeRateSchema.safeParse(1.2345678))).toContain("Maksimal 6 angka desimal");
+    expect(messagesOf(PurchaseNonnegativeDecimalSchema.safeParse(3.255))).toContain("Maksimal 2 angka desimal");
+    expect(messagesOf(PurchaseOrderPaymentTermInputSchema.shape.percent_of_total.safeParse(12.345))).toContain("Maksimal 2 angka di belakang koma");
+    expect(messagesOf(PurchaseOrderQCSummarySchema.shape.active_incoming_qty.safeParse(1.234))).toContain("Maksimal 2 angka desimal");
+    expect(messagesOf(PurchaseOrderQCSummarySchema.shape.count_adjustment_qty.safeParse(-1.234))).toContain("Maksimal 2 angka desimal");
   });
 });

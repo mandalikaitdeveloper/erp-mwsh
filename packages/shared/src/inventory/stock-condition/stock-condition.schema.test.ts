@@ -221,3 +221,11 @@ describe("QueryStockConditionSchema and ParamStockConditionSchema", () => {
         expect(ok(ParamStockConditionSchema, { slug: "x".repeat(256) })).toBe(false);
     });
 });
+
+describe("RMStockBalanceQuantitySchema decimal message (BR10, AC16)", () => {
+  test("refuses one decimal too many with the same message and accepts two decimals", () => {
+    const tooLong = RMStockBalanceQuantitySchema.safeParse(3.255);
+    expect(tooLong.error?.issues.map((issue) => issue.message)).toContain("Maksimal 2 angka desimal");
+    expect(RMStockBalanceQuantitySchema.safeParse(3.25).success).toBe(true);
+  });
+});

@@ -121,6 +121,20 @@ switch (query.sortBy) { case "name": column = Prisma.sql`"row"."name"`; break; /
 Convert `Decimal` to a number only at the edge where the DTO declares a number, and only when
 the precision allows it. Never sum money with JS `number`.
 
+Round money, prices, rates, and fractional quantities only with `Prisma.Decimal` (`ROUND_HALF_UP`):
+`round2` and `roundUnitPrice` in `purchase/internal/purchase-order.shared.ts`, or `decimal.toFixed(n)`.
+Float rounding loses an exact tie: `Math.round(1.005 * 100) / 100` is `1`, `Decimal("1.005").toFixed(2)` is `1.01`.
+Sum in `Decimal` and convert once, after the sum (`inventory/rm/stock/stock.service.ts` → `toWireQty`).
+
+Exception (ADR 0016): percentages, ratios, and whole-unit FG counts of approved planning formulas may
+round in float. They are the forecast formulas, recipe BOM, outlet safety stock, `ss_ratio`, edar and
+acuan, sales analytics, and prodev recommendation. Their existing tests are the guard.
+
+Gate: R013 (`check:conventions`) fails `Math.round`, `Math.floor`, `Math.ceil`, `Math.trunc`, and
+`Number#toFixed` in `src/modules/application/purchase/`. An exemption is an `R013_EXEMPT` entry with a
+file, a member, and a reason; a money reason is a review finding. Outside that scope, and for float
+arithmetic without a rounding call (`Number(decimal) * rate`), D07 stays a review item.
+
 ## D08 — Atomic counters
 
 ```ts

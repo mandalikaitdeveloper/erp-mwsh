@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryBool, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { hasMaxDecimals } from "../../lib/decimal.js";
 
 // Bounds mirror the CHECK rm_forecast_buffers_percentage_check of migration
 // 20261103081732_rm_forecast_buffers (column DECIMAL(5,2)).
@@ -23,15 +24,13 @@ export function applyRmForecastBuffer(
   return { final: buffered, buffer_quantity: buffered - final };
 }
 
-const hasMaxDecimals = (value: number, decimals: number) => Number(value.toFixed(decimals)) === value;
-
 const bufferName = z.string().trim().min(1, "Nama buffer wajib diisi").max(100, "Nama buffer maksimal 100 karakter");
 
 const bufferPercentage = z.number("Persentase harus berupa angka")
   .finite("Persentase harus berupa angka")
   .min(MIN_PERCENTAGE, "Persentase minimal 0,01")
   .max(MAX_PERCENTAGE, "Persentase maksimal 999,99")
-  .refine((value) => hasMaxDecimals(value, 2), "Persentase maksimal 2 angka desimal");
+  .refine(hasMaxDecimals(2), "Persentase maksimal 2 angka desimal");
 
 export const RequestRmForecastBufferSchema = z.object({
   name: bufferName,

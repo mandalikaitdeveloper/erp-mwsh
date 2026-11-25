@@ -52,9 +52,8 @@ export const PurchasePositiveMoneySchema = PurchaseNonnegativeDecimalSchema.refi
 // supplier_received = net receipts + net count corrections;
 // supplier_open = max(ordered − cancelled − supplier_received − legacy_settled_missing, 0).
 // Goods Issue, loans, quality decisions, and handovers do not change supplier coverage.
-const hasTwoDecimals = (value: number): boolean => Number(value.toFixed(2)) === value;
 const PurchaseCoverageQuantitySchema = z.number().finite().min(0).max(Number.MAX_SAFE_INTEGER)
-  .refine(hasTwoDecimals, "Maksimal 2 angka desimal");
+  .refine(hasMaxDecimals(2), "Maksimal 2 angka desimal");
 export const PurchaseOrderQCSummarySchema = z.object({
   // Quantity allocated to active Incoming documents that QC did not receive yet.
   active_incoming_qty: PurchaseCoverageQuantitySchema,
@@ -62,7 +61,7 @@ export const PurchaseOrderQCSummarySchema = z.object({
   received_qc_qty: PurchaseCoverageQuantitySchema,
   // Net count corrections; negative is a shortage that the supplier still owes.
   count_adjustment_qty: z.number().finite().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER)
-    .refine(hasTwoDecimals, "Maksimal 2 angka desimal"),
+    .refine(hasMaxDecimals(2), "Maksimal 2 angka desimal"),
   // Physical quantity still in QC custody (GOOD + HOLD + REJECT); not operational stock.
   in_qc_qty: PurchaseCoverageQuantitySchema,
   supplier_received_qty: PurchaseCoverageQuantitySchema,

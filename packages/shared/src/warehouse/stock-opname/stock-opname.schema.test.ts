@@ -367,3 +367,11 @@ describe("ResponseStockOpnameCountsPreviewSchema (AC16)", () => {
         expect(ok(ResponseStockOpnameCountsPreviewSchema, { valid: [], rejected: [] })).toBe(false);
     });
 });
+
+describe("RequestStockOpnameToleranceSchema decimal message (BR10, AC16)", () => {
+  test("refuses one decimal too many with the same message and accepts two decimals", () => {
+    const tooLong = RequestStockOpnameToleranceSchema.safeParse({ opname_tolerance_pct: 2.555 });
+    expect(tooLong.error?.issues.map((issue) => issue.message)).toContain("Maksimal 2 angka desimal");
+    expect(RequestStockOpnameToleranceSchema.safeParse({ opname_tolerance_pct: 2.55 }).success).toBe(true);
+  });
+});

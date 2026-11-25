@@ -49,6 +49,7 @@ developer holds `ARC`.
   folder: its input is the ADR in `docs/architecture/` plus the `## Discovery` section of the
   plan (`feature-design` → platform row). The user approves the docs together with the plan in
   the start bundle (flow §5), not before.
+- Keep `## Ledger` the last section of the plan; place `## Discovery` above it (L314).
 
 ## Steps
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { RequestFGSchema, ResponseFGSchema } from "../fg.schema.js";
+import { hasMaxDecimals } from "../../../lib/decimal.js";
 import {
   MAX_FG_BUILDER_SUPPLIER_ROWS,
   MAX_RM_SUPPLIERS,
@@ -13,7 +14,7 @@ import {
 const QUANTITY_SCHEMA = z.number({ message: "Kuantitas wajib berupa angka" })
   .min(0.000001, "Kuantitas minimal 0.000001")
   .lt(1_000_000_000_000, "Kuantitas harus kurang dari 1 triliun")
-  .refine((value) => Number(value.toFixed(6)) === value, "Kuantitas maksimal 6 angka desimal");
+  .refine(hasMaxDecimals(6), "Kuantitas maksimal 6 angka desimal");
 
 const RecipeItemExistingSchema = z.object({
   mode: z.literal("EXISTING"),

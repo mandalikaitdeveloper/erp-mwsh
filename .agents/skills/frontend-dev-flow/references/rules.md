@@ -26,6 +26,7 @@ Machine rule IDs from the existing gates (keep them; they appear in tool output)
 | FS1 no cross-feature `.service.ts` import | conventions, error | FA03 |
 | FL1–FL3 layer direction | arch | FA04 |
 | FN1 leaf-prefix file names | arch | FA09 |
+| FA10 | MAY round a number for display (`toFixed`, `Intl.NumberFormat`, `Math.round` of a progress percent). MUST NOT compute a business value (a total, a price, a rate, a stock balance) on the client: the backend computes it with `Prisma.Decimal`, and the client shows the value it receives (D07, ADR 0016) | review |
 | DS-C01, DS-C03, DS-C04, DS-T01 | arch (`palette.arch.test.ts`) | FU02 |
 
 Docs for the existing gates: `docs/conventions/frontend-check-conventions.md` and

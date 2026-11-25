@@ -147,3 +147,11 @@ describe("applyRmForecastBuffer", () => {
     expect(applyRmForecastBuffer(100, Number.NaN, 10)).toEqual({ final: 100, buffer_quantity: 0 });
   });
 });
+
+describe("percentage decimal message (BR10, AC16)", () => {
+  test("refuses one decimal too many with the same message and accepts two decimals", () => {
+    const tooLong = RequestRmForecastBufferSchema.safeParse({ name: "a", percentage: 1.234 });
+    expect(tooLong.error?.issues.map((issue) => issue.message)).toContain("Persentase maksimal 2 angka desimal");
+    expect(RequestRmForecastBufferSchema.safeParse({ name: "a", percentage: 1.23 }).success).toBe(true);
+  });
+});
