@@ -299,7 +299,13 @@ async function requestWithAuth(path: string, options: RequestOptions): Promise<A
       // biarkan caller lihat 429 asli supaya bisa retry/backoff.
       if (err instanceof ApiClientError && err.status === 429) throw err
       // The request's session ended meanwhile: fail it without touching the current session (no replay, no onAuthFail).
-      if (err instanceof StaleSessionError) throw new ApiClientError(401, STALE_IDENTITY_MESSAGE)
+      if (err instanceof StaleSessionError) {
+        const staleIdentityError = new ApiClientError(401, STALE_IDENTITY_MESSAGE)
+        if (options.throwOnUnknownOutcome && requestSent) {
+          throw new ApiOutcomeUnknownError('identity', staleIdentityError)
+        }
+        throw staleIdentityError
+      }
       // refresh gagal beneran (401/lainnya) — ditangani di pengecekan status di bawah
     }
     // The identity may change while the refresh runs: the replay would carry the new session's token.
