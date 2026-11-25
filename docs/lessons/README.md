@@ -328,3 +328,7 @@ Historical menu search review replies and ledger rows retain their original iden
 | L298 | 2026-11-25 | process | Before a fold, fetch every remote branch; keep each lesson that an open PR edits. | fold, open-pr, keep, fetch, prune, modify-delete, conflict, lessons | active |
 | L299 | 2026-11-25 | tooling | On macOS, keep a benchmark data directory in a `*.noindex` folder and measure only while Spotlight is idle. | benchmark, spotlight, mdworker, noindex, macos, latency, variance, pg-bench | active |
 | L300 | 2026-11-25 | tooling | Replace a generated report under `docs/` by overwriting it or by writing to `/tmp/<topic>/`; never delete the folder. | rm -rf, recursive delete, docs, benchmarks, generated report, permission | active |
+| L301 | 2026-11-25 | review | Fill the reviewed SHA of a review spec from git rev-parse in the same command; never type it. | review, sha, spec, rev-parse, orca, worker-start, BLOCKED | active |
+| L302 | 2026-11-25 | database | Before you bound a Prisma count with take, EXPLAIN it with each indexed text filter of that list. | prisma, count, take, ORDER | active |
+| L303 | 2026-11-25 | review | In a review spec, quote a gitignored file into /tmp/<topic>/; a fresh review worktree lacks it. | review, spec, node_modules, gitignored, worktree, BLOCKED, orca, prisma | active |
+| L304 | 2026-11-25 | process | Forbid git stash in a worker spec; record RED by running the new test before the code edit. | git | active |
