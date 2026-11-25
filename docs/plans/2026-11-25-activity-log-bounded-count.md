@@ -124,6 +124,7 @@ Notes:
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:claude-opus-5-5 | `64fef5b9e` | Definition of Ready checklist (`feature-discovery` coverage §4) | 0 | BR7–BR12 each have an AC; A1 recorded; Q1–Q5, Q-D1 answered |
 | review-DESIGN | r1 | codex:gpt-6-luna (high, Orca `ctx_b46ec2e99e66`) | `6be2cb763` | `.agents/prompt-review.md` stage DESIGN | BLOCKED (author-side path); 2 medium accepted, 1 low rejected | `docs/reviews/2026-11-25-activity-log-bounded-count-design-r1.md` |
+| review-DESIGN | r2 | codex:gpt-6-luna (high, Orca `ctx_ae559e65ef16`) | `11e5ec7fa` | `.agents/prompt-review.md` stage DESIGN, whole target | APPROVED; 0 high, 0 medium, 1 low accepted | `docs/reviews/2026-11-25-activity-log-bounded-count-design-r2.md` |
 
 ## Discovery
 
@@ -245,7 +246,7 @@ The numbering continues the module README (BR1–BR6 are the retention rules).
 | C1 | Problem and outcome | Clear | Benchmark; Q5: structural pass rule |
 | C2 | Actors, permissions, scope | Clear | `activity_log:read`, all rows, no scope (module README) |
 | C3 | Scope and non-goals | Clear | Q4; Non-goals |
-| C4 | Rules and examples | Clear | BR7–BR12, AC12–AC23 |
+| C4 | Rules and examples | Clear | BR7–BR12, AC12–AC25 (AC24, AC25 added in design, DESIGN r1 F1) |
 | C5 | Data, lifecycle, delete strategy | Clear | ADR 0012: append-only, 365-day retention |
 | C6 | States and transitions | N/A | No status on a log row |
 | C7 | UX flow and list mode | Clear | Q3: paged |
@@ -254,7 +255,7 @@ The numbering continues the module README (BR1–BR6 are the retention rules).
 | C10 | Non-functional, privacy, compliance | Clear | ASSUMPTION A1 (Q1); no personal data change |
 | C11 | Impact on modules and the contract | Clear | One caller; additive response field (H06) |
 | C12 | Terminology | Clear | "list window" (ADR 0013); no new term |
-| C13 | Completion signal | Clear | AC12–AC23 |
+| C13 | Completion signal | Clear | AC12–AC25 |
 
 ### Clarifications
 
