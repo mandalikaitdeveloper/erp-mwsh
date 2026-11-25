@@ -5,8 +5,11 @@ import type { z } from "zod";
 import { LIST_WINDOW_MESSAGE, MAX_LIST_WINDOW, hasListWindow } from "./boundary.js";
 
 /**
- * Gate (ADR 0013, BR3, AC7): every exported `Query*` schema with a `page` field carries the
- * list window check. A new list query without `withListWindow` fails here.
+ * Gate (ADR 0013, BR3, AC7): every exported object schema with a `page` and a `take` field
+ * carries the list window check, whatever its name. A new list query without
+ * `withListWindow` fails here. Two exceptions stay explicit: a `*FieldsSchema` (the unrefined
+ * object for `.pick`, `.omit`, and `.partial` callers, N1) and a response schema (`page` and
+ * `take` echo the request).
  */
 
 type QuerySchema = z.ZodObject<z.ZodRawShape>;
@@ -21,9 +24,9 @@ async function collectQuerySchemas(): Promise<QueryEntry[]> {
   for (const file of files) {
     const loaded: Record<string, unknown> = await import(join(SRC_ROOT, file));
     for (const [name, value] of Object.entries(loaded)) {
-      if (!name.startsWith("Query")) continue;
       const shape = (value as { shape?: Record<string, unknown> } | null)?.shape;
-      if (!shape || !("page" in shape)) continue;
+      if (!shape || !("page" in shape) || !("take" in shape)) continue;
+      if (/^Response/.test(name)) continue;
       entries.push({ file, name, schema: value as QuerySchema });
     }
   }
@@ -39,7 +42,7 @@ describe("list window gate", () => {
     expect(listSchemas.length).toBeGreaterThanOrEqual(70);
   });
 
-  test("every Query* schema with page uses withListWindow", () => {
+  test("every schema with page and take uses withListWindow", () => {
     const missing = listSchemas.filter((entry) => !hasListWindow(entry.schema)).map((entry) => `${entry.file}: ${entry.name}`);
     expect(missing).toEqual([]);
   });
