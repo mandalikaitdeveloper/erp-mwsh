@@ -2384,7 +2384,7 @@ model PurchaseOrderNumber {
   retired_at    DateTime?
   retired_by    String?   @db.VarChar(100)
 
-  po PurchaseOrder @relation(fields: [po_id], references: [id], onDelete: Restrict)
+  po PurchaseOrder @relation(fields: [po_id], references: [id], onDelete: Cascade)
 
   @@index([po_id])
   @@map("purchase_order_numbers")
