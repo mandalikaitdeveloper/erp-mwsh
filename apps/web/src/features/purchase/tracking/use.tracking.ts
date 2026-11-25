@@ -204,6 +204,11 @@ type TrackingShipmentCreateCommand = { kind: "create"; variables: TrackingShipme
 type TrackingShipmentUpdateCommand = { kind: "update"; variables: TrackingShipmentUpdateVariables };
 type TrackingShipmentCommand = TrackingShipmentCreateCommand | TrackingShipmentUpdateCommand;
 export type TrackingShipmentCommandAttempt = CommandAttempt<TrackingShipmentCommand, string>;
+export const TRACKING_SHIPMENT_CREATE_POST_REPLAY_CODES = ["PO_NOT_EDITABLE"] as const;
+export const TRACKING_SHIPMENT_UPDATE_POST_REPLAY_CODES = ["STALE_VERSION", "PO_NOT_EDITABLE", "REASON_REQUIRED"] as const;
+
+export const trackingShipmentIdentity = (scope: string, poSlug: string, shipmentSlug?: string): string =>
+    JSON.stringify([scope, poSlug, shipmentSlug ?? null]);
 
 /**
  * Production progress save. A stale save (409 `STALE_VERSION`) does not refetch: the dialog keeps the attempted
@@ -236,7 +241,7 @@ export function useFormTrackingShipment(options: TrackingShipmentOutcomeOptions)
     const { scope, current } = useScope();
     const queryClient = useQueryClient();
     const readIdentity = useCallback(
-        () => JSON.stringify([current(), options.poSlug, options.shipmentSlug ?? null]),
+        () => trackingShipmentIdentity(current(), options.poSlug, options.shipmentSlug),
         [current, options.poSlug, options.shipmentSlug],
     );
     const refreshQueryKeys = useMemo(() => {
@@ -254,15 +259,19 @@ export function useFormTrackingShipment(options: TrackingShipmentOutcomeOptions)
             ...(options.shipmentSlug ? [purchaseTrackingKeys.shipment(scope, options.poSlug, options.shipmentSlug)] : []),
         ];
     }, [options.poSlug, options.shipmentSlug, queryClient, scope]);
-    const createAttempt = options.pendingAttempt?.payload.kind === "create" ? options.pendingAttempt : null;
-    const updateAttempt = options.pendingAttempt?.payload.kind === "update" ? options.pendingAttempt : null;
+    const createAttempt = options.pendingAttempt?.payload.kind === "create"
+        ? { ...options.pendingAttempt, payload: options.pendingAttempt.payload }
+        : null;
+    const updateAttempt = options.pendingAttempt?.payload.kind === "update"
+        ? { ...options.pendingAttempt, payload: options.pendingAttempt.payload }
+        : null;
     const create = useCommandOutcome<TrackingShipmentCreateCommand, ResponsePurchaseTrackingShipmentDTO, string>({
         execute: ({ variables }, key, isCurrent) =>
             trackingService.createShipment(variables.poSlug, { ...variables.body, idempotency_key: key }, isCurrent),
         readIdentity,
         pendingAttempt: createAttempt,
         onPendingAttemptChange: options.onPendingAttemptChange,
-        postReplayCodes: ["PO_NOT_EDITABLE"],
+        postReplayCodes: TRACKING_SHIPMENT_CREATE_POST_REPLAY_CODES,
         refreshQueryKeys,
         onRefreshResult: options.onRefreshResult,
     });
@@ -277,7 +286,7 @@ export function useFormTrackingShipment(options: TrackingShipmentOutcomeOptions)
         readIdentity,
         pendingAttempt: updateAttempt,
         onPendingAttemptChange: options.onPendingAttemptChange,
-        postReplayCodes: ["STALE_VERSION", "PO_NOT_EDITABLE", "REASON_REQUIRED"],
+        postReplayCodes: TRACKING_SHIPMENT_UPDATE_POST_REPLAY_CODES,
         refreshQueryKeys,
         onRefreshResult: options.onRefreshResult,
     });

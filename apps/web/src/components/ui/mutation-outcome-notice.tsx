@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 
 export type MutationOutcomeNoticeProps = {
     title?: string;
-    description: string;
+    description?: string;
     actionLabel: string;
     onAction: () => void;
     disabled?: boolean;
@@ -15,7 +15,7 @@ export function MutationOutcomeNotice({ title, description, actionLabel, onActio
         <Alert variant="warning" className="rounded-md">
             {title && <AlertTitle>{title}</AlertTitle>}
             <AlertDescription className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <span>{description}</span>
+                {description && <span>{description}</span>}
                 <Button type="button" variant="outline" size="sm" onClick={onAction} disabled={disabled} className="shrink-0">
                     {actionLabel}
                 </Button>

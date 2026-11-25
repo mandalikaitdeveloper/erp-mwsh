@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider, onlineManager, type QueryKey } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
@@ -194,7 +195,7 @@ describe("useCommandOutcome", () => {
     const client = makeClient();
     const refreshKey = ["target", "failed"] as const;
     let queryCalls = 0;
-    await client.fetchQuery({
+    await client.query({
       queryKey: refreshKey,
       queryFn: async () => {
         queryCalls += 1;
@@ -223,7 +224,7 @@ describe("useCommandOutcome", () => {
     const client = makeClient();
     const freshKey = ["target", "fresh"] as const;
     let freshCalls = 0;
-    await client.fetchQuery({
+    await client.query({
       queryKey: freshKey,
       queryFn: async () => {
         freshCalls += 1;
@@ -244,7 +245,7 @@ describe("useCommandOutcome", () => {
     expect(client.getQueryState(freshKey)?.dataUpdatedAt).toBeGreaterThan(0);
 
     const pausedKey = ["target", "paused"] as const;
-    await client.fetchQuery({ queryKey: pausedKey, queryFn: async () => "old" });
+    await client.query({ queryKey: pausedKey, queryFn: async () => "old" });
     const pausedExecute = vi.fn<Execute>().mockImplementation(async () => {
       onlineManager.setOnline(false);
       return { id: 8 };

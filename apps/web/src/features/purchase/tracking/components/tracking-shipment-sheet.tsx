@@ -2,7 +2,6 @@ import { useRef, useState, type FormEvent } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, type Resolver } from "react-hook-form";
 import { useSetAtom } from "jotai";
-import { CircleAlert, RefreshCw } from "lucide-react";
 import {
     PURCHASE_TRACKING_ERROR_CODE,
     type ResponsePurchaseTrackingDetailDTO,
@@ -10,16 +9,15 @@ import {
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
 import { Form } from "@/components/ui/form/main";
 import { TextareaForm } from "@/components/ui/form/text.area";
-import { Skeleton } from "@/components/ui/skeleton";
-import { apiErrorCode, type ApiClientError } from "@/lib/api";
+import { ApiClientError, apiErrorCode } from "@/lib/api";
+import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 import { setNotificationAtom } from "@/shared/store";
-import { useFormTrackingShipment, useTrackingDetail, useTrackingShipment } from "../use.tracking";
+import { TRACKING_SHIPMENT_CREATE_POST_REPLAY_CODES, TRACKING_SHIPMENT_UPDATE_POST_REPLAY_CODES, useFormTrackingShipment, useTrackingDetail, useTrackingShipment, type TrackingShipmentCommandAttempt } from "../use.tracking";
 import { Can } from "@/components/auth/can";
 import { TRACKING_WRITE, useTrackingWriteAccess } from "../tracking-access";
 import { TRACKING_DENIED_MESSAGE, isTerminalTrackingError } from "../tracking-errors";
@@ -37,16 +35,24 @@ import { TrackingShipmentItems } from "./tracking-shipment-items";
 import { TrackingShipmentSummary } from "./tracking-shipment-summary";
 import { TRACKING_RELOAD_FAILED_MESSAGE, TrackingStaleNotice } from "./tracking-stale-notice";
 import { TRACKING_TRANSPORT_OPTIONS } from "../tracking.labels";
+import { TrackingShipmentUncertainFooter, TrackingShipmentUncertainNotice, trackingShipmentOutcomeDescription } from "./tracking-shipment-outcome";
+import { TrackingShipmentLoadError, TrackingShipmentLoading } from "./tracking-shipment-load-state";
+import { TrackingShipmentCloseDialog } from "./tracking-shipment-close-dialog";
 
 const DATE_FIELDS = [
     ["shipped_on", "Tanggal Kirim"],
     ["eta_date", "ETA"],
 ] as const;
+const NO_PENDING_ATTEMPT = () => {};
 
 type Loaded = { detail: ResponsePurchaseTrackingDetailDTO; shipment: ResponsePurchaseTrackingShipmentDTO | null };
 
 type BodyProps = {
     poSlug: string;
+    shipmentSlug?: string;
+    pendingAttempt: TrackingShipmentCommandAttempt | null;
+    onPendingAttemptChange: (attempt: TrackingShipmentCommandAttempt | null) => void;
+    onRefreshResult: (fresh: boolean) => void;
     /** Live records. Capabilities and "Sisa dapat dikirim" follow them; the form base does not. */
     detail: ResponsePurchaseTrackingDetailDTO;
     shipment: ResponsePurchaseTrackingShipmentDTO | null;
@@ -62,11 +68,12 @@ type BodyProps = {
     onOpenChange: (open: boolean) => void;
 };
 
-function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload, refreshFailed, onRetryRefresh, retrying, open, onOpenChange }: BodyProps) {
-    const { create, update } = useFormTrackingShipment();
+function TrackingShipmentFormBody({ poSlug, shipmentSlug, pendingAttempt, onPendingAttemptChange, onRefreshResult, detail, shipment, onReload, refreshFailed, onRetryRefresh, retrying, open, onOpenChange }: BodyProps) {
+    const { create, update } = useFormTrackingShipment({ poSlug, shipmentSlug, pendingAttempt, onPendingAttemptChange, onRefreshResult });
     const submitting = useRef(false);
     // Set when the user chose to leave: after a successful save, or through the discard confirmation.
     const allowClose = useRef(false);
+    const closing = useRef(false);
     const notify = useSetAtom(setNotificationAtom);
     // The base of this edit: the shipment revision a save is sent against and the items the rows were built from.
     // It changes only after a successful explicit reload, never because a background refetch brought newer data.
@@ -75,6 +82,7 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload, refreshF
     const [reloading, setReloading] = useState(false);
     const [reloadError, setReloadError] = useState<string | null>(null);
     const [confirmDiscard, setConfirmDiscard] = useState(false);
+    const [checkingData, setCheckingData] = useState(false);
 
     const writable = useTrackingWriteAccess(detail.capabilities);
     const mode = detail.capabilities.mode;
@@ -84,12 +92,14 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload, refreshF
     // After "Tandai Tiba" the items and quantities lock; corrections go through QC (receipt flow D1, AC14).
     const itemsLocked = (shipment ?? base.shipment)?.qc_incoming != null;
     const correction = mode === "CORRECTION";
-    const saving = create.isPending || update.isPending;
+    const saving = create.isSaving || update.isSaving;
+    const outcome = isNew ? create : update;
+    const uncertain = outcome.status === "uncertain" || (pendingAttempt !== null && outcome.status === "saving");
     // The live shipment moved to a newer revision than the one this draft was built on (another user saved). That is a
     // conflict: the draft stays, Simpan is blocked, and only an explicit reload recalculates against the new data.
     const liveConflict = base.shipment !== null && shipment !== null && shipment.revision !== base.shipment.revision;
     const isStale = stale || liveConflict;
-    const locked = saving || readOnly || reloading;
+    const locked = saving || uncertain || readOnly || reloading;
 
     const resolver: Resolver<ShipmentFormValues> = async (values, context, options) => {
         const result = await zodResolver(shipmentFormSchema({ requireReason: correction }))(values, context, options);
@@ -109,7 +119,8 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload, refreshF
 
     const requestOpenChange = (nextOpen: boolean) => {
         if (nextOpen) { onOpenChange(true); return; }
-        if (saving) return;
+        if (saving || submitting.current || closing.current) return;
+        if (uncertain) { closing.current = true; setConfirmDiscard(true); return; }
         if (isDirty && !readOnly && !allowClose.current) { setConfirmDiscard(true); return; }
         onOpenChange(false);
     };
@@ -131,16 +142,17 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload, refreshF
         applyTrackingApiError(error, form.setError, (path) => shipmentFieldForApiPath(path, submittedSlugs, form.getValues("items"), form.getValues("transport_choice")));
     };
 
-    const send = (values: ShipmentFormValues) => {
+    const send = async (values: ShipmentFormValues) => {
         if (locked || isStale) {
             submitting.current = false;
             return;
         }
         // The guard is released when the request settles, not when validation ends.
-        const settle = { onSettled: () => { submitting.current = false; } };
+        try {
         if (base.shipment === null) {
             const body = shipmentFormToCreateRequest(values);
-            create.mutate({ poSlug, body }, { ...settle, onSuccess: () => done("Pengiriman ditambahkan."), onError: (error) => fail(error, body.items.map((entry) => entry.po_item_slug)) });
+            await create.submit({ poSlug, body });
+            done("Pengiriman ditambahkan.");
             return;
         }
         const body = shipmentFormToUpdateRequest(values, base.shipment);
@@ -150,8 +162,48 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload, refreshF
             return;
         }
         const slug = base.shipment.slug;
-        update.mutate({ poSlug, shipmentSlug: slug, body }, { ...settle, onSuccess: () => done("Pengiriman disimpan."), onError: (error) => fail(error, (body.items ?? []).map((entry) => entry.po_item_slug)) });
+        await update.submit({ poSlug, shipmentSlug: slug, body });
+        done("Pengiriman disimpan.");
+        } catch (error) {
+            if (classifyMutationOutcome(error) !== "uncertain" && error instanceof ApiClientError) {
+                const submittedSlugs = base.shipment === null
+                    ? shipmentFormToCreateRequest(values).items.map((entry) => entry.po_item_slug)
+                    : (shipmentFormToUpdateRequest(values, base.shipment)?.items ?? []).map((entry) => entry.po_item_slug);
+                fail(error, submittedSlugs);
+            }
+        } finally {
+            submitting.current = false;
+        }
     };
+
+    const resend = async () => {
+        if (!uncertain || !outcome.canResend || submitting.current || closing.current) return;
+        submitting.current = true;
+        try {
+            await outcome.resend();
+            done(isNew ? "Pengiriman ditambahkan." : "Pengiriman disimpan.");
+        } catch (error) {
+            const replayCodes = isNew ? TRACKING_SHIPMENT_CREATE_POST_REPLAY_CODES : TRACKING_SHIPMENT_UPDATE_POST_REPLAY_CODES;
+            const code = apiErrorCode(error);
+            if (error instanceof ApiClientError && code !== undefined && replayCodes.some((candidate) => candidate === code)) {
+                const submittedSlugs = pendingAttempt?.payload.kind === "create"
+                    ? pendingAttempt.payload.variables.body.items.map((entry) => entry.po_item_slug)
+                    : pendingAttempt?.payload.kind === "update"
+                        ? (pendingAttempt.payload.variables.body.items ?? []).map((entry) => entry.po_item_slug)
+                        : [];
+                fail(error, submittedSlugs);
+            }
+        } finally {
+            submitting.current = false;
+        }
+    };
+
+    const checkData = async () => {
+        setCheckingData(true);
+        try { await outcome.checkData(); } finally { setCheckingData(false); }
+    };
+
+    const outcomeDescription = trackingShipmentOutcomeDescription(outcome.reloadError, outcome.error);
 
     // The guard is a ref, set before the asynchronous validation: two quick submits in one render cannot both pass, and
     // a create cannot be sent twice with two different payloads (two keys, two shipments).
@@ -187,7 +239,7 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload, refreshF
                     <SheetDescription>{readOnly ? (isNew ? "Pengiriman baru tidak dapat ditambahkan pada PO ini." : "Hanya baca") : isNew ? "Catat pengiriman baru dari supplier." : correction ? "PO sudah selesai. Perubahan membutuhkan catatan koreksi." : "Ubah data pengiriman."}</SheetDescription>
                 </SheetHeader>
 
-            {readOnly ? (
+            {readOnly && !uncertain ? (
                 <>
                 <div className="min-h-0 flex-1 overflow-y-auto p-4">
                     {refreshFailed && <TrackingRefreshNotice onRetry={onRetryRefresh} disabled={retrying} />}
@@ -201,6 +253,7 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload, refreshF
                     {refreshFailed && <TrackingRefreshNotice onRetry={onRetryRefresh} disabled={retrying} />}
                     {/* A reader cannot save, so the conflict notice only applies to a writable form. */}
                     {isStale && <TrackingStaleNotice reloading={reloading} reloadError={reloadError} onReload={() => void reload()} />}
+                    {uncertain && <TrackingShipmentUncertainNotice description={outcomeDescription} checking={checkingData} onCheckData={() => void checkData()} />}
                     <fieldset disabled={locked} className="m-0 min-w-0 space-y-5 border-0 p-0">
                         <div className="grid gap-3 sm:grid-cols-2">
                             <SelectForm control={form.control} name="transport_choice" label="Metode" required disabled={locked} options={TRACKING_TRANSPORT_OPTIONS.map((option) => ({ ...option }))} error={form.formState.errors.transport_choice} />
@@ -250,48 +303,44 @@ function TrackingShipmentFormBody({ poSlug, detail, shipment, onReload, refreshF
                     {form.formState.errors.root && <p role="alert" className="text-sm text-destructive">{form.formState.errors.root.message}</p>}
 
                     </div>
-                    <SheetFooter className="border-t border-border p-4 sm:flex-row sm:justify-end">
-                        <Button type="button" variant="outline" disabled={saving} onClick={() => requestOpenChange(false)}>Batal</Button>
-                        <Can perm={TRACKING_WRITE}><Button type="submit" variant="success" disabled={saving || reloading || isStale}>{saving ? "Menyimpan..." : "Simpan"}</Button></Can>
-                    </SheetFooter>
+                    {uncertain ? (
+                        <TrackingShipmentUncertainFooter saving={saving} canResend={outcome.canResend} onCancel={() => requestOpenChange(false)} onResend={() => void resend()} />
+                    ) : (
+                        <SheetFooter className="border-t border-border p-4 sm:flex-row sm:justify-end">
+                            <Button type="button" variant="outline" disabled={saving} onClick={() => requestOpenChange(false)}>Batal</Button>
+                            <Can perm={TRACKING_WRITE}><Button type="submit" variant="success" disabled={saving || reloading || isStale}>{saving ? "Menyimpan..." : "Simpan"}</Button></Can>
+                        </SheetFooter>
+                    )}
                 </Form>
             )}
 
-            <ConfirmDialog
+            <TrackingShipmentCloseDialog
                 open={confirmDiscard}
-                onOpenChange={setConfirmDiscard}
-                title="Buang perubahan?"
-                description="Isian yang belum disimpan akan hilang."
-                confirmLabel="Buang perubahan"
-                variant="destructive"
-                onConfirm={() => { allowClose.current = true; setConfirmDiscard(false); onOpenChange(false); }}
+                uncertain={uncertain}
+                onOpenChange={(next) => { setConfirmDiscard(next); if (!next) closing.current = false; }}
+                onConfirm={() => { if (uncertain) { outcome.discard(); onPendingAttemptChange(null); } allowClose.current = true; closing.current = false; setConfirmDiscard(false); onOpenChange(false); }}
             />
             </SheetContent>
         </Sheet>
     );
 }
 
-const Loading = () => <div role="status" aria-label="Memuat pengiriman" className="flex flex-col gap-3"><Skeleton className="h-10 w-64" /><Skeleton className="h-40 w-full" /></div>;
-
-type LoadErrorProps = { message: string; onRetry?: () => void; retrying?: boolean };
-
-function LoadError({ message, onRetry, retrying }: LoadErrorProps) {
-    return (
-        <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-4 text-destructive">
-            <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
-            <div className="flex flex-col items-start gap-2">
-                <p className="text-sm font-bold">{message}</p>
-                {onRetry && <Button variant="outline" size="sm" disabled={retrying} onClick={onRetry}><RefreshCw className="size-4" />Coba lagi</Button>}
-            </div>
-        </div>
-    );
-}
-
-export type TrackingShipmentSheetProps = { poSlug: string; shipmentSlug?: string; open: boolean; onOpenChange: (open: boolean) => void };
+export type TrackingShipmentSheetProps = {
+    poSlug: string;
+    shipmentSlug?: string;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    pendingAttempt?: TrackingShipmentCommandAttempt | null;
+    onPendingAttemptChange?: (attempt: TrackingShipmentCommandAttempt | null) => void;
+    onRefreshResult?: (fresh: boolean) => void;
+};
 
 /** Shipment sheet: new when `shipmentSlug` is missing, otherwise edit, correction or read-only from PO capabilities. */
 export function TrackingShipmentSheet(props: TrackingShipmentSheetProps) {
     const { poSlug, shipmentSlug, open, onOpenChange } = props;
+    const pendingAttempt = props.pendingAttempt ?? null;
+    const onPendingAttemptChange = props.onPendingAttemptChange ?? NO_PENDING_ATTEMPT;
+    const onRefreshResult = props.onRefreshResult ?? NO_PENDING_ATTEMPT;
     const detail = useTrackingDetail(poSlug);
     const shipment = useTrackingShipment(poSlug, shipmentSlug);
 
@@ -300,13 +349,13 @@ export function TrackingShipmentSheet(props: TrackingShipmentSheetProps) {
     // only when there is nothing to show.
     const detailTerminal = detail.isError && isTerminalTrackingError(detail.error);
     if (detailTerminal || (detail.data === undefined && detail.isError)) {
-        return <LoadError message={detailTerminal ? TRACKING_DENIED_MESSAGE : "Detail PO gagal dimuat"} retrying={detail.isFetching} onRetry={detailTerminal ? undefined : () => { void detail.refetch({ cancelRefetch: false }); }} />;
+        return <TrackingShipmentLoadError message={detailTerminal ? TRACKING_DENIED_MESSAGE : "Detail PO gagal dimuat"} retrying={detail.isFetching} onRetry={detailTerminal ? undefined : () => { void detail.refetch({ cancelRefetch: false }); }} />;
     }
     const shipmentTerminal = shipmentSlug !== undefined && shipment.isError && isTerminalTrackingError(shipment.error);
     if (shipmentTerminal || (shipmentSlug !== undefined && shipment.data === undefined && shipment.isError)) {
-        return <LoadError message={shipmentTerminal ? "Pengiriman tidak ditemukan atau akses dicabut" : "Pengiriman gagal dimuat"} retrying={shipment.isFetching} onRetry={shipmentTerminal ? undefined : () => { void shipment.refetch({ cancelRefetch: false }); }} />;
+        return <TrackingShipmentLoadError message={shipmentTerminal ? "Pengiriman tidak ditemukan atau akses dicabut" : "Pengiriman gagal dimuat"} retrying={shipment.isFetching} onRetry={shipmentTerminal ? undefined : () => { void shipment.refetch({ cancelRefetch: false }); }} />;
     }
-    if (detail.data === undefined || (shipmentSlug !== undefined && shipment.data === undefined)) return <Loading />;
+    if (detail.data === undefined || (shipmentSlug !== undefined && shipment.data === undefined)) return <TrackingShipmentLoading />;
 
     const failedReads = [detail, ...(shipmentSlug === undefined ? [] : [shipment])].filter((read) => read.isError);
 
@@ -324,6 +373,10 @@ export function TrackingShipmentSheet(props: TrackingShipmentSheetProps) {
         <TrackingShipmentFormBody
             key={`${poSlug}:${shipmentSlug ?? "new"}`}
             poSlug={poSlug}
+            shipmentSlug={shipmentSlug}
+            pendingAttempt={pendingAttempt}
+            onPendingAttemptChange={onPendingAttemptChange}
+            onRefreshResult={onRefreshResult}
             detail={detail.data}
             shipment={shipmentSlug === undefined ? null : (shipment.data ?? null)}
             onReload={reload}
