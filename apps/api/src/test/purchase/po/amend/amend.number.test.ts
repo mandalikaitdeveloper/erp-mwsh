@@ -454,21 +454,21 @@ describe("amendPurchaseOrder — raw material lock order (D14)", () => {
             new Promise<never>((_, reject) => setTimeout(() => reject(new Error("test timeout")), milliseconds)),
         ]);
 
-    /** Wait until a backend of this database waits on a lock: the amend has reached the raw material rows. */
-    const waitForLockWaiter = async (observer: Client): Promise<void> => {
+    /** Wait until a backend waits on the holder's lock: the amend has reached the raw material rows. */
+    const waitForLockWaiter = async (observer: Client, blockingPid: number): Promise<void> => {
         for (let attempt = 0; attempt < 100; attempt += 1) {
             const result = await observer.query<{ waiting: boolean }>(
                 `SELECT EXISTS (
                     SELECT 1 FROM pg_stat_activity
-                    WHERE datname = current_database()
-                      AND pid <> pg_backend_pid()
-                      AND wait_event_type = 'Lock'
+                    WHERE pid <> pg_backend_pid()
+                      AND $1 = ANY(pg_blocking_pids(pid))
                 ) AS waiting`,
+                [blockingPid],
             );
             if (result.rows[0]?.waiting) return;
             await Bun.sleep(20);
         }
-        throw new Error("the amend never waited on a lock");
+        throw new Error(`the amend never waited on the lock held by backend ${blockingPid}`);
     };
 
     test("the amend waits on the lowest RM id first, so a second holder takes the other RM at once", async () => {
@@ -495,8 +495,9 @@ describe("amendPurchaseOrder — raw material lock order (D14)", () => {
         try {
             await holder.query("BEGIN");
             await holder.query('SELECT id FROM "raw_materials" WHERE id = $1 FOR UPDATE', [rmA]);
+            const holderPid = (await holder.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]!.pid;
             pending = amend(po.slug, { expected_version: po.version, reason: "PO Open Oktober", po_date: "2026-10-15" });
-            await waitForLockWaiter(holder);
+            await waitForLockWaiter(holder, holderPid);
 
             // The amend holds nothing on B: it waits on A first and only then asks for B.
             await holder.query("SET LOCAL lock_timeout = '2s'");
