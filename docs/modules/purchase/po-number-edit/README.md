@@ -208,7 +208,7 @@ QA scope: report needed: black box AC1–AC31, white box BR1–BR14 (endpoint, s
 
 | Rule | Decision | Reason |
 |---|---|---|
-| D11 | Retired numbers are never deleted; FK `Restrict` | A numbered PO is never deleted; the alias must hold for the QC app |
+| D11 | The application never deletes a registry row; FK `po_id` `ON DELETE CASCADE` (user decision O6) | The application deletes only drafts, which have no number; `Restrict` broke 50 test cleanups and the dev reset script |
 | D12 | The change rides on amend: `expected_version` and a `version` bump | One transaction with the other amend fields; existing stale flow |
 | D13 | Registry `purchase_order_numbers`: primary key on `po_number` (a number is given once, ever), unique `current_po_id` + CHECKs for the current row, trigger `purchase_orders_number_registry` routes every `po_number` write through the registry (plan finding: 19 test files write numbers directly); lock the sequence rows of the old and new month in `period_key` order before any number write | Database constraint for the invariant (design r1 F1); retired-number check and manual-number write never race |
 | S02 | Before and after values in the `AMENDED` change row, activity log `UPDATE` | Existing amend audit |

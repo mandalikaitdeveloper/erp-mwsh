@@ -96,6 +96,10 @@ Notes:
   The fe worker asked; the orchestrator chose one optional prop passed to the Calendar `disabled`
   matcher, unchanged behavior without it, tested in the existing `date-picker.test.tsx`. Rejected: helper
   text only (drops AC2 and AC6 picker checks) and a feature-local picker copy (duplicates a primitive).
+- N7 (O6 contract change, user decision). The registry FK becomes `ON DELETE CASCADE` (`data.md` →
+  Delete strategy). The be track owns the contract paths after the lock (solo): it adds a second
+  migration `<ts>_purchase_order_numbers_cascade` (two phases, O4) and updates the T4 migration test
+  case that expected `23001`. New contract SHA recorded below; `fe` does not depend on the FK.
 - N5 (T7 clock). The date rule reads the business month through `currentPeriodMonth(now)` with an
   injected `now`; tests fix the clock, never the wall time (`po.service.test.ts:194` comment).
 
