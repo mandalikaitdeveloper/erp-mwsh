@@ -131,8 +131,8 @@ exists already, so `check:parity` sees no new folder.
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
+- Milestone: #33
+- Issues: contract #451, be #452, fe #453, docs #454, qa #455
 - Branch cleanup: `PENDING`
 
 ## Ledger
