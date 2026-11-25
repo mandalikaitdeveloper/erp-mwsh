@@ -1,6 +1,6 @@
 # Purchase — PO month and PO number edit — Data
 
-Status: planned (docs/plans/2026-11-25-po-number-edit.md)
+Status: implemented on the feature branch ([plan](../../../plans/2026-11-25-po-number-edit.md)).
 
 ## Model
 

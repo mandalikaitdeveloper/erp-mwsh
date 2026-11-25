@@ -1,6 +1,6 @@
 # Purchase — PO month and PO number edit — API
 
-Status: planned (docs/plans/2026-11-25-po-number-edit.md)
+Status: implemented on the feature branch ([plan](../../../plans/2026-11-25-po-number-edit.md)).
 
 Base path: `/api/app/purchase/po`. Contract: `packages/shared/src/purchase/po/` (`po.schema.ts`,
 `amend/amend.schema.ts`), integration contract in `packages/shared/src/` of the integration

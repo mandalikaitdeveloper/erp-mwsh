@@ -1,6 +1,6 @@
 # Purchase — PO month and PO number edit — UI
 
-Status: planned (docs/plans/2026-11-25-po-number-edit.md)
+Status: implemented on the feature branch ([plan](../../../plans/2026-11-25-po-number-edit.md)).
 
 Requirements: [README.md](README.md) (BR1–BR14, AC1–AC31). Floorplans follow `docs/DESIGN.md` →
 Screen Patterns and `frontend-design`. No new screen: the change adds one section to the existing

@@ -215,3 +215,7 @@ exists already, so `check:parity` sees no new folder.
 | launch | CODE whole r2 | codex:gpt-6-luna (high), orca | `3561118c0` | dispatch `ctx_0b3972ac940b`, delta `/tmp/po-number-edit/review-code-whole-r2.diff` | – | F1 delta |
 | review | CODE whole r2 | codex:gpt-6-luna (high), orca | `3561118c0` | `docs/reviews/2026-11-25-po-number-edit-code-whole-r2.md` | – | REVISE: F1 fixed; F2 medium T07 (lock waiter not tied to the holder pid); accepted |
 | launch | CODE whole r2 fix | opencode:9inf/deepseek-v4.1-flash-1017, orca | `ea1d178db` | dispatch `ctx_b3b9fbebd3b6` | – | tests only |
+| fix | CODE whole r2 F2 | opencode:9inf/deepseek-v4.1-flash-1017, orca | `ea1d178db` → `5f9d51fc6` | file 5x; `test src/test/purchase/po`; api gate | 0 | tests only; RED 40P01 on the old helper; 987/0; merged at `caecfbc03` |
+| launch | CODE whole r3 | codex:gpt-6-luna (high), orca | `caecfbc03` | dispatch `ctx_296a301a4b0e` | – | F2 delta |
+| review | CODE whole r3 | codex:gpt-6-luna (high), orca | `caecfbc03` | `docs/reviews/2026-11-25-po-number-edit-code-whole-r3.md` | – | APPROVED; whole-branch CODE gate closed |
+| task | T19 | claude:claude-opus-5-5 | `caecfbc03` → T19 commit | `postman:validate`; links | 0 | module docs implemented; PRD `qa`/`QA`; purchase README link; Postman "Amend PO (PO date and number)"; JSON valid. Note: global bun was 1.3.14 (changed outside this run); checks used the cached 1.4.5 binary through PATH |
