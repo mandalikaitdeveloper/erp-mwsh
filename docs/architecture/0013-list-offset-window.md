@@ -1,6 +1,6 @@
 # 0013 List window (end row)
 
-Status: Proposed (2026-11-25, branch `bugfix/bound-list-page-offset`; plan
+Status: Accepted (2026-11-25, branch `bugfix/bound-list-page-offset`; plan
 `docs/plans/2026-11-25-bound-list-page-offset.md`, issue #443).
 Module docs: none (platform change). Requirements: the plan → `## Discovery` (BR1–BR7, AC0–AC15).
 
@@ -44,7 +44,7 @@ computes for one request (skipped plus returned), not the offset alone.
 |---|---|
 | `MAX_LIST_WINDOW = 10_000` | The largest end row `page × take` a list query accepts (BR1) |
 | `LIST_WINDOW_MESSAGE = "Halaman melebihi batas data"` | The issue message, path `["page"]` (BR4) |
-| `withListWindow(schema, { defaultTake? })` | Adds the window check to an object schema. It reads `(page ?? 1) × (take ?? defaultTake)`. A schema with optional `take` passes the service default |
+| `withListWindow(schema, { defaultTake? })` | Adds the window check to an object schema. It reads `(page ?? 1) × (take ?? defaultTake)`. A schema with optional `take` passes the service default (25 for forecast lists and RM work orders, 20 for RM note history) |
 | `maxListPage(take)` | `max(1, floor(MAX_LIST_WINDOW / take))` |
 | `listPageCount(total, take)` | `min(max(1, ceil(total / take)), maxListPage(take))` |
 | `isListWindowCapped(total, take)` | `true` when `ceil(total / take) > maxListPage(take)` |
@@ -56,14 +56,16 @@ computes for one request (skipped plus returned), not the offset alone.
    fields as `Query<Name>FieldsSchema`. `Query<Name>Schema = withListWindow(Query<Name>FieldsSchema)`.
    The caller derives from the fields schema. A derived schema that keeps `page` calls
    `withListWindow` again.
-2. **Gate (machine).** A `@erp/shared` test scans every exported `Query*` schema with a `page`
-   field and asserts that a window check is attached. The helper records each check object it
+2. **Gate (machine).** A `@erp/shared` test (`packages/shared/src/lib/list-window.gate.test.ts`)
+   scans every exported object schema whose shape has `page` and `take`, whatever its name
+   (`*FieldsSchema` and response schemas are named exceptions), and asserts that a window check is attached. The helper records each check object it
    creates (one per `defaultTake`), so the test compares identity and needs no fixture per
    schema. A new list schema without the helper fails the gate (BR3, AC7). Probe 2026-11-25
    (Zod 4.6.7): `schema.check(sharedCheck)` keeps the `ZodObject` type and `.shape`;
    `_zod.def.checks` holds the same object; `.extend()` keeps it.
 3. **API.** No change to `validate()` or `GetPagination`. `validate("query", …)` already maps
-   the issue to 422 `VALIDATION_ERROR` (`validator.ts:7-19`). A route that derives a list query
+   the issue to 422 `VALIDATION_ERROR` (`validator.ts:7-19`). A route that already passes a status
+   (`validate("query", schema, 400)`, for example `rm-forecast.route.ts`) keeps it (H06). A route that derives a list query
    with `page` wraps it with `withListWindow`; its route test proves 422 (AC9).
 4. **Web.** `DataTablePagination` and `DataTable` read `listPageCount`. When
    `isListWindowCapped` is true, the pagination area shows the muted text of BR7. The four
