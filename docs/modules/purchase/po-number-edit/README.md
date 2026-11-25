@@ -148,7 +148,7 @@ two or more months.
 | BR8 | When the change action moves the PO date to another month and no manual number is given, the PO gets the next sequence number of the new month. | user Q1 | service | planned |
 | BR9 | When the PO date month does not change and no manual number is given, the PO number does not change. | derived from Q1 | service | planned |
 | BR10 | A manual PO number matches `PO-YYYYMM-NNNN`, its `YYYYMM` equals the new PO date month, `NNNN` is 0001–9999, and no current or retired PO number has the same value. After the save, the sequence of that month is at least `NNNN + 1`. | user Q2; weak point 2 | service + DB unique | planned |
-| BR11 | A replaced PO number is retired: it is never given again, and the integration API returns the PO with its current number for a retired number. | user Q4; Oracle practice | service + DB | planned |
+| BR11 | A replaced PO number is retired: it is never given again, and the integration API returns the PO with its current number for a retired number, with the v1 response shape unchanged. | user Q4, design r1 F2; Oracle practice | registry primary key + service | planned |
 | BR12 | The change action needs a reason (the amend reason, max 500). The history stores the old and new PO date, the old and new PO number, the reason, the actor, and the time; the activity log records the change. | user Q7; S02 | service + controller | planned |
 | BR13 | A free PO with WO lines that moves to another month passes the one-active-PO-per-RM check of the new month (BR-1 of the PO module); a manual PO skips it, as today. | user Q8; `po.service.ts:1273-1288` | service | planned |
 | BR14 | The change action needs the current PO version; a stale version gets 409. A request that changes neither the date nor the number is rejected. | D12; amend pattern | service | planned |
@@ -187,8 +187,11 @@ Dates assume today = 2026-11-25 (business day), unless the row says otherwise.
 | AC26 | BR13 | Given a free `ORDERED` PO with RM X from WOs of two months and another active non-manual PO holds RM X in October, when the change action moves it to October, then 422 naming that PO | `/purchase/po/$slug` Ubah PO | service test |
 | AC27 | BR14 | Given two users read the PO at version 5, when both send the change action, then the first gets 200 and the second gets 409 stale | `/purchase/po/$slug` Ubah PO | route test |
 | AC28 | BR14 | Given PO date and number as stored, when the change action sends the same values, then 422 "Tidak ada perubahan" | `/purchase/po/$slug` Ubah PO | route test |
+| AC29 | BR2 | Given a draft made before this change, with its only WO in October 2026 and PO date 2026-11-10, when the user submits or publishes it, then 422 on `po_date` "Tanggal PO harus di bulan WO (Oktober 2026)" and the status stays `DRAFT` | `/purchase/po/$slug` | route test |
+| AC30 | BR2 | Given the draft of AC29, when the user opens Edit draft, picks 2026-10-31 (the picker allows only October 2026), saves, and submits, then the submit succeeds | `/purchase/po/$slug/edit` | QA black box |
+| AC31 | BR3 | Given now = 2026-11-30T18:00Z (2026-12-01 01:00 WIB) and a manual draft, when the user saves PO date 2026-12-01, then it is saved (the current business month is December 2026, not the UTC month) | `/purchase/po/new` | route test |
 
-QA scope: report needed: black box AC1–AC28, white box BR1–BR14 (endpoint, screen, and form change).
+QA scope: report needed: black box AC1–AC31, white box BR1–BR14 (endpoint, screen, and form change).
 
 ## Abuse cases
 
@@ -207,7 +210,7 @@ QA scope: report needed: black box AC1–AC28, white box BR1–BR14 (endpoint, s
 |---|---|---|
 | D11 | Retired numbers are never deleted; FK `Restrict` | A numbered PO is never deleted; the alias must hold for the QC app |
 | D12 | The change rides on amend: `expected_version` and a `version` bump | One transaction with the other amend fields; existing stale flow |
-| D13 | Lock the sequence rows of the old and new month in `period_key` order before any number write | Retired-number check and manual-number write never race |
+| D13 | Registry `purchase_order_numbers`: primary key on `po_number` (a number is given once, ever), partial unique on `po_id` for the current row; lock the sequence rows of the old and new month in `period_key` order before any number write | Database constraint for the invariant (design r1 F1); retired-number check and manual-number write never race |
 | S02 | Before and after values in the `AMENDED` change row, activity log `UPDATE` | Existing amend audit |
 | S05 | `amend` key per PO category | Q6 |
 | H06 | Every contract change is additive | Integration clients and older web builds keep working |
@@ -219,7 +222,7 @@ QA scope: report needed: black box AC1–AC28, white box BR1–BR14 (endpoint, s
 | C1 | Problem and outcome | Clear | request; Problem and impact |
 | C2 | Actors, permissions, scope | Clear | Q6 |
 | C3 | Scope and non-goals | Clear | Q3, mixed-WO answer |
-| C4 | Rules and examples | Clear | BR1–BR14, AC1–AC28 |
+| C4 | Rules and examples | Clear | BR1–BR14, AC1–AC31 |
 | C5 | Data, lifecycle, delete strategy | Clear | Q4 (retired numbers kept, never deleted), Q7 (history) |
 | C6 | States and transitions | Clear | Q3: change action on `ORDERED` without receipt or QC incoming; no status change |
 | C7 | UX flow and list mode | Clear | Q11: one dialog on the PO detail; no new list (list mode N/A) |
@@ -228,7 +231,7 @@ QA scope: report needed: black box AC1–AC28, white box BR1–BR14 (endpoint, s
 | C10 | Non-functional, privacy, compliance | Clear | Q7 audit; no personal data |
 | C11 | Impact on modules and the contract | Clear | findings |
 | C12 | Terminology | Clear | WO-locked PO, free PO, retired number defined above |
-| C13 | Completion signal | Clear | AC1–AC28 |
+| C13 | Completion signal | Clear | AC1–AC31 |
 
 ## Clarifications
 
@@ -260,7 +263,7 @@ QA scope: report needed: black box AC1–AC28, white box BR1–BR14 (endpoint, s
 - D1 Place of the action → the user: "Ubah PO" already exists; put it there. The date and number become the first section of the "Ubah PO" sheet and ride on the amend request.
 - D2 Eligibility in the UI → the server sends `number_change_block` (`STATUS`, `HAS_RECEIPT`, `HAS_QC_INCOMING`, or null).
 - D3 Wizard date field → the picker allows only the days of the rule, with helper text; the server still rejects.
-- D4 Integration → list and detail add `retired_po_numbers`.
+- D4 Integration → first: list and detail add `retired_po_numbers`. Replaced after design r1 F2 (the v1 response schema is `.strict()`, H06): the v1 shape stays; only the lookup by a retired number is added.
 - D5 Number input → automatic preview with a toggle "Isi nomor manual"; the prefix `PO-YYYYMM-` follows the picked date.
 
 ## Ready

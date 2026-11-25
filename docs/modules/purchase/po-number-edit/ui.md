@@ -2,7 +2,7 @@
 
 Status: planned (docs/plans/2026-11-25-po-number-edit.md)
 
-Requirements: [README.md](README.md) (BR1–BR14, AC1–AC28). Floorplans follow `docs/DESIGN.md` →
+Requirements: [README.md](README.md) (BR1–BR14, AC1–AC31). Floorplans follow `docs/DESIGN.md` →
 Screen Patterns and `frontend-design`. No new screen: the change adds one section to the existing
 "Ubah PO" sheet, one rule to the PO date field of the draft wizard, and one timeline label.
 

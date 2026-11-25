@@ -16,8 +16,8 @@ purchase order. Every change is additive (H06): no field is removed or renamed.
 | `PUT` | `/:slug` (draft replace) | No contract change; 422 on `po_date` for BR2, BR3 | `write` (existing) | BR2, BR3 |
 | `POST` | `/:slug/submit`, `/:slug/approve` | No contract change; 422 for BR2, BR3 on a draft that breaks the rule | existing | BR2, BR3 |
 | `POST` | `/candidates/<fragrance\|general/local\|general/import>/:rm_slug/add-to-draft` | No contract change; the new draft date follows BR4, the merge follows BR5 | existing | BR4, BR5 |
-| `GET` | `/api/integration/v1/purchase-orders/:po_number` | A retired number returns the PO with its current number; response adds `retired_po_numbers` | existing integration scopes | BR11 |
-| `GET` | `/api/integration/v1/purchase-orders` | Each item adds `retired_po_numbers` | existing integration scopes | BR11 |
+| `GET` | `/api/integration/v1/purchase-orders/:po_number` | A retired number returns the PO with its current `po_number`. The v1 response shape does not change (strict schema, H06) | existing integration scopes | BR11 |
+| `GET` | `/api/integration/v1/purchase-orders` | No change. A renumbered PO has a new `updated_at`, so a sync by `updated_at` sees it | existing integration scopes | BR11 |
 
 ## Request: `PATCH /:slug/amend` (new fields)
 
@@ -73,6 +73,7 @@ for `po_number` and the Add To PO default date function (BR4). Business month co
 
 ## Contract changes
 
-All additive: two optional request fields, three response fields, two optional audit fields,
-one integration response field, and the shared rule functions. No permission key. Integration
+All additive: two optional request fields, three app response fields (the app schema is not
+strict, and the web app changes in the same branch), two optional audit fields, and the shared
+rule functions. The integration v1 response shape does not change (H06, design session r1). No permission key. Integration
 clients that ignore unknown fields keep working.

@@ -31,10 +31,11 @@ One transaction, in this order:
 5. Decide the new number (BR8–BR10). Lock the sequence rows of the old month and the new month in
    ascending `period_key` order (deadlock-free). Then:
    - automatic: `lockPurchaseDocumentSequence(tx, "PO", newPeriod)` gives the next number;
-   - manual: check that no `purchase_orders.po_number` and no retired number equals it, then
-     raise `next_value` to at least `NNNN + 1`.
-6. When the number changes: insert the old number into `purchase_order_retired_numbers`, then
-   update `po_number`. The unique index on `po_number` is the last guard (P2002 → 409).
+   - manual: check that the registry `purchase_order_numbers` has no row with it, then raise
+     `next_value` to at least `NNNN + 1`.
+6. When the number changes: set `retired_at` and `retired_by` on the current registry row, insert
+   the new registry row, then update `purchase_orders.po_number`. The registry primary key is the
+   database guard (P2002 → 409, D13).
 7. Run the existing amend steps for the other fields, write the `AMENDED` change row with
    `po_date` and `po_number` on both sides, bump `version`.
 8. The controller writes the activity log `UPDATE` (existing amend path).
@@ -65,7 +66,8 @@ off (hotfix 2026-11-04).
 |---|---|---|
 | `purchase/po/amend` | `purchase/internal/purchase-order.shared` (`lockPurchaseDocumentSequence`, `formatPurchaseDocumentNumber`) | Reuse; add a "raise sequence" helper and a retired-number check in the same internal file |
 | `purchase/po/candidates` | `purchase/po` draft create, `findMergeDrafts` | Date and merge month from the WO (BR4, BR5) |
-| `integration/purchase-order` | Prisma read of `purchase_orders` + `purchase_order_retired_numbers` | Lookup falls back to the retired number; response adds `retired_po_numbers` |
+| `integration/purchase-order` | Prisma read of `purchase_order_numbers` → `purchase_orders` | Lookup by any registry number; the v1 response is unchanged |
+| `purchase/po/approval` | registry insert | The allocation at `ORDERED` inserts the current registry row in the same transaction |
 | `qc`, `forecast` RM, tracking, print | read `po.po_number` by relation | No change |
 
 No BullMQ job.
