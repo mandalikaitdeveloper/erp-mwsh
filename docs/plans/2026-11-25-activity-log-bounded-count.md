@@ -130,6 +130,8 @@ Notes:
 | review-DESIGN | r1 | codex:gpt-6-luna (high, Orca `ctx_b46ec2e99e66`) | `6be2cb763` | `.agents/prompt-review.md` stage DESIGN | BLOCKED (author-side path); 2 medium accepted, 1 low rejected | `docs/reviews/2026-11-25-activity-log-bounded-count-design-r1.md` |
 | review-PLAN | r1 | codex:gpt-6-luna (high, Orca `ctx_1b86ae0c8093`) | `13a84cd9e` | `.agents/prompt-review.md` stage PLAN | REVISE; 1 medium accepted | `docs/reviews/2026-11-25-activity-log-bounded-count-plan-r1.md` |
 | review-PLAN | r2 | codex:gpt-6-luna (high, Orca `ctx_df36901cbeb7`) | `07d04066a` | stage PLAN, delta | REVISE; 1 medium accepted | `docs/reviews/2026-11-25-activity-log-bounded-count-plan-r2.md` |
+| review-PLAN | r3 | codex:gpt-6-luna (high, Orca `ctx_916576ef468d`) | – | spec named a wrong SHA (`ee4ac70dd`, typed by hand) | stopped before a verdict | none; relaunched |
+| review-PLAN | r3 | codex:gpt-6-luna (high, Orca `ctx_5390ab7f90e5`) | `fa19ee4ca` | stage PLAN, delta | APPROVED; 0 findings | `docs/reviews/2026-11-25-activity-log-bounded-count-plan-r3.md` |
 | review-DESIGN | r2 | codex:gpt-6-luna (high, Orca `ctx_ae559e65ef16`) | `11e5ec7fa` | `.agents/prompt-review.md` stage DESIGN, whole target | APPROVED; 0 high, 0 medium, 1 low accepted | `docs/reviews/2026-11-25-activity-log-bounded-count-design-r2.md` |
 
 ## Discovery
