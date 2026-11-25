@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { hasMaxDecimals } from "../../lib/decimal.js";
 import {
   PurchaseOrderCategory,
@@ -95,28 +95,30 @@ export type ParamPurchaseTrackingShipmentDTO = z.infer<typeof ParamPurchaseTrack
 
 // ─── Queries ─────────────────────────────────────────────────────────────────
 // GET /: fixed order PO date DESC, id DESC. An incompatible tab and status is a 400.
-export const QueryPurchaseTrackingSchema = z
-  .strictObject({
-    tab: z.enum(PURCHASE_TRACKING_TAB, { error: "Tab harus active atau history" }).default("active"),
-    category: z.enum(PurchaseOrderCategory, { error: "Kategori PO tidak valid" }).optional(),
-    status: z.enum(PURCHASE_TRACKING_STATUS, { error: "Status PO tidak valid" }).optional(),
-    search: SearchSchema.optional(),
-    page: PageSchema,
-    take: TakeSchema,
-  })
-  .superRefine((value, ctx) => {
-    if (value.status === undefined) return;
-    const allowed: readonly string[] = value.tab === "active" ? PURCHASE_TRACKING_ACTIVE_STATUS : PURCHASE_TRACKING_HISTORY_STATUS;
-    if (!allowed.includes(value.status)) ctx.addIssue({ code: "custom", path: ["status"], message: "Status tidak sesuai dengan tab" });
-  });
+export const QueryPurchaseTrackingSchema = withListWindow(
+  z
+    .strictObject({
+      tab: z.enum(PURCHASE_TRACKING_TAB, { error: "Tab harus active atau history" }).default("active"),
+      category: z.enum(PurchaseOrderCategory, { error: "Kategori PO tidak valid" }).optional(),
+      status: z.enum(PURCHASE_TRACKING_STATUS, { error: "Status PO tidak valid" }).optional(),
+      search: SearchSchema.optional(),
+      page: PageSchema,
+      take: TakeSchema,
+    })
+    .superRefine((value, ctx) => {
+      if (value.status === undefined) return;
+      const allowed: readonly string[] = value.tab === "active" ? PURCHASE_TRACKING_ACTIVE_STATUS : PURCHASE_TRACKING_HISTORY_STATUS;
+      if (!allowed.includes(value.status)) ctx.addIssue({ code: "custom", path: ["status"], message: "Status tidak sesuai dengan tab" });
+    })
+);
 export type QueryPurchaseTrackingDTO = z.infer<typeof QueryPurchaseTrackingSchema>;
 
 // GET /:poSlug/shipments: fixed order creation time DESC, id DESC.
-export const QueryPurchaseTrackingShipmentSchema = z.strictObject({ page: PageSchema, take: TakeSchema });
+export const QueryPurchaseTrackingShipmentSchema = withListWindow(z.strictObject({ page: PageSchema, take: TakeSchema }));
 export type QueryPurchaseTrackingShipmentDTO = z.infer<typeof QueryPurchaseTrackingShipmentSchema>;
 
 // GET /:poSlug/changes: fixed order event time DESC, id DESC.
-export const QueryPurchaseTrackingChangeSchema = z.strictObject({ page: PageSchema, take: TakeSchema });
+export const QueryPurchaseTrackingChangeSchema = withListWindow(z.strictObject({ page: PageSchema, take: TakeSchema }));
 export type QueryPurchaseTrackingChangeDTO = z.infer<typeof QueryPurchaseTrackingChangeSchema>;
 
 // ─── Requests ────────────────────────────────────────────────────────────────

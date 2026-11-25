@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { LIST_WINDOW_MESSAGE } from "../../lib/boundary.js";
 import { OUTLET_TYPE, WAREHOUSE_TYPE, WarehouseStockRole } from "../../enums.js";
 import {
   INTEGRATION_WAREHOUSE_STOCK_ROLE,
@@ -67,18 +68,27 @@ describe("QueryIntegrationWarehousePageSchema", () => {
     }
   });
 
-  test("accepts an offset up to 2147483647 and rejects one above it", () => {
-    expect(QueryIntegrationWarehousePageSchema.safeParse({ page: String(MAX_INT), take: "1" }).success).toBe(true);
-    expect(QueryIntegrationWarehousePageSchema.safeParse({ page: String(MAX_INT + 1), take: "1" }).success).toBe(false);
-    const lastPage = Math.floor(MAX_INT / 500) + 1;
-    expect((lastPage - 1) * 500).toBeLessThanOrEqual(MAX_INT);
-    expect(QueryIntegrationWarehousePageSchema.safeParse({ page: String(lastPage), take: "500" }).success).toBe(true);
-    const result = QueryIntegrationWarehousePageSchema.safeParse({ page: String(lastPage + 1), take: "500" });
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error.issues[0]?.path).toEqual(["page"]);
-    const lastDefault = Math.floor(MAX_INT / 25) + 1;
-    expect(QueryIntegrationWarehousePageSchema.safeParse({ page: String(lastDefault) }).success).toBe(true);
-    expect(QueryIntegrationWarehousePageSchema.safeParse({ page: String(lastDefault + 1) }).success).toBe(false);
+  test("accepts a list window up to 10000 and rejects one above it (AB3)", () => {
+    expect(QueryIntegrationWarehousePageSchema.safeParse({ page: "10000", take: "1" }).success).toBe(true);
+    for (const query of [{ page: "10001", take: "1" }, { page: "21", take: "500" }, { page: "401" }]) {
+      const result = QueryIntegrationWarehousePageSchema.safeParse(query);
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues[0]?.path).toEqual(["page"]);
+        expect(result.error.issues[0]?.message).toBe(LIST_WINDOW_MESSAGE);
+      }
+    }
+    // take 500: the last page inside the window is 20. The default take 25 counts too: page 400 passes.
+    expect(QueryIntegrationWarehousePageSchema.safeParse({ page: "20", take: "500" }).success).toBe(true);
+    expect(QueryIntegrationWarehousePageSchema.safeParse({ page: "400" }).success).toBe(true);
+  });
+
+  test("rejects an exponent, an unsafe integer, and a 400-digit page on page (AB2)", () => {
+    for (const page of ["1e9", "9007199254740993", "9".repeat(400)]) {
+      const result = QueryIntegrationWarehousePageSchema.safeParse({ page, take: "1" });
+      expect(result.success).toBe(false);
+      if (!result.success) expect(result.error.issues.some((issue) => issue.path[0] === "page")).toBe(true);
+    }
   });
 
   test("omits a blank search and trims the rest", () => {

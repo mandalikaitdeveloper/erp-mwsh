@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import {
   PurchaseOrderCategory,
   PurchaseOrderStatus,
@@ -354,7 +354,7 @@ export type ResponseQCIncomingDTO = z.infer<typeof ResponseQCIncomingSchema>;
 // ─── Query / Param ───────────────────────────────────────────────────────────
 export const QC_INCOMING_SORT_KEYS = ["created_at", "sj_date", "incoming_number"] as const;
 
-export const QueryQCIncomingSchema = z.object({
+export const QueryQCIncomingSchema = withListWindow(z.object({
   // Prefix search on the Incoming number or SJ number.
   search: z.string().trim().max(100, "Pencarian maksimal 100 karakter").transform((value) => value || undefined).optional(),
   status: QCIncomingStatusEnumSchema.optional(),
@@ -367,7 +367,7 @@ export const QueryQCIncomingSchema = z.object({
   take: zQueryNumber.pipe(z.number().int().min(1, "Jumlah per halaman minimal 1").max(100, "Jumlah per halaman maksimal 100")).default(25),
   sortBy: z.enum(QC_INCOMING_SORT_KEYS).default("created_at"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
-});
+}));
 export type QueryQCIncomingDTO = z.infer<typeof QueryQCIncomingSchema>;
 
 // ─── Response: Paginated list wrapper (shared BE↔FE contract) ────────────────

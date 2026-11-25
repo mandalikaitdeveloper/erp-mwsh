@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import {
   MovementEntityTypeEnumSchema,
   StockTransferReceiptStatusEnumSchema,
@@ -243,7 +243,7 @@ export const ResponseStockTransferSchema = z.object({
 export type ResponseStockTransferDTO = z.infer<typeof ResponseStockTransferSchema>;
 
 // ─── Query / Param ───────────────────────────────────────────────────────────
-export const QueryStockTransferSchema = z.object({
+export const QueryStockTransferSchema = withListWindow(z.object({
   search: z.string().trim().max(100, "Pencarian maksimal 100 karakter").transform((value) => value || undefined).optional(),
   status_group: StockTransferStatusGroupEnumSchema.optional(),
   entity_type: MovementEntityTypeEnumSchema.optional(),
@@ -253,7 +253,7 @@ export const QueryStockTransferSchema = z.object({
   take: zQueryNumber.pipe(z.number().int().min(1, "Jumlah per halaman minimal 1").max(500, "Jumlah per halaman maksimal 500")).default(20),
   sortBy: z.enum(STOCK_TRANSFER_SORT_KEYS).default("created_at"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
-});
+}));
 export type QueryStockTransferDTO = z.infer<typeof QueryStockTransferSchema>;
 
 // GET /item-options: items with their GOOD and REJECT stock at the source Warehouse.

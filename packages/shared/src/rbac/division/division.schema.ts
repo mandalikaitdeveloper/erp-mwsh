@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { RbacEntityNameSchema } from "../name.schema.js";
 
 const DivisionIdSchema = z.string({ message: "ID divisi harus berupa teks" }).guid("ID divisi tidak valid");
@@ -40,7 +40,7 @@ export const QueryDivisionFieldsSchema = z.object({
   visibility: DivisionVisibilitySchema.default("active").optional(),
 });
 export type QueryDivisionFieldsDTO = z.infer<typeof QueryDivisionFieldsSchema>;
-export const QueryDivisionSchema = QueryDivisionFieldsSchema;
+export const QueryDivisionSchema = withListWindow(QueryDivisionFieldsSchema);
 export type QueryDivisionDTO = z.infer<typeof QueryDivisionSchema>;
 
 export const ChangeVisibilityQuerySchema = z.object({
@@ -53,7 +53,7 @@ export const ResponseDivisionListSchema = z.object({
   total: z.number().int().nonnegative(),
   page: z.number().int().positive(),
   take: z.number().int().positive(),
-  query: QueryDivisionSchema.partial(),
+  query: QueryDivisionFieldsSchema.partial(),
 });
 export type ResponseDivisionListDTO = z.infer<typeof ResponseDivisionListSchema>;
 

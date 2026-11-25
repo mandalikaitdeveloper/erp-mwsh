@@ -1,6 +1,6 @@
 import { createReportRequestSchema, ResponseTableReportSchema } from "../../report/report.schema.js";
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { UnitPriceSchema } from "../../lib/unit-price.js";
 import { startsWithSpreadsheetFormula } from "../../lib/spreadsheet-formula.js";
 import { SupplierSource, SupplierCurrency } from "../../enums.js";
@@ -113,7 +113,7 @@ export type ResponseRMDTO = z.infer<typeof ResponseRMSchema>;
 
 export const RM_SORT_KEYS = ["barcode", "name", "updated_at", "created_at", "category"] as const;
 
-export const QueryRMSchema = z.object({
+export const QueryRMSchema = withListWindow(z.object({
   category_slug: z.string().trim().optional(),
   unit_slug: z.string().trim().optional(),
   supplier_slug: z.string().trim().optional(),
@@ -129,7 +129,7 @@ export const QueryRMSchema = z.object({
   paired: queryBool.optional(),
   // Exact barcode match (not a part), also for an RM in Trash.
   barcode: z.string().trim().min(1).max(50, "Barcode tidak boleh lebih dari 50 karakter").optional(),
-});
+}));
 export type QueryRMDTO = z.infer<typeof QueryRMSchema>;
 
 export const ParamRMSchema = z.object({

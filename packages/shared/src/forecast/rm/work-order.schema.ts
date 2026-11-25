@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { Decimal18x2Schema } from "./rm-forecast.numeric.js";
 
 export const RequestRmWorkOrderCorrectionSchema = z.object({
@@ -36,12 +36,12 @@ export type QueryRmWorkOrderResetDTO = z.infer<typeof QueryRmWorkOrderResetSchem
 export const ParamRmWorkOrderHistorySchema = z.object({ rm_slug: z.string().trim().min(1).max(150) });
 export type ParamRmWorkOrderHistoryDTO = z.infer<typeof ParamRmWorkOrderHistorySchema>;
 
-export const QueryRmWorkOrderHistorySchema = z.object({
+export const QueryRmWorkOrderHistorySchema = withListWindow(z.object({
   month: zQueryNumber.pipe(z.number().int().min(1).max(12)),
   year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)),
   page: zQueryNumber.pipe(z.number().int().positive()).optional(),
   take: zQueryNumber.pipe(z.number().int().positive().max(100)).optional(),
-});
+}));
 export type QueryRmWorkOrderHistoryDTO = z.infer<typeof QueryRmWorkOrderHistorySchema>;
 
 export const RMWorkOrderChangeTypeSchema = z.enum([

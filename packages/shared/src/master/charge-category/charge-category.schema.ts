@@ -1,19 +1,19 @@
 import { z } from "zod";
-import { zDate, zQueryBool, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryBool, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import {
   PurchaseChargeBilledByEnumSchema,
   PurchaseChargeTreatmentEnumSchema,
   PurchaseOrderChargeTypeEnumSchema,
 } from "../../enums.js";
 
-export const QueryChargeCategorySchema = z.object({
+export const QueryChargeCategorySchema = withListWindow(z.object({
   search: z.string().trim().max(100).optional(),
   is_active: zQueryBool.optional(),
   sortBy: z.enum(["name", "created_at"]).optional(),
   sortOrder: z.enum(["asc", "desc"]).optional(),
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(20).optional(),
-});
+}));
 export type QueryChargeCategoryDTO = z.infer<typeof QueryChargeCategorySchema>;
 
 export const ParamChargeCategorySchema = z.object({

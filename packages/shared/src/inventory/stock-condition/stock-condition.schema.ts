@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { PurchaseNonnegativeDecimalSchema, PurchaseQuantitySchema } from "../../purchase/po/po.schema.js";
 import {
   ConditionDocumentOperationEnumSchema,
@@ -129,7 +129,7 @@ export type ResponseStockConditionDTO = z.infer<typeof ResponseStockConditionSch
 // ─── Query / Param ──────────────────────────────────────────────────────
 export const STOCK_CONDITION_SORT_KEYS = ["created_at", "occurred_on", "document_number"] as const;
 
-export const QueryStockConditionSchema = z.object({
+export const QueryStockConditionSchema = withListWindow(z.object({
   search: z.string().trim().max(100, "Pencarian maksimal 100 karakter").transform((value) => value || undefined).optional(),
   entity_type: z.enum(["RM", "FG"]).optional(),
   status: ConditionDocumentStatusEnumSchema.optional(),
@@ -143,7 +143,7 @@ export const QueryStockConditionSchema = z.object({
   take: zQueryNumber.pipe(z.number().int().min(1, "Jumlah per halaman minimal 1").max(100, "Jumlah per halaman maksimal 100")).default(25),
   sortBy: z.enum(STOCK_CONDITION_SORT_KEYS).default("created_at"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
-});
+}));
 export type QueryStockConditionDTO = z.infer<typeof QueryStockConditionSchema>;
 
 export const ParamStockConditionSchema = z.object({

@@ -314,6 +314,24 @@ describe("GET /api/app/forecast/export selected columns", () => {
     });
 });
 
+describe("GET /api/app/forecast list window (AC9, AB1)", () => {
+    test("the list route still enforces the bound; the default take 25 counts in the window", async () => {
+        for (const query of ["page=401", "page=21&take=500", "page=10001&take=1"]) {
+            const res = await app.request(`/api/app/forecast?${query}`, { headers: auth(superToken) });
+            expect(res.status).toBe(422);
+            const body = (await res.json()) as { code: string; details: Array<{ path: Array<string | number> }> };
+            expect(body.code).toBe("VALIDATION_ERROR");
+            expect(body.details[0]?.path).toEqual(["page"]);
+        }
+        expect((await app.request("/api/app/forecast?page=400", { headers: auth(superToken) })).status).toBe(200);
+    });
+
+    test("the routes derived with .pick still load: the missing month answers 422, not a 500", async () => {
+        const res = await app.request("/api/app/forecast/period?year=2026", { method: "DELETE", headers: auth(finalizeToken) });
+        expect(res.status).toBe(422);
+    });
+});
+
 describe("GET /api/app/forecast", () => {
     test("accepts is_others=true from the URL and retains regular-list default", async () => {
         const regularFg = await seedFgWithHistory("FILTER-REGULAR");

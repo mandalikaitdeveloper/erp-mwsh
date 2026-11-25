@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zQueryNumber } from "../../lib/boundary.js";
+import { zQueryNumber, withListWindow } from "../../lib/boundary.js";
 
 // Unrefined fields: derive `.pick`, `.omit`, or `.partial` from this object (ADR 0013).
 export const QueryRbacAccountFieldsSchema = z.object({
@@ -9,7 +9,7 @@ export const QueryRbacAccountFieldsSchema = z.object({
   take: zQueryNumber.pipe(z.number().int().min(1).max(100)).default(20),
 });
 export type QueryRbacAccountFieldsDTO = z.infer<typeof QueryRbacAccountFieldsSchema>;
-export const QueryRbacAccountSchema = QueryRbacAccountFieldsSchema;
+export const QueryRbacAccountSchema = withListWindow(QueryRbacAccountFieldsSchema);
 export type QueryRbacAccountDTO = z.infer<typeof QueryRbacAccountSchema>;
 
 export const ParamRbacAccountSchema = z.object({
@@ -36,6 +36,6 @@ export const ResponseRbacAccountListSchema = z.object({
   total: z.number().int().nonnegative(),
   page: z.number().int().positive(),
   take: z.number().int().positive(),
-  query: QueryRbacAccountSchema.partial(),
+  query: QueryRbacAccountFieldsSchema.partial(),
 });
 export type ResponseRbacAccountListDTO = z.infer<typeof ResponseRbacAccountListSchema>;

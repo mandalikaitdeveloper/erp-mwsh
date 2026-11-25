@@ -106,7 +106,7 @@ describe("GET /catalog/finished-goods/page validation", () => {
         "status=BOGUS", "gender=BOGUS", "status=active",
         "category_slug=", `search=${"x".repeat(101)}`, `category_slug=${"x".repeat(101)}`,
         "cursor=abc", "trash=true", `updated_since=${at(0).toISOString()}`, "codes=A", "unknown=1",
-        "page=2147483647&take=500", "page=4294967297&take=1",
+        "page=2147483647&take=500", "page=4294967297&take=1", "page=21&take=500", "page=10001&take=1",
     ];
     for (const query of invalid) {
         test(`${query.slice(0, 60)} is 422 VALIDATION_ERROR`, async () => {
@@ -137,11 +137,20 @@ describe("GET /catalog/finished-goods/page validation", () => {
         expect((await page(`search=${encodeURIComponent("Rose_Mist")}&category_slug=${CAT_A}`)).body.data.total).toBe(1);
     });
 
-    test("the maximum valid offset is accepted: page 2147483647 with take 1", async () => {
-        const res = await page("page=2147483647&take=1");
+    test("the maximum valid window is accepted: page 10000 with take 1 (BR1)", async () => {
+        const res = await page("page=10000&take=1");
         expect(res.status).toBe(200);
         expect(res.body.data.items).toEqual([]);
-        expect(res.body.data.page).toBe(2147483647);
+        expect(res.body.data.page).toBe(10000);
+    });
+
+    test("page 10001 with take 1 is 422 on page with the window message (Q4, AB3)", async () => {
+        const res = await request("page?page=10001&take=1");
+        const body = (await res.json()) as { code: string; details: Array<{ path: Array<string | number>; message: string }> };
+        expect(res.status).toBe(422);
+        expect(body.code).toBe("VALIDATION_ERROR");
+        expect(body.details[0]?.path).toEqual(["page"]);
+        expect(body.details[0]?.message).toBe("Halaman melebihi batas data");
     });
 });
 

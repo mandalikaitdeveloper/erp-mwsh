@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../../lib/boundary.js";
 
 const queryBool = z.preprocess((value) => {
   if (value === "true") return true;
@@ -23,11 +23,11 @@ export const ResponseIssuanceChannelSchema = z.object({
 });
 export type ResponseIssuanceChannelDTO = z.infer<typeof ResponseIssuanceChannelSchema>;
 
-export const QueryIssuanceChannelSchema = z.object({
+export const QueryIssuanceChannelSchema = withListWindow(z.object({
   is_active: queryBool.optional(),
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(20).optional(),
-}).strict();
+}).strict());
 export type QueryIssuanceChannelDTO = z.infer<typeof QueryIssuanceChannelSchema>;
 
 export const ParamIssuanceChannelSchema = z.object({

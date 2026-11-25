@@ -11,6 +11,7 @@ import { validate } from "../../../lib/validator.js";
 import {
     RequestForecastSchema,
     QueryForecastSchema,
+    QueryForecastFieldsSchema,
     ParamForecastSchema,
 } from "@erp/shared/forecast/forecast.schema";
 import {
@@ -125,7 +126,7 @@ forecastRoute.delete(
     requirePerm("forecast:finalize"),
     validate(
         "query",
-        QueryForecastSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
+        QueryForecastFieldsSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
     ),
     deleteByPeriodHandler,
 );
@@ -157,7 +158,7 @@ forecastRoute.delete(
     validate("param", ParamForecastSchema),
     validate(
         "query",
-        QueryForecastSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
+        QueryForecastFieldsSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
     ),
     resetHandler,
 );
@@ -172,7 +173,7 @@ forecastRoute.get(
     validate("param", ParamForecastSchema),
     validate(
         "query",
-        QueryForecastSchema.pick({ month: true, year: true, horizon: true }).required({ month: true, year: true }).refine(
+        QueryForecastFieldsSchema.pick({ month: true, year: true, horizon: true }).required({ month: true, year: true }).refine(
             (query) => isForecastPeriodRangeValid(query.year, query.month, query.horizon ?? 4),
             { message: FORECAST_PERIOD_RANGE_ERROR },
         ),

@@ -8,7 +8,7 @@ import {
   ForecastStatusEnumSchema,
   ForecastTrendEnumSchema,
 } from "../../enums.js";
-import { zDate, zQueryBool, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryBool, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { PeriodMonthSchema } from "../../lib/period-month.js";
 import { Decimal18x2Schema } from "./rm-forecast.numeric.js";
 import { RmPlanningQueryFields, ResponseRmPlanningSchema, RmPlanningColumnSchema } from "./rm-planning.schema.js";
@@ -56,7 +56,7 @@ export const QueryForecastRmFieldsSchema = z.object({
   ...RmPlanningQueryFields,
 });
 export type QueryForecastRmFieldsDTO = z.infer<typeof QueryForecastRmFieldsSchema>;
-export const QueryForecastRmSchema = QueryForecastRmFieldsSchema;
+export const QueryForecastRmSchema = withListWindow(QueryForecastRmFieldsSchema, { defaultTake: 25 });
 export type QueryForecastRmDTO = z.infer<typeof QueryForecastRmSchema>;
 
 export const ParamForecastRmSchema = z.object({
@@ -194,12 +194,12 @@ export const ResponseForecastRmListSchema = z.object({
 });
 export type ResponseForecastRmListDTO = z.infer<typeof ResponseForecastRmListSchema>;
 
-export const QueryForecastRmOpenPoSchema = z.object({
+export const QueryForecastRmOpenPoSchema = withListWindow(z.object({
   month: zQueryNumber.pipe(z.number().int().min(1).max(12)),
   year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)),
   page: zQueryNumber.pipe(z.number().int().positive()).optional(),
   take: zQueryNumber.pipe(z.number().int().positive().max(100)).optional(),
-});
+}));
 export type QueryForecastRmOpenPoDTO = z.infer<typeof QueryForecastRmOpenPoSchema>;
 
 export const ParamForecastRmOpenPoSchema = z.object({
@@ -269,7 +269,8 @@ export const RMWorkOrderStatusSchema = z.enum(["DRAFT", "APPROVED"]);
 export type RMWorkOrderStatusDTO = z.infer<typeof RMWorkOrderStatusSchema>;
 export const RMWorkOrderCoverageSchema = z.enum(["OPEN", "RESERVED", "COVERED"]);
 export type RMWorkOrderCoverageDTO = z.infer<typeof RMWorkOrderCoverageSchema>;
-export const ForecastRmWorkOrderQuerySchema = z.object({
+// The service applies `take ?? 25`, so the list window counts 25 when `take` is missing.
+export const ForecastRmWorkOrderQuerySchema = withListWindow(z.object({
   search: z.string().trim().max(100).transform((value) => value || undefined).optional(),
   status: RMWorkOrderStatusSchema.optional(),
   coverage: RMWorkOrderCoverageSchema.optional(),
@@ -283,7 +284,7 @@ export const ForecastRmWorkOrderQuerySchema = z.object({
   month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
   year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
   po_months: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
-});
+}), { defaultTake: 25 });
 export type ForecastRmWorkOrderQueryDTO = z.infer<typeof ForecastRmWorkOrderQuerySchema>;
 export const ResponseForecastRmWorkOrderListItemSchema = z.object({
   work_order_id: z.number().int().positive(),

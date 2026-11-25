@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zQueryNumber } from "../../lib/boundary.js";
+import { zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { createReportRequestSchema } from "../../report/report.schema.js";
 import { ResponseRmNoteSchema } from "../rm/note.schema.js";
 
@@ -41,7 +41,7 @@ export const ParamDiscontinueFgSchema = z.object({ fg_slug: fgSlug });
 export type ParamDiscontinueFgDTO = z.infer<typeof ParamDiscontinueFgSchema>;
 
 // FG list (BR1): paged (D5); sort from a whitelist (D05).
-export const QueryDiscontinueFgSchema = z.object({
+export const QueryDiscontinueFgSchema = withListWindow(z.object({
   month: queryMonth,
   year: queryYear,
   page,
@@ -49,7 +49,7 @@ export const QueryDiscontinueFgSchema = z.object({
   search,
   sortBy: z.enum(DISCONTINUE_FG_SORT_KEYS).optional(),
   order,
-});
+}));
 export type QueryDiscontinueFgDTO = z.infer<typeof QueryDiscontinueFgSchema>;
 
 // One row of the FG list, and the response of the anchor save.
@@ -117,7 +117,7 @@ export const ResponseDiscontinueLossSchema = z.object({
 export type ResponseDiscontinueLossDTO = z.infer<typeof ResponseDiscontinueLossSchema>;
 
 // Material view (BR8): paged (D5); sort from a whitelist (D05).
-export const QueryDiscontinueMaterialSchema = z.object({
+export const QueryDiscontinueMaterialSchema = withListWindow(z.object({
   month: queryMonth,
   year: queryYear,
   page,
@@ -125,7 +125,7 @@ export const QueryDiscontinueMaterialSchema = z.object({
   search,
   sortBy: z.enum(DISCONTINUE_MATERIAL_SORT_KEYS).optional(),
   order,
-});
+}));
 export type QueryDiscontinueMaterialDTO = z.infer<typeof QueryDiscontinueMaterialSchema>;
 
 export const ResponseDiscontinueMaterialSchema = z.object({

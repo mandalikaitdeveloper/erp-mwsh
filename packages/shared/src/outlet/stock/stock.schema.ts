@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryBool, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryBool, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { PeriodMonthSchema } from "../../lib/period-month.js";
 import { OUTLET_TYPE } from "../../enums.js";
 import { FGStockBalanceQuantitySchema, FGStockSignedBalanceQuantitySchema } from "../../inventory/stock-condition/stock-condition.schema.js";
@@ -21,7 +21,7 @@ export const OUTLET_STOCK_SORT_KEYS = ["code", "name", "sku_count", "total_qty",
 export const OUTLET_STOCK_DETAIL_SORT_KEYS = ["code", "name", "qty", "updated_at"] as const;
 
 // ─── Summary: all outlets ─────────────────────────────────────────────
-export const QueryOutletStockSchema = z.object({
+export const QueryOutletStockSchema = withListWindow(z.object({
   search,
   type: z.enum(OUTLET_TYPE).optional(),
   period_month: PeriodMonthSchema.optional(),
@@ -29,7 +29,7 @@ export const QueryOutletStockSchema = z.object({
   take,
   sortBy: z.enum(OUTLET_STOCK_SORT_KEYS).default("code"),
   sortOrder,
-});
+}));
 export type QueryOutletStockDTO = z.infer<typeof QueryOutletStockSchema>;
 
 export const ResponseOutletStockSchema = z.object({
@@ -50,7 +50,7 @@ export const ParamOutletStockSchema = z.object({
 });
 export type ParamOutletStockDTO = z.infer<typeof ParamOutletStockSchema>;
 
-export const QueryOutletStockDetailSchema = z.object({
+export const QueryOutletStockDetailSchema = withListWindow(z.object({
   search,
   period_month: PeriodMonthSchema.optional(),
   include_zero: zQueryBool.default(false),
@@ -58,7 +58,7 @@ export const QueryOutletStockDetailSchema = z.object({
   take,
   sortBy: z.enum(OUTLET_STOCK_DETAIL_SORT_KEYS).default("code"),
   sortOrder,
-});
+}));
 export type QueryOutletStockDetailDTO = z.infer<typeof QueryOutletStockDetailSchema>;
 
 const OutletStockSummarySchema = z.object({
