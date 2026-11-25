@@ -1,0 +1,175 @@
+import { test, expect } from "bun:test";
+import { ModuleKind, ModuleResolutionKind, Project, SyntaxKind } from "ts-morph";
+import { type ConventionRule } from "../../../scripts/conventions/_shared.js";
+import { makeR013, type R013Exempt } from "../../../scripts/conventions/r013-decimal-rounding.js";
+
+const project = (files: Record<string, string>): Project => {
+    const p = new Project({
+        useInMemoryFileSystem: true,
+        compilerOptions: { module: ModuleKind.NodeNext, moduleResolution: ModuleResolutionKind.NodeNext },
+    });
+    for (const [path, code] of Object.entries(files)) p.createSourceFile(path, code);
+    return p;
+};
+
+const PURCHASE = "/src/modules/application/purchase/";
+const PILOT = "/src/modules/application/purchase/po/po.fixture.ts";
+const OTHER = "/src/modules/application/purchase/po/po.other.ts";
+const TRACKING = "/src/modules/application/purchase/tracking/tracking.shared.ts";
+const RULE_FILE = "scripts/conventions/r013-decimal-rounding.ts";
+
+// Prisma.Decimal stand-in: a declared class, so no Prisma client is needed.
+const DECIMAL =
+    "declare namespace Prisma {\n" +
+    "  class Decimal {\n" +
+    "    constructor(value: string | number);\n" +
+    "    plus(other: Decimal): Decimal;\n" +
+    "    toFixed(digits?: number): string;\n" +
+    "  }\n" +
+    "}\n";
+
+const rule = (exempt: readonly R013Exempt[] = [], scopes: readonly string[] = [PURCHASE]): ConventionRule =>
+    makeR013({ exempt, scopes });
+
+interface Found {
+    rule: string;
+    file: string;
+    line: number;
+}
+
+const found = (r: ConventionRule, files: Record<string, string>): Found[] =>
+    r.check(project(files)).map(({ rule: id, file, line }) => ({ rule: id, file, line }));
+
+test("R013: the in-memory project resolves the global Math declaration", () => {
+    const p = project({ [PILOT]: "export const m = Math;\n" });
+    const math = p
+        .getSourceFileOrThrow(PILOT)
+        .getDescendantsOfKind(SyntaxKind.Identifier)
+        .find((id) => id.getText() === "Math");
+    const declarationFiles = (math?.getSymbol()?.getDeclarations() ?? []).map((d) => d.getSourceFile().getBaseName());
+    expect(declarationFiles.some((name) => name.startsWith("lib."))).toBe(true);
+});
+
+test("R013: flags Math.round in a purchase file (AC1)", () => {
+    expect(
+        found(rule(), {
+            [PILOT]: "declare const amount: number;\nexport const total = Math.round(amount * 100) / 100;\n",
+        }),
+    ).toEqual([{ rule: "R013", file: PILOT, line: 2 }]);
+});
+
+test("R013: flags Number#toFixed on a number receiver (AC2)", () => {
+    expect(
+        found(rule(), {
+            [PILOT]: "declare const value: string;\nexport const text = Number(value).toFixed(2);\n",
+        }),
+    ).toEqual([{ rule: "R013", file: PILOT, line: 2 }]);
+});
+
+test("R013: passes Decimal#toFixed on a Prisma.Decimal receiver (AC3)", () => {
+    expect(
+        found(rule(), {
+            [PILOT]: DECIMAL + "declare const value: string;\nexport const text = new Prisma.Decimal(value).toFixed(2);\n",
+        }),
+    ).toEqual([]);
+});
+
+test("R013: passes the allowlisted file and flags the same call in another purchase file (AC4)", () => {
+    const days = "export const days = (a: Date, b: Date): number => Math.round((b.getTime() - a.getTime()) / 86400000);\n";
+    const entry: R013Exempt = {
+        file: "purchase/tracking/tracking.shared.ts",
+        member: "round",
+        reason: "whole days between dates",
+    };
+    expect(found(rule([entry]), { [TRACKING]: days, [OTHER]: days })).toEqual([
+        { rule: "R013", file: OTHER, line: 1 },
+    ]);
+});
+
+test("R013: passes Math.ceil outside the enforced scope (AC5)", () => {
+    expect(
+        found(rule(), {
+            "/src/modules/application/inventory/fg/batch.ts":
+                "declare const ids: string[];\nexport const chunks = Math.ceil(ids.length / 1000);\n",
+        }),
+    ).toEqual([]);
+});
+
+test("R013: flags the reference when Math.round is aliased (AC6)", () => {
+    expect(found(rule(), { [PILOT]: "const r = Math.round;\nexport const x = r(1.5);\n" })).toEqual([
+        { rule: "R013", file: PILOT, line: 1 },
+    ]);
+});
+
+test("R013: never reports Decimal arithmetic or Decimal#toFixed (AC9)", () => {
+    expect(
+        found(rule(), {
+            [PILOT]:
+                DECIMAL +
+                "declare const a: Prisma.Decimal;\ndeclare const b: Prisma.Decimal;\n" +
+                "export const sum = a.plus(b).toFixed(2);\n",
+        }),
+    ).toEqual([]);
+});
+
+test("R013: passes Math.round in lib/planning outside the enforced scope (AC11)", () => {
+    expect(
+        found(rule(), {
+            "/src/lib/planning/forecast.formula.utils.ts": "declare const days: number;\nexport const weeks = Math.round(days / 7);\n",
+        }),
+    ).toEqual([]);
+});
+
+test("R013: passes float arithmetic without a rounding call (AC12)", () => {
+    expect(
+        found(rule(), {
+            [PILOT]:
+                DECIMAL +
+                "declare const d: Prisma.Decimal;\ndeclare const rate: number;\n" +
+                "export const amount = Number(d) * rate;\n",
+        }),
+    ).toEqual([]);
+});
+
+test("R013: flags an allowlist entry with an empty reason (AB1)", () => {
+    const entry: R013Exempt = { file: "purchase/po/po.fixture.ts", member: "round", reason: "  " };
+    expect(
+        found(rule([entry]), {
+            [PILOT]: "declare const amount: number;\nexport const total = Math.round(amount * 100) / 100;\n",
+        }),
+    ).toEqual([
+        { rule: "R013", file: PILOT, line: 2 },
+        { rule: "R013", file: RULE_FILE, line: 0 },
+    ]);
+});
+
+test("R013: flags a stale allowlist entry that matches no reference (AB1)", () => {
+    const entry: R013Exempt = {
+        file: "purchase/po/po.fixture.ts",
+        member: "round",
+        reason: "whole days between dates",
+    };
+    expect(found(rule([entry]), { [PILOT]: "export const n = 1;\n" })).toEqual([
+        { rule: "R013", file: RULE_FILE, line: 0 },
+    ]);
+});
+
+test("R013: flags the reference when Math.floor is aliased (AB2)", () => {
+    expect(found(rule(), { [PILOT]: "const f = Math.floor;\nexport const g = f(2.5);\n" })).toEqual([
+        { rule: "R013", file: PILOT, line: 1 },
+    ]);
+});
+
+test("R013: flags the destructured member of Math (AB2)", () => {
+    expect(found(rule(), { [PILOT]: "const { round } = Math;\nexport const h = round(2.5);\n" })).toEqual([
+        { rule: "R013", file: PILOT, line: 1 },
+    ]);
+});
+
+test("R013: ignores a local Math binding that is not the global declaration", () => {
+    expect(
+        found(rule(), {
+            [PILOT]: "const Math = { round: (x: number): number => x };\nexport const y = Math.round(2.5);\n",
+        }),
+    ).toEqual([]);
+});
