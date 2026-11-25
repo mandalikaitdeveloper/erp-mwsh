@@ -22,6 +22,11 @@ Checked, no finding:
 - OpenAPI text and JSON (`openapi.v1.json`) state "Nilai page × take maksimal 10000." and the 422 text; the generator test proves the committed file matches.
 - No secret, log line, or job payload changed.
 
-Remediation: none in this launch. The launch rule forbids a fix before the checkpoint; F1 and F2 go to the orchestrator as a fix dispatch (one commit, `fix(shared): wrap ForecastRmWorkOrderQuerySchema ...`).
-Re-review: after the fix, re-run `cd packages/shared && bun test src/lib/list-window.gate.test.ts`, the `rm-forecast` route tests, `bun run --cwd packages/shared gate`, and `bun run --cwd apps/api gate`; then update this file and the line `Status:`.
-Status: PENDING (F1 medium open; PASS only after the fix and the re-review)
+Disposition (orchestrator, 2026-11-25): F1 accepted (`rm-forecast.service.ts:373` applies `take ?? 25`), F2 accepted, the `defaultTake: 20` deviation of `QueryRmNoteHistorySchema` accepted.
+
+Remediation: fixed in `9f3ee89c5`.
+- F2: the gate selects every exported object schema whose shape has `page` and `take`, whatever its name. Explicit exceptions: `*FieldsSchema` and `Response*` schemas. The new gate failed first and named only `forecast/rm/rm-forecast.schema.ts: ForecastRmWorkOrderQuerySchema`; no other schema needed a wrap.
+- F1: `ForecastRmWorkOrderQuerySchema = withListWindow(z.object({...}), { defaultTake: 25 })`. It has no `.pick`, `.omit`, or `.partial` caller (grep over `packages`, `apps/api`, `apps/web`), so no fields schema was added. The web service only calls `.parse` on it.
+- Tests: schema case (page 400 passes, page 401 without take fails on `["page"]`, `page=99999999&take=100` fails); route case `GET /api/app/forecast/rm/workorders?page=401`. The route calls `validate("query", ..., 400)`, so the status is 400 with code `VALIDATION_ERROR` and `details[0].path` `["page"]`; the path is `/workorders`, not `/workorder`. RED: with the schema change reverted, the route test and the schema test fail; with it, they pass.
+Re-review: `cd packages/shared && bun test src/lib/list-window.gate.test.ts` 6 pass, exit 0; `bun run --cwd apps/api test src/test/forecast/rm/rm-forecast.routes.test.ts` 108 pass, exit 0; `bun run --cwd packages/shared gate` 1942 pass, 0 error, exit 0; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` 0 error, arch 33 pass, typecheck clean, exit 0. A probe over all of `packages/shared/src` finds no other non-`Response` schema with `page` that accepts `page=99999999`. `check:security` runs in O7.
+Status: PASS
