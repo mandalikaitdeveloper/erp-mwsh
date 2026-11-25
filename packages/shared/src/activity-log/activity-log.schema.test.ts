@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { RequestActivityLogSchema, ResponseActivityLogListSchema } from "./activity-log.schema.js";
+import { QueryActivityLogSchema, RequestActivityLogSchema, ResponseActivityLogListSchema } from "./activity-log.schema.js";
 
 const parse = (value: unknown) => RequestActivityLogSchema.safeParse(value);
 
@@ -41,6 +41,27 @@ describe("RequestActivityLogSchema (BR5: only olderThan with days >= 365)", () =
   test("refuses olderThan without days", () => {
     expect(parse({ mode: "olderThan" }).success).toBe(false);
   });
+});
+
+describe("QueryActivityLogSchema (S22: every filter string is bounded)", () => {
+  for (const [field, message] of [
+    ["search", "Pencarian maksimal 100 karakter"],
+    ["email", "Email maksimal 100 karakter"],
+  ] as const) {
+    test(`${field} accepts 100 characters`, () => {
+      expect(QueryActivityLogSchema.safeParse({ [field]: "a".repeat(100) }).success).toBe(true);
+    });
+
+    test(`${field} refuses 101 characters and names the maximum`, () => {
+      const result = QueryActivityLogSchema.safeParse({ [field]: "a".repeat(101) });
+
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues[0]?.path).toEqual([field]);
+        expect(result.error.issues[0]?.message).toBe(message);
+      }
+    });
+  }
 });
 
 const listResponse = (overrides: Record<string, unknown> = {}) => ({

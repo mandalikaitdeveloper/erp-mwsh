@@ -119,3 +119,13 @@ None.
 | GET /api/app/activity-logs/clean/:jobId | ok: `jobId` validated | ok: read | ok: 403 | n/a | n/a | n/a | n/a |
 
 No finding converts to a new abuse-case row: the change adds no request field and no mutation.
+
+## Re-review — CODE review be r1 F1 (S22 / API4 request-string bound)
+
+Re-review: F1 is closed in `fix(activity-log): bound the search and email filter length`.
+  `QueryActivityLogSchema.search` and `.email` carry `.max(100, ...)` after `.trim()`;
+  the contract test checks 100 pass and 101 refused with the message at path `[field]`, and the route
+  test checks `GET /api/app/activity-logs?search=<101>` → 422 `VALIDATION_ERROR`.
+  `bun test packages/shared/src/activity-log` exit 0; `bun run --cwd packages/shared gate` exit 0;
+  `bun run --cwd apps/api test src/test/activity-log/` exit 0; `bun run --cwd apps/api gate` exit 0;
+  `bun run check:parity` exit 0. No new finding of any severity; Status: PASS.

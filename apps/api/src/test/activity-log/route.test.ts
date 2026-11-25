@@ -62,6 +62,13 @@ describe("GET /api/app/activity-logs", () => {
   test("422 on take over 500", async () => {
     expect((await app.request("/api/app/activity-logs?take=999", { headers: auth(superToken) })).status).toBe(422);
   });
+  test("422 VALIDATION_ERROR on a search longer than 100 characters (S22)", async () => {
+    const search = encodeURIComponent("a".repeat(101));
+    const res = await app.request(`/api/app/activity-logs?search=${search}`, { headers: auth(superToken) });
+    expect(res.status).toBe(422);
+    const body = (await res.json()) as { code?: string };
+    expect(body.code).toBe("VALIDATION_ERROR");
+  });
 });
 
 describe("POST /api/app/activity-logs/clean", () => {

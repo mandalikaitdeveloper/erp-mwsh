@@ -3,8 +3,8 @@ import { zDate, zQueryNumber, withListWindow } from "../lib/boundary.js";
 import { LogActivities } from "../enums.js";
 
 export const QueryActivityLogSchema = withListWindow(z.object({
-  search: z.string({ message: "Pencarian harus berupa teks" }).trim().optional(),
-  email: z.string({ message: "Email harus berupa teks" }).trim().optional(),
+  search: z.string({ message: "Pencarian harus berupa teks" }).trim().max(100, "Pencarian maksimal 100 karakter").optional(),
+  email: z.string({ message: "Email harus berupa teks" }).trim().max(100, "Email maksimal 100 karakter").optional(),
   activity: z.enum(LogActivities).optional(),
   date_from: zDate.optional(),
   date_to: zDate.optional(),
