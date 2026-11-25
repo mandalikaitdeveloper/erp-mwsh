@@ -183,7 +183,7 @@ Dates assume today = 2026-11-25 (business day), unless the row says otherwise.
 | AC22 | BR10 | Given another PO holds `PO-202610-0005`, when the manual number is `PO-202610-0005`, then 409 "Nomor PO sudah dipakai" | `/purchase/po/$slug` Ubah PO | route test |
 | AC23 | BR11 | Given AC14 is done, when the QC app calls `GET /po/PO-202611-0007`, then 200 with `po_number` `PO-202610-0013` | - | route test |
 | AC24 | BR11 | Given `PO-202611-0007` is retired, when another PO gets the manual number `PO-202611-0007`, then 409 | `/purchase/po/$slug` Ubah PO | route test |
-| AC25 | BR12 | Given a valid change, when the reason is empty or only spaces, then 422; when the reason is "PO Open Oktober", then the history shows the old and new values, the reason, the actor, and the time | `/purchase/po/$slug` Ubah PO | route test + QA black box |
+| AC25 | BR12 | Given a valid change, when the reason is empty or only spaces, then 400 with the field error on `reason` (the existing amend body validation; CODE be r1 F1); when the reason is "PO Open Oktober", then the history shows the old and new values, the reason, the actor, and the time | `/purchase/po/$slug` Ubah PO | route test + QA black box |
 | AC26 | BR13 | Given a free `ORDERED` PO with RM X from WOs of two months and another active non-manual PO holds RM X in October, when the change action moves it to October, then 422 naming that PO | `/purchase/po/$slug` Ubah PO | service test |
 | AC27 | BR14 | Given two users read the PO at version 5, when both send the change action, then the first gets 200 and the second gets 409 stale | `/purchase/po/$slug` Ubah PO | route test |
 | AC28 | BR14 | Given PO date and number as stored, when the change action sends the same values, then 422 "Tidak ada perubahan" | `/purchase/po/$slug` Ubah PO | route test |
@@ -208,7 +208,7 @@ QA scope: report needed: black box AC1–AC31, white box BR1–BR14 (endpoint, s
 
 | Rule | Decision | Reason |
 |---|---|---|
-| D11 | Retired numbers are never deleted; FK `Restrict` | A numbered PO is never deleted; the alias must hold for the QC app |
+| D11 | The application never deletes a registry row; FK `po_id` `ON DELETE CASCADE` (user decision O6) | The application deletes only drafts, which have no number; `Restrict` broke 50 test cleanups and the dev reset script |
 | D12 | The change rides on amend: `expected_version` and a `version` bump | One transaction with the other amend fields; existing stale flow |
 | D13 | Registry `purchase_order_numbers`: primary key on `po_number` (a number is given once, ever), unique `current_po_id` + CHECKs for the current row, trigger `purchase_orders_number_registry` routes every `po_number` write through the registry (plan finding: 19 test files write numbers directly); lock the sequence rows of the old and new month in `period_key` order before any number write | Database constraint for the invariant (design r1 F1); retired-number check and manual-number write never race |
 | S02 | Before and after values in the `AMENDED` change row, activity log `UPDATE` | Existing amend audit |
