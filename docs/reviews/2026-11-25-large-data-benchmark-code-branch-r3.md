@@ -23,4 +23,4 @@ None needed. Approval now covers `449e168f0`; later commits add only review reco
 
 Note (after the second main merge): origin/main added L296 and L297. This branch's lessons were renumbered again: L296 → dropped as a duplicate of main's L289 (this incident is recorded there as a repeat), L297 → L298, L298 → L299. The verbatim reply above keeps the ids it reviewed.
 
-Note (after the third main merge, lessons fold PR #465): L298 → L300, L299 → L301.
+Note (after the third main merge, lessons fold PR #465): L298 → L299, L299 → L300.

@@ -1,4 +1,4 @@
-# L301 — Overwrite generated docs output; never delete it recursively
+# L300 — Overwrite generated docs output; never delete it recursively
 
 Date: 2026-11-25 · Area: tooling · Source: blocked command · Status: active
 Keywords: rm -rf, recursive delete, docs, benchmarks, generated report, permission
