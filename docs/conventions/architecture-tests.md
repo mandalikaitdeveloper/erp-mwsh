@@ -33,7 +33,8 @@ Structural SOPs enforced automatically. Run: `bun test src/test/arch/`.
   Bun-compatible path; the `toPassAsync()` matcher is not Bun-registered).
   `allowEmptyTests: false` turns a glob that matches no files into a failure,
   so selector typos surface instead of passing green.
-- P1 uses a `Bun.Glob` text scan like N2b and S1, because ArchUnitTS cannot check external imports.
+- P1 parses each file with the TypeScript compiler API, because ArchUnitTS cannot check external imports.
+- A new import or call ban uses the AST, not a regex text scan, because a regex misses comment and string syntax (L296).
 - N2b (no `repositories/` folder) and S1 use a `Bun.Glob` filesystem scan
   because ArchUnitTS naming asserts on filenames, not folder presence or
   cross-feature import provenance.
