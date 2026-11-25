@@ -3,7 +3,7 @@
 Status: designed (planned: docs/plans/2026-11-25-po-number-edit.md)
 Owner modules: backend `apps/api/src/modules/application/purchase/po/`, contract `packages/shared/src/purchase/po/`, frontend `apps/web/src/features/purchase/po/`
 Base path: `/api/app/purchase/po`
-Plans: pending (`docs/plans/2026-11-25-po-number-edit.md`)
+Plans: [2026-11-25-po-number-edit](../../../plans/2026-11-25-po-number-edit.md)
 
 Other files: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md).
 
