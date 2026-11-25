@@ -5,6 +5,7 @@ import { redisClient } from "../../config/redis.js";
 import app from "../../app.js";
 import { encryptAccess } from "../../lib/paseto.js";
 import { getAllPermissions } from "../../lib/permissions.js";
+import { ResponseActivityLogListSchema } from "@erp/shared/activity-log/activity-log.schema";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../setup.js";
 
 // The real queue stays in place: only the two calls the controller makes are spied, so a later
@@ -47,12 +48,16 @@ describe("GET /api/app/activity-logs", () => {
   test("403 without activity_log:read", async () => {
     expect((await app.request("/api/app/activity-logs", { headers: auth(noPermToken) })).status).toBe(403);
   });
-  test("200 returns paginated shape", async () => {
+  test("200 returns paginated shape with a boolean total_capped that parses as the shared response", async () => {
     const res = await app.request("/api/app/activity-logs", { headers: auth(superToken) });
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { data: { items: unknown[]; total: number; page: number; take: number } };
+    const body = (await res.json()) as { data: { items: unknown[]; total: number; total_capped?: unknown; page: number; take: number } };
     expect(Array.isArray(body.data.items)).toBe(true);
     expect(typeof body.data.total).toBe("number");
+    expect(typeof body.data.total_capped).toBe("boolean");
+    const parsed = ResponseActivityLogListSchema.safeParse(body.data);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(typeof parsed.data.total_capped).toBe("boolean");
   });
   test("422 on take over 500", async () => {
     expect((await app.request("/api/app/activity-logs?take=999", { headers: auth(superToken) })).status).toBe(422);
