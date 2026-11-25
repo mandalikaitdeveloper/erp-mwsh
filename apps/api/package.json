@@ -37,7 +37,8 @@
         "gen:feature": "bun scripts/gen-feature.ts",
         "integration:openapi": "bun scripts/integration-openapi.ts",
         "integration:seed-client": "bun scripts/seed-integration-client.ts",
-        "integration:smoke": "bun scripts/integration-smoke.ts"
+        "integration:smoke": "bun scripts/integration-smoke.ts",
+        "bench:large": "NODE_ENV=test bun scripts/benchmark/index.ts"
     },
     "dependencies": {
         "@erp/shared": "workspace:*",

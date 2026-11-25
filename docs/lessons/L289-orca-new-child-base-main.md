@@ -27,3 +27,5 @@ Reviewer step 3 checks the SHA before each start. The first command of each revi
 Repeat on 2026-11-25, `chore/calc-purity-arch-test`: reviewer dispatch `ctx_eef8c98f81a0` started at `26a1bc13f` (`main`), not at `48acdb977`.
 The coordinator detached it before the reviewer reported (`docs/reviews/2026-11-25-calc-purity-code-branch-r1.md` → Process note).
 The guard line came from review `docs/reviews/2026-11-25-calc-purity-workflow-docs-r1.md` (W1).
+
+Repeat on 2026-11-25, `feature/large-data-benchmark`: PLAN reviewer dispatch `ctx_b16d3c50d1b8` started at `fe483b6b0` (`main`), not at `a5d8e03ad`, and answered BLOCKED. Rerun as `ctx_c2003fb861b0` after the detach (`docs/reviews/2026-11-25-large-data-benchmark-plan-r1.md`).
