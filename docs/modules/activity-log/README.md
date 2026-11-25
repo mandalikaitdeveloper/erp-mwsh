@@ -118,7 +118,7 @@ No model of this module belongs to a scope, so the AB4 cross-scope row of the te
 | D11 | Hard delete of rows older than 365 days by a daily repeatable job, batches of 1000 | Rolling window (user); neighbors use the same batch (`auth/cleanup/cleanup.service.ts:4`) |
 | J09 | Repeatable job with a fixed `jobId` and `tz: "Asia/Jakarta"`; the bootstrap removes the legacy `wipe` entry by name | A new pattern is a new entry; the old one stays in Redis (ADR 0012) |
 | H06 | Breaking change of `RequestActivityLogSchema`: `mode: "all"` and `days < 365` are refused | Business rule BR5; the web app ships in the same release and is the only client |
-| H06 | Additive field `total_capped` in `ResponseActivityLogListSchema`; `total` keeps its type and is at most 10,000 | Design Q-D1 2026-11-25; the schema is not `.strict()`, and the web app is the only client |
+| H06 | Additive optional field `total_capped` in `ResponseActivityLogListSchema` (the API always sends it; the web reads a missing value as `false`); `total` keeps its type and is at most 10,000 | Design Q-D1 2026-11-25; the schema is not `.strict()`, and the web app is the only client |
 | D10 | Stable order `created_at desc, id desc`; count bounded by the list window | #441; ADR 0013 |
 | D02 | No new index, pending the plan check of `data.md` → List read rules. A filter group whose new plan adds a full Sort that the `created_at`-only order does not have stops the plan: an index is a migration and goes to the user | #441 constraint "do not add indexes without the query plan"; DESIGN r1 F2 |
 

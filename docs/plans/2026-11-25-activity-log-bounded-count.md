@@ -42,10 +42,10 @@ The full gate (`backend-verify`, `frontend-verify`) runs once on the final commi
 | T1 | docs | SA | discovery | this plan → Discovery; `docs/modules/activity-log/README.md`, `docs/modules/activity-log/ui.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded 2026-11-25 (commit `64fef5b9e`) | – |
 | T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR7–BR12 has an AC, AC13/AC17/AC18 are boundary cases, the footer element names its source (`total`, `total_capped`) | T1 |
 | T3 | docs | SA | hand-off | – | none (hand-off) | – | Design commit `6be2cb763`, next ARC. SA stops | T2 |
-| T4 | contract | ARC | shared contract | `packages/shared/src/activity-log/activity-log.schema.ts`, `packages/shared/src/activity-log/activity-log.schema.test.ts` | `backend-endpoint`, `backend-testing` | H01, H06 | Contract lock (L111): `ResponseActivityLogListSchema` gets `total_capped` as an optional boolean (see N1). `bun test packages/shared/src/activity-log` fails first (a list with `total_capped: true` keeps the flag; a non-boolean is refused); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247) | T5 |
+| T4 | contract | ARC | shared contract | `packages/shared/src/activity-log/activity-log.schema.ts`, `packages/shared/src/activity-log/activity-log.schema.test.ts` | `backend-endpoint`, `backend-testing` | H01, H06 | Contract lock (L111): `ResponseActivityLogListSchema` gets `total_capped` as an optional boolean (see N1); this is the final contract. `bun test packages/shared/src/activity-log` fails first (a list with `total_capped: true` keeps the flag; a non-boolean is refused); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247) | T5 |
 | T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist; every BR and AC maps to a Verification; the one endpoint has its consumer | T3 |
 | T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA in `Execution Context`; next BE and FE. ARC stops until T9 and T13 | T4 |
-| T7 | be | BE | service, endpoint | `apps/api/src/modules/application/activity-log/activity-log.service.ts`, `packages/shared/src/activity-log/activity-log.schema.ts` (make `total_capped` required, N1), `packages/shared/src/activity-log/activity-log.schema.test.ts`, `apps/api/src/test/activity-log/service.test.ts`, `apps/api/src/test/activity-log/route.test.ts` | `backend-database`, `backend-endpoint`, `backend-testing` | D09, D10, H06, T01, T02, T04, T06, T09 | `bun run --cwd apps/api test src/test/activity-log/service.test.ts src/test/activity-log/route.test.ts` fails first: AC12, AC13, AC14, AC15, AC16, AC17, AC18, AC19 each as its own case (see N2); route: 200 body has `total_capped`, AC23 401 and 403 kept. Then `bun test packages/shared/src/activity-log`; `bun run --cwd apps/api typecheck` | T6 |
+| T7 | be | BE | service, endpoint | `apps/api/src/modules/application/activity-log/activity-log.service.ts`, `apps/api/src/test/activity-log/service.test.ts`, `apps/api/src/test/activity-log/route.test.ts`, `apps/api/src/test/migration/activity-log-index-plans.test.ts` (only if its plan assertions need the new count shape, N2) | `backend-database`, `backend-endpoint`, `backend-testing` | D09, D10, H06, T01, T02, T04, T06, T09 | `bun run --cwd apps/api test src/test/activity-log/service.test.ts src/test/activity-log/route.test.ts` fails first: AC12, AC13, AC14, AC15, AC16, AC17, AC18, AC19 each as its own case (see N2); route: the 200 body has a boolean `total_capped` and parses with `ResponseActivityLogListSchema`; AC23 401 and 403 kept. Then, from `apps/api`: `NODE_ENV=test bun test --serial src/test/migration/activity-log-index-plans.test.ts` stays green (both statements still use the trigram index, no Seq Scan); `bun run --cwd apps/api typecheck` | T6 |
 | T8 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and API type check green; evidence file `docs/reviews/2026-11-25-activity-log-bounded-count-be-security.md`; ledger row `self-review BE`. No full gate here | T7 |
 | T9 | be | BE | hand-off | – | none (hand-off) | – | Track branch `feature/activity-log-bounded-count-be` settled, CODE track review `APPROVED`, merged; next ARC for records. BE stops | T8 |
 | T10 | fe | FE | ui | `apps/web/src/components/ui/table/data-table-pagination.tsx`, `apps/web/src/components/ui/table/data.tsx`, `apps/web/src/test/components/table/data-table-pagination.test.tsx` | `frontend-ui`, `frontend-testing` | FU01, FT01, FD09 | `bun run --cwd apps/web test:ui src/test/components/table/data-table-pagination.test.tsx` fails first: with `totalCapped` the footer reads "Menampilkan 1-20 dari 10.000+", the info text shows, and "Halaman terakhir" calls page 500 at `take=20`, page 333 at `take=30`, and page 20 at `take=500`; with `totalCapped` and `total=10000` the info text shows at `take` 20, 25, and 500, where `isListWindowCapped` is false; without the prop every existing case keeps its text (see N3) | T6 |
@@ -63,16 +63,19 @@ The full gate (`backend-verify`, `frontend-verify`) runs once on the final commi
 
 Notes:
 - N1: `packages/shared/src/activity-log/activity-log.schema.ts:41-48` has no capped flag. T4 adds
-  `total_capped` as an optional boolean, so the lock is additive for `apps/api` (L212). T7 makes it
-  required in the same commit as the service that fills it. `apps/web` reads it as
-  `total_capped ?? false` until then. After the lock, `be` owns `packages/shared/src/activity-log/`.
+  `total_capped` as an optional boolean, and it stays optional: the lock is additive (L212), and a
+  required field would break the fe-owned fixture `apps/web/src/test/activity-log/activity-log.schema.test.ts:64-70`
+  after the merge. T7 always sends it. `apps/web` reads `total_capped ?? false`. No task changes
+  `packages/shared` after the lock.
 - N2: `apps/api/src/modules/application/activity-log/activity-log.service.ts:34-42` runs `findMany`
   ordered by `created_at` only and an unbounded `count({ where })`. T7 orders by
   `[{ created_at: "desc" }, { id: "desc" }]` and counts with `take: MAX_LIST_WINDOW + 1`
   (`LoggingActivityCountArgs` accepts `take`). `total_capped = counted > MAX_LIST_WINDOW`;
   `total = Math.min(counted, MAX_LIST_WINDOW)`. Both queries keep the same `where` (BR12) and run
   in one `Promise.all` (D09). Tests isolate rows by a unique `email` per case, because other suites
-  write activity rows to the same test database. AC16 and AC17 insert with one `createMany`.
+  write activity rows to the same test database. AC16 and AC17 insert with one `createMany`. `apps/api/src/test/migration/activity-log-index-plans.test.ts:157-165`
+  calls `listActivityLogs` and asserts that the list and the count use the trigram index. If the bounded
+  count changes that plan, T7 reports it as a blocker; it never weakens the assertion (T05).
 - N3: `apps/web/src/components/ui/table/data-table-pagination.tsx:31-35` derives `capped` from
   `isListWindowCapped(total, take)` and prints the raw `total`. T10 adds an optional `totalCapped`
   prop (default `false`): when true, the total text is `formatNumber(MAX_LIST_WINDOW)` + "+" and
@@ -86,7 +89,7 @@ Notes:
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
 | contract | Main executor | `feature/activity-log-bounded-count` | `packages/shared/src/activity-log/activity-log.schema.ts`, `packages/shared/src/activity-log/activity-log.schema.test.ts` | `apps/`, other `packages/` paths |
-| be | Main executor | `feature/activity-log-bounded-count-be` | `apps/api/src/modules/application/activity-log/`, `apps/api/src/test/activity-log/`, `packages/shared/src/activity-log/` (after the lock) | `apps/web/`, `apps/api/prisma/`, other `packages/` paths |
+| be | Main executor | `feature/activity-log-bounded-count-be` | `apps/api/src/modules/application/activity-log/`, `apps/api/src/test/activity-log/`, `apps/api/src/test/migration/activity-log-index-plans.test.ts` | `apps/web/`, `apps/api/prisma/`, `packages/` |
 | fe | fe executor | `feature/activity-log-bounded-count-fe` | `apps/web/src/components/ui/table/data-table-pagination.tsx`, `apps/web/src/components/ui/table/data.tsx`, `apps/web/src/test/components/table/data-table-pagination.test.tsx`, `apps/web/src/features/activity-log/`, `apps/web/src/test/activity-log/` | `apps/api/`, `packages/` |
 | docs | Orchestrator (`ARC`) | `feature/activity-log-bounded-count`, after the tracks merge | `docs/benchmarks/2026-11-25-activity-log-bounded-count/`, `docs/modules/activity-log/`, `docs/prd/README.md`, the Postman collection, this plan's ledger | `apps/*/src/`, `packages/` |
 | qa | Orchestrator (`QA`, new session) | `feature/activity-log-bounded-count`, after the records commit | `docs/qa/2026-11-25-activity-log-bounded-count.md`, its review records in `docs/reviews/`, this plan's ledger | `apps/`, `packages/`, `docs/modules/` |
@@ -123,6 +126,7 @@ Notes:
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:claude-opus-5-5 | `64fef5b9e` | Definition of Ready checklist (`feature-discovery` coverage §4) | 0 | BR7–BR12 each have an AC; A1 recorded; Q1–Q5, Q-D1 answered |
+| self-review ARC | – | claude:claude-opus-5-5 | `b8abedb72` → plan commit | `feature-plan` checklist | 0 | 2 fixes before PLAN review: `total_capped` stays optional (a required field breaks the fe-owned fixture `apps/web/src/test/activity-log/activity-log.schema.test.ts:64-70`, N1); T7 owns `activity-log-index-plans.test.ts` (L174, N2). AC12–AC25 and BR7–BR12 map to T7, T10, T11, T14; no path in two tracks |
 | review-DESIGN | r1 | codex:gpt-6-luna (high, Orca `ctx_b46ec2e99e66`) | `6be2cb763` | `.agents/prompt-review.md` stage DESIGN | BLOCKED (author-side path); 2 medium accepted, 1 low rejected | `docs/reviews/2026-11-25-activity-log-bounded-count-design-r1.md` |
 | review-DESIGN | r2 | codex:gpt-6-luna (high, Orca `ctx_ae559e65ef16`) | `11e5ec7fa` | `.agents/prompt-review.md` stage DESIGN, whole target | APPROVED; 0 high, 0 medium, 1 low accepted | `docs/reviews/2026-11-25-activity-log-bounded-count-design-r2.md` |
 

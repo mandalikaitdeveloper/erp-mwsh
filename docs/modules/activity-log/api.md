@@ -22,7 +22,7 @@ Plan: [2026-11-25-activity-log-bounded-count](../../plans/2026-11-25-activity-lo
 
 - Order: `created_at` newest first, then `id` highest first ([README BR7](README.md#business-rules)). The query has no sort parameter.
 - `total`: the number of matching rows, at most 10,000 (`MAX_LIST_WINDOW`).
-- `total_capped` (new, boolean): true when more than 10,000 rows match. The service counts at most 10,001 rows ([README BR8, BR9](README.md#business-rules)).
+- `total_capped` (new, boolean, optional in the schema so the change stays additive; the API always sends it): true when more than 10,000 rows match. The service counts at most 10,001 rows ([README BR8, BR9](README.md#business-rules)).
 - Additive change (H06): `ResponseActivityLogListSchema` is not `.strict()`. Consumer: the list screen `/activity-log` (`ui.md`). No other caller.
 - Unchanged: the query parameters, the list window 422, and the permission.
 
