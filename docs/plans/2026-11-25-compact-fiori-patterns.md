@@ -38,4 +38,7 @@ Coverage: Overview Page and relevant card guidance from the supplied collection,
 
 ## Record
 
+Skill validation passed. Relative reference targets exist. The ERP board renderer generated the warehouse example.
+The overview example mixes counts and a work list. The Safety Stock example keeps metrics inside its module.
+
 QA report: n/a — skill documentation only.

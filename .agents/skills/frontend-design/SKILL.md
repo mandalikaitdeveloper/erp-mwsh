@@ -164,6 +164,7 @@ Short form of the binding rules. The reference files hold the detail.
 | File | Read when |
 |---|---|
 | `references/floorplans.md` | Choosing the page type; laying out a list, object page, wizard, or dashboard |
+| [Dashboard cards and KPI summaries](references/dashboard.md) | Choosing metrics, card order, or drill-down destinations for a dashboard or module wireframe |
 | `references/list-and-table.md` | Designing or changing filters, tabs, table toolbars, row actions, selection, export, columns, or empty states |
 | `references/object-and-form.md` | Deciding dialog or page; form structure; control choice; validation; save, cancel, delete |
 | `references/actions-and-messages.md` | Placing actions; button emphasis; choosing a message channel; busy states; confirmations |
