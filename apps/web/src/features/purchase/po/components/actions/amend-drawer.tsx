@@ -24,7 +24,8 @@ import { DISCOUNT_EXCEEDS_MESSAGE, isDiscountExceedsError } from "../../po-disco
 import { hasInactiveChargeCategory } from "../../po-charge-preview";
 import { PoConflictNotice } from "../form/po-conflict-notice";
 import { useConflictReload } from "./use-conflict-reload";
-import { amendFieldPath, amendSnapshotId, amendStateFromDetail, isPoNumberTakenError, PO_NUMBER_TAKEN, poNumberChange, snapshotFromState, type AmendFormValues } from "./amend-form";
+import { amendFieldPath, amendSnapshotId, amendStateFromDetail, poNumberChange, snapshotFromState, type AmendFormValues } from "./amend-form";
+import { isPoNumberTakenError, PO_NUMBER_TAKEN } from "../../po-amend-payload";
 import { AmendPoNumber } from "./amend-po-number";
 import { hintForRule } from "../../po-date-rule-hint";
 import { useAmendDrawerState } from "./use-amend-drawer-state";

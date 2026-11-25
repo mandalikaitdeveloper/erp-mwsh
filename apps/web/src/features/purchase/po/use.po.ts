@@ -23,6 +23,7 @@ import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderCorrectionDTO,
 import type { PurchaseOrderPaymentStatusDTO } from "@erp/shared/enums";
 import type { RequestPurchaseApprovalPolicyDTO, ResponsePurchaseApprovalPolicyDTO } from "@erp/shared/purchase/po/settings.schema";
 import { isApprovalPolicyConflict } from "./po-approval-policy";
+import { isPoNumberTakenError } from "./po-amend-payload";
 import { poQueries, purchasePoKeys } from "./po.queries";
 import * as poService from "./po.service";
 import type { PaginatedResponse } from "@erp/shared";
@@ -547,7 +548,8 @@ export function useActionPurchaseOrder() {
         mutationFn: ({ slug, body }) => poService.amendPurchaseOrder(slug, body),
         onSuccess: () => void invalidate(),
         onError: (error, { slug }) => {
-            if (error.status === 409) void refreshAfterConflict(slug).catch(() => undefined);
+            // A taken PO number keeps the form as typed; the field shows the message (AC22).
+            if (error.status === 409 && !isPoNumberTakenError(error)) void refreshAfterConflict(slug).catch(() => undefined);
         },
     });
     const cancel = useMutation<
