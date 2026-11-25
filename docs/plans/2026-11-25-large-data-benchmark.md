@@ -139,7 +139,7 @@ Notes:
 | records | T13 | claude:claude-opus-5-5 | `ef2c67b08` → records commit | ADR 0014 `Accepted` + consequences; `docs/architecture/README.md`; playbook `docs/testing/large-data-benchmark.md`; `docs/testing/README.md` row; lessons L290, L291 | 0 | `git diff --check` clean; playbook flags match `apps/api/scripts/benchmark/index.ts` and `apps/api/package.json` |
 | verify (O7 baseline) | – | claude:claude-opus-5-5 | `790a22bde` | `backend-verify --skip web,shared` (no `@erp/shared` or route type change) | 0 | bun, prisma, migrate, conventions, arch, typecheck green; `bun run --cwd apps/api test` 8043 pass 0 fail; `check-parity --strict` 0 error; `check:security` PASS (31 files, 0 security scopes). Log `/tmp/large-data-benchmark/verify-o7.log` |
 | review-CODE | r1 | codex:gpt-6-luna (medium, Orca) | `790a22bde` | Orca dispatch `ctx_44195dc4319a`; review worktree detached at `790a22bde` before the start (L289) | REVISE, 1 medium | `docs/reviews/2026-11-25-large-data-benchmark-code-branch-r1.md`; F1 accepted |
-| fix dispatch | T6 | claude:sonnet (Orca) | `98c87deb9` → pending | spec `/tmp/large-data-benchmark/be-fix-code-r1.spec.md` | pending | F1 exact profile include |
+| fix dispatch | T6 | claude:sonnet (Orca) | `98c87deb9` → `8d4f9d7a5` | Orca dispatch `ctx_7b590761b838`, spec `/tmp/large-data-benchmark/be-fix-code-r1.spec.md` | succeeded | F1: directive value parsed, exact base name; RED 2 fail (`.bak`, prefix) → GREEN; 5 files 103 pass, `typecheck:heap` 0, `check:conventions` 0. Orchestrator: merged `f65caf5e4`, guard test 34 pass, `typecheck:heap` 0, live instance `~/pg-bench.noindex/data` still accepted. T12 not rerun (N3 exception, reason): the fix only narrows a guard refusal; no measurement code changed |
 
 ## Discovery
 
