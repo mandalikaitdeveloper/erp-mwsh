@@ -1,3 +1,4 @@
+import { nextListPage } from "@erp/shared/lib/boundary";
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import * as channelService from "./channel.service";
 import type { QueryIssuanceChannelDTO } from "@erp/shared/inventory/issuance/channel/channel.schema";
@@ -13,7 +14,6 @@ export const channelQueries = {
             queryKey: ["inventory.fg.issuance.channel", "all", params],
             initialPageParam: 1,
             queryFn: ({ pageParam }) => channelService.list({ ...params, page: pageParam, take: 100 }),
-            getNextPageParam: (lastPage) =>
-                lastPage.page * lastPage.take < lastPage.total ? lastPage.page + 1 : undefined,
+            getNextPageParam: (lastPage) => nextListPage(lastPage),
         }),
 };
