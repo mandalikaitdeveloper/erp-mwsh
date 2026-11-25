@@ -342,9 +342,9 @@ Notes:
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING` (#443 exists)
-- Branch cleanup: `PENDING`
+- Milestone: #32 (`bound-list-page-offset`)
+- Issues: contract #445, be #446, fe #447, docs #448, qa #449 (parent #443)
+- Branch cleanup: `PENDING` (asked at `branch-finish` step 6)
 
 ## Ledger
 
