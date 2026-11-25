@@ -153,19 +153,17 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
     .signature-area th { text-align: center; }
     .signature-area td { height: 21mm; }
     .toolbar { display: flex; gap: 2mm; margin-bottom: 5mm; }
-    @media screen {
-      .bar, dt, thead th, .total-row { background: #e7e7e7; }
-    }
+    /* Use the approved company form palette in the preview and PDF. */
+    h1 { color: #123262; }
+    .bar, .metadata dt, .shipping dt, .products th { background: #123262; color: #fff; }
+    .bill-fields, .charges thead { background: #e0eaf5; }
+    dd { background: #fff; }
+    th, td, dd, .bill, .shipping, .notes, .signature-area { border-color: #ccc; }
     @media print {
       @page { size: A4 portrait; margin: 10mm; }
       body { max-width: none; margin: 0; padding: 0; color: #151515; background: #fff;
         print-color-adjust: exact; -webkit-print-color-adjust: exact; }
       .toolbar { display: none; }
-      .bar, .metadata dt, .shipping dt, .products th { background: #333; color: #fff; }
-      .bill-fields, .total-row, .charges thead { background: #e7e7e7; }
-      dd { background: #fff; }
-      th, td, dd, .bill, .shipping, .notes, .signature-area { border-color: #aaa; }
-      .products tbody tr:nth-child(even) { background: #f5f5f5; }
       thead { display: table-header-group; }
       tr, .header, .bill, .shipping, .closing, .signature-area { break-inside: avoid; }
     }

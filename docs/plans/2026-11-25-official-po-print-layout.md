@@ -18,7 +18,7 @@ Place the supplier and shipping blocks above the six-column product table.
 Place actual payment terms and notes beside the financial summary.
 Use the supplier payable for the final total. Keep third-party costs separate.
 Order the signature boxes as director, COO, and purchaser. Use role labels instead of personal names.
-Leave fields without a source blank. Use grayscale under `DS-P01`.
+Leave fields without a source blank. Apply the blue palette from the user-confirmed Orca preview to the PO document.
 Coverage: Clear. The user confirmed the existing action and the layout reference. The PO response defines the available values.
 
 ## Tasks
@@ -53,4 +53,6 @@ QA report: n/a for Fast tier. The Orca black-box results are below.
 - Long PO: PASS. All 62 product rows appear across three pages with repeated headers. Page four contains the totals and signatures together.
 - Evidence: `LOCAL-1e51817f8.pdf`, `IMPORT-1e51817f8.pdf`, `LONG-1e51817f8.pdf`, and styled screenshots under `.design-board/qa/official-po-print-layout/`.
 - Orca exported the delivered print document. The QA host intercepted the native print dialog, which remains unverified.
+- Visual comparison with the company reference: FAIL. The company contact block, column widths, and signature proportions differ. The short print has no reserved product rows. The charge detail tables have no corresponding sections in the reference. Keep the branch at the end stop until the visual differences are resolved.
+- Color correction: the template now uses the palette from the confirmed Orca preview. A generated A4 PDF contains both blue fills. The other visual differences remain open.
 - Lessons: `L289` covers short print fixtures with both charge sections. `L038` covers executor selection.
