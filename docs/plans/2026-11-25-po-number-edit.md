@@ -177,3 +177,5 @@ exists already, so `check:parity` sees no new folder.
 | task | T16 | claude:haiku, orca | `cdbe0cad6` → `9bc0f3547` | `test:ui amend-po-number.test.tsx` | 0 | AC14, AC15/16, AC19, AC20 payload, AC22 field error, summary rows asserted |
 | task | T17 | claude:haiku, orca | `9bc0f3547` → `0b0b160a9` | `test:ui po-number-history.test.tsx`; `check:parity` | 0 | header retired line, timeline date and number rows (AC25) |
 | security | T18 | claude:haiku, orca | `0b0b160a9` → `355bcc4eb` | `frontend-security-review`; test:logic purchase 943 pass; test:ui purchase 892 pass; web typecheck; verify-greps | 0 | `docs/reviews/2026-11-25-po-number-edit-frontend-security.md` PASS, 0 findings; track fe settled |
+| review-CODE-fe | r1 | codex:gpt-6-luna (high), orca | `355bcc4eb` | `.agents/prompt-review.md` CODE, diff `0c05c6ed4..355bcc4eb` | REVISE, 0H/1M open | `docs/reviews/2026-11-25-po-number-edit-code-fe-r1.md` |
+| task | fix fe r1 | claude:haiku, orca | `355bcc4eb` → `df3ecc519` | web gate; `test:ui src/test/purchase` 897 pass; verify-greps | 0 | F1 red 3/3 → green; orchestrator rerun 16 pass; trailer Claude Haiku 5.5 |
