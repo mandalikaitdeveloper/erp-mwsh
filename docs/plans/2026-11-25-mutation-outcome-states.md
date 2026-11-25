@@ -269,6 +269,8 @@ QA scope: report needed: black box AC1–AC18 and AC20–AC24, white box BR1–B
 
 - A confirmed first-send failure that no sheet has shown yet used the "belum pasti" page text. → A: a dedicated text, `Penyimpanan pengiriman ditolak. Buka form untuk melihat alasannya.` with `Buka Form` (user, DS-W03).
 
+- CODE r5 (narrow) found no high finding; 5 medium and 2 low remain (conformance and UX, no duplicate path). → A: fix all, then one narrow round r6; only low in r6 → APPROVED; a medium left in r6 goes to the user to accept as a risk; no round 7 (user).
+
 #### Roster change 2026-11-25 (during the CODE r1 fix)
 
 - Implementer → A: `claude:sonnet` (Sonnet 5.5) effort `high` replaces `codex:gpt-6-luna`; it continues from the uncommitted partial fix of the stopped Luna dispatch (user).
@@ -462,3 +464,4 @@ Rows for the write screens that keep the old key lifecycle (FS12 Known deviation
 | launch | fix r4b | claude:sonnet, dispatch `ctx_3c78a2016608` | 42c7236d3 | `orca orchestration send` (spec `/tmp/mutation-outcome-states/worker-fe-fix-r4b.spec`) | started | Dedicated page text for a confirmed first-send failure (user) |
 | task | fix r4b | claude:sonnet (claude-sonnet-5-5), dispatch `ctx_3c78a2016608` | 42c7236d3 → f4cd6dc07 | RED/GREEN 2 UI tests; gate; `test:ui src/test/purchase/tracking src/test/components/ui`; greps | 1 → 0 / 0 / 0 / 0 | Rejected text on the page Alert and the denial screen; 304 UI tests. Deviation: scripted Python edit; no `sed -i`, nothing piped |
 | verify | fix r4 acceptance | claude:claude-opus-5-5 | f4cd6dc07 → ef8b1d71a | `git merge --no-ff feature/mutation-outcome-states-fe`; on the merge: `bun run --cwd apps/web gate`; `test:ui`; `build`; route tree status; verify-greps; `check-parity --strict`; `check:security --base d3109b3f4 --head HEAD` | 0 all | logic 3964 tests; UI 294 files, 2874 tests; build ok; route tree unchanged; greps no hit (4644 added lines); parity 0 error; `security-quality: PASS (66 changed files, 1 security scope(s))` |
+| review-CODE | r5 | codex:gpt-6.2-sol (xhigh) | e63654426 | 2 slices, narrow fix-only, `codex exec -s read-only` | REVISE, e63654426, 0 high + 5 medium open → user decided | `docs/reviews/2026-11-25-mutation-outcome-states-code-branch-r5.md` |
