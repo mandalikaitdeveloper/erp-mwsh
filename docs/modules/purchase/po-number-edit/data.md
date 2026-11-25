@@ -25,10 +25,18 @@ erDiagram
 `AFTER INSERT OR UPDATE OF po_number ON purchase_orders FOR EACH ROW`, only when the number
 changes (`OLD.po_number IS DISTINCT FROM NEW.po_number`, or an insert with a non-null number):
 
-1. When the old number is not null: set `retired_at`, `retired_by` (= `NEW.updated_by`), and
-   `current_po_id` = null on its registry row.
-2. When the new number is not null: insert its registry row as current (`current_po_id` =
-   `NEW.id`). A number that the registry already holds, current or retired, fails on the primary
+1. When the old number is not null: set `retired_at` = `NOW() AT TIME ZONE 'UTC'`, `retired_by` =
+   `NEW.updated_by`, and `current_po_id` = null on its registry row.
+2. When the new number is not null: insert its registry row as current: `po_number` =
+   `NEW.po_number`, `po_id` = `current_po_id` = `NEW.id`, `assigned_at` =
+   `NOW() AT TIME ZONE 'UTC'`, `assigned_by` = `NEW.updated_by`.
+
+The actor source is `purchase_orders.updated_by`. It is NOT NULL, and every writer sets it in the
+same statement: approve and publish (`approval.service.ts:74-75`, the actor email), the change
+action (amend sets `updated_by`), and a direct insert (a fixture sets `created_by` and
+`updated_by`). The time uses the convention of `purchase_document_sequences`
+(`purchase-order.shared.ts:695`). `assigned_at` and `assigned_by` are NOT NULL with no database
+default, so a writer that bypasses the trigger fails instead of storing an unknown actor. A number that the registry already holds, current or retired, fails on the primary
    key (SQLSTATE `23505`) and rolls back the whole write.
 
 Why a trigger: every writer of `po_number` gets the invariant with no change. This covers the
