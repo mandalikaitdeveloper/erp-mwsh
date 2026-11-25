@@ -1,6 +1,6 @@
 # Activity log
 
-Status: implemented; retention change implemented ([2026-11-24-data-retention](../../plans/2026-11-24-data-retention.md), branch `bugfix/data-retention`, Full); bounded list count planned ([2026-11-25-activity-log-bounded-count](../../plans/2026-11-25-activity-log-bounded-count.md), branch `feature/activity-log-bounded-count`, Full)
+Status: implemented; retention change implemented ([2026-11-24-data-retention](../../plans/2026-11-24-data-retention.md), branch `bugfix/data-retention`, Full); bounded list count implemented ([2026-11-25-activity-log-bounded-count](../../plans/2026-11-25-activity-log-bounded-count.md), branch `feature/activity-log-bounded-count`, Full)
 Owner modules: backend `apps/api/src/modules/application/activity-log/` and `apps/api/src/queues/activity-log.*.ts`,
 contract `packages/shared/src/activity-log/`, frontend `apps/web/src/features/activity-log/`
 Base path: `/api/app/activity-logs`
@@ -55,12 +55,12 @@ Plan IDs are kept, so the plan, the tests, and the QA report use one numbering.
 | BR4 | No job deletes the whole activity log. The code has no wipe, and the worker bootstrap removes the semiannual `wipe` repeatable entry from Redis | user 2026-11-24 | job bootstrap + processor | implemented |
 | BR5 | The manual clean accepts only `mode: "olderThan"` with `days >= 365`; it refuses `mode: "all"`, `days < 365`, and `days > 36500` with 422 `VALIDATION_ERROR` (the maximum keeps the cutoff a valid date; CODE review be r1 a-F2) | Q1 | shared schema | implemented |
 | BR6 | The clean dialog offers only "older than N days": presets 365, 730, 1095 and a custom value of at least 365 | Q1, D2 | form | implemented |
-| BR7 | The activity log list orders rows by `created_at` newest first, then by `id` highest first | #441; D10 | service | planned |
-| BR8 | A list request without a `search` or `email` filter counts at most `MAX_LIST_WINDOW + 1` (10,001) matching rows. With a `search` or `email` filter, the count reads every match through the trigram index, with no row limit | #441; Q2 2026-11-25; ADR 0013; T14 decision 2026-11-25 (user: hybrid) | service | planned |
-| BR9 | When more than 10,000 rows match, the response marks the total as capped. At 10,000 rows or fewer, the total is exact and not capped | Q2 2026-11-25 | service + `@erp/shared` | planned |
-| BR10 | A capped list shows "10.000+" as its total and the window info text. `total_capped` decides it for every `take`; the screen does not derive it from `total`. An exact total shows as before | Q2 2026-11-25; DESIGN r1 F1 | web list | planned |
-| BR11 | The list stays paged: the user can open any page inside the window | Q3 2026-11-25 | web list | planned |
-| BR12 | Every filter applies to the rows and to the count in the same way | #441 | service | planned |
+| BR7 | The activity log list orders rows by `created_at` newest first, then by `id` highest first | #441; D10 | service | implemented |
+| BR8 | A list request without a `search` or `email` filter counts at most `MAX_LIST_WINDOW + 1` (10,001) matching rows. With a `search` or `email` filter, the count reads every match through the trigram index, with no row limit | #441; Q2 2026-11-25; ADR 0013; T14 decision 2026-11-25 (user: hybrid) | service | implemented |
+| BR9 | When more than 10,000 rows match, the response marks the total as capped. At 10,000 rows or fewer, the total is exact and not capped | Q2 2026-11-25 | service + `@erp/shared` | implemented |
+| BR10 | A capped list shows "10.000+" as its total and the window info text. `total_capped` decides it for every `take`; the screen does not derive it from `total`. An exact total shows as before | Q2 2026-11-25; DESIGN r1 F1 | web list | implemented |
+| BR11 | The list stays paged: the user can open any page inside the window | Q3 2026-11-25 | web list | implemented |
+| BR12 | Every filter applies to the rows and to the count in the same way | #441 | service | implemented |
 
 ## Acceptance criteria
 
@@ -108,7 +108,7 @@ QA scope (bounded count): report needed: black box AC21–AC25, white box BR7–
 | AB2 | Bypass the dialog | A client posts `{ mode: "all" }` or `days: 1` directly | 422 from the `@erp/shared` schema on the server | BR5 | AC10 | implemented |
 | AB3 | Parallel cleans | The daily job and a manual clean run at the same time | One holds the lock; the job skips, the manual clean answers 409 `CONFLICT` | BR2 | AC3 | implemented |
 | AB4 | Stale wipe | A delayed `wipe` job is still in the queue at deploy | It deletes nothing | BR4 | AC6, AC7 | implemented |
-| AB5 | Count flood | Many parallel list requests without a filter on a large table | Each request counts at most 10,001 rows | BR8 | AC20 | planned |
+| AB5 | Count flood | Many parallel list requests without a filter on a large table | Each request counts at most 10,001 rows | BR8 | AC20 | implemented |
 | AB6 | Deep page | `page × take` above 10,000 | 422 `VALIDATION_ERROR` (ADR 0013) | – | shared window test | implemented |
 
 No model of this module belongs to a scope, so the AB4 cross-scope row of the template does not apply (S09).

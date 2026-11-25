@@ -24,12 +24,12 @@ Entry: the sidebar item "Log Aktivitas" (`activity_log:read`).
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/activity-log` (`app/(application)/activity-log/index.tsx`) | List and filter. List mode: paged (README BR11, user 2026-11-25) | `activity_log:read` | open the clean dialog (`activity_log:clean`) | implemented; footer change planned |
+| `/activity-log` (`app/(application)/activity-log/index.tsx`) | List and filter. List mode: paged (README BR11, user 2026-11-25) | `activity_log:read` | open the clean dialog (`activity_log:clean`) | implemented |
 | Clean dialog (`features/activity-log/components/clean-dialog.tsx`) | Start a manual clean and watch its job | – | clean (`activity_log:clean`) | implemented |
 
 ## Elements
 
-### List `/activity-log` (legacy screen; footer change planned)
+### List `/activity-log` (legacy screen; footer change implemented)
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
