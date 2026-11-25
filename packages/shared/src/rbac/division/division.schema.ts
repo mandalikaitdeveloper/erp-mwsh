@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { RbacEntityNameSchema } from "../name.schema.js";
 
 const DivisionIdSchema = z.string({ message: "ID divisi harus berupa teks" }).guid("ID divisi tidak valid");
@@ -31,13 +31,16 @@ export const DIVISION_VISIBILITIES = ["active", "hidden", "all"] as const;
 export const DivisionVisibilitySchema = z.enum(DIVISION_VISIBILITIES, { message: "Filter visibilitas tidak valid" });
 export type DivisionVisibilityDTO = z.infer<typeof DivisionVisibilitySchema>;
 
-export const QueryDivisionSchema = z.object({
+// Unrefined fields: derive `.pick`, `.omit`, or `.partial` from this object (ADR 0013).
+export const QueryDivisionFieldsSchema = z.object({
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(20).optional(),
   search: z.string({ message: "Pencarian harus berupa teks" }).max(100).optional(),
   parent_id: DivisionIdSchema.optional(),
   visibility: DivisionVisibilitySchema.default("active").optional(),
 });
+export type QueryDivisionFieldsDTO = z.infer<typeof QueryDivisionFieldsSchema>;
+export const QueryDivisionSchema = withListWindow(QueryDivisionFieldsSchema);
 export type QueryDivisionDTO = z.infer<typeof QueryDivisionSchema>;
 
 export const ChangeVisibilityQuerySchema = z.object({
@@ -50,7 +53,7 @@ export const ResponseDivisionListSchema = z.object({
   total: z.number().int().nonnegative(),
   page: z.number().int().positive(),
   take: z.number().int().positive(),
-  query: QueryDivisionSchema.partial(),
+  query: QueryDivisionFieldsSchema.partial(),
 });
 export type ResponseDivisionListDTO = z.infer<typeof ResponseDivisionListSchema>;
 

@@ -1,6 +1,6 @@
 import { createReportRequestSchema, ResponseTableReportSchema } from "../../../report/report.schema.js";
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../../lib/boundary.js";
 import { RMIssuanceQtySchema } from "./quantity.schema.js";
 export * from "./import/import.schema.js";
 export * from "./quantity.schema.js";
@@ -35,7 +35,7 @@ export const ResponseRMIssuanceSchema = z.object({
 });
 export type ResponseRMIssuanceDTO = z.infer<typeof ResponseRMIssuanceSchema>;
 
-export const QueryRMIssuanceSchema = z.object({
+export const QueryRMIssuanceSchema = withListWindow(z.object({
   start_month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
   start_year: zQueryNumber.pipe(z.number().int().min(2020).max(2099)).optional(),
   end_month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
@@ -47,7 +47,7 @@ export const QueryRMIssuanceSchema = z.object({
   take: zQueryNumber.pipe(z.number().int().positive().max(500)).default(10).optional(),
   sortBy: z.enum(["rm_barcode", "rm_name", "total_qty", "updated_at"]).default("total_qty").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
-}).strict();
+}).strict());
 export type QueryRMIssuanceDTO = z.infer<typeof QueryRMIssuanceSchema>;
 
 export const ParamRMIssuanceSchema = z.object({
@@ -55,7 +55,7 @@ export const ParamRMIssuanceSchema = z.object({
 }).strict();
 export type ParamRMIssuanceDTO = z.infer<typeof ParamRMIssuanceSchema>;
 
-export const QueryRMIssuanceRekapSchema = z.object({
+export const QueryRMIssuanceRekapSchema = withListWindow(z.object({
   year: zQueryNumber.pipe(z.number().int().min(2020).max(2099)),
   month: zQueryNumber.pipe(z.number().int().min(1).max(12)),
   rm_slug: z.string().optional(),
@@ -64,7 +64,7 @@ export const QueryRMIssuanceRekapSchema = z.object({
   take: zQueryNumber.pipe(z.number().int().positive().max(500)).default(25).optional(),
   sortBy: z.enum(["rm_barcode", "rm_name", "total_qty"]).default("total_qty").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
-}).strict();
+}).strict());
 export type QueryRMIssuanceRekapDTO = z.infer<typeof QueryRMIssuanceRekapSchema>;
 
 export const ResponseRMIssuanceRekapSchema = z.object({

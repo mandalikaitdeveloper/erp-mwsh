@@ -1,6 +1,6 @@
 import { createReportRequestSchema, ResponseTableReportSchema } from "../../report/report.schema.js";
 import { z } from "zod";
-import { zDate, zQueryBool, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryBool, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { FG_STATUS, GENDER } from "../../enums.js";
 import { RequestForecastGroupAssignmentSchema, ResponseForecastGroupMembershipSchema } from "../../forecast/settings/group.schema.js";
 
@@ -130,7 +130,8 @@ export const QueryFGDeleteSchema = z.object({
 });
 export type QueryFGDeleteDTO = z.infer<typeof QueryFGDeleteSchema>;
 
-export const QueryFGSchema = z.object({
+// Unrefined fields: derive `.pick`, `.omit`, or `.partial` from this object (ADR 0013).
+export const QueryFGFieldsSchema = z.object({
   category_slug: z.string({ message: "Kategori tidak valid" }).trim()
     .min(1, "Kategori tidak valid").max(100, "Kategori maksimal 100 karakter").optional(),
   size: zQueryNumber.pipe(z.number()
@@ -151,6 +152,8 @@ export const QueryFGSchema = z.object({
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
   visibleColumns: z.string().optional(),
 });
+export type QueryFGFieldsDTO = z.infer<typeof QueryFGFieldsSchema>;
+export const QueryFGSchema = withListWindow(QueryFGFieldsSchema);
 export type QueryFGDTO = z.infer<typeof QueryFGSchema>;
 
 export const ParamFGSchema = z.object({

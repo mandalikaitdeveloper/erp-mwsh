@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate } from "../lib/boundary.js";
+import { zDate, withListWindow } from "../lib/boundary.js";
 import { GenderEnumSchema, ProdevProjectionStatusEnumSchema } from "../enums.js";
 import {
   MAX_PRODEV_BOM_ITEMS, MAX_PRODEV_MEMBERS, prodevBomItemRequest, prodevBomItemResponse, prodevFgCode, prodevFgRef, prodevFgSlug,
@@ -9,13 +9,13 @@ import {
 export const ParamProdevProjectionSchema = z.object({ id: z.guid("Proyeksi tidak valid") });
 export type ParamProdevProjectionDTO = z.infer<typeof ParamProdevProjectionSchema>;
 
-export const QueryProdevProjectionSchema = z.object({
+export const QueryProdevProjectionSchema = withListWindow(z.object({
   ...prodevPageFields,
   search: prodevSearch.optional(),
   status: ProdevProjectionStatusEnumSchema.optional(),
   sortBy: z.enum(["created_at", "launch"]).default("created_at"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
-});
+}));
 export type QueryProdevProjectionDTO = z.infer<typeof QueryProdevProjectionSchema>;
 
 const prodevMemberBom = z.array(prodevBomItemRequest, { message: "BOM wajib berupa daftar bahan" })

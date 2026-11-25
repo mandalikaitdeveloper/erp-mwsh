@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { OUTLET_UPLOAD_KIND } from "../../enums.js";
 
 /**
@@ -69,10 +69,10 @@ export const ParamOutletUploadSchema = z.object({
 });
 export type ParamOutletUploadDTO = z.infer<typeof ParamOutletUploadSchema>;
 
-export const QueryOutletUploadSchema = z.object({
+export const QueryOutletUploadSchema = withListWindow(z.object({
     page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
     take: zQueryNumber.pipe(z.number().int().min(1).max(100)).default(25),
-});
+}));
 export type QueryOutletUploadDTO = z.infer<typeof QueryOutletUploadSchema>;
 
 // ─── Preview summary ───────────────────────────────────────────────────────

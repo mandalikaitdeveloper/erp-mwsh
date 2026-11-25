@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zQueryNumber } from "../../../lib/boundary.js";
+import { zQueryNumber, withListWindow } from "../../../lib/boundary.js";
 import { FG_STATUS, GENDER } from "../../../enums.js";
 import { ResponseFGSchema } from "../../../inventory/fg/fg.schema.js";
 
@@ -22,7 +22,7 @@ const positiveInt32 = (message: string) =>
   z.number({ message }).int(message).positive(message).max(INT32_MAX, message);
 
 // Strict: `cursor` and `trash` belong to other reads and are rejected here.
-export const QueryIntegrationFGPageSchema = z.strictObject({
+export const QueryIntegrationFGPageSchema = withListWindow(z.strictObject({
   page: zQueryNumber
     .pipe(z.number().int("Halaman harus bilangan bulat").min(1, "Halaman minimal 1").max(INT32_MAX, "Halaman terlalu besar"))
     .default(1),
@@ -39,11 +39,7 @@ export const QueryIntegrationFGPageSchema = z.strictObject({
   size: zQueryNumber.pipe(positiveInt32("Ukuran harus bilangan bulat positif")).optional(),
   status: z.enum(FG_STATUS, { message: "Status tidak valid" }).optional(),
   gender: z.enum(GENDER, { message: "Gender tidak valid" }).optional(),
-}, { error: rejectUnknownKey }).superRefine((query, ctx) => {
-  if ((query.page - 1) * query.take > INT32_MAX) {
-    ctx.addIssue({ code: "custom", path: ["page"], message: "Halaman melebihi batas data" });
-  }
-});
+}, { error: rejectUnknownKey }));
 export type QueryIntegrationFGPageDTO = z.infer<typeof QueryIntegrationFGPageSchema>;
 
 // Live rows only: the page read never returns trash, so deleted_at is always null.

@@ -101,7 +101,9 @@ describe("query validation", () => {
         ["take 101", "take=101"],
         ["take 0", "take=0"],
         ["a search over 100 characters", `search=${"a".repeat(101)}`],
-        ["an offset above int32", "page=2147483647&take=100"],
+        ["a window above 10000 (AC10)", "page=101&take=100"],
+        ["a deep page with take 1 (AB3)", "page=10001&take=1"],
+        ["a huge page", "page=2147483647&take=100"],
         ["a text page", "page=abc"],
     ] as const) {
         test(`${label} is 422 VALIDATION_ERROR`, async () => {
@@ -110,6 +112,20 @@ describe("query validation", () => {
             expect(await res.json()).toMatchObject({ success: false, code: "VALIDATION_ERROR" });
         });
     }
+
+    test("the window bound itself is accepted: page 100 with take 100 answers 200 (AC10)", async () => {
+        const { status, body } = await page(own("&page=100&take=100"));
+        expect(status).toBe(200);
+        expect(body.data).toMatchObject({ items: [], page: 100, take: 100 });
+    });
+
+    test("the 422 for a window above the bound names page", async () => {
+        const res = await request("?page=101&take=100");
+        const body = (await res.json()) as { details: Array<{ path: Array<string | number>; message: string }> };
+        expect(res.status).toBe(422);
+        expect(body.details[0]?.path).toEqual(["page"]);
+        expect(body.details[0]?.message).toBe("Halaman melebihi batas data");
+    });
 
     test("an empty search means no search", async () => {
         const { status, body } = await page("search=");

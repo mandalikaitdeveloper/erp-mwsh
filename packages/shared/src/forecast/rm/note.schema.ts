@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 
 // RM note per month ("Catatan"): docs/modules/forecast/rm-notes/. The wire name of the note text
 // is `text`; the DB column is `note`. The bound mirrors VarChar(2000) of rm_planning_notes.
@@ -21,8 +21,8 @@ export type RequestRmNoteSaveDTO = z.infer<typeof RequestRmNoteSaveSchema>;
 export const ParamRmNoteSchema = z.object({ rm_slug: z.string().trim().min(1, "RM wajib diisi").max(150) });
 export type ParamRmNoteDTO = z.infer<typeof ParamRmNoteSchema>;
 
-// One period (month and year together) or all months.
-export const QueryRmNoteHistorySchema = z.object({
+// One period (month and year together) or all months. The service applies `take ?? 20`, so the window counts 20.
+export const QueryRmNoteHistorySchema = withListWindow(z.object({
   page: zQueryNumber.pipe(z.number().int().min(1)).optional(),
   take: zQueryNumber.pipe(z.number().int().min(1).max(100)).optional(),
   month: zQueryNumber.pipe(month).optional(),
@@ -30,7 +30,7 @@ export const QueryRmNoteHistorySchema = z.object({
 }).strict().refine(
   (query) => (query.month === undefined) === (query.year === undefined),
   { message: "Bulan dan tahun harus diisi bersama", path: ["month"] },
-);
+), { defaultTake: 20 });
 export type QueryRmNoteHistoryDTO = z.infer<typeof QueryRmNoteHistorySchema>;
 
 // The current note of one RM and month, on the RM list row and the Discontinue material row.

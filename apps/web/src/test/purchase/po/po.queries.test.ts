@@ -123,3 +123,25 @@ describe("infinite query options", () => {
         expect(getNext({ page: 2, take: 25, total: 50, items: [], query: {} } as never, [] as never, 2, [1, 2])).toBeUndefined();
     });
 });
+
+describe("infinite query window bound (AC13)", () => {
+    const last = (page: number, take: number, total: number) => ({ items: [], total, page, take, query: {} }) as never;
+
+    it("feed stops at the list window: take 25, total 12000 (AC13)", () => {
+        const getNext = poQueries.feed({}).getNextPageParam;
+        expect(getNext(last(399, 25, 12000), [] as never, 399, [])).toBe(400);
+        expect(getNext(last(400, 25, 12000), [] as never, 400, [])).toBeUndefined();
+    });
+
+    it("linesFeed stops at the list window for its own page size (AC13)", () => {
+        const getNext = poQueries.linesFeed({ status: "ORDERED" }).getNextPageParam;
+        expect(getNext(last(399, 25, 12000), [] as never, 399, [])).toBe(400);
+        expect(getNext(last(400, 25, 12000), [] as never, 400, [])).toBeUndefined();
+    });
+
+    it("feed keeps the normal end-of-data stop below the window", () => {
+        const getNext = poQueries.feed({}).getNextPageParam;
+        expect(getNext(last(3, 25, 60), [] as never, 3, [])).toBeUndefined();
+        expect(getNext(last(2, 25, 60), [] as never, 2, [])).toBe(3);
+    });
+});

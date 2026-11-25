@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { IntegrationClientStatusEnumSchema } from "../../enums.js";
 import { IntegrationScopeSchema } from "../scope.js";
 import { integrationOutletCode } from "../catalog/catalog.schema.js";
@@ -33,12 +33,12 @@ export const RequestIntegrationClientSchema = z.object({
 });
 export type RequestIntegrationClientDTO = z.input<typeof RequestIntegrationClientSchema>;
 
-export const QueryIntegrationClientSchema = z.object({
+export const QueryIntegrationClientSchema = withListWindow(z.object({
   search: z.string().trim().max(100).optional(),
   status: IntegrationClientStatusEnumSchema.optional(),
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
   take: zQueryNumber.pipe(z.number().int().min(1).max(100)).default(25).optional(),
-});
+}));
 export type QueryIntegrationClientDTO = z.infer<typeof QueryIntegrationClientSchema>;
 
 export const ParamIntegrationClientSchema = z.object({ code: ClientCodeSchema });
@@ -181,11 +181,11 @@ export const ResponseIntegrationClientDetailSchema = ResponseIntegrationClientSc
 export type ResponseIntegrationClientDetailDTO = z.infer<typeof ResponseIntegrationClientDetailSchema>;
 
 // Outlet picker of the client dialog: search with the first 20 results (user decision 2026-10-24).
-export const QueryIntegrationStockLocationOptionSchema = z.object({
+export const QueryIntegrationStockLocationOptionSchema = withListWindow(z.object({
   search: z.string().trim().max(100, "Pencarian maksimal 100 karakter").optional(),
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
   take: zQueryNumber.pipe(z.number().int().min(1).max(100)).default(20),
-});
+}));
 export type QueryIntegrationStockLocationOptionDTO = z.infer<typeof QueryIntegrationStockLocationOptionSchema>;
 
 // assigned_client_code: null = free; another code = held by that client (BR5).

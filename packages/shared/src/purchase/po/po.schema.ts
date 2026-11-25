@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { hasMaxDecimals } from "../../lib/decimal.js";
 import { UnitPriceSchema } from "../../lib/unit-price.js";
 import { ResponsePurchaseApprovalSchema } from "../approval/approval.schema.js";
@@ -266,7 +266,8 @@ export const RequestPurchaseOrderDeleteSchema = z.object({
 }).strict();
 export type RequestPurchaseOrderDeleteDTO = z.input<typeof RequestPurchaseOrderDeleteSchema>;
 
-export const QueryPurchaseOrderSchema = z.object({
+// Unrefined fields: derive `.pick`, `.omit`, or `.partial` from this object (ADR 0013).
+export const QueryPurchaseOrderFieldsSchema = z.object({
   search: z.string().trim().max(100).optional(),
   status: z.enum(PurchaseOrderStatus).optional(),
   scope: z.enum(["draft", "lifecycle", "open", "all"]).optional(),
@@ -284,16 +285,18 @@ export const QueryPurchaseOrderSchema = z.object({
   sort_order: z.enum(["asc", "desc"]).default("desc").optional(),
   payment_status: PurchaseOrderPaymentStatusEnumSchema.optional(),
 });
+export type QueryPurchaseOrderFieldsDTO = z.infer<typeof QueryPurchaseOrderFieldsSchema>;
+export const QueryPurchaseOrderSchema = withListWindow(QueryPurchaseOrderFieldsSchema);
 export type QueryPurchaseOrderDTO = z.infer<typeof QueryPurchaseOrderSchema>;
 
-export const QueryPurchaseOrderApprovalSchema = z.object({
+export const QueryPurchaseOrderApprovalSchema = withListWindow(z.object({
   search: z.string().trim().max(100).optional(),
   category: z.enum(PurchaseOrderCategory).optional(),
   page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
   take: zQueryNumber.pipe(z.number().int().positive().max(500)).default(25).optional(),
   sort_by: z.enum(["submitted_at", "po_date", "total_amount"]).default("submitted_at").optional(),
   sort_order: z.enum(["asc", "desc"]).default("desc").optional(),
-}).strict();
+}).strict());
 export type QueryPurchaseOrderApprovalDTO = z.infer<typeof QueryPurchaseOrderApprovalSchema>;
 
 export const ParamPurchaseOrderSchema = z.object({
@@ -612,7 +615,7 @@ export type ResponsePurchaseOrderDTO = z.infer<
 >;
 
 // Lifecycle per-item list: the PO list filters with one exact lifecycle status and no draft scope.
-export const QueryPurchaseOrderLineSchema = z.object({
+export const QueryPurchaseOrderLineSchema = withListWindow(z.object({
   search: z.string().trim().max(100).optional(),
   status: z.enum(["ORDERED", "PARTIALLY_RECEIVED", "RECEIVED", "CANCELLED"]),
   category: z.enum(PurchaseOrderCategory).optional(),
@@ -628,7 +631,7 @@ export const QueryPurchaseOrderLineSchema = z.object({
     .optional(),
   sort_order: z.enum(["asc", "desc"]).default("desc").optional(),
   payment_status: PurchaseOrderPaymentStatusEnumSchema.optional(),
-}).strict();
+}).strict());
 export type QueryPurchaseOrderLineDTO = z.infer<typeof QueryPurchaseOrderLineSchema>;
 
 // One PO line with its PO summary. Detail-only fields (allocations, manual/override reasons) are excluded.

@@ -7,6 +7,10 @@ afterEach(() => {
     cleanup();
 });
 
+/** The page indicator splits its text over a span, so match the normalized text of the whole box. */
+const pageIndicator = (expected: string) => (_content: string, element: Element | null): boolean =>
+    element?.tagName === "DIV" && element.children.length === 1 && element.textContent?.replace(/\s+/g, " ").trim() === expected;
+
 describe("DataTablePagination", () => {
     it("renders page info correctly when total > 0", () => {
         render(
@@ -59,5 +63,25 @@ describe("DataTablePagination", () => {
         // buttons[0]: first, buttons[1]: prev, buttons[2]: next, buttons[3]: last
         fireEvent.click(buttons[2]!);
         expect(onPageChange).toHaveBeenCalledWith(3);
+    });
+
+    const CAPPED_INFO = "Hanya 10.000 data pertama yang bisa dibuka. Persempit pencarian atau filter untuk melihat data lain.";
+
+    it("caps the page count at the list window and shows the info text (AC11)", () => {
+        const onPageChange = vi.fn();
+        render(<DataTablePagination page={1} take={20} total={25000} onPageChange={onPageChange} onPageSizeChange={vi.fn()} />);
+        expect(screen.getByText(pageIndicator("1 / 500"))).toBeDefined();
+        expect(screen.getByText(CAPPED_INFO)).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Halaman terakhir" }));
+        expect(onPageChange).toHaveBeenCalledWith(500);
+    });
+
+    it("shows all pages and no info text when the data fits the window (AC12)", () => {
+        const onPageChange = vi.fn();
+        render(<DataTablePagination page={1} take={20} total={180} onPageChange={onPageChange} onPageSizeChange={vi.fn()} />);
+        expect(screen.getByText(pageIndicator("1 / 9"))).toBeDefined();
+        expect(screen.queryByText(CAPPED_INFO)).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Halaman terakhir" }));
+        expect(onPageChange).toHaveBeenCalledWith(9);
     });
 });

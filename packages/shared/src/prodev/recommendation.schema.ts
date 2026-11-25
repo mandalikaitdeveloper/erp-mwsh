@@ -1,15 +1,15 @@
 import { z } from "zod";
-import { zDate } from "../lib/boundary.js";
+import { zDate, withListWindow } from "../lib/boundary.js";
 import { Decimal18x2Schema } from "../forecast/rm/rm-forecast.numeric.js";
 import {
   MAX_PRODEV_ROWS, prodevListShape, prodevMonth, prodevPageFields, prodevRmSlug, prodevSearch, prodevVersion, prodevYear,
 } from "./prodev.fields.js";
 
 // The list covers the whole Projection; the selected month only sets the period of a new Work Order (BR7).
-export const QueryProdevRecommendationSchema = z.object({
+export const QueryProdevRecommendationSchema = withListWindow(z.object({
   ...prodevPageFields,
   search: prodevSearch.optional(),
-});
+}));
 export type QueryProdevRecommendationDTO = z.infer<typeof QueryProdevRecommendationSchema>;
 
 // Set or clear the target of RM rows. `version` 0 means no correction exists yet (BR22).

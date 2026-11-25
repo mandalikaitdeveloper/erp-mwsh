@@ -159,6 +159,13 @@ which clamps both to at least 1. Never compute `skip` by hand.
 
 - The Query schema caps `take`: `zQueryNumber.pipe(z.number().int().positive().max(100))`.
   Use the neighbor module's maximum; suppliers allow 500.
+- Wrap every list Query schema with `withListWindow(z.object({...}))` from
+  `@erp/shared/lib/boundary` (ADR 0013): the end row `page × take` stays at or below
+  `MAX_LIST_WINDOW` (10,000). When `take` is optional with no schema default, pass the service
+  default: `withListWindow(schema, { defaultTake: 25 })`. A caller that needs `.pick`, `.omit`, or
+  `.partial` derives from the exported `Query<Name>FieldsSchema`, never from the refined schema.
+  `packages/shared/src/lib/list-window.gate.test.ts` fails for any exported schema with `page`
+  and `take` that lacks the window.
 - `orderBy` ends with a unique column (`{ slug: "asc" }`), so equal sort values keep a stable order.
 - Run `findMany` and `count` with `Promise.all` and return
   `PaginatedResponse<T, Q> = { items, total, page, take, query }`. The echoed `query` lets the
