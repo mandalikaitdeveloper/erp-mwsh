@@ -114,7 +114,7 @@ Notes:
 
 - Milestone: #34
 - Issues: be #458 (parent #433)
-- Branch cleanup: ask after merge (repo setting not recorded in `POLICY.md`; `branch-finish` asks)
+- Branch cleanup: `PENDING` (`POLICY.md:41`: `delete_branch_on_merge` is off; `branch-finish` step 6 asks after the merge)
 
 ## Ledger
 
