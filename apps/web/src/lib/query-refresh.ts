@@ -27,10 +27,10 @@ export async function refetchQueryTargetsFresh(
         dataUpdatedAt: query.state.dataUpdatedAt,
         dataUpdateCount: query.state.dataUpdateCount,
     }));
+    // No `throwOnError`: TanStack then attaches a rejection handler to every fetch promise, also to a paused refetch that a
+    // later refresh cancels (it would raise an unhandled CancelledError). A failed read shows in the query state below.
     const refreshResults = await Promise.allSettled(
-        availableKeys.map((queryKey) =>
-            queryClient.refetchQueries({ queryKey, exact: true, type }, { throwOnError: true }),
-        ),
+        availableKeys.map((queryKey) => queryClient.refetchQueries({ queryKey, exact: true, type })),
     );
     if (!complete || refreshResults.some((result) => result.status === "rejected")) return false;
 
