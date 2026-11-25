@@ -1,8 +1,9 @@
 # Security evidence: large-data benchmark harness, backend track (feature/large-data-benchmark-be)
 
 Skill: backend-security-review
-Scope: apps/api/scripts/benchmark/ (guard, fixtures, postgresql.vps-profile.conf, runner, flows, stats, explain, explain-types, report, index), apps/api/src/test/scripts/benchmark-*.test.ts, apps/api/package.json (script `bench:large`), tasks T6–T10, diff fb01d2c40..f42ec33ff. No production code under `apps/api/src/modules/`, `apps/api/src/lib/`, `apps/api/prisma/`, or `packages/` changed.
-Findings: one high (H1), one medium (M1), five low (L1–L5). H1, M1, L1, and L4 are fixed. L2 and L5 are accepted risks. L3 is deferred to T12.
+Scope: apps/api/scripts/benchmark/ (guard, fixtures, postgresql.vps-profile.conf, runner, flows, stats, explain, explain-types, report, index), apps/api/src/test/scripts/benchmark-*.test.ts, apps/api/package.json (script `bench:large`), tasks T6–T10, diff fb01d2c40..f42ec33ff. No production code under `apps/api/src/modules/`, `apps/api/src/lib/`, or `packages/` changed.
+Scope, Amendment 1 (T17–T18, diff 77f630097..b1fc9b151): the BR8 report change in `apps/api/scripts/benchmark/report.ts` (T17, commit `85418c295`), and `apps/api/prisma/` (T18, commit `b1fc9b151`): `schema.prisma` (model `LoggingActivity`), the migration `20261125103308_logging_activities_trgm`, and `apps/api/src/test/migration/activity-log-index-plans.test.ts`. The Amendment 1 review is in the section "Amendment 1: trigram index and BR8 report change" below.
+Findings: one high (H1), one medium (M1), five low (L1–L5). H1, M1, L1, and L4 are fixed. L2 and L5 are accepted risks. L3 is deferred to T12. Amendment 1 (T17–T18): no finding.
 Remediation: commit `b8f49ab6c` (`fix(benchmark): close guard gaps from the security review`), each fix with a test first.
 - H1: `assertBenchTarget` refuses any query parameter other than `schema=public` and refuses a fragment (`guard.ts`). Tests: `?host=`, `?port=`, `?hostaddr=`, `?options=`, `?service=`, `?host=a&schema=public`, a fragment; `?schema=public` and no query accepted.
 - M1: `assertBenchDatabaseName` in `guard.ts`, called by `index.ts`. It refuses a database name without `bench`, unless `BENCH_DATABASE=<name>` equals the URL database. `assertBenchTarget` is unchanged for the unit tests.
@@ -26,6 +27,17 @@ Re-review: on head `b8f49ab6c` plus this evidence commit, run from the repo root
 - `bun run check:parity` → exit 0, 0 error, 0 warn
 - `rg -n -e bench -e benchmark .github/workflows apps/api/scripts/test-parallel.ts` → exit 1, no match (AC14)
 - Probe `/tmp/large-data-benchmark/probe-url.ts` (`?host=db.example.com&port=5432`) → the guard now throws "The benchmark URL allows only the query parameter schema=public (a host or port parameter moves the connection)" at `guard.ts:65`. Before the fix the guard accepted it and `pg` held `db.example.com:5432`. H1 is closed.
+Re-review, Amendment 1 (T17–T18): on head `b1fc9b151` plus this evidence commit, run from the repo root, 2026-11-25:
+- `bun run --cwd apps/api test src/test/scripts/benchmark-report.test.ts src/test/scripts/benchmark-runner.test.ts src/test/scripts/benchmark-guard.test.ts` → exit 0, 81 pass, 0 fail
+- `bun run --cwd apps/api test src/test/activity-log/` → exit 0, 50 pass, 0 fail
+- `bun run --cwd apps/api test:migration` → exit 0, 413 pass, 3 skip, 0 fail (before the migration the new plan test failed: Seq Scan on `logging_activities`, 19,996 rows removed by the filter; the log is `/tmp/large-data-benchmark/t18-red.log`)
+- `env DATABASE_URL=<development database> bunx prisma migrate deploy` → exit 0; `migrate status` → exit 0, "Database schema is up to date!"
+- `env DATABASE_URL=<test database> bunx prisma migrate deploy` → exit 0
+- `bunx prisma generate` → exit 0
+- `bun run --cwd apps/api typecheck:heap` → exit 0
+- `bun run --cwd apps/api check:conventions` → exit 0, 0 error, 0 warn
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api check:arch` → exit 0, 33 pass, 0 fail
+- `bun run check:parity` → exit 0, 0 error, 0 warn
 Earlier results on head `f42ec33ff`: the end-to-end smoke of `bench:large -- --size 1000 --reset --out /tmp/large-data-benchmark/smoke --levels 2 --warmup 2 --measured 6` → exit 0. Not run for lack of an instance: the `pg_ctl restart` path and the `ps` memory reader (`BENCH_PGDATA` unset; see L3).
 Not run by the worker (by instruction): `check:security`, `check:parity --strict`, `backend-verify`.
 Status: PASS (no high or medium finding stays open; L2 and L5 accepted, L3 deferred to T12)
@@ -82,7 +94,21 @@ Proposed disposition: accepted risk, same as the existing test guard.
 - **Resources (S22).** The explainer sets `statement_timeout = 120s` inside the write transaction and holds one client from the pool. The runner uses a bounded worker pool (`runBoundedPool`, tested). The load itself is large by design, and it runs only on a guarded local database.
 - **Organization scope (S09).** The change adds no tenant boundary and claims no isolation between organizations.
 
-## Abuse-case walk
+## Amendment 1: trigram index and BR8 report change (T17–T18)
+
+Remediation: none needed. No high, medium, or low finding. Checks below.
+
+**T17, BR8 report change (`report.ts`).** The change narrows a report trigger: the processed-rows ratio now covers `read` cases only and skips plans that touch only `accounts` or `refresh_tokens`. The Seq Scan trigger is unchanged. The code is a pure function over recorded results. It adds no SQL, no process call, no input from outside the recorded run, and no new import except a type. A plan without a scan list does not count as an auth plan, and a scan without a relation does not count as one, so a plan cannot hide from the ratio by missing data. Tests: AC17, AC18, and a test that the Seq Scan trigger still covers a write case.
+
+**T18, migration `20261125103308_logging_activities_trgm`.**
+- D01 (additive, no data change): the file holds two `CREATE INDEX ... USING GIN (... gin_trgm_ops)` statements and a comment. It has no `DROP`, `ALTER`, `UPDATE`, or `DELETE`. The orchestrator removed three `DROP INDEX` statements that `migrate diff` proposed for raw-SQL partial indexes (`prqc_reject_replace_one_per_followup`, `prqc_reject_replace_reversal_one_per_followup`, `stock_opnames_one_active_per_warehouse`), because `schema.prisma` does not declare them. Those three indexes stay in place. `migrate deploy` on the development and the test database applied only this migration, and `migrate status` says "Database schema is up to date!".
+- D02 (the index has a measured reason): the activity log list and count use `ILIKE '%x%'` on `description` and `email`. The plan test AC19 shows the cause. Before the migration, the two statements ran a Seq Scan on 20,000 rows with 19,996 rows removed by the filter, and the test failed. After the migration, both statements use the trigram index and no Seq Scan remains. The pattern is the one in `backend-database/references/performance.md` (contains → trigram) and the one the `finish_goods` name index already uses. The extension `pg_trgm` exists since `20260708062748_outlet_crud`.
+- D06 (naming and Prisma): the index names follow `<table>_<column>_trgm_idx`. `schema.prisma` and the migration agree, so no drift appears.
+- Lock impact (plan N6): a plain `CREATE INDEX` takes a SHARE lock on `logging_activities` and blocks writes during the build. The activity log write path is synchronous (`logActivityFor` and `logActivityForTransaction` in `src/lib/activity-logger.ts`), so a request that writes a log waits for the build. `logActivityForTransaction` holds the caller's transaction open during that wait. `logActivityFor` swallows errors but also waits. The block is therefore a short delay, not a failure, when the build is short. The table holds few rows in production (365-day retention). [Guessing] for the production row count: the deploy owner reads it before the deploy. If the table is large, the owner builds the indexes with `CREATE INDEX CONCURRENTLY` outside the migration instead.
+- Write cost: two GIN indexes add work to each activity log insert. The insert already maintains three B-tree indexes, and the insert runs inside the request. A GIN index buffers new entries in a pending list, so the cost per row is small, but this is [Likely], not measured here. The benchmark rerun (T20, BR15) measures the stock write flows only, and it does not cover this insert. The cost stays an open observation for the deploy owner.
+- Data exposure and access: the change adds no route, no permission key, no column, and no contract change. The indexes hold the same text as the table columns, with the same database access rules.
+- The plan test runs in an isolated schema inside one rollback-only transaction on a `_test` database. It leaves no fixture data. The schema name is built from the process id and a timestamp only.
+
 
 The harness adds no endpoint, so the seven questions apply to the one mutating route that it calls, `POST /api/app/inventory/fg/stock/adjust`, as a client. The route logic and its tests are unchanged.
 
