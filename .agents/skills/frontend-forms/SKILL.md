@@ -91,7 +91,7 @@ key pattern (FS10): `references/form-component.md`.
 | 400 / 422 with `details` | `handleApiFormError(error, form.setError, options)` → `setError(path, { type: "server" })` per issue (FF06) | `references/server-errors-and-dialogs.md` |
 | Detail path not a form field | `mapPath` renames it; `onUnmappedIssue` sends it to a form message or `errorAtom` | same |
 | 409, 403, other 4xx without details | form message (`serverError` state) or `errorAtom` toast | same |
-| 5xx, network | `errorAtom` toast; fields untouched | same |
+| 5xx, network | `errorAtom` toast; fields untouched. An S11 write uses the outcome layer instead: uncertain state, read-only form, "Kirim Ulang" (FS12) | same; `frontend-api-client/references/client.md` → Mutation outcome states |
 | Form in a dialog | the dialog owns `open`; the form resets when it opens; close on success only | same |
 | Unsaved changes | no ERP screen uses a guard yet; `useBlocker` pattern for long page forms | same |
 
@@ -124,7 +124,9 @@ FQ02, FQ07).
 - [ ] Submit button disabled while `isPending`, label "Menyimpan..." (FU04). UX only.
 - [ ] Dialog: reset on open, close only after success.
 - [ ] Mutations whose shared schema has `idempotency_key`: one key per dialog open, reused on
-      retry, reset after success (FS10).
+      retry, reset after success (FS10). While the outcome is uncertain: the key and payload stay,
+      the fields are read-only, the footer primary is "Kirim Ulang", and a close asks
+      "Tutup tanpa memastikan status?" (FS12, DS-M07).
 - [ ] Every field has a label; the error text uses `text-destructive` (FU05). UI text Indonesian (FU08).
 - [ ] Destructive actions through `ConfirmDialog` (FF08).
 - [ ] Tests: schema, converter, hook, one 400/422 render test (FQ01, FQ02).

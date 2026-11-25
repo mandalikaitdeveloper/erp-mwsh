@@ -75,6 +75,8 @@ First check whether a better design removes the need for the message.
 | The user must decide or acknowledge | Dialog | `ConfirmDialog`, `DialogAlert` |
 | A bulk action finished with mixed results | Dialog with the failed rows and their reasons | `Dialog` |
 | A route cannot load | Route error | `RouteError` |
+| A save got no readable answer (uncertain outcome) | Warning strip at the top of the dialog body; the footer primary becomes "Kirim Ulang" | `Alert` (warning), DS-M07 |
+| A save is confirmed, its refresh failed | Success toast, then a warning strip on the screen that stays | `notificationAtom` + `Alert` (warning), DS-M07 |
 
 - A toast is for short success feedback. Never use it for a warning or a decision.
 - **ERP:** an error that belongs to no field and needs no decision may use the `errorAtom` toast,

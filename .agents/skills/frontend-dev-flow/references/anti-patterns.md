@@ -40,7 +40,9 @@ wrong here. This is the only file in the skill that names banned APIs.
 | `navigate({ to: next })` with an unchecked `next` | Open redirect | Same-origin relative check from `login-form.tsx` | FS04 |
 | Secret in `import.meta.env.VITE_*` | Inlined into the client bundle | Backend env; the browser gets only public config | FS05 |
 | `dangerouslySetInnerHTML={{ __html: note }}` | Stored XSS | Text rendering; print builders use `escapeHtml` | FS03 |
-| Idempotency key created per click or per `mutate` call | A retry sends a new key; the server applies the action twice | One key per dialog open, new key on payload change, reset on success | FS10 |
+| Idempotency key created per click or per `mutate` call | A retry sends a new key; the server applies the action twice | One key per dialog open, new key on payload change, reset on success; the key stays while an outcome is uncertain | FS10, FS12 |
+| A lost answer shown as a failure, with the form left editable or closable without a check | The user edits or reopens, the key renews, and the committed action runs twice | Outcome layer (`@/hooks/use-command-outcome`): uncertain state, read-only form, "Kirim Ulang" with the same key and payload | FS10, FS12 |
+| `onSuccess: () => queryClient.refetchQueries(..., { throwOnError: true })` returned or awaited in the mutation | A failed refresh turns a committed save into a mutation error (`query-core` `mutation.ts`) | Refresh after `mutateAsync` resolves, outside the mutation; show the saved-but-stale notice | FS12 |
 | `"use client"`, `"use server"`, Next.js server actions, `next/link`, `next/router` | Next.js APIs | `Link`, `useNavigate`, route `loader`; `createServerFn` only for server-only logic, never for CRUD | — |
 | `process.env.NEXT_PUBLIC_*` | Next.js env | `import.meta.env.VITE_*` (public only) | FS05 |
 | `new Date().toLocaleString()` in render | Hydration mismatch; inconsistent format | `@/lib/utils` formatters | FD08 |

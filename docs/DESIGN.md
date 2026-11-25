@@ -670,6 +670,17 @@ screen that differs is a Known Deviation.
   neutral after a valid entry. MUST NOT show a validation state on a read-only
   field or in display mode. A business status and a page message keep their
   semantic color in every mode (DS-C08).
+- **DS-M07** A save whose answer was lost MUST show an uncertain outcome, never
+  a failure. Keep the dialog open and its fields read-only. Show a warning
+  `Alert` at the top of the body: title "Status penyimpanan belum pasti", body
+  "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk
+  memastikan. Data tidak akan tersimpan dua kali.", and "Periksa Data". The
+  footer primary becomes "Kirim Ulang". A close asks "Tutup tanpa memastikan
+  status?" with the verbs "Tutup" and "Batal". When the save is confirmed but
+  the refresh fails, show the success toast, close the dialog, and show the
+  warning `Alert` "<Objek> tersimpan. Data terbaru gagal dimuat." with "Muat
+  Ulang" on the screen that stays. Never show an error toast for that refresh.
+  Reference: the tracking shipment sheet (FS12).
 
 ### Writing
 
@@ -680,7 +691,8 @@ screen that differs is a Known Deviation.
   Keluarkan (link or unsaved line), Buang (unsaved changes), Batal (stop a
   dialog), Tutup (dismiss a message). The finishing action of a create form
   repeats the create verb of its object ("Tambah" or "Buat"); an edit form
-  uses "Simpan". **ERP:** the split of "Buat" and "Tambah" follows the
+  uses "Simpan". Kirim Ulang (send the same save again after an uncertain
+  outcome, DS-M07). **ERP:** the split of "Buat" and "Tambah" follows the
   existing screens.
 - **DS-W02** Titles, tabs, menu items (navigation and actions), buttons, field
   labels, and column headers SHOULD use title case. Messages, descriptions,
@@ -889,6 +901,7 @@ jangan menambah yang baru.
 | DS-G06 generic "Tidak ada data" | About 9 strings under `features/**` and `components/**` |
 | DS-F04 dialog with line items | QC Incoming `Hitung Kuantitas` and `Keputusan Kualitas` dialogs hold several lot rows (`features/qc/incoming/components/incoming-{count,decision}-dialog.tsx`); kept by `docs/modules/qc/count-decision-ux/ui.md` → Known deviations kept |
 | DS-O05 no unsaved-change guard | No screen has a guard yet; long page forms drop changes silently |
+| DS-M07 lost answer shown as a failure (added 2026-11-25) | Every write dialog except the tracking shipment sheet; the list is the Backlog of `docs/plans/2026-11-25-mutation-outcome-states.md` (B1–B6). Adopt DS-M07 and FS12 when such a dialog is touched |
 
 ## Change Process
 

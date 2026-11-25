@@ -146,8 +146,11 @@ Strict split (FD10). A hook that calls `useMutation` is named `useForm*` or `use
 | 404, 409, other 4xx | `ApiClientError` with the backend message | Toast (`errorAtom`) or form message |
 | 429 | `ApiClientError` 429 | Toast; never a logout |
 | 5xx, unparsable body | `ApiClientError` with `Request gagal (<status>)` or the backend message | Toast or `RouteError` (FS06) |
+| Rejected `fetch`, unreadable 2xx body, session change after the send — only with the opt-in flag | `ApiOutcomeUnknownError` (without the flag: a raw `TypeError`, `null` data, or a 401) | Outcome layer: uncertain state, "Kirim Ulang" (FS12) |
 
 - Catch as `unknown`, then narrow with `instanceof ApiClientError` (FT03).
+- An S11 write (shared request schema with `idempotency_key`) uses the outcome layer and the opt-in flag; a 5xx
+  without a domain code is uncertain, not a failure (FS12, `references/client.md` → Mutation outcome states).
 - `FetchError` / `ResponseError` (`@/lib/utils/error`) keep a legacy axios shape. Do not use
   them in new code.
 

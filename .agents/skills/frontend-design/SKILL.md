@@ -112,10 +112,12 @@ Short form of the binding rules. The reference files hold the detail.
   ask "Apakah Anda yakin".
 - Confirm only what destroys data or loses unsaved work.
 - Scope a busy state to the smallest region that waits.
+- A lost answer is an uncertain outcome, not a failure: read-only dialog, warning `Alert`,
+  footer primary "Kirim Ulang", a close confirmation (DS-M07).
 
 **Writing (DS-W)**
 - One term per meaning. Use the standard action labels: Buat, Tambah, Simpan, Terapkan, Hapus,
-  Keluarkan, Buang, Batal, Tutup.
+  Keluarkan, Buang, Batal, Tutup, Kirim Ulang.
 - An error message says what happened and what to do.
 - A confirmation asks the action as a question: "Hapus PO PO-0012?". Its button repeats the verb.
 

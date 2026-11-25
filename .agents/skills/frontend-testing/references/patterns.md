@@ -10,6 +10,7 @@ Real examples live in `apps/web/src/test/`. Copy the closest one. Paths below ar
 - Query factory (logic suite)
 - Feature hook (logic suite)
 - Idempotency key (logic suite, FS10)
+- Mutation outcome (logic and UI suites, FQ08)
 - FE schema and converter (logic suite)
 - Permission guard and sidebar (logic suite, FQ04)
 - Component (UI suite, risk-based)
@@ -166,6 +167,27 @@ Cover four cases: a valid UUID; a new key per dialog open; the same key on a ret
 identical payload after a failure; a new key when the payload changes and after success.
 Service tests assert that `idempotency_key` is in the JSON body sent to `apiFetch`.
 
+## Mutation outcome (logic and UI suites, FQ08)
+
+Reference: the tests of `@/hooks/use-command-outcome` (`src/test/hooks/use.command-outcome.test.tsx`) and of the
+tracking shipment sheet (`src/test/purchase/tracking/`). Simulate the transport with the shapes `apiFetch` really
+throws: `new ApiOutcomeUnknownError(...)` for a lost answer with the opt-in flag, `new ApiClientError(500, msg, null)`
+for a proxy or crash 5xx. Never `new ApiClientError(0, ...)`: `apiFetch` never produces it.
+
+Cover, per write hook that uses the outcome layer:
+
+| Case | Arrange | Assert |
+|---|---|---|
+| Server rejection | The service rejects with a 4xx with `details` | Confirmed failure; fields get the messages; no uncertain state |
+| Commit with a lost answer | First call rejects with the lost-answer error; the second resolves with the replay body | Uncertain after the first call; "Kirim Ulang" sends the identical body and key (`mock.calls[1]` equals `mock.calls[0]`); one success after it |
+| Rejected resend | The resend rejects with 429 or a generic 422 | Still uncertain; a submit with another payload sends nothing |
+| Identity change | Change the identity reader before the resend; for the offline case, set `onlineManager.setOnline(false)`, resend, change the identity, set it online | Zero further service calls |
+| Refresh failure after the commit | The save resolves; the refetch rejects, or stays paused offline | The mutation is a success; the saved-but-stale notice shows; no error toast |
+
+The UI suite renders the page that stays mounted together with the real dialog (mock the feature hook module, not the
+dialog) to prove the hand-off: one success toast, the dialog closed, the notice on the page, and the restore of a
+pending attempt after a terminal read.
+
 ## FE schema and converter (logic suite)
 
 ```ts
@@ -255,6 +277,7 @@ Worth a component test:
 - **Permission gating**: render with a store user without the key; the `<Can>`-wrapped button
   is absent (`queryByRole(...)` returns `null`).
 - **Double submit**: a second click while pending sends nothing; a retry reuses the key (FS10).
+- **Uncertain outcome**: the read-only form, "Kirim Ulang" in the footer, the close confirmation (FS12, FQ08).
 - **Keyboard flow**: Tab order and Escape in a dialog when the change touches them.
 
 Query by role, label, and placeholder first; by text with a regex

@@ -94,6 +94,14 @@ first result for a reused key. The real pattern is `useFormFGStockAdjust(open)` 
 | Retry of the same payload after an error | Same key |
 | Retry with a changed payload | New key (the hook compares the payload without the key) |
 | Success | New key (`resetIdempotencyKey`) |
+| Answer lost: network, abort, 5xx without a domain code, unreadable 2xx (FS12) | Same key; the payload freezes; the form is read-only until the outcome resolves |
+| Dialog closed or unmounted while the outcome is uncertain | The close asks `Tutup tanpa memastikan status?`; "Tutup" drops the key. An unmount by a terminal read keeps the pending attempt in the page that stays mounted |
+| A resend rejected before the server's replay check (429, 401/403/404, generic 422) | Same key; still uncertain |
+
+New write forms take the key from `@/hooks/use-command-key` and the states from `@/hooks/use-command-outcome`. The
+reference is the tracking shipment sheet (`features/purchase/tracking/components/tracking-shipment-sheet.tsx`):
+uncertain `Alert` at the top of the body with "Periksa Data", footer `[Batal] [Kirim Ulang]`
+(`frontend-api-client/references/client.md` → Mutation outcome states, `docs/DESIGN.md` DS-M07).
 
 ```tsx
 const { mutateAsync, isPending, idempotencyKey } = useFormFGStockAdjust(open);
