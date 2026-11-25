@@ -53,7 +53,7 @@ The full gate (`backend-verify`) runs once on the final commit in `branch-finish
 | T6 | be | BE | tests, tooling | `apps/api/scripts/conventions/r013-decimal-rounding.ts`, `apps/api/scripts/conventions/index.ts`, `apps/api/src/test/conventions/r013.test.ts` | `backend-dev-flow`, `backend-testing` | D07, S12, G01 | `bun run --cwd apps/api test src/test/conventions/r013.test.ts` fails first, then passes: AC1, AC2, AC3, AC4, AC5, AC6, AC9, AC11, AC12, AB1 (empty reason and stale entry), AB2 (alias and destructuring). Then `bun run --cwd apps/api check:conventions --rule R013` exits 0 on the branch (AC10); `bun run --cwd apps/api typecheck`. See N1, N2 | T5 |
 | T7 | be | BE | service | `apps/api/src/modules/application/inventory/rm/stock/stock.service.ts`, `apps/api/src/test/inventory/rm/stock/stock.service.test.ts` | `backend-dev-flow`, `backend-database`, `backend-testing` | D07, S12, A04 | New cases AC13 and AC14 in `stock.service.test.ts` (characterization: they pass before and after). `bun run --cwd apps/api test src/test/inventory/rm/stock/` green before and after the change with no edited expectation; `rg -n -e "Math.round" -e "round2" apps/api/src/modules/application/inventory/rm/stock/stock.service.ts` finds none. See N3 | T6 |
 | T8 | be | BE | service, tests | `apps/api/src/modules/application/master/exchange-rate/exchange-rate.utils.ts` (delete), `apps/api/src/test/master/exchange-rate/utils.test.ts` (delete), `packages/shared/src/lib/unit-price.ts`, `apps/api/src/test/purchase/po/po.rounding.test.ts` (new) | `backend-dev-flow`, `backend-testing` | D07, S12, G01 | `bun run --cwd apps/api test src/test/purchase/po/po.rounding.test.ts` passes: AC7 (`round2(1.005)` = `1.01`, `round2(-1.005)` = `-1.01`, `roundUnitPrice(0.00005)` = `0.0001`). `rg -n -e convertToIdr -e "roundUnitPrice" apps/api/src packages/shared/src apps/web/src` shows only the Decimal `roundUnitPrice` in `purchase-order.shared.ts` and its callers (AC15); `bun run --cwd packages/shared gate`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web`. See N4 | T7 |
-| T9 | be | BE | shared validators | `packages/shared/src/forecast/discontinue/discontinue.schema.ts`, `packages/shared/src/forecast/rm/anchor-group.schema.ts`, `packages/shared/src/forecast/rm/buffer.schema.ts`, `packages/shared/src/inventory/stock-condition/stock-condition.schema.ts`, `packages/shared/src/forecast/recipe/recipe.schema.ts`, `packages/shared/src/inventory/fg/builder/builder.schema.ts` | `backend-dev-flow`, `backend-testing` | H01, G01 | `bun run --cwd packages/shared gate` green with no edited test expectation (AC16); `rg -n -e "const hasMaxDecimals" -e "hasTwoDecimals" -e "toFixed\(" packages/shared/src --glob "!*.test.ts"` shows only `lib/decimal.ts`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web`. See N5 | T8 |
+| T9 | be | BE | shared validators | `packages/shared/src/forecast/discontinue/discontinue.schema.ts`, `packages/shared/src/forecast/rm/anchor-group.schema.ts`, `packages/shared/src/forecast/rm/buffer.schema.ts`, `packages/shared/src/inventory/stock-condition/stock-condition.schema.ts`, `packages/shared/src/forecast/recipe/recipe.schema.ts`, `packages/shared/src/inventory/fg/builder/builder.schema.ts`, `packages/shared/src/qc/incoming/incoming.schema.ts`, `packages/shared/src/warehouse/stock-opname/stock-opname.schema.ts`, `packages/shared/src/purchase/po/po.schema.ts` | `backend-dev-flow`, `backend-testing` | H01, G01 | `bun run --cwd packages/shared gate` green with no edited test expectation (AC16); `rg -n -e "const hasMaxDecimals" -e "hasTwoDecimals" -e "toFixed\(" packages/shared/src --glob "!*.test.ts" --glob "!**/compat-*/**"` shows only `lib/decimal.ts:4`; `git diff --stat origin/main -- packages/shared/src/purchase/po/compat-main packages/shared/src/purchase/po/compat-pre-discount` is empty; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web`. See N5 | T8 |
 | T10 | be | BE | self-review | `docs/reviews/2026-11-25-rounding-primitives-guard-security.md` | `backend-security-review` | S12, D07 | Evidence file with `Status: PASS`; AC8: `bun run --cwd apps/api test src/test/forecast/ src/test/lib/` green and `git diff --stat origin/main -- apps/api/src/test/forecast` empty; `bun run --cwd apps/api gate`; ledger row `self-review BE` | T9 |
 | T11 | be | BE | hand-off | – | none (hand-off) | – | Track branch `refactor/rounding-primitives-guard-be` merged into `refactor/rounding-primitives-guard` (`git merge --no-ff`); next ARC for records. BE stops | T10 |
 | T12 | docs | ARC | docs, skills | `.agents/skills/backend-dev-flow/references/rules.md` (D07, S12 rows), `.agents/skills/backend-dev-flow/references/rules/data.md` (D07 section), `.agents/skills/backend-dev-flow/references/anti-patterns.md`, `.agents/skills/backend-dev-flow/references/bootstrap.md`, `.agents/skills/backend-verify/SKILL.md`, `.agents/skills/backend-verify/scripts/backend-verify.ts`, `.agents/skills/backend-code-review/SKILL.md`, `.agents/skills/frontend-dev-flow/references/rules.md` (FA10), `docs/conventions/check-conventions.md`, `docs/architecture/0016-rounding-primitives-guard.md` (`Accepted`), `docs/architecture/README.md`, `docs/prd/README.md` | `module-documentation`, `backend-dev-flow` | – | AC17: D07 names R013, the pilot scope, the BR7 exception list, and the AB3 limit; `rg -n "R001–R012" .agents docs/conventions` finds none; FA10 says display rounding is allowed and formulas stay in the backend; links resolve; PRD row `qa`, `Next: QA`. See N6 | T11 |
@@ -81,7 +81,13 @@ Notes:
   pair removes no rule proof (L234): BR9 replaces it. `exchange-rate.utils.ts` holds only
   `convertToIdr` and its local `SupportedCurrency` type (no other importer, checked 2026-11-25), so the
   whole file goes. In `unit-price.ts`, delete `roundUnitPrice` and `UNIT_PRICE_SCALE`, and change the `UnitPriceSchema` refine (`unit-price.ts:11-12`) to `hasMaxDecimals(UNIT_PRICE_DECIMALS)` with the same message (BR10).
-- N5 (validators): the shared helper is curried, `hasMaxDecimals(n)(value)`
+- N5 (validators): scope = the nine active schema files of T9 plus `lib/unit-price.ts` (T8). Present
+  helpers: `discontinue.schema.ts:11`, `anchor-group.schema.ts:9`, `buffer.schema.ts:26`,
+  `stock-condition.schema.ts:28`, `recipe.schema.ts:12`, `builder.schema.ts:16`,
+  `qc/incoming/incoming.schema.ts:31`, `warehouse/stock-opname/stock-opname.schema.ts:50`,
+  `purchase/po/po.schema.ts:55` (PLAN r1 F1). Out of scope: the frozen snapshots in
+  `packages/shared/src/purchase/po/compat-main/` and `compat-pre-discount/`; their header says
+  "Never edit" (`compat-main/po.schema.frozen.ts:1-2`, AC32 compat test). The shared helper is curried, `hasMaxDecimals(n)(value)`
   (`packages/shared/src/lib/decimal.ts:3`). Replace each local helper and inline
   `Number(value.toFixed(n)) === value` with `.refine(hasMaxDecimals(n), <same message>)`. Keep
   `packages/shared/src/forecast/settings/percentage.schema.ts:21` unchanged: it compares
@@ -93,11 +99,11 @@ Notes:
 
 | Track | Owner | Worktree / branch | May write | Must not write |
 |---|---|---|---|---|
-| be | `claude:haiku` (Orca worker; BE = Mikael Aditya N) | `refactor/rounding-primitives-guard-be` | `apps/api/scripts/conventions/`, `apps/api/src/test/conventions/r013.test.ts`, `apps/api/src/modules/application/inventory/rm/stock/`, `apps/api/src/test/inventory/rm/stock/`, `apps/api/src/modules/application/master/exchange-rate/exchange-rate.utils.ts`, `apps/api/src/test/master/exchange-rate/utils.test.ts`, `apps/api/src/test/purchase/po/po.rounding.test.ts`, `apps/api/src/modules/application/purchase/` (only if R013 finds a site beyond N2), `packages/shared/src/lib/unit-price.ts`, the six schema files of T9, `docs/reviews/2026-11-25-rounding-primitives-guard-security.md` | `apps/web/`, `.agents/`, `docs/` except its evidence file, `apps/api/prisma/` |
+| be | `claude:haiku` (Orca worker; BE = Mikael Aditya N) | `refactor/rounding-primitives-guard-be` | `apps/api/scripts/conventions/`, `apps/api/src/test/conventions/r013.test.ts`, `apps/api/src/modules/application/inventory/rm/stock/`, `apps/api/src/test/inventory/rm/stock/`, `apps/api/src/modules/application/master/exchange-rate/exchange-rate.utils.ts`, `apps/api/src/test/master/exchange-rate/utils.test.ts`, `apps/api/src/test/purchase/po/po.rounding.test.ts`, `apps/api/src/modules/application/purchase/` (only if R013 finds a site beyond N2), `packages/shared/src/lib/unit-price.ts`, the nine schema files of T9, `docs/reviews/2026-11-25-rounding-primitives-guard-security.md` | `apps/web/`, `.agents/`, `docs/` except its evidence file, `apps/api/prisma/` |
 | docs | plan owner (`ARC`; orchestrator session `claude:opus`) | `refactor/rounding-primitives-guard`, after the track merges | the T12 files, the plan's ledger | `apps/*/src/`, `packages/` |
 
 `packages/shared` has no contract track here: BR10 changes no wire shape (inspected), so the `be`
-track owns the seven `packages/shared` files above.
+track owns the ten `packages/shared` files above.
 
 ## Execution Context
 
@@ -171,7 +177,9 @@ track owns the seven `packages/shared` files above.
   `packages/shared/src/forecast/discontinue/discontinue.schema.ts:11`,
   `forecast/rm/anchor-group.schema.ts:9`, `forecast/rm/buffer.schema.ts:26`; variants in
   `inventory/stock-condition/stock-condition.schema.ts:28`, `forecast/recipe/recipe.schema.ts:12`,
-  `inventory/fg/builder/builder.schema.ts:16`.
+  `inventory/fg/builder/builder.schema.ts:16`, `qc/incoming/incoming.schema.ts:31`,
+  `warehouse/stock-opname/stock-opname.schema.ts:50`, `purchase/po/po.schema.ts:55`. The frozen
+  snapshots in `purchase/po/compat-*/` copy it too; they are never edited.
 - Dead code: `roundUnitPrice(number)` in `packages/shared/src/lib/unit-price.ts:8` uses float and no
   source file imports it (the web app imports only `UNIT_PRICE_DECIMALS`). Two functions named
   `roundUnitPrice` exist with different types.
@@ -251,7 +259,7 @@ track owns the seven `packages/shared` files above.
 | BR7 | Percentages, ratios, and whole-unit FG counts from approved planning formulas may use float rounding. D07 lists them as an exception: forecast formulas, recipe BOM, outlet safety stock, `ss_ratio`, edar and acuan, sales analytics, prodev recommendation. Money, rates, and fractional quantities never do | Q1; PostgreSQL Numeric Types; Fowler Money | D07 text | planned |
 | BR8 | RM stock balances sum fractional quantities with `Prisma.Decimal` and convert to a wire number once, after the sum. The response values stay the same | D07; Q4 | `inventory/rm/stock` tests | planned |
 | BR9 | Dead float money helpers are removed: `convertToIdr` with its test, and the float `roundUnitPrice` in `@erp/shared`. One `roundUnitPrice` name remains (Decimal) | Q4; one term, one meaning | grep + typecheck | planned |
-| BR10 | Every max-decimals validator in `@erp/shared` uses `hasMaxDecimals` from `lib/decimal.ts`. Each schema keeps its decimals and its error message | Q4; DRY (`AGENTS.md` rule 3) | shared tests | planned |
+| BR10 | Every active max-decimals validator in `@erp/shared` uses `hasMaxDecimals` from `lib/decimal.ts`. Each schema keeps its decimals and its error message. The frozen compat snapshots (`purchase/po/compat-*/`) stay unchanged | Q4; DRY (`AGENTS.md` rule 3) | shared tests | planned |
 | BR11 | D07, the rule catalog, and `docs/conventions/check-conventions.md` name R013 with gate `machine` for the pilot scope and `review` elsewhere. The frontend rules state that display rounding is allowed and formulas stay in the backend | #435 Skills and docs; Q1 | docs | planned |
 
 ### Acceptance criteria
@@ -335,3 +343,4 @@ AC11; BR7: AC11; BR8: AC13, AC14; BR9: AC15; BR10: AC16; BR11: AC17). AB1–AB4 
 ARC: the R013 exemption syntax (A1), the Decimal accumulator shape in `rm/stock`, and the order of
 the shared `hasMaxDecimals` move against the web imports. Next: ARC (design and plan in this file).
 | self-review ARC | – | claude:opus | `401e610b3` → plan commit | `feature-plan` checklist | 0 | Every task has Owner, REQUIRED SKILL, Rules, Verification; AC1–AC6, AC9–AC12 → T6; AC7, AC15 → T8; AC8 → T10; AC13–AC14 → T7; AC16 → T9; AC17 → T12; BR1–BR11 mapped; AB1–AB2 → T6, AB3 → T6 (AC12) + CODE review, AB4 → CODE review; one track, no shared path; QA `n/a` reason recorded |
+| review-PLAN | r1 | codex:gpt-6-luna (high, orca) | `fc489e93c` | `.agents/prompt-review.md` stage PLAN | REVISE, 1 medium | `docs/reviews/2026-11-25-rounding-primitives-guard-plan-r1.md`; F1 accepted and fixed |

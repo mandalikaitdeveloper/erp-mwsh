@@ -55,7 +55,8 @@ pennies.
    `UNIT_PRICE_DECIMALS` and `UnitPriceSchema` stay.
 8. **One validator.** Each local max-decimals helper in `@erp/shared` schemas calls
    `hasMaxDecimals(n)` from `packages/shared/src/lib/decimal.ts`. Each schema keeps its decimals and
-   its message. No wire shape changes.
+   its message. No wire shape changes. The frozen snapshots in
+   `packages/shared/src/purchase/po/compat-*/` stay unchanged ("Never edit").
 9. **Docs.** D07, the rule catalog, and `docs/conventions/check-conventions.md` name R013: gate
    `machine` in the pilot scope, `review` elsewhere. The frontend rules state that display rounding
    is allowed and that formulas stay in the backend.
