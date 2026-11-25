@@ -9,7 +9,7 @@ this plan.
 
 ADR: `docs/architecture/0016-rounding-primitives-guard.md` (D07 scope; R013 with scope, type-checked
 matching, and the `R013_EXEMPT` allowlist; Decimal RM stock balances; dead float helpers removed; one
-`hasMaxDecimals`). Status `Proposed` until the start bundle.
+`hasMaxDecimals`). Approved with the plan in the start bundle (user, 2026-11-25; PLAN review r2 `APPROVED`). ADR status becomes `Accepted` in T12.
 
 ## Change brief
 
@@ -107,12 +107,12 @@ track owns the ten `packages/shared` files above.
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, start bundle 2026-11-25)
 - Transport: `orca`
 - Orchestrator: `claude:opus` (this session)
 - Doc author: `claude:opus` (this session)
 - Doc reviewer: `codex:gpt-6-luna`, effort `high` (one combined DESIGN+PLAN review)
-- Main executor (contract, or the only track; solo: may also run `be`): `claude:haiku` (user choice, start-feature step 4)
+- Main executor (contract, or the only track; solo: may also run `be`): `claude:haiku` (user choice, start-feature step 4; confirmed in the start bundle 2026-11-25 after the warning of `roster.md` §2: the orchestrator reads every test file and checks every commit itself)
 - Parallel executors: `be = main executor; fe = none`
 - Code reviewer: `codex:gpt-6-luna`, effort `medium` (whole branch)
 - Review cap: PLAN 2, CODE 2
@@ -128,9 +128,9 @@ track owns the ten `packages/shared` files above.
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING` (#435 exists; `github-tracking` decides whether it is the track issue)
-- Branch cleanup: `PENDING`
+- Milestone: #36
+- Issues: be #472 (backlog issue #435)
+- Branch cleanup: ask after merge (`delete_branch_on_merge` is off, `POLICY.md:41`)
 
 ## Ledger
 
@@ -345,3 +345,4 @@ the shared `hasMaxDecimals` move against the web imports. Next: ARC (design and 
 | self-review ARC | – | claude:opus | `401e610b3` → plan commit | `feature-plan` checklist | 0 | Every task has Owner, REQUIRED SKILL, Rules, Verification; AC1–AC6, AC9–AC12 → T6; AC7, AC15 → T8; AC8 → T10; AC13–AC14 → T7; AC16 → T9; AC17 → T12; BR1–BR11 mapped; AB1–AB2 → T6, AB3 → T6 (AC12) + CODE review, AB4 → CODE review; one track, no shared path; QA `n/a` reason recorded |
 | review-PLAN | r1 | codex:gpt-6-luna (high, orca) | `fc489e93c` | `.agents/prompt-review.md` stage PLAN | REVISE, 1 medium | `docs/reviews/2026-11-25-rounding-primitives-guard-plan-r1.md`; F1 accepted and fixed |
 | review-PLAN | r2 | codex:gpt-6-luna (high, orca) | `2df18dfa2` | `.agents/prompt-review.md` stage PLAN, delta | APPROVED, 0 open | `docs/reviews/2026-11-25-rounding-primitives-guard-plan-r2.md` |
+| start bundle | – | user | `6268e0edb` | design + plan + mode + executor | approved | Mode 1; main executor `claude:haiku` confirmed after the `roster.md` §2 warning; milestone #36, issue #472 |
