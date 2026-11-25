@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { hasMaxDecimals } from "../../lib/decimal.js";
 import { PurchaseNonnegativeDecimalSchema, PurchaseQuantitySchema } from "../../purchase/po/po.schema.js";
 import {
   ConditionDocumentOperationEnumSchema,
@@ -25,13 +26,12 @@ export type FGStockNonnegativeQuantityDTO = z.infer<typeof FGStockNonnegativeQua
 // Response balances (one balance row or an aggregate such as a location sum or an outlet total)
 // do not have the 1,000,000,000 command cap. They stop at the safe integer limit of a JS number.
 // The two-decimal check uses toFixed: the multiply-and-round check rejects valid values above 10,000,000.
-const hasTwoDecimals = (value: number): boolean => Number(value.toFixed(2)) === value;
 export const RMStockBalanceQuantitySchema = z
   .number()
   .finite()
   .min(0)
   .max(Number.MAX_SAFE_INTEGER)
-  .refine(hasTwoDecimals, "Maksimal 2 angka desimal");
+  .refine(hasMaxDecimals(2), "Maksimal 2 angka desimal");
 export type RMStockBalanceQuantityDTO = z.infer<typeof RMStockBalanceQuantitySchema>;
 export const FGStockBalanceQuantitySchema = z.number().int("Qty FG harus bilangan bulat").min(0).max(Number.MAX_SAFE_INTEGER);
 export type FGStockBalanceQuantityDTO = z.infer<typeof FGStockBalanceQuantitySchema>;

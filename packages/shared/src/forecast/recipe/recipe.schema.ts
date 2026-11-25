@@ -1,6 +1,7 @@
 import { createReportRequestSchema, ResponseTableReportSchema } from "../../report/report.schema.js";
 import { z } from "zod";
 import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { hasMaxDecimals } from "../../lib/decimal.js";
 import { FGStatusEnumSchema } from "../../enums.js";
 import { isForecastPeriodRangeValid, FORECAST_PERIOD_RANGE_ERROR } from "../forecast-period.js";
 
@@ -9,7 +10,7 @@ const RecipeItemInputSchema = z.object({
   quantity: z.number({ message: "Kuantitas wajib berupa angka" })
     .min(0.000001, "Kuantitas minimal 0.000001")
     .lt(1_000_000_000_000, "Kuantitas harus kurang dari 1 triliun")
-    .refine((value) => Number(value.toFixed(6)) === value, "Kuantitas maksimal 6 angka desimal"),
+    .refine(hasMaxDecimals(6), "Kuantitas maksimal 6 angka desimal"),
   use_size_calc: z.boolean().optional().default(false),
 });
 

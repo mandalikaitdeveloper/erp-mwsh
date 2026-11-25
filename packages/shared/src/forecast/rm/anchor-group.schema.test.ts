@@ -248,3 +248,22 @@ describe("anchor group preview response contract", () => {
     expect(ResponseRmAnchorGroupPreviewSchema.safeParse({ ...preview, anchor: { ...preview.anchor, sheets: Infinity } }).success).toBe(false);
   });
 });
+
+describe("decimal messages of anchor group fields (BR10, AC16)", () => {
+  const messagesOf = (result: { error?: { issues: { message: string }[] } }): string[] => result.error?.issues.map((issue) => issue.message) ?? [];
+
+  test("yield, reference stock, and safety refuse one decimal too many with the same messages", () => {
+    const yieldTooLong = RequestRmAnchorGroupSchema.safeParse({ ...validBody, members: [{ rm_slug: "a", yield_per_anchor_unit: 1.0000001 }] });
+    expect(messagesOf(yieldTooLong)).toContain("Yield maksimal 6 angka desimal");
+    const referenceTooLong = RequestRmAnchorGroupSchema.safeParse({ ...validBody, reference_stock_quantity: 1.0000000001 });
+    expect(messagesOf(referenceTooLong)).toContain("Berat maksimal 9 angka desimal");
+    const safetyTooLong = RequestRmAnchorGroupSchema.safeParse({ ...validBody, safety_percentage: 12.345 });
+    expect(messagesOf(safetyTooLong)).toContain("Safety maksimal 2 angka desimal");
+  });
+
+  test("the maximum decimals of each field pass", () => {
+    expect(RequestRmAnchorGroupSchema.safeParse({ ...validBody, members: [{ rm_slug: "a", yield_per_anchor_unit: 0.000001 }] }).success).toBe(true);
+    expect(RequestRmAnchorGroupSchema.safeParse({ ...validBody, reference_stock_quantity: 0.000000001 }).success).toBe(true);
+    expect(RequestRmAnchorGroupSchema.safeParse({ ...validBody, safety_percentage: 12.34 }).success).toBe(true);
+  });
+});

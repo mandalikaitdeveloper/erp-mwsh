@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
+import { QCSignedQuantitySchema } from "./incoming.schema.js";
 import {
   QCApprovalDecision,
   QCApprovalDecisionEnumSchema,
@@ -397,5 +398,13 @@ describe("receipt flow additive and nullable fields", () => {
     };
     expect(QCLotReferenceSchema.safeParse({ ...reference, destination_warehouse: null }).success).toBe(true);
     expect(QCLotReferenceSchema.safeParse(reference).success).toBe(false);
+  });
+});
+
+describe("QCSignedQuantitySchema decimal message (BR10, AC16)", () => {
+  test("refuses one decimal too many with the same message and accepts two decimals", () => {
+    const tooLong = QCSignedQuantitySchema.safeParse(-3.255);
+    expect(tooLong.error?.issues.map((issue) => issue.message)).toContain("Maksimal 2 angka desimal");
+    expect(QCSignedQuantitySchema.safeParse(-3.25).success).toBe(true);
   });
 });
