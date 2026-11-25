@@ -3,14 +3,14 @@
 Date: 2026-11-25 · Branch: `feature/mutation-outcome-states` · Plan: [2026-11-25-mutation-outcome-states](../plans/2026-11-25-mutation-outcome-states.md)
 Modules: [purchase/tracking](../modules/purchase/tracking/ui.md) (pilot), platform ADR [0014](../architecture/0014-mutation-outcome-states.md)
 Head commit: `faa94aaad` · Team mode: solo · QA holder: kujangga (QA session: `claude:claude-opus-5-5`, read-only on code)
-Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
+Result: PASS · Sign-off: kujangga (white box, QA session) and the user (black box), 2026-11-25
 
 ## Environment
 
 - API: not started · Web: not started · Database: none (the `fe` track runs Vitest only; no backend change)
 - Accounts per role: Vitest fixtures (tracking writer, tracking reader without the write grant, act-as session)
 - Tools: Vitest 4 (`test:logic`, `test:ui`) with jsdom and the real TanStack Query client; `@tanstack/query-core`
-  5.104.0. Browser verification: not run — not requested (FQ06); the user decides it in the end stop.
+  5.104.0. Browser verification: skipped — not requested (user, end stop 2026-11-25; FQ06).
 
 ## Black box
 
@@ -98,4 +98,4 @@ exceptions to the Standard cap (plan → Clarifications).
 - [x] No high or medium finding is open (Q1–Q5 accepted by the user).
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: kujangga (QA session), 2026-11-25 — white box. Black box sign-off (solo mode): pending (user).
+QA sign-off: kujangga (QA session), 2026-11-25 — white box. Black box sign-off (solo mode): the user, 2026-11-25 ("Black box OK? ya").
