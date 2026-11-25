@@ -5,6 +5,10 @@ need discovery; more than three tasks) · Team mode: solo · Issue: #433 · Rela
 on this), #443 (merged in PR #450). Platform change: no module folder; discovery and design go to
 this plan.
 
+## Design
+
+ADR: `docs/architecture/0014-large-data-benchmark.md` (one manual script; guard, fixture loader, runner, explainer, reporter; local VPS-profile PostgreSQL). Approved with the plan in the start bundle.
+
 ## Discovery
 
 ### Problem and impact
@@ -137,6 +141,7 @@ QA scope: `QA report: n/a — solo run, no endpoint, screen, or form change; the
 - Q7 `fg_stocks` size → the same 1,000,000 and 5,000,000 steps.
 - Q8 Target hardware → the production VPS has 2 vCPU, 8 GB RAM, 80 GB SSD (user, 2026-11-25). Run locally on a separate PostgreSQL instance (own data directory and port) with a VPS profile: memory settings sized for 8 GB and at most 2 parallel workers. The harness needs only Bun and a `_test` database URL, so the user can repeat it on a staging VPS with the same spec. Never on production (BR1).
 - A1 (replaced by Q8): the local run cannot cap CPU cores (no container tool on this machine). The report marks local numbers as optimistic against the VPS and records both profiles.
+- D1 (design) PostgreSQL on the VPS → shares the 8 GB VPS with the API, the worker, and Redis. Profile: `shared_buffers` 1GB, `effective_cache_size` 4GB, `work_mem` 8MB, 2 parallel workers (ADR 0014 §3).
 - ASSUMPTION A2: the user creates the benchmark databases with `createdb` and drops them after the run. Workers cannot run `createdb`.
 - ASSUMPTION A3: fixtures hold synthetic emails and descriptions only; no copy of real data.
 - ASSUMPTION A4: Redis uses one free index on the test Redis 6380, checked with `dbsize` = 0 (L105). The measured flows do not need a queue.
