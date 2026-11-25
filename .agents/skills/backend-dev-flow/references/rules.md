@@ -56,7 +56,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 | G03 | MUST NOT use `console.*` in production source; log with `logger` (`src/lib/logger.ts`, winston) | review |
 | G04 | MUST NOT force a type with `as unknown as X` in `src/modules/**`; put an unavoidable cast in a `src/lib/` helper with a reason comment (`csvResponse` is the pattern) | review |
 | G05 | MUST NOT silence the type checker: no `@ts-ignore`, no `@ts-expect-error` without a reason, never relax `strict`, `noUncheckedIndexedAccess`, or `useUnknownInCatchVariables` | tsc + review |
-| G06 | MUST NOT leave a floating promise: `await` it, or write `void` with a comment when the callee catches its own errors (best-effort enqueue) | review |
+| G06 | MUST NOT leave a floating promise: `await` it, or write `void` with a comment when the callee catches its own errors (best-effort enqueue) | machine (R012) + review |
 | G07 | SHOULD NOT use the non-null assertion `!` to hide a missing value; narrow, or throw `NotFoundError` | review |
 | G08 | MUST import local files with the `.js` extension (`module: nodenext`) and type-only symbols with `import type` | tsc + review |
 | G09 | MUST NOT use boolean parameters for behavior switches; use a string-literal union or an options object | review |
@@ -113,7 +113,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 | D07 | MUST store money and rates as `Decimal` (`@db.Decimal(p,s)`), fractional quantities as `Decimal` (whole-unit FG stock is `Int`), calendar dates as `@db.Date`, and never do float arithmetic on them | review |
 | D08 | MUST update counters and stock atomically (`{ increment }`/`{ decrement }` with a `where` guard, or a single SQL statement), never read-modify-write | test + review |
 | D09 | MUST NOT run a query inside a loop over rows (N+1); batch with `include`, `in`, `Prisma.join`, or `unnest`. Never loop a per-row database helper in a bulk writer (L145) | review |
-| D10 | MUST paginate lists with `GetPagination(page, take)`, a hard `take` maximum in the Query schema, a stable tie-break order, and `PaginatedResponse<T, Q>` | review |
+| D10 | MUST paginate lists with `GetPagination(page, take)`, a hard `take` maximum in the Query schema, the list window `withListWindow` (`page × take` ≤ 10,000, ADR 0013), a stable tie-break order, and `PaginatedResponse<T, Q>` | review + test (`list-window.gate.test.ts`) |
 | D11 | MUST choose the delete strategy per table: never (posted records), hard, soft (`deleted_at` + trash, restore, clean trash), or status (suspend). A NEW soft-delete table MUST also have a partial index on active rows (`WHERE deleted_at IS NULL`) and a retention job: archive unreferenced rows to `<table>_archive` after 90 days, hard-delete archive rows after 365 days | review + test |
 | D12 | MUST write a state transition as one conditional write (`updateMany` with the expected status or `version`, then check `count`) or as a locked check-then-act (D14); wrong state → 409; stale `expected_version` → 409 `STALE_VERSION` | test (T07) + review |
 | D13 | MUST back every business invariant with a database constraint as well as the service check: `@unique`/`@@unique`, partial unique (`where: raw(...)`), named `CHECK` in the migration SQL | test (T07) + review |

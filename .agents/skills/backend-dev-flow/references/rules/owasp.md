@@ -42,7 +42,7 @@ not report tenant isolation as checked; report it as n/a with S09.
 | API1 Broken Object Level Authorization | S05, T11 | An id or slug out of the actor's scope → 404 (import cache owner, `/me/*`, own account). Tenant: n/a (S09) |
 | API2 Broken Authentication | S15, S20, S25 | As A07 |
 | API3 Broken Object Property Level Authorization | H02, H04, S10, FS09 | Bodies through `validate`; mapped response DTOs with no credential field (BSEC004); `hasPerm` strips gated fields; no client-set owner, status, or price |
-| API4 Unrestricted Resource Consumption | S06, S15, S18, S22, D10, C05 | Body, `take`, array, and string caps; report row cap; 60 s request timeout; rate limits on costly calls. Gap: no database `statement_timeout` or pool timeout (S22) |
+| API4 Unrestricted Resource Consumption | S06, S15, S18, S22, D10, C05 | Body, `take`, array, and string caps; list window `page × take` ≤ 10,000 (`withListWindow`, D10); report row cap; 60 s request timeout; rate limits on costly calls. Gap: no database `statement_timeout` or pool timeout (S22) |
 | API5 Broken Function Level Authorization | S01, S14, S20 | A permission key per action; system-only routes use `requireSystem`; no role read from the request |
 | API6 Unrestricted Access to Sensitive Business Flows | S15, S14, T11 | Rate limit on flows a script can abuse (login, export, integration, message send) |
 | API7 Server Side Request Forgery | S21 | No user-supplied URL today; a new one needs the allowlist and the private-address block |

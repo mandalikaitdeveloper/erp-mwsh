@@ -202,6 +202,24 @@ describe("query (list, item options, print)", () => {
     expect(ok(QueryStockTransferSchema, { page: 0 })).toBe(false);
   });
 
+  test("list window: page x take up to 10000 passes, above fails on page (AC0-AC3, AC6, AB3)", () => {
+    expect(ok(QueryStockTransferSchema, { page: 1, take: 500 })).toBe(true);
+    expect(ok(QueryStockTransferSchema, { page: 500, take: 20 })).toBe(true);
+    expect(ok(QueryStockTransferSchema, { page: 20, take: 500 })).toBe(true);
+    expect(ok(QueryStockTransferSchema, { page: 21, take: 500 })).toBe(false);
+    expect(ok(QueryStockTransferSchema, { page: 10001, take: 1 })).toBe(false);
+    expect(ok(QueryStockTransferSchema, { page: 99999999, take: 100 })).toBe(false);
+    const over = QueryStockTransferSchema.safeParse({ page: "501", take: "20" });
+    expect(over.success).toBe(false);
+    if (!over.success) {
+      expect(over.error.issues[0]?.path).toEqual(["page"]);
+      expect(over.error.issues[0]?.message).toBe("Halaman melebihi batas data");
+    }
+    const zero = QueryStockTransferSchema.safeParse({ page: 0 });
+    expect(zero.success).toBe(false);
+    if (!zero.success) expect(zero.error.issues[0]?.message).toBe("Halaman minimal 1");
+  });
+
   test("status_group takes the seven values of api.md", () => {
     expect([...STOCK_TRANSFER_STATUS_GROUPS]).toEqual([
       "draft", "preparing", "pending_approval", "ready_to_send", "in_transit", "completed", "cancelled",

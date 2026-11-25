@@ -10,7 +10,8 @@ import { ValidationError } from "../../../../lib/errors.js";
 import { logger } from "../../../../lib/logger.js";
 import { toTermDocumentDTO, type TermDocumentRow } from "../po/term-document/term-document.utils.js";
 import { type SupplierCoverageSummary } from "./purchase.coverage.shared.js";
-import { type PurchaseOrderCurrency, type PurchaseOrderSupplierCategory, derivePurchaseOrderCategory, MS_PER_DAY, chargeBreakdownFromRows, chargeDiscountFromRows, isRateLocked, type LockedPurchaseOrderRow, toNumber, toMoneyNumber, toUnitPriceNumber, toDate } from "./purchase-order.shared.js";
+import { type PurchaseOrderCurrency, type PurchaseOrderSupplierCategory, derivePurchaseOrderCategory, MS_PER_DAY, chargeBreakdownFromRows, chargeDiscountFromRows, isRateLocked, type LockedPurchaseOrderRow, type NumberChangeBlock, toNumber, toMoneyNumber, toUnitPriceNumber, toDate } from "./purchase-order.shared.js";
+import type { PurchaseOrderDateRule } from "@erp/shared/purchase/po/po-date-rule";
 type PurchaseOrderChangeType = (typeof PurchaseOrderChangeType)[number];
 type PurchaseOrderSource = (typeof PurchaseOrderSource)[number];
 type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
@@ -105,6 +106,12 @@ export type PurchaseOrderDetailPayload = {
     item_quantities?: NonNullable<ResponsePurchaseOrderDTO["item_quantities"]>;
     // REJECT follow-ups of the PO with the viewer flag (receipt flow BR6, BR16).
     reject_followups?: NonNullable<ResponsePurchaseOrderDTO["reject_followups"]>;
+    // BR6: why the date and number cannot change now (shared with the PATCH); null = allowed.
+    number_change_block: NumberChangeBlock | null;
+    // BR2, BR3: the allowed PO date range, from the WO months of the lines.
+    po_date_rule: PurchaseOrderDateRule;
+    // BR11: the replaced numbers of this PO, oldest first.
+    retired_po_numbers: string[];
     timeline: ResponsePurchaseOrderDTO["timeline"];
     timeline_legacy_skipped?: boolean;
     charges: Array<{
@@ -336,6 +343,9 @@ export function mapPurchaseOrderDetail(
         qc: payload.qc,
         ...(payload.item_quantities && { item_quantities: payload.item_quantities }),
         ...(payload.reject_followups && { reject_followups: payload.reject_followups }),
+        number_change_block: payload.number_change_block,
+        po_date_rule: payload.po_date_rule,
+        retired_po_numbers: payload.retired_po_numbers,
         no_additional_charges: payload.po.no_additional_charges,
         vat_exempt: payload.po.vat_exempt,
         published_without_approval: publishedWithoutApproval(payload.approvals),

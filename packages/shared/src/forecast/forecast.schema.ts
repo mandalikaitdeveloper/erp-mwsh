@@ -10,7 +10,7 @@ import {
   ForecastStatusEnumSchema,
   ForecastTrendEnumSchema,
 } from "../enums.js";
-import { zDate, zQueryBool, zQueryNumber } from "../lib/boundary.js";
+import { zDate, zQueryBool, zQueryNumber, withListWindow } from "../lib/boundary.js";
 import { hasMaxDecimals } from "../lib/decimal.js";
 import { ResponseForecastGroupMembershipSchema } from "./settings/group.schema.js";
 import { FORECAST_REPORT_COLUMN_IDS, isForecastReportColumnId } from "./forecast-report.js";
@@ -43,7 +43,8 @@ export const RequestForecastSchema = z.object({
 });
 export type RequestForecastDTO = z.input<typeof RequestForecastSchema>;
 
-export const QueryForecastSchema = z.object({
+// Unrefined fields: derive `.pick`, `.omit`, or `.partial` from this object (ADR 0013).
+export const QueryForecastFieldsSchema = z.object({
   search: z
     .string()
     .trim()
@@ -74,6 +75,8 @@ export const QueryForecastSchema = z.object({
     return ids.length > 0 && ids.every(isForecastReportColumnId) && new Set(ids).size === ids.length;
   }, "Kolom export tidak valid atau duplikat").optional(),
 });
+export type QueryForecastFieldsDTO = z.infer<typeof QueryForecastFieldsSchema>;
+export const QueryForecastSchema = withListWindow(QueryForecastFieldsSchema, { defaultTake: 25 });
 export type QueryForecastDTO = z.infer<typeof QueryForecastSchema>;
 
 export const ParamForecastSchema = z.object({

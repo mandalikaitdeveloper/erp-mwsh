@@ -11,6 +11,7 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import {
     RequestFGSchema,
     QueryFGSchema,
+    QueryFGFieldsSchema,
     ParamFGSchema,
     QueryFGDeleteSchema,
     RequestFGBulkForecastSchema,
@@ -96,7 +97,7 @@ fgRoute.patch(
     "/status/:slug",
     requirePerm(PERMISSIONS.inventory.fgWrite),
     validate("param", ParamFGSchema),
-    validate("query", QueryFGSchema.pick({ status: true }).required()),
+    validate("query", QueryFGFieldsSchema.pick({ status: true }).required()),
     changeStatusHandler,
 );
 

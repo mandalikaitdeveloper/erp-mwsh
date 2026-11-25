@@ -1,6 +1,6 @@
 import { createReportRequestSchema, ResponseTableReportSchema } from "../../report/report.schema.js";
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { FGStatusEnumSchema } from "../../enums.js";
 import { isForecastPeriodRangeValid, FORECAST_PERIOD_RANGE_ERROR } from "../forecast-period.js";
 
@@ -109,7 +109,7 @@ const recipeProductFilterFields = {
   size: zQueryNumber.pipe(z.number().int("Ukuran wajib bilangan bulat").positive("Ukuran harus lebih besar dari 0")).optional(),
 };
 
-export const QueryFGRecipeSchema = z.object({
+export const QueryFGRecipeSchema = withListWindow(z.object({
   search: z.string().optional(),
   ...recipeProductFilterFields,
   recipe_state: z.enum(["all", "with_recipe", "without_recipe"]).default("all").optional(),
@@ -120,7 +120,7 @@ export const QueryFGRecipeSchema = z.object({
   start_month: bomPeriodFields.start_month.optional(),
   start_year: bomPeriodFields.start_year.optional(),
   horizon: bomPeriodFields.horizon.optional(),
-});
+}));
 export type QueryFGRecipeDTO = z.infer<typeof QueryFGRecipeSchema>;
 
 export const QueryFGRecipeExportSchema = z.object({

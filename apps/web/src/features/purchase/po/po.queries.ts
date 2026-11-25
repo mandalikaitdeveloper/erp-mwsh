@@ -1,3 +1,4 @@
+import { nextListPage } from "@erp/shared/lib/boundary";
 import { infiniteQueryOptions, keepPreviousData, queryOptions } from "@tanstack/react-query";
 import type {
     QueryPurchaseOrderDTO,
@@ -50,8 +51,7 @@ export const poQueries = {
             queryKey: purchasePoKeys.feed(query),
             initialPageParam: 1,
             queryFn: ({ pageParam }) => poService.list({ ...query, page: pageParam as number, take: 25 }),
-            getNextPageParam: (lastPage) =>
-                lastPage.page * lastPage.take < lastPage.total ? lastPage.page + 1 : undefined,
+            getNextPageParam: (lastPage) => nextListPage(lastPage),
             staleTime: 30_000,
         }),
     lines: (query: QueryPurchaseOrderLineDTO) =>
@@ -65,8 +65,7 @@ export const poQueries = {
             queryKey: purchasePoKeys.linesFeed(query),
             initialPageParam: 1,
             queryFn: ({ pageParam }) => poService.listLines({ ...query, page: pageParam as number, take: PO_LINES_PAGE_SIZE }),
-            getNextPageParam: (lastPage) =>
-                lastPage.page * lastPage.take < lastPage.total ? lastPage.page + 1 : undefined,
+            getNextPageParam: (lastPage) => nextListPage(lastPage),
             staleTime: 30_000,
         }),
     approvals: (query: QueryPurchaseOrderApprovalDTO) =>

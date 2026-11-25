@@ -1,6 +1,6 @@
 # Purchase — PO month and PO number edit — Data
 
-Status: planned (docs/plans/2026-11-25-po-number-edit.md)
+Status: implemented on the feature branch ([plan](../../../plans/2026-11-25-po-number-edit.md)).
 
 ## Model
 
@@ -15,7 +15,7 @@ erDiagram
 
 | Model | Change | Fields (names only; `schema.prisma` is the source) |
 |---|---|---|
-| `PurchaseOrderNumber` (new, `purchase_order_numbers`) | New registry of every PO number ever given | `po_number` (primary key, same length as `purchase_orders.po_number`), `po_id` (FK → `purchase_orders`, `onDelete: Restrict`), `current_po_id` (equals `po_id` while current, null when retired), `assigned_at`, `assigned_by`, `retired_at` (null = current), `retired_by`; unique on `current_po_id` (one current number per PO; nulls do not collide); named CHECKs `(retired_at IS NULL) = (current_po_id IS NOT NULL)` and `current_po_id IS NULL OR current_po_id = po_id`; index on `po_id` |
+| `PurchaseOrderNumber` (new, `purchase_order_numbers`) | New registry of every PO number ever given | `po_number` (primary key, same length as `purchase_orders.po_number`), `po_id` (FK → `purchase_orders`, `onDelete: Cascade`, user decision O6), `current_po_id` (equals `po_id` while current, null when retired), `assigned_at`, `assigned_by`, `retired_at` (null = current), `retired_by`; unique on `current_po_id` (one current number per PO; nulls do not collide); named CHECKs `(retired_at IS NULL) = (current_po_id IS NOT NULL)` and `current_po_id IS NULL OR current_po_id = po_id`; index on `po_id` |
 | `PurchaseOrder` | Trigger only (no column change) | `po_number` stays `@unique`, the current number. The trigger below keeps the registry in step with it |
 | `PurchaseOrderChange` | None (JSON content only) | The `AMENDED` row `before`/`after` JSON carries `po_date` and `po_number` when they change |
 | `PurchaseDocumentSequence` | None | A manual number raises `next_value` to at least `NNNN + 1` of its month (BR10) |
@@ -66,9 +66,9 @@ existing amend audit.
 - A test sets a PO number back to one of its retired numbers and expects the database to refuse
   it (design r2 F1).
 - Readers by id (QC, forecast, tracking, print) follow the new number with no change.
-- `apps/api/src/test/setup.ts` `resetDatabase()` deletes `purchaseOrderNumber` rows before
-  `purchaseOrder` rows (FK `Restrict`; design r2 F5). No other reset change: the registry has no
-  FK back to `purchase_orders.po_number`.
+- `apps/api/src/test/setup.ts` `resetDatabase()` keeps the line that deletes `purchaseOrderNumber`
+  rows before `purchaseOrder` rows (design r2 F5). With `Cascade` it is no longer required, and no
+  other test cleanup or `apps/api/scripts/reset-purchase-v15.ts` needs a change.
 
 ## Migration
 
@@ -82,8 +82,13 @@ existing amend audit.
 
 ## Delete strategy (D11)
 
-`purchase_order_numbers`: never delete. A numbered PO is never deleted, so `Restrict` does not block
-a flow. A DRAFT never has a number, so the draft hard delete is not affected.
+`purchase_order_numbers`: the application never deletes a row. The FK `po_id` is `ON DELETE CASCADE`
+(user decision 2026-11-25, O6): the application deletes only drafts (`deleted-draft.service.ts:158`),
+and a draft has no number, so no registry row is lost through the application. Only a direct SQL
+delete of a numbered PO, or the dev reset script `reset-purchase-v15.ts` (which also resets the
+sequences), removes its numbers; then those numbers can be given again. The first choice was
+`Restrict`; it made 50 test files and the dev reset script fail on every PO delete (be track
+checkpoint, O6).
 
 ## Data rules
 

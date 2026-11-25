@@ -9,6 +9,7 @@ import { validate } from "../../../../lib/validator.js";
 import {
     RequestFragranceSchema,
     QueryFragranceSchema,
+    QueryFragranceFieldsSchema,
     ParamFragranceSchema,
 } from "./fragrance.schema.js";
 import {
@@ -63,14 +64,14 @@ fragranceRoute.delete("/trash/clean",
 
 fragranceRoute.get("/export",
     requirePerm("supplier:fragrance:read"),
-    validate("query", QueryFragranceSchema.omit({ page: true, take: true })),
+    validate("query", QueryFragranceFieldsSchema.omit({ page: true, take: true })),
     exportHandler,
 );
 
 // JSON counterpart of /export for the FE print column-picker — MUST be before /:slug
 fragranceRoute.get("/export/print",
     requirePerm("supplier:fragrance:read"),
-    validate("query", QueryFragranceSchema.omit({ page: true, take: true })),
+    validate("query", QueryFragranceFieldsSchema.omit({ page: true, take: true })),
     exportRowsHandler,
 );
 

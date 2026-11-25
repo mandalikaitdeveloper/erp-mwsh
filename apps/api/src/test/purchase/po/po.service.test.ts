@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { LEGACY_CHARGE_CATEGORY_SLUG } from "../../setup.js";
 import { Prisma } from "@prisma/client";
 import { ZodError } from "zod";
+import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import { cancelPurchaseOrder as cancelPurchaseOrderService, createDraft as createDraftService, detail as detailService, list as listService, replaceDraft as replaceDraftService, updateDraftFinancials as updateDraftFinancialsService } from "../../../modules/application/purchase/po/po.service.js";
@@ -190,14 +191,15 @@ describe("mapPurchaseOrderTimeline", () => {
     });
 });
 
-// Fixture dates are relative to "now" (not hardcoded to a fixed month) so this
-// file doesn't start failing assertPoDateIsNotInClosedMonth once the wall
-// clock rolls past whatever month it was written in. monthOffset 0 = the
-// month these fixtures treat as "current"; 1 = the following month.
-const NOW = new Date();
+// CODE be r2 F4 (plan N5): the clock is fixed, never the wall time. monthOffset 0 = the
+// business month of FIXED_NOW; 1 = the following month.
+const FIXED_NOW = new Date("2026-11-15T03:00:00.000Z");
+const BUSINESS_PERIOD = currentPeriodMonth(FIXED_NOW);
+const BUSINESS_YEAR = Number(BUSINESS_PERIOD.slice(0, 4));
+const BUSINESS_MONTH_INDEX = Number(BUSINESS_PERIOD.slice(5, 7)) - 1;
 const inMonth = (monthOffset: number, day: number): Date =>
-    new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth() + monthOffset, day));
-const CURRENT_PERIOD_KEY = `${NOW.getUTCFullYear()}${String(NOW.getUTCMonth() + 1).padStart(2, "0")}`;
+    new Date(Date.UTC(BUSINESS_YEAR, BUSINESS_MONTH_INDEX + monthOffset, day));
+const CURRENT_PERIOD_KEY = `${BUSINESS_YEAR}${String(BUSINESS_MONTH_INDEX + 1).padStart(2, "0")}`;
 
 describe("Purchase domain invariants", () => {
     test("fragrance classification takes precedence over Supplier source", () => {
@@ -293,7 +295,9 @@ const snapshotPurchaseOrder = async (poId: string): Promise<unknown> => {
             items: { orderBy: { id: "asc" }, include: { allocations: { orderBy: { id: "asc" } } } },
             charges: { orderBy: { sort_order: "asc" } },
             payment_terms: { orderBy: { sort_order: "asc" } },
-            changes: { orderBy: { created_at: "asc" } },
+            // N5: under the frozen clock every row of one call shares created_at; the id tie-break keeps
+            // the snapshot array identical between two reads of the same rows.
+            changes: { orderBy: [{ created_at: "asc" }, { id: "asc" }] },
         },
     });
     return JSON.parse(JSON.stringify(snapshot));
@@ -427,6 +431,9 @@ async function cleanupPurchaseFixtures() {
     await prisma.rawMaterial.deleteMany({ where: { id: { in: [RM_ID, RM2_ID] } } });
 }
 
+// CODE be r2 F4 (plan N5): the clock is fixed, never the wall time.
+beforeAll(() => { setSystemTime(FIXED_NOW); });
+afterAll(() => { setSystemTime(); });
 afterEach(async () => { await cleanupUnitFixtures(); });
 beforeEach(async () => {
     await cleanupPurchaseFixtures();
@@ -447,7 +454,8 @@ beforeEach(async () => {
         ],
     });
     const wo = await prisma.rMWorkOrder.create({
-        data: { rm_id: RM_ID, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
+        // BR2 (T7): a Work Order-backed PO keeps the WO month, so the fixture WO follows the fixture clock.
+        data: { rm_id: RM_ID, month: BUSINESS_MONTH_INDEX + 1, year: BUSINESS_YEAR, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
     });
     workOrderId = wo.id;
     await releaseUnitsOf([wo.id]);
@@ -627,7 +635,8 @@ describe("Purchase Order draft lifecycle", () => {
             }, ACTOR, localWriteActor),
             createDraft({
                 supplier_slug: "po-svc-supplier",
-                po_date: inMonth(1, 11),
+                // BR3 (T7): a free PO accepts any month up to the current one, never a later month.
+                po_date: inMonth(-1, 11),
                 items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1600, override_reason: "Harga baru dua", sync_master_price: true, allocations: [] }],
             }, ACTOR, localWriteActor),
         ]))).resolves.toHaveLength(2);
@@ -1493,10 +1502,13 @@ describe("Purchase Order draft lifecycle", () => {
         warehouseId = warehouse.id;
         await prisma.purchaseOrder.update({ where: { slug: first.slug }, data: { destination_warehouse_id: warehouse.id } });
         await submitPurchaseOrder(first.slug, { expected_version: first.version }, ACTOR);
+        // BR2 (T7) pins a Work Order-backed PO to the WO month, so the earlier-period PO is legacy data now.
+        // The cap counts it, while the one-active-PO-per-month rule does not see it.
+        await prisma.purchaseOrder.update({ where: { slug: first.slug }, data: { po_date: inMonth(-1, 11) } });
 
         await expect(createDraft({
             supplier_slug: "po-svc-supplier",
-            po_date: inMonth(1, 11),
+            po_date: inMonth(0, 11),
             items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 50 }] }],
         }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "WORK_ORDER_ALLOCATION_OVERFLOW" });
     });
@@ -1511,7 +1523,7 @@ describe("Purchase Order draft lifecycle", () => {
 
         await expect(createDraft({
             supplier_slug: "po-svc-supplier",
-            po_date: inMonth(1, 11),
+            po_date: inMonth(0, 11),
             items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 50 }] }],
         }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "WORK_ORDER_ALLOCATION_OVERFLOW" });
     });
@@ -1573,10 +1585,13 @@ describe("Purchase Order draft lifecycle", () => {
             reason: "Perlu koreksi sebelum approval",
         }, "approver@test.local");
         expect(corrected).toMatchObject({ status: "DRAFT", version: 3 });
+        // BR2 (T7) pins a Work Order-backed PO to the WO month; move it back as legacy data, so the cap is the
+        // first rule the new draft meets instead of the one-active-PO-per-month guard.
+        await prisma.purchaseOrder.update({ where: { slug: pending.slug }, data: { po_date: inMonth(-1, 11) } });
 
         await expect(createDraft({
             supplier_slug: "po-svc-supplier",
-            po_date: inMonth(1, 11),
+            po_date: inMonth(0, 11),
             items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 50 }] }],
         }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "WORK_ORDER_ALLOCATION_OVERFLOW" });
     });
@@ -2250,7 +2265,8 @@ describe("Purchase Order payment-term unpay", () => {
         expect(term).toMatchObject({ status: "UNPAID", paid_at: null, paid_by: null });
         const change = await prisma.purchaseOrderChange.findFirstOrThrow({
             where: { po_id: fixture.poId, type: "PAYMENT_TERM_UNPAID" },
-            orderBy: { created_at: "desc" },
+            // N5: the frozen clock ties created_at across the rows of one test; the id tie-break keeps the pick stable.
+            orderBy: [{ created_at: "desc" }, { id: "asc" }],
         });
         expect(change.reason).toBe("Duplicate payment mark");
         expect(change.before).toMatchObject({
@@ -2783,7 +2799,7 @@ describe("Purchase Order amend and cancel", () => {
             ],
         }, ACTOR);
 
-        const saved = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug }, include: { payment_terms: { orderBy: { sort_order: "asc" } }, changes: { orderBy: { created_at: "asc" } } } });
+        const saved = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug }, include: { payment_terms: { orderBy: { sort_order: "asc" } }, changes: { orderBy: [{ created_at: "asc" }, { id: "asc" }] } } });
         const etaEvent = saved.changes.find((change) => change.type === "AMENDED");
         const termsEvent = saved.changes.find((change) => change.type === "PAYMENT_TERMS_AMENDED");
         const afterTerms = (termsEvent?.after as { version: number; terms: Array<{ slug: string | null }> }).terms;
@@ -2815,8 +2831,11 @@ describe("Purchase Order amend and cancel", () => {
         }, ACTOR);
         expect(cleared.expected_delivery_date).toBeNull();
         const poRow = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug } });
-        const changes = await prisma.purchaseOrderChange.findMany({ where: { po_id: poRow.id, type: "AMENDED" }, orderBy: { created_at: "asc" } });
-        expect(changes.map((change) => [change.before, change.after])).toEqual([
+        // The frozen clock gives every row of one test the same created_at, so order by the version snapshot.
+        const changes = await prisma.purchaseOrderChange.findMany({ where: { po_id: poRow.id, type: "AMENDED" } });
+        const versionOf = (change: { before: unknown }) => (change.before as { version: number }).version;
+        const ordered = changes.slice().sort((left, right) => versionOf(left) - versionOf(right));
+        expect(ordered.map((change) => [change.before, change.after])).toEqual([
             [{ version: po.version, expected_delivery_date: null }, { version: po.version + 1, expected_delivery_date: new Date(firstDate).toISOString() }],
             [{ version: po.version + 1, expected_delivery_date: new Date(firstDate).toISOString() }, { version: po.version + 2, expected_delivery_date: new Date(secondDate).toISOString() }],
             [{ version: po.version + 2, expected_delivery_date: new Date(secondDate).toISOString() }, { version: po.version + 3, expected_delivery_date: null }],

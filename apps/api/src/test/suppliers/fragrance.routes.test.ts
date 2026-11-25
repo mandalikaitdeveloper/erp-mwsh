@@ -208,6 +208,12 @@ describe("GET /api/app/suppliers/fragrance/export", () => {
         expect(res.headers.get("Content-Type")).toContain("text/csv");
     });
 
+    it("200 — the route derived with .omit still loads and ignores page and take (AC9)", async () => {
+        exportSpy.mockResolvedValue(Buffer.from("SLUG,CODE,NAME\nfragrance-test,SUP-0001,Fragrance Test"));
+        const res = await app.request("/api/app/suppliers/fragrance/export?page=99999999&take=500", { headers: auth(superToken) });
+        expect(res.status).toBe(200);
+    });
+
     it("200 — Content-Disposition header contains attachment and .csv", async () => {
         exportSpy.mockResolvedValue(Buffer.from("SLUG,CODE\nfragrance-test,SUP-0001"));
         const res = await app.request("/api/app/suppliers/fragrance/export", {

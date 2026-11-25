@@ -1,6 +1,6 @@
 import { createReportRequestSchema, ResponseTableReportSchema } from "../../../report/report.schema.js";
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../../lib/boundary.js";
 export * from "./import/import.schema.js";
 
 const FGIssuanceChannelSchema = z.object({
@@ -33,7 +33,7 @@ export const ResponseFGIssuanceSchema = z.object({
 });
 export type ResponseFGIssuanceDTO = z.infer<typeof ResponseFGIssuanceSchema>;
 
-export const QueryFGIssuanceSchema = z.object({
+export const QueryFGIssuanceSchema = withListWindow(z.object({
   start_month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
   start_year: zQueryNumber.pipe(z.number().int().min(2020).max(2099)).optional(),
   end_month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
@@ -45,7 +45,7 @@ export const QueryFGIssuanceSchema = z.object({
   take: zQueryNumber.pipe(z.number().int().positive().max(500)).default(10).optional(),
   sortBy: z.enum(["fg_code", "fg_name", "total_qty", "updated_at"]).default("total_qty").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
-}).strict();
+}).strict());
 export type QueryFGIssuanceDTO = z.infer<typeof QueryFGIssuanceSchema>;
 
 export const ParamFGIssuanceSchema = z.object({
@@ -53,7 +53,7 @@ export const ParamFGIssuanceSchema = z.object({
 }).strict();
 export type ParamFGIssuanceDTO = z.infer<typeof ParamFGIssuanceSchema>;
 
-export const QueryFGIssuanceRekapSchema = z.object({
+export const QueryFGIssuanceRekapSchema = withListWindow(z.object({
   year: zQueryNumber.pipe(z.number().int().min(2020).max(2099)),
   month: zQueryNumber.pipe(z.number().int().min(1).max(12)),
   fg_slug: z.string().optional(),
@@ -62,7 +62,7 @@ export const QueryFGIssuanceRekapSchema = z.object({
   take: zQueryNumber.pipe(z.number().int().positive().max(500)).default(25).optional(),
   sortBy: z.enum(["fg_code", "fg_name", "total_qty"]).default("total_qty").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
-}).strict();
+}).strict());
 export type QueryFGIssuanceRekapDTO = z.infer<typeof QueryFGIssuanceRekapSchema>;
 
 export const ResponseFGIssuanceRekapSchema = z.object({

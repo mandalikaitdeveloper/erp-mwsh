@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../lib/boundary.js";
 import { STATUS } from "../enums.js";
 
 export const RequestUserSchema = z.object({
@@ -65,7 +65,7 @@ export const ResponseUserSchema = z.object({
 });
 export type ResponseUserDTO = z.infer<typeof ResponseUserSchema>;
 
-export const QueryUserSchema = z.object({
+export const QueryUserSchema = withListWindow(z.object({
   search: z.string({ message: "Pencarian harus berupa teks" }).optional(),
   role_id: z
     .string({ message: "Jabatan wajib dipilih" })
@@ -82,7 +82,7 @@ export const QueryUserSchema = z.object({
     .pipe(z.number().int().min(1).max(500))
     .default(20)
     .optional(),
-});
+}));
 export type QueryUserDTO = z.infer<typeof QueryUserSchema>;
 
 export const ParamUserSchema = z.object({

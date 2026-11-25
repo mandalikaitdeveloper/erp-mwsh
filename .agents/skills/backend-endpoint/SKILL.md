@@ -75,6 +75,8 @@ activity log: `references/domain-action-example.md`.
 
 ### 6. Example — filter and sort on a list
 
+A new list Query schema is `withListWindow(z.object({...}))` (D10, ADR 0013); the gate test
+fails without it. Derive `.pick`/`.omit`/`.partial` from `Query<Name>FieldsSchema`.
 Add the filter to the Query schema in `@erp/shared` (`z.enum(...)` for closed sets,
 `zQueryNumber`/`zQueryBool` for numbers and booleans), then a conditional spread in the service's
 `where` builder. A new sort key goes into the shared `*_SORT_KEYS` array and the code-side map

@@ -25,7 +25,7 @@ The shared table is `DataTable` in `src/components/ui/table/data.tsx`. It runs o
 |---|---|
 | `data.tsx` | `DataTable`: core table, select column, expanded rows, column visibility / order / pinning state, virtualization, footer |
 | `data-table-grid.tsx` | Header and body rendering with borders, sticky header, pinned columns |
-| `data-table-pagination.tsx` | `DataTablePagination`: page buttons, "x–y dari total", page size select (`pageLength` default `[10, 25, 50, 100, 250, 500]`) |
+| `data-table-pagination.tsx` | `DataTablePagination`: page buttons, "x–y dari total", page size select (`pageLength` default `[10, 25, 50, 100, 250, 500]`). The page count is `listPageCount(total, take)`; above the list window it shows the muted text "Hanya 10.000 data pertama yang bisa dibuka. …" (ADR 0013) |
 | `column-settings.tsx` | `ColumnSettings`: visibility, reorder, pinning reset |
 | `column-pinning.ts`, `use-column-pinning.ts`, `column-pin-control.tsx` | Left / right pinning, persisted per `tableId` |
 | `sortable.tsx` | `SortableHeader` |
@@ -59,7 +59,7 @@ and pages (FU06).
 | Mode | URL state | Query | Table |
 |---|---|---|---|
 | 1 `paged` (default; every current screen) | `page`, `take`, filters, sort | `queryOptions` list → `PaginatedResponse` | `DataTable` with paging props |
-| 2 `infinite` | filters, sort | `infiniteQueryOptions` with `initialPageParam: 1`, `getNextPageParam: (last) => last.page * last.take < last.total ? last.page + 1 : undefined` (`channel.queries.ts`) | `DataTable virtualize={false}` + the `loadMore` prop |
+| 2 `infinite` | filters, sort | `infiniteQueryOptions` with `initialPageParam: 1`, `getNextPageParam: (last) => nextListPage(last)` from `@erp/shared/lib/boundary` (stops at the end of the data and at the list window, ADR 0013; `channel.queries.ts`) | `DataTable virtualize={false}` + the `loadMore` prop |
 | 3 `infinite-virtual` | filters, sort | same as mode 2 | `DataTable` (virtualize on) + the `loadMore` prop |
 
 Modes 2 and 3 use the `loadMore` prop of `DataTable`. Build them from these parts:

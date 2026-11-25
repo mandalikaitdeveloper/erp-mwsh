@@ -1,6 +1,7 @@
 import { Queue } from "bullmq";
 import { bullConnection, QUEUES } from "../config/queue.js";
 import { env } from "../config/env.js";
+import { runBestEffort } from "../lib/best-effort.js";
 
 export type FGSheetRecordSyncJobDTO =
     | { action: "upsert"; fgId: string }
@@ -18,11 +19,15 @@ function getRecordQueue(): Queue<FGSheetRecordSyncJobDTO> {
 export async function enqueueFGSheetSync(payload: FGSheetRecordSyncJobDTO): Promise<void> {
     if (!env.FG_SHEET_SYNC_ENABLED) return;
     const jobId = `${payload.action}-${payload.fgId}`;
-    await getRecordQueue().add("sync", payload, {
-        jobId,
-        attempts:  3,
-        backoff: { type: "exponential", delay: 5000 },
-        removeOnComplete: true,
-        removeOnFail:     true,
-    });
+    await runBestEffort(
+        "FG sheet sync enqueue failed",
+        { queue: QUEUES.FG_SHEET_SYNC, jobId, payload },
+        () => getRecordQueue().add("sync", payload, {
+            jobId,
+            attempts:  3,
+            backoff: { type: "exponential", delay: 5000 },
+            removeOnComplete: true,
+            removeOnFail:     true,
+        }),
+    );
 }

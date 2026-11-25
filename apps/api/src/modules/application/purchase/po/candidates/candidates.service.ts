@@ -22,7 +22,8 @@ import { loadProdevProjectionLabels, workOrderSourceOf } from "../../internal/pr
 import { ResponsePurchaseRmCandidateBucketSchema, ResponsePurchaseRmCandidateBulkApproveSchema, ResponsePurchaseRmCandidateWorkOrderSchema } from "./candidates.schema.js";
 import { SUPPLIER_CATEGORY, takeSharedDomainLock } from "../../../../../lib/locks.js";
 import * as poService from "../po.service.js";
-import { assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryFilter } from "../../internal/purchase-order.shared.js";
+import { assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryFilter, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
+import { addToPoDefaultDate } from "@erp/shared/purchase/po/po-date-rule";
 import { findDraftRequest, lockDraftRequestKey, mapDraftLockTimeout, storeDraftRequest, type DraftRequestKey } from "../../internal/draft-request.shared.js";
 import { approveWorkOrderWithClient, deleteCorrectionWithClient, findApprovalRateSnapshot, lockFinalizedWorkOrderPeriods, mapWorkOrder, saveCorrectionWithClient, workOrderPeriodKey } from "../../../forecast/rm/internal/rm-work-order.shared.js";
 
@@ -524,9 +525,12 @@ const addCandidateToDraft = async (
     if (linkCurrency !== undefined && body.currency !== linkCurrency) {
       throw new ConflictError("Mata uang harga supplier berubah; muat ulang lalu coba lagi", "STALE_PURCHASE_ORDER_VERSION");
     }
+    // BR4: the default date follows the WO month, so the date rule of the new draft accepts it.
+    const defaultPoDate = addToPoDefaultDate(workOrderMonthKey(body.month, body.year));
     // D4 (2026-10-23): a merge keeps the draft rate; the entered rate applies only to a new draft.
+    // BR5: only a draft dated in the month of that same default date can take the WO.
     const draft = linkCurrency
-      ? (await findMergeDrafts(prisma, rmSlug, [{ supplier_slug: body.supplier_slug, currency: linkCurrency }])).get(body.supplier_slug) ?? null
+      ? (await findMergeDrafts(prisma, rmSlug, [{ supplier_slug: body.supplier_slug, currency: linkCurrency }], defaultPoDate)).get(body.supplier_slug) ?? null
       : null;
     const exchangeFields = body.currency === "IDR"
       ? {}
@@ -536,7 +540,7 @@ const addCandidateToDraft = async (
       const createBody = RequestPurchaseOrderSchema.pick({ supplier_slug: true, po_date: true, currency: true, expected_delivery_date: true, exchange_rate: true, exchange_rate_date: true, notes: true, items: true, charges: true, payment_terms: true })
         .required({ supplier_slug: true, po_date: true, items: true }).parse({
           supplier_slug: body.supplier_slug,
-          po_date: new Date(),
+          po_date: defaultPoDate,
           currency: body.currency,
           ...exchangeFields,
           items: [{ rm_slug: rmSlug, ordered_qty: body.qty, manual_qty: 0, unit_price: body.unit_price,

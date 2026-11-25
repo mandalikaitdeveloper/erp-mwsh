@@ -11,6 +11,7 @@ import { validate } from "../../../../lib/validator.js";
 import {
     RequestForecastRmSchema,
     QueryForecastRmSchema,
+    QueryForecastRmFieldsSchema,
     ParamForecastRmSchema,
     ForecastRmWorkOrderQuerySchema,
     ParamForecastRmOpenPoSchema,
@@ -130,7 +131,7 @@ rmForecastRoute.delete(
     requirePerm("forecast:rm:finalize"),
     validate(
         "query",
-        QueryForecastRmSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
+        QueryForecastRmFieldsSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
     ),
     deleteByPeriodHandler,
 );
@@ -151,7 +152,7 @@ rmForecastRoute.delete(
     validate("param", ParamForecastRmSchema),
     validate(
         "query",
-        QueryForecastRmSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
+        QueryForecastRmFieldsSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
     ),
     resetHandler,
 );
@@ -258,7 +259,7 @@ rmForecastRoute.get(
     validate("param", ParamForecastRmSchema),
     validate(
         "query",
-        QueryForecastRmSchema.pick({ month: true, year: true, horizon: true }).required({ month: true, year: true }),
+        QueryForecastRmFieldsSchema.pick({ month: true, year: true, horizon: true }).required({ month: true, year: true }),
     ),
     detailHandler,
 );

@@ -176,3 +176,43 @@ describe("GET /purchase-orders/{po_number}", () => {
         }
     });
 });
+
+describe("GET /purchase-orders/{po_number} — retired numbers (AC23)", () => {
+    // Separate fixtures: a renumber is irreversible (the registry keeps a number forever), so these
+    // POs are never restored, and they are created after the exact-set tests above have run.
+    const retired = { local: "", fragrance: "" };
+    const current = { local: "", fragrance: "" };
+    let localFixture: OrderedPoFixture;
+    let fragranceFixture: OrderedPoFixture;
+    // The route takes any PO number shape up to 20 characters; the registry key must stay unique.
+    const renumbered = (): string => `PO-202611-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
+
+    beforeAll(async () => {
+        localFixture = await seedPo("LOCAL");
+        fragranceFixture = await seedPo("FRAGRANCE");
+        retired.local = localFixture.po_number;
+        retired.fragrance = fragranceFixture.po_number;
+        current.local = renumbered();
+        current.fragrance = renumbered();
+        await prisma.purchaseOrder.update({ where: { id: localFixture.po_id }, data: { po_number: current.local } });
+        await prisma.purchaseOrder.update({ where: { id: fragranceFixture.po_id }, data: { po_number: current.fragrance } });
+    });
+
+    test("AC23: an old number of the client's category answers 200 with the current number", async () => {
+        const res = await call(`/${encodeURIComponent(retired.local)}`, auth.all);
+
+        expect(res.status).toBe(200);
+        const detail = ResponseIntegrationPurchaseOrderSchema.parse(res.body.data);
+        expect(detail).toMatchObject({ slug: localFixture.po_slug, po_number: current.local, category: "LOCAL" });
+        expect(JSON.stringify(res.body.data)).not.toContain(retired.local);
+    });
+
+    test("AC23, S05: an old number of another category gets the same 404 as an unknown number", async () => {
+        const unknown = await call("/PO-209901-9999", auth.local);
+        const otherCategory = await call(`/${encodeURIComponent(retired.fragrance)}`, auth.local);
+
+        expect(otherCategory.status).toBe(404);
+        expect(otherCategory.body.code).toBe("NOT_FOUND");
+        expect(errorOf(otherCategory.body)).toEqual(errorOf(unknown.body));
+    });
+});
