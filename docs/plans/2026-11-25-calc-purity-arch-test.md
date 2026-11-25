@@ -66,6 +66,8 @@ its hand-off.
 | end stop | – | user | `6bca00764` | AskUserQuestion | – | push + draft PR; fix the L274 gap on this branch |
 | fix | L274 | claude:opus | `6bca00764` → `f69b09a51` | `lessons.ts check` | 1 → 0 | `transports.md` reviewer steps: `--base-branch`, SHA check first in the spec, SHA check after each start; L274 Guard and Evidence updated. Incident: `lessons.ts check` piped into `tail -1` hid exit 1 and commit `94711704e` ran with a 23-word sentence; fixed in `f69b09a51`; lesson L297 |
 | lesson | L297 | claude:opus | `f69b09a51` | `lessons.ts check` (redirected, exit tested) | 0 | `lessons-learned/SKILL.md` step 5 forbids piping the check |
+| review docs r1 | – | codex:gpt-6-luna high | `acf9fe4da` | Orca worker, review worktree detached and checked before the start | – | REVISE: W1, W2 medium accepted (`docs/reviews/2026-11-25-calc-purity-workflow-docs-r1.md`) |
+| fix | W1, W2 | claude:opus | `acf9fe4da` → next commit | `lessons.ts check` (redirected, exit tested) | 0 | reviewer and worker worktree lines of `transports.md` §3 follow L289 (`git worktree add`); SHA check before each start; untested `--base-branch` path and the `send` recovery removed; L274 points to L289; L289 Guard filled with the repeat as Evidence. Incident: `lessons.ts find` output cut with `head -10` hid L289; covered by the existing L289 hit, no new lesson |
 
 ## Record
 
