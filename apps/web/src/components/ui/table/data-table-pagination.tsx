@@ -14,6 +14,8 @@ export interface DataTablePaginationProps {
     page: number;
     take: number;
     total: number;
+    /** The server capped the total at the list window. Shows "10.000+" and the window info text. */
+    totalCapped?: boolean;
     pageLength?: number[];
     onPageChange: (page: number) => void;
     onPageSizeChange: (take: number) => void;
@@ -24,13 +26,15 @@ export function DataTablePagination({
     page,
     take,
     total,
+    totalCapped = false,
     pageLength = [10, 25, 50, 100, 250, 500],
     onPageChange,
     onPageSizeChange,
     className,
 }: DataTablePaginationProps) {
     const totalPages = listPageCount(total, take);
-    const capped = isListWindowCapped(total, take);
+    const capped = totalCapped || isListWindowCapped(total, take);
+    const totalText = totalCapped ? `${formatNumber(MAX_LIST_WINDOW)}+` : formatNumber(total);
     const startItem = total === 0 ? 0 : (page - 1) * take + 1;
     const endItem = Math.min(total, page * take);
     const sizes = Array.from(new Set([...pageLength, take])).sort((a, b) => a - b);
@@ -49,7 +53,7 @@ export function DataTablePagination({
                         {formatNumber(startItem)}-{formatNumber(endItem)}
                     </span>{" "}
                     dari{" "}
-                    <span className="text-foreground font-bold">{formatNumber(total)}</span>
+                    <span className="text-foreground font-bold">{totalText}</span>
                 </p>
             </div>
 
