@@ -78,7 +78,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
         [detail.items, shipmentRows],
     );
 
-    // The attempt belongs to one target. Another shipment's sheet neither shows nor clears it.
+    // The attempt belongs to one target. The sheet of another shipment cannot save while it exists.
     const attemptOpen = pendingShipment !== null && shipmentEditor !== null && pendingShipment.target.shipmentSlug === shipmentEditor.shipmentSlug;
 
     const reloadItem = async (itemSlug: string): Promise<ResponsePurchaseTrackingItemDTO | null> => {
@@ -144,12 +144,10 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
                     restoreFocusTo={editing.opener}
                 />
             )}
-            {shipmentEditor && <TrackingShipmentSheet key={`${poSlug}:${shipmentEditor.shipmentSlug ?? "new"}`} poSlug={poSlug} shipmentSlug={shipmentEditor.shipmentSlug} open pendingAttempt={attemptOpen ? pendingShipment.attempt : null} onPendingAttemptChange={attemptOpen || pendingShipment === null ? onPendingAttemptChange : IGNORE_PENDING_ATTEMPT} onRefreshResult={(fresh) => onShipmentRefreshResult(shipmentEditor, fresh)} onOpenChange={(open) => { if (!open) onShipmentEditorChange(null); }} />}
+            {shipmentEditor && <TrackingShipmentSheet key={`${poSlug}:${shipmentEditor.shipmentSlug ?? "new"}`} poSlug={poSlug} shipmentSlug={shipmentEditor.shipmentSlug} open pendingAttempt={attemptOpen ? pendingShipment.attempt : null} otherAttemptPending={pendingShipment !== null && !attemptOpen} onPendingAttemptChange={onPendingAttemptChange} onRefreshResult={(fresh) => onShipmentRefreshResult(shipmentEditor, fresh)} onOpenChange={(open) => { if (!open) onShipmentEditorChange(null); }} />}
         </div>
     );
 }
-
-const IGNORE_PENDING_ATTEMPT = () => {};
 
 export type TrackingDetailProps = { poSlug: string; listSearch: QueryPurchaseTrackingDTO };
 

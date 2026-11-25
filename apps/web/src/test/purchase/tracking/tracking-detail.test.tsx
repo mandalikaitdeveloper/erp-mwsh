@@ -64,7 +64,7 @@ vi.mock("@/features/purchase/tracking/use.tracking", () => ({
                     return { sent: true as const, response: { slug: "ship-a" } };
                 },
                 checkData: () => checkDataMock(),
-                discard: vi.fn(),
+                discard: () => { options.onPendingAttemptChange(null); return true; },
             };
         };
         return { create: command("create"), update: command("update") };
@@ -155,6 +155,8 @@ function makeCreateAttempt(store: ReturnType<typeof signInWith>): TrackingShipme
         key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f",
         identity: JSON.stringify([trackingAuthScopeFromStore(store), "po-a", null]),
         postReplayCodes: ["PO_NOT_EDITABLE"],
+        phase: "uncertain",
+        replay: true,
     };
 }
 
@@ -246,7 +248,7 @@ describe("TrackingDetail header and actions", () => {
 });
 
 describe("pending shipment outcome", () => {
-    test("keeps an uncertain attempt through a terminal read and restores it through Periksa Akses", async () => {
+    test("AC6, AC21: keeps an uncertain attempt through a terminal read, restores it through Periksa Akses, and Kirim Ulang resends it with one success toast", async () => {
         realSheetMode.enabled = true;
         const store = signInWith(WRITER_PERMISSIONS);
         const view = renderWithStore(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />, { store });
@@ -258,6 +260,8 @@ describe("pending shipment outcome", () => {
             key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f",
             identity: JSON.stringify([trackingAuthScopeFromStore(store), "po-a", null]),
             postReplayCodes: ["PO_NOT_EDITABLE"],
+            phase: "uncertain",
+            replay: true,
         };
         act(() => shipmentSheetProps.onPendingAttemptChange?.(attempt));
         detailState = { ...ok(parseDetail()), isError: true, error: new ApiClientError(403, "Ditolak") };
@@ -294,7 +298,7 @@ describe("pending shipment outcome", () => {
         expect(store.get(errorAtom).message).toBe("");
     });
 
-    test("keeps a new shipment attempt while another shipment is viewed and restores its form", async () => {
+    test("H1: while a save is pending another shipment opens read-only and cannot save, and the pending attempt stays restorable", async () => {
         realSheetMode.enabled = true;
         const store = signInWith(WRITER_PERMISSIONS);
         const view = renderWithStore(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />, { store });
@@ -312,13 +316,16 @@ describe("pending shipment outcome", () => {
         shipmentState = ok(parseShipment());
         view.rerender(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
         fireEvent.click(screen.getByRole("button", { name: "Lihat pengiriman BL-001" }));
+        const other = await screen.findByRole("dialog", { name: /Lihat Pengiriman/ });
         expect(shipmentSheetProps.shipmentSlug).toBe("ship-a");
         expect(shipmentSheetProps.pendingAttempt).toBeNull();
-        act(() => shipmentSheetProps.onPendingAttemptChange?.(null));
-        fireEvent.keyDown(document, { key: "Escape" });
+        expect(within(other).queryByRole("button", { name: "Simpan" })).toBeNull();
+        expect(within(other).queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+        expect(submitMock).not.toHaveBeenCalled();
+        expect(resendMock).not.toHaveBeenCalled();
+        fireEvent.click(within(other).getByRole("button", { name: "Tutup" }));
 
         await waitFor(() => expect(screen.getByRole("button", { name: "Buka Form" })).toBeTruthy());
-        expect(shipmentSheetProps.pendingAttempt).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Buka Form" }));
         const restored = await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
         expect(within(restored).getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
@@ -372,7 +379,7 @@ async function saveNewShipment(store: ReturnType<typeof signInWith>) {
 }
 
 describe("shipment save hand-off between the page and the real sheet", () => {
-    test("AC6: a save with a fresh refresh shows one success toast, no error, and closes the sheet", async () => {
+    test("a save with a fresh refresh shows one success toast, no error, and closes the sheet", async () => {
         realSheetMode.enabled = true;
         commitRefreshFresh = true;
         const store = signInWith(WRITER_PERMISSIONS);

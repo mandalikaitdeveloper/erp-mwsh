@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, type Resolver } from "react-hook-form";
 import { useSetAtom } from "jotai";
@@ -49,6 +49,8 @@ export type TrackingShipmentFormBodyProps = {
     poSlug: string;
     shipmentSlug?: string;
     pendingAttempt: TrackingShipmentCommandAttempt | null;
+    /** Another shipment of this PO holds the pending save: this one is shown read-only and cannot be saved. */
+    otherAttemptPending: boolean;
     onPendingAttemptChange: (attempt: TrackingShipmentCommandAttempt | null) => void;
     onRefreshResult: (fresh: boolean) => void;
     /** Live records. Capabilities and "Sisa dapat dikirim" follow them; the form base does not. */
@@ -66,7 +68,7 @@ export type TrackingShipmentFormBodyProps = {
     onOpenChange: (open: boolean) => void;
 };
 
-export function TrackingShipmentFormBody({ poSlug, shipmentSlug, pendingAttempt, onPendingAttemptChange, onRefreshResult, detail, shipment, onReload, refreshFailed, onRetryRefresh, retrying, open, onOpenChange }: TrackingShipmentFormBodyProps) {
+export function TrackingShipmentFormBody({ poSlug, shipmentSlug, pendingAttempt, otherAttemptPending, onPendingAttemptChange, onRefreshResult, detail, shipment, onReload, refreshFailed, onRetryRefresh, retrying, open, onOpenChange }: TrackingShipmentFormBodyProps) {
     const { create, update } = useFormTrackingShipment({ poSlug, shipmentSlug, pendingAttempt, onPendingAttemptChange, onRefreshResult });
     const submitting = useRef(false);
     // Set when the user chose to leave: after a successful save, or through the discard confirmation.
@@ -86,19 +88,26 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, pendingAttempt,
     const mode = detail.capabilities.mode;
     const isNew = base.shipment === null;
     // A new shipment is added to an active PO only. A completed PO allows corrections of an existing shipment.
-    const readOnly = !writable || (isNew && mode !== "EDIT");
+    const readOnly = !writable || (isNew && mode !== "EDIT") || otherAttemptPending;
     // After "Tandai Tiba" the items and quantities lock; corrections go through QC (receipt flow D1, AC14).
     const itemsLocked = (shipment ?? base.shipment)?.qc_incoming != null;
     const correction = mode === "CORRECTION";
     const saving = create.isSaving || update.isSaving;
     const outcome = isNew ? create : update;
-    const uncertain = outcome.status === "uncertain" || (pendingAttempt !== null && outcome.status === "saving");
+    const uncertain = outcome.status === "uncertain" || outcome.resending;
     // The live shipment moved to a newer revision than the one this draft was built on (another user saved). That is a
     // conflict: the draft stays, Simpan is blocked, and only an explicit reload recalculates against the new data.
     const liveConflict = base.shipment !== null && shipment !== null && shipment.revision !== base.shipment.revision;
     // While the save outcome is uncertain the form stays as the attempt sent it: no conflict notice, no reload.
     const isStale = !uncertain && (stale || liveConflict);
     const locked = saving || uncertain || readOnly || reloading;
+
+    // A sheet that was restored with a pending save closes when that save is resolved by the send that was running
+    // elsewhere (success or a proven failure). Its form would otherwise offer the same shipment again with a new key.
+    const restored = useRef(pendingAttempt !== null);
+    useEffect(() => {
+        if (restored.current && pendingAttempt === null && outcome.status === "idle" && !closing.current) onOpenChange(false);
+    }, [pendingAttempt, outcome.status, onOpenChange]);
 
     const resolver: Resolver<ShipmentFormValues> = async (values, context, options) => {
         const result = await zodResolver(shipmentFormSchema({ requireReason: correction }))(values, context, options);
@@ -110,11 +119,15 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, pendingAttempt,
         }
         return result;
     };
-    // A restored sheet shows the pending payload, so a resend and a later unlock keep what the user entered.
+    // A restored sheet shows the pending payload. The saved shipment stays the base of the dirty check, so a form that
+    // unlocks after a rejected resend still asks before it drops what the user entered.
     const baseValues = shipmentFormDefaults(base.shipment, base.detail.items);
+    const [restoredValues] = useState(() => (pendingAttempt === null ? undefined : shipmentFormWithAttempt(baseValues, pendingAttempt.payload.variables.body)));
     const form = useForm<ShipmentFormValues>({
         resolver,
-        defaultValues: pendingAttempt === null ? baseValues : shipmentFormWithAttempt(baseValues, pendingAttempt.payload.variables.body),
+        defaultValues: baseValues,
+        values: restoredValues,
+        resetOptions: { keepDefaultValues: true },
     });
 
     // Read during render: the form only tracks a flag that is read here.
@@ -327,7 +340,11 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, pendingAttempt,
                 open={confirmDiscard}
                 uncertain={uncertain}
                 onOpenChange={(next) => { setConfirmDiscard(next); if (!next) closing.current = false; }}
-                onConfirm={() => { if (uncertain) { outcome.discard(); onPendingAttemptChange(null); } allowClose.current = true; closing.current = false; setConfirmDiscard(false); onOpenChange(false); }}
+                onConfirm={() => {
+                    // A send that is still running cannot be discarded: its key and payload stay with the page.
+                    if (uncertain && !outcome.discard()) { closing.current = false; setConfirmDiscard(false); return; }
+                    allowClose.current = true; closing.current = false; setConfirmDiscard(false); onOpenChange(false);
+                }}
             />
             </SheetContent>
         </Sheet>

@@ -733,10 +733,14 @@ describe("useFormTrackingShipment", () => {
         await act(async () => { await result.current.create.submit(changed); });
         await act(async () => { await result.current.create.submit(changed); });
 
+        // Four sends, a valid UUID in every body: K1 reused after the first failure, K2 for the changed input, K3 after success.
+        expect(createShipmentMock).toHaveBeenCalledTimes(4);
         const keys = keysOf(createShipmentMock, 1);
+        for (const key of keys) expect(key).toMatch(KEY_PATTERN);
         expect(keys[0]).toBe(keys[1]);
         expect(keys[2]).not.toBe(keys[1]);
         expect(keys[3]).not.toBe(keys[2]);
+        expect(new Set(keys).size).toBe(3);
     });
 
     test("does not refetch tracking reads after a confirmed STALE_VERSION failure", async () => {
@@ -749,8 +753,14 @@ describe("useFormTrackingShipment", () => {
 
         expect(updateShipmentMock).toHaveBeenCalledTimes(1);
         expect(detailMock).toHaveBeenCalledTimes(1);
+        expect(shipmentMock).toHaveBeenCalledTimes(1);
         expect(shipmentsMock).toHaveBeenCalledTimes(1);
         expect(changesMock).toHaveBeenCalledTimes(1);
+        // Nothing is invalidated either: the stale form stays on the data it was built on until the user reloads.
+        for (const key of [
+            purchaseTrackingKeys.detail(trackingAuthScopeFromStore(store), "po-a"),
+            purchaseTrackingKeys.shipment(trackingAuthScopeFromStore(store), "po-a", "ship-a"),
+        ]) expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
     });
 
     test("reads shipment refresh targets at commit time and invalidates other tracking queries without refetching them", async () => {
@@ -795,6 +805,9 @@ describe("useFormTrackingShipment", () => {
         onlineManager.setOnline(false);
         let resend: Promise<unknown> | undefined;
         await act(async () => { resend = result.current.update.resend(); await Promise.resolve(); });
+        // The resend really waits offline before the identity changes: its mutation is paused and nothing was sent.
+        await waitFor(() => expect(queryClient.getMutationCache().getAll().at(-1)?.state.isPaused).toBe(true));
+        expect(updateShipmentMock).toHaveBeenCalledTimes(1);
         act(() => store.set(beginActAsAtom, actAsPayload));
         onlineManager.setOnline(true);
         await act(async () => { await resend?.catch(() => undefined); });
@@ -823,11 +836,51 @@ describe("useFormTrackingShipment", () => {
             return { slug: "ship-a" };
         });
         const { result } = renderHook(() => useShipmentHook(), { wrapper });
+        const detailKey = purchaseTrackingKeys.detail(trackingAuthScopeFromStore(store), "po-a");
+        // The target reads hold data before the commit, so the paused refetch is the only thing that can fail the refresh.
+        await waitFor(() => expect(queryClient.getQueryState(detailKey)?.status).toBe("success"));
 
         await act(async () => { await result.current.create.submit({ poSlug: "po-a", body: createBody }); });
         await waitFor(() => expect(result.current.create.status).toBe("refresh-failed"));
+        expect(queryClient.getQueryState(detailKey)?.fetchStatus).toBe("paused");
         expect(result.current.pendingAttempt).toBeNull();
         onlineManager.setOnline(true);
+    });
+
+    test("M4: a history read that started before the save is replaced by a new request after it", async () => {
+        let releaseFirst: (value: unknown) => void = () => undefined;
+        changesMock.mockReset();
+        changesMock
+            .mockImplementationOnce(() => new Promise((resolve) => { releaseFirst = resolve; }))
+            .mockResolvedValue({ items: [{ slug: "after-save" }], total: 1, page: 1, take: 25 });
+        updateShipmentMock.mockResolvedValueOnce({ slug: "ship-a", revision: 2 });
+        const { result } = renderHook(() => useShipmentHook("ship-a"), { wrapper });
+        await waitFor(() => expect(changesMock).toHaveBeenCalledTimes(1));
+
+        await act(async () => { await result.current.update.submit(updateVars); });
+        await waitFor(() => expect(changesMock).toHaveBeenCalledTimes(2));
+        await act(async () => { releaseFirst({ items: [], total: 0, page: 1, take: 25 }); });
+        await waitFor(() => expect(result.current.update.status).toBe("success"));
+
+        const changesKey = purchaseTrackingKeys.changes(trackingAuthScopeFromStore(store), "po-a", { page: 1, take: 25 });
+        expect(queryClient.getQueryData(changesKey)).toMatchObject({ items: [{ slug: "after-save" }] });
+    });
+
+    test("M3: Periksa Data does not fail when only the history read fails, and reads the shipment on edit", async () => {
+        updateShipmentMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
+        const { result } = renderHook(() => useShipmentHook("ship-a"), { wrapper });
+        await waitFor(() => expect(changesMock).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(shipmentMock).toHaveBeenCalledTimes(1));
+        await act(async () => { await result.current.update.submit(updateVars).catch(() => undefined); });
+        changesMock.mockRejectedValue(new ApiClientError(500, "Riwayat gagal"));
+
+        await act(async () => { expect(await result.current.update.checkData()).toBe(true); });
+
+        expect(result.current.update.reloadError).toBeNull();
+        expect(changesMock).toHaveBeenCalledTimes(1);
+        expect(detailMock).toHaveBeenCalledTimes(2);
+        expect(shipmentsMock).toHaveBeenCalledTimes(2);
+        expect(shipmentMock).toHaveBeenCalledTimes(2);
     });
 
     describe("an attempt belongs to its own shipment target", () => {
@@ -836,12 +889,16 @@ describe("useFormTrackingShipment", () => {
             key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f",
             identity: JSON.stringify([trackingAuthScopeFromStore(store), "po-a", null]),
             postReplayCodes: ["PO_NOT_EDITABLE"],
+            phase: "uncertain",
+            replay: true,
         });
         const updateAttempt = (): TrackingShipmentCommandAttempt => ({
             payload: { kind: "update", variables: updateVars },
             key: "9d1c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f",
             identity: JSON.stringify([trackingAuthScopeFromStore(store), "po-a", "ship-a"]),
             postReplayCodes: ["STALE_VERSION"],
+            phase: "uncertain",
+            replay: true,
         });
 
         test.each([
