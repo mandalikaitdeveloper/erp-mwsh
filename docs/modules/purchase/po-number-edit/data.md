@@ -54,8 +54,10 @@ before and after values with the reason stay in `purchase_order_changes`, the ex
 2. Backfill: insert one current row per `purchase_orders` row with a non-null `po_number`
    (`assigned_at` = `ordered_at` or `updated_at`, `assigned_by` = `ordered_by` or `'migration'`).
    Insert only; no existing row changes.
-3. After the backfill, add the composite FK from `purchase_orders` (`id`, `po_number`). Prisma
-   cannot model it; write it in the migration SQL (`--create-only`). Rehearse on a clone of production first; production runs
+3. After the backfill, add the composite FK from `purchase_orders` (`id`, `po_number`). Model it as
+   a Prisma composite relation (`fields: [id, po_number]`, `references: [po_id, po_number]`), so a
+   later `migrate diff` keeps it and does not drop it. The contract-lock task checks the generated
+   SQL and the order (table, backfill, FK) in the migration file. Rehearse on a clone of production first; production runs
    only `migrate deploy`.
 
 ## Delete strategy (D11)
