@@ -46,5 +46,6 @@ QA report: n/a. Renderer tests and local A4 output cover this change.
 
 - Renderer: 15 tests passed. Gate: conventions, architecture, type check, and logic passed. UI: 2,828 tests passed.
 - A4 output: one-page sample fits with signatures. The 62-row sample repeats headings and keeps the closing summary together.
-- Scope: file-only print verification. The live ERP browser flow was not exercised.
-- Lessons: no new lesson. `L038` and the executor rule already cover the missed executor selection.
+- Orca browser QA: verify short local and import POs with supplier and third-party charges. Check that the signatures fit on the same page.
+- Orca retest: pending after commit `327648acd`. The first run verified the print host handoff with synthetic data and found a signature-only second page.
+- Lessons: `L289` covers short print fixtures with both charge sections. `L038` covers executor selection.
