@@ -51,10 +51,18 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| baseline | – | claude:opus | `b769532cc` | `bun run --cwd apps/api check:arch`; golden tests with `ARCH_ONLY=1` | 0 | arch 33 pass; golden 75 pass (after `bunx prisma generate` in the new worktree) |
+| build | T1 | claude:sonnet | `b769532cc` → `2e985b7e8` | `ARCH_ONLY=1 bun test src/test/arch/calc-purity.arch.test.ts`; `bun run check:arch` | 0 | RED with stub detector: 6 pass, 12 fail; GREEN 18 pass; arch 51 pass; mutation (`config/prisma` import in `forecast.formula.utils.ts`) fails and names the file, then reverted; no lesson (BSD `sed 1i` retry and a typecheck OOM without the 8 GB heap are known, L067) |
+| build | T2 | claude:sonnet | `2e985b7e8` → `452cc8eca` | `rg -n -e "A09" -e "P1" <3 files>` | 0 | 6 hits; sentence-length self-check: only table rows flagged, each cell ≤ 25 words; no lesson |
+| verify | T3 | claude:opus | `452cc8eca` | `bun .agents/skills/backend-verify/scripts/backend-verify.ts --skip web` | 0 | bun, prisma, migrate (153, dev + test), conventions, arch 51, typecheck, shared 1978 pass, test 8021 pass 0 fail, parity 0 error, security PASS (0 scope); web skipped: no contract change |
+| security | – | claude:opus | `452cc8eca` | Fast security check (flow §2.1) | – | n/a: no production source under `apps/api/src/` changed (test and docs only) |
 
 ## Record
 
 Fast: the verify output goes here.
+
+Backend verification (`452cc8eca`, worktree DBs `flamboyan_calcpurity` and `flamboyan_calcpurity_test`, test `REDIS_DB` 8):
+bun ✅ prisma ✅ migrate ✅ conventions ✅ arch ✅ (51) typecheck ✅ shared ✅ (1978) test ✅ (8021) parity ✅ web ⏭️ (no contract change) security ✅ PASS.
 
 QA report: n/a — test and docs only; no endpoint, screen, or form change
 
