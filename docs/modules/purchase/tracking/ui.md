@@ -1,6 +1,8 @@
 # Purchase Order Tracking UI
 
 Status: implemented. [Approved plan](../../../plans/2026-11-18-purchase-order-tracking.md).
+Mutation outcome states for the shipment sheet: planned ([plan](../../../plans/2026-11-25-mutation-outcome-states.md),
+[ADR 0013](../../../architecture/0013-mutation-outcome-states.md)). `MO-ACn` below refers to the `ACn` rows of that plan.
 
 ## Screen flow
 
@@ -13,6 +15,9 @@ flowchart LR
   C -->|"Add or edit shipment"| E["Shipment sheet"]
   D -->|"Save or close"| C
   E -->|"Save or close"| C
+  E -->|"Close while the outcome is uncertain (planned)"| F["Tutup tanpa memastikan status?"]
+  F -->|"Tutup"| C
+  F -->|"Batal"| E
   C -->|"Back to list"| B
 ```
 
@@ -82,6 +87,26 @@ Format dates in the change history as `23 Nov 2026`. Hide the technical `revisio
 
 Each section has its own loading and retry state. A stale save shows `Data sudah berubah. Muat ulang sebelum menyimpan lagi.` Preserve the attempted input until the user reloads or closes the form. Show field validation at the field and successful saves in a toast.
 
+**Saved, refresh failed (planned, MO-BR9).** After a confirmed shipment save, the detail refreshes the tracking reads.
+When that refresh fails, the Pengiriman section shows a warning `Alert`: `Pengiriman tersimpan. Data terbaru gagal dimuat.`
+with `Muat Ulang`. No error toast shows. While this notice shows, the page-level `Data terbaru gagal dimuat. Data yang
+tampil bisa sudah berubah.` notice stays hidden: one message for one failure. A successful `Muat Ulang` removes the
+notice; a failed one keeps it. The notice belongs to the detail page, not to the sheet that closed.
+
+```wireframe
+Pengiriman
+┌ Alert (warning) ──────────────────────────────────────────────┐
+│ Pengiriman tersimpan. Data terbaru gagal dimuat. [Muat Ulang] │
+└───────────────────────────────────────────────────────────────┘
+┌ Card ─────────────────────────────────────────────────────────┐
+│ Metode | Referensi | Tanggal Kirim | ETA | Tanggal Tiba | Status │
+└────────────────────────────────────────────────────────────────┘
+```
+
+| Element | Shows or sends | Action | Endpoint | Permission | AC |
+| --- | --- | --- | --- | --- | --- |
+| Saved, refresh failed notice (planned) | The fixed text; the saved shipment is not named | `Muat Ulang` refetches the active tracking reads | `GET /:poSlug`, `GET /:poSlug/shipments`, `GET /:poSlug/changes` | Tracking read + category read | MO-AC12–MO-AC14 |
+
 ## Shipment sheet
 
 Open a right-side sheet from the PO tracking detail. Do not change the URL. Use one layout for new, edit, correction and read-only modes. Keep the header and footer visible. Scroll the form body. Use `Simpan` in the footer in writable modes and `Tutup` in read-only mode.
@@ -104,6 +129,54 @@ Catatan (correction mode only)
 | Shipment | PO metadata, item options, shipment fields, version and capabilities | Open and review in a sheet | `GET /:poSlug` and `GET /:poSlug/shipments/:shipmentSlug` | Tracking read + category read | AC11, AC20, AC32, AC42 |
 | New shipment | Transport, reference, dates and selected PO Item quantities | `Simpan` | `POST /:poSlug/shipments` | Tracking write + tracking read + category read | AC2–AC3, AC11–AC12, AC22–AC25, AC33 |
 | Existing shipment | Changes to dates, transport, reference and quantities, plus required reason | `Simpan` | `PATCH /:poSlug/shipments/:shipmentSlug` | Tracking write + tracking read + category read | AC8, AC13, AC19, AC28–AC29, AC32, AC34 |
+
+### Uncertain save outcome (planned)
+
+Source: plan `2026-11-25-mutation-outcome-states` BR1–BR13, ADR 0013. The sheet uses the shared outcome layer for
+new and existing shipments.
+
+- **Uncertain.** The save got no readable answer: a lost connection, an aborted request, a 5xx without a domain code,
+  an unreadable 2xx body, or a session check that failed after the send. The sheet stays open. The fields become
+  read-only. A warning `Alert` at the top of the body shows the title `Status penyimpanan belum pasti`, the body
+  `Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali.`,
+  and `Periksa Data`. The footer shows `Batal` and the primary `Kirim Ulang` in place of `Simpan`.
+- **Kirim Ulang** sends the first payload with the first idempotency key. The backend replays a committed save or runs
+  the save once. A confirmed success closes the sheet as a normal save. A confirmed failure unlocks the form and shows
+  the failure as for a first save. A new uncertain answer keeps this state. `Menyimpan...` shows while it runs.
+- **Periksa Data** refetches the PO detail and the shipments. The sheet stays open and read-only. A failed refetch
+  shows `Data terbaru gagal dimuat. Coba lagi.` in the `Alert` and keeps both actions.
+- **Identity changed.** When the session identity changes after the send, the `Alert` body becomes
+  `Sesi berubah. Muat ulang halaman.` and `Kirim Ulang` leaves the footer. A replay under another identity would run
+  as a new save (the key is scoped per actor).
+- **Access lost.** When `Kirim Ulang` gets 401, 403, or 404, the `Alert` body shows the answer (`PO tidak ditemukan atau
+  Anda tidak memiliki akses` for 403 and 404) and `Kirim Ulang` leaves the footer.
+- **Close.** `Batal`, the close button, and Escape ask `Tutup tanpa memastikan status?` with
+  `Periksa daftar pengiriman sebelum menyimpan lagi agar tidak ganda.` and `[Batal] [Tutup]`. `Tutup` closes the sheet
+  and drops the pending save. The next open starts a new draft with a new key. This dialog replaces `Buang perubahan?`
+  while the outcome is uncertain.
+- **Saved, refresh failed.** A confirmed save closes the sheet with the success toast even when the refresh fails.
+  The detail page shows the notice of the PO tracking detail section above.
+
+```wireframe
+Tambah Pengiriman · PO-001
+┌ Alert (warning) ─────────────────────────────────────┐
+│ Status penyimpanan belum pasti                       │
+│ Server belum memberi jawaban yang dapat dibaca.      │
+│ Pilih Kirim Ulang untuk memastikan. Data tidak akan  │
+│ tersimpan dua kali.                                  │
+│ [Periksa Data]                                       │
+└──────────────────────────────────────────────────────┘
+Metode | Referensi                     (read-only)
+Tanggal Kirim | ETA                    (read-only)
+Item PO | Kuantitas | Satuan | Sisa dapat dikirim (read-only)
+[Batal] [Kirim Ulang]
+```
+
+| Element | Shows or sends | Action | Endpoint | Permission | AC |
+| --- | --- | --- | --- | --- | --- |
+| Uncertain notice | Fixed title and body, or the identity or access text | `Periksa Data` | `GET /:poSlug` and `GET /:poSlug/shipments/:shipmentSlug` | Tracking read + category read | MO-AC1–MO-AC3, MO-AC9–MO-AC10, MO-AC17 |
+| Resend | The first payload and the first `idempotency_key`, unchanged | `Kirim Ulang` | `POST /:poSlug/shipments` or `PATCH /:poSlug/shipments/:shipmentSlug` | Tracking write + tracking read + category read | MO-AC6–MO-AC7, MO-AC11 |
+| Close confirmation | `Tutup tanpa memastikan status?` | `Tutup` or `Batal` | — | — | MO-AC8 |
 
 ## Permission matrix
 

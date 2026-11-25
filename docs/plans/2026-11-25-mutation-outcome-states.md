@@ -218,6 +218,14 @@ QA scope: report needed: black box AC1–AC18, white box BR1–BR13 (`docs/qa/20
 - ASSUMPTION: a page reload while uncertain loses the pending command → the user checks the list; no Web Storage.
 - ASSUMPTION: Tandai Tiba (F2 defect) and the production dialog keep today's behavior → backlog row B1 and B2.
 
+#### Design session 2026-11-25 (`feature-design`)
+
+- D1: Where do "Kirim Ulang" and "Periksa Data" sit in the uncertain sheet? → A: "Kirim Ulang" replaces "Simpan" as the one primary footer action; "Periksa Data" is an outline button in the `Alert` (user; DS-B01, DS-B02).
+- D2: The saved-but-stale notice and the page-level refresh notice for one failure? → A: the saved notice replaces the page notice while it shows (user).
+- D3: Shared primitive and the tracking `useCommandKey`? → A: move the key layer to `src/hooks/` and use it in the three tracking write hooks with no behavior change; the outcome layer serves the shipment sheet only (user).
+- Design decision: a failed "Periksa Data" shows "Data terbaru gagal dimuat. Coba lagi." in the uncertain `Alert` (existing tracking read-failure wording, `ui.md` → Uncertain save outcome).
+- Design decision: `Alert` gets a `warning` variant; three local warning notices already repeat the warning classes (DRY, ADR 0013 item 7).
+
 ### Ready
 
 Ready: 2026-11-25, user (solo; this developer holds every position).
