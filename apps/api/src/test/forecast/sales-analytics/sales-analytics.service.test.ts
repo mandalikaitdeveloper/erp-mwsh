@@ -1,3 +1,4 @@
+import { maxListPage } from "@erp/shared/lib/boundary";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   QuerySalesAnalyticsSchema,
@@ -320,24 +321,30 @@ describe("row labels", () => {
 });
 
 describe("paging bounds (security F1)", () => {
-  test("a page far past the data returns an empty page with the real total, not a 500", async () => {
+  test("a page inside the window but past the data returns an empty page with the real total, not a 500", async () => {
     await createFg("A");
     await createFg("B");
 
-    const result = await list({ page: 99_999_999_999, take: 100 });
+    const result = await list({ page: 100, take: 100 });
 
     expect(result.items).toEqual([]);
     expect(result.total).toBe(2);
   });
 
-  test("the largest page the contract accepts returns an empty page with the real total, not a 500", async () => {
+  test("the largest page the contract accepts (list window) returns an empty page with the real total", async () => {
     await createFg("A");
     await createFg("B");
 
-    const result = await list({ page: Number.MAX_SAFE_INTEGER, take: 100 });
+    const result = await list({ page: maxListPage(100), take: 100 });
 
     expect(result.items).toEqual([]);
     expect(result.total).toBe(2);
-    expect(result.page).toBe(Number.MAX_SAFE_INTEGER);
+    expect(result.page).toBe(100);
+  });
+
+  test("a page past the list window is rejected by the contract (AB1)", () => {
+    expect(() => listQuery({ page: 101, take: 100 })).toThrow(
+      expect.objectContaining({ issues: expect.arrayContaining([expect.objectContaining({ path: ["page"] })]) }),
+    );
   });
 });
