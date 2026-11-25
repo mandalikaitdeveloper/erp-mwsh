@@ -219,3 +219,4 @@ exists already, so `check:parity` sees no new folder.
 | launch | CODE whole r3 | codex:gpt-6-luna (high), orca | `caecfbc03` | dispatch `ctx_296a301a4b0e` | – | F2 delta |
 | review | CODE whole r3 | codex:gpt-6-luna (high), orca | `caecfbc03` | `docs/reviews/2026-11-25-po-number-edit-code-whole-r3.md` | – | APPROVED; whole-branch CODE gate closed |
 | task | T19 | claude:claude-opus-5-5 | `caecfbc03` → T19 commit | `postman:validate`; links | 0 | module docs implemented; PRD `qa`/`QA`; purchase README link; Postman "Amend PO (PO date and number)"; JSON valid. Note: global bun was 1.3.14 (changed outside this run); checks used the cached 1.4.5 binary through PATH |
+| task | T21, T22 | claude:claude-opus-5-5 (QA) | `2cc0f951c` → QA commit | WB per BR1–BR14 + data + web; BB per AC1–AC31 | 0 | WB 16/16 PASS; BB rows PENDING (user black box sign-off, solo); 9 findings, all fixed |
