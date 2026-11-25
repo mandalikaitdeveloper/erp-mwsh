@@ -186,8 +186,27 @@ export class LockSampler {
     }
 }
 
-type Sent = { status: number; ms: number; text: string };
+export type Sent = { status: number; ms: number; text: string };
 type AppLike = { request: (path: string, init: RequestInit) => Response | Promise<Response> };
+
+/** Sends a planned request through `app.request` with the token of the benchmark account. */
+export async function createSender(fixtures: LoadResult): Promise<(planned: PlannedRequest) => Promise<Sent>> {
+    const { default: app } = (await import("../../src/app.js")) as { default: AppLike };
+    const { encryptAccess } = await import("../../src/lib/paseto.js");
+    const token = await encryptAccess({
+        sub: fixtures.account_id, role: "bench-reader", perms: [...BENCH_PERMISSIONS], is_system: false, email: fixtures.account_email,
+    });
+    return async (planned) => {
+        const started = performance.now();
+        const response = await app.request(planned.path, {
+            method: planned.method,
+            headers: { Authorization: `Bearer ${token}`, ...(planned.body ? { "content-type": "application/json" } : {}) },
+            ...(planned.body ? { body: JSON.stringify(planned.body) } : {}),
+        });
+        const text = await response.text();
+        return { status: response.status, ms: performance.now() - started, text };
+    };
+}
 
 const isSuccess = (status: number): boolean => status >= 200 && status < 300;
 
@@ -208,27 +227,13 @@ export async function runBenchmark(target: BenchTarget, fixtures: LoadResult, op
     const levels = options.levels ?? DEFAULT_LEVELS;
     const warmup = options.warmup ?? DEFAULT_WARMUP;
     const measured = options.measured ?? DEFAULT_MEASURED;
-    const { default: app } = (await import("../../src/app.js")) as { default: AppLike };
-    const { encryptAccess } = await import("../../src/lib/paseto.js");
-    const token = await encryptAccess({
-        sub: fixtures.account_id, role: "bench-reader", perms: [...BENCH_PERMISSIONS], is_system: false, email: fixtures.account_email,
-    });
+    const send = await createSender(fixtures);
     const pool = new Pool({ connectionString: target.databaseUrl, max: 2 });
     const checks: CheckResult[] = [];
     const startedAt = new Date();
     let peakRunnerRss = 0;
     const movementScope = `FG_STOCK_ADJUST:${fixtures.account_id}`;
 
-    const send = async (planned: PlannedRequest): Promise<Sent> => {
-        const started = performance.now();
-        const response = await app.request(planned.path, {
-            method: planned.method,
-            headers: { Authorization: `Bearer ${token}`, ...(planned.body ? { "content-type": "application/json" } : {}) },
-            ...(planned.body ? { body: JSON.stringify(planned.body) } : {}),
-        });
-        const text = await response.text();
-        return { status: response.status, ms: performance.now() - started, text };
-    };
     const balance = async (): Promise<number> => Number((await pool.query<{ qty: number }>(
         `SELECT qty FROM fg_stocks WHERE fg_id = $1 AND location_id = $2 AND stock_condition = 'GOOD' AND period_month = $3`,
         [fixtures.hot.fg_id, fixtures.hot.location_id, `${fixtures.current_month}-01`],
