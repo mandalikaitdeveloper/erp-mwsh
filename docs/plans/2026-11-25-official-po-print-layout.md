@@ -42,10 +42,15 @@ Coverage: Clear. The user confirmed the existing action and the layout reference
 
 ## Record
 
-QA report: n/a. Renderer tests and local A4 output cover this change.
+QA report: n/a for Fast tier. The Orca black-box results are below.
 
-- Renderer: 15 tests passed. Gate: conventions, architecture, type check, and logic passed. UI: 2,828 tests passed.
-- A4 output: one-page sample fits with signatures. The 62-row sample repeats headings and keeps the closing summary together.
-- Orca browser QA: verify short local and import POs with supplier and third-party charges. Check that the signatures fit on the same page.
-- Orca retest: pending after commit `327648acd`. The first run verified the print host handoff with synthetic data and found a signature-only second page.
+- Final renderer `1e51817f8`: 15 print tests, 10 architecture tests, 3,870 logic tests, and 2,828 UI tests passed. Type check passed.
+- Conventions: 0 errors and 2 existing warnings. Parity: 0 errors and 0 warnings. The Bun pin and diff checks passed.
+- Security: PASS. See the [security evidence](../reviews/2026-11-25-official-po-print-layout-fe-security.md).
+- Orca QA environment: actual Vite ERP frontend with `styles.css`, a read-only account, local API, and a disposable database.
+- Local PO: PASS. One A4 page contains the Rp555 supplier payable, third-party charges, and all three signatures.
+- Import PO: PASS. One A4 page contains the USD 555 payable, Rp8,880,000 equivalent, and all three signatures.
+- Long PO: PASS. All 62 product rows appear across three pages with repeated headers. Page four contains the totals and signatures together.
+- Evidence: `LOCAL-1e51817f8.pdf`, `IMPORT-1e51817f8.pdf`, `LONG-1e51817f8.pdf`, and styled screenshots under `.design-board/qa/official-po-print-layout/`.
+- Orca exported the delivered print document. The QA host intercepted the native print dialog, which remains unverified.
 - Lessons: `L289` covers short print fixtures with both charge sections. `L038` covers executor selection.
