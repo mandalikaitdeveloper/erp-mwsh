@@ -1868,6 +1868,7 @@ model PurchaseOrder {
   tracking_productions     PurchaseTrackingProduction[]
   tracking_shipment_items  PurchaseTrackingShipmentItem[]
   tracking_changes         PurchaseTrackingChange[]
+  numbers                  PurchaseOrderNumber[]
 
   @@index([status, po_date])
   @@index([status, updated_at, id])
@@ -2367,6 +2368,26 @@ model PurchaseDocumentSequence {
 
   @@id([document_type, period_key])
   @@map("purchase_document_sequences")
+}
+
+/// Registry of every PO number ever given. The primary key makes a number single-use, ever.
+/// The trigger purchase_orders_number_registry (migration SQL) writes it; the CHECKs
+/// (retired_at IS NULL) = (current_po_id IS NOT NULL) and current_po_id IS NULL OR current_po_id = po_id
+/// live in the migration SQL because Prisma cannot model them.
+model PurchaseOrderNumber {
+  po_number     String    @id @db.VarChar(20)
+  po_id         String
+  // Equals po_id while the number is current; null when retired.
+  current_po_id String?   @unique
+  assigned_at   DateTime
+  assigned_by   String    @db.VarChar(100)
+  retired_at    DateTime?
+  retired_by    String?   @db.VarChar(100)
+
+  po PurchaseOrder @relation(fields: [po_id], references: [id], onDelete: Restrict)
+
+  @@index([po_id])
+  @@map("purchase_order_numbers")
 }
 
 model IssuanceChannel {

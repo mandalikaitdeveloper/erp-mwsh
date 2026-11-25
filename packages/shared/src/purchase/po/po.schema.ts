@@ -3,6 +3,7 @@ import { zDate, zQueryNumber } from "../../lib/boundary.js";
 import { hasMaxDecimals } from "../../lib/decimal.js";
 import { UnitPriceSchema } from "../../lib/unit-price.js";
 import { ResponsePurchaseApprovalSchema } from "../approval/approval.schema.js";
+import { PurchaseOrderDateRuleSchema, PurchaseOrderNumberSchema } from "./po-date-rule.js";
 import {
   PurchaseOrderCategory,
   PurchaseOrderSource,
@@ -388,6 +389,9 @@ export type PurchaseOrderPaymentTermResponseDTO = z.infer<typeof PurchaseOrderPa
 export const PurchaseOrderAmendAuditSchema = z.object({
   version: z.number().int().positive(),
   expected_delivery_date: zDate.nullable(),
+  // PO number edit (BR12): a side carries them only when the amend changed them.
+  po_date: zDate.optional(),
+  po_number: PurchaseOrderNumberSchema.optional(),
   currency: z.enum(SupplierCurrency).optional(),
   exchange_rate: z.number().positive().optional(),
   exchange_rate_history_id: z.string().nullable().optional(),
@@ -606,6 +610,13 @@ export const ResponsePurchaseOrderSchema = z.object({
     before: z.boolean(),
     after: z.boolean(),
   }).strict()).nullable(),
+  // po-number-edit (T4), detail-only, additive (H06). Optional until the BE task fills them (L212).
+  // Why the PO date and number cannot change now (BR6); null = allowed. UX only; the PATCH checks again.
+  number_change_block: z.enum(["STATUS", "HAS_RECEIPT", "HAS_QC_INCOMING"]).nullable().optional(),
+  // The allowed range of the PO date (BR2, BR3), from resolvePurchaseOrderDateRule.
+  po_date_rule: PurchaseOrderDateRuleSchema.optional(),
+  // Retired numbers of this PO, oldest first (BR11).
+  retired_po_numbers: z.array(z.string()).optional(),
 });
 export type ResponsePurchaseOrderDTO = z.infer<
   typeof ResponsePurchaseOrderSchema
