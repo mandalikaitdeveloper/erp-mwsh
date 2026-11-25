@@ -5,6 +5,10 @@ used by both apps, backend and frontend tracks, cross-module; flow §2) · Team 
 Issue: #443 · Related: #441, #433. Platform change: no module folder; the design goes to an ADR
 in `docs/architecture/` and to this plan.
 
+## Design
+
+ADR: `docs/architecture/0013-list-offset-window.md` (approach A: window in each shared query schema, gate test, web page cap). Status `Proposed` until the start bundle.
+
 ## Discovery
 
 ### Problem and impact
