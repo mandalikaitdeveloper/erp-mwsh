@@ -204,6 +204,8 @@ Notes:
 | review-CODE | r4 | codex:gpt-6-luna (medium, Orca) | `8e5edd7d8` | Orca dispatch `ctx_028b6abb4011` (Amendment 1 delta `449e168f0..8e5edd7d8`, branch files only) | REVISE, 0 high/medium, 1 low | `docs/reviews/2026-11-25-large-data-benchmark-code-branch-r4.md`; F1 (stale "No migration" line) fixed |
 | review-CODE | r5 (fix-only) | codex:gpt-6-luna (medium, Orca) | `27741abaf` | Orca dispatch `ctx_8b4212e3ee49` | APPROVED, 0 open | `docs/reviews/2026-11-25-large-data-benchmark-code-branch-r5.md` |
 | lessons (third renumbering) | – | claude:claude-opus-5-5 | `a45e299f2` → renumber commit | `lessons.ts check` after the main merge | 0 | The lessons fold on main (PR #465) added L298 (`fold-check-open-pr-edits`) and kept L289 for this open PR. Spotlight lesson → L299, recursive-delete lesson → L300 (no id gap after main's L298). Earlier ledger rows that name L298/L299 for them now read L299/L300 |
+| merge main (lessons fold) | – | claude:claude-opus-5-5 | `7d935645c` | merge origin/main (PR #465); README conflict resolved (main rows L290–L298, then L299, L300); `lessons.ts check` ok, no warning | 0 | The merge changes only `docs/` and `.agents/`: the code verify at `5d97f8b14` stays valid (testing policy: docs-only) |
+| review-CODE | r6 (fix-only) | codex:gpt-6-luna (medium, Orca) | `56ad3293c` | Orca dispatch `ctx_f6f592bf783a`; review worktree recreated with `git worktree add --detach` (L289) | APPROVED, 0 open | `docs/reviews/2026-11-25-large-data-benchmark-code-branch-r6.md` |
 
 ## Discovery
 
