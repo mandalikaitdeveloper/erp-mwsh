@@ -1,3 +1,4 @@
+import { isListWindowCapped, listPageCount, MAX_LIST_WINDOW } from "@erp/shared/lib/boundary";
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,7 +29,8 @@ export function DataTablePagination({
     onPageSizeChange,
     className,
 }: DataTablePaginationProps) {
-    const totalPages = Math.max(1, Math.ceil(total / take));
+    const totalPages = listPageCount(total, take);
+    const capped = isListWindowCapped(total, take);
     const startItem = total === 0 ? 0 : (page - 1) * take + 1;
     const endItem = Math.min(total, page * take);
     const sizes = Array.from(new Set([...pageLength, take])).sort((a, b) => a - b);
@@ -36,7 +38,7 @@ export function DataTablePagination({
     return (
         <div
             className={cn(
-                "flex flex-col sm:flex-row items-center justify-between gap-4 py-2 px-1",
+                "flex flex-col sm:flex-row sm:flex-wrap items-center justify-between gap-4 py-2 px-1",
                 className,
             )}
         >
@@ -126,6 +128,11 @@ export function DataTablePagination({
                     </div>
                 </div>
             </div>
+            {capped && (
+                <p className="w-full text-xs text-muted-foreground sm:text-right">
+                    Hanya {formatNumber(MAX_LIST_WINDOW)} data pertama yang bisa dibuka. Persempit pencarian atau filter untuk melihat data lain.
+                </p>
+            )}
         </div>
     );
 }
