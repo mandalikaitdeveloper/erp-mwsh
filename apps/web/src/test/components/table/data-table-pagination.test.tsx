@@ -76,6 +76,41 @@ describe("DataTablePagination", () => {
         expect(onPageChange).toHaveBeenCalledWith(500);
     });
 
+    const footerText = () => screen.getByText(/^Menampilkan/).textContent?.replace(/\s+/g, " ").trim();
+
+    it.each([
+        { take: 20, last: 500 },
+        { take: 30, last: 333 },
+        { take: 500, last: 20 },
+    ])("with totalCapped shows 10.000+, the info text, and last page $last at take $take (BR10, BR11)", ({ take, last }) => {
+        const onPageChange = vi.fn();
+        render(<DataTablePagination page={1} take={take} total={10000} totalCapped onPageChange={onPageChange} onPageSizeChange={vi.fn()} />);
+        expect(footerText()).toBe(`Menampilkan 1-${take} dari 10.000+`);
+        expect(screen.getByText(CAPPED_INFO)).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Halaman terakhir" }));
+        expect(onPageChange).toHaveBeenCalledWith(last);
+    });
+
+    it("without totalCapped keeps the raw total and no info text at total 10000 and take 20", () => {
+        render(<DataTablePagination page={1} take={20} total={10000} onPageChange={vi.fn()} onPageSizeChange={vi.fn()} />);
+        expect(footerText()).toBe("Menampilkan 1-20 dari 10.000");
+        expect(screen.queryByText(CAPPED_INFO)).toBeNull();
+    });
+
+    it("with totalCapped false at total 10000 and take 30 shows the raw total and no info text (BR10)", () => {
+        const onPageChange = vi.fn();
+        render(<DataTablePagination page={1} take={30} total={10000} totalCapped={false} onPageChange={onPageChange} onPageSizeChange={vi.fn()} />);
+        expect(footerText()).toBe("Menampilkan 1-30 dari 10.000");
+        expect(screen.queryByText(CAPPED_INFO)).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Halaman terakhir" }));
+        expect(onPageChange).toHaveBeenCalledWith(333);
+    });
+
+    it("without totalCapped falls back to the window heuristic at total 10000 and take 30", () => {
+        render(<DataTablePagination page={1} take={30} total={10000} onPageChange={vi.fn()} onPageSizeChange={vi.fn()} />);
+        expect(screen.getByText(CAPPED_INFO)).toBeDefined();
+    });
+
     it("shows all pages and no info text when the data fits the window (AC12)", () => {
         const onPageChange = vi.fn();
         render(<DataTablePagination page={1} take={20} total={180} onPageChange={onPageChange} onPageSizeChange={vi.fn()} />);

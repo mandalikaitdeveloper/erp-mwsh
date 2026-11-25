@@ -41,6 +41,7 @@ export function ActivityLogFilterBar({
                         <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                         <Input
                             placeholder="Cari deskripsi..."
+                            maxLength={100}
                             value={filters.search ?? ""}
                             onChange={(e) => onSearchChange(e.target.value)}
                             className="h-9 pl-9 text-xs"
@@ -50,6 +51,7 @@ export function ActivityLogFilterBar({
                         <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                         <Input
                             placeholder="Email"
+                            maxLength={100}
                             value={filters.email ?? ""}
                             onChange={(e) => onEmailChange(e.target.value)}
                             className="h-9 pl-9 text-xs"

@@ -3,8 +3,8 @@ import { zDate, zQueryNumber, withListWindow } from "../lib/boundary.js";
 import { LogActivities } from "../enums.js";
 
 export const QueryActivityLogSchema = withListWindow(z.object({
-  search: z.string({ message: "Pencarian harus berupa teks" }).trim().optional(),
-  email: z.string({ message: "Email harus berupa teks" }).trim().optional(),
+  search: z.string({ message: "Pencarian harus berupa teks" }).trim().max(100, "Pencarian maksimal 100 karakter").optional(),
+  email: z.string({ message: "Email harus berupa teks" }).trim().max(100, "Email maksimal 100 karakter").optional(),
   activity: z.enum(LogActivities).optional(),
   date_from: zDate.optional(),
   date_to: zDate.optional(),
@@ -39,6 +39,8 @@ export type ParamActivityLogDTO = z.infer<typeof ParamActivityLogSchema>;
 export const ResponseActivityLogListSchema = z.object({
   items: z.array(ResponseActivityLogSchema),
   total: z.number().int().nonnegative(),
+  // BR9: true when more than MAX_LIST_WINDOW rows match. Optional keeps the change additive (H06).
+  total_capped: z.boolean().optional(),
   page: z.number().int().positive(),
   take: z.number().int().positive(),
   query: QueryActivityLogSchema,

@@ -3,7 +3,9 @@
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/activity-log/`. Route:
 `apps/web/src/app/(application)/activity-log/`. QA report: `docs/qa/2026-11-24-data-retention.md` (planned).
 
-Only the clean dialog changes. The list screen keeps its legacy design and is listed for the flow.
+The retention change touched only the clean dialog. The bounded list count change
+([2026-11-25-activity-log-bounded-count](../../plans/2026-11-25-activity-log-bounded-count.md)) touches only the list footer: the total text and the
+window info text. The rest of the list keeps its legacy design.
 
 ## Screen flow
 
@@ -22,18 +24,29 @@ Entry: the sidebar item "Log Aktivitas" (`activity_log:read`).
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/activity-log` (`app/(application)/activity-log/index.tsx`) | List and filter | `activity_log:read` | open the clean dialog (`activity_log:clean`) | implemented |
+| `/activity-log` (`app/(application)/activity-log/index.tsx`) | List and filter. List mode: paged (README BR11, user 2026-11-25) | `activity_log:read` | open the clean dialog (`activity_log:clean`) | implemented |
 | Clean dialog (`features/activity-log/components/clean-dialog.tsx`) | Start a manual clean and watch its job | – | clean (`activity_log:clean`) | implemented |
 
 ## Elements
 
-### List `/activity-log` (legacy screen, unchanged)
+### List `/activity-log` (legacy screen; footer change implemented)
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Table row | `email`, `activity`, `description`, `created_at` | – | `activity_log:read` | – |
 | Filter bar | – | filter → `GET /api/app/activity-logs?search&email&activity&date_from&date_to&page&take` | `activity_log:read` | – |
 | Bersihkan Log | – | → Clean dialog | `activity_log:clean` | AC11 |
+| Pagination footer total (AC24, AC25 for `take` 30 and 500) | `total`, `total_capped`, `page`, `take`. Capped: "Menampilkan 1-20 dari 10.000+" and the info text "Hanya 10.000 data pertama yang bisa dibuka. Persempit pencarian atau filter untuk melihat data lain." Exact: "Menampilkan 1-20 dari 25" | page buttons → same `GET` with `page`; "Halaman terakhir" opens the last page inside the window | `activity_log:read` | AC21, AC22 |
+
+```wireframe
+Log Aktivitas @title
+[Filter bar]
+| Email | Aktivitas | Deskripsi | Waktu |
+MENAMPILKAN 1-20 DARI 10.000+ | Baris [20] | |< < 1 / 500 > >|
+Hanya 10.000 data pertama yang bisa dibuka. Persempit pencarian atau filter untuk melihat data lain. @muted
+```
+
+The footer is the shared `DataTablePagination`. It gets an optional capped flag. `total_capped` decides the capped text and the info text for every `take` (1–500): `isListWindowCapped(10000, take)` is false when `take` divides 10,000 (20, 25, 500). Other lists pass no flag and keep the raw total.
 
 ### Clean dialog "Bersihkan Log Aktivitas"
 
@@ -85,3 +98,5 @@ always.
 ## States
 
 Unchanged: processing (spinner and job state), completed (deleted count), and error toast.
+
+List footer: empty → "Menampilkan 0-0 dari 0" (unchanged); exact total → raw number; capped total → "10.000+" with the info text (AC21).
