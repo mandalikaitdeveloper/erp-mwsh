@@ -123,6 +123,7 @@ Notes:
 | self-review SA | – | claude:claude-opus-5-5 | `b382ed1eb` | Definition of Ready checklist | 0 | Every BR has an AC; AB1–AB3; no open question (`### Ready`) |
 | self-review ARC | – | claude:claude-opus-5-5 | `01a86bc99` → plan commit | `feature-plan` checklist | 0 | BR1–BR13 and AC1–AC16, AB1–AB3 map to T6–T12 Verifications; one track, no shared file; no contract lock; QA `n/a` reason recorded; roster copied, mode and Fork SHA `PENDING` |
 | review-PLAN | r1 | codex:gpt-6-luna (high, Orca) | `a5d8e03ad` | Orca dispatch `ctx_b16d3c50d1b8` (`BLOCKED`, wrong worktree HEAD, L289), rerun `ctx_c2003fb861b0` | REVISE, 5 medium | `docs/reviews/2026-11-25-large-data-benchmark-plan-r1.md`; F1–F5 accepted and fixed |
+| review-PLAN | r2 | codex:gpt-6-luna (high, Orca) | `5a6391a00` | Orca dispatch `ctx_74ff548217f1` (delta `a5d8e03ad..5a6391a00`) | APPROVED, 0 open | `docs/reviews/2026-11-25-large-data-benchmark-plan-r2.md` |
 
 ## Discovery
 
