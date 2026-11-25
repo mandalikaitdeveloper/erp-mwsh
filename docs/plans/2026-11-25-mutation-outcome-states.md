@@ -273,6 +273,8 @@ QA scope: report needed: black box AC1–AC18 and AC20–AC24, white box BR1–B
 
 - Text for a confirmed rejection when the sheet cannot load the shipment data (R5-M4). → A: `Penyimpanan pengiriman ditolak. Alasannya tidak dapat ditampilkan karena data pengiriman belum dapat dimuat.` with `Tutup` (user).
 
+- CODE r6 (final) found no high finding; 3 medium (R6-M1 refresh state after a manual cache write and cancel; R6-M2 refresh result pending behind a paused replacement fetch; R6-M3 no close on another shipment's load error) and 2 low. → A: accept them as risks; backlog B9; continue to QA and branch-finish (user).
+
 #### Roster change 2026-11-25 (during the CODE r1 fix)
 
 - Implementer → A: `claude:sonnet` (Sonnet 5.5) effort `high` replaces `codex:gpt-6-luna`; it continues from the uncommitted partial fix of the stopped Luna dispatch (user).
@@ -383,6 +385,7 @@ Rows for the write screens that keep the old key lifecycle (FS12 Known deviation
 | B6 | Family D: FG reject create, PO receipt reversal | Key in dialog state; reject create reuses the key for a changed payload (F6 D) |
 | B7 | Make the `apiFetch` flag the default for non-GET requests | ADR 0013 → Revisit when |
 | B8 | Move the attempt slot to an app-level in-memory store per actor and PO that survives a navigation away and an act-as round trip; keep the attempt of the first actor hidden while another identity is active | Closes AB5 and AB6 (CODE review r4 R4-H1, R4-H2) |
+| B9 | Bind refresh freshness to the retryer promise each refresh starts (R6-M1, R6-M2); add a close action to the load error of another shipment's sheet (R6-M3); fix the comment and the weak assertion (R6-L1, R6-L2) | Accepted risks of CODE review r6 |
 
 ## Ownership
 
@@ -470,3 +473,4 @@ Rows for the write screens that keep the old key lifecycle (FS12 Known deviation
 | launch | fix r5 | claude:sonnet (effort high), dispatch `ctx_dcf078080261`, new worktree `mutation-outcome-fe2` | 5c49e78dd | `orca orchestration worker-start --worktree new-child --base-branch feature/mutation-outcome-states` (spec `/tmp/mutation-outcome-states/worker-fe-fix-r5-new.spec`) | started | The earlier fe worktree was removed by Orca after its work was merged (branch kept at f4cd6dc07; nothing lost); new track branch `feature/mutation-outcome-states-fe2` |
 | task | fix r5 | claude:sonnet (effort high), dispatch `ctx_dcf078080261` | 5c49e78dd → 34ee13767 → fe5159994 → 4a9ac0f02 → 4f4081fd8 → 51ea27dee | test-first per finding; gate; `test:ui`; greps; parity; `build`; `check:security` | 0 | R5-M1–M5, L1 fixed; L2 holds by structure (no per-hash Map; GC not assertable in Vitest). Notes: a joined concurrent refresh reports not fresh; `applyTrackingApiError` joins several unmapped details into one root message; scripted Python edits (no `sed -i`, nothing piped). Report `/tmp/mutation-outcome-states/fe/fix-r5-report.md` |
 | verify | fix r5 acceptance | claude:claude-opus-5-5 | 51ea27dee → f571f97ae | `git merge --no-ff feature/mutation-outcome-states-fe2`; on the merge: gate; `test:ui`; `build`; verify-greps; `check-parity --strict`; `check:security --base d3109b3f4 --head HEAD` | 0 all | logic 3969 tests; UI 2877 tests; build ok; greps no hit (4893 added lines); parity 0 error; `security-quality: PASS (68 changed files, 1 security scope(s))` |
+| review-CODE | r6 | codex:gpt-6.2-sol (xhigh) | 901326d00 | 2 slices, final narrow round, `codex exec -s read-only` | REVISE, 901326d00, 0 high; 3 medium accepted by the user; 2 low accepted | `docs/reviews/2026-11-25-mutation-outcome-states-code-branch-r6.md`; backlog B9 |
