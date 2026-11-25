@@ -26,15 +26,15 @@ export function DataTablePagination({
     page,
     take,
     total,
-    totalCapped = false,
+    totalCapped,
     pageLength = [10, 25, 50, 100, 250, 500],
     onPageChange,
     onPageSizeChange,
     className,
 }: DataTablePaginationProps) {
     const totalPages = listPageCount(total, take);
-    const capped = totalCapped || isListWindowCapped(total, take);
-    const totalText = totalCapped ? `${formatNumber(MAX_LIST_WINDOW)}+` : formatNumber(total);
+    const capped = totalCapped ?? isListWindowCapped(total, take);
+    const totalText = totalCapped === true ?`${formatNumber(MAX_LIST_WINDOW)}+` : formatNumber(total);
     const startItem = total === 0 ? 0 : (page - 1) * take + 1;
     const endItem = Math.min(total, page * take);
     const sizes = Array.from(new Set([...pageLength, take])).sort((a, b) => a - b);

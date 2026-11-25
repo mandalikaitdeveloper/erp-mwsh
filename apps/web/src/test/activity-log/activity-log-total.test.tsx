@@ -98,4 +98,11 @@ describe("ActivityLogPage list total", () => {
         expect(footerText()).toBe("Menampilkan 1-20 dari 25");
         expect(screen.queryByText(CAPPED_INFO)).toBeNull();
     });
+
+    it("BR10: an exact total of 10000 at take 30 shows 10.000 and no info text", () => {
+        renderPage(listResponse({ total: 10000, total_capped: false, take: 30 }), 30);
+
+        expect(footerText()).toBe("Menampilkan 1-30 dari 10.000");
+        expect(screen.queryByText(CAPPED_INFO)).toBeNull();
+    });
 });

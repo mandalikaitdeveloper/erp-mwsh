@@ -97,6 +97,20 @@ describe("DataTablePagination", () => {
         expect(screen.queryByText(CAPPED_INFO)).toBeNull();
     });
 
+    it("with totalCapped false at total 10000 and take 30 shows the raw total and no info text (BR10)", () => {
+        const onPageChange = vi.fn();
+        render(<DataTablePagination page={1} take={30} total={10000} totalCapped={false} onPageChange={onPageChange} onPageSizeChange={vi.fn()} />);
+        expect(footerText()).toBe("Menampilkan 1-30 dari 10.000");
+        expect(screen.queryByText(CAPPED_INFO)).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Halaman terakhir" }));
+        expect(onPageChange).toHaveBeenCalledWith(333);
+    });
+
+    it("without totalCapped falls back to the window heuristic at total 10000 and take 30", () => {
+        render(<DataTablePagination page={1} take={30} total={10000} onPageChange={vi.fn()} onPageSizeChange={vi.fn()} />);
+        expect(screen.getByText(CAPPED_INFO)).toBeDefined();
+    });
+
     it("shows all pages and no info text when the data fits the window (AC12)", () => {
         const onPageChange = vi.fn();
         render(<DataTablePagination page={1} take={20} total={180} onPageChange={onPageChange} onPageSizeChange={vi.fn()} />);
