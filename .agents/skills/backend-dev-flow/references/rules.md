@@ -57,7 +57,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 | G03 | MUST NOT use `console.*` in production source; log with `logger` (`src/lib/logger.ts`, winston) | review |
 | G04 | MUST NOT force a type with `as unknown as X` in `src/modules/**`; put an unavoidable cast in a `src/lib/` helper with a reason comment (`csvResponse` is the pattern) | review |
 | G05 | MUST NOT silence the type checker: no `@ts-ignore`, no `@ts-expect-error` without a reason, never relax `strict`, `noUncheckedIndexedAccess`, or `useUnknownInCatchVariables` | tsc + review |
-| G06 | MUST NOT leave a floating promise: `await` it, or write `void` with a comment when the callee catches its own errors (best-effort enqueue) (L284) | machine (R012) + review |
+| G06 | MUST NOT leave a floating promise. `await` it, or write `void` with a comment when the callee catches its own errors (best-effort enqueue, L284) | machine (R012) + review |
 | G07 | SHOULD NOT use the non-null assertion `!` to hide a missing value; narrow, or throw `NotFoundError` | review |
 | G08 | MUST import local files with the `.js` extension (`module: nodenext`) and type-only symbols with `import type` | tsc + review |
 | G09 | MUST NOT use boolean parameters for behavior switches; use a string-literal union or an options object | review |

@@ -196,7 +196,7 @@ workers never call GitHub.
 
 Check the content of the test files in each report, not only the pass count. A test that only
 checks `typeof` or that mocks the unit under test is a finding (ERP pipeline, 2026-10-19).
-Before a review, match each AC label in a test to the Given and Then of its AC text (L235).
+Quote each new AC text verbatim in the worker spec. Before a review, match each AC label in a test to its Given and Then (L235).
 
 **O7 — integration.** Merge each settled track branch into `<branch>` with
 `git merge --no-ff <track-branch>`, without `-m`. Git writes its default subject
@@ -243,7 +243,8 @@ reviewer (`docs/team.md` → Review rules).
 
 - The orchestrator never edits worker code. It sends a fix dispatch to the owner. An
   orchestrator edit would have no independent reviewer.
-- Launch every reviewer read-only: a `cli` reviewer row, or on `orca` a detached review worktree (`references/transports.md`, L274).
+- Launch every reviewer without write access: a read-only `cli` reviewer row, or on `orca` a detached review worktree (L274).
+  Orca has no sandbox: its spec forbids writes, and a `git status` check before and after enforces it (`references/transports.md` §3).
 - A reviewer's model family differs from the author's model family (`references/roster.md`).
 - Every launch and every review round adds one row to the plan's `## Ledger`
   (`docs/ai-development-flow.md` §7). Only the orchestrator writes it.

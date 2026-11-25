@@ -136,7 +136,7 @@ developer holds `ARC`.
    code commit. Split a task that needs two skills
    from different tracks.
 2. **Contract first.** Plan the contract lock as one task with one commit: migrations, enums, shared schemas (L111).
-   Keep the lock additive for `apps/api`: no nullable column change, no new required response field. The lock adds a response field as optional; a `be` task fills it and makes any nullable change with its readers (L212).
+   Keep the lock additive for `apps/api`: no nullable column change, no new required response field. The lock adds response fields as optional. A `be` task fills them and makes any nullable change with its readers (L212).
    Every contract lock Verification runs `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247).
    On Full with a frontend track, the `contract` task comes first:
    Prisma model and migration in `apps/api/prisma/` (only when the schema changes; else record
