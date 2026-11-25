@@ -58,7 +58,7 @@ Plan IDs are kept, so the plan, the tests, and the QA report use one numbering.
 | BR7 | The activity log list orders rows by `created_at` newest first, then by `id` highest first | #441; D10 | service | planned |
 | BR8 | One list request counts at most `MAX_LIST_WINDOW + 1` (10,001) matching rows | #441; Q2 2026-11-25; ADR 0013 | service | planned |
 | BR9 | When more than 10,000 rows match, the response marks the total as capped. At 10,000 rows or fewer, the total is exact and not capped | Q2 2026-11-25 | service + `@erp/shared` | planned |
-| BR10 | A capped list shows "10.000+" as its total and keeps the window info text. An exact total shows as before | Q2 2026-11-25 | web list | planned |
+| BR10 | A capped list shows "10.000+" as its total and the window info text. `total_capped` decides it for every `take`; the screen does not derive it from `total`. An exact total shows as before | Q2 2026-11-25; DESIGN r1 F1 | web list | planned |
 | BR11 | The list stays paged: the user can open any page inside the window | Q3 2026-11-25 | web list | planned |
 | BR12 | Every filter applies to the rows and to the count in the same way | #441 | service | planned |
 
@@ -90,11 +90,13 @@ Plan IDs are kept, so the plan, the tests, and the QA report use one numbering.
 | AC19 | BR12 | Given 20,000 rows where 30 have `activity = LOGIN`, when the list loads with `activity=LOGIN`, then `total` is 30 and `total_capped` is false | - | service test |
 | AC20 | BR8 | Given 5,000,000 rows in the `bench:large` fixture, when the activity log flow runs, then the count statement processes at most 10,001 rows, on the same data, filters, and hardware as the baseline | - | benchmark rerun |
 | AC21 | BR10, BR11 | Given a capped response with `take=20`, when the list renders, then the footer reads "Menampilkan 1-20 dari 10.000+", the window info text shows, and "Halaman terakhir" opens page 500 | `/activity-log` | UI test + QA black box |
+| AC24 | BR10, BR11 | Given a capped response with `take=30`, when the list renders, then the footer reads "Menampilkan 1-30 dari 10.000+", the window info text shows, and "Halaman terakhir" opens page 333 | `/activity-log` | UI test |
+| AC25 | BR10, BR11 | Given a capped response with `take=500`, when the list renders, then the footer reads "Menampilkan 1-500 dari 10.000+", the window info text shows, and "Halaman terakhir" opens page 20 | `/activity-log` | UI test |
 | AC22 | BR10 | Given an exact total of 25 with `take=20`, when the list renders, then the footer reads "Menampilkan 1-20 dari 25" and no window info text shows | `/activity-log` | UI test |
 | AC23 | - | Given no token, the list answers 401; given a token without `activity_log:read`, it answers 403 | - | route test |
 
 QA scope (retention): report needed: black box AC8–AC11, white box BR1–BR6.
-QA scope (bounded count): report needed: black box AC21–AC23, white box BR7–BR12.
+QA scope (bounded count): report needed: black box AC21–AC25, white box BR7–BR12.
 
 ## Abuse cases
 
@@ -118,7 +120,7 @@ No model of this module belongs to a scope, so the AB4 cross-scope row of the te
 | H06 | Breaking change of `RequestActivityLogSchema`: `mode: "all"` and `days < 365` are refused | Business rule BR5; the web app ships in the same release and is the only client |
 | H06 | Additive field `total_capped` in `ResponseActivityLogListSchema`; `total` keeps its type and is at most 10,000 | Design Q-D1 2026-11-25; the schema is not `.strict()`, and the web app is the only client |
 | D10 | Stable order `created_at desc, id desc`; count bounded by the list window | #441; ADR 0013 |
-| D02 | No new index: the `[created_at]` and `[activity, created_at]` indexes serve the new order with an Incremental Sort on `id`. AC20 records the plan; an index is added only if the plan shows a full Sort | #441 constraint "do not add indexes without the query plan" |
+| D02 | No new index, pending the plan check of `data.md` → List read rules. A filter group whose new plan adds a full Sort that the `created_at`-only order does not have stops the plan: an index is a migration and goes to the user | #441 constraint "do not add indexes without the query plan"; DESIGN r1 F2 |
 
 ## Coverage
 

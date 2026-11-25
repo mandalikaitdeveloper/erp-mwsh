@@ -29,4 +29,5 @@ Latest migration: `20261125103308_logging_activities_trgm` adds the two GIN trig
 
 - Order: `created_at desc, id desc`. `id` is the unique tie-breaker (D10).
 - Count: `count` with the same `where` as the rows and `take: MAX_LIST_WINDOW + 1`. Postgres reads at most 10,001 matching rows.
-- No new index. `[created_at]` and `[activity, created_at]` give `created_at` order; the planner adds an Incremental Sort on `id` inside each equal `created_at` group. The benchmark rerun (README AC20) records the plan before this holds.
+- No new index, pending a plan check. Expected plans [Likely]: without a filter, and with `activity` or a date range, `[created_at]` or `[activity, created_at]` gives `created_at` order, and an Incremental Sort orders `id` inside each equal `created_at` group. With `search` or `email`, the GIN trigram bitmap scan returns rows in no order, so a top-N Sort over the matched rows runs before and after this change.
+- The plan check runs EXPLAIN (ANALYZE, BUFFERS) on the 5,000,000-row benchmark data for six filter groups: none, `activity`, date range, `activity` + date range, `search`, `email`. Each group runs with the old order (`created_at desc`) and the new order (`created_at desc, id desc`). A new full Sort over more than 10,000 rows that the old order does not have fails the check (README SOP D02).
