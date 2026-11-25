@@ -53,6 +53,9 @@ its hand-off.
 | security | track be | claude:sonnet | b381aba50 → 6d8fcf2f9 | `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` | 0 | `docs/reviews/2026-11-25-best-effort-enqueue-catch-be-security.md`: 0 findings; `security-quality: PASS (13 changed files, 1 security scope(s))` |
 | self-review BE | T1-T3 | claude:sonnet | 6d8fcf2f9 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` | 0 | conventions 0 error, arch 33 pass, tsc clean; scoped tests 129 pass, r012 10 pass. Hand-off to CODE review |
 | task | coordinator fix | claude:opus-5.5 | 047ce5235 → 015010555 (evidence commit after it) | `bun run --cwd apps/api test src/test/conventions/r012.test.ts`; `check:conventions --rule R012`; `gate`; `check:security` | 0 | RED: 11 pass, 1 fail (catch rethrow and async throw passed R012). GREEN: 12 pass; branch 0 error; gate green; affected tests 56 pass; `security-quality: PASS (18 changed files, 1 security scope(s))` twice. Also R001–R012 ranges in backend skills, Codex 0.172.0 reviewer probe row |
+| review | CODE r1 | codex:gpt-6-luna medium | 0bf69b21c | `codex exec -s read-only` (2 slices) | 0 | REVISE: 2 medium, 2 low, all accepted; fix b5ef26575; `docs/reviews/2026-11-25-best-effort-enqueue-catch-code-branch-r1.md`. Lesson L284 |
+| review | CODE r2 | codex:gpt-6-luna medium | 1533c168a | `codex exec -s read-only` (delta) | 0 | REVISE: 1 medium, accepted in part (library calls documented as a limit); fix in the next commit; `…-code-branch-r2.md`. Lesson L284 (same cause) |
+| review | CODE r3 | codex:gpt-6-luna medium | 64c9bd2d1 | `codex exec -s read-only` (delta) | 0 | APPROVED, no findings; `…-code-branch-r3.md`. no lesson |
 
 ## Record
 
@@ -62,7 +65,7 @@ Fix: `src/lib/best-effort.ts` → `runBestEffort` logs `{ queue, jobId, payload,
 Test: `sheet-enqueue.best-effort.test.ts` — failed before (0 pass, 2 fail: both promises reject), passes after; `best-effort.test.ts`; `r012.test.ts` (12 cases; the rethrow case failed before 015010555).
 Verification: affected tests 129 pass (T1 scope) and 56 pass (conventions + lib + enqueue) after the coordinator fix; API gate green (conventions 0 error, arch 33 pass, tsc clean); `security-quality: PASS (18 changed files, 1 security scope(s))`. The full gate follows in `branch-finish` §2.
 Security: none — checked: no route, permission, input, SQL, or contract change; log context holds only queue, job id, action, and one id; error text comes from Redis; removes a process-exit path (`docs/reviews/2026-11-25-best-effort-enqueue-catch-be-security.md`).
-Review: PENDING
+Review: `docs/reviews/2026-11-25-best-effort-enqueue-catch-code-branch-r1.md` (REVISE), `-r2.md` (REVISE), `-r3.md` (APPROVED at 64c9bd2d1), Codex gpt-6-luna medium
 Related risks: a Redis outage still leaves `add` pending (ioredis offline queue), not rejected; out of scope (#442). R012 does not check a `throw` in a non-async callee (runs at the caller). `projection.service.ts:489` keeps a now-redundant `.catch`.
 
 QA report: n/a — solo mode
