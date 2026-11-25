@@ -131,15 +131,19 @@ describe("PATCH /:slug/amend — status codes", () => {
         expect([stored.po_number, stored.po_date.toISOString().slice(0, 10)]).toEqual([po.po_number, "2026-11-03"]);
     });
 
-    test("AC25: a blank reason is refused and writes nothing", async () => {
+    test("AC25: an empty or blank reason is refused by the shared schema and writes nothing", async () => {
         const po = await orderedManualPo(`${PREFIX}sup`, "2026-11-03");
         const activityBefore = await prisma.loggingActivity.count({ where: { email: "number-route-amend@test.local" } });
 
-        // BR12: the reason is a business field, so an empty or blank value is 422 on the field, not a 400 body.
-        const res = await amendRequest(amendToken, po.slug, { expected_version: po.version, reason: "   ", po_date: "2026-10-15" });
+        // AC25 (CODE be r1 F1): the shared schema owns the constraint, so the route answers 400 on `reason`.
+        for (const reason of ["", "   "]) {
+            const res = await amendRequest(amendToken, po.slug, { expected_version: po.version, reason, po_date: "2026-10-15" });
 
-        expect(res.status).toBe(422);
-        expect(await res.json()).toMatchObject({ message: "Catatan amend wajib diisi", details: [{ path: ["reason"], message: "Catatan amend wajib diisi" }] });
+            expect(res.status).toBe(400);
+            const body = (await res.json()) as ErrorEnvelope & { details?: Array<{ path?: unknown; message?: string }> };
+            expect(body.code).toBe("VALIDATION_ERROR");
+            expect(body.details ?? []).toContainEqual(expect.objectContaining({ path: ["reason"], message: "Catatan amend wajib diisi" }));
+        }
         const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, select: { po_date: true, version: true, po_number: true } });
         expect([stored.po_date.toISOString().slice(0, 10), stored.version, stored.po_number]).toEqual(["2026-11-03", po.version, po.po_number]);
         expect(await prisma.loggingActivity.count({ where: { email: "number-route-amend@test.local" } })).toBe(activityBefore);

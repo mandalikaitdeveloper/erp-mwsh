@@ -36,11 +36,6 @@ export const amendPurchaseOrder = async (
     actor: RequestUser,
     actorEmail: string,
 ): Promise<AmendPurchaseOrderResult> => {
-    // BR12: the reason is required; an empty or blank value is 422 on the field, before any read.
-    if (body.reason.length === 0) {
-        const message = "Catatan amend wajib diisi";
-        throw new ValidationError(message, [{ path: ["reason"], message }]);
-    }
     const result = await prisma.$transaction(async (tx) => {
         const po = await lockPurchaseOrder(tx, slug);
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "amend");
@@ -53,7 +48,9 @@ export const amendPurchaseOrder = async (
         // BR6, BR8-BR14: the date and number change (the "Tanggal & Nomor PO" section of Ubah PO).
         const requestedPoDate = body.po_date === undefined ? null : new Date(body.po_date);
         const poDateChanged = requestedPoDate !== null && !sameDay(po.po_date, requestedPoDate);
-        const requestedNumber = body.po_number !== undefined && body.po_number !== po.po_number ? body.po_number : null;
+        // A supplied number is validated even when it equals the stored one (CODE be r1 F2); a change is separate.
+        const suppliedNumber = body.po_number;
+        const requestedNumber = suppliedNumber !== undefined && suppliedNumber !== po.po_number ? suppliedNumber : null;
         let nextPoDate = po.po_date;
         let nextPoNumber: string | null = po.po_number;
         if (poDateChanged || requestedNumber !== null) {
@@ -64,15 +61,14 @@ export const amendPurchaseOrder = async (
                 throw new ValidationError(message, [{ path: [poDateChanged ? "po_date" : "po_number"], message }]);
             }
             const previousPeriodKey = purchasePeriodKey(po.po_date);
-            if (requestedPoDate !== null) {
-                // BR2, BR3: the same rule as a draft save, from the WO months of the PO lines.
-                const woMonths = (await tx.pOWorkOrderAllocation.findMany({
-                    where: { po_item: { po_id: po.id } },
-                    select: { work_order: { select: { month: true, year: true } } },
-                })).map((row) => workOrderMonthKey(row.work_order.month, row.work_order.year));
-                assertPurchaseOrderDateAllowed(woMonths, requestedPoDate);
-                nextPoDate = requestedPoDate;
-            }
+            if (requestedPoDate !== null) nextPoDate = requestedPoDate;
+            // BR2, BR3: the date rule runs whenever this section runs, so a number-only change cannot
+            // skip it on legacy data (CODE be r1 F3).
+            const woMonths = (await tx.pOWorkOrderAllocation.findMany({
+                where: { po_item: { po_id: po.id } },
+                select: { work_order: { select: { month: true, year: true } } },
+            })).map((row) => workOrderMonthKey(row.work_order.month, row.work_order.year));
+            assertPurchaseOrderDateAllowed(woMonths, nextPoDate);
             const targetPeriodKey = purchasePeriodKey(nextPoDate);
             if (targetPeriodKey !== previousPeriodKey && po.source !== "MANUAL") {
                 // BR13: a moved free PO still passes the one-active-PO rule of the new month.
@@ -85,15 +81,18 @@ export const amendPurchaseOrder = async (
                     throw error;
                 }
             }
-            const numberWillChange = requestedNumber !== null || targetPeriodKey !== previousPeriodKey;
-            if (numberWillChange) {
-                if (requestedNumber !== null) {
-                    // BR10: the manual number carries the new month and no PO ever used it.
-                    assertManualNumberMonth(requestedNumber, nextPoDate);
-                    if (await tx.purchaseOrderNumber.findUnique({ where: { po_number: requestedNumber }, select: { po_number: true } })) {
-                        throw numberTakenError();
-                    }
+            const numberWillChange = requestedNumber !== null
+                || (suppliedNumber === undefined && targetPeriodKey !== previousPeriodKey);
+            if (suppliedNumber !== undefined) {
+                // BR10 (CODE be r1 F2): a supplied number always matches the final PO date month,
+                // even when it equals the stored number. Equal to the stored number stays a no-op (BR9).
+                assertManualNumberMonth(suppliedNumber, nextPoDate);
+                if (requestedNumber !== null
+                    && await tx.purchaseOrderNumber.findUnique({ where: { po_number: requestedNumber }, select: { po_number: true } })) {
+                    throw numberTakenError();
                 }
+            }
+            if (numberWillChange) {
                 // D13: lock the sequence rows of the old and the new month in period_key order, then write.
                 const lockedSequence = await lockPurchaseDocumentSequences(tx, "PO", [previousPeriodKey, targetPeriodKey]);
                 if (requestedNumber !== null) {

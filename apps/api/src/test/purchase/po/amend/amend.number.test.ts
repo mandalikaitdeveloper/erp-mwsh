@@ -144,6 +144,22 @@ describe("amendPurchaseOrder — PO date rule (BR2, BR3)", () => {
         expect(stored.version).toBe(po.version);
     });
 
+    test("CODE be r1 F3: a number-only change on a legacy PO dated after the current month is refused on po_date", async () => {
+        const po = await orderedPo(isoDate("2026-11-03"), [manualLine(RM_NOV)]);
+        // Legacy data: a free PO stored in a month the date rule no longer allows (BR3).
+        await prisma.purchaseOrder.update({ where: { id: po.id }, data: { po_date: isoDate("2026-12-15") } });
+
+        const error = await amend(po.slug, { expected_version: po.version, reason: "Nomor kantor", po_number: "PO-202612-0009" })
+            .then(() => null, (reason: unknown) => reason as { statusCode: number; message: string; details: unknown });
+
+        expect(error?.statusCode).toBe(422);
+        expect(error?.message).toBe("Tanggal PO tidak boleh di bulan setelah bulan berjalan");
+        expect(error?.details).toEqual([{ path: ["po_date"], message: "Tanggal PO tidak boleh di bulan setelah bulan berjalan" }]);
+        const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, select: { po_date: true, po_number: true, version: true } });
+        expect([dayOf(stored.po_date), stored.po_number, stored.version]).toEqual(["2026-12-15", po.po_number, po.version]);
+        expect(await sequenceOf("202612")).toBeUndefined();
+    });
+
     test("AC26: a free PO moved to a month where another PO holds the RM is refused on po_date", async () => {
         // PO B is WO-locked to October and holds RM_MIX there.
         const otherPo = await orderedPo(isoDate("2026-10-31"), [woLine(RM_MIX, woMixOct)]);
@@ -264,6 +280,24 @@ describe("amendPurchaseOrder — number allocation (BR8-BR11)", () => {
         expect(error?.statusCode).toBe(422);
         expect(error?.message).toBe("Bulan nomor PO harus sama dengan bulan Tanggal PO");
         expect(error?.details).toEqual([{ path: ["po_number"], message: "Bulan nomor PO harus sama dengan bulan Tanggal PO" }]);
+    });
+
+    test("CODE be r1 F2: the stored number sent with a date of another month is refused on po_number", async () => {
+        await seedSequence("202611", 7);
+        const po = await orderedPo(isoDate("2026-11-03"), [manualLine(RM_NOV)]);
+        expect(po.po_number).toBe("PO-202611-0007");
+
+        // BR10: a supplied number must match the final PO date month, even when it equals the stored one.
+        const error = await amend(po.slug, { expected_version: po.version, reason: "Salah bulan", po_date: "2026-10-15", po_number: "PO-202611-0007" })
+            .then(() => null, (reason: unknown) => reason as { statusCode: number; message: string; details: unknown });
+
+        expect(error?.statusCode).toBe(422);
+        expect(error?.message).toBe("Bulan nomor PO harus sama dengan bulan Tanggal PO");
+        expect(error?.details).toEqual([{ path: ["po_number"], message: "Bulan nomor PO harus sama dengan bulan Tanggal PO" }]);
+        const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug }, select: { po_date: true, po_number: true, version: true } });
+        expect([dayOf(stored.po_date), stored.po_number, stored.version]).toEqual(["2026-11-03", "PO-202611-0007", po.version]);
+        expect(await sequenceOf("202610")).toBeUndefined();
+        expect(await sequenceOf("202611")).toBe(8);
     });
 
     test("AC22: a number held by another PO is refused with 409", async () => {

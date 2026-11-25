@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { createDraft, detail, resolveDetail } from "../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../types/index.js";
+import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { approvePurchaseOrderData as approvePurchaseOrder, completeDraftForGate, submitPurchaseOrderData as submitPurchaseOrder } from "./po-gate.fixture.js";
 import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
@@ -16,6 +17,10 @@ const RM_A = `rm-gta-${RUN}`;
 const RM_B = `rm-gtb-${RUN}`;
 const ACTOR = "gate@test.local";
 const system: RequestUser = { id: "system", role: "staff", perms: [], email: ACTOR, is_system: true };
+// CODE be r1 F4: a fixture Work Order follows the Asia/Jakarta business month, not the UTC month.
+const BUSINESS_PERIOD = currentPeriodMonth();
+const BUSINESS_YEAR = Number(BUSINESS_PERIOD.slice(0, 4));
+const BUSINESS_MONTH = Number(BUSINESS_PERIOD.slice(5, 7));
 let workOrderId = 0;
 let supplierId = 0;
 
@@ -47,7 +52,7 @@ beforeEach(async () => {
         await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: supplier.currency, raw_material_id: id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
     }
     // BR2 (T7): a Work Order-backed PO keeps the WO month, so the fixture WO follows the fixture PO date.
-    const wo = await prisma.rMWorkOrder.create({ data: { rm_id: RM_A, month: new Date().getUTCMonth() + 1, year: new Date().getUTCFullYear(), quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
+    const wo = await prisma.rMWorkOrder.create({ data: { rm_id: RM_A, month: BUSINESS_MONTH, year: BUSINESS_YEAR, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
     await releaseUnitsOf([wo.id]);
     workOrderId = wo.id;
     await prisma.warehouse.create({ data: { slug: `gt-${RUN}`, name: `GT ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
@@ -116,7 +121,7 @@ describe("completeness gate at submit", () => {
                 supplierId = supplier.id;
                 await prisma.rawMaterial.create({ data: { id: RM_A, slug: RM_A, barcode: RM_A, name: RM_A, is_others: false } });
                 await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: supplier.currency, raw_material_id: RM_A, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
-                workOrderId = (await prisma.rMWorkOrder.create({ data: { rm_id: RM_A, month: new Date().getUTCMonth() + 1, year: new Date().getUTCFullYear(), quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } })).id;
+                workOrderId = (await prisma.rMWorkOrder.create({ data: { rm_id: RM_A, month: BUSINESS_MONTH, year: BUSINESS_YEAR, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } })).id;
                 await releaseUnitsOf([workOrderId]);
                 await prisma.warehouse.create({ data: { slug: `gt-${RUN}`, name: `GT ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });
             });
@@ -182,7 +187,7 @@ describe("completeness gate at submit", () => {
 describe("item keys and the route (AC35, AB3)", () => {
     // Hotfix 2026-11-04 (user decision): manual_reason, override_reason, an unset warehouse, and the closed month are temporarily optional.
     test("AC35: only the line with a zero price is named, by its slug", async () => {
-        const woB = await prisma.rMWorkOrder.create({ data: { rm_id: RM_B, month: new Date().getUTCMonth() + 1, year: new Date().getUTCFullYear(), quantity: 50, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
+        const woB = await prisma.rMWorkOrder.create({ data: { rm_id: RM_B, month: BUSINESS_MONTH, year: BUSINESS_YEAR, quantity: 50, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
         await releaseUnitsOf([woB.id]);
         const draft = await draftOf([
             woLine(80),

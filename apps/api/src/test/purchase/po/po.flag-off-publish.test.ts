@@ -5,6 +5,7 @@ import { createDraft, listApprovals } from "../../../modules/application/purchas
 import { approvePurchaseOrder, submitPurchaseOrder } from "../../../modules/application/purchase/po/approval/approval.service.js";
 import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
 import type { RequestUser } from "../../../types/index.js";
+import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { completeDraftForGate } from "./po-gate.fixture.js";
 import { cleanupUnitFixtures, releaseUnitsOf } from "../../forecast/sign-off/sign-off.fixtures.js";
 
@@ -24,6 +25,10 @@ const actor = (perms: string[], email = SUBMITTER): RequestUser => ({ id: crypto
 const submitter = actor(["purchase:po:local:order", "purchase:po:local:publish"]);
 const approver: RequestUser = { id: crypto.randomUUID(), role: "staff", perms: ["purchase:po:local:approve"], email: APPROVER, is_system: false };
 const system: RequestUser = { id: "system", role: "staff", perms: [], email: CREATOR, is_system: true };
+// CODE be r1 F4: a fixture Work Order follows the Asia/Jakarta business month, not the UTC month.
+const BUSINESS_PERIOD = currentPeriodMonth();
+const BUSINESS_YEAR = Number(BUSINESS_PERIOD.slice(0, 4));
+const BUSINESS_MONTH = Number(BUSINESS_PERIOD.slice(5, 7));
 let workOrderId = 0;
 const hiddenJpy: Array<{ id: string; jpy_sell: unknown }> = [];
 
@@ -56,7 +61,7 @@ beforeEach(async () => {
     const supplier = await prisma.supplier.create({ data: { code: CODE, slug: `fop-${RUN}`, name: `FOP ${RUN}`, source: "LOCAL", currency: "IDR" } });
     await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, barcode: RM_ID, name: RM_ID, is_others: false } });
     await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
-    workOrderId = (await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: new Date().getUTCMonth() + 1, year: new Date().getUTCFullYear(), quantity: 100, status: "APPROVED", approved_by: CREATOR, approved_at: new Date(), created_by: CREATOR } })).id;
+    workOrderId = (await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: BUSINESS_MONTH, year: BUSINESS_YEAR, quantity: 100, status: "APPROVED", approved_by: CREATOR, approved_at: new Date(), created_by: CREATOR } })).id;
     await releaseUnitsOf([workOrderId]);
     await prisma.warehouse.create({ data: { slug: `fop-${RUN}`, name: `FOP ${RUN}`, type: ["RAW_MATERIAL"], updated_by: CREATOR } });
 });

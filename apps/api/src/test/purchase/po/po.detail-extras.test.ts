@@ -10,6 +10,7 @@ import { amendPurchaseOrder } from "../../../modules/application/purchase/po/ame
 import { addToDraft } from "../../../modules/application/purchase/po/candidates/candidates.service.js";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import type { RequestUser } from "../../../types/index.js";
+import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { approvePurchaseOrderData, completeDraftForGate, submitCompleteDraft, submitPurchaseOrderData } from "./po-gate.fixture.js";
 import { cleanupUnitFixtures, releaseUnitsOf } from "../../forecast/sign-off/sign-off.fixtures.js";
@@ -26,6 +27,10 @@ const ACTOR = "pdx@test.local";
 const APPROVER = "approver@test.local";
 const RM_IDS = [0, 1, 2].map((index) => `rm-pdx-${RUN}-${index}`);
 const system: RequestUser = { id: "system", role: "staff", perms: [], email: ACTOR, is_system: true };
+// CODE be r1 F4: a fixture Work Order follows the Asia/Jakarta business month, not the UTC month.
+const BUSINESS_PERIOD = currentPeriodMonth();
+const BUSINESS_YEAR = Number(BUSINESS_PERIOD.slice(0, 4));
+const BUSINESS_MONTH = Number(BUSINESS_PERIOD.slice(5, 7));
 const listEnvelope = z.object({ status: z.literal("success"), data: z.object({ items: z.array(ResponsePurchaseOrderSchema) }) });
 const detailEnvelope = z.object({ status: z.literal("success"), data: ResponsePurchaseOrderSchema });
 const workOrderIds: number[] = [];
@@ -73,7 +78,7 @@ beforeEach(async () => {
     for (const rmId of RM_IDS) {
         await prisma.rawMaterial.create({ data: { id: rmId, slug: rmId, barcode: rmId, name: rmId, is_others: false } });
         await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, currency: supplier.currency, raw_material_id: rmId, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
-        const wo = await prisma.rMWorkOrder.create({ data: { rm_id: rmId, month: new Date().getUTCMonth() + 1, year: new Date().getUTCFullYear(), quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
+        const wo = await prisma.rMWorkOrder.create({ data: { rm_id: rmId, month: BUSINESS_MONTH, year: BUSINESS_YEAR, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
         await releaseUnitsOf([wo.id]);
         workOrderIds.push(wo.id);
     }

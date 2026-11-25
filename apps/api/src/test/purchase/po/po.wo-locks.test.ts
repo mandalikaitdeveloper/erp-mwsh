@@ -6,6 +6,7 @@ import { deleteDraft } from "../../../modules/application/purchase/po/deleted-dr
 import { approvePurchaseOrderData as approvePurchaseOrder, submitCompleteDraft as submitPurchaseOrder } from "./po-gate.fixture.js";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import type { RequestUser } from "../../../types/index.js";
+import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { cleanupUnitFixtures, releaseUnitsOf } from "../../forecast/sign-off/sign-off.fixtures.js";
 
 // T5: the new PO-level response fields (N3, simple values) and the BR12 WO locks of every
@@ -15,6 +16,10 @@ const RUN = Date.now().toString(36).slice(-6);
 const RM_ID = `rm-wol-${RUN}`;
 const ACTOR = "wo-locks@test.local";
 const system: RequestUser = { id: "system", role: "staff", perms: [], email: ACTOR, is_system: true };
+// CODE be r1 F4: a fixture Work Order follows the Asia/Jakarta business month, not the UTC month.
+const BUSINESS_PERIOD = currentPeriodMonth();
+const BUSINESS_YEAR = Number(BUSINESS_PERIOD.slice(0, 4));
+const BUSINESS_MONTH = Number(BUSINESS_PERIOD.slice(5, 7));
 let supplierId = 0;
 let workOrderId = 0;
 let warehouseId = "";
@@ -45,7 +50,7 @@ beforeEach(async () => {
     supplierId = supplier.id;
     await prisma.rawMaterial.create({ data: { id: RM_ID, slug: RM_ID, barcode: RM_ID, name: `RM ${RUN}`, is_others: false } });
     await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, currency: supplier.currency, raw_material_id: RM_ID, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
-    const wo = await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: new Date().getUTCMonth() + 1, year: new Date().getUTCFullYear(), quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
+    const wo = await prisma.rMWorkOrder.create({ data: { rm_id: RM_ID, month: BUSINESS_MONTH, year: BUSINESS_YEAR, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR } });
     await releaseUnitsOf([wo.id]);
     workOrderId = wo.id;
     const warehouse = await prisma.warehouse.create({ data: { slug: `wol-${RUN}`, name: `WOL ${RUN}`, type: ["RAW_MATERIAL"], updated_by: ACTOR } });

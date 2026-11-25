@@ -6,6 +6,7 @@ import { addToDraft } from "../../../../modules/application/purchase/po/candidat
 import { cancelPurchaseOrder, createDraft, replaceDraft } from "../../../../modules/application/purchase/po/po.service.js";
 import { approvePurchaseOrderData, submitCompleteDraft } from "../po-gate.fixture.js";
 import type { RequestUser } from "../../../../types/index.js";
+import { addPeriodMonths, currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { cleanupUnitFixtures, releaseUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
 
 // CODE be-s2 r1 F1 (D14, BR12): a candidate add-to-draft that merges into an existing draft locked
@@ -60,10 +61,11 @@ beforeEach(async () => {
     }
     // BR2 (T7): a Work Order-backed PO keeps the WO month, so two WOs in two months make a free PO.
     // The lower WO sits in the previous month and the higher one in the current month.
+    // CODE be r1 F4: the WO month follows the Asia/Jakarta business month, not the UTC month (T06, plan N5).
     const make = (rmId: string, monthOffset: number) => {
-        const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + monthOffset, 15));
+        const period = addPeriodMonths(currentPeriodMonth(now), monthOffset);
         return prisma.rMWorkOrder.create({
-            data: { rm_id: rmId, month: month.getUTCMonth() + 1, year: month.getUTCFullYear(), quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: now, created_by: ACTOR },
+            data: { rm_id: rmId, month: Number(period.slice(5, 7)), year: Number(period.slice(0, 4)), quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: now, created_by: ACTOR },
         });
     };
     woLow = (await make(RM_LOW, -1)).id;

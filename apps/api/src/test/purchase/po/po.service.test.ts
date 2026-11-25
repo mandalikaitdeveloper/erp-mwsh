@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { LEGACY_CHARGE_CATEGORY_SLUG } from "../../setup.js";
 import { Prisma } from "@prisma/client";
 import { ZodError } from "zod";
+import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import { cancelPurchaseOrder as cancelPurchaseOrderService, createDraft as createDraftService, detail as detailService, list as listService, replaceDraft as replaceDraftService, updateDraftFinancials as updateDraftFinancialsService } from "../../../modules/application/purchase/po/po.service.js";
@@ -195,9 +196,13 @@ describe("mapPurchaseOrderTimeline", () => {
 // clock rolls past whatever month it was written in. monthOffset 0 = the
 // month these fixtures treat as "current"; 1 = the following month.
 const NOW = new Date();
+// CODE be r1 F4: the fixture clock is the Asia/Jakarta business month, not the UTC month (T06, plan N5).
+const BUSINESS_PERIOD = currentPeriodMonth(NOW);
+const BUSINESS_YEAR = Number(BUSINESS_PERIOD.slice(0, 4));
+const BUSINESS_MONTH_INDEX = Number(BUSINESS_PERIOD.slice(5, 7)) - 1;
 const inMonth = (monthOffset: number, day: number): Date =>
-    new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth() + monthOffset, day));
-const CURRENT_PERIOD_KEY = `${NOW.getUTCFullYear()}${String(NOW.getUTCMonth() + 1).padStart(2, "0")}`;
+    new Date(Date.UTC(BUSINESS_YEAR, BUSINESS_MONTH_INDEX + monthOffset, day));
+const CURRENT_PERIOD_KEY = `${BUSINESS_YEAR}${String(BUSINESS_MONTH_INDEX + 1).padStart(2, "0")}`;
 
 describe("Purchase domain invariants", () => {
     test("fragrance classification takes precedence over Supplier source", () => {
@@ -448,7 +453,7 @@ beforeEach(async () => {
     });
     const wo = await prisma.rMWorkOrder.create({
         // BR2 (T7): a Work Order-backed PO keeps the WO month, so the fixture WO follows the fixture clock.
-        data: { rm_id: RM_ID, month: NOW.getUTCMonth() + 1, year: NOW.getUTCFullYear(), quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
+        data: { rm_id: RM_ID, month: BUSINESS_MONTH_INDEX + 1, year: BUSINESS_YEAR, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
     });
     workOrderId = wo.id;
     await releaseUnitsOf([wo.id]);
