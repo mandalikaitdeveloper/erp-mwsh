@@ -1,6 +1,6 @@
 # 0014 Large-data benchmark harness
 
-Status: Proposed (2026-11-25, branch `feature/large-data-benchmark`; plan
+Status: Accepted (2026-11-25, branch `feature/large-data-benchmark`; plan
 `docs/plans/2026-11-25-large-data-benchmark.md`, issue #433).
 Module docs: none (platform change). Requirements: the plan → `## Discovery` (BR1–BR13,
 AC1–AC16, AB1–AB3).
@@ -152,3 +152,9 @@ processed rows above 100 × returned rows, adds the flow to the bottleneck candi
   (ADR 0012). It shows the cost curve, not the expected size.
 - `pg-cold` does not clear the OS file cache. A fully cold run needs a host restart.
 - Thresholds stay open. A later change agrees them from this baseline before any pass or fail.
+- The loader runs `VACUUM (ANALYZE)` after each size step (`98c87deb9`). With only `ANALYZE`,
+  autovacuum overlapped the measurements of the first run.
+- On macOS the data directory must sit in a `*.noindex` folder: Spotlight indexing slowed two
+  1,000,000-row runs 4–7× (L290). Playbook: `docs/testing/large-data-benchmark.md`.
+- First baseline: `docs/benchmarks/2026-11-25-large-data.md` (run r4, with a run-to-run variance
+  section).
