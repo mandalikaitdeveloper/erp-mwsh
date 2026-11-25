@@ -218,3 +218,133 @@ ADR and the design delta).
 SA hand-off (solo, self-review): every BR has an AC; AB1–AB3 cover the misuse paths; no open
 question. For ARC: keep `.pick/.omit/.partial` callers working (Codebase findings, Zod 4.6.7 probe);
 place the frontend page cap next to the shared constant so both apps read one value.
+
+## Change brief
+
+Every list query rejects a page whose end row `page × take` is above 10,000, with 422
+`VALIDATION_ERROR` on `page` (BR1, BR4). One helper in `packages/shared/src/lib/boundary.ts` owns
+the bound; a gate test checks that every exported `Query*` schema with `page` uses it (BR3). The
+integration API queries use the same bound (Q4); their OpenAPI text changes. The web caps the page
+count, shows the BR7 info text, and stops infinite lists at the bound (BR5, BR7). Schemas that a
+caller derives with `.pick`, `.omit`, or `.partial` get an unrefined `Query<Name>FieldsSchema`
+(Zod 4.6.7 throws on a refined object). Design and diagrams-free rationale:
+`docs/architecture/0013-list-offset-window.md`. Non-goals: cursors, exact counts, `take` limits,
+export caps (#441, S18). No Prisma change: no model or migration is touched (flow §6.2 step 1).
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA. Solo mode: one holder in every position.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | T1–T3 | Ready stop passed (2026-11-25); SA hand-off note in `### Ready` | ARC (Mikael Aditya N) |
+| ARC | Mikael Aditya N | T4–T6, T16–T17 | Start bundle approved, `self-review ARC` row, contract SHA with `packages/shared gate` green. Records: ADR `Accepted`, rule docs, integration API doc | BE, FE (Mikael Aditya N); after T16: QA |
+| BE | Mikael Aditya N | T7–T10 | `be` tasks in the ledger, affected tests and API type check green, security evidence, track merged into `bugfix/bound-list-page-offset` | ARC for records |
+| FE | Mikael Aditya N | T11–T15 | `fe` tasks in the ledger, affected tests and web gate green, security evidence, track merged | ARC for records |
+| QA | Mikael Aditya N | T18–T21 | CODE branch review `APPROVED`, QA report PASS, sign-off (the user signs black box in the end stop) | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in
+`branch-finish` §2 (flow §1 principle 8). It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | this plan → `## Discovery` | `feature-discovery` | – | Ready stop recorded 2026-11-25 (commit `295715588`) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA` copied from the `### Ready` hand-off note | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note in `### Ready`, next ARC. SA stops | T2 |
+| T4 | contract | ARC | shared contract | `packages/shared/src/lib/boundary.ts`, `packages/shared/src/lib/boundary.test.ts`; additive `Query<Name>FieldsSchema` exports (same object as today, no check yet) in `packages/shared/src/forecast/forecast.schema.ts`, `forecast/rm/rm-forecast.schema.ts`, `inventory/fg/fg.schema.ts`, `suppliers/supplier.schema.ts`, `rbac/role/role.schema.ts`, `rbac/division/division.schema.ts`, `rbac/account/account.schema.ts`, `purchase/po/po.schema.ts`, `outlet/safety-stock/safety-stock.schema.ts` (see N1) | `backend-dev-flow`, `backend-endpoint`, `backend-testing` | H01, H06, H07, D10, S22 | One contract-lock commit (L111). `cd packages/shared && bun test src/lib/boundary.test.ts` (fails first: AC0–AC3 window math, `maxListPage`, `listPageCount`, `isListWindowCapped`, `nextListPage` incl. AC13 and AC14 numbers); `bun run --cwd packages/shared gate`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist; every BR and AC maps to a Verification | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA recorded in `Execution Context`; next BE and FE. ARC stops until T10 and T15 | T4, T5 |
+| T7 | be | BE | shared contract | every exported `Query*` schema with `page` under `packages/shared/src/**` (application and `integration/**`; the gate test lists them), `packages/shared/src/lib/list-window.gate.test.ts`, the derived `.partial()` in `rbac/{role,division,account}/*.schema.ts`, the integration schema tests `packages/shared/src/integration/{forecast-group,catalog/fg,outlet,warehouse}/*.schema.test.ts` (see N2) | `backend-endpoint`, `backend-testing` | H01, H06, D10, S22, G01 | `cd packages/shared && bun test src/lib/list-window.gate.test.ts` (fails first: names every unwrapped schema); then `cd packages/shared && bun test` (AC0–AC7, AB2, AB3, integration bound 10,000); `bun run --cwd packages/shared gate` | T6 |
+| T8 | be | BE | endpoint | `apps/api/src/modules/application/forecast/forecast.route.ts`, `forecast/rm/rm-forecast.route.ts`, `inventory/fg/fg.route.ts`, `suppliers/supplier.route.ts`, `suppliers/fragrance/fragrance.{route,schema}.ts` (derive from the fields schemas), `apps/api/src/lib/integration-openapi.ts` (page text, maximum, 422 text), tests: `apps/api/src/test/warehouse/transfer/transfer.routes.test.ts` (AC8), `apps/api/src/test/integration/{forecast-group,catalog-fg-page,outlet,warehouse}.routes.test.ts` and `openapi.test.ts` (AC10, new bound), `apps/api/src/test/suppliers/{supplier,fragrance}.routes.test.ts` and `apps/api/src/test/forecast/forecast.routes.test.ts` (AC9) | `backend-endpoint`, `backend-testing` | H03, H05, H06, S20, S22 | `bun run --cwd apps/api test src/test/warehouse/transfer/transfer.routes.test.ts src/test/integration src/test/suppliers src/test/forecast/forecast.routes.test.ts` (AC8 and AC10 fail first); `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck`; `bun run --cwd apps/web typecheck` | T7 |
+| T9 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and API type check green; `docs/reviews/2026-11-25-bound-list-page-offset-be-security.md`; ledger row `self-review BE` | T8 |
+| T10 | be | BE | hand-off | – | none (hand-off) | – | Track `bugfix/bound-list-page-offset-be` merged (O7); next ARC for records. BE stops | T9 |
+| T11 | fe | FE | schema | `apps/web/src/features/purchase/po/po-list.schema.ts`, `apps/web/src/features/outlet/safety-stock/safety-stock-preferences.ts` (derive from the fields schemas), their tests under `apps/web/src/test/purchase/po/` and `apps/web/src/test/outlet/` | `frontend-api-client`, `frontend-testing` | FT02, FD01, FD04 | `bun run --cwd apps/web test:logic src/test/purchase/po src/test/outlet` green; a new test parses `PurchaseOrderListSearchSchema` and the safety-stock preferences after `withListWindow` wraps their base; test-after rule: point the file back at `QueryPurchaseOrderSchema.omit` with a wrapped base, see it throw, restore (see N3); `bun run --cwd apps/web typecheck` | T6 |
+| T12 | fe | FE | ui | `apps/web/src/components/ui/table/data-table-pagination.tsx`, `apps/web/src/components/ui/table/data.tsx` (page count from `listPageCount`; BR7 text when `isListWindowCapped`), `apps/web/src/test/components/table/data-table-pagination.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-testing` | FU01, FU02, FT05, FD08, DS-N01 | `bun run --cwd apps/web test:ui src/test/components/table/data-table-pagination.test.tsx` (AC11 and AC12 fail first); `visual: any paged list with total above 10,000` | T6 |
+| T13 | fe | FE | api-client | `apps/web/src/features/purchase/po/po.queries.ts`, `apps/web/src/features/inventory/issuance/channel/channel.queries.ts`, `apps/web/src/features/warehouse/stock-opname/stock-opname.queries.ts` (`getNextPageParam` → `nextListPage`), tests `apps/web/src/test/purchase/po/po.queries.test.ts`, `apps/web/src/test/inventory/issuance/channel/`, `apps/web/src/test/warehouse/stock-opname/` | `frontend-api-client`, `frontend-testing` | FA06, FT02, FD05 | `bun run --cwd apps/web test:logic src/test/purchase/po src/test/inventory/issuance/channel src/test/warehouse/stock-opname` (AC13 and AC14 fail first); `bun run check:parity` | T6 |
+| T14 | fe | FE | self-review | – | `frontend-security-review` | – | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` green; `docs/reviews/2026-11-25-bound-list-page-offset-fe-security.md`; ledger row `self-review FE` | T11, T12, T13 |
+| T15 | fe | FE | hand-off | – | none (hand-off) | – | Track `bugfix/bound-list-page-offset-fe` merged (O7); next ARC. FE stops | T14 |
+| T16 | docs | ARC | docs | `docs/architecture/0013-list-offset-window.md` and its `README.md` row (`Accepted`), `.agents/skills/backend-dev-flow/references/rules.md` (D10 row), `.agents/skills/backend-dev-flow/references/rules/data.md` (D10), `.agents/skills/backend-dev-flow/references/rules/owasp.md` (API4), `.agents/skills/backend-endpoint/SKILL.md`, `.agents/skills/frontend-ui/references/data-table.md` (infinite mode `nextListPage`, page cap), `docs/modules/integration/api.md` (the 422 window rule) | `module-documentation` | – | links resolve; D10 names `withListWindow` and the gate test; Postman unchanged (no endpoint added or removed); committed before the CODE branch review | T10, T15 |
+| T17 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA. ARC stops | T16 |
+| T18 | qa | QA | black box | `docs/qa/2026-11-25-bound-list-page-offset.md` → Black box | `frontend-testing`, `backend-testing` | – | One BB case per AC0–AC15 with boundary and negative cases; every row PASS | T17 |
+| T19 | qa | QA | white box | `docs/qa/2026-11-25-bound-list-page-offset.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR7 with `path:line` and its test; security evidence files PASS; CODE branch review `APPROVED` | T17 |
+| T20 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: every AC has a BB case, every BR a WB row, every finding a status | T18, T19 |
+| T21 | qa | QA | hand-off | `docs/qa/2026-11-25-bound-list-page-offset.md` → Sign-off | none (hand-off) | – | QA sign-off, then `branch-finish`, end stop to the user | T20 |
+
+T4 is the contract lock (L111). It adds the helpers and the fields schemas only, so no caller
+changes behavior yet. T7 attaches the check. No Prisma model changes; the inspected models are
+none (the change is query validation only).
+
+Notes:
+- N1: `Query<Name>FieldsSchema` is the plain object; in T4 `Query<Name>Schema` stays the same
+  object, so T4 changes no behavior. Callers with a fields schema: `QueryForecastSchema` (4
+  `.pick` in `forecast.route.ts`), `QueryForecastRmSchema` (3 `.pick`), `QueryFGSchema` (1
+  `.pick`), `QuerySupplierSchema` (`.omit` in `supplier.route.ts` and `fragrance.route.ts` through
+  the alias in `fragrance.schema.ts`), the three RBAC response metas (`.partial()`),
+  `QueryPurchaseOrderSchema` (web `.omit`), `QueryOutletSafetyStockEchoSchema` (web `.pick`).
+  `QueryRmPlanningSchema` has no `page` and is out of scope.
+- N2: T7 passes `{ defaultTake: 25 }` for `QueryForecastSchema`, `QueryForecastRmSchema`, and
+  `QueryRmNoteHistorySchema` (the service applies `take ?? 25`). It replaces the integration
+  `superRefine` that checks `(page - 1) × take > INT32_MAX` with the helper; the integration
+  `page` keeps `.max(INT32_MAX)` as a type guard. Existing integration tests that accept
+  `page=2147483647&take=1` change to the new bound (Q4).
+- N3: T7 makes `QueryPurchaseOrderSchema.omit` throw at import. The `be` worktree does not run
+  web tests; the web callers switch in T11 from the contract SHA. O7 merges both tracks before
+  the baseline verify.
+
+## Rollout note
+
+- `statement_timeout` (BR6, AC15): the development database returns `0` (disabled) and no role
+  `rolconfig` (read 2026-11-25). For each server, the owner runs
+  `ALTER ROLE <api role> SET statement_timeout = '<value>'` and reconnects the API pool. The value
+  is the owner's choice; it must exceed the slowest report query. This branch changes no
+  connection code.
+- Integration clients: `page × take` above 10,000 now returns 422 (was `(page - 1) × take` above
+  2,147,483,647). DRP reads FG per transaction and does not walk the full list (Q4).
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | main executor | `bugfix/bound-list-page-offset` (this worktree) | the T4 files | `apps/` |
+| be | main executor | `bugfix/bound-list-page-offset-be` | `packages/shared/src/**` (after the contract SHA, solo), the T8 files under `apps/api/`, `docs/reviews/2026-11-25-bound-list-page-offset-be-security.md` | `apps/web/`, `docs/plans/`, `.agents/` |
+| fe | fe executor | `bugfix/bound-list-page-offset-fe` | the T11–T13 files under `apps/web/`, `docs/reviews/2026-11-25-bound-list-page-offset-fe-security.md` | `apps/api/`, `packages/`, `docs/plans/`, `.agents/` |
+| docs | plan owner (orchestrator) | `bugfix/bound-list-page-offset`, after the tracks merge | the T16 files, the plan's ledger | `apps/*/src/`, `packages/` |
+| qa | QA holder (orchestrator session, solo) | `bugfix/bound-list-page-offset`, after T17 | `docs/qa/2026-11-25-bound-list-page-offset.md`, its review records, the plan's ledger | `apps/`, `packages/`, `.agents/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca`
+- Orchestrator: this session (`claude:claude-opus-5-5`)
+- Doc author: `claude:claude-opus-5-5`
+- Doc reviewer: `codex:gpt-6-luna`, effort `high`
+- Main executor (contract, and `be` in solo): `claude:claude-opus-5-5` (this session; user, 2026-11-25)
+- Parallel executors: `be = none (main executor runs be); fe = claude:haiku` (Orca worker; user, 2026-11-25, after the Opus warning)
+- Code reviewer: `codex:gpt-6-luna`, effort `medium`; the fe CODE review checks the content of the UI and logic tests (user choice of Haiku for fe)
+- Review cap: 3 rounds per stage
+- Finish: push + draft PR + CI check
+- GitHub tracking: `yes`
+- Team mode: `solo`
+- Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N
+- QA report: `docs/qa/2026-11-25-bound-list-page-offset.md` (AC0–AC15 from `## Discovery`)
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track: `PENDING` (O3: `be` dev and `_test` databases and one free `REDIS_DB`; `fe` runs Vitest only)
+
+## GitHub
+
+- Milestone: `PENDING`
+- Issues: `PENDING` (#443 exists)
+- Branch cleanup: `PENDING`
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:claude-opus-5-5 | `295715588` | Definition of Ready checklist | 0 | Every BR has an AC; AB1–AB3; no open question (`### Ready`) |
+| DESIGN review r1 | – | codex:gpt-6-luna high | `1c53804bb` | Orca worker `ctx_0e33f0f13677` | 0 | REVISE, F1 medium accepted (`docs/reviews/2026-11-25-bound-list-page-offset-design-r1.md`) |
+| DESIGN review r2 | – | codex:gpt-6-luna high | `97bfe0dfd` | Orca worker `ctx_604ad1236c97` | 0 | APPROVED (`docs/reviews/2026-11-25-bound-list-page-offset-design-r2.md`) |
+| self-review ARC | – | claude:claude-opus-5-5 | `bdd1e3cf7` | `feature-plan` checklist | 0 | Owner, skill, rules, Verification on every task; groups SA → ARC → BE/FE → ARC → QA end with self-review and hand-off; AC0–AC15 and BR1–BR7 map to T4, T7, T8, T12, T13, Rollout note; no path in two tracks; fe starts after T6 |
