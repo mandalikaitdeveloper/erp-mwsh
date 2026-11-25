@@ -1,5 +1,6 @@
 import { CircleAlert, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export const TrackingShipmentLoading = () => (
@@ -19,6 +20,18 @@ export function TrackingShipmentLoadError({ message, onRetry, retrying }: Tracki
                 <p className="text-sm font-bold">{message}</p>
                 {onRetry && <Button variant="outline" size="sm" disabled={retrying} onClick={onRetry}><RefreshCw className="size-4" />Coba lagi</Button>}
             </div>
+        </div>
+    );
+}
+
+const LOAD_REJECTED_MESSAGE = "Penyimpanan pengiriman ditolak. Alasannya tidak dapat ditampilkan karena data pengiriman belum dapat dimuat.";
+
+/** A load error that stands in for the form, with the confirmed rejection of the save the form sent before it. */
+export function TrackingShipmentLoadErrorWithRejection({ onClose, ...error }: TrackingShipmentLoadErrorProps & { onClose: () => void }) {
+    return (
+        <div className="flex flex-col gap-3">
+            <TrackingShipmentLoadError {...error} />
+            <MutationOutcomeNotice title={LOAD_REJECTED_MESSAGE} actionLabel="Tutup" onAction={onClose} />
         </div>
     );
 }

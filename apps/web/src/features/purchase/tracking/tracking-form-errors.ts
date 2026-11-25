@@ -11,10 +11,13 @@ export function applyTrackingApiError<T extends FieldValues>(
     setError: UseFormSetError<T>,
     mapField: (path: string | Array<string | number>) => string | null,
 ): void {
+    const unmapped: string[] = [];
     const handled = handleApiFormError(error, setError, {
         // An empty path makes `handleApiFormError` hand the issue to `onUnmappedIssue` instead of an unrendered field.
         mapPath: (path) => (mapField(path) ?? "") as Path<T>,
-        onUnmappedIssue: (message) => setError("root", { message }),
+        onUnmappedIssue: (message) => unmapped.push(message),
     });
+    // Every detail that has no control shows in one form-level message: a later detail never hides an earlier one.
+    if (unmapped.length > 0) setError("root", { message: unmapped.join(" ") });
     if (!handled) setError("root", { message: error.message });
 }

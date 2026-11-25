@@ -2,7 +2,7 @@ import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useTrackingDetail, useTrackingShipment, type TrackingShipmentAttemptSlot, type TrackingShipmentCommand, type TrackingShipmentTarget } from "../use.tracking";
 import { TRACKING_DENIED_MESSAGE, isTerminalTrackingError } from "../tracking-errors";
 import { TrackingShipmentFormBody, type Loaded } from "./tracking-shipment-form-body";
-import { TrackingShipmentLoadError, TrackingShipmentLoading } from "./tracking-shipment-load-state";
+import { TrackingShipmentLoadError, TrackingShipmentLoadErrorWithRejection, TrackingShipmentLoading } from "./tracking-shipment-load-state";
 
 const IGNORE_REFRESH_RESULT = () => {};
 
@@ -30,13 +30,22 @@ export function TrackingShipmentSheet(props: TrackingShipmentSheetProps) {
     // A 401, 403 or 404 ends access: the form, its draft and every write control leave the screen, whatever the cache
     // still holds. A temporary failure keeps the cached records and the open form; the error screen replaces the form
     // only when there is nothing to show.
+    // A confirmed rejection of this shipment's first send waits in the slot until a form shows it. While a load error
+    // stands in for the form, that error shows the rejection too and frees the slot, so the page is never left locked.
+    const held = slot.attempt;
+    const failedAttempt = held?.phase === "failed" && held.payload.variables.poSlug === poSlug && held.target.shipmentSlug === shipmentSlug ? held : null;
+    const loadError = (message: string, retrying: boolean, onRetry?: () => void) =>
+        failedAttempt === null
+            ? <TrackingShipmentLoadError message={message} retrying={retrying} onRetry={onRetry} />
+            : <TrackingShipmentLoadErrorWithRejection message={message} retrying={retrying} onRetry={onRetry} onClose={() => { slot.release(failedAttempt.key); onOpenChange(false); }} />;
+
     const detailTerminal = detail.isError && isTerminalTrackingError(detail.error);
     if (detailTerminal || (detail.data === undefined && detail.isError)) {
-        return <TrackingShipmentLoadError message={detailTerminal ? TRACKING_DENIED_MESSAGE : "Detail PO gagal dimuat"} retrying={detail.isFetching} onRetry={detailTerminal ? undefined : () => { void detail.refetch({ cancelRefetch: false }); }} />;
+        return loadError(detailTerminal ? TRACKING_DENIED_MESSAGE : "Detail PO gagal dimuat", detail.isFetching, detailTerminal ? undefined : () => { void detail.refetch({ cancelRefetch: false }); });
     }
     const shipmentTerminal = shipmentSlug !== undefined && shipment.isError && isTerminalTrackingError(shipment.error);
     if (shipmentTerminal || (shipmentSlug !== undefined && shipment.data === undefined && shipment.isError)) {
-        return <TrackingShipmentLoadError message={shipmentTerminal ? "Pengiriman tidak ditemukan atau akses dicabut" : "Pengiriman gagal dimuat"} retrying={shipment.isFetching} onRetry={shipmentTerminal ? undefined : () => { void shipment.refetch({ cancelRefetch: false }); }} />;
+        return loadError(shipmentTerminal ? "Pengiriman tidak ditemukan atau akses dicabut" : "Pengiriman gagal dimuat", shipment.isFetching, shipmentTerminal ? undefined : () => { void shipment.refetch({ cancelRefetch: false }); });
     }
     if (detail.data === undefined || (shipmentSlug !== undefined && shipment.data === undefined)) return <TrackingShipmentLoading />;
 
