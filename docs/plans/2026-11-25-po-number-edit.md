@@ -195,3 +195,5 @@ exists already, so `check:parity` sees no new folder.
 | launch | CODE be r1 fix | opencode:9inf/deepseek-v4.1-flash-1017, orca | `607b18a9c` | dispatch `ctx_3f71fb2c2922` (spec /tmp/po-number-edit/be-fix-r1.md) | – | F1–F4 |
 | fix | CODE be r1 F1–F4 | opencode:9inf/deepseek-v4.1-flash-1017, orca | `607b18a9c` → `9a586963b` | amend number tests + 10 fixtures; api gate; `test src/test/purchase src/test/integration`; `check:security` | 0 | RED→GREEN per finding; 288/0 targeted, 1663/0 purchase+integration, gate exit 0, security PASS |
 | launch | CODE be r2 | codex:gpt-6-luna (high), orca | `9a586963b` | dispatch `ctx_41d33398f5ed`, delta `/tmp/po-number-edit/review-code-be-r2.diff` | – | delta round |
+| review | CODE be r2 | codex:gpt-6-luna (high), orca | `9a586963b` | `docs/reviews/2026-11-25-po-number-edit-code-be-r2.md` | – | REVISE: F1–F3 fixed; F4 open (fixed clock, N5) and F5 low (legacy WO-locked number-only test); both accepted |
+| launch | CODE be r2 fix | opencode:9inf/deepseek-v4.1-flash-1017, orca | `9a586963b` | dispatch `ctx_299b91274e28` (spec /tmp/po-number-edit/be-fix-r2.md) | – | F4–F5, tests only |
