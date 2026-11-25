@@ -9,6 +9,13 @@ describe("classifyMutationOutcome", () => {
     );
   });
 
+  it.each([new TypeError("response mapping failed"), new Error("unexpected client failure")])(
+    "classifies untyped errors as uncertain",
+    (error) => {
+      expect(classifyMutationOutcome(error)).toBe("uncertain");
+    },
+  );
+
   it.each([
     [500, null],
     [502, { message: "Bad gateway" }],

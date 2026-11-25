@@ -43,6 +43,34 @@ afterEach(() => {
 });
 
 describe("useCommandOutcome", () => {
+  it("keeps the attempt uncertain when result mapping throws after the send", async () => {
+    const client = makeClient();
+    const identity = { current: "account-a" as Identity };
+    const send = vi.fn<() => Promise<Result>>().mockResolvedValue({ id: 7 });
+    const execute = vi.fn<Execute>().mockImplementation(async () => {
+      await send();
+      throw new TypeError("response mapping failed");
+    });
+    const { result } = renderHook(() => useOutcomeHarness({ execute, identity }), { wrapper: makeWrapper(client) });
+
+    await act(async () => {
+      await expect(result.current.submit({ value: 7 })).rejects.toThrow(TypeError);
+    });
+    await waitFor(() => expect(result.current.status).toBe("uncertain"));
+
+    const attempt = result.current.pendingAttempt;
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(attempt).toMatchObject({ payload: { value: 7 }, key: expect.any(String), identity: "account-a" });
+
+    await act(async () => {
+      await result.current.submit({ value: 8 });
+    });
+
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(result.current.pendingAttempt).toEqual(attempt);
+  });
+
   it("resends the same payload and key, refuses changed input, and serializes fast resends", async () => {
     const client = makeClient();
     const identity = { current: "account-a" as Identity };

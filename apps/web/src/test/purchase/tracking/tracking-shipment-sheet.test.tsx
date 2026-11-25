@@ -169,6 +169,32 @@ function setShipment(overrides: Record<string, unknown> = {}) {
     shipmentState = query(parseShipment(overrides), shipmentRefetch);
 }
 
+function makePendingShipmentAttempt(): TrackingShipmentCommandAttempt {
+    return {
+        payload: { kind: "update", variables: { poSlug: "po-a", shipmentSlug: "ship-a", body: { expected_revision: 1, eta_date: "2026-12-01" } } },
+        key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f",
+        identity: "test-identity",
+        postReplayCodes: ["STALE_VERSION", "PO_NOT_EDITABLE", "REASON_REQUIRED"],
+    };
+}
+
+function renderUncertainShipment(error: unknown, canWrite = true) {
+    setShipment();
+    writeGrant = canWrite;
+    updateStatus = "uncertain";
+    updateError = error;
+    return render(
+        <TrackingShipmentSheet
+            open
+            onOpenChange={onOpenChangeMock}
+            poSlug="po-a"
+            shipmentSlug="ship-a"
+            pendingAttempt={makePendingShipmentAttempt()}
+            onPendingAttemptChange={vi.fn()}
+        />,
+    );
+}
+
 beforeEach(() => {
     for (const mock of [createMutate, updateMutate, detailRefetch, shipmentRefetch, onOpenChangeMock]) mock.mockReset();
     pending = false;
@@ -1009,5 +1035,30 @@ describe("load states", () => {
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
         expect(detailRefetch).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("uncertain shipment outcome presentation", () => {
+    const approvedUnknownOutcome = "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali.";
+
+    test("does not show Kirim Ulang to a read-only user", () => {
+        renderUncertainShipment(new ApiClientError(500, "Request gagal"), false);
+        expect(screen.getByText("Status penyimpanan belum pasti")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+    });
+
+    test("uses the success variant for Kirim Ulang", () => {
+        renderUncertainShipment(new ApiClientError(500, "Request gagal"));
+        expect(screen.getByRole("button", { name: "Kirim Ulang" }).className).toContain("bg-success");
+    });
+
+    test.each([
+        ["internal server error", new ApiClientError(500, "Internal Server Error", { success: false, code: "INTERNAL_SERVER_ERROR", message: "Internal Server Error" }), approvedUnknownOutcome],
+        ["bodyless 502", new ApiClientError(502, "Request gagal (502)", null), approvedUnknownOutcome],
+        ["invalid response mapping", new ApiClientError(500, "Respons server tidak dapat dibaca. Muat ulang halaman atau hubungi administrator."), approvedUnknownOutcome],
+        ["rate limit", new ApiClientError(429, "Permintaan terlalu sering", { success: false, code: "TOO_MANY_REQUESTS", message: "Permintaan terlalu sering" }), "Permintaan terlalu sering"],
+    ])("shows the correct copy for %s", (_name, error, expected) => {
+        renderUncertainShipment(error);
+        expect(screen.getByText(expected)).toBeTruthy();
     });
 });
