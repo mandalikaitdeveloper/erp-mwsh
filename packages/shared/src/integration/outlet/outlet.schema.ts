@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { OUTLET_TYPE } from "../../enums.js";
 
 // Read-only outlet reads for integration clients (DRP). No id, updated_by, or deleted_at on the wire.
@@ -13,7 +13,7 @@ const rejectUnknownKey = (issue: { code: string }): string | undefined =>
   issue.code === "unrecognized_keys" ? "Parameter tidak dikenal" : undefined;
 
 // Strict: `trash`, `updated_since`, and `cursor` belong to other reads and are rejected here.
-export const QueryIntegrationOutletPageSchema = z.strictObject({
+export const QueryIntegrationOutletPageSchema = withListWindow(z.strictObject({
   page: zQueryNumber
     .pipe(z.number().int("Halaman harus bilangan bulat").min(1, "Halaman minimal 1").max(INT32_MAX, "Halaman terlalu besar"))
     .default(1),
@@ -28,11 +28,7 @@ export const QueryIntegrationOutletPageSchema = z.strictObject({
   type: z.enum(OUTLET_TYPE, { message: "Tipe outlet tidak valid" }).optional(),
   sortBy: z.enum(INTEGRATION_OUTLET_SORT_KEYS, { message: "Kolom urut tidak valid" }).default("updated_at"),
   sortOrder: z.enum(["asc", "desc"], { message: "Arah urut tidak valid" }).default("desc"),
-}, { error: rejectUnknownKey }).superRefine((query, ctx) => {
-  if ((query.page - 1) * query.take > INT32_MAX) {
-    ctx.addIssue({ code: "custom", path: ["page"], message: "Halaman melebihi batas data" });
-  }
-});
+}, { error: rejectUnknownKey }));
 export type QueryIntegrationOutletPageDTO = z.infer<typeof QueryIntegrationOutletPageSchema>;
 
 // The detail code is an exact key (BR9): no trim, no whitespace, no control character (NUL would reach Postgres as a 500).

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../../lib/boundary.js";
 export * from "./import/import.schema.js";
 
 // ── Bulk Item ──
@@ -37,7 +37,7 @@ export const ResponseFGIssuanceSchema = z.object({
 export type ResponseFGIssuanceDTO = z.infer<typeof ResponseFGIssuanceSchema>;
 
 // ── Query ──
-export const QueryIssuanceSchema = z.object({
+export const QueryIssuanceSchema = withListWindow(z.object({
   start_month:  zQueryNumber.pipe(z.number().int("Bulan harus bilangan bulat").min(1, "Bulan minimal 1").max(12, "Bulan maksimal 12")).optional(),
   start_year:  zQueryNumber.pipe(z.number().int("Tahun harus bilangan bulat").min(2020, "Tahun minimal 2020").max(2099, "Tahun maksimal 2099")).optional(),
   end_month:   zQueryNumber.pipe(z.number().int("Bulan harus bilangan bulat").min(1, "Bulan minimal 1").max(12, "Bulan maksimal 12")).optional(),
@@ -49,11 +49,11 @@ export const QueryIssuanceSchema = z.object({
   take:        zQueryNumber.pipe(z.number().int("Jumlah harus bilangan bulat").positive("Jumlah harus > 0").max(500, "Maksimal 500 baris")).default(10).optional(),
   sortBy:      z.enum(["fg_code","fg_name","total_qty","updated_at"]).default("total_qty").optional(),
   sortOrder:   z.enum(["asc","desc"]).default("desc").optional(),
-}).strict();
+}).strict());
 export type QueryIssuanceDTO = z.infer<typeof QueryIssuanceSchema>;
 
 // ── Rekap Query ──
-export const QueryIssuanceRekapSchema = z.object({
+export const QueryIssuanceRekapSchema = withListWindow(z.object({
   year:    zQueryNumber.pipe(z.number().int("Tahun harus bilangan bulat").min(2020, "Tahun minimal 2020").max(2099, "Tahun maksimal 2099")),
   month:   zQueryNumber.pipe(z.number().int("Bulan harus bilangan bulat").min(1, "Bulan minimal 1").max(12, "Bulan maksimal 12")),
   fg_slug: z.string().optional(),
@@ -62,7 +62,7 @@ export const QueryIssuanceRekapSchema = z.object({
   take:    zQueryNumber.pipe(z.number().int("Jumlah harus bilangan bulat").positive("Jumlah harus > 0").max(500, "Maksimal 500 baris")).default(25).optional(),
   sortBy:  z.enum(["fg_code","fg_name","total_qty"]).default("total_qty").optional(),
   sortOrder: z.enum(["asc","desc"]).default("desc").optional(),
-}).strict();
+}).strict());
 export type QueryIssuanceRekapDTO = z.infer<typeof QueryIssuanceRekapSchema>;
 
 // ── Rekap Response ──

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { LIST_WINDOW_MESSAGE } from "../../lib/boundary.js";
 import { FG_STATUS, FORECAST_ROLE } from "../../enums.js";
 import {
   INTEGRATION_FORECAST_GROUP_MEMBERS_MAX,
@@ -13,7 +14,6 @@ import {
   type ResponseIntegrationForecastGroupSectionDTO,
 } from "./forecast-group.schema.js";
 
-const MAX_INT = 2147483647;
 const GROUP_ID = "0b6f1c1e-6a4b-4f7e-9a51-2f0f4c8e9d10";
 
 const member = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -62,17 +62,27 @@ describe("QueryIntegrationForecastGroupPageSchema", () => {
     }
   });
 
-  test("accepts an offset up to 2147483647 and rejects one above it (AB3)", () => {
-    expect(QueryIntegrationForecastGroupPageSchema.safeParse({ page: String(MAX_INT), take: "1" }).success).toBe(true);
-    expect(QueryIntegrationForecastGroupPageSchema.safeParse({ page: String(MAX_INT + 1), take: "1" }).success).toBe(false);
-    const lastPage = Math.floor(MAX_INT / 100) + 1;
-    expect(QueryIntegrationForecastGroupPageSchema.safeParse({ page: String(lastPage), take: "100" }).success).toBe(true);
-    const result = QueryIntegrationForecastGroupPageSchema.safeParse({ page: String(lastPage + 1), take: "100" });
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error.issues[0]?.path).toEqual(["page"]);
-    const lastDefault = Math.floor(MAX_INT / 25) + 1;
-    expect(QueryIntegrationForecastGroupPageSchema.safeParse({ page: String(lastDefault) }).success).toBe(true);
-    expect(QueryIntegrationForecastGroupPageSchema.safeParse({ page: String(lastDefault + 1) }).success).toBe(false);
+  test("accepts a list window up to 10000 and rejects one above it (AB3)", () => {
+    expect(QueryIntegrationForecastGroupPageSchema.safeParse({ page: "10000", take: "1" }).success).toBe(true);
+    for (const query of [{ page: "10001", take: "1" }, { page: "101", take: "100" }, { page: "401" }]) {
+      const result = QueryIntegrationForecastGroupPageSchema.safeParse(query);
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues[0]?.path).toEqual(["page"]);
+        expect(result.error.issues[0]?.message).toBe(LIST_WINDOW_MESSAGE);
+      }
+    }
+    // take 100: the last page inside the window is 100. The default take 25 counts too: page 400 passes.
+    expect(QueryIntegrationForecastGroupPageSchema.safeParse({ page: "100", take: "100" }).success).toBe(true);
+    expect(QueryIntegrationForecastGroupPageSchema.safeParse({ page: "400" }).success).toBe(true);
+  });
+
+  test("rejects an exponent, an unsafe integer, and a 400-digit page on page (AB2)", () => {
+    for (const page of ["1e9", "9007199254740993", "9".repeat(400)]) {
+      const result = QueryIntegrationForecastGroupPageSchema.safeParse({ page, take: "1" });
+      expect(result.success).toBe(false);
+      if (!result.success) expect(result.error.issues.some((issue) => issue.path[0] === "page")).toBe(true);
+    }
   });
 
   test("omits a blank search, trims the rest, and limits it to 100 characters", () => {

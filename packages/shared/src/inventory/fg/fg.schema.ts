@@ -1,6 +1,6 @@
 import { createReportRequestSchema, ResponseTableReportSchema } from "../../report/report.schema.js";
 import { z } from "zod";
-import { zDate, zQueryBool, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryBool, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { FG_STATUS, GENDER } from "../../enums.js";
 import { RequestForecastGroupAssignmentSchema, ResponseForecastGroupMembershipSchema } from "../../forecast/settings/group.schema.js";
 
@@ -153,7 +153,7 @@ export const QueryFGFieldsSchema = z.object({
   visibleColumns: z.string().optional(),
 });
 export type QueryFGFieldsDTO = z.infer<typeof QueryFGFieldsSchema>;
-export const QueryFGSchema = QueryFGFieldsSchema;
+export const QueryFGSchema = withListWindow(QueryFGFieldsSchema);
 export type QueryFGDTO = z.infer<typeof QueryFGSchema>;
 
 export const ParamFGSchema = z.object({

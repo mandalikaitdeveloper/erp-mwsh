@@ -5,7 +5,7 @@ import {
   ForecastDiagnosticSeverityEnumSchema,
   FORECAST_ROLE,
 } from "../../enums.js";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 
 export const ResponseForecastGroupMembershipSchema = z
   .object({
@@ -93,11 +93,11 @@ export const ResponseForecastGroupSchema = z.object({
 });
 export type ResponseForecastGroupDTO = z.infer<typeof ResponseForecastGroupSchema>;
 
-export const QueryForecastGroupSchema = z.object({
+export const QueryForecastGroupSchema = withListWindow(z.object({
   search: z.string().trim().max(100).transform((value) => value || undefined).optional(),
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
   take: zQueryNumber.pipe(z.number().int().min(1).max(100)).default(25),
-});
+}));
 export type QueryForecastGroupDTO = z.infer<typeof QueryForecastGroupSchema>;
 
 export const ParamForecastGroupSchema = z.object({ id: z.guid() });

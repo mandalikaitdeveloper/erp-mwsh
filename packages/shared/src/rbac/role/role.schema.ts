@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { SCOPED_KEY_MAX_LENGTH } from "../scoped-keys.js";
 
 const Guid = (message: string) => z.string({ message }).guid(message);
@@ -46,7 +46,7 @@ export const QueryRoleFieldsSchema = z.object({
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(20).optional(),
 });
 export type QueryRoleFieldsDTO = z.infer<typeof QueryRoleFieldsSchema>;
-export const QueryRoleSchema = QueryRoleFieldsSchema;
+export const QueryRoleSchema = withListWindow(QueryRoleFieldsSchema);
 export type QueryRoleDTO = z.infer<typeof QueryRoleSchema>;
 
 export const ResponseRoleListSchema = z.object({
@@ -54,7 +54,7 @@ export const ResponseRoleListSchema = z.object({
   total: z.number().int().nonnegative(),
   page: z.number().int().positive(),
   take: z.number().int().positive(),
-  query: QueryRoleSchema.partial(),
+  query: QueryRoleFieldsSchema.partial(),
 });
 export type ResponseRoleListDTO = z.infer<typeof ResponseRoleListSchema>;
 

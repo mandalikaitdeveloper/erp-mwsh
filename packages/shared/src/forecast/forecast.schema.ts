@@ -10,7 +10,7 @@ import {
   ForecastStatusEnumSchema,
   ForecastTrendEnumSchema,
 } from "../enums.js";
-import { zDate, zQueryBool, zQueryNumber } from "../lib/boundary.js";
+import { zDate, zQueryBool, zQueryNumber, withListWindow } from "../lib/boundary.js";
 import { hasMaxDecimals } from "../lib/decimal.js";
 import { ResponseForecastGroupMembershipSchema } from "./settings/group.schema.js";
 import { FORECAST_REPORT_COLUMN_IDS, isForecastReportColumnId } from "./forecast-report.js";
@@ -76,7 +76,7 @@ export const QueryForecastFieldsSchema = z.object({
   }, "Kolom export tidak valid atau duplikat").optional(),
 });
 export type QueryForecastFieldsDTO = z.infer<typeof QueryForecastFieldsSchema>;
-export const QueryForecastSchema = QueryForecastFieldsSchema;
+export const QueryForecastSchema = withListWindow(QueryForecastFieldsSchema, { defaultTake: 25 });
 export type QueryForecastDTO = z.infer<typeof QueryForecastSchema>;
 
 export const ParamForecastSchema = z.object({

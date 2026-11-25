@@ -1,6 +1,6 @@
 import { createReportRequestSchema, ResponseTableReportSchema } from "../report/report.schema.js";
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../lib/boundary.js";
 import { SupplierSource, SupplierCurrency } from "../enums.js";
 
 const queryBool = z.preprocess(
@@ -56,7 +56,7 @@ export const QuerySupplierFieldsSchema = z.object({
   visibleColumns: z.string().optional(),
 });
 export type QuerySupplierFieldsDTO = z.infer<typeof QuerySupplierFieldsSchema>;
-export const QuerySupplierSchema = QuerySupplierFieldsSchema;
+export const QuerySupplierSchema = withListWindow(QuerySupplierFieldsSchema);
 export type QuerySupplierDTO = z.infer<typeof QuerySupplierSchema>;
 
 export const ExportColumnSchema = z.object({
