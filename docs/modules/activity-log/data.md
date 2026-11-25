@@ -1,7 +1,7 @@
 # Activity log — data
 
 Schema source: `apps/api/prisma/schema.prisma` → `LoggingActivity` (`logging_activities`), enum `LogActivities`.
-No migration in this change.
+Latest migration: `20261125103308_logging_activities_trgm` adds the two GIN trigram indexes (plan `docs/plans/2026-11-25-large-data-benchmark.md`, Amendment 1).
 
 ## Model
 
