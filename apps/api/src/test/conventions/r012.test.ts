@@ -141,3 +141,52 @@ test("R012: passes a throw that a try/catch in the same callee covers", () => {
     });
     expect(r012.check(p)).toEqual([]);
 });
+
+test("R012: flags a .catch handler that throws, and a .catch with no handler", () => {
+    const p = project({
+        [CALLER]:
+            add +
+            "export const run = () => {\n" +
+            "  void add('a').catch(() => { throw new Error('x'); });\n" +
+            "  void add('b').catch();\n" +
+            "};\n",
+    });
+    expect(r012.check(p)).toHaveLength(2);
+});
+
+test("R012: passes .catch(handler).finally(cleanup) when both callbacks are safe", () => {
+    const p = project({
+        [CALLER]:
+            add +
+            "const logFailure = (e: unknown): void => { console.error(e); };\n" +
+            "export const run = () => { void add('a').catch(logFailure).finally(() => undefined); };\n",
+    });
+    expect(r012.check(p)).toEqual([]);
+});
+
+test("R012: flags an async callee that returns an unhandled promise variable", () => {
+    const p = project({
+        [QUEUE]: add + "export async function enqueue(n: string): Promise<void> { const pending = add(n); return pending; }\n",
+        [CALLER]: 'import { enqueue } from "./stock.queue.js";\nexport const run = () => { void enqueue("a"); };\n',
+    });
+    expect(r012.check(p)).toHaveLength(1);
+});
+
+test("R012: passes a returned non-promise value", () => {
+    const p = project({
+        [QUEUE]:
+            "export async function enqueue(n: string): Promise<number> { try { await Promise.reject(n); } catch { /* logged */ } return n.length; }\n",
+        [CALLER]: 'import { enqueue } from "./stock.queue.js";\nexport const run = () => { void enqueue("a"); };\n',
+    });
+    expect(r012.check(p)).toEqual([]);
+});
+
+test("R012: passes a .catch handler that returns a sync library call", () => {
+    const p = project({
+        [CALLER]:
+            add +
+            "declare const log: { error(m: string): void };\n" +
+            "export const run = () => { void add('a').catch((e: unknown) => log.error(String(e))); };\n",
+    });
+    expect(r012.check(p)).toEqual([]);
+});

@@ -311,3 +311,4 @@ Historical menu search review replies and ledger rows retain their original iden
 | L281 | 2026-11-24 | process | Forbid downloads and tool installs in every worker spec; report a toolchain mismatch with Outcome: checkpoint. | worker, spec, download, binary, bun, pin, toolchain, curl | active |
 | L282 | 2026-11-24 | review | Write every next-round review prompt from a quoted heredoc; never derive it with sed from the last round. | review, round, prompt, sed, heredoc, codex, spec | active |
 | L283 | 2026-11-24 | tooling | Keep draft and ready PR runs in separate CI concurrency groups; a late draft run must not cancel them. | CI, concurrency, draft, ready_for_review, edited, cancel, sop-gate | active |
+| L284 | 2026-11-25 | backend | Send a `void` call only to a callee that catches its own errors; R012 checks it. | void, enqueue, unhandledRejection, G06, R012, best-effort, catch, floating promise | active |

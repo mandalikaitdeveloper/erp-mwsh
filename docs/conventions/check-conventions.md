@@ -22,7 +22,7 @@ Exit code 1 if any `error`-severity violation; `warn` never fails.
 | R009 | error | No Zod-import `z.coerce.*` in any production `src/**/*.{ts,tsx}` file — strict contract; tests and generated files are excluded |
 | R010 | error | Raw SQL writes `NOW() AT TIME ZONE 'UTC'`; no bare `now()`, `CURRENT_TIMESTAMP`, or `LOCALTIMESTAMP` in production string or template literals |
 | R011 | error | Inside a `$transaction` callback, a call passes the callback client to every `TransactionClient` parameter, and never uses the global `prisma` |
-| R012 | error | A `void <call>` in production `src/**` ends in `.catch(...)`, or its callee catches its own errors (G06) |
+| R012 | error | A `void <call>` in production `src/**` ends in a safe `.catch(h)` chain, or its callee catches its own errors (G06) |
 
 Each rule lives in `scripts/conventions/<id>-*.ts` and is registered in
 `scripts/conventions/index.ts`. Add a rule: create the file, register it, add
@@ -45,10 +45,14 @@ source text, and its test covers an alias (L075).
   calls inside a `$transaction` callback; a helper that forgets to forward `db` stays a review
   item (`docs/architecture/0005-dependency-direction.md`).
 - R012 resolves each callee through the type checker, also across imports and renamed imports. A callee is
-  safe when each `await` and each returned call sits in a `try` with `catch`, ends in `.catch(...)`, or calls
-  another safe function. A cycle, an unresolvable callee, and an `await` inside the `catch` clause are not safe.
-  In an async callee, a `throw` outside a `try` with `catch` is not safe, a rethrow in `catch` included. A `throw` in a
-  non-async callee runs at the caller and is not checked. Fix a violation with `runBestEffort` (`src/lib/best-effort.ts`).
+  safe when each `await` and each returned promise sits in a `try` with `catch`, or is itself safe. A returned
+  value that is not thenable is safe. A returned promise variable is not safe.
+- A cycle, an unresolvable callee, and an `await` inside the `catch` clause are not safe. In an async callee,
+  a `throw` outside a `try` with `catch` is not safe, a rethrow in `catch` included.
+- A chain is safe only as `.catch(h)` or `.catch(h).finally(f)`, and only when each callback cannot throw or
+  return a rejection. `.catch()` with no callback is not safe. `.then(ok, fail)` is not recognized; use `.catch`.
+- A `throw` in a non-async callee runs at the caller and is not checked. Fix a violation with
+  `runBestEffort` (`src/lib/best-effort.ts`).
 
 ## Frontend mirror
 

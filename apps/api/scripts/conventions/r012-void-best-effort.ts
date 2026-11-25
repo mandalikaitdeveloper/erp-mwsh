@@ -30,15 +30,9 @@ const unwrap = (node: Node): Node => {
     return current;
 };
 
-// `x.catch(...)`: the rejection of the chain is handled.
-const endsInCatch = (call: CallExpression): boolean => {
-    const expr = call.getExpression();
-    return Node.isPropertyAccessExpression(expr) && expr.getName() === "catch";
-};
-
-// The function bodies that a call may run: an inline function, or the declarations of the callee symbol.
-const calleeFunctions = (call: CallExpression): FunctionLike[] => {
-    const expr = unwrap(call.getExpression());
+// The function bodies that an expression may run: an inline function, or the declarations of its symbol.
+const functionsOf = (expression: Node): FunctionLike[] => {
+    const expr = unwrap(expression);
     if (isFunctionLike(expr)) return [expr];
     const name = Node.isIdentifier(expr)
         ? expr
@@ -53,6 +47,9 @@ const calleeFunctions = (call: CallExpression): FunctionLike[] => {
     }
     return found;
 };
+
+// A value with a `then` member can carry a rejection; any other value cannot.
+const isThenable = (node: Node): boolean => node.getType().getProperty("then") !== undefined;
 
 // A node inside the `try` block of a `try` that has a `catch` clause, below `limit`.
 const insideTryWithCatch = (node: Node, limit: Node): boolean => {
@@ -71,18 +68,18 @@ interface Hazard {
     awaited: boolean;
 }
 
-// The promise-producing expressions of a function body: each `await` operand and each returned expression.
-// In an async function, each `throw` is a rejection too (a rethrow in a `catch` included); it counts as an
-// awaited non-call, so only a `try` with `catch` covers it. Nested functions have their own body and are skipped.
-const hazards = (fn: FunctionLike): Hazard[] => {
+// The rejection sources of a function body: each `await` operand and each returned expression. A `throw`
+// counts too in an async function (a rethrow in a `catch` included) and in a promise callback, where it
+// rejects the chain. Nested functions have their own body and are skipped.
+const hazards = (fn: FunctionLike, throwRejects: boolean): Hazard[] => {
     const body = fn.getBody();
     if (body === undefined) return [];
-    const isAsync = Node.isAsyncable(fn) && fn.isAsync();
+    const throwIsHazard = throwRejects || (Node.isAsyncable(fn) && fn.isAsync());
     const found: Hazard[] = [];
     const visit = (node: Node): void => {
         if (node !== body && isFunctionLike(node)) return;
         if (Node.isAwaitExpression(node)) found.push({ node: node.getExpression(), awaited: true });
-        if (isAsync && Node.isThrowStatement(node)) found.push({ node, awaited: true });
+        if (throwIsHazard && Node.isThrowStatement(node)) found.push({ node, awaited: true });
         if (Node.isReturnStatement(node)) {
             const expr = node.getExpression();
             if (expr !== undefined) found.push({ node: expr, awaited: false });
@@ -97,9 +94,29 @@ const hazards = (fn: FunctionLike): Hazard[] => {
     return found;
 };
 
-// An operand is safe when it cannot reject: its conditional branches are safe, or it ends in `.catch`, or it
-// calls a safe function. An awaited non-call (a promise variable) is unsafe unless a `try` covers it; a
-// returned non-call is a plain value. An `await` operand of a returned `await` is checked on its own.
+// A promise callback (`.catch` or `.finally` argument) is safe when it resolves to function bodies that
+// cannot throw or return a rejection. A missing or unresolvable callback is not safe.
+const callbackSafe = (callback: Node | undefined, stack: Set<Node>, depth: number): boolean => {
+    if (callback === undefined) return false;
+    const fns = functionsOf(callback);
+    return fns.length > 0 && fns.every((fn) => functionSafe(fn, true, stack, depth + 1));
+};
+
+// `p.catch(h)` with a safe `h`, or `p.catch(h).finally(f)` with safe `h` and `f`: the chain cannot reject.
+const handledChain = (call: CallExpression, stack: Set<Node>, depth: number): boolean => {
+    const expr = call.getExpression();
+    if (!Node.isPropertyAccessExpression(expr)) return false;
+    const [callback] = call.getArguments();
+    if (expr.getName() === "catch") return callbackSafe(callback, stack, depth);
+    if (expr.getName() !== "finally") return false;
+    const receiver = unwrap(expr.getExpression());
+    return Node.isCallExpression(receiver) && handledChain(receiver, stack, depth) && callbackSafe(callback, stack, depth);
+};
+
+// An operand is safe when it cannot reject: its conditional branches are safe, it is a handled chain, or it
+// calls a safe function. An awaited non-call (a promise variable or a `throw`) is unsafe unless a `try`
+// covers it. A returned value is safe when it is not thenable. An `await` operand of a returned `await` is
+// checked on its own.
 const operandSafe = (operand: Node, awaited: boolean, stack: Set<Node>, depth: number): boolean => {
     const node = unwrap(operand);
     if (Node.isConditionalExpression(node)) {
@@ -109,32 +126,38 @@ const operandSafe = (operand: Node, awaited: boolean, stack: Set<Node>, depth: n
         );
     }
     if (Node.isAwaitExpression(node)) return true;
-    if (!Node.isCallExpression(node)) return !awaited;
-    return endsInCatch(node) || callSafe(node, stack, depth);
+    if (Node.isCallExpression(node)) {
+        if (!awaited && !isThenable(node)) return true;
+        return handledChain(node, stack, depth) || callSafe(node, stack, depth);
+    }
+    return awaited || Node.isThrowStatement(node) ? false : !isThenable(node);
 };
 
 const callSafe = (call: CallExpression, stack: Set<Node>, depth: number): boolean => {
     if (depth > MAX_DEPTH) return false;
-    const fns = calleeFunctions(call);
-    return fns.length > 0 && fns.every((fn) => functionSafe(fn, stack, depth + 1));
+    const fns = functionsOf(call.getExpression());
+    return fns.length > 0 && fns.every((fn) => functionSafe(fn, false, stack, depth + 1));
 };
 
-// Safe = every `await` and returned call of the body sits inside a `try` with `catch`, ends in `.catch`,
-// or calls a safe function. A cycle counts as not safe.
-const functionSafe = (fn: FunctionLike, stack: Set<Node>, depth: number): boolean => {
-    if (stack.has(fn)) return false;
+// Safe = every rejection source of the body sits inside a `try` with `catch`, or its operand is safe.
+// A cycle counts as not safe.
+const functionSafe = (fn: FunctionLike, throwRejects: boolean, stack: Set<Node>, depth: number): boolean => {
+    if (depth > MAX_DEPTH || stack.has(fn)) return false;
     stack.add(fn);
     try {
-        return hazards(fn).every((h) => insideTryWithCatch(h.node, fn) || operandSafe(h.node, h.awaited, stack, depth));
+        return hazards(fn, throwRejects).every(
+            (h) => insideTryWithCatch(h.node, fn) || operandSafe(h.node, h.awaited, stack, depth),
+        );
     } finally {
         stack.delete(fn);
     }
 };
 
 // R012 — A floating `void <call>` must not reject (G06). In production code the call passes when it ends in
-// `.catch(...)`, or when its callee (resolved by symbol through import aliases) catches its own errors:
-// every `await` and returned call in the callee sits in a `try` with `catch`, ends in `.catch`, or calls
-// another safe function. An unresolvable callee is a violation. An unhandled rejection ends the process.
+// `.catch(h)` or `.catch(h).finally(f)` with callbacks that cannot throw, or when its callee (resolved by
+// symbol through import aliases) catches its own errors: every `await`, async `throw`, and returned promise
+// in the callee sits in a `try` with `catch`, or is itself safe. An unresolvable callee is a violation. An
+// unhandled rejection ends the process.
 export const r012: ConventionRule = {
     id: "R012",
     severity: "error",
@@ -151,7 +174,7 @@ export const r012: ConventionRule = {
                         return;
                     }
                     if (!Node.isCallExpression(node)) return;
-                    if (endsInCatch(node) || callSafe(node, new Set(), 0)) return;
+                    if (handledChain(node, new Set(), 0) || callSafe(node, new Set(), 0)) return;
                     unsafe.push(node.getExpression().getText());
                 };
                 check(voided.getExpression());

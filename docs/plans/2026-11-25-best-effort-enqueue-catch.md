@@ -11,7 +11,7 @@ Modules: inventory RM sheet and [FG](../modules/inventory/fg/) sheet (no RM modu
 
 ## Design
 
-- Symptom: `void enqueueRMSheetSync(...)` / `void enqueueFGSheetSync(...)` after a commit. When `queue.add` rejects (a Redis command error while connected), the rejection is unhandled and Bun 1.4.5 exits with code 1, also after the response was sent (issue #442 evidence).
+- Symptom: `void enqueueRMSheetSync(...)` / `void enqueueFGSheetSync(...)` after a commit. `queue.add` can reject on a Redis command error while connected. The rejection is then unhandled, and Bun 1.4.5 exits with code 1. This also happens after the response was sent (issue #442 evidence).
 - Expected result source: rule G06 (`backend-dev-flow/references/rules.md:59`) and `backend-jobs/references/outbox.md:19`: the enqueue function catches and logs its own error.
 - Root cause: `inventory/rm/sheet/sheet.queue.ts:16-26` and `queues/fg-sheet.queue.ts:18-28` await `add` with no `try/catch`. 16 `void` call sites (9 RM, 7 FG) depend on them.
 - Failing test (scratch worktree, 2 fail): `src/test/inventory/sheet-enqueue.best-effort.test.ts` spies `Queue.prototype.add` to reject; both functions reject today.
@@ -67,4 +67,4 @@ Related risks: a Redis outage still leaves `add` pending (ioredis offline queue)
 
 QA report: n/a — solo mode
 
-Lessons: PENDING
+Lessons: L284 — Fold due: 87 active lessons (pre-existing; fold is a separate docs job)
