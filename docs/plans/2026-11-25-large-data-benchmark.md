@@ -7,7 +7,7 @@ this plan.
 
 ## Design
 
-ADR: `docs/architecture/0014-large-data-benchmark.md` (one manual script; guard, fixture loader, runner, explainer, reporter; local VPS-profile PostgreSQL). Approved with the plan in the start bundle.
+ADR: `docs/architecture/0014-large-data-benchmark.md` (one manual script; guard, fixture loader, runner, explainer, reporter; local VPS-profile PostgreSQL). Approved with the plan in the start bundle (user, 2026-11-25; PLAN review r2 `APPROVED`).
 
 ## Change brief
 
@@ -91,7 +91,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; start bundle approved by the user 2026-11-25)
 - Transport: `orca`
 - Orchestrator: this session (`claude:claude-opus-5-5`)
 - Doc author: `claude:claude-opus-5-5`
@@ -112,9 +112,9 @@ Notes:
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING` (existing #433 is the parent issue)
-- Branch cleanup: `PENDING`
+- Milestone: #34
+- Issues: be #458 (parent #433)
+- Branch cleanup: ask after merge (repo setting not recorded in `POLICY.md`; `branch-finish` asks)
 
 ## Ledger
 
