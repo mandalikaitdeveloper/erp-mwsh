@@ -8,7 +8,7 @@ Rules: S12, D07, D13, S01, H01, S22, D09, E04, S08
 Scope: apps/api (`scripts/conventions/r013-decimal-rounding.ts`, `scripts/conventions/index.ts`, `src/modules/application/inventory/rm/stock/stock.service.ts`, `src/modules/application/master/exchange-rate/exchange-rate.utils.ts` (deleted), tests under `src/test/conventions`, `src/test/inventory/rm/stock`, `src/test/purchase/po`, `src/test/master/exchange-rate` (deleted)) and packages/shared/src (`lib/decimal.ts`, `lib/unit-price.ts`, and the schema files that use `hasMaxDecimals`). 27 files, 545 insertions, 87 deletions.
 Skill: backend-security-review
 Findings: F1 (medium, 🟡, fixed in `c37f8d529`): R013 missed five forms of a rounding call: `Math["round"]`, `globalThis.Math.round`, `(Math).round`, `Number.prototype.toFixed.call(x, 2)`, and `toFixed` on an `any` receiver. No high finding remains. [Pasti] for the probe result. [Likely] for the real impact, because no such form exists in the diff.
-Remediation: F1 is not fixed in this launch, because this launch fixes nothing. Disposition: fix in the continuation launch. Write a failing test for each form first, then extend `references()` in `apps/api/scripts/conventions/r013-decimal-rounding.ts`. Observation O1 (low) needs no fix in this branch.
+Remediation: F1 is fixed in `c37f8d529`. Test first: 5 RED, then 21 GREEN in `r013.test.ts`. Observation O1 (low) needs no fix in this branch.
 Re-review: Step 1, `bun run --cwd apps/api test src/test/forecast/ src/test/lib/`: exit 0, 1945 pass, 0 fail, 7538 expect() calls, 133 files. Step 2, `git diff --stat origin/main -- apps/api/src/test/forecast`: empty, exit 0. Step 3, `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`: exit 0; check:conventions 0 error, 0 warn; check:arch 62 pass, 0 fail; `tsc --noEmit` exit 0. Extra run, `src/test/conventions/ src/test/inventory/rm/stock/ src/test/purchase/po/po.rounding.test.ts`: exit 0, 133 pass, 0 fail. Extra probe of R013 detection, scratch script `/tmp/rounding-primitives-guard/probe-r013.ts`: the baseline reports 1; the five forms in F1 report 0.
 F1 re-review (continuation, fix `c37f8d529`): R013 test file `src/test/conventions/r013.test.ts`: 21 pass, 0 fail (RED before the fix: 5 fail, `/tmp/rounding-primitives-guard/t10fix-red.out`; GREEN after: `/tmp/rounding-primitives-guard/t10fix-green.out`). Probe after the fix, `/tmp/rounding-primitives-guard/probe-r013.ts`: every form reports 1 (`/tmp/rounding-primitives-guard/t10fix-probe.out`). `check:conventions --rule R013`: 0 error. `check:conventions`: 0 error, 0 warn. `gate`: exit 0; arch 62 pass, 0 fail; `tsc --noEmit` exit 0.
 Status: PASS
@@ -25,11 +25,11 @@ The stock list and summary handlers (`inventory/rm/stock`) are reads. They do no
 
 | Rule | Evidence |
 |---|---|
-| BR1 | R013 gate on `purchase/` exit 0 (Step 3). Decimal `round2` at `apps/api/src/modules/application/purchase/internal/purchase-order.shared.ts:232`. F1 limits apply. |
+| BR1 | R013 gate on `purchase/` exit 0 (Step 3). Decimal `round2` at `apps/api/src/modules/application/purchase/internal/purchase-order.shared.ts:232`. The five forms of F1 are now covered by the F1 tests in `r013.test.ts`. |
 | BR2 | `apps/api/src/test/conventions/r013.test.ts` (AC4 and AC5 cases, scope and allowlist). Extra run: pass. |
 | BR3 | AC8 run (Step 1): 1945 pass, 0 fail. `po.rounding.test.ts` (round2 half cent): pass in the extra run. |
 | BR4 | `r013.test.ts` AC9 case: Decimal arithmetic and `Decimal#toFixed` are not reported. Extra run: pass. |
-| BR5 | `r013.test.ts` AC1, AC2, AC6, AB1, AB2 cases. Extra run: pass. F1 is the gap for the five forms. |
+| BR5 | `r013.test.ts` AC1, AC2, AC6, AB1, AB2 cases. Extra run: pass. The five forms of F1 are now covered by the F1 tests in `r013.test.ts`. |
 | BR6 | `R013_SCOPES` at `r013-decimal-rounding.ts:47`. Gate output: 0 errors. |
 | BR7 | Review. D07 text. The `lib/planning` `Math.round` is outside the R013 scope (`r013.test.ts` AC11 case). |
 | BR8 | `apps/api/src/test/inventory/rm/stock/stock.service.test.ts` (AC13 and AC14 cases). Extra run: pass. Code: `stock.service.ts:187-209`. |
@@ -90,6 +90,7 @@ Each `hasMaxDecimals(n)` below keeps the decimals and message of the old refine.
   - Baseline `Math.round(x)`: reported. Probe: 1.
   - Risk: a developer writes one of these forms in purchase money code. R013 reports nothing. BR5 says a reference to `Math.round` is an error. The code review must catch it.
   - Fixed in `c37f8d529`. A failing test came first for each form. The fix handles a literal element access, parentheses and `!`, `globalThis.Math`, `Number.prototype.toFixed` through `.call` and `.apply`, and an `any` receiver. `Decimal#toFixed` stays unreported (negative test).
+  - Fixed in `c37f8d529`, handled by: unwrap (parentheses and `!`) for `(Math).round`; `globalThis.Math` for `globalThis.Math.round`; element access with a string literal for `Math["round"]`; `Number.prototype.toFixed` through `.call` and `.apply`; the `any` receiver for `toFixed`.
 - AB3 (float arithmetic without a rounding call): no `Number(decimal) * rate` in the changed purchase files. The review row names the limit. [Likely]
 
 ## Checklist
@@ -119,7 +120,7 @@ Each `hasMaxDecimals(n)` below keeps the decimals and message of the old refine.
 | A03 Supply chain | N/A: no dependency change. |
 | A04 Cryptography | N/A: no crypto code in the diff. |
 | A05 Injection / API10 | Not found: no SQL text changed. |
-| A06 Insecure design / API6 | Not found for this diff. The detection gap is F1 (a guard gap, not an exploit). |
+| A06 Insecure design / API6 | Not found for this diff. The detection gap is fixed in `c37f8d529` (a guard gap, not an exploit). |
 | A07 Authentication / API2 | N/A: no auth change. |
 | A08 Data integrity | Not found: money reads use Decimal; the float money helpers are removed. |
 | A09 Logging | Not found: no log change. |
