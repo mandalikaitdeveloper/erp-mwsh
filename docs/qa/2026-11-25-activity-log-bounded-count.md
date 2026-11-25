@@ -2,7 +2,7 @@
 
 Date: 2026-11-25 · Branch: `feature/activity-log-bounded-count` · Plan: [2026-11-25-activity-log-bounded-count](../plans/2026-11-25-activity-log-bounded-count.md)
 Modules: [activity-log](../modules/activity-log/README.md)
-Head commit: `7086e7ea7` (code at `33485d207`; report committed after it) · Team mode: solo · QA holder: Mikael Aditya N (run by claude:claude-opus-5-5)
+Head commit: `322ebd1e1` (report r1; code unchanged since `33485d207`) · Team mode: solo · QA holder: Mikael Aditya N (run by claude:claude-opus-5-5)
 Result: PENDING (user black box sign-off; solo only) · Sign-off: pending
 
 ## Environment
@@ -43,15 +43,15 @@ Loading state: unchanged legacy skeleton (`ui.md` → States); not part of this 
 | ID | BR / AC | Code location | Path or branch | Test that proves it | Result | Note |
 |---|---|---|---|---|---|---|
 | WB1 | BR7 | `apps/api/src/modules/application/activity-log/activity-log.service.ts:43` | `orderBy` `created_at desc, id desc` | `apps/api/src/test/activity-log/service.test.ts` → AC12, AC13, AC14, AC15 | PASS | plan check: Incremental Sort, no full Sort (`docs/benchmarks/2026-11-25-activity-log-bounded-count/plans/plan-check.out`) |
-| WB2 | BR8 | `activity-log.service.ts:53` | `take` set (no text filter) and not set (`search` or `email`) | AC16, AC17 (no text filter); AC26 search, AC26 email, AC27 (text filter); `apps/api/src/test/migration/activity-log-index-plans.test.ts` (trigram plan) | PASS | benchmark n5: 10,001 rows without a text filter; Bitmap Index Scan with one |
-| WB3 | BR9 | `activity-log.service.ts:57-58` | `counted > 10000` true and false | AC16 (true), AC17 (false at exactly 10,000), AC18 (0), AC27 (true with search) | PASS | |
-| WB4 | BR9 contract | `packages/shared/src/activity-log/activity-log.schema.ts` (`total_capped` optional) | present, absent, non-boolean | `packages/shared/src/activity-log/activity-log.schema.test.ts` → BR9 group | PASS | optional by design (N1) |
+| WB2 | BR8 | `apps/api/src/modules/application/activity-log/activity-log.service.ts:53` | `take` set (no text filter) and not set (`search` or `email`) | AC16, AC17 (no text filter); AC26 search, AC26 email, AC27 (text filter); `apps/api/src/test/migration/activity-log-index-plans.test.ts` (trigram plan) | PASS | benchmark n5: 10,001 rows without a text filter; Bitmap Index Scan with one |
+| WB3 | BR9 | `apps/api/src/modules/application/activity-log/activity-log.service.ts:57-58` | `counted > 10000` true and false | AC16 (true), AC17 (false at exactly 10,000), AC18 (0), AC27 (true with search) | PASS | |
+| WB4 | BR9 contract | `packages/shared/src/activity-log/activity-log.schema.ts:43` (`total_capped` optional) | present, absent, non-boolean | `packages/shared/src/activity-log/activity-log.schema.test.ts:76` → BR9 group | PASS | optional by design (N1) |
 | WB5 | BR10 | `apps/web/src/components/ui/table/data-table-pagination.tsx:36-37` | prop true, false, absent | `apps/web/src/test/components/table/data-table-pagination.test.tsx` (capped cases, "without totalCapped" fallback cases, exact 10000 `take=30` false) | PASS | CODE fe r1 F1 fixed |
 | WB6 | BR10 | `apps/web/src/features/activity-log/components/index.tsx:36` | `total_capped ?? false` | `apps/web/src/test/activity-log/activity-log-total.test.tsx` → AC21, AC22, AC24, AC25, exact 10000 `take=30` | PASS | real `ActivityLogPage` and `DataTable`, mocked hook |
-| WB7 | BR11 | `data-table-pagination.tsx` (`listPageCount`) | last page at `take` 20, 30, 500 | AC21, AC24, AC25 tests assert `onPageChange` 500, 333, 20 | PASS | |
-| WB8 | BR12 | `activity-log.service.ts:26` (one `where` for both queries) | each filter | AC19 (activity), AC26 search, AC26 email, AC26 date range | PASS | |
-| WB9 | S22 (N4) | `activity-log.schema.ts:6-7`; `apps/web/src/features/activity-log/components/filter-bar.tsx:44,54` | 100 accepted, 101 refused; input `maxLength` | shared schema S22 group; route test "422 VALIDATION_ERROR on a search longer than 100 characters (S22)"; `activity-log-filter-bar.test.tsx` maxLength case | PASS | |
-| WB10 | AC23 | `apps/api/src/modules/application/activity-log/activity-log.route.ts` (`requirePerm`) | 401, 403 on `GET /`, `POST /clean`, `GET /clean/:jobId` | `apps/api/src/test/activity-log/route.test.ts` | PASS | `GET /clean/:jobId` cases added (CODE branch r1 F1) |
+| WB7 | BR11 | `apps/web/src/components/ui/table/data-table-pagination.tsx:35` (`listPageCount`) | last page at `take` 20, 30, 500 | AC21, AC24, AC25 tests assert `onPageChange` 500, 333, 20 | PASS | |
+| WB8 | BR12 | `apps/api/src/modules/application/activity-log/activity-log.service.ts:26` (one `where` for both queries) | each filter | AC19 (activity), AC26 search, AC26 email, AC26 date range | PASS | |
+| WB9 | S22 (N4) | `packages/shared/src/activity-log/activity-log.schema.ts:6-7`; `apps/web/src/features/activity-log/components/filter-bar.tsx:44,54` | 100 accepted, 101 refused; input `maxLength` | `packages/shared/src/activity-log/activity-log.schema.test.ts:46` (S22 group); `apps/api/src/test/activity-log/route.test.ts:65`; `apps/web/src/test/activity-log/activity-log-filter-bar.test.tsx:21` | PASS | |
+| WB10 | AC23 | `apps/api/src/modules/application/activity-log/activity-log.route.ts:19,26,33` (`requirePerm`) | 401, 403 on `GET /`, `POST /clean`, `GET /clean/:jobId` | `apps/api/src/test/activity-log/route.test.ts` | PASS | `GET /clean/:jobId` cases added (CODE branch r1 F1) |
 
 Error paths: the service throws no new `AppError`; the list has no transaction or lock. N+1: two fixed queries in one `Promise.all` (D09).
 
