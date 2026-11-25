@@ -1,4 +1,4 @@
-# L298 — Keep a benchmark data directory out of Spotlight
+# L300 — Keep a benchmark data directory out of Spotlight
 
 Date: 2026-11-25 · Area: tooling · Source: incident · Status: active
 Keywords: benchmark, spotlight, mdworker, noindex, macos, latency, variance, pg-bench
