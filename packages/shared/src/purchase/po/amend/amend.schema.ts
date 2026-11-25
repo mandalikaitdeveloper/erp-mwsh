@@ -8,6 +8,7 @@ import {
   PurchasePositiveMoneySchema,
   PurchaseQuantitySchema,
 } from "../po.schema.js";
+import { PurchaseOrderNumberSchema } from "../po-date-rule.js";
 
 const uniqueBy = <T>(key: (row: T) => string | undefined, field: string, message: string) =>
   (rows: readonly T[], ctx: z.RefinementCtx): void => {
@@ -45,6 +46,9 @@ export const RequestPurchaseOrderAmendSchema = z.object({
   expected_version: z.number().int().positive(),
   reason: z.string().trim().min(1, "Catatan amend wajib diisi").max(500),
   expected_delivery_date: zDate.nullable().optional(),
+  // PO number edit (BR2, BR3, BR10): the service checks the date rule, the number month, and uniqueness.
+  po_date: zDate.optional(),
+  po_number: PurchaseOrderNumberSchema.optional(),
   currency: z.enum(SupplierCurrency).optional(),
   // Negotiated rate; without it a currency change takes the master rate it previewed.
   exchange_rate: PurchaseExchangeRateSchema.optional(),
@@ -58,7 +62,8 @@ export const RequestPurchaseOrderAmendSchema = z.object({
   no_additional_charges: z.boolean().optional(),
   vat_exempt: z.boolean().optional(),
 }).strict().superRefine((value, ctx) => {
-  const touched = value.expected_delivery_date !== undefined || value.currency !== undefined || value.exchange_rate !== undefined
+  const touched = value.expected_delivery_date !== undefined || value.po_date !== undefined || value.po_number !== undefined
+    || value.currency !== undefined || value.exchange_rate !== undefined
     || value.items !== undefined || value.charges !== undefined || value.payment_terms !== undefined
     || value.no_additional_charges !== undefined || value.vat_exempt !== undefined;
   if (!touched) ctx.addIssue({ code: "custom", path: [], message: "Minimal satu perubahan wajib diisi" });

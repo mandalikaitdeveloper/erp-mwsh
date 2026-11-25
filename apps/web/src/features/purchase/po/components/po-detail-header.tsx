@@ -24,7 +24,11 @@ export function PoDetailHeader({ po, listRoute, actions, sections = [] }: PoDeta
             title={formatPoNumberLabel(po)}
             titleClassName="uppercase"
             statuses={<><PurchaseOrderStatusBadge status={po.status} /><PurchaseOrderPaymentStatusBadge status={po.payment_status} /></>}
-            subtitle={<><span className="font-bold text-foreground">{po.supplier.name}</span> · {po.supplier.code} · {new Date(po.po_date).toLocaleDateString("id-ID")}</>}
+            subtitle={<>
+                <span className="font-bold text-foreground">{po.supplier.name}</span> · {po.supplier.code} · {new Date(po.po_date).toLocaleDateString("id-ID")}
+                {/* BR11: the numbers this PO had before, oldest first. */}
+                {(po.retired_po_numbers ?? []).length > 0 && <span className="block text-xs text-muted-foreground">{`Nomor lama: ${(po.retired_po_numbers ?? []).join(", ")}`}</span>}
+            </>}
             actions={actions}
             sections={sections}
             navigationLabel="Bagian PO"

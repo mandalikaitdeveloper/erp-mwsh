@@ -6,7 +6,7 @@ import { ResponsePurchaseOrderApprovalPreviewSchema, type PurchaseOrderCorrectio
 import { correctionValuesEqual, resolveCorrectionOutcome, toCorrectionDay, type CorrectionRowsSnapshot, type CorrectionTarget } from "@erp/shared/purchase/approval/correction-outcome";
 import type { RequestUser } from "../../../../../types/index.js";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
-import { stalePurchaseOrder, assertPurchaseOrderPermission, supplierFromLockedPo, derivePurchaseOrderSource, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, lockPurchaseOrder, lockPurchaseOrderItems, lockPurchaseDocumentSequence, formatPurchaseDocumentNumber, toNumber, toMoneyNumber, toUnitPriceNumber, createChargesAndPaymentTerms } from "../../internal/purchase-order.shared.js";
+import { stalePurchaseOrder, assertPurchaseOrderPermission, supplierFromLockedPo, derivePurchaseOrderSource, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, lockPurchaseOrder, lockPurchaseOrderItems, lockPurchaseDocumentSequence, formatPurchaseDocumentNumber, toNumber, toMoneyNumber, toUnitPriceNumber, createChargesAndPaymentTerms, assertPurchaseOrderDateAllowed, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
 import { resolveDetail, lockPublishResources, readCompletenessInput, woOpenQtyByItem, assertWorkOrderCommitment, type PublishLockState } from "../po.service.js";
 import { findMissingFields } from "./completeness.utils.js";
 import { PURCHASE_ORDER_ERROR_CODE } from "@erp/shared/purchase/po/po.schema";
@@ -65,6 +65,8 @@ async function publishLockedPurchaseOrder(
         where: { po_item: { po_id: po.id } },
         include: { work_order: true, po_item: { include: { rm: { select: { slug: true } } } } },
     });
+    // BR2, BR3 (T7): approve and the flag-off submit check the date rule before the number is allocated.
+    assertPurchaseOrderDateAllowed(allocations.map((allocation) => workOrderMonthKey(allocation.work_order.month, allocation.work_order.year)), po.po_date);
     const periodKey = purchasePeriodKey(po.po_date);
     const poNumber = formatPurchaseDocumentNumber(
         "PO",
@@ -137,7 +139,9 @@ export const submitPurchaseOrder = async (
         if (publishNow) assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "publish");
 
         const items = await lockPurchaseOrderItems(tx, po.id);
-        const { allocations } = await runPublishChecks(tx, po, items);
+        const { allocations, lockedWorkOrders } = await runPublishChecks(tx, po, items);
+        // BR2, BR3 (T7): the stored date must still fit the WO months, after the gate (AC29).
+        assertPurchaseOrderDateAllowed(lockedWorkOrders.map((row) => workOrderMonthKey(row.month, row.year)), po.po_date);
 
         const allocatedByItem = new Map<string, Prisma.Decimal>();
         for (const allocation of allocations) {

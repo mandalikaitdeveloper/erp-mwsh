@@ -11,19 +11,24 @@ export type MergeDraftTarget = { supplier_slug: string; currency: string };
 
 /**
  * Draft that "Add To PO" merges into, per supplier: same supplier and the link currency of the RM (BR8: one
- * PO has one currency); a draft of this month that already holds the RM wins (BR-1 allows only that PO), else
- * the newest draft. DISTINCT ON returns at most one row per supplier, so the compare list and the merge pick
- * the same draft without loading every draft.
+ * PO has one currency). With `poDate` (BR5, the date that BR4 gives the new draft) only a draft whose PO date
+ * sits in that month qualifies; a draft of that month that already holds the RM wins (BR-1 allows only that
+ * PO), else the newest one. Without `poDate` the caller has no Work Order month: the compare list then keeps
+ * the old ranking (this month first, else the newest draft of any month) and shows a hint only.
+ * DISTINCT ON returns at most one row per supplier, so the compare list and the merge never load every draft.
  */
 export const findMergeDrafts = async (
   client: Prisma.TransactionClient | typeof prisma,
   rmSlug: string,
   targets: readonly MergeDraftTarget[],
+  poDate?: Date,
 ): Promise<Map<string, MergeDraft>> => {
   if (targets.length === 0) return new Map();
-  const now = new Date();
-  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  const monthOf = poDate ?? new Date();
+  const monthStart = new Date(Date.UTC(monthOf.getUTCFullYear(), monthOf.getUTCMonth(), 1));
+  const monthEnd = new Date(Date.UTC(monthOf.getUTCFullYear(), monthOf.getUTCMonth() + 1, 1));
+  // BR5: a merge target outside the new draft month is never taken.
+  const monthFilter = poDate === undefined ? Prisma.empty : Prisma.sql`AND po.po_date >= ${monthStart} AND po.po_date < ${monthEnd}`;
   const wanted = targets.map((target) => Prisma.sql`(${target.supplier_slug}, ${target.currency})`);
   const rows = await client.$queryRaw<Array<{ supplier_slug: string; slug: string; exchange_rate: Prisma.Decimal }>>(Prisma.sql`
     SELECT DISTINCT ON (s.slug) s.slug AS supplier_slug, po.slug, po.exchange_rate
@@ -31,7 +36,7 @@ export const findMergeDrafts = async (
     JOIN suppliers s ON s.id = po.supplier_id
     JOIN (VALUES ${Prisma.join(wanted)}) AS wanted(supplier_slug, currency)
       ON wanted.supplier_slug = s.slug AND po.currency = CAST(wanted.currency AS "SupplierCurrency")
-    WHERE po.status = 'DRAFT'
+    WHERE po.status = 'DRAFT' ${monthFilter}
     ORDER BY s.slug,
       (po.po_date >= ${monthStart} AND po.po_date < ${monthEnd} AND EXISTS (
         SELECT 1 FROM purchase_order_items i JOIN raw_materials r ON r.id = i.rm_id

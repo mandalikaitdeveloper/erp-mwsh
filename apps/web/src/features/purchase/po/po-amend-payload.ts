@@ -19,6 +19,11 @@ export type AmendSnapshot = {
     terms: Array<{ slug?: string; amount: number; due_date: string }>;
     // "Tanpa biaya tambahan" and "Non-PPN" (BR14). Optional so an older caller sends none.
     flags?: PoChargeFlags;
+    // PO number edit (BR8–BR10). `poDate` is YYYY-MM-DD; `poNumber` is the stored number.
+    poDate?: string;
+    poNumber?: string;
+    // Current side only: the manual number when the toggle is on, otherwise null (D5).
+    manualPoNumber?: string | null;
 };
 
 const chargeKey = (charges: readonly AmendCharge[]): string =>
@@ -38,6 +43,9 @@ export function buildPurchaseOrderAmendPayload(input: {
     if (initial.expectedDeliveryDate !== current.expectedDeliveryDate) {
         payload.expected_delivery_date = current.expectedDeliveryDate === "" ? null : current.expectedDeliveryDate;
     }
+    // po_date and po_number travel only when they differ from the stored values (BR8, BR9, BR10).
+    if (current.poDate !== undefined && current.poDate !== initial.poDate) payload.po_date = current.poDate;
+    if (typeof current.manualPoNumber === "string" && current.manualPoNumber !== initial.poNumber) payload.po_number = current.manualPoNumber;
     const currencyChanged = initial.currency !== current.currency;
     if (currencyChanged) {
         payload.currency = current.currency;
@@ -74,9 +82,21 @@ export function buildPurchaseOrderAmendPayload(input: {
     }
     // A flag goes out only when it differs from the stored value; a flag change alone is a valid change (AC45).
     if (initial.flags && current.flags) Object.assign(payload, toChangedFlags(initial.flags, current.flags));
-    const touched = ["expected_delivery_date", "currency", "exchange_rate", "items", "charges", "payment_terms", "no_additional_charges", "vat_exempt"].some((key) => key in payload);
+    const touched = ["expected_delivery_date", "po_date", "po_number", "currency", "exchange_rate", "items", "charges", "payment_terms", "no_additional_charges", "vat_exempt"].some((key) => key in payload);
     if (!touched) throw new Error("Tidak ada perubahan pada PO");
     // Validate the wire body but return the input form so dates stay YYYY-MM-DD strings.
     RequestPurchaseOrderAmendSchema.parse(payload);
     return payload;
+}
+
+/** The server answer for a manual number another PO or a retired number holds (BR10, BR11). */
+export const PO_NUMBER_TAKEN = "Nomor PO sudah dipakai";
+
+/** A 409 that means the manual number is taken: by its message, or by a `po_number` detail path. */
+export function isPoNumberTakenError(error: { message: string; body?: unknown }): boolean {
+    if (error.message === PO_NUMBER_TAKEN) return true;
+    const body = error.body;
+    if (typeof body !== "object" || body === null || !("details" in body) || !Array.isArray(body.details)) return false;
+    return body.details.some((detail: unknown) => typeof detail === "object" && detail !== null && "path" in detail
+        && Array.isArray(detail.path) && detail.path[0] === "po_number");
 }

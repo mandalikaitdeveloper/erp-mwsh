@@ -1233,3 +1233,48 @@ describe("Catatan messages of the PO request reason fields (BR8, AC12)", () => {
     expect(messagesAt(RequestPurchaseOrderPaymentTermUnpaySchema.safeParse({ expected_version: 1, reason: long }), "reason")).toEqual(["Catatan pembatalan pembayaran maksimal 500 karakter"]);
   });
 });
+
+describe("PO number edit additions (T4: BR2, BR3, BR6, BR11, BR12)", () => {
+  test("number_change_block accepts the three block reasons and null, and may be absent", () => {
+    const field = ResponsePurchaseOrderSchema.shape.number_change_block;
+    for (const value of ["STATUS", "HAS_RECEIPT", "HAS_QC_INCOMING", null, undefined]) {
+      expect(field.safeParse(value).success).toBe(true);
+    }
+    expect(field.safeParse("OTHER").success).toBe(false);
+  });
+
+  test("po_date_rule accepts both kinds and may be absent", () => {
+    const field = ResponsePurchaseOrderSchema.shape.po_date_rule;
+    expect(field.safeParse({ kind: "WO_MONTH", month: 10, year: 2026 }).success).toBe(true);
+    expect(field.safeParse({ kind: "UP_TO_MONTH", month: 11, year: 2026 }).success).toBe(true);
+    expect(field.safeParse(undefined).success).toBe(true);
+    expect(field.safeParse({ kind: "WO_MONTH", month: 13, year: 2026 }).success).toBe(false);
+    expect(field.safeParse({ kind: "ANY", month: 10, year: 2026 }).success).toBe(false);
+  });
+
+  test("retired_po_numbers is a list of strings and may be absent", () => {
+    const field = ResponsePurchaseOrderSchema.shape.retired_po_numbers;
+    expect(field.safeParse(["PO-202610-0013"]).success).toBe(true);
+    expect(field.safeParse([]).success).toBe(true);
+    expect(field.safeParse(undefined).success).toBe(true);
+    expect(field.safeParse([1]).success).toBe(false);
+  });
+
+  test("the amend audit side carries po_date and po_number when they changed", () => {
+    const parsed = PurchaseOrderAmendAuditSchema.safeParse({
+      version: 3,
+      expected_delivery_date: null,
+      po_date: "2026-10-15T00:00:00.000Z",
+      po_number: "PO-202610-0013",
+    });
+
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) throw new Error("Expected the audit side to parse");
+    expect(parsed.data.po_date).toEqual(new Date("2026-10-15T00:00:00.000Z"));
+    expect(parsed.data.po_number).toBe("PO-202610-0013");
+  });
+
+  test("the amend audit side still parses without po_date and po_number", () => {
+    expect(PurchaseOrderAmendAuditSchema.safeParse({ version: 2, expected_delivery_date: null }).success).toBe(true);
+  });
+});
