@@ -344,3 +344,4 @@ ARC: the R013 exemption syntax (A1), the Decimal accumulator shape in `rm/stock`
 the shared `hasMaxDecimals` move against the web imports. Next: ARC (design and plan in this file).
 | self-review ARC | – | claude:opus | `401e610b3` → plan commit | `feature-plan` checklist | 0 | Every task has Owner, REQUIRED SKILL, Rules, Verification; AC1–AC6, AC9–AC12 → T6; AC7, AC15 → T8; AC8 → T10; AC13–AC14 → T7; AC16 → T9; AC17 → T12; BR1–BR11 mapped; AB1–AB2 → T6, AB3 → T6 (AC12) + CODE review, AB4 → CODE review; one track, no shared path; QA `n/a` reason recorded |
 | review-PLAN | r1 | codex:gpt-6-luna (high, orca) | `fc489e93c` | `.agents/prompt-review.md` stage PLAN | REVISE, 1 medium | `docs/reviews/2026-11-25-rounding-primitives-guard-plan-r1.md`; F1 accepted and fixed |
+| review-PLAN | r2 | codex:gpt-6-luna (high, orca) | `2df18dfa2` | `.agents/prompt-review.md` stage PLAN, delta | APPROVED, 0 open | `docs/reviews/2026-11-25-rounding-primitives-guard-plan-r2.md` |
