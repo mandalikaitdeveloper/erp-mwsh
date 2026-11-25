@@ -113,7 +113,15 @@ Notes:
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Environment per track (O3, 2026-11-25; Redis `127.0.0.1:6379`, indexes 8 and 10 had `dbsize` 0):
+
+  | Owner | Development database | Test database | `REDIS_DB` (.env / .env.test) | Command scope |
+  |---|---|---|---|---|
+  | contract (feature worktree) | none | none | – | `bun test packages/shared/...`, shared gate, typecheck |
+  | be (`feature/activity-log-bounded-count-be`) | `flamboyan_albc_be` | `flamboyan_albc_be_test` | 8 / 10 | `apps/api` tests of T7, `test:migration` file of T7 |
+  | fe (`feature/activity-log-bounded-count-fe`) | none | none | – | Vitest `test:ui`, `test:logic`, web typecheck |
+  | orchestrator O7, QA (feature worktree) | `flamboyan_albc_be` (after `be` settles) | `flamboyan_albc_be_test` (after `be` settles) | 8 / 10 | baseline verify, QA black box |
+  | T14 benchmark | instance `~/pg-bench.noindex/data`, port 5440 | – | – | `bench:large` |
 
 ## GitHub
 
@@ -132,6 +140,9 @@ Notes:
 | review-PLAN | r2 | codex:gpt-6-luna (high, Orca `ctx_df36901cbeb7`) | `07d04066a` | stage PLAN, delta | REVISE; 1 medium accepted | `docs/reviews/2026-11-25-activity-log-bounded-count-plan-r2.md` |
 | review-PLAN | r3 | codex:gpt-6-luna (high, Orca `ctx_916576ef468d`) | – | spec named a wrong SHA (`ee4ac70dd`, typed by hand) | stopped before a verdict | none; relaunched |
 | review-PLAN | r3 | codex:gpt-6-luna (high, Orca `ctx_5390ab7f90e5`) | `fa19ee4ca` | stage PLAN, delta | APPROVED; 0 findings | `docs/reviews/2026-11-25-activity-log-bounded-count-plan-r3.md` |
+| readiness | – | opencode:9inf/deepseek-v4.1-flash-1017 (Orca 1.4.271, OpenCode 2.4.1) | probe `876f215f1` | smoke `ctx_a20c190baeeb` in `albc-probe-oc` | 0 (pass) | file, `bun --version` 1.4.5, `git status`, `pg_isready`, `redis-cli ping`, commits `c4b4a8fba`, `17aca470c`, tree clean, `worker_done` received |
+| readiness | – | agy:gemini-3.8-flash-high (Orca `antigravity`) | – | `worker-start` `ctx_d2719ddc5ee3` | fail | "The native Antigravity account changed" at `terminal_create`; fallback `agy -p --dangerously-skip-permissions` in a visible Orca tab |
+| readiness | – | agy:gemini-3.8-flash-high (AGY CLI print mode in an Orca tab) | probe `876f215f1` | `agy -p <spec> --model gemini-3.8-flash-high --dangerously-skip-permissions` in `albc-probe-agy` | 0 (pass) | file, `bun --version` 1.4.5, `git status`, `pg_isready`, `redis-cli ping`, commits `3d3ce8a64`, `7719fc3da`, tree clean, `AGY_EXIT=0`. The fe track uses this transport: no `worker_done`; the orchestrator waits for `AGY_EXIT` |
 | approval | – | user | `24f630010` | start bundle | approved | Design + plan approved; mode 1 |
 | review-DESIGN | r2 | codex:gpt-6-luna (high, Orca `ctx_ae559e65ef16`) | `11e5ec7fa` | `.agents/prompt-review.md` stage DESIGN, whole target | APPROVED; 0 high, 0 medium, 1 low accepted | `docs/reviews/2026-11-25-activity-log-bounded-count-design-r2.md` |
 
