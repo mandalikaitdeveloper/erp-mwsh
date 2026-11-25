@@ -81,6 +81,54 @@ Notes:
 - N4 (BR8): the orchestrator files a GitHub issue only for each candidate the user approves at
   the end stop. Each issue links the report and #433.
 
+## Amendment 1 (2026-11-25): trigram search index and BR8 noise
+
+Trigger: the end stop of run r4. The user chose to fix the activity log search on this branch, not
+in a new issue, and to fix the noisy BR8 rule. The scope leaves "measure only" (#433 constraint):
+it adds one Prisma migration. Tier stays Standard (one backend track, one module, migration
+allowed). The PLAN review cap (2) is used up; the user approves this amendment directly, and the
+CODE review covers its implementation.
+
+Out of scope, with reason:
+- `count(*)` of the activity log list: a fix changes the total shown on screen, an open decision
+  (`AGENTS.md` → Open decisions, list loading mode) and #441 scope. Action: post the 1M/5M baseline
+  numbers on #441.
+- FG stock list application-side cost at concurrency 25: the cause is unknown (the load generator
+  shares the API process). It stays an investigation item in the report.
+
+Rule changes:
+
+| ID | Rule | Source | Status |
+|---|---|---|---|
+| BR8 (revised) | The ratio trigger (processed rows above 100 × returned rows) applies to `read` cases only, and the per-request auth statements (plans that touch only `accounts` or `refresh_tokens`) do not count. The `Seq Scan` trigger stays as it is | User, end stop 2026-11-25 | planned |
+| BR14 | `logging_activities` has GIN `gin_trgm_ops` indexes on `description` and `email`, so the `contains` (ILIKE) filters of the activity log list use an index instead of a Seq Scan | User, end stop 2026-11-25; `backend-database/references/performance.md` (contains → trigram) | planned |
+| BR15 | The benchmark reruns at 1M and 5M after the index (run r5) and the report compares r4 (before) with r5 (after) for every case | User, end stop 2026-11-25 | planned |
+
+| ID | Rule | Given / when / then | Covered by |
+|---|---|---|---|
+| AC17 | BR8 | Given a write case that processes 359 rows for 1 returned, when the report lists candidates, then the case is not a candidate; a read case at 1,001,562 for 20 is | `benchmark-report.test.ts` |
+| AC18 | BR8 | Given a read case whose only large ratio comes from the auth statement, when the report lists candidates, then the case is not a candidate | `benchmark-report.test.ts` |
+| AC19 | BR14 | Given 20,000 `logging_activities` rows, when the activity log list filters `description` or `email` with `contains`, then the count and the list plans use `logging_activities_description_trgm_idx` or `logging_activities_email_trgm_idx`, not a Seq Scan | `activity-log-index-plans.test.ts` (fails first) |
+| AC20 | BR14 | Given the migration, when `migrate deploy` runs on a database with rows, then no row changes and the two indexes exist | `bun run test:migration` |
+| AC21 | BR15 | Given run r5, when the report is written, then it has a before/after table for every case at both sizes, and integrity 20/20 ok | report review |
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T17 | be | BE | script | `apps/api/scripts/benchmark/report.ts`, `apps/api/src/test/scripts/benchmark-report.test.ts` | `backend-testing` | T05, G11 | `bun run --cwd apps/api test src/test/scripts/benchmark-report.test.ts` fails first: AC17, AC18 | T16 |
+| T18 | be | BE | migration | `apps/api/prisma/schema.prisma` (`LoggingActivity`), `apps/api/prisma/migrations/<ts>_logging_activities_trgm/migration.sql`, `apps/api/src/test/migration/activity-log-index-plans.test.ts` | `backend-database`, `backend-testing` | D01, D02, D06 | Two phases (N5). `bun run --cwd apps/api test:migration` with the new plan test failing first (AC19), then green (AC19, AC20); `bunx prisma validate`; `check:parity` | T17 |
+| T19 | be | BE | self-review | `docs/reviews/2026-11-25-large-data-benchmark-security.md` | `backend-security-review` | D01, D02 | Evidence file updated for T17–T18 with `Status: PASS`; ledger row | T18 |
+| T20 | be | BE | benchmark run | `docs/benchmarks/2026-11-25-trgm/` (report and raw JSON of r5), comparison section | `backend-database` | T12 | Orchestrator session (N3): instance restarted, migrations deployed, Spotlight idle; `--size 1000000 --reset --out docs/benchmarks/2026-11-25-trgm`, then `--size 5000000`; AC21 | T19 |
+| T21 | docs | ARC | docs | `docs/modules/activity-log/data.md` (index row), `docs/architecture/0014-large-data-benchmark.md` (consequence), this plan; comment on #441 | `module-documentation` | G14 | Links resolve; `git diff --check`; #441 comment posted with the 1M/5M count baseline | T20 |
+
+Notes:
+- N5 (migration): the worker edits `schema.prisma` only and stops (`Outcome: checkpoint`). The
+  orchestrator writes the migration with `migrate diff --from-config-datasource --to-schema` on the
+  track dev database (L085) and checks it holds only the two `CREATE INDEX` statements. The worker
+  then deploys it, writes the plan test, and commits schema, migration, and test together.
+- N6 (rollout): the migration runs a plain `CREATE INDEX` on `logging_activities` in production.
+  The table holds a small number of rows today (365-day retention), so the write lock is short.
+  [Guessing] for the production row count; the deploy owner reads it before the deploy.
+
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |
