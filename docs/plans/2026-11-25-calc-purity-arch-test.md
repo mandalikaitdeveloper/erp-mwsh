@@ -30,12 +30,12 @@ Modules: `-` (architecture gate) · Issue: #434
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-11-25 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
-- Main executor: PENDING
-- Code reviewer: PENDING (another model family; required because T2 edits `.agents/`)
+- Main executor: claude:sonnet (subagent of this session; gates, review, and finish run in this session)
+- Code reviewer: codex:gpt-6-luna high (another model family; required because T2 edits `.agents/`)
 - Review cap: 2
 - Finish: stop before push (default)
 - Team mode: solo
