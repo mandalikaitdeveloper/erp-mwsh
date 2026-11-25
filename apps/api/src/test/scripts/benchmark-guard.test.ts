@@ -151,6 +151,33 @@ describe("assertPgDataDirectory (AB4)", () => {
         expect(() => assertPgDataDirectory(directory, target())).toThrow(VPS_PROFILE_FILE);
     });
 
+    function withConfigLine(name: string, line: string): string {
+        const directory = makeDataDirectory(name, { port: 5440, include: false });
+        writeFileSync(join(directory, "postgresql.conf"), `port = 5440\n${line}\n`);
+        return directory;
+    }
+
+    test.each([
+        ["bak-suffix", `include 'postgresql.vps-profile.conf.bak'`],
+        ["name-prefix", `include 'old-postgresql.vps-profile.conf'`],
+        ["commented", `# include 'postgresql.vps-profile.conf'`],
+    ])("refuses the include line %s", (name, line) => {
+        const directory = withConfigLine(`refuse-${name}`, line);
+
+        expect(() => assertPgDataDirectory(directory, target())).toThrow(VPS_PROFILE_FILE);
+    });
+
+    test.each([
+        ["plain", `include 'postgresql.vps-profile.conf'`],
+        ["if-exists-equals", `include_if_exists = 'postgresql.vps-profile.conf'`],
+        ["absolute", `include '/Users/x/pg-bench.noindex/data/postgresql.vps-profile.conf'`],
+        ["trailing-comment", `include 'postgresql.vps-profile.conf' # benchmark`],
+    ])("accepts the include line %s", (name, line) => {
+        const directory = withConfigLine(`accept-${name}`, line);
+
+        expect(() => assertPgDataDirectory(directory, target())).not.toThrow();
+    });
+
     test("refuses a data directory without postmaster.pid", () => {
         const directory = join(root, "stopped");
         mkdirSync(directory, { recursive: true });
