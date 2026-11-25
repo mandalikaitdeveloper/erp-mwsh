@@ -132,12 +132,6 @@ track owns the ten `packages/shared` files above.
 - Issues: be #472 (backlog issue #435)
 - Branch cleanup: ask after merge (`delete_branch_on_merge` is off, `POLICY.md:41`)
 
-## Ledger
-
-| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
-|---|---|---|---|---|---|---|
-| self-review SA | – | claude:opus | `5e98e2896` | Definition of Ready (`feature-discovery/references/coverage.md` §4) | 0 | Copied from `### Ready`: every BR has an AC; AB1–AB4 exist; no open question |
-
 ## Discovery
 
 ### Problem and impact
@@ -342,6 +336,12 @@ SA hand-off (no screens): self-review against the Definition of Ready passed. Ev
 AC11; BR7: AC11; BR8: AC13, AC14; BR9: AC15; BR10: AC16; BR11: AC17). AB1–AB4 exist. Open items for
 ARC: the R013 exemption syntax (A1), the Decimal accumulator shape in `rm/stock`, and the order of
 the shared `hasMaxDecimals` move against the web imports. Next: ARC (design and plan in this file).
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:opus | `5e98e2896` | Definition of Ready (`feature-discovery/references/coverage.md` §4) | 0 | Copied from `### Ready`: every BR has an AC; AB1–AB4 exist; no open question |
 | self-review ARC | – | claude:opus | `401e610b3` → plan commit | `feature-plan` checklist | 0 | Every task has Owner, REQUIRED SKILL, Rules, Verification; AC1–AC6, AC9–AC12 → T6; AC7, AC15 → T8; AC8 → T10; AC13–AC14 → T7; AC16 → T9; AC17 → T12; BR1–BR11 mapped; AB1–AB2 → T6, AB3 → T6 (AC12) + CODE review, AB4 → CODE review; one track, no shared path; QA `n/a` reason recorded |
 | review-PLAN | r1 | codex:gpt-6-luna (high, orca) | `fc489e93c` | `.agents/prompt-review.md` stage PLAN | REVISE, 1 medium | `docs/reviews/2026-11-25-rounding-primitives-guard-plan-r1.md`; F1 accepted and fixed |
 | review-PLAN | r2 | codex:gpt-6-luna (high, orca) | `2df18dfa2` | `.agents/prompt-review.md` stage PLAN, delta | APPROVED, 0 open | `docs/reviews/2026-11-25-rounding-primitives-guard-plan-r2.md` |
@@ -355,7 +355,7 @@ the shared `hasMaxDecimals` move against the web imports. Next: ARC (design and 
 | self-review BE | T10 | claude:haiku (orca) | `501ed4fa9` → `aba4f2c9a` | `ctx_faf74a669c63`: `test src/test/forecast/ src/test/lib/` (AC8), forecast test diff, `apps/api gate` | 0 | 1945 pass, 0 fail, forecast tests unchanged; checkpoint with F1 medium (R013 missed five rounding forms); orchestrator reran the probe and accepted F1 |
 | build | T10 F1 | claude:haiku (orca) | `aba4f2c9a` → `305608874` | `ctx_4abaa7f4cd56`: `test src/test/conventions/r013.test.ts` RED 5 fail → GREEN 21 pass, probe, `check:conventions`, `gate` | 0 | Orchestrator read the diff and the six new tests, reran: 21 pass, every probe form 1, conventions 0 error. Evidence text left stale → evidence fix dispatch |
 | hand-off BE | T11 | claude:opus (orchestrator) | `22ccc8979` → `8f40157e3` | `git merge --no-ff refactor/rounding-primitives-guard-be` | 0 | 27 files under `apps/` and `packages/`, 656 insertions, 87 deletions; BE stops |
-| records | T12 | claude:opus (orchestrator, ARC) | `8f40157e3` → (this commit) | `rg -n "R001–R012" .agents docs/conventions AGENTS.md` (exit 1, none); `lessons.ts check` | 0 | AC17: D07 names R013, the pilot scope, the BR7 list, and the AB3 limit; FA10 added; ADR 0016 Accepted; PRD row `qa`/`QA`; L311–L313 written with guard lines; transports.md §4 haiku row. `check` warns 17 active lessons (fold threshold 15): the fold is its own `docs/lessons-fold-*` job with a user stop |
+| records | T12 | claude:opus (orchestrator, ARC) | `8f40157e3` → `bfca66a0d` | `rg -n "R001–R012" .agents docs/conventions AGENTS.md` (exit 1, none); `lessons.ts check` | 0 | AC17: D07 names R013, the pilot scope, the BR7 list, and the AB3 limit; FA10 added; ADR 0016 Accepted; PRD row `qa`/`QA`; L311–L313 written with guard lines; transports.md §4 haiku row. `check` warns 17 active lessons (fold threshold 15): the fold is its own `docs/lessons-fold-*` job with a user stop |
 | verify O7 | – | claude:opus (orchestrator) | `bfca66a0d` | `backend-verify.ts` (all default steps) in `rounding-guard-be` | 0 | bun, prisma, migrate (dev + test up to date), conventions 0 error, arch 62 pass, typecheck, shared 1995 pass, API test 8175 pass 0 fail (4 workers), parity, web typecheck, `check:security` PASS (48 changed files, 1 scope, base `9af948f83`) |
 | review-CODE r1 | branch | codex:gpt-6-luna medium (orca) | `21e6c5d19` | `ctx_5a34b806fa1d` on detached `rounding-guard-review`; 50 files, OWASP block filled | APPROVED | One low (F1: ADR context line read as current); accepted and fixed by the orchestrator; `docs/reviews/2026-11-25-rounding-primitives-guard-code-branch-r1.md` |
 | hand-off ARC | T13 | claude:opus (orchestrator, ARC) | `21ca2d0ed` | records `bfca66a0d` and the CODE review record `21ca2d0ed` | – | Next: QA. ARC stops |
