@@ -10,11 +10,13 @@ import {
     ResponsePurchaseTrackingChangeListSchema,
     ResponsePurchaseTrackingDetailSchema,
     ResponsePurchaseTrackingShipmentListSchema,
+    ResponsePurchaseTrackingShipmentSchema,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { beginActAsAtom } from "@/features/auth/auth.store";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { detail } from "./fixtures";
-import { WRITER_PERMISSIONS, signInWith } from "./render-with-store";
+import { detail, shipment } from "./fixtures";
+import { WRITER_PERMISSIONS, signInWith, testUser } from "./render-with-store";
 
 const detailMock = vi.fn();
 const shipmentsMock = vi.fn();
@@ -46,7 +48,7 @@ import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/trackin
 
 const LIST_SEARCH = { tab: "active", page: 1, take: 25 } as const;
 const PENDING_ALERT = "Status penyimpanan pengiriman belum pasti.";
-const parsedDetail = () => ResponsePurchaseTrackingDetailSchema.parse(detail());
+const parsedDetail = (slug = "po-a") => ResponsePurchaseTrackingDetailSchema.parse(detail({ slug }));
 const emptyShipments = () => ResponsePurchaseTrackingShipmentListSchema.parse({ items: [], total: 0, page: 1, take: 10 });
 const emptyChanges = () => ResponsePurchaseTrackingChangeListSchema.parse({ items: [], total: 0, page: 1, take: 25 });
 const SAVED = { slug: "ship-new" };
@@ -69,7 +71,7 @@ beforeAll(() => {
 
 beforeEach(() => {
     for (const mock of [detailMock, shipmentsMock, shipmentMock, changesMock, createShipmentMock, updateShipmentMock]) mock.mockReset();
-    detailMock.mockImplementation(async () => parsedDetail());
+    detailMock.mockImplementation(async (slug: string) => parsedDetail(slug));
     shipmentsMock.mockImplementation(async () => emptyShipments());
     changesMock.mockImplementation(async () => emptyChanges());
     store = signInWith(WRITER_PERMISSIONS);
@@ -77,13 +79,16 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-function renderDetail() {
+// The route renders one page per PO: `key={poSlug}` (app/(application)/purchase/tracking/$poSlug/index.tsx).
+const page = (poSlug: string) => <TrackingDetail key={poSlug} poSlug={poSlug} listSearch={LIST_SEARCH} />;
+
+function renderDetail(poSlug = "po-a") {
     const Wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}><Provider store={store}>{children}</Provider></QueryClientProvider>;
-    return baseRender(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />, { wrapper: Wrapper });
+    return baseRender(page(poSlug), { wrapper: Wrapper });
 }
 
-const detailKey = () => purchaseTrackingKeys.detail(trackingAuthScopeFromStore(store), "po-a");
-const refetchDetail = () => act(async () => { await queryClient.refetchQueries({ queryKey: detailKey(), exact: true }).catch(() => undefined); });
+const detailKey = (poSlug = "po-a") => purchaseTrackingKeys.detail(trackingAuthScopeFromStore(store), poSlug);
+const refetchDetail = (poSlug = "po-a") => act(async () => { await queryClient.refetchQueries({ queryKey: detailKey(poSlug), exact: true }).catch(() => undefined); });
 const keyOf = (call: number) => (createShipmentMock.mock.calls[call]?.[1] as { idempotency_key: string }).idempotency_key;
 
 /** Opens the sheet, fills one quantity and saves: the create request stays in flight until the test settles it. */
@@ -98,14 +103,14 @@ async function startSave(post: Deferred) {
 }
 
 /** A terminal read while the request runs, and the access coming back before the request settles. */
-async function terminalReadAndBack() {
+async function terminalReadAndBack(poSlug = "po-a") {
     detailMock.mockImplementation(async () => { throw new ApiClientError(403, "Ditolak"); });
-    await refetchDetail();
+    await refetchDetail(poSlug);
     await screen.findByText("PO tidak ditemukan atau Anda tidak memiliki akses");
     expect(screen.queryByRole("dialog", { name: /Tambah Pengiriman/ })).toBeNull();
     const pending = screen.getAllByRole("alert").find((alert) => alert.textContent?.includes(PENDING_ALERT));
     expect(pending).toBeTruthy();
-    detailMock.mockImplementation(async () => parsedDetail());
+    detailMock.mockImplementation(async (slug: string) => parsedDetail(slug));
     fireEvent.click(within(pending as HTMLElement).getByRole("button", { name: "Periksa Akses" }));
     await screen.findByRole("heading", { level: 1 });
 }
@@ -226,5 +231,153 @@ describe("H3: a send that is still running is held by the page", () => {
 
         await waitFor(() => expect(screen.getByRole("button", { name: "Tambah Pengiriman" })).toBeTruthy());
         expect(screen.queryByText(PENDING_ALERT)).toBeNull();
+    });
+});
+
+describe("R3: one command slot per PO page, compare-and-set by key", () => {
+    test("PO A save in flight, navigate to PO B, save B: A settling first leaves B locked, with one POST for B (R3-H1)", async () => {
+        const postA = deferred();
+        const view = renderDetail("po-a");
+        await startSave(postA);
+
+        // The route renders a new page for PO B; the page of PO A is gone while its POST still runs.
+        view.rerender(page("po-b"));
+        const postB = deferred();
+        createShipmentMock.mockImplementationOnce(() => postB.promise);
+        fireEvent.click(await screen.findByRole("button", { name: "Tambah Pengiriman" }));
+        await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
+        fireEvent.change(screen.getByLabelText("Kuantitas Bahan A"), { target: { value: "7" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        await waitFor(() => expect(createShipmentMock).toHaveBeenCalledTimes(2));
+        const keyB = keyOf(1);
+        expect(createShipmentMock.mock.calls[1]?.[0]).toBe("po-b");
+
+        // PO A settles first. PO B keeps its lock; its sheet is taken away by a terminal read.
+        await act(async () => { postA.resolve(SAVED); await postA.promise; });
+        await terminalReadAndBack("po-b");
+
+        expect(screen.queryByRole("button", { name: "Tambah Pengiriman" })).toBeNull();
+        expect(screen.getAllByRole("alert").some((alert) => alert.textContent?.includes(PENDING_ALERT))).toBe(true);
+        expect(createShipmentMock).toHaveBeenCalledTimes(2);
+
+        // B's own answer is lost: the attempt is B's, with B's key, and a resend sends B again, not A.
+        await act(async () => { postB.reject(new ApiOutcomeUnknownError("network", new TypeError("offline"))); await postB.promise.catch(() => undefined); });
+        createShipmentMock.mockResolvedValueOnce(SAVED);
+        fireEvent.click(await screen.findByRole("button", { name: "Buka Form" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(createShipmentMock).toHaveBeenCalledTimes(3));
+        expect(createShipmentMock.mock.calls[2]?.[0]).toBe("po-b");
+        expect(keyOf(2)).toBe(keyB);
+    });
+
+    test("an act-as session ends during save A, then save B: the identity error of A leaves B untouched (R3-H1)", async () => {
+        const postA = deferred();
+        renderDetail();
+        await startSave(postA);
+
+        // The session changes while A runs: the page drops A and its sheet. The new session starts its own save B.
+        act(() => store.set(beginActAsAtom, {
+            user: testUser(WRITER_PERMISSIONS, { id: "target" }),
+            token: "act-as-token",
+            session: {
+                target: { id: "123e4567-e89b-12d3-a456-426614174000", email: "target@test.local", name: "Target" },
+                started_at: new Date("2026-11-25T00:00:00Z"),
+                expires_at: new Date("2026-11-25T01:00:00Z"),
+            },
+        }));
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: /Tambah Pengiriman/ })).toBeNull());
+        const postB = deferred();
+        createShipmentMock.mockImplementationOnce(() => postB.promise);
+        fireEvent.click(await screen.findByRole("button", { name: "Tambah Pengiriman" }));
+        await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
+        fireEvent.change(screen.getByLabelText("Kuantitas Bahan A"), { target: { value: "7" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        await waitFor(() => expect(createShipmentMock).toHaveBeenCalledTimes(2));
+
+        // The answer of A arrives late and is refused for its identity. It must not release B.
+        await act(async () => { postA.reject(new ApiOutcomeUnknownError("identity", new Error("session changed"))); await postA.promise.catch(() => undefined); });
+        await terminalReadAndBack();
+
+        expect(screen.queryByRole("button", { name: "Tambah Pengiriman" })).toBeNull();
+        expect(screen.getAllByRole("alert").some((alert) => alert.textContent?.includes(PENDING_ALERT))).toBe(true);
+        expect(createShipmentMock).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe("R3: a resend result reaches the sheet that is mounted now", () => {
+    /** Save a new shipment, lose the answer, start the resend (held), then lose the sheet to a terminal read and reopen it. */
+    async function reopenOnRunningResend() {
+        const post = deferred();
+        renderDetail();
+        await startSave(post);
+        await act(async () => { post.reject(new ApiOutcomeUnknownError("network", new TypeError("offline"))); await post.promise.catch(() => undefined); });
+        const uncertain = await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
+        const replay = deferred();
+        createShipmentMock.mockImplementationOnce(() => replay.promise);
+        fireEvent.click(within(uncertain).getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(createShipmentMock).toHaveBeenCalledTimes(2));
+        await terminalReadAndBack();
+        fireEvent.click(await screen.findByRole("button", { name: "Buka Form" }));
+        const reopened = await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
+        expect(within(reopened).queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+        return { replay, reopened };
+    }
+
+    test("a 403 of the running resend removes Kirim Ulang from the reopened sheet (R3-M1)", async () => {
+        const { replay } = await reopenOnRunningResend();
+
+        await act(async () => { replay.reject(new ApiClientError(403, "Ditolak", { success: false, code: "FORBIDDEN" })); await replay.promise.catch(() => undefined); });
+
+        const sheet = screen.getByRole("dialog", { name: /Tambah Pengiriman/ });
+        expect(within(sheet).queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+        expect(within(sheet).getByText("PO tidak ditemukan atau Anda tidak memiliki akses")).toBeTruthy();
+        expect(within(sheet).getByRole("button", { name: "Periksa Data" })).toBeTruthy();
+        expect(createShipmentMock).toHaveBeenCalledTimes(2);
+    });
+
+    test("a listed post-replay code of the running resend unlocks the reopened form with its draft and the failure (R3-M1)", async () => {
+        const { replay } = await reopenOnRunningResend();
+
+        await act(async () => { replay.reject(new ApiClientError(409, "PO sudah tidak dapat diubah", { success: false, code: "PO_NOT_EDITABLE" })); await replay.promise.catch(() => undefined); });
+
+        const sheet = await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
+        // No silent close, no lost draft: the form is open and editable, with the quantity the user entered.
+        expect(within(sheet).getByText("PO sudah tidak dapat diubah")).toBeTruthy();
+        expect((within(sheet).getByLabelText("Kuantitas Bahan A") as HTMLInputElement).value).toBe("5");
+        expect((within(sheet).getByLabelText("Kuantitas Bahan A").closest("fieldset") as HTMLFieldSetElement).disabled).toBe(false);
+        expect(within(sheet).getByRole("button", { name: "Simpan" })).toBeTruthy();
+        expect(within(sheet).queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+        // The command is over: the page no longer holds it.
+        fireEvent.keyDown(document, { key: "Escape" });
+        await waitFor(() => expect(screen.queryByText("Buang perubahan?")).toBeTruthy());
+    });
+
+    test("REASON_REQUIRED of a running update resend unlocks the reopened edit with the draft and the message (R3-M1)", async () => {
+        shipmentsMock.mockImplementation(async () => ResponsePurchaseTrackingShipmentListSchema.parse({ items: [shipment()], total: 1, page: 1, take: 10 }));
+        shipmentMock.mockImplementation(async () => ResponsePurchaseTrackingShipmentSchema.parse(shipment()));
+        const post = deferred();
+        renderDetail();
+        updateShipmentMock.mockImplementationOnce(() => post.promise);
+        fireEvent.click(await screen.findByRole("button", { name: "Ubah pengiriman BL-001" }));
+        const editor = await screen.findByRole("dialog", { name: /Ubah Pengiriman/ });
+        fireEvent.change(within(editor).getByLabelText("Referensi"), { target: { value: "BL-999" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        await waitFor(() => expect(updateShipmentMock).toHaveBeenCalledTimes(1));
+        await act(async () => { post.reject(new ApiOutcomeUnknownError("network", new TypeError("offline"))); await post.promise.catch(() => undefined); });
+        const replay = deferred();
+        updateShipmentMock.mockImplementationOnce(() => replay.promise);
+        fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(updateShipmentMock).toHaveBeenCalledTimes(2));
+        await terminalReadAndBack();
+        fireEvent.click(await screen.findByRole("button", { name: "Buka Form" }));
+        await screen.findByRole("dialog", { name: /Ubah Pengiriman/ });
+
+        await act(async () => { replay.reject(new ApiClientError(422, "Catatan koreksi wajib diisi", { success: false, code: "REASON_REQUIRED" })); await replay.promise.catch(() => undefined); });
+
+        const sheet = screen.getByRole("dialog", { name: /Ubah Pengiriman/ });
+        expect(within(sheet).getByText("Catatan koreksi wajib diisi")).toBeTruthy();
+        expect((within(sheet).getByLabelText("Referensi") as HTMLInputElement).value).toBe("BL-999");
+        expect((within(sheet).getByLabelText("Referensi").closest("fieldset") as HTMLFieldSetElement).disabled).toBe(false);
+        expect(within(sheet).queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
     });
 });

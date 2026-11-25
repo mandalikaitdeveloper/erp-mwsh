@@ -9,7 +9,8 @@ import { parseTrackingSearch } from "@/features/purchase/tracking/tracking-searc
 function TrackingDetailPage() {
     const { poSlug } = Route.useParams();
     const listSearch = useTrackingListSearch(Route.useSearch());
-    return <TrackingDetail poSlug={poSlug} listSearch={listSearch} />;
+    // One page state per PO: the attempt slot, the open sheet and the saved-refresh notice never carry over to another PO.
+    return <TrackingDetail key={poSlug} poSlug={poSlug} listSearch={listSearch} />;
 }
 
 export const Route = createFileRoute("/(application)/purchase/tracking/$poSlug/")({
