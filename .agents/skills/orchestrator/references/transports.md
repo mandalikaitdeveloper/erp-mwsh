@@ -225,6 +225,9 @@ orca orchestration worker-read --dispatch <id> --source auto --json
 orca orchestration worker-release --dispatch <id> --json
 ```
 
+- After an Orca worker starts in another worktree, open a live mirror tab in the orchestrator worktree (L271).
+  Create it with `orca terminal create --worktree path:<orchestrator wt> --focus`.
+  In it, loop `orca terminal read --terminal <worker> --screen` every 2 s.
 - An Orca chat session has no terminal handle, and `worker-start --environment local` still works
   there (Orca 1.4.271, 2026-11-24, L277). `no_active_sender_terminal` (2026-10-15) applies only
   outside Orca. Never pass another pane's handle.
@@ -242,22 +245,29 @@ orca orchestration worker-release --dispatch <id> --json
   `worktree action: reused` (verified 2026-10-17).
 - Pass the real path to `--worktree`, such as `/private/tmp/...`; a `/tmp` path gives `selector_not_found` (L175).
   Orca 1.4.268 (2026-11-22) gave `selector_not_found` for a git worktree under `/private/tmp` even with
-  the real path. Create a worker worktree with `worker-start --worktree new-child --name <n>`, then
-  check out the track branch in it (L175).
-- `--worktree new-child` starts at the repo default branch when `--base-branch` is not given, not at the session HEAD.
-  Create the worktree with git at the needed SHA and pass `--worktree path:<real path>`, or pass
-  `--base-branch <branch>`; check `git rev-parse HEAD` in step 0 of the spec (L289).
+  the real path. Create a worker worktree outside `/tmp` with `git worktree add <path> -b <branch> <fork SHA>`,
+  then pass `--worktree path:<path>` (L175). Do not use `new-child`: Orca creates it from `main` (L289).
 - After a `new-child` worker settles, Orca can remove its worktree; a later `send` then fails with "workspace … was
-  removed". Merge its commits first, then start a new worker for the next dispatch (L301).
+  removed". Merge its commits first, then start a new worker for the next dispatch (L310).
 - Pass the Claude CLI alias, such as `sonnet`, to `--model`; a roster label such as `sonnet-5.5` fails (L177).
 - After each accepted `worker_done`: `worker-release --dispatch <id>`, then
   `check --ack <delivery_id>`.
+- After a follow-up `orca orchestration send`, read the receipt `state` (L220).
+  On `failed`, run `worker-release`, then retry the same task with `worker-start --task <id> --retry-of <dispatch>` and the full spec.
+  A failed receipt means the worker never started; it is not a `failed` report.
+- Pass every Orca message body with `--body-file`; never put backticks inside a double-quoted `--body` (L263).
+  Inside double quotes, the shell runs backticks as commands.
 - On the `orca` transport, start each reviewer as an Orca worker in a separate detached review worktree (L274):
-  1. Create the review worktree once: `worker-start --worktree new-child --name <topic>-review`.
-  2. Before each review, run `git -C <review wt> checkout --detach <reviewed sha>`.
-  3. Start it: `worker-start --worktree "path:<review wt>" --agent codex --model <model> --effort <effort> --spec-file <spec>`.
-  4. The spec says: read only, no file writes, report the verdict with `worker_done`.
-  5. Run `git status --short` in every run worktree before and after the review. A new change voids the review.
+  1. Create the review worktree once with git, at the reviewed SHA: `git worktree add --detach <review wt> <reviewed sha>`.
+     Do not use `worker-start --worktree new-child`: Orca creates it from `main` and starts the agent at once (L289).
+  2. Before each later review, close the last reviewer terminal. Then run `git -C <review wt> checkout --detach <reviewed sha>`.
+  3. Before each start, check that `git -C <review wt> rev-parse --short HEAD` prints the reviewed SHA.
+  4. Start it: `worker-start --worktree "path:<review wt>" --agent codex --model <model> --effort <effort> --spec-file <spec>`.
+  5. The spec says: read only, no file writes, report the verdict with `worker_done`.
+     In an Orca CODE review spec, allow read-only `git` and multi-file reads; a no-git spec left no verdict (L286).
+     Tell an Orca reviewer to put its complete formatted reply in the `worker_done` body (L291).
+     Its first command is `git rev-parse --short HEAD`; on another SHA, the reviewer answers BLOCKED (`review-loop.md` step 3).
+  6. Run `git status --short` in every run worktree before and after the review. A new change voids the review.
   Orca has no sandbox flag: the probe of 2026-11-24 gave `danger-full-access`, approval `never`. The `cli` rows stay for the `cli` transport.
 - Under Orca the model matters, not only the agent and CLI version: a model can do the work and
   still skip the `worker_done` command (haiku, 2026-10-19). Probe each new model on `orca`.

@@ -1,0 +1,181 @@
+Pager usage is off.
+=== email A: Prisma count take (ORDER BY id LIMIT 10001)
+                                                                 QUERY PLAN                                                                  
+---------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=261.394..262.619 rows=1.00 loops=1)
+   Buffers: shared hit=18616
+   ->  Limit (actual time=16.015..262.393 rows=10001.00 loops=1)
+         Buffers: shared hit=18616
+         ->  Gather Merge (actual time=16.015..262.054 rows=10001.00 loops=1)
+               Workers Planned: 1
+               Workers Launched: 1
+               Buffers: shared hit=18616
+               ->  Parallel Index Scan using logging_activities_pkey on logging_activities (actual time=0.014..130.621 rows=5035.50 loops=2)
+                     Filter: (email ~~* '%account-0010@%'::text)
+                     Rows Removed by Filter: 563422
+                     Index Searches: 1
+                     Buffers: shared hit=18616
+ Planning:
+   Buffers: shared hit=213
+ Planning Time: 0.696 ms
+ Execution Time: 262.639 ms
+(17 rows)
+
+=== email B: LIMIT 10001 without ORDER BY
+                                                          QUERY PLAN                                                           
+-------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=140.064..140.064 rows=1.00 loops=1)
+   Buffers: shared hit=19345
+   ->  Limit (actual time=131.306..139.865 rows=10001.00 loops=1)
+         Buffers: shared hit=19345
+         ->  Bitmap Heap Scan on logging_activities (actual time=131.305..139.535 rows=10001.00 loops=1)
+               Recheck Cond: (email ~~* '%account-0010@%'::text)
+               Heap Blocks: exact=7302
+               Buffers: shared hit=19345
+               ->  Bitmap Index Scan on logging_activities_email_trgm_idx (actual time=128.894..128.894 rows=44352.00 loops=1)
+                     Index Cond: (email ~~* '%account-0010@%'::text)
+                     Index Searches: 1
+                     Buffers: shared hit=12042
+ Planning:
+   Buffers: shared hit=4
+ Planning Time: 0.097 ms
+ Execution Time: 140.112 ms
+(16 rows)
+
+=== email C: unbounded count
+                                                       QUERY PLAN                                                        
+-------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=155.778..155.778 rows=1.00 loops=1)
+   Buffers: shared hit=44440
+   ->  Bitmap Heap Scan on logging_activities (actual time=129.294..154.878 rows=44352.00 loops=1)
+         Recheck Cond: (email ~~* '%account-0010@%'::text)
+         Heap Blocks: exact=32398
+         Buffers: shared hit=44440
+         ->  Bitmap Index Scan on logging_activities_email_trgm_idx (actual time=126.898..126.898 rows=44352.00 loops=1)
+               Index Cond: (email ~~* '%account-0010@%'::text)
+               Index Searches: 1
+               Buffers: shared hit=12042
+ Planning:
+   Buffers: shared hit=4
+ Planning Time: 0.087 ms
+ Execution Time: 155.795 ms
+(14 rows)
+
+=== desc A
+                                                          QUERY PLAN                                                          
+------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=42.637..42.637 rows=1.00 loops=1)
+   Buffers: shared hit=3202
+   ->  Limit (actual time=0.005..42.431 rows=10001.00 loops=1)
+         Buffers: shared hit=3202
+         ->  Index Scan using logging_activities_pkey on logging_activities (actual time=0.005..42.104 rows=10001.00 loops=1)
+               Filter: ((description)::text ~~* '%invoice%'::text)
+               Rows Removed by Filter: 188760
+               Index Searches: 1
+               Buffers: shared hit=3202
+ Planning:
+   Buffers: shared hit=4
+ Planning Time: 0.084 ms
+ Execution Time: 42.644 ms
+(13 rows)
+
+=== desc B
+                                          QUERY PLAN                                          
+----------------------------------------------------------------------------------------------
+ Aggregate (actual time=40.179..40.179 rows=1.00 loops=1)
+   Buffers: shared hit=2650
+   ->  Limit (actual time=0.006..39.978 rows=10001.00 loops=1)
+         Buffers: shared hit=2650
+         ->  Seq Scan on logging_activities (actual time=0.006..39.647 rows=10001.00 loops=1)
+               Filter: ((description)::text ~~* '%invoice%'::text)
+               Rows Removed by Filter: 188760
+               Buffers: shared hit=2650
+ Planning:
+   Buffers: shared hit=1
+ Planning Time: 0.048 ms
+ Execution Time: 40.187 ms
+(12 rows)
+
+=== desc C
+                                                          QUERY PLAN                                                          
+------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=111.756..111.757 rows=1.00 loops=1)
+   Buffers: shared hit=65925
+   ->  Bitmap Heap Scan on logging_activities (actual time=20.388..106.532 rows=250845.00 loops=1)
+         Recheck Cond: ((description)::text ~~* '%invoice%'::text)
+         Heap Blocks: exact=65263
+         Buffers: shared hit=65925
+         ->  Bitmap Index Scan on logging_activities_description_trgm_idx (actual time=15.283..15.283 rows=250845.00 loops=1)
+               Index Cond: ((description)::text ~~* '%invoice%'::text)
+               Index Searches: 1
+               Buffers: shared hit=662
+ Planning:
+   Buffers: shared hit=1
+ Planning Time: 0.042 ms
+ Execution Time: 111.767 ms
+(14 rows)
+
+=== none A
+                                                            QUERY PLAN                                                            
+----------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=0.846..0.846 rows=1.00 loops=1)
+   Buffers: shared hit=31
+   ->  Limit (actual time=0.050..0.649 rows=10001.00 loops=1)
+         Buffers: shared hit=31
+         ->  Index Only Scan using logging_activities_pkey on logging_activities (actual time=0.050..0.329 rows=10001.00 loops=1)
+               Heap Fetches: 0
+               Index Searches: 1
+               Buffers: shared hit=31
+ Planning Time: 0.042 ms
+ Execution Time: 0.851 ms
+(10 rows)
+
+=== none B
+                                                                   QUERY PLAN                                                                   
+------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=0.779..0.779 rows=1.00 loops=1)
+   Buffers: shared hit=12
+   ->  Limit (actual time=0.005..0.581 rows=10001.00 loops=1)
+         Buffers: shared hit=12
+         ->  Index Only Scan using logging_activities_email_activity_idx on logging_activities (actual time=0.005..0.261 rows=10001.00 loops=1)
+               Heap Fetches: 0
+               Index Searches: 1
+               Buffers: shared hit=12
+ Planning:
+   Buffers: shared hit=14
+ Planning Time: 0.026 ms
+ Execution Time: 0.784 ms
+(12 rows)
+
+=== activity A
+                                                         QUERY PLAN                                                          
+-----------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=3.782..3.783 rows=1.00 loops=1)
+   Buffers: shared hit=976
+   ->  Limit (actual time=0.004..3.581 rows=10001.00 loops=1)
+         Buffers: shared hit=976
+         ->  Index Scan using logging_activities_pkey on logging_activities (actual time=0.004..3.252 rows=10001.00 loops=1)
+               Filter: (activity = 'LOGIN'::"LogActivities")
+               Rows Removed by Filter: 50289
+               Index Searches: 1
+               Buffers: shared hit=976
+ Planning Time: 0.017 ms
+ Execution Time: 3.786 ms
+(11 rows)
+
+=== activity B
+                                                                   QUERY PLAN                                                                   
+------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=0.814..0.814 rows=1.00 loops=1)
+   Buffers: shared hit=19 read=1
+   ->  Limit (actual time=0.034..0.616 rows=10001.00 loops=1)
+         Buffers: shared hit=19 read=1
+         ->  Index Only Scan using logging_activities_email_activity_idx on logging_activities (actual time=0.034..0.293 rows=10001.00 loops=1)
+               Index Cond: (activity = 'LOGIN'::"LogActivities")
+               Heap Fetches: 0
+               Index Searches: 2
+               Buffers: shared hit=19 read=1
+ Planning Time: 0.014 ms
+ Execution Time: 0.817 ms
+(11 rows)
+

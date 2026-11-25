@@ -4,6 +4,8 @@ This file is the authority for the lifecycle of every change that an AI agent ma
 repo: tier choice, phases, execution mode, parallel work, reviews, and evidence. `AGENTS.md`
 keeps the short form and the coding rules. If the two disagree on the lifecycle, this file
 wins. Fix `AGENTS.md` in the same change.
+Keep `AGENTS.md` at 32768 bytes or less (`AGENTS_MD_BUDGET`, `check:workflow`); Codex drops the rest.
+Write its tables without alignment padding (L266).
 
 This flow does not use the `superpowers` plugin. Each phase has one project skill (§4). The
 layer skills (`backend-*`, `frontend-*`) carry the SOP. The process skills only route, gate,
@@ -366,7 +368,7 @@ The API reads `apps/api/.env`. Under `NODE_ENV=test`, `bun test` also loads `app
 | Prisma CLI | `prisma.config.ts` loads only `.env`, not `.env.test`. Pass the test `DATABASE_URL` inline to every Prisma CLI command for a test database. `bun run test:setup` always migrates `flamboyan_test`; a track worktree runs `DATABASE_URL=<its test url> bunx prisma migrate deploy` from `apps/api` instead |
 | Redis | One database index per worktree in `REDIS_DB` (`REDIS_HOST`, `REDIS_PORT` stay the same). The test guard refuses a test `REDIS_DB` equal to the development `REDIS_DB` in `apps/api/.env`, because `flushRedis()` clears it. The main checkout uses its `.env` value for development and 2 for tests; track worktrees use 3 and up, one each. Under `NODE_ENV=test`, BullMQ queue names get the `test-` prefix (`src/config/queue.ts`). The parallel `test` run uses the shared test Redis on 6380 (index = worker id) and refuses while another parallel run holds it; a track runs `test:serial` then (ADR 0011) |
 | One runner per pair | One test runner at a time per Postgres database and Redis index pair. `src/test/setup.ts` resets both before and after the run. Record the owner and the command in the plan ledger before the run starts. Stop the runner and its child processes before you start a new one |
-| Ports | API `PORT` in `apps/api/.env` (default 3000). Web `vite dev --port 3001` (`apps/web/package.json`). The Vite proxy in `apps/web/vite.config.ts` always targets `http://localhost:3000`, so only one worktree at a time can do a browser check through the proxy |
+| Ports | API `PORT` in `apps/api/.env` (default 3000). Web `vite dev --port 3001` (`apps/web/package.json`). Each worktree runs a browser check on its own API and Vite ports (L205). Follow `frontend-testing` → Browser and E2E gate step 4. The Vite proxy in `apps/web/vite.config.ts` always targets `http://localhost:3000`, so a worktree on another API port sets `VITE_API_URL` |
 | Heavy gates | Run memory-heavy gates (full `bun run test`, `bunx turbo run gate`, `typecheck`) one at a time on one machine. Continue edits or read-only reviews while a gate runs |
 
 ### 6.5 Dispatch prompt
@@ -492,6 +494,7 @@ probe was in the wrong place. Verify the target before any delete.
   so `git diff -- $FILES` gets one path.
 - Never send a tool call as a placeholder or an example: it runs.
 - Wait for a file or a process with one background `until` loop; never chain `sleep` calls (L011).
+- Never pipe a check that guards a commit; a pipe returns the exit code of its last command (L297).
 - A script that imports a service closes Redis and Prisma before exit; run it with a time limit (L043).
 
 ## 8.2 No hooks

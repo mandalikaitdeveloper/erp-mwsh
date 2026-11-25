@@ -106,8 +106,12 @@ Test-first per `docs/conventions/testing-policy.md`:
   `page`, `take`, `visibleColumns`), and the renderer (escaping, `—` for null). Mock
   `window.open` in a renderer or popup test.
 - **Presentation:** layout and page breaks get visual review, not unit tests.
+- Before you approve A4 pagination of a PO print, render a short PO with supplier and third-party charges.
+  The third-party table took the space of the signatures (L295).
 - **QA black box:** a print is a user-facing state. Add its cases to the QA report (`docs/qa/`)
   when `docs/qa/README.md` requires a QA report. On Fast or Bug without a report, record the checks in the plan mini `## Record`.
+- In Orca browser QA, capture the print HTML from the print-host `BroadcastChannel`; `window.print` blocks the print tab.
+  Patch `BroadcastChannel.prototype.postMessage` in the ERP tab and read the `html` of the `report` message (L270).
 
 ## 6. Plan task rows
 
@@ -115,7 +119,7 @@ Copy and adjust. `Files` lists exact paths.
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|---|
-| T1 | contract | ARC | shared contract | `packages/shared/src/<module>/<scope>.schema.ts`, `.schema.test.ts` (`<X>_REPORT_COLUMN_KEYS`, `Request/Response<X>ReportSchema`) | `print-report`, `backend-module` | H01, D05 | `cd packages/shared && bun test src/<module>` (fails first); `bun run check:parity` | – |
+| T1 | contract | ARC | shared contract | `packages/shared/src/<module>/<scope>.schema.ts`, `.schema.test.ts` (`<X>_REPORT_COLUMN_KEYS`, `Request/Response<X>ReportSchema`) | `print-report`, `backend-module` | H01, D05 | `cd packages/shared && bun test src/<module>` (fails first); `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247) | – |
 | T2 | be | BE | endpoint | `<module>.service.ts` (`reportRows`), `<module>.controller.ts`, `<module>.route.ts`, `apps/api/src/test/<module>/` | `print-report`, `backend-endpoint`, `backend-testing` | S01, S02, S06, S18, D04, H05 | `bun run --cwd apps/api test src/test/<module>/` (fails first) | T1 |
 | T3 | fe | FE | api-client | `features/<module>/<scope>.service.ts`, `use.<scope>.ts`, `apps/web/src/test/<module>/` | `print-report`, `frontend-api-client`, `frontend-testing` | FA02, FT02, FD10, FQ07 | `bun run --cwd apps/web test:logic src/test/<module>` (fails first) | T1 |
 | T4 | fe | FE | ui | `features/<module>/components/<x>-print.ts`, `components/index.tsx` | `print-report`, `frontend-ui`, `frontend-auth` | FS01, FS03, FU01, DS-P01 | renderer test (fails first); `visual: print preview A4 landscape` | T3 |

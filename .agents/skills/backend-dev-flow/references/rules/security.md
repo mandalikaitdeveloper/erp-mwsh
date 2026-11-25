@@ -432,10 +432,16 @@ session that survives a password change keeps a thief logged in (OWASP API2).
   tokens.
 - Never compare a password, token, or key with `===` on the secret.
 
-**Known limit.** The access token is stateless. After a revoke it stays valid until
-`ACCESS_TOKEN_TTL_SEC` (default 900 s, `src/config/env.ts:28`), with the permissions it was
-issued with. `requireActive` (`src/middleware/active.ts:6`) blocks a suspended account on every
-request. A change that needs instant permission loss is an open decision.
+**Revocation of access tokens (ADR 0010).** Postgres is the only authority; no Redis entry exists.
+Each revocation site calls `stampAccountRevocation` (`src/lib/account-session-lock.ts`) in its own
+transaction. It writes `accounts.sessions_revoked_at` from the Postgres clock. `authenticate`
+(`src/middleware/auth.ts`) reads that time and the token family in one statement on every request.
+A token with `iat` at or before that time, or of a dead family, gets 401. `requireActive`
+(`src/middleware/active.ts`) blocks a suspended account on every request.
+
+**Known limit.** A Role (Jabatan) permission edit ends SSO sessions but revokes no ERP access
+token. The token keeps the permissions it was issued with until `ACCESS_TOKEN_TTL_SEC` (default
+900 s). A change that needs instant permission loss is an open decision.
 
 **Test.** After a password change, the old refresh token → 401. A reused refresh token revokes
 its family. A revoked integration key → 401.

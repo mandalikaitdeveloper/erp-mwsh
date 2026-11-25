@@ -33,6 +33,7 @@ export function ActivityLogPage() {
     const columns = useMemo(() => ActivityLogColumns(), []);
     const items = data?.items ?? [];
     const total = data?.total ?? 0;
+    const totalCapped = data?.total_capped ?? false;
 
     return (
         <div className="flex w-full flex-col gap-6">
@@ -76,6 +77,7 @@ export function ActivityLogPage() {
                             page={queryParams?.page ?? 1}
                             pageSize={queryParams?.take ?? 20}
                             total={total}
+                            totalCapped={totalCapped}
                             onPageChange={setPage}
                             onPageSizeChange={setPageSize}
                         />

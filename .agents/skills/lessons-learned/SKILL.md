@@ -55,7 +55,8 @@ reports the lesson it would write as a finding; the author writes it.
    `rules.md` row, a template, or a `verify-greps` pattern. The lesson file keeps the story and
    points there.
 5. Author only: run `lessons.ts check || exit 1` in the same command as `git commit`, so a
-   failed check stops the commit. Commit the lesson with its fix
+   failed check stops the commit. Do not pipe the check into `tail` or `grep`: the pipe
+   returns their exit code (L297). Commit the lesson with its fix
    (`docs(lessons): L0NN <title>` when it is alone).
 
 ## Close-out once per job
@@ -98,6 +99,7 @@ Use its own branch `docs/lessons-fold-YYYY-MM-DD` (job type `docs`, flow §2.0).
 2. Read each entry file, then decide:
    - **Fold**: one owner file is clear, and the lesson's branch is not still open.
    - **Keep**: its branch or review is still open, or no owner file fits yet.
+     Before you decide, run `git fetch origin --prune`. Keep each lesson whose file an open PR changes (L298).
    - **Retire**: the tool or the rule changed and the lesson is now wrong.
 3. Find the owner: the file the agent reads at the moment of the mistake.
    - `backend`, `database`, `security` (API): a backend layer skill or a row in `backend-dev-flow/references/rules.md`.

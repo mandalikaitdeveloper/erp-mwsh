@@ -1,6 +1,8 @@
 # L210 — A post-commit revocation write is repairable by retry
 
-Date: 2026-11-20 · Area: security · Source: review · Status: active
+Retired: 2026-11-25. ADR 0010 supersedes this lesson: no post-commit Redis revocation write exists, so no retry repair is needed (L276).
+
+Date: 2026-11-20 · Area: security · Source: review · Status: retired
 Keywords: revocation, redis, retry, idempotent, logout, commit, 503, S25
 
 ## Symptom

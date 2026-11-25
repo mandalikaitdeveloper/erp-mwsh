@@ -36,6 +36,7 @@ catalog, so a checker message and a review finding name the same rule. In findin
 | C1, C2 no import cycles in modules / lib | arch | A03 |
 | N1 approved file suffix; N2, N2b canonical layer files only in modules, no repository layer | arch | A01, A05 |
 | S1 no cross-feature service import | arch | A02 |
+| P1 pure calculation files import no DB, Redis, queue, HTTP, UI, service, or shared module, and read no clock | arch | A09 |
 | Q1–Q4 queue files use `bullConnection`; no ioredis in queue, worker, processor files | arch | J07 |
 | SEC-QC-03 legacy receipt writer only inside its service | arch | A02 |
 | BSEC001 explicit `requirePerm`/`requireAnyPerm` on every application route | sec | S01 |
@@ -56,7 +57,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 | G03 | MUST NOT use `console.*` in production source; log with `logger` (`src/lib/logger.ts`, winston) | review |
 | G04 | MUST NOT force a type with `as unknown as X` in `src/modules/**`; put an unavoidable cast in a `src/lib/` helper with a reason comment (`csvResponse` is the pattern) | review |
 | G05 | MUST NOT silence the type checker: no `@ts-ignore`, no `@ts-expect-error` without a reason, never relax `strict`, `noUncheckedIndexedAccess`, or `useUnknownInCatchVariables` | tsc + review |
-| G06 | MUST NOT leave a floating promise: `await` it, or write `void` with a comment when the callee catches its own errors (best-effort enqueue) | machine (R012) + review |
+| G06 | MUST NOT leave a floating promise. `await` it, or write `void` with a comment when the callee catches its own errors (best-effort enqueue, L284) | machine (R012) + review |
 | G07 | SHOULD NOT use the non-null assertion `!` to hide a missing value; narrow, or throw `NotFoundError` | review |
 | G08 | MUST import local files with the `.js` extension (`module: nodenext`) and type-only symbols with `import type` | tsc + review |
 | G09 | MUST NOT use boolean parameters for behavior switches; use a string-literal union or an options object | review |
@@ -89,6 +90,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 | A06 | MUST create singletons only in `src/config/` (`prisma`, `redisClient`, `bullConnection`, `env`) and mount routes only in the parent route; no DI container, no second `PrismaClient` | review |
 | A07 | MUST NOT create a class or interface with one implementation, or a static-class service; external IO stays in a small `src/lib/` module that tests can `spyOn` | review |
 | A08 | MUST keep `src/lib/**` business-agnostic: it never imports `src/modules/**` | arch (B1) |
+| A09 | MUST keep the pure calculation files (`*.calc.utils.ts` and the P1 list) free of I/O imports and clock reads; pass dates and values as arguments | arch (P1) |
 
 ## E — Errors (detail: `rules/architecture.md`)
 

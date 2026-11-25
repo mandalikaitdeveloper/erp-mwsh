@@ -17,8 +17,18 @@ Create an Orca worker worktree with git worktree add at the needed SHA, then pas
 
 ## Guard
 
-`orchestrator/references/transports.md` §3 (L289 line): create the worktree with git at the needed SHA and pass `--worktree path:`, or pass `--base-branch`. The track worktrees of `po-number-edit` used `git worktree add <path> -b <branch> <fork SHA>` and `--worktree path:<path>` (plan ledger, O5). On `mutation-outcome-states` (Orca 1.4.274), `worker-start --worktree new-child --base-branch <branch>` also started the worktree at that branch's HEAD; check `git rev-parse HEAD` in the worker spec's step 0.
+`orchestrator/references/transports.md` §3 → Orca transport: the worker worktree line and reviewer step 1 use `git worktree add` (L289).
+Reviewer step 3 checks the SHA before each start. The first command of each reviewer spec checks it again.
 
 ## Evidence
 
-`docs/plans/2026-11-25-mutation-outcome-states.md` ledger: the probe worktree started at `d3109b3f4` (main); the real launch with `--base-branch feature/mutation-outcome-states` started at `aacaf4f41`. `docs/reviews/2026-11-25-po-number-edit-design-r1.md` (Candidate lessons); plan `docs/plans/2026-11-25-po-number-edit.md` ledger rows `launch smoke` and `launch T7–T13`.
+`docs/reviews/2026-11-25-po-number-edit-design-r1.md` (Candidate lessons); plan `docs/plans/2026-11-25-po-number-edit.md` ledger rows `launch smoke` and `launch T7–T13`.
+
+Repeat on 2026-11-25, `chore/calc-purity-arch-test`: reviewer dispatch `ctx_eef8c98f81a0` started at `26a1bc13f` (`main`), not at `48acdb977`.
+The coordinator detached it before the reviewer reported (`docs/reviews/2026-11-25-calc-purity-code-branch-r1.md` → Process note).
+The guard line came from review `docs/reviews/2026-11-25-calc-purity-workflow-docs-r1.md` (W1).
+
+Repeat on 2026-11-25, `feature/large-data-benchmark`: PLAN reviewer dispatch `ctx_b16d3c50d1b8` started at `fe483b6b0` (`main`), not at `a5d8e03ad`, and answered BLOCKED. Rerun as `ctx_c2003fb861b0` after the detach (`docs/reviews/2026-11-25-large-data-benchmark-plan-r1.md`).
+
+Repeat on 2026-11-25, `feature/mutation-outcome-states` (Orca 1.4.274): the probe worktree started at `d3109b3f4` (`main`).
+The real launch with `--base-branch feature/mutation-outcome-states` started at `aacaf4f41`, that branch's HEAD (`docs/plans/2026-11-25-mutation-outcome-states.md` ledger).

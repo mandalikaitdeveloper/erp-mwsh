@@ -312,12 +312,14 @@ render `RouterProvider` inside `QueryClientProvider`, and assert `router.state.l
 
 ## Browser script (after the gate)
 
-`scripts/browser_session.py` logs in and yields a page. Keep your own script in a scratch
-folder and put the helper directory on `PYTHONPATH`:
+`scripts/browser_session.py` logs in and yields a page. Keep your own script, its state, and
+its screenshots under `.design-board/qa/<topic>/`, never `/tmp` (L208). Put the helper directory
+on `PYTHONPATH`:
 
 ```bash
-mkdir -p /tmp/erp-browser
-PYTHONPATH=.agents/skills/frontend-testing/scripts python3 /tmp/erp-browser/check_charge_category.py
+mkdir -p .design-board/qa/charge-category
+E2E_SHOT_DIR=.design-board/qa/charge-category PYTHONPATH=.agents/skills/frontend-testing/scripts \
+  python3 .design-board/qa/charge-category/check_charge_category.py
 ```
 
 ```python
@@ -327,7 +329,7 @@ with login() as (browser, page):
     page.goto("http://localhost:3001/master/charge-category", wait_until="domcontentloaded")
     page.wait_for_selector("table")       # an element the page shows when it is ready
     print(page.url)                       # "/" means the account lacks the permission
-    shot(page, "charge-category-list")    # /tmp/erp-browser-evidence/charge-category-list.png
+    shot(page, "charge-category-list")    # $E2E_SHOT_DIR/charge-category-list.png (L208)
     page.set_viewport_size({"width": 390, "height": 844})
     shot(page, "charge-category-mobile")
 ```

@@ -8,7 +8,7 @@
 ## Reply
 
 Verdict: REVISE  
-Summary: [Certain] Enam temuan diperbaiki. C-F4 dan C-F7 masih sebagian. Delta juga memuat argumen Orca yang tidak lengkap, instruksi yang melebihi 20 kata, dan aturan L301 yang perlu diringkas menjadi satu perintah.
+Summary: [Certain] Enam temuan diperbaiki. C-F4 dan C-F7 masih sebagian. Delta juga memuat argumen Orca yang tidak lengkap, instruksi yang melebihi 20 kata, dan aturan L310 yang perlu diringkas menjadi satu perintah.
 
 Confirmation 1 status:  
 C-F1 → fixed  
@@ -53,11 +53,11 @@ Findings:
 - id: C2-F5  
   severity: low  
   rule: -  
-  path: docs/lessons/L301-orca-settled-worker-worktree-removed.md:16  
+  path: docs/lessons/L310-orca-settled-worker-worktree-removed.md:16  
   evidence: Aturan bersyarat ini berisi 17 kata, tetapi menggabungkan dua tindakan berurutan dan klausa “send fails”. `.agents/skills/lessons-learned/SKILL.md:51` meminta satu kalimat perintah. Teks yang sama muncul di `docs/lessons/README.md:331`.  
   fix: Gunakan “Start a new worker for the next dispatch if Orca removed the settled worker’s worktree.” Pindahkan urutan merge dan alasan kegagalan `send` ke Guard. Samakan teks aturan di indeks.
 
-Coverage: Seluruh delta delapan berkas untuk `b076f88c5ba740418d65df4bf1fe5ba1aa2556cd`, seluruh disposisi C-F1–C-F8, dan rujukan terkait. Saya mencocokkan perubahan dengan ADR 0014, FS10, FS12, FQ08, BR9, BR15, catatan review, dan sumber kode serta tes yang dirujuk. Semua aturan lesson yang diubah memenuhi batas 20 kata.
+Coverage: Seluruh delta delapan berkas untuk `b076f88c5ba740418d65df4bf1fe5ba1aa2556cd`, seluruh disposisi C-F1–C-F8, dan rujukan terkait. Saya mencocokkan perubahan dengan ADR 0015, FS10, FS12, FQ08, BR9, BR15, catatan review, dan sumber kode serta tes yang dirujuk. Semua aturan lesson yang diubah memenuhi batas 20 kata.
 
 Limitations: Identitas commit dan kelengkapan delta mengikuti berkas yang diberikan. Saya tidak menjalankan Git, tes, atau Orca sesuai batas akses baca saja.
 ## Dispositions (author)
@@ -70,6 +70,6 @@ Only low findings remain. They start no new round and are listed in the PR as ac
 | C2-F2 | low | accepted risk: the reviewer-worktree procedure in transports.md does not repeat the existence check |
 | C2-F3 | low | accepted risk: two procedural sentences in transports.md exceed 20 words |
 | C2-F4 | low | accepted risk: L289 guard names the options without their values |
-| C2-F5 | low | accepted risk: L301 rule joins two actions in one sentence |
+| C2-F5 | low | accepted risk: L310 rule joins two actions in one sentence |
 
 Approved head for `POLICY.md` item 3: b076f88c5 (code patch-id equal to round 6 at 901326d00).

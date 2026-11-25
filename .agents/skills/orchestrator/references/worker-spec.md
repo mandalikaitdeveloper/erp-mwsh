@@ -5,7 +5,10 @@ with `transports.md`. Copy task IDs, skills, rules, files, and commands from the
 write them from memory.
 Run merges and fast-forwards in the orchestrator before the launch. A spec never asks a worker
 for `git merge`: it is not in `CLAUDE_WORKER_TOOLS` (L056).
+After a forward that brings a `main` merge into a track worktree, run `bun install --frozen-lockfile` there first (L273).
 Write a spec with a quoted heredoc; fill variables in a separate Python step (L119).
+Quote verbatim under `Change:` each BR and AC row that a task touches; never restate one (L206, L235).
+A restated rule once dropped a condition and once added a limit.
 
 ## Template
 
@@ -35,10 +38,12 @@ Constraints:
   - Download nothing and install no tool. A toolchain mismatch ends the launch with Outcome: checkpoint (L281).
     `psql` and `shasum` are not on the worker allow list: the orchestrator runs those checks.
   - Do not launch any reviewer; the orchestrator runs every review (L166).
+  - Stop only processes you started; report a busy host, and never stop another process (L219).
   - Test slot: Postgres database <name> (contains _test), REDIS_DB <n>. API port <p>, Vite
     port <p>. Only this worker uses this slot. apps/api/.env.test points at it. Put
     `env DATABASE_URL=<db url> REDIS_DB=<n>` on every Prisma command; the Prisma CLI reads only
     apps/api/.env. Stop before any migration if the resolved target differs from this slot.
+  - Never change a constraint or table by hand, even in the test slot; a migration is the only path (L214).
   - Do not change the plan, the module docs, or the scope. A material gap → stop with
     Outcome: failed and describe the gap.
   - Scratch and probe files go to /tmp/<topic>/ only. Never create them under apps/, packages/,
@@ -65,6 +70,7 @@ Security row (when it is in this unit):
     with a proposed fix to the security evidence file, with the lines Scope:, Findings:,
     Remediation:, Re-review:, and Status: (feature-execute §4 step 1). Commit it. End with
     Outcome: checkpoint. Do not fix findings in this launch.
+  - Write the three lines check:security reads: the skill name, `Scope:` with apps/api or apps/web, and the exact `Status: PASS` (L240).
 
 Final report (last message), in this order:
   1. Changed files
@@ -92,7 +98,7 @@ The worker uses them exactly as given.
 | Next task (mode 2) | The next task only; add "Previous report: <path>" | That task's files | `succeeded` or `checkpoint` |
 | Migration phase A (contract, or a later `be` migration) | Edit `apps/api/prisma/schema.prisma` only. Propose the migration name. Do not run `prisma migrate dev` | `apps/api/prisma/schema.prisma` | `checkpoint`; the orchestrator then runs `migrate dev --create-only` (`SKILL.md` O4) |
 | Migration phase B | Review `prisma/migrations/<ts>_<name>/migration.sql`; remove statements the change did not intend (`backend-database`); run the O4 phase B commands; commit schema and migration | `apps/api/prisma/` | `succeeded` |
-| Fix (after a CODE review round) | Accepted findings by ID with the reviewer's fix text | Only the files in those findings | `succeeded`; report the new SHA after the track checks pass. Give every fix dispatch the full check set of its track, verify-greps included, not only the tests (L185) |
+| Fix (after a CODE review round) | Accepted findings by ID with the reviewer's fix text. Name the rule rows of the touched layer; the worker checks the fix against them (L231) | Only the files in those findings | `succeeded`; report the new SHA after the track checks pass. Give every fix dispatch the full check set of its track, verify-greps included, not only the tests (L185) |
 
 ## Track checks
 

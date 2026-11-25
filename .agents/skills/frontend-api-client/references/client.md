@@ -328,7 +328,7 @@ When the shared request schema has `idempotency_key`, the WRITE hook owns the ke
 
 ## Mutation outcome states (FS12)
 
-A write can commit while the answer is lost. Treat that answer as uncertain, never as a failure (ADR 0014). Reference
+A write can commit while the answer is lost. Treat that answer as uncertain, never as a failure (ADR 0015). Reference
 implementation: `useFormTrackingShipment` and the tracking shipment sheet.
 
 | Piece | Where | Rule |

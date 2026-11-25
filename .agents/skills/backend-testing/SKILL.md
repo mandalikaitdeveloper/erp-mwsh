@@ -58,10 +58,11 @@ tests on in-memory ts-morph projects).
 - `resetDatabase()` (real deletes, children before parents) and `flushRedis()` run before and
   after the run; `resetDatabase()` reseeds the RBAC positions and the accounts `TEST_SUPERADMIN_ID`
   and `TEST_STAFF_ID` (`src/test/setup.ts`).
-- A singleton row (`id @default(1)`) outlives the reset. When every required field has a schema
-  default, `resetDatabase()` deletes it and creates it with no data; add a case in
-  `src/test/setup.reset.test.ts`. When a required field has no default, each test file that writes
-  the row sets it up in `beforeEach` or restores it in `finally`, and says so in a comment (L279).
+- A singleton row (`id @default(1)`) outlives the reset (L279).
+  - When every required field has a schema default, make `resetDatabase()` delete it and create it empty.
+    Add a case in `src/test/setup.reset.test.ts`.
+  - When a required field has no default, set the row up in `beforeEach` of each test file that writes it.
+    Or restore it in `finally`. Say which one in a comment.
 - `ARCH_ONLY=1` skips all of it (architecture tests only).
 - Migration tests (`src/test/migration/`) skip the reset and manage their own disposable schema.
 - Validate rewritten transaction boundaries before executing migration SQL inside a rollback test (L154).
@@ -87,7 +88,9 @@ Rules:
 
 ```bash
 cd apps/api
-bun run test                                                     # full suite: --serial, 60 s timeout, migration tests excluded
+bun run test                                                     # full suite: scripts/test-parallel.ts, 4 parallel workers (ADR 0011), 60 s timeout, migration tests excluded
+bun run test src/test/suppliers/                                 # scoped serial run of those paths (same script)
+bun run test:serial                                              # full suite in one serial process
 NODE_ENV=test bun test --serial src/test/suppliers/supplier.service.test.ts   # one file
 NODE_ENV=test bun test --serial --test-name-pattern "IDEMPOTENCY" src/test/inventory/fg/stock/
 bun run test:migration                                           # migration contracts, own result
@@ -99,6 +102,8 @@ Run the affected files while you work, with the package timeout:
 `bun test --serial --timeout 60000 <files>` (L029). Run the full suite once in `backend-verify`.
 While the full suite runs, start no other `bun test`: the preload wipes the shared test database (L063).
 An `ARCH_ONLY=1` run waits too: parallel load times out arch N1 (L069).
+Never edit a test file while a suite runs; wait for its exit, or edit a copy elsewhere. `bun test` loads each file only when the run reaches it (L198).
+After a test seeds a large fixture, run `ANALYZE` on the seeded tables before it measures plans or timeouts (`docs/plans/2026-11-24-forecast-group-load-timeout.md`).
 Never `.skip`, `.only`, `.todo`, or weaken a test to get green (T05).
 
 ## Sandbox and local services
@@ -139,6 +144,8 @@ Workarounds until a fix:
   query that an arrow hook only returns (L050).
 - Parse responses with the shared schema (`ResponseXSchema.safeParse`); never declare a mirror type.
 - No exact timestamps, no dependence on file order, no row order without `orderBy`.
+- Call `mockClear()` right after `spyOn` before you count calls; another test file may keep that spy alive (L204).
+- When a test freezes the clock, order rows by a value that encodes the order, not by a JS-filled timestamp. Prisma 7 fills `@default(now())` in JS, so rows written in one call tie (L293).
 
 ## Load tests (T12)
 

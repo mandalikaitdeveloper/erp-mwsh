@@ -2,7 +2,7 @@
 
 Status: implemented. [Approved plan](../../../plans/2026-11-18-purchase-order-tracking.md).
 Mutation outcome states for the shipment sheet: implemented ([plan](../../../plans/2026-11-25-mutation-outcome-states.md),
-[ADR 0014](../../../architecture/0014-mutation-outcome-states.md)). `MO-ACn` below refers to the `ACn` rows of that plan.
+[ADR 0015](../../../architecture/0015-mutation-outcome-states.md)). `MO-ACn` below refers to the `ACn` rows of that plan.
 
 ## Screen flow
 
@@ -170,7 +170,7 @@ Catatan (correction mode only)
 
 ### Uncertain save outcome
 
-Source: plan `2026-11-25-mutation-outcome-states` BR1–BR13 and BR15, ADR 0014. The sheet uses the shared outcome layer for
+Source: plan `2026-11-25-mutation-outcome-states` BR1–BR13 and BR15, ADR 0015. The sheet uses the shared outcome layer for
 new and existing shipments.
 
 - **Uncertain.** The save got no readable answer: a lost connection, an aborted request, a 5xx without a domain code,
