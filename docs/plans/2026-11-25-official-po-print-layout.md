@@ -44,16 +44,16 @@ Coverage: Clear. The user confirmed the existing action and the layout reference
 
 QA report: n/a for Fast tier. The Orca black-box results are below.
 
-- Final renderer `1e51817f8`: 15 print tests, 10 architecture tests, 3,870 logic tests, and 2,828 UI tests passed. Type check passed.
+- Final renderer `f5adf2e36`: 16 print tests, 10 architecture tests, 3,871 logic tests, and 2,828 UI tests passed. Type check and production build passed.
 - Conventions: 0 errors and 2 existing warnings. Parity: 0 errors and 0 warnings. The Bun pin and diff checks passed.
 - Security: PASS. See the [security evidence](../reviews/2026-11-25-official-po-print-layout-fe-security.md).
 - Orca QA environment: actual Vite ERP frontend with `styles.css`, a read-only account, local API, and a disposable database.
 - Local PO: PASS. One A4 page contains the Rp555 supplier payable, third-party charges, and all three signatures.
 - Import PO: PASS. One A4 page contains the USD 555 payable, Rp8,880,000 equivalent, and all three signatures.
 - Long PO: PASS. All 62 product rows appear across three pages with repeated headers. Page four contains the totals and signatures together.
-- Evidence: `LOCAL-1e51817f8.pdf`, `IMPORT-1e51817f8.pdf`, `LONG-1e51817f8.pdf`, and styled screenshots under `.design-board/qa/official-po-print-layout/`.
+- Evidence: `LOCAL-f5adf2e36.pdf`, `IMPORT-f5adf2e36.pdf`, `LONG-f5adf2e36.pdf`, and styled screenshots under `.design-board/qa/official-po-print-layout/`.
 - Orca exported the delivered print document. The QA host intercepted the native print dialog, which remains unverified.
-- Visual comparison with the company reference: FAIL. The company contact block, column widths, and signature proportions differ. The short print has no reserved product rows. The charge detail tables have no corresponding sections in the reference. Keep the branch at the end stop until the visual differences are resolved.
-- Color correction: the template now uses the palette from the confirmed Orca preview. A generated A4 PDF contains both blue fills. The other visual differences remain open.
-- Letterhead correction: the public deployment values supply the printed company name and contact lines. Set the values in `apps/web/.env.example` for each target deployment.
+- Visual retest: PASS for the requested blue fills and all five letterhead lines. The user acknowledged the result and asked to continue.
+- Known differences: the renderer uses actual product rows, role-based signatures, and separate charge detail tables. Column and signature widths also differ.
+- Set the public PO print environment values before building the Mandalika deployment. See `apps/web/.env.example`.
 - Lessons: `L289` covers short print fixtures with both charge sections. `L038` covers executor selection.
