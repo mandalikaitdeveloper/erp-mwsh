@@ -7,6 +7,7 @@ Remediation: Finding 1 is fixed in commit \`dc44b0437\` by gating resend with \`
 Re-review: Finding 2 scenario: the command send resolves, then result mapping throws a \`TypeError\`; previously the hook marked failure, discarded the attempt, and allowed a changed payload. The hook now retains the pending attempt and rejects another payload. O2 and O3 were also resolved in \`dc44b0437\`; approved generic copy is used for uncertain outcomes, and resend uses the success variant. Final check outputs appear below. \`git diff --check\` exited 0.
 Re-review: CODE review r1 fix dispatch. The fixes touch the identity, key, and resend paths, so each was checked again. A pending attempt now reaches only the hook and sheet of its own shipment target, so viewing another shipment can no longer clear it and free a new key. The outcome layer reads the identity through a ref and by value at each send, wraps a stale refresh session as an unknown identity outcome, and never leaves a resendable attempt after an identity change. A refused send returns an explicit result, so no success toast shows without a send. No token, storage, redirect, or permission check changed. Final outputs appear below.
 Re-review: CODE review r2 fix dispatch. The fixes touch the identity, key, and in-flight lock paths. The uncertain lock and the in-flight flag now live in refs, so a `submit` or `resend` reference from an earlier render cannot send a new key. The page owner holds the command attempt from the moment its send starts (phase sending, then uncertain), keeps it when a terminal read removes the sheet, and refuses a discard while a send runs. While an attempt exists, every other shipment sheet is read-only, so no second attempt can be dropped and re-sent with a new key. A post-commit refresh failure never changes a confirmed save. No token, storage, redirect, or permission check changed. Final outputs appear below.
+Re-review: CODE review r3 refactor. The attempt state machine was replaced, so identity, key, and lock paths were checked again. The page now holds one attempt slot per PO page (`key={poSlug}`); every change of the attempt is a compare-and-set on its key, so a late answer of an old session, another PO, or an unmounted sheet cannot change or release another attempt, and so cannot free a second send with a new key. The send claims the slot by key before it is queued, so a send that waits offline already holds the lock. A resend rejection is stored in the slot with its key: an access block removes Kirim Ulang for every sheet, and a listed post-replay code is shown by the mounted sheet before the command is released. No token, storage, redirect, or permission check changed. Final outputs appear below.
 Status: PASS
 
 ## Entry points reviewed
@@ -59,7 +60,7 @@ O2 was fixed in \`dc44b0437\`: uncertain 5xx responses use the approved generic 
 
 ## Required command output
 
-Captured after the CODE review r2 fix dispatch (commits `35d4c02a8`, `a1eda0489`).
+Captured after the CODE review r3 refactor (commits `4be4083b4`, `8b8aeddc1`, `666f693c2`).
 
 ### \`NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate\` — exit 0
 
@@ -78,8 +79,8 @@ $ vitest run --testTimeout 60000 src/test/arch/
 
  Test Files  4 passed (4)
       Tests  10 passed (10)
-   Start at  14:50:17
-   Duration  4.79s (transform 73ms, setup 195ms, import 258ms, tests 4.63s, environment 0ms)
+   Start at  15:30:21
+   Duration  4.77s (transform 68ms, setup 200ms, import 243ms, tests 4.60s, environment 0ms)
 
 $ tsc --noEmit
 $ vitest run --config vitest.logic.config.ts
@@ -87,30 +88,33 @@ $ vitest run --config vitest.logic.config.ts
  RUN  v4.1.12 /Users/mandalikait/orca/workspaces/erp-flamboyan/mutation-outcome-fe/apps/web
 
 
- Test Files  443 passed (443)
-      Tests  3937 passed (3937)
-   Start at  14:50:35
-   Duration  19.63s (transform 25.75s, setup 24.94s, import 99.00s, tests 35.36s, environment 43.38s)
+ Test Files  445 passed (445)
+      Tests  3960 passed (3960)
+   Start at  15:30:39
+   Duration  19.37s (transform 24.34s, setup 24.94s, import 96.47s, tests 35.39s, environment 42.76s)
 ~~~
 
-### \`bun run --cwd apps/web test:ui src/test/purchase/tracking src/test/components/ui\` — exit 0
+### \`bun run --cwd apps/web test:ui\` — exit 0
 
 ~~~text
-$ vitest run --config vitest.ui.config.ts src/test/purchase/tracking src/test/components/ui
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
 
- RUN  v4.1.12 /Users/mandalikait/orca/workspaces/erp-flamboyan/mutation-outcome-fe/apps/web
-
-
- Test Files  16 passed (16)
-      Tests  295 passed (295)
-   Start at  14:50:55
-   Duration  7.74s (transform 3.60s, setup 1.15s, import 12.83s, tests 18.29s, environment 5.38s)
+ Test Files  294 passed (294)
+      Tests  2870 passed (2870)
+   Start at  15:30:59
+   Duration  49.49s (transform 22.17s, setup 16.85s, import 204.30s, tests 299.54s, environment 80.67s)
 ~~~
 
 ### \`bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui\` — exit 0
 
 ~~~text
-verify-greps: no hit (6a-6i, 3716 added line(s))
+verify-greps: no hit (6a-6i, 4353 added line(s))
 ~~~
 
 ### \`bun run check:parity\` — exit 0
@@ -121,4 +125,17 @@ enum-parity: 0 error
 module-parity: 0 warn
 
 0 error, 0 warn
+~~~
+
+### \`bun run --cwd apps/web build\` — exit 0
+
+~~~text
+ [38;5;240m  │[0m 
+ [38;5;240m  │[0m [38;5;115mHelp[0m: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+[38;5;246m───╯[0m
+
+✓ built in 432ms
+ℹ Generated .output/nitro.json
+
+[nitro] ✔ You can preview this build using npx vite preview
 ~~~
