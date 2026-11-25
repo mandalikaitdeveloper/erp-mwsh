@@ -125,11 +125,11 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
     * { box-sizing: border-box; }
     body { max-width: 210mm; margin: 0 auto; padding: 12mm; font: 10pt/1.28 Arial, sans-serif; }
     h1, h2, p, dl, dd { margin: 0; }
-    h1 { margin-bottom: 5mm; font-size: 22pt; text-align: right; }
+    h1 { margin-bottom: 3mm; font-size: 22pt; text-align: right; }
     h2 { font-size: 10pt; }
     small { display: block; font-size: 8pt; }
     table { width: 100%; border-collapse: collapse; }
-    th, td { padding: 1.2mm 1.6mm; border: 1px solid; text-align: left; vertical-align: top; }
+    th, td { padding: 0.75mm 1.6mm; border: 1px solid; text-align: left; vertical-align: top; }
     th { font-weight: 700; }
     dd, td, th, .company, .notes { overflow-wrap: anywhere; }
     .num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -170,7 +170,7 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
       th, td, dd, .bill, .shipping, .notes, .signature-area { border-color: #aaa; }
       .products tbody tr:nth-child(even) { background: #f5f5f5; }
       thead { display: table-header-group; }
-      tr, .header, .bill, .shipping, .summary, .signature-area { break-inside: avoid; }
+      tr, .header, .bill, .shipping, .closing, .signature-area { break-inside: avoid; }
     }
   </style>
 </head>
@@ -208,22 +208,24 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
       <th scope="col" class="num">Unit Price</th><th scope="col" class="num">Amount</th></tr></thead>
     <tbody>${renderProducts(po)}</tbody>
   </table>
-  <div class="summary">
-    <section aria-label="Payment terms and notes">
-      <table aria-label="Payment Terms">
-        <thead><tr><th class="bar" colspan="3">Payment Terms</th></tr></thead>
-        <tbody>${renderPaymentTerms(po)}</tbody>
-      </table>
-      <h2 class="bar">Notes</h2><p class="notes">${escapeHtml(po.notes ?? "")}</p>
-    </section>
-    <table aria-label="Financial summary"><tbody>${renderFinancialSummary(po, supplierCharges)}</tbody></table>
+  <div class="closing">
+    <div class="summary">
+      <section aria-label="Payment terms and notes">
+        <table aria-label="Payment Terms">
+          <thead><tr><th class="bar" colspan="3">Payment Terms</th></tr></thead>
+          <tbody>${renderPaymentTerms(po)}</tbody>
+        </table>
+        <h2 class="bar">Notes</h2><p class="notes">${escapeHtml(po.notes ?? "")}</p>
+      </section>
+      <table aria-label="Financial summary"><tbody>${renderFinancialSummary(po, supplierCharges)}</tbody></table>
+    </div>
+    ${renderCharges("Biaya Tambahan", supplierCharges, po.currency)}
+    ${renderCharges("Biaya Impor / Pihak Ketiga", thirdPartyCharges, po.currency, "Total Pihak Ketiga")}
+    <table class="signature-area" aria-label="Signatures">
+      <thead><tr><th class="bar" scope="col">Sign of Director</th><th class="bar" scope="col">Sign of COO</th><th class="bar" scope="col">Sign of Purchaser</th></tr></thead>
+      <tbody><tr><td></td><td></td><td></td></tr></tbody>
+    </table>
   </div>
-  ${renderCharges("Biaya Tambahan", supplierCharges, po.currency)}
-  ${renderCharges("Biaya Impor / Pihak Ketiga", thirdPartyCharges, po.currency, "Total Pihak Ketiga")}
-  <table class="signature-area" aria-label="Signatures">
-    <thead><tr><th class="bar" scope="col">Sign of Director</th><th class="bar" scope="col">Sign of COO</th><th class="bar" scope="col">Sign of Purchaser</th></tr></thead>
-    <tbody><tr><td></td><td></td><td></td></tr></tbody>
-  </table>
   <script>
     window.addEventListener("load", () => {
       setTimeout(() => window.print(), 200);
