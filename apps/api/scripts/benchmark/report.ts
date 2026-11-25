@@ -2,7 +2,7 @@
  * Reporter of the large-data benchmark (ADR 0014 §7, BR3, BR6, BR7, BR8, BR13).
  *
  * The report is a pure render of recorded results. Phase 1 states no pass or fail: every status cell
- * says `baseline` (BR7). Bottleneck candidates follow the two triggers of BR8. A field without a value
+ * says `baseline` (BR7). Bottleneck candidates follow the two triggers of BR8 (the ratio applies to read cases without auth statements). A field without a value
  * says `n/a` and the reason (AC8).
  */
 import os from "node:os";
@@ -10,6 +10,7 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Pool } from "pg";
 import type { ExplainRecord } from "./explain-types.js";
+import type { PlanSummary } from "./explain.js";
 import type { CaseResult, LevelResult, RunResult } from "./runner.js";
 import type { FlowId } from "./flows.js";
 
@@ -116,6 +117,15 @@ function numbersOf(record: RunRecord, caseId: string): CaseNumbers {
     };
 }
 
+/** Tables that the per-request auth statements read. A plan that touches only these does not count for the BR8 ratio. */
+const AUTH_TABLES = new Set(["accounts", "refresh_tokens"]);
+
+const isAuthPlan = (plan: PlanSummary): boolean => plan.scans.length > 0 && plan.scans.every((scan) => scan.relation !== null && AUTH_TABLES.has(scan.relation));
+
+/** BR8: processed rows of the plans that count for the ratio trigger (no auth-only plan, no failed plan). */
+const ratioProcessedRows = (plans: PlanSummary[]): number =>
+    plans.filter((plan) => plan.error === null && !isAuthPlan(plan)).reduce((sum, plan) => sum + plan.processed_rows, 0);
+
 /** BR8: the cases of one run that meet a trigger. A case without a plan cannot be a candidate. */
 export function bottleneckCandidates(record: RunRecord): Candidate[] {
     const found: Candidate[] = [];
@@ -131,8 +141,8 @@ export function bottleneckCandidates(record: RunRecord): Candidate[] {
                 }
             }
         }
-        const processed = numbersOf(record, flowCase.case).processed ?? 0;
-        if (flowCase.returned_rows !== null && processed > PROCESSED_FACTOR * flowCase.returned_rows) {
+        const processed = flowCase.kind === "read" ? ratioProcessedRows(explain.plans) : 0;
+        if (flowCase.kind === "read" && flowCase.returned_rows !== null && processed > PROCESSED_FACTOR * flowCase.returned_rows) {
             reasons.push(`processed ${num(processed)} rows for ${num(flowCase.returned_rows)} returned (limit ${num(PROCESSED_FACTOR * flowCase.returned_rows)})`);
         }
         if (reasons.length > 0) found.push({ case: flowCase.case, title: flowCase.title, reasons: [...new Set(reasons)] });
@@ -253,7 +263,7 @@ function renderCandidates(records: RunRecord[]): string {
     const lines = [
         "## Bottleneck candidates",
         "",
-        `A case is a candidate when its plan has a Seq Scan on a table of ${num(SEQ_SCAN_ROW_LIMIT)} rows or more, or when it processes more than ${PROCESSED_FACTOR} times the rows it returns (BR8). The list is input for a decision: no GitHub issue exists until the user approves a candidate.`,
+        `A case is a candidate when its plan has a Seq Scan on a table of ${num(SEQ_SCAN_ROW_LIMIT)} rows or more, or when a read case processes more than ${PROCESSED_FACTOR} times the rows it returns (BR8). The ratio skips write cases and the auth statements (plans that touch only accounts or refresh_tokens). The Seq Scan trigger covers every case. The list is input for a decision: no GitHub issue exists until the user approves a candidate.`,
         "",
     ];
     for (const record of records) {
