@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber, zQueryBool } from "../../../../lib/boundary.js";
+import { zDate, zQueryNumber, zQueryBool, withListWindow } from "../../../../lib/boundary.js";
 
 export const RequestChannelSchema = z.object({
   code: z.string().min(1, "Kode channel wajib diisi").max(40, "Maksimal 40 karakter"),
@@ -17,11 +17,11 @@ export const ResponseChannelSchema = z.object({
 });
 export type ResponseChannelDTO = z.infer<typeof ResponseChannelSchema>;
 
-export const QueryChannelSchema = z.object({
+export const QueryChannelSchema = withListWindow(z.object({
   is_active: zQueryBool.optional(),
   page: zQueryNumber.pipe(z.number().int("Halaman harus bilangan bulat").min(1, "Halaman minimal 1")).default(1).optional(),
   take: zQueryNumber.pipe(z.number().int("Jumlah harus bilangan bulat").min(1, "Minimal 1 baris").max(500, "Maksimal 500 baris")).default(20).optional(),
-}).strict();
+}).strict());
 export type QueryChannelDTO = z.infer<typeof QueryChannelSchema>;
 
 export const ParamChannelSchema = z.object({

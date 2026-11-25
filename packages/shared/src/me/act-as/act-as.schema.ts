@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 
 // The account that the actor acts as (docs/modules/act-as/api.md → Target row).
 const ActAsTargetIdentitySchema = z.object({
@@ -22,7 +22,7 @@ export const ResponseActAsStatusSchema = z.object({
 export type ResponseActAsStatusDTO = z.infer<typeof ResponseActAsStatusSchema>;
 
 // GET /me/act-as/targets: page of eligible targets (api.md → List query).
-export const QueryActAsTargetSchema = z.object({
+export const QueryActAsTargetSchema = withListWindow(z.object({
   search: z.string({ message: "Pencarian harus berupa teks" }).max(100, "Pencarian maksimal 100 karakter").optional(),
   page: zQueryNumber
     .pipe(z.number().int().min(1))
@@ -30,7 +30,7 @@ export const QueryActAsTargetSchema = z.object({
   take: zQueryNumber
     .pipe(z.number().int().min(1).max(100))
     .default(20),
-});
+}));
 export type QueryActAsTargetDTO = z.infer<typeof QueryActAsTargetSchema>;
 
 export const ResponseActAsTargetSchema = ActAsTargetIdentitySchema.extend({

@@ -431,6 +431,19 @@ describe("Forecast RM contracts", () => {
     expect(ForecastRmWorkOrderQuerySchema.safeParse({ coverage: "INVALID" }).success).toBe(false);
   });
 
+  test("Work Order query bounds the list window; a missing take counts 25 (F1, AB1)", () => {
+    expect(ForecastRmWorkOrderQuerySchema.safeParse({ page: 400, take: 25 }).success).toBe(true);
+    expect(ForecastRmWorkOrderQuerySchema.safeParse({ page: 400 }).success).toBe(true);
+    for (const query of [{ page: 401 }, { page: "99999999", take: "100" }, { page: 101, take: 100 }]) {
+      const result = ForecastRmWorkOrderQuerySchema.safeParse(query);
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues[0]?.path).toEqual(["page"]);
+        expect(result.error.issues[0]?.message).toBe("Halaman melebihi batas data");
+      }
+    }
+  });
+
   test("QueryForecastRm menerima po_months 1..12 dan menolak di luar rentang", () => {
     expect(QueryForecastRmSchema.safeParse({ po_months: 3 }).success).toBe(true);
     expect(QueryForecastRmSchema.safeParse({ po_months: "3" }).success).toBe(true);

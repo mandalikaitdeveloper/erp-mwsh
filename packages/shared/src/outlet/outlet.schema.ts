@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../lib/boundary.js";
 import { OUTLET_TYPE, type OutletTypeDTO } from "../enums.js";
 
 const emptyToNull = (v: unknown) =>
@@ -54,7 +54,7 @@ export type ResponseOutletDTO = z.infer<typeof ResponseOutletSchema>;
 
 export const OUTLET_SORT_KEYS = ["code", "name", "type", "created_at", "updated_at"] as const;
 
-export const QueryOutletSchema = z.object({
+export const QueryOutletSchema = withListWindow(z.object({
   search: z.string().trim().optional(),
   type: z.enum(OUTLET_TYPE).optional(),
   trash: queryBool.optional(),
@@ -62,7 +62,7 @@ export const QueryOutletSchema = z.object({
   take: zQueryNumber.pipe(z.number().int().positive().max(500)).default(25).optional(),
   sortBy: z.enum(OUTLET_SORT_KEYS).default("updated_at").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
-});
+}));
 export type QueryOutletDTO = z.infer<typeof QueryOutletSchema>;
 
 export const ParamOutletSchema = z.object({

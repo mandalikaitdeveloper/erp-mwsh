@@ -1,6 +1,7 @@
 import { Queue } from "bullmq";
 import { bullConnection, QUEUES } from "../../../../../config/queue.js";
 import { env } from "../../../../../config/env.js";
+import { runBestEffort } from "../../../../../lib/best-effort.js";
 import type { RMSheetSyncJobDTO, RMSheetRecordSyncJobDTO } from "./sheet.schema.js";
 
 export const RESYNC_ALL_JOB_ID = "rm-sheet-resync-all";
@@ -16,13 +17,17 @@ export function getQueue(): Queue<RMSheetSyncJobDTO> {
 export async function enqueueRMSheetSync(payload: RMSheetRecordSyncJobDTO): Promise<void> {
     if (!env.RM_SHEET_SYNC_ENABLED) return;
     const jobId = `${payload.action}-${payload.rawMaterialId}`;
-    await getQueue().add("sync", payload, {
-        jobId,
-        attempts:         3,
-        backoff:          { type: "exponential", delay: 5000 },
-        removeOnComplete: true,
-        removeOnFail:     true,
-    });
+    await runBestEffort(
+        "RM sheet sync enqueue failed",
+        { queue: QUEUES.RM_SHEET_SYNC, jobId, payload },
+        () => getQueue().add("sync", payload, {
+            jobId,
+            attempts:         3,
+            backoff:          { type: "exponential", delay: 5000 },
+            removeOnComplete: true,
+            removeOnFail:     true,
+        }),
+    );
 }
 
 export async function enqueueRMSheetResyncAll(): Promise<"queued" | "already_running" | "disabled"> {

@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../../lib/boundary.js";
 import { PeriodMonthSchema } from "../../../lib/period-month.js";
 import { FGStockConditionEnumSchema } from "../../../enums.js";
 import { FGStockBalanceQuantitySchema, FGStockSignedBalanceQuantitySchema } from "../../stock-condition/stock-condition.schema.js";
 
 // ─── Query ────────────────────────────────────────────────────────────
-export const QueryFGStockSchema = z.object({
+export const QueryFGStockSchema = withListWindow(z.object({
   search: z.string().trim().optional(),
   location_slug: z.string().optional(),
   period_month: PeriodMonthSchema.optional(),
@@ -14,7 +14,7 @@ export const QueryFGStockSchema = z.object({
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25),
   sortBy: z.enum(["code", "name", "updated_at"]).default("updated_at"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
-});
+}));
 export type QueryFGStockDTO = z.infer<typeof QueryFGStockSchema>;
 
 // ─── Request: Adjust ───────────────────────────────────────────────────
@@ -75,7 +75,7 @@ export const ResponseFGStockListSchema = z.object({
 export type ResponseFGStockListDTO = z.infer<typeof ResponseFGStockListSchema>;
 
 // ─── Query: Summary ─────────────────────────────────────────────────────
-export const QueryFGStockSummarySchema = z.object({
+export const QueryFGStockSummarySchema = withListWindow(z.object({
   search: z.string().trim().optional(),
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25),
@@ -83,7 +83,7 @@ export const QueryFGStockSummarySchema = z.object({
   sortOrder: z.enum(["asc", "desc"]).default("asc"),
   period_month: PeriodMonthSchema.optional(),
   period_month_to: PeriodMonthSchema.optional(),
-});
+}));
 export type QueryFGStockSummaryDTO = z.infer<typeof QueryFGStockSummarySchema>;
 
 // ─── Response: Summary row (per SKU, 7 fixed month columns) ────────────

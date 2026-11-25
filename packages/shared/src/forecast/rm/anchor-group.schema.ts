@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { RM_ANCHOR_ROLES } from "../../enums.js";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 
 // Bounds mirror the CHECK constraints of migration 20261021050812_rm_anchor_groups.
 const MAX_MEMBERS = 200;
@@ -85,11 +85,11 @@ export const ParamRmAnchorGroupSchema = z.object({
 });
 export type ParamRmAnchorGroupDTO = z.infer<typeof ParamRmAnchorGroupSchema>;
 
-export const QueryRmAnchorGroupSchema = z.object({
+export const QueryRmAnchorGroupSchema = withListWindow(z.object({
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
   take: zQueryNumber.pipe(z.number().int().min(1).max(100)).default(20).optional(),
   search: z.string().trim().max(150).optional(),
-});
+}));
 export type QueryRmAnchorGroupDTO = z.infer<typeof QueryRmAnchorGroupSchema>;
 
 export const QueryRmAnchorGroupPreviewSchema = z.object({

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zQueryNumber } from "../../lib/boundary.js";
+import { zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { FG_STATUS, FORECAST_ROLE } from "../../enums.js";
 
 // Read-only forecast group sections for integration clients (DRP FG Grouping). No issuance figure,
@@ -12,7 +12,7 @@ export const FORECAST_GROUP_SECTION_KIND = ["GROUP", "UNGROUPED"] as const;
 const rejectUnknownKey = (issue: { code: string }): string | undefined =>
   issue.code === "unrecognized_keys" ? "Parameter tidak dikenal" : undefined;
 
-export const QueryIntegrationForecastGroupPageSchema = z.strictObject({
+export const QueryIntegrationForecastGroupPageSchema = withListWindow(z.strictObject({
   page: zQueryNumber
     .pipe(z.number().int("Halaman harus bilangan bulat").min(1, "Halaman minimal 1").max(INT32_MAX, "Halaman terlalu besar"))
     .default(1),
@@ -25,11 +25,7 @@ export const QueryIntegrationForecastGroupPageSchema = z.strictObject({
     .max(100, "Pencarian maksimal 100 karakter")
     .transform((value) => (value === "" ? undefined : value))
     .optional(),
-}, { error: rejectUnknownKey }).superRefine((query, ctx) => {
-  if ((query.page - 1) * query.take > INT32_MAX) {
-    ctx.addIssue({ code: "custom", path: ["page"], message: "Halaman melebihi batas data" });
-  }
-});
+}, { error: rejectUnknownKey }));
 export type QueryIntegrationForecastGroupPageDTO = z.infer<typeof QueryIntegrationForecastGroupPageSchema>;
 
 export const ResponseIntegrationForecastGroupMemberSchema = z.object({

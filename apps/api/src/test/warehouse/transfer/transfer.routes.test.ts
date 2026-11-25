@@ -193,6 +193,19 @@ describe("reads (AC35, D10)", () => {
         expect((await call("GET", "?take=500", system)).status).toBe(200);
     });
 
+    test("a list window above 10000 answers 422 on page; the bound itself answers 200 (AC8, AB1)", async () => {
+        const over = await call("GET", "?page=501&take=20", await tokenWith([P.transferRead]));
+        expect(over.status).toBe(422);
+        const body = (await over.json()) as { success: boolean; code: string; details: Array<{ path: Array<string | number>; message: string }> };
+        expect(body.success).toBe(false);
+        expect(body.code).toBe("VALIDATION_ERROR");
+        expect(body.details[0]?.path).toEqual(["page"]);
+        expect(body.details[0]?.message).toBe("Halaman melebihi batas data");
+        expect((await call("GET", "?page=500&take=20", await tokenWith([P.transferRead]))).status).toBe(200);
+        expect((await call("GET", "?page=99999999&take=500", system)).status).toBe(422);
+        expect((await call("GET", "?page=501&take=20", null)).status).toBe(401);
+    });
+
     test("static paths are not swallowed by /:slug", async () => {
         const options = await call("GET", "/warehouse-options", system);
         expect(options.status).toBe(200);

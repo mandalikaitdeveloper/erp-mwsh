@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { zQueryNumber } from "../../lib/boundary.js";
+import { zQueryNumber, withListWindow } from "../../lib/boundary.js";
 
-export const QueryMasterUserSchema = z.object({
+export const QueryMasterUserSchema = withListWindow(z.object({
   search: z
     .string({ message: "Pencarian harus berupa teks" })
     .trim()
@@ -14,7 +14,7 @@ export const QueryMasterUserSchema = z.object({
     .pipe(z.number().int().min(1).max(500))
     .default(20)
     .optional(),
-});
+}));
 export type QueryMasterUserDTO = z.infer<typeof QueryMasterUserSchema>;
 
 export const ResponseMasterUserSchema = z.object({

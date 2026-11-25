@@ -1,3 +1,4 @@
+import { listPageCount } from "@erp/shared/lib/boundary";
 import { useEffect, useRef, useState, useMemo } from "react";
 import {
     type ColumnDef,
@@ -174,7 +175,7 @@ function DataTableView<TData, TValue>({
         }
     }, [columnVisibility, tableId]);
 
-    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const totalPages = listPageCount(total, pageSize);
 
     const rowSelection =
         controlledRowSelection !== undefined ? controlledRowSelection : internalRowSelection;

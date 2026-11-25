@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../lib/boundary.js";
 import {
   WAREHOUSE_TYPE,
   OUTLET_TYPE,
@@ -110,7 +110,7 @@ const queryBool = z.preprocess(
 // The list filter never selects the IN_TRANSIT system Warehouse (plan note N1, ADR 0009).
 export const WAREHOUSE_QUERY_STOCK_ROLE = ["STANDARD", "QC_INCOMING"] as const;
 
-export const QueryWarehouseSchema = z.object({
+export const QueryWarehouseSchema = withListWindow(z.object({
   search: z.string().trim().optional(),
   type: z.enum(WAREHOUSE_TYPE).optional(),
   stock_role: z.enum(WAREHOUSE_QUERY_STOCK_ROLE, { error: "Peran gudang harus STANDARD atau QC_INCOMING" }).optional(),
@@ -119,7 +119,7 @@ export const QueryWarehouseSchema = z.object({
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25).optional(),
   sortBy: z.enum(WAREHOUSE_SORT_KEYS).default("updated_at").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
-});
+}));
 export type QueryWarehouseDTO = z.infer<typeof QueryWarehouseSchema>;
 
 export const ParamWarehouseSchema = z.object({

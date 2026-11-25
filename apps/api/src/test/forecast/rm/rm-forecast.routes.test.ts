@@ -338,6 +338,21 @@ describe("GET /api/app/forecast/rm", () => {
     });
 });
 
+describe("GET /api/app/forecast/rm/workorders list window (F1, AB1)", () => {
+    // The route validates with status 400; the code stays VALIDATION_ERROR.
+    test("page 401 without take (window 10025) is rejected on page; page 400 passes", async () => {
+        const res = await app.request("/api/app/forecast/rm/workorders?page=401", { headers: auth(readToken) });
+        expect(res.status).toBe(400);
+        const body = (await res.json()) as { success: boolean; code: string; details: Array<{ path: Array<string | number>; message: string }> };
+        expect(body.success).toBe(false);
+        expect(body.code).toBe("VALIDATION_ERROR");
+        expect(body.details[0]?.path).toEqual(["page"]);
+        expect(body.details[0]?.message).toBe("Halaman melebihi batas data");
+        expect((await app.request("/api/app/forecast/rm/workorders?page=400", { headers: auth(readToken) })).status).toBe(200);
+        expect((await app.request("/api/app/forecast/rm/workorders?page=99999999&take=100", { headers: auth(readToken) })).status).toBe(400);
+    });
+});
+
 describe("GET /api/app/forecast/rm — RM notes (rm-notes AC1, H06)", () => {
     const list = (query: string) => app.request(`/api/app/forecast/rm?${query}&search=${encodeURIComponent(RM_PREFIX)}`, { headers: auth(readToken) });
 
