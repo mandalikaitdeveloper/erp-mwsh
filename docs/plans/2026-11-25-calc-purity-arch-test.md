@@ -68,6 +68,8 @@ its hand-off.
 | lesson | L297 | claude:opus | `f69b09a51` | `lessons.ts check` (redirected, exit tested) | 0 | `lessons-learned/SKILL.md` step 5 forbids piping the check |
 | review docs r1 | – | codex:gpt-6-luna high | `acf9fe4da` | Orca worker, review worktree detached and checked before the start | – | REVISE: W1, W2 medium accepted (`docs/reviews/2026-11-25-calc-purity-workflow-docs-r1.md`) |
 | fix | W1, W2 | claude:opus | `acf9fe4da` → next commit | `lessons.ts check` (redirected, exit tested) | 0 | reviewer and worker worktree lines of `transports.md` §3 follow L289 (`git worktree add`); SHA check before each start; untested `--base-branch` path and the `send` recovery removed; L274 points to L289; L289 Guard filled with the repeat as Evidence. Incident: `lessons.ts find` output cut with `head -10` hid L289; covered by the existing L289 hit, no new lesson |
+| review docs r2 | – | codex:gpt-6-luna high | `9e7c68b29` | Orca worker, SHA checked before the start | – | APPROVED, no findings (`docs/reviews/2026-11-25-calc-purity-workflow-docs-r2.md`); workflow docs loop closed |
+| finish checks | – | claude:opus | `9e7c68b29` | `git diff --stat 22f4a2b4c..HEAD -- apps packages`; `check:bun`; `check-parity --strict`; `check:security` (merge-base); `lessons.ts check` | 0 | no `apps/` or `packages/` change since the full gate at `22f4a2b4c`, so that gate stands; parity 0 error; security PASS (16 files, 0 scope); Lessons: L296, L297 (L274 and L289 updated). Fold due: 100 active lessons |
 
 ## Record
 
