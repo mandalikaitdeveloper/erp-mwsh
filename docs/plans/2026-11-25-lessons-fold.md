@@ -44,11 +44,13 @@ Follow `lessons-learned` → Fold, steps 1–8. `lessons.ts audit` lists L198–
 | task | T1 | Claude Code (Claude Opus) + 4 Claude Opus subagents | `b2d4dbb79` → `1fb46c990` | `lessons.ts check`; `bun test lessons.test.ts`; `check-workflow.ts`; `git diff --check` | 0 | `lessons: ok (297 lessons: 0 active, 292 folded, 5 retired)`; 29 pass, 0 fail; `workflow-check: 0 error`. |
 | fix | self-check | Claude Code (Claude Opus) | `1fb46c990` → `f1fb55d9b` | twin grep; `lessons.ts check`; `git diff --check` | 0 | Twin lines for L208, L286, and the paged mode note. |
 | review-DESIGN | r1 | Codex `gpt-6-luna` high, 5 slices | `f1fb55d9b` | read-only review | REVISE | S2, S3 APPROVED; S1, S4, S5 REVISE: 3 medium, 5 low, all accepted. [Review](../reviews/2026-11-25-lessons-fold-r1.md). |
-| fix | r1 | Claude Code (Claude Opus) | `f1fb55d9b` → next | `lessons.ts check`; `git diff --check` | 0 | All 8 findings fixed; L235 index row now points to `orchestrator/SKILL.md`. |
+| fix | r1 | Claude Code (Claude Opus) | `f1fb55d9b` → `d228e8e5a` | `lessons.ts check`; `git diff --check` | 0 | All 8 findings fixed; L235 index row now points to `orchestrator/SKILL.md`. |
+| review-DESIGN | r2 | Codex `gpt-6-luna` high | `d228e8e5a` | read-only delta review | REVISE | 2 medium (partial fixes of S1-F1, S4-F1), 1 low; accepted. [Review](../reviews/2026-11-25-lessons-fold-r1.md). |
+| fix | r2 | Claude Code (Claude Opus) | `d228e8e5a` → next | `lessons.ts check`; `git diff --check`; `ast.parse` of `browser_session.py` | 0 | Script default under `.design-board/qa/`; Orca reviewer line reworded; Record wording fixed. |
 
 ## Record
 
-Fast verify: `lessons.ts check` → `lessons: ok (297 lessons: 0 active, 292 folded, 5 retired)`, no fold warning; `lessons.test.ts` → 29 pass, 0 fail; `check-workflow.ts` → 0 error; `git diff --check` clean. No build or tests: skill and docs only (testing policy).
+Fast verify: `lessons.ts check` → `lessons: ok (297 lessons: 0 active, 292 folded, 5 retired)`, no fold warning; `lessons.test.ts` → 29 pass, 0 fail; `check-workflow.ts` → 0 error; `git diff --check` clean. No build and no product test suite: skill and docs only (testing policy).
 
 QA report: n/a — skill and docs only; no product behavior changes.
 

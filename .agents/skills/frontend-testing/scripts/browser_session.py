@@ -50,7 +50,9 @@ from contextlib import contextmanager
 from playwright.sync_api import sync_playwright
 
 BASE_URL = os.environ.get("E2E_BASE_URL", "http://localhost:3001")
-SHOT_DIR = pathlib.Path(os.environ.get("E2E_SHOT_DIR", "/tmp/erp-browser-evidence"))
+# Default under the repo root, never /tmp: a restart deletes /tmp (L208).
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[4]
+SHOT_DIR = pathlib.Path(os.environ.get("E2E_SHOT_DIR", REPO_ROOT / ".design-board/qa/browser-evidence"))
 TIMEOUT_MS = int(os.environ.get("E2E_TIMEOUT_MS", "120000"))
 
 

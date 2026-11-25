@@ -164,7 +164,7 @@ After a yes:
    A limited-permission case stays browser-not-run when only a super-admin session ran (L054).
 8. Record evidence with the format in `docs/testing/browser-ui.md`. Store screenshots, the
    harness and its state under `.design-board/qa/<topic>/`, never `/tmp`: a restart deletes `/tmp` (L208).
-   For `scripts/browser_session.py`, set `E2E_SHOT_DIR` to that folder; its default is `/tmp`.
+   For `scripts/browser_session.py`, set `E2E_SHOT_DIR` to that folder; its default is `.design-board/qa/browser-evidence/`.
    `.design-board/` is gitignored; never commit the evidence. Never delete under `apps/` (flow §8.1).
 
 Optional TestSprite: never a replacement for Vitest or browser evidence. Ask exactly

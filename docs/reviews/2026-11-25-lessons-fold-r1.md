@@ -30,3 +30,19 @@
 ## Candidate lessons
 
 - None. S4-F1 is a twin miss that the self-check twin grep (`.agents/prompt-review.md` → Workflow docs self-check 2, L005) already covers: the author grepped `erp-browser-evidence` and not `/tmp/erp-browser`. The other findings were one-edit wording fixes.
+
+## Round 2 — `d228e8e5a`, delta since `f1fb55d9b`
+
+Verdict: `REVISE`. Round 1 findings S1-F2, S2-F1, S3-F1, S3-F2, S5-F1, and S5-F2 are fixed.
+
+| ID | Severity | Finding | Disposition |
+|---|---|---|---|
+| F1 | medium | `browser_session.py:53` still defaulted `SHOT_DIR` to `/tmp/erp-browser-evidence` (S4-F1 not closed). | Accepted. The default is now `<repo root>/.design-board/qa/browser-evidence`; `frontend-testing` step 8 names it. |
+| F2 | medium | `orchestrator/SKILL.md:246-247` said "without write access" and that the `git status` check "enforces" it; Orca has no sandbox, and the check only voids a review (S1-F1 not closed). | Accepted. The line now says "read-only where the transport allows it", and a `git status` change voids the review. |
+| F3 | low | The plan Record said "No build or tests" next to the `lessons.test.ts` run. | Accepted. It now says "no product test suite". |
+
+The review cap (2) is reached. One scope-limited round on the fix diff closes the loop (`orchestrator/references/review-loop.md` step 7).
+
+## Candidate lessons (round 2)
+
+- None. F1 and F2 were partial fixes of round 1 findings, closed with one edit each.
