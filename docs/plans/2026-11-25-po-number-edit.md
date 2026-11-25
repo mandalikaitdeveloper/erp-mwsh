@@ -92,6 +92,10 @@ Notes:
   lessons of this branch's incidents: the Orca `new-child` review worktree started at `main`
   (design r1 record); the "repo has no trigger" claim (design r2 record); the D13 constraint for a
   cross-table invariant (design r1 F1, r2 F1).
+- N6 (T15 picker, O6 decision). `DatePickerForm` has no day matcher (`date-picker.tsx:23`, 17 callers).
+  The fe worker asked; the orchestrator chose one optional prop passed to the Calendar `disabled`
+  matcher, unchanged behavior without it, tested in the existing `date-picker.test.tsx`. Rejected: helper
+  text only (drops AC2 and AC6 picker checks) and a feature-local picker copy (duplicates a primitive).
 - N5 (T7 clock). The date rule reads the business month through `currentPeriodMonth(now)` with an
   injected `now`; tests fix the clock, never the wall time (`po.service.test.ts:194` comment).
 
@@ -101,7 +105,7 @@ Notes:
 |---|---|---|---|---|
 | contract | `claude:sonnet` | `feature/po-number-edit` (this worktree) | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`, `apps/api/src/test/migration/purchase-order-numbers.migration.test.ts`, `apps/api/src/test/setup.ts` (N3, until the contract SHA), `packages/shared/src/purchase/po/` | `apps/web/`, `apps/api/src/modules/`, other `apps/api/src/test/` |
 | be | `opencode:9inf/deepseek-v4.1-flash-1017` | `feature/po-number-edit-be` | `apps/api/src/modules/application/purchase/`, `apps/api/src/modules/integration/purchase-order/`, `apps/api/src/test/purchase/`, `apps/api/src/test/integration/purchase-order.routes.test.ts`; after the lock: `apps/api/src/test/setup.ts` and the contract paths (a change pauses `fe`) | `apps/web/`, `docs/` |
-| fe | `claude:haiku` | `feature/po-number-edit-fe` | `apps/web/src/features/purchase/po/`, `apps/web/src/test/purchase/po/` | `apps/api/`, `packages/`, `docs/` |
+| fe | `claude:haiku` | `feature/po-number-edit-fe` | `apps/web/src/features/purchase/po/`, `apps/web/src/test/purchase/po/`; §6.3 frontend wiring added in O6 (N6): `apps/web/src/components/ui/form/date-picker.tsx`, `apps/web/src/test/components/ui/form/date-picker.test.tsx` | `apps/api/`, `packages/`, `docs/` |
 | docs | orchestrator `claude:claude-opus-5-5` | `feature/po-number-edit`, after the tracks merge | `docs/modules/purchase/`, `docs/prd/README.md`, Postman collection, `docs/lessons/`, the plan's ledger | `apps/*/src/`, `packages/` |
 | qa | orchestrator session as QA (solo) | `feature/po-number-edit`, after the records commit | `docs/qa/2026-11-25-po-number-edit.md`, its review records in `docs/reviews/`, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
 
