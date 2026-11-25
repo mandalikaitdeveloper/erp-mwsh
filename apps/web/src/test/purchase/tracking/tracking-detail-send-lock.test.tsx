@@ -254,6 +254,92 @@ describe("H3: a send that is still running is held by the page", () => {
     });
 
     const REJECTED_ALERT = "Penyimpanan pengiriman ditolak. Buka form untuk melihat alasannya.";
+    const GENERIC_REJECTED_ALERT = "Penyimpanan pengiriman ditolak. Alasannya tidak dapat ditampilkan karena data pengiriman belum dapat dimuat.";
+
+    test("R5-M2: after the restored sheet showed a first-send failure, an identical retry reuses the first key; a changed payload gets a new one", async () => {
+        const post = deferred();
+        renderDetail();
+        await startSave(post);
+        const firstKey = keyOf(0);
+        await terminalReadAndBack();
+        fireEvent.click(await screen.findByRole("button", { name: "Buka Form" }));
+        const sheet = await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
+        await act(async () => { post.reject(VALIDATION_422()); await post.promise.catch(() => undefined); });
+        expect(await within(sheet).findByText("Kuantitas melebihi sisa")).toBeTruthy();
+
+        // The identical payload: the server did not commit the first send, so the same key is sent again (BR11).
+        createShipmentMock.mockRejectedValueOnce(VALIDATION_422());
+        fireEvent.click(within(sheet).getByRole("button", { name: "Simpan" }));
+        await waitFor(() => expect(createShipmentMock).toHaveBeenCalledTimes(2));
+        expect(keyOf(1)).toBe(firstKey);
+        expect(createShipmentMock.mock.calls[1]?.[1]).toEqual(createShipmentMock.mock.calls[0]?.[1]);
+        await waitFor(() => expect(screen.queryByRole("button", { name: "Buka Form" })).toBeNull());
+        await waitFor(() => expect((within(sheet).getByLabelText("Kuantitas Bahan A").closest("fieldset") as HTMLFieldSetElement).disabled).toBe(false));
+
+        // A changed payload is another command: a new key.
+        createShipmentMock.mockResolvedValueOnce(SAVED);
+        fireEvent.change(within(sheet).getByLabelText("Kuantitas Bahan A"), { target: { value: "4" } });
+        fireEvent.click(within(sheet).getByRole("button", { name: "Simpan" }));
+        await waitFor(() => expect(createShipmentMock).toHaveBeenCalledTimes(3));
+        expect(keyOf(2)).not.toBe(firstKey);
+    });
+
+    test("R5-M3: a 422 with field details reaches a sheet that is read-only: Buka Form shows the reason, then the slot is free", async () => {
+        const post = deferred();
+        renderDetail();
+        await startSave(post);
+        // The PO turns read-only while the POST runs: the sheet leaves and comes back without form fields.
+        detailMock.mockImplementation(async () => { throw new ApiClientError(403, "Ditolak"); });
+        await refetchDetail();
+        await screen.findByText("PO tidak ditemukan atau Anda tidak memiliki akses");
+        detailMock.mockImplementation(async (slug: string) => ResponsePurchaseTrackingDetailSchema.parse(detail({ slug, capabilities: { mode: "READ_ONLY", can_write: false } })));
+        fireEvent.click(within(screen.getAllByRole("alert").find((alert) => alert.textContent?.includes(PENDING_ALERT)) as HTMLElement).getByRole("button", { name: "Periksa Akses" }));
+        await screen.findByRole("heading", { level: 1 });
+
+        await act(async () => { post.reject(new ApiClientError(422, "Data tidak valid", { success: false, code: "VALIDATION_ERROR", details: [{ path: ["items", 0, "quantity"], message: "Kuantitas melebihi sisa" }] })); await post.promise.catch(() => undefined); });
+        fireEvent.click(await screen.findByRole("button", { name: "Buka Form" }));
+
+        const sheet = await screen.findByRole("dialog", { name: /Lihat Pengiriman/ });
+        expect(await within(sheet).findByText("Kuantitas melebihi sisa")).toBeTruthy();
+        expect(within(sheet).queryByRole("button", { name: "Simpan" })).toBeNull();
+        // The reason was shown, so the slot is free: closing the sheet leaves no notice and no lock note.
+        fireEvent.click(within(sheet).getByRole("button", { name: "Tutup" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(screen.queryByText(REJECTED_ALERT)).toBeNull();
+        expect(screen.queryByText(PENDING_ALERT)).toBeNull();
+    });
+
+    test("R5-M4: a shipment read that fails with 404 while the detail is fine: the confirmed rejection is shown with a close action, and the page is free after it", async () => {
+        shipmentsMock.mockImplementation(async () => ResponsePurchaseTrackingShipmentListSchema.parse({ items: [shipment()], total: 1, page: 1, take: 10 }));
+        shipmentMock.mockImplementation(async () => ResponsePurchaseTrackingShipmentSchema.parse(shipment()));
+        const post = deferred();
+        renderDetail();
+        updateShipmentMock.mockImplementationOnce(() => post.promise);
+        fireEvent.click(await screen.findByRole("button", { name: "Ubah pengiriman BL-001" }));
+        const editor = await screen.findByRole("dialog", { name: /Ubah Pengiriman/ });
+        fireEvent.change(within(editor).getByLabelText("Referensi"), { target: { value: "BL-999" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        await waitFor(() => expect(updateShipmentMock).toHaveBeenCalledTimes(1));
+
+        // The shipment read answers 404 while the PATCH runs: the sheet gives way to the load error.
+        shipmentMock.mockImplementation(async () => { throw new ApiClientError(404, "Tidak ditemukan"); });
+        await act(async () => { await queryClient.refetchQueries({ queryKey: purchaseTrackingKeys.shipment(trackingAuthScopeFromStore(store), "po-a", "ship-a"), exact: true }).catch(() => undefined); });
+        await screen.findByText("Pengiriman tidak ditemukan atau akses dicabut");
+        expect(screen.queryByRole("dialog", { name: /Ubah Pengiriman/ })).toBeNull();
+
+        // The PATCH is rejected for sure. The load error also shows that, with an action that frees the slot.
+        await act(async () => { post.reject(new ApiClientError(422, "Data tidak valid", { success: false, code: "VALIDATION_ERROR" })); await post.promise.catch(() => undefined); });
+        const notice = (await screen.findByText(GENERIC_REJECTED_ALERT)).closest("[role=alert]") as HTMLElement;
+        expect(screen.getByText("Pengiriman tidak ditemukan atau akses dicabut")).toBeTruthy();
+        fireEvent.click(within(notice).getByRole("button", { name: "Tutup" }));
+
+        await waitFor(() => expect(screen.queryByText("Pengiriman tidak ditemukan atau akses dicabut")).toBeNull());
+        expect(screen.queryByText(GENERIC_REJECTED_ALERT)).toBeNull();
+        expect(screen.queryByText(PENDING_ALERT)).toBeNull();
+        expect(await screen.findByRole("button", { name: "Tambah Pengiriman" })).toBeTruthy();
+        expect(updateShipmentMock).toHaveBeenCalledTimes(1);
+    });
+
 
     test("a confirmed first-send failure that no sheet has shown shows the rejected text on the page, not the uncertain one", async () => {
         const post = deferred();

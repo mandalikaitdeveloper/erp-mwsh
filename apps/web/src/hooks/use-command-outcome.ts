@@ -312,13 +312,16 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
     const listed = stored?.kind === 'rejected' && stored.error instanceof ApiClientError &&
       attempt.postReplayCodes.includes(apiErrorCode(stored.error) ?? '')
     if (!listed && stored?.kind !== 'failed') return false
+    // A rejected first send keeps its key for an unchanged retry (BR11). The key layer of this hook may be a new one
+    // (a restored sheet), so it takes the key and payload over before the slot lets them go.
+    if (!listed) commandKey.adopt(attempt.key, attempt.payload, stored?.error)
     if (!slot.release(key)) return false
-    // A resend rejection ends the command. A rejected first send keeps its key for an unchanged retry.
+    // A resend rejection ends the command.
     if (listed) commandKey.reset()
     setError(null)
     setStatus('failure')
     return true
-  }, [commandKey.reset, setStatus, slot.get, slot.release])
+  }, [commandKey.adopt, commandKey.reset, setStatus, slot.get, slot.release])
 
   const shownError = result?.error ?? error
   const accessError = result?.kind === 'blocked' || isAccessError(shownError)

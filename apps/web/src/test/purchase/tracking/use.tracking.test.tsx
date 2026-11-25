@@ -874,25 +874,43 @@ describe("useFormTrackingShipment", () => {
     test("R3-M2: Periksa Data twice while offline, with target reads that have no data yet, raises no unhandled rejection", async () => {
         const unhandled = vi.fn();
         process.on("unhandledRejection", unhandled);
-        onlineManager.setOnline(false);
-        const { result, unmount } = renderHook(() => useShipmentHook("ship-a"), { wrapper });
-        await waitFor(() => expect(queryClient.getQueryState(purchaseTrackingKeys.detail(trackingAuthScopeFromStore(store), "po-a"))?.fetchStatus).toBe("paused"));
+        try {
+            onlineManager.setOnline(false);
+            const { result, unmount } = renderHook(() => useShipmentHook("ship-a"), { wrapper });
+            const detailKey = purchaseTrackingKeys.detail(trackingAuthScopeFromStore(store), "po-a");
+            await waitFor(() => expect(queryClient.getQueryState(detailKey)?.fetchStatus).toBe("paused"));
+            const detailQuery = queryClient.getQueryCache().find({ queryKey: detailKey, exact: true });
+            if (!detailQuery) throw new Error("The detail read is not in the cache.");
+            const mountFetch = detailQuery.promise;
+            expect(mountFetch).toBeDefined();
 
-        // The first check starts its fetches and ends while they wait for the network: the target reads have no data.
-        const detailKey = purchaseTrackingKeys.detail(trackingAuthScopeFromStore(store), "po-a");
-        await act(async () => { expect(await result.current.update.checkData()).toBe(false); });
-        await new Promise((resolve) => setTimeout(resolve, 20));
-        expect(queryClient.getQueryState(detailKey)).toMatchObject({ fetchStatus: "paused", data: undefined });
+            // The first check cancels the paused fetch of the mount and starts its own. It ends while that waits for
+            // the network, and the target read still has no data.
+            await act(async () => { expect(await result.current.update.checkData()).toBe(false); });
+            const firstCheckFetch = detailQuery.promise;
+            expect(firstCheckFetch).toBeDefined();
+            expect(firstCheckFetch).not.toBe(mountFetch);
+            expect(queryClient.getQueryState(detailKey)).toMatchObject({ fetchStatus: "paused", data: undefined });
 
-        // Only now the second check starts. It cancels the paused fetch of the first, then the device goes online.
-        await act(async () => { expect(await result.current.update.checkData()).toBe(false); });
-        onlineManager.setOnline(true);
-        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
-        unmount();
-        await new Promise((resolve) => setTimeout(resolve, 20));
-        process.off("unhandledRejection", unhandled);
+            // Only now the second check starts. It cancels the paused fetch of the first and starts another.
+            await act(async () => { expect(await result.current.update.checkData()).toBe(false); });
+            const secondCheckFetch = detailQuery.promise;
+            expect(secondCheckFetch).toBeDefined();
+            expect(secondCheckFetch).not.toBe(firstCheckFetch);
 
-        expect(unhandled).not.toHaveBeenCalled();
+            // The device goes online: the fetch of the second check ends, which the query state shows.
+            onlineManager.setOnline(true);
+            await waitFor(() => expect(queryClient.getQueryState(detailKey)).toMatchObject({ fetchStatus: "idle", status: "success" }));
+            expect(queryClient.getQueryState(detailKey)?.dataUpdateCount).toBe(1);
+            unmount();
+            // Unhandled rejections are reported when the current task ends.
+            await new Promise((resolve) => setTimeout(resolve, 0));
+
+            expect(unhandled).not.toHaveBeenCalled();
+        } finally {
+            process.off("unhandledRejection", unhandled);
+            onlineManager.setOnline(true);
+        }
     });
 
     test("M3: Periksa Data does not fail when only the history read fails, and reads the shipment on edit", async () => {

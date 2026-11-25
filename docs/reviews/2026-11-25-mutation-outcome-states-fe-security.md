@@ -9,6 +9,7 @@ Re-review: CODE review r1 fix dispatch. The fixes touch the identity, key, and r
 Re-review: CODE review r2 fix dispatch. The fixes touch the identity, key, and in-flight lock paths. The uncertain lock and the in-flight flag now live in refs, so a `submit` or `resend` reference from an earlier render cannot send a new key. The page owner holds the command attempt from the moment its send starts (phase sending, then uncertain), keeps it when a terminal read removes the sheet, and refuses a discard while a send runs. While an attempt exists, every other shipment sheet is read-only, so no second attempt can be dropped and re-sent with a new key. A post-commit refresh failure never changes a confirmed save. No token, storage, redirect, or permission check changed. Final outputs appear below.
 Re-review: CODE review r3 refactor. The attempt state machine was replaced, so identity, key, and lock paths were checked again. The page now holds one attempt slot per PO page (`key={poSlug}`); every change of the attempt is a compare-and-set on its key, so a late answer of an old session, another PO, or an unmounted sheet cannot change or release another attempt, and so cannot free a second send with a new key. The send claims the slot by key before it is queued, so a send that waits offline already holds the lock. A resend rejection is stored in the slot with its key: an access block removes Kirim Ulang for every sheet, and a listed post-replay code is shown by the mounted sheet before the command is released. No token, storage, redirect, or permission check changed. Final outputs appear below.
 Re-review: CODE review r4 fix dispatch. The fixes touch the key, identity, and release paths of the attempt slot. A send now leaves only while the slot still holds its claimed key in the phase sending, and it uses exactly that key, so an identity round trip while it waited offline sends nothing under a key the slot does not hold. `acknowledge` takes the key of the shown rejection and releases the slot only for that key and only for a listed post-replay code or a confirmed first-send failure, so a 429, a generic validation error, or a stale key cannot free a second send with a new key. A refresh counts only the fetch it started itself. The accepted risks of BR15 (navigation away, an identity round trip) are unchanged and tracked as AB5 and AB6 with backlog B8. No token, storage, redirect, or permission check changed. Final outputs appear below.
+Re-review: CODE review r5 fix dispatch. The fixes touch the key, release, and refresh paths again. A refresh counts only a fetch it started itself: a fetch that another caller replaced, or that joined a second refresh, no longer reports a fresh result, so no false saved-and-fresh state shows. After a rejected first send is shown in a restored sheet, the receiving hook takes over the key and payload, so an identical retry sends the first key and a changed payload a new one; a release code such as IDEMPOTENCY_CONFLICT is never taken over. Rejection details of a read-only sheet show as a form-level message, and the slot is freed only in the effect after the render that holds it. A load error that replaces the form shows the confirmed rejection with a close action that frees the slot, so the page is never locked. The texts are generic and carry no request body, key, or token. The static-staleTime skip of `refetchQueries` is kept. No token, storage, redirect, or permission check changed. Final outputs appear below.
 Status: PASS
 
 ## Entry points reviewed
@@ -61,7 +62,7 @@ O2 was fixed in \`dc44b0437\`: uncertain 5xx responses use the approved generic 
 
 ## Required command output
 
-Captured after the CODE review r4 fix dispatch (commits `c9010d69e`, `6e5567076`).
+Captured after the CODE review r5 fix dispatch (commits `34ee13767`, `fe5159994`, `4a9ac0f02`, `4f4081fd8`).
 
 ### \`NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate\` — exit 0
 
@@ -75,29 +76,40 @@ src/features/integration-client/integration-client-form.schema.ts:61: [F005] 'In
 0 error, 2 warn
 $ vitest run --testTimeout 60000 src/test/arch/
 
- RUN  v4.1.12 /Users/mandalikait/orca/workspaces/erp-flamboyan/mutation-outcome-fe/apps/web
+ RUN  v4.1.12 /Users/mandalikait/orca/workspaces/erp-flamboyan/mutation-outcome-fe2/apps/web
 
 
  Test Files  4 passed (4)
       Tests  10 passed (10)
-   Start at  15:47:43
-   Duration  4.80s (transform 72ms, setup 195ms, import 274ms, tests 4.61s, environment 0ms)
+   Start at  16:14:14
+   Duration  4.75s (transform 73ms, setup 196ms, import 297ms, tests 4.55s, environment 0ms)
 
 $ tsc --noEmit
 $ vitest run --config vitest.logic.config.ts
 
- RUN  v4.1.12 /Users/mandalikait/orca/workspaces/erp-flamboyan/mutation-outcome-fe/apps/web
+ RUN  v4.1.12 /Users/mandalikait/orca/workspaces/erp-flamboyan/mutation-outcome-fe2/apps/web
 
 
  Test Files  445 passed (445)
-      Tests  3964 passed (3964)
-   Start at  15:48:01
-   Duration  19.61s (transform 24.60s, setup 25.58s, import 97.59s, tests 35.70s, environment 43.68s)
+      Tests  3969 passed (3969)
+   Start at  16:14:32
+   Duration  18.83s (transform 22.24s, setup 24.32s, import 90.62s, tests 35.48s, environment 42.82s)
 ~~~
 
 ### \`bun run --cwd apps/web test:ui\` — exit 0
 
 ~~~text
+$ vitest run --config vitest.ui.config.ts
+
+ RUN  v4.1.12 /Users/mandalikait/orca/workspaces/erp-flamboyan/mutation-outcome-fe2/apps/web
+
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
+Not implemented: Window's scrollTo() method
 Not implemented: Window's scrollTo() method
 Not implemented: Window's scrollTo() method
 Not implemented: Window's scrollTo() method
@@ -107,15 +119,15 @@ Not implemented: Window's scrollTo() method
 Not implemented: Window's scrollTo() method
 
  Test Files  294 passed (294)
-      Tests  2872 passed (2872)
-   Start at  15:48:20
-   Duration  50.06s (transform 20.74s, setup 17.82s, import 206.25s, tests 296.85s, environment 82.05s)
+      Tests  2877 passed (2877)
+   Start at  16:14:54
+   Duration  49.04s (transform 23.10s, setup 16.98s, import 204.65s, tests 294.42s, environment 80.04s)
 ~~~
 
 ### \`bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui\` — exit 0
 
 ~~~text
-verify-greps: no hit (6a-6i, 4602 added line(s))
+verify-greps: no hit (6a-6i, 4893 added line(s))
 ~~~
 
 ### \`bun run check:parity\` — exit 0
@@ -131,11 +143,8 @@ module-parity: 0 warn
 ### \`bun run --cwd apps/web build\` — exit 0
 
 ~~~text
- [38;5;240m  │[0m 
- [38;5;240m  │[0m [38;5;115mHelp[0m: For more information, see https://rolldown.rs/in-depth/directives#other-directives
-[38;5;246m───╯[0m
 
-✓ built in 378ms
+✓ built in 445ms
 ℹ Generated .output/nitro.json
 
 [nitro] ✔ You can preview this build using npx vite preview

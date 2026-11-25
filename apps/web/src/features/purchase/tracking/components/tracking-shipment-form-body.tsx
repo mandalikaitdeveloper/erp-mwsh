@@ -155,10 +155,13 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
     };
     const fail = (error: ApiClientError, submittedSlugs: readonly string[]) => {
         if (error.status === 409 && apiErrorCode(error) === PURCHASE_TRACKING_ERROR_CODE.STALE_VERSION) {
-            setStale(true);
+            // The conflict notice belongs to the writable form. A read-only sheet shows the message instead.
+            if (readOnly) form.setError("root", { message: error.message });
+            else setStale(true);
             return;
         }
-        applyTrackingApiError(error, form.setError, (path) => shipmentFieldForApiPath(path, submittedSlugs, form.getValues("items"), form.getValues("transport_choice")));
+        // A read-only sheet renders no field: every detail of the rejection goes to the form-level message.
+        applyTrackingApiError(error, form.setError, (path) => (readOnly ? null : shipmentFieldForApiPath(path, submittedSlugs, form.getValues("items"), form.getValues("transport_choice"))));
     };
 
     const send = async (values: ShipmentFormValues) => {
@@ -210,12 +213,19 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, slot, otherAtte
     // fields of the draft, other messages to the form, the form unlocks with the pending payload, then the slot is freed.
     const rejection = outcome.postReplayRejection ?? outcome.firstSendFailure;
     const rejectionKey = rejection?.key;
+    const [shownRejectionKey, setShownRejectionKey] = useState<string | null>(null);
     useEffect(() => {
         if (rejection === null) return;
         const body = rejection.attempt.payload.variables.body;
         fail(rejection.error, (body.items ?? []).map((entry) => entry.po_item_slug));
-        outcome.acknowledge(rejection.key);
+        setShownRejectionKey(rejection.key);
     }, [rejectionKey]);
+    // The slot is freed in the effect after the render that holds the message, never before the user can see it.
+    useEffect(() => {
+        if (shownRejectionKey === null) return;
+        outcome.acknowledge(shownRejectionKey);
+        setShownRejectionKey(null);
+    }, [shownRejectionKey]);
 
     const checkData = async () => {
         setCheckingData(true);

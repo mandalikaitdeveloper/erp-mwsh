@@ -100,6 +100,66 @@ describe("refetchQueryTargetsFresh", () => {
     stopB();
   });
 
+  it("a target whose fetch another caller replaced through refetchQueries does not count as fresh (R5-M1)", async () => {
+    const client = makeClient();
+    const resolvers: Record<string, Array<(value: string) => void>> = { a: [], b: [] };
+    const read = (name: "a" | "b") => vi.fn(() => new Promise<string>((resolve) => { resolvers[name]?.push(resolve); }));
+    const readA = read("a");
+    const readB = read("b");
+    const stopA = new QueryObserver(client, { queryKey: ["a"], queryFn: readA }).subscribe(() => undefined);
+    const stopB = new QueryObserver(client, { queryKey: ["b"], queryFn: readB }).subscribe(() => undefined);
+    resolvers.a?.[0]?.("a0");
+    resolvers.b?.[0]?.("b0");
+    await vi.waitFor(() => expect(client.getQueryData(["b"])).toBe("b0"));
+
+    const refreshed = refetchQueryTargetsFresh(client, [["a"], ["b"]], "all");
+    await vi.waitFor(() => expect(readA).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(readB).toHaveBeenCalledTimes(2));
+    // Another caller replaces the fetch of a. The promise of the refresh now follows that replacement.
+    const other = client.refetchQueries({ queryKey: ["a"], exact: true });
+    await vi.waitFor(() => expect(readA).toHaveBeenCalledTimes(3));
+    resolvers.a?.[2]?.("a-from-other");
+    await other;
+    expect(client.getQueryData(["a"])).toBe("a-from-other");
+    // b is still running. When it ends, a's data came from the other caller's fetch, not from this refresh.
+    resolvers.b?.[1]?.("b-from-refresh");
+
+    expect(await refreshed).toBe(false);
+    stopA();
+    stopB();
+  });
+
+  it("two refreshes that enter before any fetch starts: only the one that started the fetch counts (R5-M1)", async () => {
+    const client = makeClient();
+    const read = vi.fn(async () => "data");
+    await client.query({ queryKey: ["a"], queryFn: read });
+    read.mockClear();
+
+    const [first, second] = await Promise.all([
+      refetchQueryTargetsFresh(client, [["a"]], "all"),
+      refetchQueryTargetsFresh(client, [["a"]], "all"),
+    ]);
+
+    // The second call attached to the fetch of the first: one request, and it is the first call's own.
+    expect(read).toHaveBeenCalledTimes(1);
+    expect([first, second]).toEqual([true, false]);
+  });
+
+  it("skips a target with a static staleTime like refetchQueries does, and reports not fresh (R5-L1)", async () => {
+    const client = makeClient();
+    const read = vi.fn(async () => "data");
+    const live = vi.fn(async () => "live");
+    const stop = new QueryObserver(client, { queryKey: ["static"], queryFn: read, staleTime: "static" }).subscribe(() => undefined);
+    await vi.waitFor(() => expect(client.getQueryData(["static"])).toBe("data"));
+    await client.query({ queryKey: ["live"], queryFn: live });
+    read.mockClear();
+
+    expect(await refetchQueryTargetsFresh(client, [["static"], ["live"]], "all")).toBe(false);
+    expect(read).not.toHaveBeenCalled();
+    expect(live).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
   it("a paused refresh that a second refresh cancels raises no unhandled rejection (R3-M2)", async () => {
     const unhandled = vi.fn();
     process.on("unhandledRejection", unhandled);
