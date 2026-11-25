@@ -59,7 +59,8 @@ export const QueryOutletSafetyStockSchema = z.object({
 export type QueryOutletSafetyStockDTO = z.infer<typeof QueryOutletSafetyStockSchema>;
 
 // Echo of the validated query. Response parsing must not re-run URL-string parsing on it.
-export const QueryOutletSafetyStockEchoSchema = z.object({
+// Unrefined fields: derive `.pick`, `.omit`, or `.partial` from this object (ADR 0013).
+export const QueryOutletSafetyStockEchoFieldsSchema = z.object({
     month: z.number().int().min(1).max(12),
     year: z.number().int().min(2000).max(2100),
     service_level: serviceLevel,
@@ -74,6 +75,8 @@ export const QueryOutletSafetyStockEchoSchema = z.object({
     sortBy: z.enum(SAFETY_STOCK_SORT_KEYS).optional(),
     order: z.enum(["asc", "desc"]),
 });
+export type QueryOutletSafetyStockEchoFieldsDTO = z.infer<typeof QueryOutletSafetyStockEchoFieldsSchema>;
+export const QueryOutletSafetyStockEchoSchema = QueryOutletSafetyStockEchoFieldsSchema;
 export type QueryOutletSafetyStockEchoDTO = z.infer<typeof QueryOutletSafetyStockEchoSchema>;
 
 export const OutletSafetyStockWeekSchema = z.object({

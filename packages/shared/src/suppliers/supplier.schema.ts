@@ -44,7 +44,8 @@ export type ResponseSupplierDTO = z.infer<typeof ResponseSupplierSchema>;
 
 export const SUPPLIER_SORT_KEYS = ["name", "country", "updated_at", "created_at"] as const;
 
-export const QuerySupplierSchema = z.object({
+// Unrefined fields: derive `.pick`, `.omit`, or `.partial` from this object (ADR 0013).
+export const QuerySupplierFieldsSchema = z.object({
   page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
   take: zQueryNumber.pipe(z.number().int().positive().max(500)).default(25).optional(),
   search: z.string().trim().optional(),
@@ -54,6 +55,8 @@ export const QuerySupplierSchema = z.object({
   trash: queryBool.optional(),
   visibleColumns: z.string().optional(),
 });
+export type QuerySupplierFieldsDTO = z.infer<typeof QuerySupplierFieldsSchema>;
+export const QuerySupplierSchema = QuerySupplierFieldsSchema;
 export type QuerySupplierDTO = z.infer<typeof QuerySupplierSchema>;
 
 export const ExportColumnSchema = z.object({

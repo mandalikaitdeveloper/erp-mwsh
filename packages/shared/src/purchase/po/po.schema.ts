@@ -266,7 +266,8 @@ export const RequestPurchaseOrderDeleteSchema = z.object({
 }).strict();
 export type RequestPurchaseOrderDeleteDTO = z.input<typeof RequestPurchaseOrderDeleteSchema>;
 
-export const QueryPurchaseOrderSchema = z.object({
+// Unrefined fields: derive `.pick`, `.omit`, or `.partial` from this object (ADR 0013).
+export const QueryPurchaseOrderFieldsSchema = z.object({
   search: z.string().trim().max(100).optional(),
   status: z.enum(PurchaseOrderStatus).optional(),
   scope: z.enum(["draft", "lifecycle", "open", "all"]).optional(),
@@ -284,6 +285,8 @@ export const QueryPurchaseOrderSchema = z.object({
   sort_order: z.enum(["asc", "desc"]).default("desc").optional(),
   payment_status: PurchaseOrderPaymentStatusEnumSchema.optional(),
 });
+export type QueryPurchaseOrderFieldsDTO = z.infer<typeof QueryPurchaseOrderFieldsSchema>;
+export const QueryPurchaseOrderSchema = QueryPurchaseOrderFieldsSchema;
 export type QueryPurchaseOrderDTO = z.infer<typeof QueryPurchaseOrderSchema>;
 
 export const QueryPurchaseOrderApprovalSchema = z.object({

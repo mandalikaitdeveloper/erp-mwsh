@@ -32,7 +32,8 @@ export const RequestForecastRmSchema = z.object({
 });
 export type RequestForecastRmDTO = z.input<typeof RequestForecastRmSchema>;
 
-export const QueryForecastRmSchema = z.object({
+// Unrefined fields: derive `.pick`, `.omit`, or `.partial` from this object (ADR 0013).
+export const QueryForecastRmFieldsSchema = z.object({
   search: z.string().trim().max(100).transform((value) => value || undefined).optional(),
   status: ForecastStatusEnumSchema.optional(),
   sortBy: z.enum(["code", "need_produce"]).optional(),
@@ -54,6 +55,8 @@ export const QueryForecastRmSchema = z.object({
   is_others: zQueryBool.optional(),
   ...RmPlanningQueryFields,
 });
+export type QueryForecastRmFieldsDTO = z.infer<typeof QueryForecastRmFieldsSchema>;
+export const QueryForecastRmSchema = QueryForecastRmFieldsSchema;
 export type QueryForecastRmDTO = z.infer<typeof QueryForecastRmSchema>;
 
 export const ParamForecastRmSchema = z.object({

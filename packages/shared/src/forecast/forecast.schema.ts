@@ -43,7 +43,8 @@ export const RequestForecastSchema = z.object({
 });
 export type RequestForecastDTO = z.input<typeof RequestForecastSchema>;
 
-export const QueryForecastSchema = z.object({
+// Unrefined fields: derive `.pick`, `.omit`, or `.partial` from this object (ADR 0013).
+export const QueryForecastFieldsSchema = z.object({
   search: z
     .string()
     .trim()
@@ -74,6 +75,8 @@ export const QueryForecastSchema = z.object({
     return ids.length > 0 && ids.every(isForecastReportColumnId) && new Set(ids).size === ids.length;
   }, "Kolom export tidak valid atau duplikat").optional(),
 });
+export type QueryForecastFieldsDTO = z.infer<typeof QueryForecastFieldsSchema>;
+export const QueryForecastSchema = QueryForecastFieldsSchema;
 export type QueryForecastDTO = z.infer<typeof QueryForecastSchema>;
 
 export const ParamForecastSchema = z.object({
