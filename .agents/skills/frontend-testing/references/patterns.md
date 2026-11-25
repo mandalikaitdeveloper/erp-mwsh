@@ -304,7 +304,7 @@ with login() as (browser, page):
     page.goto("http://localhost:3001/master/charge-category", wait_until="domcontentloaded")
     page.wait_for_selector("table")       # an element the page shows when it is ready
     print(page.url)                       # "/" means the account lacks the permission
-    shot(page, "charge-category-list")    # /tmp/erp-browser-evidence/charge-category-list.png
+    shot(page, "charge-category-list")    # $E2E_SHOT_DIR/charge-category-list.png (L208)
     page.set_viewport_size({"width": 390, "height": 844})
     shot(page, "charge-category-mobile")
 ```

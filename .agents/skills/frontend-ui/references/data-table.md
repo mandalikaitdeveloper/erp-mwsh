@@ -58,7 +58,7 @@ and pages (FU06).
 
 | Mode | URL state | Query | Table |
 |---|---|---|---|
-| 1 `paged` (default; every current screen) | `page`, `take`, filters, sort | `queryOptions` list → `PaginatedResponse` | `DataTable` with paging props |
+| 1 `paged` (default; the purchase PO lists use mode 3) | `page`, `take`, filters, sort | `queryOptions` list → `PaginatedResponse` | `DataTable` with paging props |
 | 2 `infinite` | filters, sort | `infiniteQueryOptions` with `initialPageParam: 1`, `getNextPageParam: (last) => nextListPage(last)` from `@erp/shared/lib/boundary` (stops at the end of the data and at the list window, ADR 0013; `channel.queries.ts`) | `DataTable virtualize={false}` + the `loadMore` prop |
 | 3 `infinite-virtual` | filters, sort | same as mode 2 | `DataTable` (virtualize on) + the `loadMore` prop |
 

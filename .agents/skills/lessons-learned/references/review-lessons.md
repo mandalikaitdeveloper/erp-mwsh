@@ -18,8 +18,9 @@ What cross-model review rounds taught about the reviewer side. Every prompt that
   100+ files, or one 46-file slice, ended in `BLOCKED` with "output truncated".
 - Split the change into slices of at most 10 files, grouped by layer (backend module, backend
   shared, backend tests and migrations, frontend features, docs and skills).
-- Tell the reviewer: open one file per command, at most 150 lines per command. Finish the slice
-  files before the context files. A truncated read does not count as read.
+- Tell a `cli` reviewer: open one file per command, at most 150 lines per command. An Orca
+  reviewer may read several files (L286). Finish the slice files before the context files. A
+  truncated read does not count as read.
 - Run the slices in parallel. Each slice gets its own output file and its own record section.
 - Give a CODE reviewer the list of files to open. Say that truncated output is no reason to stop (L101).
   Give the read order too: the earlier dispositions, the diff, each changed file, then the callers.
