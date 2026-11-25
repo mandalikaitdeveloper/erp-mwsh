@@ -248,11 +248,16 @@ orca orchestration worker-release --dispatch <id> --json
 - After each accepted `worker_done`: `worker-release --dispatch <id>`, then
   `check --ack <delivery_id>`.
 - On the `orca` transport, start each reviewer as an Orca worker in a separate detached review worktree (L274):
-  1. Create the review worktree once: `worker-start --worktree new-child --name <topic>-review`.
-  2. Before each review, run `git -C <review wt> checkout --detach <reviewed sha>`.
-  3. Start it: `worker-start --worktree "path:<review wt>" --agent codex --model <model> --effort <effort> --spec-file <spec>`.
-  4. The spec says: read only, no file writes, report the verdict with `worker_done`.
-  5. Run `git status --short` in every run worktree before and after the review. A new change voids the review.
+  1. The first review creates the review worktree and starts the reviewer in one command:
+     `worker-start --worktree new-child --name <topic>-review --base-branch <reviewed branch> --agent codex --model <model> --effort <effort> --spec-file <spec>`.
+     Without `--base-branch`, Orca created it from `main` and started the reviewer at once (2026-11-25).
+     The `--base-branch` form is not probed yet; steps 3 and 4 catch a wrong base.
+  2. Before each later review, close the last reviewer terminal and run `git -C <review wt> checkout --detach <reviewed sha>`.
+     Then start it: `worker-start --worktree "path:<review wt>" --agent codex --model <model> --effort <effort> --spec-file <spec>`.
+  3. The first command of every reviewer spec is `git rev-parse --short HEAD`. On another SHA, the reviewer answers BLOCKED.
+  4. Right after each start, run `git -C <review wt> rev-parse --short HEAD`. On a mismatch, detach it to the reviewed SHA and `send` the worker the SHA.
+  5. The spec says: read only, no file writes, report the verdict with `worker_done`.
+  6. Run `git status --short` in every run worktree before and after the review. A new change voids the review.
   Orca has no sandbox flag: the probe of 2026-11-24 gave `danger-full-access`, approval `never`. The `cli` rows stay for the `cli` transport.
 - Under Orca the model matters, not only the agent and CLI version: a model can do the work and
   still skip the `worker_done` command (haiku, 2026-10-19). Probe each new model on `orca`.
