@@ -354,4 +354,5 @@ Notes:
 | DESIGN review r1 | – | codex:gpt-6-luna high | `1c53804bb` | Orca worker `ctx_0e33f0f13677` | 0 | REVISE, F1 medium accepted (`docs/reviews/2026-11-25-bound-list-page-offset-design-r1.md`) |
 | DESIGN review r2 | – | codex:gpt-6-luna high | `97bfe0dfd` | Orca worker `ctx_604ad1236c97` | 0 | APPROVED (`docs/reviews/2026-11-25-bound-list-page-offset-design-r2.md`) |
 | PLAN review r1 | – | codex:gpt-6-luna high | `f0fe2f893` | Orca worker `ctx_8b1f1f83ec6a` | 0 | REVISE, F1 medium accepted: explicit AB2 tests in T4 and T7, N4 (`docs/reviews/2026-11-25-bound-list-page-offset-plan-r1.md`) |
+| PLAN review r2 | – | codex:gpt-6-luna high | `bef1e1f24` | Orca worker `ctx_fe4367d74c63` | 0 | APPROVED (`docs/reviews/2026-11-25-bound-list-page-offset-plan-r2.md`) |
 | self-review ARC | – | claude:claude-opus-5-5 | `bdd1e3cf7` | `feature-plan` checklist | 0 | Owner, skill, rules, Verification on every task; groups SA → ARC → BE/FE → ARC → QA end with self-review and hand-off; AC0–AC15 and BR1–BR7 map to T4, T7, T8, T12, T13, Rollout note; no path in two tracks; fe starts after T6 |
