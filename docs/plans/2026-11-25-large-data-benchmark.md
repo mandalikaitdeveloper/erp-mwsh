@@ -1,0 +1,151 @@
+# Large-data benchmark harness, phase 1 (#433)
+
+Branch: `feature/large-data-benchmark` · Tier: Standard (one backend track; unclear thresholds
+need discovery; more than three tasks) · Team mode: solo · Issue: #433 · Related: #441 (depends
+on this), #443 (merged in PR #450). Platform change: no module folder; discovery and design go to
+this plan.
+
+## Discovery
+
+### Problem and impact
+
+- **Problem.** No evidence shows how the API behaves when a large table holds one million rows or
+  more. The only query-plan test uses 20,000 rows and covers purchase lists only
+  (`apps/api/src/test/migration/purchase-index-plans.test.ts:47`). #441 cannot choose an
+  optimization without a baseline.
+- **Who has it.** The developers and the architect who decide indexes, pagination, and count
+  behavior. Every deployment depends on the result.
+- **Outcome.** One repeatable harness loads skewed fixtures of at least one million rows into an
+  isolated database. It measures a fixed set of flows and writes one report.
+- **Success signal.** The report lists p95, p99, error rate, rows stored, rows processed per
+  request, buffers, lock waits, and the plan for each flow. Each measured bottleneck becomes its
+  own issue.
+- **Non-goals (phase 1).** No index, pagination, or count change. No import benchmark. No outlet
+  JSON file storage benchmark. No CI job. No production or development target. No frontend.
+- **Affected data.** `logging_activities`, `stock_movements`, `fg_stocks` (stock list), and the
+  read and write paths named in Codebase findings.
+
+### Codebase findings
+
+- Exists: `GetPagination` returns `skip = (page - 1) * take` (`apps/api/src/lib/utils/pagination.ts:1-9`). 56 module files use it; 61 module files call `.count(`.
+- Exists: the list window bounds `page × take` at `MAX_LIST_WINDOW = 10_000` (`packages/shared/src/lib/boundary.ts:68-90`, ADR 0013, PR #450). The deepest page of a list therefore reads at most 10,000 rows. `count(*)` and filters still scan every matching row.
+- Exists: activity log list = `findMany` with `skip/take`, `orderBy created_at desc`, and `count` in `Promise.all` (`apps/api/src/modules/application/activity-log/activity-log.service.ts:18-44`). Filters: `activity`, `email contains` (insensitive), `description contains` (insensitive), `created_at` range.
+- Exists: `logging_activities` indexes `(email, activity)`, `(created_at)`, `(activity, created_at)` (`apps/api/prisma/schema.prisma:384-396`). No trigram index on `email` or `description`.
+- Exists: `stock_movements` indexes `(entity_type, entity_id[, created_at | period_month])`, `(location_id)`, FKs, and unique `(idempotency_scope, idempotency_key)` (`apps/api/prisma/schema.prisma:1432-1471`).
+- Not found: an endpoint that lists `stock_movements`. Reads are the idempotency replay (`apps/api/src/modules/application/inventory/fg/stock/stock.service.ts:447`), the trash purge check (`apps/api/src/modules/application/inventory/fg/fg.service.ts:740`), the stock-document check (`apps/api/src/modules/integration/stock-document/stock-document.service.ts:133`), and the receipt join (`apps/api/src/modules/application/purchase/po/receipt/receipt.service.ts:350`).
+- Exists: FG stock list and summary read `fg_stocks` with offset, `finishGood.count`, and raw SQL (`apps/api/src/modules/application/inventory/fg/stock/stock.service.ts:198-420`). `fg_stocks` grows by item × location × condition × month (`apps/api/prisma/schema.prisma:1388-1408`).
+- Exists: every stock write goes through `apps/api/src/lib/stock-ledger.ts`: warehouse lock, outlet lock, item row `FOR UPDATE`, balance rows `FOR UPDATE`, then `stockMovement.createManyAndReturn` (`apps/api/src/lib/stock-ledger.ts:57-63,106,163-177,270,392`). 14 module services call it.
+- Exists: `logActivityFor*` writes `logging_activities` directly through Prisma, not through a queue (`apps/api/src/lib/activity-logger.ts:41-70`). The measured flows need no Redis queue.
+- Reuse: `assertTestEnvironment` refuses a database without `_test`, the development database, and a shared Redis index (`apps/api/src/test/test-environment.ts:19-45,78`).
+- Reuse: the EXPLAIN JSON parser and plan-node walker in `purchase-index-plans.test.ts:58-80` (`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)`).
+- Measured (development database `flamboyan`, 2026-11-25, read-only): `stock_movements` ≈ 2,984 rows (2026-10-08 → 2026-11-12), `logging_activities` ≈ 1,553 rows (2026-10-13 → 2026-11-20), `fg_stocks` ≈ 5,224, `fg_issuances` ≈ 10,376. Production volume is not known.
+- Hardware of this machine: Apple M4, 10 cores, 16 GB, PostgreSQL 18.4 (Homebrew). Production VPS: 2 vCPU, 8 GB RAM, 80 GB SSD (user, 2026-11-25). No container tool is installed, so a local run cannot cap CPU cores.
+- Practice: `OFFSET` rows "still have to be computed inside the server" (PostgreSQL, LIMIT and OFFSET, https://www.postgresql.org/docs/current/queries-limit.html, read 2026-11-25 for #441).
+- Practice: `EXPLAIN ANALYZE` executes the statement and its side effects; wrap DML in `BEGIN … ROLLBACK`. `BUFFERS` reports shared hit and read blocks (PostgreSQL, EXPLAIN, https://www.postgresql.org/docs/current/sql-explain.html, read 2026-11-25).
+- Practice: timing overhead "can slow down the query significantly on some systems" (same page, TIMING option). Measure latency without EXPLAIN; use EXPLAIN only for plans.
+- Practice: `log_lock_waits` logs a wait longer than `deadlock_timeout`; default on (PostgreSQL, Error Reporting and Logging, https://www.postgresql.org/docs/current/runtime-config-logging.html, read 2026-11-25).
+- Practice: `pg_stat_statements` gives calls, mean and total exec time, and shared blocks hit and read per statement; it needs `shared_preload_libraries` (https://www.postgresql.org/docs/current/pgstatstatements.html, read 2026-11-25).
+- Practice: no public standard gives a pass or fail latency for one million rows (issue #433 research, 2026-11-25). Thresholds come from the user.
+- Recommendation: measure through the service functions and `app.request` on an isolated `_test` database, with EXPLAIN runs separate from timed runs. Replace "ledger per item" with the stock write path and the FG stock list, because no ledger list endpoint exists.
+
+### Weak points
+
+1. The issue names "stock ledger" as a read flow. No endpoint reads `stock_movements` as a list. A read benchmark of it would measure a query that no user sends. Evidence: Not found above.
+2. One million rows is an arbitrary target. The development database grew about 3,000 movements in five weeks. Production growth is unknown, so the fixture size can be too big or too small.
+3. Results from an M4 laptop are optimistic against the 2 vCPU / 8 GB VPS. A VPS-like PostgreSQL profile narrows the memory gap but not the CPU gap (Q8).
+4. The deep page is already bounded at 10,000 rows (#443). The unbounded costs are `count(*)` and `ILIKE '%x%'` filters.
+5. Without agreed thresholds, the report can only say "baseline" (issue AC4).
+
+### Business rules
+
+| ID | Rule | Source | Enforced in | Status |
+|---|---|---|---|---|
+| BR1 | The harness refuses a database without `_test` in its name, the development database, and a shared Redis index before it writes a row | #433 AC1; `test-environment.ts:19-45` | harness start | planned |
+| BR2 | The fixture loader writes deterministic, skewed data from a fixed seed at two sizes, 1,000,000 and then 5,000,000 rows each in `logging_activities`, `stock_movements`, and `fg_stocks` | #433 scope 1; Q1, Q7 | fixture loader | planned |
+| BR3 | Each measured flow records total stored rows, rows returned, and rows processed (EXPLAIN actual rows and buffers) as separate numbers | #433 AC2 | report | planned |
+| BR4 | Each list flow runs page 1 and the deepest page inside `MAX_LIST_WINDOW`, each cold and warm | #433 AC3; `boundary.ts:74` | runner | planned |
+| BR5 | The stock write flow runs parallel postings on one hot item and on distinct items, and records p95, p99, error rate, and lock waits | #433 scope 2, AC3; Q4 | runner | planned |
+| BR6 | The report records hardware, PostgreSQL version, indexes, row counts, concurrency, p95, p99, error rate, peak memory, lock waits, and query plans | #433 scope 3 | report | planned |
+| BR7 | Phase 1 states no pass or fail. Every row says `baseline`. Thresholds are agreed after the baseline and before any pass or fail claim | #433 AC4; Q2 | report | planned |
+| BR9 | The runner measures four flows: activity log list (page 1, page 500, `description` and `email` search, count), parallel stock write (`postStockEntries`), FG stock list and summary, and the idempotency replay lookup | Q4 | runner | planned |
+| BR10 | Latency comes from `app.request` through the real routes with a fixture token. Plans come from separate `EXPLAIN (ANALYZE, BUFFERS)` runs; DML plans run inside `BEGIN … ROLLBACK` | Q3; EXPLAIN docs | runner | planned |
+| BR11 | Each flow runs at concurrency 1, 10, and 25, with 20 warm-up requests and 200 measured requests per level | Q6 | runner | planned |
+| BR13 | The report names the hardware profile of each run (`local-vps-profile` or `staging-vps`) and the PostgreSQL settings it used. A local run is labeled optimistic against the 2 vCPU / 8 GB VPS | Q8 | report | planned |
+| BR12 | The harness is a manual script in `apps/api/scripts/benchmark/` that no CI job and no `bun test` run starts. The report and raw JSON go to `docs/benchmarks/` | Q5 | script + docs | planned |
+| BR8 | The report lists bottleneck candidates: a `Seq Scan` on a table of 1,000,000 rows or more, or processed rows above 100 × returned rows. The orchestrator files one scoped GitHub issue per candidate that the user approves | #433 scope 4; Q2 (no threshold, so no automatic fail) | report + orchestrator | planned |
+
+### Acceptance criteria
+
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| AC1 | BR1 | Given `DATABASE_URL` names `flamboyan_bench_test`, when the harness starts, then it loads fixtures | - | harness guard test |
+| AC2 | BR1 | Given `DATABASE_URL` names `flamboyan` (no `_test`), when the harness starts, then it exits non-zero with "require a database named with _test" and writes no row | - | harness guard test |
+| AC3 | BR1 | Given the test URL equals the development URL, when the harness starts, then it exits non-zero and writes no row | - | harness guard test |
+| AC4 | BR2 | Given seed 433 and size 1,000, when the loader runs twice on empty databases, then both runs give the same row counts and the same top-10 `email` frequencies | - | loader test |
+| AC4b | BR2 | Given seed 433, when the loader runs at 1,000,000 and then grows to 5,000,000, then each table reports exactly that row count in the report | - | run log + report review |
+| AC5 | BR3 | Given the activity log list with `take=20`, when the runner measures page 1, then the report shows stored ≈ 1,000,000, returned 20, and processed from EXPLAIN as three values | - | report review |
+| AC6 | BR4 | Given `take=20`, when the runner measures the deepest page, then it uses page 500 (500 × 20 = 10,000) and a request for page 501 returns 422 | - | runner + existing window test |
+| AC7 | BR5 | Given 20 parallel postings on one FG item, when the run ends, then the final balance equals the sum of the posted quantities and the error count is in the report | - | runner integrity check |
+| AC8 | BR6 | Given a finished run, when the report is written, then every field of BR6 has a value or `n/a` with a reason | - | report review |
+| AC9 | BR7 | Given phase 1, when the report is written, then every status cell says `baseline` and no cell says `pass` or `fail` | - | report review |
+| AC15 | BR8 | Given the `description` search plan shows `Seq Scan` on `logging_activities` at 1,000,000 rows, when the report is written, then it lists that flow as a candidate; no issue exists until the user approves it | - | report review |
+| AC16 | BR13 | Given a local run, when the report is written, then its header shows `local-vps-profile`, the `shared_buffers`, `work_mem`, and `max_parallel_workers` values, and the optimistic label | - | report review |
+| AC10 | BR9 | Given a finished run, when the report is read, then it has one section for each of the four flows at both sizes | - | report review |
+| AC11 | BR10 | Given the activity log flow, when the runner measures it, then the request goes through `GET /api/app/activity-logs` (`app.ts:147`, `app.routes.ts:27`) with a token and returns 200; the plan section comes from a separate EXPLAIN | - | runner log + report review |
+| AC12 | BR10 | Given the EXPLAIN of a stock write, when it runs, then `stock_movements` has the same row count before and after (rollback) | - | runner integrity check |
+| AC13 | BR11 | Given one flow, when the runner finishes, then the report shows concurrency 1, 10, and 25, each with 200 measured requests | - | report review |
+| AC14 | BR12 | Given `bun run --cwd apps/api test` and the CI workflows, when they run, then no benchmark file starts | - | grep check in Verification |
+
+QA scope: `QA report: n/a — solo run, no endpoint, screen, or form change; the harness is dev tooling`.
+
+### Abuse cases
+
+| ID | Case | Attack | Expected result | Rule | Test | Status |
+|---|---|---|---|---|---|---|
+| AB1 | Wrong target | A developer runs the harness with the development `.env` | Exit before any write; no row in `flamboyan` | BR1 | harness guard test | planned |
+| AB2 | Production URL | `DATABASE_URL` points to a remote host without `_test` | Exit before any write | BR1 | harness guard test | planned |
+| AB3 | Lost stock in the race | Parallel postings on one item | Balance = sum of postings; no negative balance; no lost update | BR5, D12–D14 | runner integrity check | planned |
+
+### Coverage
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | #433; Problem and impact |
+| C2 | Actors, permissions, scope | N/A | Dev tooling; no endpoint or permission change. HTTP runs use a fixture token |
+| C3 | Scope and non-goals | Clear | Q4; Non-goals |
+| C4 | Rules and examples | Clear | BR1–BR13, AC1–AC16 |
+| C5 | Data, lifecycle, delete strategy | Clear | Q1, Q7; ASSUMPTION A2 (the user creates and drops the databases) |
+| C6 | States and transitions | N/A | No status in the harness |
+| C7 | UX flow and list mode | N/A | No screen |
+| C8 | Edge, failure, and abuse cases | Clear | AB1–AB3 |
+| C9 | Integrations and background work | Clear | No queue in the measured flows (`activity-logger.ts:41-70`) |
+| C10 | Non-functional, privacy, compliance | Clear | Q2 (baseline), Q3, Q6; fixtures hold synthetic data only (ASSUMPTION A3) |
+| C11 | Impact on modules and the contract | Clear | No contract change; read-only use of module services |
+| C12 | Terminology | Clear | Stock movement, activity log, list window (ADR 0013) |
+| C13 | Completion signal | Clear | Q5; AC1–AC14 |
+
+### Clarifications
+
+### Session 2026-11-25
+
+- Q1 Fixture size → 1,000,000 rows, then 5,000,000 rows, to show the cost curve.
+- Q2 Thresholds → baseline first. Phase 1 states no pass or fail; thresholds are agreed after the baseline.
+- Q3 Measurement layer → HTTP through `app.request` plus separate `EXPLAIN (ANALYZE, BUFFERS)`.
+- Q4 Flows → activity log list, search, and count; parallel stock write; FG stock list and summary; idempotency replay lookup.
+- Q5 Location → manual script in `apps/api/scripts/benchmark/`; report and raw JSON in `docs/benchmarks/`.
+- Q6 Concurrency → 1, 10, 25; 20 warm-up and 200 measured requests per level.
+- Q7 `fg_stocks` size → the same 1,000,000 and 5,000,000 steps.
+- Q8 Target hardware → the production VPS has 2 vCPU, 8 GB RAM, 80 GB SSD (user, 2026-11-25). Run locally on a separate PostgreSQL instance (own data directory and port) with a VPS profile: memory settings sized for 8 GB and at most 2 parallel workers. The harness needs only Bun and a `_test` database URL, so the user can repeat it on a staging VPS with the same spec. Never on production (BR1).
+- A1 (replaced by Q8): the local run cannot cap CPU cores (no container tool on this machine). The report marks local numbers as optimistic against the VPS and records both profiles.
+- ASSUMPTION A2: the user creates the benchmark databases with `createdb` and drops them after the run. Workers cannot run `createdb`.
+- ASSUMPTION A3: fixtures hold synthetic emails and descriptions only; no copy of real data.
+- ASSUMPTION A4: Redis uses one free index on the test Redis 6380, checked with `dbsize` = 0 (L105). The measured flows do not need a queue.
+- ASSUMPTION A5: seed `433`; skew = Zipf-like weights on item, location, and email, so a few hot keys hold most rows.
+
+### Ready
+
+Ready: 2026-11-25, user (solo). BR8 (candidate rule: `Seq Scan` on a table of 1,000,000 rows or
+more, or processed rows above 100 × returned rows) approved with Ready.
+
+SA hand-off (no screens): self-review against the Definition of Ready passed; every BR has an
+AC; AB1–AB3 exist; no open question. Next: ARC (design and plan in this file).
