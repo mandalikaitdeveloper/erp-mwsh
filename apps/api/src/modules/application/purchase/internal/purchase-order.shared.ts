@@ -2,7 +2,7 @@ import { Prisma, type PurchaseChargeBilledBy, type PurchaseChargeTreatment } fro
 import { PurchaseOrderChangeType, PurchaseOrderSource, PurchaseOrderStatus, SupplierCurrency } from "@erp/shared/enums";
 import { z } from "zod";
 import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
-import { isPurchaseOrderDateAllowed, resolvePurchaseOrderDateRule } from "@erp/shared/purchase/po/po-date-rule";
+import { isPurchaseOrderDateAllowed, resolvePurchaseOrderDateRule, type PurchaseOrderDateRule } from "@erp/shared/purchase/po/po-date-rule";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { PURCHASE_ORDER_ERROR_CODE, type PurchaseOrderChargeBreakdownDTO, type PurchaseOrderChargeInputSchema } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
@@ -803,6 +803,13 @@ export const workOrderMonthKey = (month: number, year: number): string =>
     `${year}-${String(month).padStart(2, "0")}`;
 
 /**
+ * BR2, BR3: the allowed PO date rule of a PO, from the `YYYY-MM` months of its WO lines.
+ * `now` fixes the current business month (T11 reads it on the detail path).
+ */
+export const purchaseOrderDateRule = (woMonths: readonly string[], now: Date = new Date()): PurchaseOrderDateRule =>
+    resolvePurchaseOrderDateRule(woMonths, currentPeriodMonth(now));
+
+/**
  * BR2, BR3: a WO-locked PO keeps its WO month; a free PO accepts any month up to the current
  * business month. The error goes on `po_date`, the field the form marks (AC2, AC6, AC29).
  */
@@ -811,7 +818,7 @@ export const assertPurchaseOrderDateAllowed = (
     poDate: Date,
     now: Date = new Date(),
 ): void => {
-    const rule = resolvePurchaseOrderDateRule(woMonths, currentPeriodMonth(now));
+    const rule = purchaseOrderDateRule(woMonths, now);
     if (isPurchaseOrderDateAllowed(rule, poDate)) return;
     const message = rule.kind === "WO_MONTH"
         ? `Tanggal PO harus di bulan WO (${PO_MONTH_LABELS[rule.month - 1]} ${rule.year})`

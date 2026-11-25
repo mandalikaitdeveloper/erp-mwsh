@@ -17,7 +17,7 @@ import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/e
 import { ALLOCATION_GATE, assertWorkOrderUnits, lockUnitsOfWorkOrderIds, type LockedWorkOrderUnits } from "../../forecast/internal/sign-off/recommendation-gate.shared.js";
 import { arrivalRoomQty, loadSupplierCoverage, loadSupplierCoverageForItems, summarizeSupplierCoverage, toItemQuantities, type SupplierCoverageRow } from "../internal/purchase.coverage.shared.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
-import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, type LockedWorkOrderRow, lockPurchaseOrder, lockWorkOrders, lockAllocatedWorkOrders, lockPurchaseOrderItems, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms, assertChargeChoices, resolveChargeChoices, assertPurchaseOrderDateAllowed, workOrderMonthKey, type ChargeChoices } from "../internal/purchase-order.shared.js";
+import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, type LockedWorkOrderRow, lockPurchaseOrder, lockWorkOrders, lockAllocatedWorkOrders, lockPurchaseOrderItems, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms, assertChargeChoices, resolveChargeChoices, assertPurchaseOrderDateAllowed, workOrderMonthKey, findNumberChangeBlock, purchaseOrderDateRule, type ChargeChoices } from "../internal/purchase-order.shared.js";
 import { type PurchaseOrderItemPayload, type ReceiptItemPayload, type ReceiptSummaryPayload, type PurchaseOrderDetailPayload, mapPurchaseOrderDetail, mapPurchaseOrderListRow, publishedWithoutApproval, hasSkippedPurchaseOrderTimeline, mapPurchaseOrderTimeline, mapAmendChoiceChanges } from "../internal/purchase-order.mapper.shared.js";
 import { findMissingFields } from "./approval/completeness.utils.js";
 import { loadRejectFollowups } from "../internal/reject-followup.shared.js";
@@ -305,6 +305,16 @@ export async function resolveDetail(
         where: { po_id: po.id, deleted_at: null },
         orderBy: [{ created_at: "asc" }, { id: "asc" }],
     });
+    // BR6, BR11 (T11): one read each, never per row (D09). The block reuses the PATCH rule, so the
+    // detail note and the amend answer cannot drift. Retired numbers keep their retirement order.
+    const [numberChangeBlock, retiredNumbers] = await Promise.all([
+        findNumberChangeBlock(db, po),
+        db.purchaseOrderNumber.findMany({
+            where: { po_id: po.id, current_po_id: null },
+            orderBy: [{ retired_at: "asc" }, { po_number: "asc" }],
+            select: { po_number: true },
+        }),
+    ]);
     // The gate function read-only, without locks, for DRAFT and PENDING_APPROVAL (flow.md); submit decides.
     const completenessMissing = po.status === "DRAFT" || po.status === "PENDING_APPROVAL"
         ? findMissingFields(await readCompletenessInput(db, po, po.items, {
@@ -331,6 +341,9 @@ export async function resolveDetail(
         approvals: po.approvals,
         completeness_missing: completenessMissing,
         amend_choice_changes: mapAmendChoiceChanges(po.changes),
+        number_change_block: numberChangeBlock,
+        po_date_rule: purchaseOrderDateRule(po.items.flatMap((item) => item.allocations.map((allocation) => workOrderMonthKey(allocation.work_order.month, allocation.work_order.year)))),
+        retired_po_numbers: retiredNumbers.map((row) => row.po_number),
     };
     return { ...mapPurchaseOrderDetail(payload), viewer_can_decide: viewerCanDecide(po, actor) };
 }
