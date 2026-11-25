@@ -9,6 +9,118 @@ this plan.
 
 ADR: `docs/architecture/0014-large-data-benchmark.md` (one manual script; guard, fixture loader, runner, explainer, reporter; local VPS-profile PostgreSQL). Approved with the plan in the start bundle.
 
+## Change brief
+
+Add a manual benchmark harness, `bun run --cwd apps/api bench:large`, under
+`apps/api/scripts/benchmark/` (ADR 0014). It loads deterministic, skewed fixtures of 1,000,000 and
+then 5,000,000 rows into a local `_test` database on a shared-VPS PostgreSQL profile. It sends four
+flows through `app.request` at concurrency 1, 10, and 25, and runs EXPLAIN apart from the timed
+runs. It writes a `baseline` report to `docs/benchmarks/` with bottleneck candidates (BR8).
+
+- Inspected models, no schema change: `LoggingActivity` (`schema.prisma:384`), `StockMovement`
+  (`:1432`), `FGStock` (`:1388`). No `@erp/shared` change, no endpoint, no permission key. So the
+  plan has no contract lock and no migration.
+- T12 (load tests): the user asked for this load test in #433 and in the Ready stop. Target: a
+  local `_test` database (BR1); auth: a minted fixture token; load: concurrency 1, 10, 25 (Q6);
+  thresholds: `baseline` only (Q2); data safety: AB1, AB2. No `test:k6:*` script is added
+  (`k6-fixture-safety.test.ts:6-7`).
+- T09 gap: no statement-count helper exists. The explainer captures the Prisma query events of
+  one request per flow, which gives the statement count of each flow in the report.
+- Non-goals: as in Discovery → Problem and impact. No index, pagination, or count change.
+
+## Per position
+
+Hand-off order: SA → ARC → BE → ARC (records) → QA. Solo mode: one holder in every position.
+FE is `n/a` (no frontend track).
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | T1–T3 | Ready stop passed (`b382ed1eb`); SA hand-off note in `### Ready` | ARC (Mikael Aditya N) |
+| ARC | Mikael Aditya N | T4–T5, T13–T14 | Start bundle approved, `self-review ARC` row, approved plan commit as hand-off SHA. Records: ADR 0014 `Accepted`, playbook, report linked | BE (Mikael Aditya N); after T14: QA |
+| BE | Mikael Aditya N | T6–T12 | `be` tasks in the ledger, affected tests and API type check green, security self-review, track merged into `feature/large-data-benchmark`, benchmark report committed | ARC (Mikael Aditya N) for records |
+| QA | Mikael Aditya N | T15–T16 | CODE branch review `APPROVED`, no open high or medium finding, sign-off in the end stop | User (end stop) |
+
+The full gate (`backend-verify`) runs once on the final commit in `branch-finish` §2.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | this plan → `## Discovery` | `feature-discovery` | – | Ready stop recorded 2026-11-25 (commit `b382ed1eb`) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA` copied from the `### Ready` hand-off note | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note in `### Ready`, next ARC. SA stops | T2 |
+| T4 | docs | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist; every BR and AC maps to a Verification | T3 |
+| T5 | docs | ARC | hand-off | – | none (hand-off) | – | Approved plan commit is the hand-off SHA (no contract lock); next BE. ARC stops until T12 | T4 |
+| T6 | be | BE | tests, script | `apps/api/scripts/benchmark/guard.ts`, `apps/api/src/test/scripts/benchmark-guard.test.ts` | `backend-testing`, `backend-security-review` | T05, T11, S04 | `bun run --cwd apps/api test src/test/scripts/benchmark-guard.test.ts` fails first, then passes: AC1, AC2, AC3, AB1, AB2 (remote host with `_test` refused) | T5 |
+| T7 | be | BE | script, database | `apps/api/scripts/benchmark/fixtures.ts`, `apps/api/scripts/benchmark/postgresql.vps-profile.conf`, `apps/api/src/test/scripts/benchmark-fixtures.test.ts` | `backend-database`, `backend-testing` | D04, D13, C05, G11 | `bun run --cwd apps/api test src/test/scripts/benchmark-fixtures.test.ts` fails first: AC4 (size 1,000, two loads give equal counts and equal top-10 emails), `fg_stocks` unique key holds, the growth step appends without duplicates, every row count is exact. See N1 | T6 |
+| T8 | be | BE | script | `apps/api/scripts/benchmark/runner.ts`, `apps/api/scripts/benchmark/flows.ts`, `apps/api/scripts/benchmark/stats.ts`, `apps/api/src/test/scripts/benchmark-runner.test.ts` | `backend-testing`, `backend-database` | T07, D14, S11, C05, G06 | `bun run --cwd apps/api test src/test/scripts/benchmark-runner.test.ts` fails first: nearest-rank p95 and p99 on a known sample; each of the four flows returns 2xx at size 1,000 with concurrency 2 (AC11); the deepest list page is page 500 at `take=20` and page 501 returns 422 (AC6, BR4); the hot-item write keeps balance = start + posted and never negative (AC7, AB3); the replay returns the first result. See N2 | T7 |
+| T9 | be | BE | script | `apps/api/scripts/benchmark/explain.ts`, `apps/api/src/test/scripts/benchmark-explain.test.ts` | `backend-database`, `backend-testing` | D04, T09 | `bun run --cwd apps/api test src/test/scripts/benchmark-explain.test.ts` fails first: a read plan returns rows and buffers (AC5 shape); a write EXPLAIN leaves the `stock_movements` count unchanged (AC12); the statement count per flow is recorded | T8 |
+| T10 | be | BE | script | `apps/api/scripts/benchmark/report.ts`, `apps/api/scripts/benchmark/index.ts`, `apps/api/package.json` (script `bench:large`), `apps/api/src/test/scripts/benchmark-report.test.ts` | `backend-testing` | T12, G14 | `bun run --cwd apps/api test src/test/scripts/benchmark-report.test.ts` fails first: every status cell is `baseline` (AC9); BR8 candidates at the two triggers and not below them (AC15); BR6 fields have a value or `n/a` with a reason (AC8); the profile header (AC16); four flows × two sizes × three levels (AC10, AC13). Then `rg -n -e bench -e benchmark .github/workflows apps/api/scripts/test-parallel.ts` finds no runner start (AC14); `bun run --cwd apps/api typecheck` | T9 |
+| T11 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; security evidence file `docs/reviews/2026-11-25-large-data-benchmark-security.md`; ledger row `self-review BE` | T10 |
+| T12 | be | BE | benchmark run | `docs/benchmarks/2026-11-25-large-data.md`, `docs/benchmarks/raw/2026-11-25-*.json` | `backend-database` | T12 | Runs after the whole-branch CODE review is `APPROVED` (N3). `bun run --cwd apps/api bench:large -- --size 1000000` then `--size 5000000` on the VPS-profile instance; report has every AC5–AC16 field and exact row counts per size (AC4b); every status `baseline` | T11 |
+| T13 | docs | ARC | docs | `docs/architecture/0014-large-data-benchmark.md` (`Accepted`), `docs/architecture/README.md`, `docs/testing/large-data-benchmark.md` (playbook: instance setup, run, read the report), `docs/testing/README.md` (link) | `module-documentation` | G14 | Links resolve; ADR status `Accepted`; playbook commands match `apps/api/package.json` | T12 |
+| T14 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA. ARC stops | T13 |
+| T15 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: QA report `n/a` reason holds; every AC has a covering test or report check; CODE review `APPROVED` | T14 |
+| T16 | qa | QA | hand-off | – | none (hand-off) | – | Sign-off in the end stop; BR8 candidates shown to the user; `branch-finish`. QA stops | T15 |
+
+Notes:
+- N1 (fixture SQL): each value is a pure function of the row number through a hash, inside
+  `INSERT … SELECT … FROM generate_series` batches of 250,000. Values bind through tagged
+  templates (D04); only table names come from a fixed allowlist. Parent rows (2,000 FG with
+  slugs, 170 locations, 200 accounts, one benchmark account with the read and write keys of the
+  four flows) load first. `ANALYZE` runs after each size step.
+- N2 (runner): a bounded worker pool runs the requests (C05); no unbounded `Promise.all` over
+  the 220 requests of a level. The lock sampler uses its own `pg` connection and stops in
+  `finally`. `pg_ctl restart` runs only when `BENCH_PGDATA` is set.
+- N3 (run order): T12 runs on the final harness code, so the report matches the reviewed code.
+  The user creates the VPS-profile instance and its database before T12 (ASSUMPTION A2); the
+  orchestrator session runs T12 with the user present, because `initdb`, `pg_ctl`, and
+  `createdb` need the user. A fix after T12 that touches the harness reruns T12.
+- N4 (BR8): the orchestrator files a GitHub issue only for each candidate the user approves at
+  the end stop. Each issue links the report and #433.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| be | `claude:sonnet` (Orca worker), T6–T11; the orchestrator session for T12 (N3) | `../large-data-benchmark-be` / `feature/large-data-benchmark-be` (T6–T11); `feature/large-data-benchmark` (T12) | `apps/api/scripts/benchmark/`, `apps/api/src/test/scripts/benchmark-*.test.ts`, `apps/api/package.json` (script `bench:large` only), `docs/reviews/2026-11-25-large-data-benchmark-security.md`, `docs/benchmarks/` (T12) | `apps/api/src/modules/`, `apps/api/src/lib/`, `apps/api/prisma/`, `packages/`, `apps/web/`, `docs/architecture/` |
+| docs | plan owner (`ARC`; orchestrator) | `feature/large-data-benchmark`, after the track merge | `docs/architecture/0014-large-data-benchmark.md`, `docs/architecture/README.md`, `docs/testing/`, the plan | `apps/`, `packages/` |
+| qa | `QA` holder | `feature/large-data-benchmark`, after the records commit | the plan's ledger, `docs/reviews/` | `apps/`, `packages/`, `docs/architecture/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca`
+- Orchestrator: this session (`claude:claude-opus-5-5`)
+- Doc author: `claude:claude-opus-5-5`
+- Doc reviewer: `codex:gpt-6-luna`, effort `high` (user, 2026-11-25; chosen over `gpt-6.1-sol`)
+- Main executor (only track `be`, T6–T11): `claude:sonnet` (Orca worker; user, 2026-11-25)
+- Parallel executors: `be = claude:sonnet` (same as the main executor); `fe = none` (no frontend track)
+- Code reviewer: `codex:gpt-6-luna`, effort `medium`
+- Review cap: PLAN 2 (combined DESIGN+PLAN), whole-branch CODE 2 (Standard)
+- Finish: push + draft PR + CI check
+- GitHub tracking: `yes`
+- Team mode: `solo`
+- Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=n/a; QA=Mikael Aditya N
+- QA report: `n/a — solo run, no endpoint, screen, or form change; the harness is dev tooling`
+- Contract SHA: `n/a` (no contract lock)
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track: `PENDING` (O3: `be` dev and test databases and Redis indexes; T12 VPS-profile instance, port and database)
+
+## GitHub
+
+- Milestone: `PENDING`
+- Issues: `PENDING` (existing #433 is the parent issue)
+- Branch cleanup: `PENDING`
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:claude-opus-5-5 | `b382ed1eb` | Definition of Ready checklist | 0 | Every BR has an AC; AB1–AB3; no open question (`### Ready`) |
+| self-review ARC | – | claude:claude-opus-5-5 | `01a86bc99` → plan commit | `feature-plan` checklist | 0 | BR1–BR13 and AC1–AC16, AB1–AB3 map to T6–T12 Verifications; one track, no shared file; no contract lock; QA `n/a` reason recorded; roster copied, mode and Fork SHA `PENDING` |
+
 ## Discovery
 
 ### Problem and impact
