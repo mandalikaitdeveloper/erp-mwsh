@@ -19,8 +19,10 @@ In an Orca run, start each reviewer as an Orca worker in a separate detached rev
 
 `orchestrator/references/transports.md` → Orca transport, reviewer line (L274): the `worker-start` form, the detached checkout of the reviewed commit, and a `git status --short` check of every run worktree before and after each review. A dirty worktree after a review voids that review. The CLI reviewer rows stay for the `cli` transport.
 
-Update 2026-11-25: `worker-start --worktree new-child` created the review worktree from `main` and started the reviewer at once, so a detach always came late.
-The reviewer line now passes `--base-branch`, puts a SHA check first in every reviewer spec, and checks the SHA right after each start.
+Update 2026-11-25: `worker-start --worktree new-child` created the review worktree from `main`.
+It started the reviewer at once, so a detach always came late.
+The reviewer line now passes `--base-branch` and puts a SHA check first in every reviewer spec.
+The author also checks the SHA right after each start.
 
 ## Evidence
 
