@@ -311,3 +311,6 @@ Historical menu search review replies and ledger rows retain their original iden
 | L281 | 2026-11-24 | process | Forbid downloads and tool installs in every worker spec; report a toolchain mismatch with Outcome: checkpoint. | worker, spec, download, binary, bun, pin, toolchain, curl | active |
 | L282 | 2026-11-24 | review | Write every next-round review prompt from a quoted heredoc; never derive it with sed from the last round. | review, round, prompt, sed, heredoc, codex, spec | active |
 | L283 | 2026-11-24 | tooling | Keep draft and ready PR runs in separate CI concurrency groups; a late draft run must not cancel them. | CI, concurrency, draft, ready_for_review, edited, cancel, sop-gate | active |
+| L284 | 2026-11-25 | tooling | Create an Orca worker worktree with git worktree add at the needed SHA, then pass --worktree path:. | orca, worker-start, new-child, worktree, main, base, review, detach | active |
+| L285 | 2026-11-25 | database | Before a design adds a Restrict FK to an existing table, grep test and script deletes of that table. | restrict, cascade, foreign | active |
+| L286 | 2026-11-25 | review | Tell an Orca reviewer to put the complete formatted reply in the worker_done body. | orca, codex, reviewer, worker_done, summary, findings, format, review | active |
