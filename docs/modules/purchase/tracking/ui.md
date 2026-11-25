@@ -1,7 +1,7 @@
 # Purchase Order Tracking UI
 
 Status: implemented. [Approved plan](../../../plans/2026-11-18-purchase-order-tracking.md).
-Mutation outcome states for the shipment sheet: planned ([plan](../../../plans/2026-11-25-mutation-outcome-states.md),
+Mutation outcome states for the shipment sheet: implemented ([plan](../../../plans/2026-11-25-mutation-outcome-states.md),
 [ADR 0013](../../../architecture/0013-mutation-outcome-states.md)). `MO-ACn` below refers to the `ACn` rows of that plan.
 
 ## Screen flow
@@ -15,7 +15,7 @@ flowchart LR
   C -->|"Add or edit shipment"| E["Shipment sheet"]
   D -->|"Save or close"| C
   E -->|"Save or close"| C
-  E -->|"Close while the outcome is uncertain (planned)"| F["Tutup tanpa memastikan status?"]
+  E -->|"Close while the outcome is uncertain"| F["Tutup tanpa memastikan status?"]
   F -->|"Tutup"| C
   F -->|"Batal"| E
   C -->|"Back to list"| B
@@ -87,7 +87,7 @@ Format dates in the change history as `23 Nov 2026`. Hide the technical `revisio
 
 Each section has its own loading and retry state. A stale save shows `Data sudah berubah. Muat ulang sebelum menyimpan lagi.` Preserve the attempted input until the user reloads or closes the form. Show field validation at the field and successful saves in a toast.
 
-**Saved, refresh failed (planned, MO-BR9).** After a confirmed shipment save, the detail refreshes the tracking reads.
+**Saved, refresh failed (MO-BR9).** After a confirmed shipment save, the detail refreshes the tracking reads.
 When that refresh fails, the Pengiriman section shows a warning `Alert`: `Pengiriman tersimpan. Data terbaru gagal dimuat.`
 with `Muat Ulang`. No error toast shows. While this notice shows, the page-level `Data terbaru gagal dimuat. Data yang
 tampil bisa sudah berubah.` notice stays hidden: one message for one failure. A successful `Muat Ulang` removes the
@@ -105,9 +105,9 @@ Pengiriman
 
 | Element | Shows or sends | Action | Endpoint | Permission | AC |
 | --- | --- | --- | --- | --- | --- |
-| Saved, refresh failed notice (planned) | The fixed text; the saved shipment is not named | `Muat Ulang` refetches the active tracking reads | `GET /:poSlug`, `GET /:poSlug/shipments`, `GET /:poSlug/changes` | Tracking read + category read | MO-AC12–MO-AC14 |
+| Saved, refresh failed notice | The fixed text; the saved shipment is not named | `Muat Ulang` refetches the active tracking reads | `GET /:poSlug`, `GET /:poSlug/shipments`, `GET /:poSlug/changes` | Tracking read + category read | MO-AC12–MO-AC14 |
 
-**Pending save (planned, MO-BR15).** While the shipment sheet has a pending save with an uncertain outcome and the
+**Pending save (MO-BR15).** While the shipment sheet has a pending save with an uncertain outcome and the
 sheet is closed by a terminal read, the detail shows a warning `Alert` at the top of the page:
 `Status penyimpanan pengiriman belum pasti.` with `Buka Form`. `Buka Form` opens the shipment sheet in the uncertain
 state, also when `Tambah Pengiriman` is hidden because no `shippable_qty` is left. On the denial screen of a terminal
@@ -132,7 +132,7 @@ PO tidak ditemukan atau Anda tidak memiliki akses   [Kembali ke daftar]
 
 | Element | Shows or sends | Action | Endpoint | Permission | AC |
 | --- | --- | --- | --- | --- | --- |
-| Pending save notice (planned) | The fixed text; no PO data on the denial screen | `Buka Form` opens the sheet; `Periksa Akses` refetches the detail | `GET /:poSlug` | Tracking read + category read | MO-AC21, MO-AC24 |
+| Pending save notice | The fixed text; no PO data on the denial screen | `Buka Form` opens the sheet; `Periksa Akses` refetches the detail | `GET /:poSlug` | Tracking read + category read | MO-AC21, MO-AC24 |
 
 ## Shipment sheet
 
@@ -157,7 +157,7 @@ Catatan (correction mode only)
 | New shipment | Transport, reference, dates and selected PO Item quantities | `Simpan` | `POST /:poSlug/shipments` | Tracking write + tracking read + category read | AC2–AC3, AC11–AC12, AC22–AC25, AC33 |
 | Existing shipment | Changes to dates, transport, reference and quantities, plus required reason | `Simpan` | `PATCH /:poSlug/shipments/:shipmentSlug` | Tracking write + tracking read + category read | AC8, AC13, AC19, AC28–AC29, AC32, AC34 |
 
-### Uncertain save outcome (planned)
+### Uncertain save outcome
 
 Source: plan `2026-11-25-mutation-outcome-states` BR1–BR13, ADR 0013. The sheet uses the shared outcome layer for
 new and existing shipments.
