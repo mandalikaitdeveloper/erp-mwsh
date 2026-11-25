@@ -25,6 +25,7 @@ Structural SOPs enforced automatically. Run: `bun test src/test/arch/`.
 | N1 | module files use approved suffix | A01 (`rules/architecture.md`) |
 | N2 | canonical layer files only in src/modules/**; no repository layer | A05 (`rules/architecture.md`) |
 | S1 | services do not import across top-level features (share via lib) | A02 (`rules/architecture.md`) |
+| P1 | pure calculation files import no I/O module and read no clock | A09 (`rules/architecture.md`) |
 
 ## Implementation notes
 
@@ -32,6 +33,8 @@ Structural SOPs enforced automatically. Run: `bun test src/test/arch/`.
   Bun-compatible path; the `toPassAsync()` matcher is not Bun-registered).
   `allowEmptyTests: false` turns a glob that matches no files into a failure,
   so selector typos surface instead of passing green.
+- P1 parses each file with the TypeScript compiler API, because ArchUnitTS cannot check external imports.
+- A new import or call ban uses the AST, not a regex text scan, because a regex misses comment and string syntax (L296).
 - N2b (no `repositories/` folder) and S1 use a `Bun.Glob` filesystem scan
   because ArchUnitTS naming asserts on filenames, not folder presence or
   cross-feature import provenance.

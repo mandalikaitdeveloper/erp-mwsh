@@ -138,6 +138,35 @@ export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 Domain primitives that several features share and that hold no feature knowledge (stock
 ledger, RBAC locks, supplier code builder) are allowed in `src/lib/`.
 
+## A09 — Pure calculation files have no I/O (P1)
+
+A pure calculation file does no I/O and reads no clock. Its formulas stay deterministic, so
+golden tests stay stable. Pass dates and database values to it as arguments.
+
+The P1 test (`src/test/arch/calc-purity.arch.test.ts`) checks these files:
+- Every `src/**/*.calc.utils.ts`.
+- `src/lib/planning/forecast.formula.utils.ts`, `src/lib/planning/forecast.stock-allocation.utils.ts`,
+  `src/lib/planning/recipe-bom.utils.ts`, `src/lib/outlet-safety-stock.ts`.
+- `src/modules/application/purchase/internal/purchase.coverage.utils.ts`.
+
+Forbidden value imports: `config/{prisma,redis,queue,env}`, `hono`, `bullmq`, `ioredis`, `pg`,
+`@prisma/adapter-pg`, `googleapis`, `react`, `lib/s3`, `apps/web`, and relative `*.service`,
+`*.shared`, `*.route`, `*.controller`, `*.queue` modules. `import type` is allowed.
+Forbidden clock reads: `new Date()` without an argument and `Date.now()`. `new Date(value)` is allowed.
+`@prisma/client` is allowed, for `Prisma.Decimal`.
+
+```ts
+// ❌ the formula reads the clock and the database
+import { prisma } from "../../config/prisma.js";
+export const isLate = (due: Date) => due < new Date();
+
+// ✅ the caller passes the date; the file stays pure
+export const isLate = (due: Date, now: Date) => due < now;
+```
+
+To add a pure file, name it `*.calc.utils.ts`, or add its path to the explicit list in the P1 test.
+`purchase/internal/purchase-order.shared.ts` is not in the set: it mixes calculation with clock defaults.
+
 ## E01 — `AppError` subclasses with a stable code
 
 `src/lib/errors.ts` defines the only error types a service throws for a client-visible case:

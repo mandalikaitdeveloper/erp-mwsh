@@ -17,8 +17,13 @@ Create an Orca worker worktree with git worktree add at the needed SHA, then pas
 
 ## Guard
 
-None yet in the skill. The track worktrees of `po-number-edit` used `git worktree add <path> -b <branch> <fork SHA>` and `--worktree path:<path>` (plan ledger, O5). Follow-up: add this line to `orchestrator/references/transports.md` §3 on a `docs/` branch.
+`orchestrator/references/transports.md` §3 → Orca transport: the worker worktree line and reviewer step 1 use `git worktree add` (L289).
+Reviewer step 3 checks the SHA before each start. The first command of each reviewer spec checks it again.
 
 ## Evidence
 
 `docs/reviews/2026-11-25-po-number-edit-design-r1.md` (Candidate lessons); plan `docs/plans/2026-11-25-po-number-edit.md` ledger rows `launch smoke` and `launch T7–T13`.
+
+Repeat on 2026-11-25, `chore/calc-purity-arch-test`: reviewer dispatch `ctx_eef8c98f81a0` started at `26a1bc13f` (`main`), not at `48acdb977`.
+The coordinator detached it before the reviewer reported (`docs/reviews/2026-11-25-calc-purity-code-branch-r1.md` → Process note).
+The guard line came from review `docs/reviews/2026-11-25-calc-purity-workflow-docs-r1.md` (W1).
