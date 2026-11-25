@@ -13,6 +13,8 @@ export type TrackingShipmentSheetProps = {
     pendingAttempt?: TrackingShipmentCommandAttempt | null;
     onPendingAttemptChange?: (attempt: TrackingShipmentCommandAttempt | null) => void;
     onRefreshResult?: (fresh: boolean) => void;
+    /** Another shipment of this PO holds the pending save: this sheet is read-only. */
+    otherAttemptPending?: boolean;
 };
 
 /** Shipment sheet: new when `shipmentSlug` is missing, otherwise edit, correction or read-only from PO capabilities. */
@@ -55,6 +57,7 @@ export function TrackingShipmentSheet(props: TrackingShipmentSheetProps) {
             poSlug={poSlug}
             shipmentSlug={shipmentSlug}
             pendingAttempt={pendingAttempt}
+            otherAttemptPending={props.otherAttemptPending ?? false}
             onPendingAttemptChange={onPendingAttemptChange}
             onRefreshResult={onRefreshResult}
             detail={detail.data}
