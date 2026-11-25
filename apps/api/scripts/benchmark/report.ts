@@ -193,6 +193,7 @@ function renderRunFacts(record: RunRecord): string {
             ["Load generator", run.load_generator],
             ["Request logging", `Request logging: ${record.log_level}`],
             ["Fixture load time", record.load_ms === null ? na("fixtures were loaded by an earlier run") : `${fixed(record.load_ms / 1000)} s`],
+            ["Fixture maintenance", record.load_ms === null ? na("fixtures were loaded by an earlier run") : "VACUUM (ANALYZE) after the load step"],
             ["Peak memory (runner)", `${fixed(run.peak_runner_rss_mb)} MB`],
             ["Peak memory (PostgreSQL)", serverPeak === null ? na(run.server_memory_note) : `${fixed(serverPeak)} MB`],
             ["Lock waits", lockSamples === 0 ? na("no sample recorded") : `${num(lockWaits)} of ${num(lockSamples)} samples saw a session waiting for a lock; deadlocks ${num(levels.reduce((sum, level) => sum + level.deadlocks, 0))}`],

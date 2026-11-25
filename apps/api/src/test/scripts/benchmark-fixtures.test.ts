@@ -79,6 +79,23 @@ describe("loadFixtures", () => {
         expect(Number(bad.n)).toBe(0);
     });
 
+    test("a load step vacuums the fixture tables and finish_goods", async () => {
+        const before = (await one<{ now: Date }>("SELECT clock_timestamp() AS now")).now;
+
+        await loadFixtures(target, { size: 1_000 });
+
+        for (const table of ["logging_activities", "stock_movements", "fg_stocks", "finish_goods"]) {
+            let vacuumed: Date | null = null;
+            // Statistics reach the view with a short delay.
+            for (let attempt = 0; attempt < 50 && vacuumed === null; attempt++) {
+                const row = await one<{ last_vacuum: Date | null }>(`SELECT last_vacuum FROM pg_stat_user_tables WHERE relname = '${table}'`);
+                if (row.last_vacuum !== null && row.last_vacuum >= before) vacuumed = row.last_vacuum;
+                else await Bun.sleep(100);
+            }
+            expect(vacuumed).not.toBeNull();
+        }
+    });
+
     test("growth appends rows without duplicates and keeps the first rows unchanged", async () => {
         await loadFixtures(target, { size: 1_000 });
         const before = await one<{ h: string }>("SELECT md5(string_agg(email || description || created_at::text, ',' ORDER BY id)) AS h FROM logging_activities");

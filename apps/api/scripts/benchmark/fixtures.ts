@@ -204,7 +204,7 @@ export async function countFixtureRows(pool: Pool): Promise<FixtureCounts> {
 
 /**
  * Loads the parents, then appends rows until each table holds exactly `size` fixture rows. A second
- * call with a larger size is the growth step. It runs `ANALYZE` after the step (N1).
+ * call with a larger size is the growth step. It runs `VACUUM (ANALYZE)` after the step (N1).
  */
 export async function loadFixtures(target: BenchTarget, options: FixtureOptions): Promise<LoadResult> {
     requireGuardedTarget(target);
@@ -232,7 +232,9 @@ export async function loadFixtures(target: BenchTarget, options: FixtureOptions)
                 [table, FIXTURE_ID_LIMIT],
             );
         }
-        for (const table of [...FIXTURE_TABLES, "finish_goods"]) await pool.query(`ANALYZE ${table}`);
+        // A production table is vacuumed on a regular cycle: measure "after VACUUM", and keep autovacuum
+        // off the measured window. VACUUM cannot run in a transaction; the table list is fixed (D04).
+        for (const table of [...FIXTURE_TABLES, "finish_goods"]) await pool.query(`VACUUM (ANALYZE) ${table}`);
         const counts = await countFixtureRows(pool);
         for (const table of FIXTURE_TABLES) {
             if (counts[table] !== size) throw new Error(`${table} holds ${counts[table]} rows, expected exactly ${size}`);

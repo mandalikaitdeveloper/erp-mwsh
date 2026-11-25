@@ -131,6 +131,10 @@ describe("renderReport", () => {
         expect(empty).toEqual([]);
     });
 
+    test("the run facts table records the fixture maintenance", () => {
+        expect(report).toContain("| Fixture maintenance | VACUUM (ANALYZE) after the load step |");
+    });
+
     test("AC16: the header shows the profile, the PostgreSQL limits, and the optimistic label", () => {
         const head = report.split("## Flow:")[0] ?? "";
 
