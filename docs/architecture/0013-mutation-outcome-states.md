@@ -6,10 +6,10 @@ Status: Accepted (2026-11-25, branch `feature/mutation-outcome-states`; built pe
 ## Context
 
 A write can commit on the server while the web app gets no readable answer. A refresh can fail after a committed
-write. The web app shows both cases as a failure or hides them, and the user saves again (plan → Discovery, F1–F14).
+write. The web app shows both cases as a failure or hides them, and the user saves again (plan → Discovery, F1–F15).
 
 - `apiFetch` lets a rejected `fetch` escape as a raw `TypeError` and returns `null` for a 2xx with an unreadable body
-  (`apps/web/src/lib/api.ts:199,285,292-295`).
+  (`apps/web/src/lib/api.ts:199,285,292-295` at the base commit d3109b3f4).
 - Four key lifecycles exist, copied per feature. Each renews the key when a dialog opens again (FS10), so a close and
   a reopen after a lost answer send a new key.
 - The backend replays the first result for the same key and payload, before its state and version guards. A rejection
@@ -45,7 +45,7 @@ by a retry with the same key and parameters, never with a new key. Stripe, "Idem
    under another identity: the key is scoped per actor, so that send would run as a new command.
 7. **A resend rejection.** A rejection of a resend resolves the outcome only when its code is raised after the
    replay check and by nothing before it. The caller lists these exclusive codes (tracking: the codes that only
-   `command.run` raises, `tracking.service.ts:420-438`). A rejection before the replay (429 from the global limiter,
+   `command.run` raises; the replay check and `command.run` are at `tracking.service.ts:439-441`). A rejection before the replay (429 from the global limiter,
    401, 403, 404), the generic 422 `VALIDATION_ERROR` (the route validator raises it too, `lib/validator.ts:15`), and a
    409 `IDEMPOTENCY_CONFLICT` keep the outcome uncertain.
 8. **Owner of the pending attempt.** The pending attempt (payload, key, identity, post-replay codes) lives in the
@@ -59,13 +59,16 @@ by a retry with the same key and parameters, never with a new key. Stripe, "Idem
    the screen that stays open, not to the dialog that closes. A failed refresh never changes the outcome of the write.
    A refresh is fresh only when every target query ends in `success` with new data; a paused query counts as failed
    (`refetchQueries` resolves for it, `query-core/src/queryClient.ts:523-525`).
-10. **UI blocks.** `Alert` gets a `warning` variant. `apps/web/src/components/ui/` gets two notices with the approved
-   text: the uncertain notice (title, body, "Periksa Data") and the saved-but-stale notice
-   ("<Objek> tersimpan. Data terbaru gagal dimuat." with "Muat Ulang"). The resend is the primary action in the
-   footer: "Kirim Ulang".
-11. **Rules.** FS10 keeps the key while an outcome is uncertain. FS12 defines the outcome states. FQ08 requires two
-   tests per write hook that uses the primitive: a server rejection, and a commit whose answer is lost. The gate is
-   `frontend-code-review`. `docs/DESIGN.md` adds the message rule and the "Kirim Ulang" label.
+10. **UI blocks.** `Alert` gets a `warning` variant. `apps/web/src/components/ui/mutation-outcome-notice.tsx` holds
+   one text-free primitive, `MutationOutcomeNotice` (title, description, one action). The caller supplies the
+   approved DS-M07 text: the uncertain notice (title, body, "Periksa Data") and the saved-but-stale notice
+   ("<Objek> tersimpan. Data terbaru gagal dimuat." with "Muat Ulang"); the pilot keeps them in its feature
+   components. The resend is the primary action in the footer: "Kirim Ulang".
+11. **Rules.** FS10 keeps the key while an outcome is uncertain. FS12 defines the outcome states. FQ08 requires these
+   tests per write hook on the outcome layer: a server rejection; a commit whose answer is lost, then a resend with
+   the same key and payload; a rejected resend that stays uncertain; an identity change before a resend, also after
+   an offline wait (zero requests); and a commit whose refresh fails or stays paused. A UI test proves the hand-off
+   from the closed dialog to the page that stays. The gate is `frontend-code-review`. `docs/DESIGN.md` adds the message rule and the "Kirim Ulang" label.
 
 ### Dependencies
 

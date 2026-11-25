@@ -159,7 +159,7 @@ Catatan (correction mode only)
 
 ### Uncertain save outcome
 
-Source: plan `2026-11-25-mutation-outcome-states` BR1–BR13, ADR 0013. The sheet uses the shared outcome layer for
+Source: plan `2026-11-25-mutation-outcome-states` BR1–BR13 and BR15, ADR 0013. The sheet uses the shared outcome layer for
 new and existing shipments.
 
 - **Uncertain.** The save got no readable answer: a lost connection, an aborted request, a 5xx without a domain code,
@@ -168,8 +168,9 @@ new and existing shipments.
   `Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali.`,
   and `Periksa Data`. The footer shows `Batal` and the primary `Kirim Ulang` in place of `Simpan`.
 - **Kirim Ulang** sends the first payload with the first idempotency key. The backend replays a committed save or runs
-  the save once. A confirmed success closes the sheet as a normal save. A confirmed failure unlocks the form and shows
-  the failure as for a first save. A new uncertain answer keeps this state. `Menyimpan...` shows while it runs.
+  the save once. A confirmed success closes the sheet as a normal save. A rejection with an exclusive post-replay code
+  unlocks the form and shows the failure as for a first save; every other rejection keeps this state (see "Other
+  rejections of Kirim Ulang" below). A new uncertain answer keeps this state. `Menyimpan...` shows while it runs.
 - **Periksa Data** refetches the PO detail and the shipment list (`GET /:poSlug`, `GET /:poSlug/shipments`); an edit
   also refetches the shipment. The sheet stays open and read-only. A failed refetch, or one that stays paused offline,
   shows `Data terbaru gagal dimuat. Coba lagi.` in the `Alert` and keeps both actions.
@@ -183,7 +184,7 @@ new and existing shipments.
   not unlock it: the route validator raises the same code before the replay check. A 429 shows the server message and
   keeps `Kirim Ulang`. Any other rejection shows its message in the `Alert` and keeps the uncertain state.
 - **Terminal read while uncertain.** When a read of the detail gets 401, 403, or 404, the detail hides the PO and the
-  sheet as today. The PO tracking detail keeps the pending save in memory and shows the pending-save `Alert` (below)
+  sheet as today. The PO tracking detail keeps the pending save in memory and shows the pending-save `Alert` (above)
   on the denial screen, without PO data, with `Periksa Akses`. A navigation away, a page reload, or an identity change
   drops the pending save.
 - **Close.** `Batal`, the close button, and Escape ask `Tutup tanpa memastikan status?` with
@@ -211,7 +212,7 @@ Item PO | Kuantitas | Satuan | Sisa dapat dikirim (read-only)
 | Element | Shows or sends | Action | Endpoint | Permission | AC |
 | --- | --- | --- | --- | --- | --- |
 | Uncertain notice | Fixed title and body, or the identity, access, or 429 text | `Periksa Data` | `GET /:poSlug` and `GET /:poSlug/shipments`; an edit also `GET /:poSlug/shipments/:shipmentSlug` | Tracking read + category read | MO-AC1–MO-AC3, MO-AC9–MO-AC10, MO-AC17 |
-| Resend | The first payload and the first `idempotency_key`, unchanged | `Kirim Ulang` | `POST /:poSlug/shipments` or `PATCH /:poSlug/shipments/:shipmentSlug` | Tracking write + tracking read + category read | MO-AC6–MO-AC7, MO-AC11, MO-AC20 |
+| Resend | The first payload and the first `idempotency_key`, unchanged | `Kirim Ulang` | `POST /:poSlug/shipments` or `PATCH /:poSlug/shipments/:shipmentSlug` | Tracking write + tracking read + category read | MO-AC6–MO-AC7, MO-AC11, MO-AC20, MO-AC23 |
 | Restored sheet | The pending payload and key held by the PO tracking detail | `Buka Form` in the pending save notice | — | Tracking write + tracking read + category read | MO-AC21–MO-AC22, MO-AC24 |
 | Close confirmation | `Tutup tanpa memastikan status?` | `Tutup` or `Batal` | — | — | MO-AC8 |
 

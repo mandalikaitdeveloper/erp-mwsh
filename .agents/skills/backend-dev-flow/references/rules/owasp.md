@@ -16,7 +16,7 @@ not report tenant isolation as checked; report it as n/a with S09.
 
 | Class | Rules | Check |
 |---|---|---|
-| Idempotency | S11, T08, FS10 | A stock, money, or document POST carries `idempotency_key`; the key, scope, and `request_hash` are stored with a unique constraint in the effect's transaction; replay, conflict, and parallel tests exist; forms send one key per dialog open and keep it while an outcome is uncertain (FS12) |
+| Idempotency | S11, T08, FS10, FS12 | A stock, money, or document POST carries `idempotency_key`; the key, scope, and `request_hash` are stored with a unique constraint in the effect's transaction; replay, conflict, and parallel tests exist; forms send one key per dialog open and keep it while an outcome is uncertain (FS12) |
 | Race conditions | D12–D14, T07 | One conditional write with a `count` check, or a locked check-then-act in one transaction, backed by a database constraint; a test with parallel calls or a held lock |
 | N+1 | D09, T09, FD06, FQ07 | No query or API call per row or in a loop. Backend: ERP has no statement-count helper (T09), so record the hand review. Frontend: the service test asserts the exact `apiFetch` calls |
 

@@ -163,7 +163,7 @@ it("generates a new key each time open transitions to true", () => {
 });
 ```
 
-Cover four cases: a valid UUID; a new key per dialog open; the same key on a retry of an
+Cover four cases: a valid UUID; a new key per dialog open (not while an outcome is uncertain, FS12); the same key on a retry of an
 identical payload after a failure; a new key when the payload changes and after success.
 Service tests assert that `idempotency_key` is in the JSON body sent to `apiFetch`.
 
@@ -179,7 +179,7 @@ Cover, per write hook that uses the outcome layer:
 | Case | Arrange | Assert |
 |---|---|---|
 | Server rejection | The service rejects with a 4xx with `details` | Confirmed failure; fields get the messages; no uncertain state |
-| Commit with a lost answer | First call rejects with the lost-answer error; the second resolves with the replay body | Uncertain after the first call; "Kirim Ulang" sends the identical body and key (`mock.calls[1]` equals `mock.calls[0]`); one success after it |
+| Commit with a lost answer | First call rejects with the lost-answer error; the second resolves with the replay body | Uncertain after the first call; "Kirim Ulang" sends the identical path, body, and `idempotency_key` (compare the path and body arguments of `mock.calls[1]` and `mock.calls[0]`; match the per-send `isCurrent` guard with `expect.any(Function)`); one success after it |
 | Rejected resend | The resend rejects with 429 or a generic 422 | Still uncertain; a submit with another payload sends nothing |
 | Identity change | Change the identity reader before the resend; for the offline case, set `onlineManager.setOnline(false)`, resend, change the identity, set it online | Zero further service calls |
 | Refresh failure after the commit | The save resolves; the refetch rejects, or stays paused offline | The mutation is a success; the saved-but-stale notice shows; no error toast |

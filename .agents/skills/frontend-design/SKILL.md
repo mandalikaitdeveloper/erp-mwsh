@@ -45,7 +45,7 @@ Do these in order. State each decision in one line in the module `ui.md` or the 
    For list filters, toolbars, and row actions, read `references/list-and-table.md`.
    For page actions and emphasis, read `references/actions-and-messages.md`.
 6. **Define the states:** the empty cases, loading, error, busy, and the confirmations
-   (DS-M01–M06).
+   (DS-M01–M07).
 7. **Write the UI text** with `references/ux-writing.md` (DS-W01–W05).
 8. **Map each part to an ERP block** (`references/component-map.md`). A missing block follows
    DS-N04.
@@ -153,7 +153,8 @@ Short form of the binding rules. The reference files hold the detail.
 - [ ] Identifier as the first data column and alignment by data type (DS-G02, DS-G03).
 - [ ] Row actions follow DS-G04. Put the main action first in the menu. Separate destructive actions at the bottom.
 - [ ] Empty, loading, error, and busy states are defined for every data region (DS-G06, DS-M04, FU04).
-- [ ] The message channel fits the situation; confirmations only where data is lost (DS-M01–M03).
+- [ ] The message channel fits the situation; confirmations only where data is lost; a lost answer shows the
+      uncertain outcome (DS-M01–M03, DS-M07).
 - [ ] Required marks from the wrapper; controls chosen by option count (DS-O01, DS-O02).
 - [ ] UI text uses the standard action labels and message patterns (DS-W01–W05).
 - [ ] Every part maps to an ERP block; no UI5 control and no new UI kit (DS-N04).

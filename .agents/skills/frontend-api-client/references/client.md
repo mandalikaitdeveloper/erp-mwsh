@@ -5,7 +5,7 @@ example is taken from the real files. Read those files before you copy a pattern
 
 | File | Owns |
 |---|---|
-| `src/lib/api.ts` | `apiFetch`, `apiFetchBlob`, `ApiClientError`, `ApiEnvelope`, `AuthBridge`, `setAuthBridge`, `RequestOptions` |
+| `src/lib/api.ts` | `apiFetch`, `apiFetchBlob`, `ApiClientError`, `ApiOutcomeUnknownError`, `apiErrorCode`, `ApiEnvelope`, `AuthBridge`, `setAuthBridge`, `RequestOptions` |
 | `src/lib/ssr.ts` | `isServer`, `backendOrigin()`, `forwardedCookieHeader` (isomorphic) |
 | `src/lib/query.ts` | `MakeQueryClient()` defaults |
 | `src/lib/api-client.ts` | `api = hc<AppType>("/")` typed Hono client (available; no feature uses it yet) |
@@ -88,6 +88,8 @@ export interface RequestOptions extends Omit<RequestInit, "body"> {
     json?: unknown;                 // stringified; sets Content-Type
     formData?: FormData;            // upload; the browser sets the boundary
     searchParams?: Record<string, string | number | boolean | null | undefined>;
+    isCurrent?: () => boolean;      // identity guard: false once the identity that asked is gone
+    throwOnUnknownOutcome?: boolean; // S11 writes: a lost answer throws ApiOutcomeUnknownError (FS12)
 }
 
 export async function apiFetch<T>(path: string, options?: RequestOptions): Promise<T>;
@@ -331,8 +333,8 @@ implementation: `useFormTrackingShipment` and the tracking shipment sheet.
 
 | Piece | Where | Rule |
 |---|---|---|
-| Lost-answer error | `apiFetch` opt-in flag in `RequestOptions` (`@/lib/api`) | The service of an S11 write passes it. A rejected or aborted `fetch`, an unreadable 2xx body, or a session check that fails after the send throws `ApiOutcomeUnknownError` |
-| Classifier | `@/lib/mutation-outcome` | Uncertain: `ApiOutcomeUnknownError`, a 5xx without the backend envelope or with `INTERNAL_SERVER_ERROR`. Confirmed failure: a 4xx with a body, a 5xx with another domain code |
+| Lost-answer error | `apiFetch` opt-in flag `throwOnUnknownOutcome: true` in `RequestOptions` (`@/lib/api`) | The service of an S11 write passes it. A rejected or aborted `fetch`, an unreadable 2xx body, or a session check that fails after the send throws `ApiOutcomeUnknownError` |
+| Classifier | `@/lib/mutation-outcome` | Fail-safe. Confirmed failure: only a 4xx with a body, or a 5xx with a domain code other than `INTERNAL_SERVER_ERROR`. Uncertain: everything else after the send (`ApiOutcomeUnknownError`, a 5xx without the envelope or with `INTERNAL_SERVER_ERROR`, a 4xx without a body, any non-`ApiClientError`) |
 | Key layer | `@/hooks/use-command-key` | Key per payload; the same payload reuses it; release on success or `IDEMPOTENCY_CONFLICT` |
 | Outcome layer | `@/hooks/use-command-outcome` | States, "Kirim Ulang" with the same key and payload, a refused changed payload while uncertain |
 
@@ -350,6 +352,8 @@ implementation: `useFormTrackingShipment` and the tracking shipment sheet.
 - **Owner of the pending attempt.** Keep the pending payload and key in the component that stays mounted while the
   data hides (a route component above its terminal-read switch), in React state only. No Web Storage, no local
   server-state cache.
+- **Not sent is not saved.** A hook call that refuses to send (in flight, identity changed) reports that it sent
+  nothing; the caller shows success only after a confirmed send.
 - Tests: FQ08 (`frontend-testing/references/patterns.md` → Mutation outcome).
 
 ## Update a loaded list after a save

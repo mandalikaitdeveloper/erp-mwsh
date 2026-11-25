@@ -2,7 +2,7 @@
 
 Where an action goes, how strong it looks, and how the app talks back. A row marked **ERP** is a
 project decision where the Fiori rule does not transfer. Binding rules: `docs/DESIGN.md` →
-DS-B01–B05, DS-M01–M06.
+DS-B01–B05, DS-M01–M07.
 
 ## Action placement
 

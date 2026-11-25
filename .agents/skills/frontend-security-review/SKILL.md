@@ -14,7 +14,7 @@ Fast tier: the same checklist runs as the Fast security check (`docs/ai-developm
 finding.
 
 Position in the flow: route + forms + UI + auth → **security review** → tests completed → code
-review → verify. Rules: FS01–FS11, FA02, FA07, FD03, FF05, FF07, FF08
+review → verify. Rules: FS01–FS12, FA02, FA07, FD03, FF05, FF07, FF08
 (`../frontend-dev-flow/references/rules.md`).
 
 The backend is the authorization boundary (`requirePerm` on every route, `backend-auth`). S01
@@ -127,7 +127,8 @@ planned route in `docs/modules/<module>/api.md` or the plan, and mark the route-
       value the user may not change is not in the request body.
 - [ ] Every mutation whose shared request schema has `idempotency_key` sends one: a new key per
       dialog open, a new key when the payload changes, a reset after success
-      (`useFormFGStockAdjust`). A key per click or per `mutate` call is a finding. Build the
+      (`useFormFGStockAdjust`); while an outcome is uncertain the key stays (FS12). A key per click or per
+      `mutate` call is a finding. Build the
       body from user input and fixed values only, never `new Date()` per render (L035).
 - [ ] A disabled submit button is not double-submit protection. The backend check is.
 - [ ] A write on the outcome layer (FS12) never sends a new key for a command whose first attempt may have

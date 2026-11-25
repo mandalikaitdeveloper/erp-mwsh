@@ -90,13 +90,13 @@ first result for a reused key. The real pattern is `useFormFGStockAdjust(open)` 
 
 | Moment | Key |
 |---|---|
-| Dialog opens (`open` false → true) | New `crypto.randomUUID()` |
+| Dialog opens (`open` false → true) | New `crypto.randomUUID()`, except while an outcome is uncertain (FS12): the pending key stays |
 | Retry of the same payload after an error | Same key |
 | Retry with a changed payload | New key (the hook compares the payload without the key) |
 | Success | New key (`resetIdempotencyKey`) |
-| Answer lost: network, abort, 5xx without a domain code, unreadable 2xx (FS12) | Same key; the payload freezes; the form is read-only until the outcome resolves |
+| Answer lost (FS12): network, abort, unreadable 2xx, session change after the send, a 5xx without a domain code or with `INTERNAL_SERVER_ERROR`, a 4xx without a body, any non-`ApiClientError` after the send | Same key; the payload freezes; the form is read-only until the outcome resolves |
 | Dialog closed or unmounted while the outcome is uncertain | The close asks `Tutup tanpa memastikan status?`; "Tutup" drops the key. An unmount by a terminal read keeps the pending attempt in the page that stays mounted |
-| A resend rejected before the server's replay check (429, 401/403/404, generic 422) | Same key; still uncertain |
+| A resend rejected with any code outside the command's post-replay list (429, 400, 401/403/404, generic 422, 409 `IDEMPOTENCY_CONFLICT`, 5xx) | Same key; still uncertain. 401/403/404 also remove "Kirim Ulang" (BR6) |
 
 New write forms take the key from `@/hooks/use-command-key` and the states from `@/hooks/use-command-outcome`. The
 reference is the tracking shipment sheet (`features/purchase/tracking/components/tracking-shipment-sheet.tsx`):
@@ -118,7 +118,8 @@ useEffect(() => {
 
 | Where the key lives | Retry of the same submit | Dialog reopened | Verdict |
 |---|---|---|---|
-| Hook state, reset on open and on success | Same key | New key | **Use this** |
+| `@/hooks/use-command-key` + `@/hooks/use-command-outcome`, pending attempt held by the mounted parent while uncertain | Same key | New key, unless an outcome is uncertain (then the pending key) | **Use this** (FS12) |
+| Hook state, reset on open and on success (`useFormFGStockAdjust`) | Same key | New key | Legacy; adopt FS12 when the dialog is touched |
 | Created inside `mutationFn` for every call | New key on every click | New key | Defeats the backend check: a retry after a timeout applies twice |
 | Created once per page | Same key | Same key | A second entry replays the first response |
 
