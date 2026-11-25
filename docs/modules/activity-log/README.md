@@ -88,6 +88,7 @@ Plan IDs are kept, so the plan, the tests, and the QA report use one numbering.
 | AC17 | BR9 | Given exactly 10,000 rows match, when the list loads, then `total` is 10,000 and `total_capped` is false | - | service test |
 | AC18 | BR9 | Given no row matches, when the list loads, then `items` is empty, `total` is 0, and `total_capped` is false | - | service test |
 | AC19 | BR12 | Given 20,000 rows where 30 have `activity = LOGIN`, when the list loads with `activity=LOGIN`, then `total` is 30 and `total_capped` is false | - | service test |
+| AC26 | BR12 | Given 20,000 rows where 30 match each filter, when the list loads with `search`, then with `email`, then with `date_from` and `date_to`, then for each filter `total` is 30, `total_capped` is false, and every returned row matches it | - | service test (one case per filter) |
 | AC20 | BR8 | Given 5,000,000 rows in the `bench:large` fixture, when the activity log flow runs, then the count statement processes at most 10,001 rows, on the same data, filters, and hardware as the baseline | - | benchmark rerun |
 | AC21 | BR10, BR11 | Given a capped response with `take=20`, when the list renders, then the footer reads "Menampilkan 1-20 dari 10.000+", the window info text shows, and "Halaman terakhir" opens page 500 | `/activity-log` | UI test + QA black box |
 | AC24 | BR10, BR11 | Given a capped response with `take=30`, when the list renders, then the footer reads "Menampilkan 1-30 dari 10.000+", the window info text shows, and "Halaman terakhir" opens page 333 | `/activity-log` | UI test |

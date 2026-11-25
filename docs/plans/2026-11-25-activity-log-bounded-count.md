@@ -45,7 +45,7 @@ The full gate (`backend-verify`, `frontend-verify`) runs once on the final commi
 | T4 | contract | ARC | shared contract | `packages/shared/src/activity-log/activity-log.schema.ts`, `packages/shared/src/activity-log/activity-log.schema.test.ts` | `backend-endpoint`, `backend-testing` | H01, H06 | Contract lock (L111): `ResponseActivityLogListSchema` gets `total_capped` as an optional boolean (see N1); this is the final contract. `bun test packages/shared/src/activity-log` fails first (a list with `total_capped: true` keeps the flag; a non-boolean is refused); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` (L247) | T5 |
 | T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist; every BR and AC maps to a Verification; the one endpoint has its consumer | T3 |
 | T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA in `Execution Context`; next BE and FE. ARC stops until T9 and T13 | T4 |
-| T7 | be | BE | service, endpoint | `apps/api/src/modules/application/activity-log/activity-log.service.ts`, `apps/api/src/test/activity-log/service.test.ts`, `apps/api/src/test/activity-log/route.test.ts`, `apps/api/src/test/migration/activity-log-index-plans.test.ts` (only if its plan assertions need the new count shape, N2) | `backend-database`, `backend-endpoint`, `backend-testing` | D09, D10, H06, T01, T02, T04, T06, T09 | `bun run --cwd apps/api test src/test/activity-log/service.test.ts src/test/activity-log/route.test.ts` fails first: AC12, AC13, AC14, AC15, AC16, AC17, AC18, AC19 each as its own case (see N2); route: the 200 body has a boolean `total_capped` and parses with `ResponseActivityLogListSchema`; AC23 401 and 403 kept. Then, from `apps/api`: `NODE_ENV=test bun test --serial src/test/migration/activity-log-index-plans.test.ts` stays green (both statements still use the trigram index, no Seq Scan); `bun run --cwd apps/api typecheck` | T6 |
+| T7 | be | BE | service, endpoint | `apps/api/src/modules/application/activity-log/activity-log.service.ts`, `apps/api/src/test/activity-log/service.test.ts`, `apps/api/src/test/activity-log/route.test.ts`, `apps/api/src/test/migration/activity-log-index-plans.test.ts` (only if its plan assertions need the new count shape, N2) | `backend-database`, `backend-endpoint`, `backend-testing` | D09, D10, H06, T01, T02, T04, T06, T09 | `bun run --cwd apps/api test src/test/activity-log/service.test.ts src/test/activity-log/route.test.ts` fails first: AC12, AC13, AC14, AC15, AC16, AC17, AC18, AC19 each as its own case, and AC26 as three cases (`search`, `email`, date range), each asserting rows and `total` (see N2); route: the 200 body has a boolean `total_capped` and parses with `ResponseActivityLogListSchema`; AC23 401 and 403 kept. Then, from `apps/api`: `NODE_ENV=test bun test --serial src/test/migration/activity-log-index-plans.test.ts` stays green (both statements still use the trigram index, no Seq Scan); `bun run --cwd apps/api typecheck` | T6 |
 | T8 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and API type check green; evidence file `docs/reviews/2026-11-25-activity-log-bounded-count-be-security.md`; ledger row `self-review BE`. No full gate here | T7 |
 | T9 | be | BE | hand-off | – | none (hand-off) | – | Track branch `feature/activity-log-bounded-count-be` settled, CODE track review `APPROVED`, merged; next ARC for records. BE stops | T8 |
 | T10 | fe | FE | ui | `apps/web/src/components/ui/table/data-table-pagination.tsx`, `apps/web/src/components/ui/table/data.tsx`, `apps/web/src/test/components/table/data-table-pagination.test.tsx` | `frontend-ui`, `frontend-testing` | FU01, FT01, FD09 | `bun run --cwd apps/web test:ui src/test/components/table/data-table-pagination.test.tsx` fails first: with `totalCapped` the footer reads "Menampilkan 1-20 dari 10.000+", the info text shows, and "Halaman terakhir" calls page 500 at `take=20`, page 333 at `take=30`, and page 20 at `take=500`; with `totalCapped` and `total=10000` the info text shows at `take` 20, 25, and 500, where `isListWindowCapped` is false; without the prop every existing case keeps its text (see N3) | T6 |
@@ -128,6 +128,7 @@ Notes:
 | self-review SA | – | claude:claude-opus-5-5 | `64fef5b9e` | Definition of Ready checklist (`feature-discovery` coverage §4) | 0 | BR7–BR12 each have an AC; A1 recorded; Q1–Q5, Q-D1 answered |
 | self-review ARC | – | claude:claude-opus-5-5 | `b8abedb72` → plan commit | `feature-plan` checklist | 0 | 2 fixes before PLAN review: `total_capped` stays optional (a required field breaks the fe-owned fixture `apps/web/src/test/activity-log/activity-log.schema.test.ts:64-70`, N1); T7 owns `activity-log-index-plans.test.ts` (L174, N2). AC12–AC25 and BR7–BR12 map to T7, T10, T11, T14; no path in two tracks |
 | review-DESIGN | r1 | codex:gpt-6-luna (high, Orca `ctx_b46ec2e99e66`) | `6be2cb763` | `.agents/prompt-review.md` stage DESIGN | BLOCKED (author-side path); 2 medium accepted, 1 low rejected | `docs/reviews/2026-11-25-activity-log-bounded-count-design-r1.md` |
+| review-PLAN | r1 | codex:gpt-6-luna (high, Orca `ctx_1b86ae0c8093`) | `13a84cd9e` | `.agents/prompt-review.md` stage PLAN | REVISE; 1 medium accepted | `docs/reviews/2026-11-25-activity-log-bounded-count-plan-r1.md` |
 | review-DESIGN | r2 | codex:gpt-6-luna (high, Orca `ctx_ae559e65ef16`) | `11e5ec7fa` | `.agents/prompt-review.md` stage DESIGN, whole target | APPROVED; 0 high, 0 medium, 1 low accepted | `docs/reviews/2026-11-25-activity-log-bounded-count-design-r2.md` |
 
 ## Discovery
@@ -231,6 +232,7 @@ The numbering continues the module README (BR1–BR6 are the retention rules).
 | AC17 | BR9 | Given exactly 10,000 rows match, when the list loads, then `total` is 10,000 and `total_capped` is false | - | service test |
 | AC18 | BR9 | Given no row matches, when the list loads, then `items` is empty, `total` is 0, and `total_capped` is false | - | service test |
 | AC19 | BR12 | Given 20,000 rows where 30 have `activity = LOGIN`, when the list loads with `activity=LOGIN`, then `total` is 30 and `total_capped` is false | - | service test |
+| AC26 | BR12 | Given 20,000 rows where 30 match each filter, when the list loads with `search`, then with `email`, then with `date_from` and `date_to`, then for each filter `total` is 30, `total_capped` is false, and every returned row matches it | - | service test (one case per filter) |
 | AC20 | BR8 | Given 5,000,000 rows in the `bench:large` fixture, when the activity log flow runs, then the count statement processes at most 10,001 rows, on the same data, filters, and hardware as the baseline | - | benchmark rerun |
 | AC21 | BR10, BR11 | Given a capped response with `take=20`, when the list renders, then the footer reads "Menampilkan 1-20 dari 10.000+", the window info text shows, and "Halaman terakhir" opens page 500 | `/activity-log` | UI test + QA black box |
 | AC22 | BR10 | Given an exact total of 25 with `take=20`, when the list renders, then the footer reads "Menampilkan 1-20 dari 25" and no window info text shows | `/activity-log` | UI test |
@@ -250,7 +252,7 @@ The numbering continues the module README (BR1–BR6 are the retention rules).
 | C1 | Problem and outcome | Clear | Benchmark; Q5: structural pass rule |
 | C2 | Actors, permissions, scope | Clear | `activity_log:read`, all rows, no scope (module README) |
 | C3 | Scope and non-goals | Clear | Q4; Non-goals |
-| C4 | Rules and examples | Clear | BR7–BR12, AC12–AC25 (AC24, AC25 added in design, DESIGN r1 F1) |
+| C4 | Rules and examples | Clear | BR7–BR12, AC12–AC26 (AC24, AC25 added in design, DESIGN r1 F1; AC26 added in PLAN r1 F1) |
 | C5 | Data, lifecycle, delete strategy | Clear | ADR 0012: append-only, 365-day retention |
 | C6 | States and transitions | N/A | No status on a log row |
 | C7 | UX flow and list mode | Clear | Q3: paged |
@@ -259,7 +261,7 @@ The numbering continues the module README (BR1–BR6 are the retention rules).
 | C10 | Non-functional, privacy, compliance | Clear | ASSUMPTION A1 (Q1); no personal data change |
 | C11 | Impact on modules and the contract | Clear | One caller; additive response field (H06) |
 | C12 | Terminology | Clear | "list window" (ADR 0013); no new term |
-| C13 | Completion signal | Clear | AC12–AC25 |
+| C13 | Completion signal | Clear | AC12–AC26 |
 
 ### Clarifications
 
