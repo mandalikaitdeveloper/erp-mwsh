@@ -158,3 +158,6 @@ processed rows above 100 × returned rows, adds the flow to the bottleneck candi
   1,000,000-row runs 4–7× (L297). Playbook: `docs/testing/large-data-benchmark.md`.
 - First baseline: `docs/benchmarks/2026-11-25-large-data.md` (run r4, with a run-to-run variance
   section).
+- Amendment 1 of the plan used the harness for one fix on the same branch: GIN trigram indexes on
+  `logging_activities.description` and `email` (migration `20261125103308_logging_activities_trgm`).
+  Report with the before/after comparison: `docs/benchmarks/2026-11-25-trgm/2026-11-25-large-data.md`.

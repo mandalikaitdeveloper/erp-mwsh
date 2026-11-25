@@ -43,8 +43,8 @@ shows `1GB`.
 4. Grow to the next size without `--reset`: `bun run --cwd apps/api bench:large -- --size 5000000`.
 
 Options: `--levels 1,10,25`, `--warmup <n>`, `--measured <n>`, `--no-explain`,
-`--profile local-vps-profile|staging-vps`, `--out <dir>`, `--date <YYYY-MM-DD>`. Write a trial
-run to `--out /tmp/<topic>/`. Never delete `docs/benchmarks/` to clear a run (L298).
+`--profile local-vps-profile|staging-vps`, `--out <dir>`, `--date <YYYY-MM-DD>`. Give `--out` an absolute
+path: `bun run --cwd apps/api` resolves a relative path from `apps/api`. Write a trial run to `--out /tmp/<topic>/`. Never delete `docs/benchmarks/` to clear a run (L298).
 `BENCH_PGDATA` turns on the `pg-cold` restart; the guard first checks that the directory belongs to
 the benchmark port and holds the profile include.
 
