@@ -201,3 +201,4 @@ exists already, so `check:parity` sees no new folder.
 | launch | CODE be r3 | codex:gpt-6-luna (high), orca | `34d75ecbc` | dispatch `ctx_40ff3a27e97a` | – | delta round |
 | review | CODE be r3 | codex:gpt-6-luna (high), orca | `34d75ecbc` | `docs/reviews/2026-11-25-po-number-edit-code-be-r3.md` | – | REVISE: F4, F5 fixed; F6 rejected (raw SQL `NOW()` at `po.service.ts:1436`, not Prisma `@updatedAt`; orchestrator run 2/0) |
 | launch | CODE be r4 | codex:gpt-6-luna (high), orca | `34d75ecbc` | dispatch `ctx_1153c7696b66` | – | F6 disposition check, no code change |
+| review | CODE be r4 | codex:gpt-6-luna (high), orca | `34d75ecbc` | `docs/reviews/2026-11-25-po-number-edit-code-be-r4.md` | – | APPROVED; F6 withdrawn; be CODE gate closed |
