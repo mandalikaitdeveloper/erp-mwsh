@@ -190,3 +190,27 @@ test("R012: passes a .catch handler that returns a sync library call", () => {
     });
     expect(r012.check(p)).toEqual([]);
 });
+
+test("R012: flags an async callee that calls a local sync function which throws, outside a try", () => {
+    const p = project({
+        [QUEUE]:
+            add +
+            "const check = (n: string): void => { if (!n) throw new Error('x'); };\n" +
+            "const nested = (n: string): void => { check(n); };\n" +
+            "export async function enqueue(n: string): Promise<void> { nested(n); try { await add(n); } catch { /* logged */ } }\n",
+        [CALLER]: 'import { enqueue } from "./stock.queue.js";\nexport const run = () => { void enqueue("a"); };\n',
+    });
+    expect(r012.check(p)).toHaveLength(1);
+});
+
+test("R012: passes an async callee whose sync calls cannot throw or sit in a try", () => {
+    const p = project({
+        [QUEUE]:
+            add +
+            "const check = (n: string): void => { if (!n) throw new Error('x'); };\n" +
+            "const label = (n: string): string => n.trim();\n" +
+            "export async function enqueue(n: string): Promise<void> { label(n); try { check(n); await add(n); } catch { /* logged */ } }\n",
+        [CALLER]: 'import { enqueue } from "./stock.queue.js";\nexport const run = () => { void enqueue("a"); };\n',
+    });
+    expect(r012.check(p)).toEqual([]);
+});

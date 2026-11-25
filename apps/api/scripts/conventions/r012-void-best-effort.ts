@@ -66,11 +66,14 @@ const insideTryWithCatch = (node: Node, limit: Node): boolean => {
 interface Hazard {
     node: Node;
     awaited: boolean;
+    // A call that is not awaited or returned: only a synchronous throw of its callee can reject here.
+    sync?: boolean;
 }
 
 // The rejection sources of a function body: each `await` operand and each returned expression. A `throw`
 // counts too in an async function (a rethrow in a `catch` included) and in a promise callback, where it
-// rejects the chain. Nested functions have their own body and are skipped.
+// rejects the chain. There, a call that is not awaited or returned also counts, for a synchronous throw of
+// its callee. Nested functions have their own body and are skipped.
 const hazards = (fn: FunctionLike, throwRejects: boolean): Hazard[] => {
     const body = fn.getBody();
     if (body === undefined) return [];
@@ -80,6 +83,12 @@ const hazards = (fn: FunctionLike, throwRejects: boolean): Hazard[] => {
         if (node !== body && isFunctionLike(node)) return;
         if (Node.isAwaitExpression(node)) found.push({ node: node.getExpression(), awaited: true });
         if (throwIsHazard && Node.isThrowStatement(node)) found.push({ node, awaited: true });
+        if (throwIsHazard && Node.isCallExpression(node)) {
+            const parent = node.getParentWhile((p) => Node.isParenthesizedExpression(p) || Node.isAsExpression(p)) ?? node;
+            const holder = parent.getParent();
+            const direct = Node.isAwaitExpression(holder) || Node.isReturnStatement(holder) || (holder === fn && node === body);
+            if (!direct) found.push({ node, awaited: false, sync: true });
+        }
         if (Node.isReturnStatement(node)) {
             const expr = node.getExpression();
             if (expr !== undefined) found.push({ node: expr, awaited: false });
@@ -133,6 +142,16 @@ const operandSafe = (operand: Node, awaited: boolean, stack: Set<Node>, depth: n
     return awaited || Node.isThrowStatement(node) ? false : !isThenable(node);
 };
 
+// A call that is not awaited or returned rejects the caller only through a synchronous throw. A callee
+// without a resolvable body (a library call) and an async callee are not checked here (documented limit);
+// a sync callee must not throw outside a `try` with `catch`, also through its own calls.
+const syncCallSafe = (call: CallExpression, stack: Set<Node>, depth: number): boolean => {
+    if (depth > MAX_DEPTH) return false;
+    return functionsOf(call.getExpression())
+        .filter((fn) => !(Node.isAsyncable(fn) && fn.isAsync()))
+        .every((fn) => functionSafe(fn, true, stack, depth + 1));
+};
+
 const callSafe = (call: CallExpression, stack: Set<Node>, depth: number): boolean => {
     if (depth > MAX_DEPTH) return false;
     const fns = functionsOf(call.getExpression());
@@ -146,7 +165,11 @@ const functionSafe = (fn: FunctionLike, throwRejects: boolean, stack: Set<Node>,
     stack.add(fn);
     try {
         return hazards(fn, throwRejects).every(
-            (h) => insideTryWithCatch(h.node, fn) || operandSafe(h.node, h.awaited, stack, depth),
+            (h) =>
+                insideTryWithCatch(h.node, fn) ||
+                (h.sync === true && Node.isCallExpression(h.node)
+                    ? syncCallSafe(h.node, stack, depth)
+                    : operandSafe(h.node, h.awaited, stack, depth)),
         );
     } finally {
         stack.delete(fn);

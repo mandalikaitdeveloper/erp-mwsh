@@ -51,8 +51,11 @@ source text, and its test covers an alias (L075).
   a `throw` outside a `try` with `catch` is not safe, a rethrow in `catch` included.
 - A chain is safe only as `.catch(h)` or `.catch(h).finally(f)`, and only when each callback cannot throw or
   return a rejection. `.catch()` with no callback is not safe. `.then(ok, fail)` is not recognized; use `.catch`.
-- A `throw` in a non-async callee runs at the caller and is not checked. Fix a violation with
-  `runBestEffort` (`src/lib/best-effort.ts`).
+- In an async callee, a call that is not awaited or returned is checked for a synchronous throw. A local
+  sync callee must not throw outside a `try` with `catch`, also through its own calls. A library callee
+  without a body and a property access are not checked.
+- A `throw` in a non-async callee of the `void` call itself runs at the caller and is not checked. Fix a
+  violation with `runBestEffort` (`src/lib/best-effort.ts`).
 
 ## Frontend mirror
 
