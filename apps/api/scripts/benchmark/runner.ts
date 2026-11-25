@@ -395,3 +395,80 @@ export async function runBenchmark(target: BenchTarget, fixtures: LoadResult, op
         await pool.end();
     }
 }
+
+/** One line of `ps -axo pid=,ppid=,rss=`: the process id, its parent id, and its resident set in KB. */
+const PS_LINE = /^\s*(\d+)\s+(\d+)\s+(\d+)\s*$/;
+
+/**
+ * Sums the resident memory in MB of the postmaster and its children. Shared memory counts once per
+ * process, so the sum can overstate the real use. It is a ceiling, and the report says so.
+ */
+export function sumPostgresRssMb(psOutput: string, postmasterPid: number): number {
+    let kilobytes = 0;
+    for (const line of psOutput.split("\n")) {
+        const match = PS_LINE.exec(line);
+        if (!match) continue;
+        const [pid, parent, rss] = [Number(match[1]), Number(match[2]), Number(match[3])];
+        if (pid === postmasterPid || parent === postmasterPid) kilobytes += rss;
+    }
+    return Math.round((kilobytes / 1024) * 10) / 10;
+}
+
+/** The memory reader for the local instance in `BENCH_PGDATA`: line 1 of `postmaster.pid` is the pid. */
+export function postgresMemoryReader(pgdata: string): () => Promise<number | null> {
+    return async () => {
+        const pidText = (await Bun.file(`${pgdata}/postmaster.pid`).text()).split("\n")[0]?.trim();
+        const pid = Number(pidText);
+        if (!Number.isInteger(pid)) return null;
+        const child = Bun.spawn(["ps", "-axo", "pid=,ppid=,rss="], { stdout: "pipe", stderr: "ignore" });
+        const output = await new Response(child.stdout).text();
+        await child.exited;
+        return sumPostgresRssMb(output, pid);
+    };
+}
+
+/** A stopped or restarted server ends the pooled connections of the app. These errors are expected then. */
+export function isRestartConnectionError(error: unknown): boolean {
+    if (typeof error !== "object" || error === null) return false;
+    const code = "code" in error ? String(error.code) : "";
+    const message = "message" in error ? String(error.message) : "";
+    return ["57P01", "57P02", "57P03", "08003", "08006", "ECONNRESET", "ECONNREFUSED"].includes(code)
+        || /terminating connection|connection terminated|server closed the connection/i.test(message);
+}
+
+const READY_ATTEMPTS = 60;
+
+/**
+ * `pg_ctl restart` for the `pg-cold` run (ADR 0014 §5). The data directory check (AB4) runs first and
+ * stops the run before any restart. The pooled connections of the app end with the server; the pool
+ * has no error listener, so the expected connection errors are ignored while the restart runs.
+ */
+export async function restartPostgres(pgdata: string, target: BenchTarget): Promise<void> {
+    requireGuardedTarget(target);
+    const { assertPgDataDirectory } = await import("./guard.js");
+    assertPgDataDirectory(pgdata, target);
+    const ignore = (error: Error): void => { if (!isRestartConnectionError(error)) throw error; };
+    process.on("uncaughtException", ignore);
+    try {
+        const child = Bun.spawn(["pg_ctl", "-D", pgdata, "restart", "-w", "-m", "fast"], { stdout: "ignore", stderr: "pipe" });
+        const [stderr, code] = await Promise.all([new Response(child.stderr).text(), child.exited]);
+        if (code !== 0) throw new Error(`pg_ctl restart failed (${code}): ${stderr.slice(0, 300)}`);
+        for (let attempt = 1; attempt <= READY_ATTEMPTS; attempt += 1) {
+            const probe = new Client({ connectionString: target.databaseUrl });
+            try {
+                await probe.connect();
+                await probe.query("SELECT 1");
+                await probe.end();
+                break;
+            } catch (error) {
+                await probe.end().catch(() => undefined);
+                if (attempt === READY_ATTEMPTS) throw error;
+                await Bun.sleep(500);
+            }
+        }
+        // Let the pool drop the ended connections before the next request.
+        await Bun.sleep(300);
+    } finally {
+        process.off("uncaughtException", ignore);
+    }
+}

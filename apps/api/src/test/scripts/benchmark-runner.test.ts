@@ -5,7 +5,7 @@ import { FIXTURE_ID_LIMIT, loadFixtures, removeFixtures, type LoadResult } from 
 import { nearestRank, summarizeLatencies } from "../../../scripts/benchmark/stats.js";
 import { buildCases, TAKE, type FlowCase } from "../../../scripts/benchmark/flows.js";
 import {
-    LockSampler, runBenchmark, runBoundedPool, type RunResult,
+    isRestartConnectionError, LockSampler, runBenchmark, runBoundedPool, sumPostgresRssMb, type RunResult,
 } from "../../../scripts/benchmark/runner.js";
 
 // Small run: size 1,000, concurrency 2 (AC11). The real runs use 1,000,000 and 5,000,000 rows.
@@ -256,5 +256,31 @@ describe("errors and keys", () => {
 
         expect(keyOf("idempotency-replay:replay", 0)).toBe(keyOf("idempotency-replay:replay", 7));
         expect(keyOf("stock-write:distinct-items", 0)).not.toBe(keyOf("stock-write:distinct-items", 1));
+    });
+});
+
+describe("cold start helpers", () => {
+    test("sumPostgresRssMb adds the postmaster and its children only", () => {
+        const ps = [" 100 1 2048", " 101 100 1024", " 102 100 1024", " 200 1 99999", " 201 200 99999", "bad line"].join("\n");
+
+        expect(sumPostgresRssMb(ps, 100)).toBe(4);
+        expect(sumPostgresRssMb(ps, 999)).toBe(0);
+    });
+
+    test("isRestartConnectionError accepts the errors of a server restart and nothing else", () => {
+        expect(isRestartConnectionError({ code: "57P01", message: "terminating connection due to administrator command" })).toBe(true);
+        expect(isRestartConnectionError(new Error("Connection terminated unexpectedly"))).toBe(true);
+        expect(isRestartConnectionError({ code: "ECONNRESET" })).toBe(true);
+        expect(isRestartConnectionError(new Error("syntax error at or near SELECT"))).toBe(false);
+        expect(isRestartConnectionError(null)).toBe(false);
+    });
+
+    test("restartPostgres refuses a data directory of another port before it restarts anything", async () => {
+        const directory = "/tmp/large-data-benchmark/runner-restart-test";
+        await Bun.write(`${directory}/postmaster.pid`, `1\n${directory}\n1\n5999\n/tmp\n`);
+        await Bun.write(`${directory}/postgresql.conf`, "include 'postgresql.vps-profile.conf'\n");
+        const { restartPostgres } = await import("../../../scripts/benchmark/runner.js");
+
+        await expect(restartPostgres(directory, target)).rejects.toThrow("does not match the benchmark URL port");
     });
 });
