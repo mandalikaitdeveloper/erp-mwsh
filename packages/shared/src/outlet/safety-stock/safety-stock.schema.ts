@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zQueryBool, zQueryNumber } from "../../lib/boundary.js";
+import { zQueryBool, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { FGStatusEnumSchema } from "../../enums.js";
 import { OutletUploadRowSchema } from "../upload/upload.schema.js";
 
@@ -41,7 +41,7 @@ const categoryList = z.string().trim().transform((value) => value.split(",").map
     .pipe(z.array(z.string().min(1, "Kategori wajib diisi").max(100)).min(1).max(50)
         .refine((items) => new Set(items).size === items.length, "Kategori tidak boleh duplikat"));
 
-export const QueryOutletSafetyStockSchema = z.object({
+export const QueryOutletSafetyStockSchema = withListWindow(z.object({
     month,
     year,
     service_level: zQueryNumber.pipe(serviceLevel).default(80),
@@ -55,11 +55,12 @@ export const QueryOutletSafetyStockSchema = z.object({
     take: take.default(50),
     sortBy: z.enum(SAFETY_STOCK_SORT_KEYS, { error: "Kolom urut tidak valid" }).optional(),
     order: z.enum(["asc", "desc"], { error: "Arah urut tidak valid" }).default("asc"),
-});
+}));
 export type QueryOutletSafetyStockDTO = z.infer<typeof QueryOutletSafetyStockSchema>;
 
 // Echo of the validated query. Response parsing must not re-run URL-string parsing on it.
-export const QueryOutletSafetyStockEchoSchema = z.object({
+// Unrefined fields: derive `.pick`, `.omit`, or `.partial` from this object (ADR 0013).
+export const QueryOutletSafetyStockEchoFieldsSchema = z.object({
     month: z.number().int().min(1).max(12),
     year: z.number().int().min(2000).max(2100),
     service_level: serviceLevel,
@@ -74,6 +75,8 @@ export const QueryOutletSafetyStockEchoSchema = z.object({
     sortBy: z.enum(SAFETY_STOCK_SORT_KEYS).optional(),
     order: z.enum(["asc", "desc"]),
 });
+export type QueryOutletSafetyStockEchoFieldsDTO = z.infer<typeof QueryOutletSafetyStockEchoFieldsSchema>;
+export const QueryOutletSafetyStockEchoSchema = withListWindow(QueryOutletSafetyStockEchoFieldsSchema);
 export type QueryOutletSafetyStockEchoDTO = z.infer<typeof QueryOutletSafetyStockEchoSchema>;
 
 export const OutletSafetyStockWeekSchema = z.object({

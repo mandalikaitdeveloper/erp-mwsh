@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../../lib/boundary.js";
 import { PeriodMonthSchema } from "../../../lib/period-month.js";
 import { RMStockConditionEnumSchema } from "../../../enums.js";
 import { RMStockBalanceQuantitySchema, RMStockQuantitySchema } from "../../stock-condition/stock-condition.schema.js";
 
 // ─── Query ────────────────────────────────────────────────────────────
-export const QueryRMStockSchema = z.object({
+export const QueryRMStockSchema = withListWindow(z.object({
     search: z.string().trim().optional(),
     location_slug: z.string().optional(),
     period_month: PeriodMonthSchema.optional(),
@@ -14,7 +14,7 @@ export const QueryRMStockSchema = z.object({
     take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25),
     sortBy: z.enum(["barcode", "name", "updated_at"]).default("updated_at"),
     sortOrder: z.enum(["asc", "desc"]).default("desc"),
-});
+}));
 export type QueryRMStockDTO = z.infer<typeof QueryRMStockSchema>;
 
 // ─── Request: Adjust ───────────────────────────────────────────────────
@@ -74,7 +74,7 @@ export const ResponseRMStockListSchema = z.object({
 export type ResponseRMStockListDTO = z.infer<typeof ResponseRMStockListSchema>;
 
 // ─── Query: Summary ─────────────────────────────────────────────────────
-export const QueryRMStockSummarySchema = z.object({
+export const QueryRMStockSummarySchema = withListWindow(z.object({
     search: z.string().trim().optional(),
     page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
     take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25),
@@ -82,7 +82,7 @@ export const QueryRMStockSummarySchema = z.object({
     sortOrder: z.enum(["asc", "desc"]).default("asc"),
     period_month: PeriodMonthSchema.optional(),
     period_month_to: PeriodMonthSchema.optional(),
-});
+}));
 export type QueryRMStockSummaryDTO = z.infer<typeof QueryRMStockSummarySchema>;
 
 // ─── Response: Summary row (per SKU, 7 fixed month columns) ────────────

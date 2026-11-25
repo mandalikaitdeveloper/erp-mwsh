@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryBool, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryBool, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { PeriodMonthSchema } from "../../lib/period-month.js";
 import { WAREHOUSE_TYPE } from "../../enums.js";
 
@@ -28,7 +28,7 @@ export const ParamWarehouseStockSchema = z.object({
 });
 export type ParamWarehouseStockDTO = z.infer<typeof ParamWarehouseStockSchema>;
 
-export const QueryWarehouseStockSchema = z.object({
+export const QueryWarehouseStockSchema = withListWindow(z.object({
   item_type: z.enum(WAREHOUSE_STOCK_ITEM_TYPE, { message: "Tipe item harus FG atau RM" }).optional(),
   period_month: PeriodMonthSchema.optional(),
   search,
@@ -37,7 +37,7 @@ export const QueryWarehouseStockSchema = z.object({
   take,
   sortBy: z.enum(WAREHOUSE_STOCK_SORT_KEYS).default("code"),
   sortOrder: z.enum(["asc", "desc"]).default("asc"),
-});
+}));
 export type QueryWarehouseStockDTO = z.infer<typeof QueryWarehouseStockSchema>;
 
 // FG quantities are integers and RM quantities have two decimals, so rows use `number`.

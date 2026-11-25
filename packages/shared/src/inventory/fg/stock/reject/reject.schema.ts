@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../../../lib/boundary.js";
 import {
   ConditionDocumentOperationEnumSchema,
   ConditionDocumentStatusEnumSchema,
@@ -60,7 +60,7 @@ export type ResponseRejectFGDTO = z.infer<typeof ResponseRejectFGSchema>;
 // ─── Query / Param ──────────────────────────────────────────────────────
 export const REJECT_FG_SORT_KEYS = ["created_at", "occurred_on", "document_number"] as const;
 
-export const QueryRejectFGSchema = z.object({
+export const QueryRejectFGSchema = withListWindow(z.object({
   search: z.string().trim().max(100, "Pencarian maksimal 100 karakter").transform((value) => value || undefined).optional(),
   status: ConditionDocumentStatusEnumSchema.optional(),
   fg_slug: StockSlugSchema.optional(),
@@ -72,7 +72,7 @@ export const QueryRejectFGSchema = z.object({
   take: zQueryNumber.pipe(z.number().int().min(1, "Jumlah per halaman minimal 1").max(100, "Jumlah per halaman maksimal 100")).default(25),
   sortBy: z.enum(REJECT_FG_SORT_KEYS).default("created_at"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
-});
+}));
 export type QueryRejectFGDTO = z.infer<typeof QueryRejectFGSchema>;
 
 export const ParamRejectFGSchema = z.object({

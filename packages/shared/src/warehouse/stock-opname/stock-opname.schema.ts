@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryBool, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryBool, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import {
   MovementEntityTypeEnumSchema,
   StockOpnameDecisionTypeEnumSchema,
@@ -125,7 +125,7 @@ export type RequestStockOpnameToleranceDTO = z.infer<typeof RequestStockOpnameTo
 // ─── Query / Param ──────────────────────────────────────────────────────
 export const STOCK_OPNAME_SORT_KEYS = ["document_number", "scheduled_on", "stock_period", "status", "updated_at"] as const;
 
-export const QueryStockOpnameSchema = z.object({
+export const QueryStockOpnameSchema = withListWindow(z.object({
   search: searchText(50),
   warehouse: StockSlugSchema.optional(),
   status: StockOpnameStatusEnumSchema.optional(),
@@ -134,7 +134,7 @@ export const QueryStockOpnameSchema = z.object({
   take: zQueryNumber.pipe(z.number().int().min(1, "Jumlah per halaman minimal 1").max(100, "Jumlah per halaman maksimal 100")).default(25),
   sortBy: z.enum(STOCK_OPNAME_SORT_KEYS).default("updated_at"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
-});
+}));
 export type QueryStockOpnameDTO = z.infer<typeof QueryStockOpnameSchema>;
 
 export const QueryStockOpnamePjOptionSchema = z.object({
@@ -145,7 +145,7 @@ export type QueryStockOpnamePjOptionDTO = z.infer<typeof QueryStockOpnamePjOptio
 
 export const STOCK_OPNAME_ITEM_SORT_KEYS = ["code", "name", "difference_pct"] as const;
 
-export const QueryStockOpnameItemSchema = z.object({
+export const QueryStockOpnameItemSchema = withListWindow(z.object({
   search: searchText(100),
   uncounted_only: zQueryBool.default(false),
   outside_only: zQueryBool.default(false),
@@ -153,7 +153,7 @@ export const QueryStockOpnameItemSchema = z.object({
   take: zQueryNumber.pipe(z.number().int().min(1, "Jumlah per halaman minimal 1").max(100, "Jumlah per halaman maksimal 100")).default(100),
   sortBy: z.enum(STOCK_OPNAME_ITEM_SORT_KEYS).default("code"),
   sortOrder: z.enum(["asc", "desc"]).default("asc"),
-});
+}));
 export type QueryStockOpnameItemDTO = z.infer<typeof QueryStockOpnameItemSchema>;
 
 export const ParamStockOpnameSchema = z.object({ slug: StockSlugSchema });

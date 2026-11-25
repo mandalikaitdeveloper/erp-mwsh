@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { OUTLET_TYPE, WAREHOUSE_TYPE } from "../../enums.js";
 import { WAREHOUSE_SORT_KEYS } from "../../warehouse/warehouse.schema.js";
 
@@ -18,7 +18,7 @@ const rejectUnknownKey = (issue: { code: string }): string | undefined =>
   issue.code === "unrecognized_keys" ? "Parameter tidak dikenal" : undefined;
 
 // Strict: `trash`, `stock_role`, and `cursor` belong to other reads and are rejected here.
-export const QueryIntegrationWarehousePageSchema = z.strictObject({
+export const QueryIntegrationWarehousePageSchema = withListWindow(z.strictObject({
   page: zQueryNumber
     .pipe(z.number().int("Halaman harus bilangan bulat").min(1, "Halaman minimal 1").max(INT32_MAX, "Halaman terlalu besar"))
     .default(1),
@@ -33,11 +33,7 @@ export const QueryIntegrationWarehousePageSchema = z.strictObject({
   type: z.enum(WAREHOUSE_TYPE, { message: "Tipe gudang tidak valid" }).optional(),
   sortBy: z.enum(WAREHOUSE_SORT_KEYS, { message: "Kolom urut tidak valid" }).default("updated_at"),
   sortOrder: z.enum(["asc", "desc"], { message: "Arah urut tidak valid" }).default("desc"),
-}, { error: rejectUnknownKey }).superRefine((query, ctx) => {
-  if ((query.page - 1) * query.take > INT32_MAX) {
-    ctx.addIssue({ code: "custom", path: ["page"], message: "Halaman melebihi batas data" });
-  }
-});
+}, { error: rejectUnknownKey }));
 export type QueryIntegrationWarehousePageDTO = z.infer<typeof QueryIntegrationWarehousePageSchema>;
 
 // The ERP slug format (normalize-slug): lowercase letters, digits, and hyphens.

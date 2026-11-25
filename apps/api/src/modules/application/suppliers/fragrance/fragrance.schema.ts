@@ -4,6 +4,7 @@ export {
   ResponseSupplierSchema as ResponseFragranceSchema,
   type ResponseSupplierDTO    as ResponseFragranceDTO,
   QuerySupplierSchema    as QueryFragranceSchema,
+  QuerySupplierFieldsSchema as QueryFragranceFieldsSchema,
   type QuerySupplierDTO       as QueryFragranceDTO,
   ParamSupplierSchema    as ParamFragranceSchema,
   type ParamSupplierDTO       as ParamFragranceDTO,

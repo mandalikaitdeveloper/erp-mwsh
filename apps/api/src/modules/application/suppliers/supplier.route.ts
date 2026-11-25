@@ -9,6 +9,7 @@ import { validate } from "../../../lib/validator.js";
 import {
     RequestSupplierSchema,
     QuerySupplierSchema,
+    QuerySupplierFieldsSchema,
     ParamSupplierSchema,
 } from "./supplier.schema.js";
 import {
@@ -73,7 +74,7 @@ supplierRoute.delete(
 supplierRoute.get(
     "/export",
     requirePerm("supplier:read"),
-    validate("query", QuerySupplierSchema.omit({ page: true, take: true })),
+    validate("query", QuerySupplierFieldsSchema.omit({ page: true, take: true })),
     exportHandler,
 );
 
@@ -81,7 +82,7 @@ supplierRoute.get(
 supplierRoute.get(
     "/export/print",
     requirePerm("supplier:read"),
-    validate("query", QuerySupplierSchema.omit({ page: true, take: true })),
+    validate("query", QuerySupplierFieldsSchema.omit({ page: true, take: true })),
     exportRowsHandler,
 );
 

@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { printPurchaseOrder } from "@/features/purchase/po/components/po-print";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { buildPurchaseOrder, WO_SINGLE_APPROVAL_FIELDS } from "../fixtures";
@@ -90,6 +90,17 @@ function mockPopup() {
 }
 
 describe("po-print (Purchase Order document print)", () => {
+    beforeEach(() => {
+        vi.stubEnv("VITE_PO_PRINT_COMPANY_NAME", "");
+        vi.stubEnv("VITE_PO_PRINT_ADDRESS", "");
+        vi.stubEnv("VITE_PO_PRINT_PHONE", "");
+        vi.stubEnv("VITE_PO_PRINT_EMAIL", "");
+    });
+
+    afterEach(() => {
+        vi.unstubAllEnvs();
+    });
+
     test("sends the document to the noopener print host, never a sized popup (AC47)", async () => {
         await printPurchaseOrder(mockPo);
         expect(host.printHtmlInHost).toHaveBeenCalledTimes(1);
@@ -106,25 +117,57 @@ describe("po-print (Purchase Order document print)", () => {
         await printPurchaseOrder(mockPo);
 
         const html = (await getHtml());
-        expect(html).toContain("Pesanan Pembelian (PO) - Brand &lt;Uji&gt; &amp; Co");
-        expect(html).toContain("Brand &lt;Uji&gt; &amp; Co - AUTO GENERATED");
+        expect(html).toContain("Brand &lt;Uji&gt; &amp; Co");
+        expect(html).toContain("<h1>PURCHASE ORDER</h1>");
         expect(html).not.toContain("<Uji>");
         expect(html).toContain("PO-202609-0001");
         expect(html).toContain("Supplier Aroma");
+        expect(html).toContain("BILL TO");
+        expect(html).toContain("Shipping Method");
         expect(html).toContain("Rose Absolute");
-        expect(html).toContain("Dipesan");
-        expect(html).toContain("TOTAL");
-        expect(html).toContain("Biaya Tambahan");
+        expect(html).toContain("Product Description");
+        expect(html).toContain("Total Amount");
         expect(html).toContain("PPN");
-        expect(html).toContain("Termin Pembayaran");
-        expect(html).toContain("Jatuh Tempo");
-        expect(html).toContain("Subtotal IDR");
-        expect(html).toContain("Dibuat Oleh:");
-        expect(html).toContain("( Pembelian )");
-        expect(html).toContain("Disetujui Oleh:");
-        expect(html).toContain("( Direktur / COO )");
+        expect(html).toContain("Payment Terms");
+        expect(html).toContain("30 September 2026");
+        expect(html).toContain("Total Amount (IDR)");
+        expect(html).toContain("Sign of Director");
+        expect(html).toContain("Sign of COO");
+        expect(html).toContain("Sign of Purchaser");
 
         restore();
+    });
+
+    test("prints the configured company letterhead with escaped contact details", async () => {
+        vi.stubEnv("VITE_PO_PRINT_COMPANY_NAME", "  Company <Sample>  ");
+        vi.stubEnv("VITE_PO_PRINT_ADDRESS", "Line 1 & 2\nSecond line");
+        vi.stubEnv("VITE_PO_PRINT_PHONE", "+62 123");
+        vi.stubEnv("VITE_PO_PRINT_EMAIL", "purchase@example.test");
+        const { getHtml } = mockPopup();
+        await printPurchaseOrder(mockPo);
+        const html = await getHtml();
+        expect(html).toContain('<p class="company">Company &lt;Sample&gt;</p>');
+        expect(html).toContain("Line 1 &amp; 2\nSecond line");
+        expect(html).toContain("+62 123");
+        expect(html).toContain("purchase@example.test");
+    });
+
+    test("keeps the shipping date separate when the lines have different arrival dates", async () => {
+        const { getHtml } = mockPopup();
+        const items = [
+            ...(mockPo.items ?? []),
+            ...(mockPo.items ?? []).map((item) => ({
+                ...item,
+                slug: "item-2",
+                estimated_arrival_date: new Date("2026-09-12T00:00:00.000Z"),
+            })),
+        ];
+        await printPurchaseOrder({ ...mockPo, items });
+
+        const html = await getHtml();
+        expect(html).toContain("Expected Shipping Date: 10 September 2026");
+        expect(html).toContain("<dt>Estimated Arrival Date</dt><dd></dd>");
+        expect(html).toContain("RM-A · 12 September 2026");
     });
 
     test("prints a 4-decimal unit price in full", async () => {
@@ -190,13 +233,14 @@ describe("po-print (Purchase Order document print)", () => {
 
         test("prints the Diskon line from charge_discount with a minus amount, before the TOTAL", async () => {
             const out = await html(discountPo());
-            expect(out).toContain('<td colspan="6" class="total-label">DISKON</td><td class="num">− Rp100</td>');
-            expect(out.indexOf(">DISKON<")).toBeLessThan(out.indexOf("TOTAL TAGIHAN SUPPLIER"));
-            expect(out).toContain('<td colspan="6" class="total-label">SUBTOTAL BARANG</td><td class="num">Rp1.000</td>');
+            expect(out).toContain('<th scope="row">Discount</th><td class="num">− Rp100</td>');
+            expect(out.indexOf(">Discount<")).toBeLessThan(out.indexOf(">Total Amount<"));
+            expect(out).toContain('<th scope="row">Subtotal</th><td class="num">Rp1.000</td>');
+            expect(out).toContain('<th scope="row">PPN</th><td class="num">Rp99</td>');
         });
 
         test("TOTAL equals the supplier payable", async () => {
-            expect(await html(discountPo())).toContain('<td colspan="6" class="total-label">TOTAL TAGIHAN SUPPLIER</td>\n                <td class="num">Rp999</td>');
+            expect(await html(discountPo())).toContain('<th scope="row">Total Amount</th><td class="num">Rp999</td>');
         });
 
         test("lists the discount row of Biaya Tambahan with a minus amount, escaped; another row has none", async () => {
@@ -209,14 +253,15 @@ describe("po-print (Purchase Order document print)", () => {
 
         test("prints the IDR equivalent of the discount for a foreign currency", async () => {
             const out = await html(discountPo("USD"));
-            expect(out).toContain('<td class="num">− $100,00</td><td class="num">− Rp1.600.000</td>');
-            expect(out).toContain('<td class="num">Rp15.984.000</td>');
+            expect(out).toContain('<th scope="row">Discount</th><td class="num">− $100,00</td>');
+            expect(out).toContain('<th scope="row">Discount (IDR)</th><td class="num">− Rp1.600.000</td>');
+            expect(out).toContain('<th scope="row">Total Amount (IDR)</th><td class="num">Rp15.984.000</td>');
         });
 
-        test("prints no Diskon or Subtotal Barang line for a PO without charge_discount", async () => {
+        test("leaves the discount amount blank when the PO has no discount", async () => {
             const out = await html(mockPo);
-            expect(out).not.toContain("DISKON");
-            expect(out).not.toContain("SUBTOTAL BARANG");
+            expect(out).toContain('<th scope="row">Discount</th><td class="num"></td>');
+            expect(out).toContain('<th scope="row">Other Cost</th><td class="num">$55,00</td>');
         });
 
         // Visual evidence for the plan review: the HTML of a PO with a discount, in /tmp/po-discount/.
@@ -233,7 +278,7 @@ describe("po-print (Purchase Order document print)", () => {
         const { getHtml, restore } = mockPopup();
 
         await printPurchaseOrder(idrPo);
-        expect((await getHtml())).not.toContain("Subtotal IDR");
+        expect((await getHtml())).not.toContain("Total Amount (IDR)");
 
         restore();
     });
@@ -246,12 +291,11 @@ describe("po-print (Purchase Order document print)", () => {
         await printPurchaseOrder({ ...po, total_amount: 1200, total_amount_idr: 1200 });
         const html = (await getHtml());
         restore();
-        expect(html).toContain("TOTAL TAGIHAN SUPPLIER");
+        expect(html).toContain('<th scope="row">Total Amount</th><td class="num">Rp1.000</td>');
         expect(html).toContain("Biaya Impor / Pihak Ketiga");
-        expect(html).toContain("TOTAL PIHAK KETIGA");
-        expect(html).toContain("dari tagihan supplier");
+        expect(html).toContain("Total Pihak Ketiga");
         expect(html).not.toContain("Biaya Tambahan");
-        expect(html.indexOf("Termin Pembayaran")).toBeGreaterThan(-1);
-        expect(html.indexOf("Termin Pembayaran")).toBeLessThan(html.indexOf("Biaya Impor / Pihak Ketiga"));
+        expect(html.indexOf("Payment Terms")).toBeGreaterThan(-1);
+        expect(html.indexOf("Payment Terms")).toBeLessThan(html.indexOf("Biaya Impor / Pihak Ketiga"));
     });
 });

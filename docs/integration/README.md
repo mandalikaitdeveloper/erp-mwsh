@@ -143,7 +143,7 @@ Query `page`:
 
 | Query | Aturan |
 | --- | --- |
-| `page` | Bilangan bulat mulai dari 1. Default 1. Nilai `(page - 1) * take` maksimal 2147483647. |
+| `page` | Bilangan bulat mulai dari 1. Default 1. Nilai `page × take` maksimal 10000. Nilai di atasnya mendapat 422 `VALIDATION_ERROR` pada `page`. |
 | `take` | 1–500. Default 25. |
 | `search` | Teks maksimal 100 karakter. Cari di code atau nama. Huruf besar dan kecil dianggap sama. `%` dan `_` berfungsi sebagai wildcard. |
 | `category_slug` | `slug` dari `filter-options`. Slug yang tidak ada memberi hasil kosong. |
@@ -334,7 +334,7 @@ Endpoint ini hanya membaca. ERP tidak mengirim gudang yang sudah dihapus. Client
 
 Query key: `page`, `take`, `search`, `type`, `sortBy`, `sortOrder`. Query key lain, termasuk `trash`, `stock_role`, dan `cursor`, mendapat 422 `VALIDATION_ERROR`.
 
-- `page`: mulai dari 1 (default 1). Nilai `(page - 1) * take` maksimal 2147483647.
+- `page`: mulai dari 1 (default 1). Nilai `page × take` maksimal 10000. Nilai di atasnya mendapat 422 `VALIDATION_ERROR` pada `page`.
 - `take`: 1–500 (default 25).
 - `search`: maksimal 100 karakter. ERP mencari teks di `name`. Huruf besar dan huruf kecil dianggap sama. Karakter `%` dan `_` berfungsi sebagai wildcard, sama seperti pada daftar finished goods.
 - `type`: `FINISH_GOODS` atau `RAW_MATERIAL`. Satu gudang dapat punya dua tipe. Gudang itu muncul di kedua filter.
@@ -374,7 +374,7 @@ Scope ini berbeda dari `integration:catalog:read` (katalog outlet untuk sinkron)
 
 Query key: `page`, `take`, `search`, `type`, `sortBy`, `sortOrder`. Query key lain, termasuk `trash`, `updated_since`, dan `cursor`, mendapat 422 `VALIDATION_ERROR`.
 
-- `page`: mulai dari 1 (default 1). Nilai `(page - 1) * take` maksimal 2147483647.
+- `page`: mulai dari 1 (default 1). Nilai `page × take` maksimal 10000. Nilai di atasnya mendapat 422 `VALIDATION_ERROR` pada `page`.
 - `take`: 1–500 (default 25).
 - `search`: maksimal 100 karakter. ERP mencari teks di `name` atau `code`. Huruf besar dan huruf kecil dianggap sama. Karakter `%` dan `_` berfungsi sebagai wildcard, sama seperti pada daftar finished goods.
 - `type`: `RETAIL`, `ONLINE`, atau `POPUP`. ERP mencocokkan nilai ini persis.
@@ -416,7 +416,7 @@ Katalog finished goods tidak berubah dan tidak berisi data grup.
 
 Query key: `page`, `take`, `search`. Query key lain mendapat 422 `VALIDATION_ERROR`.
 
-- `page`: mulai dari 1 (default 1). Nilai `(page - 1) * take` maksimal 2147483647.
+- `page`: mulai dari 1 (default 1). Nilai `page × take` maksimal 10000. Nilai di atasnya mendapat 422 `VALIDATION_ERROR` pada `page`.
 - `take`: 1–100 (default 25). Satuannya bagian, bukan FG.
 - `search`: maksimal 100 karakter. ERP mencari teks di nama grup, `code` FG, dan nama FG. Huruf besar dan huruf kecil dianggap sama. Karakter `%`, `_`, dan `\` dicari sebagai teks biasa. Nilai kosong berarti tanpa pencarian.
 

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import {
   QCApprovalDecisionEnumSchema,
   QCApprovalStageEnumSchema,
@@ -175,7 +175,7 @@ export type ResponseQCHandoverPrintDataDTO = z.infer<typeof ResponseQCHandoverPr
 // ─── Query / Param ───────────────────────────────────────────────────────────
 export const QC_HANDOVER_SORT_KEYS = ["created_at", "occurred_on", "handover_number"] as const;
 
-export const QueryQCHandoverSchema = z.object({
+export const QueryQCHandoverSchema = withListWindow(z.object({
   // Prefix search on the handover number.
   search: z.string().trim().max(100, "Pencarian maksimal 100 karakter").transform((value) => value || undefined).optional(),
   status: QCHandoverStatusEnumSchema.optional(),
@@ -188,7 +188,7 @@ export const QueryQCHandoverSchema = z.object({
   take: zQueryNumber.pipe(z.number().int().min(1, "Jumlah per halaman minimal 1").max(100, "Jumlah per halaman maksimal 100")).default(25),
   sortBy: z.enum(QC_HANDOVER_SORT_KEYS).default("created_at"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
-});
+}));
 export type QueryQCHandoverDTO = z.infer<typeof QueryQCHandoverSchema>;
 
 // ─── Response: Paginated list wrapper (shared BE↔FE contract) ────────────────

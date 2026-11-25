@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { PurchaseOrderCategory } from "../../enums.js";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 
-export const QueryPurchaseOrderDeletionAuditSchema = z.object({
+export const QueryPurchaseOrderDeletionAuditSchema = withListWindow(z.object({
     search: z.string().trim().max(100).optional(),
     category: z.enum(PurchaseOrderCategory).optional(),
     page: zQueryNumber.pipe(z.number().int().min(1).max(100000)).default(1),
     take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(20),
-});
+}));
 export type QueryPurchaseOrderDeletionAuditDTO = z.infer<typeof QueryPurchaseOrderDeletionAuditSchema>;
 
 export const ParamPurchaseOrderDeletionAuditSchema = z.object({ id: z.guid() });

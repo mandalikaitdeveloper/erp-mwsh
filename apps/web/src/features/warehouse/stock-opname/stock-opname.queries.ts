@@ -1,3 +1,4 @@
+import { nextListPage } from "@erp/shared/lib/boundary";
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import type {
     QueryStockOpnameDTO,
@@ -35,8 +36,7 @@ export const stockOpnameQueries = {
             initialPageParam: 1,
             queryFn: ({ pageParam }) =>
                 stockOpnameService.items(slug, { ...params, page: pageParam, take: STOCK_OPNAME_ITEMS_TAKE }),
-            getNextPageParam: (lastPage) =>
-                lastPage.page * lastPage.take < lastPage.total ? lastPage.page + 1 : undefined,
+            getNextPageParam: (lastPage) => nextListPage(lastPage),
             maxPages: STOCK_OPNAME_ITEMS_MAX_PAGES,
             staleTime: options?.staleTime ?? 30_000,
         }),

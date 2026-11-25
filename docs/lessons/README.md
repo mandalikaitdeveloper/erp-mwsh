@@ -312,3 +312,14 @@ Historical menu search review replies and ledger rows retain their original iden
 | L282 | 2026-11-24 | review | Write every next-round review prompt from a quoted heredoc; never derive it with sed from the last round. | review, round, prompt, sed, heredoc, codex, spec | active |
 | L283 | 2026-11-24 | tooling | Keep draft and ready PR runs in separate CI concurrency groups; a late draft run must not cancel them. | CI, concurrency, draft, ready_for_review, edited, cancel, sop-gate | active |
 | L284 | 2026-11-25 | backend | Send a `void` call only to a callee that catches its own errors; R012 checks it. | void, enqueue, unhandledRejection, G06, R012, best-effort, catch, floating promise | active |
+| L285 | 2026-11-25 | backend | Export a DTO type with every new exported @erp/shared schema; R005 refuses a schema alone. | R005, DTO, export, schema, shared, FieldsSchema, contract | active |
+| L286 | 2026-11-25 | process | Allow read-only git and multi-file reads in an Orca CODE review spec; a no-git spec leaves no verdict. | reviewer, spec, codex, orca, git, read-only, verdict, turn | active |
+| L287 | 2026-11-25 | backend | Before you bound a shared query field, grep apps/api/src/test for values above the new bound; list each file. | window, bound, page, MAX_SAFE_INTEGER, service, test, grep, plan | active |
+| L288 | 2026-11-25 | tooling | When you override a package that has a companion package, pin the companion to the same version. | override, seroval, seroval-plugins, bun.lock, frozen-lockfile, build, companion, peer | active |
+| L289 | 2026-11-25 | tooling | Create an Orca worker worktree with git worktree add at the needed SHA, then pass --worktree path:. | orca, worker-start, new-child, worktree, main, base, review, detach | active |
+| L290 | 2026-11-25 | database | Before a design adds a Restrict FK to an existing table, grep test and script deletes of that table. | restrict, cascade, foreign | active |
+| L291 | 2026-11-25 | review | Tell an Orca reviewer to put the complete formatted reply in the worker_done body. | orca, codex, reviewer, worker_done, summary, findings, format, review | active |
+| L292 | 2026-11-25 | backend | Before an AC names a status code for an existing field, read the route validate status for it. | 400, 422, validate, reason, ac, status | active |
+| L293 | 2026-11-25 | backend | When a test freezes the clock, order rows by a value that encodes the order, not by a JS-filled timestamp. | setSystemTime, frozen, created_at, orderBy, flaky, prisma, now | active |
+| L294 | 2026-11-25 | frontend | When a component test mocks a mutation hook, test the hook's own onError and onSuccess paths too. | mock, hook, onError, 409, reset, live, mutation | active |
+| L295 | 2026-11-25 | frontend | Render a short PO with supplier charges and third-party charges before approving A4 pagination. | print, pdf, pagination, signatures, purchase order, third-party charges | active |

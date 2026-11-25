@@ -201,11 +201,11 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "Nomor halaman, mulai dari 1. Nilai (page - 1) * take maksimal 2147483647. Halaman di luar data memberi items kosong dan total yang sama.",
+            "description": "Nomor halaman, mulai dari 1. Nilai page × take maksimal 10000. Halaman di luar data memberi items kosong dan total yang sama.",
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 2147483647,
+              "maximum": 10000,
               "default": 1
             }
           },
@@ -375,7 +375,7 @@
             }
           },
           "422": {
-            "description": "VALIDATION_ERROR. Query tidak valid, query param tidak dikenal, atau offset (page - 1) * take melewati 2147483647. cursor, updated_since, codes, dan trash tidak berlaku di endpoint ini. Lihat details.",
+            "description": "VALIDATION_ERROR. Query tidak valid, query param tidak dikenal, atau page × take melewati 10000. cursor, updated_since, codes, dan trash tidak berlaku di endpoint ini. Lihat details.",
             "content": {
               "application/json": {
                 "schema": {
@@ -672,11 +672,11 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "Nomor halaman, mulai dari 1. Nilai (page - 1) * take maksimal 2147483647. Halaman di luar data memberi items kosong dan total yang sama.",
+            "description": "Nomor halaman, mulai dari 1. Nilai page × take maksimal 10000. Halaman di luar data memberi items kosong dan total yang sama.",
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 2147483647,
+              "maximum": 10000,
               "default": 1
             }
           },
@@ -837,7 +837,7 @@
             }
           },
           "422": {
-            "description": "VALIDATION_ERROR. Query tidak valid, query param tidak dikenal, atau offset (page - 1) * take melewati 2147483647. cursor, trash, updated_since, dan created_at (sebagai sortBy) tidak berlaku di endpoint ini. Lihat details.",
+            "description": "VALIDATION_ERROR. Query tidak valid, query param tidak dikenal, atau page × take melewati 10000. cursor, trash, updated_since, dan created_at (sebagai sortBy) tidak berlaku di endpoint ini. Lihat details.",
             "content": {
               "application/json": {
                 "schema": {
@@ -995,11 +995,11 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "Nomor halaman bagian, mulai dari 1. Nilai (page - 1) * take maksimal 2147483647. Halaman di luar data memberi items kosong dan total yang sama.",
+            "description": "Nomor halaman bagian, mulai dari 1. Nilai page × take maksimal 10000. Halaman di luar data memberi items kosong dan total yang sama.",
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 2147483647,
+              "maximum": 10000,
               "default": 1
             }
           },
@@ -1116,7 +1116,7 @@
             }
           },
           "422": {
-            "description": "VALIDATION_ERROR. Query tidak valid, query param tidak dikenal, atau offset (page - 1) * take melewati 2147483647. Lihat details.",
+            "description": "VALIDATION_ERROR. Query tidak valid, query param tidak dikenal, atau page × take melewati 10000. Lihat details.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1789,11 +1789,11 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "description": "Nomor halaman, mulai dari 1. Nilai (page - 1) * take maksimal 2147483647. Halaman di luar data memberi items kosong dan total yang sama.",
+            "description": "Nomor halaman, mulai dari 1. Nilai page × take maksimal 10000. Halaman di luar data memberi items kosong dan total yang sama.",
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 2147483647,
+              "maximum": 10000,
               "default": 1
             }
           },
@@ -1952,7 +1952,7 @@
             }
           },
           "422": {
-            "description": "VALIDATION_ERROR. Query tidak valid, query param tidak dikenal, atau offset (page - 1) * take melewati 2147483647. cursor, trash, dan stock_role tidak berlaku di endpoint ini. Lihat details.",
+            "description": "VALIDATION_ERROR. Query tidak valid, query param tidak dikenal, atau page × take melewati 10000. cursor, trash, dan stock_role tidak berlaku di endpoint ini. Lihat details.",
             "content": {
               "application/json": {
                 "schema": {

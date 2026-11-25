@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zQueryNumber } from "../../lib/boundary.js";
+import { zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { periodMonthDiff } from "../../lib/period-month.js";
 import { createReportRequestSchema, ReportCellSchema, ResponseTableReportSchema } from "../../report/report.schema.js";
 
@@ -66,24 +66,26 @@ const refinePeriod = (query: PeriodFields, context: z.RefinementCtx) => {
 const queryYear = zQueryNumber.pipe(bodyYear);
 const queryMonth = zQueryNumber.pipe(bodyMonth);
 
-export const QuerySalesAnalyticsSchema = z
-  .object({
-    tab,
-    start_year: queryYear.optional(),
-    start_month: queryMonth.optional(),
-    end_year: queryYear.optional(),
-    end_month: queryMonth.optional(),
-    channel_codes: channelCodes,
-    search,
-    sort_by: sortBy,
-    sort_order: sortOrder,
-    page: zQueryNumber.pipe(z.number().int("Halaman harus bilangan bulat").min(1, "Halaman minimal 1")).default(1),
-    take: zQueryNumber
-      .pipe(z.number().int("Jumlah baris harus bilangan bulat").min(1, "Jumlah baris minimal 1").max(100, "Jumlah baris maksimal 100"))
-      .default(25),
-  })
-  .strict()
-  .superRefine(refinePeriod);
+export const QuerySalesAnalyticsSchema = withListWindow(
+  z
+    .object({
+      tab,
+      start_year: queryYear.optional(),
+      start_month: queryMonth.optional(),
+      end_year: queryYear.optional(),
+      end_month: queryMonth.optional(),
+      channel_codes: channelCodes,
+      search,
+      sort_by: sortBy,
+      sort_order: sortOrder,
+      page: zQueryNumber.pipe(z.number().int("Halaman harus bilangan bulat").min(1, "Halaman minimal 1")).default(1),
+      take: zQueryNumber
+        .pipe(z.number().int("Jumlah baris harus bilangan bulat").min(1, "Jumlah baris minimal 1").max(100, "Jumlah baris maksimal 100"))
+        .default(25),
+    })
+    .strict()
+    .superRefine(refinePeriod)
+);
 export type QuerySalesAnalyticsDTO = z.infer<typeof QuerySalesAnalyticsSchema>;
 export type QuerySalesAnalyticsInput = z.input<typeof QuerySalesAnalyticsSchema>;
 

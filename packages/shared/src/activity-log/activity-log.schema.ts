@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../lib/boundary.js";
 import { LogActivities } from "../enums.js";
 
-export const QueryActivityLogSchema = z.object({
+export const QueryActivityLogSchema = withListWindow(z.object({
   search: z.string({ message: "Pencarian harus berupa teks" }).trim().optional(),
   email: z.string({ message: "Email harus berupa teks" }).trim().optional(),
   activity: z.enum(LogActivities).optional(),
@@ -10,7 +10,7 @@ export const QueryActivityLogSchema = z.object({
   date_to: zDate.optional(),
   page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
   take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(20).optional(),
-});
+}));
 export type QueryActivityLogDTO = z.infer<typeof QueryActivityLogSchema>;
 
 export const ResponseActivityLogSchema = z.object({

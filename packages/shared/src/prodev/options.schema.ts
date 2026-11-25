@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { withListWindow } from "../lib/boundary.js";
 import { ForecastRoleEnumSchema, GenderEnumSchema } from "../enums.js";
 import {
   prodevBomItemResponse, prodevFgCode, prodevFgRef, prodevFgSlug, prodevGroupAbbreviation, prodevListShape, prodevPageFields,
@@ -6,13 +7,13 @@ import {
 } from "./prodev.fields.js";
 
 // Step 2 input (BR1, BR24): the reference group and the code abbreviation; `adopt_group_id` adds the adoption of a group (BR25).
-export const QueryProdevFgOptionSchema = z.object({
+export const QueryProdevFgOptionSchema = withListWindow(z.object({
   ...prodevPageFields,
   search: prodevSearch.optional(),
   reference_group_id: z.guid("Grup referensi tidak valid"),
   abbreviation: prodevGroupAbbreviation,
   adopt_group_id: z.guid("Grup tidak valid").optional(),
-});
+}));
 export type QueryProdevFgOptionDTO = z.infer<typeof QueryProdevFgOptionSchema>;
 
 export const ResponseProdevFgOptionSchema = z.object({
@@ -51,10 +52,10 @@ export type ResponseProdevFgOptionRowDTO = z.infer<typeof ResponseProdevFgOption
 export const ResponseListProdevFgOptionSchema = z.object(prodevListShape(ResponseProdevFgOptionRowSchema, QueryProdevFgOptionSchema));
 export type ResponseListProdevFgOptionDTO = z.infer<typeof ResponseListProdevFgOptionSchema>;
 
-export const QueryProdevAdoptableGroupSchema = z.object({
+export const QueryProdevAdoptableGroupSchema = withListWindow(z.object({
   ...prodevPageFields,
   search: prodevSearch.optional(),
-});
+}));
 export type QueryProdevAdoptableGroupDTO = z.infer<typeof QueryProdevAdoptableGroupSchema>;
 
 // `default_abbreviation`: the text after the first `-` in the lowest FG code of the group; null when that code has no `-` (BR24).
@@ -69,10 +70,10 @@ export type ResponseProdevAdoptableGroupDTO = z.infer<typeof ResponseProdevAdopt
 export const ResponseListProdevAdoptableGroupSchema = z.object(prodevListShape(ResponseProdevAdoptableGroupSchema, QueryProdevAdoptableGroupSchema));
 export type ResponseListProdevAdoptableGroupDTO = z.infer<typeof ResponseListProdevAdoptableGroupSchema>;
 
-export const QueryProdevReferenceGroupSchema = z.object({
+export const QueryProdevReferenceGroupSchema = withListWindow(z.object({
   ...prodevPageFields,
   search: prodevSearch.optional(),
-});
+}));
 export type QueryProdevReferenceGroupDTO = z.infer<typeof QueryProdevReferenceGroupSchema>;
 
 export const ResponseProdevReferenceGroupSchema = z.object({
@@ -88,7 +89,7 @@ export type ResponseListProdevReferenceGroupDTO = z.infer<typeof ResponseListPro
 export const ParamProdevReferenceGroupSchema = z.object({ id: z.guid("Grup referensi tidak valid") });
 export type ParamProdevReferenceGroupDTO = z.infer<typeof ParamProdevReferenceGroupSchema>;
 
-export const QueryProdevReferenceMemberSchema = z.object({ ...prodevPageFields });
+export const QueryProdevReferenceMemberSchema = withListWindow(z.object({ ...prodevPageFields }));
 export type QueryProdevReferenceMemberDTO = z.infer<typeof QueryProdevReferenceMemberSchema>;
 
 // Sales of the last `sales_history_months` closed months, for the step-1 preview (BR1). `gender` feeds the default gender (BR24).
@@ -115,10 +116,10 @@ export const ResponseProdevReferenceBomSchema = z.object({
 });
 export type ResponseProdevReferenceBomDTO = z.infer<typeof ResponseProdevReferenceBomSchema>;
 
-export const QueryProdevRmOptionSchema = z.object({
+export const QueryProdevRmOptionSchema = withListWindow(z.object({
   ...prodevPageFields,
   search: prodevSearch.optional(),
-});
+}));
 export type QueryProdevRmOptionDTO = z.infer<typeof QueryProdevRmOptionSchema>;
 
 export const ResponseProdevRmOptionSchema = z.object({

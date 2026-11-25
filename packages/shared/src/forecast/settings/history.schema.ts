@@ -6,7 +6,7 @@ import {
   ForecastHistoryActionEnumSchema,
   ForecastHistoryEntityEnumSchema,
 } from "../../enums.js";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 
 const calendarDateSchema = z
   .string()
@@ -92,23 +92,25 @@ export const ResponseForecastHistorySchema = z.object({
 });
 export type ResponseForecastHistoryDTO = z.infer<typeof ResponseForecastHistorySchema>;
 
-export const QueryForecastHistorySchema = z
-  .object({
-    entity_type: ForecastHistoryEntityEnumSchema.optional(),
-    action: ForecastHistoryActionEnumSchema.optional(),
-    group_id: z.guid().optional(),
-    actor: z.string().trim().max(150).optional(),
-    start_date: calendarDateSchema.optional(),
-    end_date: calendarDateSchema.optional(),
-    page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
-    take: zQueryNumber.pipe(z.number().int().min(1).max(100)).default(25),
-  })
-  .strict()
-  .superRefine((value, ctx) => {
-    if (value.start_date && value.end_date && value.start_date > value.end_date) {
-      ctx.addIssue({ code: "custom", message: "start_date tidak boleh setelah end_date" });
-    }
-  });
+export const QueryForecastHistorySchema = withListWindow(
+  z
+    .object({
+      entity_type: ForecastHistoryEntityEnumSchema.optional(),
+      action: ForecastHistoryActionEnumSchema.optional(),
+      group_id: z.guid().optional(),
+      actor: z.string().trim().max(150).optional(),
+      start_date: calendarDateSchema.optional(),
+      end_date: calendarDateSchema.optional(),
+      page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
+      take: zQueryNumber.pipe(z.number().int().min(1).max(100)).default(25),
+    })
+    .strict()
+    .superRefine((value, ctx) => {
+      if (value.start_date && value.end_date && value.start_date > value.end_date) {
+        ctx.addIssue({ code: "custom", message: "start_date tidak boleh setelah end_date" });
+      }
+    })
+);
 export type QueryForecastHistoryDTO = z.infer<typeof QueryForecastHistorySchema>;
 
 export const RequestForecastHistoryClearSchema = z.discriminatedUnion("mode", [
