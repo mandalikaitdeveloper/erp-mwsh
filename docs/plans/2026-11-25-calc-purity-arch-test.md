@@ -1,0 +1,61 @@
+# Plan: calc purity arch test (A09, P1)
+
+Date: 2026-11-25 · Branch: `chore/calc-purity-arch-test` (flow §2.0) · Tier: Fast · Job: chore
+Modules: `-` (architecture gate) · Issue: #434
+
+## Brief
+
+- Goal: the existing pure calculation files have no gate that keeps them free of I/O and clock reads.
+- Expected result: `bun run --cwd apps/api check:arch` fails when a selected calculation file imports database, Redis, queue, HTTP, UI, or a service or shared module, or reads the clock.
+- Non-goals: no new layer or folder, no file moves, no production code change. `purchase/internal/purchase-order.shared.ts` (PO discount and totals) stays out: it mixes calculation with `new Date()` defaults and `RequestUser`.
+
+## Design
+
+- Codebase finding: the selected files are already clean on `26a1bc13f`. The rule is a regression guard (fitness function), not a fix.
+- Selected boundary (`P1_FILES`): every `src/**/*.calc.utils.ts` (glob, so new calc files are covered), plus the explicit files `lib/planning/forecast.formula.utils.ts`, `lib/planning/forecast.stock-allocation.utils.ts`, `lib/planning/recipe-bom.utils.ts`, `lib/outlet-safety-stock.ts`, `modules/application/purchase/internal/purchase.coverage.utils.ts`. Each has a golden test today.
+- Mechanism: a `Bun.Glob` text scan, the same shape as `D1 forecast` (`layers.arch.test.ts:58`). ArchUnitTS checks only internal imports, so it cannot reject `hono` or `bullmq` (`docs/conventions/architecture-tests.md` → Known limits).
+- Forbidden value imports: `config/{prisma,redis,queue,env}`, `hono`, `bullmq`, `ioredis`, `pg`, `@prisma/adapter-pg`, `googleapis`, `lib/s3`, `react`, `apps/web`, and relative `*.service`, `*.shared`, `*.route`, `*.controller`, `*.queue` modules (closes the transitive path). `import type` is allowed.
+- Allowed: `@prisma/client` (four files use `Prisma.Decimal`, a value type with no I/O), `@erp/shared`, `lib/errors`, and other `P1_FILES`.
+- Forbidden clock reads: `new Date()` with no argument and `Date.now()`. `new Date(value)` stays allowed.
+- Proof of rejection (AC2): a pure detector function, tested with literal source strings in the same test file. No fixture file on disk (AGENTS.md rule 8).
+- An explicit file that is missing fails the test, so a rename cannot turn the rule green by accident.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | be | BE | tests | `apps/api/src/test/arch/calc-purity.arch.test.ts` | `backend-testing` | `bun run --cwd apps/api check:arch` green; detector cases with a forbidden import or clock read fail first (RED before the detector exists); golden tests `bun test src/test/forecast/forecast.formula.utils.test.ts src/test/forecast/recipe/recipe-bom.utils.test.ts src/test/forecast/discontinue/discontinue.calc.utils.test.ts src/test/forecast/rm/anchor-group/anchor-group.calc.utils.test.ts src/test/outlet/safety-stock/safety-stock.calc.test.ts` in `apps/api` green | – |
+| T2 | docs | BE | docs + skill | `.agents/skills/backend-dev-flow/references/rules/architecture.md` (new `## A09`), `.agents/skills/backend-dev-flow/references/rules.md` (A09 row, P1 checker row), `docs/conventions/architecture-tests.md` (P1 row) | `backend-dev-flow` | `rg -n -e "A09" -e "P1" .agents/skills/backend-dev-flow/references/rules.md .agents/skills/backend-dev-flow/references/rules/architecture.md docs/conventions/architecture-tests.md` | T1 |
+| T3 | be | BE | verify | – (hand-off: code reviewer of another model family on the final commit) | `backend-verify` | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate`, `bun run check:bun`, `bun run check:security -- --base "$(git merge-base origin/main HEAD)" --head HEAD` | T2 |
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline. When the Main executor is not this session, hand the plan mini to that
+  executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
+- Main executor: PENDING
+- Code reviewer: PENDING (another model family; required because T2 edits `.agents/`)
+- Review cap: 2
+- Finish: stop before push (default)
+- Team mode: solo
+- Positions: SA=n/a; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=n/a; QA=Mikael Aditya N
+
+A plan mini has no `Parallel executors`, `Doc reviewer`, `GitHub tracking`, `Base commit`, or
+`Environment per track` field. `feature-execute` §1 checks only the fields above.
+
+## Ledger
+
+Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <code>` row before
+its hand-off.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+
+## Record
+
+Fast: the verify output goes here.
+
+QA report: n/a — test and docs only; no endpoint, screen, or form change
+
+Lessons: PENDING
