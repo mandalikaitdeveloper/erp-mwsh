@@ -130,7 +130,7 @@ describe("auth and scope (AC6, AB5)", () => {
 
 describe("GET /outlets validation", () => {
     const invalid = ["take=501", "take=0", "take=abc", "page=0", "page=-1", "page=1.5", "trash=true", "cursor=abc", "updated_since=2026-01-01T00:00:00Z", "unknown=1",
-        "type=BOGUS", "sortBy=created_at", "sortBy=slug", "sortOrder=up", `search=${"x".repeat(101)}`, "page=2147483647&take=500"];
+        "type=BOGUS", "sortBy=created_at", "sortBy=slug", "sortOrder=up", `search=${"x".repeat(101)}`, "page=2147483647&take=500", "page=21&take=500", "page=10001&take=1"];
     for (const query of invalid) {
         test(`${query.slice(0, 60)} is 422 VALIDATION_ERROR`, async () => {
             const res = await request(`?${query}`);

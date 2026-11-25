@@ -134,6 +134,23 @@ test("purchase order operations document the category scopes, the 404 rule, and 
     expect(JSON.stringify(schemas.IntegrationPurchaseOrder) + JSON.stringify(item)).not.toMatch(/"(total_amount|unit_price|currency|exchange_rate|created_by|ordered_by)"/);
 });
 
+test("every paged list documents the list window page × take 10000 and its 422 (BR1, Q4)", () => {
+    const doc = buildIntegrationOpenApi();
+    const operations = {
+        "/catalog/finished-goods/page": doc.paths["/catalog/finished-goods/page"].get,
+        "/warehouses": doc.paths["/warehouses"].get,
+        "/outlets": doc.paths["/outlets"].get,
+        "/forecast-groups": doc.paths["/forecast-groups"].get,
+    };
+    for (const [path, operation] of Object.entries(operations)) {
+        const page = operation.parameters.find((param) => param.name === "page");
+        expect(page?.schema, path).toEqual({ type: "integer", minimum: 1, maximum: 10000, default: 1 });
+        expect(page?.description, path).toContain("Nilai page × take maksimal 10000.");
+        expect(operation.responses["422"].description, path).toContain("page × take melewati 10000");
+        expect(JSON.stringify(operation), path).not.toContain("(page - 1) * take");
+    }
+});
+
 test("finished goods page and filter-options document the scope, the query bounds, and the strict row", () => {
     const doc = buildIntegrationOpenApi();
     const page = doc.paths["/catalog/finished-goods/page"].get;
@@ -143,15 +160,16 @@ test("finished goods page and filter-options document the scope, the query bound
     expect(options.description).toContain("integration:catalog:read");
     expect(page.parameters.map((param) => param.name)).toEqual(["page", "take", "search", "category_slug", "size", "status", "gender"]);
     expect(page.parameters.find((param) => param.name === "take")?.schema).toEqual({ type: "integer", minimum: 1, maximum: 500, default: 25 });
-    expect(page.parameters.find((param) => param.name === "page")?.schema).toEqual({ type: "integer", minimum: 1, maximum: 2147483647, default: 1 });
+    expect(page.parameters.find((param) => param.name === "page")?.schema).toEqual({ type: "integer", minimum: 1, maximum: 10000, default: 1 });
     expect(page.parameters.find((param) => param.name === "status")?.schema).toEqual({ type: "string", enum: ["PENDING", "ACTIVE", "FAVOURITE", "DISCONTINUE", "NEW_LAUNCHING"] });
     expect(page.parameters.find((param) => param.name === "gender")?.schema).toEqual({ type: "string", enum: ["WOMEN", "MEN", "UNISEX"] });
-    expect(page.parameters.find((param) => param.name === "page")?.description).toContain("(page - 1) * take");
+    expect(page.parameters.find((param) => param.name === "page")?.description).toContain("page × take maksimal 10000");
     expect(options.parameters).toEqual([]);
     expect(Object.keys(page.responses)).toEqual(["200", "400", "401", "403", "422", "429"]);
     expect(Object.keys(options.responses)).toEqual(["200", "400", "401", "403", "429"]);
     expect(page.responses["403"].description).toContain("INTEGRATION_FORBIDDEN_SCOPE");
     expect(page.responses["422"].description).toContain("cursor");
+    expect(page.responses["422"].description).toContain("page × take melewati 10000");
 
     type Node = { required?: string[]; additionalProperties?: boolean; properties?: Record<string, { $ref?: string; items?: unknown; maxItems?: number; type?: unknown }> };
     const data = page.responses["200"].content["application/json"].schema.properties.data as Node;

@@ -316,7 +316,7 @@ const operation = (operationId: string, summary: string, item: string) => ({
 });
 
 const FG_PAGE_PARAMETERS = [
-    { name: "page", in: "query", required: false, description: "Nomor halaman, mulai dari 1. Nilai (page - 1) * take maksimal 2147483647. Halaman di luar data memberi items kosong dan total yang sama.", schema: { type: "integer", minimum: 1, maximum: 2147483647, default: 1 } },
+    { name: "page", in: "query", required: false, description: "Nomor halaman, mulai dari 1. Nilai page × take maksimal 10000. Halaman di luar data memberi items kosong dan total yang sama.", schema: { type: "integer", minimum: 1, maximum: 10000, default: 1 } },
     { name: "take", in: "query", required: false, description: "Jumlah record per halaman.", schema: { type: "integer", minimum: 1, maximum: INTEGRATION_FG_PAGE_MAX_TAKE, default: 25 } },
     { name: "search", in: "query", required: false, description: "Cari teks di code atau name. Huruf besar dan huruf kecil dianggap sama. Karakter % dan _ berlaku sebagai wildcard, sama seperti daftar finished goods di ERP.", schema: { type: "string", minLength: 1, maxLength: 100 } },
     { name: "category_slug", in: "query", required: false, description: "Slug kategori dari filter-options. Slug yang tidak ada memberi hasil kosong.", schema: { type: "string", minLength: 1, maxLength: 100 } },
@@ -347,7 +347,7 @@ const fgPageOperation = {
         "400": ERROR_400,
         "401": ERROR_401,
         "403": ERROR_403,
-        "422": errorResponse("VALIDATION_ERROR. Query tidak valid, query param tidak dikenal, atau offset (page - 1) * take melewati 2147483647. cursor, updated_since, codes, dan trash tidak berlaku di endpoint ini. Lihat details."),
+        "422": errorResponse("VALIDATION_ERROR. Query tidak valid, query param tidak dikenal, atau page × take melewati 10000. cursor, updated_since, codes, dan trash tidak berlaku di endpoint ini. Lihat details."),
         "429": ERROR_429,
     },
 };
@@ -368,7 +368,7 @@ const fgFilterOptionsOperation = {
 };
 
 const WAREHOUSE_PAGE_PARAMETERS = [
-    { name: "page", in: "query", required: false, description: "Nomor halaman, mulai dari 1. Nilai (page - 1) * take maksimal 2147483647. Halaman di luar data memberi items kosong dan total yang sama.", schema: { type: "integer", minimum: 1, maximum: 2147483647, default: 1 } },
+    { name: "page", in: "query", required: false, description: "Nomor halaman, mulai dari 1. Nilai page × take maksimal 10000. Halaman di luar data memberi items kosong dan total yang sama.", schema: { type: "integer", minimum: 1, maximum: 10000, default: 1 } },
     { name: "take", in: "query", required: false, description: "Jumlah gudang per halaman.", schema: { type: "integer", minimum: 1, maximum: INTEGRATION_WAREHOUSE_PAGE_MAX_TAKE, default: 25 } },
     { name: "search", in: "query", required: false, description: "Cari teks di name. Huruf besar dan huruf kecil dianggap sama. Karakter % dan _ berlaku sebagai wildcard, sama seperti daftar finished goods di ERP. Nilai kosong berarti tanpa pencarian.", schema: { type: "string", maxLength: 100 } },
     { name: "type", in: "query", required: false, description: "Tipe gudang. Gudang dengan dua tipe muncul di kedua tipe.", schema: { type: "string", enum: [...WAREHOUSE_TYPE] } },
@@ -398,7 +398,7 @@ const listWarehousesOperation = {
         "400": ERROR_400,
         "401": ERROR_401,
         "403": ERROR_403,
-        "422": errorResponse("VALIDATION_ERROR. Query tidak valid, query param tidak dikenal, atau offset (page - 1) * take melewati 2147483647. cursor, trash, dan stock_role tidak berlaku di endpoint ini. Lihat details."),
+        "422": errorResponse("VALIDATION_ERROR. Query tidak valid, query param tidak dikenal, atau page × take melewati 10000. cursor, trash, dan stock_role tidak berlaku di endpoint ini. Lihat details."),
         "429": ERROR_429,
     },
 };
@@ -423,7 +423,7 @@ const getWarehouseOperation = {
 };
 
 const OUTLET_PAGE_PARAMETERS = [
-    { name: "page", in: "query", required: false, description: "Nomor halaman, mulai dari 1. Nilai (page - 1) * take maksimal 2147483647. Halaman di luar data memberi items kosong dan total yang sama.", schema: { type: "integer", minimum: 1, maximum: 2147483647, default: 1 } },
+    { name: "page", in: "query", required: false, description: "Nomor halaman, mulai dari 1. Nilai page × take maksimal 10000. Halaman di luar data memberi items kosong dan total yang sama.", schema: { type: "integer", minimum: 1, maximum: 10000, default: 1 } },
     { name: "take", in: "query", required: false, description: "Jumlah outlet per halaman.", schema: { type: "integer", minimum: 1, maximum: INTEGRATION_OUTLET_PAGE_MAX_TAKE, default: 25 } },
     { name: "search", in: "query", required: false, description: "Cari teks di name atau code. Huruf besar dan huruf kecil dianggap sama. Karakter % dan _ berlaku sebagai wildcard, sama seperti daftar finished goods di ERP. Nilai kosong berarti tanpa pencarian.", schema: { type: "string", maxLength: 100 } },
     { name: "type", in: "query", required: false, description: "Tipe outlet. Nilai harus sama persis.", schema: { type: "string", enum: [...OUTLET_TYPE] } },
@@ -453,7 +453,7 @@ const listOutletsOperation = {
         "400": ERROR_400,
         "401": ERROR_401,
         "403": ERROR_403,
-        "422": errorResponse("VALIDATION_ERROR. Query tidak valid, query param tidak dikenal, atau offset (page - 1) * take melewati 2147483647. cursor, trash, updated_since, dan created_at (sebagai sortBy) tidak berlaku di endpoint ini. Lihat details."),
+        "422": errorResponse("VALIDATION_ERROR. Query tidak valid, query param tidak dikenal, atau page × take melewati 10000. cursor, trash, updated_since, dan created_at (sebagai sortBy) tidak berlaku di endpoint ini. Lihat details."),
         "429": ERROR_429,
     },
 };
@@ -478,7 +478,7 @@ const getOutletOperation = {
 };
 
 const FORECAST_GROUP_PAGE_PARAMETERS = [
-    { name: "page", in: "query", required: false, description: "Nomor halaman bagian, mulai dari 1. Nilai (page - 1) * take maksimal 2147483647. Halaman di luar data memberi items kosong dan total yang sama.", schema: { type: "integer", minimum: 1, maximum: 2147483647, default: 1 } },
+    { name: "page", in: "query", required: false, description: "Nomor halaman bagian, mulai dari 1. Nilai page × take maksimal 10000. Halaman di luar data memberi items kosong dan total yang sama.", schema: { type: "integer", minimum: 1, maximum: 10000, default: 1 } },
     { name: "take", in: "query", required: false, description: "Jumlah bagian per halaman. Bagian UNGROUPED dihitung satu.", schema: { type: "integer", minimum: 1, maximum: INTEGRATION_FORECAST_GROUP_PAGE_MAX_TAKE, default: 25 } },
     { name: "search", in: "query", required: false, description: "Cari teks di nama grup, code FG, atau nama FG. Huruf besar dan huruf kecil dianggap sama. Karakter %, _, dan \\ dicari sebagai teks biasa. Grup yang cocok (lewat nama atau anggota) mengirim semua anggotanya. UNGROUPED hanya mengirim FG yang cocok. Nilai kosong berarti tanpa pencarian.", schema: { type: "string", maxLength: 100 } },
 ];
@@ -505,7 +505,7 @@ const listForecastGroupsOperation = {
         "400": ERROR_400,
         "401": ERROR_401,
         "403": ERROR_403,
-        "422": errorResponse("VALIDATION_ERROR. Query tidak valid, query param tidak dikenal, atau offset (page - 1) * take melewati 2147483647. Lihat details."),
+        "422": errorResponse("VALIDATION_ERROR. Query tidak valid, query param tidak dikenal, atau page × take melewati 10000. Lihat details."),
         "429": ERROR_429,
         "503": ERROR_503,
     },
