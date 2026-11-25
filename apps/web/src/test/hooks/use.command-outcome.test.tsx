@@ -73,7 +73,7 @@ describe("useCommandOutcome", () => {
     const client = makeClient();
     const refreshKey = ["target", "uncertain-check"] as const;
     let shouldFail = false;
-    await client.fetchQuery({ queryKey: refreshKey, queryFn: async () => { if (shouldFail) throw new Error("read failed"); return "old"; } });
+    await client.query({ queryKey: refreshKey, queryFn: async () => { if (shouldFail) throw new Error("read failed"); return "old"; } });
     const identity = { current: "account-a" as Identity };
     const onRefreshResult = vi.fn();
     const execute = vi.fn<Execute>().mockRejectedValue(new ApiOutcomeUnknownError("network", new TypeError("offline")));
@@ -95,7 +95,7 @@ describe("useCommandOutcome", () => {
     const client = makeClient();
     const refreshKey = ["target", "uncertain-check-failed"] as const;
     let shouldFail = false;
-    await client.fetchQuery({ queryKey: refreshKey, queryFn: async () => { if (shouldFail) throw new Error("read failed"); return "old"; } });
+    await client.query({ queryKey: refreshKey, queryFn: async () => { if (shouldFail) throw new Error("read failed"); return "old"; } });
     const identity = { current: "account-a" as Identity };
     const onRefreshResult = vi.fn();
     const execute = vi.fn<Execute>().mockRejectedValue(new ApiOutcomeUnknownError("network", new TypeError("offline")));
@@ -117,7 +117,7 @@ describe("useCommandOutcome", () => {
     const client = makeClient();
     const cachedKey = ["target", "cached"] as const;
     const missingKey = ["target", "missing"] as const;
-    await client.fetchQuery({ queryKey: cachedKey, queryFn: async () => "old" });
+    await client.query({ queryKey: cachedKey, queryFn: async () => "old" });
     const identity = { current: "account-a" as Identity };
     const execute = vi.fn<Execute>().mockResolvedValue({ id: 7 });
     const { result } = renderHook(
@@ -206,7 +206,7 @@ describe("useCommandOutcome", () => {
     const client = makeClient();
     const refreshKey = ["target", "recover-refresh"] as const;
     let shouldFail = false;
-    await client.fetchQuery({ queryKey: refreshKey, queryFn: async () => { if (shouldFail) throw new Error("read failed"); return "fresh"; } });
+    await client.query({ queryKey: refreshKey, queryFn: async () => { if (shouldFail) throw new Error("read failed"); return "fresh"; } });
     shouldFail = true;
     const identity = { current: "account-a" as Identity };
     const execute = vi.fn<Execute>().mockResolvedValue({ id: 7 });
@@ -327,6 +327,28 @@ describe("useCommandOutcome", () => {
       await result.current.submit({ value: 2 });
     });
     expect(execute).toHaveBeenCalledTimes(2);
+  });
+
+  it("an identity change before the first send is a failure that sent nothing", async () => {
+    const client = makeClient();
+    const execute = vi.fn<Execute>().mockResolvedValue({ id: 1 });
+    const { result } = renderHook(() => useStateIdentityHarness(execute), { wrapper: makeWrapper(client) });
+    onlineManager.setOnline(false);
+    let submitted: Promise<unknown> | undefined;
+    await act(async () => {
+      submitted = result.current.submit({ value: 1 }).catch(() => undefined);
+      await Promise.resolve();
+    });
+    act(() => result.current.setIdentity("account-b"));
+    onlineManager.setOnline(true);
+    await act(async () => {
+      await submitted;
+    });
+
+    expect(execute).not.toHaveBeenCalled();
+    expect(result.current.status).toBe("failure");
+    expect(result.current.pendingAttempt).toBeNull();
+    expect(result.current.canResend).toBe(false);
   });
 
   it("a confirmed 4xx on the first submit unlocks the command with no pending attempt", async () => {

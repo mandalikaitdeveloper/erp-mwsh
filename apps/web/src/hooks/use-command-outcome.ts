@@ -133,9 +133,11 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity>(
     } catch (caught: unknown) {
       setError(caught)
       if (caught instanceof ApiOutcomeUnknownError && caught.reason === 'identity') {
+        // The session changed. A send that already left may have committed, so it stays uncertain without a resend;
+        // a check that stopped the send is a plain failure: nothing went out.
         options.onPendingAttemptChange(null)
         commandKey.reset()
-        setStatus('uncertain')
+        setStatus(createdAttempt ? 'uncertain' : 'failure')
       } else if (createdAttempt && classifyMutationOutcome(caught) === 'uncertain') {
         options.onPendingAttemptChange(createdAttempt)
         setStatus('uncertain')

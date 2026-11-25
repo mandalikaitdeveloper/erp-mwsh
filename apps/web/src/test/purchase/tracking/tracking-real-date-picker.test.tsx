@@ -27,12 +27,10 @@ vi.mock("@/features/purchase/tracking/use.tracking", () => ({
             canResend: false,
             error: null,
             reloadError: null,
-            submit: async (variables: unknown) => { mutate(variables, {}); },
-            resend: async () => undefined,
+            submit: async (variables: unknown) => { mutate(variables, {}); return { sent: true as const, response: { slug: "ship-a" } }; },
+            resend: async () => ({ sent: false as const, reason: "blocked" as const }),
             checkData: async () => true,
             discard: () => {},
-            mutate,
-            isPending: false,
         });
         return { create: command(vi.fn()), update: command(updateMutate) };
     },

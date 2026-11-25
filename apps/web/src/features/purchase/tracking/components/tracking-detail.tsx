@@ -17,9 +17,10 @@ import { TRACKING_DENIED_MESSAGE, isTerminalTrackingError } from "../tracking-er
 import { PURCHASE_ORDER_CATEGORY_LABELS } from "@/features/purchase/po/po.labels";
 import { PurchaseOrderPaymentStatusBadge } from "@/features/purchase/po/components/po-payment-status-badge";
 import { PurchaseOrderStatusBadge } from "@/features/purchase/po/components/po-status-badge";
-import { purchaseTrackingKeys } from "../tracking.queries";
+import { refetchQueryTargetsFresh } from "@/lib/query-refresh";
+import { trackingPoReadKeys } from "../tracking.queries";
 import { useTrackingAuthScope } from "../tracking-scope";
-import { useTrackingDetail, useTrackingShipments, type TrackingShipmentCommandAttempt, trackingShipmentIdentity } from "../use.tracking";
+import { useTrackingDetail, useTrackingShipments, type TrackingShipmentCommandAttempt, trackingShipmentAttemptTarget, trackingShipmentIdentity } from "../use.tracking";
 import type { TrackingChangeLabels } from "../tracking-change";
 import { TRACKING_WRITE, useTrackingWriteAccess } from "../tracking-access";
 import { TRACKING_UNAVAILABLE_LABEL } from "../tracking.labels";
@@ -76,6 +77,9 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
         }),
         [detail.items, shipmentRows],
     );
+
+    // The attempt belongs to one target. Another shipment's sheet neither shows nor clears it.
+    const attemptOpen = pendingShipment !== null && shipmentEditor !== null && pendingShipment.target.shipmentSlug === shipmentEditor.shipmentSlug;
 
     const reloadItem = async (itemSlug: string): Promise<ResponsePurchaseTrackingItemDTO | null> => {
         const fresh = await reload();
@@ -140,10 +144,12 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
                     restoreFocusTo={editing.opener}
                 />
             )}
-            {shipmentEditor && <TrackingShipmentSheet key={`${poSlug}:${shipmentEditor.shipmentSlug ?? "new"}`} poSlug={poSlug} shipmentSlug={shipmentEditor.shipmentSlug} open pendingAttempt={pendingShipment?.attempt ?? null} onPendingAttemptChange={onPendingAttemptChange} onRefreshResult={(fresh) => onShipmentRefreshResult(shipmentEditor, fresh)} onOpenChange={(open) => { if (!open) onShipmentEditorChange(null); }} />}
+            {shipmentEditor && <TrackingShipmentSheet key={`${poSlug}:${shipmentEditor.shipmentSlug ?? "new"}`} poSlug={poSlug} shipmentSlug={shipmentEditor.shipmentSlug} open pendingAttempt={attemptOpen ? pendingShipment.attempt : null} onPendingAttemptChange={attemptOpen || pendingShipment === null ? onPendingAttemptChange : IGNORE_PENDING_ATTEMPT} onRefreshResult={(fresh) => onShipmentRefreshResult(shipmentEditor, fresh)} onOpenChange={(open) => { if (!open) onShipmentEditorChange(null); }} />}
         </div>
     );
 }
+
+const IGNORE_PENDING_ATTEMPT = () => {};
 
 export type TrackingDetailProps = { poSlug: string; listSearch: QueryPurchaseTrackingDTO };
 
@@ -167,9 +173,9 @@ export function TrackingDetail({ poSlug, listSearch }: TrackingDetailProps) {
         if (shipmentEditor && shipmentEditor !== null && pendingShipment && pendingShipment.attempt.identity !== trackingShipmentIdentity(scope, poSlug, pendingShipment.target.shipmentSlug)) setShipmentEditor(null);
     }, [poSlug, scope, pendingShipment, savedRefresh, shipmentEditor]);
 
+    // The target comes from the attempt, not from the sheet that is open when the attempt is stored.
     const onPendingAttemptChange = (attempt: TrackingShipmentCommandAttempt | null) => {
-        if (attempt === null) { setPendingShipment(null); return; }
-        if (shipmentEditor !== null) setPendingShipment({ attempt, target: shipmentEditor });
+        setPendingShipment(attempt === null ? null : { attempt, target: trackingShipmentAttemptTarget(attempt) });
     };
 
     const onShipmentRefreshResult = (target: { shipmentSlug?: string }, fresh: boolean) => {
@@ -177,21 +183,16 @@ export function TrackingDetail({ poSlug, listSearch }: TrackingDetailProps) {
         setSavedRefresh({ identity: trackingShipmentIdentity(scope, poSlug, target.shipmentSlug), target });
     };
 
+    // Only the PO reads that are on screen are refreshed. A disabled read (the empty key of a new shipment) is not one.
     const retrySavedRefresh = async () => {
         if (savedRefresh === null || savedRefreshRetrying) return;
         setSavedRefreshRetrying(true);
-        const prefix = [...purchaseTrackingKeys.all, scope] as const;
-        const targets = queryClient.getQueryCache().findAll({ queryKey: prefix }).filter((queryItem) => {
-            const [root, queryScope, kind, queryPoSlug] = queryItem.queryKey;
-            return root === purchaseTrackingKeys.all[0] && queryScope === scope && queryPoSlug === poSlug &&
-                (kind === "detail" || kind === "shipments" || kind === "changes" || kind === "shipment");
-        }).map((queryItem) => ({ query: queryItem, key: queryItem.queryKey, updatedAt: queryItem.state.dataUpdatedAt, count: queryItem.state.dataUpdateCount }));
-        const results = await Promise.allSettled(targets.map(({ key }) => queryClient.refetchQueries({ queryKey: key, exact: true, type: "all" }, { throwOnError: true })));
-        const fresh = targets.length > 0 && results.every((result) => result.status === "fulfilled") && targets.every(({ query: target, updatedAt, count }) =>
-            target.state.status === "success" && target.state.fetchStatus === "idle" && target.state.dataUpdatedAt >= updatedAt && target.state.dataUpdateCount > count,
-        );
-        if (fresh) setSavedRefresh(null);
-        setSavedRefreshRetrying(false);
+        try {
+            const keys = trackingPoReadKeys(queryClient, scope, poSlug, ["detail", "shipments", "changes"], "active");
+            if (await refetchQueryTargetsFresh(queryClient, keys, "active") && keys.length > 0) setSavedRefresh(null);
+        } finally {
+            setSavedRefreshRetrying(false);
+        }
     };
 
     // A 401, 403 or 404 ends access: the cached PO and every control leave the screen, whatever the cache still holds.

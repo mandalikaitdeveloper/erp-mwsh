@@ -19,6 +19,13 @@ export function trackingShipmentOutcomeDescription(reloadError: unknown, error: 
     return "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali.";
 }
 
+/** The message of a failed write that has no server answer to show: the session changed, or an unexpected error. */
+export function trackingShipmentFailureMessage(error: unknown): string | null {
+    if (error === null || error instanceof ApiClientError) return null;
+    if (error instanceof ApiOutcomeUnknownError && error.reason === "identity") return "Sesi berubah. Muat ulang halaman.";
+    return "Permintaan pengiriman gagal. Coba lagi.";
+}
+
 export type TrackingShipmentUncertainNoticeProps = {
     description: string;
     checking: boolean;
@@ -47,7 +54,7 @@ export type TrackingShipmentUncertainFooterProps = {
 export function TrackingShipmentUncertainFooter({ saving, canResend, onCancel, onResend }: TrackingShipmentUncertainFooterProps) {
     return (
         <SheetFooter className="border-t border-border p-4 sm:flex-row sm:justify-end">
-            <Button type="button" variant="outline" disabled={saving} onClick={onCancel}>Batal</Button>
+            <Button type="button" variant="outline" disabled={saving} onClick={onCancel}>{canResend ? "Batal" : "Tutup"}</Button>
             {canResend && <Can perm={TRACKING_WRITE}><Button type="button" variant="success" disabled={saving} onClick={onResend}>{saving ? "Menyimpan..." : "Kirim Ulang"}</Button></Can>}
         </SheetFooter>
     );
