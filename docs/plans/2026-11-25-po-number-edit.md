@@ -125,8 +125,17 @@ exists already, so `check:parity` sees no new folder.
 - QA report: `docs/qa/2026-11-25-po-number-edit.md`
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+- Base commit: `160670705`
+- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
+
+  | Owner | Worktree | Dev database | Test database | `REDIS_DB` dev / test | Command scope |
+  |---|---|---|---|---|---|
+  | contract (`claude:sonnet`) | `Fix-Edit-PO-Number` (`feature/po-number-edit`) | `flamboyan_pne_contract` | `flamboyan_pne_contract_test` | 12 / 8 | migrate deploy, `test:migration`, shared gate, typechecks |
+  | be (`opencode:9inf/deepseek-v4.1-flash-1017`) | `ERP-FLAMBOYAN-pne-be` (`feature/po-number-edit-be`) | `flamboyan_pne_be` | `flamboyan_pne_be_test` | 10 / 8 (after the contract settles) | `bun run --cwd apps/api test <paths>`; `test:serial` when the shared 6380 test Redis is held |
+  | fe (`claude:haiku`) | `ERP-FLAMBOYAN-pne-fe` (`feature/po-number-edit-fe`) | none | none | none | Vitest only |
+  | orchestrator O7 | `Fix-Edit-PO-Number` | reuses the be slot after be settles | | | baseline verify |
+
+  `REDIS_DB` indexes checked with `redis-cli -n <n> dbsize` on 2026-11-25: 8, 10, 12 were 0. Ports: no API or Vite server runs in the unattended phase.
 - Roster risks recorded at O0: `fe = claude:haiku` kept after the warning (2026-10-19 Haiku FE failure: placeholder tests, TS errors); the orchestrator reads every test file it writes. `be = opencode` DeepSeek has no passing smoke test; O3 probes it before launch.
 
 ## GitHub
@@ -147,3 +156,6 @@ exists already, so `check:parity` sees no new folder.
 | self-review ARC | – | claude:claude-opus-5-5 | plan commit | `feature-plan` checklist | pass | every task has Owner, skill, rules, Verification; AC1–AC31 and BR1–BR14 mapped (AC30 QA black box); §6.3 `setup.ts` owned by `be`; no shared path between tracks; every `api.md` endpoint has a consumer |
 | review-PLAN | r1 | codex:gpt-6-luna (high) | `198aaf0a8` | `.agents/prompt-review.md` PLAN + docs delta `cc099682b..198aaf0a8` | REVISE, 0H/1M open | `docs/reviews/2026-11-25-po-number-edit-plan-r1.md` |
 | review-PLAN | r2 | codex:gpt-6-luna (high) | `559966efa` | delta `198aaf0a8..d11e28432` | APPROVED, 0H/0M | `docs/reviews/2026-11-25-po-number-edit-plan-r2.md` |
+| launch | smoke | claude:sonnet, orca (Claude 2.1.325, Orca 1.4.271) | probe branch `b931ed008` → `706ddff9c` | probe spec (`transports.md` §4) | pass | bun 1.4.5, `pg_isready`, `redis-cli ping`, two commits, `worker_done` |
+| launch | smoke | claude:haiku, orca | `159fb497a` → `1e58c637a` | probe spec | pass | same checks; `worker_done` received (the 2026-10-19 failure did not repeat) |
+| launch | smoke | opencode:9inf/deepseek-v4.1-flash-1017, orca (OpenCode 2.4.1) | `f71e89aa9` → `aea1dedf3` | probe spec; `--worktree path:` (Orca refuses a model with `new-child`) | pass | same checks; first passing OpenCode DeepSeek row in this repo |
