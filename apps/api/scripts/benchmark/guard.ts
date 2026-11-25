@@ -4,7 +4,7 @@
  * check for `pg_ctl restart`.
  */
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, isAbsolute, join, resolve } from "node:path";
 import { assertTestEnvironment, developmentTargets } from "../../src/test/test-environment.js";
 
 /** The include file that every benchmark PostgreSQL instance loads (ADR 0014 §3). */
@@ -133,6 +133,13 @@ export function assertPgDataDirectory(pgdata: string, target: BenchTarget): void
     }
     const configFile = join(pgdata, "postgresql.conf");
     const config = existsSync(configFile) ? readFileSync(configFile, "utf8") : "";
-    const includes = config.split("\n").some((line) => /^\s*include(?:_if_exists)?\b/.test(line) && line.includes(VPS_PROFILE_FILE));
+    const includes = config.split("\n").some((line) => {
+        // `include 'file'`, `include = 'file'`, or `include_if_exists 'file'`; a trailing comment is ignored.
+        const value = /^\s*include(?:_if_exists)?\s*=?\s*(?:'([^']*)'|(\S+))/.exec(line);
+        const path = value?.[1] ?? value?.[2];
+        if (path === undefined) return false;
+        const resolved = isAbsolute(path) ? path : resolve(pgdata, path);
+        return basename(resolved) === VPS_PROFILE_FILE;
+    });
     if (!includes) throw new Error(`BENCH_PGDATA postgresql.conf does not include ${VPS_PROFILE_FILE}`);
 }
