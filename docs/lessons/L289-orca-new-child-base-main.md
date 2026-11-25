@@ -17,7 +17,7 @@ Create an Orca worker worktree with git worktree add at the needed SHA, then pas
 
 ## Guard
 
-None yet in the skill. The track worktrees of `po-number-edit` used `git worktree add <path> -b <branch> <fork SHA>` and `--worktree path:<path>` (plan ledger, O5). Now also in `orchestrator/references/transports.md` §3 (L289 line). On `mutation-outcome-states` (Orca 1.4.274), `worker-start --worktree new-child --base-branch <branch>` also started the worktree at that branch's HEAD; check `git rev-parse HEAD` in the worker spec's step 0.
+`orchestrator/references/transports.md` §3 (L289 line): create the worktree with git at the needed SHA and pass `--worktree path:`, or pass `--base-branch`. The track worktrees of `po-number-edit` used `git worktree add <path> -b <branch> <fork SHA>` and `--worktree path:<path>` (plan ledger, O5). On `mutation-outcome-states` (Orca 1.4.274), `worker-start --worktree new-child --base-branch <branch>` also started the worktree at that branch's HEAD; check `git rev-parse HEAD` in the worker spec's step 0.
 
 ## Evidence
 

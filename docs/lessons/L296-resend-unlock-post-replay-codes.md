@@ -13,7 +13,7 @@ BR7 assumed that any confirmed rejection of a resend proves that nothing applied
 
 ## Rule
 
-Unlock a resent write only for error codes the server raises after its replay check, listed per command.
+Unlock a resent write only for codes raised exclusively after the server's replay check, listed per command.
 
 ## Guard
 

@@ -13,7 +13,7 @@ Plan review r1 F5 and CODE reviews r4 (a-F5), r5 (a-F1, b-F3), r6 (a-F1, a-F2): 
 
 ## Rule
 
-Count a refresh as fresh only when each fetch it started settled; refetchQueries resolves for paused queries.
+Count a refresh as fresh only when every target got new data from a fetch this refresh started.
 
 ## Guard
 

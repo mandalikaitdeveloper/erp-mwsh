@@ -1,4 +1,4 @@
-# L301 — A settled new-child worktree is removed
+# L301 — Orca may remove a settled worktree
 
 Date: 2026-11-25 · Area: tooling · Source: execution · Status: active
 Keywords: orca, new-child, worker, send, workspace-removed, follow-up, worktree
@@ -9,11 +9,11 @@ Keywords: orca, new-child, worker, send, workspace-removed, follow-up, worktree
 
 ## Cause
 
-Orca 1.4.274 removed the kept-open `new-child` worker workspace after the worker settled and its terminal closed. The orchestrator assumed a follow-up `send` could reuse it, as it had four times before.
+Orca 1.4.274 removed the kept-open `new-child` worker workspace after the worker settled and its terminal closed. Four earlier follow-up sends to settled workers had worked, so the removal is possible, not certain. The orchestrator assumed the worktree would always stay.
 
 ## Rule
 
-Start a new worker after an Orca new-child worker settles; its worktree is removed and send fails.
+When Orca removed a settled new-child worktree, merge its commits and start a new worker; send fails.
 
 ## Guard
 
