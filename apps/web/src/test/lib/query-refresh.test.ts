@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { QueryClient, QueryObserver, onlineManager } from "@tanstack/react-query";
 import { refetchQueryTargetsFresh } from "@/lib/query-refresh";
 
 const makeClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -70,4 +70,30 @@ describe("refetchQueryTargetsFresh", () => {
     expect(client.getQueryData(["history"])).toBe("after the save");
     stop();
   });
+
+  it("a paused refresh that a second refresh cancels raises no unhandled rejection (R3-M2)", async () => {
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    const client = makeClient();
+    const read = vi.fn(async () => "data");
+    // An active read without cached data, while the device is offline: both refreshes wait and the second cancels the first.
+    onlineManager.setOnline(false);
+    const stop = new QueryObserver(client, { queryKey: ["offline"], queryFn: read }).subscribe(() => undefined);
+
+    const first = refetchQueryTargetsFresh(client, [["offline"]], "all");
+    const second = refetchQueryTargetsFresh(client, [["offline"]], "all");
+    await vi.waitFor(() => expect(client.getQueryState(["offline"])?.fetchStatus).toBe("paused"));
+    onlineManager.setOnline(true);
+    const results = await Promise.all([first, second]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // Leaving the screen cancels what is still pending: that must not raise one either.
+    stop();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    process.off("unhandledRejection", unhandled);
+
+    expect(unhandled).not.toHaveBeenCalled();
+    expect(results).toHaveLength(2);
+  });
 });
+
+afterEach(() => onlineManager.setOnline(true));

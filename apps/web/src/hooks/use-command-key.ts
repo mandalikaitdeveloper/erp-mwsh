@@ -44,5 +44,5 @@ export function useCommandKey(releaseCodes: readonly string[] = DEFAULT_RELEASE_
     [keyFor, release, releaseCodes],
   )
 
-  return { send, reset }
+  return { send, reset, keyFor }
 }

@@ -1,17 +1,18 @@
-import { useTrackingDetail, useTrackingShipment, type TrackingShipmentCommandAttempt } from "../use.tracking";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import { useTrackingDetail, useTrackingShipment, type TrackingShipmentAttemptSlot, type TrackingShipmentCommand, type TrackingShipmentTarget } from "../use.tracking";
 import { TRACKING_DENIED_MESSAGE, isTerminalTrackingError } from "../tracking-errors";
 import { TrackingShipmentFormBody, type Loaded } from "./tracking-shipment-form-body";
 import { TrackingShipmentLoadError, TrackingShipmentLoading } from "./tracking-shipment-load-state";
 
-const NO_PENDING_ATTEMPT = () => {};
+const IGNORE_REFRESH_RESULT = () => {};
 
 export type TrackingShipmentSheetProps = {
     poSlug: string;
     shipmentSlug?: string;
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    pendingAttempt?: TrackingShipmentCommandAttempt | null;
-    onPendingAttemptChange?: (attempt: TrackingShipmentCommandAttempt | null) => void;
+    /** The attempt slot of the page. A sheet that stands alone keeps a slot of its own. */
+    slot?: TrackingShipmentAttemptSlot;
     onRefreshResult?: (fresh: boolean) => void;
     /** Another shipment of this PO holds the pending save: this sheet is read-only. */
     otherAttemptPending?: boolean;
@@ -20,9 +21,9 @@ export type TrackingShipmentSheetProps = {
 /** Shipment sheet: new when `shipmentSlug` is missing, otherwise edit, correction or read-only from PO capabilities. */
 export function TrackingShipmentSheet(props: TrackingShipmentSheetProps) {
     const { poSlug, shipmentSlug, open, onOpenChange } = props;
-    const pendingAttempt = props.pendingAttempt ?? null;
-    const onPendingAttemptChange = props.onPendingAttemptChange ?? NO_PENDING_ATTEMPT;
-    const onRefreshResult = props.onRefreshResult ?? NO_PENDING_ATTEMPT;
+    const ownSlot = useCommandAttemptSlot<TrackingShipmentCommand, string, TrackingShipmentTarget>();
+    const slot = props.slot ?? ownSlot;
+    const onRefreshResult = props.onRefreshResult ?? IGNORE_REFRESH_RESULT;
     const detail = useTrackingDetail(poSlug);
     const shipment = useTrackingShipment(poSlug, shipmentSlug);
 
@@ -56,9 +57,8 @@ export function TrackingShipmentSheet(props: TrackingShipmentSheetProps) {
             key={`${poSlug}:${shipmentSlug ?? "new"}`}
             poSlug={poSlug}
             shipmentSlug={shipmentSlug}
-            pendingAttempt={pendingAttempt}
+            slot={slot}
             otherAttemptPending={props.otherAttemptPending ?? false}
-            onPendingAttemptChange={onPendingAttemptChange}
             onRefreshResult={onRefreshResult}
             detail={detail.data}
             shipment={shipmentSlug === undefined ? null : (shipment.data ?? null)}

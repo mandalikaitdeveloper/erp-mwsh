@@ -20,7 +20,8 @@ import { PurchaseOrderStatusBadge } from "@/features/purchase/po/components/po-s
 import { refetchQueryTargetsFresh } from "@/lib/query-refresh";
 import { trackingPoReadKeys } from "../tracking.queries";
 import { useTrackingAuthScope } from "../tracking-scope";
-import { useTrackingDetail, useTrackingShipments, type TrackingShipmentCommandAttempt, trackingShipmentAttemptTarget, trackingShipmentIdentity } from "../use.tracking";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import { useTrackingDetail, useTrackingShipments, type TrackingShipmentAttemptSlot, type TrackingShipmentCommand, type TrackingShipmentCommandAttempt, type TrackingShipmentTarget, trackingShipmentIdentity } from "../use.tracking";
 import type { TrackingChangeLabels } from "../tracking-change";
 import { TRACKING_WRITE, useTrackingWriteAccess } from "../tracking-access";
 import { TRACKING_UNAVAILABLE_LABEL } from "../tracking.labels";
@@ -50,17 +51,20 @@ type DetailBodyProps = {
     onRetry: () => void;
     /** The retry is running: the action stays disabled and one request serves every click. */
     retrying: boolean;
-    shipmentEditor: { shipmentSlug?: string } | null;
-    onShipmentEditorChange: (target: { shipmentSlug?: string } | null) => void;
-    pendingShipment: { attempt: TrackingShipmentCommandAttempt; target: { shipmentSlug?: string } } | null;
-    onPendingAttemptChange: (attempt: TrackingShipmentCommandAttempt | null) => void;
+    shipmentEditor: TrackingShipmentTarget | null;
+    onShipmentEditorChange: (target: TrackingShipmentTarget | null) => void;
+    /** Closes this editor only; a late close of an editor that was replaced meanwhile changes nothing. */
+    onShipmentEditorClose: (editor: TrackingShipmentTarget) => void;
+    /** The attempt slot of this page and what it holds now. */
+    slot: TrackingShipmentAttemptSlot;
+    pendingShipment: TrackingShipmentCommandAttempt | null;
     onShipmentRefreshResult: (target: { shipmentSlug?: string }, fresh: boolean) => void;
     savedRefreshFailed: boolean;
     savedRefreshRetrying: boolean;
     onRetrySavedRefresh: () => void;
 };
 
-function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed, onRetry, retrying, shipmentEditor, onShipmentEditorChange, pendingShipment, onPendingAttemptChange, onShipmentRefreshResult, savedRefreshFailed, savedRefreshRetrying, onRetrySavedRefresh }: DetailBodyProps) {
+function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed, onRetry, retrying, shipmentEditor, onShipmentEditorChange, onShipmentEditorClose, slot, pendingShipment, onShipmentRefreshResult, savedRefreshFailed, savedRefreshRetrying, onRetrySavedRefresh }: DetailBodyProps) {
     // The item as it was when the dialog opened (the dialog keeps it as its base until it reloads) and the button that opened it.
     const [editing, setEditing] = useState<{ item: ResponsePurchaseTrackingItemDTO; opener: HTMLElement } | null>(null);
     const writable = useTrackingWriteAccess(detail.capabilities);
@@ -89,7 +93,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
     return (
         <div className="flex w-full flex-col gap-5">
             {refreshFailed && !savedRefreshFailed && <TrackingRefreshNotice onRetry={onRetry} disabled={retrying} />}
-            {pendingShipment && shipmentEditor === null && <MutationOutcomeNotice title="Status penyimpanan pengiriman belum pasti." actionLabel="Buka Form" onAction={() => onShipmentEditorChange(pendingShipment.target)} />}
+            {pendingShipment && shipmentEditor === null && <MutationOutcomeNotice title="Status penyimpanan pengiriman belum pasti." actionLabel="Buka Form" onAction={() => onShipmentEditorChange({ ...pendingShipment.target })} />}
 
             <ObjectPageHeader
                 backLink={<BackToList listSearch={listSearch} />}
@@ -144,7 +148,7 @@ function TrackingDetailBody({ poSlug, detail, listSearch, reload, refreshFailed,
                     restoreFocusTo={editing.opener}
                 />
             )}
-            {shipmentEditor && <TrackingShipmentSheet key={`${poSlug}:${shipmentEditor.shipmentSlug ?? "new"}`} poSlug={poSlug} shipmentSlug={shipmentEditor.shipmentSlug} open pendingAttempt={attemptOpen ? pendingShipment.attempt : null} otherAttemptPending={pendingShipment !== null && !attemptOpen} onPendingAttemptChange={onPendingAttemptChange} onRefreshResult={(fresh) => onShipmentRefreshResult(shipmentEditor, fresh)} onOpenChange={(open) => { if (!open) onShipmentEditorChange(null); }} />}
+            {shipmentEditor && <TrackingShipmentSheet key={`${poSlug}:${shipmentEditor.shipmentSlug ?? "new"}`} poSlug={poSlug} shipmentSlug={shipmentEditor.shipmentSlug} open slot={slot} otherAttemptPending={pendingShipment !== null && !attemptOpen} onRefreshResult={(fresh) => onShipmentRefreshResult(shipmentEditor, fresh)} onOpenChange={(open) => { if (!open) onShipmentEditorClose(shipmentEditor); }} />}
         </div>
     );
 }
@@ -156,27 +160,30 @@ export function TrackingDetail({ poSlug, listSearch }: TrackingDetailProps) {
     const query = useTrackingDetail(poSlug);
     const scope = useTrackingAuthScope();
     const queryClient = useQueryClient();
-    const [shipmentEditor, setShipmentEditor] = useState<{ shipmentSlug?: string } | null>(null);
-    const [pendingShipment, setPendingShipment] = useState<{ attempt: TrackingShipmentCommandAttempt; target: { shipmentSlug?: string } } | null>(null);
-    const [savedRefresh, setSavedRefresh] = useState<{ identity: string; target: { shipmentSlug?: string } } | null>(null);
+    const [shipmentEditor, setShipmentEditor] = useState<TrackingShipmentTarget | null>(null);
+    // One slot for the PO: the page holds the shipment command from the moment its send starts, in React state only.
+    const slot = useCommandAttemptSlot<TrackingShipmentCommand, string, TrackingShipmentTarget>();
+    const attempt = slot.attempt;
+    const [savedRefresh, setSavedRefresh] = useState<{ identity: string; target: TrackingShipmentTarget } | null>(null);
     const [savedRefreshRetrying, setSavedRefreshRetrying] = useState(false);
-    const pendingIdentity = pendingShipment ? trackingShipmentIdentity(scope, poSlug, pendingShipment.target.shipmentSlug) : null;
-    const activePendingShipment = pendingShipment && pendingShipment.attempt.identity === pendingIdentity ? pendingShipment : null;
+    const attemptIdentity = attempt ? trackingShipmentIdentity(scope, poSlug, attempt.target.shipmentSlug) : null;
+    const activePendingShipment = attempt && attempt.identity === attemptIdentity && attempt.payload.variables.poSlug === poSlug ? attempt : null;
     const savedIdentity = savedRefresh ? trackingShipmentIdentity(scope, poSlug, savedRefresh.target.shipmentSlug) : null;
     const savedRefreshFailed = savedRefresh !== null && savedRefresh.identity === savedIdentity;
 
+    // An attempt of another identity or PO is dropped by its key: a change of identity ends the command of the old one.
     useEffect(() => {
-        if (pendingShipment && pendingShipment.attempt.identity !== trackingShipmentIdentity(scope, poSlug, pendingShipment.target.shipmentSlug)) setPendingShipment(null);
+        if (attempt && (attempt.identity !== trackingShipmentIdentity(scope, poSlug, attempt.target.shipmentSlug) || attempt.payload.variables.poSlug !== poSlug)) {
+            slot.release(attempt.key);
+            setShipmentEditor(null);
+        }
         if (savedRefresh && savedRefresh.identity !== trackingShipmentIdentity(scope, poSlug, savedRefresh.target.shipmentSlug)) setSavedRefresh(null);
-        if (shipmentEditor && shipmentEditor !== null && pendingShipment && pendingShipment.attempt.identity !== trackingShipmentIdentity(scope, poSlug, pendingShipment.target.shipmentSlug)) setShipmentEditor(null);
-    }, [poSlug, scope, pendingShipment, savedRefresh, shipmentEditor]);
+    }, [poSlug, scope, attempt, savedRefresh, slot.release]);
 
-    // The target comes from the attempt, not from the sheet that is open when the attempt is stored.
-    const onPendingAttemptChange = (attempt: TrackingShipmentCommandAttempt | null) => {
-        setPendingShipment(attempt === null ? null : { attempt, target: trackingShipmentAttemptTarget(attempt) });
-    };
+    // A late close (the end of a send whose sheet is gone) closes only the editor it belongs to.
+    const closeShipmentEditor = useCallback((editor: TrackingShipmentTarget) => setShipmentEditor((current) => (current === editor ? null : current)), []);
 
-    const onShipmentRefreshResult = (target: { shipmentSlug?: string }, fresh: boolean) => {
+    const onShipmentRefreshResult = (target: TrackingShipmentTarget, fresh: boolean) => {
         if (fresh) { setSavedRefresh(null); return; }
         setSavedRefresh({ identity: trackingShipmentIdentity(scope, poSlug, target.shipmentSlug), target });
     };
@@ -235,8 +242,9 @@ export function TrackingDetail({ poSlug, listSearch }: TrackingDetailProps) {
             retrying={query.isFetching}
             shipmentEditor={shipmentEditor}
             onShipmentEditorChange={setShipmentEditor}
+            onShipmentEditorClose={closeShipmentEditor}
+            slot={slot}
             pendingShipment={activePendingShipment}
-            onPendingAttemptChange={onPendingAttemptChange}
             onShipmentRefreshResult={onShipmentRefreshResult}
             savedRefreshFailed={savedRefreshFailed}
             savedRefreshRetrying={savedRefreshRetrying}

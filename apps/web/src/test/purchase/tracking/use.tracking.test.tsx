@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { useState } from "react";
+import { useRef } from "react";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { QueryClient, QueryClientProvider, onlineManager, type QueryFunctionContext } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
@@ -697,8 +698,8 @@ describe("useFormTrackingShipment", () => {
         useTrackingShipments("po-a", { page: 1, take: 10 });
         useTrackingChanges("po-a", { page: 1, take: 25 });
         useTrackingShipment("po-a", shipmentSlug);
-        const [pendingAttempt, onPendingAttemptChange] = useState<TrackingShipmentCommandAttempt | null>(null);
-        return { ...useFormTrackingShipment({ poSlug: "po-a", shipmentSlug, pendingAttempt, onPendingAttemptChange }), pendingAttempt };
+        const slot = useCommandAttemptSlot<TrackingShipmentCommandAttempt["payload"], string, TrackingShipmentCommandAttempt["target"]>();
+        return { ...useFormTrackingShipment({ poSlug: "po-a", shipmentSlug, slot }), pendingAttempt: slot.attempt, slot };
     };
 
     const actAsPayload = {
@@ -866,6 +867,25 @@ describe("useFormTrackingShipment", () => {
         expect(queryClient.getQueryData(changesKey)).toMatchObject({ items: [{ slug: "after-save" }] });
     });
 
+    test("R3-M2: Periksa Data twice while offline, with target reads that have no data yet, raises no unhandled rejection", async () => {
+        const unhandled = vi.fn();
+        process.on("unhandledRejection", unhandled);
+        onlineManager.setOnline(false);
+        const { result, unmount } = renderHook(() => useShipmentHook("ship-a"), { wrapper });
+        await waitFor(() => expect(queryClient.getQueryState(purchaseTrackingKeys.detail(trackingAuthScopeFromStore(store), "po-a"))?.fetchStatus).toBe("paused"));
+
+        // The second check cancels the paused refetch of the first.
+        const first = result.current.update.checkData();
+        const second = result.current.update.checkData();
+        onlineManager.setOnline(true);
+        await act(async () => { await Promise.all([first, second]); });
+        unmount();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        process.off("unhandledRejection", unhandled);
+
+        expect(unhandled).not.toHaveBeenCalled();
+    });
+
     test("M3: Periksa Data does not fail when only the history read fails, and reads the shipment on edit", async () => {
         updateShipmentMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
         const { result } = renderHook(() => useShipmentHook("ship-a"), { wrapper });
@@ -884,48 +904,54 @@ describe("useFormTrackingShipment", () => {
     });
 
     describe("an attempt belongs to its own shipment target", () => {
-        const createAttempt = (): TrackingShipmentCommandAttempt => ({
+        type Claimed = Pick<TrackingShipmentCommandAttempt, "key" | "payload" | "identity" | "target" | "postReplayCodes">;
+        const createAttempt = (): Claimed => ({
             payload: { kind: "create", variables: { poSlug: "po-a", body: createBody } },
             key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f",
             identity: JSON.stringify([trackingAuthScopeFromStore(store), "po-a", null]),
+            target: {},
             postReplayCodes: ["PO_NOT_EDITABLE"],
-            phase: "uncertain",
-            replay: true,
         });
-        const updateAttempt = (): TrackingShipmentCommandAttempt => ({
+        const updateAttempt = (): Claimed => ({
             payload: { kind: "update", variables: updateVars },
             key: "9d1c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f",
             identity: JSON.stringify([trackingAuthScopeFromStore(store), "po-a", "ship-a"]),
+            target: { shipmentSlug: "ship-a" },
             postReplayCodes: ["STALE_VERSION"],
-            phase: "uncertain",
-            replay: true,
         });
+        /** A hook whose page slot already holds an uncertain attempt of the given shipment target. */
+        const useWithHeldAttempt = (held: Claimed, shipmentSlug?: string) => {
+            const slot = useCommandAttemptSlot<TrackingShipmentCommandAttempt["payload"], string, TrackingShipmentCommandAttempt["target"]>();
+            const claimed = useRef(false);
+            if (!claimed.current) {
+                claimed.current = true;
+                slot.claim(held);
+                slot.markUncertain(held.key, new ApiOutcomeUnknownError("network", new TypeError("offline")));
+            }
+            return { ...useFormTrackingShipment({ poSlug: "po-a", shipmentSlug, slot }), slot };
+        };
 
         test.each([
             ["a new-shipment attempt on the form of an existing shipment", createAttempt, "ship-b"],
             ["a shipment attempt on the form of another shipment", updateAttempt, "ship-b"],
             ["a shipment attempt on the form of a new shipment", updateAttempt, undefined],
         ])("%s is neither shown nor cleared", async (_name, makeAttempt, shipmentSlug) => {
-            const onPendingAttemptChange = vi.fn();
-            const attempt = makeAttempt();
-            const { result } = renderHook(
-                () => useFormTrackingShipment({ poSlug: "po-a", shipmentSlug, pendingAttempt: attempt, onPendingAttemptChange }),
-                { wrapper },
-            );
+            const held = makeAttempt();
+            const { result } = renderHook(() => useWithHeldAttempt(held, shipmentSlug), { wrapper });
             await act(async () => { await Promise.resolve(); });
 
             expect(result.current.create.canResend).toBe(false);
             expect(result.current.update.canResend).toBe(false);
             expect(result.current.create.status).toBe("idle");
             expect(result.current.update.status).toBe("idle");
-            expect(onPendingAttemptChange).not.toHaveBeenCalled();
+            expect(result.current.slot.attempt?.key).toBe(held.key);
+            // The slot is taken, so this form cannot send either.
+            await act(async () => { expect(await result.current.update.submit({ poSlug: "po-a", shipmentSlug: shipmentSlug ?? "ship-x", body: { expected_revision: 1, reference: "X" } })).toMatchObject({ sent: false }); });
+            expect(updateShipmentMock).not.toHaveBeenCalled();
         });
 
         test("an attempt of the same shipment is offered for resend", () => {
-            const { result } = renderHook(
-                () => useFormTrackingShipment({ poSlug: "po-a", shipmentSlug: "ship-a", pendingAttempt: updateAttempt(), onPendingAttemptChange: vi.fn() }),
-                { wrapper },
-            );
+            const { result } = renderHook(() => useWithHeldAttempt(updateAttempt(), "ship-a"), { wrapper });
             expect(result.current.update.canResend).toBe(true);
             expect(result.current.update.status).toBe("uncertain");
         });
@@ -968,7 +994,13 @@ describe("useFormTrackingShipment", () => {
         await act(async () => {
             await (command === "create" ? result.current.create.resend() : result.current.update.resend()).catch(() => undefined);
         });
-        expect(command === "create" ? result.current.create.status : result.current.update.status).toBe(unlocks ? "failure" : "uncertain");
+        // A listed code is held in the slot for the sheet that is mounted; acknowledging it unlocks the form (R3-M1).
+        // Any other rejection keeps the command uncertain.
+        const view = () => (command === "create" ? result.current.create : result.current.update);
+        expect(view().postReplayRejection !== null).toBe(unlocks);
+        if (unlocks) act(() => view().acknowledge());
+        expect(view().status).toBe(unlocks ? "failure" : "uncertain");
+        expect(result.current.pendingAttempt === null).toBe(unlocks);
     });
 
     test("a confirmed update followed by failed tracking refresh reports saved but stale", async () => {

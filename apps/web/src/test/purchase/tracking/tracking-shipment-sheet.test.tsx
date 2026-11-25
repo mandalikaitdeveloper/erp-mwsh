@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach, beforeAll } from "vitest";
 import { act, screen, fireEvent, waitFor, within } from "@testing-library/react";
-import { useState, type ReactElement } from "react";
+import { useRef, useState, type ComponentProps, type ReactElement } from "react";
 import {
     ResponsePurchaseTrackingDetailSchema,
     ResponsePurchaseTrackingShipmentSchema,
@@ -9,7 +9,8 @@ import {
 import { ApiClientError, ApiOutcomeUnknownError, apiErrorCode } from "@/lib/api";
 import { notificationAtom } from "@/shared/store";
 import { classifyMutationOutcome } from "@/lib/mutation-outcome";
-import type { TrackingShipmentCommandAttempt } from "@/features/purchase/tracking/use.tracking";
+import type { TrackingShipmentAttemptSlot, TrackingShipmentCommandAttempt } from "@/features/purchase/tracking/use.tracking";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { UNAVAILABLE } from "@/features/purchase/tracking/tracking-format";
 import { detail, shipment, trackingItem } from "./fixtures";
 import { quietWindow } from "./quiet-window";
@@ -42,6 +43,9 @@ let lastStore: ReturnType<typeof signInWith>;
 let createLastVariables: unknown;
 let updateLastVariables: unknown;
 let checkDataResult = true;
+// A listed post-replay rejection the mocked outcome hook holds until the sheet acknowledges it (like the page slot does).
+type Rejection = { key: string; error: ApiClientError; attempt: HeldAttempt };
+let heldRejection: Rejection | null = null;
 
 beforeAll(() => {
     Element.prototype.scrollIntoView = vi.fn();
@@ -75,7 +79,8 @@ const submitLikeOutcome = (
         onError: (error) => {
             const codes = command === "create" ? ["PO_NOT_EDITABLE"] : ["STALE_VERSION", "PO_NOT_EDITABLE", "REASON_REQUIRED"];
             const unlock = replay && error instanceof ApiClientError && codes.includes(apiErrorCode(error) ?? "");
-            finish(replay ? (unlock ? "failure" : "uncertain") : classifyMutationOutcome(error), error);
+            if (unlock) heldRejection = { key: "K", error, attempt: makePendingShipmentAttempt() };
+            finish(replay ? "uncertain" : classifyMutationOutcome(error), error);
         },
         onSettled: () => { if (!finished) finish("success"); },
     };
@@ -83,10 +88,10 @@ const submitLikeOutcome = (
     if (!mutate.getMockImplementation() && !finished) options.onSuccess?.();
 });
 
-function useShipmentOutcomeMock(options: { pendingAttempt?: TrackingShipmentCommandAttempt | null } = {}) {
+function useShipmentOutcomeMock(options: { slot?: TrackingShipmentAttemptSlot } = {}) {
     const [, setRender] = useState(0);
     const rerender = () => setRender((value) => value + 1);
-    const canResend = (status: OutcomeStatus) => status === "uncertain" || (status === "saving" && options.pendingAttempt != null);
+    const canResend = (status: OutcomeStatus) => status === "uncertain" || (status === "saving" && options.slot?.attempt != null);
     const submitCreate = (variables: unknown) => {
         if (refusedSend !== null) { refusedBranch(); return Promise.resolve(refusedSend); }
         if (preAttemptFailure !== null) {
@@ -114,6 +119,10 @@ function useShipmentOutcomeMock(options: { pendingAttempt?: TrackingShipmentComm
     return {
         create: {
             status: createStatus,
+            attempt: options.slot?.attempt ?? null,
+            resending: false,
+            postReplayRejection: heldRejection,
+            acknowledge: () => { heldRejection = null; updateStatus = "failure"; createStatus = "failure"; rerender(); },
             isSaving: pending || createStatus === "saving",
             canResend: canResend(createStatus),
             error: createError,
@@ -125,6 +134,10 @@ function useShipmentOutcomeMock(options: { pendingAttempt?: TrackingShipmentComm
         },
         update: {
             status: updateStatus,
+            attempt: options.slot?.attempt ?? null,
+            resending: false,
+            postReplayRejection: heldRejection,
+            acknowledge: () => { heldRejection = null; updateStatus = "failure"; createStatus = "failure"; rerender(); },
             isSaving: pending || updateStatus === "saving",
             canResend: updateCanResendOverride ?? canResend(updateStatus),
             error: updateError,
@@ -185,21 +198,34 @@ function setShipment(overrides: Record<string, unknown> = {}) {
     shipmentState = query(parseShipment(overrides), shipmentRefetch);
 }
 
-function makePendingShipmentAttempt(): TrackingShipmentCommandAttempt {
+type HeldAttempt = Pick<TrackingShipmentCommandAttempt, "key" | "payload" | "identity" | "target" | "postReplayCodes">;
+
+function makePendingShipmentAttempt(): HeldAttempt {
     return {
         payload: { kind: "update", variables: { poSlug: "po-a", shipmentSlug: "ship-a", body: { expected_revision: 1, eta_date: "2026-12-01" } } },
         key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f",
         identity: "test-identity",
+        target: { shipmentSlug: "ship-a" },
         postReplayCodes: ["STALE_VERSION", "PO_NOT_EDITABLE", "REASON_REQUIRED"],
-        phase: "uncertain",
-        replay: true,
     };
+}
+
+/** The sheet on a page slot that holds an uncertain attempt (claimed once per key, as the outcome hook would). */
+function SheetWithAttempt({ attempt, ...props }: ComponentProps<typeof TrackingShipmentSheet> & { attempt: HeldAttempt }) {
+    const slot = useCommandAttemptSlot<TrackingShipmentCommandAttempt["payload"], string, TrackingShipmentCommandAttempt["target"]>();
+    const claimedKey = useRef<string | null>(null);
+    if (claimedKey.current !== attempt.key) {
+        claimedKey.current = attempt.key;
+        slot.claim(attempt);
+        slot.markUncertain(attempt.key, new ApiOutcomeUnknownError("network", new TypeError("offline")));
+    }
+    return <TrackingShipmentSheet {...props} slot={slot} />;
 }
 
 function renderUncertainShipment(
     error: unknown,
     canWrite = true,
-    attempt: TrackingShipmentCommandAttempt = makePendingShipmentAttempt(),
+    attempt: HeldAttempt = makePendingShipmentAttempt(),
     shipmentSlug: string | null = "ship-a",
 ) {
     setShipment();
@@ -212,13 +238,12 @@ function renderUncertainShipment(
         updateError = error;
     }
     return render(
-        <TrackingShipmentSheet
+        <SheetWithAttempt
             open
             onOpenChange={onOpenChangeMock}
             poSlug="po-a"
             shipmentSlug={shipmentSlug ?? undefined}
-            pendingAttempt={attempt}
-            onPendingAttemptChange={vi.fn()}
+            attempt={attempt}
         />,
     );
 }
@@ -236,6 +261,7 @@ beforeEach(() => {
     updateCanResendOverride = undefined;
     preAttemptFailure = null;
     refusedSend = null;
+    heldRejection = null;
     refusedBranch.mockReset();
     createLastVariables = undefined;
     updateLastVariables = undefined;
@@ -646,15 +672,8 @@ describe("existing shipment", () => {
         fill("ETA", "2026-12-01");
         save();
         await screen.findByText("Status penyimpanan belum pasti");
-        const attempt: TrackingShipmentCommandAttempt = {
-            payload: { kind: "update", variables: { poSlug: "po-a", shipmentSlug: "ship-a", body: { expected_revision: 1, eta_date: "2026-12-01" } } },
-            key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f",
-            identity: "test-identity",
-            postReplayCodes: ["STALE_VERSION", "PO_NOT_EDITABLE", "REASON_REQUIRED"],
-            phase: "uncertain",
-            replay: true,
-        };
-        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" pendingAttempt={attempt} onPendingAttemptChange={vi.fn()} />);
+        const attempt = makePendingShipmentAttempt();
+        view.rerender(<SheetWithAttempt open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" attempt={attempt} />);
         expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
 
         act(() => {
@@ -1087,7 +1106,8 @@ describe("uncertain shipment outcome presentation", () => {
     });
 
     test("restores the pending create payload into its read-only form", () => {
-        const attempt: TrackingShipmentCommandAttempt = {
+        const attempt: HeldAttempt = {
+            target: {},
             payload: { kind: "create", variables: { poSlug: "po-a", body: {
                 transport_method: "AIR",
                 reference: "AWB-999",
@@ -1096,8 +1116,6 @@ describe("uncertain shipment outcome presentation", () => {
             key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f",
             identity: "test-identity",
             postReplayCodes: ["PO_NOT_EDITABLE"],
-            phase: "uncertain",
-            replay: true,
         };
         renderUncertainShipment(new ApiOutcomeUnknownError("network", new TypeError("offline")), true, attempt, null);
 
@@ -1110,7 +1128,7 @@ describe("uncertain shipment outcome presentation", () => {
     test("hides the stale notice and reload while the save outcome is uncertain", () => {
         const view = renderUncertainShipment(new ApiOutcomeUnknownError("network", new TypeError("offline")));
         setShipment({ revision: 5, eta_date: "2026-12-30T00:00:00.000Z" });
-        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" pendingAttempt={makePendingShipmentAttempt()} />);
+        view.rerender(<SheetWithAttempt open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" attempt={makePendingShipmentAttempt()} />);
         expect(screen.queryByText(STALE_TEXT)).toBeNull();
         expect(screen.queryByRole("button", { name: "Muat ulang" })).toBeNull();
         expect(shipmentRefetch).not.toHaveBeenCalled();
@@ -1188,7 +1206,7 @@ describe("uncertain shipment outcome presentation", () => {
 
     test("b-F5: after a post-replay unlock Batal still asks before it drops the restored edits", () => {
         setShipment();
-        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" pendingAttempt={makePendingShipmentAttempt()} />);
+        render(<SheetWithAttempt open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" attempt={makePendingShipmentAttempt()} />);
         // The restored payload (ETA 2026-12-01) differs from the saved shipment (ETA 2026-11-25).
         expect(input("ETA").value).toBe("2026-12-01");
 

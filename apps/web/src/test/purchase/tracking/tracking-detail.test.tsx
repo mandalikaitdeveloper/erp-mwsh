@@ -9,8 +9,8 @@ import {
     ResponsePurchaseTrackingDetailSchema,
     ResponsePurchaseTrackingShipmentSchema,
 } from "@erp/shared/purchase/tracking/tracking.schema";
-import { ApiClientError } from "@/lib/api";
-import type { TrackingShipmentCommandAttempt } from "@/features/purchase/tracking/use.tracking";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import type { TrackingShipmentAttemptSlot, TrackingShipmentCommandAttempt } from "@/features/purchase/tracking/use.tracking";
 import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
 import { purchaseTrackingKeys } from "@/features/purchase/tracking/tracking.queries";
 import { errorAtom, notificationAtom } from "@/shared/store";
@@ -31,40 +31,43 @@ const checkDataMock = vi.fn<() => Promise<boolean>>();
 
 vi.mock("@/features/purchase/tracking/use.tracking", () => ({
     trackingShipmentIdentity: (scope: string, poSlug: string, shipmentSlug?: string) => JSON.stringify([scope, poSlug, shipmentSlug ?? null]),
-    trackingShipmentAttemptTarget: (attempt: TrackingShipmentCommandAttempt) =>
-        attempt.payload.kind === "update" ? { shipmentSlug: attempt.payload.variables.shipmentSlug } : {},
     useTrackingDetail: () => detailState,
     useTrackingShipments: () => shipmentsState,
     useTrackingShipment: () => shipmentState,
     useTrackingChanges: () => changesState,
     useFormTrackingShipment: (options: {
-        pendingAttempt: TrackingShipmentCommandAttempt | null;
-        onPendingAttemptChange: (attempt: TrackingShipmentCommandAttempt | null) => void;
+        slot: TrackingShipmentAttemptSlot;
         onRefreshResult?: (fresh: boolean) => void;
     }) => {
+        // Like the real hook: the attempt in the slot of the page decides the state, the slot gets the transitions.
+        const attempt = options.slot.attempt;
         const command = (kind: "create" | "update") => {
-            const attempt = options.pendingAttempt?.payload.kind === kind ? options.pendingAttempt : null;
+            const own = attempt?.payload.kind === kind ? attempt : null;
             return {
-                status: attempt ? "uncertain" as const : "idle" as const,
+                status: own ? "uncertain" as const : "idle" as const,
                 isSaving: false,
-                canResend: attempt !== null,
+                resending: false,
+                canResend: own !== null,
+                attempt: own,
+                postReplayRejection: null,
                 error: null,
                 reloadError: null,
                 submit: async (variables: unknown) => {
-                    if (options.pendingAttempt) return { sent: false as const, reason: "blocked" as const };
+                    if (options.slot.get() !== null) return { sent: false as const, reason: "blocked" as const };
                     await submitMock(variables);
                     options.onRefreshResult?.(commitRefreshFresh);
                     return { sent: true as const, response: { slug: "ship-a" } };
                 },
                 resend: async () => {
-                    if (!attempt) return { sent: false as const, reason: "blocked" as const };
-                    await resendMock(attempt);
-                    options.onPendingAttemptChange(null);
+                    if (!own) return { sent: false as const, reason: "blocked" as const };
+                    await resendMock(own);
+                    options.slot.release(own.key, true);
                     options.onRefreshResult?.(commitRefreshFresh);
                     return { sent: true as const, response: { slug: "ship-a" } };
                 },
+                acknowledge: () => undefined,
                 checkData: () => checkDataMock(),
-                discard: () => { options.onPendingAttemptChange(null); return true; },
+                discard: () => { if (own) options.slot.release(own.key); return true; },
             };
         };
         return { create: command("create"), update: command("update") };
@@ -80,8 +83,8 @@ const reloadSpy = vi.fn();
 const shipmentSheetProps = vi.hoisted(() => ({
     open: false,
     shipmentSlug: undefined as string | undefined,
-    pendingAttempt: null as TrackingShipmentCommandAttempt | null,
-    onPendingAttemptChange: undefined as ((attempt: TrackingShipmentCommandAttempt | null) => void) | undefined,
+    slot: undefined as TrackingShipmentAttemptSlot | undefined,
+    otherAttemptPending: false,
     onRefreshResult: undefined as ((fresh: boolean) => void) | undefined,
     onOpenChange: undefined as ((open: boolean) => void) | undefined,
 }));
@@ -102,16 +105,16 @@ vi.mock("@/features/purchase/tracking/components/tracking-shipment-sheet", async
         open: boolean;
         poSlug: string;
         shipmentSlug?: string;
-        pendingAttempt?: TrackingShipmentCommandAttempt | null;
-        onPendingAttemptChange?: (attempt: TrackingShipmentCommandAttempt | null) => void;
+        slot?: TrackingShipmentAttemptSlot;
+        otherAttemptPending?: boolean;
         onRefreshResult?: (fresh: boolean) => void;
         onOpenChange: (open: boolean) => void;
     }) => {
         const { open, shipmentSlug } = props;
         shipmentSheetProps.open = open;
         shipmentSheetProps.shipmentSlug = shipmentSlug;
-        shipmentSheetProps.pendingAttempt = props.pendingAttempt ?? null;
-        shipmentSheetProps.onPendingAttemptChange = props.onPendingAttemptChange;
+        shipmentSheetProps.slot = props.slot;
+        shipmentSheetProps.otherAttemptPending = props.otherAttemptPending ?? false;
         shipmentSheetProps.onRefreshResult = props.onRefreshResult;
         shipmentSheetProps.onOpenChange = props.onOpenChange;
         if (realSheetMode.enabled) return <actual.TrackingShipmentSheet {...props} />;
@@ -149,15 +152,24 @@ const parseShipment = (overrides: Record<string, unknown> = {}) => ResponsePurch
 const shipments = (items: Record<string, unknown>[], totalCount = items.length) =>
     ok({ items: items.map((item) => ResponsePurchaseTrackingShipmentSchema.parse(item)), total: totalCount, page: 1, take: 10 });
 
-function makeCreateAttempt(store: ReturnType<typeof signInWith>): TrackingShipmentCommandAttempt {
+type HeldAttempt = Pick<TrackingShipmentCommandAttempt, "key" | "payload" | "identity" | "target" | "postReplayCodes">;
+function makeCreateAttempt(store: ReturnType<typeof signInWith>): HeldAttempt {
     return {
         payload: { kind: "create", variables: { poSlug: "po-a", body: { transport_method: "SEA", items: [{ po_item_slug: "item-a", quantity: 5 }] } } },
         key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f",
         identity: JSON.stringify([trackingAuthScopeFromStore(store), "po-a", null]),
+        target: {},
         postReplayCodes: ["PO_NOT_EDITABLE"],
-        phase: "uncertain",
-        replay: true,
     };
+}
+/** The page slot (captured from the sheet) takes the attempt as the outcome hook would: claimed, then answer lost. */
+function holdUncertainAttempt(held: HeldAttempt) {
+    const slot = shipmentSheetProps.slot;
+    if (!slot) throw new Error("the sheet has not rendered a slot");
+    act(() => {
+        slot.claim(held);
+        slot.markUncertain(held.key, new ApiOutcomeUnknownError("network", new TypeError("offline")));
+    });
 }
 
 beforeEach(() => {
@@ -174,8 +186,8 @@ beforeEach(() => {
     commitRefreshFresh = false;
     shipmentSheetProps.open = false;
     shipmentSheetProps.shipmentSlug = undefined;
-    shipmentSheetProps.pendingAttempt = null;
-    shipmentSheetProps.onPendingAttemptChange = undefined;
+    shipmentSheetProps.slot = undefined;
+    shipmentSheetProps.otherAttemptPending = false;
     shipmentSheetProps.onRefreshResult = undefined;
     shipmentSheetProps.onOpenChange = undefined;
     realSheetMode.enabled = false;
@@ -255,15 +267,8 @@ describe("pending shipment outcome", () => {
         fireEvent.click(screen.getByRole("button", { name: "Tambah Pengiriman" }));
         await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
 
-        const attempt: TrackingShipmentCommandAttempt = {
-            payload: { kind: "create", variables: { poSlug: "po-a", body: { transport_method: "SEA", items: [{ po_item_slug: "item-a", quantity: 5 }] } } },
-            key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f",
-            identity: JSON.stringify([trackingAuthScopeFromStore(store), "po-a", null]),
-            postReplayCodes: ["PO_NOT_EDITABLE"],
-            phase: "uncertain",
-            replay: true,
-        };
-        act(() => shipmentSheetProps.onPendingAttemptChange?.(attempt));
+        const attempt = makeCreateAttempt(store);
+        holdUncertainAttempt(attempt);
         detailState = { ...ok(parseDetail()), isError: true, error: new ApiClientError(403, "Ditolak") };
         view.rerender(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
         const alerts = screen.getAllByRole("alert");
@@ -285,7 +290,7 @@ describe("pending shipment outcome", () => {
         fireEvent.click(within(restoredNotice).getByRole("button", { name: "Buka Form" }));
 
         const sheet = await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
-        expect(shipmentSheetProps.pendingAttempt).toEqual(attempt);
+        expect(shipmentSheetProps.slot?.attempt).toMatchObject({ key: attempt.key, payload: attempt.payload });
 
         // AC21: the resend of the restored sheet sends the same key and payload; one success toast, then the sheet closes.
         const toasts = vi.fn();
@@ -305,7 +310,7 @@ describe("pending shipment outcome", () => {
         fireEvent.click(screen.getByRole("button", { name: "Tambah Pengiriman" }));
         await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
         const attempt = makeCreateAttempt(store);
-        act(() => shipmentSheetProps.onPendingAttemptChange?.(attempt));
+        holdUncertainAttempt(attempt);
 
         detailState = { ...ok(parseDetail()), isError: true, error: new ApiClientError(403, "Ditolak") };
         view.rerender(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
@@ -318,7 +323,7 @@ describe("pending shipment outcome", () => {
         fireEvent.click(screen.getByRole("button", { name: "Lihat pengiriman BL-001" }));
         const other = await screen.findByRole("dialog", { name: /Lihat Pengiriman/ });
         expect(shipmentSheetProps.shipmentSlug).toBe("ship-a");
-        expect(shipmentSheetProps.pendingAttempt).toBeNull();
+        expect(shipmentSheetProps.otherAttemptPending).toBe(true);
         expect(within(other).queryByRole("button", { name: "Simpan" })).toBeNull();
         expect(within(other).queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
         expect(submitMock).not.toHaveBeenCalled();
@@ -329,7 +334,7 @@ describe("pending shipment outcome", () => {
         fireEvent.click(screen.getByRole("button", { name: "Buka Form" }));
         const restored = await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
         expect(within(restored).getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
-        expect(shipmentSheetProps.pendingAttempt).toEqual(attempt);
+        expect(shipmentSheetProps.slot?.attempt).toMatchObject({ key: attempt.key, payload: attempt.payload });
     });
 
     test("shows saved-but-stale notice in Pengiriman and hides the page refresh notice", () => {
@@ -350,7 +355,7 @@ describe("pending shipment outcome", () => {
         const view = renderWithStore(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />, { store });
         fireEvent.click(screen.getByRole("button", { name: "Tambah Pengiriman" }));
         const attempt = makeCreateAttempt(store);
-        act(() => shipmentSheetProps.onPendingAttemptChange?.(attempt));
+        holdUncertainAttempt(attempt);
         detailState = { ...ok(parseDetail()), isError: true, error: new ApiClientError(403, "Ditolak") };
         view.rerender(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />);
         detailState = ok(parseDetail({ items: [trackingItem({ shippable_qty: 0 })] }));
@@ -417,7 +422,7 @@ describe("shipment save hand-off between the page and the real sheet", () => {
         renderWithStore(<TrackingDetail poSlug="po-a" listSearch={LIST_SEARCH} />, { store });
         fireEvent.click(screen.getByRole("button", { name: "Tambah Pengiriman" }));
         await screen.findByRole("dialog", { name: /Tambah Pengiriman/ });
-        act(() => shipmentSheetProps.onPendingAttemptChange?.(makeCreateAttempt(store)));
+        holdUncertainAttempt(makeCreateAttempt(store));
 
         fireEvent.click(await screen.findByRole("button", { name: "Periksa Data" }));
         await waitFor(() => expect(checkDataMock).toHaveBeenCalledTimes(1));
