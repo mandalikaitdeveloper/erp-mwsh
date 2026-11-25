@@ -125,9 +125,11 @@ export const list = async (
 export const detail = async (poNumber: string, scopes: readonly string[]): Promise<ResponseIntegrationPurchaseOrderDTO> => {
     const row = await prisma.purchaseOrder.findFirst({
         where: {
-            po_number: poNumber,
             status: { in: [...INTEGRATION_PURCHASE_ORDER_STATUSES] },
             supplier: supplierCategoryWhere(purchaseOrderCategoriesOfScopes(scopes)),
+            // BR11 (AC23): a client that still holds a replaced number keeps working; the answer carries
+            // the current number. A retired number of another category fails the same category filter.
+            OR: [{ po_number: poNumber }, { numbers: { some: { po_number: poNumber } } }],
         },
         select: PO_SELECT,
     });
