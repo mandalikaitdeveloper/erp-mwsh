@@ -133,7 +133,7 @@ exists already, so `check:parity` sees no new folder.
 - Team mode: `solo`
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-11-25-po-number-edit.md`
-- Contract SHA: `03b49dc85`
+- Contract SHA: `03b49dc85`; after N7: `123f5790d` (be track)
 - Fork SHA (track worktrees start here): `0c05c6ed4`
 - Base commit: `160670705`
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port):
@@ -180,3 +180,12 @@ exists already, so `check:parity` sees no new folder.
 | review-CODE-fe | r1 | codex:gpt-6-luna (high), orca | `355bcc4eb` | `.agents/prompt-review.md` CODE, diff `0c05c6ed4..355bcc4eb` | REVISE, 0H/1M open | `docs/reviews/2026-11-25-po-number-edit-code-fe-r1.md` |
 | task | fix fe r1 | claude:haiku, orca | `355bcc4eb` → `df3ecc519` | web gate; `test:ui src/test/purchase` 897 pass; verify-greps | 0 | F1 red 3/3 → green; orchestrator rerun 16 pass; trailer Claude Haiku 5.5 |
 | review-CODE-fe | r2 | codex:gpt-6-luna (high), orca | `df3ecc519` | delta `355bcc4eb..df3ecc519` | APPROVED, 0H/0M | `docs/reviews/2026-11-25-po-number-edit-code-fe-r2.md`; track fe code review gate closed |
+| task | N7 | opencode:9inf/deepseek-v4.1-flash-1017, orca | `0c05c6ed4` → `123f5790d` | migrate deploy be dev+test; `test:migration` | 0 | cascade migration (3 unintended `DROP INDEX` removed); migration test proves the cascade; 410 pass. New contract SHA `123f5790d` (fe does not depend on the FK) |
+| task | T7 | opencode:9inf/deepseek-v4.1-flash-1017 | `123f5790d` → `22561661f` | `test po.date-rule.test.ts`; `test src/test/purchase/po` | 0 | RED 4 fail → GREEN 8/0; AC2, AC4–AC7, AC29, AC31 fixed clock |
+| task | T8 | opencode:9inf/deepseek-v4.1-flash-1017 | `22561661f` → `397d2ccfd` | `test candidates.po-date.test.ts`; candidates dir | 0 | RED 6 → GREEN 6/0; candidates 181/0 |
+| task | T9 | opencode:9inf/deepseek-v4.1-flash-1017 | `397d2ccfd` → `2e55a9a6d` | `test src/test/purchase/po/amend` | 0 | RED 2/14 → GREEN 17/0; purchase 1227/0 |
+| task | T10 | opencode:9inf/deepseek-v4.1-flash-1017 | `2e55a9a6d` → `da1755198` | `test amend.number.routes.test.ts`; po dir | 0 | RED 4/3 → GREEN 7/0; po 971/0; orchestrator rerun amend number tests 24 pass |
+| task | T11 | opencode:9inf/deepseek-v4.1-flash-1017 | `da1755198` → `df29b892e` | `test po.detail-number.test.ts`; po dir | 0 | RED 0/11 → GREEN 11/0; po 982/0 |
+| task | T12 | opencode:9inf/deepseek-v4.1-flash-1017 | `df29b892e` → `02080b1ce` | `test integration/purchase-order.routes.test.ts`; integration dir | 0 | RED 11/1 (AC23) → GREEN 12/0; v1 schema unchanged |
+| security | T13 | opencode:9inf/deepseek-v4.1-flash-1017 | `02080b1ce` → `607b18a9c` | `test src/test/purchase src/test/integration src/test/forecast src/test/qc`; api typecheck | 0 | 3661 pass 0 fail; evidence PASS, 0 high; medium F1 (manual 9999 exhausts the month) accepted = README AB1 by design |
+| launch | CODE be r1 | codex:gpt-6-luna (high), orca | `607b18a9c` | worker `ctx_06bd8a65c796` | – | orchestrator pre-check flagged for review: BE `RequestPurchaseOrderAmendBodySchema` relaxes the shared reason (wire schema rule; AC25 said 422 while amend already answers 400), fixtures on the wall clock (N5) |
