@@ -1,7 +1,146 @@
-# Rounding guard: widen R013 beyond purchase
+# Rounding guard widening (#435 follow-up)
 
-Status: discovery (2026-11-26). Branch `refactor/rounding-guard-widen` from `main` `597a5fa22`.
-Follow-up of #435 and PR #473 (pilot). Prior decision: `docs/architecture/0016-rounding-primitives-guard.md`.
+Branch: `refactor/rounding-guard-widen` · Tier: Standard (a convention rule over many modules, a data-integrity
+fix in `forecast/recipe/materials`, a shared lib helper; one `be` track) · Team mode: solo · Issue: #435
+(pilot merged in PR #473). Platform change: no module folder; discovery and design go to this plan.
+
+## Design
+
+ADR: `docs/architecture/0017-rounding-guard-widening.md` (scope over `src/modules/application/` with the
+excluded folders `forecast/` and `prodev/`; `chunk` helper; `YearMonth` helpers in `@erp/shared`
+`period-month`; exemptions for job progress and token time to live; Decimal stock opname count and
+`stock_gap`; setup check for an unresolved `Prisma.Decimal`). It supersedes ADR 0016 Decision 3.
+Approved with the plan in the start bundle. ADR status becomes `Accepted` in T13.
+
+## Change brief
+
+Widen R013 from `purchase/` to every application module except `forecast/` and `prodev/` (BR1, BR2).
+First remove the 40 new references that are not business rounding: the repeated chunk count moves to
+`src/lib/utils/chunk.ts`, the period index math moves to `YearMonth` helpers in
+`packages/shared/src/lib/period-month.ts` (BR3), and each job progress percent and token time to live
+gets an `R013_EXEMPT` entry (BR4). Fix the two D07 candidates in scope or approved by the user: the stock
+opname count goes through `Prisma.Decimal` (BR5), and `stock_gap` floors a Decimal difference (BR6).
+R013 reports one setup error when the Prisma client is not generated (BR7).
+
+- Inspected, no change: `schema.prisma`, the `@erp/shared` wire schemas, endpoints, and permission keys.
+  The `period-month.ts` change adds exports to a shared lib file; no wire shape changes. So the plan has
+  no contract lock (flow §6.2 step 1).
+- Behavior: no response value changes except `stock_gap` where float drift floored a whole result one
+  unit too low (AC9). T6, T7, and T8 keep their callers' results (characterization tests); T9 and T10
+  are test-first.
+- Non-goals: as in Discovery → Problem and impact. No change in `prodev/` or in `forecast/` beyond T9.
+  No `apps/web` code change.
+
+## Per position
+
+Hand-off order: SA → ARC → BE → ARC (records) → QA. Solo mode: one holder in every position. FE is
+`n/a` (no frontend track).
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | T1–T3 | Ready stop passed (`b35ded500`); SA hand-off note in `### Ready` | ARC (Mikael Aditya N) |
+| ARC | Mikael Aditya N | T4–T5, T13–T14 | Start bundle approved, `self-review ARC` row, approved plan commit as hand-off SHA. Records: D07 and R013 docs, ADR 0017 `Accepted`, PRD row | BE (Mikael Aditya N); after T14: QA |
+| BE | Mikael Aditya N | T6–T12 | `be` tasks in the ledger, affected tests, `check:conventions` with the wider scope, and the API type check green, security self-review, track merged into `refactor/rounding-guard-widen` | ARC (Mikael Aditya N) for records |
+| QA | Mikael Aditya N | T15–T16 | CODE branch review `APPROVED`, no open high or medium finding, sign-off in the end stop | User (end stop) |
+
+The full gate (`backend-verify`) runs once on the final commit in `branch-finish` §2.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | this plan → `## Discovery` | `feature-discovery` | – | Ready stop recorded 2026-11-26 (commit `b35ded500`) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA` copied from the `### Ready` hand-off note | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note in `### Ready`, next ARC. SA stops | T2 |
+| T4 | docs | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist; every BR and AC maps to a Verification | T3 |
+| T5 | docs | ARC | hand-off | – | none (hand-off) | – | Approved plan commit is the hand-off SHA (no contract lock); next BE. ARC stops until T12 | T4 |
+| T6 | be | BE | lib helper, service | `apps/api/src/lib/utils/chunk.ts` (new), `apps/api/src/test/lib/chunk.test.ts` (new), `apps/api/src/modules/application/suppliers/supplier.service.ts`, `apps/api/src/modules/application/suppliers/fragrance/fragrance.service.ts`, `apps/api/src/modules/application/inventory/fg/fg.service.ts`, `apps/api/src/modules/application/inventory/rm/rm.service.ts` | `backend-dev-flow`, `backend-testing` | A08, G01, BR3, BR8 | `bun run --cwd apps/api test src/test/lib/chunk.test.ts` fails first (no module), then passes: AC5. Then the five callers use `chunk(ids, 1000)`; `bun run --cwd apps/api test src/test/suppliers/ src/test/inventory/fg/ src/test/inventory/rm/` green with no edited expectation. See N1 | T5 |
+| T7 | be | BE | shared lib, service | `packages/shared/src/lib/period-month.ts`, `packages/shared/src/lib/period-month.test.ts`, `apps/api/src/modules/application/inventory/issuance/internal/issuance-period.shared.ts`, `apps/api/src/modules/application/inventory/issuance/fg/issuance.service.ts`, `apps/api/src/modules/application/inventory/issuance/rm/issuance.service.ts` | `backend-dev-flow`, `backend-testing` | A08, H01, G01, BR3, BR8 | New `period-month.test.ts` cases fail first, then pass: AC6 (shift across a year end, inclusive range, empty range). `bun run --cwd packages/shared gate` green; existing `period-month` cases unchanged. `bun run --cwd apps/api test src/test/inventory/issuance/` green with no edited expectation. See N2 | T6 |
+| T8 | be | BE | service | `apps/api/src/modules/application/warehouse/stock-opname/count/count.service.ts`, `apps/api/src/test/warehouse/stock-opname/count.service.test.ts` | `backend-dev-flow`, `backend-database`, `backend-testing` | D07, S12, BR5 | New case AC8 (characterization: it passes before and after). `bun run --cwd apps/api test src/test/warehouse/stock-opname/` green with no edited expectation. See N3 | T7 |
+| T9 | be | BE | service | `apps/api/src/modules/application/forecast/recipe/materials/materials.service.ts`, `apps/api/src/test/forecast/recipe/materials.service.test.ts` | `backend-dev-flow`, `backend-testing` | D07, S12, BR6 | New case AC9 fails first (`stock_gap` 0), then passes (1); new case AC10 passes before and after (−3). `bun run --cwd apps/api test src/test/forecast/recipe/` green with no edited expectation. See N4 | T8 |
+| T10 | be | BE | tests, tooling | `apps/api/scripts/conventions/r013-decimal-rounding.ts`, `apps/api/src/test/conventions/r013.test.ts` | `backend-dev-flow`, `backend-testing` | D07, G01, L075, BR1, BR2, BR4, BR7 | New `r013.test.ts` cases fail first, then pass: AC1, AC2, AC4, AC7, AC11; the 21 existing cases pass unchanged. AC3: `bun run --cwd apps/api check:conventions --rule R013` 0 errors on the real code. See N5, N6 | T9 |
+| T11 | be | BE | self-review | `docs/reviews/2026-11-26-rounding-guard-widen-security.md` | `backend-security-review` | S12, D07, A08 | Evidence file with `Status: PASS`; AC12: `bun run --cwd apps/api test src/test/forecast/ src/test/lib/ src/test/inventory/ src/test/suppliers/ src/test/warehouse/` green and `git diff --stat origin/main -- apps/api/src/test/forecast` shows only `materials.service.test.ts`; `bun run --cwd apps/api gate`; ledger row `self-review BE` | T10 |
+| T12 | be | BE | hand-off | – | none (hand-off) | – | Track branch `refactor/rounding-guard-widen-be` merged into `refactor/rounding-guard-widen` (`git merge --no-ff`); next ARC for records. BE stops | T11 |
+| T13 | docs | ARC | docs, skills | `.agents/skills/backend-dev-flow/references/rules.md` (D07 row), `.agents/skills/backend-dev-flow/references/rules/data.md` (D07 section), `.agents/skills/backend-dev-flow/references/anti-patterns.md`, `docs/conventions/check-conventions.md`, `docs/architecture/0017-rounding-guard-widening.md` (`Accepted`), `docs/architecture/0016-rounding-primitives-guard.md` (status line), `docs/architecture/README.md`, `docs/prd/README.md` | `module-documentation`, `backend-dev-flow` | – | AC13: D07 and `check-conventions.md` name the scope, `forecast/` and `prodev/` as excluded, the setup check, and the helpers; each hit of `rg -n "R013" .agents/skills/backend-dev-flow/references docs/conventions/check-conventions.md` names the new scope, not `purchase/` alone; links resolve; PRD row `qa`, `Next: QA`. See N7 | T12 |
+| T14 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA. ARC stops | T13 |
+| T15 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: QA report `n/a` reason holds; every AC has a covering test or check; CODE review `APPROVED` | T14 |
+| T16 | qa | QA | hand-off | – | none (hand-off) | – | Sign-off in the end stop; `branch-finish`. QA stops | T15 |
+
+Notes:
+- N1 (chunk): present code `suppliers/supplier.service.ts:268`, `suppliers/fragrance/fragrance.service.ts:272`,
+  `inventory/fg/fg.service.ts:787` and `:811`, `inventory/rm/rm.service.ts:402`, each
+  `Array.from({ length: Math.ceil(n / 1000) }, (_, i) => ids.slice(i * 1000, (i + 1) * 1000))`. Change (T6):
+  `chunk<T>(items: readonly T[], size: number): T[][]` in `src/lib/utils/chunk.ts` returns the same slices,
+  and `[]` for an empty list; a `size` below 1 throws. The callers keep their `selectedIds ? … : [undefined]`
+  branches. `src/lib/` is outside R013 (BR9), so the helper may use `Math.ceil`.
+- N2 (year-month): present code `packages/shared/src/lib/period-month.ts:39-43` (`addPeriodMonths` index math),
+  `inventory/issuance/internal/issuance-period.shared.ts:17-21` (`Math.floor(startIndex / 12)`),
+  `inventory/issuance/fg/issuance.service.ts:114` and `:506`, `inventory/issuance/rm/issuance.service.ts:110`
+  and `:527` (`periodValue` and the report loop). Change (T7): export `type YearMonth = { year: number; month: number }`,
+  `shiftYearMonth(period, months)`, and `yearMonthRange(from, to)` from `period-month.ts`; `addPeriodMonths`
+  calls `shiftYearMonth`. `resolveDefaultIssuanceRange` uses `shiftYearMonth(end, -6)`; the two report loops
+  use `yearMonthRange`. Remove a `periodValue` helper only when no other line uses it. `prodev/` stays
+  unchanged (ADR 0017 Decision 3).
+- N3 (stock opname count): present code `warehouse/stock-opname/count/count.service.ts:107`
+  (`row.counted_qty.toFixed(2)`). Change (T8): `new Prisma.Decimal(row.counted_qty).toFixed(2)`, as
+  `qc/issue/issue.service.ts:350`. AC8 reads `stock_opname_items.counted_qty` after a save of 12.34.
+- N4 (stock gap): present code `forecast/recipe/materials/materials.service.ts:81` (`stock` from
+  `loadOperationalRmStock`, a `float8` sum), `:109-111` (`totalRequirement` = `bomDecimalToNumber` of a Decimal
+  sum), `:124` (`Math.floor(stock - totalRequirement)`). Change (T9): keep the Decimal sum in a variable, return
+  `total_requirement` from it as today, and compute `stock_gap` as
+  `new Prisma.Decimal(stock).sub(<that sum>).floor()` converted to a number. AC9 seeds GOOD stock 1.13 in one
+  non-QC warehouse and a total requirement of 0.13; check the fixture against the existing tests of
+  `materials.service.test.ts` before you choose the requirement source.
+- N5 (R013 scope): present code `apps/api/scripts/conventions/r013-decimal-rounding.ts` (`R013_SCOPES`,
+  `R013_EXEMPT`, `makeR013`). Change (T10): `R013_SCOPES` = `["/src/modules/application/"]`; a new
+  `R013_EXCLUDED_SCOPES` of `{ folder, reason }` (`forecast/`, `prodev/`, reason "approved planning formulas
+  (ADR 0016 Decision 1)"); an excluded folder with no production file is a violation at the rule file line 0, as
+  a stale exemption. Twelve new `R013_EXEMPT` entries: `round` in `suppliers/sheet/sheet.service.ts`,
+  `suppliers/fragrance/sheet/sheet.service.ts`, `inventory/fg/sheet/sheet.service.ts`, `inventory/rm/sheet/sheet.service.ts`;
+  `floor` in `inventory/fg/import/queue/import.worker.ts`, `inventory/rm/import/queue/rm-import.worker.ts`,
+  `suppliers/import/queue/supplier-import.worker.ts`, `suppliers/fragrance/import/queue/supplier-fragrance-import.worker.ts`;
+  `trunc` in `inventory/issuance/fg/import/import.service.ts`, `inventory/issuance/rm/import/import.service.ts`
+  (reason "job progress percent"); `floor` in `me/act-as/act-as.service.ts` and `ceil` in
+  `outlet/upload/upload.shared.ts` (reason "token time to live in whole seconds").
+- N6 (setup check): `makeR013` takes `decimalResolves: (project: Project) => boolean`. The default creates an
+  in-memory source file under `apps/api/` with `import { Prisma } from "@prisma/client"; export type R013DecimalProbe = Prisma.Decimal;`,
+  reads `isAny()` of that type, and removes the file. When it is `any`: one violation at the rule file line 0,
+  "Prisma.Decimal does not resolve: run bunx prisma generate", and the `toFixed` references with an `any`
+  receiver are skipped. `Math.*` references and `number` receivers still count. Tests pass `() => true` or
+  `() => false`.
+- N7 (records): the records task edits `.agents/skills/`. Workers and reviewers launched after that commit read
+  the new text (L013). The CODE reviewer gets the commit after T13.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| be | `claude:haiku` (Orca worker; BE = Mikael Aditya N) | `refactor/rounding-guard-widen-be` | the `Files` of T6–T11 | `docs/` except the T11 evidence file, `.agents/`, `apps/web/`, other `packages/shared/src/` files, `prodev/` |
+| docs | plan owner (`ARC`; orchestrator session `claude:opus`) | `refactor/rounding-guard-widen`, after the track merges | the T13 files, the plan's ledger | `apps/*/src/`, `packages/` |
+
+`packages/shared` has no contract track here: T7 adds lib exports and changes no wire shape (inspected), so
+the `be` track owns `period-month.ts` and its test.
+
+## Execution Context
+
+- Execution mode: `PENDING` (start bundle)
+- Transport: `orca`
+- Orchestrator: `claude:opus` (this session)
+- Doc author: `claude:opus` (this session)
+- Doc reviewer: `codex:gpt-6-luna`, effort `high` (one combined DESIGN+PLAN review)
+- Main executor (contract, or the only track; solo: may also run `be`): `claude:haiku` (user choice, start-feature step 4; the option text carried the `roster.md` §2 warning)
+- Parallel executors: `be = main executor; fe = none`
+- Code reviewer: `codex:gpt-6-luna`, effort `medium` (whole branch)
+- Review cap: PLAN 2, CODE 2
+- Finish: push + draft PR + CI check
+- GitHub tracking: `yes`
+- Team mode: `solo`
+- Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=n/a; QA=Mikael Aditya N`
+- QA report: `n/a — solo run, no endpoint, screen, or form change; response values stay the same except stock_gap (AC9, a service test)`
+- Contract SHA: `n/a` (no contract lock)
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `597a5fa22` (`origin/main`)
+- Environment per track: `PENDING` (`feature-execute` §2)
 
 ## Discovery
 
@@ -170,3 +309,10 @@ review row (BR1: AC1, AC2, AC3; BR2: AC4; BR3: AC5, AC6; BR4: AC3, AC7; BR5: AC8
 BR7: AC11; BR8: AC12; BR9: AB2; BR10: AC13). AB1–AB3 exist. Open items for ARC: the helper names and
 files in `src/lib/`, the shape of the excluded-folder list, how R013 detects an unresolved Prisma
 `Decimal`, and whether a new ADR supersedes ADR 0016 Decision 3. Next: ARC.
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:opus | `b35ded500` | Definition of Ready (`feature-discovery/references/coverage.md` §4) | 0 | Copied from `### Ready`: every BR has an AC or a review row; AB1–AB3 exist; no open question |
+| self-review ARC | – | claude:opus | `53eda7856` → plan commit | `feature-plan` checklist | 0 | Every task has Owner, REQUIRED SKILL, Rules, Verification. AC1, AC2, AC4, AC7, AC11 → T10; AC3 → T10 (gate); AC5 → T6; AC6 → T7; AC8 → T8; AC9, AC10 → T9; AC12 → T11; AC13 → T13. BR1–BR10 mapped (BR9 → AB2 review). One track, no shared path; QA `n/a` reason recorded |
