@@ -1,0 +1,117 @@
+# Frontend security evidence — mutation outcome states
+
+Skill: frontend-security-review
+Scope: (apps/web)
+Findings: 1. Resolved low FS01 at \`tracking-shipment-outcome.tsx:46\`: resend was not wrapped in \`<Can perm={TRACKING_WRITE}>\`. 2. Resolved medium FS12 at \`mutation-outcome.ts:8\`: an untyped error after a successful send could unlock the form and discard its attempt.
+Remediation: Finding 1 is fixed in commit \`dc44b0437\` by gating resend with \`Can\`; its UI test confirms a read-only user sees no resend action. Finding 2 is fixed in commit \`dc44b0437\` by classifying non-\`ApiClientError\` errors as uncertain; classifier and hook tests confirm the attempt key and payload remain locked after post-send mapping failure.
+Re-review: Finding 2 scenario: the command send resolves, then result mapping throws a \`TypeError\`; previously the hook marked failure, discarded the attempt, and allowed a changed payload. The hook now retains the pending attempt and rejects another payload. O2 and O3 were also resolved in \`dc44b0437\`; approved generic copy is used for uncertain outcomes, and resend uses the success variant. Final check outputs appear below. \`git diff --check\` exited 0.
+Status: PASS
+
+## Entry points reviewed
+
+- \`route.tsx\` → \`TrackingDetail\` → \`TrackingShipmentSheet\` → \`useFormTrackingShipment\` → \`tracking.service.createShipment\` / \`updateShipment\` → \`tracking.route.ts\` POST / PATCH.
+- The write routes require \`purchase.trackingRead\` and \`purchase.trackingWrite\`, validate path and request bodies, and call the existing shipment handlers.
+- \`TrackingDetail\` owns the in-memory pending attempt and the saved-but-stale notice. Production and arrival retain their command-key flows through the shared hook.
+
+## Checklist
+
+- Authorization: The route guard checks tracking and PO-category read access. The sidebar and resend action require the matching grants. API routes use the matching registered keys.
+- Tokens and session: No token, auth store, or refresh flow changed. Tracking scope contains account identifiers and grants. It does not contain tokens. Pending command data stays in React state.
+- Transport and auth errors: Writes use the \`apiFetch\` service. The opt-in flag preserves shared auth retries. No component-level refresh or cookie-only \`/api/app\` request was added.
+- Environment and bundle: No environment value, dependency, or lockfile changed.
+- Rendering: No unsafe HTML, dynamic URL, print builder, or log statement was added. React renders notice text as text.
+- Redirects: No redirect behavior changed. The existing fixed list link uses the typed router route.
+- Errors: Unknown errors after a send remain uncertain and show generic Indonesian copy. No stack or request body is rendered. Expected API messages remain visible for resend rejections.
+- Client trust and integrity: Request bodies use form values, the expected revision, and the idempotency key. They contain no owner, permission, PO status, or client total authority. The pending attempt binds payload, key, identity, and post-replay codes.
+- Uploads and downloads: No upload or download flow changed. The existing arrival upload remains separate.
+- Dependencies: No package changed, so no dependency audit was required.
+
+## Findings
+
+### 🟡 Should fix — resolved
+
+1. **FS01, low — resend lacked the explicit UI permission wrapper.** The original location was \`apps/web/src/features/purchase/tracking/components/tracking-shipment-outcome.tsx:46\`. Commit \`dc44b0437\` wraps the action in \`<Can perm={TRACKING_WRITE}>\`; the read-only UI test confirms \`Kirim Ulang\` is absent.
+2. **FS12, medium — untyped post-send errors could unlock a mutation.** If \`execute\` resolved the send and result mapping then threw a \`TypeError\`, the classifier returned failure. The hook discarded the pending key and payload, allowing a different command while the first might have committed. Commit \`dc44b0437\` classifies untyped errors as uncertain. The hook keeps the pending key and payload and refuses a changed payload; errors before attempt creation still use the existing failure path.
+
+O2 was fixed in \`dc44b0437\`: uncertain 5xx responses use the approved generic message, while identity, access-denial, and resend-rejection messages retain their specified handling. O3 was fixed in the same commit: \`Kirim Ulang\` uses the success button variant.
+
+## Coverage (owasp.md)
+
+- Idempotency: not found: create and update send a generated key. Uncertain state keeps the original payload and key. Resend reuses both. Only per-command post-replay codes release the attempt. The API replay check runs before lifecycle checks.
+- Race conditions: not found: submit and resend have in-flight guards. The sheet guards same-turn submit and close races. The API command uses a PO lock and idempotency replay.
+- N+1: not found: service tests assert exact API calls. No request runs per row or in a loop. Refresh targets use cached query keys for the current PO.
+- A01 Access control / API1 / API5 / API7: not found: the resend control now requires \`TRACKING_WRITE\`. The route guard and backend checks remain. No BOLA bypass or user-supplied URL fetch was found. Tenant isolation is n/a (S09).
+- A02 Misconfiguration / API8: not found: no CORS, security header, body-limit, or route configuration changed. The existing absence of web CSP remains unchanged (FS08).
+- A03 Supply chain: n/a: no dependency or lockfile changed; \`check:audit\` is not required for this diff.
+- A04 Cryptography: not found: token handling and secrets are unchanged. No secret was added. Command UUIDs are identifiers, not credentials.
+- A05 Injection: not found: no SQL, log string, CSV, formula, raw HTML, or print builder changed. React escapes notice text.
+- A06 Insecure design / API6: not found: the lost-answer path locks payload and key until replay or a listed post-replay response. Untyped errors after an attempt exists remain uncertain.
+- A07 Authentication / API2: n/a: no login, refresh, credential, or authentication route changed.
+- A08 Data integrity: not found: frontend retries preserve the original idempotent command. Unknown post-send errors retain the attempt. No backend write, activity log, job, transaction, or outbox code changed.
+- A09 Logging and alerting: not found: no logging or alerting code changed. Changed frontend source adds no \`console.*\` call or secret logging.
+- A10 Exceptional conditions: not found: transport uncertainty is explicit. Unknown post-send errors stay generic and uncertain. Refresh failure does not mark a committed mutation as failed.
+- API3 Object properties: not found: shipment requests use shared schemas. They contain no owner, role, permission, status, or total authority.
+- API4 Resource consumption: not found: no unbounded request or retry loop was added. Mutation retry remains zero.
+- API9 Inventory: n/a: no API route was added or changed.
+- API10 Third-party APIs: n/a: no external service call was added or changed.
+
+## Required command output
+
+### \`NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate\` — exit 0
+
+~~~text
+$ bun run check && bun run test:logic
+$ bun run check:conventions && bun run check:arch && bun run typecheck
+$ bun scripts/check-conventions.ts
+src/features/forecast/components/columns.tsx:1: [F003] Component file is 414 lines (limit 400) — split per frontend-ui skill (Splitting a large component) (warn)
+src/features/integration-client/integration-client-form.schema.ts:61: [F005] 'IntegrationSsoFormSchema' is defined locally with z.object(...) instead of imported from @erp/shared (SP4 migration debt — see frontend-api-client) (warn)
+
+0 error, 2 warn
+$ vitest run --testTimeout 60000 src/test/arch/
+
+ RUN  v4.1.12 /Users/mandalikait/orca/workspaces/erp-flamboyan/mutation-outcome-fe/apps/web
+
+ Test Files  4 passed (4)
+      Tests  10 passed (10)
+   Start at  13:30:31
+   Duration  4.60s (transform 70ms, setup 192ms, import 245ms, tests 4.44s, environment 0ms)
+
+$ tsc --noEmit
+$ vitest run --config vitest.logic.config.ts
+
+ RUN  v4.1.12 /Users/mandalikait/orca/workspaces/erp-flamboyan/mutation-outcome-fe/apps/web
+
+ Test Files  442 passed (442)
+      Tests  3893 passed (3893)
+   Start at  13:30:49
+   Duration  19.48s (transform 24.74s, setup 24.95s, import 97.38s, tests 34.85s, environment 44.08s)
+~~~
+
+### \`bun run --cwd apps/web test:ui src/test/purchase/tracking src/test/components/ui\` — exit 0
+
+~~~text
+$ vitest run --config vitest.ui.config.ts src/test/purchase/tracking src/test/components/ui
+
+ RUN  v4.1.12 /Users/mandalikait/orca/workspaces/erp-flamboyan/mutation-outcome-fe/apps/web
+
+ Test Files  15 passed (15)
+      Tests  270 passed (270)
+   Start at  13:31:11
+   Duration  5.82s (transform 2.73s, setup 1.03s, import 10.03s, tests 14.13s, environment 4.82s)
+~~~
+
+### \`bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui\` — exit 0
+
+~~~text
+verify-greps: no hit (6a-6i, 1796 added line(s))
+~~~
+
+### \`bun run check:parity\` — exit 0
+
+~~~text
+$ bun scripts/check-parity.ts
+enum-parity: 0 error
+module-parity: 0 warn
+
+0 error, 0 warn
+~~~

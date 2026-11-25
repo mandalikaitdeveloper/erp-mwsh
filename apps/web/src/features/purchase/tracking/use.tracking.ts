@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { skipToken, useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { getRouteApi, useRouter, useRouterState } from "@tanstack/react-router";
 import { useStore } from "jotai";
-import { ApiClientError, apiErrorCode } from "@/lib/api";
+import { ApiClientError } from "@/lib/api";
+import { useCommandOutcome, type CommandAttempt } from "@/hooks/use-command-outcome";
+import { useCommandKey } from "@/hooks/use-command-key";
 import {
-    PURCHASE_TRACKING_ERROR_CODE,
     type QueryPurchaseTrackingChangeDTO,
     type QueryPurchaseTrackingDTO,
     type QueryPurchaseTrackingShipmentDTO,
@@ -177,44 +178,6 @@ export function useRefreshTracking(): () => Promise<void> {
 
 /* ─── WRITE ─────────────────────────────────────────────────────────────── */
 
-/**
- * One command key per form. The key is created when a command is first sent, never on render. A retry of the same
- * payload (also after a network error or a failed save with unchanged input) reuses it. A changed payload rotates it.
- * A command releases the key only when that same key is still the active one, so an older response cannot release the
- * key of a newer command.
- */
-function useCommandKey() {
-    const active = useRef<{ key: string; payload: string } | null>(null);
-    const keyFor = useCallback((payload: unknown): string => {
-        const serialized = JSON.stringify(payload);
-        if (active.current === null || active.current.payload !== serialized) active.current = { key: crypto.randomUUID(), payload: serialized };
-        return active.current.key;
-    }, []);
-    const release = useCallback((key: string) => {
-        if (active.current?.key === key) active.current = null;
-    }, []);
-    /** Drops the active key, so the next command starts with a new one (a dialog that opens again). */
-    const reset = useCallback(() => {
-        active.current = null;
-    }, []);
-    /** Sends one command with its key. A success or an `IDEMPOTENCY_CONFLICT` releases that key. */
-    const send = useCallback(
-        async <T,>(payload: unknown, run: (key: string) => Promise<T>): Promise<T> => {
-            const key = keyFor(payload);
-            try {
-                const result = await run(key);
-                release(key);
-                return result;
-            } catch (error) {
-                if (error instanceof ApiClientError && error.status === 409 && apiErrorCode(error) === PURCHASE_TRACKING_ERROR_CODE.IDEMPOTENCY_CONFLICT) release(key);
-                throw error;
-            }
-        },
-        [keyFor, release],
-    );
-    return { send, reset };
-}
-
 type WithoutKey<T> = Omit<T, "idempotency_key">;
 
 export type TrackingProductionVariables = {
@@ -237,6 +200,16 @@ export type TrackingShipmentUpdateVariables = {
     body: WithoutKey<RequestPurchaseTrackingShipmentUpdateDTO>;
 };
 
+type TrackingShipmentCreateCommand = { kind: "create"; variables: TrackingShipmentCreateVariables };
+type TrackingShipmentUpdateCommand = { kind: "update"; variables: TrackingShipmentUpdateVariables };
+type TrackingShipmentCommand = TrackingShipmentCreateCommand | TrackingShipmentUpdateCommand;
+export type TrackingShipmentCommandAttempt = CommandAttempt<TrackingShipmentCommand, string>;
+export const TRACKING_SHIPMENT_CREATE_POST_REPLAY_CODES = ["PO_NOT_EDITABLE"] as const;
+export const TRACKING_SHIPMENT_UPDATE_POST_REPLAY_CODES = ["STALE_VERSION", "PO_NOT_EDITABLE", "REASON_REQUIRED"] as const;
+
+export const trackingShipmentIdentity = (scope: string, poSlug: string, shipmentSlug?: string): string =>
+    JSON.stringify([scope, poSlug, shipmentSlug ?? null]);
+
 /**
  * Production progress save. A stale save (409 `STALE_VERSION`) does not refetch: the dialog keeps the attempted
  * input until the user reloads through the reload action or closes the form.
@@ -255,27 +228,79 @@ export function useFormTrackingProduction() {
     });
 }
 
-/** Shipment create and update, each with its own command key. */
-export function useFormTrackingShipment() {
+type TrackingShipmentOutcomeOptions = {
+    poSlug: string;
+    shipmentSlug?: string;
+    pendingAttempt: TrackingShipmentCommandAttempt | null;
+    onPendingAttemptChange: (attempt: TrackingShipmentCommandAttempt | null) => void;
+    onRefreshResult?: (fresh: boolean) => void;
+};
+
+/** Shipment create and update use the shared outcome layer; the detail page owns the pending command attempt. */
+export function useFormTrackingShipment(options: TrackingShipmentOutcomeOptions) {
+    const { scope, current } = useScope();
     const queryClient = useQueryClient();
-    const createCommand = useCommandKey();
-    const updateCommand = useCommandKey();
-    const invalidate = () => queryClient.invalidateQueries({ queryKey: purchaseTrackingKeys.all, type: "all" });
-
-    const create = useMutation<ResponsePurchaseTrackingShipmentDTO, ApiClientError, TrackingShipmentCreateVariables>({
-        mutationFn: (variables) =>
-            createCommand.send(variables, (key) => trackingService.createShipment(variables.poSlug, { ...variables.body, idempotency_key: key })),
-        onSuccess: () => void invalidate(),
+    const readIdentity = useCallback(
+        () => trackingShipmentIdentity(current(), options.poSlug, options.shipmentSlug),
+        [current, options.poSlug, options.shipmentSlug],
+    );
+    const refreshQueryKeys = useMemo(() => {
+        const shipmentPrefix = [...purchaseTrackingKeys.all, scope, "shipments", options.poSlug] as const;
+        const shipmentKeys = queryClient
+            .getQueryCache()
+            .findAll()
+            .filter((query) =>
+                shipmentPrefix.every((segment, index) => query.queryKey[index] === segment),
+            )
+            .map((query) => query.queryKey);
+        return [
+            purchaseTrackingKeys.detail(scope, options.poSlug),
+            ...shipmentKeys,
+            ...(options.shipmentSlug ? [purchaseTrackingKeys.shipment(scope, options.poSlug, options.shipmentSlug)] : []),
+        ];
+    }, [options.poSlug, options.shipmentSlug, queryClient, scope]);
+    const createAttempt = options.pendingAttempt?.payload.kind === "create"
+        ? { ...options.pendingAttempt, payload: options.pendingAttempt.payload }
+        : null;
+    const updateAttempt = options.pendingAttempt?.payload.kind === "update"
+        ? { ...options.pendingAttempt, payload: options.pendingAttempt.payload }
+        : null;
+    const create = useCommandOutcome<TrackingShipmentCreateCommand, ResponsePurchaseTrackingShipmentDTO, string>({
+        execute: ({ variables }, key, isCurrent) =>
+            trackingService.createShipment(variables.poSlug, { ...variables.body, idempotency_key: key }, isCurrent),
+        readIdentity,
+        pendingAttempt: createAttempt,
+        onPendingAttemptChange: options.onPendingAttemptChange,
+        postReplayCodes: TRACKING_SHIPMENT_CREATE_POST_REPLAY_CODES,
+        refreshQueryKeys,
+        onRefreshResult: options.onRefreshResult,
     });
-    const update = useMutation<ResponsePurchaseTrackingShipmentDTO, ApiClientError, TrackingShipmentUpdateVariables>({
-        mutationFn: (variables) =>
-            updateCommand.send(variables, (key) =>
-                trackingService.updateShipment(variables.poSlug, variables.shipmentSlug, { ...variables.body, idempotency_key: key }),
+    const update = useCommandOutcome<TrackingShipmentUpdateCommand, ResponsePurchaseTrackingShipmentDTO, string>({
+        execute: ({ variables }, key, isCurrent) =>
+            trackingService.updateShipment(
+                variables.poSlug,
+                variables.shipmentSlug,
+                { ...variables.body, idempotency_key: key },
+                isCurrent,
             ),
-        onSuccess: () => void invalidate(),
+        readIdentity,
+        pendingAttempt: updateAttempt,
+        onPendingAttemptChange: options.onPendingAttemptChange,
+        postReplayCodes: TRACKING_SHIPMENT_UPDATE_POST_REPLAY_CODES,
+        refreshQueryKeys,
+        onRefreshResult: options.onRefreshResult,
     });
 
-    return { create, update };
+    return {
+        create: {
+            ...create,
+            submit: (variables: TrackingShipmentCreateVariables) => create.submit({ kind: "create", variables }),
+        },
+        update: {
+            ...update,
+            submit: (variables: TrackingShipmentUpdateVariables) => update.submit({ kind: "update", variables }),
+        },
+    };
 }
 
 /**

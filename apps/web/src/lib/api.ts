@@ -38,6 +38,19 @@ export class ApiClientError extends Error {
   }
 }
 
+export type ApiOutcomeUnknownReason = 'network' | 'unreadable' | 'identity'
+
+/** An opted-in mutation cannot tell whether the server committed its command. */
+export class ApiOutcomeUnknownError extends Error {
+  constructor(
+    public readonly reason: ApiOutcomeUnknownReason,
+    cause: unknown,
+  ) {
+    super('Mutation outcome is unknown', { cause })
+    this.name = 'ApiOutcomeUnknownError'
+  }
+}
+
 /** Read the `code` field of an API error body (`{ success: false, code, message }`). */
 export function apiErrorCode(error: unknown): string | undefined {
   if (!(error instanceof ApiClientError)) return undefined
@@ -135,6 +148,8 @@ export interface RequestOptions extends Omit<RequestInit, 'body'> {
    * token, nor touches the session: it fails with a 401 `ApiClientError`. Callers that omit it keep the standard flow.
    */
   isCurrent?: () => boolean
+  /** Convert a lost mutation answer into `ApiOutcomeUnknownError`. */
+  throwOnUnknownOutcome?: boolean
 }
 
 export const STALE_IDENTITY_MESSAGE = 'Identitas sesi berubah. Muat ulang halaman.'
@@ -168,7 +183,15 @@ function doFetch(
   token: string | null,
   cookie: string | null,
 ): Promise<Response> {
-  const { json, formData, searchParams: _ignored, isCurrent: _guard, headers, ...init } = options
+  const {
+    json,
+    formData,
+    searchParams: _ignored,
+    isCurrent: _guard,
+    throwOnUnknownOutcome: _outcomeGuard,
+    headers,
+    ...init
+  } = options
 
   // The caller's headers may be a plain object, a Headers, or an array of pairs; keys are case-insensitive.
   const explicitAuthorization = new Headers(headers).get('authorization')
@@ -228,6 +251,7 @@ async function requestWithAuth(path: string, options: RequestOptions): Promise<A
   const sentToken = authBridge?.getToken() ?? null
   // The session that sends this request (a request with an explicit Authorization header carries its own token).
   const sessionCurrent = explicitAuth ? () => true : (authBridge?.captureSession?.() ?? (() => true))
+  let requestSent = false
   // An answer for an identity that is already gone, a success as well as a failure, must not be delivered, retried as
   // another account, or used to refresh or end the current session.
   // A request that itself ends its session (a 401 on an act-as token, or a failed refresh) moves the session on purpose: its
@@ -235,9 +259,23 @@ async function requestWithAuth(path: string, options: RequestOptions): Promise<A
   let endedSession = false
   const assertCurrent = () => {
     if (endedSession) return
-    if ((options.isCurrent && !options.isCurrent()) || !sessionCurrent()) throw new ApiClientError(401, STALE_IDENTITY_MESSAGE)
+    if ((options.isCurrent && !options.isCurrent()) || !sessionCurrent()) {
+      const cause = new ApiClientError(401, STALE_IDENTITY_MESSAGE)
+      if (options.throwOnUnknownOutcome && requestSent) throw new ApiOutcomeUnknownError('identity', cause)
+      throw cause
+    }
   }
-  let res = await doFetch(url, options, sentToken, cookie)
+  const send = async (token: string | null): Promise<Response> => {
+    requestSent = true
+    try {
+      return await doFetch(url, options, token, cookie)
+    } catch (cause) {
+      if (options.throwOnUnknownOutcome) throw new ApiOutcomeUnknownError('network', cause)
+      throw cause
+    }
+  }
+
+  let res = await send(sentToken)
   assertCurrent()
 
   // Act-as token: tidak ada refresh, tidak ada retry. 401 mengakhiri sesi act-as; error asli dilempar caller.
@@ -267,7 +305,7 @@ async function requestWithAuth(path: string, options: RequestOptions): Promise<A
     // The identity may change while the refresh runs: the replay would carry the new session's token.
     assertCurrent()
     if (refreshed) {
-      res = await doFetch(url, options, authBridge.getToken(), cookie)
+      res = await send(authBridge.getToken())
       assertCurrent()
     }
     if (res.status === 401) {
@@ -282,7 +320,14 @@ async function requestWithAuth(path: string, options: RequestOptions): Promise<A
 export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { res, assertCurrent } = await requestWithAuth(path, options)
 
-  const payload: unknown = res.status === 204 ? null : await res.json().catch(() => null)
+  let payload: unknown = null
+  if (res.status !== 204) {
+    try {
+      payload = await res.json()
+    } catch (cause) {
+      if (options.throwOnUnknownOutcome && res.ok) throw new ApiOutcomeUnknownError('unreadable', cause)
+    }
+  }
   // The body read is an await too: the session may have been replaced meanwhile. Check before the error handlers (the
   // inactive-account and act-as-blocked side effects) and before data is returned.
   assertCurrent()

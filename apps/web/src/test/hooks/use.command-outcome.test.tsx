@@ -1,0 +1,293 @@
+/** @vitest-environment jsdom */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider, onlineManager, type QueryKey } from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { useCommandOutcome, type CommandAttempt } from "@/hooks/use-command-outcome";
+
+type Payload = { value: number };
+type Result = { id: number };
+type Identity = "account-a" | "account-b";
+type Execute = (payload: Payload, key: string, isCurrent: () => boolean) => Promise<Result>;
+
+function makeClient(): QueryClient {
+  return new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+}
+
+function makeWrapper(client: QueryClient) {
+  return ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+}
+
+function useOutcomeHarness(args: {
+  execute: Execute;
+  identity: { current: Identity };
+  refreshQueryKeys?: readonly QueryKey[];
+}) {
+  const [pendingAttempt, setPendingAttempt] = useState<CommandAttempt<Payload, Identity> | null>(null);
+  const outcome = useCommandOutcome<Payload, Result, Identity>({
+    execute: args.execute,
+    readIdentity: () => args.identity.current,
+    pendingAttempt,
+    onPendingAttemptChange: setPendingAttempt,
+    postReplayCodes: ["STALE_VERSION", "PO_NOT_EDITABLE", "REASON_REQUIRED"],
+    refreshQueryKeys: args.refreshQueryKeys ?? [],
+  });
+  return { ...outcome, pendingAttempt };
+}
+
+afterEach(() => {
+  onlineManager.setOnline(true);
+});
+
+describe("useCommandOutcome", () => {
+  it("keeps the attempt uncertain when result mapping throws after the send", async () => {
+    const client = makeClient();
+    const identity = { current: "account-a" as Identity };
+    const send = vi.fn<() => Promise<Result>>().mockResolvedValue({ id: 7 });
+    const execute = vi.fn<Execute>().mockImplementation(async () => {
+      await send();
+      throw new TypeError("response mapping failed");
+    });
+    const { result } = renderHook(() => useOutcomeHarness({ execute, identity }), { wrapper: makeWrapper(client) });
+
+    await act(async () => {
+      await expect(result.current.submit({ value: 7 })).rejects.toThrow(TypeError);
+    });
+    await waitFor(() => expect(result.current.status).toBe("uncertain"));
+
+    const attempt = result.current.pendingAttempt;
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(attempt).toMatchObject({ payload: { value: 7 }, key: expect.any(String), identity: "account-a" });
+
+    await act(async () => {
+      await result.current.submit({ value: 8 });
+    });
+
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(result.current.pendingAttempt).toEqual(attempt);
+  });
+
+  it("resends the same payload and key, refuses changed input, and serializes fast resends", async () => {
+    const client = makeClient();
+    const identity = { current: "account-a" as Identity };
+    let resolveReplay: (value: Result) => void = () => undefined;
+    const execute = vi
+      .fn<Execute>()
+      .mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch")))
+      .mockImplementationOnce(() => new Promise<Result>((resolve) => { resolveReplay = resolve; }));
+    const { result } = renderHook(() => useOutcomeHarness({ execute, identity }), { wrapper: makeWrapper(client) });
+
+    await act(async () => {
+      await result.current.submit({ value: 1 }).catch(() => undefined);
+    });
+    const attempt = result.current.pendingAttempt;
+    expect(result.current.status).toBe("uncertain");
+    expect(attempt).toMatchObject({ payload: { value: 1 }, identity: "account-a" });
+
+    await act(async () => {
+      await result.current.submit({ value: 2 });
+    });
+    expect(execute).toHaveBeenCalledTimes(1);
+
+    let firstResend: Promise<Result | undefined> | undefined;
+    let secondResend: Promise<Result | undefined> | undefined;
+    await act(async () => {
+      firstResend = result.current.resend();
+      secondResend = result.current.resend();
+      await Promise.resolve();
+    });
+    expect(execute).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      resolveReplay({ id: 7 });
+      await Promise.all([firstResend, secondResend]);
+    });
+    expect(execute.mock.calls.map(([payload, key]) => [payload, key])).toEqual([
+      [{ value: 1 }, attempt?.key],
+      [{ value: 1 }, attempt?.key],
+    ]);
+    expect(result.current.pendingAttempt).toBeNull();
+    expect(result.current.status).toBe("success");
+  });
+
+  it.each([
+    [401, "Unauthorized", { code: "UNAUTHORIZED", message: "Unauthorized" }],
+    [403, "Akses ditolak", { code: "FORBIDDEN", message: "Akses ditolak" }],
+    [404, "PO tidak ditemukan", { code: "NOT_FOUND", message: "PO tidak ditemukan" }],
+    [409, "Kunci sudah digunakan", { code: "IDEMPOTENCY_CONFLICT", message: "Kunci sudah digunakan" }],
+    [422, "Input tidak valid", { code: "VALIDATION_ERROR", message: "Input tidak valid", details: [] }],
+    [429, "Terlalu banyak permintaan", { code: "TOO_MANY_REQUESTS", message: "Terlalu banyak permintaan" }],
+    [500, "Server error", { code: "INTERNAL_SERVER_ERROR", message: "Server error" }],
+  ])("keeps a resend response %i uncertain", async (status, message, body) => {
+    const client = makeClient();
+    const identity = { current: "account-a" as Identity };
+    const execute = vi
+      .fn<Execute>()
+      .mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch")))
+      .mockRejectedValueOnce(new ApiClientError(status, message, body));
+    const { result } = renderHook(() => useOutcomeHarness({ execute, identity }), { wrapper: makeWrapper(client) });
+
+    await act(async () => {
+      await result.current.submit({ value: 1 }).catch(() => undefined);
+    });
+    await act(async () => {
+      await result.current.resend().catch(() => undefined);
+    });
+
+    expect(result.current.status).toBe("uncertain");
+    expect(result.current.pendingAttempt).not.toBeNull();
+    expect(result.current.canResend).toBe(![401, 403, 404].includes(status));
+    await act(async () => {
+      await result.current.submit({ value: 2 });
+    });
+    expect(execute).toHaveBeenCalledTimes(2);
+  });
+
+  it("unlocks after a listed post-replay code", async () => {
+    const client = makeClient();
+    const identity = { current: "account-a" as Identity };
+    const execute = vi
+      .fn<Execute>()
+      .mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch")))
+      .mockRejectedValueOnce(new ApiClientError(409, "Data sudah berubah", { code: "STALE_VERSION", message: "Data sudah berubah" }));
+    const { result } = renderHook(() => useOutcomeHarness({ execute, identity }), { wrapper: makeWrapper(client) });
+
+    await act(async () => {
+      await result.current.submit({ value: 1 }).catch(() => undefined);
+    });
+    await act(async () => {
+      await result.current.resend().catch(() => undefined);
+    });
+
+    expect(result.current.status).toBe("failure");
+    expect(result.current.pendingAttempt).toBeNull();
+    expect(result.current.canResend).toBe(false);
+  });
+
+  it("does not resend after an identity change and drops the caller-owned attempt", async () => {
+    const client = makeClient();
+    const identity = { current: "account-a" as Identity };
+    const execute = vi.fn<Execute>().mockRejectedValue(
+      new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch")),
+    );
+    const { result, rerender } = renderHook(() => useOutcomeHarness({ execute, identity }), { wrapper: makeWrapper(client) });
+
+    await act(async () => {
+      await result.current.submit({ value: 1 }).catch(() => undefined);
+    });
+    identity.current = "account-b";
+    rerender();
+    await waitFor(() => expect(result.current.pendingAttempt).toBeNull());
+    await act(async () => {
+      await result.current.resend();
+    });
+
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(result.current.status).toBe("uncertain");
+    expect(result.current.canResend).toBe(false);
+  });
+
+  it("checks identity again when an offline resend resumes", async () => {
+    const client = makeClient();
+    const identity = { current: "account-a" as Identity };
+    const execute = vi
+      .fn<Execute>()
+      .mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch")));
+    const { result, rerender } = renderHook(() => useOutcomeHarness({ execute, identity }), { wrapper: makeWrapper(client) });
+
+    await act(async () => {
+      await result.current.submit({ value: 1 }).catch(() => undefined);
+    });
+    onlineManager.setOnline(false);
+    let resend: Promise<Result | undefined> | undefined;
+    await act(async () => {
+      resend = result.current.resend();
+      await Promise.resolve();
+    });
+    identity.current = "account-b";
+    rerender();
+    onlineManager.setOnline(true);
+    await act(async () => {
+      await resend?.catch(() => undefined);
+    });
+
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(result.current.pendingAttempt).toBeNull();
+  });
+
+  it("keeps a confirmed commit successful when its target refresh fails", async () => {
+    const client = makeClient();
+    const refreshKey = ["target", "failed"] as const;
+    let queryCalls = 0;
+    await client.query({
+      queryKey: refreshKey,
+      queryFn: async () => {
+        queryCalls += 1;
+        if (queryCalls > 1) throw new Error("read failed");
+        return "old";
+      },
+    });
+    const identity = { current: "account-a" as Identity };
+    const execute = vi.fn<Execute>().mockResolvedValue({ id: 7 });
+    const { result } = renderHook(
+      () => useOutcomeHarness({ execute, identity, refreshQueryKeys: [refreshKey] }),
+      { wrapper: makeWrapper(client) },
+    );
+
+    await act(async () => {
+      await result.current.submit({ value: 1 });
+    });
+    await waitFor(() => expect(result.current.status).toBe("refresh-failed"));
+
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(result.current.error).toBeNull();
+    expect(result.current.pendingAttempt).toBeNull();
+  });
+
+  it("accepts a fresh target refresh and treats a paused refresh as failed", async () => {
+    const client = makeClient();
+    const freshKey = ["target", "fresh"] as const;
+    let freshCalls = 0;
+    await client.query({
+      queryKey: freshKey,
+      queryFn: async () => {
+        freshCalls += 1;
+        return freshCalls;
+      },
+    });
+    const identity = { current: "account-a" as Identity };
+    const freshExecute = vi.fn<Execute>().mockResolvedValue({ id: 7 });
+    const freshHook = renderHook(
+      () => useOutcomeHarness({ execute: freshExecute, identity, refreshQueryKeys: [freshKey] }),
+      { wrapper: makeWrapper(client) },
+    );
+
+    await act(async () => {
+      await freshHook.result.current.submit({ value: 1 });
+    });
+    await waitFor(() => expect(freshHook.result.current.status).toBe("success"));
+    expect(client.getQueryState(freshKey)?.dataUpdatedAt).toBeGreaterThan(0);
+
+    const pausedKey = ["target", "paused"] as const;
+    await client.query({ queryKey: pausedKey, queryFn: async () => "old" });
+    const pausedExecute = vi.fn<Execute>().mockImplementation(async () => {
+      onlineManager.setOnline(false);
+      return { id: 8 };
+    });
+    const pausedHook = renderHook(
+      () => useOutcomeHarness({ execute: pausedExecute, identity, refreshQueryKeys: [pausedKey] }),
+      { wrapper: makeWrapper(client) },
+    );
+
+    await act(async () => {
+      await pausedHook.result.current.submit({ value: 2 });
+    });
+    await waitFor(() => expect(pausedHook.result.current.status).toBe("refresh-failed"));
+    expect(client.getQueryState(pausedKey)?.fetchStatus).toBe("paused");
+    onlineManager.setOnline(true);
+  });
+});

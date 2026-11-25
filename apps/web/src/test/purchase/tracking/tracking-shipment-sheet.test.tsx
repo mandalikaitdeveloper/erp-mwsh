@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach, beforeAll } from "vitest";
-import { screen, fireEvent, waitFor, within } from "@testing-library/react";
-import type { ReactElement } from "react";
+import { act, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { useState, type ReactElement } from "react";
 import {
     ResponsePurchaseTrackingDetailSchema,
     ResponsePurchaseTrackingShipmentSchema,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { ApiClientError } from "@/lib/api";
+import { classifyMutationOutcome } from "@/lib/mutation-outcome";
+import type { TrackingShipmentCommandAttempt } from "@/features/purchase/tracking/use.tracking";
 import { UNAVAILABLE } from "@/features/purchase/tracking/tracking-format";
 import { detail, shipment, trackingItem } from "./fixtures";
 import { quietWindow } from "./quiet-window";
@@ -14,6 +16,7 @@ import { READER_PERMISSIONS, WRITER_PERMISSIONS, render as renderWithStore, sign
 
 type Query = { data?: unknown; isPending: boolean; isError: boolean; error?: unknown; refetch: ReturnType<typeof vi.fn> };
 type MutateOptions = { onSuccess?: () => void; onError?: (error: ApiClientError) => void; onSettled?: () => void };
+type OutcomeStatus = "idle" | "saving" | "success" | "failure" | "uncertain" | "refresh-failed";
 const createMutate = vi.fn<(variables: unknown, options: MutateOptions) => void>();
 const updateMutate = vi.fn<(variables: unknown, options: MutateOptions) => void>();
 const detailRefetch = vi.fn();
@@ -22,6 +25,15 @@ let detailState: Query;
 let shipmentState: Query;
 let pending = false;
 let writeGrant = true;
+let createStatus: OutcomeStatus = "idle";
+let updateStatus: OutcomeStatus = "idle";
+let createError: unknown = null;
+let updateError: unknown = null;
+let createReloadError: unknown = null;
+let updateReloadError: unknown = null;
+let createLastVariables: unknown;
+let updateLastVariables: unknown;
+let checkDataResult = true;
 
 beforeAll(() => {
     Element.prototype.scrollIntoView = vi.fn();
@@ -40,13 +52,82 @@ const settleLikeQuery = (mutate: typeof createMutate) => (variables: unknown, op
     if (finished) options.onSettled?.();
 };
 
+const submitLikeOutcome = (
+    mutate: typeof createMutate,
+    variables: unknown,
+    command: "create" | "update",
+    rerender: () => void,
+    replay = false,
+) => new Promise<unknown>((resolve, reject) => {
+    const setStatus = (status: OutcomeStatus, error: unknown = null) => {
+        if (command === "create") { createStatus = status; createError = error; }
+        else { updateStatus = status; updateError = error; }
+        rerender();
+    };
+    setStatus("saving");
+    let finished = false;
+    const finish = (status: OutcomeStatus, error: unknown = null) => {
+        if (finished) return;
+        finished = true;
+        setStatus(status, error);
+        if (status === "failure" || status === "uncertain") reject(error);
+        else resolve({ slug: "ship-a" });
+    };
+    const options: MutateOptions = {
+        onSuccess: () => finish("success"),
+        onError: (error) => finish(replay ? "uncertain" : classifyMutationOutcome(error), error),
+        onSettled: () => { if (!finished) finish("success"); },
+    };
+    mutate(variables, options);
+    if (!mutate.getMockImplementation() && !finished) options.onSuccess?.();
+});
+
+function useShipmentOutcomeMock(options: { pendingAttempt?: TrackingShipmentCommandAttempt | null } = {}) {
+    const [, setRender] = useState(0);
+    const rerender = () => setRender((value) => value + 1);
+    const canResend = (status: OutcomeStatus) => status === "uncertain" || (status === "saving" && options.pendingAttempt != null);
+    const submitCreate = (variables: unknown) => {
+        createLastVariables = variables;
+        return submitLikeOutcome(createMutate, variables, "create", rerender);
+    };
+    const submitUpdate = (variables: unknown) => {
+        updateLastVariables = variables;
+        return submitLikeOutcome(updateMutate, variables, "update", rerender);
+    };
+    return {
+        create: {
+            status: createStatus,
+            isSaving: pending || createStatus === "saving",
+            canResend: canResend(createStatus),
+            error: createError,
+            reloadError: createReloadError,
+            submit: submitCreate,
+            resend: () => submitLikeOutcome(createMutate, createLastVariables, "create", rerender, true),
+            checkData: async () => { createReloadError = checkDataResult ? null : new Error("Data terbaru gagal dimuat. Coba lagi."); rerender(); return checkDataResult; },
+            discard: () => { createStatus = "idle"; createError = null; rerender(); },
+            mutate: settleLikeQuery(createMutate),
+            isPending: pending,
+        },
+        update: {
+            status: updateStatus,
+            isSaving: pending || updateStatus === "saving",
+            canResend: canResend(updateStatus),
+            error: updateError,
+            reloadError: updateReloadError,
+            submit: submitUpdate,
+            resend: () => submitLikeOutcome(updateMutate, updateLastVariables, "update", rerender, true),
+            checkData: async () => { updateReloadError = checkDataResult ? null : new Error("Data terbaru gagal dimuat. Coba lagi."); rerender(); return checkDataResult; },
+            discard: () => { updateStatus = "idle"; updateError = null; rerender(); },
+            mutate: settleLikeQuery(updateMutate),
+            isPending: pending,
+        },
+    };
+}
+
 vi.mock("@/features/purchase/tracking/use.tracking", () => ({
     useTrackingDetail: () => detailState,
     useTrackingShipment: () => shipmentState,
-    useFormTrackingShipment: () => ({
-        create: { mutate: settleLikeQuery(createMutate), isPending: pending },
-        update: { mutate: settleLikeQuery(updateMutate), isPending: pending },
-    }),
+    useFormTrackingShipment: useShipmentOutcomeMock,
 }));
 vi.mock("@tanstack/react-router", () => ({
 }));
@@ -88,10 +169,45 @@ function setShipment(overrides: Record<string, unknown> = {}) {
     shipmentState = query(parseShipment(overrides), shipmentRefetch);
 }
 
+function makePendingShipmentAttempt(): TrackingShipmentCommandAttempt {
+    return {
+        payload: { kind: "update", variables: { poSlug: "po-a", shipmentSlug: "ship-a", body: { expected_revision: 1, eta_date: "2026-12-01" } } },
+        key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f",
+        identity: "test-identity",
+        postReplayCodes: ["STALE_VERSION", "PO_NOT_EDITABLE", "REASON_REQUIRED"],
+    };
+}
+
+function renderUncertainShipment(error: unknown, canWrite = true) {
+    setShipment();
+    writeGrant = canWrite;
+    updateStatus = "uncertain";
+    updateError = error;
+    return render(
+        <TrackingShipmentSheet
+            open
+            onOpenChange={onOpenChangeMock}
+            poSlug="po-a"
+            shipmentSlug="ship-a"
+            pendingAttempt={makePendingShipmentAttempt()}
+            onPendingAttemptChange={vi.fn()}
+        />,
+    );
+}
+
 beforeEach(() => {
     for (const mock of [createMutate, updateMutate, detailRefetch, shipmentRefetch, onOpenChangeMock]) mock.mockReset();
     pending = false;
     writeGrant = true;
+    createStatus = "idle";
+    updateStatus = "idle";
+    createError = null;
+    updateError = null;
+    createReloadError = null;
+    updateReloadError = null;
+    createLastVariables = undefined;
+    updateLastVariables = undefined;
+    checkDataResult = true;
     setDetail();
     shipmentState = idle();
 });
@@ -442,15 +558,80 @@ describe("existing shipment", () => {
         expect(updateMutate.mock.calls[0]?.[0]).toEqual({ poSlug: "po-a", shipmentSlug: "ship-a", body: { expected_revision: 1, eta_date: "2026-12-01" } });
     });
 
-    test("retries a failed save with unchanged input as the identical command", async () => {
-        updateMutate.mockImplementation((_variables, options) => options.onError?.(new ApiClientError(500, "Gagal")));
+    test("resends a bodyless 500 with the identical command and keeps the form read-only", async () => {
+        updateMutate.mockImplementationOnce((_variables, options) => options.onError?.(new ApiClientError(500, "Gagal")));
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
         fill("ETA", "2026-12-01");
         save();
-        await screen.findByRole("alert");
-        save();
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
+        expect(input("ETA").matches(":disabled")).toBe(true);
+        expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
         await waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(2));
         expect(updateMutate.mock.calls[1]?.[0]).toEqual(updateMutate.mock.calls[0]?.[0]);
+    });
+
+    test("Periksa Data keeps the uncertain form locked when its reads fail", async () => {
+        checkDataResult = false;
+        updateMutate.mockImplementationOnce((_variables, options) => options.onError?.(new ApiClientError(500, "Gagal")));
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
+        fill("ETA", "2026-12-01");
+        save();
+        await screen.findByText("Status penyimpanan belum pasti");
+        fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
+        expect(await screen.findByText("Data terbaru gagal dimuat. Coba lagi.")).toBeTruthy();
+        expect(input("ETA").matches(":disabled")).toBe(true);
+        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+        expect(updateMutate).toHaveBeenCalledTimes(1);
+    });
+
+    test("Batal asks before dropping an uncertain attempt", async () => {
+        updateMutate.mockImplementationOnce((_variables, options) => options.onError?.(new ApiClientError(500, "Gagal")));
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
+        fill("ETA", "2026-12-01");
+        save();
+        await screen.findByText("Status penyimpanan belum pasti");
+        act(() => {
+            fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+            fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        });
+        expect(await screen.findByText("Tutup tanpa memastikan status?")).toBeTruthy();
+        expect(updateMutate).toHaveBeenCalledTimes(1);
+        expect(onOpenChangeMock).not.toHaveBeenCalled();
+        fireEvent.click(screen.getAllByRole("button", { name: "Batal" }).at(-1) as HTMLElement);
+        expect(screen.getByText("Status penyimpanan belum pasti")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
+        await waitFor(() => expect(onOpenChangeMock).toHaveBeenCalledWith(false));
+    });
+
+    test("a resend that starts first blocks close in the same event turn", async () => {
+        updateMutate.mockImplementation(() => {});
+        updateMutate
+            .mockImplementationOnce((_variables, options) => options.onError?.(new ApiClientError(500, "Gagal")))
+            .mockImplementationOnce(() => {});
+        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
+        fill("ETA", "2026-12-01");
+        save();
+        await screen.findByText("Status penyimpanan belum pasti");
+        const attempt: TrackingShipmentCommandAttempt = {
+            payload: { kind: "update", variables: { poSlug: "po-a", shipmentSlug: "ship-a", body: { expected_revision: 1, eta_date: "2026-12-01" } } },
+            key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f",
+            identity: "test-identity",
+            postReplayCodes: ["STALE_VERSION", "PO_NOT_EDITABLE", "REASON_REQUIRED"],
+        };
+        view.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" pendingAttempt={attempt} onPendingAttemptChange={vi.fn()} />);
+        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+
+        act(() => {
+            fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+            fireEvent.click(screen.getByRole("button", { name: "Close" }));
+        });
+
+        expect(updateMutate).toHaveBeenCalledTimes(2);
+        expect(onOpenChangeMock).not.toHaveBeenCalled();
+        expect(screen.queryByText("Tutup tanpa memastikan status?")).toBeNull();
+        expect(screen.getByRole("button", { name: "Menyimpan..." })).toBeTruthy();
     });
 });
 
@@ -610,7 +791,7 @@ describe("pending save", () => {
         expect(createMutate).not.toHaveBeenCalled();
     });
 
-    test("two submits of valid data in one render send one create until it settles, so two payloads never make two shipments", async () => {
+    test("two submits of valid data in one render send one create, then a confirmed failure releases the guard", async () => {
         let options: MutateOptions = {};
         createMutate.mockImplementation((_variables, received) => { options = received; });
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
@@ -624,9 +805,11 @@ describe("pending save", () => {
         await quietWindow(30); // negative proof: the second submit of one render must not send a second command
         expect(createMutate).toHaveBeenCalledTimes(1);
         expect(createMutate.mock.calls[0]?.[0]).toMatchObject({ body: { items: [{ po_item_slug: "item-a", quantity: 5 }] } });
-        options.onSettled?.();
+        options.onError?.(new ApiClientError(422, "Validation failed", { success: false, code: "VALIDATION_ERROR" }));
+        await waitFor(() => expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(false));
         fireEvent.submit(formElement);
         await waitFor(() => expect(createMutate).toHaveBeenCalledTimes(2));
+        expect(createMutate.mock.calls[1]?.[0]).toMatchObject({ body: { items: [{ po_item_slug: "item-a", quantity: 6 }] } });
     });
 
     test("an invalid submit releases the guard", async () => {
@@ -852,5 +1035,30 @@ describe("load states", () => {
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
         fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
         expect(detailRefetch).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("uncertain shipment outcome presentation", () => {
+    const approvedUnknownOutcome = "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali.";
+
+    test("does not show Kirim Ulang to a read-only user", () => {
+        renderUncertainShipment(new ApiClientError(500, "Request gagal"), false);
+        expect(screen.getByText("Status penyimpanan belum pasti")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+    });
+
+    test("uses the success variant for Kirim Ulang", () => {
+        renderUncertainShipment(new ApiClientError(500, "Request gagal"));
+        expect(screen.getByRole("button", { name: "Kirim Ulang" }).className).toContain("bg-success");
+    });
+
+    test.each([
+        ["internal server error", new ApiClientError(500, "Internal Server Error", { success: false, code: "INTERNAL_SERVER_ERROR", message: "Internal Server Error" }), approvedUnknownOutcome],
+        ["bodyless 502", new ApiClientError(502, "Request gagal (502)", null), approvedUnknownOutcome],
+        ["invalid response mapping", new ApiClientError(500, "Respons server tidak dapat dibaca. Muat ulang halaman atau hubungi administrator."), approvedUnknownOutcome],
+        ["rate limit", new ApiClientError(429, "Permintaan terlalu sering", { success: false, code: "TOO_MANY_REQUESTS", message: "Permintaan terlalu sering" }), "Permintaan terlalu sering"],
+    ])("shows the correct copy for %s", (_name, error, expected) => {
+        renderUncertainShipment(error);
+        expect(screen.getByText(expected)).toBeTruthy();
     });
 });
