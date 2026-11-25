@@ -7,7 +7,7 @@ in `docs/architecture/` and to this plan.
 
 ## Design
 
-ADR: `docs/architecture/0013-list-offset-window.md` (approach A: window in each shared query schema, gate test, web page cap). Status `Proposed` until the start bundle.
+ADR: `docs/architecture/0013-list-offset-window.md` (approach A: window in each shared query schema, gate test, web page cap). Approved with the plan in the start bundle (2026-11-25); T16 sets it `Accepted`.
 
 ## Discovery
 
@@ -321,7 +321,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; start bundle approved by the user 2026-11-25)
 - Transport: `orca`
 - Orchestrator: this session (`claude:claude-opus-5-5`)
 - Doc author: `claude:claude-opus-5-5`
