@@ -198,3 +198,6 @@ exists already, so `check:parity` sees no new folder.
 | review | CODE be r2 | codex:gpt-6-luna (high), orca | `9a586963b` | `docs/reviews/2026-11-25-po-number-edit-code-be-r2.md` | – | REVISE: F1–F3 fixed; F4 open (fixed clock, N5) and F5 low (legacy WO-locked number-only test); both accepted |
 | launch | CODE be r2 fix | opencode:9inf/deepseek-v4.1-flash-1017, orca | `9a586963b` | dispatch `ctx_299b91274e28` (spec /tmp/po-number-edit/be-fix-r2.md) | – | F4–F5, tests only |
 | fix | CODE be r2 F4–F5 | opencode:9inf/deepseek-v4.1-flash-1017, orca | `9a586963b` → `34d75ecbc` | api gate; `test src/test/purchase src/test/integration` | 0 | tests only; F5 RED 18/2 → GREEN; 1665/0; ETA snapshot test orders by version under the frozen clock (same rows) |
+| launch | CODE be r3 | codex:gpt-6-luna (high), orca | `34d75ecbc` | dispatch `ctx_40ff3a27e97a` | – | delta round |
+| review | CODE be r3 | codex:gpt-6-luna (high), orca | `34d75ecbc` | `docs/reviews/2026-11-25-po-number-edit-code-be-r3.md` | – | REVISE: F4, F5 fixed; F6 rejected (raw SQL `NOW()` at `po.service.ts:1436`, not Prisma `@updatedAt`; orchestrator run 2/0) |
+| launch | CODE be r4 | codex:gpt-6-luna (high), orca | `34d75ecbc` | dispatch `ctx_1153c7696b66` | – | F6 disposition check, no code change |
