@@ -221,3 +221,4 @@ exists already, so `check:parity` sees no new folder.
 | task | T19 | claude:claude-opus-5-5 | `caecfbc03` → T19 commit | `postman:validate`; links | 0 | module docs implemented; PRD `qa`/`QA`; purchase README link; Postman "Amend PO (PO date and number)"; JSON valid. Note: global bun was 1.3.14 (changed outside this run); checks used the cached 1.4.5 binary through PATH |
 | task | T21, T22 | claude:claude-opus-5-5 (QA) | `2cc0f951c` → QA commit | WB per BR1–BR14 + data + web; BB per AC1–AC31 | 0 | WB 16/16 PASS; BB rows PENDING (user black box sign-off, solo); 9 findings, all fixed |
 | launch | QA final r1 | codex:gpt-6-luna (high), orca | `df46a0a89` | dispatch `ctx_66fa06e436c0` | – | T23 |
+| review | QA final r1 | codex:gpt-6-luna (high), orca | `df46a0a89` | reply in Orca `ctx_66fa06e436c0` | – | REVISE: F1 low BB11/BB31 "n/a" → PENDING; F2 medium WB rows without exact path:line and test titles; F3 low Postman blocked-PO field path; all accepted and fixed |
