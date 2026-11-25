@@ -35,6 +35,18 @@ export type GuardInput = {
     developmentEnvText?: string;
 };
 
+const issued = new WeakSet<object>();
+
+/** True only for a target object that `assertBenchTarget` returned. Loader and runner check it at run time. */
+export function isGuardedTarget(target: BenchTarget): boolean {
+    return issued.has(target);
+}
+
+/** Throws unless the target passed the guard. Every function that writes calls it first. */
+export function requireGuardedTarget(target: BenchTarget): void {
+    if (!isGuardedTarget(target)) throw new Error("The benchmark target did not pass the guard (assertBenchTarget)");
+}
+
 function portOf(url: URL): number {
     return Number(url.port || "5432");
 }
@@ -54,7 +66,7 @@ export function assertBenchTarget(input: GuardInput): BenchTarget {
         throw new Error(`The benchmark requires a local host (localhost, 127.0.0.1, or ::1), not ${host}`);
     }
     const development = developmentTargets(input.developmentEnvText).developmentDatabaseUrl;
-    return {
+    const target = {
         databaseUrl: input.databaseUrl ?? "",
         host,
         port: portOf(database),
@@ -62,6 +74,8 @@ export function assertBenchTarget(input: GuardInput): BenchTarget {
         redisDb: Number(input.redisDb ?? "0"),
         developmentPort: development ? portOf(new URL(development)) : 5432,
     } as BenchTarget;
+    issued.add(target);
+    return target;
 }
 
 /** Reads the process environment and `apps/api/.env`, then runs `assertBenchTarget`. */
