@@ -4,12 +4,14 @@ Status: discovery draft (2026-11-26). Input for `feature-design` and `feature-pl
 
 **Update 2026-11-27 (user).** Sections §1 "one release" and §4 are replaced. The target is one type per item
 (FG or RM) and no pair; a sold good that is bought becomes an FG item with "Bisa hitung rekomendasi"
-([README → Target](../modules/inventory/item-master/README.md#target-later-slices-for-direction-only)).
-Each slice is one PR merged to `main`; production takes the item master after the last slice. Proposed order:
+([README → Target](../modules/item/README.md#target-later-slices-for-direction-only)).
+Each slice is one PR merged to `main`; production takes the item master after the last slice.
+
+**Update 2026-11-27, round 3 (user).** S1 is a new `item` module beside FG and RM, filled by hand or CSV, with no data migration and no change to FG or RM ([README](../modules/item/README.md)). The S1 row below is replaced; later slices map history through SKU = FG code or RM barcode (T6). Proposed order:
 
 | Slice | Content | Modules |
 |---|---|---|
-| S1 `feature/items-fg-rm` | Item identity, SKU, backfill, pair freeze, label "SKU" | M1 (part), M2 (part), M4 (part) |
+| S1 `feature/items-fg-rm` | New `item` module: FG and RM items, SKU, item categories, import/export CSV, Trash | new module only |
 | S2 (next, to design) | FG purchase data (MOQ, price, suppliers), the flag, RM Recommendation, PO and QC accept FG items, pair removal | M11–M12, M15–M17, M4 |
 | S3+ | Each remaining consumer moves to the item id, one module per PR | M6–M10, M13–M14, M18–M19 |
 
