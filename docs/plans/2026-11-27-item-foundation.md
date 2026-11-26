@@ -88,8 +88,12 @@ Notes:
 - QA report: `docs/qa/2026-11-27-item.md`, written in plan 1a for the whole branch (N6)
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (O3)
+- Base commit: `ec7621431`
+- Environment per track (owner, dev database, test database, Redis, command scope):
+  - contract: feature worktree; `flamboyan_item_contract` / `flamboyan_item_contract_test`; Redis 6380 index 14 (`.env`), 12 (`.env.test`); migration and `packages/shared` commands
+  - be: `../items-fg-rm-be`; `flamboyan_item_be` / `flamboyan_item_be_test`; Redis 6380 index 15 (`.env`), 13 (`.env.test`); `test:serial src/test/item/`, one full `bun run --cwd apps/api test` in T13
+  - fe: `../items-fg-rm-fe`; no database, no Redis; Vitest only
+  - Redis 6379 indexes 0–15 all hold keys (checked 2026-11-27, L105), so every slot is on the test Redis 6380
 
 ## GitHub
 
@@ -109,3 +113,5 @@ Notes:
 | review-PLAN | r1 | codex:gpt-6-luna (high) | 088206e95 | Orca worker `ctx_1f94b37bb027` | REVISE, 4 medium open | `docs/reviews/2026-11-27-item-plan-r1.md` |
 | review-PLAN | r2 | codex:gpt-6-luna (high) | 1b314d4a7 | Orca worker `ctx_e85800fba76e` | APPROVED, 0 open | same file, Round 2 |
 | start-bundle | – | user | 9f12d6014 | AskUserQuestion | approved | Module docs, plan 1, plan 1a approved; mode 1 (2026-11-27) |
+| smoke | – | claude:sonnet (Orca 1.4.277, Claude 2.1.325) | ec7621431 | Orca worker `ctx_0b3b6b2a4e93`, worker probe | pass | file, `bun --version` 1.4.5, `git status`, `pg_isready`, `redis-cli ping` exit 0; two commits; tree clean; `worker_done` received |
+| smoke | – | claude:haiku (Orca 1.4.277, Claude 2.1.325) | ec7621431 | Orca worker `ctx_8232abca9e1b`, worker probe | pass | same checks pass; ran one extra read-only command (`team:whoami`) not in the spec |
